@@ -1228,6 +1228,19 @@ function renderSieges(box) {
         && controllerOf(sid) && playerOf(controllerOf(sid)) !== me);
     cand.forEach(sid => rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-begin="${sid}" title="Your units are in a fortified space of another power but no siege is recorded (they got there before the war, or by hand). If that power is your enemy and you outnumber those inside, the siege begins now and counts from an earlier impulse: you may assault at once.">Begin siege</button></span>🏰 <strong>${ESC(placeName(sid))}</strong>: your units are there, no siege recorded</div>`));
   }
+  // Fight Foreign War (20.9): a field battle on the war card, 1 CP (castle/games/tm/foreign_war.py)
+  if (!ro && !busy) {
+    const WARS = { war_burgundy: 'france', war_brittany: 'france', tribal_insurrection: 'portugal' };
+    Object.entries(WARS).forEach(([box, pw]) => {
+      if (!(pw === me || mod)) return;
+      const here = S.markers.filter(m => m.kind === 'unit' && m.space === box);
+      const ind = here.filter(m => ['independent', 'tribal', 'guanche'].includes(cat(m.ctype)?.power)).reduce((a, m) => a + (m.v || 1), 0);
+      const own = here.filter(m => playerOf(cat(m.ctype)?.power) === pw).reduce((a, m) => a + (m.v || 1), 0);
+      if (!ind || !own) return;
+      const homes = pw === 'portugal' ? ['lisbon', 'oporto', 'coimbra', 'ceuta'].filter(k => controllerOf(k) === 'portugal') : [];
+      rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2">${homes.length > 1 ? `<select data-fwhome="${box}" title="Where the units go if the war is won (20.9)">${homes.map(k => `<option value="${k}">${ESC(placeName(k))}</option>`).join('')}</select> ` : ''}<button class="btn-primary btn-sm" data-fw="${box}" title="Fight Foreign War (20.9): a field battle between all your units on the card and all the independents there; no extra dice for them and no retreat. Combat and response cards are allowed. Won when no independent is left: your units go home and you take the War Winner VP.">Fight (1 CP)</button></span>⚔ <strong>${ESC(placeName(box))}</strong>: ${own} of yours against ${ind} independent${ind === 1 ? '' : 's'}</div>`);
+    });
+  }
   pend.forEach(p => {
     const mine = p.player === me || mod;
     rows.push(`<div class="tm-row text-xs">⚠ The siege of <strong>${ESC(placeName(p.space))}</strong> is broken: ${ESC(PLAYER_LABEL[p.player] || p.player)} must retreat (15.3)
@@ -1245,6 +1258,12 @@ function renderSieges(box) {
     b.disabled = true;
     try { await S.ctx.api.tmSiegeBegin(S.game.id, { space: b.dataset.begin }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { alert('No siege: ' + e.message); b.disabled = false; }
+  }));
+  div.querySelectorAll('[data-fw]').forEach(b => b.addEventListener('click', async () => {
+    const box = b.dataset.fw, sel = div.querySelector(`[data-fwhome="${box}"]`);
+    b.disabled = true;
+    try { await S.ctx.api.tmForeignWar(S.game.id, { box, home: sel ? sel.value : null }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('No battle: ' + e.message); b.disabled = false; }
   }));
   div.querySelectorAll('[data-srgo]').forEach(b => b.addEventListener('click', async () => {
     const sid = b.dataset.srgo, to = div.querySelector(`[data-sr="${sid}"]`).value;
@@ -1291,7 +1310,7 @@ function renderEngage() {
   const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
   const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>

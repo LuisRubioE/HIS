@@ -1,0 +1,145 @@
+"""TM: Fight Foreign War (20.9 of the printed rulebook), on the server (Phase 2,
+the TM rule gaps after PR 9; docs/CASTLE_FASE2_DISENO.md section 16).
+
+War against Burgundy and War in Brittany (France) and Tribal Insurrection
+(Portugal) hold the power's units and the independent units on the card (a
+virtual box of the map). Each Fight Foreign War action (1 CP) is a field
+battle between all the power's units there and all the independent units,
+resolved by battle.py with three differences, flagged by st["foreign_war"]:
+  - there is no defender to receive extra dice (no +1, no strategic die);
+  - there is no retreat (and so no Cavalry Pursuit and no siege);
+  - the power's leaders are not captured if its units are wiped out: they stay
+    on the card (the rules name no captor; an assumption, see the design doc).
+Tribal insurgents fight as Militia. In Brittany, Castilian militia supporting
+the Bretons fight with them, and the French losses on that side alternate:
+first a Breton, then a militia.
+When no independent unit is left the war is over: the power's units on the
+card go to Paris (France) or to a Portuguese home key (stay if Portugal has
+none), and the power takes the War Winner VP (once per war).
+"""
+from typing import List, Optional
+
+from ... import deck_engine as de
+from . import battle as B
+from . import engagement as E
+from . import moves as mv
+
+WARS = {
+    "war_burgundy": {"power": "france", "vp": "vp_burgundy_war", "label": "War against Burgundy"},
+    "war_brittany": {"power": "france", "vp": "vp_brittany_war", "label": "War in Brittany (Mad War)"},
+    "tribal_insurrection": {"power": "portugal", "vp": "vp_tribal_war", "label": "Tribal Insurrection"},
+}
+PORTUGAL_HOME_ORDER = ("lisbon", "oporto", "coimbra", "ceuta")
+
+
+def is_war(box: str) -> bool:
+    return box in WARS
+
+
+def homes(gv: dict, turn: int, box: str) -> List[str]:
+    """Where the power's units go when the war is over (20.9)."""
+    w = WARS.get(box) or {}
+    if w.get("power") == "france":
+        return ["paris"]
+    b = E.board(gv, turn)
+    keys = [s["id"] for s in mv.raw().get("spaces", []) if s.get("home") == "portugal" and s.get("type") == "key"
+            and b.controller(s["id"]) == "portugal"]
+    return sorted(keys, key=lambda k: PORTUGAL_HOME_ORDER.index(k) if k in PORTUGAL_HOME_ORDER else 9)
+
+
+def sides(gv: dict, box: str, player: str):
+    """(the player's powers with units on the card, the powers that fight them)."""
+    here = E.land_at(gv, box)
+    att = [q for q, f in here.items() if E.player_of(q) == player and E.n_units(f["units"])]
+    indep = [q for q, f in here.items() if q in E.INDEPENDENT_POWERS and E.n_units(f["units"])]
+    others = [q for q, f in here.items() if q not in att and q not in indep and E.n_units(f["units"])
+              and E.player_of(q) != player]
+    return att, indep + others
+
+
+def independents_left(gv: dict, box: str) -> int:
+    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, box).items() if q in E.INDEPENDENT_POWERS)
+
+
+def start(port, box: str, player: str, home: Optional[str] = None) -> dict:
+    gv = port.gv()
+    if E.state(gv):
+        raise E.Refused(E.busy_text(E.state(gv)))
+    w = WARS.get(box)
+    if not w:
+        raise E.Refused("Fight Foreign War is for War against Burgundy, War in Brittany and Tribal Insurrection; "
+                        "the Ottoman-Venetian War is still resolved by hand")
+    if E.player_of(w["power"]) != player:
+        raise E.Refused(f"Only {mv.power_name(w['power'])} fights the {w['label']}")
+    att, dpow = sides(gv, box, player)
+    if not att:
+        raise E.Refused(f"{mv.power_name(w['power'])} has no units on the {w['label']} card")
+    if not independents_left(gv, box):
+        raise E.Refused(f"No independent units are left on the {w['label']} card: the war is over")
+    hs = homes(gv, port.turn(), box)
+    if home and home not in hs:
+        raise E.Refused(f"{mv.place_name(home)} is not a home the units may return to")
+    turn = port.turn()
+    st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "foreign_war", "turn": turn,
+          "mover": player, "powers": att, "from": box, "to": box, "picks": E.picks_of(gv, box, att),
+          "foreign_war": {"box": box, "home": home or (hs[0] if hs else None)},
+          "battle": {"att": {"player": player, "powers": list(att)},
+                     "def": {"players": B._players_of(dpow), "powers": dpow},
+                     "strategic": False, "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
+                     "di": 0, "roll": None, "notes": []},
+          "step": "b_resp", "waiting": list(port.players()), "pending": {"cards": sorted(B.RESP)}, "notes": []}
+    port.save_gv(dict(gv, tm_engagement=st))
+    port.log("tm_foreign_war_start", {"id": st["id"], "player": player, "war": w["label"],
+                                      "attacker": B.forces(gv, box, att), "defender": B.forces(gv, box, dpow)})
+    return E._advance(port)
+
+
+def alternate_split(gv: dict, sid: str, powers: list, n: int) -> dict:
+    """20.9 (Brittany): the losses on the Bretons' side alternate, a Breton first, then a militia."""
+    have = {q: sum(h for _c, h, _k in B._classes(gv, sid, [q])) for q in powers}
+    order = [q for q in powers if q in E.INDEPENDENT_POWERS] + [q for q in powers if q not in E.INDEPENDENT_POWERS]
+    out = {q: 0 for q in powers}
+    left = min(n, sum(have.values()))
+    while left > 0:
+        for q in order:
+            if left and out[q] < have[q]:
+                out[q] += 1
+                left -= 1
+    return {q: k for q, k in out.items() if k}
+
+
+def finish(port, st: dict) -> dict:
+    """After the battle: the war is over if no independent unit is left."""
+    gv = port.gv()
+    fw = st["foreign_war"]
+    box = fw["box"]
+    w = WARS[box]
+    player = st["mover"]
+    left = independents_left(gv, box)
+    rep = {"id": st["id"], "war": w["label"], "player": player, "independents": left, "won": not left}
+    if not left:
+        att, _d = sides(gv, box, player)
+        here = E.land_at(gv, box)
+        mine = [q for q in here if E.player_of(q) == player]
+        picks = E.picks_of(gv, box, mine or att)
+        hs = homes(gv, st["turn"], box)
+        dest = fw.get("home") if fw.get("home") in hs else (hs[0] if hs else None)
+        if picks and dest:
+            rep["home"] = mv.place_name(dest)
+            rep["what"] = E.describe(gv, box, picks)
+            gv = E.relocate(gv, box, dest, picks)
+        elif picks:
+            rep["stay"] = "no home key: the units stay on the card until Portugal controls one (20.9)"
+        stuck = [q for q in E.land_at(gv, box) if E.player_of(q) != player]
+        if stuck:
+            rep["others"] = E.describe(gv, box, E.picks_of(gv, box, stuck))
+        store = ((gv.get("tm_vp") or {}).get("store") or {}).get(player) or []
+        if not any(isinstance(x, dict) and x.get("type") == w["vp"] for x in store):
+            gv = dict(gv)
+            de._tm_add_vp(gv, player, [{"type": w["vp"], "label": f"{w['label']} won (Turn {st['turn']})", "vp": 1}])
+            rep["vp"] = 1
+    st["step"], st["waiting"], st["pending"] = "done", [], None
+    port.save_gv(dict(gv, tm_engagement=st))
+    port.log("tm_foreign_war_end", rep)
+    port.log("tm_engage_end", {"id": st["id"], "result": f"{w['label']}: " + ("won" if not left else "the war goes on")})
+    return st

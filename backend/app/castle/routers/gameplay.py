@@ -2184,6 +2184,41 @@ def tm_siege_begin(
     return res
 
 
+class _TmForeignWarIn(BaseModel):
+    box: str                          # war_burgundy | war_brittany | tribal_insurrection
+    home: Optional[str] = None        # where the units go if the war is won (Portugal: a home key)
+
+
+@router.post("/games/{game_id}/tm/foreign-war")
+def tm_foreign_war(
+    game_id: int, body: _TmForeignWarIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Fight Foreign War (20.9; castle/games/tm/foreign_war.py): 1 CP, a field battle on the card."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import foreign_war as tm_fw
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.windows import public as _public
+    game = _tm_participant(db, game_id, current_user)
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    w = tm_fw.WARS.get(body.box)
+    player = tm_eng.player_of(w["power"]) if w else None
+    if w and not (mod or player in owned):
+        raise HTTPException(403, "You do not fight that war")
+    try:
+        st = tm_fw.start(_EngPort(db, game, current_user.id, current_user.display_name), body.box,
+                         player or (owned[0] if owned else ""), home=body.home)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
+                            note=body.box)
+    db.commit()
+    return {"engagement": _public(st)}
+
+
 class _TmWeddingIn(BaseModel):
     action: str                   # wedding | alcacovas | death | isolated
     bride: Optional[str] = None

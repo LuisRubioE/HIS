@@ -47,6 +47,8 @@ GREAT_CAPTAIN = "gran_capitan"
 def _kind(m) -> str:
     c = de._tm_board_def()["catalog"].get(m.get("ctype")) or {}
     u = c.get("unit")
+    if c.get("power") == "tribal":
+        return "mil"                                 # 20.9: the tribal insurgents fight as Militia
     if u == "cav":
         return "cav"
     if u == "art":
@@ -72,11 +74,13 @@ def charge_dice(cav: int) -> int:
     return (1 + (cav - 1) // 2) if cav >= 1 else 0
 
 
-def side_dice(f: dict, role: str, strategic: bool, charge: bool, mine: list, theirs: list, mover_player: str) -> dict:
-    """How many dice a side rolls and which of them may hit on a 4 (14 steps 2, 3, 6), with its Combat cards."""
+def side_dice(f: dict, role: str, strategic: bool, charge: bool, mine: list, theirs: list, mover_player: str,
+              bonus: bool = True) -> dict:
+    """How many dice a side rolls and which of them may hit on a 4 (14 steps 2, 3, 6), with its Combat cards.
+    bonus False: a Foreign War, where no defender receives extra dice (20.9)."""
     n = f["reg"] + f["mil"] + f["cav"] + f["br"]
     src = f["reg"] + f["cav"]
-    if role == "def":
+    if role == "def" and bonus:
         n += 1 + (1 if strategic else 0)
         src += 1 + (1 if strategic else 0)
     ch = charge_dice(f["cav"]) if charge else 0
@@ -381,7 +385,7 @@ def _roll(port, st: dict) -> dict:
     fa, fd = forces(gv, sid, b["att"]["powers"]), forces(gv, sid, b["def"]["powers"])
     ca, cd = b["cards"]["att"], b["cards"]["def"]
     da = side_dice(fa, "att", False, b["charge"]["att"], ca, cd, st["mover"])
-    dd = side_dice(fd, "def", b["strategic"], b["charge"]["def"], cd, ca, st["mover"])
+    dd = side_dice(fd, "def", b["strategic"], b["charge"]["def"], cd, ca, st["mover"], bonus=not st.get("foreign_war"))
     surprise = ("att" if "TM-046" in ca and "TM-046" not in cd else "def" if "TM-046" in cd and "TM-046" not in ca else None)
     r = b.get("roll") or {}
     if surprise and not r.get("first"):
@@ -423,7 +427,11 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
     gv = port.gv()
     b = st["battle"]
     powers = b["att"]["powers"] if side == "att" else b["def"]["powers"]
-    split = split_losses(gv, st["to"], powers, n, port.roll)
+    if st.get("foreign_war") and side == "def" and len(powers) > 1:
+        from .foreign_war import alternate_split
+        split = alternate_split(gv, st["to"], powers, n)          # 20.9: a Breton, then a Castilian militia
+    else:
+        split = split_losses(gv, st["to"], powers, n, port.roll)
     queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": first_cav, "side": side,
               "half": half} for q, k in split.items() if k > 0]
     st.setdefault("loss_queue", [])
@@ -471,7 +479,8 @@ def _capture(port, st: dict) -> dict:
     captor = b["att"]["player"] if win == "att" else _lead_def(st)
     left = forces(gv, st["to"], lp)
     caught = []
-    if left["total"] == 0:
+    if left["total"] == 0 and not (st.get("foreign_war") and lose == "att"):
+        # in a Foreign War the power's leaders stay on the card (20.9 names no captor)
         caught = left["leaders"]
         gv = E.capture(gv, caught, captor)
         port.save_gv(dict(gv, tm_engagement=st))
@@ -480,7 +489,9 @@ def _capture(port, st: dict) -> dict:
                                        "leaders": [de._tm_board_def()["leaders"].get(i, {}).get("name", i) for i in caught]})
     # Cavalry Pursuit (first option): the winner with a cavalry unit left, and something to pursue
     wf = forces(gv, st["to"], b[win]["powers"])
-    if wf["cav"] > 0 and left["total"] > 0:
+    if st.get("foreign_war"):
+        st["step"] = "b_retreat"                      # 20.9: no retreat, so nothing to pursue
+    elif wf["cav"] > 0 and left["total"] > 0:
         st["step"] = "b_pursuit"
         st["waiting"] = [b["att"]["player"]] if win == "att" else list(b["def"]["players"])
         st["pending"] = {"cards": ["TM-050"]}
@@ -522,6 +533,9 @@ def _relief_retreat(port, st: dict) -> dict:
 
 
 def _retreat(port, st: dict) -> dict:
+    if st.get("foreign_war"):
+        from .foreign_war import finish             # 20.9: no retreat; the war may be over
+        return finish(port, st)
     gv = port.gv()
     b = st["battle"]
     if b.get("relief") and b["winner"] == "def":

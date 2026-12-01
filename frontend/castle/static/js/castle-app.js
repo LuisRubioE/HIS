@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=81';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=71';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=82';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=72';
 import { renderIeMap, ieBusy } from './ie-map.js?v=18';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -4238,7 +4238,7 @@ function _tmEngageLine(t, d) {
     case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? `; captured, alone there: ${d.captured.join(', ')}` : ''}`;
     case 'tm_engage_avoid': return d.tried ? `${P(d.player)} tries to avoid battle with ${d.what} to ${d.to}: ${roll(d)}` : `${P(d.player)} does not avoid battle`;
     case 'tm_engage_pursuit': return `Cavalry Pursuit in ${d.place}: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
-    case 'tm_engage_losses': return `${P(d.player)} loses ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}`;
+    case 'tm_engage_losses': return `${d.player ? `${P(d.player)} loses` : 'The independents lose'} ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}`;
     case 'tm_engage_withdraw': return `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
     case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
     case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}`;
@@ -9622,6 +9622,12 @@ function _formatLogEntryText(e) {
     case 'tm_impulse_warning':
       return `⏱ Out of impulse order: ${esc(d.warning || '')}`;
     case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}${d.detected ? ' — begun by its player: the stack was already there, so it may be assaulted at once' : ''}`;
+    case 'tm_foreign_war_start':
+      return `⚔ ${f(d.player)} fights the ${esc(d.war)} (20.9): ${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}`;
+    case 'tm_foreign_war_end':
+      return d.won
+        ? `🏆 ${esc(d.war)} won by ${f(d.player)}${d.vp ? ': 1 War Winner VP' : ''}${d.home ? `; ${esc(d.what || 'the units')} back to ${esc(d.home)}` : ''}${d.stay ? `; ${esc(d.stay)}` : ''}${d.others ? `; still on the card: ${esc(d.others)} (the moderator moves them)` : ''}`
+        : `⚔ ${esc(d.war)} goes on: ${d.independents} independent unit${d.independents === 1 ? '' : 's'} left; another Fight Foreign War action is needed`;
     case 'tm_dismount':
       return `🐎 ${d.n} ${({ castile: 'Castilian', aragon: 'Aragonese', portugal: 'Portuguese', beltranejos: 'Beltranejo', france: 'French', nasrid: 'Nasrid' })[d.power] || d.power} cavalry dismounted in ${d.place}: now regulars, for good (5.3)${d.why === 'assault' ? ', before the assault' : ''}`;
     case 'tm_siege_end': {
