@@ -80,6 +80,24 @@ class DbPort:
     def hand_size(self, faction: str) -> int:
         return len(self._hand(faction))
 
+    def draw_to_hand(self, faction: str, deck_type: str) -> bool:
+        """The next card of a deck (main, or the naval resource pool) to a player's hand,
+        unnamed in the journal (it is secret there)."""
+        pl = self._player(faction)
+        if pl is None:
+            return False
+        inst = (self.db.query(m.CastleGameCardInstance)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.deck_type == deck_type,
+                        m.CastleGameCardInstance.state == "in_deck")
+                .order_by(m.CastleGameCardInstance.draw_order.asc().nullslast(), m.CastleGameCardInstance.id).first())
+        if inst is None:
+            return False
+        inst.state = "in_hand"
+        inst.held_by_player_id = pl.id
+        inst.drawn_at = datetime.now(timezone.utc)
+        self.db.flush()
+        return True
+
     def steal_card(self, from_faction: str, to_faction: str) -> bool:
         """A card of from_faction's hand, drawn at random (the verifiable dice), to to_faction's."""
         cards = self._hand(from_faction)

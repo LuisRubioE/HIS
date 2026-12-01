@@ -9642,8 +9642,15 @@ function _formatLogEntryText(e) {
       ? `${d.place} is taken: ${d.control} gains control${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${(d.removed || []).length ? `; removed: ${d.removed.join(', ')}` : ''}${(d.turn_track || []).length ? `; to the Turn Track: ${d.turn_track.join(', ')}` : ''}`
       : `The assault on ${d.place} fails${d.displaced && Object.keys(d.displaced).length ? `; leaders displaced: ${Object.entries(d.displaced).map(([l, p]) => `${l} → ${p}`).join(', ')}` : ''}`;
     case 'tm_assault_siege_master': return `Master of Siege Artillery: ${(d.dice || []).join(' ')} → +${d.added} hits (3-6)`;
-    case 'tm_assault_sack': return `Sack: a naval resource from the pool; deck roll ${(d.deck || []).join('')}${d.deck_card ? ': a card from the deck' : ': no card'}`
-      + (d.hand ? `; ${d.from_player}'s hand roll ${d.hand.join('')}${d.hand_card ? ': a card from it' : ': no card'}` : '') + ' (the draws by hand)';
+    case 'tm_battle_independents_hold':
+      return `🛡 The independents hold ${esc(d.place || '')}: in an unfortified space they never retreat; not eliminated, the attacker retreats (21.8)`;
+    case 'tm_assault_sack': {
+      const auto = 'resource_given' in d;
+      const got = (ok) => auto ? (ok ? ' (drawn)' : ' (none left)') : '';
+      return `Sack: a naval resource from the pool${got(d.resource_given)}; deck roll ${(d.deck || []).join('')}${d.deck_card ? `: a card from the deck${got(d.deck_card_given)}` : ': no card'}`
+        + (d.hand ? `; ${d.from_player}'s hand roll ${d.hand.join('')}${d.hand_card ? `: a card at random from it${'hand_card_given' in d ? (d.hand_card_given ? ' (taken)' : ' (none to take)') : ''}` : ': no card'}` : '')
+        + (auto ? '' : ' (the draws by hand)');
+    }
     case 'tm_siege_retreat': return `The besiegers of ${d.space} retreat to ${d.to} (15.3)`;
     case 'tm_sieges_winter': return `Winter: the units go home, the sieges end (${(d.ended || []).join(', ')})`;
     case 'ie_prep_discard':

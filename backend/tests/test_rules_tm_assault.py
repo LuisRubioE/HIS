@@ -325,3 +325,56 @@ def test_no_siege_begun_without_outnumbering_or_against_a_friend():
     de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "toledo", "castile")
     with pytest.raises(E.Refused, match="not held by an enemy"):
         SG.begin(gv, 1, "toledo", "spain")
+
+
+def test_sack_draws_the_resource_and_the_cards():
+    """Sack (56): a naval resource, a card from the deck on 5-6, a card from the previous
+    owner's hand on 5-6 in a key; drawn by the server now, unnamed."""
+    from app.castle.games.tm import assault as A
+    from tests.test_rules_tm_engagement import Fake, _board
+
+    class SackPort(Fake):
+        def __init__(self, gv, dice):
+            super().__init__(gv, dice=dice)
+            self.drawn, self.stolen = [], []
+
+        def draw_to_hand(self, f, deck):
+            self.drawn.append((f, deck))
+            return True
+
+        def steal_card(self, a, b):
+            self.stolen.append((a, b))
+            return True
+
+        def window_closed(self, st):
+            return st
+    key = next(s for s, sp in __import__("app.castle.deck_engine", fromlist=["x"])._tm_board_def()["spaces"].items()
+               if sp.get("type") == "key")
+    port = SackPort(_board(), dice=[6, 5])
+    st = {"id": 1, "kind": "assault", "step": "a_sack", "to": key, "turn": 1, "waiting": ["spain"], "pending": {},
+          "battle": {"att": {"player": "spain", "powers": ["castile"]}, "def": {"players": [], "powers": []},
+                     "cards": {"att": [], "def": []}, "prev_owner": "portugal"}}
+    A._card(port, st, "spain", "TM-056", {})
+    out = port.logged("tm_assault_sack")[0]
+    assert port.drawn == [("spain", "naval"), ("spain", "main")] and port.stolen == [("portugal", "spain")]
+    assert out["resource_given"] and out["deck_card_given"] and out["hand_card_given"]
+    port = SackPort(_board(), dice=[2, 1])
+    st["step"] = "a_sack"
+    A._card(port, st, "spain", "TM-056", {})
+    assert port.drawn == [("spain", "naval")] and port.stolen == []
+
+
+def test_the_database_draws_to_a_hand(new_game, db):
+    from app.castle import models as cm
+    from app.castle.games.tm.engagement_db import DbPort
+    g = new_game("tm")
+    game = db.query(cm.CastleGame).get(g["id"])
+    spain = next(p for p in game.players if p.faction == "spain")
+    count = lambda deck: db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, held_by_player_id=spain.id,
+                                                                       state="in_hand", deck_type=deck).count()
+    before = {d: count(d) for d in ("naval", "main")}
+    port = DbPort(db, game, None, "t")
+    for d in ("naval", "main"):
+        left = db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, deck_type=d, state="in_deck").count()
+        assert port.draw_to_hand("spain", d) == bool(left)
+        assert count(d) == before[d] + (1 if left else 0)

@@ -642,15 +642,23 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
         if not st["waiting"]:
             st = window_closed(port, st)
         return st
-    if step == "a_sack":                               # Sack: the dice; the cards and the resource by hand
+    if step == "a_sack":                               # Sack: the dice, the resource and the cards
         sid = st["to"]
         key = (de._tm_board_def()["spaces"].get(sid) or {}).get("type") == "key"
+        draw = getattr(port, "draw_to_hand", None)
         d1 = port.roll(1, "TM Sack: a card from the deck on 5-6")
         out = {"id": st["id"], "player": player, "naval_resource": True, "deck": d1, "deck_card": d1[0] >= 5}
+        if draw:
+            out["resource_given"] = bool(draw(player, "naval"))
+            if out["deck_card"]:
+                out["deck_card_given"] = bool(draw(player, "main"))
         prev = b.get("prev_owner")
         if key and prev and prev != player and prev in E.IMPULSE:
             d2 = port.roll(1, "TM Sack: a card from the previous owner's hand on 5-6")
             out.update(hand=d2, hand_card=d2[0] >= 5, from_player=prev)
+            steal = getattr(port, "steal_card", None)
+            if out["hand_card"] and steal:
+                out["hand_card_given"] = bool(steal(prev, player))
         port.log("tm_assault_sack", out)
         st = window_closed(port, st)
         return st

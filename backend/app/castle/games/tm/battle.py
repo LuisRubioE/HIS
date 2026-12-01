@@ -533,6 +533,12 @@ def _retreat(port, st: dict) -> dict:
         st["step"] = "b_siege"
         return st
     sid = st["to"]
+    if lose == "def" and lp and all(q in E.INDEPENDENT_POWERS for q in lp) and not E.fortified(gv, sid):
+        # 21.8: independents in an unfortified space never retreat; not eliminated, the attacker retreats
+        b["winner"] = "def"
+        port.log("tm_battle_independents_hold", {"id": st["id"], "place": mv.place_name(sid)})
+        lose, lp = "att", b["att"]["powers"]
+        left = forces(gv, sid, lp)
     ctrl = E.board(gv, st["turn"]).controller(sid)
     can_in = lose == "def" and E.fortified(gv, sid) and any(q == ctrl or E.friendly(gv, q, ctrl) for q in lp)
     dests = retreat_spaces(gv, st["turn"], sid, lp, lose == "att", st["from"])

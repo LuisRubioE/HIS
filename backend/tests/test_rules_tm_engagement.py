@@ -365,7 +365,24 @@ def test_an_inactive_minor_is_answered_by_the_server(monkeypatch):
     st = E.start(port, "fuenterrabia", "pamplona", E.picks_of(gv, "fuenterrabia", ["castile"]), by="t")
     st = _walk(port, st, {}, stop=("battle",))
     assert None not in (st.get("waiting") or []) and st["step"] == "done"
-    assert port.logged("tm_battle_result")
+    # 21.1: four units or fewer, an inactive minor always withdraws into its fortification
+    assert port.logged("tm_engage_withdraw")[0]["withdraw"] and not port.logged("tm_battle_result")
+
+
+def test_independents_defend_and_never_retreat_from_an_open_space():
+    """21.8: entering a space with independent units opens the sequence; they hold an
+    unfortified space: not eliminated, the attacker retreats."""
+    from tests.test_rules_tm_engagement import _board as _b
+    frm, to, side, other = _find()
+    gv = _b(castile=[(frm, 3, None)])
+    gv["tm_markers"] += [{"kind": "unit", "space": to, "ctype": "independent.reg.5-1", "v": 5}]
+    gv["tm_rules"] = {"engagement": True}
+    assert E.needs_sequence(gv, 1, frm, to, E.picks_of(gv, frm, ["castile"]))
+    assert "independent" in E.defenders_in(gv, to, ["castile"])
+    port = Fake(gv, dice=[6, 6, 6] + [1] * 30)                      # the attacker wins: 3 hits of 5, none back
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["castile"]), by="t"), {}, stop=("battle",))
+    assert port.logged("tm_battle_independents_hold")
+    assert "castile" not in E.land_at(port._gv, to) and "independent" in E.land_at(port._gv, to)
 
 
 def test_an_allied_minor_is_answered_by_its_ally(monkeypatch):

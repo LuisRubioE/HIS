@@ -261,7 +261,14 @@ def mover_powers(picks: list) -> List[str]:
     return out
 
 
+INDEPENDENT_POWERS = ("independent", "guanche", "tribal")
+
+
 def _enemy_of(gv, powers, q) -> bool:
+    """At war with q; and independent units (21.8) defend against any power that enters
+    their space, as an inactive minor does (21.1)."""
+    if q in INDEPENDENT_POWERS and not all(p in INDEPENDENT_POWERS for p in powers):
+        return True
     return any(at_war(gv, p, q) for p in powers)
 
 
@@ -379,9 +386,26 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
 # 21.1, 21.3, 21.8: a minor power's units answer through the player it is allied
 # to; an inactive minor or an independent has no player, and its units "simply
 # defend": the server answers for it at once with what follows.
-STAND_IN = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("stay", {}),
+def _stand_in_retreat(st):
+    """21.1: an inactive minor (or independents) that lost keeps up to four units inside its
+    fortification and loses the rest; in an open space it retreats where it can."""
+    pend = st.get("pending") or {}
+    room = int(pend.get("inside_max") or 0)
+    if room:
+        inside = []
+        for p in [x for x in pend.get("avail") or [] if x.get("cls")]:
+            k = min(int(p.get("n") or 0), room)
+            if k:
+                inside.append({"cls": p["cls"], "n": k})
+                room -= k
+        return "retreat", {"to": None, "inside": inside}
+    return "retreat", {"to": (pend.get("destinations") or [None])[0], "inside": []}
+
+
+# 21.1: with four units or fewer an inactive minor (or independents) always withdraws inside
+STAND_IN = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("withdraw", {}),
             "charge": ("no_charge", {}), "combat": ("done", {}),
-            "retreat": lambda st: ("retreat", {"to": ((st.get("pending") or {}).get("destinations") or [None])[0], "inside": []}),
+            "retreat": _stand_in_retreat,
             "break": lambda st: ("break", {"to": ((st.get("pending") or {}).get("destinations") or [None])[0]})}
 
 
