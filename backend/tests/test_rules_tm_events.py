@@ -515,3 +515,72 @@ def test_jews_expelled_and_slave_trade():
     p = EV.answer(port, "spain", {"option": "die"})
     EV.answer(port, "spain", {"low": "cp"})
     assert port.cps == [("spain", 2)]
+
+
+# ── batch 4: units and leaders on the map ───────────────────────────────────
+
+def _n(port, sid, power):
+    f = E.land_at(port._gv, sid).get(power)
+    return E.n_units(f["units"]) if f else 0
+
+
+def test_ottomans_seize_otranto():
+    port = FakeHands(_gv(), dice=[1, 1, 1, 1])
+    _play(port, "TM-023", "spain")
+    assert _n(port, "otranto", "ottoman") == 4 and E.board(port._gv, 1).controller("otranto") == "north_africa"
+    assert _vp(port, "muslim") == ["vp_otranto"]
+    assert port.logged("tm_minor_resolved")[0]["minor"] == "naples"
+
+
+def test_cisneros_only_after_isabella():
+    port = FakeHands(_gv())
+    _play(port, "TM-037", "spain")
+    assert "not playable" in port.logged("tm_event")[0]["note"]
+    gv = _gv()
+    gv["rulers"] = {"spain": "cardinal_cisneros"}
+    port = FakeHands(gv)
+    _play(port, "TM-037", "spain")
+    assert _n(port, "oran", "castile") == 2 and _n(port, "bejaia", "castile") == 2
+    from app.castle.games.tm import diplomacy as DIP
+    assert DIP.relation(port._gv, "spain", "north_africa") == "war"
+
+
+def test_abencerrajes_turns_militia_into_regulars_for_the_muslim():
+    gv = _gv(north_africa=[("fez", 3, "north_africa.inf.1")])
+    for m in gv["tm_markers"]:
+        if m.get("space") == "fez" and m.get("ctype") == "north_africa.inf.1":
+            m["face"] = "M"
+    port = FakeHands(gv)
+    p = _play(port, "TM-066", "muslim")
+    st = next(o["value"] for o in p["form"]["fields"][0]["options"] if o["value"].startswith("fez|"))
+    EV.answer(port, "muslim", {"stack": st, "n": "6"})
+    picks = {x["cls"]: x["n"] for x in E.picks_of(port._gv, "fez", ["north_africa"]) if x.get("cls")}
+    assert picks.get("north_africa|inf|M", 0) == 0 and picks.get("north_africa|inf|R", 0) >= 3
+
+
+def test_great_drowsiness_and_la_gomera():
+    gv = _gv(guanche=[("acentejo", 3, "guanche.reg.1")], castile=[("la_gomera", 2, None)])
+    port = FakeHands(gv)
+    p = _play(port, "TM-103", "spain")
+    picks = [o["value"] for o in p["form"]["fields"][0]["options"] if o["value"].startswith("acentejo|")][:2]
+    EV.answer(port, "spain", {"units": picks})
+    assert _n(port, "acentejo", "guanche") == 1 and port.cps == [("spain", 3)]
+    port = FakeHands(_gv(castile=[("la_gomera", 2, None)]), dice=[5, 2])
+    _play(port, "TM-104", "portugal")
+    assert _n(port, "la_gomera", "castile") == 1 and _n(port, "la_gomera", "guanche") == 2
+
+
+def test_bencomo_and_borgia():
+    gv = _gv()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("space") == "acentejo" and m.get("kind") == "unit")]
+    port = FakeHands(gv)
+    _play(port, "TM-111", "spain")
+    assert any(m.get("id") == "bencomo" and m.get("space") == "acentejo" for m in port._gv["tm_markers"])
+    assert _n(port, "acentejo", "guanche") == 3 and port.cps == [("spain", 7)]
+    gv = _gv()
+    _own(gv, "naples", "france")
+    port = FakeHands(gv)
+    p = _play(port, "TM-120", "france")
+    assert "naples" in [o["value"] for o in p["form"]["fields"][0]["options"]]
+    EV.answer(port, "france", {"space": "naples"})
+    assert _n(port, "naples", "france") == 4 and any(m.get("id") == "borgia" and m.get("space") == "naples" for m in port._gv["tm_markers"])

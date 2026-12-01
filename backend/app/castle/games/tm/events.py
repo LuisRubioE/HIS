@@ -1261,6 +1261,287 @@ REGISTRY.update({
 })
 
 
+# ── batch 4: units and leaders on the map ───────────────────────────────────
+
+from . import diplomacy as DIP
+
+CANARIES = tuple(s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("zone") == "Canarias")
+MUSLIM_POWERS = ("north_africa", "nasrid")
+
+
+def _units_of(gv, sid: str, powers) -> int:
+    f = E.land_at(gv, sid)
+    return sum(E.n_units(f[q]["units"]) for q in f if q in powers)
+
+
+def _add_units(gv, sid: str, ctype: str, n: int, face: Optional[str] = None) -> None:
+    for _ in range(n):
+        m = {"kind": "unit", "space": sid, "ctype": ctype, "v": 1}
+        if face:
+            m["face"] = face
+        _ms(gv).append(m)
+
+
+def _remove(gv, sid: str, cls: str, n: int) -> dict:
+    return E.remove_units(gv, sid, [{"cls": cls, "n": n}])
+
+
+def _major_units_in(gv, sids) -> bool:
+    majors = {"castile", "aragon", "spain", "portugal", "beltranejos", "france", "north_africa", "nasrid"}
+    return any(_units_of(gv, s, majors) for s in sids)
+
+
+# TM-023 Ottomans Seize Otranto (partial)
+def _otranto(port, player):
+    gv = port.gv()
+    others = [q for q in E.land_at(gv, "otranto") if q != "ottoman"]
+    _add_units(gv, "otranto", "ottoman.reg.1", 4)
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "otranto", "north_africa")
+    rep = {"nid": "TM-023", "player": player, "units": ["4 Ottoman regulars in Otranto"], "control": ["Otranto"]}
+    if _vp(gv, "muslim", "vp_otranto", "Otranto (2 VP)", 2):
+        rep["vp_to"], rep["vp"] = "muslim", 2
+    if others:
+        rep["note"] = "displace the units that were there (" + ", ".join(others) + ") by hand"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    check(port, "naples", "all", None)                   # 21.6 step 1a: all compete
+    return None
+
+
+# TM-037 Cardinal Cisneros Regent (partial; the ruler is Phase 1's)
+def _cisneros(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-037", "player": player}
+    if ((gv.get("rulers") or {}).get("spain")) not in ("ferdinand_ii", "cardinal_cisneros"):
+        rep["note"] = "not playable: Isabella has not died"
+        port.log("tm_event", rep)
+        return None
+    for s in ("oran", "bejaia"):
+        _add_units(gv, s, "castile.order.1", 2)
+        de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "castile")
+    rep.update(units=["2 Order units in Oran", "2 Order units in Béjaïa"], control=["Oran", "Béjaïa"])
+    if DIP.relation(gv, "spain", "north_africa") != "war":
+        DIP._set_relation(gv, "spain", "north_africa", "war")
+        rep["war"] = "Spain and North Africa now at war"
+    rep["note"] = "displace any enemy units in Oran and Béjaïa by hand"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-066 Abencerrajes, Influence or Treachery
+def _aben_opts(gv) -> list:
+    out = []
+    for s in de._tm_board_def()["spaces"]:
+        for p in E.picks_of(gv, s, MUSLIM_POWERS):
+            if p.get("cls") and p["cls"].endswith("|inf|M"):
+                out.append({"value": f"{s}|{p['cls']}", "label": f"{mv.place_name(s)}: {p['n']} {_mname(p['cls'].split('|')[0])} militia"})
+    return out
+
+
+def _aben_begin(port, player):
+    opts = _aben_opts(port.gv())
+    if not opts:
+        port.log("tm_event", {"nid": "TM-066", "player": player, "note": "no Muslim militia on the map"})
+        return None
+    return _form("Abencerrajes", [_pick("stack", "The Muslim formation's militia", opts),
+                                  _pick("n", "Militia lost", [{"value": str(i), "label": str(i)} for i in range(1, 7)])])
+
+
+def _aben_finish(port, player, p, answers):
+    sid, cls = _chosen(answers, _field(p, "stack"))[0].split("|", 1)
+    gv = port.gv()
+    have = next((x["n"] for x in E.picks_of(gv, sid, MUSLIM_POWERS) if x.get("cls") == cls), 0)
+    n = min(int(_chosen(answers, _field(p, "n"))[0]), have)
+    gv = _remove(gv, sid, cls, n)
+    rep = {"nid": "TM-066", "player": player, "units": [f"{n} militia lost in {mv.place_name(sid)}"]}
+    if player == "muslim":
+        _add_units(gv, sid, cls.split("|")[0] + ".inf.1", n, face="R")
+        rep["units"].append(f"{n} regulars added")
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# Guanche units in the Canaries
+def _guanche_slots(gv, exclude_bencomo: bool = False) -> list:
+    out = []
+    for s in CANARIES:
+        if exclude_bencomo and any(m.get("kind") == "leader" and m.get("id") == "bencomo" and m.get("space") == s for m in _ms(gv)):
+            continue
+        n = _units_of(gv, s, ("guanche",))
+        out += [{"value": f"{s}|{i}", "label": f"{mv.place_name(s)}: Guanche unit {i}"} for i in range(1, n + 1)]
+    return out
+
+
+def _kill_guanches(gv, picks) -> list:
+    per: Dict[str, int] = {}
+    for v in picks:
+        s = v.split("|")[0]
+        per[s] = per.get(s, 0) + 1
+    out = []
+    for s, n in per.items():
+        gv2 = _remove(gv, s, "guanche|reg|", n)
+        gv.clear()
+        gv.update(gv2)
+        out.append(f"{n} Guanche unit{'s' if n > 1 else ''} in {mv.place_name(s)}")
+    return out
+
+
+# TM-103 Great Drowsiness
+def _drowsy_begin(port, player):
+    gv = port.gv()
+    if not _major_units_in(gv, CANARIES) or not _guanche_slots(gv):
+        port.log("tm_event", {"nid": "TM-103", "player": player, "note": "no major power units (or no Guanches) in the Canaries"})
+        return None
+    return _form("Great Drowsiness", [_pick("units", "Up to 3 Guanche units to eliminate", _guanche_slots(gv), 0, 3)])
+
+
+def _drowsy_finish(port, player, p, answers):
+    gv = port.gv()
+    gone = _kill_guanches(gv, _chosen(answers, _field(p, "units")))
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-103", "player": player, "units": [g + " eliminated" for g in gone]})
+    return None
+
+
+# TM-104 Guanche Rebellion on La Gomera (partial)
+def _gomera(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-104", "player": player, "units": []}
+    majors = [q for q in E.land_at(gv, "la_gomera") if q not in ("guanche", "independent")]
+    allroll = []
+    for p in E.picks_of(gv, "la_gomera", majors):
+        if not p.get("cls"):
+            continue
+        dice = port.roll(p["n"], "TM-104 Guanche Rebellion on La Gomera")
+        allroll += dice
+        k = sum(1 for x in dice if x >= 4)
+        if k:
+            gv = _remove(gv, "la_gomera", p["cls"], k)
+            rep["units"].append(f"{k} {_mname(p['cls'].split('|')[0])} eliminated")
+    rep["dice"] = allroll
+    _add_units(gv, "la_gomera", "guanche.reg.1", 2)
+    rep["units"].append("2 Guanche units added")
+    if any(q not in ("guanche", "independent") for q in E.land_at(gv, "la_gomera")):
+        rep["note"] = "displace the surviving major power units by hand"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-111 Bencomo, Guanche Leader (partial)
+def _bencomo(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-111", "player": player}
+    b = _board(gv, port.turn())
+    free = all(q == "guanche" for q in E.land_at(gv, "acentejo"))
+    if b.controller("acentejo") not in ("guanche", "independent", None) or not free:
+        rep["note"] = "not playable: Acentejo is not independent and free of non-Guanche units"
+        port.log("tm_event", rep)
+        return None
+    if not any(m.get("kind") == "leader" and m.get("id") == "bencomo" and str(m.get("space") or "") in de._tm_board_def()["spaces"]
+               for m in _ms(gv)):
+        _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "leader" and m.get("id") == "bencomo")]
+        _ms(gv).append({"kind": "leader", "id": "bencomo", "space": "acentejo"})
+        rep["units"] = ["Bencomo in Acentejo"]
+    _add_units(gv, "acentejo", "guanche.reg.1", 3)
+    rep["units"] = rep.get("units", []) + ["3 Guanche units in Acentejo"]
+    rep["note"] = "of the 7 CP, 5 are only for moving, assaulting or adding Guanche units"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-019 Island People's Pride (partial)
+def _pride_begin(port, player):
+    gv = port.gv()
+    powers = {"spain": ("castile", "aragon", "spain"), "portugal": ("portugal", "beltranejos"),
+              "france": ("france",), "muslim": MUSLIM_POWERS}[player]
+    if any(_units_of(gv, s, powers) for s in CANARIES):
+        slots = _guanche_slots(gv, exclude_bencomo=True)
+        if not slots:
+            port.log("tm_event", {"nid": "TM-019", "player": player, "note": "no Guanche unit away from Bencomo"})
+            return None
+        k = min(2, len(slots))
+        return _form("Island People's Pride", [_pick("units", "Two Guanche units (not with Bencomo) jump off a cliff", slots, k, k)])
+    port.log("tm_event", {"nid": "TM-019", "player": player,
+                          "note": "you may spend 5 CP to build, move or assault with Guanche units, by hand, if a Canary space is independent and free of major power units"})
+    return None
+
+
+def _pride_finish(port, player, p, answers):
+    gv = port.gv()
+    gone = _kill_guanches(gv, _chosen(answers, _field(p, "units")))
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-019", "player": player, "units": [g + " eliminated" for g in gone]})
+    return None
+
+
+# TM-120 Cesare Borgia, Condottiere (partial)
+MILITIA = {"france": "france.inf.1", "spain": "aragon.inf.1", "portugal": "portugal.inf.1", "muslim": "north_africa.inf.1"}
+
+
+def _borgia_begin(port, player):
+    gv = port.gv()
+    b = _board(gv, port.turn())
+    sg = E.sieges(gv)
+    opts = [s for s, sp in de._tm_board_def()["spaces"].items()
+            if sp.get("zone") == "Italy" and b.player_of(b.controller(s)) == player and s not in sg]
+    if not opts:
+        port.log("tm_event", {"nid": "TM-120", "player": player, "note": "no space of yours in Italy free of siege"})
+        return None
+    return _form("Cesare Borgia, Condottiere", [_pick("space", "Borgia and 4 militia to", _space_opts(opts))])
+
+
+def _borgia_finish(port, player, p, answers):
+    sid = _chosen(answers, _field(p, "space"))[0]
+    gv = port.gv()
+    rep = {"nid": "TM-120", "player": player, "control": []}
+    if player == "france":                               # control first, then the units
+        b = _board(gv, port.turn())
+        for s, sp in de._tm_board_def()["spaces"].items():
+            if sp.get("zone") == "Italy" and b.controller(s) == "independent" and not E.land_at(gv, s):
+                de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "france")
+                rep["control"].append(mv.place_name(s))
+    _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "leader" and m.get("id") == "borgia")]
+    _ms(gv).append({"kind": "leader", "id": "borgia", "space": sid})
+    _add_units(gv, sid, MILITIA[player], 4, face="M")
+    rep["units"] = [f"Cesare Borgia and 4 militia in {mv.place_name(sid)}"]
+    rep["note"] = "Borgia leaves the map at the end of the turn; see 21.7 with Alexander VI"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+HANDLERS.update({
+    "TM-023": H(_otranto),
+    "TM-037": H(_cisneros),
+    "TM-066": H(_aben_begin, _aben_finish),
+    "TM-103": H(_drowsy_begin, _drowsy_finish, cp=3),
+    "TM-104": H(_gomera, cp=3),
+    "TM-111": H(_bencomo, cp=7),
+    "TM-019": H(_pride_begin, _pride_finish),
+    "TM-120": H(_borgia_begin, _borgia_finish),
+})
+REGISTRY.update({
+    "TM-023": _e("partial", "The 4 Ottoman regulars, North African control of Otranto, the 2 VP and Naples' status check (all compete).",
+                 "Displacing the units that were in Otranto; taking the 2 VP off if Otranto is lost."),
+    "TM-037": _e("partial", "The new ruler; with Isabella dead, 2 Order units and control in Oran and in Béjaïa, and Spain and North Africa at war.",
+                 "Displacing the enemy units there."),
+    "TM-066": _e("auto", "The militia the player chooses are lost (up to 6) and, if the Muslim plays it, as many regulars added."),
+    "TM-103": _e("auto", "With major power units in the Canaries: up to 3 Guanche units eliminated (the player's choice); the 3 CP."),
+    "TM-104": _e("partial", "A die per major power unit on La Gomera (4-6 eliminates it), 2 Guanche units added, the 3 CP.",
+                 "Displacing the surviving major power units."),
+    "TM-111": _e("partial", "Checks Acentejo, places Bencomo (if not in play) and 3 Guanche units; the 7 CP.",
+                 "Keeping 5 of those CP for Guanche units; removing the card if Bencomo was already there."),
+    "TM-019": _e("partial", "With units of yours in the Canaries: the two Guanche units you choose (not with Bencomo) are eliminated.",
+                 "Otherwise the 5 CP of Guanche actions; removing the card when no Canary space is independent."),
+    "TM-120": _e("partial", "Borgia and 4 of your militia in your Italian space; for France, the independent Italian spaces without troops.",
+                 "Removing Borgia at the end of the turn; 21.7 with Alexander VI."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:

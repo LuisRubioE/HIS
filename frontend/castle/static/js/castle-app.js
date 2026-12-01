@@ -9661,6 +9661,7 @@ function _formatLogEntryText(e) {
       if (d.placed) parts.push(`Boabdil placed in ${esc(d.placed)}`);
       if ((d.control || []).length) parts.push(`control of ${d.control.map(esc).join(', ')}`);
       if ((d.units || []).length) parts.push(d.units.map(esc).join(', '));
+      if (d.war) parts.push(esc(d.war));
       if (d.vp_to) parts.push(`${factionTag(d.vp_to)} +${d.vp || 1} VP`);
       if (d.vp && !d.vp_to) parts.push(`+${d.vp} VP`);
       if (d.note) parts.push(esc(d.note));

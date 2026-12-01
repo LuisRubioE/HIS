@@ -10016,6 +10016,8 @@ TM_RESPONSE_EVENTS = (
     "TM-073", "TM-078", "TM-082", "TM-089", "TM-109", "TM-122", "TM-124", "TM-128",
     # batch 3
     "TM-036", "TM-081", "TM-083", "TM-099", "TM-107", "TM-108", "TM-110", "TM-112", "TM-116", "TM-123", "TM-127",
+    # batch 4
+    "TM-019", "TM-023", "TM-066", "TM-103", "TM-104", "TM-111", "TM-120",
 )
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 

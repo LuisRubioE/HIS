@@ -480,6 +480,11 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - Las cartas robadas o tomadas de una mano nunca se nombran en el diario.
 - Aplazadas: Mediterranean Trade Control (21) y Trade Rivalry with England (29), porque sus tablas de comercio viven dentro de la máquina del Invierno; Natural Disasters (115) y Asian Wako Pirates (119), que necesitan tocar asentamientos y piratería oceánica con cuidado.
 
+**Tanda 4 (hecha): unidades y líderes en el mapa.**
+- **Completas**: Abencerrajes (66; la milicia musulmana que elige el jugador, hasta 6, y si juega el musulmán otras tantas regulares) y Great Drowsiness (103; con unidades de una gran potencia en las Canarias, hasta 3 guanches que elige el jugador; los 3 CP).
+- **Parciales**: Ottomans Seize Otranto (23; las 4 regulares otomanas, el control norteafricano, los 2 PV y la comprobación de Nápoles en la que compiten todos; a mano desplazar lo que había y quitar los PV si se pierde Otranto), Cardinal Cisneros (37; solo con Isabel muerta: 2 unidades de las Órdenes y el control en Orán y Bugía, y la guerra entre España y el Norte de África; a mano el desplazamiento), Guanche Rebellion on La Gomera (104; un dado por unidad, los dos guanches; a mano desplazar a los supervivientes), Bencomo (111; comprueba Acentejo, pone a Bencomo y 3 guanches, 7 CP; a mano reservar 5 para los guanches), Island People's Pride (19; los dos guanches que se tiran por el acantilado; a mano los 5 CP de acciones guanches) y Cesare Borgia (120; Borgia y 4 milicias, y para Francia los espacios italianos independientes sin tropas; a mano retirarlo al final del turno y 21.7 con Alejandro VI).
+- Aplazadas a la tanda 5: la muerte de Ferrante de Nápoles (34) y la Regencia de Argel (33), que ya tiene su interrupción del Invierno; City States Rebel (69), Famine (76), Supply Shortage (94), Unexpected Reinforcements (96), North African Aid (113) y Morisco Uprising (125).
+
 **Las tandas siguientes (propuesta).**
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).
