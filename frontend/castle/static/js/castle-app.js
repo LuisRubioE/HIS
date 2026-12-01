@@ -9651,7 +9651,18 @@ function _formatLogEntryText(e) {
       if ((d.returned || []).length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
       if ((d.reset || []).length) parts.push(`influence back to the starting boxes in ${d.reset.map(esc).join(', ')}`);
       if (d.winner) parts.push(`${factionTag(d.winner)} won the Papacy's check${d.card ? ' and draws a card' : ''}`);
-      if (d.vp) parts.push(`+${d.vp} VP`);
+      if (d.dice && d.dice.length) parts.push(`dice ${d.dice.join(' ')}`);
+      if (d.die != null) parts.push(`die ${d.die}`);
+      if (d.drawn != null) parts.push(`${factionTag(d.drew || d.gave_to || d.player)} draws ${d.drawn} card${d.drawn === 1 ? '' : 's'}`);
+      if (d.resources != null) parts.push(`${d.resources} naval resource${d.resources === 1 ? '' : 's'}`);
+      if (d.minus_card) parts.push('a −1 Card marker for next turn');
+      (d.stolen || []).forEach(x => parts.push(x.ok ? `a random card from ${factionTag(x.from)}'s hand to ${factionTag(x.to)}` : `${factionTag(x.from)} had no card to take`));
+      if (d.captured) parts.push(`${esc(d.captured.leader)} captured in ${esc(d.captured.from)}`);
+      if (d.placed) parts.push(`Boabdil placed in ${esc(d.placed)}`);
+      if ((d.control || []).length) parts.push(`control of ${d.control.map(esc).join(', ')}`);
+      if ((d.units || []).length) parts.push(d.units.map(esc).join(', '));
+      if (d.vp_to) parts.push(`${factionTag(d.vp_to)} +${d.vp || 1} VP`);
+      if (d.vp && !d.vp_to) parts.push(`+${d.vp} VP`);
       if (d.note) parts.push(esc(d.note));
       return `🕊 ${esc(d.name || d.nid)} (${P(d.player)}): ${parts.join(' · ') || 'nothing to change'}`;
     }

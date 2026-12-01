@@ -474,6 +474,12 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Machiavelli (124)**, parcial: la influencia y los 3 CP; la declaración de guerra gratuita, a mano.
 - El mecanismo admite ahora que la pregunta la conteste otro jugador (el ganador del Papado, no quien jugó la carta) y preguntas en varios pasos; las líneas del diario llevan el nombre de la carta.
 
+**Tanda 3 (hecha): cartas, recursos y PV condicionados.**
+- **Completas**: Spice Trade (36; según quién la juega: Agadir y Tánger; Génova o Venecia controladas o aliadas, con la elección de quién gana el PV; Anfa, Agadir y un asentamiento en la zona 3), Boabdil Captured (112; la carta de la mano musulmana, Boabdil al calabozo español, la elección de España y, si lo libera, su PV y la llave nazarí que elige el musulmán) y Portuguese Commercial Settlements (116; los dados por zona, un recurso por cada 5 y un PV por cada 6).
+- **Parciales**: Kingdom Tribute (81; las cartas, el marcador −1 Card y el recurso; a mano los disturbios que pone cada rival y la carta que se descarta), Missive between Kings (83; a mano la carta que se regala), Aixa (99; a mano mirar la mano), Resistance of the Beltranejos (107; Tui, las dos regulares y el PV; a mano las reglas de la nueva llave), Baza, Guadix and Almería (110; a mano el desplazamiento), Jews Expelled (123; a mano quedarse una de las dos cartas), Bartolomé de las Casas (127; a mano el cambio o la devolución) y Slave Trade (108; a mano poner un recurso en una Nao o un asentamiento).
+- Las cartas robadas o tomadas de una mano nunca se nombran en el diario.
+- Aplazadas: Mediterranean Trade Control (21) y Trade Rivalry with England (29), porque sus tablas de comercio viven dentro de la máquina del Invierno; Natural Disasters (115) y Asian Wako Pirates (119), que necesitan tocar asentamientos y piratería oceánica con cuidado.
+
 **Las tandas siguientes (propuesta).**
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).

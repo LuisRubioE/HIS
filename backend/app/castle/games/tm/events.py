@@ -955,6 +955,312 @@ REGISTRY.update({
 })
 
 
+# ── batch 3: cards, resources and conditional VP ────────────────────────────
+
+def _draw(port, faction: str, deck: str, n: int = 1) -> int:
+    f = getattr(port, "draw_to_hand", None)
+    return sum(1 for _ in range(n) if f and f(faction, deck))
+
+
+def _steal(port, frm: str, to: str) -> bool:
+    f = getattr(port, "steal_card", None)
+    return bool(f and frm != to and f(frm, to))
+
+
+def _holds(gv, turn, player: str, sid: str) -> bool:
+    b = _board(gv, turn)
+    return b.player_of(b.controller(sid)) == player and not _status(gv, sid, "unrest")
+
+
+def _settlement_zones(gv, player: str) -> Dict[str, int]:
+    cols = gv.get("colonies") if isinstance(gv.get("colonies"), dict) else {}
+    out: Dict[str, int] = {}
+    for c in cols.values():
+        if isinstance(c, dict) and c.get("owner") == player and c.get("ocean"):
+            out[str(c["ocean"])] = out.get(str(c["ocean"]), 0) + 1
+    return out
+
+
+# TM-036 Spice Trade
+def _spice_begin(port, player):
+    gv = port.gv()
+    t = port.turn()
+    rep = {"nid": "TM-036", "player": player}
+    if player == "muslim":
+        if _holds(gv, t, "muslim", "agadir") and _holds(gv, t, "muslim", "tangier"):
+            if _vp(gv, "muslim", "vp_spice_1", "Spice trade (1 VP)", 1, once=False):
+                rep["vp"] = 1
+            port.save_gv(gv)
+            port.log("tm_event", rep)
+            return _form("Spice Trade", [_pick("to", "Give a card from the deck to", [{"value": q, "label": PNAME[q]} for q in PLAYERS if q != "muslim"])])
+        rep["note"] = "the Muslim does not hold both Agadir and Tangier"
+    elif player in ("spain", "france"):
+        b = _board(gv, t)
+        ok = any(b.player_of(b.controller(m)) == player or MN.ally_power(m, gv, _mstate(gv, m)) == MN.MAIN_POWER[player]
+                 for m in ("genoa", "venice"))
+        if ok:
+            return _form("Spice Trade", [_pick("who", "Who gains 1 VP", [
+                {"value": "me", "label": f"{PNAME[player]} gains 1 VP and the Muslim draws a card"},
+                {"value": "muslim", "label": f"The Muslim gains 1 VP and {PNAME[player]} draws a card"}])])
+        rep["note"] = "neither Genoa nor Venice held or allied"
+    elif player == "portugal":
+        zones = _settlement_zones(gv, "portugal")
+        if _holds(gv, t, "portugal", "anfa") and _holds(gv, t, "portugal", "agadir") \
+                and any(z.endswith("_3") or z == "3" for z in zones):
+            if _vp(gv, "portugal", "vp_spice_2", "Spice trade (2 VP)", 2, once=False):
+                rep["vp"] = 2
+        else:
+            rep["note"] = "Portugal needs Anfa, Agadir and a settlement in Ocean Zone 3"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+def _spice_finish(port, player, p, answers):
+    gv = port.gv()
+    if player == "muslim":
+        to = _chosen(answers, _field(p, "to"))[0]
+        port.log("tm_event", {"nid": "TM-036", "player": player, "gave_to": to, "drawn": _draw(port, to, "main")})
+        return None
+    who = _chosen(answers, _field(p, "who"))[0]
+    gainer, drawer = (player, "muslim") if who == "me" else ("muslim", player)
+    _vp(gv, gainer, "vp_spice_1", "Spice trade (1 VP)", 1, once=False)
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-036", "player": player, "vp_to": gainer, "vp": 1, "drew": drawer, "drawn": _draw(port, drawer, "main")})
+    return None
+
+
+# TM-081 Kingdom Tribute (partial)
+def _tribute_begin(port, player):
+    return _form("Kingdom Tribute", [_pick("n", "Cards to draw", [
+        {"value": "2", "label": "2 cards"},
+        {"value": "3", "label": "3 cards (each other player puts unrest in a space of yours; you discard a card and take a resource)"}])])
+
+
+def _tribute_finish(port, player, p, answers):
+    n = int(_chosen(answers, _field(p, "n"))[0])
+    gv = port.gv()
+    tv = dict(gv.get("tm_vp") or {})
+    cards = dict(tv.get("cards") or {})
+    cards[player] = list(cards.get(player) or []) + [{"sign": -1, "note": "Kingdom Tribute"}]
+    tv["cards"] = cards
+    gv["tm_vp"] = tv
+    port.save_gv(gv)
+    rep = {"nid": "TM-081", "player": player, "drawn": _draw(port, player, "main", n), "minus_card": True}
+    if n == 3:
+        rep["resources"] = _draw(port, player, "naval")
+        rep["note"] = "each other player puts an unrest marker in an unoccupied space of yours, and you discard a card: by hand"
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-083 Missive between Kings (partial)
+def _missive(port, player):
+    port.log("tm_event", {"nid": "TM-083", "player": player, "drawn": _draw(port, player, "main", 2),
+                          "resources": _draw(port, player, "naval"), "note": "give one card (not a Home card or the Papal Bull) with Give"})
+    return None
+
+
+# TM-099 Aixa, Palace Intrigue (partial)
+def _aixa(port, player):
+    port.log("tm_event", {"nid": "TM-099", "player": player, "resources": _draw(port, player, "naval")})
+    return None
+
+
+# TM-107 Resistance of the Beltranejos (partial)
+def _beltr_res(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-107", "player": player}
+    if not gv.get("beltranejos_surrender"):
+        rep["note"] = "not playable: the Beltranejos have not surrendered"
+        port.log("tm_event", rep)
+        return None
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "tui", "beltranejos")
+    for s in ("tui", "sanabria"):
+        _ms(gv).append({"kind": "unit", "space": s, "ctype": "beltranejos.inf.1", "v": 1, "face": "R"})
+    if _vp(gv, "portugal", "vp_beltr_res", "Beltranejos resistance (1 VP)", 1):
+        rep["vp"] = 1
+    rep.update(control=["Tui"], units=["a regular in Tui", "a regular in Sanabria"])
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-110 Baza, Guadix and Almeria Capitulate (partial)
+BGA = ("baza", "guadix", "almeria")
+
+
+def _bga(port, player):
+    gv = port.gv()
+    b = _board(gv, port.turn())
+    sp = [s for s in BGA if b.player_of(b.controller(s)) == "spain"]
+    na = [s for s in BGA if b.controller(s) == "nasrid"]
+    rep = {"nid": "TM-110", "player": player}
+    if len(sp) == 2 and len(na) == 1:
+        de._tm_set_control(gv["tm_markers"], de._tm_board_def(), na[0], "castile")
+        rep["control"] = [mv.place_name(na[0])]
+        rep["note"] = "displace the opposing units there by hand"
+        port.save_gv(gv)
+    else:
+        rep["note"] = "not playable: Spain must hold two of Baza, Guadix and Almería and the Nasrids the third"
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-112 Boabdil Captured by the Catholic Monarchs
+def _boabdil_begin(port, player):
+    rep = {"nid": "TM-112", "player": player, "stolen": [{"from": "muslim", "to": "spain", "ok": _steal(port, "muslim", "spain")}]}
+    gv = port.gv()
+    m = next((x for x in _ms(gv) if x.get("kind") == "leader" and x.get("id") == "boabdil"
+              and str(x.get("space") or "") in de._tm_board_def()["spaces"]), None)
+    if not m:
+        rep["note"] = "Boabdil is not on the map"
+        port.log("tm_event", rep)
+        return None
+    rep["captured"] = {"leader": "Boabdil", "from": mv.place_name(m["space"])}
+    m["space"] = "dungeon.spain"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return _form("Boabdil captured", [_pick("free", "Boabdil", [
+        {"value": "keep", "label": "Keep him in the Spanish dungeon"},
+        {"value": "free", "label": "Free him now: Spain gains 1 VP and the Muslim places him in a Nasrid key"}])]) | {"who": "spain"}
+
+
+def _boabdil_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "place":
+        sid = _chosen(answers, _field(p, "key"))[0]
+        next(x for x in _ms(gv) if x.get("kind") == "leader" and x.get("id") == "boabdil")["space"] = sid
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-112", "player": "muslim", "placed": mv.place_name(sid)})
+        return None
+    if _chosen(answers, _field(p, "free"))[0] == "keep":
+        port.log("tm_event", {"nid": "TM-112", "player": "spain", "note": "Boabdil stays in the Spanish dungeon"})
+        return None
+    rep = {"nid": "TM-112", "player": "spain", "note": "Boabdil freed (he may not combine Command Rating with El Zagal)"}
+    if _vp(gv, "spain", "vp_boabdil", "Boabdil liberated (1 VP)", 1):
+        rep["vp"] = 1
+    b = _board(gv, port.turn())
+    keys = [s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("type") == "key" and b.controller(s) == "nasrid"]
+    m = next(x for x in _ms(gv) if x.get("kind") == "leader" and x.get("id") == "boabdil")
+    if not keys:
+        m["space"] = "turn_track"
+        rep["note"] += "; no Nasrid key to place him: he waits on the Turn Track"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    if not keys:
+        return None
+    return _form("Boabdil freed", [_pick("key", "Place Boabdil in", _space_opts(keys))]) | {"who": "muslim", "data": {"step": "place"}}
+
+
+# TM-116 Portuguese Commercial Settlements
+def _pcs(port, player):
+    gv = port.gv()
+    zones = _settlement_zones(gv, "portugal")
+    n = sum(1 if k == 1 else 2 for k in zones.values())
+    dice = port.roll(n, "TM-116 Portuguese Commercial Settlements") if n else []
+    fives, sixes = dice.count(5), dice.count(6)
+    rep = {"nid": "TM-116", "player": player, "dice": dice, "zones": len(zones)}
+    for _ in range(sixes):
+        _vp(gv, "portugal", "vp_settlements_p", "Portuguese settlements (1 VP)", 1, once=False)
+    if sixes:
+        rep["vp"] = sixes
+    port.save_gv(gv)
+    if fives:
+        rep["resources"] = _draw(port, "portugal", "naval", fives)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-123 Jews Expelled (partial)
+def _jews(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-123", "player": player,
+           "stolen": [{"from": q, "to": player, "ok": _steal(port, q, player)} for q in ("spain", "portugal") if q != player]}
+    if _vp(gv, "france", "vp_jews", "Jews expelled (1 VP)", 1):
+        rep["vp_to"], rep["vp"] = "france", 1
+    port.save_gv(gv)
+    rep["drew"], rep["drawn"] = "muslim", _draw(port, "muslim", "main")
+    rep["note"] = "keep one of the two cards taken and discard the other, by hand"
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-127 Bartolomé de las Casas (partial)
+def _casas(port, player):
+    rep = {"nid": "TM-127", "player": player, "resources": _draw(port, player, "naval"), "drawn": _draw(port, player, "main")}
+    if player != "spain":
+        rep["stolen"] = [{"from": "spain", "to": player, "ok": _steal(port, "spain", player)}]
+        rep["note"] = "exchange it for one of yours or give it back, with Give"
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-108 Slave Trade (partial)
+def _slave_begin(port, player):
+    return _form("Slave Trade", [_pick("option", "Option", [
+        {"value": "res", "label": "Three naval resources: one onto a Nao or an empty settlement (by hand), two to your Player Card"},
+        {"value": "die", "label": "Roll a die: 4-6 a card and 2 CP; 1-3 2 CP or a resource"}])])
+
+
+def _slave_finish(port, player, p, answers):
+    if p["data"].get("step") == "low":
+        c = _chosen(answers, _field(p, "low"))[0]
+        rep = {"nid": "TM-108", "player": player, "choice": c}
+        if c == "res":
+            rep["resources"] = _draw(port, player, "naval")
+        else:
+            p["data"]["cp"] = 2
+        port.log("tm_event", rep)
+        return None
+    if _chosen(answers, _field(p, "option"))[0] == "res":
+        port.log("tm_event", {"nid": "TM-108", "player": player, "resources": _draw(port, player, "naval", 3),
+                              "note": "put one of the three onto a Nao or an empty settlement by hand"})
+        return None
+    d = port.roll(1, "TM-108 Slave Trade")[0]
+    if d >= 4:
+        p["data"]["cp"] = 2
+        port.log("tm_event", {"nid": "TM-108", "player": player, "die": d, "drawn": _draw(port, player, "main")})
+        return None
+    port.log("tm_event", {"nid": "TM-108", "player": player, "die": d})
+    return _form("Slave Trade", [_pick("low", f"Die {d}", [{"value": "cp", "label": "2 CP of actions"},
+                                                             {"value": "res", "label": "A resource to your Player Card"}])]) | {"data": {"step": "low"}}
+
+
+_cp_data = lambda player, p: (p.get("data") or {}).get("cp")
+HANDLERS.update({
+    "TM-036": H(_spice_begin, _spice_finish),
+    "TM-081": H(_tribute_begin, _tribute_finish),
+    "TM-083": H(_missive),
+    "TM-099": H(_aixa, cp=2),
+    "TM-107": H(_beltr_res),
+    "TM-110": H(_bga, cp=4),
+    "TM-112": H(_boabdil_begin, _boabdil_finish),
+    "TM-116": H(_pcs, cp=lambda player, p: 2 if player == "portugal" else 5),
+    "TM-123": H(_jews, cp=2),
+    "TM-127": H(_casas),
+    "TM-108": H(_slave_begin, _slave_finish, cp=_cp_data),
+})
+REGISTRY.update({
+    "TM-036": _e("auto", "Checks the player's condition (Agadir and Tangier; Genoa or Venice; Anfa, Agadir and Zone 3) and gives the VP and the cards."),
+    "TM-081": _e("partial", "The 2 or 3 cards, the -1 Card marker for next turn and, with 3, the resource.",
+                 "With 3: each other player's unrest marker and the card you discard."),
+    "TM-083": _e("partial", "The two cards and the naval resource.", "The card you give (with Give)."),
+    "TM-099": _e("partial", "The naval resource and the 2 CP.", "Looking at the other hand (with Show)."),
+    "TM-107": _e("partial", "Tui to the Beltranejos, a regular in Tui and one in Sanabria, Portugal's VP (only once they have surrendered).",
+                 "Tui's rules as a new key (20.4)."),
+    "TM-110": _e("partial", "Checks the condition and gives Spain the third space; the 4 CP.", "Displacing the opposing units there."),
+    "TM-112": _e("auto", "The card from the Muslim hand, Boabdil to the Spanish dungeon, Spain's choice, and if freed the VP and the Muslim's key."),
+    "TM-116": _e("auto", "The dice per zone with Portuguese settlements, a resource per 5 and a VP per 6; the CP."),
+    "TM-123": _e("partial", "A random card from Spain's and Portugal's hands, France's VP, the Muslim's card, the 2 CP.",
+                 "Keeping one of the two cards and discarding the other."),
+    "TM-127": _e("partial", "The naval resource, the card and (not for Spain) a random card from the Spanish hand.",
+                 "Exchanging or returning it (with Give)."),
+    "TM-108": _e("partial", "Either option: the resources, or the die with its card, CP or resource.",
+                 "Putting one resource onto a Nao or an empty settlement."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:

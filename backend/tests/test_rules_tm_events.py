@@ -416,3 +416,102 @@ def test_a_new_pope_in_the_winter_draws_no_card():
     assert port.drawn == [] and p["asks"] == "portugal" and p["player"] is None
     EV.skip(port, "portugal")
     assert not EV.pending(port._gv)
+
+
+# ── batch 3: cards, resources and conditional VP ────────────────────────────
+
+class FakeHands(FakeEv):
+    def __init__(self, gv, dice=()):
+        super().__init__(gv, dice=dice)
+        self.stolen = []
+
+    def steal_card(self, frm, to):
+        self.stolen.append((frm, to))
+        return True
+
+
+def test_spice_trade_by_each_player():
+    gv = _gv()
+    for s in ("agadir", "tangier"):
+        _own(gv, s, "north_africa")
+    port = FakeHands(gv)
+    _play(port, "TM-036", "muslim")
+    assert _vp(port, "muslim") == ["vp_spice_1"]
+    EV.answer(port, "muslim", {"to": "france"})
+    assert port.drawn == [("france", "main")]
+    gv = _gv()
+    gv["tm_minors"] = {"genoa": {"control": "spain"}}
+    port = FakeHands(gv)
+    _play(port, "TM-036", "spain")
+    EV.answer(port, "spain", {"who": "muslim"})
+    assert _vp(port, "muslim") == ["vp_spice_1"] and port.drawn == [("spain", "main")]
+    gv = _gv()
+    for s in ("anfa", "agadir"):
+        _own(gv, s, "portugal")
+    gv["colonies"] = {"x": {"owner": "portugal", "ocean": "ocean_3"}}
+    port = FakeHands(gv)
+    assert _play(port, "TM-036", "portugal") is None and _vp(port, "portugal") == ["vp_spice_2"]
+
+
+def test_kingdom_tribute_three_cards():
+    port = FakeHands(_gv())
+    _play(port, "TM-081", "france")
+    EV.answer(port, "france", {"n": "3"})
+    assert port.drawn == [("france", "main")] * 3 + [("france", "naval")]
+    assert port._gv["tm_vp"]["cards"]["france"][-1]["sign"] == -1
+
+
+def test_boabdil_captured_freed_and_placed():
+    gv = _gv()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != "boabdil"] + [{"kind": "leader", "id": "boabdil", "space": "malaga"}]
+    _own(gv, "granada", "nasrid")
+    port = FakeHands(gv)
+    p = _play(port, "TM-112", "france")
+    assert port.stolen == [("muslim", "spain")] and p["asks"] == "spain"
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "boabdil")["space"] == "dungeon.spain"
+    p = EV.answer(port, "spain", {"free": "free"})
+    assert _vp(port, "spain") == ["vp_boabdil"] and p["asks"] == "muslim"
+    key = p["form"]["fields"][0]["options"][0]["value"]
+    EV.answer(port, "muslim", {"key": key})
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "boabdil")["space"] == key
+
+
+def test_portuguese_commercial_settlements():
+    gv = _gv()
+    gv["colonies"] = {"a": {"owner": "portugal", "ocean": "ocean_1"}, "b": {"owner": "portugal", "ocean": "ocean_2"},
+                      "c": {"owner": "portugal", "ocean": "ocean_2"}}
+    port = FakeHands(gv, dice=[5, 6, 2])                                        # zone 1: one die; zone 2: two
+    _play(port, "TM-116", "spain")
+    assert _vp(port, "portugal") == ["vp_settlements_p"] and port.drawn == [("portugal", "naval")]
+    assert port.cps == [("spain", 5)]
+
+
+def test_conditions_that_fail_do_nothing():
+    port = FakeHands(_gv())
+    _play(port, "TM-107", "portugal")                                         # the Beltranejos have not surrendered
+    assert "not playable" in port.logged("tm_event")[0]["note"] and not _vp(port, "portugal")
+    _play(port, "TM-110", "spain")
+    assert "not playable" in port.logged("tm_event")[1]["note"]
+
+
+def test_baza_guadix_almeria():
+    gv = _gv()
+    _own(gv, "baza", "castile")
+    _own(gv, "guadix", "castile")
+    _own(gv, "almeria", "nasrid")
+    port = FakeHands(gv)
+    _play(port, "TM-110", "spain")
+    b = E.board(port._gv, 1)
+    assert b.player_of(b.controller("almeria")) == "spain" and port.cps == [("spain", 4)]
+
+
+def test_jews_expelled_and_slave_trade():
+    port = FakeHands(_gv())
+    _play(port, "TM-123", "muslim")
+    assert port.stolen == [("spain", "muslim"), ("portugal", "muslim")] and _vp(port, "france") == ["vp_jews"]
+    assert port.drawn == [("muslim", "main")] and port.cps == [("muslim", 2)]
+    port = FakeHands(_gv(), dice=[2])
+    _play(port, "TM-108", "spain")
+    p = EV.answer(port, "spain", {"option": "die"})
+    EV.answer(port, "spain", {"low": "cp"})
+    assert port.cps == [("spain", 2)]
