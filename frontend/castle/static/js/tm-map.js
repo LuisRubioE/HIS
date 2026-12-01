@@ -2724,7 +2724,7 @@ export async function renderTmMap(game, ctx) {
   ensureBoardPieces();
   showTab(_tab);
   draw();
-  renderPanel(); renderBoxes(); renderEngage(); renderImpulse();
+  renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPlague();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
@@ -2809,4 +2809,25 @@ function renderImpulse() {
   bar.querySelector('[data-cp="event"]')?.addEventListener('click', () =>
     S.ctx.api.tmEventCp(S.game.id, { cp: parseInt(bar.querySelector('#tm-cp-ev').value, 10) || 0 }, S.ctx.faction())
       .then(() => S.ctx.reload()).catch(err));
+}
+
+// A move out of a Plague space waiting for its losses (13.1; backend castle/games/tm/plague.py).
+function renderPlague() {
+  const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
+  let box = document.getElementById('tm-plague');
+  if (!box) { box = document.createElement('div'); box.id = 'tm-plague'; box.className = 'tm-tool text-sm'; box.style.margin = '.3rem 0';
+    sec.insertBefore(box, document.getElementById('tm-board-body')); }
+  const p = (S.game.game_variables || {}).tm_plague;
+  if (!p) { box.hidden = true; box.innerHTML = ''; return; }
+  const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && (p.player === me || S.ctx.canEnable());
+  const avail = (p.picks || []).filter(x => x.cls);
+  box.hidden = false;
+  box.innerHTML = `⚕ <strong>Plague</strong> (13.1): ${ESC(PLAYER_LABEL[p.player] || p.player)}'s move out of ${ESC(placeName(p.from))} lost <strong>${p.hits}</strong> unit${p.hits === 1 ? '' : 's'}${(p.leaders_out || []).length ? ` and ${p.leaders_out.length} leader${p.leaders_out.length === 1 ? '' : 's'} to the Turn Track` : ''}.
+    ${mine ? `<div class="text-xs">Choose which units die: ${picksEditor(avail, 'pl', false)} <button class="btn-primary btn-sm" data-pl="go">Lose these and move on</button> <span class="error-msg" id="tm-pl-err"></span></div>`
+      : '<span class="text-muted text-xs">Waiting for its player to choose the losses.</span>'}`;
+  box.querySelector('[data-pl="go"]')?.addEventListener('click', async (ev) => {
+    ev.currentTarget.disabled = true;
+    try { await S.ctx.api.tmPlague(S.game.id, { losses: readPicks(box, avail, 'pl') }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { ev.currentTarget.disabled = false; box.querySelector('#tm-pl-err').textContent = e.message; }
+  });
 }

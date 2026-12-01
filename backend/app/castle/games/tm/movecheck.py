@@ -307,9 +307,6 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
     if (to, "plague") in statuses:
         warn.append(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1)")
-    if (frm, "plague") in statuses:
-        notes.append("leaving a Plague space: a die for each unit (1-3 eliminated) and each leader "
-                     "(1-2 to the Turn Track), not rolled by the server yet (13.1)")
     siege = E.sieges(gv).get(frm)
     if siege and siege.get("besieger") == player and siege.get("turn") == turn \
             and impulse is not None and impulse <= int(siege.get("since_impulse") or 0):

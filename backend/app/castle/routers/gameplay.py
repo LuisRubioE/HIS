@@ -1590,6 +1590,10 @@ def tm_move(
 ):
     """Move pieces on the TM map (castle/games/tm/moves.py): what the page's
     finishMove did, on the server. Refused with the page's own reasons."""
+    return _tm_move_impl(game_id, data, db, current_user)
+
+
+def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plague_done: bool = False):
     from ..games.tm import moves as tm_moves
     game = _tm_participant(db, game_id, current_user)
     gv = game.game_variables or {}
@@ -1599,7 +1603,39 @@ def tm_move(
     from ..games.tm.engagement_db import DbPort as _EngPort
     if tm_eng.state(gv):
         raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
+    if gv.get("tm_plague"):
+        raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
+    from ..games.tm import plague as tm_plague
+    if not plague_done and chk is not None and tm_plague.here(gv, data.from_) \
+            and (tm_plague.units_of(data.picks) or tm_plague.leaders_of(data.picks)):
+        # 13.1: a die for each unit (1-3 eliminated, the player chooses which) and each leader (1-2: Turn Track)
+        rng = deck_engine.rng_for(db, game)
+        r = tm_plague.roll(data.picks, lambda why: rng.die(why=why))
+        turn = game.current_turn or 1
+        mover = tm_eng.player_of((tm_eng.mover_powers(data.picks) or [None])[0])
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_roll",
+                         dict(r, place=tm_moves.place_name(data.from_), player=mover))
+        losses = tm_plague.auto_losses(data.picks, r["hits"])
+        if losses is None:
+            pend = {"from": data.from_, "to": data.to, "picks": data.picks, "hits": r["hits"],
+                    "leaders_out": r["leaders_out"], "player": mover, "turn": turn}
+            deck_engine._tm_save_gv(db, game, dict(gv, tm_plague=pend))
+            db.commit()
+            return {"plague": pend, "text": None}
+        gv2, left = tm_plague.apply(gv, data.from_, data.picks, losses, r["leaders_out"])
+        deck_engine._tm_save_gv(db, game, gv2)
+        if losses or r["leaders_out"]:
+            deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_losses",
+                             {"place": tm_moves.place_name(data.from_), "player": mover,
+                              "lost": tm_eng.describe(gv, data.from_, losses) if losses else None,
+                              "leaders": r["leaders_out"], "auto": True})
+        if not tm_plague.units_of(left) and not tm_plague.leaders_of(left):
+            db.commit()
+            return {"text": "nobody left to move: lost to the Plague", "plague": r}
+        data = data.model_copy(update={"picks": left})
+        gv = game.game_variables or {}
+        chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     from ..games.tm import naval as tm_naval
     if tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
         # 16.1: a naval move the enemy may answer (interception, avoid battle, naval combat)
@@ -1953,6 +1989,46 @@ def tm_siege_retreat(
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_retreat", res)
     db.commit()
     return res
+
+
+class _TmPlagueIn(BaseModel):
+    losses: list = []                 # [{cls, n}]: the units lost to the Plague
+
+
+@router.post("/games/{game_id}/tm/plague")
+def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Query(None),
+                     db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """13.1: the moving player chooses the units lost to the Plague; then the move goes on."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import moves as tm_moves
+    from ..games.tm import plague as tm_plague
+    game = _tm_participant(db, game_id, current_user)
+    gv = game.game_variables or {}
+    pend = gv.get("tm_plague")
+    if not pend:
+        raise HTTPException(400, "No move is waiting for Plague losses")
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not mod and not any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed"
+                           for p in game.players):
+        raise HTTPException(403, "Not your move")
+    try:
+        tm_plague.check_losses(pend["picks"], body.losses, pend["hits"])
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    gv2, left = tm_plague.apply(gv, pend["from"], pend["picks"], body.losses, pend.get("leaders_out") or [])
+    gv2 = dict(gv2)
+    gv2.pop("tm_plague", None)
+    deck_engine._tm_save_gv(db, game, gv2)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_plague_losses",
+                     {"place": tm_moves.place_name(pend["from"]), "player": pend["player"],
+                      "lost": tm_eng.describe(gv, pend["from"], body.losses), "leaders": pend.get("leaders_out") or [],
+                      "auto": False})
+    if not tm_plague.units_of(left) and not tm_plague.leaders_of(left):
+        db.commit()
+        return {"text": "nobody left to move: lost to the Plague"}
+    return _tm_move_impl(game_id, _TmMoveIn(**{"from": pend["from"], "to": pend["to"], "picks": left}), db, current_user,
+                         plague_done=True)
 
 
 class _TmCpIn(BaseModel):

@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=80';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=69';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=81';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=70';
 import { renderIeMap, ieBusy } from './ie-map.js?v=18';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9604,6 +9604,10 @@ function _formatLogEntryText(e) {
         + (d.siege ? ' · under siege from now (an empty fortification)' : '')
         + (d.warning ? ` · ⚠ ${d.warning}` : '')
         + ((d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : '');
+    case 'tm_plague_roll':
+      return `⚕ Leaving ${esc(d.place)} with the Plague (13.1): ${(d.unit_dice || []).join(' ')}${(d.unit_dice || []).length ? ` → ${d.hits} unit${d.hits === 1 ? '' : 's'} lost` : ''}${Object.keys(d.leader_dice || {}).length ? `; leaders ${Object.entries(d.leader_dice).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}${(d.leaders_out || []).length ? ` → ${d.leaders_out.map(esc).join(', ')} to the Turn Track` : ''}` : ''}`;
+    case 'tm_plague_losses':
+      return `⚕ Lost to the Plague in ${esc(d.place)}: ${d.lost ? esc(d.lost) : 'no unit'}${(d.leaders || []).length ? `; ${d.leaders.map(esc).join(', ')} to the Turn Track` : ''}${d.auto ? '' : ' (chosen by its player)'}`;
     case 'tm_cp_spent':
       return `⏱ ${f(d.faction)} spends ${d.cp} CP: ${esc(d.label || d.action)}${d.note ? ` (${esc(d.note)})` : ''}${d.auto ? '' : ' · noted by the player'}`;
     case 'tm_event_cp':

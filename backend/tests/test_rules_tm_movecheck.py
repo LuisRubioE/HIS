@@ -126,7 +126,7 @@ def test_plague():
     assert _warned(_chk(gv, a, x, INF), "Plague")
     gv = _gv(_unit(a), {"kind": "status", "space": a, "type": "plague"})
     res = _chk(gv, a, x, INF)
-    assert not res["warnings"] and any("Plague" in n for n in res["notes"])
+    assert not res["warnings"] and not any("Plague" in n for n in res["notes"])   # leaving: the server rolls (plague.py)
 
 
 def test_besiegers_do_not_move_in_the_impulse_of_the_siege():
