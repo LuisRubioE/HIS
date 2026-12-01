@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=81';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=70';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=71';
 import { renderIeMap, ieBusy } from './ie-map.js?v=18';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9604,7 +9604,14 @@ function _formatLogEntryText(e) {
         + (d.siege ? ' · under siege from now (an empty fortification)' : '')
         + (d.warning ? ` · ⚠ ${d.warning}` : '')
         + ((d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : '');
-    case 'tm_plague_roll':
+    case 'tm_nao_voyage': {
+      const P = ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.player] || d.player;
+      const z = (x) => String(x || '').replace('ocean_', 'Ocean Zone ').replace('built_naos', 'the Built Naos box').replace('turn_track', 'the Turn Track');
+      const nav = (d.navigation || []).map(n => `Navigation ${esc(n.nao)} ${n.dice.join('+')}: ${n.result === 'ok' ? 'no effect' : n.result}`);
+      const t = d.terra ? `Terra Incognita ${esc(d.terra.nao)} ${d.terra.dice.join('+')}${d.terra.mods ? ` +${d.terra.mods}` : ''}: ${({ explored: 'explored', cartography: 'explored, 1 Cartography VP', damaged: 'damaged, back where it started', sunk: 'sunk', stay: 'no effect (Experienced Pilot), it does not advance' })[d.terra.result] || d.terra.result}` : null;
+      return `🧭 ${P}'s Naos sail from ${esc(z(d.from))} to ${esc(z(d.to))}: ${[...nav, t].filter(Boolean).join(' · ') || 'an explored zone, no roll'}${(d.moved || []).length ? '' : ' · none arrives'}${(d.warnings || []).length ? ` · ⚠ ${d.warnings.map(esc).join('; ')}` : ''}`;
+    }
+    case 'tm_plague_leave':
       return `⚕ Leaving ${esc(d.place)} with the Plague (13.1): ${(d.unit_dice || []).join(' ')}${(d.unit_dice || []).length ? ` → ${d.hits} unit${d.hits === 1 ? '' : 's'} lost` : ''}${Object.keys(d.leader_dice || {}).length ? `; leaders ${Object.entries(d.leader_dice).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}${(d.leaders_out || []).length ? ` → ${d.leaders_out.map(esc).join(', ')} to the Turn Track` : ''}` : ''}`;
     case 'tm_plague_losses':
       return `⚕ Lost to the Plague in ${esc(d.place)}: ${d.lost ? esc(d.lost) : 'no unit'}${(d.leaders || []).length ? `; ${d.leaders.map(esc).join(', ')} to the Turn Track` : ''}${d.auto ? '' : ' (chosen by its player)'}`;

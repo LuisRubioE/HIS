@@ -1614,7 +1614,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         r = tm_plague.roll(data.picks, lambda why: rng.die(why=why))
         turn = game.current_turn or 1
         mover = tm_eng.player_of((tm_eng.mover_powers(data.picks) or [None])[0])
-        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_roll",
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_leave",
                          dict(r, place=tm_moves.place_name(data.from_), player=mover))
         losses = tm_plague.auto_losses(data.picks, r["hits"])
         if losses is None:

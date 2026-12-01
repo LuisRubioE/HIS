@@ -167,7 +167,7 @@ function oceanRows(zone, ro) {
   const can = ex.filter(p => !holders.includes(p));
   h += `<div class="tm-row"><span class="tm-lbl">Cartography</span><span class="text-xs"><strong>${left} of ${tot}</strong> 1 VP marker${tot === 1 ? '' : 's'} left in the box${holders.length ? ` · won by ${holders.map(p => ESC(PLAYER_LABEL[p])).join(', ')}` : ''}</span>`;
   if (!ro && left && can.length) h += `<span class="tm-acts">${can.map(p => `<button class="btn-primary btn-sm" data-act="cart" data-p="${p}" title="${ESC(PLAYER_LABEL[p])} rolled Gain VP (11+ on the Terra Incognita or Cartography table): the marker goes on their card">＋1 VP ${ESC(PLAYER_LABEL[p])}</button>`).join(' ')}</span>`;
-  h += `</div><div class="text-muted text-xs" style="margin:-.1rem 0 .3rem">Explore: Terra Incognita 9-10 explored, 11+ explored and 1 Cartography VP (2D6 + crew). Cartography roll later from here: 11+ for the VP. One marker per player per zone.</div>`;
+  h += `</div><div class="text-muted text-xs" style="margin:-.1rem 0 .3rem">When a player's Nao sails into a zone it has not explored, the server rolls Terra Incognita (2D6 + crew: 9-10 explored, 11+ explored and 1 Cartography VP) and the Navigation Checks of the Hazardous Passages. Cartography roll later from here: 11+ for the VP. One marker per player per zone.</div>`;
   return h;
 }
 function neighbours(id, naval) {
