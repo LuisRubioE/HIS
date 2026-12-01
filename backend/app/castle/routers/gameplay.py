@@ -654,6 +654,31 @@ def ie_land_battle_declare(
     return r
 
 
+class IeLandBattleAnswer(BaseModel):
+    add: Optional[bool] = None         # recoil: the victor inflicts +1 loss on both sides
+    plan: Optional[dict] = None        # losses: {unit key: steps}
+    first: Optional[str] = None        # losses: the unit of the main force that takes the first
+    dest: Optional[dict] = None        # retreat: {unit key: space}
+    keys: Optional[list] = None        # advance: the units that advance
+
+
+@router.post("/games/{game_id}/ie/land-battle/answer")
+def ie_land_battle_answer(
+    game_id: int, data: IeLandBattleAnswer, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    """The battle's steps after the dice (18.4 to 18.7): recoil, losses, retreat, advance."""
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        r = deck_engine.ie_land_battle_answer(db, game, player, data.model_dump(exclude_none=True), current_user.id,
+                                              current_user.display_name, is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
 @router.get("/games/{game_id}/ie/land-battle")
 def ie_land_battle_view(game_id: int, db: Session = Depends(get_db),
                         current_user: his_models.User = Depends(get_castle_user)):

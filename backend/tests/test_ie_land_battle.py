@@ -135,12 +135,32 @@ def test_the_austro_prussian_war(new_game, admin_api, player_api, db, monkeypatc
     v = ge("POST", f"/games/{gid}/ie/land-battle/declare", params={"faction": "germany"}, json={
         "support": {"silesia": ["germany_army_2"]}, "extra": 1, "notes": "New Rifles", "hold": ["germany_army_7"]}).json()
     assert v["step"] == "def" and dict(v["modifiers"]["att"])["Firepower"] == 4
-    r = au("POST", f"/games/{gid}/ie/land-battle/declare", params={"faction": "austria"}, json={
-        "support": {"bohemia": ["austria_army_2"], "hanover": ["m_hanover_army"]}}).json()["done"]
+    v = au("POST", f"/games/{gid}/ie/land-battle/declare", params={"faction": "austria"}, json={
+        "support": {"bohemia": ["austria_army_2"], "hanover": ["m_hanover_army"]}}).json()["battle"]
+    gv = admin_api("GET", f"/games/{gid}").json()["game_variables"]
+    r = gv["ie_last_battle"]
     assert r["totals"] == {"att": 7, "def": 4} and r["bdrm"] == 3
     assert r["diff"] == 6 and r["result"]["decisive"] and (r["result"]["att"], r["result"]["def"]) == (0, 2)
-    gv = admin_api("GET", f"/games/{gid}").json()["game_variables"]
-    assert "ie_battle" not in gv and gv["ie_last_battle"]["diff"] == 6
+    # the attacker takes no loss; AU, for the Saxons, takes two: the first on the main force
+    assert v["step"] == "loss_def" and v["answering"] == "austria" and v["choices"]["n"] == 2
+    bad = au("POST", f"/games/{gid}/ie/land-battle/answer", params={"faction": "austria"}, ok=False,
+             json={"plan": {"bohemia|austria_army_2|0": 2}, "first": "bohemia|austria_army_2|0"})
+    assert bad.status_code == 400 and "main force" in bad.json()["detail"]
+    v = au("POST", f"/games/{gid}/ie/land-battle/answer", params={"faction": "austria"}, json={
+        "plan": {"saxony|m_saxony_army|0": 1, "bohemia|austria_army_2|0": 1}, "first": "saxony|m_saxony_army|0"}).json()["battle"]
+    assert v["step"] == "retreat" and "bohemia" in v["choices"]["options"] and "berlin" not in v["choices"]["options"]
+    v = au("POST", f"/games/{gid}/ie/land-battle/answer", params={"faction": "austria"},
+           json={"dest": {"saxony|m_saxony_army|0": "bohemia"}}).json()["battle"]
+    assert v["step"] == "advance"
+    done = ge("POST", f"/games/{gid}/ie/land-battle/answer", params={"faction": "germany"},
+              json={"keys": ["berlin|germany_army_1|0", "berlin|germany_army_3|0"]}).json()
+    assert "done" in done
+    ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["ie_markers"]
+    at = {m["type"]: (m["space"], m.get("face") or 0) for m in ms if m["type"] in (
+        "m_saxony_army", "austria_army_2", "germany_army_1", "germany_army_3", "germany_army_7")}
+    assert at == {"m_saxony_army": ("bohemia", 1), "austria_army_2": ("bohemia", 1), "germany_army_1": ("saxony", 0),
+                  "germany_army_3": ("saxony", 0), "germany_army_7": ("berlin", 0)}     # as in Image 2 of the example
+    assert "ie_battle" not in admin_api("GET", f"/games/{gid}").json()["game_variables"]
 
 
 def test_wrong_battles_are_refused(new_game, admin_api, player_api):
@@ -163,6 +183,94 @@ def test_an_independent_minor_defends_by_itself(new_game, admin_api, player_api,
     _rig(monkeypatch, [1, 6])
     ge = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
     ge("POST", f"/games/{gid}/ie/land-battle", json={"att": "berlin", "dfn": "saxony"}, params={"faction": "germany"})
-    r = ge("POST", f"/games/{gid}/ie/land-battle/declare", json={}, params={"faction": "germany"}).json()["done"]
+    ge("POST", f"/games/{gid}/ie/land-battle/declare", json={}, params={"faction": "germany"})
+    r = admin_api("GET", f"/games/{gid}").json()["game_variables"]["ie_last_battle"]
     assert r["decl"]["def"]["auto"] and r["att_roll"] == 3                     # Machine Guns: 1 is 3
     assert r["totals"] == {"att": 2, "def": 0}                                 # reduced, alone: 1 - 1
+
+
+# ── the losses (18.6) ────────────────────────────────────────────────────────
+
+def _units(ms, main, support=()):
+    return B.side_units(T.board(), ms, main, list(support), None)
+
+
+def test_a_force_of_armies_and_efs_loses_on_the_armies_and_an_ef_with_each():
+    board = T.board()
+    ms = _ms(ARMY("france_army_1", "algeria"), {"kind": "piece", "type": "france_ef", "space": "algeria"},
+             {"kind": "piece", "type": "france_ef", "space": "algeria"})
+    us = _units(ms, "algeria")
+    with pytest.raises(ValueError, match="takes its losses on the armies"):
+        B.apply_losses(board, ms, us, {"algeria|france_ef|0": 1}, "algeria|france_ef|0", 1, False)
+    new, rep = B.apply_losses(board, ms, us, {"algeria|france_army_1|0": 1}, "algeria|france_army_1|0", 1, False)
+    assert rep["reduced"] == ["algeria|france_army_1|0"] and rep["also"] == ["algeria|france_ef|0"]
+    assert len([m for m in new if m["type"] == "france_ef"]) == 1
+
+
+def test_an_eliminated_army_takes_its_ec_and_efs_alone_cannot_eliminate_armies():
+    board = T.board()
+    ms = _ms(ARMY("germany_army_1", "berlin", 1), {"kind": "piece", "type": "germany_ec", "space": "berlin"})
+    us = _units(ms, "berlin")
+    with pytest.raises(ValueError, match="EFs alone"):
+        B.apply_losses(board, ms, us, {"berlin|germany_army_1|0": 1}, "berlin|germany_army_1|0", 1, True)
+    new, rep = B.apply_losses(board, ms, us, {"berlin|germany_army_1|0": 1}, "berlin|germany_army_1|0", 1, False)
+    assert rep["eliminated"] == ["berlin|germany_army_1|0"] and rep["also"] == ["berlin|germany_ec|0"]
+    assert not [m for m in new if m["space"] == "berlin" and m["type"] in ("germany_army_1", "germany_ec")]
+
+
+def test_non_player_armies_go_last_and_no_loss_is_left_unchosen():
+    board = T.board()
+    ms = _ms(ARMY("austria_army_1", "bohemia"), ARMY("m_saxony_army", "bohemia", 1))
+    us = _units(ms, "bohemia")
+    with pytest.raises(ValueError, match="non-player army"):
+        B.apply_losses(board, ms, us, {"bohemia|m_saxony_army|0": 1}, "bohemia|m_saxony_army|0", 1, False)
+    with pytest.raises(ValueError, match="can still take more"):
+        B.apply_losses(board, ms, us, {"bohemia|austria_army_1|0": 1}, "bohemia|austria_army_1|0", 2, False)
+    new, rep = B.apply_losses(board, ms, us, {"bohemia|austria_army_1|0": 1, "bohemia|m_saxony_army|0": 1},
+                              "bohemia|austria_army_1|0", 2, False)
+    assert rep["reduced"] == ["bohemia|austria_army_1|0"] and rep["eliminated"] == ["bohemia|m_saxony_army|0"]
+    plan, first = B.auto_plan(us, 3, False, board, ms)
+    assert sum(plan.values()) == 3 and first == "bohemia|austria_army_1|0"
+
+
+def test_more_losses_than_steps_eliminate_all():
+    board = T.board()
+    ms = _ms(ARMY("france_army_1", "paris", 1))
+    us = _units(ms, "paris")
+    new, rep = B.apply_losses(board, ms, us, {"paris|france_army_1|0": 1}, "paris|france_army_1|0", 2, False)
+    assert rep["taken"] == 1 and rep["short"] == 1
+
+
+# ── retreat and advance (18.7) ───────────────────────────────────────────────
+
+def test_a_defender_with_nowhere_to_go_is_eliminated_and_loses_its_fort(new_game, admin_api, player_api, monkeypatch):
+    # Saxony alone and independent: every neighbour is someone else's
+    gid = _setup(new_game, admin_api, _ms(ARMY("germany_army_1", "berlin"), ARMY("germany_army_2", "berlin"),
+                                          ARMY("m_saxony_army", "saxony"),
+                                          extra=[{"kind": "piece", "type": "fort", "space": "saxony"}]))
+    _rig(monkeypatch, [6, 1])
+    ge = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
+    ge("POST", f"/games/{gid}/ie/land-battle", json={"att": "berlin", "dfn": "saxony"}, params={"faction": "germany"})
+    v = ge("POST", f"/games/{gid}/ie/land-battle/declare", json={}, params={"faction": "germany"}).json()
+    # 4 + 6 against 1 + 1 + 1: decisive; the Saxons (no player) lose two steps, cannot retreat
+    v = v.get("battle") or {}
+    assert v.get("step") == "advance"
+    ge("POST", f"/games/{gid}/ie/land-battle/answer", params={"faction": "germany"}, json={"keys": ["berlin|germany_army_1|0"]})
+    ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["ie_markers"]
+    assert not [m for m in ms if m["space"] == "saxony" and m["type"] in ("m_saxony_army", "fort")]
+    assert [m["type"] for m in ms if m["space"] == "saxony" and m["type"].startswith("germany_army")] == ["germany_army_1"]
+
+
+def test_hydraulic_recoil_lets_the_victor_add_a_loss_to_both(new_game, admin_api, player_api, monkeypatch):
+    gid = _setup(new_game, admin_api, _ms(*AUSTRO_PRUSSIAN, extra=AU_ALLIES), ie_hydraulic_recoil=True)
+    _rig(monkeypatch, [5, 3])                                                  # 5 + 3 against 3: +5, decisive, *
+    ge = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
+    au = player_api(f"p{FACTIONS['ie'].index('austria') + 1}")
+    ge("POST", f"/games/{gid}/ie/land-battle", json={"att": "berlin", "dfn": "saxony"}, params={"faction": "germany"})
+    ge("POST", f"/games/{gid}/ie/land-battle/declare", params={"faction": "germany"},
+       json={"support": {"silesia": ["germany_army_2"]}, "extra": 1, "hold": ["germany_army_7"]})
+    v = au("POST", f"/games/{gid}/ie/land-battle/declare", params={"faction": "austria"},
+           json={"support": {"bohemia": ["austria_army_2"]}}).json()["battle"]
+    assert v["step"] == "recoil" and v["answering"] == "germany"
+    v = ge("POST", f"/games/{gid}/ie/land-battle/answer", params={"faction": "germany"}, json={"add": True}).json()["battle"]
+    assert v["step"] == "loss_att" and v["losses"] == {"att": 1, "def": 3}

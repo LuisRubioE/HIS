@@ -1,6 +1,6 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=77';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=78';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=67';
-import { renderIeMap, ieBusy } from './ie-map.js?v=16';
+import { renderIeMap, ieBusy } from './ie-map.js?v=17';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -9823,8 +9823,25 @@ function _formatLogEntryText(e) {
         + `BDRM ${d.bdrm > 0 ? '+' + d.bdrm + ' attacker' : d.bdrm < 0 ? '+' + (-d.bdrm) + ' defender' : '0'}; dice ${f(d.attacker)} ${die(d.att_die, d.att_roll)}, ${esc(_ieSp(d.defender))} ${die(d.def_die, d.def_roll)}; differential ${d.diff > 0 ? '+' : ''}${d.diff}: `
         + `${r.victor === 'att' ? 'the attacker wins' : 'the defender wins'}${r.decisive ? ' DECISIVELY (18.8)' : ''}; losses ${r.att} attacker / ${r.def} defender`
         + `${r.both_plus_one ? ' (Hydraulic Recoil: +1 each)' : ''}${r.victor_may_add ? '; the victor may inflict +1 loss on both sides (Hydraulic Recoil)' : ''}`
-        + `${r.victor === 'att' ? '; the defender retreats and the attacker advances (18.7)' : ''} · apply the losses on the map`;
+        + `${r.victor === 'att' ? '; the defender retreats and the attacker advances (18.7)' : ''}`;
     }
+    case 'ie_battle_recoil':
+      return d.add ? '⚔ Hydraulic Recoil: the victor inflicts +1 loss on both sides' : '⚔ Hydraulic Recoil: the victor adds no loss';
+    case 'ie_battle_losses': {
+      const parts = [];
+      if ((d.reduced || []).length) parts.push(`reduced ${d.reduced.map(_ieUnit).join(', ')}`);
+      if ((d.eliminated || []).length) parts.push(`eliminated ${d.eliminated.map(_ieUnit).join(', ')}`);
+      if ((d.also || []).length) parts.push(`with them ${d.also.map(_ieUnit).join(', ')} (18.6.2, 18.6.3)`);
+      return `⚔ ${d.side === 'att' ? 'Attacker' : 'Defender'} losses (${d.taken} of ${d.n}${d.short ? `, ${d.short} more than its units could take` : ''}${d.auto ? ', by the server' : ''}): ${parts.join('; ') || 'none'}`;
+    }
+    case 'ie_battle_retreat': {
+      const to = Object.entries(d.moved || {}).map(([sp, ks]) => `${ks.map(_ieUnit).join(', ')} to ${esc(_ieSp(sp))}`);
+      return `⚔ Retreat from ${esc(_ieSp(d.dfn))} (18.7): ${to.join('; ') || 'nobody retreats'}${d.eliminated ? `; ${d.eliminated} unit${d.eliminated === 1 ? '' : 's'} eliminated (no legal space, or rebels)` : ''}${d.fort ? '; the fort there is lost' : ''}`;
+    }
+    case 'ie_battle_advance':
+      return `⚔ Advance into ${esc(_ieSp(d.dfn))} (18.7.1): ${(d.advanced || []).map(_ieUnit).join(', ')}${d.decisive ? ' · decisive: they may take another land battle action or move one more space, once this impulse (18.8)' : ''}`;
+    case 'ie_land_battle_done':
+      return `⚔ The land battle ${esc(_ieSp(d.att))} → ${esc(_ieSp(d.dfn))} is over: ${d.victor === 'att' ? 'the attacker' : 'the defender'} won${d.decisive ? ' decisively' : ''}${(d.ec_lost || []).length ? `; ${d.ec_lost.map(x => _ieUnit(`${x.space}|${x.type}|0`)).join(', ')} lost: its bonus was used against an army with Machine Guns or Hydraulic Recoil in effect (18.6.2)` : ''}`;
     case 'ie_alliance_resolution_start':
       return `Alliance Resolution (8.6) for ${esc(_IE_ALLY_REASON[d.reason] || d.reason)}${d.auto ? ' [at the turn advance: ties by a die]' : ''}: in this order, ${(d.order || []).map(x => `${f(x.power)} (${_ieInf(x.influence)})`).join(', ')}`;
     case 'ie_alliance_tie':
@@ -12380,3 +12397,9 @@ function _ieAllianceRow(game, me) {
 }
 
 function _ieSp(id) { return String(id || '?').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); }
+
+function _ieUnit(key) {
+  const [sp, t] = String(key || '').split('|');
+  const name = String(t || '?').replace(/^m_/, '').replace(/_(\d+)$/, ' $1').replace(/_/g, ' ');
+  return esc(`${name} (${_ieSp(sp)})`);
+}

@@ -5742,8 +5742,11 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
     apow = {u["_power"] for u in af}
     dpow = {u["_power"] for u in df}
     main_def = st.get("main_defender") or _b.main_defender(board, df)[0]
+    after = st.get("step") not in ("att", "def")
     return dict(st, modifiers=mods, main_defender=main_def,
                 def_player=_ie_battle_side_player(game, markers, main_def),
+                answering=_ie_battle_who(game, markers, st) if after else None,
+                choices=_ie_battle_choices(markers, st) if after else {},
                 att_force=[{"type": u["type"], "face": u.get("face") or 0} for u in af],
                 def_force=[{"type": u["type"], "face": u.get("face") or 0} for u in df],
                 fort=_b.fort_level(markers, dfn) if att != dfn else 0,
@@ -5823,6 +5826,8 @@ def ie_land_battle_declare(
         raise ValueError("No land battle is being resolved")
     markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
     side = st["step"]
+    if side not in ("att", "def"):
+        raise ValueError("The declarations are over: the dice have been rolled")
     if side == "def" and decl.get("main") and decl["main"] in (st.get("def_choices") or []):
         st["main_defender"] = decl["main"]
     if side == "att":
@@ -5877,14 +5882,205 @@ def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
     out = dict(r, result=res, totals=total, modifiers=view["modifiers"], decl=st["decl"], att=st["att"], dfn=st["dfn"],
                attacker=st["attacker"], defender=st["main_defender"], machine_guns=bool(gv.get("ie_machine_guns")),
                hydraulic_recoil=bool(gv.get("ie_hydraulic_recoil")))
-    gv.pop("ie_battle", None)
+    af = [u for u in _b.force(board, markers, st["att"], rebels=False if st["att"] == st["dfn"] else None)
+          if u["type"] not in set(st.get("hold") or [])]
+    ef_only = lambda f: bool(f) and not any(u["_group"] == "army" for u in f)
+    st = dict(st, result=res, losses={"att": res["att"], "def": res["def"]},
+              ef_only={"att": ef_only(af), "def": ef_only(df)},
+              non_rebel_army={"att": _b.has_non_rebel_army(af), "def": _b.has_non_rebel_army(df)},
+              att_powers=sorted({u["_power"] for u in af if u["_power"]}),
+              def_powers=sorted({u["_power"] for u in df if u["_power"]}),
+              step="recoil" if res.get("victor_may_add") else "loss_att")
     gv["ie_last_battle"] = out
+    _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle", out)
+    return _ie_battle_next(db, game, gv, st, user_id, user_name)
+
+
+IE_BATTLE_STEPS = ("recoil", "loss_att", "loss_def", "retreat", "advance", "done")
+
+
+def _ie_battle_who(game, markers, st) -> Optional[str]:
+    """Who answers the battle's current step (None: the server, for a side with no player)."""
+    step = st["step"]
+    if step == "recoil":
+        side = st["result"]["victor"]
+    elif step in ("loss_att", "advance"):
+        side = "att"
+    else:
+        side = "def"
+    return st["attacker"] if side == "att" else _ie_battle_side_player(game, markers, st["main_defender"])
+
+
+def _ie_battle_units(board, markers, st, side):
+    from .games.ie import battle as _b
+    if side == "att":
+        return _b.side_units(board, markers, st["att"], (st["decl"].get("att") or {}).get("support"),
+                             False if st["att"] == st["dfn"] else None, set(st.get("hold") or []))
+    return _b.side_units(board, markers, st["dfn"], (st["decl"].get("def") or {}).get("support"),
+                         True if st["att"] == st["dfn"] else None)
+
+
+def _ie_battle_step(db, game, gv, st, answer, user_id, user_name) -> dict:
+    """Resolve the current step with this answer (None: the server's own choice)."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    board = _iet.board()
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    step, turn = st["step"], st["turn"]
+    answer = answer or {}
+    if step == "recoil":
+        add = bool(answer.get("add")) if answer else False
+        if add:
+            st["losses"] = {"att": st["losses"]["att"] + 1, "def": st["losses"]["def"] + 1}
+        _log(db, game.id, turn, user_id, user_name, "ie_battle_recoil", {"add": add})
+        st["step"] = "loss_att"
+        return st
+    if step in ("loss_att", "loss_def"):
+        side = step[-3:]
+        n = st["losses"][side]
+        if n:
+            units = _ie_battle_units(board, markers, st, side)
+            enemy_ef = st["ef_only"]["def" if side == "att" else "att"]
+            if answer.get("plan") is not None:
+                plan, first = {k: int(v) for k, v in (answer.get("plan") or {}).items() if int(v or 0) > 0}, answer.get("first")
+            else:
+                plan, first = _b.auto_plan(units, n, enemy_ef, board, markers)
+            markers, rep = _b.apply_losses(board, markers, units, plan, first, n, enemy_ef)
+            gv["ie_markers"] = markers
+            _log(db, game.id, turn, user_id, user_name, "ie_battle_losses", dict(rep, side=side, n=n, auto=answer.get("plan") is None))
+        st["step"] = "loss_def" if side == "att" else ("retreat" if st["result"]["victor"] == "att" else "done")
+        return st
+    if step == "retreat":
+        units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or u["rebel"])
+                 and _b.power_of(board, markers[u["i"]]) in set(st["def_powers"]) | {None}]
+        if st["att"] == st["dfn"]:
+            opts = []
+        else:
+            opts = _b.retreat_options(board, markers, st["dfn"], set(st["def_powers"]), set(st["att_powers"]))
+        dest = answer.get("dest") or ({u["key"]: opts[0] for u in units} if opts else {})
+        markers, rep = _b.apply_retreat(board, markers, st["dfn"], units, dest, opts)
+        gv["ie_markers"] = markers
+        _log(db, game.id, turn, user_id, user_name, "ie_battle_retreat", dict(rep, dfn=st["dfn"], auto=not answer.get("dest")))
+        st["step"] = "advance" if st["att"] != st["dfn"] else "done"
+        return st
+    if step == "advance":
+        units = [dict(u, main=True) for u in _b.keyed(board, markers, st["att"])
+                 if u["type"] not in set(st.get("hold") or []) and _b.power_of(board, markers[u["i"]]) in set(st["att_powers"])]
+        keys = answer.get("keys") or [u["key"] for u in units if u["group"] == "army"][:1]
+        markers, rep = _b.apply_advance(board, markers, st["att"], st["dfn"], units, keys)
+        gv["ie_markers"] = markers
+        _log(db, game.id, turn, user_id, user_name, "ie_battle_advance", dict(rep, att=st["att"], dfn=st["dfn"],
+             decisive=bool(st["result"].get("decisive"))))
+        st["step"] = "done"
+        return st
+    raise ValueError("Nothing to answer in this battle")
+
+
+def _ie_battle_next(db, game, gv, st, user_id, user_name) -> dict:
+    """Run the steps nobody has to answer; stop at a player's, or finish."""
+    from . import ie_tracks as _iet
+    for _ in range(10):
+        if st["step"] == "done":
+            break
+        markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+        if _ie_battle_who(game, markers, st) is not None:
+            if _ie_battle_trivial(markers, st):
+                pass                                   # nothing to choose: the server does it
+            else:
+                gv["ie_battle"] = st
+                game.game_variables = gv
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                db.flush()
+                return {"battle": _ie_battle_view(game, st)}
+        st = _ie_battle_step(db, game, gv, st, None, user_id, user_name)
+    _ie_battle_finish(db, game, gv, st, user_id, user_name)
+    return {"done": gv.get("ie_last_battle")}
+
+
+def _ie_battle_choices(markers, st) -> dict:
+    """What the current step offers its player (also for the page)."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    board = _iet.board()
+    step = st["step"]
+    if step in ("loss_att", "loss_def"):
+        side = step[-3:]
+        units = _ie_battle_units(board, markers, st, side)
+        enemy_ef = st["ef_only"]["def" if side == "att" else "att"]
+        plan, first = _b.auto_plan(units, st["losses"][side], enemy_ef, board, markers)
+        return {"n": st["losses"][side], "units": [{k: u[k] for k in ("key", "type", "space", "group", "face", "main", "minor")}
+                                                  for u in units], "suggest": plan, "first": first}
+    if step == "retreat":
+        units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or u["rebel"])
+                 and _b.power_of(board, markers[u["i"]]) in set(st["def_powers"]) | {None}]
+        opts = [] if st["att"] == st["dfn"] else _b.retreat_options(board, markers, st["dfn"], set(st["def_powers"]),
+                                                                    set(st["att_powers"]))
+        return {"units": [{k: u[k] for k in ("key", "type", "group", "face", "rebel")} for u in units], "options": opts}
+    if step == "advance":
+        units = [u for u in _b.keyed(board, markers, st["att"])
+                 if u["type"] not in set(st.get("hold") or []) and _b.power_of(board, markers[u["i"]]) in set(st["att_powers"])]
+        return {"units": [{k: u[k] for k in ("key", "type", "group", "face")} for u in units]}
+    return {}
+
+
+def _ie_battle_trivial(markers, st) -> bool:
+    step = st["step"]
+    if step in ("loss_att", "loss_def"):
+        return not st["losses"][step[-3:]] or not _ie_battle_choices(markers, st)["units"]
+    if step == "retreat":
+        c = _ie_battle_choices(markers, st)
+        # within one space (rebels), nobody left, nowhere to go (all eliminated) or one place for all
+        return st["att"] == st["dfn"] or not c["units"] or len(c["options"]) <= 1
+    if step == "advance":
+        return len(_ie_battle_choices(markers, st)["units"]) <= 1
+    return False
+
+
+def _ie_battle_finish(db, game, gv, st, user_id, user_name) -> None:
+    """18.6.2: with Machine Guns or Hydraulic Recoil in effect, an EC whose bonus was
+    used against a non-rebel army is eliminated. Then the battle is over."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    board = _iet.board()
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    lost_ec = []
+    if gv.get("ie_machine_guns") or gv.get("ie_hydraulic_recoil"):
+        for side, other in (("att", "def"), ("def", "att")):
+            e = (st["decl"].get(side) or {}).get("elite")
+            if e and (board["pieces"].get(e) or {}).get("group") == "ec" and st["non_rebel_army"][other]:
+                where = st["dfn"] if side == "def" or st["result"]["victor"] == "att" else st["att"]
+                idx = next((i for i, m in enumerate(markers) if m.get("type") == e and m.get("space") in (where, st["att"], st["dfn"])), None)
+                if idx is not None:
+                    lost_ec.append({"type": e, "space": markers[idx]["space"]})
+                    markers = [m for i, m in enumerate(markers) if i != idx]
+    gv["ie_markers"] = markers
+    gv.pop("ie_battle", None)
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
-    _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle", out)
-    return {"done": out}
+    _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_done", {
+        "att": st["att"], "dfn": st["dfn"], "victor": st["result"]["victor"], "decisive": bool(st["result"].get("decisive")),
+        "ec_lost": lost_ec})
+
+
+def ie_land_battle_answer(
+    db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer], answer: dict,
+    user_id: int, user_name: str, is_admin: bool = False,
+) -> dict:
+    """A player's answer to the battle's step after the dice: Hydraulic Recoil's extra
+    loss (the victor), losses (each side), retreat (the defender), advance (the attacker)."""
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get("ie_battle") or {})
+    if not st or st.get("step") not in IE_BATTLE_STEPS[:-1]:
+        raise ValueError("No battle is waiting for that")
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    who = _ie_battle_who(game, markers, st)
+    if not is_admin and (not player or player.faction != who):
+        raise ValueError(f"It is {who or 'the server'}'s to answer")
+    st = _ie_battle_step(db, game, gv, st, answer or {}, user_id, user_name)
+    return _ie_battle_next(db, game, gv, st, user_id, user_name)
 
 
 def ie_land_battle_cancel(db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer],
@@ -5896,6 +6092,8 @@ def ie_land_battle_cancel(db: Session, game: models.CastleGame, player: Optional
         raise ValueError("No land battle is being resolved")
     if not is_admin and (not player or player.faction != st["attacker"]):
         raise ValueError("Only the attacker can call the battle off")
+    if st.get("step") not in ("att", "def"):
+        raise ValueError("The dice have been rolled: the battle goes on")
     gv.pop("ie_battle", None)
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified

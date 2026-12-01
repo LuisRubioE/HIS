@@ -376,6 +376,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/land-battle/declare${q}`, decl);
   },
+  async ieLandBattleAnswer(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/land-battle/answer${q}`, body);
+  },
   async ieLandBattleCancel(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/land-battle/cancel${q}`);

@@ -295,3 +295,236 @@ def roll(att_die: int, def_die: int, att_total: int, def_total: int, machine_gun
     bdrm = att_total - def_total
     diff = (a + max(0, bdrm)) - (d + max(0, -bdrm))
     return {"att_die": att_die, "def_die": def_die, "att_roll": a, "def_roll": d, "bdrm": bdrm, "diff": diff}
+
+
+# ── after the dice: losses (18.6), retreat (18.7), advance (18.7.1) — PR 7c-1b ──
+
+def _key(m: dict, k: int) -> str:
+    return f"{m.get('space')}|{m.get('type')}|{k}"
+
+
+def keyed(board: dict, markers: list, space: str) -> List[dict]:
+    """The land units of a space, each with a key that names it among the markers
+    (space|type|n-th of that type there)."""
+    seen: Dict[str, int] = {}
+    out = []
+    for i, m in enumerate(markers):
+        if m.get("space") != space:
+            continue
+        pc = piece(board, m)
+        g = pc.get("group")
+        if g not in ("army", "ec", "ef"):
+            continue
+        k = seen.get(m["type"], 0)
+        seen[m["type"]] = k + 1
+        elite_ef = g == "ef" and (m["type"].endswith("_colef") or m["type"] == "france_zouave")
+        out.append({"key": _key(m, k), "i": i, "type": m["type"], "space": space, "group": g,
+                    "face": int(m.get("face") or 0), "power": pc.get("power"), "minor": bool(pc.get("minor")),
+                    "rebel": is_rebel(board, markers, m), "elite_ef": elite_ef})
+    return out
+
+
+def side_units(board: dict, markers: list, main_space: str, support: List[dict], rebels: Optional[bool],
+               hold: Set[str] = frozenset()) -> List[dict]:
+    """The units a side may lose: its main force, then the armies it declared in support."""
+    out = [dict(u, main=True) for u in keyed(board, markers, main_space)
+           if (rebels is None or u["rebel"] == rebels) and u["type"] not in hold]
+    for s in support or []:
+        types = set(s.get("armies") or [])
+        out += [dict(u, main=False) for u in keyed(board, markers, s["space"]) if u["type"] in types]
+    return out
+
+
+def _steps(u: dict) -> int:
+    if u["group"] == "army":
+        return 1 if u["face"] == 1 else 2
+    return 1 if u["group"] == "ef" else 0
+
+
+def _order(units: List[dict], plan: Dict[str, int], first: Optional[str]) -> List[str]:
+    """A loss plan {key: steps} in the order the rules check it: the first loss, then
+    the main force before support, player units before non-player ones, full units
+    before reduced ones (so that a unit's reduction comes before its elimination)."""
+    by = {u["key"]: u for u in units}
+    seq = [k for k, n in plan.items() for _ in range(int(n or 0))]
+    if first in seq:
+        seq.remove(first)
+    seq.sort(key=lambda k: (0 if by[k]["main"] else 1, 1 if by[k]["minor"] else 0, -_steps(by[k])))
+    return ([first] if first in plan else []) + seq
+
+
+def apply_losses(board: dict, markers: list, units: List[dict], plan: Dict[str, int], first: Optional[str],
+                 n: int, enemy_ef_only: bool) -> Tuple[list, dict]:
+    """Apply a side's step losses (18.6). plan: {key: steps}; first: the unit that
+    takes the first step (of the main force). Returns (markers, report). Refuses a
+    plan the rules forbid, or one short of the losses while a legal step remains."""
+    import copy as _c
+    ms = _c.deepcopy(markers)
+    by = {u["key"]: dict(u) for u in units}
+    if any(k not in by for k in plan):
+        raise ValueError("Those units cannot take this side's losses")
+    seq = _order(units, {k: v for k, v in plan.items() if v}, first)
+    gone: Set[int] = set()
+    report = {"reduced": [], "eliminated": [], "also": []}
+
+    def space_units(sp):
+        return [u for u in by.values() if u["space"] == sp and u["i"] not in gone]
+
+    def legal(u, taken):
+        if u["i"] in gone or _steps(u) <= 0:
+            return "it has no step left"
+        if taken == 0 and not u["main"]:
+            return "the first loss must be taken by the main force (18.6)"
+        armies_here = [x for x in space_units(u["space"]) if x["group"] == "army"]
+        if u["group"] == "ef" and armies_here and u["main"]:
+            return "a force of armies and EFs takes its losses on the armies (18.6.3)"
+        if u["group"] == "army" and u["face"] == 1:
+            if enemy_ef_only and not u["rebel"]:
+                return "a force of EFs alone cannot eliminate an army (18.6.3)"
+            if u["minor"] and any(x["group"] == "army" and not x["minor"] and x["face"] == 0 for x in armies_here):
+                return "a non-player army is eliminated only when the player armies in its stack are reduced (18.6)"
+        return None
+
+    def take(u):
+        m = ms[u["i"]]
+        if u["group"] == "army" and u["face"] == 0:
+            m["face"] = 1
+            u["face"] = 1
+            report["reduced"].append(u["key"])
+        else:
+            gone.add(u["i"])
+            report["eliminated"].append(u["key"])
+        if u["group"] == "army":
+            # 18.6.3: a force of armies and EFs loses an EF with each army step
+            ef = next((x for x in space_units(u["space"]) if x["group"] == "ef" and not x["elite_ef"]), None)
+            if ef:
+                gone.add(ef["i"])
+                report["also"].append(ef["key"])
+            if u["i"] in gone:
+                # 18.6.2: an eliminated army takes an EC of its stack with it (an elite EF counts as one)
+                ec = next((x for x in space_units(u["space"]) if x["group"] == "ec" or x["elite_ef"]), None)
+                if ec:
+                    gone.add(ec["i"])
+                    report["also"].append(ec["key"])
+
+    taken = 0
+    for k in seq:
+        if taken >= n:
+            break
+        why = legal(by[k], taken)
+        if why:
+            raise ValueError(f"{by[k]['type']} in {by[k]['space']}: {why}")
+        take(by[k])
+        taken += 1
+    if taken < n and any(not legal(u, taken) for u in by.values()):
+        raise ValueError(f"{n} loss{'es' if n != 1 else ''} to take: {taken} chosen, and units can still take more")
+    report["taken"] = taken
+    report["short"] = n - taken
+    return [m for i, m in enumerate(ms) if i not in gone], report
+
+
+def auto_plan(units: List[dict], n: int, enemy_ef_only: bool, board: dict, markers: list) -> Tuple[Dict[str, int], Optional[str]]:
+    """A legal plan for a side nobody answers for (and a suggestion for the others):
+    reduce the strongest first, main force first, players before non-players."""
+    plan: Dict[str, int] = {}
+    first = None
+    for _ in range(n):
+        best = None
+        for u in sorted(units, key=lambda u: (0 if u["main"] else 1, 1 if u["minor"] else 0, u["face"], u["group"] != "army")):
+            trial = dict(plan)
+            trial[u["key"]] = trial.get(u["key"], 0) + 1
+            try:
+                apply_losses(board, markers, units, trial, first or u["key"], sum(trial.values()), enemy_ef_only)
+                best = u
+                break
+            except ValueError:
+                continue
+        if not best:
+            break
+        plan[best["key"]] = plan.get(best["key"], 0) + 1
+        first = first or best["key"]
+    return plan, first
+
+
+def friendly_powers(markers: list, powers: Set[str]) -> Set[str]:
+    """A side and its allies: its player powers, the minor powers allied to them, and
+    the players allied to its minor powers (12.8)."""
+    from ... import ie_tracks as _iet
+    out = set(p for p in powers if p)
+    allies = {p: _iet.allied_minors(markers, p) for p in IE_PLAYERS}
+    for p in IE_PLAYERS:                       # the players allied to the side's minor powers
+        if allies[p] & out:
+            out.add(p)
+    for p in IE_PLAYERS:                       # and every minor power allied to the side's players
+        if p in out:
+            out |= allies[p]
+    return out
+
+
+def retreat_options(board: dict, markers: list, dfn: str, def_powers: Set[str], att_powers: Set[str]) -> List[str]:
+    """18.7: one space, friendly controlled or occupied, with no enemy unit."""
+    friends = friendly_powers(markers, def_powers)
+    enemies = friendly_powers(markers, att_powers) - friends
+    out = []
+    for (a, b), _k in _edges(board).items():
+        if a != dfn or b not in board["by_id"]:
+            continue
+        occ = next((piece(board, m).get("power") for m in markers if m.get("space") == b
+                    and piece(board, m).get("group") == "occupied"), None)
+        who = occ or _ie_control_of(markers, b)
+        if who not in friends:
+            continue
+        if any(power_of(board, m) in enemies for m in markers if m.get("space") == b
+               and piece(board, m).get("group") in ("army", "ec", "ef")):
+            continue
+        out.append(b)
+    return sorted(set(out))
+
+
+def apply_retreat(board: dict, markers: list, dfn: str, units: List[dict], dest: Dict[str, Optional[str]],
+                  options: List[str]) -> Tuple[list, dict]:
+    """Every unit of the defending force leaves: to its chosen space, or eliminated
+    with no space (rebels never retreat, 21.2); the fort there falls (18.7)."""
+    import copy as _c
+    ms = _c.deepcopy(markers)
+    gone, moved = set(), {}
+    for u in units:
+        to = dest.get(u["key"]) if options else None
+        if u["rebel"] or not options:
+            gone.add(u["i"])
+            continue
+        if to not in options:
+            raise ValueError(f"{u['type']}: choose one of {', '.join(options)}")
+        ms[u["i"]]["space"] = to
+        moved.setdefault(to, []).append(u["key"])
+    fort = [i for i, m in enumerate(ms) if m.get("space") == dfn and m.get("type") == "fort"]
+    gone |= set(fort)
+    out = [m for i, m in enumerate(ms) if i not in gone]
+    return lone_ecs(board, out, set(moved) | {dfn}), {"moved": moved, "eliminated": len([i for i in gone if i not in fort]),
+                                                      "fort": bool(fort)}
+
+
+def apply_advance(board: dict, markers: list, att: str, dfn: str, units: List[dict], keys: List[str]) -> Tuple[list, dict]:
+    """18.7.1: at least one unit of the main attack force advances; supporting units cannot."""
+    import copy as _c
+    ok = {u["key"]: u for u in units if u["main"]}
+    keys = [k for k in keys if k in ok]
+    if not keys:
+        raise ValueError("At least one unit of the main attack force must advance (18.7.1)")
+    ms = _c.deepcopy(markers)
+    for k in keys:
+        ms[ok[k]["i"]]["space"] = dfn
+    return lone_ecs(board, ms, {att, dfn}), {"advanced": keys}
+
+
+def lone_ecs(board: dict, markers: list, spaces: Set[str]) -> list:
+    """5.1.3: an EC alone in a space (no army of its own power) at the end is eliminated."""
+    out = []
+    for m in markers:
+        if m.get("space") in spaces and piece(board, m).get("group") == "ec":
+            p = power_of(board, m)
+            if not any(x.get("space") == m["space"] and piece(board, x).get("group") == "army"
+                       and power_of(board, x) == p for x in markers):
+                continue
+        out.append(m)
+    return out
