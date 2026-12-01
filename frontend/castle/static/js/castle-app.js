@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=83';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=73';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=74';
 import { renderIeMap, ieBusy } from './ie-map.js?v=18';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9641,7 +9641,19 @@ function _formatLogEntryText(e) {
         'TM-105': () => `🧭 Maritime Technology for ${f(d.for)}`,
         'TM-117': () => `☠ The Plague (${who}): Plague in ${(d.plague || []).map(esc).join(', ')}`,
       }[d.nid];
-      return T ? T() : `🃏 ${esc(d.nid)} resolved`;
+      if (T) return T();
+      // batch 2 and on: what the event changed, from its fields
+      const P = (q) => q ? factionTag(q) : 'the Winter';
+      const parts = [];
+      if (d.skipped) return `🕊 ${esc(d.minor)}: no status check (${esc(d.skipped)})`;
+      if ((d.infl || []).length) parts.push('influence ' + d.infl.map(c => `${esc(c.minor)} ${factionTag(c.player)} ${c.from}→${c.to}`).join(', '));
+      if ((d.deactivated || []).length) parts.push('deactivated ' + d.deactivated.map(x => esc(x.minor) + ((x.moved || []).length ? ` (${x.moved.map(esc).join(', ')} back to it)` : '')).join(', '));
+      if ((d.returned || []).length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
+      if ((d.reset || []).length) parts.push(`influence back to the starting boxes in ${d.reset.map(esc).join(', ')}`);
+      if (d.winner) parts.push(`${factionTag(d.winner)} won the Papacy's check${d.card ? ' and draws a card' : ''}`);
+      if (d.vp) parts.push(`+${d.vp} VP`);
+      if (d.note) parts.push(esc(d.note));
+      return `🕊 ${esc(d.name || d.nid)} (${P(d.player)}): ${parts.join(' · ') || 'nothing to change'}`;
     }
     case 'tm_event_ask': return `🃏 ${esc(d.name)}: ${f(d.player)} chooses (${esc(d.title)})`;
     case 'tm_event_queued': return `🃏 ${esc(d.name)} (${f(d.player)}) waits for the event before it`;

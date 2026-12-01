@@ -2206,10 +2206,10 @@ def tm_event_answer(
     pend = tm_events.pending(game.game_variables or {})
     if not pend:
         raise HTTPException(409, "No event is waiting")
-    if pend["player"] not in owned and not mod:
+    if tm_events.asks(pend) not in owned and not mod:
         raise HTTPException(403, "Its player answers this event")
     port = EventPort(db, game, current_user.id, current_user.display_name)
-    by = pend["player"]
+    by = tm_events.asks(pend)
     try:
         if body.action == "skip":
             nxt = tm_events.skip(port, by, moderator=True)

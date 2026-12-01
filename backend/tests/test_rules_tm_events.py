@@ -288,3 +288,131 @@ def test_joao_ii_brings_braganza_where_afonso_was(new_game, admin_api, db):
     ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
     assert {m["id"]: m["space"] for m in ms if m.get("kind") == "leader" and m["id"] in ("alfonso_v", "joao_ii", "braganza")} == \
         {"braganza": "plasencia", "joao_ii": "lisbon"}
+
+
+# ── batch 2: diplomacy and the new Popes ────────────────────────────────────
+
+def _infl(port, m, q):
+    return EV._mstate(port._gv, m)["infl"][q]
+
+
+def test_genoa_influence_and_the_optional_check():
+    port = FakeEv(_gv(), dice=[6, 1, 1, 1])
+    before = _infl(port, "genoa", "france")
+    p = _play(port, "TM-078", "france")
+    assert _infl(port, "genoa", "france") == before + 1 and p["form"]["fields"][0]["key"] == "check"
+    EV.answer(port, "france", {"check": "yes"})
+    j = port.logged("tm_minor_resolved")[0]
+    assert j["minor"] == "genoa" and j["mode"] == "event" and j["resolver"] == "france"
+    assert port.logged("tm_event")[0]["name"] == "TM-078"                    # the card's name rides along
+
+
+def test_navarre_two_levels_for_spain_with_julius_ii():
+    gv = _gv()
+    gv["current_pope"] = "julius_ii"
+    port = FakeEv(gv)
+    b = _infl(port, "navarre", "spain")
+    _play(port, "TM-122", "spain")
+    assert _infl(port, "navarre", "spain") == b + 2
+    EV.answer(port, "spain", {"check": "no"})
+    assert not port.logged("tm_minor_resolved") and not EV.pending(port._gv)
+
+
+def test_diplomatic_offensive_both_options():
+    port = FakeEv(_gv(), dice=[5, 5, 5, 5])
+    _play(port, "TM-073", "muslim")
+    p = EV.answer(port, "muslim", {"option": "infl"})
+    b = _infl(port, "venice", "muslim")
+    EV.answer(port, "muslim", {"minor": "venice", "check": []})
+    assert _infl(port, "venice", "muslim") == b + 2
+    gv = port.gv()
+    gv["tm_minors"]["naples"] = {"control": "spain"}
+    port = FakeEv(gv)
+    _play(port, "TM-073", "france")
+    p = EV.answer(port, "france", {"option": "deact"})
+    assert [o["value"] for o in p["form"]["fields"][0]["options"]] == ["naples"]
+    EV.answer(port, "france", {"minor": "naples"})
+    assert port._gv["tm_minors"]["naples"]["control"] is None
+
+
+def test_lorenzo_the_medici_option_on_turn_1():
+    gv = _gv()
+    gv["tm_minors"] = {"florence": {"control": "france", "infl": {"france": 4}}}
+    port = FakeEv(gv)
+    _play(port, "TM-082", "spain")
+    EV.answer(port, "spain", {"option": "medici"})
+    assert port._gv["tm_minors"]["florence"]["control"] is None
+    assert _infl(port, "florence", "france") == EV.MN.INFL_START["florence"]["france"]
+    assert _vp(port, "france") == ["vp_lorenzo"]
+
+
+def test_roman_curia_puts_the_markers_back():
+    gv = _gv()
+    gv["papacy_ally"] = "spain"
+    port = FakeEv(gv)
+    _play(port, "TM-089", "france")
+    EV.answer(port, "france", {"option": "deact", "check": "no"})
+    assert port._gv["papacy_ally"] == "none"
+    assert EV._mstate(port._gv, "papacy")["infl"] == EV._mstate(port._gv, "papacy")["init"]
+    port = FakeEv(_gv())
+    _play(port, "TM-089", "spain")
+    EV.answer(port, "spain", {"option": "infl", "check": "no"})
+    assert _infl(port, "papacy", "spain") == EV.MN.INFL_START["papacy"].get("spain", 0)   # +1, then back to its box
+
+
+def test_venetian_intrigue_won_moves_two_markers_back():
+    gv = _gv()
+    gv["tm_minors"] = {"venice": {"infl": {"france": 5, "muslim": 0, "spain": 0, "portugal": 0}}}
+    port = FakeEv(gv, dice=[6])                                                # France alone at the top: wins outright, no dice
+    _play(port, "TM-109", "france")
+    p = EV.answer(port, "france", {"check": "yes"})
+    assert p["form"]["fields"][0]["key"] == "markers" and p["form"]["fields"][0]["min"] == 2
+    opts = [o["value"] for o in p["form"]["fields"][0]["options"]]
+    a, b = opts[0], opts[1]
+    before = [_infl(port, *v.split("|")) for v in (a, b)]
+    EV.answer(port, "france", {"markers": [a, b]})
+    assert [_infl(port, *v.split("|")) for v in (a, b)] == [x - 1 for x in before]
+
+
+def test_diplomatic_miscue_four_levels():
+    gv = _gv()
+    gv["tm_minors"] = {"naples": {"infl": {"spain": 3, "portugal": 1, "muslim": 0, "france": 0}}}
+    port = FakeEv(gv)
+    _play(port, "TM-128", "france")
+    EV.answer(port, "france", {"option": "reduce"})
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "france", {"l1": "naples|portugal", "l2": "naples|portugal"})   # Portugal has one level only
+    EV.answer(port, "france", {"l1": "naples|spain", "l2": "naples|spain", "l3": "naples|spain", "l4": "naples|portugal"})
+    assert _infl(port, "naples", "spain") == 0 and _infl(port, "naples", "portugal") == 0
+
+
+def test_a_new_pope_played_in_the_action_phase():
+    gv = _gv()
+    gv["papacy_ally"] = "france"
+    rome_ctrl = E.board(gv, 1).controller("rome")
+    _own(gv, "rome", "spain")
+    port = FakeEv(gv, dice=[6, 1, 1, 1])                                       # Spain 6 + Innocent VIII's 3: wins
+    p = _play(port, "TM-027", "portugal")
+    j = port.logged("tm_minor_resolved")[0]
+    assert j["mode"] == "pope" and j["adj"] == {"spain": 3, "portugal": 1} and j["winner"] == "spain"
+    assert port._gv["papacy_ally"] == "spain" and port._gv["current_pope"] == "innocent_viii"
+    first = port.logged("tm_event")[0]
+    assert first["deactivated"][0]["previous_ally"] == "france" and "Rome" in first["returned"]
+    assert port.drawn == [("spain", "main")]
+    assert p["asks"] == "spain" and p["player"] == "portugal"
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "portugal", {})                                           # the winner moves the markers
+    opts = [o["value"] for o in p["form"]["fields"][0]["options"]]
+    up = next(v for v in opts if v.endswith("|1"))
+    m, q, _ = up.split("|")
+    b = _infl(port, m, q)
+    EV.answer(port, "spain", {"m1": up, "m2": []})
+    assert _infl(port, m, q) == b + 1 and not EV.pending(port._gv)
+
+
+def test_a_new_pope_in_the_winter_draws_no_card():
+    port = FakeEv(_gv(), dice=[1, 1, 6, 1])                                    # Portugal 6 + 1 + Sixtus's 1
+    p = EV.forced(port, "TM-015", "Sixtus IV, Pope")
+    assert port.drawn == [] and p["asks"] == "portugal" and p["player"] is None
+    EV.skip(port, "portugal")
+    assert not EV.pending(port._gv)

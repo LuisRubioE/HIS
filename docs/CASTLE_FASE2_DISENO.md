@@ -468,8 +468,13 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Los nuevos reyes cambian también la ficha del líder** en el mapa (Carlos VIII por Luis XI, Bragança por Afonso V al subir João II, Manuel I por João II, Luis XII por Carlos VIII), en el mismo espacio; si el anterior estaba capturado o fuera del mapa, el nuevo se coloca a mano. TM-020, como dice la carta impresa (comprobada por el responsable): muere Afonso V y entra Bragança en su espacio; la ficha de João II ya está en el mapa desde el despliegue de 1470 (Lisboa). (Bragança solo empieza en el mapa en el escenario de 1490.)
 - **Corregido de paso**: con Experienced Pilot jugado para él, un jugador ya no tira el Control de navegación (antes solo se aplicaba a Terra Incognita); el PV de la Insurrección tribal usa su marcador (`vp_tribal`).
 
+**Tanda 2 (hecha): diplomacia, influencia y los nuevos Papas.**
+- **Un nuevo Papa** (15, 27, 32, 39 y 41), jugado o resuelto en el Invierno como evento obligatorio: se desactiva el Papado (sus espacios en manos de su aliado vuelven a él), los marcadores de control cristianos salen de sus espacios natales, se tira el estado diplomático con la afinidad del Papa (todos tiran), el ganador roba una carta (no en el Invierno) y elige dos movimientos de influencia de cualquiera, arriba o abajo, en las menores italianas (el musulmán si controla Roma). **A mano** (parcial): desplazar las unidades cristianas de los espacios papales y reponer cinco regulares y una escuadra; el ganador cristiano aliado de un musulmán que lo mantiene inactivo; César Borgia.
+- **Diplomatic Offensive (73)**, **Genovese Diplomacy (78)**, **Lorenzo the Magnificent (82)**, **Roman Curia (89)**, **Venetian Intrigue (109)**, **Clash of Interests in Navarre (122)** y **Diplomatic Miscue (128)**: completas, con sus dos opciones; la influencia (0 a 6, los vetados por guerra a 0), la comprobación de estado opcional con los dados del servidor (la de un evento: solo tiran los que tienen tanta influencia o más), las desactivaciones (los espacios vuelven a la menor) y las vueltas a las casillas iniciales.
+- **Machiavelli (124)**, parcial: la influencia y los 3 CP; la declaración de guerra gratuita, a mano.
+- El mecanismo admite ahora que la pregunta la conteste otro jugador (el ganador del Papado, no quien jugó la carta) y preguntas en varios pasos; las líneas del diario llevan el nombre de la carta.
+
 **Las tandas siguientes (propuesta).**
-- 2: los eventos de diplomacia e influencia (73, 78, 82, 89, 109, 122, 128) y la resolución del Papado al cambiar de Papa (21.7).
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).
 - 5: las cartas de casa (1 a 12 y 130), con sus opciones, y lo que queda (exploración, Colón y Vasco da Gama, guerra otomano-veneciana).

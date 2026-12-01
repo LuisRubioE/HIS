@@ -527,6 +527,434 @@ REGISTRY.update({
 })
 
 
+# ── batch 2: diplomacy and influence, and the new Popes (21.6, 21.7) ────────
+
+from . import minors as MN
+
+ITALIAN = ("venice", "genoa", "florence", "naples")
+CHRISTIAN = ("spain", "france", "portugal")
+
+
+def _mname(m: str) -> str:
+    return (de._tm_board_def()["powers"].get(m) or {}).get("name", m)
+
+
+def _mstate(gv, m: str) -> dict:
+    return MN.minor_state(gv, m, de._tm_board_def()["powers"])
+
+
+def _entry(gv, m: str) -> dict:
+    raw = dict(gv.get("tm_minors") or {}) if isinstance(gv.get("tm_minors"), dict) else {}
+    st = _mstate(gv, m)
+    e = dict(raw.get(m) or {}) if isinstance(raw.get(m), dict) else {}
+    e.setdefault("infl", dict(st["infl"]))
+    e.setdefault("init", dict(st["init"]))
+    raw[m] = e
+    gv["tm_minors"] = raw
+    return e
+
+
+def shift_infl(gv, m: str, player: str, by: int) -> dict:
+    """A player's influence marker on a minor's column, kept between 0 and 6."""
+    st = _mstate(gv, m)
+    e = _entry(gv, m)
+    infl = dict(st["infl"])
+    old = infl[player]
+    new = 0 if player in (st.get("banned") or []) else max(0, min(6, old + by))
+    infl[player] = new
+    e["infl"] = infl
+    return {"minor": _mname(m), "player": player, "from": old, "to": new}
+
+
+def reset_infl(gv, m: str) -> None:
+    """All the minor's influence markers back to their starting boxes."""
+    st = _mstate(gv, m)
+    _entry(gv, m)["infl"] = dict(st["init"])
+
+
+def deactivate(gv, m: str, turn: int) -> dict:
+    """The minor loses its ally; its spaces held by that ally go back to it (21.6)."""
+    from types import SimpleNamespace
+    st = _mstate(gv, m)
+    prev = MN.ally_power(m, gv, st)
+    if m == "papacy":
+        gv["papacy_ally"] = "none"
+    else:
+        _entry(gv, m)["control"] = None
+    moved = []
+    if prev and gv.get("tm_board") and isinstance(gv.get("tm_markers"), list):
+        ms = gv["tm_markers"]
+        board = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
+        moved = MN.transfer_spaces(ms, board, de._tm_board_def(), m, prev, None)
+    return {"minor": _mname(m), "previous_ally": prev, "moved": moved}
+
+
+def check(port, m: str, mode: str, resolver: Optional[str], pope: Optional[str] = None, adj=None) -> Optional[dict]:
+    """A diplomatic status check (21.6) with the server's dice; None if the minor is already resolved."""
+    gv = port.gv()
+    if mode not in ("pope", "curia") and _mstate(gv, m)["resolved"]:
+        port.log("tm_event", {"nid": "check", "minor": _mname(m), "skipped": "already resolved this turn"})
+        return None
+    gv2, j = MN.apply(gv, m, mode, resolver, pope, adj or {}, lambda n: port.roll(n, f"TM 21.6 diplomatic status of {_mname(m)}"),
+                      port.turn())
+    port.save_gv(gv2)
+    port.log("tm_minor_resolved", j)
+    return j
+
+
+def _yes_no(key="check", label="Check its diplomatic status now?"):
+    return _pick(key, label, [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}])
+
+
+def _minor_opts(ms) -> list:
+    return [{"value": m, "label": _mname(m)} for m in ms]
+
+
+def _checkable(gv, ms) -> list:
+    return [m for m in ms if not _mstate(gv, m)["resolved"]]
+
+
+def _allied(gv, ms) -> list:
+    return [m for m in ms if MN.ally_power(m, gv, _mstate(gv, m))]
+
+
+def _wants(p, answers, key="check") -> bool:
+    f = next((f for f in p["form"]["fields"] if f["key"] == key), None)
+    return bool(f) and (_chosen(answers, f) or ["no"])[0] == "yes"
+
+
+# influence on one minor, then (optionally) its status check, by the event's player
+def _infl_check(nid: str, m: str, levels):
+    def begin(port, player):
+        gv = port.gv()
+        n = levels(gv, player) if callable(levels) else levels
+        ch = shift_infl(gv, m, player, n)
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": nid, "player": player, "infl": [ch]})
+        if _mstate(port.gv(), m)["resolved"]:
+            return None
+        return _form(REG_TITLE.get(nid, nid), [_yes_no()], text=f"{_mname(m)}: influence {ch['from']} → {ch['to']}.")
+
+    def finish(port, player, p, answers):
+        if _wants(p, answers):
+            check(port, m, "event", player)
+        return None
+    return begin, finish
+
+
+def _navarre_levels(gv, player):
+    return 2 if player == "spain" and (gv.get("current_pope") or "paul_ii") == "julius_ii" else 1
+
+
+# TM-073 Diplomatic Offensive
+def _offensive_begin(port, player):
+    gv = port.gv()
+    return _form("Diplomatic Offensive", [_pick("option", "Option", [
+        {"value": "infl", "label": "+2 influence in an Italian minor, or +1 in Navarre or the Papacy; then a status check"},
+        {"value": "deact", "label": "Deactivate a minor (not the Papacy) from its ally"}])])
+
+
+def _offensive_finish(port, player, p, answers):
+    gv = port.gv()
+    step = p["data"].get("step")
+    if not step:
+        opt = _chosen(answers, _field(p, "option"))[0]
+        if opt == "infl":
+            return _form("Diplomatic Offensive", [
+                _pick("minor", "Influence in", [{"value": m, "label": f"{_mname(m)} (+{2 if m in ITALIAN else 1})"} for m in MN.MINORS]),
+                _pick("check", "Then check the status of (optional; not the Papacy)", _minor_opts(_checkable(gv, [m for m in MN.MINORS if m != "papacy"])), 0, 1)],
+                ) | {"data": {"step": "infl"}}
+        allied = _allied(gv, [m for m in MN.MINORS if m != "papacy"])
+        if not allied:
+            port.log("tm_event", {"nid": "TM-073", "player": player, "deactivated": [], "note": "no minor has an ally"})
+            return None
+        return _form("Diplomatic Offensive", [_pick("minor", "Deactivate", _minor_opts(allied))]) | {"data": {"step": "deact"}}
+    m = _chosen(answers, _field(p, "minor"))[0]
+    if step == "infl":
+        ch = shift_infl(gv, m, player, 2 if m in ITALIAN else 1)
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-073", "player": player, "infl": [ch]})
+        c = _chosen(answers, _field(p, "check"))
+        if c:
+            check(port, c[0], "event", player)
+        return None
+    d = deactivate(gv, m, port.turn())
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-073", "player": player, "deactivated": [d]})
+    return None
+
+
+# TM-082 Lorenzo the Magnificent
+def _lorenzo_begin(port, player):
+    opts = [{"value": "florence", "label": "+1 influence in Florence, then optionally its status check"}]
+    if port.turn() <= 2:
+        opts.append({"value": "medici", "label": "France gains 1 VP; Florence, Genoa, Naples and Venice deactivated, their influence reset"})
+    return _form("Lorenzo the Magnificent", [_pick("option", "Option", opts)])
+
+
+def _lorenzo_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "check":
+        if _wants(p, answers):
+            check(port, "florence", "event", player)
+        return None
+    opt = _chosen(answers, _field(p, "option"))[0]
+    if opt == "florence":
+        ch = shift_infl(gv, "florence", player, 1)
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-082", "player": player, "infl": [ch]})
+        if _mstate(port.gv(), "florence")["resolved"]:
+            return None
+        return _form("Lorenzo the Magnificent", [_yes_no()]) | {"data": {"step": "check"}}
+    ds = [deactivate(gv, m, port.turn()) for m in ("florence", "genoa", "naples", "venice")]
+    for m in ("florence", "genoa", "naples", "venice"):
+        reset_infl(gv, m)
+    rep = {"nid": "TM-082", "player": player, "deactivated": ds, "reset": [_mname(m) for m in ("florence", "genoa", "naples", "venice")]}
+    if _vp(gv, "france", "vp_lorenzo", "Lorenzo (1 VP)", 1):
+        rep["vp"] = 1
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-089 Roman Curia (21.7)
+def _curia_begin(port, player):
+    gv = port.gv()
+    opts = [{"value": "infl", "label": "+1 influence with the Papacy, then optionally its status check (no Pope's affinity)"}]
+    if MN.papacy_ally(gv) in CHRISTIAN:
+        opts.append({"value": "deact", "label": "Deactivate the Papacy (allied with a Christian power)"})
+    return _form("Roman Curia", [_pick("option", "Option", opts), _yes_no(label="With the first option: check the Papacy's status?")],
+                 text="After either option every Papal influence marker goes back to its starting box.")
+
+
+def _curia_finish(port, player, p, answers):
+    opt = _chosen(answers, _field(p, "option"))[0]
+    gv = port.gv()
+    rep = {"nid": "TM-089", "player": player}
+    if opt == "infl":
+        rep["infl"] = [shift_infl(gv, "papacy", player, 1)]
+        port.save_gv(gv)
+        if _wants(p, answers):
+            port.log("tm_event", rep)
+            check(port, "papacy", "curia", player)          # 21.7: the markers then go back to their boxes
+            return None
+    else:
+        rep["deactivated"] = [deactivate(gv, "papacy", port.turn())]
+    gv = port.gv() if opt == "infl" else gv
+    reset_infl(gv, "papacy")
+    rep["reset"] = ["Papacy"]
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-109 Venetian Intrigue
+def _venice_begin(port, player):
+    gv = port.gv()
+    b = _board(gv, port.turn())
+    n = 2 if MN.papacy_ally(gv) == player or b.player_of(b.controller("rome")) == player else 1
+    ch = shift_infl(gv, "venice", player, n)
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-109", "player": player, "infl": [ch]})
+    if _mstate(port.gv(), "venice")["resolved"]:
+        return None
+    return _form("Venetian Intrigue", [_yes_no()], text=f"Venice: influence {ch['from']} → {ch['to']}.")
+
+
+def _venice_finish(port, player, p, answers):
+    if p["data"].get("step") == "back":
+        picks = _chosen(answers, _field(p, "markers"))
+        gv = port.gv()
+        moved = [shift_infl(gv, v.split("|")[0], v.split("|")[1], -1) for v in picks]
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-109", "player": player, "infl": moved})
+        return None
+    if not _wants(p, answers):
+        return None
+    j = check(port, "venice", "event", player)
+    if not j or j.get("winner") != player:
+        return None
+    gv = port.gv()
+    opts = [{"value": f"{m}|{q}", "label": f"{_mname(m)}: {PNAME[q]} ({_mstate(gv, m)['infl'][q]})"}
+            for m in ITALIAN if m != "venice" for q in PLAYERS if _mstate(gv, m)["infl"][q] > 0]
+    if not opts:
+        return None
+    k = min(2, len(opts))
+    return _form("Venetian Intrigue", [_pick("markers", "Two influence markers on other Italian minors back 1 level", opts, k, k)]) \
+        | {"data": {"step": "back"}}
+
+
+# TM-128 Diplomatic Miscue
+def _miscue_begin(port, player):
+    return _form("Diplomatic Miscue", [_pick("option", "Option", [
+        {"value": "reduce", "label": "Reduce other major powers' influence by 4 levels in any combination"},
+        {"value": "deact", "label": "Deactivate a minor power (not the Papacy)"}])])
+
+
+def _miscue_finish(port, player, p, answers):
+    gv = port.gv()
+    step = p["data"].get("step")
+    if not step:
+        opt = _chosen(answers, _field(p, "option"))[0]
+        if opt == "reduce":
+            opts = [{"value": f"{m}|{q}", "label": f"{_mname(m)}: {PNAME[q]} ({_mstate(gv, m)['infl'][q]})"}
+                    for m in MN.MINORS for q in PLAYERS if q != player and _mstate(gv, m)["infl"][q] > 0]
+            return _form("Diplomatic Miscue", [_pick(f"l{i}", f"Level {i}", opts, 0, 1) for i in range(1, 5)],
+                         text="One level per line; the same marker may be chosen on several lines.") | {"data": {"step": "reduce"}}
+        allied = _allied(gv, [m for m in MN.MINORS if m != "papacy"])
+        if not allied:
+            port.log("tm_event", {"nid": "TM-128", "player": player, "deactivated": [], "note": "no minor has an ally"})
+            return None
+        return _form("Diplomatic Miscue", [_pick("minor", "Deactivate", _minor_opts(allied))]) | {"data": {"step": "deact"}}
+    if step == "deact":
+        m = _chosen(answers, _field(p, "minor"))[0]
+        d = deactivate(gv, m, port.turn())
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-128", "player": player, "deactivated": [d]})
+        return None
+    picks = [v for i in range(1, 5) for v in _chosen(answers, _field(p, f"l{i}"))]
+    if not picks:
+        raise Refused("Choose at least one level to reduce")
+    moved = []
+    for v in picks:
+        m, q = v.split("|")
+        if _mstate(gv, m)["infl"][q] <= 0:
+            raise Refused(f"{_mname(m)}: {PNAME[q]} has no more influence to lose")
+        moved.append(shift_infl(gv, m, q, -1))
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-128", "player": player, "infl": moved})
+    return None
+
+
+# TM-124 Machiavelli's "The Prince" (partial)
+def _prince_begin(port, player):
+    return _form('Machiavelli\'s "The Prince"', [_pick("minor", "+1 influence in", _minor_opts(ITALIAN))],
+                 text="The free declaration of war, if any, is made by hand.")
+
+
+def _prince_finish(port, player, p, answers):
+    m = _chosen(answers, _field(p, "minor"))[0]
+    gv = port.gv()
+    ch = shift_infl(gv, m, player, 1)
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-124", "player": player, "infl": [ch]})
+    return None
+
+
+# The new Popes (21.7): TM-015, TM-027, TM-032, TM-039, TM-041
+POPE_CARDS = {"TM-015": "sixtus_iv", "TM-027": "innocent_viii", "TM-032": "alexander_vi", "TM-039": "julius_ii", "TM-041": "leo_x"}
+AFFINITY = {"sixtus_iv": {"muslim": 3, "portugal": 1}, "innocent_viii": {"spain": 3, "portugal": 1},
+            "alexander_vi": {"spain": 1, "muslim": 1}, "julius_ii": {"france": 3, "muslim": 2, "portugal": 1},
+            "leo_x": {"portugal": 2, "muslim": 1, "spain": 1}}
+
+
+def _papal_spaces() -> List[str]:
+    return [s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("home") == "papacy"]
+
+
+def _infl_move_opts(gv) -> list:
+    out = []
+    for m in ITALIAN:
+        st = _mstate(gv, m)
+        for q in PLAYERS:
+            if st["infl"][q] < 6:
+                out.append({"value": f"{m}|{q}|1", "label": f"{_mname(m)}: {PNAME[q]} up ({st['infl'][q]} → {st['infl'][q] + 1})"})
+            if st["infl"][q] > 0:
+                out.append({"value": f"{m}|{q}|-1", "label": f"{_mname(m)}: {PNAME[q]} down ({st['infl'][q]} → {st['infl'][q] - 1})"})
+    return out
+
+
+def _pope(nid: str):
+    key = POPE_CARDS[nid]
+
+    def begin(port, player):
+        """player None: the card was resolved in the Winter (no card drawn)."""
+        succeed = getattr(port, "new_pope", None)
+        if succeed:
+            succeed(key, nid)
+        gv = port.gv()
+        b = _board(gv, port.turn())
+        rep = {"nid": nid, "player": player, "deactivated": [deactivate(gv, "papacy", port.turn())], "returned": []}
+        for s in _papal_spaces():                         # Christian control markers off the Papal home spaces
+            if b.player_of(b.controller(s)) in CHRISTIAN:
+                de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "papacy")
+                rep["returned"].append(mv.place_name(s))
+        port.save_gv(gv)
+        port.log("tm_event", rep)
+        j = check(port, "papacy", "pope", None, pope=key, adj=AFFINITY[key])
+        winner = (j or {}).get("winner")
+        if not winner:
+            return None
+        if player is not None:                            # Action Phase or Headlines: the winner draws a card
+            got = bool(getattr(port, "draw_to_hand", lambda *a: False)(winner, "main"))
+            port.log("tm_event", {"nid": nid, "player": player, "winner": winner, "card": got})
+        gv = port.gv()
+        b = _board(gv, port.turn())
+        mover = "muslim" if b.player_of(b.controller("rome")) == "muslim" else winner
+        opts = _infl_move_opts(gv)
+        return _form("A new Pope: two influence moves", [_pick("m1", "First move", opts, 0, 1), _pick("m2", "Second move", opts, 0, 1)],
+                     text=f"{PNAME[winner]} won the Papacy's status check: move two influence markers (anybody's) one level up or down, "
+                          "on any minor but Navarre and the Papacy (21.7).") | {"who": mover, "data": {"winner": winner}}
+
+    def finish(port, player, p, answers):
+        gv = port.gv()
+        moved = []
+        for k in ("m1", "m2"):
+            for v in _chosen(answers, _field(p, k)):
+                m, q, by = v.split("|")
+                moved.append(shift_infl(gv, m, q, int(by)))
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": nid, "player": asks(p), "infl": moved})
+        return None
+    return begin, finish
+
+
+def forced(port, nid: str, name: str) -> Optional[dict]:
+    """A card the Winter resolves by itself (Required by Winter): its event, with no CP and no card drawn."""
+    if nid not in HANDLERS:
+        return None
+    gv = port.gv()
+    if pending(gv):
+        q = list(gv.get("tm_event_queue") or []) + [{"nid": nid, "name": name, "player": None, "headline": True}]
+        port.save_gv(dict(gv, tm_event_queue=q))
+        return pending(gv)
+    return _run(port, nid, name, None, True)
+
+
+REG_TITLE = {"TM-078": "Genovese Diplomacy", "TM-122": "Clash of Interests in Navarre"}
+_b, _f = _infl_check("TM-078", "genoa", 1)
+HANDLERS["TM-078"] = H(_b, _f)
+_b, _f = _infl_check("TM-122", "navarre", _navarre_levels)
+HANDLERS["TM-122"] = H(_b, _f)
+HANDLERS.update({
+    "TM-073": H(_offensive_begin, _offensive_finish),
+    "TM-082": H(_lorenzo_begin, _lorenzo_finish),
+    "TM-089": H(_curia_begin, _curia_finish),
+    "TM-109": H(_venice_begin, _venice_finish),
+    "TM-128": H(_miscue_begin, _miscue_finish),
+    "TM-124": H(_prince_begin, _prince_finish, cp=3),
+})
+for _n in POPE_CARDS:
+    _b, _f = _pope(_n)
+    HANDLERS[_n] = H(_b, _f)
+
+POPE_MARK = _e("partial", "The Papacy deactivated, Christian control markers off its home spaces, the status check with the Pope's "
+                          "affinity, the winner's card (not in the Winter) and the two influence moves.",
+               "Displacing Christian units from the Papal home spaces and restoring five regulars and a squadron; "
+               "a Christian winner allied with a Muslim power keeping it inactive; Cesare Borgia (21.7).")
+REGISTRY.update({
+    **{n: POPE_MARK for n in POPE_CARDS},
+    "TM-073": _e("auto", "Either option: the influence (+2 Italian, +1 Navarre or the Papacy) and the optional status check, or the deactivation."),
+    "TM-078": _e("auto", "Genoa's influence and the optional status check."),
+    "TM-082": _e("auto", "Either option: Florence's influence and the optional check, or (Turns 1-2) France's VP and the four minors deactivated and reset."),
+    "TM-089": _e("auto", "Either option (the Papacy's influence and the Roman Curia check, or its deactivation); the markers back to their boxes."),
+    "TM-109": _e("auto", "Venice's influence (2 with the Papacy as ally or Rome), the optional check and, if won, two markers back on other Italian minors."),
+    "TM-122": _e("auto", "Navarre's influence (2 for Spain with Julius II) and the optional status check."),
+    "TM-128": _e("auto", "Either option: four levels off the other powers' influence, or a minor deactivated."),
+    "TM-124": _e("partial", "+1 influence on the Italian minor the player chooses; the 3 CP.", "The free declaration of war."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:
@@ -547,18 +975,45 @@ def on_play(port, nid: str, name: str, player: str, headline: bool = False) -> O
     return _run(port, nid, name, player, headline)
 
 
+class _Named:
+    """The event's journal lines carry the card's name."""
+    def __init__(self, port, name):
+        self.port, self.name, self.orig = port, name, None
+
+    def __enter__(self):
+        self.orig = self.port.log
+        self.port.log = lambda t, d: self.orig(t, dict(d, name=d.get("name") or self.name) if t == "tm_event" else d)
+
+    def __exit__(self, *a):
+        self.port.log = self.orig
+
+
 def _run(port, nid, name, player, headline) -> Optional[dict]:
     h = HANDLERS[nid]
-    form = h.begin(port, player)
+    with _Named(port, name):
+        form = h.begin(port, player)
     p = {"nid": nid, "name": name, "player": player, "headline": headline, "turn": port.turn(), "data": {},
          "level": (REGISTRY.get(nid) or {}).get("level")}
     if form:
-        p["form"] = form
+        _set_form(p, form)
         port.save_gv(dict(port.gv(), tm_event=p))
-        port.log("tm_event_ask", {"nid": nid, "name": name, "player": player, "title": form["title"]})
+        port.log("tm_event_ask", {"nid": nid, "name": name, "player": p["asks"], "title": form["title"]})
         return p
     _done(port, p)
     return pending(port.gv())
+
+
+def _set_form(p: dict, form: dict) -> None:
+    """A form may carry who answers it (form["who"]; else the card's player) and
+    data for the next step (form["data"])."""
+    form = dict(form)
+    p.setdefault("data", {}).update(form.pop("data", None) or {})
+    p["asks"] = form.pop("who", None) or p["player"]
+    p["form"] = form
+
+
+def asks(p: dict) -> Optional[str]:
+    return (p or {}).get("asks") or (p or {}).get("player")
 
 
 def _done(port, p: dict) -> None:
@@ -582,12 +1037,13 @@ def answer(port, by: str, answers: dict, moderator: bool = False) -> Optional[di
     p = pending(port.gv())
     if not p:
         raise Refused("No event is waiting")
-    if by != p["player"] and not moderator:
-        raise Refused(f"{PNAME.get(p['player'], p['player'])} answers this event")
+    if by != asks(p) and not moderator:
+        raise Refused(f"{PNAME.get(asks(p), asks(p))} answers this event")
     p = copy.deepcopy(p)
-    form = HANDLERS[p["nid"]].finish(port, p["player"], p, answers or {})
+    with _Named(port, p.get("name")):
+        form = HANDLERS[p["nid"]].finish(port, p["player"], p, answers or {})
     if form:
-        p["form"] = form
+        _set_form(p, form)
         port.save_gv(dict(port.gv(), tm_event=p))
         return p
     _done(port, p)
@@ -599,8 +1055,8 @@ def skip(port, by: str, moderator: bool = False) -> Optional[dict]:
     p = pending(port.gv())
     if not p:
         raise Refused("No event is waiting")
-    if by != p["player"] and not moderator:
-        raise Refused(f"{PNAME.get(p['player'], p['player'])} decides this event")
+    if by != asks(p) and not moderator:
+        raise Refused(f"{PNAME.get(asks(p), asks(p))} decides this event")
     port.log("tm_event_by_hand", {"nid": p["nid"], "name": p["name"], "player": p["player"]})
     gv = port.gv()
     gv.pop("tm_event", None)

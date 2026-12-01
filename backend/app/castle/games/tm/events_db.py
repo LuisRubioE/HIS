@@ -13,3 +13,7 @@ class EventPort(DbPort):
             de.tm_set_event_cp(self.db, self.game, pl, cp, self.uid, self.uname)
         except ValueError:
             pass
+
+    def new_pope(self, key: str, nid: str) -> None:
+        """The Pope of the card is now the one in Rome (and the journal says so)."""
+        de._apply_pope_succession(self.db, self.game, self.turn(), self.uid, self.uname, new_pope=key, source_card=nid)

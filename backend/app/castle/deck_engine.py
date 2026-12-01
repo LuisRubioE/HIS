@@ -8883,6 +8883,10 @@ def _tm_process_forced_cards(
             db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
             reason="forced_winter_event",
         )
+        from .games.tm import events as _tm_events
+        if natural_id in _tm_events.POPE_CARDS:          # 21.7: a new Pope in the Winter too (no card drawn)
+            from .games.tm.events_db import EventPort
+            _tm_events.forced(EventPort(db, game, user_id, user_name), natural_id, inst.card.name)
         if natural_id == TM_TORDESILLAS_CARD:
             _tm_beltranejos_surrender(db, game, old_turn, old_turn, user_id, user_name, why="tordesillas")
         if natural_id == TM_ALGIERS_CARD:
@@ -10008,6 +10012,8 @@ TM_RESPONSE_EVENTS = (
     # the events of games/tm/events.py (batch 1)
     "TM-014", "TM-016", "TM-017", "TM-024", "TM-070", "TM-077", "TM-085", "TM-086", "TM-088", "TM-091",
     "TM-102", "TM-105", "TM-117",
+    # batch 2
+    "TM-073", "TM-078", "TM-082", "TM-089", "TM-109", "TM-122", "TM-124", "TM-128",
 )
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 

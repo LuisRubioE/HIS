@@ -2841,7 +2841,7 @@ function renderEvent() {
     sec.insertBefore(box, document.getElementById('tm-board-body')); }
   const p = (S.game.game_variables || {}).tm_event;
   if (!p || !p.form) { box.hidden = true; box.innerHTML = ''; return; }
-  const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && (p.player === me || S.ctx.canEnable());
+  const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && ((p.asks || p.player) === me || S.ctx.canEnable());
   const queued = ((S.game.game_variables || {}).tm_event_queue || []).length;
   const field = (f) => {
     const opts = f.options || [];
@@ -2853,7 +2853,7 @@ function renderEvent() {
         `<label style="display:block" data-evl="${ESC(f.key)}"><input type="checkbox" data-evm="${ESC(f.key)}" value="${ESC(o.value)}"> ${ESC(o.label)}</label>`).join('')}</div></div>`;
   };
   box.hidden = false;
-  box.innerHTML = `🃏 <strong>${ESC(p.name || p.nid)}</strong> <span class="auto-badge auto-${p.level === 'auto' ? 'full' : 'partial'}">⚙ ${p.level === 'auto' ? 'auto' : 'partial'}</span>: ${ESC(p.form.title)}, for ${ESC(PLAYER_LABEL[p.player] || p.player)}${p.form.text ? ` · ${ESC(p.form.text)}` : ''}${queued ? ` <span class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</span>` : ''}
+  box.innerHTML = `🃏 <strong>${ESC(p.name || p.nid)}</strong> <span class="auto-badge auto-${p.level === 'auto' ? 'full' : 'partial'}">⚙ ${p.level === 'auto' ? 'auto' : 'partial'}</span>: ${ESC(p.form.title)}, for ${ESC(PLAYER_LABEL[p.asks || p.player] || p.asks || p.player)}${p.form.text ? ` · ${ESC(p.form.text)}` : ''}${queued ? ` <span class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</span>` : ''}
     ${mine ? `<div>${p.form.fields.map(field).join('')}
       <button class="btn-primary btn-sm" data-ev="go">Apply</button>
       <button class="btn-ghost btn-sm" data-ev="skip" title="CASTLE does nothing more with this event: you apply it by hand on the map">Do it by hand</button>
