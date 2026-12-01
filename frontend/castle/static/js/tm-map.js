@@ -2724,7 +2724,7 @@ export async function renderTmMap(game, ctx) {
   ensureBoardPieces();
   showTab(_tab);
   draw();
-  renderPanel(); renderBoxes(); renderEngage();
+  renderPanel(); renderBoxes(); renderEngage(); renderImpulse();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
@@ -2750,3 +2750,22 @@ export function tmBusy() {
 // exposed for tests
 export const _tm = { wed: { from: (raw) => wedFrom(raw), suitorOf: (b) => suitorOf(b), royalAlive: (k) => royalAlive(k), marriageOn: (b) => marriageOn(b), alliedHouses: () => [...alliedHouses()], dowryMod }, solve, click: (id) => onPlaceClick(id), setMinorControl: (m, pl) => setMinorControl(m, pl), controllerOf: (id) => controllerOf(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
   vpFor(markers) { const keep = S.markers; S.markers = markers; try { return computeVP(); } finally { S.markers = keep; } } };
+
+// Whose impulse it is (11.0; backend castle/games/tm/impulses.py, PR 9a, warn mode):
+// the server notes every card played and every pass of the Action Phase.
+function renderImpulse() {
+  const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
+  let bar = document.getElementById('tm-impulse');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'tm-impulse'; bar.className = 'tm-row text-sm'; bar.style.margin = '.3rem 0';
+    sec.insertBefore(bar, document.getElementById('tm-board-body')); }
+  const gv = S.game.game_variables || {}, st = gv.tm_impulse;
+  if (!st || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) { bar.hidden = true; return; }
+  const me = S.ctx.faction();
+  const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const what = (e) => e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
+  bar.hidden = false;
+  bar.innerHTML = `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
+    ${st.current ? `${st.current === me ? '<strong>your impulse</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse`}` : 'everybody has passed'}
+    ${last ? `<span class="text-muted text-xs" style="margin-left:.6rem">last: ${ESC(PLAYER_LABEL[last.player] || last.player)} ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}</span>` : ''}
+    <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and warns, in the journal and the Problems list, when someone plays out of it. It does not refuse yet.">(warn only)</span>`;
+}

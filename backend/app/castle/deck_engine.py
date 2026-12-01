@@ -1725,6 +1725,7 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         _log(db, game.id, turn, user_id, user_name, "player_passed", {
             "faction": player.faction, "auto": True,
         })
+        _tm_impulse_skip(db, game, player)
         tm_winter_start(db, game, user_id, user_name)
 
 
@@ -7263,6 +7264,64 @@ def _pip_note_event(db: Session, game: models.CastleGame, natural_id: str) -> No
     flag_modified(game, "game_variables")
 
 
+def _tm_in_action_phase(db: Session, game: models.CastleGame) -> bool:
+    """TM: after the Headlines and the Spring deployment, before the Winter."""
+    if game.game_type_code != "tm" or game.status != "active":
+        return False
+    from .games.tm.movecheck import action_phase
+    turn = game.current_turn or 1
+    if not action_phase(game.game_variables or {}, turn):
+        return False
+    hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first()
+    return not (hp and hp.status not in ("completed", "skipped"))
+
+
+def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, kind: str,
+                    user_id: Optional[int], user_name: str, card=None, cp: int = 0) -> None:
+    """PR 9a (games/tm/impulses.py): an impulse taken in the Action Phase, or a pass;
+    out of order, a warning in the journal and the Problems list (warn mode)."""
+    if not _tm_in_action_phase(db, game) or not player or player.faction not in ("muslim", "portugal", "spain", "france"):
+        return
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+    out_of_turn = bool(card) and _imp.out_of_turn_card(card.card_natural_id, card.card_type)
+    gv = dict(game.game_variables or {})
+    st, warnings = _imp.note(gv.get("tm_impulse"), turn, player.faction, kind, passed,
+                             card=card.name if card else None, cp=cp, out_of_turn=out_of_turn)
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    if warnings:
+        from . import client_events
+        for w in warnings:
+            _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": player.faction, "warning": w})
+            client_events.record(db, "rule_warning", f"Impulse: {w}", user_id=user_id, game_id=game.id,
+                                 detail={"turn": turn, "faction": player.faction})
+
+
+def _tm_impulse_skip(db: Session, game: models.CastleGame, player: models.CastleGamePlayer) -> None:
+    """A player out of the impulses (passed with an empty hand) or back in (un-pass)."""
+    if not _tm_in_action_phase(db, game) or not player:
+        return
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get("tm_impulse") or {}) if (gv.get("tm_impulse") or {}).get("turn") == turn else _imp.fresh(turn, passed)
+    if player.faction in passed and st.get("current") == player.faction:
+        st["current"] = _imp.next_after(player.faction, passed)
+    elif player.faction not in passed:
+        st = _imp.unpass(st, turn, player.faction, passed)
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+
+
 def play_card(
     db: Session,
     game: models.CastleGame,
@@ -7361,6 +7420,11 @@ def play_card(
         "aligned_faction": _pip_card_aligned_faction(game, card),
         "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
+
+    # TM (PR 9a): the impulse this card play takes
+    if game.game_type_code == "tm" and not from_headlines:
+        tm_impulse_note(db, game, player, play_type, user_id, user_name, card=card,
+                        cp=(card.ops_value or 0) if play_type == "ops" else (3 if _is_mandatory(card) else 0))
 
     # TM: bump the per-turn HC-play counter and auto-discard the 3rd HC
     # when the 2-HC cap is reached.
@@ -8609,6 +8673,7 @@ def end_turn(
         _pip_set_court_intrigues_markers(game, player.faction, court_excess)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
+    tm_impulse_note(db, game, player, "pass", user_id, user_name)
     tm_winter_start(db, game, user_id, user_name)
     if court_excess:
         _log(db, game.id, turn, user_id, user_name, "pip_court_intrigues_pass", {
@@ -10135,6 +10200,7 @@ def unpass_turn(
         _pip_set_court_intrigues_markers(game, player.faction, 0)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
+    _tm_impulse_skip(db, game, player)
 
 
 def tm_activate_toggle(
