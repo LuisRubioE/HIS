@@ -876,12 +876,19 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             raise Refused("A leader alone in a space may not avoid battle (13.3)")
         mover_units, _ml = picked(gv, st["to"], st["picks"])
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
-        dice = port.roll(2, f"TM 13.3 avoid battle in {mv.place_name(st['to'])}")
-        total = sum(dice) + best_br(leaders) + cav
-        ok = total >= 9
-        port.log("tm_engage_avoid", {"id": st["id"], "player": player, "tried": True, "to": mv.place_name(dest),
-                                     "what": describe(gv, st["to"], picks), "dice": dice, "br": best_br(leaders), "cav": cav,
-                                     "total": total, "success": ok})
+        from .impulses import lost_here
+        if units and n_units(units) <= lost_here(gv.get("tm_impulse"), st["turn"], st["to"], ctx["powers"]):
+            # 13.3: every unit lost a field battle earlier in this impulse: it avoids battle without a roll
+            ok = True
+            port.log("tm_engage_avoid", {"id": st["id"], "player": player, "tried": True, "to": mv.place_name(dest),
+                                         "what": describe(gv, st["to"], picks), "automatic": True, "success": True})
+        else:
+            dice = port.roll(2, f"TM 13.3 avoid battle in {mv.place_name(st['to'])}")
+            total = sum(dice) + best_br(leaders) + cav
+            ok = total >= 9
+            port.log("tm_engage_avoid", {"id": st["id"], "player": player, "tried": True, "to": mv.place_name(dest),
+                                         "what": describe(gv, st["to"], picks), "dice": dice, "br": best_br(leaders), "cav": cav,
+                                         "total": total, "success": ok})
         pend = {"dest": dest, "picks": picks, "player": player, "powers": ctx["powers"]}
         st["waiting"], st["pending"] = [], None
         if ok:

@@ -573,6 +573,17 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
             captured = [p["item"]["id"] for p in outside if p.get("item")]
             captor = b["att"]["player"] if lose == "def" else _lead_def(st)
             gv = E.capture(gv, captured, captor)
+    # PR 9c: the formation lost a field battle in this impulse (13.1: it does not move again; 13.3: it avoids battle freely)
+    from .impulses import mark_lost
+    n_out = sum(p.get("n", 0) for p in outside if p.get("cls"))
+    n_in = sum(p.get("n", 0) for p in inside if p.get("cls"))
+    imp = gv.get("tm_impulse")
+    if dest and n_out:
+        imp = mark_lost(imp, st["turn"], dest, lp, n_out)
+    if n_in:
+        imp = mark_lost(imp, st["turn"], sid, lp, n_in)
+    if imp is not None:
+        gv = dict(gv, tm_impulse=imp)
     if relief:
         gv = _relief_back(gv, st)                     # the siege goes on or breaks: the recount decides
     elif inside:

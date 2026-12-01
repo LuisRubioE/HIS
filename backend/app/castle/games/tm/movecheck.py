@@ -314,6 +314,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if siege and siege.get("besieger") == player and siege.get("turn") == turn \
             and impulse is not None and impulse <= int(siege.get("since_impulse") or 0):
         warn.append("besiegers may not move in the impulse they laid the siege (13.1)")
+    from .impulses import lost_here                   # PR 9c
+    if lost_here(gv.get("tm_impulse"), turn, frm, powers):
+        warn.append("units of a formation that lost a field battle earlier in this impulse may not move (13.1)")
     return warn, notes, cost
 
 

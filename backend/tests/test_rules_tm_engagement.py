@@ -392,3 +392,19 @@ def test_aragon_fights_the_beltranejos_and_castile_the_catalans():
     gv = _board(aragon=[("zaragoza", 2, "aragon.inf.1")], beltranejos=[("tudela", 1, "beltranejos.inf.2")])
     assert E.needs_sequence(gv, 1, "zaragoza", "tudela", E.picks_of(gv, "zaragoza", ["aragon"]))
     assert E.at_war(gv, "castile", "catalonia")
+
+
+def test_a_formation_that_lost_earlier_in_the_impulse_avoids_battle_without_a_roll():
+    """13.3 exception (PR 9c): every unit already lost a field battle in this impulse."""
+    from app.castle.games.tm import impulses as I
+    frm, to, side, other = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 2, None)])
+    st0, _ = I.note(None, 1, "portugal", "ops", set(), card="A", cp=3)
+    gv["tm_impulse"] = I.mark_lost(st0, 1, to, ["castile"], 2)
+    port = Fake(gv, dice=[])                                       # no die may be rolled
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {}, stop=("avoid",))
+    dest = st["pending"]["destinations"][0]
+    st = E.answer(port, "spain", "avoid", {"to": dest})
+    log = port.logged("tm_engage_avoid")[-1]
+    assert log["automatic"] and log["success"]
+    assert E.n_units(E.land_at(port._gv, dest)["castile"]["units"]) == 2

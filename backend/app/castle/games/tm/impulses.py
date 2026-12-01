@@ -201,3 +201,30 @@ def set_event_cp(state: Optional[dict], turn: int, player: str, cp: int) -> Tupl
     idx = _last(st, turn)
     st["log"][idx] = dict(st["log"][idx], cp=int(cp))
     return st, []
+
+
+# ── what happened earlier in the impulse (PR 9c) ─────────────────────────────
+
+def count_for(state: Optional[dict], turn: int, player: str) -> Optional[int]:
+    """The player's impulses this turn (cards played and passes), or None if not kept."""
+    if not state or state.get("turn") != turn:
+        return None
+    return sum(1 for e in state.get("log") or [] if e.get("player") == player and e.get("kind") in ("ops", "event", "pass"))
+
+
+def mark_lost(state: Optional[dict], turn: int, space: str, powers, units: int) -> Optional[dict]:
+    """A formation that lost a field battle in this impulse, where it ended up (13.1, 13.3)."""
+    if not state or state.get("turn") != turn or not space or units <= 0:
+        return state
+    st = dict(state)
+    st["lost"] = [x for x in (st.get("lost") or []) if x.get("n") == st.get("n")] + [
+        {"n": st.get("n"), "space": space, "powers": sorted(set(powers)), "units": int(units)}]
+    return st
+
+
+def lost_here(state: Optional[dict], turn: int, space: str, powers) -> int:
+    """Units of these powers in a space that lost a field battle earlier in this impulse."""
+    if not state or state.get("turn") != turn:
+        return 0
+    return sum(int(x.get("units") or 0) for x in state.get("lost") or []
+               if x.get("n") == state.get("n") and x.get("space") == space and set(x.get("powers") or []) & set(powers))

@@ -121,3 +121,35 @@ def test_the_route_and_the_server_s_own_spending(new_game, admin_api, player_api
     assert any("spends 3 CP in an impulse that has 2" in x["warning"] for x in rows)
     bad = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "nope"}, params={"faction": "muslim"}, ok=False)
     assert bad.status_code == 400
+
+
+# ── what happened earlier in the impulse (PR 9c) ─────────────────────────────
+
+def test_the_count_comes_from_the_record_and_resources_do_not_count():
+    st, _ = I.note(None, 1, "muslim", "ops", set(), card="A", cp=3)
+    st, _ = I.extend(st, 1, "muslim", "Gold", 4)
+    st, _ = I.note(st, 1, "portugal", "pass", {"portugal"})
+    st, _ = I.note(st, 1, "france", "event", set(), card="Rains", out_of_turn=True)
+    assert I.count_for(st, 1, "muslim") == 1 and I.count_for(st, 1, "portugal") == 1 and I.count_for(st, 1, "france") == 0
+    assert I.count_for(st, 2, "muslim") is None
+
+
+def test_a_formation_that_lost_is_marked_for_its_impulse_only():
+    st, _ = I.note(None, 1, "spain", "ops", set(), card="A", cp=3)
+    st = I.mark_lost(st, 1, "toledo", ["castile"], 3)
+    assert I.lost_here(st, 1, "toledo", ["castile", "aragon"]) == 3 and I.lost_here(st, 1, "toledo", ["portugal"]) == 0
+    st, _ = I.note(st, 1, "france", "ops", set(), card="B", cp=2)          # the next impulse: the mark is gone
+    assert I.lost_here(st, 1, "toledo", ["castile"]) == 0
+
+
+def test_the_move_check_warns_a_formation_that_lost():
+    from app.castle.games.tm import movecheck as MC
+    from tests.test_rules_tm_engagement import _board
+    gv = _board()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("space") == "toledo" and m.get("kind") == "unit")] + [
+        {"kind": "unit", "space": "toledo", "ctype": "castile.inf.2", "v": 2, "face": "R"}]
+    st, _ = I.note(None, 1, "spain", "ops", set(), card="A", cp=3)
+    gv["tm_impulse"] = I.mark_lost(st, 1, "toledo", ["castile"], 2)
+    to = next(s for s in __import__("app.castle.games.tm.engagement", fromlist=["x"]).neighbours("toledo"))
+    out = MC.check(gv, 1, "toledo", to, [{"cls": "castile|inf|R", "n": 2}], impulse=1)
+    assert any("lost a field battle earlier in this impulse" in w for w in out["warnings"])
