@@ -726,6 +726,74 @@ def ie_combat_tech(
     return r
 
 
+class IeNavalStart(BaseModel):
+    space: str
+    against: list = []                 # the enemy players (default: whoever has ships there)
+    came_from: Optional[str] = None    # the naval box (or port) the attackers came from
+
+
+@router.post("/games/{game_id}/ie/naval-battle")
+def ie_naval_start(game_id: int, data: IeNavalStart, faction: Optional[str] = Query(None),
+                   db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """A naval battle (19.0) where the acting power's ships moved in."""
+    from ..games.ie import naval_db as _nd
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        r = _nd.start(db, game, player, data.space, data.against, data.came_from, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+class IeNavalAnswer(BaseModel):
+    ports: Optional[list] = None       # intercept: from which ports
+    to: Optional[str] = None           # avoid / retreat: where
+    retreat: Optional[bool] = None     # mines: take two hits and retreat
+    plan: Optional[dict] = None        # losses: {unit key: steps}
+    extra: Optional[int] = None        # declarations
+    notes: Optional[str] = None
+    add: Optional[bool] = None         # Hydraulic Recoil
+
+
+@router.post("/games/{game_id}/ie/naval-battle/answer")
+def ie_naval_answer(game_id: int, data: IeNavalAnswer, faction: Optional[str] = Query(None),
+                    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from ..games.ie import naval_db as _nd
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        r = _nd.answer(db, game, player, data.model_dump(exclude_none=True), current_user.id, current_user.display_name,
+                       is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+@router.get("/games/{game_id}/ie/naval-battle")
+def ie_naval_view(game_id: int, db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from ..games.ie import naval_db as _nd
+    game = _game_or_404(db, game_id)
+    st = (game.game_variables or {}).get("ie_naval")
+    return {"naval": _nd.view(game, st) if st else None, "last": (game.game_variables or {}).get("ie_last_naval")}
+
+
+@router.post("/games/{game_id}/ie/naval-battle/cancel")
+def ie_naval_cancel(game_id: int, faction: Optional[str] = Query(None),
+                    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from ..games.ie import naval_db as _nd
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        _nd.cancel(db, game, player, current_user.id, current_user.display_name, is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True}
+
+
 class IeAllianceResolutionRequest(BaseModel):
     reason: str = "end_phase"          # end_phase, shifting_alliances, alliance_system
 

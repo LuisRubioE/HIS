@@ -380,6 +380,21 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/land-battle/answer${q}`, body);
   },
+  async ieNavalBattle(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/naval-battle${q}`, body);
+  },
+  async ieNavalView(gameId) {
+    return _request('GET', `/games/${gameId}/ie/naval-battle`);
+  },
+  async ieNavalAnswer(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/naval-battle/answer${q}`, body);
+  },
+  async ieNavalCancel(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/naval-battle/cancel${q}`);
+  },
   async ieLandBattleCancel(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/land-battle/cancel${q}`);

@@ -1,6 +1,6 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=78';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=79';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=67';
-import { renderIeMap, ieBusy } from './ie-map.js?v=17';
+import { renderIeMap, ieBusy } from './ie-map.js?v=18';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -9825,6 +9825,34 @@ function _formatLogEntryText(e) {
         + `${r.both_plus_one ? ' (Hydraulic Recoil: +1 each)' : ''}${r.victor_may_add ? '; the victor may inflict +1 loss on both sides (Hydraulic Recoil)' : ''}`
         + `${r.victor === 'att' ? '; the defender retreats and the attacker advances (18.7)' : ''}`;
     }
+    case 'ie_naval_start':
+      return `⚓ ${f(d.attacker)} fights a naval battle in ${esc(_ieSp(d.space))} (from ${esc(_ieSp(d.came_from))}) against ${(d.against || []).map(x => f(x)).join(', ')}`;
+    case 'ie_naval_intercept':
+      return d.declined ? `⚓ ${f(d.player)} does not intercept` : `⚓ ${f(d.player)} intercepts from ${esc(_ieSp(d.port))} (19.1): die ${d.die}${(d.drm || []).map(([l, n]) => ` ${n > 0 ? '+' : ''}${n} (${esc(l)})`).join('')}: ${d.success ? `success, ${d.units} ship${d.units === 1 ? '' : 's'} join the battle` : 'failure'}`;
+    case 'ie_naval_avoid':
+      return d.declined ? `⚓ ${f(d.player)} stays and fights` : `⚓ ${f(d.player)} tries to avoid battle to ${esc(_ieSp(d.to))} (19.2): die ${d.die}${(d.drm || []).map(([l, n]) => ` ${n > 0 ? '+' : ''}${n} (${esc(l)})`).join('')}: ${d.success ? 'success' : 'failure (−1 in the battle)'}`;
+    case 'ie_naval_mines':
+      return `⚓ Mines in ${esc(_ieSp(d.space))} (19.4): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'} on the attacker`;
+    case 'ie_naval_declared':
+      return `⚓ ${d.side === 'att' ? 'Attack' : 'Defence'} declared${d.extra ? `: other ${d.extra > 0 ? '+' : ''}${d.extra}` : ''}${d.notes ? ` (${esc(d.notes)})` : ''}`;
+    case 'ie_naval_battle': {
+      const r = d.result || {};
+      const side = (k) => (d.modifiers?.[k] || []).map(([l, n]) => `${l} ${n > 0 ? '+' : ''}${n}`).join(', ');
+      return `⚓ Naval battle in ${esc(_ieSp(d.space))}: attacker ${d.totals?.att} (${esc(side('att'))}), defender ${d.totals?.def} (${esc(side('def'))}); dice ${d.att_die} and ${d.def_die}; differential ${d.diff > 0 ? '+' : ''}${d.diff}: ${r.victor === 'att' ? 'the attacker wins' : 'the defender wins'}${r.decisive ? ' DECISIVELY (the loser\'s losses doubled)' : ''}; losses ${r.att} / ${r.def}${r.victor_may_add ? '; the victor may add +1 to both (Hydraulic Recoil)' : ''}`;
+    }
+    case 'ie_naval_losses': {
+      const parts = [];
+      if ((d.reduced || []).length) parts.push(`reduced ${d.reduced.map(_ieUnit).join(', ')}`);
+      if ((d.eliminated || []).length) parts.push(`eliminated ${d.eliminated.map(_ieUnit).join(', ')}`);
+      if ((d.also || []).length) parts.push(`lost with their ships ${d.also.map(_ieUnit).join(', ')} (19.61)`);
+      return `⚓ ${d.side === 'att' ? 'Attacker' : 'Defender'} losses${d.mines ? ' to the mines' : ''} (${d.taken} of ${d.n}${d.auto ? ', by the server' : ''}): ${parts.join('; ') || 'none'}`;
+    }
+    case 'ie_naval_retreat':
+      return `⚓ ${d.side === 'att' ? 'The attacker' : 'The defender'} retreats from ${esc(_ieSp(d.space))} (19.7): ${d.units ? (d.to ? `to ${esc(_ieSp(d.to))}` : 'nowhere to go: eliminated') : 'nobody left'}${d.fort ? '; the fort there falls (19.9)' : ''}${d.victors_back ? `; the victors go back to ${esc(_ieSp(d.victors_back))} (19.9)` : ''}`;
+    case 'ie_naval_done':
+      return `⚓ The naval battle in ${esc(_ieSp(d.space))} is over${d.why ? `: ${esc(d.why)}` : d.victor ? `: ${d.victor === 'att' ? 'the attacker' : 'the defender'} won${d.decisive ? ' decisively (in European waters the victor may go on moving, 19.8)' : ''}` : ''}`;
+    case 'ie_naval_cancelled':
+      return `⚓ The naval battle in ${esc(_ieSp(d.space))} was called off`;
     case 'ie_battle_recoil':
       return d.add ? '⚔ Hydraulic Recoil: the victor inflicts +1 loss on both sides' : '⚔ Hydraulic Recoil: the victor adds no loss';
     case 'ie_battle_losses': {

@@ -500,6 +500,19 @@ function renderPanel() {
         <button class="btn-secondary btn-sm" data-act="battle" title="Land battle action (15.2.6): CASTLE works out both sides' strength from the map, the defender and you declare support, elite and other modifiers, and CASTLE rolls the dice (18.0)">Attack</button></div>`;
     }
   }
+  // a naval battle where my ships are (19.0): in a naval box or a port
+  const gvb = S.game.game_variables || {};
+  if (!ro && !gvb.ie_battle && !gvb.ie_naval && (sea || sp?.ports?.length)) {
+    const me = S.ctx.faction();
+    if (here.some(m => pieceDef(m.type).group === 'naval' && pieceDef(m.type).power === me)) {
+      const from = sea ? [...S.def.seaEdges.filter(e => e.a === place || e.b === place).map(e => e.a === place ? e.b : e.a),
+        ...S.def.spaces.filter(x => (x.ports || []).includes(place)).map(x => x.id)] : (sp.ports || []);
+      h += `<div class="tm-row"><span class="tm-lbl">⚓ Naval battle</span>
+        <select id="ie-nb-vs" title="Against whom (the enemy players)"><option value="">against whoever has ships here</option>${PLAYERS.filter(p => p !== me).map(p => `<option value="${p}">against ${ESC(powerName(p))}</option>`).join('')}</select>
+        <select id="ie-nb-from" title="Where your ships came from (19.7: they retreat there; 19.2: the enemy cannot avoid there)">${from.map(z => `<option value="${ESC(z)}">from ${ESC(placeName(z))}</option>`).join('')}</select>
+        <button class="btn-secondary btn-sm" data-act="naval" title="A naval battle (19.0): the enemy may intercept from its ports and try to avoid battle; mines in a key port; CASTLE works out both sides and rolls">Fight</button></div>`;
+    }
+  }
   // the counters here
   if (here.length) {
     h += '<div class="ie-pieces">';
@@ -557,6 +570,12 @@ function wirePanel(box, place, here) {
     if (act === 'cancel') { S.moving = null; renderPanel(); return; }
     if (act === 'move') { S.moving = S.moving === m ? null : m; renderPanel(); return; }
     if (act === 'go') { const to = box.querySelector('#ie-dest')?.value; if (to) moveTo(to); return; }
+    if (act === 'naval') {
+      const vs = box.querySelector('#ie-nb-vs')?.value;
+      S.ctx.api.ieNavalBattle(S.game.id, { space: place, against: vs ? [vs] : [], came_from: box.querySelector('#ie-nb-from')?.value || null },
+        S.ctx.faction()).then(() => S.ctx.reload()).catch(e => window.alert(e.message));
+      return;
+    }
     if (act === 'battle') {
       const dfn = box.querySelector('#ie-battle-dfn')?.value; if (!dfn) return;
       S.ctx.api.ieLandBattle(S.game.id, place, dfn, S.ctx.faction()).then(() => S.ctx.reload())
@@ -736,6 +755,7 @@ export async function renderIeMap(game, ctx) {
   draw();
   syncDerived();
   renderBattle();
+  renderNaval();
 }
 
 // ── the land battle being resolved (18.0; backend castle/games/ie/battle.py) ──
@@ -882,4 +902,84 @@ function renderBattleAfter(box, v, gv, h, ro, me) {
   });
   box.querySelector('[data-b="advance"]')?.addEventListener('click', (ev) =>
     send({ keys: [...box.querySelectorAll('[data-adv]:checked')].map(i => i.dataset.adv) }, ev.currentTarget));
+}
+
+// ── the naval battle being resolved (19.0; backend castle/games/ie/naval_db.py) ──
+let _navalKey = null, _navalView = null;
+async function renderNaval() {
+  const body = document.getElementById('ie-board-body'); if (!body || !S) return;
+  let box = document.getElementById('ie-naval');
+  if (!box) { box = document.createElement('div'); box.id = 'ie-naval'; box.className = 'pip-city-panel tm-place-panel'; body.prepend(box); }
+  const gv = S.game.game_variables || {};
+  const st = gv.ie_naval;
+  if (!st) { box.hidden = true; box.innerHTML = ''; _navalKey = null; return; }
+  const key = canon(st) + canon(gv.ie_markers || []);
+  if (key !== _navalKey) {
+    _navalKey = key;
+    try { _navalView = (await S.ctx.api.ieNavalView(S.game.id)).naval; } catch (e) { _navalView = null; }
+  }
+  const v = _navalView; if (!v) { box.hidden = true; return; }
+  box.hidden = false;
+  const me = S.ctx.faction(), ro = S.ctx.readOnly();
+  const step = v.step, c = v.choices || {};
+  const who = v.waiting;
+  const mine = !ro && who && me === who;
+  const name = (t) => ESC(pieceDef(t).name);
+  const list = (us) => us.map(u => name(u.type) + (u.face ? ' (reduced)' : '')).join(', ') || '—';
+  const mods = (sd) => (((gv.ie_last_naval && !['intercept', 'avoid', 'mines_choice', 'mine_losses', 'decl_att', 'decl_def'].includes(step)) ? gv.ie_last_naval.modifiers : v.modifiers)[sd] || [])
+    .map(([l, n]) => `${ESC(l)} ${n > 0 ? '+' : ''}${n}`).join(' · ');
+  const drm = (d) => (d || []).map(([l, n]) => `${ESC(l)} ${n > 0 ? '+' : ''}${n}`).join(', ') || 'no modifier';
+  let h = `<div class="tm-panel-head"><strong>⚓ Naval battle in ${ESC(placeName(v.space))}</strong>
+    <span class="text-muted text-xs">attacker ${ESC(powerName(v.attacker))} (from ${ESC(placeName(v.came_from))}) · against ${v.against.map(p => ESC(powerName(p))).join(', ')}</span></div>
+    <div class="tm-row text-xs"><span class="tm-lbl">Attack</span>${list(v.att_units)}<span class="text-muted" style="margin-left:auto">${mods('att')}</span></div>
+    <div class="tm-row text-xs"><span class="tm-lbl">Defence</span>${list(v.def_units)}<span class="text-muted" style="margin-left:auto">${mods('def')}</span></div>`;
+  const wait = (what) => `<div class="tm-row text-xs text-muted">Waiting for ${ESC(powerName(who))} to ${what}.</div>`;
+  if (step === 'intercept') {
+    h += mine ? `<div class="tm-row text-xs"><span class="tm-lbl">Intercept</span>(19.1: one die per port, 5 or more)
+        ${(c.ports || []).map(p => `<label><input type="checkbox" data-nb-port="${ESC(p)}"> from ${ESC(placeName(p))}</label>`).join(' ')}
+        <button class="btn-primary btn-sm" data-nb="intercept">Intercept</button> <button class="btn-ghost btn-sm" data-nb="nointercept">Don't</button></div>`
+      : wait('decide on intercepting');
+  } else if (step === 'avoid') {
+    h += mine ? `<div class="tm-row text-xs"><span class="tm-lbl">Avoid battle</span>(19.2: 5 or more; ${drm(c.drm)}; failing gives −1 in the battle)
+        <select id="ie-nb-to">${(c.destinations || []).map(z => `<option value="${ESC(z)}">to ${ESC(placeName(z))}</option>`).join('')}</select>
+        <button class="btn-primary btn-sm" data-nb="avoid">Try to avoid</button> <button class="btn-ghost btn-sm" data-nb="stay">Stay and fight</button></div>`
+      : wait('decide on avoiding battle');
+  } else if (step === 'mines_choice') {
+    h += mine ? `<div class="tm-row text-xs">Mines (19.4): ${v.mine_hits} hits. <button class="btn-secondary btn-sm" data-nb="mines_all">Take all ${v.mine_hits} and fight</button> <button class="btn-ghost btn-sm" data-nb="mines_retreat">Take 2 and retreat</button></div>`
+      : wait('decide on the mines');
+  } else if (['mine_losses', 'loss_att', 'loss_def'].includes(step)) {
+    if (mine) {
+      h += `<div class="text-sm" style="margin-top:.3rem"><strong>Your losses${step === 'mine_losses' ? ' to the mines' : ''}: ${c.n}</strong> <span class="text-muted text-xs">(19.6: the majority on dreadnoughts while any can take them; non-player ships last; land units at sea are lost with their ships)</span></div>`;
+      h += (c.units || []).map(u => `<div class="tm-row text-xs">${name(u.type)}${u.face ? ' (reduced)' : ''}<span style="margin-left:auto">steps <input type="number" data-nb-loss="${ESC(u.key)}" min="0" max="${u.face ? 1 : 2}" value="${(c.suggest || {})[u.key] || 0}" style="width:3rem"></span></div>`).join('');
+      h += `<div class="tm-row"><button class="btn-primary btn-sm" data-nb="losses">Take these losses</button></div>`;
+    } else h += wait('take the losses');
+  } else if (step === 'decl_att' || step === 'decl_def') {
+    h += mine ? `<div class="tm-row text-xs"><span class="tm-lbl">Other modifiers</span><input id="ie-nb-extra" type="number" value="0" min="-6" max="6" style="width:3.2rem" title="Cards, exhausted manpower: what the map cannot know">
+        <input id="ie-nb-notes" placeholder="which" style="width:12rem"> <button class="btn-primary btn-sm" data-nb="decl">${step === 'decl_att' ? 'Declare' : 'Declare and roll'}</button>
+        ${step === 'decl_att' ? '<button class="btn-ghost btn-sm" data-nb="cancel">Call it off</button>' : ''}</div>`
+      : wait('declare');
+  } else if (step === 'recoil') {
+    h += mine ? `<div class="tm-row text-xs">Hydraulic Recoil: +1 loss on both sides? <button class="btn-secondary btn-sm" data-nb="recoil1">Yes</button> <button class="btn-ghost btn-sm" data-nb="recoil0">No</button></div>` : wait('decide on the extra loss');
+  } else if (step === 'retreat') {
+    h += mine ? `<div class="tm-row text-xs"><span class="tm-lbl">Retreat</span>(19.7) <select id="ie-nb-to">${(c.destinations || []).map(z => `<option value="${ESC(z)}">to ${ESC(placeName(z))}</option>`).join('')}</select>
+        <button class="btn-primary btn-sm" data-nb="retreat">Retreat</button></div>` : wait('retreat');
+  }
+  h += '<span class="error-msg" id="ie-nb-err"></span>';
+  box.innerHTML = h;
+  const err = (e) => { const x = box.querySelector('#ie-nb-err'); if (x) x.textContent = e.message; };
+  const send = (body, b) => { if (b) b.disabled = true; S.ctx.api.ieNavalAnswer(S.game.id, body, S.ctx.faction()).then(() => S.ctx.reload())
+    .catch(e => { if (b) b.disabled = false; err(e); }); };
+  box.querySelectorAll('[data-nb]').forEach(b => b.addEventListener('click', () => {
+    const a = b.dataset.nb;
+    if (a === 'intercept') return send({ ports: [...box.querySelectorAll('[data-nb-port]:checked')].map(i => i.dataset.nbPort) }, b);
+    if (a === 'nointercept') return send({ ports: [] }, b);
+    if (a === 'avoid' || a === 'retreat') return send({ to: box.querySelector('#ie-nb-to')?.value }, b);
+    if (a === 'stay') return send({}, b);
+    if (a === 'mines_all') return send({ retreat: false }, b);
+    if (a === 'mines_retreat') return send({ retreat: true }, b);
+    if (a === 'losses') { const plan = {}; box.querySelectorAll('[data-nb-loss]').forEach(i => { const n = parseInt(i.value, 10) || 0; if (n) plan[i.dataset.nbLoss] = n; }); return send({ plan }, b); }
+    if (a === 'decl') return send({ extra: parseInt(box.querySelector('#ie-nb-extra')?.value || '0', 10) || 0, notes: box.querySelector('#ie-nb-notes')?.value || '' }, b);
+    if (a === 'recoil1' || a === 'recoil0') return send({ add: a === 'recoil1' }, b);
+    if (a === 'cancel') S.ctx.api.ieNavalCancel(S.game.id, S.ctx.faction()).then(() => S.ctx.reload()).catch(err);
+  }));
 }
