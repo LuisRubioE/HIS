@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=82';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=72';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=83';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=73';
 import { renderIeMap, ieBusy } from './ie-map.js?v=18';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -686,7 +686,7 @@ function _renderFilteredManifest() {
     div.innerHTML = `
       <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">
         <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span>
-        ${esc(c.name)}
+        ${esc(c.name)}${_autoBadge(c)}
         <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span>
         <span class="text-muted text-xs">${esc(_MANIFEST_DECK_LABELS[c.deck_type] || c.deck_type)}</span>
         <span class="text-muted text-xs">${c.ops_value} CP${c.ops_value_headline != null ? ` / ${c.ops_value_headline} HL` : ''}</span>
@@ -6119,7 +6119,7 @@ function buildHandCard(inst, game) {
 
   div.innerHTML = `
     <div class="hand-card-header">
-      <strong class="hand-card-title">${esc(c.name)}</strong>
+      <strong class="hand-card-title">${esc(c.name)}</strong>${_autoBadge(c)}
       <span class="badge badge-${cardType}">${cardType}</span>
       ${alignedFaction ? `<span class="faction-${esc(alignedFaction)} text-xs" style="font-weight:700" title="Aligned to ${esc(alignedFaction)}${isForcedDual ? ' — must be played as Event & CP' : ''}">⚑ ${esc(alignedFaction.toUpperCase())}</span>` : ''}
       <span class="hand-card-ops">${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}</span>
@@ -7387,7 +7387,7 @@ function renderInfoPanel(game, deckState) {
               row.innerHTML = `<div style="flex:1">
                 <div class="pile-card-name">
                   ${isProtected ? `<span title="Protected" style="color:var(--accent)">🛡</span> ` : ''}
-                  ${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span>
+                  ${esc(c.name)}${_autoBadge(c)} <span class="text-muted text-xs">${c.ops_value}ops</span>
                   <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span>
                 </div>
                 ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
@@ -9622,6 +9622,31 @@ function _formatLogEntryText(e) {
     case 'tm_impulse_warning':
       return `⏱ Out of impulse order: ${esc(d.warning || '')}`;
     case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}${d.detected ? ' — begun by its player: the stack was already there, so it may be assaulted at once' : ''}`;
+    case 'tm_event': {
+      const who = f(d.player);
+      const vp = d.vp ? ` · +${d.vp} VP` : '';
+      const nob = (d.nobles || []).map(n => `${esc(n.house)} ${n.from < 0 ? 'start' : n.from}→${n.to < 0 ? 'start' : n.to}${n.vp ? ' (+1 VP)' : ''}`).join(', ');
+      const T = {
+        'TM-014': () => `⚓ Portugal, Owner of the Atlantic: ${d.n} port${d.n === 1 ? '' : 's'}${(d.ports || []).length ? ` (${d.ports.map(esc).join(', ')})` : ''}${d.die != null ? ` · die ${d.die}` : ''}${d.vp ? ` → ${d.vp} VP` : d.card ? ' → a card for Portugal' : ' → no VP'}`,
+        'TM-016': () => `⚔ War against Burgundy: ${d.independents} independent units on the card`,
+        'TM-017': () => `⚔ War in Brittany: ${d.independents} independent units on the card`,
+        'TM-024': () => `⚔ Tribal Insurrection: ${d.independents} tribal units on the card`,
+        'TM-070': () => d.all_loyal ? `👑 Consolidating Royal Power: every house already loyal → 2 VP for France` : `👑 Consolidating Royal Power (${who}): ${nob}`,
+        'TM-077': () => `👑 Intrigues at the French Court (${who}): ${nob}`,
+        'TM-085': () => `🔥 Peasant Revolts (${who}): unrest in ${(d.unrest || []).map(esc).join(', ')}`,
+        'TM-102': () => `🔥 Catalan Presses (${who}): unrest in ${(d.unrest || []).map(esc).join(', ') || 'no space'}${vp}`,
+        'TM-086': () => d.leader ? `🍷 Poisoned Wine (${who}): ${esc(d.leader)} leaves ${esc(d.from)} for the Turn Track` : `🍷 Poisoned Wine: no leader on the map`,
+        'TM-088': () => `🎓 Rise of the Universities (${who}): ${d.developed ? 'the box is developed' : d.choice === 'dev' ? 'a development marker' : 'the VP'}${vp}`,
+        'TM-091': () => `🧭 School of Sagres (${who})${vp ? `: Henry the Navigator${vp}` : ''}`,
+        'TM-105': () => `🧭 Maritime Technology for ${f(d.for)}`,
+        'TM-117': () => `☠ Black Plague (${who}): Plague in ${(d.plague || []).map(esc).join(', ')}`,
+      }[d.nid];
+      return T ? T() : `🃏 ${esc(d.nid)} resolved`;
+    }
+    case 'tm_event_ask': return `🃏 ${esc(d.name)}: ${f(d.player)} chooses (${esc(d.title)})`;
+    case 'tm_event_queued': return `🃏 ${esc(d.name)} (${f(d.player)}) waits for the event before it`;
+    case 'tm_event_by_hand': return `🃏 ${esc(d.name)}: done by hand on the map`;
+    case 'tm_leader_replaced': return `👑 ${esc(d.new)} replaces ${esc(d.old)}${d.place ? ` in ${esc(d.place)}` : d.why === 'captured' ? ' (the old one was captured: place the new one by hand)' : ' (not on the map: place the new one by hand)'}`;
     case 'tm_foreign_war_start':
       return `⚔ ${f(d.player)} fights the ${esc(d.war)} (20.9): ${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}`;
     case 'tm_foreign_war_end':
@@ -11108,7 +11133,15 @@ function _pipAlignOf(c) {
   if (!_pipAlignMap) return null;
   return _pipAlignMap.byNid[c.card_natural_id] || _pipAlignMap.byName[c.name || c.card_name] || null;
 }
-const _pipAlignFor = (c) => _pipAlignTag(_pipAlignOf(c));
+const _pipAlignFor = (c) => _pipAlignTag(_pipAlignOf(c)) + _autoBadge(c);
+// TM: the mark on a card whose event the server resolves (games/tm/events.py REGISTRY,
+// sent as card.automation): ⚙ auto (all of it) or ⚙ partial (part; the rest by hand).
+function _autoBadge(c) {
+  const a = c && c.automation;
+  if (!a) return '';
+  const tip = `Automated by CASTLE: ${a.does}${a.manual ? `\nBy hand: ${a.manual}` : ''}`;
+  return ` <span class="auto-badge auto-${a.level === 'auto' ? 'full' : 'partial'}" title="${esc(tip)}">⚙ ${a.level === 'auto' ? 'auto' : 'partial'}</span>`;
+}
 // Plain-text form for <option> lists, which can't hold markup.
 const _pipAlignTxt = (c) => { const a = _pipAlignOf(c); return a ? ` · ⚑ ${a.toUpperCase()}` : ''; };
 // Log lines name a card by its name; put the chip right after it.

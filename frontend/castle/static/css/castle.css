@@ -442,6 +442,11 @@ textarea { resize: vertical; min-height: 4rem; }
 .badge-completed { background: var(--leaf-wash);   color: var(--leaf-ink); border-color: #dcc48f; }
 .badge-home      { background: var(--steel-wash);  color: var(--steel);    border-color: #b7cbe0; }
 .badge-mandatory { background: var(--rubric-wash); color: var(--rubric);   border-color: #e2b4ad; }
+/* TM: a card whose event the server resolves (games/tm/events.py) */
+.auto-badge { display: inline-block; margin-left: .3em; padding: .08em .45em; border-radius: 999px; font-size: .62rem;
+  font-weight: 700; letter-spacing: .04em; white-space: nowrap; cursor: help; vertical-align: middle; border: 1px solid transparent; }
+.auto-full    { background: var(--ok-wash);   color: var(--ok);       border-color: #bcd3b5; }
+.auto-partial { background: var(--warn-wash); color: var(--warn-ink); border-color: #e6cfa3; }
 .badge-event     { background: var(--ok-wash);     color: var(--ok); }
 .badge-response  { background: #ebe8f6;            color: #4a3f8a; }
 .badge-combat    { background: var(--warn-wash);   color: var(--warn-ink); }

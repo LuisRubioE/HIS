@@ -7509,6 +7509,12 @@ def play_card(
         )
         if game.game_type_code == "tm" and card.card_natural_id == TM_TORDESILLAS_CARD:
             _tm_beltranejos_surrender(db, game, turn, turn, user_id, user_name, why="tordesillas")
+        if game.game_type_code == "tm":
+            from .games.tm import events as _tm_events
+            if _tm_events.has_handler(card.card_natural_id):
+                from .games.tm.events_db import EventPort
+                _tm_events.on_play(EventPort(db, game, user_id, user_name), card.card_natural_id, card.name,
+                                   player.faction, headline=from_headlines)
 
     # Mandatory-card ruler succession (VQ): some mandatory events change the
     # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
@@ -8213,6 +8219,45 @@ def _apply_ruler_succession(
     })
     if game.game_type_code == "tm" and new_ruler in ("ferdinand_ii", "cardinal_cisneros"):
         tm_ferdinand_sync(db, game, user_id, user_name)
+    if game.game_type_code == "tm" and new_ruler in TM_LEADER_SUCCESSION:
+        _tm_replace_leader(db, game, turn, user_id, user_name, *TM_LEADER_SUCCESSION[new_ruler])
+
+
+# The cards that crown a new king also replace his leader counter (the card
+# texts; 18.x Leaders: "add the new leader to the exact space occupied by the
+# leader being replaced, unless that leader was captured"). TM-020's text in
+# the card sheet names Braganza, already on the map since the set-up: João II
+# is the leader of that name (an assumption to confirm with the printed card).
+TM_LEADER_SUCCESSION = {
+    "charles_viii": ("louis_xi", "charles_viii"),
+    "joao_ii": ("alfonso_v", "joao_ii"),
+    "manuel_i": ("joao_ii", "manuel_i"),
+    "louis_xii": ("charles_viii", "louis_xii"),
+}
+
+
+def _tm_replace_leader(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str,
+                       old: str, new: str) -> None:
+    gv = dict(game.game_variables or {})
+    ms = [dict(m) if isinstance(m, dict) else m for m in (gv.get("tm_markers") or [])]
+    if any(isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == new for m in ms):
+        return                                         # already there (placed by hand)
+    om = next((m for m in ms if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == old), None)
+    where = om.get("space") if om else None
+    if om is not None:
+        ms.remove(om)
+    placed = bool(where) and not str(where).startswith(("dungeon.", "turn_track"))
+    if placed:
+        ms.append({"kind": "leader", "space": where, "id": new})
+    gv["tm_markers"] = ms
+    _tm_save_gv(db, game, gv)
+    names = {l["id"]: l.get("name", l["id"]) for l in (_tm_board_def().get("leaders") or {}).values()} \
+        if isinstance(_tm_board_def().get("leaders"), dict) else {}
+    _log(db, game.id, turn, user_id, user_name, "tm_leader_replaced", {
+        "old": names.get(old, old), "new": names.get(new, new),
+        "place": (_tm_board_def()["spaces"].get(where) or {}).get("name", where) if placed else None,
+        "why": None if placed else ("captured" if where and str(where).startswith("dungeon.") else "not on the map"),
+    })
 
 
 # 20.5: Ferdinand's counter is one, two-sided: Aragon and Castile (it commands
@@ -9960,6 +10005,9 @@ TM_RESPONSE_EVENTS = (
     "TM-018", "TM-020", "TM-025", "TM-026", "TM-035", "TM-037", "TM-038", "TM-040",  # new rulers
     "TM-022", "TM-106", "TM-118",               # Muley Hacén, Alcaçovas, Barcelona
     "TM-031",                                   # Treaty of Tordesillas
+    # the events of games/tm/events.py (batch 1)
+    "TM-014", "TM-016", "TM-017", "TM-024", "TM-070", "TM-077", "TM-085", "TM-086", "TM-088", "TM-091",
+    "TM-102", "TM-105", "TM-117",
 )
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 

@@ -63,6 +63,9 @@ def test_a_hazardous_passage_and_the_canaries():
     gv2, left, rep = X.voyage(gv, 4, "portugal", "ocean_1", "ocean_A", [{"item": {"kind": "nao", "id": "nao_p11"}}],
                               _dice([]), {"overseas": True, "canaries5": True})
     assert rep["navigation"] == [] and len(left) == 1                              # five Canary Islands: no check
+    gv2, left, rep = X.voyage(gv, 4, "portugal", "ocean_1", "ocean_A", [{"item": {"kind": "nao", "id": "nao_p11"}}],
+                              _dice([]), {"overseas": True, "pilot": True})
+    assert rep["navigation"] == [] and len(left) == 1                              # Experienced Pilot: no check either
 
 
 def test_two_naos_at_most_on_the_exploration_map():

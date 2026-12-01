@@ -483,6 +483,9 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/dismount${q}`, body);
   },
+  async tmEvent(gameId, body) {
+    return _request('POST', `/games/${gameId}/tm/event`, body);
+  },
   async tmForeignWar(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/foreign-war${q}`, body);

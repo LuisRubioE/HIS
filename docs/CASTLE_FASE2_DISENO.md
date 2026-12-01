@@ -453,3 +453,23 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Sin independientes en la carta, la guerra acaba**: las unidades de la potencia van a París (Francia) o a la llave portuguesa que el jugador elige (si Portugal no tiene ninguna, se quedan en la carta), y la potencia gana el **PV de vencedor** (una vez por guerra; se apunta en `tm_vp` con el tipo del marcador). Si quedan independientes, la guerra sigue y hará falta otra acción.
 - El servidor gasta el CP de la acción en el impulso (9b).
 - Fuera: la Guerra otomano-veneciana (sus unidades salen de las reservas de varias potencias; sigue a mano), dónde van las milicias castellanas que sobreviven a los bretones (el reglamento no lo dice: las mueve el moderador, y el diario lo señala), construir directamente en la carta y los mínimos de unidades (ya los cubre el reclutamiento a mano).
+
+## 17. Los eventos de las cartas de TM, por tandas (1 de diciembre)
+
+**La marca.** Cada carta cuyo evento (o efecto de respuesta o combate) resuelve el servidor lleva en la página una marca junto a su nombre: **⚙ auto** (verde: todo lo que dice la carta) o **⚙ partial** (ámbar: una parte; el resto, a mano). Al pasar el ratón se lee qué hace CASTLE y qué queda a mano. La fuente es una sola, `castle/games/tm/events.py` (`REGISTRY`), que llega a la página en cada carta (`CastleCardOut.automation`): mano, catálogo, pilas, cartas jugadas. Una carta entra en el registro solo cuando el servidor la resuelve de verdad.
+
+**El mecanismo.** Al jugar una carta como evento (`deck_engine.play_card`), su manejador aplica lo que no pide elección; si la carta pide elegir (espacios, un líder, una opción), deja una pregunta en `game_variables.tm_event` y la página la muestra encima del mapa: el jugador elige y «Apply», o «Do it by hand» y CASTLE no hace nada más. Los eventos jugados mientras otro espera se ponen en cola. Al terminar, los CP que da el evento se apuntan en el impulso (9b), salvo en los Titulares. Los eventos nuevos entran en la pausa de Witchcraft que ya existía (si su poseedor lo pidió).
+
+**El texto de las cartas.** El de la hoja «Tanto Monta» (pestaña Cards, en inglés) y la hoja de correcciones, cotejado con las secciones del reglamento impreso que cada carta cita.
+
+**Tanda 1 (hecha).**
+- Marcadas, porque ya las resolvía el servidor: las cartas de combate y respuesta en las ventanas de batalla, asalto y combate naval (42 a 62, salvo 49, 58 y 60; parciales 47, 53, 61 y 62), los nuevos gobernantes y Papas (parciales: falta resolver el control del Papado, 21.7), Muley Hacén, Alcáçovas, Barcelona y Tordesillas (parciales), Espionage (parcial: el uso de la fase de Acción), Experienced Pilot y Ruler Falls Ill.
+- **Nuevas**: Portugal, Owner of the Atlantic (14; los siete puertos de 20.3, sin los que están en disturbios); el comienzo de las guerras exteriores (16, 17 y 24: los independientes en la carta; luego «Fight»); Consolidating Royal Power (70) e Intrigues at the French Court (77), con el PV de cada casa la primera vez que llega a 5; Peasant Revolts (85) y Catalan Presses (102, con el PV de Remences); Poisoned Wine (86, parcial: recolocar el líder el turno siguiente sigue a mano); Rise of the Universities (88); School of Sagres (91, parcial: los límites de Naos y asentamientos los comprueban los jugadores); Maritime Technology (105); Black Plague (117, parcial: la prohibición de entrar y reclutar).
+- **Los nuevos reyes cambian también la ficha del líder** en el mapa (Carlos VIII por Luis XI, Juan II por Alfonso V, Manuel I por Juan II, Luis XII por Carlos VIII), en el mismo espacio; si el anterior estaba capturado o fuera del mapa, el nuevo se coloca a mano. Supuesto: la hoja dice «Bragança» en Juan II, pero Bragança ya está en el mapa desde el despliegue; se pone João II (por confirmar con la carta impresa).
+- **Corregido de paso**: con Experienced Pilot jugado para él, un jugador ya no tira el Control de navegación (antes solo se aplicaba a Terra Incognita); el PV de la Insurrección tribal usa su marcador (`vp_tribal`).
+
+**Las tandas siguientes (propuesta).**
+- 2: los eventos de diplomacia e influencia (73, 78, 82, 89, 109, 122, 128) y la resolución del Papado al cambiar de Papa (21.7).
+- 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
+- 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).
+- 5: las cartas de casa (1 a 12 y 130), con sus opciones, y lo que queda (exploración, Colón y Vasco da Gama, guerra otomano-veneciana).

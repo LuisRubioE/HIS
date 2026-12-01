@@ -77,7 +77,7 @@ def test_tribal_insurgents_fight_as_militia_and_portugal_goes_home_to_the_key_it
     r = port.logged("tm_battle_roll")[0]
     assert r["defender"]["hits"] == 0                                       # militia: a 4 never hits
     assert _units(port, "oporto", "portugal") == 2
-    assert [x["type"] for x in _vp(port, "portugal")] == ["vp_tribal_war"]
+    assert [x["type"] for x in _vp(port, "portugal")] == ["vp_tribal"]
 
 
 def test_brittany_the_bretons_lose_first_then_a_castilian_militia():

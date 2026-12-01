@@ -2184,6 +2184,43 @@ def tm_siege_begin(
     return res
 
 
+class _TmEventIn(BaseModel):
+    action: str = "answer"            # answer | skip (resolve it by hand)
+    answers: dict = {}
+
+
+@router.post("/games/{game_id}/tm/event")
+def tm_event_answer(
+    game_id: int, body: _TmEventIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Answer the card event waiting for its player's choices (castle/games/tm/events.py),
+    or leave it to be done by hand. The moderator may answer for the player."""
+    from ..games.tm import events as tm_events
+    from ..games.tm.events_db import EventPort
+    game = _tm_participant(db, game_id, current_user)
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    pend = tm_events.pending(game.game_variables or {})
+    if not pend:
+        raise HTTPException(409, "No event is waiting")
+    if pend["player"] not in owned and not mod:
+        raise HTTPException(403, "Its player answers this event")
+    port = EventPort(db, game, current_user.id, current_user.display_name)
+    by = pend["player"]
+    try:
+        if body.action == "skip":
+            nxt = tm_events.skip(port, by, moderator=True)
+        else:
+            nxt = tm_events.answer(port, by, body.answers, moderator=True)
+    except tm_events.Refused as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"event": nxt}
+
+
 class _TmForeignWarIn(BaseModel):
     box: str                          # war_burgundy | war_brittany | tribal_insurrection
     home: Optional[str] = None        # where the units go if the war is won (Portugal: a home key)

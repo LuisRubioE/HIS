@@ -27,7 +27,7 @@ from . import moves as mv
 WARS = {
     "war_burgundy": {"power": "france", "vp": "vp_burgundy_war", "label": "War against Burgundy"},
     "war_brittany": {"power": "france", "vp": "vp_brittany_war", "label": "War in Brittany (Mad War)"},
-    "tribal_insurrection": {"power": "portugal", "vp": "vp_tribal_war", "label": "Tribal Insurrection"},
+    "tribal_insurrection": {"power": "portugal", "vp": "vp_tribal", "label": "Tribal Insurrection"},
 }
 PORTUGAL_HOME_ORDER = ("lisbon", "oporto", "coimbra", "ceuta")
 

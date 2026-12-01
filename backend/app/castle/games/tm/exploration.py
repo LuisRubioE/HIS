@@ -11,7 +11,7 @@ box) in the Action Phase:
   - each Nao crossing a Hazardous Passage (the red borders) makes a Navigation
     Check (2D6 + crew; +1 Maritime Technology): 2-5 sunk (to the Turn Track), 6-7
     damaged (already damaged: sunk). None between Zone 1 and Zone A for a player
-    who controls five or more Canary Islands.
+    who controls five or more Canary Islands, and none with Experienced Pilot.
   - into a zone the player has not explored, one Nao (the first the player moved)
     rolls on the Terra Incognita table (2D6 + crew; +1 Maritime Technology; +1 for
     the Muslim to zones 1, 2, 3, A and B with Ceuta, or Gibraltar taken before
@@ -107,7 +107,9 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
         rep["warnings"].append("a player never has more than two Naos on the Exploration Map (16.1)")
     mk = {m["id"]: m for m in ms if m.get("kind") == "nao"}
     alive = []
-    hazard = border(frm, to) == "red" and not ({frm, to} == {"ocean_1", "ocean_A"} and flags.get("canaries5"))
+    # no Navigation Check with five Canary Islands (between 1 and A), nor with Experienced Pilot played for him
+    hazard = border(frm, to) == "red" and not ({frm, to} == {"ocean_1", "ocean_A"} and flags.get("canaries5")) \
+        and not flags.get("pilot")
     for nid in ids:
         m = mk.get(nid)
         if not m:

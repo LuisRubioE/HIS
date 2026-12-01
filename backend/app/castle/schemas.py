@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_serializer
+from pydantic import computed_field, BaseModel, field_serializer
 from typing import Optional, List, Any, Dict
 from datetime import datetime
 
@@ -147,6 +147,15 @@ class CastleCardOut(BaseModel):
     aligned_faction: Optional[str] = None
 
     model_config = {"from_attributes": True}
+
+    @computed_field
+    @property
+    def automation(self) -> Optional[dict]:
+        """TM: how far the server resolves this card (games/tm/events.py REGISTRY), for the mark on the page."""
+        if self.game_type_code != "tm":
+            return None
+        from .games.tm.events import automation
+        return automation(self.card_natural_id)
 
 
 class CastleCardInstanceOut(BaseModel):

@@ -1,0 +1,274 @@
+"""TM card events, batch 1 (castle/games/tm/events.py): each event on the real
+map with only the pieces it needs; the flow (a form, the answer, the queue, by
+hand); and one card played for real through the database."""
+import copy
+
+import pytest
+
+from app.castle import deck_engine as de
+from app.castle.games.tm import engagement as E
+from app.castle.games.tm import events as EV
+from tests.test_rules_tm_engagement import D, Fake, _board
+
+
+class FakeEv(Fake):
+    def __init__(self, gv, dice=()):
+        super().__init__(gv, dice=dice)
+        self.drawn, self.cps = [], []
+
+    def draw_to_hand(self, faction, deck):
+        self.drawn.append((faction, deck))
+        return True
+
+    def event_cp(self, faction, cp):
+        self.cps.append((faction, cp))
+
+
+def _gv(**where):
+    gv = _board(**where)
+    gv["tm_vp"] = {"store": {p: [] for p in EV.PLAYERS}, "flags": {}}
+    return gv
+
+
+def _vp(port, player):
+    return [x["type"] for x in port._gv["tm_vp"]["store"].get(player, [])]
+
+
+def _own(gv, sid, power):
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, power)
+
+
+def _play(port, nid, player="france"):
+    return EV.on_play(port, nid, nid, player)
+
+
+def test_every_handler_is_marked_and_the_card_schema_carries_the_mark():
+    from app.castle.schemas import CastleCardOut
+    assert set(EV.HANDLERS) <= set(EV.REGISTRY)
+    assert all(v["level"] in ("auto", "partial") and v["does"] for v in EV.REGISTRY.values())
+    assert all(v["manual"] for v in EV.REGISTRY.values() if v["level"] == "partial")
+    base = dict(id=1, name="x", deck_type="main", ops_value=3, is_home_card=False, available_from_turn=1,
+                after_event_action="discard", mandatory_event=False)
+    assert CastleCardOut(game_type_code="tm", card_natural_id="TM-085", **base).model_dump()["automation"]["level"] == "auto"
+    assert CastleCardOut(game_type_code="tm", card_natural_id="TM-049", **base).model_dump()["automation"] is None
+    assert CastleCardOut(game_type_code="ie", card_natural_id="TM-085", **base).model_dump()["automation"] is None
+
+
+@pytest.mark.parametrize("n,dice,vp,card", [(5, [], "vp_master_3", False), (4, [], "vp_master_2", False),
+                                            (3, [4], "vp_master_1", False), (3, [3], None, True), (2, [], None, False)])
+def test_portugal_owner_of_the_atlantic(n, dice, vp, card):
+    gv = _gv()
+    for s in EV.ATLANTIC:
+        _own(gv, s, "north_africa")
+    for s in EV.ATLANTIC[:n]:
+        _own(gv, s, "portugal")
+    port = FakeEv(gv, dice=dice)
+    assert _play(port, "TM-014", "spain") is None
+    assert _vp(port, "portugal") == ([vp] if vp else [])
+    assert (port.drawn == [("portugal", "main")]) == card
+
+
+def test_a_port_in_unrest_does_not_count():
+    gv = _gv()
+    for s in EV.ATLANTIC:
+        _own(gv, s, "north_africa")
+    for s in EV.ATLANTIC[:5]:
+        _own(gv, s, "portugal")
+    gv["tm_markers"].append({"kind": "status", "type": "unrest", "space": EV.ATLANTIC[0]})
+    assert len(EV.atlantic_ports(gv, 1)) == 4
+
+
+def test_the_foreign_wars_begin_with_their_independents():
+    port = FakeEv(_gv())
+    _play(port, "TM-016")
+    on = lambda box, pw: sum(m["v"] for m in port._gv["tm_markers"] if m.get("space") == box and m["ctype"].startswith(pw))
+    assert on("war_burgundy", "independent") == 7
+    _play(port, "TM-017")
+    assert on("war_brittany", "independent") == 5
+    gv = _gv()
+    gv["colonies"] = {f"c{i}": {"owner": "portugal"} for i in range(6)}
+    port = FakeEv(gv)
+    _play(port, "TM-024", "portugal")
+    assert on("tribal_insurrection", "tribal") == 6
+    port = FakeEv(_gv())
+    _play(port, "TM-024", "portugal")
+    assert on("tribal_insurrection", "tribal") == 4                       # at least four
+
+
+def _level(port, h):
+    return EV.noble_level(port._gv, h)
+
+
+def test_consolidating_royal_power():
+    port = FakeEv(_gv())
+    p = _play(port, "TM-070")
+    assert p["form"]["title"] == "Consolidating Royal Power"
+    before = {h: _level(port, h) for h in ("bourbon", "orleans", "anjou")}
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "france", {"mode": "one", "houses": ["bourbon", "orleans"]})
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"mode": "one", "houses": ["bourbon"]})       # France's choice
+    assert EV.answer(port, "france", {"mode": "three", "houses": ["bourbon", "orleans", "anjou"]}) is None
+    assert {h: _level(port, h) for h in before} == {h: v + 1 for h, v in before.items()}
+    assert port.cps == [("france", 4)]
+    # the first time at 5: the house's VP, taken off the track
+    gv = port.gv()
+    for m in gv["tm_markers"]:
+        if m.get("type") == "noble_bourbon":
+            m["space"] = "noble.bourbon.4"
+    port = FakeEv(gv)
+    _play(port, "TM-070", "spain")
+    EV.answer(port, "spain", {"mode": "one", "houses": ["bourbon"]})
+    assert _level(port, "bourbon") == 5 and "noble_vp_bourbon" in _vp(port, "france")
+    assert not any(m.get("type") == "noble_vp_bourbon" for m in port._gv["tm_markers"])
+    assert port.cps == [("spain", 3)]
+
+
+def test_consolidating_with_every_house_loyal_gives_two_vp():
+    gv = _gv()
+    for m in gv["tm_markers"]:
+        if str(m.get("type", "")).startswith("noble_") and not m["type"].startswith("noble_vp_"):
+            h = m["type"][6:]
+            m["space"] = f"noble.{h}.5"
+    for h, _n in EV.HOUSES:
+        if not any(m.get("type") == "noble_" + h for m in gv["tm_markers"]):
+            gv["tm_markers"].append({"kind": "piece", "type": "noble_" + h, "space": f"noble.{h}.5"})
+    port = FakeEv(gv)
+    assert _play(port, "TM-070") is None
+    assert _vp(port, "france") == ["vp_consolidation"]
+
+
+def test_intrigues_at_the_french_court():
+    gv = _gv()
+    port = FakeEv(gv)
+    _play(port, "TM-077", "spain")
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"mode": "two", "houses": ["bourbon"]})
+    lv = _level(port, "orleans")
+    EV.answer(port, "spain", {"mode": "two", "houses": ["orleans", "anjou"]})
+    assert _level(port, "orleans") == max(-1, lv - 2) and port.cps == [("spain", 2)]
+
+
+def test_peasant_revolts_only_in_unoccupied_spaces():
+    gv = _gv(castile=[("toledo", 1, None)])
+    port = FakeEv(gv)
+    p = _play(port, "TM-085", "muslim")
+    opts = {o["value"] for o in p["form"]["fields"][0]["options"]}
+    assert "toledo" not in opts
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "muslim", {"spaces": ["toledo", "madrid", "avila", "segovia", "cuenca"]})
+    five = sorted(opts)[:5]
+    EV.answer(port, "muslim", {"spaces": five})
+    assert sorted(m["space"] for m in port._gv["tm_markers"] if m.get("type") == "unrest") == five
+
+
+def test_catalan_presses_unrest_and_the_remences_vp():
+    port = FakeEv(_gv())
+    _play(port, "TM-102")
+    EV.answer(port, "france", {"spaces": ["vic", "tarragona"]})
+    assert {m["space"] for m in port._gv["tm_markers"] if m.get("type") == "unrest"} == {"vic", "tarragona"}
+    assert _vp(port, "france") == ["vp_remences"]
+    with pytest.raises(EV.Refused):
+        _play(port, "TM-102")
+        EV.answer(port, "france", {"spaces": ["toledo"]})
+
+
+def test_poisoned_wine_sends_a_leader_to_the_turn_track():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "leader", "id": "louis_xi", "space": "paris"})
+    port = FakeEv(gv)
+    _play(port, "TM-086", "spain")
+    EV.answer(port, "spain", {"leader": "louis_xi"})
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "louis_xi")["space"] == "turn_track"
+
+
+def test_the_universities():
+    port = FakeEv(_gv())
+    _play(port, "TM-088", "spain")
+    EV.answer(port, "spain", {"mode": "dev"})
+    assert port._gv["tm_vp"]["flags"]["spain"]["university"] and port.cps == [("spain", 3)]
+    _play(port, "TM-088", "spain")                                            # now developed: 3 VP
+    assert _vp(port, "spain") == ["vp_univ_s3"] and not EV.pending(port._gv)
+    port = FakeEv(_gv())
+    _play(port, "TM-088", "muslim")
+    EV.answer(port, "muslim", {"mode": "vp"})
+    assert _vp(port, "muslim") == ["vp_univ_m1"] and port.cps == [("muslim", 4)]
+
+
+def test_sagres_and_maritime_technology():
+    port = FakeEv(_gv())
+    _play(port, "TM-091", "portugal")
+    assert _vp(port, "portugal") == ["vp_henry"] and port.cps == []
+    port = FakeEv(_gv())
+    _play(port, "TM-091", "spain")
+    assert port.cps == [("spain", 5)]
+    _play(port, "TM-105", "france")
+    EV.answer(port, "france", {"player": "spain"})
+    assert port._gv["tm_vp"]["flags"]["spain"]["tech"]
+
+
+def test_black_plague_next_to_the_first_by_road():
+    port = FakeEv(_gv())
+    _play(port, "TM-117")
+    first = "toledo"
+    road = E.neighbours(first, passes=False)
+    far = next(s for s in sorted(D["spaces"]) if s != first and s not in road and D["spaces"][s].get("type"))
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "france", {"first": first, "next": [road[0], far]})
+    EV.answer(port, "france", {"first": first, "next": road[:2]})
+    assert sorted(m["space"] for m in port._gv["tm_markers"] if m.get("type") == "plague") == sorted([first] + road[:2])
+
+
+def test_events_queue_behind_the_one_waiting_and_can_be_done_by_hand():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "leader", "id": "louis_xi", "space": "paris"})
+    port = FakeEv(gv)
+    _play(port, "TM-105", "france")
+    _play(port, "TM-086", "spain")
+    assert EV.pending(port._gv)["nid"] == "TM-105" and len(port._gv["tm_event_queue"]) == 1
+    nxt = EV.skip(port, "france")
+    assert nxt["nid"] == "TM-086" and nxt["player"] == "spain"               # the queued one asks now
+    assert port.logged("tm_event_by_hand")[0]["nid"] == "TM-105"
+    assert not port._gv.get("tm_event_queue")
+
+
+def test_a_card_played_for_real(new_game, admin_api, db):
+    """TM-105 played as an event through deck_engine.play_card: the form waits
+    on the game, the route answers it, Spain has the marker."""
+    from app.castle import models as cm
+    g = new_game("tm")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": copy.deepcopy(D["initial"]), "tm_board": True}})
+    card = cm.CastleCard(game_type_code="tm", card_natural_id="TM-105", name="Marine technology", deck_type="main",
+                         card_type="event", ops_value=3, after_event_action="discard")
+    db.add(card)
+    db.flush()
+    game = db.query(cm.CastleGame).get(gid)
+    pl = next(p for p in game.players if p.faction == "france")
+    inst = cm.CastleGameCardInstance(game_id=gid, card_id=card.id, deck_type="main", state="in_hand", held_by_player_id=pl.id)
+    db.add(inst)
+    db.flush()
+    de.play_card(db, game, pl, inst, "event", 1, "t")
+    db.commit()
+    gv = admin_api("GET", f"/games/{gid}").json()["game_variables"]
+    assert gv["tm_event"]["nid"] == "TM-105"
+    r = admin_api("POST", f"/games/{gid}/tm/event", json={"answers": {"player": "spain"}})
+    assert r.status_code == 200, r.text
+    gv = admin_api("GET", f"/games/{gid}").json()["game_variables"]
+    assert not gv.get("tm_event") and gv["tm_vp"]["flags"]["spain"]["tech"]
+    hand = admin_api("GET", f"/cards", params={"game_type": "tm"}).json()
+    assert next(c for c in hand if c["card_natural_id"] == "TM-105")["automation"]["level"] == "auto"
+
+
+def test_a_new_king_replaces_the_old_leader(new_game, admin_api, db):
+    from app.castle import models as cm
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(D["initial"])
+    ms = [m for m in ms if m.get("id") not in ("louis_xi", "charles_viii")] + [{"kind": "leader", "id": "louis_xi", "space": "lyon"}]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    game = db.query(cm.CastleGame).get(gid)
+    de._apply_ruler_succession(db, game, 1, 1, "t", faction="france", new_ruler="charles_viii", reason="test", source_card="TM-018")
+    db.commit()
+    ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
+    assert {m["id"]: m["space"] for m in ms if m.get("kind") == "leader" and m["id"] in ("louis_xi", "charles_viii")} == {"charles_viii": "lyon"}

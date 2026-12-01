@@ -2743,7 +2743,7 @@ export async function renderTmMap(game, ctx) {
   ensureBoardPieces();
   showTab(_tab);
   draw();
-  renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPlague();
+  renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPlague(); renderEvent();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
@@ -2831,6 +2831,55 @@ function renderImpulse() {
 }
 
 // A move out of a Plague space waiting for its losses (13.1; backend castle/games/tm/plague.py).
+// A card event waiting for its player's choices (games/tm/events.py): the form the
+// server sent (one select per single choice, a checkbox list per multiple), or
+// "do it by hand", which clears it.
+function renderEvent() {
+  const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
+  let box = document.getElementById('tm-event');
+  if (!box) { box = document.createElement('div'); box.id = 'tm-event'; box.className = 'tm-tool text-sm'; box.style.margin = '.3rem 0';
+    sec.insertBefore(box, document.getElementById('tm-board-body')); }
+  const p = (S.game.game_variables || {}).tm_event;
+  if (!p || !p.form) { box.hidden = true; box.innerHTML = ''; return; }
+  const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && (p.player === me || S.ctx.canEnable());
+  const queued = ((S.game.game_variables || {}).tm_event_queue || []).length;
+  const field = (f) => {
+    const opts = f.options || [];
+    if (f.max === 1) return `<label class="text-xs" style="display:block;margin:.2rem 0">${ESC(f.label)}:
+      <select data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select></label>`;
+    return `<div class="text-xs" style="margin:.2rem 0">${ESC(f.label)} <span class="text-muted">(choose ${f.min === f.max ? f.min : `${f.min} to ${f.max}`})</span>
+      ${opts.length > 30 ? `<input type="search" data-evq="${ESC(f.key)}" placeholder="Filter…" style="font-size:.75rem;margin-left:.4rem;width:10rem">` : ''}
+      <div style="max-height:9rem;overflow:auto;border:1px solid var(--line,#ccc);padding:.2rem .4rem;columns:3 11rem">${opts.map(o =>
+        `<label style="display:block" data-evl="${ESC(f.key)}"><input type="checkbox" data-evm="${ESC(f.key)}" value="${ESC(o.value)}"> ${ESC(o.label)}</label>`).join('')}</div></div>`;
+  };
+  box.hidden = false;
+  box.innerHTML = `🃏 <strong>${ESC(p.name || p.nid)}</strong> <span class="auto-badge auto-${p.level === 'auto' ? 'full' : 'partial'}">⚙ ${p.level === 'auto' ? 'auto' : 'partial'}</span>: ${ESC(p.form.title)}, for ${ESC(PLAYER_LABEL[p.player] || p.player)}${p.form.text ? ` · ${ESC(p.form.text)}` : ''}${queued ? ` <span class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</span>` : ''}
+    ${mine ? `<div>${p.form.fields.map(field).join('')}
+      <button class="btn-primary btn-sm" data-ev="go">Apply</button>
+      <button class="btn-ghost btn-sm" data-ev="skip" title="CASTLE does nothing more with this event: you apply it by hand on the map">Do it by hand</button>
+      <span class="error-msg" id="tm-ev-err"></span></div>`
+      : '<div class="text-muted text-xs">Waiting for its player to choose.</div>'}`;
+  const send = async (btn, body) => {
+    btn.disabled = true;
+    try { await S.ctx.api.tmEvent(S.game.id, body); S.ctx.reload(); }
+    catch (e) { btn.disabled = false; box.querySelector('#tm-ev-err').textContent = e.message; }
+  };
+  box.querySelector('[data-ev="go"]')?.addEventListener('click', (ev) => {
+    const answers = {};
+    p.form.fields.forEach(f => {
+      if (f.max === 1) { const v = box.querySelector(`[data-evf="${f.key}"]`)?.value; answers[f.key] = v ? [v] : []; }
+      else answers[f.key] = [...box.querySelectorAll(`[data-evm="${f.key}"]:checked`)].map(x => x.value);
+    });
+    send(ev.currentTarget, { action: 'answer', answers });
+  });
+  box.querySelector('[data-ev="skip"]')?.addEventListener('click', (ev) => send(ev.currentTarget, { action: 'skip' }));
+  box.querySelectorAll('[data-evq]').forEach(q => q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase();
+    box.querySelectorAll(`[data-evl="${q.dataset.evq}"]`).forEach(l => {
+      l.style.display = !t || l.textContent.toLowerCase().includes(t) || l.querySelector('input').checked ? '' : 'none';
+    });
+  }));
+}
 function renderPlague() {
   const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
   let box = document.getElementById('tm-plague');
