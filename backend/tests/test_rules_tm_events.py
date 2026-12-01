@@ -272,3 +272,19 @@ def test_a_new_king_replaces_the_old_leader(new_game, admin_api, db):
     db.commit()
     ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
     assert {m["id"]: m["space"] for m in ms if m.get("kind") == "leader" and m["id"] in ("louis_xi", "charles_viii")} == {"charles_viii": "lyon"}
+
+
+def test_joao_ii_brings_braganza_where_afonso_was(new_game, admin_api, db):
+    """TM-020 as printed: Afonso V dies and the Braganza leader takes his space; João II stays where he is."""
+    from app.castle import models as cm
+    g = new_game("tm")
+    gid = g["id"]
+    ms = [m for m in copy.deepcopy(D["initial"]) if m.get("id") not in ("alfonso_v", "joao_ii", "braganza")]
+    ms += [{"kind": "leader", "id": "alfonso_v", "space": "plasencia"}, {"kind": "leader", "id": "joao_ii", "space": "lisbon"}]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    game = db.query(cm.CastleGame).get(gid)
+    de._apply_ruler_succession(db, game, 2, 1, "t", faction="portugal", new_ruler="joao_ii", reason="test", source_card="TM-020")
+    db.commit()
+    ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
+    assert {m["id"]: m["space"] for m in ms if m.get("kind") == "leader" and m["id"] in ("alfonso_v", "joao_ii", "braganza")} == \
+        {"braganza": "plasencia", "joao_ii": "lisbon"}

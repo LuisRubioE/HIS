@@ -8225,12 +8225,12 @@ def _apply_ruler_succession(
 
 # The cards that crown a new king also replace his leader counter (the card
 # texts; 18.x Leaders: "add the new leader to the exact space occupied by the
-# leader being replaced, unless that leader was captured"). TM-020's text in
-# the card sheet names Braganza, already on the map since the set-up: João II
-# is the leader of that name (an assumption to confirm with the printed card).
+# leader being replaced, unless that leader was captured"). TM-020, as printed:
+# Afonso V dies and the Braganza leader takes his place (João II's counter is
+# already on the map from the 1470 set-up, in Lisbon).
 TM_LEADER_SUCCESSION = {
     "charles_viii": ("louis_xi", "charles_viii"),
-    "joao_ii": ("alfonso_v", "joao_ii"),
+    "joao_ii": ("alfonso_v", "braganza"),
     "manuel_i": ("joao_ii", "manuel_i"),
     "louis_xii": ("charles_viii", "louis_xii"),
 }
