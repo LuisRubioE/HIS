@@ -1636,6 +1636,13 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         data = data.model_copy(update={"picks": left})
         gv = game.game_variables or {}
         chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
+    voyage = _tm_nao_voyage(db, game, current_user, gv, data)
+    if voyage is not None:
+        if not voyage["picks"]:
+            db.commit()
+            return {"text": None, "voyage": voyage["report"]}
+        data = data.model_copy(update={"picks": voyage["picks"]})
+        gv = game.game_variables or {}
     from ..games.tm import naval as tm_naval
     if tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
         # 16.1: a naval move the enemy may answer (interception, avoid battle, naval combat)
@@ -1989,6 +1996,53 @@ def tm_siege_retreat(
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_retreat", res)
     db.commit()
     return res
+
+
+def _tm_flag_card_played(db, game, natural_id: Optional[str] = None, name_like: Optional[str] = None) -> bool:
+    q = (db.query(castle_models.CastleGameCardInstance)
+         .join(castle_models.CastleCard, castle_models.CastleCard.id == castle_models.CastleGameCardInstance.card_id)
+         .filter(castle_models.CastleGameCardInstance.game_id == game.id,
+                 castle_models.CastleGameCardInstance.played_at.isnot(None)))
+    if natural_id:
+        q = q.filter(castle_models.CastleCard.card_natural_id == natural_id)
+    if name_like:
+        q = q.filter(castle_models.CastleCard.name.ilike(f"%{name_like}%"))
+    return q.first() is not None
+
+
+def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
+    """16.1, 16.6 (castle/games/tm/exploration.py): a player's Naos sailing into an Ocean
+    Zone in the Action Phase: Navigation Checks, Terra Incognita, the limits (warned)."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import exploration as tm_exp
+    from ..games.tm import movecheck as tm_check
+    turn = game.current_turn or 1
+    picks = data.picks or []
+    if not picks or any((p.get("item") or {}).get("kind") != "nao" for p in picks):
+        return None
+    if not tm_exp.is_ocean(data.to) or not (tm_exp.is_ocean(data.from_) or data.from_ == tm_exp.BUILT):
+        return None
+    if not tm_check.action_phase(gv, turn):
+        return None
+    player = tm_exp._owner(picks[0]["item"]["id"])
+    if not player or not any(p.user_id == user.id and p.faction == player and p.status == "confirmed" for p in game.players):
+        return None                                   # the moderator by hand (G4)
+    b = deck_engine._TmBoard(game, turn)
+    flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
+             "overseas": _tm_flag_card_played(db, game, natural_id="TM-028"),
+             "sagres": _tm_flag_card_played(db, game, name_like="Sagres"),
+             "pilot": deck_engine._tm_pilot_for(gv, turn) == player,
+             "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
+             "canaries5": tm_exp.islands_of(gv, turn, player) >= 5}
+    rng = deck_engine.rng_for(db, game)
+    roll2 = lambda why: [rng.die(why=why), rng.die(why=why)]
+    gv2, left, rep = tm_exp.voyage(gv, turn, player, data.from_, data.to, picks, roll2, flags)
+    deck_engine._tm_save_gv(db, game, gv2)
+    deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_nao_voyage", rep)
+    if rep.get("cartography"):
+        deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_cartography", dict(rep["cartography"], how="terra_incognita"))
+    _tm_record_warnings(db, game, user, rep["warnings"], "Nao", data.from_, data.to)
+    return {"picks": left, "report": rep}
 
 
 class _TmPlagueIn(BaseModel):
