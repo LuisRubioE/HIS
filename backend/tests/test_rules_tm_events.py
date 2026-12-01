@@ -102,7 +102,7 @@ def _level(port, h):
 def test_consolidating_royal_power():
     port = FakeEv(_gv())
     p = _play(port, "TM-070")
-    assert p["form"]["title"] == "Consolidating Royal Power"
+    assert p["form"]["title"] == "Consolidation of Power"
     before = {h: _level(port, h) for h in ("bourbon", "orleans", "anjou")}
     with pytest.raises(EV.Refused):
         EV.answer(port, "france", {"mode": "one", "houses": ["bourbon", "orleans"]})

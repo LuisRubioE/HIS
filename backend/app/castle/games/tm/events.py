@@ -14,8 +14,8 @@ the player answers it on the map (POST .../tm/event) or skips it to do it by
 hand. Events played while one waits queue behind it. When the event is done,
 the CP it gives are set on the impulse (9b), outside Headlines.
 
-The card texts are those of the "Tanto Monta" card sheet (EN), checked
-against the sections of the printed rulebook they cite.
+The card texts are those loaded in CASTLE (staging, GET /api/castle/cards/export),
+checked against the sections of the printed rulebook they cite.
 """
 import copy
 from typing import Callable, Dict, List, Optional
@@ -234,7 +234,7 @@ class H:
         self.begin, self.finish, self.cp = begin, finish, cp
 
 
-# TM-014 Portugal, Owner of the Atlantic (20.3)
+# TM-014 Portugal, Master of the Atlantic (20.3)
 ATLANTIC = ("tangier", "asilah", "mazagan", "anfa", "agadir", "sale", "safi")
 
 
@@ -255,7 +255,7 @@ def _atlantic(port, player):
         _vp(gv, "portugal", "vp_master_2", "Master of the Atlantic (2 VP)", 2, once=False)
         rep["vp"] = 2
     elif n == 3:
-        d = port.roll(1, "TM-014 Portugal, Owner of the Atlantic: 4+ for 1 VP")
+        d = port.roll(1, "TM-014 Portugal, Master of the Atlantic: 4+ for 1 VP")
         rep["die"] = d[0]
         if d[0] >= 4:
             _vp(gv, "portugal", "vp_master_1", "Master of the Atlantic (1 VP)", 1, once=False)
@@ -293,7 +293,7 @@ def _settlements(gv) -> int:
     return sum(1 for c in cols.values() if isinstance(c, dict) and c.get("owner") == "portugal")
 
 
-# TM-070 Consolidating Royal Power / TM-077 Intrigues at the French Court (20.7)
+# TM-070 Consolidation of Power / TM-077 French Court Intrigue (20.7)
 def _consolidate_begin(port, player):
     gv = port.gv()
     if all(noble_level(gv, h) >= 5 for h, _n in HOUSES if h != "navarre"):
@@ -301,7 +301,7 @@ def _consolidate_begin(port, player):
         port.save_gv(gv)
         port.log("tm_event", {"nid": "TM-070", "player": player, "all_loyal": True, "vp": 2})
         return None
-    return _form("Consolidating Royal Power", [
+    return _form("Consolidation of Power", [
         _pick("mode", "Loyalty", [{"value": "three", "label": "3 houses, 1 level each"},
                                   {"value": "one", "label": "1 house, 2 levels"}]),
         _pick("houses", "Houses", _house_opts(), 1, 3)])
@@ -322,7 +322,7 @@ def _consolidate_finish(port, player, p, answers):
 
 
 def _intrigues_begin(port, player):
-    return _form("Intrigues at the French Court", [
+    return _form("French Court Intrigue", [
         _pick("mode", "Loyalty", [{"value": "two", "label": "2 houses, 2 levels each"},
                                   {"value": "five", "label": "5 houses, 1 level each"}]),
         _pick("houses", "Houses", _house_opts(), 1, 5)])
@@ -362,7 +362,7 @@ def _catalan_begin(port, player):
         port.save_gv(gv)
         port.log("tm_event", {"nid": "TM-102", "player": player, "unrest": [], "vp": 1})
         return None
-    return _form("Catalan Presses, Pere Joan Sala", [_pick("spaces", "Unrest in up to 4 of these spaces", _space_opts(opts), 0, 4)])
+    return _form("Catalan Remences, Pere Joan Sala", [_pick("spaces", "Unrest in up to 4 of these spaces", _space_opts(opts), 0, 4)])
 
 
 def _unrest_finish(nid, vp=None):
@@ -427,7 +427,7 @@ def _univ_begin(port, player):
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
-    return _form("Rise of the Universities", [_pick("mode", "Your University box is empty", [
+    return _form("Rise of Universities", [_pick("mode", "Your University box is empty", [
         {"value": "vp", "label": "Gain 1 VP and 4 CP"}, {"value": "dev", "label": "Place a development marker and 3 CP"}])])
 
 
@@ -472,11 +472,11 @@ def _tech_finish(port, player, p, answers):
     return None
 
 
-# TM-117 Black Plague: one Plague marker and two more next to it (not by sea or passes)
+# TM-117 The Plague: one Plague marker and two more next to it (not by sea or passes)
 def _plague_begin(port, player):
     gv = port.gv()
     opts = [s for s in _main_spaces() if not _status(gv, s, "plague")]
-    return _form("Black Plague", [_pick("first", "The first Plague marker", _space_opts(opts)),
+    return _form("The Plague", [_pick("first", "The first Plague marker", _space_opts(opts)),
                                   _pick("next", "Two more, next to it (not by sea or passes)", _space_opts(opts), 2, 2)])
 
 
@@ -521,7 +521,7 @@ REGISTRY.update({
     "TM-091": _e("partial", "Portugal's VP; 5 CP when another player plays it. Exploration already knows it was played.",
                  "Building three Naos a turn and settlements in Zones 1 to 3 (checked by the players)."),
     "TM-102": _e("auto", "Unrest in the listed spaces the player chooses; France's VP."),
-    "TM-105": _e("auto", "The Maritime Technology marker for Portugal or Spain (used by Navigation, Terra Incognita and trade)."),
+    "TM-105": _e("auto", "The Maritime Technology marker for Portugal or Spain: +1 on Navigation, Mapping and Terra Incognita rolls."),
     "TM-117": _e("partial", "The three Plague markers (the other two next to the first by road); leaving them is checked (13.1).",
                  "No moving into them or recruiting there for the rest of the Action Phase."),
 })

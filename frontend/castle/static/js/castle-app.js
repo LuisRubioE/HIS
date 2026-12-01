@@ -9627,19 +9627,19 @@ function _formatLogEntryText(e) {
       const vp = d.vp ? ` · +${d.vp} VP` : '';
       const nob = (d.nobles || []).map(n => `${esc(n.house)} ${n.from < 0 ? 'start' : n.from}→${n.to < 0 ? 'start' : n.to}${n.vp ? ' (+1 VP)' : ''}`).join(', ');
       const T = {
-        'TM-014': () => `⚓ Portugal, Owner of the Atlantic: ${d.n} port${d.n === 1 ? '' : 's'}${(d.ports || []).length ? ` (${d.ports.map(esc).join(', ')})` : ''}${d.die != null ? ` · die ${d.die}` : ''}${d.vp ? ` → ${d.vp} VP` : d.card ? ' → a card for Portugal' : ' → no VP'}`,
+        'TM-014': () => `⚓ Portugal, Master of the Atlantic: ${d.n} port${d.n === 1 ? '' : 's'}${(d.ports || []).length ? ` (${d.ports.map(esc).join(', ')})` : ''}${d.die != null ? ` · die ${d.die}` : ''}${d.vp ? ` → ${d.vp} VP` : d.card ? ' → a card for Portugal' : ' → no VP'}`,
         'TM-016': () => `⚔ War against Burgundy: ${d.independents} independent units on the card`,
         'TM-017': () => `⚔ War in Brittany: ${d.independents} independent units on the card`,
         'TM-024': () => `⚔ Tribal Insurrection: ${d.independents} tribal units on the card`,
-        'TM-070': () => d.all_loyal ? `👑 Consolidating Royal Power: every house already loyal → 2 VP for France` : `👑 Consolidating Royal Power (${who}): ${nob}`,
-        'TM-077': () => `👑 Intrigues at the French Court (${who}): ${nob}`,
+        'TM-070': () => d.all_loyal ? `👑 Consolidation of Power: every house already loyal → 2 VP for France` : `👑 Consolidation of Power (${who}): ${nob}`,
+        'TM-077': () => `👑 French Court Intrigue (${who}): ${nob}`,
         'TM-085': () => `🔥 Peasant Revolts (${who}): unrest in ${(d.unrest || []).map(esc).join(', ')}`,
-        'TM-102': () => `🔥 Catalan Presses (${who}): unrest in ${(d.unrest || []).map(esc).join(', ') || 'no space'}${vp}`,
+        'TM-102': () => `🔥 Catalan Remences (${who}): unrest in ${(d.unrest || []).map(esc).join(', ') || 'no space'}${vp}`,
         'TM-086': () => d.leader ? `🍷 Poisoned Wine (${who}): ${esc(d.leader)} leaves ${esc(d.from)} for the Turn Track` : `🍷 Poisoned Wine: no leader on the map`,
-        'TM-088': () => `🎓 Rise of the Universities (${who}): ${d.developed ? 'the box is developed' : d.choice === 'dev' ? 'a development marker' : 'the VP'}${vp}`,
+        'TM-088': () => `🎓 Rise of Universities (${who}): ${d.developed ? 'the box is developed' : d.choice === 'dev' ? 'a development marker' : 'the VP'}${vp}`,
         'TM-091': () => `🧭 School of Sagres (${who})${vp ? `: Henry the Navigator${vp}` : ''}`,
         'TM-105': () => `🧭 Maritime Technology for ${f(d.for)}`,
-        'TM-117': () => `☠ Black Plague (${who}): Plague in ${(d.plague || []).map(esc).join(', ')}`,
+        'TM-117': () => `☠ The Plague (${who}): Plague in ${(d.plague || []).map(esc).join(', ')}`,
       }[d.nid];
       return T ? T() : `🃏 ${esc(d.nid)} resolved`;
     }
