@@ -467,6 +467,14 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/nao-piracy${q}`, body);
   },
+  async tmCp(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/cp${q}`, body);
+  },
+  async tmEventCp(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/event-cp${q}`, body);
+  },
   async tmDismount(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/dismount${q}`, body);

@@ -86,3 +86,118 @@ def last_of(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
     if not state or state.get("turn") != turn:
         return None
     return next((e for e in reversed(state.get("log") or []) if e.get("player") == player and e.get("kind") != "response"), None)
+
+
+# ── CP (11.1; PR 9b): what each action costs, what an impulse has spent ─────────
+# The actions of the Player Cards, with their cost from the rulebook (None: the
+# player says how much, the cost varies). Some are spent by the server itself
+# (auto): a land move, an assault, piracy.
+ACTIONS = {
+    "move_clear": ("Move formation in clear", 1),
+    "move_pass": ("Move formation over pass", 2),
+    "naval_transport": ("Naval transport", 1),
+    "naval_move": ("Naval move", 1),
+    "assault": ("Assault fortified space", 1),
+    "control": ("Control unfortified space", 1),
+    "unrest": ("Remove unrest", 1),
+    "regular": ("Recruit regular infantry", 2),
+    "militia": ("Recruit militia infantry", 1),
+    "cavalry": ("Recruit cavalry", 3),
+    "artillery": ("Recruit siege artillery (Aragon, France)", 3),
+    "squadron": ("Build naval squadron", 2),
+    "corsair": ("Build corsair (Muslim)", 1),
+    "escort": ("Build naval escort", 1),
+    "nao": ("Build Nao (from Turn 3)", 2),
+    "fortress_settlement": ("Build fortress (settlement)", 2),
+    "fortress_main": ("Build fortress (main map)", 3),
+    "piracy": ("Initiate piracy", 2),
+    "influence": ("Buy diplomatic influence", None),
+    "foreign_war": ("Fight foreign war", 1),
+    "consolidate": ("Consolidate power (France)", 1),
+    "marriage": ("Promote marriage (the dowry)", None),
+    "war": ("Declare war", None),
+    "other": ("Other (say which)", None),
+}
+
+
+def _last(state: Optional[dict], turn: int) -> Optional[int]:
+    """The index in the log of the impulse whose CP are being spent: the last one
+    taken (not a response), unless it was a pass."""
+    if not state or state.get("turn") != turn:
+        return None
+    log = state.get("log") or []
+    i = next((i for i in range(len(log) - 1, -1, -1) if log[i].get("kind") != "response"), None)
+    return i if i is not None and log[i].get("kind") != "pass" else None
+
+
+def impulse_of(state: Optional[dict], turn: int) -> Optional[dict]:
+    i = _last(state, turn)
+    return (state.get("log") or [])[i] if i is not None else None
+
+
+def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = None, note: str = "",
+          auto: bool = False) -> Tuple[dict, dict, List[str]]:
+    """CP spent on an action: (new state, the entry, warnings). Warns when it is not
+    the player's impulse, when the impulse has not the CP left, and, after a
+    resource extended the impulse, when an action the card already paid for is
+    repeated without its +1 (11.0)."""
+    if action not in ACTIONS:
+        raise ValueError("Unknown action")
+    label_, base = ACTIONS[action]
+    st = dict(state or {})
+    st["log"] = [dict(e) for e in (st.get("log") or [])]
+    imp = impulse_of(st, turn)
+    warnings = []
+    if cp is None:
+        if base is None:
+            raise ValueError(f"{label_}: say how many CP it costs")
+        cp = base
+    cp = int(cp)
+    if cp < 0 or cp > 10:
+        raise ValueError("Between 0 and 10 CP")
+    if imp is None or imp.get("player") != player:
+        warnings.append(f"{label(player)} spends {cp} CP on {label_.lower()} outside its own impulse (11.1)")
+        entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "outside": True}
+        return st, entry, warnings
+    idx = _last(st, turn)
+    e = st["log"][idx]
+    spent = list(e.get("spent") or [])
+    extended = bool(e.get("extensions"))
+    if extended and base is not None and any(s["action"] == action and not s.get("ext") for s in spent) \
+            and cp < base + 1 and e.get("kind") == "ops":
+        warnings.append(f"{label_}: repeated with the resource's CP it costs {base + 1}, not {cp} (11.0)")
+    total = int(e.get("cp") or 0) + sum(int(x.get("cp") or 0) for x in (e.get("extensions") or []))
+    used = sum(int(s.get("cp") or 0) for s in spent)
+    if used + cp > total:
+        warnings.append(f"{label(player)} spends {used + cp} CP in an impulse that has {total} (11.1)")
+    entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": extended}
+    spent.append(entry)
+    e["spent"] = spent
+    st["log"][idx] = e
+    return st, entry, warnings
+
+
+def extend(state: Optional[dict], turn: int, player: str, card: str, cp: int) -> Tuple[dict, List[str]]:
+    """A resource played to extend the impulse (11.0): its CP join the impulse's."""
+    st = dict(state or {})
+    st["log"] = [dict(e) for e in (st.get("log") or [])]
+    imp = impulse_of(st, turn)
+    if imp is None or imp.get("player") != player:
+        return st, [f"{label(player)} plays a resource outside its own impulse: it can only extend an impulse in which it played a card (11.0)"]
+    idx = _last(st, turn)
+    e = st["log"][idx]
+    e["extensions"] = list(e.get("extensions") or []) + [{"card": card, "cp": int(cp or 0)}]
+    st["log"][idx] = e
+    return st, []
+
+
+def set_event_cp(state: Optional[dict], turn: int, player: str, cp: int) -> Tuple[dict, List[str]]:
+    """The CP an event gave (6.1: some events and Home cards grant CP)."""
+    st = dict(state or {})
+    st["log"] = [dict(e) for e in (st.get("log") or [])]
+    imp = impulse_of(st, turn)
+    if imp is None or imp.get("player") != player or imp.get("kind") != "event":
+        raise ValueError("Only after playing an event in your own impulse")
+    idx = _last(st, turn)
+    st["log"][idx] = dict(st["log"][idx], cp=int(cp))
+    return st, []

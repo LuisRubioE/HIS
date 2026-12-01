@@ -2751,21 +2751,62 @@ export function tmBusy() {
 export const _tm = { wed: { from: (raw) => wedFrom(raw), suitorOf: (b) => suitorOf(b), royalAlive: (k) => royalAlive(k), marriageOn: (b) => marriageOn(b), alliedHouses: () => [...alliedHouses()], dowryMod }, solve, click: (id) => onPlaceClick(id), setMinorControl: (m, pl) => setMinorControl(m, pl), controllerOf: (id) => controllerOf(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
   vpFor(markers) { const keep = S.markers; S.markers = markers; try { return computeVP(); } finally { S.markers = keep; } } };
 
-// Whose impulse it is (11.0; backend castle/games/tm/impulses.py, PR 9a, warn mode):
-// the server notes every card played and every pass of the Action Phase.
+// Whose impulse it is (11.0; backend castle/games/tm/impulses.py, PR 9a and 9b, warn mode):
+// the server notes every card played and every pass of the Action Phase, and the CP
+// each impulse spends (its own actions by itself; the others as the player notes them).
+const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 'Move formation over pass', 2],
+  ['naval_transport', 'Naval transport', 1], ['naval_move', 'Naval move', 1], ['assault', 'Assault fortified space', 1],
+  ['control', 'Control unfortified space', 1], ['unrest', 'Remove unrest', 1], ['regular', 'Recruit regular infantry', 2],
+  ['militia', 'Recruit militia infantry', 1], ['cavalry', 'Recruit cavalry', 3], ['artillery', 'Recruit siege artillery (Aragon, France)', 3],
+  ['squadron', 'Build naval squadron', 2], ['corsair', 'Build corsair (Muslim)', 1], ['escort', 'Build naval escort', 1],
+  ['nao', 'Build Nao (from Turn 3)', 2], ['fortress_settlement', 'Build fortress (settlement)', 2], ['fortress_main', 'Build fortress (main map)', 3],
+  ['piracy', 'Initiate piracy', 2], ['influence', 'Buy diplomatic influence', null], ['foreign_war', 'Fight foreign war', 1],
+  ['consolidate', 'Consolidate power (France)', 1], ['marriage', 'Promote marriage (the dowry)', null], ['war', 'Declare war', null],
+  ['other', 'Other (say which)', null]];
 function renderImpulse() {
   const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
   let bar = document.getElementById('tm-impulse');
-  if (!bar) { bar = document.createElement('div'); bar.id = 'tm-impulse'; bar.className = 'tm-row text-sm'; bar.style.margin = '.3rem 0';
+  if (!bar) { bar = document.createElement('div'); bar.id = 'tm-impulse'; bar.className = 'tm-tool text-sm'; bar.style.margin = '.3rem 0';
     sec.insertBefore(bar, document.getElementById('tm-board-body')); }
   const gv = S.game.game_variables || {}, st = gv.tm_impulse;
   if (!st || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) { bar.hidden = true; return; }
-  const me = S.ctx.faction();
-  const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const me = S.ctx.faction(), ro = S.ctx.readOnly();
+  const imps = (st.log || []).filter(e => e.kind !== 'response');
+  const last = imps.slice(-1)[0];
   const what = (e) => e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
+  let h = `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
+    ${st.current ? `${st.current === me ? '<strong>your impulse next</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse next`}` : 'everybody has passed'}
+    <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and the CP of each impulse, and warns, in the journal and the Problems list, when something goes out of order or beyond the CP. It does not refuse yet.">(warn only)</span>`;
+  if (last && last.kind !== 'pass') {
+    const ext = (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
+    const total = (last.cp || 0) + ext;
+    const spent = (last.spent || []);
+    const used = spent.reduce((t, x) => t + (x.cp || 0), 0);
+    const lab = (a) => (TM_ACTIONS.find(x => x[0] === a) || [a, a])[1];
+    h += `<div class="tm-row text-xs" style="margin-top:.2rem"><span class="tm-lbl">${ESC(PLAYER_LABEL[last.player] || last.player)}</span>
+      ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
+      · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
+    if (!ro && last.player === me) {
+      h += `<div class="tm-row text-xs"><span class="tm-lbl">Spend CP on</span>
+        <select id="tm-cp-act">${TM_ACTIONS.filter(a => !['move_clear', 'move_pass', 'assault', 'piracy'].includes(a[0])).map(a => `<option value="${a[0]}" data-cost="${a[2] ?? ''}">${ESC(a[1])}${a[2] != null ? ` (${a[2]} CP)` : ''}</option>`).join('')}</select>
+        <input id="tm-cp-n" type="number" min="0" max="10" placeholder="CP" style="width:3.2rem" title="Leave empty for the action's cost; required when it varies">
+        <input id="tm-cp-note" placeholder="where / what" style="width:9rem">
+        <button class="btn-secondary btn-sm" data-cp="spend" title="Moves, assaults and piracy are counted by the server itself">Note it</button>
+        ${last.kind === 'event' ? `<span style="margin-left:.6rem">the event gave <input id="tm-cp-ev" type="number" min="0" max="10" value="${last.cp || 0}" style="width:3rem"> CP <button class="btn-ghost btn-sm" data-cp="event">Set</button></span>` : ''}
+        <span class="error-msg" id="tm-cp-err"></span></div>`;
+    }
+  }
   bar.hidden = false;
-  bar.innerHTML = `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
-    ${st.current ? `${st.current === me ? '<strong>your impulse</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse`}` : 'everybody has passed'}
-    ${last ? `<span class="text-muted text-xs" style="margin-left:.6rem">last: ${ESC(PLAYER_LABEL[last.player] || last.player)} ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}</span>` : ''}
-    <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and warns, in the journal and the Problems list, when someone plays out of it. It does not refuse yet.">(warn only)</span>`;
+  bar.innerHTML = h;
+  const err = (e) => { const x = bar.querySelector('#tm-cp-err'); if (x) x.textContent = e.message; };
+  bar.querySelector('[data-cp="spend"]')?.addEventListener('click', (ev) => {
+    const n = bar.querySelector('#tm-cp-n').value;
+    ev.currentTarget.disabled = true;
+    S.ctx.api.tmCp(S.game.id, { action: bar.querySelector('#tm-cp-act').value, cp: n === '' ? null : parseInt(n, 10),
+      note: bar.querySelector('#tm-cp-note').value || '' }, S.ctx.faction()).then(() => S.ctx.reload())
+      .catch(e => { ev.currentTarget.disabled = false; err(e); });
+  });
+  bar.querySelector('[data-cp="event"]')?.addEventListener('click', () =>
+    S.ctx.api.tmEventCp(S.game.id, { cp: parseInt(bar.querySelector('#tm-cp-ev').value, 10) || 0 }, S.ctx.faction())
+      .then(() => S.ctx.reload()).catch(err));
 }

@@ -7287,8 +7287,12 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
     passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     out_of_turn = bool(card) and _imp.out_of_turn_card(card.card_natural_id, card.card_type)
     gv = dict(game.game_variables or {})
-    st, warnings = _imp.note(gv.get("tm_impulse"), turn, player.faction, kind, passed,
-                             card=card.name if card else None, cp=cp, out_of_turn=out_of_turn)
+    if card is not None and (card.deck_type or "") in ("naval", "caravan"):
+        # 11.0: a resource extends the impulse in which the player played a card
+        st, warnings = _imp.extend(gv.get("tm_impulse"), turn, player.faction, card.name, cp)
+    else:
+        st, warnings = _imp.note(gv.get("tm_impulse"), turn, player.faction, kind, passed,
+                                 card=card.name if card else None, cp=cp, out_of_turn=out_of_turn)
     gv["tm_impulse"] = st
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
@@ -7300,6 +7304,53 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
             _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": player.faction, "warning": w})
             client_events.record(db, "rule_warning", f"Impulse: {w}", user_id=user_id, game_id=game.id,
                                  detail={"turn": turn, "faction": player.faction})
+
+
+def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str, user_id: Optional[int], user_name: str,
+                cp: Optional[int] = None, note: str = "", auto: bool = False) -> Optional[dict]:
+    """PR 9b: CP spent on an action, in the impulse of its player (games/tm/impulses.py):
+    by the server for its own actions (auto), or as the player notes it. Warn mode."""
+    if not _tm_in_action_phase(db, game) or faction not in ("muslim", "portugal", "spain", "france"):
+        if not auto:
+            raise ValueError("CP are spent in the Action Phase")
+        return None
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    st, entry, warnings = _imp.spend(gv.get("tm_impulse"), turn, faction, action, cp=cp, note=note, auto=auto)
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "tm_cp_spent", dict(entry, faction=faction,
+         label=_imp.ACTIONS[action][0]))
+    if warnings:
+        from . import client_events
+        for w in warnings:
+            _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": faction, "warning": w})
+            client_events.record(db, "rule_warning", f"CP: {w}", user_id=user_id, game_id=game.id,
+                                 detail={"turn": turn, "faction": faction})
+    return entry
+
+
+def tm_set_event_cp(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, cp: int,
+                    user_id: int, user_name: str) -> None:
+    """The CP an event just played gave (6.1), for its impulse."""
+    if not _tm_in_action_phase(db, game):
+        raise ValueError("Only in the Action Phase")
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    if not 0 <= int(cp) <= 10:
+        raise ValueError("Between 0 and 10 CP")
+    gv = dict(game.game_variables or {})
+    st, _w = _imp.set_event_cp(gv.get("tm_impulse"), turn, player.faction, int(cp))
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "tm_event_cp", {"faction": player.faction, "cp": int(cp)})
 
 
 def _tm_impulse_skip(db: Session, game: models.CastleGame, player: models.CastleGamePlayer) -> None:

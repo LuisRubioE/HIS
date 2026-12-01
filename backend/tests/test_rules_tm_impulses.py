@@ -65,3 +65,59 @@ def test_no_impulses_outside_the_action_phase(new_game, admin_api, db):
     db.commit()
     de.tm_impulse_note(db, game, ps["muslim"], "ops", None, "t", cp=2)
     assert "tm_impulse" not in (game.game_variables or {})
+
+
+# ── CP (11.1; PR 9b) ─────────────────────────────────────────────────────────
+
+def test_spending_within_and_beyond_the_impulse():
+    st, _ = I.note(None, 1, "muslim", "ops", set(), card="A", cp=3)
+    st, e, w = I.spend(st, 1, "muslim", "move_clear")
+    assert not w and e["cp"] == 1
+    st, e, w = I.spend(st, 1, "muslim", "regular")
+    assert not w                                                             # 1 + 2 = 3
+    st, e, w = I.spend(st, 1, "muslim", "militia")
+    assert w and "spends 4 CP in an impulse that has 3" in w[0]
+    st, e, w = I.spend(st, 1, "spain", "militia")
+    assert w and "outside its own impulse" in w[0] and e["outside"]
+    import pytest
+    with pytest.raises(ValueError, match="how many"):
+        I.spend(st, 1, "muslim", "influence")
+    st, e, w = I.spend(st, 1, "muslim", "influence", cp=2)
+    assert e["cp"] == 2
+
+
+def test_a_resource_extends_the_impulse_and_repeating_costs_one_more():
+    st, _ = I.note(None, 1, "spain", "ops", set(), card="A", cp=3)      # 11.0's example
+    st, _e, w = I.spend(st, 1, "spain", "squadron")                     # 2
+    st, _e, w = I.spend(st, 1, "spain", "influence", cp=1)
+    st, w = I.extend(st, 1, "spain", "Gold", 4)
+    assert not w and I.impulse_of(st, 1)["extensions"] == [{"card": "Gold", "cp": 4}]
+    _st, _e, w = I.spend(st, 1, "spain", "squadron")                    # again: 3, not 2
+    assert w and "costs 3" in w[0]
+    st, _e, w = I.spend(st, 1, "spain", "squadron", cp=3)               # 2 + 1 + 3 = 6 of 7
+    assert not w
+    st2, w = I.extend(st, 1, "france", "Spices", 3)
+    assert w and "outside its own impulse" in w[0]
+
+
+def test_an_event_can_say_its_cp():
+    st, _ = I.note(None, 1, "muslim", "event", set(), card="E", cp=0)
+    st, _ = I.set_event_cp(st, 1, "muslim", 2)
+    st, _e, w = I.spend(st, 1, "muslim", "regular")
+    assert not w
+
+
+def test_the_route_and_the_server_s_own_spending(new_game, admin_api, player_api, db):
+    from app.castle import deck_engine as de
+    from tests.conftest import FACTIONS
+    game, ps = _tm(new_game, admin_api, db)
+    de.tm_impulse_note(db, game, ps["muslim"], "ops", None, "t", cp=2)
+    db.commit()
+    muslim = player_api(f"p{FACTIONS['tm'].index('muslim') + 1}")
+    r = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "regular"}, params={"faction": "muslim"}).json()
+    assert r["spent"]["cp"] == 2
+    r = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "militia"}, params={"faction": "muslim"}).json()
+    rows = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="tm_impulse_warning")]
+    assert any("spends 3 CP in an impulse that has 2" in x["warning"] for x in rows)
+    bad = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "nope"}, params={"faction": "muslim"}, ok=False)
+    assert bad.status_code == 400

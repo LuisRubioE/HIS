@@ -1657,6 +1657,12 @@ def tm_move(
         res["siege"] = True
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_move", res)
+    if chk and chk.get("cost") and player:
+        # PR 9b: the move's CP, from the impulse of its player
+        what = ("naval_transport" if any("naval transport" in n for n in chk.get("notes") or [])
+                else "move_pass" if chk["cost"] == 2 else "move_clear")
+        deck_engine.tm_spend_cp(db, game, player, what, current_user.id, current_user.display_name,
+                                cp=chk["cost"], auto=True, note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}")
     _tm_record_warnings(db, game, current_user, (res.get("warnings") or []) + ([res["warning"]] if res.get("warning") else []),
                         "Move", data.from_, data.to)
     if res.get("siege"):
@@ -1833,6 +1839,9 @@ def tm_assault(
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
                         "Assault", body.space, body.space)
+    if not body.card:
+        deck_engine.tm_spend_cp(db, game, player, "assault", current_user.id, current_user.display_name, auto=True,
+                                note=body.space)
     db.commit()
     return {"engagement": _public(st)}
 
@@ -1868,6 +1877,9 @@ def tm_piracy(
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
                         "Piracy", body.zone, body.zone)
+    if not body.event:
+        deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
+                                note=body.zone)
     db.commit()
     return {"engagement": _public(st)}
 
@@ -1902,6 +1914,9 @@ def tm_nao_piracy(
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or [], "Piracy", st.get("to") or "", st.get("to") or "")
+    if not body.event:
+        deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
+                                note=body.nao)
     db.commit()
     return {"engagement": _public(st)}
 
@@ -1938,6 +1953,46 @@ def tm_siege_retreat(
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_retreat", res)
     db.commit()
     return res
+
+
+class _TmCpIn(BaseModel):
+    action: str
+    cp: Optional[int] = None
+    note: str = ""
+
+
+@router.post("/games/{game_id}/tm/cp")
+def tm_cp(game_id: int, body: _TmCpIn, faction: Optional[str] = Query(None),
+          db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """PR 9b: the acting player notes CP spent on an action the server does not do itself
+    (recruit, build, influence, control...). Warn mode: never refused for the budget."""
+    game = _tm_participant(db, game_id, current_user)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        entry = deck_engine.tm_spend_cp(db, game, player.faction, body.action, current_user.id, current_user.display_name,
+                                        cp=body.cp, note=body.note)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"spent": entry, "impulse": (game.game_variables or {}).get("tm_impulse")}
+
+
+class _TmEventCpIn(BaseModel):
+    cp: int
+
+
+@router.post("/games/{game_id}/tm/event-cp")
+def tm_event_cp(game_id: int, body: _TmEventCpIn, faction: Optional[str] = Query(None),
+                db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """The CP the event just played gave (6.1), for the impulse's budget."""
+    game = _tm_participant(db, game_id, current_user)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        deck_engine.tm_set_event_cp(db, game, player, body.cp, current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"impulse": (game.game_variables or {}).get("tm_impulse")}
 
 
 class _TmDismountIn(BaseModel):
