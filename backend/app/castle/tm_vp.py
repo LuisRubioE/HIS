@@ -83,6 +83,10 @@ def compute(gv: dict, turn: int) -> Dict[str, dict]:
         two = sp.get("type") == "key" and who in DOUBLE_HOME and who in (sp.get("home"), sp.get("home2"))
         out[pl]["base"] += 2 if two else 1
         out[pl]["spaces"].append(sid)
+    # Ottomans Seize Otranto (TM-023): 2 VP to the Muslim while he holds Otranto
+    if gv.get("otranto_seized") and mp.player_of(mp.controller("otranto")) == "muslim" and "otranto" not in blocked:
+        out["muslim"]["base"] += 2
+        out["muslim"]["spaces"].append("otranto")
     # 20.4 Resistance of the Beltranejos: Tui is a key worth 1 VP to Portugal while the Beltranejos hold it
     if gv.get("tui_key") and mp.controller("tui") == "beltranejos" and "tui" not in blocked:
         out["portugal"]["base"] += 1

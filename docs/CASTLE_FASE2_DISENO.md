@@ -751,3 +751,22 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
 - Morisco Uprising (TM-125): la caravana se roba hasta dar con una que dé CP
   (`tm_draw_cp_resource(deck_type="caravan")`).
 - Pendiente: el canje de unidades de Holy War (TM-079) dentro de sus batallas.
+
+## 28. Grupo 1 de cartas parciales (2 de diciembre)
+
+- Poisoned Wine (TM-086): el regreso del líder lo hace ya el Track de Turnos (8.1): completa.
+- Marriage Policy (TM-114): España elige hasta dos hijas casaderas; +3 de dote a cada una (máximo 5)
+  en la tabla de bodas; la tirada, en la fase de Bodas. 2 CP.
+- Ottomans Seize Otranto (TM-023): los 2 PV ya no son un marcador fijo: `gv["otranto_seized"]` y
+  `tm_vp.compute` / `computeVP` los dan mientras el musulmán tenga Otranto.
+- The Plague (TM-117): entrar en sus espacios ya avisaba por tierra (13.1); ahora también por mar;
+  el menú no construye en ellos (12.2).
+- Island People's Pride (TM-019) y Bencomo (TM-111): permiso `guanche_ok` y acción del menú «Build a
+  Guanche unit» (1 CP, en un espacio guanche independiente sin unidades de otros); Pride: 5 CP sólo
+  para guanches (construir, mover, asaltar) y la carta fuera si no queda espacio canario
+  independiente; Bencomo: 5 de sus 7 CP para guanches y la carta fuera si Bencomo ya estaba.
+- Segundas opciones: Portuguese Explorations (un recurso elegido de un asentamiento y otro al azar de
+  los asentamientos en dos zonas, a la mano, y ambos rellenados) y Barbary Pirates (la caravana de
+  Tlemcen a la mano y rellenada). Puerto de eventos: `colony_refill`.
+- Prueba que fija las marcas de las cartas automatizadas: ya ha cazado dos registros tardíos que
+  las devolvían a «parcial».

@@ -106,3 +106,11 @@ class EventPort(DbPort):
         got, _skipped = de.tm_draw_cp_resource(self.db, self.game, pl, self.turn(), self.uid, self.uname,
                                                reason="card event", deck_type=deck)
         return got is not None
+
+    def colony_refill(self, name: str) -> bool:
+        """A settlement (or caravan box) emptied by an event gets a new resource from its pool."""
+        gv = self.game.game_variables or {}
+        col = (gv.get("colonies") or {}).get(name)
+        if not isinstance(col, dict):
+            return False
+        return de._tm_refill_single_colony(self.db, self.game, name, col, self.turn(), self.uid, self.uname) is not None

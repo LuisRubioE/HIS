@@ -239,6 +239,12 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         return out
     if action == "naval_move":
         return naval_move_powers(gv, player)
+    if action == "guanche":
+        if not IMP.grants_of(gv.get("tm_impulse"), turn, player).get("guanche_ok"):
+            return []
+        return [{"value": s, "label": mv.place_name(s)} for s, sp in sorted(_d()["spaces"].items())
+                if sp.get("home") == "guanche" and b.controller(s) in ("guanche", "independent", None)
+                and all(q == "guanche" for q in E.land_at(gv, s))]
     if action == "fortress_main":
         if _forts_left(gv, player) < 1:
             return []
@@ -317,7 +323,8 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
 
 
 SERVER = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "escort", "nao",
-          "fortress_main", "fortress_settlement", "control", "unrest", "consolidate", "influence", "marriage", "naval_move")
+          "fortress_main", "fortress_settlement", "control", "unrest", "consolidate", "influence", "marriage", "naval_move",
+          "guanche")
 ON_THE_MAP = {"move_clear": "drag the formation on the map", "move_pass": "drag the formation on the map (over a pass)",
               "naval_transport": "drag the formation by sea on the map",
               "assault": "the siege list (Assault)", "piracy": "the Piracy button", "foreign_war": "the war card (Fight)"}
@@ -363,6 +370,8 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                 why = "Aragon and France only"
             if key == "consolidate" and player != "france":
                 why = "France only"
+            if key == "guanche" and not grants.get("guanche_ok"):
+                why = "only in the impulse of Island People's Pride or Bencomo, Guanche Leader (21.8)"
             only = grants.get("only")
             if only and key not in only and not why:
                 why = f"this impulse's CP ({grants.get('only_label') or 'the event'}) are only for naval actions"
@@ -387,6 +396,8 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
         notes.append("piracy places no marker and ignores the once-a-zone limits")
     if grants.get("nao_settlement"):
         notes.append("a Nao may go straight into one of your settlements")
+    if grants.get("guanche_cp"):
+        notes.append(f"{grants['guanche_cp']} of the CP only for building, moving or assaulting with Guanche units")
     if grants.get("mapping"):
         notes.append(f"+{grants['mapping']} on Terra Incognita rolls")
     return {"budget": bud, "actions": out, "grants": notes, "from": grants.get("from") or []}
@@ -430,6 +441,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
         rep["where"] = "the Built Naos box" if choice == "built_naos" else legal[choice]
     elif action == "naval_move":
         rep["note"] = "move its ships and Naos on the map now, each one space (16.1)"
+    elif action == "guanche":
+        _ms(gv).append({"kind": "unit", "space": choice, "ctype": "guanche.reg.1", "v": 1})
     elif action in ("fortress_main", "fortress_settlement"):
         _ms(gv).append({"kind": "status", "type": "fortress", "space": choice})
         tv = dict(gv.get("tm_vp") or {})

@@ -128,3 +128,107 @@ def test_morisco_uprising_draws_a_caravan_resource_with_cp():
     port = P(_gv(), {})
     EV.on_play(port, "TM-125", "TM-125", "muslim")
     assert port.cp_draws == ("muslim", "caravan") and port.logged("tm_event")[0]["resources"] == 1
+
+
+# ── group 1: quick ones ─────────────────────────────────────────────────────
+
+class FakeCols(FakeCards):
+    def __init__(self, gv, hands=None, dice=()):
+        super().__init__(gv, hands or {}, dice=dice)
+        self.taken, self.filled, self.removed = [], [], []
+
+    def colony_take(self, name, state, faction, why):
+        self.taken.append((name, faction))
+        gv = self._gv
+        gv["colonies"][name] = dict(gv["colonies"][name], resource_id=None)
+
+    def colony_refill(self, name):
+        self.filled.append(name)
+        return True
+
+    def choose(self, items, why):
+        return items[-1]
+
+    def remove_card(self, nid, reason):
+        self.removed.append(nid)
+
+
+def test_marriage_policy_adds_three_to_up_to_two_daughters():
+    from app.castle.games.tm import weddings as WD
+    port = FakeCols(_gv())
+    port.turn = lambda: 4
+    p = EV.on_play(port, "TM-114", "TM-114", "france")
+    assert p["asks"] == "spain"
+    vals = [o["value"] for o in p["form"]["fields"][0]["options"]]
+    assert "isabella" in vals and "joanna" in vals and "john" not in vals
+    EV.answer(port, "spain", {"brides": ["isabella", "joanna"]})
+    w = WD.wed_state(port._gv)
+    assert w["dowry"] == {"isabella": 3, "joanna": 3}
+
+
+def test_island_peoples_pride_reserves_5_cp_for_guanches_and_builds_them_from_the_menu():
+    from app.castle.games.tm import actions as A
+    from app.castle.games.tm import impulses as IMP
+    gv = _gv()
+    gv["tm_impulse"] = {"turn": 1, "n": 1, "current": "spain", "passes": 0,
+                        "log": [{"n": 1, "player": "france", "kind": "event", "card": "x", "cp": 0}]}
+    port = FakeCols(gv)
+    EV.on_play(port, "TM-019", "TM-019", "france")
+    assert port.cps == [("france", 5)]
+    g = IMP.grants_of(port._gv["tm_impulse"], 1, "france")
+    assert g["guanche_ok"] and "guanche" in g["only"]
+    m = A.menu(dict(port._gv, tm_impulse=dict(port._gv["tm_impulse"], log=[dict(port._gv["tm_impulse"]["log"][0], cp=5)])), 1, "france")
+    row = next(r for r in m["actions"] if r["key"] == "guanche")
+    assert not row["why_not"] and row["cost"] == 1 and row["choices"]
+    gv2, _r = A.execute(port._gv, 1, "france", "guanche", row["choices"][0]["value"])
+    assert any(x.get("ctype") == "guanche.reg.1" and x.get("space") == row["choices"][0]["value"] for x in gv2["tm_markers"])
+
+
+def test_island_peoples_pride_leaves_the_game_with_no_independent_canary_space():
+    gv = _gv()
+    for s in EV.CANARIES:
+        _own(gv, s, "castile")
+    port = FakeCols(gv)
+    EV.on_play(port, "TM-019", "TM-019", "france")
+    assert port.removed == ["TM-019"]
+
+
+def test_bencomo_already_there_takes_the_card_out():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "leader", "id": "bencomo", "space": "acentejo"})
+    port = FakeCols(gv)
+    EV.on_play(port, "TM-111", "TM-111", "spain")
+    assert port.removed == ["TM-111"]
+
+
+def test_portuguese_explorations_second_option_two_resources():
+    gv = _gv()
+    gv["colonies"] = {"cape_verde": {"owner": "portugal", "ocean": "ocean_1", "resource_id": 11},
+                      "elmina": {"owner": "portugal", "ocean": "ocean_1", "resource_id": 12},
+                      "congo": {"owner": "portugal", "ocean": "ocean_2", "resource_id": 13}}
+    port = FakeCols(gv)
+    EV.on_play(port, "TM-011", "TM-011", "portugal")
+    p = EV.answer(port, "portugal", {"option": ["b"]})
+    EV.answer(port, "portugal", {"first": ["cape_verde"], "zones": ["ocean_1", "ocean_2"]})
+    assert port.taken[0] == ("cape_verde", "portugal") and port.taken[1][0] in ("elmina", "congo") and len(port.taken) == 2
+    assert port.filled == [port.taken[0][0], port.taken[1][0]] and port.cps == [("portugal", 3)]
+
+
+def test_barbary_pirates_second_option_takes_the_tlemcen_caravan():
+    gv = _gv()
+    gv["colonies"] = {"tlemcen": {"owner": "none", "ocean": None, "type": "caravan", "resource_id": 21}}
+    port = FakeCols(gv)
+    EV.on_play(port, "TM-012", "TM-012", "muslim")
+    p = EV.answer(port, "muslim", {"option": ["units"]})
+    ans = {f["key"]: [f["options"][0]["value"]] for f in p["form"]["fields"]}
+    EV.answer(port, "muslim", ans)
+    assert port.taken == [("tlemcen", "muslim")] and port.filled == ["tlemcen"]
+
+
+def test_ships_are_warned_off_a_plague_port():
+    from app.castle.games.tm import movecheck as MC
+    gv = _gv(castile=[])
+    gv["tm_markers"] += [{"kind": "unit", "space": "cantabrian", "ctype": "spain.ns", "v": 1, "face": "S"},
+                         {"kind": "status", "type": "plague", "space": "corunna"}]
+    r = MC.check(gv, 1, "cantabrian", "corunna", [{"cls": "spain|ns|S", "n": 1}])
+    assert any("Plague" in w for w in r["warnings"])

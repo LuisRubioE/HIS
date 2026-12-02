@@ -2279,6 +2279,10 @@ function computeVP() {
     out[pl].spaces.push(sp.name + (two ? ' ×2' : ''));
     (two ? out[pl].home : sp.type === 'key' ? out[pl].keys : out[pl].strat).push(sp.name);
   });
+  // Ottomans Seize Otranto: 2 VP to the Muslim while he holds Otranto (server: tm_vp.py)
+  if ((S.game.game_variables || {}).otranto_seized && playerOf(controllerOf('otranto')) === 'muslim' && !blocked.has('otranto')) {
+    out.muslim.base += 2; out.muslim.spaces.push('Otranto ×2');
+  }
   // 20.4 Resistance of the Beltranejos: Tui, a key worth 1 VP to Portugal while the Beltranejos hold it (server: tm_vp.py)
   if ((S.game.game_variables || {}).tui_key && controllerOf('tui') === 'beltranejos' && !blocked.has('tui')) {
     out.portugal.base += 1; out.portugal.spaces.push('Tui (key)'); out.portugal.keys.push('Tui');

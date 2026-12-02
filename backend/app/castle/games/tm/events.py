@@ -1521,8 +1521,8 @@ def _otranto(port, player):
     _add_units(gv, "otranto", "ottoman.reg.1", 4)
     de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "otranto", "north_africa")
     rep = {"nid": "TM-023", "player": player, "units": ["4 Ottoman regulars in Otranto"], "control": ["Otranto"]}
-    if _vp(gv, "muslim", "vp_otranto", "Otranto (2 VP)", 2):
-        rep["vp_to"], rep["vp"] = "muslim", 2
+    gv["otranto_seized"] = True                          # 2 VP while the Muslim holds it (tm_vp.compute)
+    rep["vp_to"], rep["vp"] = "muslim", 2
     if others:
         rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), "otranto", others)]
     port.save_gv(gv)
@@ -1666,16 +1666,21 @@ def _bencomo(port, player):
         rep["note"] = "not playable: Acentejo is not independent and free of non-Guanche units"
         port.log("tm_event", rep)
         return None
-    if not any(m.get("kind") == "leader" and m.get("id") == "bencomo" and str(m.get("space") or "") in de._tm_board_def()["spaces"]
-               for m in _ms(gv)):
+    present = any(m.get("kind") == "leader" and m.get("id") == "bencomo" and str(m.get("space") or "") in de._tm_board_def()["spaces"]
+                  for m in _ms(gv))
+    if not present:
         _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "leader" and m.get("id") == "bencomo")]
         _ms(gv).append({"kind": "leader", "id": "bencomo", "space": "acentejo"})
         rep["units"] = ["Bencomo in Acentejo"]
     _add_units(gv, "acentejo", "guanche.reg.1", 3)
     rep["units"] = rep.get("units", []) + ["3 Guanche units in Acentejo"]
-    rep["note"] = "of the 7 CP, 5 are only for moving, assaulting or adding Guanche units"
+    ok = _grant(gv, port, player, "Bencomo, Guanche Leader", guanche_ok=True, guanche_cp=5)
+    rep["note"] = "of the 7 CP, 5 are only for building, moving or assaulting with Guanche units" + \
+        (" (Guanche units are built from the action menu)" if ok else "")
     port.save_gv(gv)
     port.log("tm_event", rep)
+    if present:                                          # the card leaves the game if Bencomo was already there
+        getattr(port, "remove_card", lambda *a: None)("TM-111", "Bencomo was already in play")
     return None
 
 
@@ -1691,8 +1696,24 @@ def _pride_begin(port, player):
             return None
         k = min(2, len(slots))
         return _form("Island People's Pride", [_pick("units", "Two Guanche units (not with Bencomo) jump off a cliff", slots, k, k)])
+    b = _board(gv, port.turn())
+    indep = [s for s in CANARIES if b.controller(s) in ("guanche", "independent", None)]
+    if not indep:
+        port.log("tm_event", {"nid": "TM-019", "player": player, "note": "no Canary space is independent: the card leaves the game"})
+        getattr(port, "remove_card", lambda *a: None)("TM-019", "no independent Canary space")
+        return None
+    if not any(all(E.player_of(q) is None for q in E.land_at(gv, s)) for s in indep):
+        port.log("tm_event", {"nid": "TM-019", "player": player, "note": "every independent Canary space holds a major power's units"})
+        return None
+    ok = _grant(gv, port, player, "Island People's Pride", guanche_ok=True,
+                only=["guanche", "move_clear", "move_pass", "assault"], only_label="Island People's Pride")
+    port.save_gv(gv)
+    setter = getattr(port, "event_cp", None)
+    if setter:
+        setter(player, 5)
     port.log("tm_event", {"nid": "TM-019", "player": player,
-                          "note": "you may spend 5 CP to build, move or assault with Guanche units, by hand, if a Canary space is independent and free of major power units"})
+                          "note": "5 CP to build (the action menu), move or assault with Guanche units; Guanches assault without a siege"
+                          + ("" if ok else " (by hand: no impulse of yours)")})
     return None
 
 
@@ -2070,8 +2091,16 @@ def _units_card(nid, title, opts, plans):
             for _ in range(n):
                 _ms(gv).append(unit_marker("north_africa", mix, sid))
             port.save_gv(gv)
-            port.log("tm_event", {"nid": nid, "player": player, "units": [f"{n} {KIND[mix]}{'s' if mix == 'reg' else ''} in {mv.place_name(sid)}"],
-                                  "note": "take the Tlemcen caravan resource and refill its space by hand"})
+            rep = {"nid": nid, "player": player, "units": [f"{n} {KIND[mix]}{'s' if mix == 'reg' else ''} in {mv.place_name(sid)}"]}
+            col = (gv.get("colonies") or {}).get("tlemcen") or {}
+            if col.get("resource_id") and getattr(port, "colony_take", None):
+                port.colony_take("tlemcen", "in_hand", "muslim", "Barbary Pirates of Tlemcen")
+                rep["resources"] = 1
+                rep["note"] = "the Tlemcen caravan resource to the Muslim's card" + \
+                    (", and a new one in its space" if getattr(port, "colony_refill", lambda n: False)("tlemcen") else "")
+            else:
+                rep["note"] = "no caravan resource in Tlemcen to take"
+            port.log("tm_event", rep)
             return None
         if step:
             power, check_fn = p["data"]["power"], plans[step][5]
@@ -2205,7 +2234,7 @@ def _power_of_leader(lid):
 # TM-011 Portuguese Explorations (partial) and TM-130 Papal Bull (partial)
 def _explor_begin(port, player):
     return _option("Portuguese Explorations", [("a", "A naval squadron at home and 2 Naos (one may go to a settlement); then 2 free naval moves"),
-                                                ("b", "The resources from your settlements (by hand); 3 CP")])
+                                                ("b", "Two resources from your settlements to your card (one you choose, one at random); 3 CP")])
 
 
 def _explor_finish(port, player, p, answers):
@@ -2224,10 +2253,38 @@ def _explor_finish(port, player, p, answers):
         port.log("tm_event", {"nid": "TM-011", "player": player, "units": units,
                               "note": "then 2 free naval moves (in the action menu)" if ok else "then 2 naval moves (by hand: no impulse of yours)"})
         return None
-    if _chosen(answers, _field(p, "option"))[0] == "b":
+    if p["data"].get("step") == "b":
         p["data"]["cp"] = 3
-        port.log("tm_event", {"nid": "TM-011", "player": player, "note": "move the settlements' resources by hand"})
+        cols = gv.get("colonies") or {}
+        first = _chosen(answers, _field(p, "first"))[0]
+        zones = _chosen(answers, _field(p, "zones"))
+        port.colony_take(first, "in_hand", player, "Portuguese Explorations")
+        pool = sorted(n for n, c in cols.items() if isinstance(c, dict) and c.get("owner") == player and c.get("resource_id")
+                      and str(c.get("ocean")) in zones and n != first)
+        taken = [first]
+        if pool:
+            pick = getattr(port, "choose", lambda items, why: items[0])(pool, "TM-011 Portuguese Explorations: a settlement at random")
+            port.colony_take(pick, "in_hand", player, "Portuguese Explorations")
+            taken.append(pick)
+        refill = getattr(port, "colony_refill", lambda n: False)
+        filled = [n for n in taken if refill(n)]
+        port.log("tm_event", {"nid": "TM-011", "player": player, "resources": len(taken),
+                              "note": f"resources from {', '.join(mv.place_name(n) for n in taken)} to your card"
+                                      + (f"; {', '.join(mv.place_name(n) for n in filled)} filled again" if filled else "")})
         return None
+    if _chosen(answers, _field(p, "option"))[0] == "b":
+        cols = gv.get("colonies") or {}
+        mine = sorted(n for n, c in cols.items() if isinstance(c, dict) and c.get("owner") == player and c.get("resource_id")
+                      and c.get("ocean"))
+        if not mine or not getattr(port, "colony_take", None):
+            p["data"]["cp"] = 3
+            port.log("tm_event", {"nid": "TM-011", "player": player, "note": "no settlement of yours holds a resource"})
+            return None
+        zones = sorted({str(cols[n]["ocean"]) for n in mine})
+        return _form("Portuguese Explorations", [
+            _pick("first", "A resource of your choice, from", _space_opts(mine)),
+            _pick("zones", "Two Ocean Zones with your settlements (a resource at random from them)",
+                  [{"value": z, "label": mv.place_name(z)} for z in zones], min(2, len(zones)), min(2, len(zones)))]) | {"data": {"step": "b"}}
     sp = [s for s in home_spaces(gv, port.turn(), "portugal", "portugal") if is_port(s)]
     f = _nao_settle_field(gv, "portugal", "One of the two Naos into a settlement of yours instead (optional)")
     return _form("Portuguese Explorations", _slots([("Naval squadron", ["ns"])], sp) + ([f] if f else [])) | {"data": {"step": "a"}}
@@ -3367,8 +3424,37 @@ def _raids_finish(port, player, p, answers):
 
 
 # TM-114 Marriage Policy (partial)
+DAUGHTERS = ("isabella", "joanna", "maria", "catherine")
+
+
 def _marriage(port, player):
-    port.log("tm_event", {"nid": "TM-114", "player": player, "note": "Spain's weddings (up to two daughters, +3 Dowry) are rolled on the Weddings table"})
+    from . import weddings as WD
+    gv = port.gv()
+    t = port.turn()
+    w = WD.wed_state(gv)
+    opts = []
+    for d in DAUGHTERS:
+        x = WD.suitor_of(w, d, t) if WD.alive(w, d, t) and not WD.marriage_on(w, d, t) else None
+        if x and not (d == "isabella" and x == "afonso" and gv.get("peace_alcacovas")) and w["dowry"].get(d, 0) < 5:
+            opts.append({"value": d, "label": f"{WD.royal_name(d)} and {WD.royal_name(x)} (dowry {w['dowry'].get(d, 0)} → "
+                                              f"{min(5, w['dowry'].get(d, 0) + 3)})"})
+    if not opts:
+        port.log("tm_event", {"nid": "TM-114", "player": player, "note": "no daughter of the Catholic Monarchs can be married now"})
+        return None
+    return _form("Marriage Policy", [_pick("brides", "Up to two daughters with +3 dowry", opts, 1, min(2, len(opts)))]) | {"who": "spain"}
+
+
+def _marriage_finish(port, player, p, answers):
+    from . import weddings as WD
+    gv = port.gv()
+    w = WD.wed_state(gv)
+    done = []
+    for d in _chosen(answers, _field(p, "brides")):
+        w["dowry"][d] = min(5, w["dowry"].get(d, 0) + 3)
+        done.append(f"{WD.royal_name(d)}: dowry {w['dowry'][d]} (+{WD.dowry_mod(d, w['dowry'][d])})")
+    gv["tm_weddings"] = w
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-114", "player": "spain", "note": "; ".join(done) + " — rolled in the Royal Weddings phase"})
     return None
 
 
@@ -3381,7 +3467,7 @@ HANDLERS.update({
     "TM-067": H(_albuq_begin, _albuq_finish),
     "TM-072": H(_dipmov_begin, _dipmov_finish),
     "TM-084": H(_raids_begin, _raids_finish),
-    "TM-114": H(_marriage, cp=2),
+    "TM-114": H(_marriage, _marriage_finish, cp=2),
 })
 FORCED_EVENTS |= {"TM-028", "TM-030"}
 REGISTRY.update({
@@ -4176,6 +4262,31 @@ REGISTRY.update({
 })
 
 
+REGISTRY.update({
+    "TM-086": _e("auto", "The leader the player chooses goes to the Turn Track; he comes back in the next Card Draw Phase "
+                         "(8.1, the server: a controlled home key, fortified or strategic space)."),
+    "TM-114": _e("auto", "Spain's +3 dowry for up to two daughters on the Royal Weddings table (rolled in the Weddings phase); the 2 CP."),
+    "TM-023": _e("auto", "The 4 Ottoman regulars, North African control of Otranto, the units there displaced (12.5), Naples' "
+                         "status check (all compete), and the 2 VP while the Muslim holds Otranto."),
+    "TM-117": _e("auto", "The three Plague markers (the other two next to the first by road); no unit may enter them (warned, 13.1) "
+                         "nor be built there (the action menu), and leaving them is checked (13.1)."),
+    "TM-019": _e("auto", "With units of yours in the Canaries, the two Guanche units you choose (not with Bencomo) eliminated; "
+                         "otherwise 5 CP only for Guanche units (built from the action menu, moved and assaulting on the map); "
+                         "the card out of the game when no Canary space is independent."),
+    "TM-111": _e("auto", "Checks Acentejo, places Bencomo (if not in play) and 3 Guanche units; the 7 CP, 5 of them for Guanche units "
+                         "(built from the action menu); the card out of the game if Bencomo was already there."),
+})
+
+
+REGISTRY.update({
+    "TM-011": _e("auto", "Either the squadron and the 2 Naos (one into a settlement if you wish) and 2 free naval moves (the action "
+                         "menu); or a resource you choose from a settlement and one at random from your settlements in two Ocean "
+                         "Zones, to your card, both settlements filled again, and 3 CP."),
+    "TM-012": _e("auto", "Either the 8 CP, only for corsairs, squadrons, naval moves and piracy (with no marker); or the 2 regulars "
+                         "or 3 militia and the Tlemcen caravan resource to your card, its space filled again."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:
@@ -4311,8 +4422,8 @@ REGISTRY.update({
 
 # the displacement (12.5) is now the server's in these cards
 REGISTRY.update({
-    "TM-023": _e("partial", "The 4 Ottoman regulars, North African control of Otranto, the units there displaced (12.5), the 2 VP and "
-                            "Naples' status check (all compete).", "Taking the 2 VP off if Otranto is lost."),
+    "TM-023": _e("auto", "The 4 Ottoman regulars, North African control of Otranto, the units there displaced (12.5), Naples' "
+                         "status check (all compete), and the 2 VP while the Muslim holds Otranto."),
     "TM-037": _e("auto", "The new ruler; with Isabella dead, the enemy units in Oran and Béjaïa displaced (12.5), 2 Order units and "
                          "control in each, and Spain and North Africa at war."),
     "TM-110": _e("auto", "Checks the condition, gives Spain the third space and displaces the opposing units there (12.5); the 4 CP."),

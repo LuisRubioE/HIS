@@ -356,6 +356,8 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
                         any(mv.cls_parts(p["cls"])[0] == lp.get("power") for p in ships):
                     warn.append(f"{lp.get('name', m.get('id'))} would stay alone: a naval leader must go with "
                                 f"the last naval unit of his power (16.1)")
+    if any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == to for m in E._ms(gv)):
+        warn.append(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1; The Plague)")
     return warn, [], 1
 
 

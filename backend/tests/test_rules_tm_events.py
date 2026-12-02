@@ -534,7 +534,11 @@ def test_ottomans_seize_otranto():
     port = FakeHands(_gv(), dice=[1, 1, 1, 1])
     _play(port, "TM-023", "spain")
     assert _n(port, "otranto", "ottoman") == 4 and E.board(port._gv, 1).controller("otranto") == "north_africa"
-    assert _vp(port, "muslim") == ["vp_otranto"]
+    from app.castle import tm_vp
+    assert _vp(port, "muslim") == [] and port._gv["otranto_seized"]          # 2 VP while he holds it, from the map
+    assert "otranto" in tm_vp.compute(port._gv, 1)["muslim"]["spaces"]
+    _own(port._gv, "otranto", "spain")
+    assert "otranto" not in tm_vp.compute(port._gv, 1)["muslim"]["spaces"]   # lost: the 2 VP go
     assert port.logged("tm_minor_resolved")[0]["minor"] == "naples"
 
 

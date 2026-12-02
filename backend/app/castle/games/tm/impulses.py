@@ -115,6 +115,7 @@ ACTIONS = {
     "foreign_war": ("Fight foreign war", 1),
     "consolidate": ("Consolidate power (France)", 1),
     "marriage": ("Promote marriage (the dowry)", None),
+    "guanche": ("Build a Guanche unit (with a Guanche card)", 1),
     "other": ("Other (say which)", None),
 }
 # Declaring war is not an action of the Action Phase: it is paid with cards in the
