@@ -955,3 +955,58 @@ def test_settlement_surrenders_for_real(new_game, admin_api, db):
     inst = db.query(cm.CastleGameCardInstance).get(rid)
     pl = next(p for p in game.players if p.faction == "portugal")
     assert inst.state == "in_hand" and inst.held_by_player_id == pl.id
+
+
+# ── batch 9: voyages, Etaples, Albuquerque, diplomacy, raids ────────────────
+
+def test_overseas_voyages_places_the_special_naos():
+    from app.castle.games.tm import weddings as W
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "control", "space": "ocean_1", "power": W.EXPLORER_POWER["spain"], "shape": "hex"})
+    gv["tm_markers"].append({"kind": "control", "space": "ocean_2", "power": W.EXPLORER_POWER["portugal"], "shape": "hex"})
+    port = FakeHands(gv)
+    _play(port, "TM-028", "france")
+    where = {m["id"]: m["space"] for m in port._gv["tm_markers"] if m.get("kind") == "nao"}
+    assert where["columbus"] == "ocean_1" and where["vasco_da_gama"] == "ocean_2"     # zone 3 unexplored: the nearest explored
+
+
+def test_columbus_discovers_the_new_world():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "nao", "id": "nao_s01", "space": "built_naos"})
+    gv["colonies"] = {"hispaniola": {"owner": "none", "ocean": "ocean_7", "resource_id": None}}
+    gv["tm_vp"]["store"]["spain"] = [{"type": "vp_voyages_1", "label": "x", "vp": 1}]
+    port = FakeCols(gv, dice=[1, 1])
+    p = _play(port, "TM-121", "france")
+    assert p["asks"] == "spain"
+    EV.answer(port, "spain", {"nao": "nao_s01", "spot": "hispaniola"})
+    assert _vp(port, "spain") == ["vp_voyages_s"] and port._gv["colonies"]["hispaniola"]["owner"] == "spain"
+    assert not any(m.get("id") == "nao_s01" for m in port._gv["tm_markers"]) and port.cps == [("france", 4)]
+    from app.castle.games.tm import weddings as W
+    assert W.explored_by(port._gv, "ocean_7", "spain")
+
+
+def test_etaples_brings_the_garrison_home():
+    gv = _gv()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") != "england_garrison"] + [
+        {"kind": "unit", "space": "england_garrison", "ctype": "france.inf.1", "v": 1, "face": "R"},
+        {"kind": "leader", "space": "england_garrison", "id": "casanove"}]
+    port = FakeHands(gv)
+    _play(port, "TM-030", "spain")
+    assert not any(m.get("space") == "england_garrison" for m in port._gv["tm_markers"])
+    assert port._gv["tm_vp"]["flags"]["france"]["etaples"]
+
+
+def test_diplomatic_movements_and_raids():
+    gv = _gv()
+    gv["tm_minors"] = {"navarre": {"control": "spain"}}
+    port = FakeHands(gv)
+    _play(port, "TM-072", "france")
+    EV.answer(port, "france", {"minor": "navarre"})
+    assert port._gv["tm_minors"]["navarre"]["control"] == "france"
+    port = FakeHands(_gv())
+    p = _play(port, "TM-084", "muslim")
+    assert port.stolen == [("spain", "muslim")]
+    if p:
+        s = _opt0(p, "space")
+        EV.answer(port, "muslim", {"space": s})
+        assert E.board(port._gv, 1).controller(s) == "nasrid"

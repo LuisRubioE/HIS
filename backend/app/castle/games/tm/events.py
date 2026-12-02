@@ -2900,6 +2900,232 @@ REGISTRY.update({
 })
 
 
+# ── batch 9: the great voyages, Etaples, Albuquerque, diplomacy and raids ───
+
+from . import exploration as XP
+
+
+def _nao_on(gv, nid: str) -> Optional[dict]:
+    return next((m for m in _ms(gv) if m.get("kind") == "nao" and m.get("id") == nid), None)
+
+
+# TM-028 Overseas Voyages (16.7)
+def _nearest_explored(gv, player: str, order) -> str:
+    return next((z for z in order if WED.explored_by(gv, z, player)), "built_naos")
+
+
+def _overseas(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-028", "player": player, "units": []}
+    for nid, who, order in (("columbus", "spain", ("ocean_1",)), ("vasco_da_gama", "portugal", ("ocean_3", "ocean_2", "ocean_1"))):
+        if _nao_on(gv, nid):
+            continue
+        z = _nearest_explored(gv, who, order)
+        _ms(gv).append({"kind": "nao", "id": nid, "space": z})
+        rep["units"].append(f"{XP.nao(nid).get('name', nid)} in {mv.place_name(z) if z != 'built_naos' else 'the Built Naos box'}")
+    rep["note"] = "Naos may now enter the New World and the Indian Ocean"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-121 Christopher Columbus / TM-126 Vasco da Gama (16.7)
+VOYAGE = {"TM-121": {"who": "spain", "zone": "ocean_7", "vp": "vp_voyages_s", "label": "Overseas voyages (Spain)"},
+          "TM-126": {"who": "portugal", "zone": "ocean_5", "vp": "vp_voyages_p", "label": "Overseas voyages (Portugal)"}}
+
+
+def _voyage_begin(nid):
+    def begin(port, player):
+        v = VOYAGE[nid]
+        gv = port.gv()
+        naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == v["who"]
+                and (XP.is_ocean(m.get("space") or "") or m.get("space") == "built_naos")]
+        spots = [n for n, c in _colonies(gv).items() if isinstance(c, dict) and str(c.get("ocean")) == v["zone"] and c.get("owner") in (None, "none")]
+        if not naos or not spots:
+            port.log("tm_event", {"nid": nid, "player": player, "note": f"not playable: {PNAME[v['who']]} needs a Nao on the Exploration Map "
+                                                                       f"or in the Built Naos box, and a free settlement space in {mv.place_name(v['zone'])}"})
+            return None
+        return _form(REG_TITLE.get(nid, nid), [
+            _pick("nao", "The Nao", [{"value": n, "label": f"{XP.nao(n).get('name', n)} ({mv.place_name(_nao_on(gv, n)['space']) if _nao_on(gv, n)['space'] != 'built_naos' else 'Built Naos box'})"} for n in naos]),
+            _pick("spot", f"Its settlement in {mv.place_name(v['zone'])}", _col_opts(gv, spots))]) | {"who": v["who"]}
+
+    def finish(port, player, p, answers):
+        v = VOYAGE[nid]
+        nao = _chosen(answers, _field(p, "nao"))[0]
+        spot = _chosen(answers, _field(p, "spot"))[0]
+        gv = port.gv()
+        rep = {"nid": nid, "player": v["who"], "units": []}
+        store = ((gv.get("tm_vp") or {}).get("store") or {}).get(v["who"]) or []
+        if not any(isinstance(x, dict) and x.get("type") == v["vp"] for x in store):
+            tv = dict(gv.get("tm_vp") or {})
+            st = dict(tv.get("store") or {})
+            st[v["who"]] = [x for x in store if not (isinstance(x, dict) and x.get("type") == "vp_voyages_1")]   # the 1 VP side flips
+            tv["store"] = st
+            gv["tm_vp"] = tv
+            _vp(gv, v["who"], v["vp"], v["label"] + " (2 VP)", 2)
+            rep["vp_to"], rep["vp"] = v["who"], 2
+        z = v["zone"]
+        if not WED.explored_by(gv, z, v["who"]):
+            d = port.roll(2, f"{nid}: Terra Incognita in {mv.place_name(z)} (below 9 counts as 9)")
+            total = max(9, sum(d) + int(XP.nao(nao).get("crew") or 0))
+            _ms(gv).append({"kind": "control", "space": z, "power": WED.EXPLORER_POWER[v["who"]], "shape": "hex"})
+            rep["units"].append(f"{mv.place_name(z)} explored ({'+'.join(map(str, d))} → {total})")
+            if total >= 11 and not WED.cartography_problem(gv, z, v["who"]):
+                gv, _c = WED.cartography(gv, z, v["who"])
+                rep["units"].append("a Cartography VP")
+        _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "nao" and m.get("id") == nao)]   # the Nao founds the settlement
+        port.save_gv(gv)
+        owner = getattr(port, "colony_owner", None)
+        if owner:
+            owner(spot, v["who"])
+        rep["units"].append(f"a settlement at {_col_label(port.gv(), spot)} (the Nao dismantled)")
+        rep["resources"] = _draw(port, player, "naval")
+        rep["note"] = f"+1 to resource returns from {mv.place_name(z)} (the Overseas Voyage marker)"
+        port.log("tm_event", rep)
+        return None
+    return begin, finish
+
+
+REG_TITLE.update({"TM-121": "Christopher Columbus Discovers the New World", "TM-126": "Vasco da Gama Arrives in India"})
+
+
+# TM-030 Treaty of Etaples (partial)
+def _etaples(port, player):
+    gv = port.gv()
+    cat = de._tm_board_def()["catalog"]
+    ports = [s for s in home_spaces(gv, port.turn(), "france", "france", besieged=True) if is_port(s)]
+    rep = {"nid": "TM-030", "player": player, "units": []}
+    for m in _ms(gv):
+        if m.get("space") != "england_garrison":
+            continue
+        naval = (m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns") or \
+                (m.get("kind") == "leader" and (de._tm_board_def()["leaders"].get(m.get("id")) or {}).get("naval"))
+        m["space"] = (ports[0] if ports else "paris") if naval else "paris"
+    rep["units"].append("the Garrison against England to Paris" + (f" (the squadron and Casanove to {mv.place_name(ports[0])})" if ports else ""))
+    _set_flag(gv, "france", "etaples")
+    rep["note"] = "free trade in the North Sea: each French trade improvement now counts"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-067 Albuquerque, Lion of the Seas (partial)
+def _albuq_begin(port, player):
+    return _option("Albuquerque, Lion of the Seas", [("nao", "Portugal places a Nao in the Built Naos box (if fewer than two on the Exploration Map)"),
+                                                      ("infl", "Portugal +1 influence with Florence or Naples, and optionally its status check")])
+
+
+def _albuq_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "infl":
+        m = _chosen(answers, _field(p, "minor"))[0]
+        ch = shift_infl(gv, m, "portugal", 1)
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-067", "player": player, "infl": [ch], "note": "then 2 naval moves for Portugal, by hand"})
+        if _wants(p, answers):
+            check(port, m, "event", "portugal")
+        return None
+    if _chosen(answers, _field(p, "option"))[0] == "nao":
+        on_map = [m for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == "portugal" and XP.is_ocean(m.get("space") or "")]
+        rep = {"nid": "TM-067", "player": player, "note": "then 2 naval moves for Portugal, by hand (a settlement instead of the box: by hand)"}
+        ids = _free_naos(gv, "portugal", 1)
+        if len(on_map) < 2 and ids:
+            _ms(gv).append({"kind": "nao", "id": ids[0], "space": "built_naos"})
+            rep["units"] = ["a Portuguese Nao in the Built Naos box"]
+            port.save_gv(gv)
+        port.log("tm_event", rep)
+        return None
+    return _form("Albuquerque, Lion of the Seas", [_pick("minor", "+1 influence for Portugal in", _minor_opts(("florence", "naples"))), _yes_no()]) \
+        | {"data": {"step": "infl"}}
+
+
+# TM-072 Diplomatic Movements (partial)
+def _dipmov_begin(port, player):
+    gv = port.gv()
+    ms_ = [m for m in MN.MINORS if m != "papacy" and not _mstate(gv, m)["resolved"] and not (m == "naples" and gv.get("naples_dissolved"))]
+    if not ms_:
+        port.log("tm_event", {"nid": "TM-072", "player": player, "note": "every minor is resolved this turn"})
+        return None
+    return _form("Diplomatic Movements", [_pick("minor", "Deactivate (then activate for you, if you may be its ally)", _minor_opts(ms_))],
+                 text="Discard an additional card from your hand (by hand).")
+
+
+def _dipmov_finish(port, player, p, answers):
+    m = _chosen(answers, _field(p, "minor"))[0]
+    gv = port.gv()
+    rep = {"nid": "TM-072", "player": player, "deactivated": [deactivate(gv, m, port.turn())]}
+    if player in MN.LINES[m]["act"]:
+        from types import SimpleNamespace
+        new = MN.control_power(m, player)
+        _entry(gv, m)["control"] = new
+        b = de._TmBoard(SimpleNamespace(game_variables=gv), port.turn())
+        moved = MN.transfer_spaces(gv["tm_markers"], b, de._tm_board_def(), m, None, new)
+        rep["note"] = f"{_mname(m)} now allied to {PNAME[player]}" + (f" ({', '.join(moved)})" if moved else "")
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-084 Nasrid Raids (partial)
+def _raids_begin(port, player):
+    rep = {"nid": "TM-084", "player": player, "stolen": [{"from": "spain", "to": "muslim", "ok": _steal(port, "spain", "muslim")}],
+           "note": "the condition (Nasrid cavalry within 2 spaces of a Spanish space) is the players' to check"}
+    port.log("tm_event", rep)
+    gv = port.gv()
+    b = _board(gv, port.turn())
+    nas = [s for s in de._tm_board_def()["spaces"] if b.controller(s) == "nasrid"]
+    opts = sorted({n for s in nas for n in E.neighbours(s, passes=True)
+                   if b.controller(n) != "nasrid" and (de._tm_board_def()["spaces"].get(n) or {}).get("type") == "simple" and not E.land_at(gv, n)})
+    if not opts:
+        return None
+    return _form("Nasrid Raids", [_pick("space", "The Nasrids take control of", _space_opts(opts))]) | {"who": "muslim"}
+
+
+def _raids_finish(port, player, p, answers):
+    sid = _chosen(answers, _field(p, "space"))[0]
+    gv = port.gv()
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, "nasrid")
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-084", "player": "muslim", "control": [mv.place_name(sid)]})
+    return None
+
+
+# TM-114 Marriage Policy (partial)
+def _marriage(port, player):
+    port.log("tm_event", {"nid": "TM-114", "player": player, "note": "Spain's weddings (up to two daughters, +3 Dowry) are rolled on the Weddings table"})
+    return None
+
+
+for _n in VOYAGE:
+    _b, _f = _voyage_begin(_n)
+    HANDLERS[_n] = H(_b, _f, cp=lambda player, p, _n=_n: None if player == VOYAGE[_n]["who"] else 4)
+HANDLERS.update({
+    "TM-028": H(_overseas),
+    "TM-030": H(_etaples),
+    "TM-067": H(_albuq_begin, _albuq_finish),
+    "TM-072": H(_dipmov_begin, _dipmov_finish),
+    "TM-084": H(_raids_begin, _raids_finish),
+    "TM-114": H(_marriage, cp=2),
+})
+FORCED_EVENTS |= {"TM-028", "TM-030"}
+REGISTRY.update({
+    "TM-028": _e("auto", "Columbus' Nao in Zone 1 and Vasco da Gama's in Zone 3 (or the nearest zone explored, or the Built Naos box); "
+                         "the New World and the Indian Ocean open."),
+    "TM-121": _e("auto", "Spain's 2 VP (the 1 VP side flipped), a Castilian Nao to Zone 7, exploring it (below 9 counts as 9), "
+                         "the settlement it founds, the naval resource; 4 CP if you are not Spain."),
+    "TM-126": _e("auto", "Portugal's 2 VP, a Portuguese Nao to Zone 5, exploring it, its settlement, the naval resource; 4 CP if you are not Portugal."),
+    "TM-030": _e("partial", "The Garrison against England to Paris (the squadron and Casanove to a home port); the Etaples marker for North Sea trade.",
+                 "Choosing another port for the squadron."),
+    "TM-067": _e("partial", "Either the Nao in the Built Naos box, or Portugal's influence and the optional check.",
+                 "The 2 naval moves; a Nao placed in a settlement instead."),
+    "TM-072": _e("partial", "The minor deactivated and, if you may be its ally, activated for you.",
+                 "The extra card discarded; playing it first in the Action Phase or as a headline."),
+    "TM-084": _e("partial", "The card from the Spanish hand and the unoccupied unfortified space the Muslim takes next to a Nasrid one.",
+                 "Checking the cavalry condition."),
+    "TM-114": _e("partial", "The 2 CP.", "Spain's weddings with the +3 Dowry, on the Weddings table."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:

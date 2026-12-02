@@ -507,6 +507,11 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Completa**: Natural Disasters (115; dos asentamientos sin fortificar en dos zonas y sus recursos, descartados; tres dados y uno más por cada 5-6; el PV si la juega Francia o el musulmán).
 - **Parciales**: Settlement Surrenders (93; el asentamiento sin fortificar de un rival, en una zona que has explorado, pasa a ser tuyo y su recurso a tu tarjeta; a mano retirarlo si no te quedan asentamientos en la reserva), Without Previous Declaration (98; lo mismo en las zonas 1 a 3 y 3 CP; a mano la declaración de guerra) y Asian Wako Pirates (119; el PV; a mano la piratería de 6 dados).
 
+**Tanda 9 (hecha): los grandes viajes y lo que quedaba.**
+- **Completas**: Overseas Voyages (28, jugada o en el Invierno del turno 4; las Naos de Colón en la zona 1 y de Vasco da Gama en la 3, o en la zona explorada más cercana, o en la caja de Naos), Christopher Columbus (121) y Vasco da Gama (126) según 16.7 (los 2 PV, con el lado de 1 PV volteado; una Nao del jugador a la zona 7 o 5, la exploración con menos de 9 contado como 9, el asentamiento que funda en el espacio que elige, el recurso naval; 4 CP si la juega otro).
+- **Parciales**: Treaty of Etaples (30, también en el Invierno del turno 3; la guarnición contra Inglaterra a París, la escuadra y Casanove a un puerto natal, el marcador de Étaples para el comercio del Mar del Norte), Albuquerque (67; la Nao o la influencia y la comprobación; a mano los movimientos navales), Diplomatic Movements (72; la desactivación y la activación para el jugador si puede ser su aliado; a mano el descarte extra y el momento de juego), Nasrid Raids (84; la carta española y el espacio que toma el musulmán; a mano la condición de la caballería) y Marriage Policy (114; los 2 CP; a mano las bodas en su tabla).
+- Quedan sin tocar: Emperor Maximilian (13, 20.7), Treachery! (95), Ottoman-Venetian War (129), Holy Inquisition (60), Strategic Anticipation (58) y Boarding and Capture (49), además de la Regencia de Argel (33), que resuelve el Invierno.
+
 **Las tandas siguientes (propuesta).**
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).
