@@ -584,3 +584,123 @@ def test_bencomo_and_borgia():
     assert "naples" in [o["value"] for o in p["form"]["fields"][0]["options"]]
     EV.answer(port, "france", {"space": "naples"})
     assert _n(port, "naples", "france") == 4 and any(m.get("id") == "borgia" and m.get("space") == "naples" for m in port._gv["tm_markers"])
+
+
+# ── batch 5: the Home cards ─────────────────────────────────────────────────
+
+def _opt0(p, key):
+    return next(o["value"] for o in _field_of(p, key)["options"])
+
+
+def _field_of(p, key):
+    return next(f for f in p["form"]["fields"] if f["key"] == key)
+
+
+def test_alhambra_units_and_vp():
+    gv = _gv()
+    _own(gv, "granada", "nasrid")
+    port = FakeHands(gv)
+    _play(port, "TM-001", "muslim")
+    p = EV.answer(port, "muslim", {"option": "units"})
+    ans = {f"u{i}": [_opt0(p, f"u{i}")] for i in range(4)}
+    EV.answer(port, "muslim", ans)
+    s = ans["u0"][0].split("|")[1]
+    assert _n(port, s, "nasrid") >= 1
+    _play(port, "TM-001", "muslim")
+    EV.answer(port, "muslim", {"option": "vp"})
+    assert _vp(port, "muslim") == ["vp_alhambra"]
+
+
+def test_sultanate_of_fez_units_influence_and_check():
+    port = FakeHands(_gv(), dice=[3, 3, 3, 3])
+    _play(port, "TM-002", "muslim")
+    p = EV.answer(port, "muslim", {"option": "units"})
+    b = _infl(port, "naples", "muslim")
+    ans = {f"u{i}": [_opt0(p, f"u{i}")] for i in range(4)}
+    ans.update(minor="naples", check="genoa")
+    EV.answer(port, "muslim", ans)
+    assert _infl(port, "naples", "muslim") == b + 1 and port.logged("tm_minor_resolved")[0]["minor"] == "genoa"
+    port = FakeHands(_gv())
+    _play(port, "TM-002", "muslim")
+    EV.answer(port, "muslim", {"option": "war"})
+    EV.answer(port, "muslim", {"target": "portugal"})
+    assert port.cps == [("muslim", 4)]
+
+
+def test_overseas_kingdom_both_options():
+    port = FakeHands(_gv())
+    _play(port, "TM-003", "portugal")
+    p = EV.answer(port, "portugal", {"option": "a"})
+    assert all("in " in o["label"] for o in _field_of(p, "u2")["options"])
+    EV.answer(port, "portugal", {f"u{i}": [_opt0(p, f"u{i}")] for i in range(3)})
+    assert any(m.get("kind") == "nao" and m.get("space") == "built_naos" for m in port._gv["tm_markers"])
+    port = FakeHands(_gv())
+    _play(port, "TM-003", "portugal")
+    p = EV.answer(port, "portugal", {"option": "b"})
+    s = _opt0(p, "s1")
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "portugal", {"mix": "mil", "s1": s})
+    EV.answer(port, "portugal", {"mix": "cav", "s1": s})
+    assert port.cps == [("portugal", 2)]
+
+
+def test_joanna_rolls_and_the_six():
+    gv = _gv(beltranejos=[("toro", 1, "beltranejos.inf.1")])
+    port = FakeHands(gv, dice=[6] * 20)
+    _play(port, "TM-004", "portugal")
+    EV.answer(port, "portugal", {"option": "a"})
+    p = EV.answer(port, "portugal", {"group": "a"})
+    if p:                                                                     # a 6 asks: regular or cavalry
+        EV.answer(port, "portugal", {f"u{i}": [next(o["value"] for o in _field_of(p, f"u{i}")["options"] if o["value"].startswith("cav|"))]
+                                     for i in range(len(p["data"]["six"]))})
+    assert port.cps == [("portugal", 4)]
+
+
+def test_tanto_monta_moves_ferdinand():
+    port = FakeHands(_gv())
+    if not any(m.get("id") in ("ferdinand", "ferdinand_aragon") for m in port._gv["tm_markers"]):
+        port._gv["tm_markers"].append({"kind": "leader", "id": "ferdinand", "space": "zaragoza"})
+    _play(port, "TM-005", "spain")
+    p = EV.answer(port, "spain", {"option": "move"})
+    s = _opt0(p, "space")
+    EV.answer(port, "spain", {"space": s})
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") in ("ferdinand", "ferdinand_aragon"))["space"] == s
+    assert port.cps == [("spain", 5)]
+
+
+def test_crown_of_aragon_one_of_each_but_regulars():
+    port = FakeHands(_gv())
+    _play(port, "TM-007", "spain")
+    p = EV.answer(port, "spain", {"option": "units"})
+    cav = [o["value"] for o in _field_of(p, "u0")["options"] if o["value"].startswith("cav|")][0]
+    reg = [o["value"] for o in _field_of(p, "u0")["options"] if o["value"].startswith("reg|")][0]
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"u0": cav, "u1": cav, "u2": reg, "u3": reg})
+    EV.answer(port, "spain", {"u0": cav, "u1": reg, "u2": reg, "u3": reg})
+
+
+def test_power_of_the_crown_and_council():
+    port = FakeHands(_gv())
+    _play(port, "TM-008", "france")
+    p = EV.answer(port, "france", {"option": "units"})
+    lv = EV.noble_level(port._gv, "orleans")
+    EV.answer(port, "france", {"house": "orleans", **{f"u{i}": [_opt0(p, f"u{i}")] for i in range(3)}})
+    assert EV.noble_level(port._gv, "orleans") == lv + 1
+    gv = _gv()
+    _own(gv, "barcelona", "catalonia")
+    port = FakeHands(gv)
+    _play(port, "TM-009", "france")
+    EV.answer(port, "france", {"option": "a"})
+    assert port.drawn == [("france", "main")] and port.cps == [("france", 3)]
+
+
+def test_tlemcen_and_the_bull():
+    port = FakeHands(_gv())
+    _play(port, "TM-012", "muslim")
+    p = EV.answer(port, "muslim", {"option": "units"})
+    s = _opt0(p, "space")
+    EV.answer(port, "muslim", {"space": s, "mix": "mil"})
+    assert _n(port, s, "north_africa") >= 3
+    port = FakeHands(_gv())
+    _play(port, "TM-130", "spain")
+    assert port.cps == [("spain", 4)]

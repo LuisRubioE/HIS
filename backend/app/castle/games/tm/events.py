@@ -1542,6 +1542,484 @@ REGISTRY.update({
 })
 
 
+# ── batch 5: the Home cards ─────────────────────────────────────────────────
+# A placement step shared by the Home cards: one choice per unit, "kind|space",
+# among the kinds the card allows and the spaces it allows.
+
+KIND = {"reg": "regular", "mil": "militia", "cav": "cavalry", "art": "artillery", "ns": "naval squadron"}
+
+
+def unit_marker(power: str, kind: str, sid: str) -> dict:
+    if kind in ("reg", "mil"):
+        return {"kind": "unit", "space": sid, "ctype": f"{power}.inf.1", "v": 1, "face": "R" if kind == "reg" else "M"}
+    ctype = {"cav": f"{power}.cav.2-1", "art": f"{power}.art.2-1", "ns": f"{power}.ns"}[kind]
+    return {"kind": "unit", "space": sid, "ctype": ctype, "v": 1}
+
+
+def is_port(sid: str) -> bool:
+    return bool((de._tm_board_def()["spaces"].get(sid) or {}).get("ports"))
+
+
+def home_spaces(gv, turn: int, home, player: str, besieged: bool = False) -> List[str]:
+    homes = (home,) if isinstance(home, str) else tuple(home)
+    b = _board(gv, turn)
+    sg = E.sieges(gv)
+    return [s for s, sp in de._tm_board_def()["spaces"].items()
+            if sp.get("home") in homes and b.player_of(b.controller(s)) == player and (besieged or s not in sg)]
+
+
+def _slots(slots: list, spaces: List[str]) -> list:
+    """slots: [(label, [kinds])] -> one field per unit."""
+    fields = []
+    for i, (label, kinds) in enumerate(slots):
+        opts = [{"value": f"{k}|{s}", "label": f"{KIND[k]} in {mv.place_name(s)}"} for k in kinds for s in spaces
+                if k != "ns" or is_port(s)]
+        fields.append(_pick(f"u{i}", label, opts))
+    return fields
+
+
+def _place(port, gv, power: str, p: dict, answers: dict, n: int) -> List[str]:
+    out = []
+    for i in range(n):
+        k, s = _chosen(answers, _field(p, f"u{i}"))[0].split("|")
+        _ms(gv).append(unit_marker(power, k, s))
+        out.append(f"{KIND[k]} in {mv.place_name(s)}")
+    return out
+
+
+def _option(title: str, opts: list, extra: Optional[list] = None) -> dict:
+    return _form(title, [_pick("option", "Option", [{"value": v, "label": l} for v, l in opts])] + (extra or []))
+
+
+# TM-001 The Alhambra of Granada
+def _alhambra_begin(port, player):
+    return _option("The Alhambra of Granada", [("units", "Add 4 units (cavalry or regulars) to Nasrid home spaces"),
+                                                ("vp", "Gain 1 VP if you control Granada"),
+                                                ("assault", "The assault reroll (by hand, in the assault)")])
+
+
+def _alhambra_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "units":
+        port.log("tm_event", {"nid": "TM-001", "player": player, "units": _place(port, gv, "nasrid", p, answers, 4)})
+        port.save_gv(gv)
+        return None
+    opt = _chosen(answers, _field(p, "option"))[0]
+    if opt == "units":
+        sp = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "nasrid" and _board(gv, port.turn()).controller(s) == "nasrid"
+              and s not in E.sieges(gv)]
+        if not sp:
+            port.log("tm_event", {"nid": "TM-001", "player": player, "note": "no Nasrid home space to add them to"})
+            return None
+        return _form("The Alhambra of Granada", _slots([(f"Unit {i}", ["reg", "cav"]) for i in range(1, 5)], sp)) | {"data": {"step": "units"}}
+    if opt == "vp":
+        b = _board(gv, port.turn())
+        rep = {"nid": "TM-001", "player": player}
+        if b.controller("granada") == "nasrid" or b.player_of(b.controller("granada")) == "muslim":
+            _vp(gv, "muslim", "vp_alhambra", "Alhambra (1 VP)", 1, once=False)
+            rep["vp"] = 1
+        else:
+            rep["note"] = "the Muslim does not control Granada"
+        port.save_gv(gv)
+        port.log("tm_event", rep)
+        return None
+    port.log("tm_event", {"nid": "TM-001", "player": player, "note": "the assault reroll is applied by hand"})
+    return None
+
+
+# TM-002 Sultanate of Fez
+def _fez_begin(port, player):
+    return _option("Sultanate of Fez", [("units", "1 cavalry, 1 regular and 2 militia; +1 influence; a status check where all compete"),
+                                         ("war", "A free declaration of war (by hand), and 4 CP unless it is against Spain")])
+
+
+def _fez_finish(port, player, p, answers):
+    gv = port.gv()
+    step = p["data"].get("step")
+    if step == "units":
+        units = _place(port, gv, "north_africa", p, answers, 4)
+        m = _chosen(answers, _field(p, "minor"))[0]
+        ch = shift_infl(gv, m, "muslim", 1)
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-002", "player": player, "units": units, "infl": [ch]})
+        c = _chosen(answers, _field(p, "check"))
+        if c:
+            check(port, c[0], "all", None)
+        return None
+    if step == "war":
+        p["data"]["cp"] = 0 if _chosen(answers, _field(p, "target"))[0] == "spain" else 4
+        port.log("tm_event", {"nid": "TM-002", "player": player, "note": "declare the war by hand (9.4)"})
+        return None
+    if _chosen(answers, _field(p, "option"))[0] == "units":
+        sp = home_spaces(gv, port.turn(), "north_africa", "muslim")
+        others = [m for m in MN.MINORS if m != "papacy"]
+        return _form("Sultanate of Fez", _slots([("Cavalry", ["cav"]), ("Regular", ["reg"]), ("Militia", ["mil"]), ("Militia", ["mil"])], sp) + [
+            _pick("minor", "+1 influence in", _minor_opts(others)),
+            _pick("check", "Then resolve another minor (all compete; optional)", _minor_opts(_checkable(gv, others)), 0, 1)]) \
+            | {"data": {"step": "units"}}
+    return _form("Sultanate of Fez", [_pick("target", "War against", [{"value": q, "label": PNAME[q]} for q in ("spain", "portugal", "france")])]) \
+        | {"data": {"step": "war"}}
+
+
+# TM-003 Overseas Kingdom
+def _free_naos(gv, power: str, n: int) -> List[str]:
+    on = {m.get("id") for m in _ms(gv) if m.get("kind") == "nao"}
+    return [x["id"] for x in mv.raw().get("naos", []) if x.get("power") == power and x["id"] not in on
+            and x["id"] not in ("vasco_da_gama", "columbus")][:n]
+
+
+def _overseas_begin(port, player):
+    return _option("Overseas Kingdom", [("a", "2 militia and a naval squadron at home, a Nao; then 2 naval moves (by hand)"),
+                                         ("b", "3 militia or 1 cavalry to unbesieged spaces you control; 2 CP")])
+
+
+def _overseas_finish(port, player, p, answers):
+    gv = port.gv()
+    step = p["data"].get("step")
+    if step == "b":
+        mix = _chosen(answers, _field(p, "mix"))[0]
+        where = [_chosen(answers, _field(p, k)) for k in ("s1", "s2", "s3")]
+        if mix == "cav":
+            places = [("cav", where[0][0])]
+        else:
+            if not all(where):
+                raise Refused("Choose a space for each of the three militia")
+            places = [("mil", w[0]) for w in where]
+        for k, sid in places:
+            _ms(gv).append(unit_marker("portugal", k, sid))
+        p["data"]["cp"] = 2
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-003", "player": player, "units": [f"{KIND[k]} in {mv.place_name(x)}" for k, x in places]})
+        return None
+    if step == "a":
+        units = _place(port, gv, "portugal", p, answers, 3)
+        rep = {"nid": "TM-003", "player": player, "units": units}
+        nao = _free_naos(gv, "portugal", 1)
+        if nao:
+            _ms(gv).append({"kind": "nao", "id": nao[0], "space": "built_naos"})
+            rep["units"].append("a Nao in the Built Naos box")
+        rep["note"] = "then 2 naval moves"
+        port.save_gv(gv)
+        port.log("tm_event", rep)
+        return None
+    opt = _chosen(answers, _field(p, "option"))[0]
+    if opt == "a":
+        sp = home_spaces(gv, port.turn(), "portugal", "portugal")
+        return _form("Overseas Kingdom", _slots([("Militia", ["mil"]), ("Militia", ["mil"]), ("Naval squadron", ["ns"])], sp)) | {"data": {"step": "a"}}
+    b = _board(gv, port.turn())
+    sg = E.sieges(gv)
+    sp = [s for s in de._tm_board_def()["spaces"] if b.player_of(b.controller(s)) == "portugal" and s not in sg]
+    return _form("Overseas Kingdom", [
+        _pick("mix", "Add", [{"value": "mil", "label": "3 militia"}, {"value": "cav", "label": "1 cavalry"}]),
+        _pick("s1", "First unit to", _space_opts(sp)),
+        _pick("s2", "Second militia to (not with the cavalry)", _space_opts(sp), 0, 1),
+        _pick("s3", "Third militia to (not with the cavalry)", _space_opts(sp), 0, 1)]) | {"data": {"step": "b"}}
+
+
+# TM-004 Queen Joanna the Beltraneja
+def _joanna_begin(port, player):
+    return _option("Queen Joanna the Beltraneja", [("a", "Roll for Beltranejos home spaces (choose which group next); then 4 CP"),
+                                                    ("vp", "Gain 1 VP if the Beltranejos control a home key")])
+
+
+def _joanna_finish(port, player, p, answers):
+    gv = port.gv()
+    b = _board(gv, port.turn())
+    homes = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "beltranejos"]
+    step = p["data"].get("step")
+    if not step:
+        opt = _chosen(answers, _field(p, "option"))[0]
+        if opt == "vp":
+            rep = {"nid": "TM-004", "player": player}
+            if any(b.controller(s) == "beltranejos" and de._tm_board_def()["spaces"][s].get("type") == "key" for s in homes):
+                _vp(gv, "portugal", "vp_joanna", "Joanna (1 VP)", 1, once=False)
+                rep["vp"] = 1
+            else:
+                rep["note"] = "the Beltranejos control no home key"
+            port.save_gv(gv)
+            port.log("tm_event", rep)
+            return None
+        return _form("Queen Joanna the Beltraneja", [_pick("group", "Roll for", [
+            {"value": "a", "label": "(a) spaces with unbesieged Beltranejos units"},
+            {"value": "b", "label": "(b) controlled spaces with neither enemy nor Beltranejos units"}])]) | {"data": {"step": "group"}}
+    if step == "group":
+        g = _chosen(answers, _field(p, "group"))[0]
+        sg = E.sieges(gv)
+        if g == "a":
+            sp = [s for s in homes if _units_of(gv, s, ("beltranejos",)) and s not in sg]
+        else:
+            sp = [s for s in homes if b.controller(s) == "beltranejos" and not E.land_at(gv, s)]
+        rolls, six = [], []
+        for s in sp:
+            d = port.roll(1, f"TM-004 Queen Joanna: {mv.place_name(s)}")[0]
+            rolls.append(f"{mv.place_name(s)} {d}")
+            if d == 5:
+                _ms(gv).append(unit_marker("beltranejos", "reg", s))
+            elif d == 4:
+                _ms(gv).append(unit_marker("beltranejos", "mil", s))
+            elif d == 6:
+                six.append(s)
+        port.save_gv(gv)
+        p["data"]["cp"] = 4
+        port.log("tm_event", {"nid": "TM-004", "player": player, "units": rolls, "note": "5: a regular; 4: a militia; 6: a regular or a cavalry"})
+        if not six:
+            return None
+        return _form("Queen Joanna the Beltraneja", _slots([(f"On a 6 in {mv.place_name(s)}", ["reg", "cav"]) for s in six], six)) \
+            | {"data": {"step": "six", "six": six, "cp": 4}}
+    six = p["data"]["six"]
+    units = []
+    for i, s in enumerate(six):
+        k, s2 = _chosen(answers, _field(p, f"u{i}"))[0].split("|")
+        if s2 != s:
+            raise Refused(f"The unit for {mv.place_name(s)} goes there")
+        _ms(gv).append(unit_marker("beltranejos", k, s))
+        units.append(f"{KIND[k]} in {mv.place_name(s)}")
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-004", "player": player, "units": units})
+    return None
+
+
+# TM-005 Tanto Monta, Monta Tanto
+def _tanto_begin(port, player):
+    return _option("Tanto Monta, Monta Tanto", [("move", "Move Ferdinand to a controlled home space of Aragon or Castile; 5 CP"),
+                                                 ("retrieve", "If Isabella is alive, retrieve a card from the discard pile (by hand)")])
+
+
+def _tanto_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "move":
+        sid = _chosen(answers, _field(p, "space"))[0]
+        m = next(x for x in _ms(gv) if x.get("kind") == "leader" and x.get("id") in ("ferdinand", "ferdinand_aragon"))
+        frm = m.get("space")
+        m["space"] = sid
+        port.save_gv(gv)
+        p["data"]["cp"] = 5
+        port.log("tm_event", {"nid": "TM-005", "player": player, "units": [f"Ferdinand from {mv.place_name(frm)} to {mv.place_name(sid)}"]})
+        return None
+    if _chosen(answers, _field(p, "option"))[0] == "retrieve":
+        port.log("tm_event", {"nid": "TM-005", "player": player, "note": "retrieve the card from the discard pile by hand (6.2)"})
+        return None
+    if not any(x.get("kind") == "leader" and x.get("id") in ("ferdinand", "ferdinand_aragon") for x in _ms(gv)):
+        port.log("tm_event", {"nid": "TM-005", "player": player, "note": "Ferdinand is not on the map"})
+        return None
+    sp = [s for s in home_spaces(gv, port.turn(), ("aragon", "castile"), "spain", besieged=True)
+          if not _status(gv, s, "unrest") and not E.defenders_in(gv, s, ["castile", "aragon"])]
+    return _form("Tanto Monta, Monta Tanto", [_pick("space", "Ferdinand to", _space_opts(sp))]) | {"data": {"step": "move"}}
+
+
+# Home cards that add a fixed set of units: TM-007 (option b), TM-008, TM-009 (option b), TM-012 (option b)
+def _units_card(nid, title, opts, plans):
+    """opts: [(value, label)]; plans[value] = (power, home, player, slots, cp, extra) or a callable for the others."""
+    def begin(port, player):
+        return _option(title, opts)
+
+    def finish(port, player, p, answers):
+        gv = port.gv()
+        step = p["data"].get("step")
+        if step == "tlemcen_b":
+            sid = _chosen(answers, _field(p, "space"))[0]
+            mix = _chosen(answers, _field(p, "mix"))[0]
+            n = 2 if mix == "reg" else 3
+            for _ in range(n):
+                _ms(gv).append(unit_marker("north_africa", mix, sid))
+            port.save_gv(gv)
+            port.log("tm_event", {"nid": nid, "player": player, "units": [f"{n} {KIND[mix]}{'s' if mix == 'reg' else ''} in {mv.place_name(sid)}"],
+                                  "note": "take the Tlemcen caravan resource and refill its space by hand"})
+            return None
+        if step:
+            power, check_fn = p["data"]["power"], plans[step][5]
+            n = len([f for f in p["form"]["fields"] if f["key"].startswith("u")])
+            if check_fn:
+                check_fn([_chosen(answers, _field(p, f"u{i}"))[0].split("|")[0] for i in range(n)])
+            units = _place(port, gv, power, p, answers, n)
+            rep = {"nid": nid, "player": player, "units": units}
+            if "house" in [f["key"] for f in p["form"]["fields"]]:
+                rep["nobles"] = [shift_noble(gv, _chosen(answers, _field(p, "house"))[0], 1)]
+            port.save_gv(gv)
+            port.log("tm_event", rep)
+            return None
+        opt = _chosen(answers, _field(p, "option"))[0]
+        plan = plans.get(opt)
+        if callable(plan):
+            return plan(port, player, p, gv)
+        if plan is None:
+            port.log("tm_event", {"nid": nid, "player": player, "note": dict(opts)[opt] + ": by hand"})
+            return None
+        power, home, owner, slots, cp, _chk = plan
+        sp = home_spaces(gv, port.turn(), home, owner)
+        if callable(slots):
+            slots = slots(gv)
+        if cp:
+            p["data"]["cp"] = cp
+        fields = _slots(slots, sp + (["war_burgundy", "war_brittany"] if nid == "TM-008" else []))
+        if nid == "TM-008":
+            fields = [_pick("house", "Loyalty +1 for", _house_opts())] + fields
+        return _form(title, fields) | {"data": {"step": opt, "power": power}}
+    return begin, finish
+
+
+def _one_of_each(kinds):
+    rest = [k for k in kinds if k != "reg"]
+    if len(rest) != len(set(rest)):
+        raise Refused("More than one regular may be added, but no more than one unit of each other type")
+
+
+ANY_LAND = ["reg", "mil", "cav", "art"]
+_b7, _f7 = _units_card("TM-007", "Crown of Aragon", [("move", "Move a Spanish formation by Spring Deployment (by hand); 2 CP"),
+                                                     ("units", "Add 4 land units of any type to Aragonese home spaces")],
+                       {"move": lambda port, player, p, gv: (p["data"].update(cp=2), port.log("tm_event", {"nid": "TM-007", "player": player, "note": "move the formation by hand (Spring Deployment rules)"}), None)[2],
+                        "units": ("aragon", "aragon", "spain", [(f"Unit {i}", ANY_LAND) for i in range(1, 5)], None, _one_of_each)})
+_b8, _f8 = _units_card("TM-008", "Power of the Crown", [("units", "Loyalty +1 for a house; 2 regulars and 1 cavalry at home or in a foreign war"),
+                                                        ("cancel", "Cancel Tanto Monta's retrieval (a response, by hand)")],
+                       {"units": ("france", "france", "france", [("Regular", ["reg"]), ("Regular", ["reg"]), ("Cavalry", ["cav"])], None, None),
+                        "cancel": None})
+
+
+def _council_a(port, player, p, gv):
+    b = _board(gv, port.turn())
+    rep = {"nid": "TM-009", "player": player}
+    if b.controller("barcelona") == "catalonia":
+        rep["drew"], rep["drawn"] = "france", _draw(port, "france", "main")
+        p["data"]["cp"] = 3
+    else:
+        rep["note"] = "Barcelona is not controlled by the Principality of Catalonia"
+    port.log("tm_event", rep)
+    return None
+
+
+_b9, _f9 = _units_card("TM-009", "Council of the Principality", [("a", "If Catalonia controls Barcelona: a card and 3 CP"),
+                                                                 ("units", "1 cavalry, 1 regular and 2 militia to Catalan home spaces")],
+                       {"a": _council_a,
+                        "units": ("catalonia", "catalonia", "france", [("Cavalry", ["cav"]), ("Regular", ["reg"]), ("Militia", ["mil"]), ("Militia", ["mil"])], None, None)})
+
+
+def _tlemcen_b(port, player, p, gv):
+    sp = home_spaces(gv, port.turn(), "north_africa", "muslim")
+    return _form("Barbary Pirates of Tlemcen", [_pick("space", "To the home space", _space_opts(sp)),
+                                                _pick("mix", "Add", [{"value": "reg", "label": "2 regulars"}, {"value": "mil", "label": "3 militia"}])]) \
+        | {"data": {"step": "tlemcen_b"}}
+
+
+def _tlemcen_a(port, player, p, gv):
+    p["data"]["cp"] = 8
+    port.log("tm_event", {"nid": "TM-012", "player": player, "note": "the 8 CP are only for corsairs, squadrons, naval moves and piracy"})
+    return None
+
+
+_b12, _f12 = _units_card("TM-012", "Barbary Pirates of Tlemcen", [("cp", "Up to 8 CP for corsairs, squadrons, naval moves and piracy"),
+                                                                  ("units", "2 regulars or 3 militia to a North African Alliance home space (the caravan by hand)")],
+                         {"cp": _tlemcen_a, "units": lambda port, player, p, gv: _tlemcen_b(port, player, p, gv)})
+
+
+# TM-010 The Rise of France
+def _rise_begin(port, player):
+    return _option("The Rise of France", [("units", "1 cavalry and 1 regular or 2 militia to a space with one of your leaders"),
+                                           ("move", "Move a single-leader formation (by hand, Spring Deployment); 2 CP")])
+
+
+def _rise_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "units":
+        sid = _chosen(answers, _field(p, "space"))[0]
+        mix = _chosen(answers, _field(p, "mix"))[0]
+        kinds = ["cav", "reg"] if mix == "reg" else ["cav", "mil", "mil"]
+        for k in kinds:
+            _ms(gv).append(unit_marker("france", k, sid))
+        rep = {"nid": "TM-010", "player": player, "units": [f"{', '.join(KIND[k] for k in kinds)} in {mv.place_name(sid)}"]}
+        if sid in E.sieges(gv) and _units_of(gv, sid, ("france",)) > 4:
+            rep["note"] = "a besieged space may end with 4 units at most: remove the extra by hand"
+        port.save_gv(gv)
+        port.log("tm_event", rep)
+        return None
+    if _chosen(answers, _field(p, "option"))[0] == "move":
+        p["data"]["cp"] = 2
+        port.log("tm_event", {"nid": "TM-010", "player": player, "note": "move the formation by hand"})
+        return None
+    sp = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "leader" and E.player_of(_power_of_leader(m.get("id"))) == "france"
+                 and m.get("space") in de._tm_board_def()["spaces"]})
+    if not sp:
+        port.log("tm_event", {"nid": "TM-010", "player": player, "note": "no French leader on the map"})
+        return None
+    return _form("The Rise of France", [_pick("space", "To the space of", _space_opts(sp)),
+                                        _pick("mix", "With the cavalry", [{"value": "reg", "label": "1 regular"}, {"value": "mil", "label": "2 militia"}])]) \
+        | {"data": {"step": "units"}}
+
+
+def _power_of_leader(lid):
+    return (de._tm_board_def()["leaders"].get(lid) or {}).get("power")
+
+
+# TM-011 Portuguese Explorations (partial) and TM-130 Papal Bull (partial)
+def _explor_begin(port, player):
+    return _option("Portuguese Explorations", [("a", "A naval squadron at home and 2 Naos; then 2 naval moves (by hand)"),
+                                                ("b", "The resources from your settlements (by hand); 3 CP")])
+
+
+def _explor_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "a":
+        k, s = _chosen(answers, _field(p, "u0"))[0].split("|")
+        _ms(gv).append(unit_marker("portugal", "ns", s))
+        units = [f"a naval squadron in {mv.place_name(s)}"]
+        for nid in _free_naos(gv, "portugal", 2):
+            _ms(gv).append({"kind": "nao", "id": nid, "space": "built_naos"})
+            units.append("a Nao in the Built Naos box")
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-011", "player": player, "units": units, "note": "one Nao may go to a settlement instead; then 2 naval moves"})
+        return None
+    if _chosen(answers, _field(p, "option"))[0] == "b":
+        p["data"]["cp"] = 3
+        port.log("tm_event", {"nid": "TM-011", "player": player, "note": "move the settlements' resources by hand"})
+        return None
+    sp = [s for s in home_spaces(gv, port.turn(), "portugal", "portugal") if is_port(s)]
+    return _form("Portuguese Explorations", _slots([("Naval squadron", ["ns"])], sp)) | {"data": {"step": "a"}}
+
+
+def _bull(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-130", "player": player}
+    if MN.papacy_ally(gv) != player:
+        rep["note"] = "the events are only for the player who controls the Papacy"
+    else:
+        rep["note"] = "the Excommunication or Crusade is applied by hand"
+    port.log("tm_event", rep)
+    return None
+
+
+_cp_d = lambda player, p: (p.get("data") or {}).get("cp")
+HANDLERS.update({
+    "TM-001": H(_alhambra_begin, _alhambra_finish),
+    "TM-002": H(_fez_begin, _fez_finish, cp=_cp_d),
+    "TM-003": H(_overseas_begin, _overseas_finish, cp=_cp_d),
+    "TM-004": H(_joanna_begin, _joanna_finish, cp=_cp_d),
+    "TM-005": H(_tanto_begin, _tanto_finish, cp=_cp_d),
+    "TM-007": H(_b7, _f7, cp=_cp_d),
+    "TM-008": H(_b8, _f8),
+    "TM-009": H(_b9, _f9, cp=_cp_d),
+    "TM-010": H(_rise_begin, _rise_finish, cp=_cp_d),
+    "TM-011": H(_explor_begin, _explor_finish, cp=_cp_d),
+    "TM-012": H(_b12, _f12, cp=_cp_d),
+    "TM-130": H(_bull, cp=4),
+})
+REGISTRY.update({
+    "TM-001": _e("partial", "Either the 4 units in Nasrid home spaces, or the VP for Granada.", "The assault reroll (played in the assault)."),
+    "TM-002": _e("partial", "The units, the influence and the status check (all compete); or the 4 CP after a war not against Spain.",
+                 "The declaration of war itself."),
+    "TM-003": _e("partial", "The militia, the squadron and the Nao; or the 3 militia or the cavalry and 2 CP.", "The 2 naval moves."),
+    "TM-004": _e("auto", "Either the dice per Beltranejos home space (with the 6's choice) and 4 CP, or the VP for a home key."),
+    "TM-005": _e("partial", "Ferdinand to the space the player chooses and 5 CP.", "Retrieving a card from the discard pile."),
+    "TM-007": _e("partial", "The 4 Aragonese units (one of each type but regulars); or the 2 CP.", "The Spring Deployment move."),
+    "TM-008": _e("partial", "A house's loyalty, the 2 regulars and the cavalry (at home or on a foreign war card).",
+                 "Cancelling Tanto Monta's retrieval (as a response)."),
+    "TM-009": _e("auto", "Either the card and 3 CP if Catalonia holds Barcelona, or the Catalan units."),
+    "TM-010": _e("partial", "The cavalry and the regular or 2 militia with a French leader; or the 2 CP.",
+                 "The single-leader formation's move; the 4-unit limit of a besieged space."),
+    "TM-011": _e("partial", "The squadron and the 2 Naos; or the 3 CP.", "The naval moves; the settlements' resources."),
+    "TM-012": _e("partial", "The 8 CP; or the 2 regulars or 3 militia.", "Keeping those CP for naval actions; the Tlemcen caravan."),
+    "TM-130": _e("partial", "The 4 CP (for the player who controls the Papacy).", "The Excommunication or the Crusade."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:
