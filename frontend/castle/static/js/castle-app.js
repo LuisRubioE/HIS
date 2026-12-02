@@ -9661,6 +9661,7 @@ function _formatLogEntryText(e) {
       if (d.captured) parts.push(`${esc(d.captured.leader)} captured in ${esc(d.captured.from)}`);
       if (d.placed) parts.push(`Boabdil placed in ${esc(d.placed)}`);
       if ((d.control || []).length) parts.push(`control of ${d.control.map(esc).join(', ')}`);
+      if ((d.unrest || []).length) parts.push(`unrest in ${d.unrest.map(esc).join(', ')}`);
       if ((d.units || []).length) parts.push(d.units.map(esc).join(', '));
       if (d.war) parts.push(esc(d.war));
       if (d.vp_to) parts.push(`${factionTag(d.vp_to)} +${d.vp || 1} VP`);

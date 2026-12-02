@@ -532,6 +532,7 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 
 - **El desplazamiento (12.5)**, que pedían seis cartas: las unidades terrestres y los líderes de ejército al espacio fortificado (o llave natal) más cercano que controle su potencia, las navales al puerto más cercano, contando las Zonas Marítimas como espacios; quien no tiene adónde ir se queda y el diario lo dice. Supuesto: en un empate, en lugar de elegir el dueño, se toma el primero por nombre. Ahora lo hace el servidor en Ottomans Seize Otranto, Cardinal Cisneros, Baza Guadix and Almería, Guanche Rebellion on La Gomera, Andalusian Nobles Seize Alhama y Death of Ferrante.
 - **Cesare Borgia** sale del mapa al terminar el turno.
+- **Kingdom Tribute** con 3 cartas: cada rival, por turno, pone su marcador de disturbios en un espacio desocupado de quien la jugó (cada uno elige el suyo). A mano: la carta que se descarta.
 
 **Resultado: todas las cartas de TM con evento llevan ya su marca** (59 completas y 68 parciales); solo quedan sin ella las tres que no tienen evento (63 a 65).
 

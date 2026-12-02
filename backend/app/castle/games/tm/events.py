@@ -1043,6 +1043,8 @@ def _tribute_begin(port, player):
 
 
 def _tribute_finish(port, player, p, answers):
+    if p["data"].get("step") == "unrest":
+        return _tribute_unrest(port, player, p, answers)
     n = int(_chosen(answers, _field(p, "n"))[0])
     gv = port.gv()
     tv = dict(gv.get("tm_vp") or {})
@@ -1054,9 +1056,41 @@ def _tribute_finish(port, player, p, answers):
     rep = {"nid": "TM-081", "player": player, "drawn": _draw(port, player, "main", n), "minus_card": True}
     if n == 3:
         rep["resources"] = _draw(port, player, "naval")
-        rep["note"] = "each other player puts an unrest marker in an unoccupied space of yours, and you discard a card: by hand"
+        rep["note"] = "discard a card of your choice (with Discard)"
     port.log("tm_event", rep)
+    if n != 3:
+        return None
+    p["data"]["queue"] = [q for q in getattr(port, "players", lambda: list(PLAYERS))() if q != player]
+    return _tribute_ask(port, player, p)
+
+
+def _tribute_spaces(gv, turn, player) -> List[str]:
+    b = _board(gv, turn)
+    return [s for s in de._tm_board_def()["spaces"] if b.player_of(b.controller(s)) == player and _unrest_ok(gv, s)]
+
+
+def _tribute_ask(port, player, p):
+    """Each other player, in turn, puts an unrest marker in an unoccupied space the tribute's player controls."""
+    while p["data"]["queue"]:
+        who = p["data"]["queue"][0]
+        sp = _tribute_spaces(port.gv(), port.turn(), player)
+        if sp:
+            return _form("Kingdom Tribute", [_pick("space", f"Your unrest marker in a space of {PNAME[player]}", _space_opts(sp))]) \
+                | {"who": who, "data": {"step": "unrest", "queue": p["data"]["queue"]}}
+        p["data"]["queue"] = []
     return None
+
+
+def _tribute_unrest(port, player, p, answers):
+    sid = _chosen(answers, _field(p, "space"))[0]
+    gv = port.gv()
+    if not _unrest_ok(gv, sid):
+        raise Refused(f"{mv.place_name(sid)} is occupied or already in unrest")
+    _ms(gv).append({"kind": "status", "type": "unrest", "space": sid})
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-081", "player": asks(p), "unrest": [mv.place_name(sid)]})
+    p["data"]["queue"] = p["data"]["queue"][1:]
+    return _tribute_ask(port, player, p)
 
 
 # TM-083 Missive between Kings (partial)
@@ -3751,3 +3785,6 @@ REGISTRY.update({
 
 REGISTRY["TM-120"] = _e("partial", "Borgia and 4 of your militia in your Italian space; for France, the independent Italian spaces without "
                                    "troops; Borgia leaves the map when the turn ends.", "21.7 with Alexander VI.")
+
+REGISTRY["TM-081"] = _e("partial", "The 2 or 3 cards, the -1 Card marker for next turn and, with 3, the resource and each other player's "
+                                   "unrest marker in a space of yours (each one chooses).", "The card you discard (with Discard).")

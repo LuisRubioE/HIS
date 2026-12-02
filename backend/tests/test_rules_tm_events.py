@@ -456,9 +456,15 @@ def test_spice_trade_by_each_player():
 def test_kingdom_tribute_three_cards():
     port = FakeHands(_gv())
     _play(port, "TM-081", "france")
-    EV.answer(port, "france", {"n": "3"})
+    p = EV.answer(port, "france", {"n": "3"})
     assert port.drawn == [("france", "main")] * 3 + [("france", "naval")]
     assert port._gv["tm_vp"]["cards"]["france"][-1]["sign"] == -1
+    asked = []
+    while p:                                                                     # each other player puts his unrest marker
+        asked.append(p["asks"])
+        p = EV.answer(port, p["asks"], {"space": _opt0(p, "space")})
+    assert asked == ["muslim", "portugal", "spain"]
+    assert len([m for m in port._gv["tm_markers"] if m.get("type") == "unrest"]) >= 3
 
 
 def test_boabdil_captured_freed_and_placed():
