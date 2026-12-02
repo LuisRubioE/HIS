@@ -1200,3 +1200,66 @@ def test_borgia_leaves_at_the_end_of_the_turn(new_game, admin_api, db):
     db.commit()
     ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
     assert not any(m.get("id") == "borgia" for m in ms)
+
+
+# ── 9.4 step 4 after a free declaration of war on a minor (TM-124, TM-079) ────
+
+def _venice_spaces():
+    return {s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("home") == "venice"}
+
+
+def test_the_prince_on_a_minor_rolls_its_status_and_the_winner_intervenes():
+    """Spain declares on Venice: France (2) and the Muslim (1) roll, Spain does not; the winner
+    makes Venice its ally, at war with Spain, and Venice's spaces pass to it."""
+    from app.castle.games.tm import diplomacy as DIP
+    from app.castle.games.tm import minors as MN
+    port = FakeEv(_gv(), dice=[3, 5])                   # France 3+2=5, the Muslim 5+1=6
+    _play(port, "TM-124", "spain")
+    p = EV.answer(port, "spain", {"minor": ["genoa"], "war": ["spain|venice"]})
+    assert p["asks"] == "muslim" and p["data"]["step"] == "intervene"
+    r = port.logged("tm_minor_dow_resolved")[0]
+    assert [x["faction"] for x in r["rolls"]] == ["france", "muslim"] and r["winner"] == "muslim"
+    assert EV.answer(port, "muslim", {"choice": ["intervene"]}) is None
+    gv = port._gv
+    st = MN.minor_state(gv, "venice", de._tm_board_def()["powers"])
+    assert st["control"] == "north_africa" and st["resolved"] and "spain" in st["banned"]
+    assert DIP.relation(gv, "spain", "venice") == "war" and DIP.relation(gv, "north_africa", "spain") == "war"
+    b = E.board(gv, 1)
+    assert all(b.controller(s) == "north_africa" for s in _venice_spaces() if s in port.logged("tm_minor_intervention")[0]["spaces"]
+               or de._tm_board_def()["spaces"][s]["name"] in port.logged("tm_minor_intervention")[0]["spaces"])
+    assert port.logged("tm_minor_intervention")[0]["spaces"]
+    assert port.cps == [("spain", 3)]
+
+
+def test_a_tie_goes_to_the_higher_on_the_list():
+    port = FakeEv(_gv(), dice=[4, 5])                   # France 4+2=6, the Muslim 5+1=6: France is listed first
+    _play(port, "TM-124", "spain")
+    p = EV.answer(port, "spain", {"minor": ["genoa"], "war": ["spain|venice"]})
+    assert p["asks"] == "france"
+
+
+def test_holy_war_on_a_minor_and_isolation():
+    """The Muslim on Naples: Spain (3) and Portugal (1) roll; Portugal wins and leaves it alone."""
+    from app.castle.games.tm import minors as MN
+    port = FakeEv(_gv(), dice=[1, 6])                   # Spain 1+3=4, Portugal 6+1=7
+    _play(port, "TM-079", "muslim")
+    p = EV.answer(port, "muslim", {"war": ["north_africa|naples"]})
+    assert p["asks"] == "portugal"
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"choice": ["intervene"]})          # not Spain's to answer
+    EV.answer(port, "portugal", {"choice": ["isolate"]})
+    st = MN.minor_state(port._gv, "naples", de._tm_board_def()["powers"])
+    assert st["control"] is None and st["resolved"]
+    assert port.logged("tm_minor_intervention")[0]["intervene"] is False
+
+
+def test_a_war_on_a_major_asks_nothing_more():
+    port = FakeEv(_gv())
+    _play(port, "TM-124", "spain")
+    opts = [o["value"] for o in next(f for f in port._gv["tm_event"]["form"]["fields"] if f["key"] == "war")["options"]]
+    major = next((v for v in opts if v.split("|")[1] not in EV.DIP.MINORS), None)
+    if major is None:
+        pytest.skip("no major Spain may declare war on in this board")
+    assert EV.answer(port, "spain", {"minor": ["genoa"], "war": [major]}) is None
+    assert not port.logged("tm_minor_dow_resolved")
+

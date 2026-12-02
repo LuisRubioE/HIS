@@ -838,13 +838,14 @@ def _prince_begin(port, player):
 
 
 def _prince_finish(port, player, p, answers):
+    if (p.get("data") or {}).get("step") == "intervene":
+        return _intervene_finish(port, p, answers)
     m = _chosen(answers, _field(p, "minor"))[0]
     gv = port.gv()
     ch = shift_infl(gv, m, player, 1)
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-124", "player": player, "infl": [ch]})
-    _declare_if(port, player, p, answers, 'Machiavelli\'s "The Prince"')
-    return None
+    return _minor_step4(port, player, _declare_if(port, player, p, answers, 'Machiavelli\'s "The Prince"'))
 
 
 # The new Popes (21.7): TM-015, TM-027, TM-032, TM-039, TM-041
@@ -3447,8 +3448,9 @@ def _holywar(port, player):
 
 
 def _holywar_finish(port, player, p, answers):
-    _declare_if(port, "muslim", p, answers, "Holy War")
-    return None
+    if (p.get("data") or {}).get("step") == "intervene":
+        return _intervene_finish(port, p, answers)
+    return _minor_step4(port, "muslim", _declare_if(port, "muslim", p, answers, "Holy War"))
 
 
 # TM-080 Italian Renaissance (partial)
@@ -3530,6 +3532,51 @@ def free_war(port, player: str, value: str, card: str) -> dict:
     port.log("tm_dow", {"faction": player, "wars": [{"by": DIP.NAMES.get(by, by), "target": DIP.NAMES.get(tgt, tgt)}], "cost": 0,
                         "paid": [], "war_preparations": False, "free": card})
     return {"by": by, "target": tgt}
+
+
+def _minor_step4(port, player: str, war: Optional[dict]) -> Optional[dict]:
+    """9.4 step 4 after a free declaration of war on a minor: its diplomatic status among
+    the Activate players but the declarer (d6 + influence; ties to the higher on the
+    table's list), then the winner's choice, Intervention or Isolation (a form he answers).
+    Nothing when the war was not on a minor, or nobody may compete (resolved at once)."""
+    if not war or war["target"] not in DIP.MINORS:
+        return None
+    m = war["target"]
+    L = DIP.MINOR_LINES[m]
+    comps = [q for q in L["act"] if q != player]
+    gv = port.gv()
+    infl = _mstate(gv, m)["infl"]
+    if not comps:
+        _entry(gv, m)["resolved"] = True
+        port.save_gv(gv)
+        port.log("tm_minor_dow_resolved", {"minor": DIP.NAMES[m], "rolls": [], "winner": None, "declarer": player})
+        return None
+    dice = port.roll(len(comps), f"TM 9.4 intervention in {DIP.NAMES[m]}")
+    rolls = [{"faction": q, "die": dice[i], "infl": infl.get(q, 0), "total": dice[i] + infl.get(q, 0)} for i, q in enumerate(comps)]
+    best = max(r["total"] for r in rolls)
+    winner = next(q for q in L["act"] if any(r["faction"] == q and r["total"] == best for r in rolls))
+    port.log("tm_minor_dow_resolved", {"minor": DIP.NAMES[m], "rolls": rolls, "winner": winner, "declarer": player})
+    against = DIP.NAMES.get(war["by"], war["by"])
+    return _form(f"{DIP.NAMES[m]}: intervention (9.4)", [_pick("choice", f"{PNAME[winner]} won the status check", [
+        {"value": "intervene", "label": f"Intervention: {DIP.NAMES[m]} becomes your ally, at war with {against}"},
+        {"value": "isolate", "label": f"Isolation: {DIP.NAMES[m]} stays inactive, alone against {against}"}])],
+        text="Either way everybody loses their influence on it this turn.") | {
+        "who": winner, "data": {"step": "intervene", "minor": m, "winner": winner, "by": war["by"]}}
+
+
+def _intervene_finish(port, p, answers) -> None:
+    """The winner's answer to _minor_step4."""
+    dt = p["data"]
+    m, winner = dt["minor"], dt["winner"]
+    yes = _chosen(answers, _field(p, "choice"))[0] == "intervene"
+    gv, moved = port.gv(), []
+    if yes:
+        gv, moved = DIP.intervention(gv, port.turn(), m, winner, dt["by"])
+    _entry(gv, m)["resolved"] = True
+    port.save_gv(gv)
+    port.log("tm_minor_intervention", {"faction": winner, "minor": DIP.NAMES[m], "intervene": yes,
+                                       "against": DIP.NAMES.get(dt["by"], dt["by"]), "spaces": moved})
+    return None
 
 
 def _war_field(gv, turn, player, majors_only=True, only=None, label="Declare war for free on (optional)"):
@@ -3760,12 +3807,13 @@ REGISTRY.update({
                  "Not playing that card as an event again this turn if it already was."),
     "TM-068": _e("auto", "Unrest in Auch and the two spaces chosen next to it, Armagnac -3, two other houses -1, and France's "
                          "optional free declaration of war on Spain."),
-    "TM-079": _e("partial", "The Muslim's optional free declaration of war (only the legal ones) and the 6 CP.",
-                 "Trading units in its battles; a minor declared on is resolved by hand (9.4 step 4)."),
+    "TM-079": _e("partial", "The Muslim's optional free declaration of war (only the legal ones), on a minor its status "
+                            "check and the winner's intervention or isolation (9.4 step 4), and the 6 CP.",
+                 "Trading units in its battles."),
     "TM-098": _e("partial", "The opponent's settlement in Zones 1 to 3 becomes yours, its resource to your card, the optional free "
                             "declaration of war, the 3 CP.", "Removing it instead when your force pool has no settlement left."),
-    "TM-124": _e("partial", "The optional free declaration of war, the 3 CP, +1 influence on an Italian minor.",
-                 "A minor declared on is resolved by hand (9.4 step 4)."),
+    "TM-124": _e("auto", "+1 influence on an Italian minor, the optional free declaration of war (on a minor, its status "
+                         "check and the winner's intervention or isolation, 9.4 step 4), the 3 CP."),
 })
 
 

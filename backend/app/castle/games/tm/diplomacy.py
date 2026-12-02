@@ -667,6 +667,32 @@ def _resolved(port: Port, m):
     port.save_gv(gv)
 
 
+def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: str):
+    """9.4 step 4, Intervention: the minor becomes the winner's ally, at war with the power
+    that declared war on it, and its own spaces pass to its new ally (as the Minor Powers
+    tab does). (new gv, the names of the spaces moved). Used by the War Segment and by the
+    events that declare war on a minor for free (events.py)."""
+    d = de._tm_board_def()
+    power = MINOR_LINES[m].get("muslim", "north_africa") if player == "muslim" else MAIN_POWER[player]
+    b = _board(gv_now, turn)                   # the map as it stands, before this change
+    gv = dict(gv_now or {})
+    mins = dict(gv.get("tm_minors") or {})
+    mv = dict(mins.get(m) or {})
+    mv["control"] = power
+    mins[m] = mv
+    gv["tm_minors"] = mins
+    _set_relation(gv, power, declarer_power, "war")
+    ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)]
+    moved = []
+    for sid, sp in d["spaces"].items():
+        if b.controller(sid) == m and (sp.get("home") == m or any(
+                x.get("kind") == "control" and x.get("space") == sid and x.get("power") == m for x in ms)):
+            de._tm_set_control(ms, d, sid, power)
+            moved.append(sp.get("name", sid))
+    gv["tm_markers"] = ms
+    return gv, moved
+
+
 def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
     st = state(port)
     w = (st or {}).get("war") or {}
@@ -674,26 +700,9 @@ def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
         raise ValueError("Nothing to answer")
     cur = w["cur"]
     m = cur["minor"]
-    d = de._tm_board_def()
     moved = []
     if yes:
-        power = MINOR_LINES[m].get("muslim", "north_africa") if player == "muslim" else MAIN_POWER[player]
-        b = _board(port.gv, port.turn)         # the map as it stands, before this change
-        gv = dict(port.gv or {})
-        mins = dict(gv.get("tm_minors") or {})
-        mv = dict(mins.get(m) or {})
-        mv["control"] = power
-        mins[m] = mv
-        gv["tm_minors"] = mins
-        _set_relation(gv, power, cur["declarer_power"], "war")
-        # the minor's own spaces pass to its new ally (as the Minor Powers tab does)
-        ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)]
-        for sid, sp in d["spaces"].items():
-            if b.controller(sid) == m and (sp.get("home") == m or any(
-                    x.get("kind") == "control" and x.get("space") == sid and x.get("power") == m for x in ms)):
-                de._tm_set_control(ms, d, sid, power)
-                moved.append(sp.get("name", sid))
-        gv["tm_markers"] = ms
+        gv, moved = intervention(port.gv, port.turn, m, player, cur["declarer_power"])
         port.save_gv(gv)
     _resolved(port, m)
     port.log(uid, uname, "tm_minor_intervention", {

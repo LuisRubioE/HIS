@@ -586,3 +586,16 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
 - Corregido: un líder nuevo de la Tabla de Líderes o uno de vuelta de la cuarentena de la
   Peste que no tenía dónde entrar desaparecía; ahora espera en el Track de Turnos.
 - Los de la cuarentena del Invierno (18.5) siguen volviendo a los dos turnos (`tm_quarantine`).
+
+## 20. El paso 4 de 9.4 tras una guerra gratuita a un menor (2 de diciembre)
+
+- Holy War (TM-079) y Machiavelli's "The Prince" (TM-124) pueden declarar gratis la guerra a
+  un menor. Ahora, como en el Segmento de Guerra: tiran los jugadores Activate del menor
+  salvo el declarante (d6 + influencia; el empate, al primero de la lista), y el ganador
+  elige en un formulario Intervención (el menor es su aliado, en guerra con el poder que
+  declaró, y sus espacios pasan a él) o Aislamiento. El menor queda resuelto para el turno.
+- `diplomacy.intervention` es ahora el núcleo común del Segmento de Guerra y de los eventos.
+- TM-124 pasa a automática; TM-079 sigue parcial sólo por el intercambio de unidades en sus
+  batallas.
+- El Papado no es objetivo de declaración en el gráfico diplomático (21.7 tiene su propio
+  mecanismo), así que no le alcanza este paso.
