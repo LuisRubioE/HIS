@@ -9585,6 +9585,7 @@ function _formatLogEntryText(e) {
       const detail = d.outright ? `${lbl(d.resolver)} has the highest influence (${(d.infl || {})[d.resolver]}): wins outright`
         : (d.comps || []).map((p, i) => `${lbl(p)} ${d.dice[i]}+${d.infl[p]}${adj[p] ? (adj[p] > 0 ? '+' : '') + adj[p] : ''}=${d.totals[p]}`).join(' · ')
           + (d.tie ? ` (tie → ${lbl(d.winner)})` : '');
+      if (d.muslim_ally) return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} wins, but being allied with a Muslim power keeps the Papacy inactive (21.7). Ally → NONE.`;
       if (d.barred) return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} wins: Venice leaves its ally, but during the Ottoman-Venetian War it cannot ally with the Muslim (20.9), so it stays inactive. Ally → ${d.ally ? pn(d.ally) : 'NONE'}.`
         + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
       return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
@@ -9653,6 +9654,10 @@ function _formatLogEntryText(e) {
       if ((d.infl || []).length) parts.push('influence ' + d.infl.map(c => `${esc(c.minor)} ${factionTag(c.player)} ${c.from}→${c.to}`).join(', '));
       if ((d.deactivated || []).length) parts.push('deactivated ' + d.deactivated.map(x => esc(x.minor) + ((x.moved || []).length ? ` (${x.moved.map(esc).join(', ')} back to it)` : '')).join(', '));
       if ((d.returned || []).length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
+      if ((d.displaced || []).length) parts.push(`displaced: ${d.displaced.map(esc).join(', ')}`);
+      Object.entries(d.papal_vp || {}).forEach(([q, n]) => parts.push(`${f(q)} +${n} VP for returning Rome or Ravenna (21.7)`));
+      if ((d.wars_ended || []).length) parts.push(`the new Pope ends the war with ${d.wars_ended.map(f).join(', ')}`);
+      if ((d.restored || []).length) parts.push(`restored: ${d.restored.map(esc).join(', ')}`);
       if ((d.reset || []).length) parts.push(`influence back to the starting boxes in ${d.reset.map(esc).join(', ')}`);
       if (d.winner) parts.push(`${factionTag(d.winner)} won the Papacy's check${d.card ? ' and draws a card' : ''}`);
       if (d.trade) parts.push(`${factionTag(d.trade.roller)} rolls on the ${d.trade.table === 'mesta' ? 'Mesta' : 'Mediterranean Trade'} table: ${d.trade.dice.join('+')}${(d.trade.mods || []).length ? ' +' + d.trade.mods.reduce((a, m) => a + m[1], 0) : ''} = ${d.trade.total} → ${d.trade.won ? `${d.trade.won} naval resource${d.trade.won > 1 ? 's' : ''}` : 'nothing'}`);

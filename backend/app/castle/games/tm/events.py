@@ -871,6 +871,69 @@ def _infl_move_opts(gv) -> list:
     return out
 
 
+def _papal_succession(gv, turn: int, held: dict, at_war: list) -> dict:
+    """In place, 21.7 'Succession for the Papacy' after the deactivation and the control
+    markers: the Christian units in the Papal home spaces displaced (12.5); a Christian
+    power at war with the Papacy that held Rome or Ravenna gains 1 VP for each (once a
+    game), and its war ends with the new Pope; five regulars and a squadron restored in
+    the Papal home spaces (added in Rome, else Ravenna, else Ancona, under Papal control)."""
+    rep = {"displaced": [], "papal_vp": {}, "wars_ended": [], "restored": []}
+    for s in _papal_spaces():
+        pw = sorted({E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")
+                     and E.player_of(E._power(m)) in CHRISTIAN})
+        if pw:
+            rep["displaced"] += displace(gv, turn, s, pw)
+    got = list(gv.get("tm_papal_return_vp") or [])
+    for q in at_war:
+        n = sum(1 for s in ("rome", "ravenna") if held.get(s) == q)
+        if n and q not in got:
+            de._tm_add_vp(gv, q, [{"type": "vp_papal_return", "label": f"Rome or Ravenna returned to the Papacy (Turn {turn})", "vp": n}])
+            got.append(q)
+            rep["papal_vp"][q] = n
+        DIP._set_relation(gv, q, "papacy", None)
+        rep["wars_ended"].append(q)
+    gv["tm_papal_return_vp"] = got
+    homes = _papal_spaces()
+    b = _board(gv, turn)
+    where = next((s for s in ("rome", "ravenna", "ancona") if b.controller(s) == "papacy"), None)
+    if where:
+        regs = sum(int(m.get("v") or 1) for m in _ms(gv) if m.get("space") in homes and m.get("ctype") == "papacy.reg.2-1")
+        need = 5 - regs
+        while need > 0:
+            v = 2 if need >= 2 else 1
+            _ms(gv).append({"kind": "unit", "space": where, "ctype": "papacy.reg.2-1", "v": v})
+            rep["restored"].append(f"a {v}-strength Papal regular in {mv.place_name(where)}")
+            need -= v
+        ship = next((m for m in _ms(gv) if m.get("ctype") == "papacy.ns"), None)
+        if ship is None:
+            _ms(gv).append({"kind": "unit", "space": where, "ctype": "papacy.ns", "v": 1, "face": "S"})
+            rep["restored"].append(f"the Papal squadron in {mv.place_name(where)}")
+        elif ship.get("space") not in homes:
+            ship["space"] = where                             # the single counter: back home
+            rep["restored"].append(f"the Papal squadron back to {mv.place_name(where)}")
+    return rep
+
+
+def _borgia_to_the_papacy(port, nid: str, winner: str) -> None:
+    """21.7: Alexander VI comes in while Borgia is on the map and the Papacy is now allied with
+    another Christian player than Borgia's: Borgia and the Papal units with him go to Rome, now
+    that player's. A Muslim win changes nothing for Borgia."""
+    gv = port.gv()
+    ally = gv.get("papacy_ally")
+    bm = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") == "borgia"), None)
+    if bm is None or str(bm.get("space") or "").startswith(("dungeon.", "turn_track")) or winner == "muslim" \
+            or ally not in ("spain", "france", "portugal") or gv.get("tm_borgia_by") == ally:
+        return
+    frm = bm.get("space")
+    for m in _ms(gv):
+        if m.get("space") == frm and (m is bm or (m.get("kind") == "unit" and E._power(m) == "papacy")):
+            m["space"] = "rome"
+    gv["tm_borgia_by"] = ally
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": nid, "player": ally, "note": f"Borgia and the Papal units with him go from {mv.place_name(frm)} "
+                                                              f"to Rome: now {PNAME[ally]}'s, the Papacy's ally (21.7)"})
+
+
 def _pope(nid: str):
     key = POPE_CARDS[nid]
 
@@ -880,18 +943,24 @@ def _pope(nid: str):
         if succeed:
             succeed(key, nid)
         gv = port.gv()
-        b = _board(gv, port.turn())
-        rep = {"nid": nid, "player": player, "deactivated": [deactivate(gv, "papacy", port.turn())], "returned": []}
+        turn = port.turn()
+        b = _board(gv, turn)
+        held = {s: b.player_of(b.controller(s)) for s in ("rome", "ravenna")}
+        at_war = [q for q in ("spain", "france", "portugal") if DIP.relation(gv, q, "papacy") == "war"]
+        rep = {"nid": nid, "player": player, "deactivated": [deactivate(gv, "papacy", turn)], "returned": []}
         for s in _papal_spaces():                         # Christian control markers off the Papal home spaces
             if b.player_of(b.controller(s)) in CHRISTIAN:
                 de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "papacy")
                 rep["returned"].append(mv.place_name(s))
+        rep.update(_papal_succession(gv, turn, held, at_war))
         port.save_gv(gv)
         port.log("tm_event", rep)
         j = check(port, "papacy", "pope", None, pope=key, adj=AFFINITY[key])
         winner = (j or {}).get("winner")
         if not winner:
             return None
+        if key == "alexander_vi":
+            _borgia_to_the_papacy(port, nid, winner)
         if player is not None:                            # Action Phase or Headlines: the winner draws a card
             got = bool(getattr(port, "draw_to_hand", lambda *a: False)(winner, "main"))
             port.log("tm_event", {"nid": nid, "player": player, "winner": winner, "card": got})
@@ -945,10 +1014,14 @@ for _n in POPE_CARDS:
     _b, _f = _pope(_n)
     HANDLERS[_n] = H(_b, _f)
 
-POPE_MARK = _e("partial", "The Papacy deactivated, Christian control markers off its home spaces, the status check with the Pope's "
-                          "affinity, the winner's card (not in the Winter) and the two influence moves.",
-               "Displacing Christian units from the Papal home spaces and restoring five regulars and a squadron; "
-               "a Christian winner allied with a Muslim power keeping it inactive; Cesare Borgia (21.7).")
+POPE_MARK = _e("partial", "21.7's succession: the Papacy deactivated, Christian control markers off its home spaces and their "
+                          "units displaced, 1 VP (once a game) to a Christian power at war with the Papacy for Rome and for "
+                          "Ravenna returned and its war over, five regulars and a squadron restored; the status check with the "
+                          "Pope's affinity (a Christian winner allied with a Muslim power keeps it inactive), the winner's card "
+                          "(not in the Winter), the two influence moves; with Alexander VI, Borgia to Rome for the Papacy's new "
+                          "ally.",
+               "Only when the Muslim controls the Papacy through Borgia (TM-120 with Alexander VI, played by hand): the end "
+               "of it when Alexander VI dies (its VP and the Papal units and markers back).")
 REGISTRY.update({
     **{n: POPE_MARK for n in POPE_CARDS},
     "TM-073": _e("auto", "Either option: the influence (+2 Italian, +1 Navarre or the Papacy) and the optional status check, or the deactivation."),
@@ -1551,6 +1624,7 @@ def _borgia_finish(port, player, p, answers):
                 rep["control"].append(mv.place_name(s))
     _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "leader" and m.get("id") == "borgia")]
     _ms(gv).append({"kind": "leader", "id": "borgia", "space": sid})
+    gv["tm_borgia_by"] = player                          # whose leader he is (21.7 with Alexander VI)
     _add_units(gv, sid, MILITIA[player], 4, face="M")
     rep["units"] = [f"Cesare Borgia and 4 militia in {mv.place_name(sid)}"]
     rep["note"] = "Borgia leaves the map at the end of the turn; see 21.7 with Alexander VI"

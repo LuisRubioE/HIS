@@ -1263,3 +1263,67 @@ def test_a_war_on_a_major_asks_nothing_more():
     assert EV.answer(port, "spain", {"minor": ["genoa"], "war": [major]}) is None
     assert not port.logged("tm_minor_dow_resolved")
 
+
+
+# ── the five Popes: 21.7's succession completed ─────────────────────────────
+
+def _papal_strength(port):
+    homes = set(EV._papal_spaces())
+    return sum(int(m.get("v") or 1) for m in port._gv["tm_markers"] if m.get("space") in homes and m.get("ctype") == "papacy.reg.2-1")
+
+
+def test_succession_displaces_christians_rewards_the_return_of_rome_and_restores_the_papal_force():
+    from app.castle.games.tm import diplomacy as DIP
+    gv = _gv(castile=[("rome", 2, "castile.inf.1")])
+    _own(gv, "rome", "spain")
+    DIP._set_relation(gv, "spain", "papacy", "war")
+    port = FakeEv(gv, dice=[1, 1, 1, 6])                                       # the Muslim wins the check
+    _play(port, "TM-027", "portugal")
+    ev = port.logged("tm_event")[0]
+    assert ev["displaced"] and not any(m.get("space") == "rome" and m.get("ctype") == "castile.inf.1" for m in port._gv["tm_markers"])
+    assert ev["papal_vp"] == {"spain": 1} and ev["wars_ended"] == ["spain"]
+    assert DIP.relation(port._gv, "spain", "papacy") is None
+    assert [x["type"] for x in port._gv["tm_vp"]["store"]["spain"]] == ["vp_papal_return"]
+    assert _papal_strength(port) == 5 and any(m.get("ctype") == "papacy.ns" and m.get("space") == "rome" for m in port._gv["tm_markers"])
+    assert E.board(port._gv, 1).controller("rome") == "papacy"
+    # once a game: Spain at war again, holding Rome again, gets nothing the second time
+    gv2 = port._gv
+    gv2.pop("tm_event", None)
+    _own(gv2, "rome", "spain")
+    DIP._set_relation(gv2, "spain", "papacy", "war")
+    port2 = FakeEv(gv2, dice=[1, 1, 1, 6])
+    _play(port2, "TM-015", "portugal")
+    assert port2.logged("tm_event")[0]["papal_vp"] == {}
+
+
+def test_a_christian_winner_allied_with_a_muslim_power_keeps_the_papacy_inactive():
+    from app.castle.games.tm import diplomacy as DIP
+    gv = _gv()
+    DIP._set_relation(gv, "spain", "north_africa", "allied")
+    port = FakeEv(gv, dice=[6, 1, 1, 1])                                       # Spain 6 + Innocent VIII's 3
+    _play(port, "TM-027", "portugal")
+    j = port.logged("tm_minor_resolved")[0]
+    assert j["winner"] == "spain" and j["muslim_ally"] and port._gv.get("papacy_ally") in (None, "none")
+    assert port.drawn == [("spain", "main")]                                   # the winner's benefits stand
+
+
+def test_alexander_vi_takes_borgia_to_rome_for_the_papacys_new_ally():
+    gv = _gv()
+    gv["tm_markers"] += [{"kind": "leader", "id": "borgia", "space": "florence"},
+                         {"kind": "unit", "space": "florence", "ctype": "papacy.reg.2-1", "v": 1}]
+    gv["tm_borgia_by"] = "france"
+    port = FakeEv(gv, dice=[6, 1, 1, 1])                                       # Spain 6 + 1: the Papacy is Spain's
+    _play(port, "TM-032", "portugal")
+    assert port._gv["papacy_ally"] == "spain" and port._gv["tm_borgia_by"] == "spain"
+    assert any(m.get("id") == "borgia" and m.get("space") == "rome" for m in port._gv["tm_markers"])
+    assert not any(m.get("space") == "florence" and m.get("ctype") == "papacy.reg.2-1" for m in port._gv["tm_markers"])
+
+
+def test_alexander_vi_won_by_the_muslim_leaves_borgia_where_he_is():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "leader", "id": "borgia", "space": "florence"})
+    gv["tm_borgia_by"] = "france"
+    port = FakeEv(gv, dice=[1, 1, 1, 6])
+    _play(port, "TM-032", "portugal")
+    assert any(m.get("id") == "borgia" and m.get("space") == "florence" for m in port._gv["tm_markers"])
+    assert port._gv["tm_borgia_by"] == "france"

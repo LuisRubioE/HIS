@@ -183,6 +183,11 @@ def apply(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional[s
     barred = res["activates"] and venice_barred(gv, m, winner_player)
     if barred:
         res = dict(res, barred=True)                     # 20.9: no Muslim ally; 21.6 step 4's deactivation stands
+    if m == "papacy" and res["activates"] and winner_player in ("spain", "france", "portugal"):
+        # 21.7: a Christian winner allied with a Muslim power keeps the Papacy inactive
+        from .diplomacy import relation
+        if any(relation(gv, winner_player, q) == "allied" for q in ("nasrid", "north_africa")):
+            res = dict(res, activates=False, muslim_ally=True)
     if m == "papacy":
         v = winner_player if res["activates"] else "none"
         if (papacy_ally(gv) or "none") != v:

@@ -672,3 +672,21 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   tiene España o Portugal, sus unidades de dentro se suman al ataque y la ciudad sigue siendo suya.
   Una Milán o Metz española o portuguesa no sitiada por Francia no se ve afectada (los pasos 2 y 3
   exigen control francés o independiente).
+
+## 24. Los cinco Papas: la sucesión de 21.7 completa (2 de diciembre)
+
+- `events._papal_succession`, en el orden de 21.7, tras desactivar el Papado y quitar el
+  control cristiano de sus espacios: las unidades cristianas que haya en ellos, desplazadas
+  (12.5); la potencia cristiana en guerra con el Papado que tenía Roma o Rávena gana 1 PV por
+  cada una (`vp_papal_return`, una vez por partida y jugador) y su guerra termina con el nuevo
+  Papa; se reponen 5 de fuerza en regulares papales y la escuadra en los espacios natales
+  (en Roma, si no Rávena, si no Ancona, bajo control papal; la escuadra, ficha única, vuelve
+  a casa si estaba fuera).
+- Un ganador cristiano aliado de una potencia musulmana deja el Papado inactivo
+  (`minors.apply`), conservando la carta y los movimientos de influencia.
+- Con Alejandro VI: si Borgia está en el mapa y el Papado queda aliado de otro jugador
+  cristiano que el suyo, Borgia y las unidades papales con él van a Roma y pasan a ese jugador.
+  `gv["tm_borgia_by"]` guarda ahora de quién es Borgia (TM-120).
+- `diplomacy._set_relation(..., None)` quita el marcador (ni guerra ni alianza).
+- Queda a mano sólo el control musulmán del Papado con Borgia (TM-120 con Alejandro VI) y
+  su final cuando muere Alejandro VI.

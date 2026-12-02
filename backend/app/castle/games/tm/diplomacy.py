@@ -505,6 +505,9 @@ def _set_relation(gv: dict, a: str, b: str, rel: str):
     slot = _slot(a, b)
     ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)
           and not (m.get("kind") == "piece" and m.get("type") == "allied" and m.get("space") == slot)]
+    if rel is None:                                    # no marker: neither at war nor allied
+        gv["tm_markers"] = ms
+        return
     m = {"kind": "piece", "type": "allied", "space": slot}
     if rel == "war":
         m["face"] = "back"
