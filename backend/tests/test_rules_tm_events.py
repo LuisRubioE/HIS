@@ -790,3 +790,95 @@ def test_morisco_uprising():
         sel = [o["value"] for o in _field_of(p, "spaces")["options"]][:_field_of(p, "spaces")["min"]]
         EV.answer(port, "muslim", {"spaces": sel})
         assert all(_n(port, s, "morisco") == 1 for s in sel)
+
+
+# ── batch 7: trade, Seed of an Empire, reinforcements by CP ─────────────────
+
+def test_mediterranean_trade_control():
+    gv = _gv()
+    gv["tm_minors"] = {"genoa": {"control": "spain"}}
+    port = FakeHands(gv, dice=[6, 6])
+    _play(port, "TM-021", "muslim")
+    ev = port.logged("tm_event")[0]
+    assert ev["trade"]["roller"] == "spain" and ev["trade"]["won"] == 2 and port.drawn[:2] == [("spain", "naval")] * 2
+    assert ("muslim", "naval") in port.drawn and port.stolen == [("france", "muslim")]
+    port = FakeHands(_gv(), dice=[1, 1])                                         # Genoa inactive: Portugal rolls
+    _play(port, "TM-021", "spain")
+    assert port.logged("tm_event")[0]["trade"]["roller"] == "portugal" and not port.stolen
+
+
+def test_trade_rivalry_with_england():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "mesta", "space": "avila"})
+    port = FakeHands(gv, dice=[6, 5])
+    _play(port, "TM-029", "portugal")
+    ev = port.logged("tm_event")[0]
+    assert ev["trade"]["table"] == "mesta" and ev["trade"]["total"] >= 11 and port.stolen == [("france", "portugal")]
+
+
+def test_unexpected_reinforcements_budget():
+    port = FakeHands(_gv())
+    p = _play(port, "TM-096", "france")
+    reg = next(o["value"] for o in _field_of(p, "u0")["options"] if o["value"].startswith("reg|paris"))
+    cav = next(o["value"] for o in _field_of(p, "u0")["options"] if o["value"].startswith("cav|paris"))
+    with pytest.raises(EV.Refused, match="7 CP"):
+        EV.answer(port, "france", {"u0": reg, "u1": cav, "u2": reg})                         # 2 + 3 + 2 > 5
+    b = _n(port, "paris", "france")
+    EV.answer(port, "france", {"u0": reg, "u1": cav})
+    assert _n(port, "paris", "france") == b + 2
+
+
+def test_north_african_aid_and_seed_of_an_empire():
+    gv = _gv()
+    port = FakeHands(gv)
+    p = _play(port, "TM-113", "spain")
+    assert p["asks"] == "muslim"
+    opt = next((o["value"] for o in _field_of(p, "u0")["options"] if o["value"].startswith("reg|")), None)
+    EV.answer(port, "muslim", {"u0": [opt] if opt else []})
+    assert port.cps == [("spain", 2)]
+    port = FakeHands(_gv())
+    p = _play(port, "TM-006", "spain")
+    opts = [o["value"] for o in _field_of(p, "u0")["options"]]
+    reg = next(v for v in opts if v.startswith("reg|"))
+    cav = next(v for v in opts if v.startswith("cav|"))
+    mil = next(v for v in opts if v.startswith("mil|"))
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"u0": cav, "u1": cav, "u2": reg, "u3": reg, "u4": reg})
+    EV.answer(port, "spain", {"u0": cav, "u1": mil, "u2": reg, "u3": reg, "u4": "nao|built_naos"})
+    assert any(m.get("kind") == "nao" and m.get("space") == "built_naos" for m in port._gv["tm_markers"])
+
+
+def test_sea_dog_war_preparations_canaries():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "unit", "space": "turn_track", "ctype": "france.ns", "v": 1})
+    port = FakeHands(gv)
+    _play(port, "TM-092", "france")
+    assert not any(m.get("space") == "turn_track" for m in port._gv["tm_markers"]) and port.cps == [("france", 2)]
+    port = FakeHands(_gv())
+    _play(port, "TM-097", "france")
+    p = EV.answer(port, "france", {"option": "spring"})
+    EV.answer(port, "france", {"space": _opt0(p, "space")})
+    assert port.drawn == [("france", "main")]
+    gv = _gv()
+    _own(gv, "lanzarote", "castile")
+    port = FakeHands(gv)
+    p = _play(port, "TM-101", "spain")
+    reg = next(o["value"] for o in _field_of(p, "u0")["options"] if o["value"] == "reg|lanzarote")
+    EV.answer(port, "spain", {"u0": reg, "u1": reg, "u2": reg})
+    assert _n(port, "lanzarote", "castile") >= 3 and port.cps == []
+
+
+def test_alhama_and_ransom():
+    gv = _gv(nasrid=[("alhama", 3, "nasrid.inf.1")])
+    port = FakeHands(gv)
+    _play(port, "TM-100", "spain")
+    assert _n(port, "alhama", "nasrid") == 1 and _n(port, "alhama", "castile") == 4 and port._gv["alhama_event"]
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "leader", "id": "louis_xi", "space": "dungeon.spain"})
+    port = FakeHands(gv)
+    p = _play(port, "TM-087", "portugal")
+    p = EV.answer(port, "portugal", {"leaders": ["louis_xi"]})
+    assert p["asks"] == "france"
+    sid = _opt0(p, "l0")
+    EV.answer(port, "france", {"l0": sid})
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "louis_xi")["space"] == sid and port.cps == [("portugal", 3)]

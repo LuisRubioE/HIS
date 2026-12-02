@@ -9651,6 +9651,7 @@ function _formatLogEntryText(e) {
       if ((d.returned || []).length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
       if ((d.reset || []).length) parts.push(`influence back to the starting boxes in ${d.reset.map(esc).join(', ')}`);
       if (d.winner) parts.push(`${factionTag(d.winner)} won the Papacy's check${d.card ? ' and draws a card' : ''}`);
+      if (d.trade) parts.push(`${factionTag(d.trade.roller)} rolls on the ${d.trade.table === 'mesta' ? 'Mesta' : 'Mediterranean Trade'} table: ${d.trade.dice.join('+')}${(d.trade.mods || []).length ? ' +' + d.trade.mods.reduce((a, m) => a + m[1], 0) : ''} = ${d.trade.total} → ${d.trade.won ? `${d.trade.won} naval resource${d.trade.won > 1 ? 's' : ''}` : 'nothing'}`);
       if (d.dice && d.dice.length) parts.push(`dice ${d.dice.join(' ')}`);
       if (d.die != null) parts.push(`die ${d.die}`);
       if (d.drawn != null) parts.push(`${factionTag(d.drew || d.gave_to || d.player)} draws ${d.drawn} card${d.drawn === 1 ? '' : 's'}`);

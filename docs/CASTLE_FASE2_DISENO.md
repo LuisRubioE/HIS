@@ -498,6 +498,11 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Corregido**: según 21.8, los guanches luchan como milicia salvo con Bencomo; el servidor los contaba siempre como regulares.
 - Siguen aplazadas: la Regencia de Argel (33; ya la resuelve la interrupción del Invierno), las de comercio (21, 29), Natural Disasters (115), Wako (119), Seed of an Empire (6), Unexpected Reinforcements (96) y North African Aid (113).
 
+**Tanda 7 (hecha): comercio, Seed of an Empire y refuerzos con presupuesto de CP.**
+- **Completas**: Mediterranean Trade Control (21; la tirada en la tabla del Mediterráneo para España si Génova es su aliada o la controla, para Portugal si Génova está inactiva, con +1 Génova, +1 Florencia y +2 Venecia controladas; y para el musulmán o Francia el recurso y la carta de la mano del otro), Trade Rivalry with England (29; la tirada de la Mesta de España con sus puertos cantábricos, y para Portugal o Francia el recurso y la carta), Seed of an Empire (6; cinco unidades en espacios natales castellanos, la caja de Naos o un espacio canario válido, hasta 3, una de cada tipo salvo regulares), Unexpected Reinforcements (96; hasta 5 CP de unidades donde controlas o tienes unidades, con el límite de 4 en una pila sitiada), Canary Islands Conquest (101; 6 CP de unidades en tus espacios canarios, y 4 CP más si no eres España) y Ransom (87; los líderes de un calabozo, cada dueño elige su espacio fortificado natal; 3 CP).
+- **Parciales**: North African Aid (113; a mano Kemal Reis), Sea Dog (92; vuelven las unidades navales del Turn Track y 2 CP; a mano los movimientos navales), War Preparations (97; la carta y la regular; a mano pagar las guerras y los privilegios del despliegue) y Andalusian Nobles Seize Alhama (100; control, milicias, la mitad de los nazaríes eliminados a elección de España, el marcador; a mano el desplazamiento).
+- Los costes de las unidades son los de la tabla de acciones (regular 2, milicia 1, caballería 3, artillería 3, escuadra 2, Nao 2).
+
 **Las tandas siguientes (propuesta).**
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).
