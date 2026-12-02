@@ -95,7 +95,7 @@ def last_of(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
 ACTIONS = {
     "move_clear": ("Move formation in clear", 1),
     "move_pass": ("Move formation over pass", 2),
-    "naval_transport": ("Naval transport", 1),
+    "naval_transport": ("Naval transport (1 CP per Sea Zone or port entered, 2 at least)", 2),
     "naval_move": ("Naval move", 1),
     "assault": ("Assault fortified space", 1),
     "control": ("Control unfortified space", 1),
@@ -118,6 +118,10 @@ ACTIONS = {
     "war": ("Declare war", None),
     "other": ("Other (say which)", None),
 }
+# Actions whose cost is a minimum, more with the distance: a naval transport is 1 CP
+# to put to sea and 1 CP for each further Sea Zone or port, so 2 at least (16.3:
+# "must have at least 2 CP remaining").
+AT_LEAST = {"naval_transport"}
 
 
 def _last(state: Optional[dict], turn: int) -> Optional[int]:
@@ -163,7 +167,9 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     e = st["log"][idx]
     spent = list(e.get("spent") or [])
     extended = bool(e.get("extensions"))
-    if extended and base is not None and any(s["action"] == action and not s.get("ext") for s in spent) \
+    if action in AT_LEAST and cp < base:
+        warnings.append(f"{label_}: {cp} CP; it costs {base} at least (16.3)")
+    if extended and base is not None and action not in AT_LEAST and any(s["action"] == action and not s.get("ext") for s in spent) \
             and cp < base + 1 and e.get("kind") == "ops":
         warnings.append(f"{label_}: repeated with the resource's CP it costs {base + 1}, not {cp} (11.0)")
     total = int(e.get("cp") or 0) + sum(int(x.get("cp") or 0) for x in (e.get("extensions") or []))

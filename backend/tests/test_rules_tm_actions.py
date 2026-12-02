@@ -113,3 +113,15 @@ def test_nasrid_cavalry_shows_its_lower_cost():
     assert row["cost_min"] == 2 and row["cost"] == 3
     nasrid = next(o["value"] for o in row["choices"] if "2 CP" in o["label"])
     assert A.cost_for(gv, 3, "muslim", "cavalry", nasrid) == 2
+
+
+def test_a_naval_transport_costs_two_at_least():
+    """16.3: 1 CP to put to sea and 1 for each further Sea Zone or port, so 2 at least."""
+    m = A.menu(_gv(), 3, "spain")
+    row = _row(m, "naval_transport")
+    assert row["cost"] == 2 and row["at_least"]
+    st = _gv()["tm_impulse"]
+    _st, entry, warns = IMP.spend(st, 3, "spain", "naval_transport")
+    assert entry["cp"] == 2 and not warns
+    _st, _e, warns = IMP.spend(st, 3, "spain", "naval_transport", cp=1)
+    assert any("2 at least" in w for w in warns)

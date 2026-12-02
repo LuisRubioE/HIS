@@ -242,6 +242,8 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             continue
         cost = IMP.cost_now(st, turn, player, key)
         row = {"key": key, "label": label, "cost": cost}
+        if key in IMP.AT_LEAST:
+            row["at_least"] = True
         if key in SERVER:
             ch = choices(gv, turn, player, key)
             if key == "cavalry" and ch and any("2 CP" in o["label"] for o in ch):

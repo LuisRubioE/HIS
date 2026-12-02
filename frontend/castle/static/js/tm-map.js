@@ -2802,7 +2802,7 @@ export const _tm = { wed: { from: (raw) => wedFrom(raw), suitorOf: (b) => suitor
 // the server notes every card played and every pass of the Action Phase, and the CP
 // each impulse spends (its own actions by itself; the others as the player notes them).
 const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 'Move formation over pass', 2],
-  ['naval_transport', 'Naval transport', 1], ['naval_move', 'Naval move', 1], ['assault', 'Assault fortified space', 1],
+  ['naval_transport', 'Naval transport (1 CP per Sea Zone or port entered)', null], ['naval_move', 'Naval move', 1], ['assault', 'Assault fortified space', 1],
   ['control', 'Control unfortified space', 1], ['unrest', 'Remove unrest', 1], ['regular', 'Recruit regular infantry', 2],
   ['militia', 'Recruit militia infantry', 1], ['cavalry', 'Recruit cavalry', 3], ['artillery', 'Recruit siege artillery (Aragon, France)', 3],
   ['squadron', 'Build naval squadron', 2], ['corsair', 'Build corsair (Muslim)', 1], ['escort', 'Build naval escort', 1],
@@ -2827,7 +2827,7 @@ function menuHtml(last, used, total) {
   if (!m || !m.budget) return `<div class="tm-row text-xs text-muted">Loading the actions…</div>`;
   const left = m.budget.left;
   const row = (a) => {
-    const cost = a.cost != null ? `${a.cost} CP` : 'varies';
+    const cost = a.cost != null ? `${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
     const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
     if (a.server) {
       const off = a.why_not || tooDear;
