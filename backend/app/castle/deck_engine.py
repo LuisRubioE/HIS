@@ -7317,6 +7317,13 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
             _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": player.faction, "warning": w})
             client_events.record(db, "rule_warning", f"Impulse: {w}", user_id=user_id, game_id=game.id,
                                  detail={"turn": turn, "faction": player.faction})
+    # 20.7 step 2: Maximilian's attack goes on at the start of each impulse of the event's player
+    is_extension = card is not None and (card.deck_type or "") in ("naval", "caravan")
+    if kind in ("ops", "event", "pass") and not is_extension and not out_of_turn \
+            and (gv.get("tm_maximilian") or {}).get("player") == player.faction:
+        from .games.tm import maximilian as _mx
+        from .games.tm.engagement_db import DbPort as _DbPort
+        _mx.on_impulse(_DbPort(db, game, user_id, user_name), player.faction)
 
 
 def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str, user_id: Optional[int], user_name: str,

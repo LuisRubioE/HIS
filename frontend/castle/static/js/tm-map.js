@@ -1058,7 +1058,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   b_charge_att: 'Attacker: cavalry charge?', b_charge_def: 'Defender: cavalry charge?', b_catt: "Attacker's Combat cards (14 step 4)",
   b_cdef: "Defender's Combat cards (14 step 5)", b_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
   b_after: 'Leadership? (either side, after the roll)', b_losses: 'Casualties (14 step 8)', b_pursuit: 'Cavalry Pursuit? (the winner)',
-  b_relief_ask: 'Relief force (15.2): which units inside join the battle?', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
+  b_relief_ask: 'Relief force (15.2): which units inside join the battle?', m_refuge: 'Maximilian attacks (20.7): France takes refuge inside or fights in the field', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
   a_after: 'Assault: Leadership or Master of Siege Artillery? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)',
@@ -1338,7 +1338,7 @@ function renderEngage() {
   const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
   const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? ((st.maximilian || {}).mode === 'reconquer' ? `for Maximilian, attacking French-held ${ESC(placeName(st.to))} (20.7)` : `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)`) : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
@@ -1424,6 +1424,9 @@ function renderEngage() {
     } else if (ask === 'relief') {
       ctl = `${who}<div class="text-xs">Your formation relieves the besieged. Those inside that join fight with it (and may be lost); those held back neither roll nor suffer, and stay inside: ${picksEditor(pend.avail, 'eng')}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="relief">Join the battle with these</button></span>`;
+    } else if (ask === 'm_refuge') {
+      ctl = `${who}<div class="text-xs">Maximilian attacks ${ESC(placeName(st.to))} with ${(st.picks || []).filter(p => p.cls).reduce((t, p) => t + p.n, 0)} independent units. With your ${pend.n} unit${pend.n === 1 ? '' : 's'} you may take refuge inside the fortifications (he assaults at once, and again each impulse of the event's player while he outnumbers you) or fight him in a field battle (20.7).</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="refuge">Take refuge inside</button> <button class="btn-secondary btn-sm" data-eng="field">Fight in the field</button></span>`;
     } else if (ask === 'break') {
       ctl = `${who}<div class="text-xs">to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="break">Leave</button></span>`;

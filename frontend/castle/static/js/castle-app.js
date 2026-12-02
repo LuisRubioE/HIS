@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=84';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=82';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=83';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9683,6 +9683,18 @@ function _formatLogEntryText(e) {
         : `🦅 Maximilian's relief of ${esc(d.place)} is beaten: ${d.garrison ? `${d.garrison} go back inside` : 'nobody is left inside'}${d.removed ? `, ${d.removed} eliminated` : ''}; Maximilian leaves the map`;
     case 'tm_maximilian_leaders_off':
       return `🦅 ${esc((d.leaders || []).join(', '))}, left with no units against independents, to the Turn Track`;
+    case 'tm_maximilian_reconquer_start':
+      return `🦅 Maximilian and 8 independent regulars attack French-held ${esc(d.place)} (20.7 step 2; ${d.french} French there): a round now, and at the start of every impulse of the event's player until one side has no unit there; ${f(d.player)} answers for him`;
+    case 'tm_maximilian_round':
+      return `🦅 Maximilian's round at ${esc(d.place)}: ${d.kind === 'assault' ? 'an assault' : 'a field battle'} (${d.attacker} against ${d.defender})`;
+    case 'tm_maximilian_refuge':
+      return `🦅 France ${d.refuge ? `takes refuge inside ${esc(d.place)}: Maximilian besieges it and assaults at once` : `fights Maximilian in the field at ${esc(d.place)}`}`;
+    case 'tm_maximilian_siege':
+      return `🦅 The French retreat inside ${esc(d.place)} (${d.inside}); Maximilian besieges it with ${d.outside} and assaults again at the next impulse of the event's player`;
+    case 'tm_maximilian_reconquer_end':
+      return d.result === 'taken' ? `🦅 ${esc(d.place)} falls to Maximilian: ${d.garrison} independent units stay as its garrison; Maximilian leaves the map`
+        : d.result === 'beaten' ? `🦅 Maximilian is beaten at ${esc(d.place)}: his whole formation leaves the map`
+        : `🦅 Maximilian has too few units left to besiege ${esc(d.place)}: his formation leaves the map`;
     case 'tm_maximilian_to_war':
       return `🦅 Maximilian joins the ${esc(d.war)} (20.7 step 4)`;
     case 'tm_foreign_war_start':

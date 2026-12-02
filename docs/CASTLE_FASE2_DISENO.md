@@ -616,4 +616,21 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   después, si hay guerra exterior francesa, Maximiliano va a ella (paso 4).
 - Ganchos en `battle.py` (`st["maximilian"]`): sin captura ni persecución, su desenlace en
   lugar de la retirada, y el cierre del sitio.
-- Sigue a mano el paso 2 (reconquista de una Milán o Metz francesa, repetida cada impulso).
+- Paso 2 (reconquista): ver §22.
+
+## 22. Maximiliano ataca una Milán o Metz francesa (20.7 paso 2; 2 de diciembre)
+
+- `maximilian.reconquer_start`: Maximiliano y 8 regulares independientes atacan la ciudad
+  francesa que elige el ejecutor; la campaña vive en `gv["tm_maximilian"]`.
+- Una ronda al jugarse el evento y otra al comienzo de cada impulso posterior del jugador
+  que lo jugó, también si pasa (`deck_engine.tm_impulse_note`; no las respuestas ni las
+  ampliaciones con recurso). Si hay otro combate en curso, la ronda espera a que termine.
+- La ronda: con más de 4 franceses, batalla campal; con 4 o menos, Francia elige refugiarse
+  dentro (asalto inmediato) o combatir en campo; con la ciudad ya sitiada por él, asalto sin
+  requisitos (15 exime a sus fuerzas).
+- Fin: derrotado en campo (o con empate), o sin unidades bastantes para sitiar, se va toda su
+  formación; la ciudad tomada, o sin franceses, queda con su guarnición independiente y él
+  se retira. Los líderes franceses no son capturados por independientes: al Track de Turnos.
+- Si la carta activa a la vez un socorro (paso 1) y la reconquista, ésta espera al socorro;
+  con la reconquista en marcha, Maximiliano no va a la guerra exterior (paso 4).
+- TM-013 pasa a la marca automática completa.

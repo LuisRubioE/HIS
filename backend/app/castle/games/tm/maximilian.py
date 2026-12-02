@@ -19,7 +19,16 @@ for the other besieged city (the executing player chose the order), then for a
 French Foreign War (step 4). French leaders left without units are not captured
 by independents: they go to the Turn Track (14 step 9).
 
-Reconquering a French-held Milan or Metz (step 2) is still played by hand.
+Step 2, reconquering a French-held Milan or Metz: Maximilian and eight independent
+regulars go to the city the executing player chose and attack at once, one round;
+the round is repeated at the start of every later impulse of the player who played
+the event (a pass too; deck_engine.tm_impulse_note) until either side has no unit
+there. A round is a field battle; with four French units or fewer France may take
+refuge inside instead, and then, as once the city is besieged by him, it is an
+assault (no requirement: 15 exempts Maximilian's forces). Maximilian beaten in the
+field, or left without enough units to besiege, leaves with his whole formation;
+the city taken, or left with no French unit, keeps his surviving independents as
+its garrison and he leaves. gv["tm_maximilian"] holds the campaign.
 """
 import copy
 from typing import List, Optional
@@ -108,6 +117,8 @@ def leaders_off(port, st: dict, lose: str) -> None:
 def after_battle(port, st: dict) -> dict:
     """In place of the retreats: the outcome of 20.7 step 1, Maximilian leaves the map."""
     mx = st["maximilian"]
+    if mx.get("mode") == "reconquer":
+        return _reconquer_after_battle(port, st)
     b = st["battle"]
     sid = st["to"]
     ah, dh = b["roll"]["att"]["hits"], b["roll"]["def"]["hits"]
@@ -139,6 +150,8 @@ def end(port, st: dict) -> dict:
     """The battle is over: the siege broken if the French are gone; the next city, or
     Maximilian to France's Foreign War (step 4)."""
     mx = st["maximilian"]
+    if mx.get("mode") == "reconquer":
+        return _reconquer_after_retreat(port, st)
     sid = st["to"]
     gv = port.gv()
     if not any(B.forces(gv, sid, [q])["total"] for q in st["battle"]["def"]["powers"]):
@@ -154,9 +167,197 @@ def end(port, st: dict) -> dict:
         gv.pop("tm_engagement", None)
         port.save_gv(gv)
         return start(port, rest, mx["player"], mx.get("war_after"))
+    if port.gv().get("tm_maximilian_next"):          # step 2 waits for the relief (20.7)
+        gv = port.gv()
+        nxt = gv.pop("tm_maximilian_next")
+        gv.pop("tm_engagement", None)
+        port.save_gv(gv)
+        return reconquer_start(port, nxt["city"], nxt["player"])
     if mx.get("war_after"):
         gv = port.gv()
         _ms(gv).append({"kind": "leader", "id": LEADER, "space": mx["war_after"]})
         port.save_gv(gv)
         port.log("tm_maximilian_to_war", {"war": mv.place_name(mx["war_after"])})
     return port.gv().get("tm_engagement")
+
+
+# ── step 2: reconquering a French-held Milan or Metz ────────────────────────────
+
+def french_held(gv: dict, turn: int) -> List[str]:
+    b = E.board(gv, turn)
+    return [c for c in CITIES if E.player_of(b.controller(c)) == "france"]
+
+
+def campaign(gv: dict) -> Optional[dict]:
+    c = gv.get("tm_maximilian")
+    return c if isinstance(c, dict) and c.get("city") else None
+
+
+def _french(gv: dict, sid: str) -> List[str]:
+    return [q for q in E.land_at(gv, sid) if E.player_of(q) == "france"]
+
+
+def _french_n(gv: dict, sid: str) -> int:
+    return B.forces(gv, sid, _french(gv, sid))["total"]
+
+
+def reconquer_start(port, city: str, player: str) -> Optional[dict]:
+    """Maximilian's formation attacks the French-held city (one round, at once)."""
+    gv = _without_leader(port.gv())
+    for _ in range(RELIEF_UNITS):
+        _ms(gv).append({"kind": "unit", "space": city, "ctype": UNIT, "v": 1})
+    _ms(gv).append({"kind": "leader", "id": LEADER, "space": city})
+    gv["tm_maximilian"] = {"city": city, "player": player, "executor": executor(player), "since_turn": port.turn()}
+    port.save_gv(gv)
+    port.log("tm_maximilian_reconquer_start", {"place": mv.place_name(city), "player": executor(player),
+                                               "french": _french_n(gv, city)})
+    return round_(port)
+
+
+def _finish(port, result: str, take: bool = False) -> None:
+    """The campaign is over, Maximilian leaves the map. taken: the city is his
+    independents' (take: control set here; an assault set it already); beaten or
+    too_few: his whole formation goes with him."""
+    gv = _without_leader(port.gv())
+    sid = (campaign(gv) or {}).get("city")
+    if sid and take:
+        de._tm_set_control(_ms(gv), de._tm_board_def(), sid, "independent")
+    if sid and result in ("beaten", "too_few"):
+        gv["tm_markers"] = [m for m in _ms(gv) if not (m.get("space") == sid and m.get("kind") == "unit" and E._power(m) in IND)]
+    s = dict(E.sieges(gv))
+    if sid in s and s[sid].get("powers") == IND:
+        s.pop(sid)
+        gv["tm_sieges"] = s
+    gv.pop("tm_maximilian", None)
+    port.save_gv(gv)
+    port.log("tm_maximilian_reconquer_end", {"place": mv.place_name(sid) if sid else None, "result": result,
+                                             "garrison": _n(gv, sid) if sid and result == "taken" else 0})
+
+
+def round_(port) -> Optional[dict]:
+    """One round of Maximilian's attack on the city."""
+    gv = port.gv()
+    c = campaign(gv)
+    if not c:
+        return None
+    if E.state(gv):
+        gv["tm_maximilian"] = dict(c, due=True)          # after the battle being fought (engagement._advance)
+        port.save_gv(gv)
+        return E.state(gv)
+    if c.get("due"):
+        gv["tm_maximilian"] = {k: v for k, v in c.items() if k != "due"}
+        port.save_gv(gv)
+    sid = c["city"]
+    if _n(gv, sid) == 0:
+        _finish(port, "too_few")
+        return None
+    nf = _french_n(gv, sid)
+    if nf == 0:
+        _finish(port, "taken", take=True)               # nobody defends it now
+        return None
+    siege = E.sieges(gv).get(sid)
+    if siege and siege.get("powers") == IND:
+        return _assault(port, c)
+    if nf <= 4:
+        st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "maximilian", "turn": port.turn(),
+              "mover": c["executor"], "powers": IND, "from": sid, "to": sid, "picks": E.picks_of(gv, sid, IND),
+              "maximilian": {"mode": "reconquer"}, "step": "m_refuge", "waiting": ["france"],
+              "pending": {"ask": "m_refuge", "n": nf}, "notes": []}
+        port.save_gv(dict(gv, tm_engagement=st))
+        return E._advance(port)
+    return _field(port, c)
+
+
+def _field(port, c: dict) -> dict:
+    gv = port.gv()
+    sid = c["city"]
+    dpow = _french(gv, sid)
+    st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "maximilian", "turn": port.turn(),
+          "mover": c["executor"], "powers": IND, "from": sid, "to": sid, "picks": E.picks_of(gv, sid, IND),
+          "maximilian": {"mode": "reconquer", "player": c["player"]},
+          "battle": {"att": {"player": c["executor"], "powers": IND},
+                     "def": {"players": B._players_of(dpow), "powers": dpow},
+                     "strategic": False, "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
+                     "di": 0, "roll": None, "notes": []},
+          "step": "b_resp", "waiting": list(port.players()), "pending": {"cards": sorted(B.RESP)}, "notes": []}
+    port.save_gv(dict(gv, tm_engagement=st))
+    port.log("tm_maximilian_round", {"place": mv.place_name(sid), "kind": "field battle",
+                                     "attacker": _n(gv, sid), "defender": _french_n(gv, sid)})
+    return E._advance(port)
+
+
+def _assault(port, c: dict) -> dict:
+    from . import assault as A
+    gv = port.gv()
+    sid = c["city"]
+    port.log("tm_maximilian_round", {"place": mv.place_name(sid), "kind": "assault",
+                                     "attacker": _n(gv, sid), "defender": _french_n(gv, sid)})
+    return A.start(port, sid, E.picks_of(gv, sid, IND), c["executor"], waived="Maximilian's forces (15, 20.7)",
+                   extra={"maximilian": {"mode": "reconquer"}})
+
+
+def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
+    """France's choice with four units or fewer: take refuge inside (an assault at once) or fight in the field."""
+    from . import sieges as SG
+    if st.get("step") != "m_refuge" or player != "france" or action not in ("refuge", "field"):
+        raise E.Refused("Choose to take refuge inside or to fight in the field")
+    gv = port.gv()
+    c = campaign(gv)
+    sid = st["to"]
+    st["step"], st["waiting"], st["pending"] = "done", [], None
+    port.log("tm_maximilian_refuge", {"place": mv.place_name(sid), "refuge": action == "refuge"})
+    if action == "refuge":
+        gv = SG.record(gv, sid, c["executor"], IND, "france", _french(gv, sid), port.turn(), E._impulses(port, c["executor"]))
+    port.save_gv(dict(gv, tm_engagement=st))
+    return (_assault(port, c) if action == "refuge" else _field(port, c)) or st
+
+
+def _reconquer_after_battle(port, st: dict) -> dict:
+    """Field battle: Maximilian beaten (or equal hits) leaves with his whole formation;
+    winning, the French retreat as losers (into the city, four at most, if they wish)."""
+    b = st["battle"]
+    ah, dh = b["roll"]["att"]["hits"], b["roll"]["def"]["hits"]
+    if ah > dh:
+        st["maximilian"]["french_retreat"] = True
+        return B._retreat(port, st)
+    port.save_gv(dict(port.gv(), tm_engagement=st))
+    _finish(port, "beaten")
+    st["step"], st["waiting"], st["pending"] = "done", [], None
+    port.save_gv(dict(port.gv(), tm_engagement=st))
+    port.log("tm_engage_end", {"id": st["id"], "result": "Maximilian is beaten and leaves"})
+    return st
+
+
+def _reconquer_after_retreat(port, st: dict) -> dict:
+    """After the French retreat: the city empty of French is his; those inside under
+    siege if he still outnumbers them; else he cannot besiege it and leaves."""
+    gv = port.gv()
+    sid = st["to"]
+    inside = _french_n(gv, sid)
+    st["step"], st["waiting"], st["pending"] = "done", [], None
+    port.save_gv(dict(gv, tm_engagement=st))
+    if inside == 0:
+        _finish(port, "taken", take=True)
+    elif _n(gv, sid) > inside:
+        port.log("tm_maximilian_siege", {"place": mv.place_name(sid), "inside": inside, "outside": _n(gv, sid)})
+    else:
+        _finish(port, "too_few")
+    port.log("tm_engage_end", {"id": st["id"], "result": "Maximilian's round is over"})
+    return port.gv().get("tm_engagement") or st
+
+
+def after_assault(port, st: dict, success: bool) -> None:
+    """An assault round: the city taken ends it; failing, he stays only while he outnumbers those inside."""
+    gv = port.gv()
+    sid = st["to"]
+    if success:
+        _finish(port, "taken")
+    elif _n(gv, sid) <= _french_n(gv, sid):
+        _finish(port, "too_few")
+
+
+def on_impulse(port, faction: str) -> None:
+    """A new impulse of the player who played the event: another round (20.7 step 2)."""
+    c = campaign(port.gv())
+    if c and c.get("player") == faction:
+        round_(port)

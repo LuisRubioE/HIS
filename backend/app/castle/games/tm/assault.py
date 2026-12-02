@@ -254,7 +254,8 @@ def immediate_problem(gv, turn, sid: str, card: str, impulse: int) -> Optional[d
     return None
 
 
-def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, played: bool = False) -> dict:
+def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, played: bool = False,
+          waived: Optional[str] = None, extra: Optional[dict] = None) -> dict:
     """An assault by player's formation (picks); or, with card (IMMEDIATE),
     played by player for the besieging power: then the besieger assaults, with
     the picks if player is the besieger, else with every besieging unit there."""
@@ -286,6 +287,10 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
         extra = immediate_problem(gv, turn, sid, card, impulse)
         if extra:
             reqs.append(extra)
+    if waived:                                          # an assault the rules exempt (Maximilian's forces, 15)
+        for r in reqs:
+            if not r["ok"]:
+                r["ok"], r["waived"] = True, waived
     hard = [r for r in reqs if not r["ok"] and r["refuse"]]
     if hard:
         raise E.Refused("; ".join(r["text"] for r in hard))
@@ -298,7 +303,8 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
                      "def": {"players": B._players_of(inside), "powers": inside},
                      "cards": {"att": [], "def": []}, "di": 0, "roll": None, "notes": [],
                      **({"immediate": card, "immediate_by": by} if card else {})},
-          "step": "a_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]}}
+          "step": "a_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]},
+          **(extra or {})}
     s = dict(SG.sieges(gv))
     if sid in s:
         s[sid] = dict(s[sid], assaults=list(s[sid].get("assaults") or []) + [impulse], assault_turn=turn)
@@ -432,6 +438,12 @@ def _result(port, st: dict) -> dict:
         gv, info = _take(gv, st)
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_assault_result", dict({"id": st["id"], "place": mv.place_name(sid), "success": True}, **info))
+        if st.get("maximilian"):
+            from .maximilian import after_assault       # 20.7 step 2: the city is his independents'
+            after_assault(port, st, True)
+            st["step"], st["waiting"], st["pending"] = "done", [], None
+            port.log("tm_engage_end", {"id": st["id"], "result": "Maximilian's assault took the space"})
+            return st
         st["step"], st["waiting"], st["pending"] = "a_sack", [b["att"]["player"]], {"cards": ["TM-056"]}
         return st
     info = {"id": st["id"], "place": mv.place_name(sid), "success": False}
@@ -440,6 +452,9 @@ def _result(port, st: dict) -> dict:
         info["displaced"] = where
         port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_assault_result", info)
+    if st.get("maximilian"):
+        from .maximilian import after_assault
+        after_assault(port, st, False)
     st["step"], st["waiting"], st["pending"] = "done", [], None
     port.log("tm_engage_end", {"id": st["id"], "result": "the assault failed"})
     return st
@@ -480,7 +495,12 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
             m["space"] = "turn_track"
             away.append(mv.cls_short(sp._cls(m), int(m.get("v") or 1)))
     gv["tm_markers"] = ms
-    if caught:
+    if caught and st.get("maximilian"):
+        # independents take no prisoners: the leaders go to the Turn Track (14 step 9)
+        gv["tm_markers"] = [dict(m, space="turn_track") if m.get("kind") == "leader" and m.get("id") in caught and m.get("space") == sid
+                            else m for m in gv["tm_markers"]]
+        caught = []
+    elif caught:
         gv = E.capture(gv, caught, b["att"]["player"])
     return gv, {"control": mv.power_name(power), "captured": [d["leaders"].get(i, {}).get("name", i) for i in caught],
                 "removed": removed, "turn_track": away}

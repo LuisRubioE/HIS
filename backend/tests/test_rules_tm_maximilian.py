@@ -91,3 +91,105 @@ def test_no_siege_no_battle():
     port = FakeHands(gv)
     EV.on_play(port, "TM-013", "TM-013", "spain")
     assert not port.logged("tm_maximilian_relief_start") and _n(port, "milan", "independent") == 8
+
+
+# ── step 2: Maximilian attacks a French-held Milan or Metz ───────────────────
+
+from app.castle import deck_engine as de
+from app.castle.games.tm import maximilian as MX
+
+
+def _french_milan(n):
+    gv = _board(france=[("milan", n, "france.inf.1")])
+    gv["tm_vp"] = {"store": {p: [] for p in EV.PLAYERS}, "flags": {}}
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "milan", "france")
+    return gv
+
+
+def _ctrl(port, sid):
+    return E.board(port._gv, 1).controller(sid)
+
+
+def test_a_field_battle_won_takes_the_city():
+    port = _run(_french_milan(6), dice=[6] * 10 + [1] * 7)          # 8 + his 2 against 6 + 1
+    assert port.logged("tm_maximilian_round")[0]["kind"] == "field battle"
+    end = port.logged("tm_maximilian_reconquer_end")[0]
+    assert end["result"] == "taken" and end["garrison"] == 8
+    assert _ctrl(port, "milan") == "independent" and _n(port, "milan", "france") == 0
+    assert _maximilian_at(port) == [] and not MX.campaign(port._gv)
+
+
+def test_a_field_battle_lost_sends_the_whole_formation_away():
+    port = _run(_french_milan(6), dice=[1] * 10 + [6] * 7)
+    assert port.logged("tm_maximilian_reconquer_end")[0]["result"] == "beaten"
+    assert _n(port, "milan", "independent") == 0 and _n(port, "milan", "france") == 6
+    assert _ctrl(port, "milan") == "france" and _maximilian_at(port) == [] and not MX.campaign(port._gv)
+
+
+def test_four_french_or_fewer_take_refuge_and_he_assaults_each_impulse():
+    gv = _french_milan(3)
+    port = FakeHands(gv, dice=[1] * 6 + [6, 6, 1, 1])                # assault: 4 + 2 dice against 3 + 1; 2 hits on him
+    EV.on_play(port, "TM-013", "TM-013", "spain")
+    st = port._gv["tm_engagement"]
+    assert st["step"] == "m_refuge" and st["waiting"] == ["france"]
+    _walk(port, st, {"m_refuge": ("refuge", {})}, stop=("battle",))
+    assert port.logged("tm_maximilian_refuge")[0]["refuge"] is True
+    assert port.logged("tm_assault_result")[0]["success"] is False
+    c = MX.campaign(port._gv)
+    assert c and c["city"] == "milan" and _n(port, "milan", "independent") == 6 and "milan" in E.sieges(port._gv)
+    MX.on_impulse(port, "france")                                    # not the player of the event: nothing
+    assert len(port.logged("tm_assault_result")) == 1
+    port.dice = [6] * 5 + [1] * 4                                    # next impulse of Spain: 3 + 2 dice
+    MX.on_impulse(port, "spain")
+    _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
+    assert port.logged("tm_assault_result")[1]["success"] is True
+    end = port.logged("tm_maximilian_reconquer_end")[0]
+    assert end["result"] == "taken" and _ctrl(port, "milan") == "independent" and "milan" not in E.sieges(port._gv)
+    assert _maximilian_at(port) == [] and not MX.campaign(port._gv)
+
+
+def test_too_few_to_besiege_he_leaves():
+    port = FakeHands(_french_milan(3), dice=[1] * 6 + [6, 6, 6, 6])   # 4 hits: 4 of his 8 left, not more than 3? yes 4 > 3
+    EV.on_play(port, "TM-013", "TM-013", "spain")
+    _walk(port, port._gv["tm_engagement"], {"m_refuge": ("refuge", {})}, stop=("battle",))
+    assert MX.campaign(port._gv)                                      # 4 still outnumber 3
+    port.dice = [1] * 4 + [6, 6, 1, 1]                               # 2 + 2 dice; 2 more hits: 2 left against 3
+    MX.on_impulse(port, "spain")
+    _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
+    assert port.logged("tm_maximilian_reconquer_end")[0]["result"] == "too_few"
+    assert _n(port, "milan", "independent") == 0 and "milan" not in E.sieges(port._gv) and not MX.campaign(port._gv)
+
+
+def test_relief_first_then_the_attack_on_the_other_city():
+    gv = _gv(cities=("metz",))
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "milan", "france")
+    gv["tm_markers"] += [{"kind": "unit", "space": "milan", "ctype": "france.inf.1", "v": 1, "face": "R"} for _ in range(6)]
+    port = FakeHands(gv, dice=[6] * 12 + [1] * 7 + [6] * 10 + [1] * 7)
+    EV.on_play(port, "TM-013", "TM-013", "spain")
+    _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
+    _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
+    assert [r["place"] for r in port.logged("tm_maximilian_relief")] == ["Metz"]
+    assert port.logged("tm_maximilian_reconquer_end")[0]["result"] == "taken"
+    assert _ctrl(port, "milan") == "independent"
+
+
+def test_the_next_impulse_of_the_events_player_brings_another_round(new_game, db, monkeypatch):
+    """Through deck_engine.tm_impulse_note: a pass of the event's player starts the round; another player's does not."""
+    from app.castle import models as cm
+    g = new_game("tm")
+    game = db.get(cm.CastleGame, g["id"])
+    gv = dict(game.game_variables or {}, **_french_milan(3))
+    gv = SG.record(gv, "milan", "spain", ["independent"], "france", ["france"], 1, 1)
+    gv["tm_markers"] += [{"kind": "unit", "space": "milan", "ctype": IND, "v": 1} for _ in range(8)]
+    gv["tm_markers"].append({"kind": "leader", "id": "maximilian", "space": "milan"})
+    gv["tm_maximilian"] = {"city": "milan", "player": "spain", "executor": "spain", "since_turn": 1}
+    de._tm_save_gv(db, game, gv)
+    db.commit()
+    monkeypatch.setattr(de, "_tm_in_action_phase", lambda *a, **k: True)
+    pl = {p.faction: p for p in game.players}
+    de.tm_impulse_note(db, game, pl["france"], "pass", None, "test")
+    assert not (game.game_variables or {}).get("tm_engagement")
+    de.tm_impulse_note(db, game, pl["spain"], "pass", None, "test")
+    db.commit()
+    logs = [r.action_type for r in db.query(cm.CastleActionLog).filter_by(game_id=game.id).all()]
+    assert "tm_maximilian_round" in logs and "tm_assault_start" in logs

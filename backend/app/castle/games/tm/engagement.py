@@ -496,6 +496,9 @@ def _advance(port: Port) -> dict:
             if out is not None:
                 return out
         if not st or st.get("step") == "done" or st.get("waiting"):
+            if (not st or st.get("step") == "done") and (gv.get("tm_maximilian") or {}).get("due"):
+                from . import maximilian as MX      # 20.7 step 2: the round waiting for this to end
+                return MX.round_(port)
             return st
         if st.get("losses"):
             st = _ask_losses(port, gv, st)
@@ -796,6 +799,9 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
     if player not in (st.get("waiting") or []):
         raise Refused("Nothing for you to answer now")
     step, ctx = st["step"], st.get("pending") or {}
+    if step.startswith("m_"):
+        from . import maximilian as MX              # 20.7 step 2: France's refuge or field
+        return MX.answer(port, st, player, action, data)
     if step.startswith("x_"):
         from . import ocean_piracy as OP
         st = OP.answer(port, st, player, action, data)

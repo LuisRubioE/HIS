@@ -3289,9 +3289,13 @@ def _maximilian(port, player):
     besieging = mx is not None and mx.get("space") in sg
     from . import maximilian as MX
     relief = MX.besieged_by_france(gv)
-    if relief:
-        # 1: the relief battles first; Maximilian goes to the Foreign War after them (step 4)
+    active = MX.campaign(gv)                             # already attacking a French city (step 2)
+    reconq = [] if active else MX.french_held(gv, port.turn())
+    besieging = besieging or bool(active)
+    if relief or reconq:
+        # 1 and 2: the relief battles, then the attack on a French city; the Foreign War only after a relief (step 4)
         rep["relief"] = [mv.place_name(c) for c in relief]
+        rep["reconquer"] = [mv.place_name(c) for c in reconq]
     elif wars and not besieging:
         if mx is None:
             mx = {"kind": "leader", "id": "maximilian", "space": wars[0]}
@@ -3302,17 +3306,35 @@ def _maximilian(port, player):
     gv["maximilian_played"] = True
     if not any(m.get("kind") == "piece" and m.get("type") == "maximilian_played" for m in _ms(gv)):
         _ms(gv).append({"kind": "piece", "type": "maximilian_played", "space": "senlis"})
-    rep["note"] = "Maximilian's attack on a French-held Milan or Metz (20.7 step 2) is played by hand" + \
-        ("; played by France, Spain executes it" if player == "france" else "")
+    if player == "france":
+        rep["note"] = "played by France, Spain executes it"
+    war_after = wars[0] if wars and not reconq else None
+    if relief and reconq:
+        gv["tm_maximilian_next"] = {"city": reconq[0], "player": player}
     port.save_gv(gv)
     port.log("tm_event", rep)
     if len(relief) > 1:
         return _form("Emperor Maximilian of Austria", [_pick("first", "Relieve first", _space_opts(relief))],
                      text="Maximilian relieves both besieged cities, one after the other (20.7 step 1).") | {
-            "who": MX.executor(player), "data": {"relief": relief, "war_after": wars[0] if wars else None}}
+            "who": MX.executor(player), "data": {"relief": relief, "war_after": war_after}}
     if relief:
-        _relief_go(port, player, relief, wars[0] if wars else None)
+        _relief_go(port, player, relief, war_after)
+    elif len(reconq) > 1:
+        return _form("Emperor Maximilian of Austria", [_pick("target", "Maximilian attacks", _space_opts(reconq))],
+                     text="Eight independent regulars and Maximilian attack one French-held city, again at the start of "
+                          "each of your impulses until one side has no unit there (20.7 step 2).") | {
+            "who": MX.executor(player), "data": {"step": "reconquer"}}
+    elif reconq:
+        _reconquer_go(port, player, reconq[0])
     return None
+
+
+def _reconquer_go(port, player, city):
+    from . import maximilian as MX
+    try:
+        MX.reconquer_start(port, city, player)
+    except E.Refused as e:
+        port.log("tm_event", {"nid": "TM-013", "player": player, "note": f"Maximilian's attack could not start: {e}; play it by hand"})
 
 
 def _relief_go(port, player, cities, war_after):
@@ -3324,6 +3346,9 @@ def _relief_go(port, player, cities, war_after):
 
 
 def _maximilian_finish(port, player, p, answers):
+    if (p.get("data") or {}).get("step") == "reconquer":
+        _reconquer_go(port, player, _chosen(answers, _field(p, "target"))[0])
+        return None
     first = _chosen(answers, _field(p, "first"))[0]
     cities = p["data"]["relief"]
     _relief_go(port, player, [first] + [c for c in cities if c != first], p["data"].get("war_after"))
@@ -3398,11 +3423,12 @@ def _boarding_finish(port, player, p, answers):
 
 HANDLERS.update({"TM-013": H(_maximilian, _maximilian_finish), "TM-033": H(_algiers, cp=6), "TM-049": H(_boarding_begin, _boarding_finish)})
 REGISTRY.update({
-    "TM-013": _e("partial", "Maximilian's relief of a French-besieged Milan or Metz (8 independents, the battle at once, its "
-                            "outcome; both cities in the order chosen), Milan and Metz back to their starting garrison (if "
-                            "independent and not besieged), France's foreign wars reinforced with 5 independents and Maximilian, "
-                            "the event marker for the Treaty of Senlis.",
-                 "Maximilian's attack on a French-held Milan or Metz, repeated each impulse (20.7 step 2)."),
+    "TM-013": _e("auto", "All five steps of 20.7: Maximilian's relief of a French-besieged Milan or Metz (8 independents, the "
+                         "battle at once, its outcome; both cities in the order chosen); his attack on a French-held one (8 "
+                         "independents, a round at once and at the start of each later impulse of the player of the event: a "
+                         "field battle, or an assault once France takes refuge inside or he besieges it); Milan and Metz back to "
+                         "their starting garrison (if independent and not besieged); France's foreign wars reinforced with 5 "
+                         "independents and Maximilian; the event marker for the Treaty of Senlis."),
     "TM-033": _e("partial", "Played in the Action Phase: Algiers North African, 4 Ottoman regulars, 3 corsairs, Barbarossa for Kemal Reis, 6 CP. "
                             "Required by the Winter: its own Winter step.",
                  "Keeping the 6 CP for naval moves and piracy without markers."),
