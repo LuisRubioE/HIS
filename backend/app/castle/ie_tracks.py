@@ -128,6 +128,22 @@ def allied_minors(markers: list, p: str) -> set:
     return out
 
 
+GENERIC_SQUADRON = "m_generic_sq"
+
+
+def fleet_power(markers: list, m: dict, pieces: dict) -> Optional[str]:
+    """Whose naval unit this is. The generic Minor power squadron has no power of its
+    own: it belongs to the minor it was placed for (m["minor"], set when it is added in
+    that minor's port), or else to the minor that controls the space it is in."""
+    pw = (pieces.get(m.get("type")) or {}).get("power")
+    if pw or m.get("type") != GENERIC_SQUADRON:
+        return pw
+    if m.get("minor"):
+        return m["minor"]
+    who = _ie_control_of(markers, m.get("space"))
+    return who if who and who not in CAPITAL else None
+
+
 def power_projection(markers: list, p: str) -> dict:
     """Player p's power projection (3.3.1): value, and how it comes."""
     b = board()
@@ -146,7 +162,7 @@ def power_projection(markers: list, p: str) -> dict:
     counted = eu[:3] + [x for x in per if not x["sea"].get("european")]
     fleets = {p} | allied_minors(markers, p)
     naval = sum(1 for m in markers if (pieces.get(m.get("type")) or {}).get("group") == "naval"
-                and (pieces.get(m.get("type")) or {}).get("power") in fleets
+                and fleet_power(markers, m, pieces) in fleets
                 and not str(m.get("space") or "").startswith("pd."))
     raw = sum(x["v"] for x in counted)
     return {"value": min(raw, naval * 2), "raw": raw, "naval": naval,

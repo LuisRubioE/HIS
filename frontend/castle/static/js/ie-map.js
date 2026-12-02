@@ -66,7 +66,8 @@ const poolLeft = (t) => (pieceDef(t).count || 1) - onBoard(t);
 function pieceName(m) {
   const pc = pieceDef(m.type);
   const fn = pc.faceNames && pc.faceNames[m.face || 0];
-  return pc.name + (fn ? ` (${fn})` : '');
+  const of = m.type === 'm_generic_sq' && fleetPower(m) ? ` of ${powerName(fleetPower(m))}` : '';
+  return pc.name + of + (fn ? ` (${fn})` : '');
 }
 function ctrImg(m, h = 34) {
   const a = S.ctrl?.artOf(m) || window.IeBoard.artOf(S.def, m);
@@ -218,6 +219,15 @@ function alliedMinors(p) {   // 12.8: an ally marker stands in a space of its mi
   });
   return out;
 }
+// Whose naval unit (ie_tracks.fleet_power): the generic Minor power squadron belongs to
+// the minor it was placed for, or else to the minor that controls its space.
+function fleetPower(m) {
+  const pw = pieceDef(m.type).power;
+  if (pw || m.type !== 'm_generic_sq') return pw;
+  if (m.minor) return m.minor;
+  const who = controlInfo(m.space)?.who;
+  return who && !IE_CAPITAL[who] ? who : null;
+}
 function powerProjection(p) {
   const per = [], reach = p === 'ottoman' ? landReach(p) : new Set();
   S.def.seas.forEach(z => {
@@ -230,7 +240,7 @@ function powerProjection(p) {
   const eu = per.filter(x => x.sea.european).sort((a, b) => b.v - a.v);
   const counted = [...eu.slice(0, 3), ...per.filter(x => !x.sea.european)];
   const fleets = new Set([p, ...alliedMinors(p)]);
-  const naval = S.markers.filter(m => pieceDef(m.type).group === 'naval' && fleets.has(pieceDef(m.type).power) && !/^pd\./.test(m.space)).length;
+  const naval = S.markers.filter(m => pieceDef(m.type).group === 'naval' && fleets.has(fleetPower(m)) && !/^pd\./.test(m.space)).length;
   const raw = counted.reduce((t, x) => t + x.v, 0);
   return { value: Math.min(raw, naval * 2), raw, naval, boxes: counted, dropped: eu.slice(3) };
 }
@@ -605,6 +615,8 @@ function wirePanel(box, place, here) {
       const nm = { kind: 'piece', type: t, space: place };
       // in a flashpoint box it is there to show control: put it control side up
       if (isFpBox(place) && pieceDef(t).group === 'influence' && pieceDef(t).faces.length > 1) nm.face = 1;
+      // a generic minor squadron belongs to the minor whose port it is built in (3.3.1 counts it for its ally)
+      if (t === 'm_generic_sq') { const who = controlInfo(place)?.who; if (who && !IE_CAPITAL[who]) nm.minor = who; }
       S.markers.push(nm); S._addOpen = true;
       persist(`＋ ${pieceName(nm)} → ${placeName(place)}`);
     }

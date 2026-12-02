@@ -140,3 +140,19 @@ def test_connections_not_on_the_art_and_their_kinds():
     assert kinds[frozenset(("st_petersburg", "urals"))] == "xmap"
     assert kinds[frozenset(("tsaritsyn", "urals"))] == "xmap"
     assert kinds[frozenset(("moscow", "urals"))] == "tsrr"
+
+
+def test_a_generic_minor_squadron_counts_for_the_ally_of_its_minor():
+    """The generic Minor power squadron belongs to the minor it was built for (its port),
+    and keeps belonging to it out at sea; then 3.3.1 counts it for that minor's ally."""
+    base = T.power_projection(_with(), "uk")
+    ally = {"kind": "piece", "type": "uk_dipl", "space": "greece", "face": 1}
+    in_port = {"kind": "piece", "type": "m_generic_sq", "space": "greece"}
+    at_sea = {"kind": "piece", "type": "m_generic_sq", "space": "east_med", "minor": "greece"}
+    untagged_at_sea = {"kind": "piece", "type": "m_generic_sq", "space": "east_med"}
+    assert T.power_projection(_with(ally, in_port), "uk")["naval"] == base["naval"] + 1
+    assert T.power_projection(_with(ally, at_sea), "uk")["naval"] == base["naval"] + 1
+    assert T.power_projection(_with(ally, untagged_at_sea), "uk")["naval"] == base["naval"]
+    assert T.power_projection(_with(in_port), "uk")["naval"] == base["naval"]          # Greece not the UK's ally
+    pieces = T.board()["pieces"]
+    assert T.fleet_power(_with(), in_port, pieces) == "greece" and T.fleet_power(_with(), at_sea, pieces) == "greece"
