@@ -1259,12 +1259,17 @@ def _beltr_res(port, player):
         rep["note"] = "not playable: the Beltranejos have not surrendered"
         port.log("tm_event", rep)
         return None
-    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "tui", "beltranejos")
-    for s in ("tui", "sanabria"):
+    for s in ("tui", "sanabria"):                        # theirs again, the other powers' units displaced (12.5)
+        pw = sorted({E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")
+                     and E._power(m) != "beltranejos"})
+        if pw:
+            rep.setdefault("displaced", []).extend(displace(gv, port.turn(), s, pw))
+        de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "beltranejos")
         _ms(gv).append({"kind": "unit", "space": s, "ctype": "beltranejos.inf.1", "v": 1, "face": "R"})
+    gv["tui_key"] = True                                 # a key for Portugal's VP while the Beltranejos hold it (20.4)
     if _vp(gv, "portugal", "vp_beltr_res", "Beltranejos resistance (1 VP)", 1):
         rep["vp"] = 1
-    rep.update(control=["Tui"], units=["a regular in Tui", "a regular in Sanabria"])
+    rep.update(control=["Tui", "Sanabria"], units=["a regular in Tui", "a regular in Sanabria"])
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -1468,8 +1473,7 @@ REGISTRY.update({
     "TM-081": _e("auto", "The 2 or 3 cards, the -1 Card marker for next turn and, with 3, the resource, each other player's unrest marker in a space of yours (each one chooses) and the card you discard (chosen from your hand)."),
     "TM-083": _e("auto", "The two cards, the naval resource and the card you give (not a Home card or the Papal Bull) to the player you choose."),
     "TM-099": _e("auto", "The naval resource and the 2 CP; with Spain holding an original Nasrid home space and the Nasrids not surrendered, the hand looked at (shown privately)."),
-    "TM-107": _e("partial", "Tui to the Beltranejos, a regular in Tui and one in Sanabria, Portugal's VP (only once they have surrendered).",
-                 "Tui's rules as a new key (20.4)."),
+    "TM-107": _e("auto", "Only once the Beltranejos have surrendered: Tui and Sanabria theirs again (other units displaced), a regular in each, Portugal's VP, and Tui a key worth 1 VP to Portugal while they hold it (20.4)"),
     "TM-110": _e("partial", "Checks the condition and gives Spain the third space; the 4 CP.", "Displacing the opposing units there."),
     "TM-112": _e("auto", "The card from the Muslim hand, Boabdil to the Spanish dungeon, Spain's choice, and if freed the VP and the Muslim's key."),
     "TM-116": _e("auto", "The dice per zone with Portuguese settlements, a resource per 5 and a VP per 6; the CP."),
@@ -2229,17 +2233,6 @@ def _explor_finish(port, player, p, answers):
     return _form("Portuguese Explorations", _slots([("Naval squadron", ["ns"])], sp) + ([f] if f else [])) | {"data": {"step": "a"}}
 
 
-def _bull(port, player):
-    gv = port.gv()
-    rep = {"nid": "TM-130", "player": player}
-    if MN.papacy_ally(gv) != player:
-        rep["note"] = "the events are only for the player who controls the Papacy"
-    else:
-        rep["note"] = "the Excommunication or Crusade is applied by hand"
-    port.log("tm_event", rep)
-    return None
-
-
 _cp_d = lambda player, p: (p.get("data") or {}).get("cp")
 HANDLERS.update({
     "TM-001": H(_alhambra_begin, _alhambra_finish),
@@ -2253,7 +2246,6 @@ HANDLERS.update({
     "TM-010": H(_rise_begin, _rise_finish, cp=_cp_d),
     "TM-011": H(_explor_begin, _explor_finish, cp=_cp_d),
     "TM-012": H(_b12, _f12, cp=_cp_d),
-    "TM-130": H(_bull, cp=4),
 })
 REGISTRY.update({
     "TM-001": _e("partial", "Either the 4 units in Nasrid home spaces, or the VP for Granada.", "The assault reroll (played in the assault)."),
@@ -2492,9 +2484,10 @@ def _rebel_finish(port, player, p, answers):
 # TM-125 Morisco Uprising (partial)
 def _morisco_begin(port, player):
     gv = port.gv()
-    got = _draw(port, "muslim", "caravan")
+    cp_draw = getattr(port, "draw_cp_resource", None)
+    got = int(bool(cp_draw("muslim", "caravan"))) if cp_draw else _draw(port, "muslim", "caravan")
     port.log("tm_event", {"nid": "TM-125", "player": player, "resources": got,
-                          "note": "if the caravan resource awards no CP, put it back and draw again by hand"})
+                          **({} if cp_draw else {"note": "if the caravan resource awards no CP, put it back and draw again by hand"})})
     b = _board(gv, port.turn())
     sp = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "nasrid" and b.player_of(b.controller(s)) == "spain"
           and not any(m.get("space") == s and m.get("kind") in ("unit", "leader") for m in _ms(gv))]
@@ -4011,6 +4004,176 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
         else:
             out.append(f"{what} has nowhere to go (stays in {mv.place_name(sid)})")
     return out
+
+
+# ── the cards with rules of their own ───────────────────────────────────────
+
+SPANISH = ("castile", "aragon", "spain")
+
+
+# TM-022 Muley-Hacen seizes Zahara (20.1)
+def _zahara(port, player):
+    gv = port.gv()
+    turn = port.turn()
+    rep = {"nid": "TM-022", "player": player, "units": [], "control": ["Zahara"]}
+    gone = [m for m in _ms(gv) if m.get("space") == "zahara" and m.get("kind") == "unit" and E._power(m) in SPANISH]
+    if gone:
+        gv["tm_markers"] = [m for m in _ms(gv) if m not in gone]
+        rep["eliminated"] = f"{sum(int(m.get('v') or 1) for m in gone)} Spanish unit(s) in Zahara"
+    others = sorted({E._power(m) for m in _ms(gv) if m.get("space") == "zahara" and m.get("kind") in ("unit", "leader")
+                     and E._power(m) not in ("nasrid",) + SPANISH})
+    if others:
+        rep["displaced"] = displace(gv, turn, "zahara", others)
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "zahara", "nasrid")
+    _add_units(gv, "zahara", "nasrid.inf.1", 4)
+    rep["units"].append("the 4 Nasrid regulars in Zahara")
+    if _vp(gv, "muslim", "vp_zahara", "Muley Hacén seizes Zahara (1 VP)", 1):
+        rep["vp"] = 1
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-118 Treaty of Barcelona 1493 (20.7)
+def _barcelona(port, player):
+    gv = port.gv()
+    turn = port.turn()
+    rep = {"nid": "TM-118", "player": player}
+    if turn == 1 or gv.get("naples_dissolved"):
+        rep["note"] = "the Treaty cannot be signed on Turn 1 nor after the Death of Ferrante of Naples (20.7)"
+        port.log("tm_event", rep)
+        return None
+    d = de._tm_board_def()
+    b = _board(gv, turn)
+    # Ferdinand to Barcelona, even captive; to Zaragoza if Spain does not hold Barcelona; else he stays
+    fer = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") in ("ferdinand", "ferdinand_aragon")), None)
+    to = next((s for s in ("barcelona", "zaragoza") if b.player_of(b.controller(s)) == "spain"), None)
+    if fer is not None and to:
+        rep["ferdinand"] = mv.place_name(to)
+        fer["space"] = to
+    # Roussillon to Aragon, the non-Spanish units displaced
+    rous = []
+    for s in ("perpignan", "ceret"):
+        if b.player_of(b.controller(s)) == "france":
+            pw = sorted({E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")
+                         and E.player_of(E._power(m)) != "spain"})
+            de._tm_set_control(gv["tm_markers"], d, s, "aragon")
+            if pw:
+                rep.setdefault("displaced", []).extend(displace(gv, turn, s, pw))
+            rous.append(mv.place_name(s))
+    rep["roussillon"] = rous
+    # the home spaces each still holds of the other are given back; the difference in VP
+    b = _board(gv, turn)
+    worth = lambda sid: d["spaces"][sid].get("type") in ("key", "fortified", "strategic")
+    returned = {"spain": [], "france": []}
+    for sid, sp in d["spaces"].items():
+        homes = {sp.get("home"), sp.get("home2")}
+        holder = b.player_of(b.controller(sid))
+        if "france" in homes and holder == "spain":
+            back, frm = "france", "spain"
+        elif homes & {"castile", "aragon"} and b.controller(sid) == "france":
+            back, frm = (sp.get("home") if sp.get("home") in ("castile", "aragon") else sp.get("home2")), "france"
+        else:
+            continue
+        pw = sorted({E._power(m) for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader")
+                     and E.player_of(E._power(m)) == frm})
+        de._tm_set_control(gv["tm_markers"], d, sid, back)
+        if pw:
+            rep.setdefault("displaced", []).extend(displace(gv, turn, sid, pw))
+        returned[frm].append(sid)
+    rep["returned"] = {q: [mv.place_name(x) for x in v] for q, v in returned.items() if v}
+    ns, nf = sum(1 for x in returned["spain"] if worth(x)), sum(1 for x in returned["france"] if worth(x))
+    if ns != nf:
+        win = "spain" if ns > nf else "france"
+        de._tm_add_vp(gv, win, [{"type": "vp_barcelona", "label": "Treaty of Barcelona: spaces returned", "vp": abs(ns - nf)}])
+        rep["vp"], rep["vp_to"] = abs(ns - nf), win
+    if DIP.relation(gv, "france", "spain") == "war":
+        DIP._set_relation(gv, "france", "spain", None)
+        rep["peace"] = True
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-130 Papal Bull: Excommunication or Crusade (only for the Papacy's ally)
+def _muslim_ally_of(gv, q: str) -> bool:
+    return any(DIP.relation(gv, q, m) == "allied" for m in ("nasrid", "north_africa"))
+
+
+def _bull(port, player):
+    gv = port.gv()
+    if MN.papacy_ally(gv) != player:
+        port.log("tm_event", {"nid": "TM-130", "player": player, "note": "the events are only for the player who controls the Papacy"})
+        return None
+    excom = [q for q in CHRISTIAN if q != player and (_muslim_ally_of(gv, q) or DIP.relation(gv, q, "papacy") == "war")]
+    muslim_allied = any(_muslim_ally_of(gv, q) for q in CHRISTIAN)
+    wars = war_targets(gv, port.turn(), player, only=("nasrid", "north_africa"))
+    opts = []
+    if excom:
+        opts.append({"value": "excom", "label": "Bull of Excommunication: a card of a Christian player's hand discarded"})
+    if wars or muslim_allied:
+        opts.append({"value": "crusade", "label": "Bull of Crusade: a free war on a Muslim power and/or a card of the Muslim's hand discarded"})
+    if not opts:
+        port.log("tm_event", {"nid": "TM-130", "player": player,
+                              "note": "no Christian player allied to the Muslim or at war with the Papacy, and no Crusade possible"})
+        return None
+    fields = [_pick("bull", "Bull", opts)]
+    if excom:
+        fields.append(_pick("target", "Excommunicate (allied to the Muslim or at war with the Papacy)",
+                            [{"value": q, "label": PNAME[q]} for q in excom], 0, 1))
+    if wars:
+        fields.append(_pick("war", "Crusade: declare war for free on (optional)", wars, 0, 1))
+    if muslim_allied:
+        fields.append(_pick("mdiscard", "Crusade: discard a card of the Muslim's hand (he is allied with a Christian player)",
+                            [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}], 0, 1))
+    return _form("Papal Bull", fields, text="The card is discarded at random from the hand (never seen by you).")
+
+
+def _random_discard(port, faction: str) -> bool:
+    cid = getattr(port, "random_card", lambda f: None)(faction)
+    if not cid:
+        return False
+    port.discard_card(faction, cid)
+    return True
+
+
+def _bull_finish(port, player, p, answers):
+    keys = [f["key"] for f in p["form"]["fields"]]
+    which = _chosen(answers, _field(p, "bull"))[0]
+    rep = {"nid": "TM-130", "player": player}
+    if which == "excom":
+        t = _chosen(answers, _field(p, "target")) if "target" in keys else []
+        if not t:
+            raise Refused("Choose the Christian player to excommunicate")
+        rep["excommunicated"] = t[0]
+        rep["discarded"] = _random_discard(port, t[0])
+    else:
+        if "war" in keys:
+            w = _declare_if(port, player, p, answers, "Papal Bull (Crusade)")
+            if w:
+                rep["war"] = DIP.NAMES.get(w["target"], w["target"])
+        if "mdiscard" in keys and (_chosen(answers, _field(p, "mdiscard")) or ["no"])[0] == "yes":
+            rep["discarded"] = _random_discard(port, "muslim")
+            rep["excommunicated"] = "muslim"
+    port.log("tm_event", rep)
+    return None
+
+
+HANDLERS.update({"TM-022": H(_zahara), "TM-118": H(_barcelona), "TM-130": H(_bull, _bull_finish, cp=4)})
+FORCED_EVENTS |= {"TM-022"}
+REGISTRY.update({
+    "TM-022": _e("auto", "Zahara to the Nasrids, the 4 Nasrid regulars there, the Spanish units there eliminated and the others "
+                         "displaced (12.5), the Muslim's VP; and the Reconquest's state of war."),
+    "TM-118": _e("auto", "Ferdinand to Barcelona (even captive; Zaragoza if Spain does not hold Barcelona), Roussillon to Aragon "
+                         "(non-Spanish units displaced), each one's home spaces held by the other given back with the difference "
+                         "as Barcelona VP, and peace between Spain and France (20.7); not on Turn 1 nor after Ferrante's death."),
+    "TM-130": _e("auto", "For the Papacy's ally: the Excommunication (a random card of a Christian player allied to the Muslim or "
+                         "at war with the Papacy, discarded) or the Crusade (a free war on a Muslim power and/or a random card of an "
+                         "allied Muslim's hand discarded); the 4 CP."),
+    "TM-125": _e("partial", "The caravan resource that awards CP (the others back to the pool) and, in the spaces the Muslim "
+                            "chooses, the Morisco Uprising markers and regulars; their Winter effects (20.1).",
+                 "The Morisco units' other special rules of 20.1 (as they move and fight)."),
+})
 
 
 # ── the flow ─────────────────────────────────────────────────────────────────

@@ -97,3 +97,12 @@ class EventPort(DbPort):
         de.show_cards_to_player(self.db, self.game, pl, other.user_id, hand, "hand", self.uid, self.uname,
                                 to_faction=to, notes="card event")
         return len(hand)
+
+    def draw_cp_resource(self, faction: str, deck: str) -> bool:
+        """A resource that awards CP: the others drawn go back to the pool (8.4)."""
+        pl = self._player(faction)
+        if pl is None:
+            return False
+        got, _skipped = de.tm_draw_cp_resource(self.db, self.game, pl, self.turn(), self.uid, self.uname,
+                                               reason="card event", deck_type=deck)
+        return got is not None

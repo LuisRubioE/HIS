@@ -731,3 +731,23 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   la carta robada a España se devuelve o se cambia por una tuya. Diplomatic Movements: el
   descarte adicional.
 - Diplomatic Movements sigue parcial sólo por su momento de juego (titular o primera carta).
+
+## 27. Cartas con reglas propias (2 de diciembre)
+
+- Muley-Hacen seizes Zahara (TM-022): Zahara nazarí, los 4 regulares nazaríes, las unidades
+  españolas allí eliminadas y las de otras potencias desplazadas (12.5), 1 PV al musulmán; también
+  cuando la exige el Invierno (FORCED_EVENTS). La guerra de la Reconquista ya la ponía el interruptor.
+- Treaty of Barcelona (TM-118; 20.7 b): no en el Turno 1 ni tras la muerte de Ferrante. Fernando a
+  Barcelona aunque esté cautivo (Zaragoza si España no tiene Barcelona; si tampoco, no se mueve); el
+  Rosellón francés a Aragón con desplazamiento; cada uno devuelve los espacios natales del otro que
+  tenga (Francia: sólo la propia potencia francesa, no Cataluña) y quien devuelve más claves,
+  fortificados y estratégicos gana la diferencia en PV de Barcelona; paz entre España y Francia.
+- Papal Bull (TM-130), sólo para el aliado del Papado: Excomunión (una carta al azar de un jugador
+  cristiano aliado del musulmán o en guerra con el Papado, descartada) o Cruzada (guerra gratuita a
+  una potencia musulmana y/o una carta al azar del musulmán si está aliado con un cristiano); 4 CP.
+- Resistance of the Beltranejos (TM-107; 20.4): Tui y Sanabria vuelven a los Beltranejos con
+  desplazamiento; `gv["tui_key"]`: Tui vale 1 PV a Portugal mientras la tengan (`tm_vp.compute` y
+  `computeVP`); en cuanto la controla otro, el marcador se va para siempre (`tm_vp.refresh`).
+- Morisco Uprising (TM-125): la caravana se roba hasta dar con una que dé CP
+  (`tm_draw_cp_resource(deck_type="caravan")`).
+- Pendiente: el canje de unidades de Holy War (TM-079) dentro de sus batallas.

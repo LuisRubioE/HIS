@@ -3055,16 +3055,16 @@ def _tm_refill_colonies(
 def tm_draw_cp_resource(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
     turn: int, user_id: Optional[int], user_name: str,
-    reason: Optional[str] = None, reshuffle: bool = True,
+    reason: Optional[str] = None, reshuffle: bool = True, deck_type: str = "naval",
 ):
-    """Draw naval resources until one that awards CP comes up (8.4, 18.8).
-    The others are shown in the log and go back to the reserve (the
+    """Draw naval resources (or caravan ones: Morisco Uprising) until one that awards CP
+    comes up (8.4, 18.8). The others are shown in the log and go back to the reserve (the
     bottom of the pool, reshuffled afterwards). The CP one goes to the
     player's Warehouse. Returns (instance or None, skipped names)."""
     from sqlalchemy import func
     pool = lambda: db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
-        models.CastleGameCardInstance.deck_type == "naval",
+        models.CastleGameCardInstance.deck_type == deck_type,
         models.CastleGameCardInstance.state == "in_deck",
     )
     skipped = []
@@ -3098,7 +3098,7 @@ def tm_draw_cp_resource(
     if drawn:
         _log(db, game.id, turn, user_id, user_name, "draw_cp_resource", data, card_instance_id=drawn.id)
         if reshuffle:
-            reshuffle_deck(db, game, user_id, user_name, deck_type="naval")
+            reshuffle_deck(db, game, user_id, user_name, deck_type=deck_type)
     else:
         _log(db, game.id, turn, user_id, user_name, "draw_cp_resource_failed", data)
     return drawn, skipped

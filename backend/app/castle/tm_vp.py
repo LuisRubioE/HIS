@@ -83,6 +83,10 @@ def compute(gv: dict, turn: int) -> Dict[str, dict]:
         two = sp.get("type") == "key" and who in DOUBLE_HOME and who in (sp.get("home"), sp.get("home2"))
         out[pl]["base"] += 2 if two else 1
         out[pl]["spaces"].append(sid)
+    # 20.4 Resistance of the Beltranejos: Tui is a key worth 1 VP to Portugal while the Beltranejos hold it
+    if gv.get("tui_key") and mp.controller("tui") == "beltranejos" and "tui" not in blocked:
+        out["portugal"]["base"] += 1
+        out["portugal"]["spaces"].append("tui")
     raw = gv.get("tm_vp")
     tv = raw if isinstance(raw, dict) else {"store": VP_START_STORE, "corsairs": 0}
     store = tv.get("store") if isinstance(tv.get("store"), dict) else {}
@@ -115,6 +119,12 @@ def refresh(db, game, user_id: Optional[int] = None, user_name: str = "system",
     from . import models as m
     from .deck_engine import _log
     t = turn if turn is not None else (game.current_turn or 1)
+    gv0 = game.game_variables or {}
+    if gv0.get("tui_key") and _Map(gv0, t).controller("tui") != "beltranejos":
+        # 20.4: once another power holds Tui, the square marker goes and it is a simple space again
+        from .deck_engine import _tm_save_gv
+        _tm_save_gv(db, game, dict(gv0, tui_key=False))
+        _log(db, game.id, t, user_id, user_name, "tm_tui_key_lost", {})
     want = totals(game.game_variables or {}, t)
     players = db.query(m.CastleGamePlayer).filter(m.CastleGamePlayer.game_id == game.id,
                                                    m.CastleGamePlayer.faction.in_(PLAYERS)).all()

@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=84';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=87';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=88';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9655,6 +9655,14 @@ function _formatLogEntryText(e) {
       if ((d.deactivated || []).length) parts.push('deactivated ' + d.deactivated.map(x => esc(x.minor) + ((x.moved || []).length ? ` (${x.moved.map(esc).join(', ')} back to it)` : '')).join(', '));
       if ((d.returned || []).length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
       if ((d.displaced || []).length) parts.push(`displaced: ${d.displaced.map(esc).join(', ')}`);
+      if (d.eliminated) parts.push(`eliminated: ${esc(d.eliminated)}`);
+      if (d.ferdinand) parts.push(`Ferdinand to ${esc(d.ferdinand)}`);
+      if ((d.roussillon || []).length) parts.push(`Roussillon to Aragon: ${d.roussillon.map(esc).join(', ')}`);
+      Object.entries(d.returned || {}).forEach(([q, xs]) => parts.push(`${f(q)} gives back ${xs.map(esc).join(', ')}`));
+      if (d.vp_to) parts.push(`${f(d.vp_to)} +${d.vp} Barcelona VP`);
+      if (d.peace) parts.push('Spain and France at peace');
+      if (d.excommunicated) parts.push(`${f(d.excommunicated)} ${d.discarded ? 'discards a card at random' : 'has no card to discard'}`);
+      if (d.war) parts.push(`a Crusade: war on ${esc(d.war)}`);
       Object.entries(d.papal_vp || {}).forEach(([q, n]) => parts.push(`${f(q)} +${n} VP for returning Rome or Ravenna (21.7)`));
       if ((d.wars_ended || []).length) parts.push(`the new Pope ends the war with ${d.wars_ended.map(f).join(', ')}`);
       if ((d.restored || []).length) parts.push(`restored: ${d.restored.map(esc).join(', ')}`);
@@ -9717,6 +9725,8 @@ function _formatLogEntryText(e) {
       return d.winner ? `⚓ The Ottoman-Venetian War is won by the ${d.winner === 'christian' ? 'Christians' : 'Muslims'}: ${home}${d.as ? ` (as ${esc(d.as)})` : ''}, each with a regular; ${vp}; Kemal Reis ${d.kemal ? `to ${esc(d.kemal)}` : 'leaves the game'}; the Great Captain to ${esc(d.great_captain || '?')}; the card leaves the game`
         : `⚓ The Ottoman-Venetian War ends with no fleet left on either side; the card leaves the game`;
     }
+    case 'tm_tui_key_lost':
+      return `Tui is no longer the Beltranejos': its square marker goes and it is a simple space again (20.4)`;
     case 'tm_maximilian_to_war':
       return `🦅 Maximilian joins the ${esc(d.war)} (20.7 step 4)`;
     case 'tm_foreign_war_start':
