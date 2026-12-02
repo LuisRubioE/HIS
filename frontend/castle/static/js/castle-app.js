@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=84';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=83';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=84';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9695,6 +9695,20 @@ function _formatLogEntryText(e) {
       return d.result === 'taken' ? `🦅 ${esc(d.place)} falls to Maximilian: ${d.garrison} independent units stay as its garrison; Maximilian leaves the map`
         : d.result === 'beaten' ? `🦅 Maximilian is beaten at ${esc(d.place)}: his whole formation leaves the map`
         : `🦅 Maximilian has too few units left to besiege ${esc(d.place)}: his formation leaves the map`;
+    case 'tm_ov_war_start':
+      return `⚓ The Ottoman-Venetian War begins (20.9): a Venetian and a Spanish squadron with the Great Captain against three Ottoman squadrons with Kemal Reis; ${f(d.venice_by)} fights the Venetian one${d.venice_deactivated ? ' (Venice, the Muslim\'s ally, is deactivated)' : ''}`;
+    case 'tm_ov_war_round': {
+      const c = d.christian || {}, m = d.muslim || {};
+      return `⚓ Ottoman-Venetian War, ${f(d.player)} fights${d.first ? ' (the free first round)' : ''}: Christians ${(c.dice || []).join(' ')} → ${c.hits} hit${c.hits === 1 ? '' : 's'}${c.great_captain ? ` (Great Captain ${c.great_captain} ${c.great_captain === 1 ? 'die' : 'dice'})` : ''} · Muslims ${(m.dice || []).join(' ')} → ${m.hits}; ${d.ottoman_sunk} Ottoman sunk, ${d.christian_sunk} Christian sunk${(d.christian_lost || []).length ? ` (${d.christian_lost.map(esc).join(', ')})` : ''}`;
+    }
+    case 'tm_ov_war_losses':
+      return `⚓ Ottoman-Venetian War: the ${(d.lost || []).map(esc).join(', ')} squadron is sunk`;
+    case 'tm_ov_war_end': {
+      const home = Object.entries(d.home || {}).map(([k, v]) => `${esc(k)} to ${v ? esc(v) : '(nowhere: removed)'}`).join(', ');
+      const vp = Object.entries(d.vp || {}).map(([p, n]) => `${f(p)} +${n} VP`).join(', ');
+      return d.winner ? `⚓ The Ottoman-Venetian War is won by the ${d.winner === 'christian' ? 'Christians' : 'Muslims'}: ${home}${d.as ? ` (as ${esc(d.as)})` : ''}, each with a regular; ${vp}; Kemal Reis ${d.kemal ? `to ${esc(d.kemal)}` : 'leaves the game'}; the Great Captain to ${esc(d.great_captain || '?')}; the card leaves the game`
+        : `⚓ The Ottoman-Venetian War ends with no fleet left on either side; the card leaves the game`;
+    }
     case 'tm_maximilian_to_war':
       return `🦅 Maximilian joins the ${esc(d.war)} (20.7 step 4)`;
     case 'tm_foreign_war_start':

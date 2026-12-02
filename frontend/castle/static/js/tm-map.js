@@ -1268,6 +1268,20 @@ function renderSieges(box) {
       rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2">${homes.length > 1 ? `<select data-fwhome="${box}" title="Where the units go if the war is won (20.9)">${homes.map(k => `<option value="${k}">${ESC(placeName(k))}</option>`).join('')}</select> ` : ''}<button class="btn-primary btn-sm" data-fw="${box}" title="Fight Foreign War (20.9): a field battle between all your units on the card and all the independents there; no extra dice for them and no retreat. Combat and response cards are allowed. Won when no independent is left: your units go home and you take the War Winner VP.">Fight (1 CP)</button></span>⚔ <strong>${ESC(placeName(box))}</strong>: ${own} of yours against ${ind} independent${ind === 1 ? '' : 's'}</div>`);
     });
   }
+  // The Ottoman-Venetian War (20.9; castle/games/tm/ov_war.py): a naval round on its card, 1 CP (2 for the Great Captain's 2 dice)
+  const ov = (S.game.game_variables || {}).tm_ov_war;
+  if (!ro && !busy && ov && ov.active) {
+    const on = S.markers.filter(m => m.space === 'ottoman_venetian_war');
+    const n = (ct) => on.filter(m => m.kind === 'unit' && m.ctype === ct).length;
+    const vctl = playerOf(((S.game.game_variables || {}).tm_minors || {}).venice?.control);
+    const vby = ['spain', 'france', 'portugal'].includes(vctl) ? vctl : 'portugal';
+    const fighters = [...new Set([n('spain.nsw') ? 'spain' : null, n('venice.nsw') ? vby : null, n('ottoman.ns') ? 'muslim' : null].filter(Boolean))];
+    const gc = on.some(m => m.kind === 'leader' && m.id === 'gran_capitan');
+    if (fighters.includes(me) || mod) {
+      const christian = me !== 'muslim';
+      rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2"><button class="btn-primary btn-sm" data-ov="1" title="Fight Foreign War (20.9): every naval unit rolls 2 dice for its side, Kemal Reis 1, the Great Captain 1, your side 1 more; a 5 or 6 hits and two hits sink a unit; no retreat. You choose the Christian losses.">Fight (1 CP)</button>${christian && gc ? ` <button class="btn-secondary btn-sm" data-ov="2" title="The Great Captain rolls 2 dice instead of 1 (20.9)">Fight, Great Captain 2 dice (2 CP)</button>` : ''}</span>⚓ <strong>Ottoman-Venetian War</strong>: ${n('spain.nsw') + n('venice.nsw')} Christian squadron${n('spain.nsw') + n('venice.nsw') === 1 ? '' : 's'}${gc ? ' and the Great Captain' : ''} against ${n('ottoman.ns')} Ottoman${on.some(m => m.kind === 'leader' && m.id === 'kemal_reis') ? ' and Kemal Reis' : ''}</div>`);
+    }
+  }
   pend.forEach(p => {
     const mine = p.player === me || mod;
     rows.push(`<div class="tm-row text-xs">⚠ The siege of <strong>${ESC(placeName(p.space))}</strong> is broken: ${ESC(PLAYER_LABEL[p.player] || p.player)} must retreat (15.3)
@@ -1290,6 +1304,11 @@ function renderSieges(box) {
     const box = b.dataset.fw, sel = div.querySelector(`[data-fwhome="${box}"]`);
     b.disabled = true;
     try { await S.ctx.api.tmForeignWar(S.game.id, { box, home: sel ? sel.value : null }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('No battle: ' + e.message); b.disabled = false; }
+  }));
+  div.querySelectorAll('[data-ov]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await S.ctx.api.tmForeignWar(S.game.id, { box: 'ottoman_venetian_war', two_cp: b.dataset.ov === '2' }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { alert('No battle: ' + e.message); b.disabled = false; }
   }));
   div.querySelectorAll('[data-srgo]').forEach(b => b.addEventListener('click', async () => {

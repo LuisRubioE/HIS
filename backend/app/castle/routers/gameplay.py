@@ -2294,8 +2294,9 @@ def tm_event_answer(
 
 
 class _TmForeignWarIn(BaseModel):
-    box: str                          # war_burgundy | war_brittany | tribal_insurrection
+    box: str                          # war_burgundy | war_brittany | tribal_insurrection | ottoman_venetian_war
     home: Optional[str] = None        # where the units go if the war is won (Portugal: a home key)
+    two_cp: bool = False              # Ottoman-Venetian War: a Christian spends 2 CP for the Great Captain's 2 dice
 
 
 @router.post("/games/{game_id}/tm/foreign-war")
@@ -2310,6 +2311,8 @@ def tm_foreign_war(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
+    if body.box == "ottoman_venetian_war":
+        return _tm_ov_war_fight(db, game, current_user, body, faction)
     mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -2326,6 +2329,30 @@ def tm_foreign_war(
                             note=body.box)
     db.commit()
     return {"engagement": _public(st)}
+
+
+def _tm_ov_war_fight(db, game, current_user, body, faction):
+    """The Ottoman-Venetian War (20.9; castle/games/tm/ov_war.py): a round for 1 CP (a Christian
+    may spend 2 for the Great Captain's 2 dice); the losses or the way home asked as the card's form."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import events as tm_events
+    from ..games.tm import ov_war as tm_ov
+    from ..games.tm.events_db import EventPort
+    player = _tm_actor(game, current_user, faction)
+    port = EventPort(db, game, current_user.id, current_user.display_name)
+    if tm_events.pending(port.gv()):
+        raise HTTPException(400, "An event is waiting for an answer; finish it first")
+    two = bool(body.two_cp) and player != "muslim"
+    try:
+        form = tm_ov.fight(port, player, cp=2 if two else 1)
+        if form:
+            tm_events.ask_later(port, "TM-129", "Ottoman-Venetian War", player, form)
+    except (tm_eng.Refused, tm_events.Refused) as e:
+        raise HTTPException(400, str(e))
+    deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
+                            cp=2 if two else 1, note="ottoman_venetian_war")
+    db.commit()
+    return {"ov_war": (game.game_variables or {}).get("tm_ov_war"), "event": tm_events.pending(game.game_variables or {})}
 
 
 class _TmWeddingIn(BaseModel):

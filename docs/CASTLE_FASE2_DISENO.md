@@ -634,3 +634,29 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
 - Si la carta activa a la vez un socorro (paso 1) y la reconquista, ésta espera al socorro;
   con la reconquista en marcha, Maximiliano no va a la guerra exterior (paso 4).
 - TM-013 pasa a la marca automática completa.
+
+## 23. La guerra otomano-veneciana (TM-129; 20.9; 2 de diciembre)
+
+- `games/tm/ov_war.py`; la guerra vive en `gv["tm_ov_war"]` y en la casilla
+  `ottoman_venetian_war`.
+- Al jugarse: la escuadra veneciana y la española de las espadas cruzadas y tres otomanas a
+  la carta; el Gran Capitán con los cristianos (aunque esté capturado, sitiado o fuera del
+  mapa); Kemal Reis con los musulmanes (sale del mapa, o vuelve sólo para esta guerra si
+  Barbarroja ya lo había sustituido). Venecia aliada del musulmán se desactiva; su escuadra
+  la lleva Portugal (también con Venecia neutral) o el aliado cristiano de Venecia. Quien
+  jugó la carta puede librar gratis la primera ronda. Los 2 CP de la carta, una vez.
+- Ronda (Fight Foreign War, 1 CP; un cristiano puede gastar 2 para los 2 dados del Gran
+  Capitán): 2 dados por unidad naval, Kemal Reis 1, el Gran Capitán 1 (2 en la ronda
+  gratuita de un evento cristiano o por 2 CP), el bando que actúa 1 más. 5 o 6 impacta;
+  cada dos impactos hunden una unidad; sin retirada; los líderes no mueren; lo hundido sale
+  del juego. Las pérdidas cristianas las elige quien gasta los CP.
+- Fin: los supervivientes a casa, un puerto por potencia ganadora (la española a un puerto
+  español de Italia o Sicilia; la veneciana a Venecia; las otomanas, como escuadras o
+  corsarios, a un puerto natal bereber u Otranto si es musulmán), con un regular cada una
+  (aragonés, veneciano, otomanos); Kemal Reis a casa (con la flota si ganan los musulmanes)
+  salvo que Barbarroja lo hubiera sustituido; el Gran Capitán a un espacio natal aragonés o
+  castellano controlado y no sitiado; PV: cristianos, España 1 y quien lleve la escuadra
+  veneciana 1; musulmanes 2; la carta sale del juego.
+- Las decisiones (ronda gratuita, pérdidas, puerto y escuadras o corsarios) usan el
+  formulario de eventos (`events.ask_later` para las que llegan tras un combate, sin CP).
+- Pendiente a mano: que Venecia no pueda aliarse con el musulmán mientras dure la guerra.

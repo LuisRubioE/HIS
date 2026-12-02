@@ -3533,10 +3533,48 @@ def _renaissance_finish(port, player, p, answers):
     return None
 
 
-# TM-129 Ottoman-Venetian War (partial)
+# TM-129 Ottoman-Venetian War (20.9; games/tm/ov_war.py)
 def _otto_venice(port, player):
-    port.log("tm_event", {"nid": "TM-129", "player": player, "note": "the naval foreign war (20.9) is set up and fought by hand"})
+    from . import ov_war as OV
+    if OV.state(port.gv()):
+        port.log("tm_event", {"nid": "TM-129", "player": player, "note": "the war is already being fought"})
+        return None
+    OV.setup(port, player)
+    return _form("Ottoman-Venetian War", [_pick("go", "Fight a first round now, for free", [
+        {"value": "yes", "label": "Yes" + (" (the Great Captain rolls 2 dice)" if player != "muslim" else "")},
+        {"value": "no", "label": "No"}])]) | {"data": {"step": "ov_free"}}
+
+
+def _otto_venice_finish(port, player, p, answers):
+    from . import ov_war as OV
+    step = (p.get("data") or {}).get("step")
+    try:
+        if step == "ov_free":
+            if _chosen(answers, _field(p, "go"))[0] != "yes":
+                return None
+            return OV.fight(port, player, cp=0, first=True)
+        if step == "ov_losses":
+            return OV.take_losses(port, _chosen(answers, _field(p, "lose")))
+        if step == "ov_end":
+            face = (_chosen(answers, _field(p, "as")) or ["S"])[0] if any(f["key"] == "as" for f in p["form"]["fields"]) else "S"
+            OV.finish(port, _chosen(answers, _field(p, "port"))[0], face)
+            return None
+    except E.Refused as e:
+        raise Refused(str(e))
     return None
+
+
+def ask_later(port, nid: str, name: str, player: str, form: dict) -> dict:
+    """A form of a card already played (the Ottoman-Venetian War's losses or way home,
+    after a Fight Foreign War action): asked through the event panel, no CP given."""
+    if pending(port.gv()):
+        raise Refused("Another event is waiting for an answer; finish it first")
+    p = {"nid": nid, "name": name, "player": player, "headline": False, "turn": port.turn(), "data": {"later": True},
+         "level": (REGISTRY.get(nid) or {}).get("level")}
+    _set_form(p, form)
+    port.save_gv(dict(port.gv(), tm_event=p))
+    port.log("tm_event_ask", {"nid": nid, "name": name, "player": p["asks"], "title": form["title"]})
+    return p
 
 
 HANDLERS.update({
@@ -3544,7 +3582,7 @@ HANDLERS.update({
     "TM-071": H(_desert_begin, _desert_finish, cp=_cp_d),
     "TM-079": H(_holywar, _holywar_finish, cp=6),
     "TM-080": H(_renaissance_begin, _renaissance_finish, cp=lambda player, p: 2),
-    "TM-129": H(_otto_venice, cp=2),
+    "TM-129": H(_otto_venice, _otto_venice_finish, cp=lambda player, p: None if (p.get("data") or {}).get("later") else 2),
 })
 REGISTRY.update({
     "TM-068": _e("partial", "Unrest in Auch and the two spaces chosen next to it, Armagnac -3, two other houses -1.",
@@ -3553,7 +3591,10 @@ REGISTRY.update({
                  "The second option (Portugal's discard and its units in Fez)."),
     "TM-079": _e("partial", "The 6 CP.", "The free declaration of war; trading units in its battles."),
     "TM-080": _e("partial", "The 2 CP, the card drawn, France's choice to lower three houses for 1 VP.", "Playing the next card as a new impulse."),
-    "TM-129": _e("partial", "The 2 CP.", "The naval foreign war itself (20.9)."),
+    "TM-129": _e("auto", "The naval foreign war of 20.9: the units and leaders on the card, Venice deactivated if the Muslim's "
+                         "ally, the free first round, each Fight Foreign War round (2 dice a unit, Kemal Reis and the Great "
+                         "Captain, the acting side +1; a unit sunk for two hits; the Christian losses chosen), the way home with "
+                         "a regular a unit, the leaders back, the VP, the card out of the game; and the 2 CP."),
 })
 
 
