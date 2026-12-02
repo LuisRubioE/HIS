@@ -1686,11 +1686,12 @@ def _auto_draw_for_players(
             if drawn:
                 drawn_counts[player.faction or str(player.id)] = drawn
 
-        # Auto-pass players who end up with 0 cards in hand
+        # Auto-pass players who end up with 0 cards in hand (IE's National Goals are not cards to play)
         total_in_hand = db.query(models.CastleGameCardInstance).filter(
             models.CastleGameCardInstance.game_id == game.id,
             models.CastleGameCardInstance.state == "in_hand",
             models.CastleGameCardInstance.held_by_player_id == player.id,
+            models.CastleGameCardInstance.deck_type != "ng",
         ).count()
         if total_in_hand == 0 and not player.passed_current_turn:
             player.passed_current_turn = True
@@ -1708,8 +1709,10 @@ def _auto_draw_for_players(
 
 def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None:
     """Auto-pass a player the moment they run out of cards in hand — with no card
-    they can't take an impulse, so they'd only have to pass manually. Counts ALL
-    in-hand cards (any deck type), so a held treasure/resource keeps them active."""
+    they can't take an impulse, so they'd only have to pass manually. Counts the
+    in-hand cards of every deck type (a held treasure/resource keeps them active)
+    except IE's National Goals, which sit in the hand but are never played as an
+    impulse (2 December 2026: IE players with no card left were never passed)."""
     if player is None or player.faction == "moderator" or player.passed_current_turn:
         return
     # PIP Turn 1 opening (Civitate, diplomacy, Macedonian): Normandy plays its
@@ -1720,6 +1723,7 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleGameCardInstance.state == "in_hand",
         models.CastleGameCardInstance.held_by_player_id == player.id,
+        models.CastleGameCardInstance.deck_type != "ng",
     ).count()
     if in_hand == 0:
         player.passed_current_turn = True
