@@ -133,3 +133,11 @@ def test_diplomatic_movements_discards_first():
     assert [f["key"] for f in p["form"]["fields"]] == ["discard", "minor"]
     EV.answer(port, "spain", {"discard": ["1"], "minor": [p["form"]["fields"][1]["options"][0]["value"]]})
     assert port.discarded == [("spain", 1)]
+
+
+def test_the_marks_of_the_cards_automated_lately_are_not_overwritten():
+    """A later REGISTRY line once put Kingdom Tribute back to partial: the effective marks."""
+    want = {"TM-003": "auto", "TM-033": "auto", "TM-067": "auto", "TM-092": "auto", "TM-081": "auto", "TM-083": "auto",
+            "TM-099": "auto", "TM-123": "auto", "TM-127": "auto", "TM-022": "auto", "TM-118": "auto", "TM-130": "auto",
+            "TM-107": "auto", "TM-124": "auto", "TM-129": "auto", "TM-013": "auto"}
+    assert {k: EV.REGISTRY[k]["level"] for k in want} == want

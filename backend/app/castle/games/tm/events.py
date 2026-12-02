@@ -4327,5 +4327,3 @@ REGISTRY.update({
 REGISTRY["TM-120"] = _e("partial", "Borgia and 4 of your militia in your Italian space; for France, the independent Italian spaces without "
                                    "troops; Borgia leaves the map when the turn ends.", "21.7 with Alexander VI.")
 
-REGISTRY["TM-081"] = _e("partial", "The 2 or 3 cards, the -1 Card marker for next turn and, with 3, the resource and each other player's "
-                                   "unrest marker in a space of yours (each one chooses).", "The card you discard (with Discard).")
