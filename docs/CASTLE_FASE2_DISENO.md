@@ -573,3 +573,16 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   Isabel y Alfonso con la Paz de Alcaçovas se casan sin dote). La tirada de la boda sigue
   en la Fase de Bodas. Cada opción lleva su coste; el menú muestra «1+ CP» cuando varía
   y desactiva lo que no cabe en los CP que quedan.
+
+## 19. Los líderes vuelven del Track de Turnos (8.1; 2 de diciembre)
+
+- Al cambiar de turno, el Track de Turnos se sigue vaciando en la reserva (escuadras,
+  Naos), salvo los líderes de TM, que esperan a la Fase de Robo del turno nuevo.
+- `winter.turn_track_leaders`: un líder de ejército entra en un espacio natal controlado
+  (clave, fortificado, estratégico; entre iguales, donde más unidades tenga su poder); un
+  líder naval en un puerto natal bajo control amigo (donde más escuadras tenga su jugador;
+  luego clave, fortificado, estratégico). Sin sitio, sigue en el Track y lo intenta el turno
+  siguiente. El jugador puede mover después el líder a otra clave de su poder (8.1).
+- Corregido: un líder nuevo de la Tabla de Líderes o uno de vuelta de la cuarentena de la
+  Peste que no tenía dónde entrar desaparecía; ahora espera en el Track de Turnos.
+- Los de la cuarentena del Invierno (18.5) siguen volviendo a los dos turnos (`tm_quarantine`).

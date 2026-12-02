@@ -450,6 +450,7 @@ def _univ_finish(port, player, p, answers):
 def _sagres(port, player):
     gv = port.gv()
     rep = {"nid": "TM-091", "player": player}
+    gv["tm_sagres_played"] = True          # Portugal's third Nao a turn on Turns 1 and 2 (17.4; actions.py)
     if _vp(gv, "portugal", "vp_henry", "Henry the Navigator (1 VP)", 1):
         rep["vp"] = 1
     port.save_gv(gv)

@@ -1514,6 +1514,13 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     quarantine = list(gv.get("tm_quarantine") or [])
     keep_q, back = _tmw.quarantine_returns(ms, quarantine, turn, b)
     changes += back
+    # 8.1: the leaders waiting on the Turn Track (after the table: one it replaced does not come back)
+    back_tt = _tmw.turn_track_leaders(ms, b)
+    changes += back_tt
+    if back_tt and len(keep_q) == len(quarantine):
+        gv = dict(game.game_variables or {})
+        gv["tm_markers"] = ms
+        _tm_save_gv(db, game, gv)
     if len(keep_q) != len(quarantine):
         gv = dict(game.game_variables or {})
         gv["tm_quarantine"] = keep_q
@@ -8988,7 +8995,9 @@ def _clear_turn_track(db: Session, game: models.CastleGame, turn: int,
     markers = gv.get(key)
     if not isinstance(markers, list):
         return
-    kept = [m for m in markers if not (isinstance(m, dict) and m.get(where) == "turn_track")]
+    # TM's leaders stay there: they re-enter in the Card Draw Phase (8.1; _tm_card_draw_upkeep)
+    kept = [m for m in markers if not (isinstance(m, dict) and m.get(where) == "turn_track"
+                                       and not (game.game_type_code == "tm" and m.get("kind") == "leader"))]
     if len(kept) == len(markers):
         return
     gv[key] = kept

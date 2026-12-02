@@ -9159,9 +9159,9 @@ function _formatLogEntryText(e) {
     case 'tm_forts_topped': return `🏰 Card Draw Phase, Turn ${d.turn}: fortress markers back to two (${Object.entries(d.added || {}).map(([p, n]) => `${esc(p.charAt(0).toUpperCase() + p.slice(1))} +${n}`).join(', ')})`;
     case 'tm_mesta_placed': return `🐑 Card Draw Phase, Turn ${d.turn}: Mesta roll ${d.die}, the Mesta marker goes to ${esc(d.space || '?')} (8.2)`;
     case 'tm_personages': {
-      const ls = (d.leaders || []).map(l => l.change === 'removed' ? `${esc(l.leader)} leaves` : `${esc(l.leader)} ${esc(l.change)}${l.space ? ` in ${esc(l.space)}` : ' (no home space under its control: placed when there is one)'}`);
+      const ls = (d.leaders || []).map(l => l.change === 'removed' ? `${esc(l.leader)} leaves` : `${esc(l.leader)} ${esc(l.change)}${l.space ? ` in ${esc(l.space)}` : ' (no home space under its control: it waits on the Turn Track and tries again next turn)'}`);
       if (d.berbers) ls.push('the Tlemcen Berbers enter (a regular in Tlemcen, militia in Oran and Bejaía)');
-      return `👑 Card Draw Phase, Turn ${d.turn} (8.1): ${ls.join('; ')}.${(d.leaders || []).some(l => l.change === 'enters') ? ' A new leader may be moved to any other key its power controls.' : ''}`;
+      return `👑 Card Draw Phase, Turn ${d.turn} (8.1): ${ls.join('; ')}.${(d.leaders || []).some(l => l.space && (l.change === 'enters' || /^back from/.test(l.change))) ? ' A leader placed now may be moved to any other key its power controls (8.1).' : ''}`;
     }
     case 'tm_winter_upkeep': {
       const P = (s) => esc((s || '?').charAt(0).toUpperCase() + (s || '?').slice(1));
