@@ -882,3 +882,76 @@ def test_alhama_and_ransom():
     sid = _opt0(p, "l0")
     EV.answer(port, "france", {"l0": sid})
     assert next(m for m in port._gv["tm_markers"] if m.get("id") == "louis_xi")["space"] == sid and port.cps == [("portugal", 3)]
+
+
+# ── batch 8: settlements ────────────────────────────────────────────────────
+
+class FakeCols(FakeHands):
+    def colony_take(self, name, state, faction, why):
+        self._gv["colonies"][name]["resource_id"] = None
+        self.journal.append(("colony_take", {"name": name, "state": state, "to": faction}))
+
+    def colony_owner(self, name, owner):
+        self._gv["colonies"][name]["owner"] = owner
+
+
+def _cols(gv, explored=()):
+    gv["colonies"] = {"cape_verde": {"owner": "spain", "ocean": "ocean_1", "resource_id": 7},
+                      "elmina": {"owner": "spain", "ocean": "ocean_1", "resource_id": None},
+                      "x2": {"owner": "france", "ocean": "ocean_2", "resource_id": 9}}
+    from app.castle.games.tm import weddings as W
+    for z in explored:
+        gv["tm_markers"].append({"kind": "control", "space": z, "power": W.EXPLORER_POWER["portugal"], "shape": "hex"})
+    return gv
+
+
+def test_settlement_surrenders_and_without_declaration():
+    port = FakeCols(_cols(_gv(), explored=("ocean_1",)))
+    p = _play(port, "TM-093", "portugal")
+    assert {o["value"] for o in _field_of(p, "colony")["options"]} == {"cape_verde", "elmina"}     # zone 2 not explored
+    EV.answer(port, "portugal", {"colony": "cape_verde"})
+    assert port._gv["colonies"]["cape_verde"]["owner"] == "portugal"
+    assert ("colony_take", {"name": "cape_verde", "state": "in_hand", "to": "portugal"}) in port.journal
+    port = FakeCols(_cols(_gv()))
+    assert _play(port, "TM-098", "portugal") is None                                  # nothing explored
+
+
+def test_natural_disasters():
+    port = FakeCols(_cols(_gv()), dice=[5, 1, 1])
+    p = _play(port, "TM-115", "france")
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "france", {"cols": ["cape_verde", "elmina"]})                   # same zone
+    p = EV.answer(port, "france", {"cols": ["cape_verde", "x2"]})
+    assert port._gv["colonies"]["cape_verde"]["owner"] == "none" and _vp(port, "france") == ["vp_disaster_1"]
+    EV.answer(port, "france", {"cols": ["elmina"]})                                    # one 5: one more
+    assert port._gv["colonies"]["elmina"]["owner"] == "none"
+
+
+def test_settlement_surrenders_for_real(new_game, admin_api, db):
+    """Through the database: the resource goes to the taker's hand, the settlement changes owner."""
+    from app.castle import models as cm
+    from app.castle.games.tm import weddings as W
+    from app.castle.games.tm.events_db import EventPort
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(D["initial"]) + [{"kind": "control", "space": "ocean_1", "power": W.EXPLORER_POWER["portugal"], "shape": "hex"}]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    for i in range(3):
+        card = cm.CastleCard(game_type_code="tm", card_natural_id=f"TM-NRZ{i}", name=f"res {i}", deck_type="naval")
+        db.add(card)
+        db.flush()
+        db.add(cm.CastleGameCardInstance(game_id=gid, card_id=card.id, deck_type="naval", state="in_deck", draw_order=i))
+    db.commit()
+    admin_api("POST", f"/games/{gid}/tm/colonies/cape_verde/owner", json={"owner": "spain"})
+    game = db.query(cm.CastleGame).get(gid)
+    rid = game.game_variables["colonies"]["cape_verde"]["resource_id"]
+    assert rid
+    port = EventPort(db, game, 1, "t")
+    EV.on_play(port, "TM-093", "Settlement Surrenders", "portugal")
+    EV.answer(port, "portugal", {"colony": "cape_verde"})
+    db.commit()
+    game = db.query(cm.CastleGame).get(gid)
+    assert game.game_variables["colonies"]["cape_verde"]["owner"] == "portugal"
+    inst = db.query(cm.CastleGameCardInstance).get(rid)
+    pl = next(p for p in game.players if p.faction == "portugal")
+    assert inst.state == "in_hand" and inst.held_by_player_id == pl.id

@@ -2745,6 +2745,161 @@ REGISTRY.update({
 })
 
 
+# ── batch 8: settlements on the Exploration Map ─────────────────────────────
+
+from . import weddings as WED
+
+
+def _colonies(gv) -> dict:
+    return gv.get("colonies") if isinstance(gv.get("colonies"), dict) else {}
+
+
+def _fortified_colony(gv, name: str) -> bool:
+    return any(m.get("kind") == "status" and m.get("type") == "fortress" and m.get("space") == name for m in _ms(gv))
+
+
+def unfortified_settlements(gv, owners=None, zones=None) -> List[str]:
+    out = []
+    for n, c in _colonies(gv).items():
+        if not isinstance(c, dict) or c.get("owner") in (None, "none") or (de.TM_COLONIES.get(n) or {}).get("type") == "caravan":
+            continue
+        if owners is not None and c.get("owner") not in owners:
+            continue
+        if zones is not None and str(c.get("ocean")) not in zones:
+            continue
+        if not _fortified_colony(gv, n):
+            out.append(n)
+    return sorted(out)
+
+
+def _col_label(gv, n: str) -> str:
+    c = _colonies(gv).get(n) or {}
+    names = {x.get("id"): x.get("name") for x in (mv.raw().get("settlements") or []) if isinstance(x, dict)}
+    return f"{names.get(n) or n.replace('_', ' ').title()} " \
+           f"({PNAME.get(c.get('owner'), c.get('owner'))}, {str(c.get('ocean', '')).replace('ocean_', 'zone ')})"
+
+
+def _col_opts(gv, names) -> list:
+    return [{"value": n, "label": _col_label(gv, n)} for n in names]
+
+
+def _remove_settlement(port, name: str, why: str) -> None:
+    """The settlement and its resource leave (the resource discarded)."""
+    take, owner = getattr(port, "colony_take", None), getattr(port, "colony_owner", None)
+    if take and (_colonies(port.gv()).get(name) or {}).get("resource_id"):
+        take(name, "discarded", None, why)
+    if owner:
+        owner(name, "none")
+
+
+def _capture_settlement(port, name: str, player: str) -> None:
+    """An opponent's settlement becomes the player's; its resource to his Player Card."""
+    take, owner = getattr(port, "colony_take", None), getattr(port, "colony_owner", None)
+    if take and (_colonies(port.gv()).get(name) or {}).get("resource_id"):
+        take(name, "in_hand", player, "settlement taken")
+    if owner:
+        owner(name, player)
+
+
+def _explored_zones(gv, player: str, zones) -> List[str]:
+    return [z for z in zones if WED.explored_by(gv, z, player)]
+
+
+ALL_ZONES = tuple(f"ocean_{z}" for z in ("1", "2", "3", "4", "5", "6", "7", "8", "A", "B"))
+
+
+def _take_settlement(nid: str, zones):
+    def begin(port, player):
+        gv = port.gv()
+        ok = _explored_zones(gv, player, zones)
+        names = unfortified_settlements(gv, owners=[q for q in PLAYERS if q != player], zones=ok)
+        if not names:
+            port.log("tm_event", {"nid": nid, "player": player, "note": "no unfortified opponent settlement in a zone you explored"})
+            return None
+        return _form(REG_TITLE.get(nid, nid), [_pick("colony", "The settlement", _col_opts(gv, names))],
+                     text="It becomes yours (if your force pool has none left, remove it instead, by hand); its resource goes to your Player Card.")
+
+    def finish(port, player, p, answers):
+        n = _chosen(answers, _field(p, "colony"))[0]
+        before = (_colonies(port.gv()).get(n) or {}).get("owner")
+        _capture_settlement(port, n, player)
+        rep = {"nid": nid, "player": player, "note": f"{_col_label(port.gv(), n)} taken from {PNAME.get(before, before)}"}
+        if nid == "TM-098":
+            rep["note"] += "; declare war on a major power for free, if you wish, by hand"
+        port.log("tm_event", rep)
+        return None
+    return begin, finish
+
+
+REG_TITLE.update({"TM-093": "Settlement Surrenders", "TM-098": "Without Previous Declaration"})
+
+
+# TM-115 Natural Disasters
+def _disaster_begin(port, player):
+    gv = port.gv()
+    names = unfortified_settlements(gv)
+    if not names:
+        port.log("tm_event", {"nid": "TM-115", "player": player, "note": "no unfortified settlement on the Exploration Map"})
+        return None
+    k = min(2, len({str(_colonies(gv)[n].get("ocean")) for n in names}))
+    return _form("Natural Disasters", [_pick("cols", "One unfortified settlement in each of two Ocean Zones", _col_opts(gv, names), k, k)])
+
+
+def _disaster_finish(port, player, p, answers):
+    gv = port.gv()
+    sel = _chosen(answers, _field(p, "cols"))
+    if p["data"].get("step") == "dice":
+        for n in sel:
+            _remove_settlement(port, n, "Natural Disasters")
+        port.log("tm_event", {"nid": "TM-115", "player": player, "note": "removed " + ", ".join(sel)})
+        return None
+    if len({str(_colonies(gv)[n].get("ocean")) for n in sel}) != len(sel):
+        raise Refused("The two settlements must be in different Ocean Zones")
+    gone = [_col_label(gv, n) for n in sel]
+    for n in sel:
+        _remove_settlement(port, n, "Natural Disasters")
+    gv = port.gv()
+    rep = {"nid": "TM-115", "player": player, "note": "removed " + ", ".join(gone)}
+    if player in ("france", "muslim") and _vp(gv, player, "vp_disaster_1", "Natural disaster (1 VP)", 1, once=False):
+        rep["vp"] = 1
+        port.save_gv(gv)
+    dice = port.roll(3, "TM-115 Natural Disasters")
+    rep["dice"] = dice
+    port.log("tm_event", rep)
+    k = min(sum(1 for d in dice if d >= 5), len(unfortified_settlements(port.gv())))
+    if not k:
+        return None
+    return _form("Natural Disasters", [_pick("cols", f"{k} more unfortified settlement{'s' if k > 1 else ''} to remove (any zone)",
+                                             _col_opts(port.gv(), unfortified_settlements(port.gv())), k, k)]) | {"data": {"step": "dice"}}
+
+
+# TM-119 Asian Wako Pirates (partial)
+def _wako(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-119", "player": player, "note": "the piracy with 6 dice in zone 4, 5 or 6 is made by hand (no Muslim piracy marker)"}
+    if _vp(gv, "muslim", "vp_wako", "Wako pirates (1 VP)", 1, once=False):
+        rep["vp_to"], rep["vp"] = "muslim", 1
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+HANDLERS["TM-119"] = H(_wako)
+REGISTRY["TM-119"] = _e("partial", "The Muslim's VP.", "The piracy with 6 dice in Ocean Zone 4, 5 or 6 and what it wins.")
+_b, _f = _take_settlement("TM-093", ALL_ZONES)
+HANDLERS["TM-093"] = H(_b, _f)
+_b, _f = _take_settlement("TM-098", ("ocean_1", "ocean_2", "ocean_3"))
+HANDLERS["TM-098"] = H(_b, _f, cp=3)
+HANDLERS["TM-115"] = H(_disaster_begin, _disaster_finish)
+REGISTRY.update({
+    "TM-093": _e("partial", "The opponent's unfortified settlement in a zone you explored becomes yours; its resource to your Player Card.",
+                 "Removing it instead when your force pool has no settlement left."),
+    "TM-098": _e("partial", "The same in Ocean Zones 1 to 3; the 3 CP.", "The free declaration of war; the force pool check."),
+    "TM-115": _e("auto", "Two unfortified settlements (in two zones) and their resources removed, the three dice and one more per 5-6; "
+                         "France's or the Muslim's VP."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:

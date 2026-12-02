@@ -21,3 +21,12 @@ class EventPort(DbPort):
     def remove_card(self, nid: str, reason: str) -> None:
         """A card out of the game (from the deck or a hand: its holder draws another)."""
         de.tm_force_card_to_removed(self.db, self.game, nid, self.uid, self.uname, reason=reason, compensate=True, side_effects=False)
+
+    def colony_take(self, name: str, state: str, faction, why: str) -> None:
+        """A settlement's resource: discarded, or to a player's hand (unnamed in the journal)."""
+        de._tm_colony_take_resource(self.db, self.game, name, state, self._player(faction) if faction else None,
+                                    self.uid, self.uname, action_type="colony_discard" if state == "discarded" else "colony_take_to_hand",
+                                    extra_data={"reason": why})
+
+    def colony_owner(self, name: str, owner: str) -> None:
+        de.tm_set_colony_owner(self.db, self.game, name, owner, self.uid, self.uname)

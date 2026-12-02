@@ -503,6 +503,10 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Parciales**: North African Aid (113; a mano Kemal Reis), Sea Dog (92; vuelven las unidades navales del Turn Track y 2 CP; a mano los movimientos navales), War Preparations (97; la carta y la regular; a mano pagar las guerras y los privilegios del despliegue) y Andalusian Nobles Seize Alhama (100; control, milicias, la mitad de los nazaríes eliminados a elección de España, el marcador; a mano el desplazamiento).
 - Los costes de las unidades son los de la tabla de acciones (regular 2, milicia 1, caballería 3, artillería 3, escuadra 2, Nao 2).
 
+**Tanda 8 (hecha): los asentamientos.** Con las mismas funciones que usa la página (`tm_set_colony_owner`, `_tm_colony_take_resource`), así que el diario y las cartas de recurso quedan como si lo hiciera el jugador.
+- **Completa**: Natural Disasters (115; dos asentamientos sin fortificar en dos zonas y sus recursos, descartados; tres dados y uno más por cada 5-6; el PV si la juega Francia o el musulmán).
+- **Parciales**: Settlement Surrenders (93; el asentamiento sin fortificar de un rival, en una zona que has explorado, pasa a ser tuyo y su recurso a tu tarjeta; a mano retirarlo si no te quedan asentamientos en la reserva), Without Previous Declaration (98; lo mismo en las zonas 1 a 3 y 3 CP; a mano la declaración de guerra) y Asian Wako Pirates (119; el PV; a mano la piratería de 6 dados).
+
 **Las tandas siguientes (propuesta).**
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).
