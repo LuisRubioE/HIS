@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=84';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=81';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=82';
 import { renderIeMap, ieBusy } from './ie-map.js?v=18';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9675,6 +9675,16 @@ function _formatLogEntryText(e) {
     case 'tm_event_queued': return `🃏 ${esc(d.name)} (${f(d.player)}) waits for the event before it`;
     case 'tm_event_by_hand': return `🃏 ${esc(d.name)}: done by hand on the map`;
     case 'tm_leader_replaced': return `👑 ${esc(d.new)} replaces ${esc(d.old)}${d.place ? ` in ${esc(d.place)}` : d.why === 'captured' ? ' (the old one was captured: place the new one by hand)' : ' (not on the map: place the new one by hand)'}`;
+    case 'tm_maximilian_relief_start':
+      return `🦅 Maximilian relieves ${esc(d.place)} (20.7): 8 independent regulars join the ${d.inside} inside against the French besiegers (${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}); ${f(d.player)} answers for him`;
+    case 'tm_maximilian_relief':
+      return d.result === 'won' ? `🦅 Maximilian breaks the siege of ${esc(d.place)}: the French retreat, ${d.garrison} independent units stay as its garrison; Maximilian leaves the map`
+        : d.result === 'tie' ? `🦅 Equal hits at ${esc(d.place)}: ${d.garrison} independent units go inside, ${d.removed} removed; the siege goes on; Maximilian leaves the map`
+        : `🦅 Maximilian's relief of ${esc(d.place)} is beaten: ${d.garrison ? `${d.garrison} go back inside` : 'nobody is left inside'}${d.removed ? `, ${d.removed} eliminated` : ''}; Maximilian leaves the map`;
+    case 'tm_maximilian_leaders_off':
+      return `🦅 ${esc((d.leaders || []).join(', '))}, left with no units against independents, to the Turn Track`;
+    case 'tm_maximilian_to_war':
+      return `🦅 Maximilian joins the ${esc(d.war)} (20.7 step 4)`;
     case 'tm_foreign_war_start':
       return `⚔ ${f(d.player)} fights the ${esc(d.war)} (20.9): ${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}`;
     case 'tm_foreign_war_end':

@@ -483,6 +483,12 @@ def _capture(port, st: dict) -> dict:
     captor = b["att"]["player"] if win == "att" else _lead_def(st)
     left = forces(gv, st["to"], lp)
     caught = []
+    if st.get("maximilian"):
+        # 20.7: no captor among independents (French leaders to the Turn Track), no pursuit
+        from .maximilian import leaders_off
+        leaders_off(port, st, lose)
+        st["step"] = "b_retreat"
+        return st
     if left["total"] == 0 and not (st.get("foreign_war") and lose == "att"):
         # in a Foreign War the power's leaders stay on the card (20.9 names no captor)
         caught = left["leaders"]
@@ -540,6 +546,9 @@ def _retreat(port, st: dict) -> dict:
     if st.get("foreign_war"):
         from .foreign_war import finish             # 20.9: no retreat; the war may be over
         return finish(port, st)
+    if st.get("maximilian") and not st["maximilian"].get("french_retreat"):
+        from .maximilian import after_battle        # 20.7 step 1: its own outcome
+        return after_battle(port, st)
     gv = port.gv()
     b = st["battle"]
     if b.get("relief") and b["winner"] == "def":
@@ -629,6 +638,9 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
 
 def _siege(port, st: dict) -> dict:
     """14 step 11: a fortified space won by the attacker: a siege, or it leaves (15.3)."""
+    if st.get("maximilian"):
+        from .maximilian import end                 # 20.7 step 1: the siege broken, the next city
+        return end(port, st)
     gv = port.gv()
     b = st["battle"]
     sid = st["to"]

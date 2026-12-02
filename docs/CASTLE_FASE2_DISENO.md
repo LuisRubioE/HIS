@@ -599,3 +599,21 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   batallas.
 - El Papado no es objetivo de declaración en el gráfico diplomático (21.7 tiene su propio
   mecanismo), así que no le alcanza este paso.
+
+## 21. El socorro de Maximiliano a Milán o Metz (20.7 paso 1; 2 de diciembre)
+
+- `games/tm/maximilian.py`. Al jugarse Emperor Maximilian of Austria (TM-013), si Francia
+  sitia Milán y/o Metz, Maximiliano (2-8) llega con 8 regulares independientes a cada una y
+  se libra de inmediato una batalla de socorro: los de dentro se suman al ataque contra los
+  sitiadores franceses. Responde por Maximiliano quien ejecuta el evento (España si lo jugó
+  Francia); las bajas de los independientes las toma el servidor.
+- Desenlace: más impactos de Maximiliano, los franceses se retiran como perdedores, el sitio
+  se rompe y todos los independientes supervivientes quedan de guarnición; empate, hasta
+  cuatro entran y el resto se retira del mapa; menos impactos, el socorro es eliminado (los
+  que estaban dentro vuelven a entrar). Maximiliano sale del mapa tras el combate en todos
+  los casos. Líderes franceses sin unidades frente a independientes, al Track de Turnos.
+- Con las dos ciudades sitiadas, el ejecutor elige el orden y la segunda batalla sigue sola;
+  después, si hay guerra exterior francesa, Maximiliano va a ella (paso 4).
+- Ganchos en `battle.py` (`st["maximilian"]`): sin captura ni persecución, su desenlace en
+  lugar de la retirada, y el cierre del sitio.
+- Sigue a mano el paso 2 (reconquista de una Milán o Metz francesa, repetida cada impulso).
