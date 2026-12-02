@@ -10034,6 +10034,8 @@ TM_RESPONSE_EVENTS = (
     "TM-058", "TM-060", "TM-095",
     # batch 11 (Algiers in the Action Phase; the Winter has its own step)
     "TM-013", "TM-033", "TM-049",
+    # batch 12
+    "TM-068", "TM-071", "TM-079", "TM-080", "TM-129",
 )
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 

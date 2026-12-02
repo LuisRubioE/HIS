@@ -524,6 +524,10 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - Boarding and Capture (49): la Nao o la escuadra rival que comparte zona con una tuya queda abordada (la escuadra pasa a tu flota). A mano: el uso de una Nao abordada.
 - Solo queda sin tocar la guerra otomano-veneciana (129), una guerra exterior naval con reglas propias.
 
+**Tanda 12 (hecha): las que faltaban, todas parciales.** Armagnac rebels (68; disturbios en Auch y dos espacios vecinos que se eligen, Armagnac −3 y otras dos casas −1; a mano la guerra gratuita de Francia contra España), The Desert (71; la primera opción, 3 unidades de una formación no musulmana en un espacio natal norteafricano sin puerto, y 2 CP; a mano la segunda), Holy War (79; los 6 CP; a mano la guerra y el intercambio de unidades), Italian Renaissance (80; los 2 CP, la carta, y la elección de Francia de bajar tres casas por 1 PV; a mano el impulso nuevo) y la guerra otomano-veneciana (129; los 2 CP; a mano la guerra naval).
+
+**Resultado: todas las cartas de TM con evento llevan ya su marca** (59 completas y 68 parciales); solo quedan sin ella las tres que no tienen evento (63 a 65).
+
 **Las tandas siguientes (propuesta).**
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).

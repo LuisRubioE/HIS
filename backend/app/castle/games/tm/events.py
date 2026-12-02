@@ -3328,6 +3328,116 @@ REGISTRY.update({
 })
 
 
+# ── batch 12: the cards that were left ──────────────────────────────────────
+
+# TM-068 Armagnac rebels (partial)
+def _armagnac_begin(port, player):
+    near = sorted(set(E.neighbours("auch", passes=True)))
+    return _form("Armagnac rebels", [_pick("spaces", "Unrest also in two spaces next to Auch", _space_opts(near), min(2, len(near)), 2),
+                                     _pick("houses", "Two other noble houses lose 1 loyalty", _house_opts([h for h, _ in HOUSES if h != "armagnac"]), 2, 2)])
+
+
+def _armagnac_finish(port, player, p, answers):
+    gv = port.gv()
+    sel = ["auch"] + _chosen(answers, _field(p, "spaces"))
+    for s in sel:
+        if not _status(gv, s, "unrest"):
+            _ms(gv).append({"kind": "status", "type": "unrest", "space": s})
+    moved = [shift_noble(gv, "armagnac", -3)] + [shift_noble(gv, h, -1) for h in _chosen(answers, _field(p, "houses"))]
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-068", "player": player, "units": ["unrest in " + ", ".join(mv.place_name(s) for s in sel)],
+                          "nobles": moved, "note": "France may declare war on Spain for free now, by hand"})
+    return None
+
+
+# TM-071 The Desert, Insufficient Supplies (partial)
+def _desert_begin(port, player):
+    return _option("The Desert", [("formation", "A non-Muslim formation in a North African home space with no port loses 3 land units; 2 CP"),
+                                   ("fez", "Portugal's units in the Sultanate of Fez's fortified home spaces (its discard decides how many stay; by hand)")])
+
+
+def _desert_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "units":
+        gone = _kill_slots(gv, _chosen(answers, _field(p, "units")))
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-071", "player": player, "units": [g + " eliminated" for g in gone]})
+        return None
+    if _chosen(answers, _field(p, "option"))[0] == "fez":
+        port.log("tm_event", {"nid": "TM-071", "player": player,
+                              "note": "Portugal discards a card or resource or loses its land units there: 2 CP keeps 4, 3 CP 6, 4 CP 8, 5+ all (by hand)"})
+        return None
+    p["data"]["cp"] = 2
+    opts = []
+    for s, x in de._tm_board_def()["spaces"].items():
+        if x.get("home") != "north_africa" or is_port(s):
+            continue
+        powers = [q for q in E.land_at(gv, s) if q not in MUSLIM_POWERS and q not in E.INDEPENDENT_POWERS]
+        opts += _slots_of(gv, s, powers)
+    if not opts:
+        port.log("tm_event", {"nid": "TM-071", "player": player, "note": "no non-Muslim formation in an inland North African home space"})
+        return None
+    k = min(3, len(opts))
+    return _form("The Desert", [_pick("units", "3 land units of one formation", opts, k, k)]) | {"data": {"step": "units", "cp": 2}}
+
+
+# TM-079 Holy War (partial)
+def _holywar(port, player):
+    port.log("tm_event", {"nid": "TM-079", "player": player,
+                          "note": "the free declaration of war and, in its battles, trading one of your units for an enemy one of the same type: by hand"})
+    return None
+
+
+# TM-080 Italian Renaissance (partial)
+def _renaissance_begin(port, player):
+    port.log("tm_event", {"nid": "TM-080", "player": player, "drawn": _draw(port, player, "main"),
+                          "note": "now play any card as a new impulse"})
+    return _form("Italian Renaissance", [_pick("shift", "France may lower three noble houses by 1 for 1 VP", [
+        {"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}]),
+        _pick("houses", "The three houses (if yes)", _house_opts(), 0, 3)]) | {"who": "france"}
+
+
+def _renaissance_finish(port, player, p, answers):
+    if _chosen(answers, _field(p, "shift"))[0] != "yes":
+        port.log("tm_event", {"nid": "TM-080", "player": "france", "note": "France keeps its nobles' loyalty"})
+        return None
+    hs = _chosen(answers, _field(p, "houses"))
+    if len(hs) != 3:
+        raise Refused("Choose three houses")
+    gv = port.gv()
+    moved = [shift_noble(gv, h, -1) for h in hs]
+    rep = {"nid": "TM-080", "player": "france", "nobles": moved}
+    if _vp(gv, "france", "vp_renaissance", "Renaissance (1 VP)", 1, once=False):
+        rep["vp"] = 1
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-129 Ottoman-Venetian War (partial)
+def _otto_venice(port, player):
+    port.log("tm_event", {"nid": "TM-129", "player": player, "note": "the naval foreign war (20.9) is set up and fought by hand"})
+    return None
+
+
+HANDLERS.update({
+    "TM-068": H(_armagnac_begin, _armagnac_finish),
+    "TM-071": H(_desert_begin, _desert_finish, cp=_cp_d),
+    "TM-079": H(_holywar, cp=6),
+    "TM-080": H(_renaissance_begin, _renaissance_finish, cp=lambda player, p: 2),
+    "TM-129": H(_otto_venice, cp=2),
+})
+REGISTRY.update({
+    "TM-068": _e("partial", "Unrest in Auch and the two spaces chosen next to it, Armagnac -3, two other houses -1.",
+                 "France's free declaration of war on Spain."),
+    "TM-071": _e("partial", "The first option: 3 land units of a non-Muslim formation in an inland North African home space, and 2 CP.",
+                 "The second option (Portugal's discard and its units in Fez)."),
+    "TM-079": _e("partial", "The 6 CP.", "The free declaration of war; trading units in its battles."),
+    "TM-080": _e("partial", "The 2 CP, the card drawn, France's choice to lower three houses for 1 VP.", "Playing the next card as a new impulse."),
+    "TM-129": _e("partial", "The 2 CP.", "The naval foreign war itself (20.9)."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:

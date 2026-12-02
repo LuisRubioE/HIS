@@ -1087,3 +1087,29 @@ def test_boarding_a_squadron():
     EV.answer(port, "france", {"target": t})
     m = port._gv["tm_markers"][int(t.split("|")[1])]
     assert m["ctype"] == "france.ns" and m["boarded"] == "france"
+
+
+# ── batch 12: the cards that were left ──────────────────────────────────────
+
+def test_armagnac_rebels():
+    port = FakeHands(_gv())
+    p = _play(port, "TM-068", "spain")
+    near = [o["value"] for o in _field_of(p, "spaces")["options"]][:2]
+    lv = EV.noble_level(port._gv, "armagnac")
+    EV.answer(port, "spain", {"spaces": near, "houses": ["bourbon", "orleans"]})
+    assert {m["space"] for m in port._gv["tm_markers"] if m.get("type") == "unrest"} >= {"auch", *near}
+    assert EV.noble_level(port._gv, "armagnac") == max(-1, lv - 3)
+
+
+def test_the_desert_and_the_renaissance():
+    inland = next(s for s, x in D["spaces"].items() if x.get("home") == "north_africa" and not x.get("ports"))
+    port = FakeHands(_gv(portugal=[(inland, 4, "portugal.inf.1")]))
+    _play(port, "TM-071", "spain")
+    p = EV.answer(port, "spain", {"option": "formation"})
+    EV.answer(port, "spain", {"units": [o["value"] for o in _field_of(p, "units")["options"]][:3]})
+    assert _n(port, inland, "portugal") == 1 and port.cps == [("spain", 2)]
+    port = FakeHands(_gv())
+    p = _play(port, "TM-080", "spain")
+    assert p["asks"] == "france" and port.drawn == [("spain", "main")]
+    EV.answer(port, "france", {"shift": "yes", "houses": ["bourbon", "orleans", "anjou"]})
+    assert _vp(port, "france") == ["vp_renaissance"] and port.cps == [("spain", 2)]
