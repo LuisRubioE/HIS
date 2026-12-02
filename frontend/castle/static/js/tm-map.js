@@ -2810,6 +2810,49 @@ const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 
   ['piracy', 'Initiate piracy', 2], ['influence', 'Buy diplomatic influence', null], ['foreign_war', 'Fight foreign war', 1],
   ['consolidate', 'Consolidate power (France)', 1], ['marriage', 'Promote marriage (the dowry)', null], ['war', 'Declare war', null],
   ['other', 'Other (say which)', null]];
+// The action menu (backend castle/games/tm/actions.py): every action of the Player
+// Card with its cost now; those CASTLE carries out have their legal places and a
+// Do button, refused past the CP left; the others say where they are done.
+let _menu = { key: null, data: null, loading: false };
+const _menuSel = {};   // what is chosen in each select, kept across redraws
+function menuHtml(last, used, total) {
+  const gv = S.game.game_variables || {};
+  const key = `${S.game.id}:${gv.tm_impulse.turn}:${gv.tm_impulse.n}:${used}:${total}:${JSON.stringify(gv.tm_markers || []).length}`;
+  if (_menu.key !== key && !_menu.loading) {
+    _menu.loading = true;
+    S.ctx.api.tmActions(S.game.id, S.ctx.faction()).then(d => { _menu = { key, data: d, loading: false, err: _menu.err }; renderImpulse(); })
+      .catch(() => { _menu = { key, data: null, loading: false }; });
+  }
+  const m = _menu.data;
+  if (!m || !m.budget) return `<div class="tm-row text-xs text-muted">Loading the actions…</div>`;
+  const left = m.budget.left;
+  const row = (a) => {
+    const cost = a.cost != null ? `${a.cost} CP` : 'varies';
+    const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
+    if (a.server) {
+      const off = a.why_not || tooDear;
+      return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
+        ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
+          : `<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${_menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}</option>`).join('')}</select>
+             <button class="btn-primary btn-sm" data-act="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do</button>`}</div>`;
+    }
+    return `<div class="tm-act map${tooDear ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
+      <span class="text-muted">${ESC(a.how || '')}</span></div>`;
+  };
+  // what can be done now first; what cannot (no legal place, not this power, not enough CP) folded away
+  const can = (a) => a.cost == null || (a.cost_min ?? a.cost) <= left;
+  const now = m.actions.filter(a => a.server && !a.why_not && can(a)), map = m.actions.filter(a => !a.server && can(a));
+  const off = m.actions.filter(a => !now.includes(a) && !map.includes(a));
+  return `<details class="tm-menu" data-fold="menu" ${_menuSel._closed ? '' : 'open'}><summary><strong>📋 Actions: ${left} CP left</strong> <span class="text-muted">of ${m.budget.total}</span>
+      <span class="auto-badge auto-full" title="CASTLE carries these out and counts their CP">⚙ auto</span></summary>
+    ${left <= 0 ? '<div class="text-xs text-muted">No CP left in this impulse.</div>' : ''}
+    ${now.length ? `<div class="tm-acts">${now.map(row).join('')}</div>` : ''}
+    ${map.length ? `<div class="text-xs text-muted" style="margin-top:.2rem">On the map (CASTLE counts their CP when you do them):</div>
+    <div class="tm-acts">${map.map(row).join('')}</div>` : ''}
+    ${off.length ? `<details class="text-xs" data-fold="off" style="margin-top:.2rem" ${_menuSel._offOpen ? 'open' : ''}><summary class="text-muted">Not possible now (${off.length})</summary>
+      <div class="tm-acts">${off.map(row).join('')}</div></details>` : ''}
+    <span class="error-msg" id="tm-act-err">${ESC(_menu.err || '')}</span></details>`;
+}
 function renderImpulse() {
   const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
   let bar = document.getElementById('tm-impulse');
@@ -2823,7 +2866,7 @@ function renderImpulse() {
   const what = (e) => e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
   let h = `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
     ${st.current ? `${st.current === me ? '<strong>your impulse next</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse next`}` : 'everybody has passed'}
-    <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and the CP of each impulse, and warns, in the journal and the Problems list, when something goes out of order or beyond the CP. It does not refuse yet.">(warn only)</span>`;
+    <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and the CP of each impulse, and warns, in the journal and the Problems list, when something goes out of order or beyond the CP. It does not refuse yet; the action menu below does refuse what goes beyond the CP left.">(warn only)</span>`;
   if (last && last.kind !== 'pass') {
     const ext = (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
     const total = (last.cp || 0) + ext;
@@ -2833,8 +2876,9 @@ function renderImpulse() {
     h += `<div class="tm-row text-xs" style="margin-top:.2rem"><span class="tm-lbl">${ESC(PLAYER_LABEL[last.player] || last.player)}</span>
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
       · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
+    if (!ro && last.player === me) h += menuHtml(last, used, total);
     if (!ro && last.player === me) {
-      h += `<div class="tm-row text-xs"><span class="tm-lbl">Spend CP on</span>
+      h += `<div class="tm-row text-xs"><span class="tm-lbl" title="For what the menu does not carry out (influence, marriage, war...) or what was done by hand">Or note by hand</span>
         <select id="tm-cp-act">${TM_ACTIONS.filter(a => !['move_clear', 'move_pass', 'assault', 'piracy'].includes(a[0])).map(a => `<option value="${a[0]}" data-cost="${a[2] ?? ''}">${ESC(a[1])}${a[2] != null ? ` (${a[2]} CP)` : ''}</option>`).join('')}</select>
         <input id="tm-cp-n" type="number" min="0" max="10" placeholder="CP" style="width:3.2rem" title="Leave empty for the action's cost; required when it varies">
         <input id="tm-cp-note" placeholder="where / what" style="width:9rem">
@@ -2853,6 +2897,19 @@ function renderImpulse() {
       note: bar.querySelector('#tm-cp-note').value || '' }, S.ctx.faction()).then(() => S.ctx.reload())
       .catch(e => { ev.currentTarget.disabled = false; err(e); });
   });
+  bar.querySelector('[data-fold="menu"]')?.addEventListener('toggle', (e) => { _menuSel._closed = !e.currentTarget.open; });
+  bar.querySelector('[data-fold="off"]')?.addEventListener('toggle', (e) => { _menuSel._offOpen = e.currentTarget.open; });
+  bar.querySelectorAll('[data-actc]').forEach(x => x.addEventListener('change', () => { _menuSel[x.dataset.actc] = x.value; }));
+  bar.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
+    const key = b.dataset.act, sel = bar.querySelector(`[data-actc="${key}"]`);
+    const e2 = bar.querySelector('#tm-act-err');
+    if (!sel || !sel.value) { e2.textContent = 'Choose where first'; return; }
+    _menu.err = '';
+    bar.querySelectorAll('[data-act]').forEach(x => { x.disabled = true; });
+    _menu.err = '';
+    try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice: sel.value }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { _menu.err = e.message; renderImpulse(); }
+  }));
   bar.querySelector('[data-cp="event"]')?.addEventListener('click', () =>
     S.ctx.api.tmEventCp(S.game.id, { cp: parseInt(bar.querySelector('#tm-cp-ev').value, 10) || 0 }, S.ctx.faction())
       .then(() => S.ctx.reload()).catch(err));

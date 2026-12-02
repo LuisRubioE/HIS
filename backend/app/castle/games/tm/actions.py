@@ -1,0 +1,329 @@
+"""TM: the action menu of an impulse (11.1), on the server.
+
+When a player has CP to spend in his impulse, the page lists every action of the
+Player Cards with its cost and, for those the server carries out, the legal
+choices; each one done is carried out and its CP spent (games/tm/impulses.py),
+one at a time, until the impulse has none left. An action costing more than what
+is left is refused here (the older "Spend CP on..." note and the map's own tools
+stay in warn mode).
+
+Carried out here (rules 12 and 17 of the printed rulebook):
+  recruit regular (2), militia (1), cavalry (3; the Nasrids 2), siege artillery
+  (3; Aragon and France) in a home space of the power, under the player's
+  control, with no enemy unit, unrest or Plague;
+  build a naval squadron (2) in such a home port; a corsair (1, the Muslim) in a
+  North African home port; a naval escort (1) in an Ocean Zone the player has
+  explored; a Nao (2; from Turn 3, Portugal before: two a turn, three with
+  School of Sagres) in the Built Naos box;
+  build a fortress on the Main Map (3; a controlled simple home space, no enemy,
+  no fortress, no unrest or Plague) or in a settlement of the player (2), with a
+  Fortress marker left on the Player Card;
+  control an unfortified space (1; 12.2: independent or enemy, with an LoC; a
+  strategic space with the player's land units in it, a simple one with them in
+  it or next to it and no enemy land unit next to it, passes not counting);
+  remove unrest (1; 12.4: the same presence, no LoC needed);
+  consolidate power (1, France: a noble house +1).
+Done with the map's own tools (their CP spent by the server already): moving a
+formation, naval transport, assault, piracy, Fight Foreign War. Noted with the
+amount: buying influence, the dowry, declaring war.
+"""
+import copy
+from typing import Dict, List, Optional
+
+from ... import deck_engine as de
+from . import diplomacy as DIP
+from . import engagement as E
+from . import impulses as IMP
+from . import moves as mv
+
+
+class Refused(Exception):
+    pass
+
+
+PNAME = {"muslim": "Muslim", "portugal": "Portugal", "spain": "Spain", "france": "France"}
+LAND = {"reg": ("regular", "regular"), "mil": ("militia", "militia"), "cav": ("cavalry", "cavalry"), "art": ("artillery", "artillery")}
+NAVAL_CTYPE = {"spain": "spain.ns", "portugal": "portugal.ns", "france": "france.ns", "north_africa": "north_africa.ns",
+               "nasrid": "nasrid.ns", "catalonia": "catalonia.ns", "beltranejos": "beltranejos.ns"}
+
+
+def _d():
+    return de._tm_board_def()
+
+
+def _ms(gv) -> list:
+    return gv.setdefault("tm_markers", [])
+
+
+def powers_of(gv, player: str) -> List[str]:
+    out = list(DIP.powers_of(gv, player))
+    if player == "spain":
+        out = ["castile", "aragon"]
+    if player == "portugal" and not gv.get("beltranejos_surrender"):
+        out.append("beltranejos")
+    if player == "france":
+        out.append("catalonia")
+    return out
+
+
+def _status(gv, sid, typ) -> bool:
+    return any(m.get("kind") == "status" and m.get("type") == typ and m.get("space") == sid for m in _ms(gv))
+
+
+def _enemy_in(gv, sid: str, player: str) -> bool:
+    mine = powers_of(gv, player)
+    for m in _ms(gv):
+        if m.get("space") != sid or m.get("kind") not in ("unit", "leader"):
+            continue
+        q = E._power(m)
+        if not q or E.player_of(q) == player:
+            continue
+        if q in E.INDEPENDENT_POWERS or any(E.at_war(gv, p, q) for p in mine):
+            return True
+    return False
+
+
+def _land_units(gv, sid: str, player: str) -> int:
+    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if E.player_of(q) == player)
+
+
+def _enemy_land_units(gv, sid: str, player: str) -> int:
+    mine = powers_of(gv, player)
+    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items()
+               if E.player_of(q) != player and (q in E.INDEPENDENT_POWERS or any(E.at_war(gv, p, q) for p in mine)))
+
+
+def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
+    """(space, power) for the home spaces of the player's powers he controls, free of enemies, unrest and Plague."""
+    b = E.board(gv, turn)
+    pw = powers_of(gv, player)
+    out = []
+    for s, sp in _d()["spaces"].items():
+        home = sp.get("home")
+        if home not in pw or b.player_of(b.controller(s)) != player:
+            continue
+        if _enemy_in(gv, s, player) or _status(gv, s, "unrest") or _status(gv, s, "plague"):
+            continue
+        if ports and not sp.get("ports"):
+            continue
+        out.append((s, home))
+    return sorted(out, key=lambda x: mv.place_name(x[0]))
+
+
+def _opts(pairs, tag=None) -> list:
+    return [{"value": s, "label": mv.place_name(s) + (f" ({tag(p)})" if tag else "")} for s, p in pairs]
+
+
+def _adjacent_presence(gv, sid: str, player: str) -> bool:
+    """12.2 (b), 12.4: the player's land units next to it (passes not counting) and no enemy land unit next to it."""
+    near = E.neighbours(sid, passes=False)
+    return any(_land_units(gv, n, player) for n in near) and not any(_enemy_land_units(gv, n, player) for n in near)
+
+
+def _forts_left(gv, player) -> int:
+    forts = ((gv.get("tm_vp") or {}).get("forts") or {})
+    v = forts.get(player)
+    return v if isinstance(v, int) else 2
+
+
+def _naos_built_this_turn(state, turn, player) -> int:
+    if not state or state.get("turn") != turn:
+        return 0
+    return sum(1 for e in state.get("log") or [] if e.get("player") == player for s in e.get("spent") or [] if s.get("action") == "nao")
+
+
+def _sagres(gv) -> bool:
+    return bool(gv.get("tm_sagres_played"))
+
+
+def cost_for(gv, turn: int, player: str, action: str, choice: Optional[str] = None) -> Optional[int]:
+    """The CP an action costs now; recruiting Nasrid cavalry costs 2 (17.2)."""
+    base = None
+    if action == "cavalry" and choice and (_d()["spaces"].get(choice) or {}).get("home") == "nasrid":
+        base = 2
+    return IMP.cost_now(gv.get("tm_impulse"), turn, player, action, base=base)
+
+
+def _free_nao(gv, player: str) -> Optional[str]:
+    power = "north_africa" if player == "muslim" else player
+    on = {m.get("id") for m in _ms(gv) if m.get("kind") == "nao"}
+    return next((x["id"] for x in mv.raw().get("naos", []) if x.get("power") == power and x["id"] not in on
+                 and x["id"] not in ("columbus", "vasco_da_gama")), None)
+
+
+# ── the menu ─────────────────────────────────────────────────────────────────
+
+def choices(gv, turn: int, player: str, action: str) -> List[dict]:
+    """The legal choices for an action the server carries out ([] when there is none)."""
+    from . import assault as A
+    from . import weddings as W
+    b = E.board(gv, turn)
+    if action in ("regular", "militia"):
+        return _opts(_home_spaces(gv, turn, player), tag=lambda p: mv.power_name(p))
+    if action == "cavalry":
+        return _opts(_home_spaces(gv, turn, player), tag=lambda p: mv.power_name(p) + (", 2 CP" if p == "nasrid" else ""))
+    if action == "artillery":
+        return _opts([x for x in _home_spaces(gv, turn, player) if x[1] in ("aragon", "france")], tag=lambda p: mv.power_name(p))
+    if action == "squadron":
+        return _opts(_home_spaces(gv, turn, player, ports=True), tag=lambda p: mv.power_name(p))
+    if action == "corsair":
+        return _opts([x for x in _home_spaces(gv, turn, "muslim", ports=True) if x[1] == "north_africa"]) if player == "muslim" else []
+    if action == "escort":
+        zones = sorted(s for s, x in _d()["seas"].items() if x.get("kind") == "ocean" and W.explored_by(gv, s, player))
+        return [{"value": z, "label": mv.place_name(z)} for z in zones]
+    if action == "nao":
+        return [{"value": "built_naos", "label": "the Built Naos box"}] if _free_nao(gv, player) else []
+    if action == "fortress_main":
+        if _forts_left(gv, player) < 1:
+            return []
+        has_fort = {m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "fortress"}
+        return _opts([x for x in _home_spaces(gv, turn, player) if _d()["spaces"][x[0]].get("type") == "simple" and x[0] not in has_fort])
+    if action == "fortress_settlement":
+        if _forts_left(gv, player) < 1:
+            return []
+        has_fort = {m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "fortress"}
+        cols = gv.get("colonies") if isinstance(gv.get("colonies"), dict) else {}
+        names = {x.get("id"): x.get("name") for x in mv.raw().get("settlements") or []}
+        return [{"value": n, "label": names.get(n) or n} for n, c in sorted(cols.items())
+                if isinstance(c, dict) and c.get("owner") == player and n not in has_fort and (de.TM_COLONIES.get(n) or {}).get("type") != "caravan"]
+    if action == "control":
+        out = []
+        pw = powers_of(gv, player)
+        for s, sp in _d()["spaces"].items():
+            if sp.get("type") not in ("simple", "strategic"):
+                continue
+            c = b.controller(s)
+            owner = b.player_of(c)
+            if owner == player:
+                continue
+            if not (c in ("independent", None) or c in E.INDEPENDENT_POWERS or any(E.at_war(gv, p, c) for p in pw)
+                    or (player == "portugal" and c == "beltranejos") or (player == "france" and c == "catalonia")):
+                continue
+            if any(E.player_of(q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
+                continue
+            here = _land_units(gv, s, player)
+            if sp.get("type") == "strategic" and not here:
+                continue
+            if sp.get("type") == "simple" and not here and not _adjacent_presence(gv, s, player):
+                continue
+            if not A.has_loc(gv, turn, pw, s):
+                continue
+            out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else "")})
+        return sorted(out, key=lambda o: o["label"])
+    if action == "unrest":
+        sps = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"})
+        return [{"value": s, "label": mv.place_name(s)} for s in sps
+                if s in _d()["spaces"] and (_land_units(gv, s, player) or _adjacent_presence(gv, s, player))]
+    if action == "consolidate":
+        if player != "france":
+            return []
+        from .events import HOUSES, noble_level
+        return [{"value": h, "label": f"{n} ({noble_level(gv, h) if noble_level(gv, h) >= 0 else 'start'} → {noble_level(gv, h) + 1})"}
+                for h, n in HOUSES if h != "navarre" and noble_level(gv, h) < 5]
+    return []
+
+
+SERVER = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "escort", "nao",
+          "fortress_main", "fortress_settlement", "control", "unrest", "consolidate")
+ON_THE_MAP = {"move_clear": "drag the formation on the map", "move_pass": "drag the formation on the map (over a pass)",
+              "naval_transport": "drag the formation by sea on the map", "naval_move": "drag the squadrons on the map",
+              "assault": "the siege list (Assault)", "piracy": "the Piracy button", "foreign_war": "the war card (Fight)"}
+
+
+def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
+    """Every action of the Player Card for this impulse: cost now, whether it may be done, and its choices."""
+    st = gv.get("tm_impulse")
+    bud = IMP.budget(st, turn, player)
+    if sagres:
+        gv = dict(gv, tm_sagres_played=True)
+    out = []
+    for key, (label, base) in IMP.ACTIONS.items():
+        if key in ("other",):
+            continue
+        cost = IMP.cost_now(st, turn, player, key)
+        row = {"key": key, "label": label, "cost": cost}
+        if key in SERVER:
+            ch = choices(gv, turn, player, key)
+            if key == "cavalry" and ch and any("2 CP" in o["label"] for o in ch):
+                row["cost_min"] = IMP.cost_now(st, turn, player, key, base=2)    # Nasrid cavalry (17.2)
+                if all("2 CP" in o["label"] for o in ch):
+                    row["cost"] = row["cost_min"]
+            row["choices"] = ch
+            why = None
+            if not ch:
+                why = "nowhere legal to do it now"
+            if key == "nao":
+                built = _naos_built_this_turn(st, turn, player)
+                if turn < 3 and player != "portugal":
+                    why = "only Portugal builds Naos before Turn 3 (17.4)"
+                elif turn < 3 and built >= (3 if _sagres(gv) else 2):
+                    why = "Portugal builds two Naos a turn on Turns 1 and 2 (three with School of Sagres)"
+            if key == "corsair" and player != "muslim":
+                why = "the Muslim player only"
+            if key == "artillery" and player not in ("spain", "france"):
+                why = "Aragon and France only"
+            if key == "consolidate" and player != "france":
+                why = "France only"
+            row["why_not"] = why
+            row["server"] = True
+        elif key in ON_THE_MAP:
+            row["how"] = ON_THE_MAP[key]
+        else:
+            row["how"] = "note it with its cost"
+        out.append(row)
+    return {"budget": bud, "actions": out}
+
+
+# ── doing one ────────────────────────────────────────────────────────────────
+
+def _unit(power: str, kind: str, sid: str, face: Optional[str] = None) -> dict:
+    if kind in ("reg", "mil"):
+        return {"kind": "unit", "space": sid, "ctype": f"{power}.inf.1", "v": 1, "face": "R" if kind == "reg" else "M"}
+    if kind == "cav":
+        return {"kind": "unit", "space": sid, "ctype": f"{power}.cav.2-1", "v": 1}
+    if kind == "art":
+        return {"kind": "unit", "space": sid, "ctype": f"{power}.art.2-1", "v": 1}
+    m = {"kind": "unit", "space": sid, "ctype": NAVAL_CTYPE.get(power, f"{power}.ns"), "v": 1, "face": face or "S"}
+    return m
+
+
+def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict, dict):
+    """(new gv, what the journal says). Raises Refused when the choice is not legal now."""
+    legal = {o["value"]: o["label"] for o in choices(gv, turn, player, action)}
+    if choice not in legal:
+        raise Refused(f"{IMP.ACTIONS.get(action, (action,))[0]}: not possible there now")
+    gv = copy.deepcopy(gv)
+    rep = {"action": action, "label": IMP.ACTIONS[action][0], "where": legal[choice]}
+    home_of = lambda s: (_d()["spaces"].get(s) or {}).get("home")
+    if action in ("regular", "militia", "cavalry", "artillery"):
+        kind = {"regular": "reg", "militia": "mil", "cavalry": "cav", "artillery": "art"}[action]
+        _ms(gv).append(_unit(home_of(choice), kind, choice))
+    elif action == "squadron":
+        pw = home_of(choice)
+        _ms(gv).append(_unit("spain" if pw in ("castile", "aragon") else pw, "ns", choice))
+    elif action == "corsair":
+        _ms(gv).append(_unit("north_africa", "ns", choice, face="C"))
+    elif action == "escort":
+        pw = {"spain": "spain", "muslim": "north_africa"}.get(player, player)
+        _ms(gv).append(_unit(pw, "ns", choice))
+    elif action == "nao":
+        nid = _free_nao(gv, player)
+        _ms(gv).append({"kind": "nao", "id": nid, "space": "built_naos"})
+        rep["where"] = "the Built Naos box"
+    elif action in ("fortress_main", "fortress_settlement"):
+        _ms(gv).append({"kind": "status", "type": "fortress", "space": choice})
+        tv = dict(gv.get("tm_vp") or {})
+        forts = dict(tv.get("forts") or {})
+        forts[player] = _forts_left(gv, player) - 1
+        tv["forts"] = forts
+        gv["tm_vp"] = tv
+    elif action == "control":
+        here = [q for q in E.land_at(gv, choice) if E.player_of(q) == player]
+        power = here[0] if here else ("castile" if player == "spain" else "north_africa" if player == "muslim" else player)
+        de._tm_set_control(_ms(gv), _d(), choice, power)
+    elif action == "unrest":
+        gv["tm_markers"] = [m for m in _ms(gv) if not (m.get("kind") == "status" and m.get("type") == "unrest" and m.get("space") == choice)]
+    elif action == "consolidate":
+        from .events import shift_noble
+        rep["noble"] = shift_noble(gv, choice, 1)
+    return gv, rep

@@ -228,3 +228,27 @@ def lost_here(state: Optional[dict], turn: int, space: str, powers) -> int:
         return 0
     return sum(int(x.get("units") or 0) for x in state.get("lost") or []
                if x.get("n") == state.get("n") and x.get("space") == space and set(x.get("powers") or []) & set(powers))
+
+
+# ── the action menu (games/tm/actions.py): what is left, what an action costs ──
+
+def budget(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
+    """The impulse being spent, if it is this player's: {total, used, left}; None otherwise."""
+    imp = impulse_of(state, turn)
+    if imp is None or imp.get("player") != player:
+        return None
+    total = int(imp.get("cp") or 0) + sum(int(x.get("cp") or 0) for x in (imp.get("extensions") or []))
+    used = sum(int(s.get("cp") or 0) for s in (imp.get("spent") or []))
+    return {"total": total, "used": used, "left": max(0, total - used)}
+
+
+def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: Optional[int] = None) -> Optional[int]:
+    """What the action costs now: its base, +1 when repeated with a resource's CP after the card already paid for it (11.0)."""
+    base = ACTIONS[action][1] if base is None else base
+    imp = impulse_of(state, turn)
+    if base is None or imp is None:
+        return base
+    spent = imp.get("spent") or []
+    if imp.get("extensions") and imp.get("kind") == "ops" and any(s["action"] == action and not s.get("ext") for s in spent):
+        return base + 1
+    return base

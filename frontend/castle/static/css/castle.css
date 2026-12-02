@@ -2019,3 +2019,13 @@ body.map-max-on { overflow: hidden; }
 .tms-wpbox { margin: .3rem 0; padding: .3rem .45rem; border: 1px dashed var(--border); border-radius: 4px; }
 .tms-wpbox select.tms-wpkey { width: auto; min-width: 0; display: inline-block; font-size: .8rem; padding: .1rem .3rem; }
 .tm-resp-row select.tme-target { width: auto; min-width: 0; flex: 0 0 auto; }
+
+/* TM action menu (tm-map.js menuHtml) */
+.tm-menu { margin: .3rem 0; padding: .25rem .4rem; border: 1px solid var(--line, #ccc); border-radius: 6px; }
+.tm-menu summary { cursor: pointer; }
+.tm-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .15rem .8rem; font-size: .78rem; }
+.tm-act { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .1rem 0; }
+.tm-act .tm-act-l { min-width: 9.5rem; }
+.tm-act select { max-width: 11rem; font-size: .78rem; }
+.tm-act.off { opacity: .55; }
+.tm-act.map .tm-act-l { font-style: italic; }

@@ -540,3 +540,25 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).
 - 5: las cartas de casa (1 a 12 y 130), con sus opciones, y lo que queda (exploración, Colón y Vasco da Gama, guerra otomano-veneciana).
+
+## 18. El menú de acciones del impulso de TM (2 de diciembre)
+
+Al jugar una carta por CP, la barra del impulso muestra al jugador cuyo impulso es el menú
+de todas las acciones de su Player Card con su coste en ese momento (11.0: +1 si se repite
+tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP que le quedan.
+
+- `games/tm/actions.py`: `menu` (acciones, coste, si se puede y por qué no, lugares legales),
+  `choices` y `execute`. CASTLE ejecuta por sí mismo reclutar (regular, milicia, caballería,
+  artillería), construir (escuadra, corsario, escolta, Nao, fortaleza en el mapa o en un
+  asentamiento), controlar un espacio sin fortificar, quitar disturbios y consolidar el poder
+  (Francia). Reglas: espacios propios controlados sin enemigos, disturbios ni peste (12.2,
+  17); puertos para lo naval; Naos desde el Turno 3 salvo Portugal (dos por turno, tres con
+  Sagres); fortalezas con los marcadores de la Player Card; control con línea de
+  comunicación y presencia (12.4).
+- `impulses.budget` y `impulses.cost_now`. Rutas `GET/POST /api/castle/games/{id}/tm/actions`:
+  la segunda exige la Fase de Acción, que sea su impulso y que el coste quepa en lo que
+  queda; si no, la rechaza. Diario: `tm_action`, con la marca ⚙ auto.
+- Mover, transporte y movimiento naval, asalto, piratería y guerra exterior siguen en sus
+  herramientas del mapa (que ya descuentan sus CP); influencia, boda y guerra se anotan a
+  mano con su coste. Lo que no se puede hacer ahora queda plegado en «Not possible now».
+- El orden de impulsos y el gasto anotado a mano siguen en modo aviso.

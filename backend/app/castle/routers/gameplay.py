@@ -2191,6 +2191,71 @@ def tm_siege_begin(
     return res
 
 
+class _TmActionIn(BaseModel):
+    action: str
+    choice: str
+
+
+def _tm_actor(game, current_user, faction):
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"
+             and p.faction in ("muslim", "portugal", "spain", "france")]
+    player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+    if not player or (player not in owned and not mod):
+        raise HTTPException(403, "Say for which power you act")
+    return player
+
+
+@router.get("/games/{game_id}/tm/actions")
+def tm_actions_menu(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The actions of this player's impulse (castle/games/tm/actions.py): costs, what may be done, the choices."""
+    from ..games.tm import actions as tm_actions
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    return tm_actions.menu(game.game_variables or {}, game.current_turn or 1, player,
+                           sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
+
+
+@router.post("/games/{game_id}/tm/actions")
+def tm_actions_do(
+    game_id: int, body: _TmActionIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Carry out one action of the impulse and spend its CP; refused if the impulse has not the CP left."""
+    from ..games.tm import actions as tm_actions
+    from ..games.tm import impulses as tm_imp
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if not deck_engine._tm_in_action_phase(db, game):
+        raise HTTPException(400, "Actions are taken in the Action Phase")
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    bud = tm_imp.budget(gv.get("tm_impulse"), turn, player)
+    if bud is None:
+        raise HTTPException(400, "It is not your impulse")
+    if body.action not in tm_actions.SERVER:
+        raise HTTPException(400, "That action is done on the map, or noted with its cost")
+    cost = tm_actions.cost_for(gv, turn, player, body.action, body.choice)
+    if cost is None or cost > bud["left"]:
+        raise HTTPException(400, f"It costs {cost} CP and your impulse has {bud['left']} left")
+    try:
+        new_gv, rep = tm_actions.execute(gv, turn, player, body.action, body.choice)
+    except tm_actions.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine.tm_spend_cp(db, game, player, body.action, current_user.id, current_user.display_name, cp=cost,
+                            note=rep.get("where") or "", auto=True)
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
+    db.commit()
+    return tm_actions.menu(game.game_variables or {}, turn, player, sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
+
+
 class _TmEventIn(BaseModel):
     action: str = "answer"            # answer | skip (resolve it by hand)
     answers: dict = {}
