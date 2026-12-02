@@ -1072,11 +1072,36 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   x_rains: 'Nao piracy: Torrential Rains? (the other players; it prohibits it)', x_awards: 'Nao piracy: the target chooses the awards (16.5 step 5)',
   x_keep: 'Nao piracy: over its capacity, which resources the Nao keeps (16.5 step 6)', x_home: 'Nao piracy: does the Nao return home now? (16.5 step 7)' };
 function engState() { const st = (S.game.game_variables || {}).tm_engagement; return st && st.step !== 'done' ? st : null; }
+// The numbers chosen in a picker survive the page redrawing itself (another
+// player's move, the 30-second poll): kept here by picker, class and size until
+// the question changes (pickDraftScope). On a phone, − and + buttons, as number
+// boxes there show no arrows (2 December 2026, a player could not set his losses).
+const PICK_DRAFT = {};
+let PICK_SCOPE = null;
+function pickDraftScope(sig) { if (sig !== PICK_SCOPE) { PICK_SCOPE = sig; Object.keys(PICK_DRAFT).forEach(k => delete PICK_DRAFT[k]); } }
 function picksEditor(avail, name, full = true) {
-  return (avail || []).map((p, i) => p.cls
-    ? `<label class="tm-cb-f">${ESC(clsShort(p.cls, p.n))} <input type="number" min="0" max="${p.n}" value="${full ? p.n : 0}" data-${name}="${i}"></label>`
-    : `<label class="tm-cb-f"><input type="checkbox" ${full ? 'checked' : ''} data-${name}="${i}"> ${ESC(itemName(p.item))}</label>`).join(' ');
+  return (avail || []).map((p, i) => {
+    if (!p.cls) return `<label class="tm-cb-f"><input type="checkbox" ${full ? 'checked' : ''} data-${name}="${i}"> ${ESC(itemName(p.item))}</label>`;
+    const key = ['eng', 'engin', 'pl'].includes(name) ? `${name}|${p.cls}|${p.n}` : '';   // the panels that redraw themselves
+    const v = key && key in PICK_DRAFT ? PICK_DRAFT[key] : (full ? p.n : 0);
+    return `<span class="tm-cb-f tm-stepper">${ESC(clsShort(p.cls, p.n))}
+      <button type="button" class="tm-step" data-step="-1" aria-label="one less">−</button><input type="number" inputmode="numeric" min="0" max="${p.n}" value="${v}" data-${name}="${i}"${key ? ` data-draft="${ESC(key)}"` : ''}><button type="button" class="tm-step" data-step="1" aria-label="one more">+</button></span>`;
+  }).join(' ');
 }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.tm-step');
+  if (!b) return;
+  e.preventDefault();
+  const inp = b.parentElement.querySelector('input[type="number"]');
+  if (!inp) return;
+  const lo = +inp.min || 0, hi = inp.max === '' ? Infinity : +inp.max;
+  inp.value = Math.max(lo, Math.min(hi, (parseInt(inp.value, 10) || 0) + (+b.dataset.step)));
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t && t.dataset && t.dataset.draft) PICK_DRAFT[t.dataset.draft] = t.value;
+});
 function readPicks(box, avail, name) {
   const out = [];
   (avail || []).forEach((p, i) => {
@@ -1297,6 +1322,7 @@ function renderEngage() {
     return;
   }
   const me = S.ctx.faction(), pend = st.pending || {};
+  pickDraftScope(`eng:${st.id}:${st.step}:${pend.ask || ''}:${(st.waiting || []).join(',')}`);
   // An open card window does not say who it waits for (backend games/tm/windows.py):
   // ask the server, in private, whether I am asked (the moderator learns who is).
   if (st.hidden_wait) {
@@ -1374,9 +1400,9 @@ function renderEngage() {
     } else if (ask === 'p_awards' || ask === 'x_awards') {
       const caps = pend.caps || {}, NAME = { ship: 'naval units of yours eliminated', card: 'cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed', resource: 'resources from your settlements' };
       ctl = `${who}<div class="text-xs">${pend.n} hit${pend.n === 1 ? '' : 's'}: divide them as equally as possible among the awards that help the pirate (none a second time until each possible one is given once).
-        ${['ship', 'card', 'resource', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<label class="tm-cb-f">${NAME[a]} (max ${caps[a]}) <input type="number" min="0" max="${caps[a]}" value="0" data-aw="${a}" style="width:3.5rem"></label>`).join(' ')}
+        ${['ship', 'card', 'resource', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<span class="tm-cb-f tm-stepper">${NAME[a]} (max ${caps[a]}) <button type="button" class="tm-step" data-step="-1">−</button><input type="number" inputmode="numeric" min="0" max="${caps[a]}" value="${PICK_DRAFT['aw|' + a] ?? 0}" data-aw="${a}" data-draft="aw|${a}"><button type="button" class="tm-step" data-step="1">+</button></span>`).join(' ')}
         ${(pend.colonies || []).length ? `<div>Your fortress let you choose the settlements the resources come from: ${pend.colonies.map(c => `<label class="tm-cb-f"><input type="checkbox" data-awc="${c}"> ${ESC(placeName(c))}</label>`).join(' ')}</div>` : ''}
-        ${caps.ship > 0 ? `<div>Which naval units: ${(pend.ships || []).map((x, i) => `<label class="tm-cb-f">${ESC(clsShort(x.cls, x.n))} in ${ESC(placeName(x.space))} <input type="number" min="0" max="${x.n}" value="0" data-aws="${i}" style="width:3.5rem"></label>`).join(' ')}</div>` : ''}</div>
+        ${caps.ship > 0 ? `<div>Which naval units: ${(pend.ships || []).map((x, i) => `<span class="tm-cb-f tm-stepper">${ESC(clsShort(x.cls, x.n))} in ${ESC(placeName(x.space))} <button type="button" class="tm-step" data-step="-1">−</button><input type="number" inputmode="numeric" min="0" max="${x.n}" value="${PICK_DRAFT['aws|' + i] ?? 0}" data-aws="${i}" data-draft="aws|${i}"><button type="button" class="tm-step" data-step="1">+</button></span>`).join(' ')}</div>` : ''}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="awards">Give these awards</button></span>`;
     } else if (ask === 'n_intercept') {
       ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng')}</div>
@@ -2887,6 +2913,7 @@ function renderPlague() {
     sec.insertBefore(box, document.getElementById('tm-board-body')); }
   const p = (S.game.game_variables || {}).tm_plague;
   if (!p) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!engState()) pickDraftScope(`plague:${p.from}:${p.hits}`);
   const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && (p.player === me || S.ctx.canEnable());
   const avail = (p.picks || []).filter(x => x.cls);
   box.hidden = false;
