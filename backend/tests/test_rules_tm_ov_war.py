@@ -144,7 +144,7 @@ def test_during_the_war_the_muslim_rolls_for_venice_but_cannot_make_it_his_ally(
     gv["tm_minors"] = {"venice": {"control": "france"}}
     out, j = MN.apply(gv, "venice", "all", None, None, {"muslim": 9}, lambda n: [1] * n, 1)
     assert j["winner"] == "muslim" and j["barred"]
-    assert MN.minor_state(out, "venice", de._tm_board_def()["powers"])["control"] == "france"   # as it was
+    assert MN.minor_state(out, "venice", de._tm_board_def()["powers"])["control"] is None   # France loses it; not the Muslim's
     gv["tm_ov_war"]["active"] = False                                     # after the war he may
     out, j = MN.apply(gv, "venice", "all", None, None, {"muslim": 9}, lambda n: [1] * n, 1)
     assert not j.get("barred") and MN.minor_state(out, "venice", de._tm_board_def()["powers"])["control"] == "north_africa"

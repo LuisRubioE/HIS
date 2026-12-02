@@ -182,14 +182,14 @@ def apply(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional[s
     from .ov_war import venice_barred
     barred = res["activates"] and venice_barred(gv, m, winner_player)
     if barred:
-        res = dict(res, barred=True)                     # 20.9: Venice stays as it was
+        res = dict(res, barred=True)                     # 20.9: no Muslim ally; 21.6 step 4's deactivation stands
     if m == "papacy":
         v = winner_player if res["activates"] else "none"
         if (papacy_ally(gv) or "none") != v:
             gv["papacy_ally"] = v
         new = MAIN_POWER[v] if v in PLAYERS else None
     else:
-        new = prev if barred else (control_power(m, winner_player) if res["activates"] else None)
+        new = None if barred else (control_power(m, winner_player) if res["activates"] else None)
         entry["control"] = new
     raw[m] = entry
     gv["tm_minors"] = raw

@@ -62,7 +62,8 @@ def state(gv: dict) -> Optional[dict]:
 
 def venice_barred(gv: dict, m: str, player: Optional[str]) -> bool:
     """20.9: while the war is fought, Venice 'will not be able to ally to the Muslim player':
-    he still rolls in its status checks, but winning one does not make Venice his ally."""
+    he still rolls in its status checks; winning one takes Venice from its ally (21.6 step 4) but
+    does not make it his: Venice is left inactive."""
     return m == "venice" and player == "muslim" and state(gv) is not None
 
 

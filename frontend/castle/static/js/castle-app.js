@@ -9585,7 +9585,8 @@ function _formatLogEntryText(e) {
       const detail = d.outright ? `${lbl(d.resolver)} has the highest influence (${(d.infl || {})[d.resolver]}): wins outright`
         : (d.comps || []).map((p, i) => `${lbl(p)} ${d.dice[i]}+${d.infl[p]}${adj[p] ? (adj[p] > 0 ? '+' : '') + adj[p] : ''}=${d.totals[p]}`).join(' · ')
           + (d.tie ? ` (tie → ${lbl(d.winner)})` : '');
-      if (d.barred) return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} wins, but during the Ottoman-Venetian War Venice cannot ally with the Muslim (20.9): it stays as it was. Ally → ${d.ally ? pn(d.ally) : 'NONE'}.`;
+      if (d.barred) return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} wins: Venice leaves its ally, but during the Ottoman-Venetian War it cannot ally with the Muslim (20.9), so it stays inactive. Ally → ${d.ally ? pn(d.ally) : 'NONE'}.`
+        + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
       return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
         + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
     }

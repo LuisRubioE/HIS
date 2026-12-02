@@ -660,7 +660,7 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
 - Las decisiones (ronda gratuita, pérdidas, puerto y escuadras o corsarios) usan el
   formulario de eventos (`events.ask_later` para las que llegan tras un combate, sin CP).
 - Mientras dure la guerra, Venecia no puede aliarse con el musulmán: tira en sus comprobaciones de
-  estado, pero si gana Venecia queda como estaba; tras una declaración de guerra a Venecia no puede
+  estado; si gana, Venecia deja a su aliado (21.6 paso 4) pero no pasa a ser suya: queda inactiva; tras una declaración de guerra a Venecia no puede
   intervenir (queda aislada). `ov_war.venice_barred`, en `minors.apply`, `diplomacy._next_minor` y
   `events._minor_step4`.
 
