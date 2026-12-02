@@ -23,6 +23,8 @@ def seed_catalog(db):
     """A small synthetic catalog per game: 40 main-deck cards (ids 500+, clear
     of the cards the engine special-cases) and one home card per faction."""
     for code, factions in FACTIONS.items():
+        if code == "cos":            # Castles of Sand loads its own catalogue (games/cos/cards.csv)
+            continue
         p = PREFIX[code]
         for i in range(40):
             db.add(cm.CastleCard(game_type_code=code, card_natural_id=f"{p}-{500 + i}", name=f"{p} card {i}",

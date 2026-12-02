@@ -16,7 +16,9 @@ from ..schemas import CastleCardOut, CastleImportResult
 
 router = APIRouter(prefix="/api/castle", tags=["castle-cards"])
 
-VALID_DECK_TYPES   = {"main", "treasures", "naval", "caravan", "ng", "gw"}
+VALID_DECK_TYPES   = {"main", "treasures", "naval", "caravan", "ng", "gw",
+                      # Castles of Sand (games/cos/decks.py)
+                      "response", "levant", "eastern", "southern", "western", "title", "faction"}
 VALID_AFTER_EVENT  = {"discard", "remove", "sometimes", "active_discard"}
 VALID_CARD_TYPES   = {"home", "mandatory", "event", "response", "combat",
                       "treasure", "naval", "caravan", "cp", "objective"}

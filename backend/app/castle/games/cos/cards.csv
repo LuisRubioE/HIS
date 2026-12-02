@@ -1,0 +1,1677 @@
+card_natural_id,name,description,type,deck_type,ops_value,home_card_faction,available_from_turn
+COS-001,Patriarch is Faction Head's Pawn,"Assign this card with a 6 turn timer to a Major Power's Head or Regent. Discard this card if one of their Patriarchs is removed. When the timer expires: increase this power's relations with the Patriarch's religion and religious leader, and change the religious control of a location within LOC4 of the Patriarch to the Patriarch's religion.
+- B69
+While assigned:
+Pay 4 econ from the treasury before each PROGRESS TIMERS.
+
+Rarity: Rare",event,main,4,,1
+COS-002,Faction Head is Patriarch's Pawn,"Assign this card to a Major Power's Head or Regent, and place a different Major Power's flag on this card. The Noble may discard this card during any EDICT action but doing so DEPOSEs one of their Patriarchs, with the flagged power making all choices for the action.
+- B67
+While assigned:
+P -2
+
+Rarity: Rare",event,main,6,,1
+COS-003,Patriarch Defies The Faction Head,"Assign this card with a 6 turn timer to a Major Power's Head or Regent. Reduce their relations with one of their Patriarch's religions and place unrest on 2 of their locations. If this power removes a Patriarch of the targeted religion, discard this card. When the timer expires, check this Nobles Politics, success discards this card. Otherwise the Ruling Player selects one of this power's non-capital locations to REVOLT. - B142
+While assigned:
+P -2
+
+Rarity: Rare",event,main,6,,1
+COS-004,Patriarch Scandalizes The Faction Head,"Target a Patriarch controlled by a Major Power, reduce the owner’s treasury by 5 econ and their relations with the Patriarch's religion by 1.
+- locate reference (Patriarch of Jerusalem disagrees publicly with the crown)
+
+Rarity: Rare",event,main,6,,1
+COS-005,Patriarch Jailed,"Target a Patriarch controlled by a Major Power. The Ruling Player adds unrest to 2 locations up to 1 area away from the Patriarch's seat, and the power gains 5 econ in their treasury, removes unrest from the Patriarch's seat, and may DEPOSE the Patriarch without any negative effects.
+- B66
+
+Rarity: Rare",event,main,6,,1
+COS-006,Patriarch Called Away,"Place this card with 6 turn timer in Ongoing Events along with a Patriarch controlled by a Major Power. If the Patriarch is replaced, discard this card and its Patriarch. If not, when the timer expires, return the Patriarch.
+- B67 B68
+
+Rarity: Rare",event,main,10,,1
+COS-007,Patriarch Interferes in Political Affairs,"Assign this card to a Head or Regent, and target one of their Patriarchs religions. When a Patriarch of that religion has been removed, check this Noble's Politics: success discards this card.
+- B29 B67
+While assigned:
+P -2
+
+Rarity: Rare",event,main,8,,1
+COS-008,Faction Head Interferes in Religious Affairs,"Target a Head or Regent with a Title. They select 2 religions that do not have control of locations in the Noble's Titled lands (Ruling Player selects for an NPP). Check the targeted Noble's Politics. Success increases their relations with the selected religions, failure reduces their relations. Place unrest in their capital.
+- B30
+
+Rarity: Rare",event,main,8,,1
+COS-009,Sunni Purge Nizari,"Target a Muslim power in the Levant who's relations with the Nizari is neutral or worse. That power immediately persecutes Minor Religions in their capital. If the target power was Aleppo or Damascus, flip their power card to its Sunni side.
+- locate reference (Aleppan purge, Damascus purge)
+
+Rarity: Rare, Mandatory",event,main,10,,1
+COS-010,Bumper Crop,"Ruling Player selects an area, placing 2 Good Harvest tokens in it. Repeat 5 times, selecting an area adjacent to any Good Harvest token.
+- theoretical (a number of accounts of drought and plague in early 1100’s but no discussion of bumper crops)
+
+Rarity: Rare, Mandatory",event,main,10,,1
+COS-011,Miracle,"Target the Ranking Noble of a stack and EITHER: provide them with 2 econ and 2 units from the turn track; OR improve their relations by 2 with a power and a religion in control of a location within LOC4.
+- A199 A235 D150
+
+Rarity: Rare",event,main,4,,1
+COS-012,Populist Campaign,"Target a Noble. They may spend 3 econ to make a Politics check (+2 if 5 econ is spent). Success on a 3 econ spend improves relations with 1 power or religion in control of a location within LOC4. Success on a 5 econ spend improves relations with 2 powers or religions in control of locations within LOC4.
+- D152
+
+Rarity: Rare",event,main,6,,1
+COS-013,Agents Spread Religious Propaganda,"Target an embassy and a location up to 1 area away. The owner of the embassy may pay 2 econ to EITHER: reduce their host's relations with a religion in control of any location up to 1 area away; OR if their host is allied to a power that opposes their own religion, reduce their relations with their religion by 2.
+- D152
+
+Rarity: Rare",event,main,4,,1
+COS-014,Locals Strong-armed Into Providing Funds,"Deplete a Regional Center, adding 5 econ to EITHER the owner's treasury OR a stack within LOC4.
+- B42
+
+Rarity: Rare",event,main,6,,1
+COS-015,Independent Pays Protection Money,"Place this card with a Major Power's flag and a 6 turn timer in Ongoing Events. Discard this card if the targeted power attacks an Independent or uncontrolled location. When the timer expires, the targeted power may select an Independent or uncontrolled location within LOC4 of an owned Regional Center or stack. Deplete the selected location and gain 5 econ to the treasury or the stack.
+- B43 B94
+
+Rarity: Rare",event,main,8,,1
+COS-016,Independent Lends Military Aid,"Place this card with a Major Power's flag and a 6 turn timer in Ongoing Events. Discard this card if the targeted power attacks an Independent or uncontrolled location. When the timer expires, the targeted power may select an Independent or uncontrolled location within LOC4 of an owned Regional Center or stack, gaining a Noble with a 6 turn timer, 2 professional infantry units and 4 econ in the location. DISBAND (political) the noble, their units and econ when the timer expires.
+- B93 B139
+
+Rarity: Rare",event,main,6,,1
+COS-017,Minor Power Declares Independence,"Target a Minor Power that is an ally or vassal of a Major Power. Remove the alliance or vassal status and set relations between the two powers to -1. The Minor Power evicts any stacks not owned by them from their locations.
+- B129
+
+Rarity: Rare",event,main,2,,1
+COS-018,Rebellion,"Target EITHER: a peripheral area owned by a Major or Minor Power (Case 1); OR a noble with a Title, without a Royal card, owned by a power with 4+ titles and/or peripheral areas (Case 2). See SPECIFIC EVENT RULES for more information.
+- A62
+
+Rarity: Rare",event,main,6,,1
+COS-019,Paranoid Rampage,"Assign this card with a 6 turn timer to a Major Power Head or Regent. Each Interim before PROGESSING TIMERS, the dominant player DISBANDS (combat) one of that power's personalities or removes one of their Patriarchs.
+- D121
+While assigned:
+P -4
+
+Rarity: Rare, Mandatory",event,main,2,,1
+COS-020,Peaceful Coup,"Target a Major or Minor power and DISBAND (combat) their Head or Regent. Provide the target with a new Levant Noble in their capital, assign it their Regent card. Resolve relations per death of a Head, but do not roll for CIVIL WAR.
+- theoretical (a number of attempted coups at this time, all failed?)
+
+Rarity: Rare",event,main,4,,1
+COS-021,Prevented Coup,"Place this card in Ongoing Events with a 2 turn timer, and place a Major Power flag on this card. When this power enters their capital with a Royal and 4+ units, they gain 5 econ and discard this card. When the timer expires, add unrest to the Major Power's capital, and the Ruling Player adds unrest to 3 other locations owned by them.
+- B128 D74
+
+Rarity: Rare",event,main,6,,1
+COS-022,Discontent,"Target EITHER: a Noble without a Faction or TItle; OR a non-Noble personality; OR a power. In the case of a personality: DISBAND (political) the, their units and econ. For a targeted power: add unrest to 3 of their owned locations.
+- locate reference
+
+Rarity: Rare",event,main,6,,1
+COS-023,Rogue Noble,"Target a Major Power Noble without a Royal card. Return their Office and Title, DISBAND (political) their capital and provincial units, replace their Noble token with an Independent Noble token. Each interim, this Noble moves to the nearest non- Independent location and attacks until it fully occupies, then change the locations political control to fully Independent, remove its DV from the previous owners treasury and DISBAND (political) this stack.
+- B28
+
+Rarity: Rare",event,main,6,,1
+COS-024,Banished,"Target a Noble without a Royal card. DISBAND (political) their units and econ, return their Office and Title. In turn order, a Major Power with positive relations with the Noble's religion may take control of the Noble, check to reduce relations with the previous owner and makes a MOVE that cannot be intercepted. If no Major Power accepts, the Ruling Player picks a Minor meeting the requirements. If no one accepts, DISBAND the Noble.
+- B78, B100
+
+Rarity: Rare",event,main,6,,1
+COS-025,Embezzlement,"Target a Treasurer. Return their Office and Title, DISBAND (political) their units and give them 10 econ from their treasury. In turn order, a Major Power with positive relations with the Noble's religion may take control of the Noble, reduce relations with the previous owner, and make a MOVE with the Noble that can't be intercepted. If no Major Power accepts, the Ruling Player picks a Minor meeting requirements. If no one accepts, DISBAND its stack.
+- B94
+
+Rarity: Rare",event,main,4,,1
+COS-026,Traitor,"Target a Noble without a Faction card, return their title. In turn order, a Major Power may gain control of the Noble, its units and econ, reducing relations by 2. If no Major Power accepts, the nearest Minor Power accepts. The Noble's stack makes a MOVE that cannot be intercepted.
+- B54 D97
+
+Rarity: Rare",event,main,2,,1
+COS-027,Royal Infidelity,"Assign this card with a 3 turn timer to a Major Power Head or Regent. The Ruling Player places a War token on 1 of that power’s officers. See SPECIFIC EVENT RULES for more information.
+- locate reference (Jerusalem’s infidelity)
+While assigned:
+P -2
+
+Rarity: Rare",event,main,4,,1
+COS-028,Caliphate Intrigues,"Either: increase or decrease relations between the Abbasid Caliph and a Sunni Power; OR (if relations are positive between Mosul and the Abbasid Caliph) end 1 “Off-board War” involving either: Mosul, Artoquids, OR Baghdad. Discard any card associated with that war.
+- theoretical
+
+Rarity: Rare, Mandatory",event,main,8,,1
+COS-029,Papal Intrigues,"Either: increase OR decrease relations between the Byzantines and the Pontiff; OR (if relations are positive between the Byzantines and the Pontiff) end one “Off-board War” involving the Byzantines OR a Mediterranean Power. Discard any card associated with that war.
+- B38 B110
+
+Rarity: Rare, Mandatory",event,main,8,,1
+COS-030,Religious Leader Shows Favor,"Target a religious leader. The power that has the best relations with the religious leader and shares the same religion gains 10 econ in their treasury. If a Latin power, they also gain 1 Western heavy cavalry in their capital, but reduce their relations with the Muslim religion they have the best relations with.
+- B07
+
+Rarity: Rare, Mandatory",event,main,10,,1
+COS-031,Fear of Reprisal,"Place this card with a 6 turn timer in Ongoing Events, with a Major Power's flag. If that power sacks a city or metropolis, they may discard this card to force the surrender and full annexation of any non-capital, non- regional center settlement they have under siege. The settlements personalities, units, and econ make a MOVE that cannot be intercepted.
+- D80
+
+Rarity: Rare",event,main,4,,1
+COS-032,Agents Spread Political Propaganda,"Target an embassy and a location up to 1 area away. The owner of the embassy reduces relations with the owner of the location and may pay 10 econ to roll 1d10. If the roll is >(DV + number of units and personalities in the location), the location succeeds a REVOLT. Place no devastation, change control of the location to the owner of the embassy, they may place a professional or mercenary unit in the location.
+- A212 B75 B76 B108
+
+Rarity: Uncommon",event,main,6,,1
+COS-033,Fracturing Empire,"Place this card with a 6 turn timer in Ongoing Events. Target a Major Power that has 4+ titles and/or Peripheral Areas and put their flag on this card. Discard this card when their Royal or Marshal arrives in the capital with 10+ units. If the timer expires, subject this power to a CIVIL WAR.
+- A54 A64 A175 A252
+
+Rarity: Uncommon, Mandatory",event,main,4,,1
+COS-034,Holy Warriors Face Trouble at Home,"EITHER: Shift 1 fervor track 1 space towards calm; OR DISBAND (political) 1 holy war Noble and their units.
+- locate reference (crusaders and jihadi’s abandoning the crusade to deal with insurrection or inheritance issues at home)
+
+Rarity: Uncommon, Mandatory",event,main,8,,1
+COS-035,Provincial Support,"Target a Major or Minor Power that owns a Peripheral Area. They roll OFF BOARD SUPPORT with a +3 modifier, and may substitute recruiting 1 unit per 5 gained econ in areas adjacent to one of their Peripheral Areas. NPPs raise units, activating if needed.
+- B119
+
+Rarity: Uncommon, Mandatory",event,main,6,,1
+COS-036,Provincial Demands,"Target a Major or Minor Power that owns a Peripheral Area. They roll OFF BOARD SUPPORT with a -3 modifier, and may substitute disbanding (combat) 1 owned unit per 5 owed econ in areas adjacent to one of their Peripheral Areas. NPPs disband units, activating if needed.
+- B119
+
+Rarity: Uncommon, Mandatory",event,main,6,,1
+COS-037,Coastal Storms,"This card can be nullified by “Break in the Weather.” Ruling player targets a Theater. Roll an advantage die for each unit, personality and econ in the targets coastal areas and unsheltered ports. Ignore rivers. DISBAND (combat) on an E result in areas, E and E+W in ports. The Ruling Player then distributes 6 econ to ports bordering these coasts.
+- B6 B70
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-038,Epidemic,"Ruling player targets a city or metropolis. Roll a advantage die against each unit, personality and econ in the location. DISBAND (combat) on a sword result. If the target is EITHER: a delta; devastated; OR the owner has a Silk or Spice trade agreement; E results also DISBAND. If two or more are true, E+W also DISBAND. Reduce the owner’s treasury by the DV of the location.
+- A208 B50 D05
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-039,Extreme Weather,"This card can be nullified by “Break in the Weather.” Ruling Player targets a Theater and places this card in Ongoing Events with a 1 turn timer. Apply attrition to 6 stacks on normal terrain in that theater. If this is turn 1 or 6, move costs into or out of mountains are doubled, and all stacks in mountains suffer an attrition event. If turns 2 or 5, apply these effects to deltas instead. If turns 3 or 4, apply to deserts.
+- A159 B23
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-040,Failed Harvest,"Ruling Player selects an area, placing 2 Poor Harvest tokens in it. Repeat 5 times, selecting an area adjacent to a Poor Harvest token.
+- theoretical (a number of accounts of drought and plague in the 1100’s)
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-041,Revolt,"Target a non-capital location and subject it to a successful REVOLT.
+- D96 B133 D138
+
+Rarity: Uncommon",event,main,6,,1
+COS-042,Independent Attack,"Place an Independent Noble token within 1 area of an Independent location and draw a Levant Noble with a minimum S4. Assign it 1 local professional unit, 3 local militia units, and 8 econ. Each interim, this Noble moves to the nearest non-Independent location and attacks until it fully occupies, then change the locations political control to fully Independent, remove its DV from the previous owners treasury and DISBAND (political) this stack.
+- B54
+
+Rarity: Uncommon, Mandatory",event,main,6,,1
+COS-043,Independent Raids,"For each Theater in play, the Ruling Player selects a location up to 1 area away from an Independent location. Add depletion to the location and DISBAND (combat) one unit and 1/2 of all unprotected and convoy econ in the location.
+- B120
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-044,Bedouin Raids,"Ruling Player selects 3 locations in areas in the Levant or Sinai adjacent to a deep desert. Add depletion to the location and DISBAND (combat) one unit and 1/2 of all unprotected and convoy econ in the location.
+- locate reference
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-045,Piracy,"For each theater in play, the Ruling Player EITHER: selects an area with no naval units, removes all unprotected econ and places No Trade tokens on its connections; OR DISBANDs (combat) 1 professional naval unit or 2 militia naval units.
+- locate reference
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-046,Contract Killing,"Poison, hired thugs, botched kidnappings... Target either: A Royal; a Patriarch; OR 2 other types personalities of different powers. Attempt an ASSASSIN STRIKE against the target(s).
+- A60 A61 A64 B55 B107 B108 D14 D69 D78 D79 D91 D92 D94 D119 D127 D138 D145
+
+Rarity: Uncommon",event,main,4,,1
+COS-047,Shocking Murder,"Unpaid debts, family rivalries, jealous lovers... Ruling Player picks a group: Royals; Patriarchs; OR other. Then the Ruling Player DISBANDs (combat) from that group: one Noble with a Royal card; one Patriarch; OR 2 other types of personalities of different powers.
+- A60 A61 A64 B55 B107 B108 D14 D69 D78 D79 D91 D92 D94 D119 D127 D138 D145
+
+Rarity: Uncommon, Mandatory",event,main,8,,1
+COS-048,Nizari Assassins,"Ruling Player picks a group: Royals; Patriarchs; OR other. Then the Ruling Player DISBANDs (combat) from that group one Sunni Noble with a Royal card; one Sunni Patriarch; OR two other types of Sunni personalities from different powers.
+- B42 B48 B97 B102 B141 D87 D98 D104 D112
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-049,Minor Power Attempts Annexation,"Ruling Player targets a Minor Power and selects a location for them to attempt to ANNEX Politically. The Minor gets 20 econ to spend on the die roll.
+- locate reference (Edessa annexing Samsat)
+
+Rarity: Uncommon, Mandatory",event,main,6,,1
+COS-050,Mosul Runs Afoul of Baghdad,"IF relations between the Sunni Caliph and Mosul are neutral or worse, set Baghdad foreign policy to central, set the Sunni Caliphs relations with Mosul to -2 and initiate an Off-board War between Mosul and Baghdad, placing this card with a 6 turn timer in Ongoing Events. IF NOT, reduce Mosul’s relations with the Abbasid Caliph by 2.
+See SPECIFIC EVENT RULES for more information.
+- B87 B89 D74
+
+Rarity: Uncommon, Mandatory",event,main,8,,1
+COS-051,Caliph Attempts Power,"Ruling player targets a Caliph. If Abbasid, set Baghdad foreign policy to central. If Fatimid, place this card with a 2 turn timer in Ongoing Events. When the timer expires, if Egypt does not have their Head or Regent and 4+ units in Fustat: attempt a REVOLT in Belbes, Fustat, and Giza.
+- B146 B157 D117 D118
+
+Rarity: Uncommon, Mandatory",event,main,8,,1
+COS-052,Foreign Leadership Changes,"The Ruling Player targets an Aggressive Power. The Ruling Player resolves that power's relations with 6 major and/or Minor Powers.
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-053,Off-board War,"Place this card in Ongoing Events with a 6 turn timer. Ruling Player chooses the Case and the powers involved. Case 1 targets a Major or Minor Power that owns a peripheral area against an Aggressive or Passive Power adjacent to that area. Case 2 involves a conflict between 2 Aggressive or Passive Powers. Case 3 targets a Major or Minor Power with an Italian trade agreement vs. one other Italian Power.
+See SPECIFIC EVENT RULES for more information.
+- A64 B51 B156
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-054,Baghdad Foreign Policy Shifts,"Ruling Player selects a different foreign policy for Baghdad. See SPECIFIC EVENT RULES for more information.
+- B103 B105 B119
+
+Rarity: Uncommon, Mandatory",event,main,10,,1
+COS-055,The Black Shield,"Take Tony of Falworth from the Title Deck, gesture vaguely at some point in the distance, and state dramatically in a Bronx accent: “Yondah lies da castle of my Faddah.” Immediately play a Levant Noble for any power, assigning it one of their noble tokens, this card, 3 econ and any land unit from the area.
+- Completely Fictional
+While assigned:
+This personality earns 1 econ during the Trade Interim.
+
+Rarity: Uncommon",event,main,10,,1
+COS-056,Patriarch Influences Their Leader,"Target a power with a Latin, Sunni or Shiite Patriarch. Improve or reduce the target power's relations with the Patriarch’s religious leader.
+- B67
+
+Rarity: Uncommon",event,main,8,,1
+COS-057,Excommunication,"Either: Excommunicate an eligible power; OR revoke excommunication of an eligible power. When a power is excommunicated, assign the Excommunicated Title to their Head or Regent.
+- locate reference
+
+Rarity: Uncommon, Mandatory",event,main,4,,1
+COS-058,Mercenaries,"In turn order, each player EITHER: picks 2 mercenaries from the out-of-play pool and places them in the available pool of any theater; moves 2 mercenaries from one pool to another; OR removes 2 mercenaries from a pool to out-of-play.
+
+Rarity: Common, Mandatory",event,main,10,,1
+COS-059,Power Vacuum,"Natural death, retirement, or intrigue:
+Ruling Player selects a group to be affected: 'leaders'; 'Patriarchs'; OR 'others'. Ruling Player then selects the targets to DISBAND (combat): 'leaders' 1 Noble with a Faction card; 'Patriarchs' 2 Patriarchs from different powers; OR 'others' 3 personalities that don't match a group above, from different powers.
+- A:209 B:33 B:69 B:80 B:100 B:102 B:101 B:106 B:134 B:147 B:149 B:157 D:90 D:94 D:95 D:104 D:105 D:116 D:137 D:150
+
+Rarity: Common, Mandatory",event,main,10,,1
+COS-060,Holy War Politics,"Shift 1 Holy War marker 1 space towards calm or war.
+
+Rarity: Common, Mandatory",event,main,10,,1
+COS-061,Off-board Trade Shifts,"The Ruling Player EITHER opens or closes 6 trade or pilgrim agreements with Peripheral Powers. The selected agreement cannot have already been affected during this event. Opening agreements follows the normal rules for Major Powers and NPPs.
+
+Rarity: Common, Mandatory",event,main,10,,1
+COS-201,Blockade Run,"Target a stack attempting to run a blockade. Up to 5 econ, 5 personalities, and 2 units succeed their run and cannot be intercepted during their move.
+- B62, B64
+
+Rarity: Rare, Response",response,response,-1,,1
+COS-202,Escape,"Target a captured personality. They escape and make a MOVE that cannot be intercepted.
+- locate reference
+
+Rarity: Rare, Response",response,response,-2,,1
+COS-203,Cling to Power,"Target a captive Head or Regent or one that was just Disbanded. Assign this card and a 2 turn timer to that Noble. They escape and immediately get a MOVE action that cannot be intercepted. When the timer expires, DISBAND (combat) this Noble.
+- B149
+While assigned:
+P -2 S -1 T-2
+
+Rarity: Rare, Response",response,response,-1,,1
+COS-204,Rumors of Death Greatly Exaggerated,"Target a Head or Regent that was just Disbanded or is currently captured. They survive, escape and make a MOVE action that cannot be intercepted. In the confusion however, their capital is subject to a REVOLT.
+- B92
+
+Rarity: Rare, Response",response,response,-3,,1
+COS-205,Queen Seizes Power,"Target a Head or Regent that was just Disbanded or is currently captured. Move its token to its capital and replace its Noble card with this card. This noble may not travel more than 1 area from the capital.
+- B148
+P5 S5 T-2
+
+Rarity: Rare, Response, Noble",response,response,-3,,1
+COS-206,Family Raises Funds for Release,"Assign this card with a 6 turn timer to a captured personality. Give the owner 1/2 of the econ needed to ransom the personality. Discard this card if the personality is ransomed. When the timer expires, reduce the owner's relations with their religion.
+- B31, B90
+
+Rarity: Rare, Response",response,response,-2,,1
+COS-207,Unusual Alliance,"Target a Minor Power with -2 relations with a Major Power, and target 1 other power that also has negative relations with the same Major Power. Set relations between the two targeted powers to neutral if negative, and ally the two powers.
+- B104
+
+Rarity: Rare, Response",response,response,-4,,1
+COS-208,Minor Power Begs for Help,"Play when a Major Power has a stack of 4+ units within LOC4 of a Minor Power with -2 relations with. Place this card in Ongoing Events with the flag of both powers and 6 turn timer. The first power to ANNEX a location or destroy more than 4 units of the Major Power gains full political control of one of the Minor Powers non-capital, non-regional center locations, discarding this card (Ruling Player picks for NPPs).
+- B107 B108
+
+Rarity: Rare, Response",response,response,-4,,1
+COS-209,Nizari Volunteers,"Target a city in the Levant whose owner has neutral or better relations with the Nizari, and a location up to two areas away that is Shia controlled. The city owner improves their relations with the Nizari, gains 2 econ and 1 Nizari professional infantry (even if under siege). If this is a Minor Power, when deactivated, place this unit with the Minor's Capital units, they return when reactivated.
+- D104
+
+Rarity: Rare, Response",response,response,-4,,1
+COS-210,Chaos of Battle,"Play after seeing combat rolls in an engagement involving 3 or more stacks. Target 1 stack, and divide their damage equally between 2 other stacks on opposite sides of the battle. Any remaining damage from an odd split is applied back to the targeted stack.
+- B34
+
+Rarity: Rare, Response",response,response,-2,,1
+COS-211,Banquet at Arms,"Play during the tactics phase of a battle. Immediately stop the combat (all sides are ‘winners’) and select 1 power involved in the battle. That power may make a NEGOTIATE action with the other powers in the battle.
+- B90
+
+Rarity: Rare, Response",response,response,-4,,1
+COS-212,Valuable Hostage,"Play if: a power lost a battle at a Regional Center, Capital, or involving one of their Nobles with a Faction card. Assign this card to a Noble in the winning powers stack and place a flag of the losing power on this card. This card can be traded and captured like econ. Discard during NEGOTIATE with the flagged power for +5 to a roll OR 8 points during an exchange. Discard if the Head of the flagged power is Disbanded.
+- B36, D71
+While assigned:
+P +1
+
+Rarity: Rare, Response",response,response,-3,,1
+COS-213,Conditional Surrender,"Target a settlement under siege and one of the Nobles besieging it. The settlement surrenders to and is ANNEXED by the targeted Noble's power. The settlements personalities, units, and econ immediately make a MOVE that cannot be intercepted.
+- A150 D13
+
+Rarity: Rare, Response",response,response,-5,,1
+COS-214,Surrounded,"Play during the Tactics phase of a battle where one side has more active + available units than the other. The side with fewer units may not break, retreat or use ""Tactical Retreat"" until EITHER: the end of the 3rd engagement; they gain a majority of active + available units; OR their opponent breaks.
+- B120
+
+Rarity: Rare, Response",response,response,-3,,1
+COS-215,Ruse,"Play during the Tactics phase of an attack on a settlement or fortified camp. That engagement is fought as a field battle (no benefit of fortifications for either side).
+- B28 OR: TREACHERY!
+
+Rarity: Rare, Response",response,response,-4,,1
+COS-216,High Value Captives,"Target a stack that just occupied a settlement without pillaging or sacking it. That stack gains 3 econ.
+- B43
+
+Rarity: Rare, Response",response,response,-3,,1
+COS-217,Rough Ground,"Play during the tactics phase of a battle. For the remainder of the battle, mounted archers cannot use their special abilities and the ""Feint"" tactic becomes a “Fighting Retreat.”
+- B42
+
+Rarity: Rare, Response",response,response,-1,,1
+COS-218,Rally,"Target a stack that just received damage from any source. Prevent the shattering or Disbanding of up to 2 units and 1 personality.
+- locate reference
+
+Rarity: Rare, Response",response,response,-3,,1
+COS-219,Unauthorized Massacre,"Target a stack with EITHER: captive personalities or units AND/OR is rolling to avoid Pillage or Sack. DISBAND (combat) any captives AND any pillage/sack roll fails.
+- B120
+
+Rarity: Rare, Response",response,response,-4,,1
+COS-220,Mercenaries Fight Among Themselves,"Target a stack with mercenaries. Ruling Player DISBANDs (combat) 1/4 (round up) of the mercenaries in the stack.
+- A62
+
+Rarity: Rare, Response",response,response,-2,,1
+COS-221,Mercenaries Rebel,"Target a stack with mercenaries. Place an Independent Noble token in its location, draw a Noble from the Levant deck with enough S to take all mercenaries and 1/2 of the econ from the target. Each interim, this Noble moves to the nearest non-Independent location and attacks until it fully occupies, then change the locations political control to fully Independent, remove its DV from the previous owners treasury and DISBAND (political) this stack.
+- A62 D4
+
+Rarity: Rare, Response",response,response,-3,,1
+COS-222,Holy War Collapses in Orgy of Religious Persecution,"Ruling Player DISBANDS (combat) 2 holy war stacks. If these stacks are on the board, add unrest and devastation to each location in their area, and reduce their religious leader's relations with the owner(s) of the effected location(s).
+- locate reference (German groups of the first crusade) OR: TREACHERY!
+
+Rarity: Rare, Response",response,response,-5,,1
+COS-223,Holy Warriors Fight Among Themselves,"Target two holy war stacks in the same area. They attack each other in a single engagement run by the two Major Powers with the worst relations with the stack's religion.
+- locate reference OR: TREACHERY!
+
+Rarity: Rare, Response",response,response,-2,,1
+COS-224,Holy Warriors Change Target,"Ruling Player targets one holy war stack and select a different final target from any potential option.
+- locate reference (Edessa, Kastamone) OR: TREACHERY!
+
+Rarity: Rare, Response",response,response,-2,,1
+COS-225,Holy Warriors Secure Passage,"Place this card in Ongoing Events with six flags of Major or Minor Powers chosen by the Ruling Player from those up to 2 areas away from the Holy Wars stacks. Each time a Holy War stack enters an area with a location owned by one of these powers, they treat that power as friendly and remove the flag. Discard this card when all flags are removed.
+- locate reference (crusaders supplied by cities hoping to buy them off) OR: TREACHERY!
+
+Rarity: Rare, Response",response,response,-2,,1
+COS-226,Sweet Talker,"Play during NEGOTIATION to gain +2 to a roll OR 4 points for an exchange.
+- B31
+
+Rarity: Rare, Response",response,response,-1,,1
+COS-227,Faction Head Threatens to Shave Their Beard,"Play if: a major or Minor Power owns a Regional Center with Armenian Christian control. Assign this card to a Head or Regent of one of those powers. This noble checks Politics. Success gives them 3 econ and discards this card.
+- B30
+While assigned:
+P: -1
+
+Rarity: Rare, Response",response,response,-1,,1
+COS-228,Summoned to Court,"Assign this card with a 2 turn timer to a Noble that EITHER: has an office; just lost their title; OR just lost a battle against 4 or more units. Discard this card if they enter their capital. When the timer expires, this Noble must roll a Politics check. Success discards this card, failure DISBANDs (political) the Noble, their units and econ.
+- B32
+While assigned:
+P: -2
+
+Rarity: Rare, Response",response,response,-3,,1
+COS-229,Audience with the Emperor,"Place this card in Ongoing Events and place a Byzantine flag on the ranking Noble of 1 to 3 crusade stacks within LOC12 of a Byzantine Head or Regent.
+See SPECIFIC EVENT RULES for more details.
+- locate reference OR: TREACHERY!
+
+Rarity: Rare, Response",response,response,-5,,1
+COS-230,Overlord Demands Tribute,"Target a power that just received econ from a gift or negotiation AND target their Overlord or Major Power ally. Assign this card to the Head or Regent of the overlord/ally, who must immediately check Politics. Success discards this card and 1/2 of the aforementioned econ is placed in a convoy to this power, it makes a MOVE that cannot be intercepted.
+- B31
+While assigned:
+P -1
+
+Rarity: Rare, Response",response,response,-2,,1
+COS-231,Holy Hand Grenade Of Antioch,"Play during the Inflict Damage phase of an engagement, while reciting any Monty Python Quote. If the majority of the players are satisfied by your impression, apply 4 shatters to units involved in the engagement. If the majority of players don't believe your impression (but you can back it with video evidence), DISBAND (combat) any 4 units and/or personalities between the nonbelievers. If you were wrong, the nonbelievers pick 4 of yours.
+- Completely Fictional
+
+Rarity: Rare, Response",response,response,-5,,1
+COS-232,Holy Warriors Succumb to Opportunism,"Target a holy war stack and a Regional Center up to 2 areas away. Remove the stack's targeting markers and set the Regional Center as its Final Target.
+- locate reference OR: TREACHERY!
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-233,Holy Warriors Quarrel with Locals,"Target a holy war stack and 1 other power's stack in the same location. DISBAND (combat) 1 unit in each stack and add unrest to the location.
+- locate reference OR: TREACHERY!
+
+Rarity: Uncommon, Response",response,response,-2,,1
+COS-234,Holy Warriors Suffer Hardships,"Place a devastation token in the arrival area of 2 inbound holy war stacks. The first stack to arrive in each area loses 1/4 (round up) of their units, chosen by the Ruling Player after the stack is formed.
+- locate reference OR: TREACHERY!
+
+Rarity: Uncommon, Response",response,response,-3,,1
+COS-235,Holy Warriors Become Disorderly,"Target a holy war stack, DISBAND (combat) 1 unit in the stack, and add unrest to their location. That stack may not move this turn.
+- locate reference OR TREACHERY!
+
+Rarity: Uncommon, Response",response,response,-2,,1
+COS-236,Rogue Wave,"Target a Holy War status that is not “Calm”. Follow the procedure to draft and launch a single wave.
+
+Rarity: Uncommon, Response",response,response,-5,,1
+COS-237,Plot Foiled,"Nullify a non-mandatory event, either in play or as it is played. Some cards cannot be nullified by this card.
+- D63
+
+Rarity: Uncommon, Response",response,response,-5,,1
+COS-238,Scouts,"Play during a Campaign action to EITHER: prevent the future play of Ruse, Flanking Maneuver, Ambush, or Fear and Confusion against a power for the remainder of the action; change a failed intercept or avoid battle roll to a success; prevent a stack from intercepting or avoiding battle for the remainder of the action; OR force 1 power to play their Tactics cards first and face up for one battle.
+- B106 B120
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-239,Offer of Power,"Target a power with no Head or Regent in play, and target EITHER: an NPP Noble; OR a Major Power Noble that is not a Head or Regent. The targeted power must have positive relations with the targeted Noble's religion. Place a flag of the targeted power on this card.
+See SPECIFIC EVENT RULES for more information.
+- B8 B26 D64 D93 D98
+While assigned:
+P +2
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-240,Holy Warriors Change Sub-target,"Ruling Player targets one holy war stack and select a different initial target from any potential option.
+- locate reference (Edessa, Kastamone) OR: TREACHERY!
+
+Rarity: Uncommon, Response",response,response,-3,,1
+COS-241,Greek Fire,"Play during the Tactics phase of EITHER: a naval battle containing Byzantine professional naval units; OR a battle at an invested location containing Egyptian or Byzantine engineers. Byzantine naval units roll three dice each for one engagement; Egyptian and Byzantine siege engineers may EITHER: destroy 1 attacking siege engine; inflict a rout; OR add 1 breach.
+- A236 A255 B70 B136
+
+Rarity: Uncommon, Response",response,response,-5,,1
+COS-242,Ambush,"Play during the Tactics phase on a power that selected the ""Vanguard Strike"" tactic. Ambush vs. “Fighting Retreat” or “Defensive Position” ends the battle (both sides are “winners”). In any other case, this power rolls and applies all damage before their opponent rolls.
+- B19 B23 B34 B36
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-243,Siege Mine,"Play during a Campaign action or during the Tactics phase of a battle at a besieged settlement. EITHER: add 1 breach for each besieging engineer or 4 units in the besieging stack; OR DISBAND (combat) 1 of the besieging engineers and one besieging militia unit.
+
+Rarity: Uncommon, Response",response,response,-3,,1
+COS-244,Defensive Position,"Play during the Tactics phase of a battle. This tactic modifies one side's Full Deployment option, granting it two advantage dice but they cannot commit more units than their opponent (they choose which excess units to return to reserve, Ruling Player chooses for NPPs). Defensive Position vs. “Fighting Retreat” or “Ambush” ends the battle (both sides are “winners”).
+
+Rarity: Uncommon, Response",response,response,-2,,1
+COS-245,Bedouin Break Formation to Raid,"Target a stack containing Bedouin mercenaries or Arab units during the ASSIGN ROUT DAMAGE phase of an engagement. DISBAND (combat) 2 Bedouin or Arab units from the target stack, and apply 2 routs and remove 4 econ from their opponent's stack.
+- B92
+
+Rarity: Uncommon, Response",response,response,-1,,1
+COS-246,Marriage Brings Dowry Lands,"See MARRIAGE CARDS under the SPECIFIC EVENT RULES for more information.
+- B153 D126
+While assigned:
+P +2
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-247,Marriage Heals Rifts,"See MARRIAGE CARDS under the SPECIFIC EVENT RULES for more information.
+- B29
+While assigned:
+P +2
+
+Rarity: Uncommon, Response",response,response,-3,,1
+COS-248,Marriage to a Foreign Heiress,"See MARRIAGE CARDS under the SPECIFIC EVENT RULES for more information.
+- A63
+While assigned:
+P +1
+
+Rarity: Uncommon, Response",response,response,-2,,1
+COS-249,Flanking Maneuver,"Play during the Tactics phase a battle to target a Noble in a stack containing more than one Noble. Place that Noble, their units and econ on this card, they become a separate stack. Each Tactics phase, they check Strategy. On success, this Noble returns to the battle, each of their units gaining a buff for the remainder of the battle.
+- locate reference (battle against the Seljuks by the first crusade, also other examples)
+
+Rarity: Uncommon, Response",response,response,-2,,1
+COS-250,Vacillating Subordinates,"Sickness, cowardice or treachery:
+Play during a Campaign Council action or during the Tactics phase of a battle. Target EITHER: 1 subordinate Noble; OR 2 subordinate Nobles without a Faction card. The targeted nobles form their own stack and end their move OR refuse to participate in the battle and retreat if the battle is lost.
+- A52 A156 A205 A224 B125 B34 B64 B122
+
+Rarity: Uncommon, Response",response,response,-3,,1
+COS-251,Vacillating Mercenaries,"Cowardice, treachery or dispute:
+Play during a Campaign Council action or during the Tactics phase of a battle. Target a stack containing mercenaries. The mercenaries form their own stack and cannot move this turn OR refuse to participate in the battle and are DISBANDED (political) if the battle is lost.
+
+Rarity: Uncommon, Response",response,response,-2,,1
+COS-252,Bedouin Attacked,"Target a non-Muslim stack in an area bordering a deep desert in the Levant or Sinai. Roll a advantage die: a shield provides the stack with 3 econ, a sword DISBANDs (combat) 1 unit in the stack. Then reduce the stack's relations with EITHER: Egypt; Damascus; OR Aleppo.
+- B58 B78 B118 OR: TREACHERY!
+
+Rarity: Uncommon, Response",response,response,-2,,1
+COS-253,Nobles Quarrel,"Target a stack with >1 Noble. Ruling Player selects 1 option for up to 3 different Nobles in the stack, EITHER: DISBAND (political) it along with its units and econ; gain 2 econ but reduce their owners relations with an ally by 1; fight a single engagement against another Noble in the stack; OR assign this card with a 6 turn timer and the flag of a power in the stack, this noble cannot join stacks with that power.
+- B87 B99 B104
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-254,Roaming Mercenaries Cause Strife,"Select a theater with 3 or more mercenaries, then the Ruling Player selects 3 locations in that theater, adding unrest and depletion to each.
+
+Rarity: Uncommon, Response",response,response,-1,,1
+COS-255,Intense Local Storms,"This card cannot be nullified except by “Break in the Weather.” Play during EITHER: Tactics to end a battle (all sides break) and DISBAND (combat) 1/4 (round up) of all units and econ; Tactics to debuff all local units and debuff twice all non-local units for the rest of the battle; OR a Campaign Council to have the Ruling Player DISBAND (combat) 1/4 (round up) of all units and econ in a sea or coast area and move all remaining stacks and convoys to an adjacent area.
+- A159 B23
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-256,Break in the Weather,"This card cannot be nullified. EITHER: nullify an entire “Intense Local Storms”, “Sweeping Coastal Storms,” “Failed Harvest,” “Bumper Crop,” or “Heat Wave / Snow Storms” event; reroll a movement event; nullify the seasonal effects of weather in three adjacent areas this turn; OR add 1 die to a stack's movement speed.
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-257,Leadership Causes Dissent,"Target a stack with more than one Noble. IF it is a Holy War stack, that stack may not MOVE this turn. IF NOT roll a Politics check for the ranking Noble. Failure means other Nobles in the stack must move to a location in their titled land or to within LOC4 of their capital before taking any other action.
+- D35 D63 D66 D67 D86 D114 D147
+
+Rarity: Uncommon, Response",response,response,-4,,1
+COS-258,Vacillating Leader,"Sickness, cowardice or treachery:
+Play during a Campaign Council action or during the Tactics phase of a battle. Target the ranking Noble of a stack. The target forms their own stack and cannot move this turn OR refuses to participate in the battle and retreats if the battle is lost.
+- A52 A156 A205 A224 B125 B34 B64 B122
+
+Rarity: Uncommon, Response",response,response,-3,,1
+COS-259,Independent Begs for Help,"Play when a Major Power has a stack of 4+ units within LOC4 of an Independent location. Place this card in Ongoing Events with the flag of the Major Power and 6 turn timer. The first power to ANNEX a location or destroy more than 4 units of the Major Power gains full political control of an Independent location within LOC4 of the Major Power, discarding this card (Ruling Player picks for NPPs).
+- B27 B49 B51 B74
+
+Rarity: Uncommon, Response",response,response,-3,,1
+COS-260,Fear and Confusion,"Target a stack and EITHER: Ruling Player DISBANDS (political) 1/4 of the units (round up); OR this player executes a MOVE with the stack (no aggression, must attempt to avoid battle); OR if the stack is in an invested location, check for surrender as if there were twice as many enemy units; OR prevent all powers from intercepting or avoiding the target stack this turn.
+- A:184 A:198 A:223 A:227 A:231 A:245 A:266 B:62 B:79 B:80 B:92 B:94 B:133 D:7 D:24 D:52 D:64 D:76 D:147
+
+Rarity: Common, Response",response,response,-5,,1
+COS-261,Supplies Found/Spoiled,"Target a stack EITHER: in an invested location; on water; OR about to roll attrition. Then double OR halve the amount of econ in the stack (in the first two cases), or add OR remove 2 dice from the attrition roll (in the third case).
+
+Rarity: Common, Response",response,response,-4,,1
+COS-062,Byzantines Debase Coinage,"Byzantium chooses EITHER: debase their coinage, gaining 3 econ in their treasury for each owned Regional Center and all powers with trade agreements with them lose 10 econ and reduce relations; OR refuse economic subjugation and pay 20 econ from their treasury. NPP Byzantium will debase its coinage.
+- A59
+
+Rarity: 1095, Unique",event,main,6,,1
+COS-063,Baghdad Campaigns Against Ismailis,"Set Baghdad Foreign Policy to “East.” Ruling Player selects 3 major religion locations in the Levant. Change religious control fully to “Minor Religions” each location.
+- locate reference to the first purge of the Ismailis afteir their 1090 capture of the fortress of Almut.
+
+Rarity: 1095, Unique, Mandatory",event,main,10,,1
+COS-064,Pirate Lord Available,"Target a Latin Major Power and the Mediterranean port closest to their Head or Regent. The targeted power places a Western noble token in the port, draws a Western noble card with a minimum S4 and assigns it their power's flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in the Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ.
+- reference (Danish pirates in Cilicia)
+
+Rarity: 1095, Unique, Mandatory",event,main,4,,1
+COS-065,Spread of Musical Styles to Europe,"Peaceful contact with the Muslim world introduces new musical instruments and styles to Europe.
+Play if: at least 1 power has an active Mediterranean trade agreement AND an active trade agreement with EITHER a Muslim power or Byzantium. Place this card in Ongoing Events. Target a power meeting the conditions for play and either their Byzantine or Muslim trade partner. Place a flag from each target on this card, they earn 1 VP.
+
+Rarity: 1095, Unique, Mandatory",event,main,2,,1
+COS-066,Pisian Assistance Available,"Play if: Pisa is not at War. Place a Western noble token in a Mediterranean peripheral area, draw a Western noble card with a minimum S4 and assign it the Pisian flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ.
+See SPECIFIC EVENT RULES for more information.
+- A139, B75
+
+Rarity: 1095, Unique, Mandatory",event,main,10,,1
+COS-067,Turkoman Migration,"Target a Muslim power in Anatolia. That power reduces their best relationship with a Christian religion by one. Place 4 Turkoman mercenary units in the Anatolian pool.
+- B11
+
+Rarity: 1095, Unique, Mandatory",event,main,8,,1
+COS-068,Exodus,"Remove religious control of a location. If this event is nullified by Plot Foiled, and a power with negative relations with the targeted religion has 4 or more units in the target area, they gain 5 econ in one of their stacks. If the event is not nullified, change control of a location up to LOC8 away to the target religion.
+- B79, B94
+
+Rarity: 1095, Unique",event,main,8,,1
+COS-069,Genoese Assistance Available,"Play if: Genoa is not at War. Place a Western noble token in a Mediterranean peripheral area, draw a Western noble card with a minimum S4 and assign it the Genoese flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ. See SPECIFIC EVENT RULES for more information.
+- B72, B75
+
+Rarity: 1095, Unique, Mandatory",event,main,10,,1
+COS-070,Venetian Assistance Available,"Play if Venice is not at War. Place a Western noble token in a Mediterranean peripheral area, draw a Western noble card with a minimum S4 and assign it the Venetian flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ.
+See SPECIFIC EVENT RULES for more information.
+- B13, B75, B134, D96
+
+Rarity: 1095, Unique, Mandatory",event,main,10,,1
+COS-071,Europe Donates to Jerusalem,"Jerusalem receives a Western unit of their choice in their capital and econ in their treasury based on their relations with the Pontiff: 2 for -2, 4 for -1, 6 for 0, 8 for 1, 10 for 2. All other Latin powers gain a Western professional infantry in their capital and 2 econ. Double all donations to a power if they do not control at least one area adjacent to their capital.
+
+Rarity: 1095, Unique, Mandatory",event,main,10,,1
+COS-072,European Reinforcements,"Target a Mediterranean port owned by a Latin power or Byzantium. That power reduces their best Muslim relationship, receives 2 econ and 2 Western units selected by the Ruling Player in the target port.
+- A182 A188 B52 B64 B74 B145
+
+Rarity: 1095, Unique, Mandatory",event,main,4,,1
+COS-073,Europe Donates to the Levant,"Select a Latin Major Power to receive a Western unit of their choice in their capital and econ in their treasury based on their relations with the Pontiff: 2 for -2, 4 for -1, 6 for 0, 8 for 1, 10 for 2. All other Latin powers gain a Western professional infantry in their capital and 2 econ. Double all donations to a power if they do not control at least one area adjacent to their capital.
+
+Rarity: 1095, Unique, Mandatory",event,main,4,,1
+COS-074,Holy Sepulcher Keys Returned,"Jerusalem chooses EITHER: return the keys, improving their relations with Greek, Armenian, and Minor Religions and discard this card; OR keep the keys and assign this card to their Head or Regent. NPP Jerusalem returns keys.
+- B69
+While assigned:
+Jerusalem gains 2 extra econ from the ""Donations"" events.
+
+Rarity: 1110, Unique",event,main,6,,1
+COS-075,Danishmends Support Coup,"Reduce the Danishmend/Seljuk relations by 2. Place this card with a 3 turn timer in Ongoing Events. Discard this card when a Seljuk Royal is in their capital with 4+ units. If the timer expires, Seljuk player decides EITHER: DISBAND their Heir and subject their capital to a CIVIL WAR; OR DISBAND their Head or Regent, subject their titled nobles to a CIVL WAR, and gain 20 econ in their treasury.
+- locate reference
+
+Rarity: 1110, Unique",event,main,6,,1
+COS-076,Turkoman Migration,"Target a Muslim power in Anatolia. That power reduces their best relationship with a Christian religion by one. Place 4 Turkoman mercenary units in the Anatolian pool.
+- B11
+
+Rarity: 1110, Unique, Mandatory",event,main,8,,1
+COS-077,Exodus,"Remove religious control of a location. If this event is nullified by Plot Foiled, and a power with negative relations with the targeted religion has 4 or more units in the target area, they gain 5 econ in one of their stacks. If the event is not nullified, change control of a location up to LOC8 away to the target religion.
+- B79, B94
+
+Rarity: 1110, Unique",event,main,8,,1
+COS-078,Genoese Assistance Available,"Play if: Genoa is not at War. Place a Western noble token in a Mediterranean peripheral area, draw a Western noble card with a minimum S4 and assign it the Genoese flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ. See SPECIFIC EVENT RULES for more information.
+- B72, B75
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-079,Venetian Assistance Available,"Play if Venice is not at War. Place a Western noble token in a Mediterranean peripheral area, draw a Western noble card with a minimum S4 and assign it the Venetian flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ.
+See SPECIFIC EVENT RULES for more information.
+- B13, B75, B134, D96
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-080,Athanasius Quarrels with Bar-Sabuni,"Edessa chooses EITHER: defend Athanasius and reduce their relations with Antioch twice; OR reprimand Athanasius and allow Bar-Sabuni to leave: improve Artuquid relations with Minor Religions, Edessa changes religious control to Latin once in one owned location. NPP Edessa reprimands.
+- B109
+
+Rarity: 1110, Unique",event,main,6,,1
+COS-081,Spread of Artistic Styles to Europe,"Peaceful contact with the Muslim world expands artistic styles and theories in Europe.
+Play if: at least 1 power has an active Mediterranean trade agreement AND an active trade agreement with EITHER a Muslim power or Byzantium. Place this card in Ongoing Events. Target a power meeting the conditions for play and either their Byzantine or Muslim trade partner. Place a flag from each target on this card, they earn 1 VP.
+
+Rarity: 1110, Unique, Mandatory",event,main,2,,1
+COS-082,Templar Order Founded,"The Templars holy order is formed. Jerusalem receives 1 Western heavy infantry unit in their capital. Place this card in Ongoing Events. The Templar faction is now an NPP. All powers set their relations to the Templars equal to their relations with the Pontiff. The ""Donations"" event now provides 2 less econ for the primary and 1 less for the secondary receivers, to a minimum of 0. Cumulative with “Hospitaliers.”
+- D111
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-083,Hospital Order Founded,"The Hospitalier holy order is formed. Jerusalem receives 1 Western heavy infantry unit in their capital. Place this card in Ongoing Events. The Hospitalier faction is now an NPP. All powers set their relations to the Hospitaliers equal to their relations with the Pontiff. The ""Donations"" event now provides 2 less econ for the primary and 1 less for the secondary receivers, to a minimum of 0. Cumulative with “Templars.”
+- B126
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-084,Pontiff Supports the See of Antioch,"Place this card in ongoing events. If Jerusalem or its subjects control any cities in Anatolia or the Levant, they reduce their relations with the Pontiff. As long as this card is in play, each city Anatolia or the Levant gained by Jerusalem or it's subjects reduces their relations with the Pontiff. Discard this card when the Pontiff changes.
+- B69 B82
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-085,Marriage to the Sicilian Countess Dowager,"Place 1 Western professional naval unit and 20 econ in a Mediterranean Power peripheral area.
+See MARRIAGE CARDS under the SPECIFIC EVENT RULES for more information.
+- B83
+While assigned:
+P +2 S +1
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-086,Nizari Seize Power,"Egypt selects 3 locations in the Levant or Sinai theaters that are uncontrolled or owned by Independent, Sunni, or Shiite powers. Attempt REVOLT in each target. Success changes control of the location to the Nizari. Ruling Player selects for NPP Egypt.
+- B103, locate reference (mountains around Shaizar)
+
+Rarity: 1110, Unique, Mandatory",event,main,6,,1
+COS-087,Ominous Portent,"Place this card with a 6 turn timer in Ongoing Events. Each Interim before Progressing TImers, the dominant power targets EITHER: a major, minor, OR aggressive power. If a major or minor: DISBAND (combat) EITHER: the Head, Regent, OR a Patriarch. If an aggressive power is targeted, the Ruling Player resolves that power's relations with 6 major and/or Minor Powers.
+- B85
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-088,European Reinforcements,"Target a Mediterranean port owned by a Latin power or Byzantium. That power reduces their best Muslim relationship, receives 2 econ and 2 Western units selected by the Ruling Player in the target port.
+- A182 A188 B52 B64 B74 B145
+
+Rarity: 1110, Unique, Mandatory",event,main,4,,1
+COS-089,Marash Earthquake,"Remove any cultural and religious control from Marash, add devastation and 4 breaches. Ruling Player selects 3 locations up to 1 area away from Marash to remove EITHER: religious OR cultural control. All selected locations recieve 2 breaches and devastation. Ruling Player then selects 6 locations up to 1 area away from any of those locations to recieve depletion and 1 breach each.
+- D154
+
+Rarity: 1110, Unique, Mandatory",event,main,4,,1
+COS-090,Riots in Baghdad,"Play if: a Muslim power is an ally or vassal of a Latin power and the Byzantines have neutral or worse relations with a Latin power. Shake your fist at the Sunni player(s) and state emphatically: “The Emperor is a greater Muslim than the Caliph!!!” Then move the Sunni holy war marker two steps towards war.
+- locate reference
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-091,Rubenid Sneak Attack,"Play if: Ain Zarba, Sis, Adana or Thil Hamdoun is not Rubenid. DISBAND (combat) all units and personalities in the first listed location where this is true. Activate the Rubinids and move their nobles and units to the target. Change political control of the target to fully Rubenid. Remove the DV of the location from the previous owner's treasury, and set relations between Rubenids and the previous owner to -2.
+- locate reference
+
+Rarity: 1110, Unique",event,main,8,,1
+COS-092,Europe Donates to Jerusalem,"Jerusalem receives a Western unit of their choice in their capital and econ in their treasury based on their relations with the Pontiff: 2 for -2, 4 for -1, 6 for 0, 8 for 1, 10 for 2. All other Latin powers gain a Western professional infantry in their capital and 2 econ. Double all donations to a power if they do not control at least one area adjacent to their capital.
+
+Rarity: 1110, Unique, Mandatory",event,main,10,,1
+COS-093,Europe Donates to the Levant,"Select a Latin Major Power to receive a Western unit of their choice in their capital and econ in their treasury based on their relations with the Pontiff: 2 for -2, 4 for -1, 6 for 0, 8 for 1, 10 for 2. All other Latin powers gain a Western professional infantry in their capital and 2 econ. Double all donations to a power if they do not control at least one area adjacent to their capital.
+
+Rarity: 1110, Unique, Mandatory",event,main,4,,1
+COS-094,Venetian Assistance Available,"Play if Venice is not at War. Place a Western noble token in a Mediterranean peripheral area, draw a Western noble card with a minimum S4 and assign it the Venetian flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ.
+See SPECIFIC EVENT RULES for more information.
+- B13, B75, B134, D96
+
+Rarity: 1120, Unique, Mandatory",event,main,10,,11
+COS-095,European Reinforcements,"Target a Mediterranean port owned by a Latin power or Byzantium. That power reduces their best Muslim relationship, receives 2 econ and 2 Western units selected by the Ruling Player in the target port.
+- A182 A188 B52 B64 B74 B145
+
+Rarity: 1120, Unique, Mandatory",event,main,4,,11
+COS-096,Europe Donates to Jerusalem,"Jerusalem receives a Western unit of their choice in their capital and econ in their treasury based on their relations with the Pontiff: 2 for -2, 4 for -1, 6 for 0, 8 for 1, 10 for 2. All other Latin powers gain a Western professional infantry in their capital and 2 econ. Double all donations to a power if they do not control at least one area adjacent to their capital.
+
+Rarity: 1120, Unique, Mandatory",event,main,10,,11
+COS-097,Europe Donates to the Levant,"Select a Latin Major Power to receive a Western unit of their choice in their capital and econ in their treasury based on their relations with the Pontiff: 2 for -2, 4 for -1, 6 for 0, 8 for 1, 10 for 2. All other Latin powers gain a Western professional infantry in their capital and 2 econ. Double all donations to a power if they do not control at least one area adjacent to their capital.
+
+Rarity: 1120, Unique, Mandatory",event,main,4,,11
+COS-098,Nizari Assassinate the Qadi of Qadi's,"Set the Nizari Order's relations with the Shia religion to -1 and reduce their relations with all Shia powers. If Aleppo is not already a Sunni power, flip their power card to the Sunni side. If Aleppo is Sunni, flip Damascus to it's Sunni side. When flipped, reduce the power's relations with the Shia religion and all Shia powers.
+- D103
+
+Rarity: 1120, Unique, Mandatory",event,main,8,,11
+COS-099,Armenian Plot,"EITHER: select a Major Power with positive relations with the Armenian religion, who may target any 1 captured personality to place on the turn track, returning to its owners capital during the next interim; OR target any location up to 1 area away from a location with Armenian political or religious control and subject it to a SUCCESSFUL REVOLT, changing control to the nearest Armenian power
+- B132
+
+Rarity: 1120, Unique",event,main,10,,11
+COS-100,Bedouin Seize Power,"Ruling Player selects 3 locations in the Levant or Sinai that are adjacent to a deep desert. Attempt a REVOLT in each location.
+- locate reference
+
+Rarity: 1120, Unique, Mandatory",event,main,8,,11
+COS-101,Council of Nablus,"Place this card in Ongoing Events. The city of Jerusalem now produces 1 less econ during Harvest and Trade, but it's owner only pays 1 econ during STABILIZE to remove devastation and unrest within LOC4. When Jerusalem changes political control, the new owner may discard this event. NPP's discard.
+- B125
+
+Rarity: 1120, Unique",event,main,6,,11
+COS-102,Georgian-Seljuk Wars,"Place this card in Ongoing Events with a 6 turn timer. Target the Artoquids with an Off-Board War, Case 1, selecting 2 other powers from this list: Georgia; Mengujek; Shah-armen; OR Great Seljuk. The first successful roll to end the war extracts the Artoquids, then replay this as an Off-Board War Case 2 selecting two new peripheral powers from the list. See SPECIFIC EVENT RULES for more information.
+- B128
+
+Rarity: 1120, Unique, Mandatory",event,main,10,,11
+COS-103,Spread of Medicine to Europe,"Peaceful contact with the Muslim world reintroduces hygienic practices, clarifies understanding of infectious diseases and improves surgical methods in Europe.
+Play if: at least 1 power has an active Mediterranean trade agreement AND an active trade agreement with EITHER a Muslim or Byzantium. Place this card in Ongoing Events. Target a power meeting the conditions for play and either their Byzantine or Muslim trade partner. Place a flag from each target on this card, they earn 1 VP.
+
+Rarity: 1120, Unique, Mandatory",event,main,2,,11
+COS-104,Spread of Production Technology to Europe,"Peaceful contact with the Muslim world spreads production technologies and agricultural products in Europe.
+Play if: at least 1 power has an active Mediterranean trade agreement AND an active trade agreement with EITHER a Muslim power or Byzantium. Place this card in Ongoing Events. Target a power meeting the conditions for play and either their Byzantine or Muslim trade partner. Place a flag from each target on this card, they earn 1 VP.
+
+Rarity: 1120, Unique, Mandatory",event,main,2,,11
+COS-105,Nizari Demand Donation,"Egypt (or Ruling Player if Egypt is an NPP) targets a non-capital, non- Regional Center castle or city owned by Aleppo. Aleppo must EITHER: donate the settlement to the Nizari; OR or raze the settlements defenses. If Aleppo is Shia, they donate. If Sunni, they raze the walls, place a razed token on the location. If Aleppo has no viable locations, target Damascus instead.
+- locate reference (Nizari 1120 demand Qal'at ash-Sharif citadel from Ilhazi in Aleppo)
+
+Rarity: 1120, Unique, Mandatory",event,main,8,,11
+COS-106,Nizari Receive Donation,"Egypt (or Ruling Player if Egypt is not a player) chooses EITHER: the Nizari gain full control of a Shia castle in the Levant or Sinai; OR if Damascus is Shia, Damascus DONATES an owned, non- capital castle or city to the Nizari. If neither case is possible, move the fervor of the Shia 1 space towards WAR.
+- B144 D110 (Damascus donates Banias 1126/1129, 1133 Nizari purchase al- Qadmus)
+
+Rarity: 1120, Unique, Mandatory",event,main,8,,11
+COS-107,Great Seljuks Campaign Against Ismailis,"Ruling Player selects 3 locations in the Levant. Change religious control fully to “Minor Religions” in each location.
+- locate reference
+
+Rarity: 1120, Unique, Mandatory",event,main,8,,11
+COS-108,Exchange of Military Technology,"Violent conflict with the Muslim world exposes Europe to mounted archery and advanced siege artillery, while European castle construction and heavy cavalry impresses the East.
+Play if: 1 or more Latin powers fought battles against 2 or more non-Latin powers this year. Place this card in Ongoing Events, with a flag from one of the Latin Powers and two of the non- Latin powers, they earn 1 VP.
+
+Rarity: 1130, Unique, Mandatory",event,main,2,,21
+COS-109,Nizari Assassinate the Abbasid Caliph,"The Ruling Player resolves the Abbasid Caliphs relations with 6 major and/or Minor Powers. Set the Nizari Order's relations with the Shia religion to -1 and reduce their relations with all Shia powers. If Aleppo is not already a Sunni power, flip their power card to the Sunni side. If Aleppo is Sunni, flip Damascus to it's Sunni side. When flipped, reduce the power's relations with the Shia religion and all Shia powers.
+- B156
+
+Rarity: 1130, Unique, Mandatory",event,main,10,,21
+COS-110,Aleppo Earthquake,"Remove any cultural and religious control from Aleppo, add devastation and 4 breaches. Ruling Player selects 3 locations up to 1 area away from Aleppo to remove EITHER: religious OR cultural control. All selected locations recieve 2 breaches and devastation. Ruling Player then selects 6 locations up to 1 area away from any of those locations to recieve depletion and 1 breach each.
+- D154
+
+Rarity: 1130, Unique, Mandatory",event,main,4,,21
+COS-111,Nizari Strike Again,"Egypt selects 3 locations in the Levant or Sinai theaters that are uncontrolled or owned by Independent, Sunni, or Shiite powers. Attempt REVOLT in each target. Success changes control of the location to the Nizari. Ruling Player selects for NPP Egypt.
+- B103, locate reference (attempt at seizing Shaizar)
+
+Rarity: 1130, Unique, Mandatory",event,main,6,,21
+COS-112,Hero of the Muslims,"Target a Muslim Major Power. DISBAND (political) their Head or Regent. The targeted power then draws 5 Noble cards and selects 1. Place that Noble in their capital, assign it their Head. Search the discard and out of play decks for the “Populist Campaign” and “Royal Marriage Brings Dowry Lands” and put them into the hand of the targeted power.
+- locate reference (Zenghi, Saladin)
+
+Rarity: 1130, Unique, Mandatory",event,main,4,,21
+COS-113,Spread of Political Structures to Muslims,"Peaceful contact with the Muslim world introduces European feudal political structures to the East.
+Play if: A Latin power and a Muslim power have an active trade agreement. Place this card in Ongoing Events. Target one of the Latin powers and one of their Muslim trade partners. Place a flag from each target on this card, they earn 1 VP.
+
+Rarity: 1130, Unique, Mandatory",event,main,2,,21
+COS-114,Hama Earthquake,"Remove any cultural and religious control from Hama, add devastation and 4 breaches. Ruling Player selects 3 locations up to 1 area away from Hama to remove EITHER: religious OR cultural control. All selected locations recieve 2 breaches and devastation. Ruling Player then selects 6 locations up to 1 area away from any of those locations to recieve depletion and 1 breach each.
+- D154
+
+Rarity: 1150, Unique, Mandatory",event,main,4,,41
+COS-115,Spread of Economic Structures to Europe,"Peaceful contact with the Muslim world reintroduces banking and market frameworks to Europe. Play if: at least 1 power has an active Mediterranean trade agreement AND an active trade agreement with EITHER a Muslim power or Byzantium. Place this card by the VP track. Target a power meeting the conditions for play and either their Byzantine or Muslim trade partner. Place a flag from each target on this card, they earn 1 VP.
+
+Rarity: 1150, Unique, Mandatory",event,main,2,,41
+COS-116,Pisian Assistance Available,"Play if: Pisa is not at War. Place a Western noble token in a Mediterranean peripheral area, draw a Western noble card with a minimum S4 and assign it the Pisian flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ.
+See SPECIFIC EVENT RULES for more information.
+- A139, B75
+
+Rarity: 1140, Unique, Mandatory",event,main,10,,31
+COS-117,Spread of Chemistry To Europe,"Peaceful contact with the Muslim world introduces alchemy, distilling, liquor and advanced chemistry to Europe.
+Play if: at least 1 power has an active Mediterranean trade agreement AND an active trade agreement with EITHER a Muslim power or Byzantium. Place this card in Ongoing Events. Target a power meeting the conditions for play and either their Byzantine or Muslim trade partner. Place a flag from each target on this card, they earn 1 VP.
+
+Rarity: 1140, Unique, Mandatory",event,main,2,,31
+COS-118,Spread of Mathematics to Europe,"Peaceful contact with the Muslim world introduces algebra and astronomy to Europe.
+Play if: at least 1 power has an active Mediterranean trade agreement AND an active trade agreement with EITHER a Muslim power or Byzantium. Place this card in Ongoing Events. Target a power meeting the conditions for play and either their Byzantine or Muslim trade partner. Place a flag from each target on this card, they earn 1 VP.
+
+Rarity: 1140, Unique, Mandatory",event,main,2,,31
+COS-119,Genoese Assistance Available,"Play if: Genoa is not at War. Place a Western noble token in a Mediterranean peripheral area, draw a Western noble card with a minimum S4 and assign it the Genoese flag, 2 Western professional infantry, 2 Western professional naval units, and 8 econ. Place this card with a 6 turn timer in Ongoing Events. When the timer expires, DISBAND (Political) the noble, these units and econ. See SPECIFIC EVENT RULES for more information.
+- B72, B75
+
+Rarity: 1140, Unique, Mandatory",event,main,10,,31
+COS-262,Holy Lance,"Play if: a Latin Noble is within 2 spaces of Antioch. Assign this card to the noble. This card can be traded or captured as if it were econ.
+- locate reference (discovery of holy lance in Antioch)
+While assigned:
+If this power controls a Latin Patriarch:
+Increase the value of their christian pilgrim agreements by 1, this noble gains 1 advantage die in battle, but loss of this card to the sea, event, or in battle removes one of this power's Latin Patriarchs.
+
+Rarity: 1095, Unique, Response",response,response,-5,,1
+COS-263,Cannibalism,"Play after a battle. Target a stack with a foraging token that sacked a settlement or won a battle that shattered 3 or more units. The stack suffers 2 fewer attrition events, but reduces their relations with all religions in control of a location in their area and all adjacent areas.
+- D40
+
+Rarity: 1095, Unique, Response",response,response,-5,,1
+COS-264,Treaty of Devol,"Play if: a Head or Regent of either Antioch or Edessa is a prisoner of Byzantium. Assign this card to one of those nobles.
+- locate reference
+While assigned:
+IF this noble enters an area or location they control, their power immediately becomes a Byzantine vassal (a Major Power instead allies and truces Byzantium, and must send 20 econ each year to Byzantium or suffer a Civil War).
+
+Rarity: 1095, Unique, Response",response,response,-5,,1
+COS-265,True Cross,"Play if: a Latin Noble is within 2 spaces of Jerusalem. Assign this card to the noble. This card can be traded or captured as if it were econ.
+- locate reference (discovery of True Cross in Jerusalem)
+While assigned:
+If this power controls a Latin Patriarch:
+Increase the value of their christian pilgrim agreements by 1, this noble gains 1 advantage die in battle, but loss of this card to the sea, event, or in battle removes one of this power's Latin Patriarchs.
+
+Rarity: 1095, Unique, Response",response,response,-5,,1
+COS-901,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",home,faction,-6,jerusalem,1
+COS-902,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",home,faction,-6,antioch,1
+COS-903,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",home,faction,-6,artoquids,1
+COS-904,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",home,faction,-6,fatimids,1
+COS-905,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",home,faction,-6,byzantium,1
+COS-401,Eastern Noble (P7 S5 T2),"Eastern Noble
+P7 S5 T2
+Noble",event,eastern,0,,1
+COS-402,Eastern Noble (P6 S5 T-3),"Eastern Noble
+P6 S5 T-3
+Noble",event,eastern,0,,1
+COS-403,Eastern Noble (P5 S4 T-3),"Eastern Noble
+P5 S4 T-3
+Noble",event,eastern,0,,1
+COS-404,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-405,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-906,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",home,faction,-6,seljuk,1
+COS-801,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-802,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-803,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-804,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-406,Eastern Noble (P5 S3 T0),"Eastern Noble
+P5 S3 T0
+Noble",event,eastern,0,,1
+COS-407,Eastern Noble (P6 S7 T-2),"Eastern Noble
+P6 S7 T-2
+Noble",event,eastern,0,,1
+COS-408,Eastern Noble (P5 S3 T-1),"Eastern Noble
+P5 S3 T-1
+Noble",event,eastern,0,,1
+COS-409,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-410,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-805,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-806,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-807,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-808,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-809,Faction Head (P+3 S+2 T+1),"Royal, Response · P+3 S+2 T+1
+Faction Head",response,faction,-6,,1
+COS-411,Eastern Noble (P4 S4 T2),"Eastern Noble
+P4 S4 T2
+Noble",event,eastern,0,,1
+COS-412,Eastern Noble (P4 S4 T-3),"Eastern Noble
+P4 S4 T-3
+Noble",event,eastern,0,,1
+COS-413,Eastern Noble (P4 S4 T-1),"Eastern Noble
+P4 S4 T-1
+Noble",event,eastern,0,,1
+COS-414,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-415,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-907,Faction Heir (P+1 S+1 T+1),"Royal, Response · P+1 S+1 T+1
+Faction Heir",home,faction,-4,jerusalem,1
+COS-908,Faction Heir (P+1 S+1 T+1),"Royal, Response · P+1 S+1 T+1
+Faction Heir",home,faction,-4,antioch,1
+COS-909,Faction Heir (P+1 S+1 T+1),"Royal, Response · P+1 S+1 T+1
+Faction Heir",home,faction,-4,artoquids,1
+COS-910,Faction Heir (P+1 S+1 T+1),"Royal, Response · P+1 S+1 T+1
+Faction Heir",home,faction,-4,fatimids,1
+COS-911,Faction Heir (P+1 S+1 T+1),"Royal, Response · P+1 S+1 T+1
+Faction Heir",home,faction,-4,byzantium,1
+COS-416,Eastern Noble (P3 S5 T1),"Eastern Noble
+P3 S5 T1
+Noble",event,eastern,0,,1
+COS-417,Eastern Noble (P3 S2 T3),"Eastern Noble
+P3 S2 T3
+Noble",event,eastern,0,,1
+COS-418,Eastern Noble (P4 S5 T2),"Eastern Noble
+P4 S5 T2
+Noble",event,eastern,0,,1
+COS-419,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-420,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-912,Faction Heir (P+1 S+1 T+1),"Royal, Response · P+1 S+1 T+1
+Faction Heir",home,faction,-4,seljuk,1
+COS-913,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",home,faction,-6,jerusalem,1
+COS-914,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",home,faction,-6,antioch,1
+COS-915,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",home,faction,-6,artoquids,1
+COS-916,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",home,faction,-6,fatimids,1
+COS-421,Eastern Noble (P3 S2 T0),"Eastern Noble
+P3 S2 T0
+Noble",event,eastern,0,,1
+COS-422,Eastern Noble (P4 S4 T-1),"Eastern Noble
+P4 S4 T-1
+Noble",event,eastern,0,,1
+COS-423,Eastern Noble (P2 S3 T1),"Eastern Noble
+P2 S3 T1
+Noble",event,eastern,0,,1
+COS-424,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-425,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-917,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",home,faction,-6,byzantium,1
+COS-918,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",home,faction,-6,seljuk,1
+COS-919,Marshall (S+1 T+1),"Office, Response · S+1 T+1
+Marshall",home,faction,-2,jerusalem,1
+COS-920,Marshall (S+1 T+1),"Office, Response · S+1 T+1
+Marshall",home,faction,-2,antioch,1
+COS-921,Marshall (S+1 T+1),"Office, Response · S+1 T+1
+Marshall",home,faction,-2,artoquids,1
+COS-426,Abbasid Caliph (P9 S5 T-2),"Abbasid Caliph, Royal
+P9 S5 T-2
+Discard and redraw except for jihad.
+Named Faction Noble Head",event,eastern,0,,1
+COS-427,Sultan of the Great Seljuks (P11 S8 T-1),"Sultan of the Great Seljuks, Royal
+P11 S8 T-1
+Discard and redraw except for jihad.
+Named Faction Noble Head",event,eastern,0,,1
+COS-428,Sultan of Baghdad (P10 S5 T0),"Sultan of Baghdad, Royal
+P10 S5 T0
+Discard and redraw except for jihad.
+Named Faction Noble Head",event,eastern,0,,1
+COS-429,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-430,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-922,Marshall (S+1 T+1),"Office, Response · S+1 T+1
+Marshall",home,faction,-2,fatimids,1
+COS-923,Marshall (S+1 T+1),"Office, Response · S+1 T+1
+Marshall",home,faction,-2,byzantium,1
+COS-924,Marshall (S+1 T+1),"Office, Response · S+1 T+1
+Marshall",home,faction,-2,seljuk,1
+COS-925,Chancellor (P+2),"Office, Response · P+2
+Chancellor",home,faction,-2,jerusalem,1
+COS-926,Chancellor (P+2),"Office, Response · P+2
+Chancellor",home,faction,-2,antioch,1
+COS-431,Atabeg of the Meguchecks (P8 S6 T2),"Atabeg of the Meguchecks, Royal
+P8 S6 T2
+Discard and redraw except for jihad.
+Named Faction Noble Head",event,eastern,0,,1
+COS-432,Atabeg of the Armen-Shah (P7 S5 T2),"Atabeg of the Armen-Shah, Royal
+P7 S5 T2
+Discard and redraw except for jihad.
+Named Faction Noble Head",event,eastern,0,,1
+COS-433,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-434,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-435,Eastern Noble (Null),"Eastern Noble
+Discard and redraw except for jihad.
+Null",event,eastern,0,,1
+COS-927,Chancellor (P+2),"Office, Response · P+2
+Chancellor",home,faction,-2,artoquids,1
+COS-928,Chancellor (P+2),"Office, Response · P+2
+Chancellor",home,faction,-2,fatimids,1
+COS-929,Chancellor (P+2),"Office, Response · P+2
+Chancellor",home,faction,-2,byzantium,1
+COS-930,Chancellor (P+2),"Office, Response · P+2
+Chancellor",home,faction,-2,seljuk,1
+COS-931,Treasurer (P+1 S+1),"Office, Response · P+1 S+1
+Treasurer",home,faction,-2,jerusalem,1
+COS-501,Fatimid Caliph (P9 S5 T-1),"Fatimid Caliph, Royal
+P9 S5 T-1
+Discard and redraw except for jihad.
+Named Faction Noble Head",event,southern,0,,1
+COS-502,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-503,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-504,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-505,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-932,Treasurer (P+1 S+1),"Office, Response · P+1 S+1
+Treasurer",home,faction,-2,antioch,1
+COS-933,Treasurer (P+1 S+1),"Office, Response · P+1 S+1
+Treasurer",home,faction,-2,artoquids,1
+COS-934,Treasurer (P+1 S+1),"Office, Response · P+1 S+1
+Treasurer",home,faction,-2,fatimids,1
+COS-935,Treasurer (P+1 S+1),"Office, Response · P+1 S+1
+Treasurer",home,faction,-2,byzantium,1
+COS-936,Treasurer (P+1 S+1),"Office, Response · P+1 S+1
+Treasurer",home,faction,-2,seljuk,1
+COS-506,Southern Noble (P6 S5 T1),"Southern Noble
+P6 S5 T1
+Noble",event,southern,0,,1
+COS-507,Southern Noble (P5 S6 T3),"Southern Noble
+P5 S6 T3
+Noble",event,southern,0,,1
+COS-508,Southern Noble (P5 S5 T2),"Southern Noble
+P5 S5 T2
+Noble",event,southern,0,,1
+COS-509,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-510,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-701,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-702,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-703,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-704,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-705,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-511,Southern Noble (P5 S4 T-1),"Southern Noble
+P5 S4 T-1
+Noble",event,southern,0,,1
+COS-512,Southern Noble (P5 S5 T1),"Southern Noble
+P5 S5 T1
+Noble",event,southern,0,,1
+COS-513,Southern Noble (P4 S6 T-2),"Southern Noble
+P4 S6 T-2
+Noble",event,southern,0,,1
+COS-514,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-515,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-706,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-707,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-708,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-709,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-710,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-516,Southern Noble (P4 S4 T0),"Southern Noble
+P4 S4 T0
+Noble",event,southern,0,,1
+COS-517,Southern Noble (P4 S4 T-2),"Southern Noble
+P4 S4 T-2
+Noble",event,southern,0,,1
+COS-518,Southern Noble (P3 S4 T0),"Southern Noble
+P3 S4 T0
+Noble",event,southern,0,,1
+COS-519,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-520,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-711,Holy Title: Defender of the Faith,"Holy Title
+Increase relations with your religion and all powers aligned with your religion. All powers that have -2 relations with you reduce their relations with your religion.
+Defender of the Faith",response,title,0,,1
+COS-712,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-713,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-714,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-715,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-521,Southern Noble (P3 S2 T0),"Southern Noble
+P3 S2 T0
+Noble",event,southern,0,,1
+COS-522,Southern Noble (P3 S3 T0),"Southern Noble
+P3 S3 T0
+Noble",event,southern,0,,1
+COS-523,Southern Noble (P4 S5 T-1),"Southern Noble
+P4 S5 T-1
+Noble",event,southern,0,,1
+COS-524,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-525,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-716,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-717,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-718,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-719,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-720,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-526,Southern Noble (P3 S2 T1),"Southern Noble
+P3 S2 T1
+Noble",event,southern,0,,1
+COS-527,Southern Noble (P2 S3 T-1),"Southern Noble
+P2 S3 T-1
+Noble",event,southern,0,,1
+COS-528,Southern Noble (P3 S5 T1),"Southern Noble
+P3 S5 T1
+Noble",event,southern,0,,1
+COS-529,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-530,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-721,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-722,Holy Title: Excommunicated,"Holy Title
+Reduce relations with your religion and all powers aligned with your religion. They cannot become positive. You can be the target of a Holy War by your religion.
+Excommunicated",response,title,0,,1
+COS-723,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-724,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-725,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-531,Southern Noble (P3 S4 T2),"Southern Noble
+P3 S4 T2
+Noble",event,southern,0,,1
+COS-532,Southern Noble (P2 S3 T0),"Southern Noble
+P2 S3 T0
+Noble",event,southern,0,,1
+COS-533,Southern Noble (P2 S2 T0),"Southern Noble
+P2 S2 T0
+Noble",event,southern,0,,1
+COS-534,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-535,Southern Noble (Null),"Southern Noble
+Discard and redraw except for jihad.
+Null",event,southern,0,,1
+COS-726,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-727,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-728,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-729,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-730,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-301,Levant Noble (P7 S5 T2),"Levant Noble
+P7 S5 T2
+Noble",event,levant,-1,,1
+COS-302,Levant Noble (P6 S5 T-3),"Levant Noble
+P6 S5 T-3
+Noble",event,levant,-1,,1
+COS-303,Levant Noble (P5 S4 T-3),"Levant Noble
+P5 S4 T-3
+Noble",event,levant,-1,,1
+COS-304,Levant Noble (P3 S2 T0),"Levant Noble
+P3 S2 T0
+Noble",event,levant,-1,,1
+COS-305,Levant Noble (P3 S3 T0),"Levant Noble
+P3 S3 T0
+Noble",event,levant,-1,,1
+COS-731,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-732,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-733,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-734,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-735,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-306,Levant Noble (P7 S6 T0),"Levant Noble
+P7 S6 T0
+Noble",event,levant,-1,,1
+COS-307,Levant Noble (P6 S5 T-3),"Levant Noble
+P6 S5 T-3
+Noble",event,levant,-1,,1
+COS-308,Levant Noble (P5 S4 T-3),"Levant Noble
+P5 S4 T-3
+Noble",event,levant,-1,,1
+COS-309,Levant Noble (P4 S5 T-1),"Levant Noble
+P4 S5 T-1
+Noble",event,levant,-1,,1
+COS-310,Levant Noble (P7 S5 T-1),"Levant Noble
+P7 S5 T-1
+Noble",event,levant,-1,,1
+COS-736,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-737,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-738,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-739,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-740,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-311,Levant Noble (P5 S3 T0),"Levant Noble
+P5 S3 T0
+Noble",event,levant,-1,,1
+COS-312,Levant Noble (P6 S7 T-2),"Levant Noble
+P6 S7 T-2
+Noble",event,levant,-1,,1
+COS-313,Levant Noble (P5 S3 T-1),"Levant Noble
+P5 S3 T-1
+Noble",event,levant,-1,,1
+COS-314,Levant Noble (P3 S2 T1),"Levant Noble
+P3 S2 T1
+Noble",event,levant,-1,,1
+COS-315,Levant Noble (P2 S3 T-1),"Levant Noble
+P2 S3 T-1
+Noble",event,levant,-1,,1
+COS-741,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-742,Title (P+1),"Title, Response
+P+1
+Titled",response,title,-2,,1
+COS-743,Title of Constantinople,"Title, Response
+P+1 S+1
+2vp if owned by a power other than the Empire of Byzantium
+Title of Constantinople",response,title,-2,,1
+COS-744,Title of Smyrna,"Title, Response
+P+1
+This noble gains 2 econ during the recruit interim
+Title of Smyrna",response,title,-2,,1
+COS-745,Title of Tyre,"Title, Response
+P+1
+This noble counts as a unit for surrender calculations
+Title of Tyre",response,title,-2,,1
+COS-316,Levant Noble (P5 S3 T0),"Levant Noble
+P5 S3 T0
+Noble",event,levant,-1,,1
+COS-317,Levant Noble (P6 S7 T-2),"Levant Noble
+P6 S7 T-2
+Noble",event,levant,-1,,1
+COS-318,Levant Noble (P5 S3 T-1),"Levant Noble
+P5 S3 T-1
+Noble",event,levant,-1,,1
+COS-319,Levant Noble (P3 S5 T1),"Levant Noble
+P3 S5 T1
+Noble",event,levant,-1,,1
+COS-320,Levant Noble (P3 S5 T1),"Levant Noble
+P3 S5 T1
+Noble",event,levant,-1,,1
+COS-746,Title of Palmyra,"Title, Response
+P+1
+This noble gains 2 econ during the trade interim
+Title of Palmyra",response,title,-2,,1
+COS-747,Title of Jerusalem,"Title, Response
+P+2
+2vp if owned by a power other than the Kingdom of Jerusalem
+Title of Jerusalem",response,title,-2,,1
+COS-748,Title of Alexandria,"Title, Response
+P+1
+This noble gains 2 econ during the trade interim
+Title of Alexandria",response,title,-2,,1
+COS-749,Title of Fustat,"Title, Response
+P+1 S+1
+2vp if owned by a power other than the Visierate of Cairo
+Title of Fustat",response,title,-2,,1
+COS-750,Tony of Falworth (P1 S2 T1),"Tony of Falworth
+P1 S2 T1
+Does not take up a noble slot
+Bonus Noble",response,title,0,,1
+COS-321,Levant Noble (P4 S4 T2),"Levant Noble
+P4 S4 T2
+Noble",event,levant,-1,,1
+COS-322,Levant Noble (P4 S4 T-3),"Levant Noble
+P4 S4 T-3
+Noble",event,levant,-1,,1
+COS-323,Levant Noble (P4 S4 T-1),"Levant Noble
+P4 S4 T-1
+Noble",event,levant,-1,,1
+COS-324,Levant Noble (P3 S2 T1),"Levant Noble
+P3 S2 T1
+Noble",event,levant,-1,,1
+COS-325,Levant Noble (P2 S3 T-1),"Levant Noble
+P2 S3 T-1
+Noble",event,levant,-1,,1
+COS-601,Holy Roman Emperor (P10 S9 T1),"Holy Roman Emperor, Royal
+P10 S9 T1
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-602,King of France (P9 S8 T0),"King of France, Royal
+P9 S8 T0
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-603,King of England (P6 S6 T0),"King of England, Royal
+P6 S6 T0
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-604,Duke of Normandy (P9 S7 T1),"Duke of Normandy, Royal
+P9 S7 T1
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-605,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-326,Levant Noble (P4 S4 T2),"Levant Noble
+P4 S4 T2
+Noble",event,levant,-1,,1
+COS-327,Levant Noble (P4 S4 T-3),"Levant Noble
+P4 S4 T-3
+Noble",event,levant,-1,,1
+COS-328,Levant Noble (P4 S4 T-1),"Levant Noble
+P4 S4 T-1
+Noble",event,levant,-1,,1
+COS-329,Levant Noble (P3 S4 T2),"Levant Noble
+P3 S4 T2
+Noble",event,levant,-1,,1
+COS-330,Levant Noble (P2 S3 T0),"Levant Noble
+P2 S3 T0
+Noble",event,levant,-1,,1
+COS-606,Doge of Venice (P8 S6 T0),"Doge of Venice, Royal
+P8 S6 T0
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-607,Duke of Sicily (P7 S6 T1),"Duke of Sicily, Royal
+P7 S6 T1
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-608,Pope (P11 S5 T-2),"Pope, Royal
+P11 S5 T-2
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-609,King of Norway (P6 S5 T2),"King of Norway, Royal
+P6 S5 T2
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-610,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-331,Levant Noble (P3 S5 T1),"Levant Noble
+P3 S5 T1
+Noble",event,levant,-1,,1
+COS-332,Levant Noble (P3 S2 T3),"Levant Noble
+P3 S2 T3
+Noble",event,levant,-1,,1
+COS-333,Levant Noble (P4 S5 T2),"Levant Noble
+P4 S5 T2
+Noble",event,levant,-1,,1
+COS-334,Levant Noble (P2 S2 T0),"Levant Noble
+P2 S2 T0
+Noble",event,levant,-1,,1
+COS-335,Levant Noble (P2 S2 T0),"Levant Noble
+P2 S2 T0
+Noble",event,levant,-1,,1
+COS-611,King of Denmark (P7 S5 T3),"King of Denmark, Royal
+P7 S5 T3
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-612,Duke of Burgundy (P8 S7 T1),"Duke of Burgundy, Royal
+P8 S7 T1
+Discard and redraw except for crusade.
+Named Faction Noble Head",event,western,0,,1
+COS-613,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-614,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-615,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-336,Levant Noble (P3 S5 T1),"Levant Noble
+P3 S5 T1
+Noble",event,levant,-1,,1
+COS-337,Levant Noble (P3 S2 T3),"Levant Noble
+P3 S2 T3
+Noble",event,levant,-1,,1
+COS-338,Levant Noble (P4 S5 T2),"Levant Noble
+P4 S5 T2
+Noble",event,levant,-1,,1
+COS-339,Levant Noble (P3 S4 T2),"Levant Noble
+P3 S4 T2
+Noble",event,levant,-1,,1
+COS-340,Levant Noble (P2 S3 T0),"Levant Noble
+P2 S3 T0
+Noble",event,levant,-1,,1
+COS-616,Frankish Noble (P5 S3 T0),"Frankish Noble
+P5 S3 T0
+Noble",event,western,0,,1
+COS-617,German (HRE) Noble (P6 S7 T-2),"German (HRE) Noble
+P6 S7 T-2
+Noble",event,western,0,,1
+COS-618,Frankish Noble (P5 S3 T-1),"Frankish Noble
+P5 S3 T-1
+Noble",event,western,0,,1
+COS-619,German (HRE) Noble (P3 S4 T2),"German (HRE) Noble
+P3 S4 T2
+Noble",event,western,0,,1
+COS-620,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-341,Levant Noble (P3 S2 T0),"Levant Noble
+P3 S2 T0
+Noble",event,levant,-1,,1
+COS-342,Levant Noble (P4 S4 T-1),"Levant Noble
+P4 S4 T-1
+Noble",event,levant,-1,,1
+COS-343,Levant Noble (P2 S3 T1),"Levant Noble
+P2 S3 T1
+Noble",event,levant,-1,,1
+COS-344,Levant Noble (P3 S2 T0),"Levant Noble
+P3 S2 T0
+Noble",event,levant,-1,,1
+COS-345,Levant Noble (P2 S3 T1),"Levant Noble
+P2 S3 T1
+Noble",event,levant,-1,,1
+COS-621,English Noble (P5 S3 T0),"English Noble
+P5 S3 T0
+Noble",event,western,0,,1
+COS-622,Norman Noble (P6 S7 T-2),"Norman Noble
+P6 S7 T-2
+Noble",event,western,0,,1
+COS-623,Italian Noble (P5 S3 T-1),"Italian Noble
+P5 S3 T-1
+Noble",event,western,0,,1
+COS-624,Italian Noble (P2 S3 T0),"Italian Noble
+P2 S3 T0
+Noble",event,western,0,,1
+COS-625,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-346,Levant Noble (P3 S2 T0),"Levant Noble
+P3 S2 T0
+Noble",event,levant,-1,,1
+COS-347,Levant Noble (P4 S4 T-1),"Levant Noble
+P4 S4 T-1
+Noble",event,levant,-1,,1
+COS-348,Levant Noble (P2 S3 T1),"Levant Noble
+P2 S3 T1
+Noble",event,levant,-1,,1
+COS-349,Levant Noble (P4 S4 T-1),"Levant Noble
+P4 S4 T-1
+Noble",event,levant,-1,,1
+COS-350,Levant Noble (P2 S3 T1),"Levant Noble
+P2 S3 T1
+Noble",event,levant,-1,,1
+COS-626,Italian Noble (P3 S5 T1),"Italian Noble
+P3 S5 T1
+Noble",event,western,0,,1
+COS-627,Norse Noble (P3 S2 T3),"Norse Noble
+P3 S2 T3
+Noble",event,western,0,,1
+COS-628,Danish Noble (P4 S5 T2),"Danish Noble
+P4 S5 T2
+Noble",event,western,0,,1
+COS-629,Burgundian Noble (P2 S2 T0),"Burgundian Noble
+P2 S2 T0
+Noble",event,western,0,,1
+COS-630,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-351,Levant Noble (P6 S5 T1),"Levant Noble
+P6 S5 T1
+Noble",event,levant,-1,,1
+COS-352,Levant Noble (P5 S6 T3),"Levant Noble
+P5 S6 T3
+Noble",event,levant,-1,,1
+COS-353,Levant Noble (P5 S5 T2),"Levant Noble
+P5 S5 T2
+Noble",event,levant,-1,,1
+COS-354,Levant Noble (P6 S5 T1),"Levant Noble
+P6 S5 T1
+Noble",event,levant,-1,,1
+COS-355,Levant Noble (P4 S4 T0),"Levant Noble
+P4 S4 T0
+Noble",event,levant,-1,,1
+COS-631,Frankish Noble (P3 S2 T0),"Frankish Noble
+P3 S2 T0
+Noble",event,western,0,,1
+COS-632,German (HRE) Noble (P4 S4 T-1),"German (HRE) Noble
+P4 S4 T-1
+Noble",event,western,0,,1
+COS-633,Frankish Noble (P2 S3 T1),"Frankish Noble
+P2 S3 T1
+Noble",event,western,0,,1
+COS-634,German (HRE) Noble (P6 S5 T1),"German (HRE) Noble
+P6 S5 T1
+Noble",event,western,0,,1
+COS-635,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-356,Levant Noble (P6 S5 T1),"Levant Noble
+P6 S5 T1
+Noble",event,levant,-1,,1
+COS-357,Levant Noble (P5 S6 T3),"Levant Noble
+P5 S6 T3
+Noble",event,levant,-1,,1
+COS-358,Levant Noble (P5 S5 T2),"Levant Noble
+P5 S5 T2
+Noble",event,levant,-1,,1
+COS-359,Levant Noble (P4 S4 T0),"Levant Noble
+P4 S4 T0
+Noble",event,levant,-1,,1
+COS-360,Levant Noble (P6 S5 T1),"Levant Noble
+P6 S5 T1
+Noble",event,levant,-1,,1
+COS-636,English Noble (P5 S4 T-1),"English Noble
+P5 S4 T-1
+Noble",event,western,0,,1
+COS-637,Norman Noble (P5 S5 T1),"Norman Noble
+P5 S5 T1
+Noble",event,western,0,,1
+COS-638,Italian Noble (P4 S6 T-2),"Italian Noble
+P4 S6 T-2
+Noble",event,western,0,,1
+COS-639,Italian Noble (P4 S4 T0),"Italian Noble
+P4 S4 T0
+Noble",event,western,0,,1
+COS-640,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-361,Levant Noble (P5 S4 T-1),"Levant Noble
+P5 S4 T-1
+Noble",event,levant,-1,,1
+COS-362,Levant Noble (P5 S5 T1),"Levant Noble
+P5 S5 T1
+Noble",event,levant,-1,,1
+COS-363,Levant Noble (P4 S6 T-2),"Levant Noble
+P4 S6 T-2
+Noble",event,levant,-1,,1
+COS-364,Levant Noble (P5 S4 T-1),"Levant Noble
+P5 S4 T-1
+Noble",event,levant,-1,,1
+COS-365,Levant Noble (P5 S5 T1),"Levant Noble
+P5 S5 T1
+Noble",event,levant,-1,,1
+COS-641,Italian Noble (P4 S4 T0),"Italian Noble
+P4 S4 T0
+Noble",event,western,0,,1
+COS-642,Norse Noble (P4 S4 T-2),"Norse Noble
+P4 S4 T-2
+Noble",event,western,0,,1
+COS-643,Danish Noble (P3 S4 T0),"Danish Noble
+P3 S4 T0
+Noble",event,western,0,,1
+COS-644,Burgundian Noble (P4 S4 T0),"Burgundian Noble
+P4 S4 T0
+Noble",event,western,0,,1
+COS-645,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-366,Levant Noble (P5 S4 T-1),"Levant Noble
+P5 S4 T-1
+Noble",event,levant,-1,,1
+COS-367,Levant Noble (P5 S5 T1),"Levant Noble
+P5 S5 T1
+Noble",event,levant,-1,,1
+COS-368,Levant Noble (P4 S6 T-2),"Levant Noble
+P4 S6 T-2
+Noble",event,levant,-1,,1
+COS-369,Levant Noble (P4 S4 T0),"Levant Noble
+P4 S4 T0
+Noble",event,levant,-1,,1
+COS-370,Levant Noble (P5 S4 T-1),"Levant Noble
+P5 S4 T-1
+Noble",event,levant,-1,,1
+COS-646,Frankish Noble (P3 S2 T0),"Frankish Noble
+P3 S2 T0
+Noble",event,western,0,,1
+COS-647,German (HRE) Noble (P3 S3 T0),"German (HRE) Noble
+P3 S3 T0
+Noble",event,western,0,,1
+COS-648,Frankish Noble (P4 S5 T-1),"Frankish Noble
+P4 S5 T-1
+Noble",event,western,0,,1
+COS-649,German (HRE) Noble (P3 S2 T0),"German (HRE) Noble
+P3 S2 T0
+Noble",event,western,0,,1
+COS-650,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-371,Levant Noble (P4 S4 T0),"Levant Noble
+P4 S4 T0
+Noble",event,levant,-1,,1
+COS-372,Levant Noble (P4 S4 T-2),"Levant Noble
+P4 S4 T-2
+Noble",event,levant,-1,,1
+COS-373,Levant Noble (P3 S4 T0),"Levant Noble
+P3 S4 T0
+Noble",event,levant,-1,,1
+COS-374,Levant Noble (P4 S4 T0),"Levant Noble
+P4 S4 T0
+Noble",event,levant,-1,,1
+COS-375,Levant Noble (P4 S4 T0),"Levant Noble
+P4 S4 T0
+Noble",event,levant,-1,,1
+COS-810,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-811,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-812,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-813,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-814,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-376,Levant Noble (P4 S4 T0),"Levant Noble
+P4 S4 T0
+Noble",event,levant,-1,,1
+COS-377,Levant Noble (P4 S4 T-2),"Levant Noble
+P4 S4 T-2
+Noble",event,levant,-1,,1
+COS-378,Levant Noble (P3 S4 T0),"Levant Noble
+P3 S4 T0
+Noble",event,levant,-1,,1
+COS-379,Levant Noble (P3 S4 T0),"Levant Noble
+P3 S4 T0
+Noble",event,levant,-1,,1
+COS-380,Levant Noble (P4 S4 T0),"Levant Noble
+P4 S4 T0
+Noble",event,levant,-1,,1
+COS-815,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-816,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-817,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-818,Faction Regent (P+2 S+1 T+1),"Royal, Response · P+2 S+1 T+1
+Faction Regent",response,faction,-6,,1
+COS-651,Western Noble (Null),"Western Noble
+Discard and redraw except for crusade.
+Null",event,western,0,,1
+COS-381,Levant Noble (P3 S2 T0),"Levant Noble
+P3 S2 T0
+Noble",event,levant,-1,,1
+COS-382,Levant Noble (P3 S3 T0),"Levant Noble
+P3 S3 T0
+Noble",event,levant,-1,,1
+COS-383,Levant Noble (P4 S5 T-1),"Levant Noble
+P4 S5 T-1
+Noble",event,levant,-1,,1
+COS-384,Levant Noble (P3 S3 T0),"Levant Noble
+P3 S3 T0
+Noble",event,levant,-1,,1
+COS-385,Levant Noble (P3 S2 T0),"Levant Noble
+P3 S2 T0
+Noble",event,levant,-1,,1

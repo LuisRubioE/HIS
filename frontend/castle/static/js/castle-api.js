@@ -483,6 +483,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/dismount${q}`, body);
   },
+  // Castles of Sand, 1110 set-up: keep one of the set's two cards
+  async cosKeepOffer(gameId, keep, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/keep-offer${q}`, { keep });
+  },
   async tmActions(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/actions${q}`);

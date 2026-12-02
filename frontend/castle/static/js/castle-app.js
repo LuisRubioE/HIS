@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=84';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=85';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 
@@ -551,6 +551,14 @@ const _MANIFEST_DECK_LABELS = {
   caravan:   'Caravan',
   ng:        'National Goals',
   gw:        'Great War',
+  // Castles of Sand
+  response:  'Response',
+  levant:    'Levant Nobles',
+  eastern:   'Eastern Nobles',
+  southern:  'Southern Nobles',
+  western:   'Western Nobles',
+  title:     'Titles',
+  faction:   'Faction (Royal, Office)',
 };
 
 // Card type as shown/filtered: explicit type, else derived from legacy flags.
@@ -1482,7 +1490,7 @@ async function loadGameDetail(gameId, opts = {}) {
     renderPipReligion(game);
     renderPipDiplomacy(game);
     renderPipVp(game);
-    renderCos(game);
+    renderCos(game, hand);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -2426,6 +2434,16 @@ function _renderRulerCell(rulers, faction, game) {
 }
 
 // ── Hand ──────────────────────────────────────────────────────────────────────
+// A card's value as the hand shows it. Castles of Sand: a Main Event gives its
+// CP; a Response, Royal, Office or Title costs them (printed negative).
+function _cardValueLabel(c, game) {
+  if (game && game.game_type_code === 'cos') {
+    if (!c.ops_value) return '';
+    return c.ops_value < 0 ? `costs ${-c.ops_value} CP` : `${c.ops_value} CP`;
+  }
+  return `${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}`;
+}
+
 function renderHand(cards, game) {
   const sec = qs('#hand-section');
   sec.innerHTML = '';
@@ -2442,6 +2460,10 @@ function renderHand(cards, game) {
       : `<option value="main">Main</option>`;
   } else if (isPIP) {
     deckOptions = `<option value="main">Main</option>`;   // PIP has a single deck
+  } else if (game.game_type_code === 'cos') {
+    deckOptions = [['main', 'Main Event'], ['response', 'Response'], ['levant', 'Levant Noble'], ['eastern', 'Eastern Noble'],
+      ['southern', 'Southern Noble'], ['western', 'Western Noble'], ['title', 'Title'], ['faction', 'Faction']]
+      .map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
   } else if (isVQ) {
     deckOptions = `<option value="main">Main</option><option value="treasures">Treasures</option>`;
   } else {
@@ -5116,7 +5138,7 @@ const _cosYear = game => COS_START_YEAR + Math.max(1, game.current_turn || 1) - 
 const _cosLabel = id => (COS_FACTIONS.find(f => f.id === id) || {}).short
   || (COS_FACTIONS.find(f => f.id === id) || {}).label || id;
 
-function renderCos(game) {
+function renderCos(game, hand = []) {
   const section = qs('#cos-section');
   if (!section) return;
   const cos = game && game.game_type_code === 'cos' ? (game.game_variables || {}).cos : null;
@@ -5133,7 +5155,28 @@ function renderCos(game) {
     <div class="cos-calendar">
       <div><div class="section-title">Turn order</div><ol class="cos-order">${order}</ol></div>
       <div><div class="section-title">${esc(COS_STAGES[cos.stage] || 'Turn')} · turn ${t} of 6</div><ol class="cos-seasons">${seasons}</ol></div>
-    </div>`;
+    </div>${_cosOfferHtml(game, cos, hand)}`;
+  section.querySelectorAll('[data-cos-keep]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await CastleAPI.cosKeepOffer(game.id, Number(b.dataset.cosKeep), activeFaction); await loadGameDetail(game.id); }
+    catch (e) { b.disabled = false; alert(e.message); }
+  }));
+}
+
+// The 1110 set-up gives each set two cards: keep one, the other goes back face
+// down to its deck (Scenario Guide 2019, 8.3). Only the holder sees the choice.
+function _cosOfferHtml(game, cos, hand) {
+  const ids = ((cos.offers || {})[activeFaction]) || [];
+  if (!ids.length) {
+    const waiting = Object.keys(cos.offers || {});
+    return waiting.length ? `<p class="text-muted text-xs" style="margin-top:.5rem">Opening choice still to make: ${waiting.map(w => esc(_cosLabel(w))).join(', ')}.</p>` : '';
+  }
+  const cards = ids.map(id => (hand || []).find(i => i.id === id)).filter(Boolean);
+  return `<div class="cos-offer"><div class="section-title">Your opening choice</div>
+    <p class="text-muted text-xs">Keep one of these two cards; the other goes back face down to its deck.</p>
+    ${cards.map(i => `<div class="cos-offer-card"><strong>${esc(i.card.name)}</strong> <span class="text-muted text-xs">${esc(_cardValueLabel(i.card, game))} · ${esc(i.deck_type === 'response' ? 'Response' : 'Main Event')}</span>
+      <p class="hand-card-desc visible">${esc(i.card.description || '')}</p>
+      <button class="btn-primary btn-sm" data-cos-keep="${i.id}">Keep this one</button></div>`).join('')}</div>`;
 }
 
 async function renderPipBoard(game) {
@@ -6156,7 +6199,7 @@ function buildHandCard(inst, game) {
       <strong class="hand-card-title">${esc(c.name)}</strong>${_autoBadge(c)}
       <span class="badge badge-${cardType}">${cardType}</span>
       ${alignedFaction ? `<span class="faction-${esc(alignedFaction)} text-xs" style="font-weight:700" title="Aligned to ${esc(alignedFaction)}${isForcedDual ? ' — must be played as Event & CP' : ''}">⚑ ${esc(alignedFaction.toUpperCase())}</span>` : ''}
-      <span class="hand-card-ops">${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}</span>
+      <span class="hand-card-ops">${_cardValueLabel(c, game)}</span>
       <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
     </div>
     ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
@@ -9656,6 +9699,19 @@ function _formatLogEntryText(e) {
       return `⏱ ${f(d.faction)} spends ${d.cp} CP: ${esc(d.label || d.action)}${d.note ? ` (${esc(d.note)})` : ''}${d.auto ? '' : ' · noted by the player'}`;
     case 'tm_event_cp':
       return `⏱ ${f(d.faction)}: the event gave ${d.cp} CP`;
+    case 'cos_setup_1110': {
+      const n = (d.out_of_play || []).length;
+      const ip = Object.entries(d.in_play || {}).map(([w, c]) => `${esc(c)} (${w === 'tripoli' ? 'Tripoli' : f(w)})`).join(', ');
+      const off = Object.entries(d.offers || {}).filter(([, cs]) => cs.length > 1).map(([w, cs]) => `${f(w)}: ${cs.map(esc).join(' or ')}`).join('; ');
+      const uq = Object.entries(d.uniques_dealt || {}).length;
+      return `🏰 The 1110 decks: ${n} cards of 1095 out of play; in play ${ip || 'none'}; ${(d.rare_discarded || {}).main || 0} rare Main Events and ${(d.rare_discarded || {}).response || 0} rare Responses to the discard pile; a unique card dealt to each of ${uq} players, the rest in the top 30; each player drew to 3 Main Events and 3 Responses.${off ? ` To choose (keep one, the other goes back face down): ${off}.` : ''}${(d.missing || []).length ? ` Not among the current cards: ${(d.missing || []).map(esc).join(', ')}.` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+    }
+    case 'cos_new_year': {
+      const dr = Object.entries(d.drawn || {}).map(([w, x]) => `${f(w)} ${x.main || 0}+${x.response || 0}`).join(', ');
+      return `🏰 New Year: the draw to 3 Main Events and 3 Responses${dr ? ` (${dr})` : ''}${d.uniques_dealt ? `; the decade's unique cards, one each, the rest in the top 30` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+    }
+    case 'cos_offer_kept':
+      return `🏰 ${f(d.faction)} keeps ${esc(d.kept || '?')}; ${esc(d.returned || 'the other card')} goes back face down to its deck`;
     case 'tm_action':
       return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.note ? `: ${esc(d.note)}` : ''} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
     case 'tm_impulse_warning':

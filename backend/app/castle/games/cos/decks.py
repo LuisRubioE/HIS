@@ -1,0 +1,330 @@
+"""Castles of Sand: the card catalogue and the decks.
+
+The catalogue (cards.csv, beside this file) was built from the print sheets
+``CoS Cards Large v20261101.pdf`` and ``CoS Cards Small v20261101.pdf``:
+
+  main      Main Event (119). Value = CP; the back shows it.
+  response  Response (65). Value = the CP it costs (negative).
+  levant, eastern, southern, western    the Noble decks.
+  title     Titles (generic, unique and holy).
+  faction   Royal and Office cards. Each major power holds one Head, Heir,
+            Regent, Marshall, Chancellor and Treasurer from the start (home
+            cards); the 9 spare Heads and Regents are the minor powers'.
+
+A card's rarity line is kept as the description's last line ("Rarity: 1110,
+Unique, Mandatory"). "Mandatory" is only recorded: it is not CASTLE's
+"mandatory" card type, which carries Here I Stand's own rules.
+
+What the server does (the rest is played by hand, as PIP's first version):
+
+* the 1110 deck set-up of the 2019 Scenario Guide (set_up_1110);
+* the New Year: the decade's unique cards and the draw to 3 + 3 (new_year);
+* a deck that runs out is made again from its own discard pile (refill).
+"""
+import csv
+import os
+import re
+from datetime import datetime, timezone
+from typing import Dict, List, Optional
+
+from ... import models
+from ...rng import rng_for
+from . import setup as COS
+
+CSV_PATH = os.path.join(os.path.dirname(__file__), "cards.csv")
+EVENT_DECKS = ("main", "response")
+NOBLE_DECKS = ("levant", "eastern", "southern", "western")
+DECKS = EVENT_DECKS + NOBLE_DECKS + ("title", "faction")
+DECK_LABELS = {
+    "main": "Main Event", "response": "Response", "levant": "Levant Nobles", "eastern": "Eastern Nobles",
+    "southern": "Southern Nobles", "western": "Western Nobles", "title": "Titles", "faction": "Faction",
+}
+
+_RARITY = re.compile(r"^Rarity:\s*(.*)$", re.M)
+
+
+def rarity(card) -> dict:
+    """{"decade": 1110 | None, "rarity": "Unique" | "Rare" | ..., "tags": [...]}"""
+    m = _RARITY.search(card.description or "")
+    parts = [p.strip() for p in (m.group(1) if m else "").split(",") if p.strip()]
+    decade = int(parts.pop(0)) if parts and parts[0].isdigit() else None
+    return {"decade": decade, "rarity": parts[0] if parts else None, "tags": parts[1:]}
+
+
+# ── the catalogue ────────────────────────────────────────────────────────────
+
+def load_catalog(db) -> int:
+    """Insert the bundled catalogue when CASTLE has no Castles of Sand card yet.
+    A catalogue already there (imported or edited by an admin) is left alone."""
+    if db.query(models.CastleCard.id).filter(models.CastleCard.game_type_code == "cos").first():
+        return 0
+    n = 0
+    with open(CSV_PATH, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            db.add(models.CastleCard(
+                game_type_code="cos", card_natural_id=row["card_natural_id"], name=row["name"],
+                description=row["description"] or None, card_type=row["type"] or None,
+                deck_type=row["deck_type"], ops_value=int(row["ops_value"] or 0),
+                is_home_card=row["type"] == "home", home_card_faction=row["home_card_faction"] or None,
+                available_from_turn=int(row["available_from_turn"] or 1),
+            ))
+            n += 1
+    db.flush()
+    return n
+
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+
+def _insts(db, game, **where) -> List[models.CastleGameCardInstance]:
+    q = db.query(models.CastleGameCardInstance).filter(models.CastleGameCardInstance.game_id == game.id)
+    for k, v in where.items():
+        q = q.filter(getattr(models.CastleGameCardInstance, k) == v)
+    return q.all()
+
+
+def _players(game) -> Dict[str, models.CastleGamePlayer]:
+    return {p.faction: p for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"}
+
+
+def _order(game) -> List[str]:
+    cos = (game.game_variables or {}).get("cos") or {}
+    seated = _players(game)
+    return [f for f in (cos.get("order") or COS.ORDER) if f in seated]
+
+
+def _to_hand(inst, player) -> None:
+    inst.state = "in_hand"
+    inst.held_by_player_id = player.id
+    inst.drawn_at = datetime.now(timezone.utc)
+    inst.draw_order = None
+
+
+def _deck(db, game, deck: str) -> List[models.CastleGameCardInstance]:
+    """The draw deck, top first."""
+    cards = _insts(db, game, deck_type=deck, state="in_deck")
+    return sorted(cards, key=lambda i: (i.draw_order is None, i.draw_order or 0, i.id))
+
+
+def _restack(cards) -> None:
+    for pos, inst in enumerate(cards, start=1):
+        inst.draw_order = pos
+
+
+def shuffle(db, game, deck: str, why: str = "") -> None:
+    cards = _deck(db, game, deck)
+    _restack(rng_for(db, game).shuffled(cards, key=lambda i: i.id, why=why or f"shuffle the {deck} deck"))
+    db.flush()
+
+
+def refill(db, game, deck: str) -> int:
+    """An empty draw deck is made again from its discard pile, shuffled."""
+    if _deck(db, game, deck):
+        return 0
+    pile = _insts(db, game, deck_type=deck, state="discarded")
+    for inst in pile:
+        inst.state = "in_deck"
+        inst.held_by_player_id = None
+    db.flush()
+    shuffle(db, game, deck, why=f"the {deck} discard pile becomes the draw deck")
+    return len(pile)
+
+
+def draw(db, game, player, deck: str) -> Optional[models.CastleGameCardInstance]:
+    refill(db, game, deck)
+    cards = _deck(db, game, deck)
+    if not cards:
+        return None
+    _to_hand(cards[0], player)
+    db.flush()
+    return cards[0]
+
+
+def held(db, game, player, deck: str) -> int:
+    return sum(1 for i in _insts(db, game, held_by_player_id=player.id, state="in_hand") if i.deck_type == deck)
+
+
+# ── the 1110 scenario (Scenario Guide 2019, 8. Event Decks) ─────────────────
+
+# 1095 cards kept in play; every other 1095 card is out of play.
+KEEP_1095 = ("Holy Lance", "True Cross", "Treaty of Devol", "Genoese Assistance Available")
+# In play in front of these powers (Tripoli is not a player: in play, unheld).
+IN_PLAY = {"byzantium": "Treaty of Devol", "antioch": "Holy Lance",     # the guide's "Holy Spear"
+           "jerusalem": "True Cross", "tripoli": "Genoese Assistance Available"}
+# Each set's two cards: keep one, the other goes back face down to its deck.
+OFFERS = {
+    "byzantium": ("Byzantines Debase Coinage", "Audience with the Emperor"),        # Set A
+    "seljuk": ("Riots in Baghdad", "Danishmends Support Coup"),                     # Set B
+    "antioch": ("Pontiff Supports the See of Antioch", "Banquet at Arms"),          # Set C
+    "artoquids": ("Exodus", "Athanasius Quarrels with Bar-Sabuni"),                 # Set D
+    "jerusalem": ("Sack", "Holy Sepulcher Keys Returned"),                          # Set E
+    "fatimids": ("Nizari Seize Power", "Rubenid Sneak Attack"),                     # Set F
+}
+TOP = 30          # the decade's unique cards are shuffled into the top 30 cards
+
+
+def _find(cards, name, prefer_decade=None):
+    hits = [i for i in cards if i.card.name.lower() == name.lower()]
+    if prefer_decade is not None:
+        hits.sort(key=lambda i: rarity(i.card)["decade"] != prefer_decade)
+    return hits[0] if hits else None
+
+
+def _into_top(db, game, deck: str, uniques, why: str) -> None:
+    """Shuffle ``uniques`` into the top TOP cards of ``deck`` (New Year, 2)."""
+    rng = rng_for(db, game)
+    rest = [i for i in _deck(db, game, deck) if i not in uniques]
+    top = rng.shuffled(rest[:TOP] + list(uniques), key=lambda i: i.id, why=why)
+    for inst in uniques:
+        inst.state, inst.held_by_player_id = "in_deck", None
+    _restack(top + rest[TOP:])
+    db.flush()
+
+
+def _deal_uniques(db, game, uniques, why: str) -> Dict[str, str]:
+    """Shuffle the unique cards, deal one to each player in turn order; the rest
+    go into the top 30 of the Main Event deck (or of their own deck)."""
+    rng = rng_for(db, game)
+    pool = rng.shuffled(list(uniques), key=lambda i: i.id, why=why)
+    seated, dealt = _players(game), {}
+    for f in _order(game):
+        if not pool:
+            break
+        inst = pool.pop(0)
+        _to_hand(inst, seated[f])
+        dealt[f] = inst.card.name
+    for deck in EVENT_DECKS:
+        left = [i for i in pool if i.deck_type == deck]
+        if left:
+            _into_top(db, game, deck, left, why=f"{why}: the rest into the top {TOP}")
+    db.flush()
+    return dealt
+
+
+def set_up_1110(db, game) -> dict:
+    """The event decks of the 1110 scenario; then the first New Year draw.
+    Returns what was done, for the journal."""
+    rng = rng_for(db, game)
+    seated = _players(game)
+    cards = [i for i in _insts(db, game, state="in_deck") if i.deck_type in EVENT_DECKS]
+    out = {"out_of_play": [], "in_play": {}, "offers": {}, "missing": [], "rare_discarded": {}}
+
+    offered = {n.lower() for pair in OFFERS.values() for n in pair}
+    keep = {n.lower() for n in KEEP_1095}
+    # 1. the 1095 cards out of play, but the four kept and those a set is offered
+    for inst in cards:
+        r = rarity(inst.card)
+        if r["decade"] == 1095 and inst.card.name.lower() not in keep | offered:
+            inst.state = "removed"
+            out["out_of_play"].append(inst.card.name)
+    live = [i for i in cards if i.state == "in_deck"]
+    # 2. in play in front of their powers
+    for who, name in IN_PLAY.items():
+        inst = _find(live, name, prefer_decade=1095)
+        if inst is None:
+            out["missing"].append(name)
+            continue
+        inst.state = "in_play"
+        inst.held_by_player_id = seated[who].id if who in seated else None
+        out["in_play"][who] = name
+        live.remove(inst)
+    # 3. each set's two cards, to choose from (the later decade when a name repeats)
+    gv = dict(game.game_variables or {})
+    cos = dict(gv.get("cos") or {})
+    cos["offers"] = {}
+    for f in _order(game):
+        ids = []
+        for name in OFFERS.get(f, ()):
+            inst = _find(live, name, prefer_decade=1110)
+            if inst is None:
+                out["missing"].append(name)
+                continue
+            _to_hand(inst, seated[f])
+            live.remove(inst)
+            ids.append(inst.id)
+        if len(ids) > 1:
+            cos["offers"][f] = ids
+        out["offers"][f] = [db.get(models.CastleGameCardInstance, i).card.name for i in ids]
+    # 4. the rare cards: half of each deck to the discard pile
+    for deck in EVENT_DECKS:
+        rares = [i for i in live if i.deck_type == deck and rarity(i.card)["rarity"] == "Rare"]
+        rares = rng.shuffled(rares, key=lambda i: i.id, why=f"split the rare {deck} cards")
+        gone = rares[: len(rares) // 2]
+        for inst in gone:
+            inst.state = "discarded"
+        out["rare_discarded"][deck] = len(gone)
+    db.flush()
+    for deck in EVENT_DECKS:
+        shuffle(db, game, deck, why=f"the 1110 {deck} deck")
+    # 5. the unique cards of 1095, 1100 and 1110: one each, the rest in the top 30
+    uniques = [i for i in live if i.state == "in_deck" and rarity(i.card)["rarity"] == "Unique"]
+    out["uniques_dealt"] = _deal_uniques(db, game, uniques, why="the 1095-1110 unique cards")
+    cos["first_new_year"] = True
+    gv["cos"] = cos
+    game.game_variables = gv
+    db.flush()
+    out["drawn"] = draw_up(db, game)
+    return out
+
+
+def keep_offer(db, game, faction: str, keep_id: int) -> str:
+    """The set's choice: keep ``keep_id``; the other card goes back face down to
+    its deck (shuffled in). Returns the name of the card returned."""
+    gv = dict(game.game_variables or {})
+    cos = dict(gv.get("cos") or {})
+    offers = dict(cos.get("offers") or {})
+    ids = offers.get(faction)
+    if not ids or keep_id not in ids:
+        raise ValueError("No such choice to make")
+    back = []
+    for i in ids:
+        if i == keep_id:
+            continue
+        inst = db.get(models.CastleGameCardInstance, i)
+        if inst and inst.state == "in_hand":
+            inst.state, inst.held_by_player_id, inst.draw_order = "in_deck", None, None
+            back.append(inst)
+    db.flush()
+    for inst in back:
+        shuffle(db, game, inst.deck_type, why=f"{faction} returns a card face down")
+    offers.pop(faction)
+    cos["offers"] = offers
+    gv["cos"] = cos
+    game.game_variables = gv
+    db.flush()
+    return ", ".join(i.card.name for i in back)
+
+
+# ── the New Year (Guidebook, TURNS 2) ────────────────────────────────────────
+
+def draw_up(db, game) -> Dict[str, Dict[str, int]]:
+    """In turn order, each player draws Main Event and Response cards until
+    holding 3 of each (New Year, 1)."""
+    seated, drawn = _players(game), {}
+    for f in _order(game):
+        p = seated[f]
+        for deck, n in COS.HAND.items():
+            got = 0
+            while held(db, game, p, deck) < n and draw(db, game, p, deck) is not None:
+                got += 1
+            if got:
+                drawn.setdefault(f, {})[deck] = got
+    return drawn
+
+
+def new_year(db, game, turn: int) -> dict:
+    """The New Year of CASTLE turn ``turn``: the draw, then the decade's unique
+    cards when the year opens a decade (they entered the decks at this turn)."""
+    out = {"drawn": draw_up(db, game)}
+    year = COS.year_of(turn)
+    if turn > 1 and year % 10 == 0:
+        fresh = [i for i in _insts(db, game, state="in_deck", turn_entered=turn)
+                 if i.deck_type in EVENT_DECKS and rarity(i.card)["rarity"] == "Unique"]
+        if fresh:
+            out["uniques_dealt"] = _deal_uniques(db, game, fresh, why=f"the {year} unique cards")
+    gv = dict(game.game_variables or {})
+    cos = dict(gv.get("cos") or {})
+    cos.update(turn_in_year=1, stage="new_year", first_new_year=False)
+    gv["cos"] = cos
+    game.game_variables = gv
+    db.flush()
+    return out

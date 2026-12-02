@@ -23,8 +23,8 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   su evento estacional (1 Recruit, 2 Popularity and Strife, 3 Trade,
   4 Administration, 5 Harvest, 6 Year End).
 * No hay final fijo: gana quien tenga más de 20 VP y el máximo al cerrar un
-  turno de jugador (Guidebook 1.2). El tope de CASTLE (30 años) es solo un
-  techo; una partida media dura unos 25.
+  turno de jugador (Guidebook 1.2). El tope de CASTLE (41 años, 1110 a 1150,
+  la última década con cartas) es solo un techo; una partida media dura unos 25.
 * Mano: 3 Main Event + 3 Response en el Año Nuevo (6 en la tabla).
 * Sin fase de Diplomacia: las relaciones se mueven en juego
   (`Variant.no_phase`); el panel común no se abre.
@@ -34,10 +34,48 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   VP por categoría, fichas de consejo). Código: `castle/games/cos/setup.py`.
 * La página muestra el año, el orden de turno y la estación en curso.
 
-## 2. Pendiente
+## 2. Las cartas (CoS 2, hecho)
 
-* CoS 2: catálogo de cartas desde los PDF (texto e imágenes recortadas),
-  mazos Main Event, Response, nobles por región, títulos, reales y oficios.
+* Catálogo: `castle/games/cos/cards.csv`, 494 cartas sacadas de las hojas de
+  impresión (`CoS Cards Large/Small v20261101.pdf`) por zonas de la carta
+  (título, valor, cuerpo, rareza; el reverso dice el mazo). Se carga solo al
+  crear la primera partida CoS si CASTLE no tiene ninguna carta de CoS; un
+  catálogo importado o editado por un admin se respeta.
+* Mazos: `main` (119 Main Event; el valor son CP y el reverso lo muestra),
+  `response` (65; valor negativo = su coste), `levant`, `eastern`, `southern`,
+  `western` (nobles), `title` (50) y `faction` (54 reales y oficios).
+* Cada potencia mayor tiene desde el principio, como cartas de casa, su Head,
+  Heir, Regent, Marshall, Chancellor y Treasurer. Los 9 Head y 9 Regent
+  sobrantes, de las potencias menores, quedan en el mazo `faction`.
+* La línea de rareza queda al final de la descripción ("Rarity: 1110,
+  Unique, Mandatory"). "Mandatory" solo se anota: el tipo `mandatory` de
+  CASTLE lleva reglas de Here I Stand (CP propios) que no son las de CoS.
+* Las únicas de cada década entran en el año que la abre (1120 = año 11).
+* Escenario 1110 (guía 2019, 8), hecho por el servidor al crear la partida:
+  1. Fuera de juego las cartas de 1095, salvo Holy Lance, True Cross, Treaty
+     of Devol y Genoese Assistance Available, y las que un set debe elegir.
+  2. En juego: Treaty of Devol (Bizancio), Holy Lance (Antioquía; la guía
+     dice "Holy Spear"), True Cross (Jerusalén), Genoese Assistance (Trípoli,
+     sin dueño).
+  3. Cada set recibe sus dos cartas y se queda una; la otra vuelve boca abajo
+     a su mazo (panel en la página, ruta `POST /cos/keep-offer`). Cuando un
+     nombre se repite por décadas se usa la de 1110.
+  4. La mitad de las raras de cada mazo al descarte.
+  5. Las únicas de 1095 a 1110: una a cada jugador, el resto barajado en las
+     30 primeras del Main Event.
+  6. El primer Año Nuevo: cada jugador roba hasta 3 Main Event y 3 Response.
+* Año Nuevo en cada avance de turno: el robo hasta 3 + 3 y, si el año abre
+  década, las únicas nuevas (una a cada uno, el resto en las 30 primeras).
+* Los descartes no vuelven al mazo cada año como en los otros juegos: un mazo
+  vacío se rehace con su propio descarte. El orden de los mazos se conserva
+  (no se rebaraja en cada avance).
+* Discrepancias con la guía de 2019, a confirmar con Daniel:
+  * "Sack" (la segunda carta de Jerusalén) no existe en las cartas de 2026:
+    Jerusalén recibe solo Holy Sepulcher Keys Returned.
+  * "Byzantines Debase Coinage" es de 1095 en 2026; se ofrece a Bizancio
+    igualmente, porque la guía la nombra.
+
+## 3. Pendiente
 * CoS 3: el mapa con sus lugares nombrados y colocación libre (movimiento por
   áreas y conexiones más adelante, solo informativo), fichas de TTS,
   tableros de facción y de acuerdos como paneles, despliegue inicial de 1110.

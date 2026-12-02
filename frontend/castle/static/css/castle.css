@@ -2047,3 +2047,6 @@ body.map-max-on { overflow: hidden; }
 .cos-order .cos-dominant { text-decoration: underline; text-underline-offset: 3px; }
 .cos-seasons li { color: var(--ink-faint); }
 .cos-seasons .cos-now { color: var(--ink); font-weight: 700; }
+.cos-offer { margin-top: .8rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-offer-card { margin: .5rem 0; padding-top: .4rem; border-top: 1px dashed var(--border); }
+.cos-offer-card .hand-card-desc { font-size: .9rem; margin: .3rem 0 .4rem; }

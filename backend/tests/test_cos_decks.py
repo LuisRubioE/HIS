@@ -1,0 +1,140 @@
+"""Castles of Sand: the card catalogue and the decks (castle/games/cos/decks.py)."""
+import collections
+import csv
+
+from app.castle import models as cm
+from app.castle.games.cos import decks as COSD
+from app.castle.games.cos import setup as COS
+
+
+def _rows():
+    with open(COSD.CSV_PATH, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def test_the_catalogue_has_every_deck_of_the_print_sheets():
+    n = collections.Counter(r["deck_type"] for r in _rows())
+    assert n == {"main": 119, "response": 65, "levant": 85, "eastern": 35, "southern": 35,
+                 "western": 51, "title": 50, "faction": 54}
+    home = collections.Counter((r["home_card_faction"], r["name"].split(" (")[0]) for r in _rows() if r["type"] == "home")
+    for p in COS.ORDER:   # each major: Head, Heir, Regent, Marshall, Chancellor, Treasurer
+        assert {k[1] for k in home if k[0] == p} == {"Faction Head", "Faction Heir", "Faction Regent",
+                                                      "Marshall", "Chancellor", "Treasurer"}
+    assert all(int(r["ops_value"]) < 0 for r in _rows() if r["deck_type"] == "response")
+
+
+def test_rarity_and_decades():
+    class C:  # a card
+        description = "Text\n\nRarity: 1120, Unique, Mandatory"
+    assert COSD.rarity(C) == {"decade": 1120, "rarity": "Unique", "tags": ["Mandatory"]}
+    later = {r["available_from_turn"] for r in _rows() if "Rarity: 1130," in r["description"]}
+    assert later == {"21"}                          # 1130 is year 21
+
+
+def _game(new_game, db):
+    g = new_game("cos")
+    return g, db.get(cm.CastleGame, g["id"])
+
+
+def _held(db, game, faction, deck=None):
+    p = next(p for p in game.players if p.faction == faction)
+    return [i for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, held_by_player_id=p.id, state="in_hand")
+            if deck is None or i.deck_type == deck]
+
+
+def test_the_1110_set_up(new_game, db):
+    g, game = _game(new_game, db)
+    insts = db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id).all()
+    by = collections.defaultdict(list)
+    for i in insts:
+        by[i.state].append(i)
+    # the 1095 cards are out of play, but the four kept and the sets' offers
+    out = {i.card.name for i in by["removed"]}
+    assert "Cannibalism" in out and not out & set(COSD.KEEP_1095)
+    assert all(COSD.rarity(i.card)["decade"] == 1095 for i in by["removed"])
+    # in play in front of Byzantium, Antioch, Jerusalem; Tripoli's unheld
+    in_play = {(i.card.name, i.held_by_player.faction if i.held_by_player else None) for i in by["in_play"]}
+    assert in_play == {("Treaty of Devol", "byzantium"), ("Holy Lance", "antioch"),
+                       ("True Cross", "jerusalem"), ("Genoese Assistance Available", None)}
+    # half the rare cards of each deck discarded
+    rares = collections.Counter(i.deck_type for i in insts if COSD.rarity(i.card)["rarity"] == "Rare")
+    disc = collections.Counter(i.deck_type for i in by["discarded"])
+    assert disc["main"] >= rares["main"] // 2 - 2 and disc["response"] >= rares["response"] // 2 - 2
+    assert all(COSD.rarity(i.card)["rarity"] == "Rare" for i in by["discarded"])
+    # no unique card of a later decade yet
+    assert all((COSD.rarity(i.card)["decade"] or 0) <= 1110 for i in insts)
+    # every major: its six faction cards, at least 3 + 3 event cards, a unique card
+    for f in COS.ORDER:
+        assert len(_held(db, game, f, "faction")) == 6
+        assert len(_held(db, game, f, "main")) >= 3 and len(_held(db, game, f, "response")) >= 3
+        assert any(COSD.rarity(i.card)["rarity"] == "Unique" and COSD.rarity(i.card)["decade"] == 1110
+                   for i in _held(db, game, f, "main"))
+    # the remaining unique cards sit in the top 30 of the Main Event deck
+    deck = COSD._deck(db, game, "main")
+    uniq = [k for k, i in enumerate(deck) if COSD.rarity(i.card)["rarity"] == "Unique"]
+    assert uniq and max(uniq) < 30 + len(uniq)
+    # the guide's Jerusalem "Sack" is not in the 2026 cards
+    log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_setup_1110").one()
+    assert log.action_data["missing"] == ["Sack"]
+
+
+def test_keeping_one_of_the_two_cards(new_game, db, player_api):
+    g, game = _game(new_game, db)
+    offers = game.game_variables["cos"]["offers"]
+    assert set(offers) == {"byzantium", "seljuk", "antioch", "artoquids", "fatimids"}   # Jerusalem: one card only
+    keep, other = offers["seljuk"]
+    api = player_api("p6")                                                              # the Seljuk player
+    r = api("POST", f"/games/{g['id']}/cos/keep-offer", params={"faction": "seljuk"}, json={"keep": keep})
+    assert r.json()["returned"]
+    db.expire_all()
+    assert db.get(cm.CastleGameCardInstance, keep).state == "in_hand"
+    assert db.get(cm.CastleGameCardInstance, other).state == "in_deck"
+    assert "seljuk" not in db.get(cm.CastleGame, g["id"]).game_variables["cos"]["offers"]
+    r = api("POST", f"/games/{g['id']}/cos/keep-offer", params={"faction": "seljuk"}, json={"keep": keep}, ok=False)
+    assert r.status_code == 400
+
+
+def test_an_empty_deck_is_made_from_its_discard_pile(new_game, db):
+    g, game = _game(new_game, db)
+    for i in COSD._deck(db, game, "response"):
+        i.state = "discarded"
+    db.flush()
+    p = next(p for p in game.players if p.faction == "antioch")
+    got = COSD.draw(db, game, p, "response")
+    assert got is not None and got.state == "in_hand"
+
+
+def test_the_new_year_draws_up_to_three_of_each_and_deals_a_decade(new_game, db):
+    g, game = _game(new_game, db)
+    jer = next(p for p in game.players if p.faction == "jerusalem")
+    for i in _held(db, game, "jerusalem", "main"):
+        i.state, i.held_by_player_id = "discarded", None
+    db.flush()
+    from app.castle import deck_engine as de
+    de._add_new_turn_cards(db, game, 11, None, "t", game.game_variables)    # 1120 opens a decade
+    rep = COSD.new_year(db, game, 11)
+    assert rep["drawn"]["jerusalem"]["main"] == 3
+    assert set(rep["uniques_dealt"]) == set(COS.ORDER)
+    assert all(COSD.rarity(i.card)["decade"] == 1120 for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, turn_entered=11)
+               if COSD.rarity(i.card)["rarity"] == "Unique" and i.state == "in_hand")
+
+
+def test_the_moderator_advances_to_1111(new_game, admin_api, db):
+    """The year's turn advance runs the New Year: hands back to 3 + 3, no
+    yearly recycling of the discard piles."""
+    g, game = _game(new_game, db)
+    discarded = {i.id for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="discarded")}
+    for p in game.players:
+        if p.faction != "moderator":
+            p.passed_current_turn = True
+    db.commit()
+    r = admin_api("POST", f"/games/{g['id']}/advance-turn", params={"faction": "moderator"})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    game = db.get(cm.CastleGame, g["id"])
+    assert game.current_turn == 2 and game.game_variables["cos"]["turn_in_year"] == 1
+    still = {i.id for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="discarded")}
+    assert discarded <= still
+    for f in COS.ORDER:
+        assert len(_held(db, game, f, "main")) >= 3 and len(_held(db, game, f, "response")) >= 3
+    assert db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_new_year").count() == 1

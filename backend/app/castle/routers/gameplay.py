@@ -2231,6 +2231,35 @@ def tm_actions_menu(
                            sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
 
 
+class _CosKeepIn(BaseModel):
+    keep: int
+
+
+@router.post("/games/{game_id}/cos/keep-offer")
+def cos_keep_offer(
+    game_id: int, body: _CosKeepIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand, 1110 set-up: keep one of the set's two cards; the other
+    goes back face down to its deck (Scenario Guide 2019, 8.3)."""
+    from ..games.cos import decks as COSD
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        back = COSD.keep_offer(db, game, player.faction, body.keep)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    kept = db.get(castle_models.CastleGameCardInstance, body.keep)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "cos_offer_kept", {"faction": player.faction, "kept": kept.card.name if kept else None,
+                                        "returned": back})
+    db.commit()
+    return {"kept": kept.card.name if kept else None, "returned": back}
+
+
 @router.post("/games/{game_id}/tm/actions")
 def tm_actions_do(
     game_id: int, body: _TmActionIn, faction: Optional[str] = Query(None),

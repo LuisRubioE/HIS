@@ -7086,15 +7086,20 @@ def discard_from_loot(
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def _cos_initial_setup(db: Session, game: models.CastleGame) -> None:
-    """Castles of Sand (beta): the calendar and the empty ledgers. The board
-    itself is placed by hand (games/cos/setup.py)."""
-    from .games.cos import setup as COS
+def _cos_initial_setup(db: Session, game: models.CastleGame, user_id=None, user_name: str = "") -> None:
+    """Castles of Sand (beta): the calendar, the empty ledgers and the 1110
+    event decks with the first New Year draw (games/cos). The board itself is
+    placed by hand."""
+    from .games.cos import setup as COS, decks as COSD
     gv = dict(game.game_variables or {})
     for k, v in COS.initial_gv().items():
         gv.setdefault(k, v)
     game.game_variables = gv
     db.flush()
+    if not any(i.deck_type in COSD.EVENT_DECKS for i in COSD._insts(db, game, state="in_deck")):
+        return                       # no catalogue: nothing to deal
+    rep = COSD.set_up_1110(db, game)
+    _log(db, game.id, 1, user_id, user_name, "cos_setup_1110", rep)
 
 
 def start_game(
@@ -7114,6 +7119,9 @@ def start_game(
     # is chosen, at which point the rest of the deal (hands + home cards) happens.
     turn = 1
     game_variables = game.game_variables or {}
+    if game.game_type_code == "cos":
+        from .games.cos import decks as _cos_decks
+        _cos_decks.load_catalog(db)
 
     # All non-home cards available from turn 1 with no condition
     initial_cards = db.query(models.CastleCard).filter(
@@ -7176,7 +7184,7 @@ def start_game(
         elif game.game_type_code == "pip":
             _pip_initial_setup(db, game, turn, user_id, user_name)
         elif game.game_type_code == "cos":
-            _cos_initial_setup(db, game)
+            _cos_initial_setup(db, game, user_id, user_name)
 
         game.status = "active"
         state = _get_state(db, game.id)
@@ -7214,6 +7222,9 @@ def draw_card(
             raise ValueError("The main deck is closed during the Great War — draw from the Great War deck")
 
     turn = _current_turn(db, game.id)
+    if game.game_type_code == "cos":
+        from .games.cos import decks as COSD
+        COSD.refill(db, game, deck_type)
 
     inst = (
         _lock_deck_rows(
@@ -9264,7 +9275,9 @@ def _advance_turn(
 
     # Recycle the regular discard pile back into the deck. Exclude home
     # cards — they will be returned to their owner's hand by _deal_home_cards.
-    recycled = (
+    # Castles of Sand keeps its discard piles: a deck is made again from its
+    # own pile only when it runs out (games/cos/decks.refill).
+    recycled = [] if game.game_type_code == "cos" else (
         db.query(models.CastleGameCardInstance)
         .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
         .filter(
@@ -9303,7 +9316,13 @@ def _advance_turn(
         if game.game_type_code == "ie":
             _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
         tm_extra = _tm_card_draw(db, game, new_turn, user_id, user_name) if game.game_type_code == "tm" else None
-        drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name, extra=tm_extra)
+        if game.game_type_code == "cos":
+            from .games.cos import decks as COSD
+            rep = COSD.new_year(db, game, new_turn)
+            _log(db, game.id, new_turn, user_id, user_name, "cos_new_year", rep)
+            drawn_counts = {f: sum(d.values()) for f, d in rep["drawn"].items()}
+        else:
+            drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name, extra=tm_extra)
         if game.game_type_code == "tm":
             _tm_clear_card_markers(db, game, new_turn, user_id, user_name)
     # End-of-turn recap: how many regular cards each player was just dealt
@@ -9328,7 +9347,8 @@ def _advance_turn(
         })
         _log(db, game.id, new_turn, user_id, user_name, "diplomacy_phase_started", {"turn": new_turn})
 
-    _shuffle_deck(db, game.id)
+    if game.game_type_code != "cos":     # CoS decks keep their order (the unique cards sit in the top 30)
+        _shuffle_deck(db, game.id)
 
     # VQ-only: refill boards after the deck is shuffled.
     if game.game_type_code == "vq":

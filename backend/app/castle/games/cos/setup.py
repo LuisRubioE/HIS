@@ -33,7 +33,7 @@ SETS: Dict[str, str] = {
 
 START_YEAR = 1110
 TURNS_PER_YEAR = 6
-MAX_YEARS = 30            # an average game runs about 25 years (Guidebook, New Year 2)
+MAX_YEARS = 41            # 1110-1150, the last decade with cards; an average game runs about 25 years
 
 SEASONS: Dict[int, str] = {
     1: "Recruit",
