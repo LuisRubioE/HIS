@@ -1920,9 +1920,13 @@ def tm_piracy(
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
     if not player or (player not in owned and not mod) or player not in tm_piracy_rules.MARKER:
         raise HTTPException(403, "Say for which player the piracy is")
+    from ..games.tm import impulses as _imp
+    # Barbary Pirates of Tlemcen and Algiers Regency: no marker, no once-a-zone limit, but their CP are spent
+    no_markers = bool(body.event) or bool(_imp.grants_of((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
+                                                          player).get("piracy_no_markers"))
     try:
         st = tm_piracy_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.zone,
-                                   body.target, player, event=body.event)
+                                   body.target, player, event=no_markers)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
@@ -1969,6 +1973,11 @@ def tm_nao_piracy(
                                 note=body.nao)
     db.commit()
     return {"engagement": _public(st)}
+
+
+def _tm_imp_grants(gv, turn, player) -> dict:
+    from ..games.tm import impulses as _imp
+    return _imp.grants_of((gv or {}).get("tm_impulse"), turn, player)
 
 
 class _TmSiegeRetreatIn(BaseModel):
@@ -2040,7 +2049,8 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
              "sagres": _tm_flag_card_played(db, game, name_like="Sagres"),
              "pilot": deck_engine._tm_pilot_for(gv, turn) == player,
              "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
-             "canaries5": tm_exp.islands_of(gv, turn, player) >= 5}
+             "canaries5": tm_exp.islands_of(gv, turn, player) >= 5,
+             "mapping": int(_tm_imp_grants(gv, turn, player).get("mapping") or 0)}   # Sea Dog: +1 this impulse
     rng = deck_engine.rng_for(db, game)
     roll2 = lambda why: [rng.die(why=why), rng.die(why=why)]
     gv2, left, rep = tm_exp.voyage(gv, turn, player, data.from_, data.to, picks, roll2, flags)

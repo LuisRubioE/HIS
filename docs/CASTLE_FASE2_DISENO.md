@@ -690,3 +690,25 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
 - `diplomacy._set_relation(..., None)` quita el marcador (ni guerra ni alianza).
 - Queda a mano sólo el control musulmán del Papado con Borgia (TM-120 con Alejandro VI) y
   su final cuando muere Alejandro VI.
+
+## 25. Lo que una carta permite durante su impulso: movimientos navales y CP navales (2 de diciembre)
+
+- El movimiento naval (16.1: 1 CP mueve todos los barcos y Naos de una potencia una casilla) se
+  declara ahora en el menú de acciones, por potencia (España una sola armada; el musulmán y
+  Francia eligen cuál; las Naos musulmanas con el Norte de África); después se arrastran los
+  barcos. Antes no se cobraba en ningún sitio.
+- `impulses.grant` / `grants_of`: permisos en la entrada del impulso, que leen el menú, el
+  cobro (`spend`, `cost_now`), la piratería y los viajes de las Naos:
+  - `naval_move`: movimientos navales gratis (Overseas Kingdom y Portuguese Explorations,
+    primera opción; Albuquerque; Sea Dog: 2 cada una). Coste 0 hasta agotarlos.
+  - `only` / `only_label`: los CP del impulso sólo para acciones navales (Barbary Pirates of
+    Tlemcen: corsarios, escuadras, movimientos navales y piratería; Algiers Regency:
+    movimientos navales y piratería). El menú apaga el resto; anotado a mano, avisa.
+  - `piracy_no_markers`: la piratería no pone marcador ni mira los límites por zona (las dos
+    anteriores), pero cuesta sus CP.
+  - `nao_settlement`: una Nao construida va directa a un asentamiento propio sin Nao (Sea Dog);
+    Portuguese Explorations y Albuquerque lo preguntan en su formulario.
+  - `mapping`: +1 en las tiradas de Terra Incognita (Sea Dog; la carta dice «Mapping table»).
+- Fuera del impulso del jugador (titular, Invierno) no hay permisos: el diario dice «a mano».
+- Quedan parciales sólo por otras cosas: Portuguese Explorations (los recursos de la segunda
+  opción) y Barbary Pirates (la caravana de Tlemcen).

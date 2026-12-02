@@ -41,6 +41,7 @@ from . import diplomacy as DIP
 from . import engagement as E
 from . import impulses as IMP
 from . import moves as mv
+from . import exploration as XPN
 
 
 class Refused(Exception):
@@ -178,6 +179,30 @@ def cost_for(gv, turn: int, player: str, action: str, choice: Optional[str] = No
     return IMP.cost_now(gv.get("tm_impulse"), turn, player, action, base=base)
 
 
+def nao_settlements(gv, player: str) -> List[tuple]:
+    """The player's settlements with no Nao in them (one at most, 18.7): (id, name)."""
+    cols = gv.get("colonies") if isinstance(gv.get("colonies"), dict) else {}
+    names = {x.get("id"): x.get("name") for x in mv.raw().get("settlements") or []}
+    full = {m.get("space") for m in _ms(gv) if m.get("kind") == "nao"}
+    return [(n, names.get(n) or n) for n, c in sorted(cols.items())
+            if isinstance(c, dict) and c.get("owner") == player and n in names and n not in full]
+
+
+def naval_move_powers(gv, player: str) -> List[dict]:
+    """16.1: a Naval Move moves every naval unit and Nao of one major power (Spain's navy is one;
+    the Muslim and France name the power; Muslim Naos move with North Africa)."""
+    navy = {"spain": ["spain"], "portugal": ["portugal"], "muslim": ["north_africa", "nasrid"], "france": ["france", "catalonia"]}
+    has = {(_d()["catalog"].get(m.get("ctype")) or {}).get("power") for m in _ms(gv)
+           if m.get("kind") == "unit" and (_d()["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"}
+    naos = any(m.get("kind") == "nao" and (XPN.nao(m.get("id")).get("power") in ("portugal", "spain", "france", "north_africa")
+                                         and E.player_of(XPN.nao(m.get("id")).get("power")) == player) for m in _ms(gv))
+    out = []
+    for pw in navy.get(player, []):
+        if pw in has or (naos and pw in ("portugal", "spain", "france", "north_africa")):
+            out.append({"value": pw, "label": f"Navy of {mv.power_name(pw)}" + (" and its Naos" if naos and pw in ("portugal", "spain", "france", "north_africa") else "")})
+    return out
+
+
 def _free_nao(gv, player: str) -> Optional[str]:
     power = "north_africa" if player == "muslim" else player
     on = {m.get("id") for m in _ms(gv) if m.get("kind") == "nao"}
@@ -206,7 +231,14 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         zones = sorted(s for s, x in _d()["seas"].items() if x.get("kind") == "ocean" and W.explored_by(gv, s, player))
         return [{"value": z, "label": mv.place_name(z)} for z in zones]
     if action == "nao":
-        return [{"value": "built_naos", "label": "the Built Naos box"}] if _free_nao(gv, player) else []
+        if not _free_nao(gv, player):
+            return []
+        out = [{"value": "built_naos", "label": "the Built Naos box"}]
+        if IMP.grants_of(gv.get("tm_impulse"), turn, player).get("nao_settlement"):
+            out += [{"value": s, "label": f"{n} (your settlement)"} for s, n in nao_settlements(gv, player)]
+        return out
+    if action == "naval_move":
+        return naval_move_powers(gv, player)
     if action == "fortress_main":
         if _forts_left(gv, player) < 1:
             return []
@@ -285,9 +317,9 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
 
 
 SERVER = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "escort", "nao",
-          "fortress_main", "fortress_settlement", "control", "unrest", "consolidate", "influence", "marriage")
+          "fortress_main", "fortress_settlement", "control", "unrest", "consolidate", "influence", "marriage", "naval_move")
 ON_THE_MAP = {"move_clear": "drag the formation on the map", "move_pass": "drag the formation on the map (over a pass)",
-              "naval_transport": "drag the formation by sea on the map", "naval_move": "drag the squadrons on the map",
+              "naval_transport": "drag the formation by sea on the map",
               "assault": "the siege list (Assault)", "piracy": "the Piracy button", "foreign_war": "the war card (Fight)"}
 
 
@@ -297,6 +329,7 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
     bud = IMP.budget(st, turn, player)
     if sagres:
         gv = dict(gv, tm_sagres_played=True)
+    grants = IMP.grants_of(st, turn, player)
     out = []
     for key, (label, base) in IMP.ACTIONS.items():
         if key in ("other",):
@@ -330,14 +363,33 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                 why = "Aragon and France only"
             if key == "consolidate" and player != "france":
                 why = "France only"
+            only = grants.get("only")
+            if only and key not in only and not why:
+                why = f"this impulse's CP ({grants.get('only_label') or 'the event'}) are only for naval actions"
             row["why_not"] = why
             row["server"] = True
         elif key in ON_THE_MAP:
             row["how"] = ON_THE_MAP[key]
+            only = grants.get("only")
+            if only and key not in only:
+                row["why_not"] = f"this impulse's CP ({grants.get('only_label') or 'the event'}) are only for naval actions"
         else:
             row["how"] = "note it with its cost"
+        if key == "naval_move" and int(grants.get("naval_move") or 0) > 0:
+            row["free"] = int(grants["naval_move"])
         out.append(row)
-    return {"budget": bud, "actions": out}
+    notes = []
+    if int(grants.get("naval_move") or 0) > 0:
+        notes.append(f"{grants['naval_move']} free naval move{'s' if grants['naval_move'] != 1 else ''}")
+    if grants.get("only"):
+        notes.append(f"the CP only for naval actions ({grants.get('only_label') or 'the event'})")
+    if grants.get("piracy_no_markers"):
+        notes.append("piracy places no marker and ignores the once-a-zone limits")
+    if grants.get("nao_settlement"):
+        notes.append("a Nao may go straight into one of your settlements")
+    if grants.get("mapping"):
+        notes.append(f"+{grants['mapping']} on Terra Incognita rolls")
+    return {"budget": bud, "actions": out, "grants": notes, "from": grants.get("from") or []}
 
 
 # ── doing one ────────────────────────────────────────────────────────────────
@@ -374,8 +426,10 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
         _ms(gv).append(_unit(pw, "ns", choice))
     elif action == "nao":
         nid = _free_nao(gv, player)
-        _ms(gv).append({"kind": "nao", "id": nid, "space": "built_naos"})
-        rep["where"] = "the Built Naos box"
+        _ms(gv).append({"kind": "nao", "id": nid, "space": choice})
+        rep["where"] = "the Built Naos box" if choice == "built_naos" else legal[choice]
+    elif action == "naval_move":
+        rep["note"] = "move its ships and Naos on the map now, each one space (16.1)"
     elif action in ("fortress_main", "fortress_settlement"):
         _ms(gv).append({"kind": "status", "type": "fortress", "space": choice})
         tv = dict(gv.get("tm_vp") or {})

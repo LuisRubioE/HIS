@@ -1786,8 +1786,25 @@ def _free_naos(gv, power: str, n: int) -> List[str]:
             and x["id"] not in ("vasco_da_gama", "columbus")][:n]
 
 
+def _grant(gv, port, player: str, source: str, **grants) -> bool:
+    """In place: what the event allows for the rest of the player's impulse (impulses.grant);
+    nothing outside it (a headline, the Winter)."""
+    from . import impulses as IMP
+    st = IMP.grant(gv.get("tm_impulse"), port.turn(), player, source, **grants)
+    if st is None:
+        return False
+    gv["tm_impulse"] = st
+    return True
+
+
+def _nao_settle_field(gv, player: str, label: str = "Or put it straight into one of your settlements"):
+    from .actions import nao_settlements
+    opts = [{"value": sid, "label": name} for sid, name in nao_settlements(gv, player)]
+    return _pick("settle", label, opts, 0, 1) if opts else None
+
+
 def _overseas_begin(port, player):
-    return _option("Overseas Kingdom", [("a", "2 militia and a naval squadron at home, a Nao; then 2 naval moves (by hand)"),
+    return _option("Overseas Kingdom", [("a", "2 militia and a naval squadron at home, a Nao; then 2 free naval moves"),
                                          ("b", "3 militia or 1 cavalry to unbesieged spaces you control; 2 CP")])
 
 
@@ -1816,7 +1833,10 @@ def _overseas_finish(port, player, p, answers):
         if nao:
             _ms(gv).append({"kind": "nao", "id": nao[0], "space": "built_naos"})
             rep["units"].append("a Nao in the Built Naos box")
-        rep["note"] = "then 2 naval moves"
+        if _grant(gv, port, player, "Overseas Kingdom", naval_move=2):
+            rep["note"] = "then 2 free naval moves (in the action menu)"
+        else:
+            rep["note"] = "then 2 naval moves (by hand: no impulse of yours)"
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
@@ -2020,8 +2040,14 @@ def _tlemcen_b(port, player, p, gv):
 
 
 def _tlemcen_a(port, player, p, gv):
+    from .impulses import NAVAL_ONLY
     p["data"]["cp"] = 8
-    port.log("tm_event", {"nid": "TM-012", "player": player, "note": "the 8 CP are only for corsairs, squadrons, naval moves and piracy"})
+    gv = port.gv()
+    ok = _grant(gv, port, player, "Barbary Pirates of Tlemcen", only=list(NAVAL_ONLY), only_label="Barbary Pirates of Tlemcen",
+                piracy_no_markers=True)
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-012", "player": player, "note": "the 8 CP are only for corsairs, squadrons, naval moves and piracy; "
+                          "piracy places no marker" + ("" if ok else " (by hand: no impulse of yours)")})
     return None
 
 
@@ -2070,7 +2096,7 @@ def _power_of_leader(lid):
 
 # TM-011 Portuguese Explorations (partial) and TM-130 Papal Bull (partial)
 def _explor_begin(port, player):
-    return _option("Portuguese Explorations", [("a", "A naval squadron at home and 2 Naos; then 2 naval moves (by hand)"),
+    return _option("Portuguese Explorations", [("a", "A naval squadron at home and 2 Naos (one may go to a settlement); then 2 free naval moves"),
                                                 ("b", "The resources from your settlements (by hand); 3 CP")])
 
 
@@ -2080,18 +2106,23 @@ def _explor_finish(port, player, p, answers):
         k, s = _chosen(answers, _field(p, "u0"))[0].split("|")
         _ms(gv).append(unit_marker("portugal", "ns", s))
         units = [f"a naval squadron in {mv.place_name(s)}"]
-        for nid in _free_naos(gv, "portugal", 2):
-            _ms(gv).append({"kind": "nao", "id": nid, "space": "built_naos"})
-            units.append("a Nao in the Built Naos box")
+        settle = _chosen(answers, _field(p, "settle")) if any(f["key"] == "settle" for f in p["form"]["fields"]) else []
+        for i, nid in enumerate(_free_naos(gv, "portugal", 2)):
+            where = settle[0] if (i == 0 and settle) else "built_naos"
+            _ms(gv).append({"kind": "nao", "id": nid, "space": where})
+            units.append("a Nao in the Built Naos box" if where == "built_naos" else f"a Nao in {mv.place_name(where)}")
+        ok = _grant(gv, port, player, "Portuguese Explorations", naval_move=2)
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-011", "player": player, "units": units, "note": "one Nao may go to a settlement instead; then 2 naval moves"})
+        port.log("tm_event", {"nid": "TM-011", "player": player, "units": units,
+                              "note": "then 2 free naval moves (in the action menu)" if ok else "then 2 naval moves (by hand: no impulse of yours)"})
         return None
     if _chosen(answers, _field(p, "option"))[0] == "b":
         p["data"]["cp"] = 3
         port.log("tm_event", {"nid": "TM-011", "player": player, "note": "move the settlements' resources by hand"})
         return None
     sp = [s for s in home_spaces(gv, port.turn(), "portugal", "portugal") if is_port(s)]
-    return _form("Portuguese Explorations", _slots([("Naval squadron", ["ns"])], sp)) | {"data": {"step": "a"}}
+    f = _nao_settle_field(gv, "portugal", "One of the two Naos into a settlement of yours instead (optional)")
+    return _form("Portuguese Explorations", _slots([("Naval squadron", ["ns"])], sp) + ([f] if f else [])) | {"data": {"step": "a"}}
 
 
 def _bull(port, player):
@@ -2124,7 +2155,7 @@ REGISTRY.update({
     "TM-001": _e("partial", "Either the 4 units in Nasrid home spaces, or the VP for Granada.", "The assault reroll (played in the assault)."),
     "TM-002": _e("partial", "The units, the influence and the status check (all compete); or the 4 CP after a war not against Spain.",
                  "The declaration of war itself."),
-    "TM-003": _e("partial", "The militia, the squadron and the Nao; or the 3 militia or the cavalry and 2 CP.", "The 2 naval moves."),
+    "TM-003": _e("auto", "Either the 2 militia, the squadron, the Nao and 2 free naval moves (in the action menu); or the 3 militia or the cavalry and 2 CP."),
     "TM-004": _e("auto", "Either the dice per Beltranejos home space (with the 6's choice) and 4 CP, or the VP for a home key."),
     "TM-005": _e("partial", "Ferdinand to the space the player chooses and 5 CP.", "Retrieving a card from the discard pile."),
     "TM-007": _e("partial", "The 4 Aragonese units (one of each type but regulars); or the 2 CP.", "The Spring Deployment move."),
@@ -2133,8 +2164,8 @@ REGISTRY.update({
     "TM-009": _e("auto", "Either the card and 3 CP if Catalonia holds Barcelona, or the Catalan units."),
     "TM-010": _e("partial", "The cavalry and the regular or 2 militia with a French leader; or the 2 CP.",
                  "The single-leader formation's move; the 4-unit limit of a besieged space."),
-    "TM-011": _e("partial", "The squadron and the 2 Naos; or the 3 CP.", "The naval moves; the settlements' resources."),
-    "TM-012": _e("partial", "The 8 CP; or the 2 regulars or 3 militia.", "Keeping those CP for naval actions; the Tlemcen caravan."),
+    "TM-011": _e("partial", "The squadron and the 2 Naos (one into a settlement if you wish) and 2 free naval moves (in the action menu); or the 3 CP.", "The settlements' resources (the second option)."),
+    "TM-012": _e("partial", "The 8 CP, only for corsairs, squadrons, naval moves and piracy (the action menu holds the rest back), the piracy with no marker; or the 2 regulars or 3 militia.", "The Tlemcen caravan (the second option)."),
     "TM-130": _e("partial", "The 4 CP (for the player who controls the Papacy).", "The Excommunication or the Crusade."),
 })
 
@@ -2703,9 +2734,11 @@ def _seadog(port, player):
     back = [m for m in _ms(gv) if m.get("space") == "turn_track" and m.get("kind") == "unit"
             and (cat.get(m.get("ctype")) or {}).get("unit") == "ns" and E.player_of((cat.get(m.get("ctype")) or {}).get("power")) == player]
     _ms(gv)[:] = [m for m in _ms(gv) if m not in back]
+    ok = _grant(gv, port, player, "Sea Dog", naval_move=2, nao_settlement=True, mapping=1)
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-092", "player": player, "units": [f"{len(back)} naval unit{'s' if len(back) != 1 else ''} back from the Turn Track to the pool"],
-                          "note": "2 naval moves; a Nao built may go to a settlement; +1 on Mapping rolls: by hand"})
+                          "note": "2 free naval moves, a Nao built may go straight into a settlement, +1 on Terra Incognita rolls (the action menu)"
+                          if ok else "2 naval moves; a Nao built may go to a settlement; +1 on Mapping rolls: by hand (no impulse of yours)"})
     return None
 
 
@@ -2856,8 +2889,7 @@ HANDLERS.update({
     "TM-087": H(_ransom_begin, _ransom_finish, cp=lambda player, p: 3),
 })
 REGISTRY.update({
-    "TM-092": _e("partial", "Your naval units on the Turn Track back to the pool; the 2 CP.",
-                 "The 2 naval moves, a Nao into a settlement, the +1 on Mapping."),
+    "TM-092": _e("auto", "Your naval units on the Turn Track back to the pool; the 2 CP, 2 free naval moves, a Nao built into one of your settlements and +1 on Terra Incognita rolls for the impulse (the action menu and the voyages)."),
     "TM-097": _e("partial", "The card drawn; with the Spring option, the regular in a friendly key.",
                  "Paying for the wars; the Spring Deployment privileges."),
     "TM-100": _e("partial", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick), the event marker.",
@@ -3149,19 +3181,29 @@ def _albuq_finish(port, player, p, answers):
     if p["data"].get("step") == "infl":
         m = _chosen(answers, _field(p, "minor"))[0]
         ch = shift_infl(gv, m, "portugal", 1)
+        ok = _grant(gv, port, "portugal", "Albuquerque, Lion of the Seas", naval_move=2)
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-067", "player": player, "infl": [ch], "note": "then 2 naval moves for Portugal, by hand"})
+        port.log("tm_event", {"nid": "TM-067", "player": player, "infl": [ch],
+                              "note": "then 2 free naval moves for Portugal (in the action menu)" if ok else "then 2 naval moves for Portugal, by hand"})
         if _wants(p, answers):
             check(port, m, "event", "portugal")
         return None
-    if _chosen(answers, _field(p, "option"))[0] == "nao":
+    if p["data"].get("step") == "nao" or _chosen(answers, _field(p, "option"))[0] == "nao":
+        if p["data"].get("step") != "nao":
+            f = _nao_settle_field(gv, "portugal", "In a settlement of yours instead of the Built Naos box (optional)")
+            if f:
+                return _form("Albuquerque, Lion of the Seas", [f]) | {"data": {"step": "nao"}}
+        settle = _chosen(answers, _field(p, "settle")) if p["data"].get("step") == "nao" else []
         on_map = [m for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == "portugal" and XP.is_ocean(m.get("space") or "")]
-        rep = {"nid": "TM-067", "player": player, "note": "then 2 naval moves for Portugal, by hand (a settlement instead of the box: by hand)"}
+        rep = {"nid": "TM-067", "player": player}
         ids = _free_naos(gv, "portugal", 1)
         if len(on_map) < 2 and ids:
-            _ms(gv).append({"kind": "nao", "id": ids[0], "space": "built_naos"})
-            rep["units"] = ["a Portuguese Nao in the Built Naos box"]
-            port.save_gv(gv)
+            where = settle[0] if settle else "built_naos"
+            _ms(gv).append({"kind": "nao", "id": ids[0], "space": where})
+            rep["units"] = ["a Portuguese Nao in " + ("the Built Naos box" if where == "built_naos" else mv.place_name(where))]
+        ok = _grant(gv, port, "portugal", "Albuquerque, Lion of the Seas", naval_move=2)
+        rep["note"] = "then 2 free naval moves for Portugal (in the action menu)" if ok else "then 2 naval moves for Portugal, by hand"
+        port.save_gv(gv)
         port.log("tm_event", rep)
         return None
     return _form("Albuquerque, Lion of the Seas", [_pick("minor", "+1 influence for Portugal in", _minor_opts(("florence", "naples"))), _yes_no()]) \
@@ -3245,8 +3287,7 @@ REGISTRY.update({
     "TM-126": _e("auto", "Portugal's 2 VP, a Portuguese Nao to Zone 5, exploring it, its settlement, the naval resource; 4 CP if you are not Portugal."),
     "TM-030": _e("partial", "The Garrison against England to Paris (the squadron and Casanove to a home port); the Etaples marker for North Sea trade.",
                  "Choosing another port for the squadron."),
-    "TM-067": _e("partial", "Either the Nao in the Built Naos box, or Portugal's influence and the optional check.",
-                 "The 2 naval moves; a Nao placed in a settlement instead."),
+    "TM-067": _e("auto", "Either the Nao in the Built Naos box or a settlement (with fewer than two on the Exploration Map), or Portugal's influence and the optional check; then 2 free naval moves (in the action menu)."),
     "TM-072": _e("partial", "The minor deactivated and, if you may be its ally, activated for you.",
                  "The extra card discarded; playing it first in the Action Phase or as a headline."),
     "TM-084": _e("partial", "The card from the Spanish hand and the unoccupied unfortified space the Muslim takes next to a Nasrid one.",
@@ -3443,7 +3484,9 @@ def _algiers(port, player):
     _ms(gv).append({"kind": "leader", "id": "barbarossa", "space": where})
     rep["units"] += ["4 Ottoman regulars and 3 corsairs in Algiers", f"Barbarossa replaces Kemal Reis ({mv.place_name(where)})"]
     rep["control"] = ["Algiers"]
-    rep["note"] = "the 6 CP are for naval moves and piracy only, ignoring earlier piracy and placing no piracy markers"
+    ok = _grant(gv, port, player, "Algiers Regency", only=["naval_move", "piracy"], only_label="Algiers Regency", piracy_no_markers=True)
+    rep["note"] = "the 6 CP are for naval moves and piracy only, ignoring earlier piracy and placing no piracy markers" + \
+        ("" if ok else " (by hand: no impulse of yours)")
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -3503,9 +3546,7 @@ REGISTRY.update({
                          "field battle, or an assault once France takes refuge inside or he besieges it); Milan and Metz back to "
                          "their starting garrison (if independent and not besieged); France's foreign wars reinforced with 5 "
                          "independents and Maximilian; the event marker for the Treaty of Senlis."),
-    "TM-033": _e("partial", "Played in the Action Phase: Algiers North African, 4 Ottoman regulars, 3 corsairs, Barbarossa for Kemal Reis, 6 CP. "
-                            "Required by the Winter: its own Winter step.",
-                 "Keeping the 6 CP for naval moves and piracy without markers."),
+    "TM-033": _e("auto", "Played in the Action Phase: Algiers North African, 4 Ottoman regulars, 3 corsairs, Barbarossa for Kemal Reis, 6 CP only for naval moves and piracy (with no marker, ignoring earlier piracy). Required by the Winter: its own Winter step."),
     "TM-049": _e("partial", "The opponent's Nao or squadron sharing a zone with yours is boarded: the squadron joins your fleet, the Nao is marked.",
                  "Using a boarded Nao (its moves and loot stay with its owner's tools)."),
 })

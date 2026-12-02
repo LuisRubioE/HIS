@@ -177,9 +177,18 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
         warnings.append(f"{label_}: repeated with the resource's CP it costs {base + 1}, not {cp} (11.0)")
     total = int(e.get("cp") or 0) + sum(int(x.get("cp") or 0) for x in (e.get("extensions") or []))
     used = sum(int(s.get("cp") or 0) for s in spent)
+    g = dict(e.get("grants") or {})
+    free = False
+    if cp == 0 and int(g.get(action) or 0) > 0:               # a free action the event gave
+        g[action] = int(g[action]) - 1
+        e["grants"] = g
+        free = True
+    if g.get("only") and cp and action not in g["only"] and not extended:
+        warnings.append(f"{label_}: this impulse's CP ({g.get('only_label') or 'the event'}) are only for "
+                        f"{', '.join(ACTIONS[a][0].lower() for a in g['only'] if a in ACTIONS)}")
     if used + cp > total:
         warnings.append(f"{label(player)} spends {used + cp} CP in an impulse that has {total} (11.1)")
-    entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": extended}
+    entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": extended, **({"free": True} if free else {})}
     spent.append(entry)
     e["spent"] = spent
     st["log"][idx] = e
@@ -210,6 +219,41 @@ def set_event_cp(state: Optional[dict], turn: int, player: str, cp: int) -> Tupl
     idx = _last(st, turn)
     st["log"][idx] = dict(st["log"][idx], cp=int(cp))
     return st, []
+
+
+# ── what an event allows for the rest of its impulse ─────────────────────────
+# grants on the impulse entry: "naval_move": free Naval Move actions left (TM-003,
+# TM-011, TM-067, TM-092); "only": the actions its CP may pay for (TM-012, TM-033),
+# with "only_label"; "piracy_no_markers": piracy places no marker and ignores the
+# once-a-zone limits (TM-012, TM-033); "nao_settlement": a Nao built or added may
+# go straight into one of the player's settlements (TM-011, TM-067, TM-092);
+# "mapping": the modifier to the Terra Incognita rolls (TM-092 Sea Dog, +1);
+# "from": the cards that gave them.
+NAVAL_ONLY = ["corsair", "squadron", "naval_move", "piracy"]
+
+
+def grant(state: Optional[dict], turn: int, player: str, source: str, **grants) -> Optional[dict]:
+    """The event's grants on the player's impulse (none outside it: a headline, the Winter)."""
+    st = dict(state or {})
+    st["log"] = [dict(e) for e in (st.get("log") or [])]
+    imp = impulse_of(st, turn)
+    if imp is None or imp.get("player") != player:
+        return None
+    idx = _last(st, turn)
+    g = dict(st["log"][idx].get("grants") or {})
+    for k, v in grants.items():
+        if k in ("naval_move", "mapping"):
+            g[k] = int(g.get(k) or 0) + int(v)
+        else:
+            g[k] = v
+    g["from"] = list(g.get("from") or []) + [source]
+    st["log"][idx] = dict(st["log"][idx], grants=g)
+    return st
+
+
+def grants_of(state: Optional[dict], turn: int, player: str) -> dict:
+    imp = impulse_of(state, turn)
+    return dict(imp.get("grants") or {}) if imp and imp.get("player") == player else {}
 
 
 # ── what happened earlier in the impulse (PR 9c) ─────────────────────────────
@@ -255,6 +299,8 @@ def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: O
     """What the action costs now: its base, +1 when repeated with a resource's CP after the card already paid for it (11.0)."""
     base = ACTIONS[action][1] if base is None else base
     imp = impulse_of(state, turn)
+    if imp is not None and imp.get("player") == player and int((imp.get("grants") or {}).get(action) or 0) > 0:
+        return 0                                          # a free one the event gave (naval moves)
     if base is None or imp is None:
         return base
     spent = imp.get("spent") or []

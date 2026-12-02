@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=84';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=84';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=86';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9623,7 +9623,7 @@ function _formatLogEntryText(e) {
     case 'tm_event_cp':
       return `⏱ ${f(d.faction)}: the event gave ${d.cp} CP`;
     case 'tm_action':
-      return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp} CP), ${esc(d.where || '')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
+      return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.note ? `: ${esc(d.note)}` : ''} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
     case 'tm_impulse_warning':
       return `⏱ Out of impulse order: ${esc(d.warning || '')}`;
     case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}${d.detected ? ' — begun by its player: the stack was already there, so it may be assaulted at once' : ''}`;

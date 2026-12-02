@@ -131,7 +131,8 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
     if alive and not W.explored_by(gv, to, player):
         lead = alive[0]
         m = mk[lead]
-        mods = (1 if flags.get("tech") else 0) + (1 if player == "muslim" and to in MUSLIM_ZONES and flags.get("muslim_bonus") else 0)
+        mods = (1 if flags.get("tech") else 0) + (1 if player == "muslim" and to in MUSLIM_ZONES and flags.get("muslim_bonus") else 0) \
+            + int(flags.get("mapping") or 0)                # Sea Dog (TM-092): +1 this impulse
         d = roll2(f"TM 16.6 Terra Incognita: {lead} into {to}")
         res = terra_incognita(d, int(nao(lead).get("crew") or 0), mods, bool(flags.get("pilot")))
         rep["terra"] = {"nao": lead, "dice": d, "mods": mods, "result": res}

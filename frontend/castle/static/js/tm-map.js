@@ -2849,7 +2849,7 @@ function menuHtml(last, used, total) {
   if (!m || !m.budget) return `<div class="tm-row text-xs text-muted">Loading the actions…</div>`;
   const left = m.budget.left;
   const row = (a) => {
-    const cost = a.cost != null ? `${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
+    const cost = a.free ? `free (${a.free} left)` : a.cost != null ? `${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
     const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
     if (a.server) {
       const off = a.why_not || tooDear;
@@ -2862,11 +2862,12 @@ function menuHtml(last, used, total) {
       <span class="text-muted">${ESC(a.how || '')}</span></div>`;
   };
   // what can be done now first; what cannot (no legal place, not this power, not enough CP) folded away
-  const can = (a) => a.cost == null || (a.cost_min ?? a.cost) <= left;
+  const can = (a) => a.free || a.cost == null || (a.cost_min ?? a.cost) <= left;
   const now = m.actions.filter(a => a.server && !a.why_not && can(a)), map = m.actions.filter(a => !a.server && can(a));
   const off = m.actions.filter(a => !now.includes(a) && !map.includes(a));
   return `<details class="tm-menu" data-fold="menu" ${_menuSel._closed ? '' : 'open'}><summary><strong>📋 Actions: ${left} CP left</strong> <span class="text-muted">of ${m.budget.total}</span>
       <span class="auto-badge auto-full" title="CASTLE carries these out and counts their CP">⚙ auto</span></summary>
+    ${(m.grants || []).length ? `<div class="text-xs" style="margin:.15rem 0">🃏 ${ESC((m.from || []).join(', '))}: ${(m.grants || []).map(ESC).join(' · ')}</div>` : ''}
     ${left <= 0 ? '<div class="text-xs text-muted">No CP left in this impulse.</div>' : ''}
     ${now.length ? `<div class="tm-acts">${now.map(row).join('')}</div>` : ''}
     ${map.length ? `<div class="text-xs text-muted" style="margin-top:.2rem">On the map (CASTLE counts their CP when you do them):</div>
@@ -2897,7 +2898,7 @@ function renderImpulse() {
     const lab = (a) => (TM_ACTIONS.find(x => x[0] === a) || [a, a])[1];
     h += `<div class="tm-row text-xs" style="margin-top:.2rem"><span class="tm-lbl">${ESC(PLAYER_LABEL[last.player] || last.player)}</span>
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
-      · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
+      · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
     if (!ro && last.player === me) h += menuHtml(last, used, total);
     if (!ro && last.player === me) {
       h += `<div class="tm-row text-xs"><span class="tm-lbl" title="For what the menu does not carry out, or what was done by hand">Or note by hand</span>
