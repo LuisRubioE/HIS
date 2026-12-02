@@ -2020,6 +2020,341 @@ REGISTRY.update({
 })
 
 
+# ── batch 6: Ferrante, Famine, Supply Shortage, City States Rebel, Moriscos ──
+
+import math
+
+
+def _side(gv, q: str) -> Optional[str]:
+    """Whose stack a power's units count for: its player, or the player its minor is allied to."""
+    p = E.player_of(q)
+    if p:
+        return p
+    if q in MN.MINORS:
+        a = MN.ally_power(q, gv, _mstate(gv, q))
+        return E.player_of(a) if a else None
+    return None
+
+
+def _slots_of(gv, sid: str, powers, naval: bool = False) -> list:
+    """One option per unit (strength point) of these powers in the space: "sid|cls|k"."""
+    out = []
+    for p in E.picks_of(gv, sid, powers):
+        if not p.get("cls"):
+            continue
+        if p["cls"].split("|")[1] == "ns" and not naval:
+            continue
+        out += [{"value": f"{sid}|{p['cls']}|{k}", "label": f"{mv.place_name(sid)}: {mv.cls_label(p['cls'])} {k}"}
+                for k in range(1, p["n"] + 1)]
+    return out
+
+
+def _kill_slots(gv, picks) -> List[str]:
+    per: Dict[tuple, int] = {}
+    for v in picks:
+        sid, cls, _k = v.rsplit("|", 1)[0].split("|", 1) + [v.rsplit("|", 1)[1]]
+        per[(sid, cls)] = per.get((sid, cls), 0) + 1
+    out = []
+    for (sid, cls), n in per.items():
+        gv2 = E.remove_units(gv, sid, [{"cls": cls, "n": n}])
+        gv.clear()
+        gv.update(gv2)
+        out.append(f"{n} {mv.cls_label(cls)} in {mv.place_name(sid)}")
+    return out
+
+
+def _auto_losses(gv, sid: str, powers, n: int, naval: bool = False) -> List[str]:
+    """No choice to make (or nobody to make it): the first units in the list."""
+    slots = [o["value"] for o in _slots_of(gv, sid, powers, naval)][:n]
+    return _kill_slots(gv, slots)
+
+
+# TM-076 Famine
+def famine_stacks(gv, player: str) -> list:
+    out = []
+    for sid in de._tm_board_def()["spaces"]:
+        here = E.land_at(gv, sid)
+        sides: Dict[str, list] = {}
+        for q, f in here.items():
+            if q in E.INDEPENDENT_POWERS or not E.n_units(f["units"]):
+                continue
+            sides.setdefault(_side(gv, q) or q, []).append(q)
+        for side, powers in sides.items():
+            n = sum(E.n_units(here[q]["units"]) for q in powers)
+            if n >= 5:
+                out.append({"space": sid, "side": side, "powers": powers, "n": n, "lose": 1 if side == player else 2})
+    return out
+
+
+def _famine_begin(port, player):
+    gv = port.gv()
+    st = famine_stacks(gv, player)
+    if not st:
+        port.log("tm_event", {"nid": "TM-076", "player": player, "note": "no stack of 5 or more land units"})
+        return None
+    fields = []
+    for i, s in enumerate(st):
+        f = _pick(f"s{i}", f"{mv.place_name(s['space'])}, {PNAME.get(s['side'], _mname(s['side']))} ({s['n']} units): {s['lose']} lost",
+                  _slots_of(gv, s["space"], s["powers"]), s["lose"], s["lose"])
+        fields.append(f)
+    return _form("Famine", fields) | {"data": {"stacks": st}}
+
+
+def _famine_finish(port, player, p, answers):
+    gv = port.gv()
+    picks = [v for i in range(len(p["data"]["stacks"])) for v in _chosen(answers, _field(p, f"s{i}"))]
+    gone = _kill_slots(gv, picks)
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-076", "player": player, "units": [g + " lost" for g in gone]})
+    return None
+
+
+# TM-094 Supply Shortage
+def _shortage_begin(port, player):
+    gv = port.gv()
+    opts = []
+    for sid in de._tm_board_def()["spaces"]:
+        here = E.land_at(gv, sid)
+        sides = {}
+        for q, f in here.items():
+            if E.n_units(f["units"]):
+                sides.setdefault("independent" if q in E.INDEPENDENT_POWERS else (_side(gv, q) or q), []).append(q)
+        for side in sides:
+            opts.append({"value": f"{sid}|{side}", "label": f"{mv.place_name(sid)}: {PNAME.get(side, 'the Independents' if side == 'independent' else _mname(side))}"})
+    if not opts:
+        return None
+    return _form("Supply Shortage", [_pick("target", "Space and player", sorted(opts, key=lambda o: o["label"]))],
+                 text="If you play this card as an event, you may not extend your impulse with a resource.")
+
+
+def _shortage_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "owner":
+        gone = _kill_slots(gv, _chosen(answers, _field(p, "units")))
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-094", "player": asks(p), "units": [g + " lost" for g in gone]})
+        return None
+    sid, side = _chosen(answers, _field(p, "target"))[0].split("|")
+    here = E.land_at(gv, sid)
+    powers = [q for q in here if (q in E.INDEPENDENT_POWERS if side == "independent" else (_side(gv, q) or q) == side)]
+    n = sum(E.n_units(here[q]["units"]) for q in powers)
+    lose = math.ceil(n / 2)
+    slots = _slots_of(gv, sid, powers)
+    classes = {o["value"].rsplit("|", 1)[0] for o in slots}
+    if side not in PLAYERS or len(classes) <= 1:
+        gone = _auto_losses(gv, sid, powers, lose)
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-094", "player": player, "units": [g + " lost" for g in gone]})
+        return None
+    return _form("Supply Shortage", [_pick("units", f"{mv.place_name(sid)}: choose your {lose} losses", slots, lose, lose)]) \
+        | {"who": side, "data": {"step": "owner"}}
+
+
+# TM-069 City States Rebel
+def rebel_targets(gv, turn) -> List[str]:
+    b = _board(gv, turn)
+    sg = E.sieges(gv)
+    out = []
+    for s, sp in de._tm_board_def()["spaces"].items():
+        if sp.get("type") not in ("fortified", "key") or s in sg:
+            continue
+        c = b.controller(s)
+        homes = {sp.get("home"), sp.get("home2")} - {None}
+        if c and c not in homes and not (c in ("castile", "aragon", "spain") and homes & {"castile", "aragon"}):
+            out.append(s)
+    return out
+
+
+def _rebel_begin(port, player):
+    gv = port.gv()
+    t = rebel_targets(gv, port.turn())
+    if not t:
+        port.log("tm_event", {"nid": "TM-069", "player": player, "note": "no fortified space held by a power other than its home power"})
+        return None
+    return _form("City States Rebel", [_pick("space", "The fortified space that rebels", _space_opts(t))])
+
+
+def _rebel_after(port, player, sid: str) -> None:
+    """No units left: leaders captured or to the Turn Track; control to a home power with a regular."""
+    gv = port.gv()
+    sp = de._tm_board_def()["spaces"][sid]
+    rep = {"nid": "TM-069", "player": player, "units": []}
+    if E.land_at(gv, sid) and any(E.n_units(f["units"]) for f in E.land_at(gv, sid).values()):
+        return
+    leaders = [m for m in _ms(gv) if m.get("kind") == "leader" and m.get("space") == sid]
+    army = [m["id"] for m in leaders if not (de._tm_board_def()["leaders"].get(m["id"]) or {}).get("naval")]
+    for m in leaders:
+        if m["id"] not in army:
+            m["space"] = "turn_track"
+    if army:
+        gv = E.capture(gv, army, player)
+        rep["captured"] = {"leader": ", ".join((de._tm_board_def()["leaders"].get(i) or {}).get("name", i) for i in army), "from": mv.place_name(sid)}
+    home = sp.get("home")
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, home)
+    ct = f"{home}.inf.1" if f"{home}.inf.1" in de._tm_board_def()["catalog"] else f"{home}.reg.2-1"
+    m = {"kind": "unit", "space": sid, "ctype": ct, "v": 1}
+    if ct.endswith(".inf.1"):
+        m["face"] = "R"
+    _ms(gv).append(m)
+    rep["control"] = [mv.place_name(sid)]
+    rep["units"].append(f"a {_mname(home)} regular in {mv.place_name(sid)}")
+    if sid in ("ragusa", "milan") or home == "nasrid":
+        rep["note"] = "see 21.8 (Ragusa, Milan) or 20.1 (surrendered Nasrid spaces)"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+
+
+def _rebel_finish(port, player, p, answers):
+    gv = port.gv()
+    if p["data"].get("step") == "owner":
+        sid = p["data"]["space"]
+        gone = _kill_slots(gv, _chosen(answers, _field(p, "units")))
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-069", "player": asks(p), "units": [g + " lost" for g in gone]})
+        _rebel_after(port, player, sid)
+        return None
+    sid = _chosen(answers, _field(p, "space"))[0]
+    b = _board(gv, port.turn())
+    owner = b.player_of(b.controller(sid)) or _side(gv, b.controller(sid))
+    here = {(de._tm_board_def()["catalog"].get(m.get("ctype")) or {}).get("power") for m in _ms(gv)
+            if m.get("kind") == "unit" and m.get("space") == sid} - {None}
+    powers = sorted(q for q in here if (_side(gv, q) or q) == owner)
+    dice = port.roll(6, f"TM-069 City States Rebel: {mv.place_name(sid)}")
+    hits = sum(1 for d in dice if d >= 5)
+    slots = _slots_of(gv, sid, powers, naval=True)
+    hits = min(hits, len(slots))
+    port.log("tm_event", {"nid": "TM-069", "player": player, "dice": dice, "note": f"{hits} hit{'s' if hits != 1 else ''} on {mv.place_name(sid)}"})
+    if hits and owner in PLAYERS and len({o['value'].rsplit('|', 1)[0] for o in slots}) > 1 and hits < len(slots):
+        return _form("City States Rebel", [_pick("units", f"{mv.place_name(sid)}: choose {hits} losses (land units or squadrons)", slots, hits, hits)]) \
+            | {"who": owner, "data": {"step": "owner", "space": sid}}
+    if hits:
+        gone = _kill_slots(gv, [o["value"] for o in slots][:hits])
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-069", "player": owner, "units": [g + " lost" for g in gone]})
+    _rebel_after(port, player, sid)
+    return None
+
+
+# TM-125 Morisco Uprising (partial)
+def _morisco_begin(port, player):
+    gv = port.gv()
+    got = _draw(port, "muslim", "caravan")
+    port.log("tm_event", {"nid": "TM-125", "player": player, "resources": got,
+                          "note": "if the caravan resource awards no CP, put it back and draw again by hand"})
+    b = _board(gv, port.turn())
+    sp = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "nasrid" and b.player_of(b.controller(s)) == "spain"
+          and not any(m.get("space") == s and m.get("kind") in ("unit", "leader") for m in _ms(gv))]
+    if not sp:
+        return None
+    k = min(2, len(sp))
+    return _form("Morisco Uprising", [_pick("spaces", "Morisco Uprising markers and regulars in", _space_opts(sp), k, k)]) | {"who": "muslim"}
+
+
+def _morisco_finish(port, player, p, answers):
+    gv = port.gv()
+    sel = _chosen(answers, _field(p, "spaces"))
+    for s in sel:
+        _ms(gv).append({"kind": "piece", "type": "moriscos_up", "space": s})
+        _ms(gv).append({"kind": "unit", "space": s, "ctype": "morisco.reg.1", "v": 1})
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-125", "player": "muslim", "units": [f"a Morisco Uprising and a Morisco regular in {mv.place_name(s)}" for s in sel],
+                          "note": "the Morisco Uprising rules (20.1) apply by hand"})
+    return None
+
+
+# TM-034 Death of Ferrante of Naples (21.7)
+NAPLES_SPAIN = ("seminara", "taranto", "atella")
+NAPLES_FRANCE = ("l_aquila", "gaeta", "pescara")
+
+
+def _ferrante(port, player):
+    gv = port.gv()
+    d = de._tm_board_def()
+    rep = {"nid": "TM-034", "player": player, "units": [], "control": []}
+    b = _board(gv, port.turn())
+    naples_ctrl = b.controller("naples")
+    otranto_ctrl = b.controller("otranto")
+    # the minor is gone: its influence, its units, its control
+    raw = dict(gv.get("tm_minors") or {}) if isinstance(gv.get("tm_minors"), dict) else {}
+    raw["naples"] = {"infl": {q: 0 for q in PLAYERS}, "init": {q: 0 for q in PLAYERS}, "resolved": True, "control": None, "dissolved": True}
+    gv["tm_minors"] = raw
+    gv["naples_dissolved"] = True
+    gone = [m for m in _ms(gv) if m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("power") == "naples"]
+    _ms(gv)[:] = [m for m in _ms(gv) if m not in gone]
+    rep["units"].append(f"{sum(int(m.get('v') or 1) for m in gone)} Neapolitan units removed")
+    others = [s for s, x in d["spaces"].items() if x.get("home") == "naples" and s not in ("naples", "otranto")]
+    _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "control" and m.get("space") in others)]
+    # the cases, by who held the city of Naples
+    holder = b.player_of(naples_ctrl)
+    if holder:
+        pw = naples_ctrl if naples_ctrl not in ("castile", "aragon") else "aragon"
+        for _ in range(2):
+            _ms(gv).append(unit_marker(pw, "reg", "naples"))
+        for enemy in ("spain", "france"):
+            if E.player_of(pw) != enemy and DIP.relation(gv, MN.MAIN_POWER[holder] if holder != "spain" else "spain", enemy) != "war":
+                DIP._set_relation(gv, MN.MAIN_POWER[holder] if holder != "spain" else "spain", enemy, "war")
+        rep["units"].append(f"2 regulars of {PNAME[holder]} in Naples (at war with Spain and France)")
+        if holder in ("muslim", "portugal"):
+            rep["note"] = "North Africa or Portugal may refuse the war: then they leave Naples (Case Three), by hand"
+    elif naples_ctrl == "papacy":
+        for _ in range(2):
+            _ms(gv).append({"kind": "unit", "space": "naples", "ctype": "papacy.reg.2-1", "v": 1})
+        rep["units"].append("2 Papal regulars in Naples")
+    else:
+        for _ in range(2):
+            _ms(gv).append({"kind": "unit", "space": "naples", "ctype": "independent.reg.2-1", "v": 1})
+        rep["units"].append("2 Independents in Naples")
+        if not b.player_of(otranto_ctrl):
+            for _ in range(2):
+                _ms(gv).append({"kind": "unit", "space": "otranto", "ctype": "independent.reg.2-1", "v": 1})
+            rep["units"].append("2 Independents in Otranto")
+    # Spain and France divide the kingdom and go to war
+    for s in NAPLES_SPAIN:
+        de._tm_set_control(gv["tm_markers"], d, s, "aragon")
+        rep["control"].append(f"{mv.place_name(s)} (Spain)")
+    for s in NAPLES_FRANCE:
+        de._tm_set_control(gv["tm_markers"], d, s, "france")
+        rep["control"].append(f"{mv.place_name(s)} (France)")
+    if DIP.relation(gv, "spain", "france") != "war":
+        DIP._set_relation(gv, "spain", "france", "war")
+        rep["war"] = "Spain and France now at war"
+    for s in ("l_aquila", "gaeta"):
+        for _ in range(2):
+            _ms(gv).append(unit_marker("france", "reg", s))
+    for _ in range(4):
+        _ms(gv).append(unit_marker("aragon", "reg", "atella"))
+    rep["units"].append("2 French regulars in L'Aquila and in Gaeta, 4 Aragonese regulars in Atella")
+    rep["note"] = (rep.get("note", "") + "; " if rep.get("note") else "") + \
+        "displace the non-Neapolitan units from the kingdom's other spaces by hand"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    rem = getattr(port, "remove_card", None)
+    if rem:
+        rem("TM-118", "ferrante")                         # the Treaty of Barcelona leaves the game
+    return None
+
+
+HANDLERS.update({
+    "TM-076": H(_famine_begin, _famine_finish),
+    "TM-094": H(_shortage_begin, _shortage_finish),
+    "TM-069": H(_rebel_begin, _rebel_finish),
+    "TM-125": H(_morisco_begin, _morisco_finish),
+    "TM-034": H(_ferrante),
+})
+REGISTRY.update({
+    "TM-076": _e("auto", "Every stack of 5 or more land units (with allied minors) loses 2, the player's own 1; the player picks the units."),
+    "TM-094": _e("auto", "The space and player chosen lose half their land units (rounded up); the owner picks them (independents: at once)."),
+    "TM-069": _e("partial", "The 6 dice (5-6 hit), the owner's losses and, if none remain, the leaders captured, the home power's control and regular.",
+                 "Ragusa and Milan (21.8) and surrendered Nasrid spaces (20.1)."),
+    "TM-125": _e("partial", "The caravan resource and, in the spaces the Muslim chooses, the Morisco Uprising markers and regulars.",
+                 "Redrawing a caravan resource that awards no CP; the Morisco Uprising rules (20.1)."),
+    "TM-034": _e("partial", "21.7: Naples dissolved (influence, units, control; its spaces independent), the case by Naples' holder, "
+                            "the division between Spain and France with their war and units, the Treaty of Barcelona out of the game.",
+                 "Displacing the non-Neapolitan units; North Africa or Portugal refusing the war."),
+})
+FORCED_EVENTS = set(POPE_CARDS) | {"TM-034"}
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:

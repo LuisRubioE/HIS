@@ -17,3 +17,7 @@ class EventPort(DbPort):
     def new_pope(self, key: str, nid: str) -> None:
         """The Pope of the card is now the one in Rome (and the journal says so)."""
         de._apply_pope_succession(self.db, self.game, self.turn(), self.uid, self.uname, new_pope=key, source_card=nid)
+
+    def remove_card(self, nid: str, reason: str) -> None:
+        """A card out of the game (from the deck or a hand: its holder draws another)."""
+        de.tm_force_card_to_removed(self.db, self.game, nid, self.uid, self.uname, reason=reason, compensate=True, side_effects=False)

@@ -704,3 +704,89 @@ def test_tlemcen_and_the_bull():
     port = FakeHands(_gv())
     _play(port, "TM-130", "spain")
     assert port.cps == [("spain", 4)]
+
+
+# ── batch 6: Ferrante, Famine, Supply Shortage, City States Rebel, Moriscos ──
+
+class FakeCards(FakeHands):
+    def __init__(self, gv, dice=()):
+        super().__init__(gv, dice=dice)
+        self.removed = []
+
+    def remove_card(self, nid, reason):
+        self.removed.append(nid)
+
+
+def test_famine_the_player_picks_two_or_one():
+    gv = _gv(castile=[("toledo", 5, None)], portugal=[("lisbon", 6, "portugal.inf.1")])
+    port = FakeHands(gv)
+    p = _play(port, "TM-076", "portugal")
+    st = p["data"]["stacks"]
+    loses = {(s["space"], s["side"]): s["lose"] for s in st}
+    assert loses[("toledo", "spain")] == 2 and loses[("lisbon", "portugal")] == 1
+    ans = {}
+    for i, s in enumerate(st):
+        ans[f"s{i}"] = [o["value"] for o in _field_of(p, f"s{i}")["options"]][:s["lose"]]
+    before = {k: _n(port, k[0], "castile" if k[1] == "spain" else "portugal") for k in loses}
+    EV.answer(port, "portugal", ans)
+    assert _n(port, "toledo", "castile") == before[("toledo", "spain")] - 2
+
+
+def test_supply_shortage_owner_chooses():
+    gv = _gv(castile=[("toledo", 2, None), ("toledo", 1, "castile.cav.2-1")])
+    port = FakeHands(gv)
+    p = _play(port, "TM-094", "france")
+    t = next(o["value"] for o in _field_of(p, "target")["options"] if o["value"] == "toledo|spain")
+    p = EV.answer(port, "france", {"target": t})
+    assert p["asks"] == "spain" and _field_of(p, "units")["min"] == 2
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "france", {"units": []})
+    EV.answer(port, "spain", {"units": [o["value"] for o in _field_of(p, "units")["options"]][:2]})
+    assert _n(port, "toledo", "castile") == 1
+
+
+def test_city_states_rebel_wipes_out_and_hands_back():
+    gv = _gv(portugal=[("toledo", 1, "portugal.inf.1")])
+    _own(gv, "toledo", "portugal")
+    port = FakeHands(gv, dice=[6, 1, 1, 1, 1, 1])
+    p = _play(port, "TM-069", "france")
+    assert "toledo" in [o["value"] for o in _field_of(p, "space")["options"]]
+    EV.answer(port, "france", {"space": "toledo"})
+    home = D["spaces"]["toledo"]["home"]                                     # the space's home power takes it back
+    assert _n(port, "toledo", "portugal") == 0 and E.board(port._gv, 1).controller("toledo") == home
+    assert _n(port, "toledo", home) == 1
+
+
+def test_death_of_ferrante():
+    gv = _gv(naples=[("bari", 2, "naples.reg.2-1")])
+    port = FakeCards(gv)
+    _play(port, "TM-034", "spain")
+    g = port._gv
+    b = E.board(g, 1)
+    assert g["naples_dissolved"] and b.controller("bari") == "independent" and _n(port, "bari", "naples") == 0
+    assert b.player_of(b.controller("atella")) == "spain" and b.controller("gaeta") == "france"
+    assert _n(port, "atella", "aragon") == 4 and _n(port, "l_aquila", "france") == 2
+    assert _n(port, "naples", "independent") == 2
+    from app.castle.games.tm import diplomacy as DIP, minors as MN
+    assert DIP.relation(g, "spain", "france") == "war" and port.removed == ["TM-118"]
+    assert MN.problem(g, "naples", "all", None, None, {}, de._tm_board_def()["powers"])
+
+
+def test_guanches_fight_as_militia_unless_with_bencomo():
+    from app.castle.games.tm import battle as B
+    gv = _gv(guanche=[("acentejo", 2, "guanche.reg.1")])
+    assert B.forces(gv, "acentejo", ["guanche"])["mil"] == 2
+    gv["tm_markers"].append({"kind": "leader", "id": "bencomo", "space": "acentejo"})
+    assert B.forces(gv, "acentejo", ["guanche"])["reg"] == 2
+
+
+def test_morisco_uprising():
+    gv = _gv()
+    _own(gv, "loja", "castile")
+    port = FakeHands(gv)
+    p = _play(port, "TM-125", "muslim")
+    assert port.drawn == [("muslim", "caravan")]
+    if p:
+        sel = [o["value"] for o in _field_of(p, "spaces")["options"]][:_field_of(p, "spaces")["min"]]
+        EV.answer(port, "muslim", {"spaces": sel})
+        assert all(_n(port, s, "morisco") == 1 for s in sel)

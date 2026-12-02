@@ -62,8 +62,12 @@ def forces(gv, sid: str, powers) -> dict:
     units = [m for q, f in E.land_at(gv, sid).items() if q in powers for m in f["units"]]
     leaders = [m for q, f in E.land_at(gv, sid).items() if q in powers for m in f["leaders"]]
     out = {"reg": 0, "mil": 0, "cav": 0, "art": 0}
+    bencomo = any(m.get("id") == "bencomo" for f in E.land_at(gv, sid).values() for m in f["leaders"])
     for m in units:
-        out[_kind(m)] += int(m.get("v") or 0)
+        k = _kind(m)
+        if k == "reg" and m.get("ctype", "").startswith("guanche.") and not bencomo:
+            k = "mil"                                  # 21.8: Guanches fight as militia unless with Bencomo
+        out[k] += int(m.get("v") or 0)
     out["br"] = E.best_br(leaders)
     out["leaders"] = [m.get("id") for m in leaders]
     out["total"] = out["reg"] + out["mil"] + out["cav"] + out["art"]

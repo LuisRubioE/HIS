@@ -93,6 +93,8 @@ def problem(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional
         return "Pick the new Pope"
     if any(k not in PLAYERS or not isinstance(v, int) or isinstance(v, bool) or abs(v) > 12 for k, v in (adj or {}).items()):
         return "Modifiers are whole numbers for the four players"
+    if m == "naples" and (gv or {}).get("naples_dissolved"):
+        return "Naples is no longer a minor power (Death of Ferrante of Naples, 21.7)"
     if minor_state(gv, m, powers)["resolved"]:
         return "Already resolved this turn"
     return None

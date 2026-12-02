@@ -563,6 +563,8 @@ class _TmBoard:
     def controller(self, sid):
         sp = self.spaces.get(sid)
         p = self.ctrl.get(sid) or (sp or {}).get("home")
+        if p == "naples" and (self.gv or {}).get("naples_dissolved"):
+            return "independent"                      # 21.7: after Ferrante's death the kingdom's spaces are independent
         if p in _TM_SPANISH and sp:
             hs = (sp.get("home"), sp.get("home2"))
             return "castile" if "castile" in hs else "aragon" if "aragon" in hs else "spain"
@@ -8884,7 +8886,7 @@ def _tm_process_forced_cards(
             reason="forced_winter_event",
         )
         from .games.tm import events as _tm_events
-        if natural_id in _tm_events.POPE_CARDS:          # 21.7: a new Pope in the Winter too (no card drawn)
+        if natural_id in _tm_events.FORCED_EVENTS:       # 21.7: a new Pope, Ferrante's death, in the Winter too (no card drawn)
             from .games.tm.events_db import EventPort
             _tm_events.forced(EventPort(db, game, user_id, user_name), natural_id, inst.card.name)
         if natural_id == TM_TORDESILLAS_CARD:
@@ -10020,6 +10022,8 @@ TM_RESPONSE_EVENTS = (
     "TM-019", "TM-023", "TM-066", "TM-103", "TM-104", "TM-111", "TM-120",
     # batch 5: the Home cards
     "TM-001", "TM-002", "TM-003", "TM-004", "TM-005", "TM-007", "TM-008", "TM-009", "TM-010", "TM-011", "TM-012", "TM-130",
+    # batch 6
+    "TM-034", "TM-069", "TM-076", "TM-094", "TM-125",
 )
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 

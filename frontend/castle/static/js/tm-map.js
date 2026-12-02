@@ -316,7 +316,8 @@ function spanishSide(sp) {
 }
 function controllerOf(place) {
   const sp = spaceOf(place);
-  const p = controlMarker(place)?.power || sp?.home || null;
+  let p = controlMarker(place)?.power || sp?.home || null;
+  if (p === 'naples' && S.game?.game_variables?.naples_dissolved) p = 'independent';   // 21.7: after Ferrante's death
   return p && sp && SPANISH.has(p) ? spanishSide(sp) : p;
 }
 function controlChoices(sp) {
