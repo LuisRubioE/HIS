@@ -659,4 +659,16 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   veneciana 1; musulmanes 2; la carta sale del juego.
 - Las decisiones (ronda gratuita, pérdidas, puerto y escuadras o corsarios) usan el
   formulario de eventos (`events.ask_later` para las que llegan tras un combate, sin CP).
-- Pendiente a mano: que Venecia no pueda aliarse con el musulmán mientras dure la guerra.
+- Mientras dure la guerra, Venecia no puede aliarse con el musulmán: tira en sus comprobaciones de
+  estado, pero si gana Venecia queda como estaba; tras una declaración de guerra a Venecia no puede
+  intervenir (queda aislada). `ov_war.venice_barred`, en `minors.apply`, `diplomacy._next_minor` y
+  `events._minor_step4`.
+
+- Revisión (2 de diciembre): una Milán o Metz francesa sin franceses dentro no se toma sola; la
+  ronda es un asalto contra la plaza vacía (15.1 pasos 3 y 9: 1 dado por infantería más su valor,
+  contra el dado de la plaza; con un impacto es suya). Tras ganar en campo, el asalto llega en el
+  impulso siguiente.
+- El socorro (paso 1) vale para toda Milán o Metz sitiada por Francia, sea de quien sea: si la
+  tiene España o Portugal, sus unidades de dentro se suman al ataque y la ciudad sigue siendo suya.
+  Una Milán o Metz española o portuguesa no sitiada por Francia no se ve afectada (los pasos 2 y 3
+  exigen control francés o independiente).

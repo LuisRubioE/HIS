@@ -110,9 +110,18 @@ def _ctrl(port, sid):
     return E.board(port._gv, 1).controller(sid)
 
 
-def test_a_field_battle_won_takes_the_city():
+def test_a_field_battle_won_then_the_empty_city_is_assaulted():
+    """Winning in the field does not take a fortified space: the next round assaults it,
+    empty as it is (15.1 step 3: 1 die an infantry unit + his rating, against the space's 1)."""
     port = _run(_french_milan(6), dice=[6] * 10 + [1] * 7)          # 8 + his 2 against 6 + 1
     assert port.logged("tm_maximilian_round")[0]["kind"] == "field battle"
+    assert _n(port, "milan", "france") == 0 and _ctrl(port, "milan") == "france" and MX.campaign(port._gv)
+    assert not port.logged("tm_maximilian_reconquer_end")
+    port.dice = [6] * 10 + [1]
+    MX.on_impulse(port, "spain")
+    _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
+    assert port.logged("tm_maximilian_round")[1]["kind"] == "assault"
+    assert len(port.logged("tm_assault_roll")[0]["attacker"]["dice"]) == 10
     end = port.logged("tm_maximilian_reconquer_end")[0]
     assert end["result"] == "taken" and end["garrison"] == 8
     assert _ctrl(port, "milan") == "independent" and _n(port, "milan", "france") == 0
@@ -169,6 +178,10 @@ def test_relief_first_then_the_attack_on_the_other_city():
     _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
     _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
     assert [r["place"] for r in port.logged("tm_maximilian_relief")] == ["Metz"]
+    assert port.logged("tm_maximilian_round")[0]["place"] == "Milan" and _n(port, "milan", "france") == 0
+    port.dice = [6] * 10 + [1]
+    MX.on_impulse(port, "spain")
+    _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
     assert port.logged("tm_maximilian_reconquer_end")[0]["result"] == "taken"
     assert _ctrl(port, "milan") == "independent"
 
@@ -193,3 +206,31 @@ def test_the_next_impulse_of_the_events_player_brings_another_round(new_game, db
     db.commit()
     logs = [r.action_type for r in db.query(cm.CastleActionLog).filter_by(game_id=game.id).all()]
     assert "tm_maximilian_round" in logs and "tm_assault_start" in logs
+
+
+
+def test_an_assault_on_the_empty_city_can_fail_and_he_tries_again():
+    gv = _french_milan(0)
+    port = FakeHands(gv, dice=[1] * 10 + [6])                        # no hit: not taken; the space's die costs him 1
+    EV.on_play(port, "TM-013", "TM-013", "spain")
+    _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
+    assert port.logged("tm_maximilian_round")[0]["kind"] == "assault"
+    assert port.logged("tm_assault_result")[0]["success"] is False
+    assert MX.campaign(port._gv) and _ctrl(port, "milan") == "france" and _n(port, "milan", "independent") == 7
+
+
+def test_a_spanish_milan_besieged_by_france_is_relieved_with_the_spanish_inside():
+    """Step 1 names no holder: Milan besieged by France is relieved even if Spain holds it, and
+    the units inside (Spanish here) join Maximilian's attack; the city stays Spain's."""
+    gv = _board(france=[("milan", 6, "france.inf.1")], castile=[("milan", 2, "castile.inf.1")])
+    gv["tm_vp"] = {"store": {p: [] for p in EV.PLAYERS}, "flags": {}}
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "milan", "castile")
+    gv = SG.record(gv, "milan", "france", ["france"], "spain", ["castile"], 1, 1)
+    port = FakeHands(gv, dice=[6] * 12 + [1] * 7)                      # 8 + 2 Castilians + his 2 = 12 dice
+    EV.on_play(port, "TM-013", "TM-013", "portugal")
+    _walk(port, port._gv.get("tm_engagement"), {}, stop=("battle",))
+    start = port.logged("tm_maximilian_relief_start")[0]
+    assert start["attacker"]["reg"] == 10 and start["with"] == ["Castile"] and start["inside"] == 0
+    assert port.logged("tm_maximilian_relief")[0]["result"] == "won"
+    assert _n(port, "milan", "castile") == 2 and _n(port, "milan", "france") == 0
+    assert E.player_of(_ctrl(port, "milan")) == "spain" and "milan" not in E.sieges(port._gv)

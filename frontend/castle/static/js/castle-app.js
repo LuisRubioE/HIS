@@ -9414,7 +9414,7 @@ function _formatLogEntryText(e) {
     case 'tm_dow_none': return `${f(d.faction)} declares no war${d.auto ? ' (none possible)' : ''}`;
     case 'tm_dow_muslim_join': return `${f('muslim')} ${d.join ? 'brings' : 'does not bring'} ${esc(d.power)} into the war against ${esc(d.against)}`;
     case 'tm_minor_dow_resolved': return `🤝 War on ${esc(d.minor)}: ${(d.rolls || []).map(r => `${esc(r.faction)} ${r.die}+${r.infl}=${r.total}`).join(' · ') || 'nobody rolls'}${d.winner ? ` → ${f(d.winner)} wins` : ''}`;
-    case 'tm_minor_intervention': return `${f(d.faction)} ${d.intervene ? `intervenes: ${esc(d.minor)} becomes its ally, at war with ${esc(d.against)}${(d.spaces || []).length ? ` (${esc(d.spaces.join(', '))} pass to it)` : ''}` : `leaves ${esc(d.minor)} isolated against ${esc(d.against)}`}`;
+    case 'tm_minor_intervention': return d.barred ? `${f(d.faction)} wins, but cannot intervene: during the Ottoman-Venetian War Venice cannot ally with the Muslim (20.9); Venice stays isolated against ${esc(d.against)}` : `${f(d.faction)} ${d.intervene ? `intervenes: ${esc(d.minor)} becomes its ally, at war with ${esc(d.against)}${(d.spaces || []).length ? ` (${esc(d.spaces.join(', '))} pass to it)` : ''}` : `leaves ${esc(d.minor)} isolated against ${esc(d.against)}`}`;
     case 'tm_response_pause':
       return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}${d.card_name ? ' ' + esc(d.card_name) : ''}: paused for a possible response card`;
     case 'tm_response_none':
@@ -9585,6 +9585,7 @@ function _formatLogEntryText(e) {
       const detail = d.outright ? `${lbl(d.resolver)} has the highest influence (${(d.infl || {})[d.resolver]}): wins outright`
         : (d.comps || []).map((p, i) => `${lbl(p)} ${d.dice[i]}+${d.infl[p]}${adj[p] ? (adj[p] > 0 ? '+' : '') + adj[p] : ''}=${d.totals[p]}`).join(' · ')
           + (d.tie ? ` (tie → ${lbl(d.winner)})` : '');
+      if (d.barred) return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} wins, but during the Ottoman-Venetian War Venice cannot ally with the Muslim (20.9): it stays as it was. Ally → ${d.ally ? pn(d.ally) : 'NONE'}.`;
       return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
         + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
     }
@@ -9690,6 +9691,7 @@ function _formatLogEntryText(e) {
     case 'tm_maximilian_refuge':
       return `🦅 France ${d.refuge ? `takes refuge inside ${esc(d.place)}: Maximilian besieges it and assaults at once` : `fights Maximilian in the field at ${esc(d.place)}`}`;
     case 'tm_maximilian_siege':
+      if (!d.inside) return `🦅 No French unit is left in ${esc(d.place)}: Maximilian assaults it at the next impulse of the event's player (15.1: a fortified space is taken only by an assault)`;
       return `🦅 The French retreat inside ${esc(d.place)} (${d.inside}); Maximilian besieges it with ${d.outside} and assaults again at the next impulse of the event's player`;
     case 'tm_maximilian_reconquer_end':
       return d.result === 'taken' ? `🦅 ${esc(d.place)} falls to Maximilian: ${d.garrison} independent units stay as its garrison; Maximilian leaves the map`

@@ -60,6 +60,12 @@ def state(gv: dict) -> Optional[dict]:
     return s if isinstance(s, dict) and s.get("active") else None
 
 
+def venice_barred(gv: dict, m: str, player: Optional[str]) -> bool:
+    """20.9: while the war is fought, Venice 'will not be able to ally to the Muslim player':
+    he still rolls in its status checks, but winning one does not make Venice his ally."""
+    return m == "venice" and player == "muslim" and state(gv) is not None
+
+
 def _power(m: dict) -> Optional[str]:
     return (_d()["catalog"].get(m.get("ctype")) or {}).get("power")
 

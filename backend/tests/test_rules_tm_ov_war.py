@@ -132,3 +132,28 @@ def test_fight_through_the_route_spends_the_cp(new_game, admin_api, db, monkeypa
     r = admin_api("POST", f"/games/{g['id']}/tm/foreign-war", params={"faction": "france"},
                   json={"box": "ottoman_venetian_war"}, ok=False)
     assert r.status_code == 400
+
+
+
+def test_during_the_war_the_muslim_rolls_for_venice_but_cannot_make_it_his_ally():
+    """20.9: Venice 'will not be able to ally to the Muslim player while this war is active'."""
+    from app.castle.games.tm import minors as MN
+    port = FakeHands(_gv())
+    OV.setup(port, "spain")
+    gv = port._gv
+    gv["tm_minors"] = {"venice": {"control": "france"}}
+    out, j = MN.apply(gv, "venice", "all", None, None, {"muslim": 9}, lambda n: [1] * n, 1)
+    assert j["winner"] == "muslim" and j["barred"]
+    assert MN.minor_state(out, "venice", de._tm_board_def()["powers"])["control"] == "france"   # as it was
+    gv["tm_ov_war"]["active"] = False                                     # after the war he may
+    out, j = MN.apply(gv, "venice", "all", None, None, {"muslim": 9}, lambda n: [1] * n, 1)
+    assert not j.get("barred") and MN.minor_state(out, "venice", de._tm_board_def()["powers"])["control"] == "north_africa"
+
+
+def test_a_free_war_on_venice_won_by_the_muslim_leaves_it_isolated():
+    port = FakeHands(_gv(), dice=[1, 6])                                 # Spain declares on Venice: France 1+2, Muslim 6+1
+    OV.setup(port, "france")
+    EV.on_play(port, "TM-124", "TM-124", "spain")
+    assert EV.answer(port, "spain", {"minor": ["genoa"], "war": ["spain|venice"]}) is None
+    i = port.logged("tm_minor_intervention")[0]
+    assert i["faction"] == "muslim" and i["barred"] and not i["intervene"]

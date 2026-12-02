@@ -3652,6 +3652,14 @@ def _minor_step4(port, player: str, war: Optional[dict]) -> Optional[dict]:
     winner = next(q for q in L["act"] if any(r["faction"] == q and r["total"] == best for r in rolls))
     port.log("tm_minor_dow_resolved", {"minor": DIP.NAMES[m], "rolls": rolls, "winner": winner, "declarer": player})
     against = DIP.NAMES.get(war["by"], war["by"])
+    from .ov_war import venice_barred
+    if venice_barred(gv, m, winner):                     # 20.9: no Muslim alliance with Venice during the war
+        gv = port.gv()
+        _entry(gv, m)["resolved"] = True
+        port.save_gv(gv)
+        port.log("tm_minor_intervention", {"faction": winner, "minor": DIP.NAMES[m], "intervene": False,
+                                           "against": against, "spaces": [], "barred": True})
+        return None
     return _form(f"{DIP.NAMES[m]}: intervention (9.4)", [_pick("choice", f"{PNAME[winner]} won the status check", [
         {"value": "intervene", "label": f"Intervention: {DIP.NAMES[m]} becomes your ally, at war with {against}"},
         {"value": "isolate", "label": f"Isolation: {DIP.NAMES[m]} stays inactive, alone against {against}"}])],

@@ -647,6 +647,12 @@ def _next_minor(port: Port, st, uid, uname):
         winner = next(p for p in L["act"] if any(r["faction"] == p and r["total"] == best for r in rolls))
         port.log(uid, uname, "tm_minor_dow_resolved", {
             "minor": NAMES[m], "rolls": rolls, "winner": winner, "declarer": w["declarer"]})
+        from .ov_war import venice_barred
+        if venice_barred(port.gv, m, winner):             # 20.9: no Muslim alliance with Venice during the war
+            _resolved(port, m)
+            port.log(uid, uname, "tm_minor_intervention", {"faction": winner, "minor": NAMES[m], "intervene": False,
+                                                           "against": NAMES[w["by_of"][m]], "spaces": [], "barred": True})
+            continue
         w["step"] = "intervene"
         w["cur"] = {"minor": m, "winner": winner, "rolls": rolls, "declarer_power": w["by_of"][m]}
         _save(port, st)
