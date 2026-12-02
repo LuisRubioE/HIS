@@ -758,11 +758,11 @@ tr:hover td { background: rgba(184,138,46,.06); }
 .faction-papacy     { color: var(--fi-purple); --fdot: #7b4d96; }
 .gtype-pip .faction-hre { color: var(--fi-red); --fdot: #e54640; }
 /* Castles of Sand: the colours of the powers' control markers (TTS, 02 Factions) */
-.faction-jerusalem, .faction-antioch, .faction-artoquids, .faction-egypt { font-weight: 700; }
+.faction-jerusalem, .faction-antioch, .faction-artoquids, .gtype-cos .faction-fatimids { font-weight: 700; }
 .faction-jerusalem  { color: #0b4fd8; --fdot: #0066ff; }
 .faction-antioch    { color: #a67c00; --fdot: #fdc82a; }
 .faction-artoquids  { color: #7e1801; --fdot: #7e1801; }
-.faction-egypt      { color: #006401; --fdot: #006401; }
+.gtype-cos .faction-fatimids { color: #006401; --fdot: #006401; }
 .gtype-cos .faction-byzantium { color: #800001; --fdot: #800001; }
 .gtype-cos .faction-seljuk    { color: #2d74b6; --fdot: #2d74b6; }
 /* The dot, on faction names set as plain text (tables, labels, the journal) */
@@ -771,7 +771,7 @@ td > .faction-protestant::before, td > .faction-muslim::before, td > .faction-po
 td > .faction-uk::before, td > .faction-austria::before, td > .faction-russia::before, td > .faction-seljuk::before,
 td > .faction-byzantium::before, td > .faction-normandy::before, td > .faction-papacy::before,
 td > .faction-hre::before, td > .faction-jerusalem::before, td > .faction-antioch::before,
-td > .faction-artoquids::before, td > .faction-egypt::before {
+td > .faction-artoquids::before, td > .faction-fatimids::before {
   content: '';
   display: inline-block;
   width: 9px; height: 9px;

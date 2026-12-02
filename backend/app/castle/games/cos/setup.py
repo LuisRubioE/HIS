@@ -14,13 +14,13 @@ from typing import Dict, List
 
 # The six major powers with a board, in the 1110 scenario's opening turn order
 # (Scenario Guide 2019, Player Order: #1 Set E, #2 C, #3 D, #4 F, #5 A, #6 B).
-ORDER: List[str] = ["jerusalem", "antioch", "artoquids", "egypt", "byzantium", "seljuk"]
+ORDER: List[str] = ["jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"]
 
 LABELS: Dict[str, str] = {
     "jerusalem": "Jerusalem",
     "antioch": "Antioch",
     "artoquids": "Artoquids",
-    "egypt": "Egypt (Fatimids)",
+    "fatimids": "Fatimids",
     "byzantium": "Byzantium",
     "seljuk": "Seljuks of Rum",
 }
@@ -28,7 +28,7 @@ LABELS: Dict[str, str] = {
 # The scenario's sets (Scenario Guide 2019, Sets).
 SETS: Dict[str, str] = {
     "A": "byzantium", "B": "seljuk", "C": "antioch",
-    "D": "artoquids", "E": "jerusalem", "F": "egypt",
+    "D": "artoquids", "E": "jerusalem", "F": "fatimids",
 }
 
 START_YEAR = 1110

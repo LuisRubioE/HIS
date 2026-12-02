@@ -16,7 +16,7 @@ Fuentes (decisiones del 2 de diciembre de 2026):
 
 * Código `cos`, nombre "Castles of Sand", beta.
 * Potencias y orden de turno inicial (guía 2019, Player Order: #1 E, #2 C,
-  #3 D, #4 F, #5 A, #6 B): Jerusalem, Antioch, Artoquids, Egypt (Fatimids),
+  #3 D, #4 F, #5 A, #6 B): Jerusalem, Antioch, Artoquids, Fatimids,
   Byzantium, Seljuks of Rum. Más el moderador, opcional.
 * Un turno de CASTLE es un año; el turno 1 es 1110. Cada año: Año Nuevo y
   seis turnos, cada uno con fase de jugador e interinato; el interinato lleva

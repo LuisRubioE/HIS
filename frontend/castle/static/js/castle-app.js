@@ -1600,7 +1600,7 @@ const _FACTION_ORDER_BY_GAME = {
   tm: ['moderator','muslim','portugal','spain','france'],
   ie: ['moderator','germany','uk','france','austria','russia','ottoman'],
   pip: ['moderator','seljuk','byzantium','hre','normandy','papacy'],
-  cos: ['moderator','jerusalem','antioch','artoquids','egypt','byzantium','seljuk'],
+  cos: ['moderator','jerusalem','antioch','artoquids','fatimids','byzantium','seljuk'],
 };
 const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
 function _factionOrderFor(game) {
@@ -11850,7 +11850,7 @@ const COS_FACTIONS = [
   { id: 'jerusalem', label: 'Jerusalem' },
   { id: 'antioch',   label: 'Antioch' },
   { id: 'artoquids', label: 'Artoquids' },
-  { id: 'egypt',     label: 'Egypt (Fatimids)', short: 'Egypt' },
+  { id: 'fatimids',  label: 'Fatimids' },
   { id: 'byzantium', label: 'Byzantium' },
   { id: 'seljuk',    label: 'Seljuks of Rum', short: 'Seljuks' },
   { id: 'moderator', label: 'Moderator' },
@@ -11864,7 +11864,7 @@ const FACTION_DEFAULTS_BY_GAME = {
   // PIP alpha placeholders (TODO: real values pending from designer).
   pip: { seljuk: 4, byzantium: 4, hre: 4, normandy: 4, papacy: 4, moderator: 0 },
   // CoS: the New Year draw, 3 Main Event + 3 Response cards
-  cos: { jerusalem: 6, antioch: 6, artoquids: 6, egypt: 6, byzantium: 6, seljuk: 6, moderator: 0 },
+  cos: { jerusalem: 6, antioch: 6, artoquids: 6, fatimids: 6, byzantium: 6, seljuk: 6, moderator: 0 },
 };
 
 function _factionsFor(gameType) {

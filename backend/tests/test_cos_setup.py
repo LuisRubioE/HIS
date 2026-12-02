@@ -23,7 +23,7 @@ def test_the_calendar():
     assert len(COS.SEASONS) == COS.TURNS_PER_YEAR == 6
     gv = COS.initial_gv()["cos"]
     assert gv["turn_in_year"] == 1 and gv["dominant"] == "jerusalem"
-    assert set(gv["vp"]["egypt"]) == {"campaign", "civic", "political", "religious", "mission"}
+    assert set(gv["vp"]["fatimids"]) == {"campaign", "civic", "political", "religious", "mission"}
     assert all(v == "ready" for v in gv["council"]["seljuk"].values())
 
 

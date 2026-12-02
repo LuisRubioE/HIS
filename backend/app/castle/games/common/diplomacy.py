@@ -25,7 +25,7 @@ ORDERS = {
     # CASTLE lists them, which is also Diplomacy's order.
     "pip": ["seljuk", "byzantium", "hre", "normandy", "papacy"],
     # CoS: the 1110 scenario's opening turn order (games/cos/setup.py)
-    "cos": ["jerusalem", "antioch", "artoquids", "egypt", "byzantium", "seljuk"],
+    "cos": ["jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"],
 }
 
 

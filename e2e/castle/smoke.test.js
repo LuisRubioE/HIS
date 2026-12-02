@@ -303,7 +303,7 @@ async function checkCosCalendar(page) {
   assert.match(head, /Year 1110/i, 'CoS: the calendar shows 1110');
   const order = await page.locator('#cos-section .cos-order li').allInnerTexts();
   assert.deepEqual(order.map(t => t.replace(/^\d+\.\s*/, '')),
-    ['Jerusalem', 'Antioch', 'Artoquids', 'Egypt', 'Byzantium', 'Seljuks'], 'CoS: the 1110 turn order');
+    ['Jerusalem', 'Antioch', 'Artoquids', 'Fatimids', 'Byzantium', 'Seljuks'], 'CoS: the 1110 turn order');
   assert.match(await page.locator('#game-detail-meta').innerText(), /Year 1110 · Turn 1\/6/i, 'CoS: the meta line');
 }
 
