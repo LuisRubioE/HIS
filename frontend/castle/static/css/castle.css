@@ -503,6 +503,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .game-row.gtype-tm  { --gt: #b8860b; }
 .game-row.gtype-ie  { --gt: #3b6ea5; }
 .game-row.gtype-pip { --gt: #2a9d8f; }
+.game-row.gtype-cos { --gt: #a4462c; }
 .game-name {
   order: -1;
   flex: 1 1 100%;
@@ -527,6 +528,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .gtype-badge-tm  { background: #b8860b; }
 .gtype-badge-ie  { background: #3b6ea5; }
 .gtype-badge-pip { background: #2a9d8f; }
+.gtype-badge-cos { background: #a4462c; }
 
 .games-group-title {
   display: flex; align-items: center; gap: .6rem;
@@ -755,12 +757,21 @@ tr:hover td { background: rgba(184,138,46,.06); }
 .faction-normandy   { color: var(--fi-blue);   --fdot: #0090cf; }
 .faction-papacy     { color: var(--fi-purple); --fdot: #7b4d96; }
 .gtype-pip .faction-hre { color: var(--fi-red); --fdot: #e54640; }
+/* Castles of Sand: the colours of the powers' control markers (TTS, 02 Factions) */
+.faction-jerusalem, .faction-antioch, .faction-artoquids, .faction-egypt { font-weight: 700; }
+.faction-jerusalem  { color: #0b4fd8; --fdot: #0066ff; }
+.faction-antioch    { color: #a67c00; --fdot: #fdc82a; }
+.faction-artoquids  { color: #7e1801; --fdot: #7e1801; }
+.faction-egypt      { color: #006401; --fdot: #006401; }
+.gtype-cos .faction-byzantium { color: #800001; --fdot: #800001; }
+.gtype-cos .faction-seljuk    { color: #2d74b6; --fdot: #2d74b6; }
 /* The dot, on faction names set as plain text (tables, labels, the journal) */
 td > .faction-ottoman::before, td > .faction-spain::before, td > .faction-england::before, td > .faction-france::before,
 td > .faction-protestant::before, td > .faction-muslim::before, td > .faction-portugal::before, td > .faction-germany::before,
 td > .faction-uk::before, td > .faction-austria::before, td > .faction-russia::before, td > .faction-seljuk::before,
 td > .faction-byzantium::before, td > .faction-normandy::before, td > .faction-papacy::before,
-td > .faction-hre::before {
+td > .faction-hre::before, td > .faction-jerusalem::before, td > .faction-antioch::before,
+td > .faction-artoquids::before, td > .faction-egypt::before {
   content: '';
   display: inline-block;
   width: 9px; height: 9px;
@@ -2029,3 +2040,10 @@ body.map-max-on { overflow: hidden; }
 .tm-act select { max-width: 11rem; font-size: .78rem; }
 .tm-act.off { opacity: .55; }
 .tm-act.map .tm-act-l { font-style: italic; }
+
+/* ── Castles of Sand (beta): the calendar header ─────────────────────────── */
+.cos-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .4rem 1.5rem; margin-top: .5rem; }
+.cos-order, .cos-seasons { margin: .25rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .82rem; }
+.cos-order .cos-dominant { text-decoration: underline; text-underline-offset: 3px; }
+.cos-seasons li { color: var(--ink-faint); }
+.cos-seasons .cos-now { color: var(--ink); font-weight: 700; }

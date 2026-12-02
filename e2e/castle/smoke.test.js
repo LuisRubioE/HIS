@@ -297,7 +297,17 @@ after(async () => {
   if (server) server.kill('SIGTERM');
 });
 
-for (const code of ['vq', 'tm', 'ie', 'pip']) {
+// Castles of Sand (beta): the calendar header, the year and the 1110 turn order
+async function checkCosCalendar(page) {
+  const head = await page.locator('#cos-section').innerText();
+  assert.match(head, /Year 1110/i, 'CoS: the calendar shows 1110');
+  const order = await page.locator('#cos-section .cos-order li').allInnerTexts();
+  assert.deepEqual(order.map(t => t.replace(/^\d+\.\s*/, '')),
+    ['Jerusalem', 'Antioch', 'Artoquids', 'Egypt', 'Byzantium', 'Seljuks'], 'CoS: the 1110 turn order');
+  assert.match(await page.locator('#game-detail-meta').innerText(), /Year 1110 · Turn 1\/6/i, 'CoS: the meta line');
+}
+
+for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
   describe(code, () => {
     test(`${code}: a player's page loads, writes, and refuses a stale client`, async (t) => {
       const who = M.games[code].player;
@@ -306,6 +316,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip']) {
         await checkChat(ctx.page, code, who);
         if (code === 'tm') await checkTmVpAndMap(ctx.page, who);
         if (code === 'pip') await checkPipMap(ctx.page, who);
+        if (code === 'cos') await checkCosCalendar(ctx.page);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
     });

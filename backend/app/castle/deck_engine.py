@@ -7086,6 +7086,17 @@ def discard_from_loot(
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
+def _cos_initial_setup(db: Session, game: models.CastleGame) -> None:
+    """Castles of Sand (beta): the calendar and the empty ledgers. The board
+    itself is placed by hand (games/cos/setup.py)."""
+    from .games.cos import setup as COS
+    gv = dict(game.game_variables or {})
+    for k, v in COS.initial_gv().items():
+        gv.setdefault(k, v)
+    game.game_variables = gv
+    db.flush()
+
+
 def start_game(
     db: Session,
     game: models.CastleGame,
@@ -7164,6 +7175,8 @@ def start_game(
             _ie_initial_setup(db, game, turn, user_id, user_name)
         elif game.game_type_code == "pip":
             _pip_initial_setup(db, game, turn, user_id, user_name)
+        elif game.game_type_code == "cos":
+            _cos_initial_setup(db, game)
 
         game.status = "active"
         state = _get_state(db, game.id)
@@ -9230,10 +9243,12 @@ def _advance_turn(
 
     # Start a fresh diplomacy phase for the new turn.
     # TM has no diplomacy on Turn 1 (handled by start_game); from Turn 2
-    # onwards the phase is created here, same as VQ.
-    db.add(models.CastleDiplomacyPhase(
-        game_id=game.id, turn_number=new_turn, status="active", current_proposer_index=0,
-    ))
+    # onwards the phase is created here, same as VQ. Castles of Sand has none.
+    from .games.common.diplomacy import variant as _dip_variant
+    if not _dip_variant(game.game_type_code).no_phase:
+        db.add(models.CastleDiplomacyPhase(
+            game_id=game.id, turn_number=new_turn, status="active", current_proposer_index=0,
+        ))
     db.flush()
     # IE (2.1): the Prep Phase (deal, then the stability discard) comes before
     # Diplomacy, so its start is logged after the deal below.

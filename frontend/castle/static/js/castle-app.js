@@ -315,6 +315,7 @@ const GAME_TYPE_NAMES = {
   tm:  'Tanto Monta',
   ie:  'Imperial Elegy',
   pip: 'Primus Inter Pares',
+  cos: 'Castles of Sand',
 };
 const _gtypeLabel = code => GAME_TYPE_NAMES[code] || (code || '?').toUpperCase();
 const _gtypeBadge = code =>
@@ -1481,9 +1482,11 @@ async function loadGameDetail(gameId, opts = {}) {
     renderPipReligion(game);
     renderPipDiplomacy(game);
     renderPipVp(game);
+    renderCos(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
+      : game.game_type_code === 'cos' ? `Year ${_cosYear(game)} · Turn ${(_gw.cos || {}).turn_in_year || 1}/6 · beta`
       : `Turn ${game.current_turn}`;
     qs('#game-detail-meta').textContent =
       `${game.game_type_code.toUpperCase()} · ${_turnLabel} · ${game.status}${isObserver ? ' · 👁 observing' : ''}`;
@@ -1597,6 +1600,7 @@ const _FACTION_ORDER_BY_GAME = {
   tm: ['moderator','muslim','portugal','spain','france'],
   ie: ['moderator','germany','uk','france','austria','russia','ottoman'],
   pip: ['moderator','seljuk','byzantium','hre','normandy','papacy'],
+  cos: ['moderator','jerusalem','antioch','artoquids','egypt','byzantium','seljuk'],
 };
 const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
 function _factionOrderFor(game) {
@@ -5102,6 +5106,36 @@ function _pipShowTab(name) {
   host.querySelectorAll('.pip-tabpanel').forEach(p => { p.style.display = (p.dataset.tab === name) ? '' : 'none'; });
   host.querySelectorAll('.pip-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
 }
+// ── Castles of Sand (beta) ────────────────────────────────────────────────────
+// A CASTLE turn is one year (1110 is Turn 1); each year is the New Year phase
+// and six player turns, each followed by its interim and seasonal event.
+const COS_START_YEAR = 1110;
+const COS_SEASONS = ['Recruit', 'Popularity and Strife', 'Trade', 'Administration', 'Harvest', 'Year End'];
+const COS_STAGES = { new_year: 'New Year', player: 'Player Phase', interim: 'Interim' };
+const _cosYear = game => COS_START_YEAR + Math.max(1, game.current_turn || 1) - 1;
+const _cosLabel = id => (COS_FACTIONS.find(f => f.id === id) || {}).short
+  || (COS_FACTIONS.find(f => f.id === id) || {}).label || id;
+
+function renderCos(game) {
+  const section = qs('#cos-section');
+  if (!section) return;
+  const cos = game && game.game_type_code === 'cos' ? (game.game_variables || {}).cos : null;
+  section.hidden = !cos;
+  if (!cos) { section.innerHTML = ''; return; }
+  const t = Math.min(6, Math.max(1, cos.turn_in_year || 1));
+  const order = (cos.order || []).map((p, i) =>
+    `<li class="${p === cos.dominant ? 'cos-dominant' : ''}"><span class="faction-${esc(p)}">${i + 1}. ${esc(_cosLabel(p))}</span></li>`).join('');
+  const seasons = COS_SEASONS.map((s, i) =>
+    `<li class="${i + 1 === t ? 'cos-now' : ''}">${i + 1}. ${esc(s)}</li>`).join('');
+  section.innerHTML = `
+    <div class="pip-board-head"><strong>🏰 Castles of Sand — Year ${_cosYear(game)}</strong>
+      <span class="text-muted text-xs">— beta: the board is moved by hand, no rules are enforced yet · scenario ${esc(cos.scenario || '1110')}</span></div>
+    <div class="cos-calendar">
+      <div><div class="section-title">Turn order</div><ol class="cos-order">${order}</ol></div>
+      <div><div class="section-title">${esc(COS_STAGES[cos.stage] || 'Turn')} · turn ${t} of 6</div><ol class="cos-seasons">${seasons}</ol></div>
+    </div>`;
+}
+
 async function renderPipBoard(game) {
   const section = qs('#pip-board-section');
   if (!section) return;
@@ -11809,6 +11843,19 @@ const PIP_FACTIONS = [
   { id: 'moderator', label: 'Moderator' },
 ];
 
+// CoS — Castles of Sand (1110 scenario, beta): the six powers with a board, in
+// the scenario's opening turn order (backend games/cos/setup.py). Byzantium and
+// the Seljuks reuse PIP's codes, repainted under .gtype-cos (castle.css).
+const COS_FACTIONS = [
+  { id: 'jerusalem', label: 'Jerusalem' },
+  { id: 'antioch',   label: 'Antioch' },
+  { id: 'artoquids', label: 'Artoquids' },
+  { id: 'egypt',     label: 'Egypt (Fatimids)', short: 'Egypt' },
+  { id: 'byzantium', label: 'Byzantium' },
+  { id: 'seljuk',    label: 'Seljuks of Rum', short: 'Seljuks' },
+  { id: 'moderator', label: 'Moderator' },
+];
+
 // Per-game starting hand sizes (UI prefill only; the backend is authoritative).
 const FACTION_DEFAULTS_BY_GAME = {
   vq: { ottoman: 4, spain: 6, england: 4, france: 4, hre: 4, protestant: 4, moderator: 0 },
@@ -11816,12 +11863,15 @@ const FACTION_DEFAULTS_BY_GAME = {
   ie: { germany: 3, uk: 3, france: 3, austria: 3, russia: 3, ottoman: 4, moderator: 0 },
   // PIP alpha placeholders (TODO: real values pending from designer).
   pip: { seljuk: 4, byzantium: 4, hre: 4, normandy: 4, papacy: 4, moderator: 0 },
+  // CoS: the New Year draw, 3 Main Event + 3 Response cards
+  cos: { jerusalem: 6, antioch: 6, artoquids: 6, egypt: 6, byzantium: 6, seljuk: 6, moderator: 0 },
 };
 
 function _factionsFor(gameType) {
   if (gameType === 'tm') return TM_FACTIONS;
   if (gameType === 'ie') return IE_FACTIONS;
   if (gameType === 'pip') return PIP_FACTIONS;
+  if (gameType === 'cos') return COS_FACTIONS;
   return VQ_FACTIONS;
 }
 

@@ -111,7 +111,8 @@ def create_game(
     from ..game_types import spec_for
     if spec_for(data.game_type_code).retired:
         raise HTTPException(400, f"{spec_for(data.game_type_code).name} is no longer played in CASTLE")
-    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7, "pip": 6}
+    from ..games.cos import setup as COS
+    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7, "pip": 6, "cos": COS.MAX_YEARS}
     forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
 
     # Reject duplicate names within the same game type. Two people who both
@@ -175,6 +176,8 @@ def create_game(
         #   normandy  1 key  (2) + William II (+3) = 5
         #   papacy    2 keys (2) + Leo IX     (+0) = 2
         "pip": {"seljuk": 5, "byzantium": 5, "hre": 6, "normandy": 5, "papacy": 2},
+        # CoS: the New Year draw, 3 Main Event + 3 Response cards
+        "cos": {p: COS.HAND_SIZE for p in COS.ORDER},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 

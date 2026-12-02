@@ -9,8 +9,8 @@ from app.castle.routers import games as games_router
 def test_every_game_type_has_an_entry():
     # The game types create_game knows (its per-game default tables).
     src = inspect.getsource(games_router.create_game)
-    known = set(re.findall(r'"(vq|tm|ie|pip|[a-z]{2,4})": \{', src)) & {"vq", "tm", "ie", "pip"}
-    assert known == {"vq", "tm", "ie", "pip"}
+    known = set(re.findall(r'"(vq|tm|ie|pip|[a-z]{2,4})": \{', src)) & {"vq", "tm", "ie", "pip", "cos"}
+    assert known == {"vq", "tm", "ie", "pip", "cos"}
     assert known <= set(game_types.GAME_TYPES)
 
 

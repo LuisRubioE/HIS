@@ -8,7 +8,7 @@
   <link rel="preload" href="/static/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/source-sans-3-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <script src="/static/js/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=83" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=84" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#120f0c" />
 </head>
@@ -112,6 +112,7 @@
             <option value="tm">TM — Tanto Monta</option>
             <option value="ie">IE — Imperial Elegy</option>
             <option value="pip">PIP — Primus Inter Pares</option>
+            <option value="cos">CoS — Castles of Sand</option>
           </select>
           <input id="filter-player-name" type="text" placeholder="Filter by player name…" />
         </div>
@@ -131,6 +132,7 @@
             <option value="tm">TM — Tanto Monta</option>
             <option value="ie">IE — Imperial Elegy</option>
             <option value="pip">PIP — Primus Inter Pares</option>
+            <option value="cos">CoS — Castles of Sand</option>
           </select>
           <select id="manifest-deck-filter">
             <option value="">All decks</option>
@@ -172,6 +174,9 @@
 
         <!-- Active events bar -->
         <div id="active-events-bar" hidden style="margin-bottom:1rem"></div>
+
+        <!-- Castles of Sand (beta): the calendar and the turn order (CoS games only) -->
+        <div id="cos-section" hidden style="margin-bottom:1rem"></div>
 
         <!-- PIP Turn 1 opening (Battle of Civitate …) -->
         <div id="pip-turn1-section" hidden style="margin-bottom:1rem"></div>
@@ -470,6 +475,7 @@
                 <option value="tm">Tanto Monta (TM)</option>
                 <option value="ie">Imperial Elegy (IE)</option>
                 <option value="pip">Primus Inter Pares (PIP) — Alpha Testing</option>
+                <option value="cos">Castles of Sand (CoS) — Beta</option>
               </select>
             </div>
             <div class="section-title" style="margin-top:.75rem">Players</div>
@@ -503,6 +509,7 @@
                 <option value="tm">Tanto Monta (TM)</option>
                 <option value="ie">Imperial Elegy (IE)</option>
                 <option value="pip">Primus Inter Pares (PIP)</option>
+                <option value="cos">Castles of Sand (CoS)</option>
               </select>
             </div>
             <div class="form-group">
@@ -528,6 +535,7 @@
               <option value="tm">Tanto Monta (TM)</option>
               <option value="ie">Imperial Elegy (IE)</option>
               <option value="pip">Primus Inter Pares (PIP)</option>
+              <option value="cos">Castles of Sand (CoS)</option>
             </select>
           </div>
           <div class="form-group">
@@ -595,7 +603,7 @@
 <script src="/castle/static/js/pip-board.js?v=36"></script>
 <script src="/castle/static/js/tm-board.js?v=7"></script>
 <script src="/castle/static/js/ie-board.js?v=1"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=482"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=483"></script>
 <script>
   // Non-production: loud maroon header plus a striped ribbon, so it's obvious
   // this is the testing environment (mirrors the main app).

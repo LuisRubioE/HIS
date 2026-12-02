@@ -146,6 +146,10 @@ def _get_or_create_phase(
     if phase:
         return phase
 
+    # Castles of Sand has no Diplomacy phase: its relations move during play.
+    if rules.variant(game.game_type_code).no_phase:
+        return None
+
     # TM skips diplomacy entirely on Turn 1. PIP Turn 1 has only the scripted
     # limited diplomacy (tracked in pip_turn1) — no general proposer phase.
     if turn == 1 and rules.variant(game.game_type_code).skipped_on_turn_1:

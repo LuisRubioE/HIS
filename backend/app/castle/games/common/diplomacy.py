@@ -24,6 +24,8 @@ ORDERS = {
     # PIP impulse order, confirmed (19 November 2026): the powers in the order
     # CASTLE lists them, which is also Diplomacy's order.
     "pip": ["seljuk", "byzantium", "hre", "normandy", "papacy"],
+    # CoS: the 1110 scenario's opening turn order (games/cos/setup.py)
+    "cos": ["jerusalem", "antioch", "artoquids", "egypt", "byzantium", "seljuk"],
 }
 
 
@@ -33,11 +35,13 @@ class Variant:
     self_announce: bool = False        # TM: a deal with oneself, accepted at once
     last_closes: bool = False          # TM: the last faction ends the phase itself
     skipped_on_turn_1: bool = False    # TM, PIP: no panel on Turn 1
+    no_phase: bool = False             # CoS: no Diplomacy phase at all (relations change in play)
 
 
 VARIANTS = {
     "tm": Variant(self_announce=True, last_closes=True, skipped_on_turn_1=True),
     "pip": Variant(skipped_on_turn_1=True),
+    "cos": Variant(no_phase=True),
 }
 
 

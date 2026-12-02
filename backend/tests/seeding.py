@@ -13,8 +13,9 @@ FACTIONS = {
     "tm": ["muslim", "portugal", "spain", "france"],
     "pip": ["seljuk", "byzantium", "hre", "normandy", "papacy"],
     "ie": ["germany", "uk", "france", "austria", "russia", "ottoman"],
+    "cos": ["jerusalem", "antioch", "artoquids", "egypt", "byzantium", "seljuk"],
 }
-PREFIX = {"vq": "VQ", "tm": "TM", "pip": "PIP", "ie": "IE"}
+PREFIX = {"vq": "VQ", "tm": "TM", "pip": "PIP", "ie": "IE", "cos": "COS"}
 USER_NAMES = ["admin"] + [f"p{k}" for k in range(1, 8)]
 
 
