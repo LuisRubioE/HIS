@@ -530,6 +530,9 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **La declaración de guerra gratuita**, con las mismas declaraciones legales que el Segmento de Guerra (`diplomacy.dow_options`, 9.4) y sus mismos efectos (la guerra y la influencia vetada en una menor): Sultanate of Fez (y 4 CP salvo contra España), Without Previous Declaration, Armagnac rebels (la de Francia contra España, que decide Francia), Holy War (la del musulmán) y Machiavelli. A mano: resolver una menor a la que se declara la guerra (9.4, paso 4).
 - **Recuperar una carta del descarte** (Tanto Monta, con Isabel viva): la lista del descarte sin la Bula Papal, The Plague, los eventos obligatorios ni las cartas que el jugador jugó este turno (6.2). A mano: no volver a jugarla como evento si ya lo fue este turno.
 
+- **El desplazamiento (12.5)**, que pedían seis cartas: las unidades terrestres y los líderes de ejército al espacio fortificado (o llave natal) más cercano que controle su potencia, las navales al puerto más cercano, contando las Zonas Marítimas como espacios; quien no tiene adónde ir se queda y el diario lo dice. Supuesto: en un empate, en lugar de elegir el dueño, se toma el primero por nombre. Ahora lo hace el servidor en Ottomans Seize Otranto, Cardinal Cisneros, Baza Guadix and Almería, Guanche Rebellion on La Gomera, Andalusian Nobles Seize Alhama y Death of Ferrante.
+- **Cesare Borgia** sale del mapa al terminar el turno.
+
 **Resultado: todas las cartas de TM con evento llevan ya su marca** (59 completas y 68 parciales); solo quedan sin ella las tres que no tienen evento (63 a 65).
 
 **Las tandas siguientes (propuesta).**

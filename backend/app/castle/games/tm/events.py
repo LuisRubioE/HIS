@@ -1104,7 +1104,8 @@ def _bga(port, player):
     if len(sp) == 2 and len(na) == 1:
         de._tm_set_control(gv["tm_markers"], de._tm_board_def(), na[0], "castile")
         rep["control"] = [mv.place_name(na[0])]
-        rep["note"] = "displace the opposing units there by hand"
+        others = [q for q in E.land_at(gv, na[0]) if E.player_of(q) != "spain"]
+        rep["units"] = ["displaced: " + x for x in displace(gv, port.turn(), na[0], others)]
         port.save_gv(gv)
     else:
         rep["note"] = "not playable: Spain must hold two of Baza, Guadix and Almería and the Nasrids the third"
@@ -1306,7 +1307,7 @@ def _otranto(port, player):
     if _vp(gv, "muslim", "vp_otranto", "Otranto (2 VP)", 2):
         rep["vp_to"], rep["vp"] = "muslim", 2
     if others:
-        rep["note"] = "displace the units that were there (" + ", ".join(others) + ") by hand"
+        rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), "otranto", others)]
     port.save_gv(gv)
     port.log("tm_event", rep)
     check(port, "naples", "all", None)                   # 21.6 step 1a: all compete
@@ -1321,14 +1322,16 @@ def _cisneros(port, player):
         rep["note"] = "not playable: Isabella has not died"
         port.log("tm_event", rep)
         return None
+    moved = []
     for s in ("oran", "bejaia"):
+        enemies = [q for q in E.land_at(gv, s) if E.player_of(q) != "spain"]
+        moved += displace(gv, port.turn(), s, enemies)
         _add_units(gv, s, "castile.order.1", 2)
         de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "castile")
-    rep.update(units=["2 Order units in Oran", "2 Order units in Béjaïa"], control=["Oran", "Béjaïa"])
+    rep.update(units=["2 Order units in Oran", "2 Order units in Béjaïa"] + ["displaced: " + x for x in moved], control=["Oran", "Béjaïa"])
     if DIP.relation(gv, "spain", "north_africa") != "war":
         DIP._set_relation(gv, "spain", "north_africa", "war")
         rep["war"] = "Spain and North Africa now at war"
-    rep["note"] = "displace any enemy units in Oran and Béjaïa by hand"
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -1428,8 +1431,9 @@ def _gomera(port, player):
     rep["dice"] = allroll
     _add_units(gv, "la_gomera", "guanche.reg.1", 2)
     rep["units"].append("2 Guanche units added")
-    if any(q not in ("guanche", "independent") for q in E.land_at(gv, "la_gomera")):
-        rep["note"] = "displace the surviving major power units by hand"
+    survivors = [q for q in E.land_at(gv, "la_gomera") if q not in ("guanche", "independent")]
+    if survivors:
+        rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), "la_gomera", survivors)]
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -2288,6 +2292,9 @@ def _ferrante(port, player):
     _ms(gv)[:] = [m for m in _ms(gv) if m not in gone]
     rep["units"].append(f"{sum(int(m.get('v') or 1) for m in gone)} Neapolitan units removed")
     others = [s for s, x in d["spaces"].items() if x.get("home") == "naples" and s not in ("naples", "otranto")]
+    for s in others:
+        foreign = [q for q in E.land_at(gv, s) if q not in ("naples", "independent")]
+        rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), s, foreign)]
     _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "control" and m.get("space") in others)]
     # the cases, by who held the city of Naples
     holder = b.player_of(naples_ctrl)
@@ -2329,8 +2336,6 @@ def _ferrante(port, player):
     for _ in range(4):
         _ms(gv).append(unit_marker("aragon", "reg", "atella"))
     rep["units"].append("2 French regulars in L'Aquila and in Gaeta, 4 Aragonese regulars in Atella")
-    rep["note"] = (rep.get("note", "") + "; " if rep.get("note") else "") + \
-        "displace the non-Neapolitan units from the kingdom's other spaces by hand"
     port.save_gv(gv)
     port.log("tm_event", rep)
     rem = getattr(port, "remove_card", None)
@@ -2628,7 +2633,7 @@ def _alhama_begin(port, player):
     port.save_gv(gv)
     n = _units_of(gv, "alhama", ("nasrid",))
     rep = {"nid": "TM-100", "player": player, "control": ["Alhama"], "units": ["4 Castilian militia in Alhama"],
-           "note": "Castile may recruit militia in Alhama as a limited home space; displace the Nasrid units left by hand"}
+           "note": "Castile may recruit militia in Alhama as a limited home space"}
     lose = math.ceil(n / 2)
     if not lose:
         port.log("tm_event", rep)
@@ -2636,6 +2641,7 @@ def _alhama_begin(port, player):
     slots = _slots_of(gv, "alhama", ["nasrid"])
     if len({o["value"].rsplit("|", 1)[0] for o in slots}) <= 1:
         rep["units"] += [g + " eliminated" for g in _auto_losses(gv, "alhama", ["nasrid"], lose)]
+        rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), "alhama", ["nasrid"])]
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
@@ -2646,8 +2652,9 @@ def _alhama_begin(port, player):
 def _alhama_finish(port, player, p, answers):
     gv = port.gv()
     gone = _kill_slots(gv, _chosen(answers, _field(p, "units")))
+    moved = displace(gv, port.turn(), "alhama", ["nasrid"])
     port.save_gv(gv)
-    port.log("tm_event", {"nid": "TM-100", "player": "spain", "units": [g + " eliminated" for g in gone]})
+    port.log("tm_event", {"nid": "TM-100", "player": "spain", "units": [g + " eliminated" for g in gone] + ["displaced: " + x for x in moved]})
     return None
 
 
@@ -3536,6 +3543,65 @@ def _tanto_retrieve(port, player, p, answers):
     return None
 
 
+# ── 12.5 Displacement, for the events that call for it ──────────────────────
+
+def _nearest(gv, turn: int, start: str, ok) -> Optional[str]:
+    """Breadth first from start, Sea Zones counting as spaces (12.5); a tie goes to the first by name."""
+    from collections import deque
+    d = de._tm_board_def()
+    seen, q = {start}, deque([start])
+    while q:
+        layer = []
+        for _ in range(len(q)):
+            x = q.popleft()
+            nxt = list(E.neighbours(x)) if x in d["spaces"] else []
+            if x in d["spaces"]:
+                nxt += d["spaces"][x].get("ports") or []
+            else:
+                nxt += [s for s, sp_ in d["spaces"].items() if x in (sp_.get("ports") or [])]
+            for y in sorted(nxt):
+                if y not in seen:
+                    seen.add(y)
+                    q.append(y)
+                    layer.append(y)
+        hits = sorted(y for y in layer if y in d["spaces"] and ok(y))
+        if hits:
+            return hits[0]
+    return None
+
+
+def displace(gv, turn: int, sid: str, powers) -> List[str]:
+    """In place: the units and leaders of these powers in sid go to the nearest fortified space (or home key)
+    their power controls; naval ones to the nearest port it controls. Those with nowhere to go stay, and are said."""
+    d = de._tm_board_def()
+    b = _board(gv, turn)
+    out = []
+    for m in [m for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader")]:
+        p = E._power(m)
+        if p not in powers:
+            continue
+        naval = (m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns") or \
+                (m.get("kind") == "leader" and (d["leaders"].get(m.get("id")) or {}).get("naval"))
+        pl = E.player_of(p)
+
+        def mine(x, p=p, pl=pl):
+            c = b.controller(x)
+            return c == p or (pl is not None and b.player_of(c) == pl)
+        if naval:
+            ok = lambda x: is_port(x) and mine(x)
+        else:
+            ok = lambda x: mine(x) and (E.fortified(gv, x) or (d["spaces"][x].get("type") == "key" and d["spaces"][x].get("home")))
+        to = _nearest(gv, turn, sid, ok)
+        what = (d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")) if m.get("kind") == "leader" \
+            else mv.cls_short(sp_cls(m), int(m.get("v") or 1))
+        if to:
+            m["space"] = to
+            out.append(f"{what} to {mv.place_name(to)}")
+        else:
+            out.append(f"{what} has nowhere to go (stays in {mv.place_name(sid)})")
+    return out
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:
@@ -3666,3 +3732,22 @@ REGISTRY.update({
     "TM-124": _e("partial", "The optional free declaration of war, the 3 CP, +1 influence on an Italian minor.",
                  "A minor declared on is resolved by hand (9.4 step 4)."),
 })
+
+
+# the displacement (12.5) is now the server's in these cards
+REGISTRY.update({
+    "TM-023": _e("partial", "The 4 Ottoman regulars, North African control of Otranto, the units there displaced (12.5), the 2 VP and "
+                            "Naples' status check (all compete).", "Taking the 2 VP off if Otranto is lost."),
+    "TM-037": _e("auto", "The new ruler; with Isabella dead, the enemy units in Oran and Béjaïa displaced (12.5), 2 Order units and "
+                         "control in each, and Spain and North Africa at war."),
+    "TM-110": _e("auto", "Checks the condition, gives Spain the third space and displaces the opposing units there (12.5); the 4 CP."),
+    "TM-104": _e("auto", "A die per major power unit on La Gomera (4-6 eliminates it), the survivors displaced (12.5), 2 Guanche units, the 3 CP."),
+    "TM-100": _e("partial", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick) and the rest displaced (12.5), "
+                            "the event marker.", "Recruiting militia there as a limited home space."),
+    "TM-034": _e("partial", "21.7: Naples dissolved (influence, units, control; its spaces independent), the foreign units displaced (12.5), "
+                            "the case by Naples' holder, the division between Spain and France with their war and units, "
+                            "the Treaty of Barcelona out of the game.", "North Africa or Portugal refusing the war."),
+})
+
+REGISTRY["TM-120"] = _e("partial", "Borgia and 4 of your militia in your Italian space; for France, the independent Italian spaces without "
+                                   "troops; Borgia leaves the map when the turn ends.", "21.7 with Alexander VI.")

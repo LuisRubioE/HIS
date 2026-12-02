@@ -8963,6 +8963,21 @@ def _log_cards_recap(
     })
 
 
+def _tm_borgia_leaves(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str) -> None:
+    """TM-120 Cesare Borgia, Condottiere: "Leader is removed from the map at the end of the turn"."""
+    gv = dict(game.game_variables or {})
+    ms = gv.get("tm_markers")
+    if not isinstance(ms, list):
+        return
+    kept = [m for m in ms if not (isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == "borgia")]
+    if len(kept) == len(ms):
+        return
+    gv["tm_markers"] = kept
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_event", {"nid": "TM-120", "name": "Cesare Borgia, Condottiere",
+                                                              "player": None, "note": "Borgia leaves the map at the end of the turn"})
+
+
 def _clear_turn_track(db: Session, game: models.CastleGame, turn: int,
                       user_id: Optional[int], user_name: str) -> None:
     """Empty the Turn Track box of the PIP / TM board state into the pool."""
@@ -9061,6 +9076,8 @@ def _advance_turn(
     # eliminated last turn, naos home from a voyage) goes back to the pool —
     # off the board, ready to be built or brought back in.
     _clear_turn_track(db, game, new_turn, user_id, user_name)
+    if game.game_type_code == "tm":
+        _tm_borgia_leaves(db, game, new_turn, user_id, user_name)
 
     # TM Winter (18.10): the minors resolved this turn go back to their
     # starting influence (game_variables.tm_minors, the Minor Powers tab).

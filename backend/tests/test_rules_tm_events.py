@@ -567,7 +567,8 @@ def test_great_drowsiness_and_la_gomera():
     assert _n(port, "acentejo", "guanche") == 1 and port.cps == [("spain", 3)]
     port = FakeHands(_gv(castile=[("la_gomera", 2, None)]), dice=[5, 2])
     _play(port, "TM-104", "portugal")
-    assert _n(port, "la_gomera", "castile") == 1 and _n(port, "la_gomera", "guanche") == 2
+    assert _n(port, "la_gomera", "castile") == 0 and _n(port, "la_gomera", "guanche") == 2          # the survivor displaced
+    assert any(u.startswith("displaced") for u in port.logged("tm_event")[0]["units"])
 
 
 def test_bencomo_and_borgia():
@@ -867,7 +868,7 @@ def test_alhama_and_ransom():
     gv = _gv(nasrid=[("alhama", 3, "nasrid.inf.1")])
     port = FakeHands(gv)
     _play(port, "TM-100", "spain")
-    assert _n(port, "alhama", "nasrid") == 1 and _n(port, "alhama", "castile") == 4 and port._gv["alhama_event"]
+    assert _n(port, "alhama", "nasrid") == 0 and _n(port, "alhama", "castile") == 4 and port._gv["alhama_event"]   # 2 lost, 1 displaced
     gv = _gv()
     gv["tm_markers"].append({"kind": "leader", "id": "louis_xi", "space": "dungeon.spain"})
     port = FakeHands(gv)
@@ -1167,3 +1168,29 @@ def test_armagnac_offers_france_the_war_on_spain():
     if p:
         assert p["asks"] == "france" and all(o["value"].split("|")[1] in ("spain", "castile", "aragon") for o in _field_of(p, "war")["options"])
         EV.answer(port, "france", {"war": []})
+
+
+def test_displacement_to_the_nearest_fortified_space_of_the_power():
+    port = FakeHands(_gv(north_africa=[("oran", 2, "north_africa.inf.1")]))
+    port._gv["rulers"] = {"spain": "cardinal_cisneros"}
+    _play(port, "TM-037", "spain")
+    assert _n(port, "oran", "north_africa") == 0                               # displaced before the Orders arrive
+    moved = [u for u in port.logged("tm_event")[0]["units"] if u.startswith("displaced")]
+    assert moved and "nowhere" not in moved[0]
+    name = moved[0].rsplit(" to ", 1)[1]
+    to = next(s for s, x in D["spaces"].items() if x.get("name") == name)
+    b = E.board(port._gv, 1)
+    assert b.player_of(b.controller(to)) == "muslim" and E.fortified(port._gv, to)
+
+
+def test_borgia_leaves_at_the_end_of_the_turn(new_game, admin_api, db):
+    from app.castle import models as cm
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(D["initial"]) + [{"kind": "leader", "id": "borgia", "space": "naples"}]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    game = db.query(cm.CastleGame).get(gid)
+    de._tm_borgia_leaves(db, game, 2, 1, "t")
+    db.commit()
+    ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
+    assert not any(m.get("id") == "borgia" for m in ms)
