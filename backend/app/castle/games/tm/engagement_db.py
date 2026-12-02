@@ -109,7 +109,7 @@ class DbPort:
         inst = self._rng.choice(cards, key=lambda i: i.id, why=f"TM 16.4 piracy: a card from {from_faction}'s hand")
         inst.held_by_player_id = to.id
         self.db.flush()
-        return True
+        return inst.id                                     # truthy: which card (events.py keeps track of it)
 
 
     # ── the Exploration Map (games/tm/ocean_piracy.py): settlements and Nao loot ──

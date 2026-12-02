@@ -125,6 +125,32 @@ def _chosen(answers: dict, field: dict) -> list:
     return v
 
 
+def _hand_pick(key: str, label: str, of: str, exclude=(), only=None, lo: int = 1, hi: int = 1) -> dict:
+    """A choice among the cards of a player's hand. The form names no card (the game's variables are
+    the table's to see): the page fills it from that player's own hand; the server checks the answer."""
+    return {"key": key, "label": label, "min": lo, "max": hi, "options": [],
+            "hand": dict({"of": of, "exclude": list(exclude)}, **({"only": [int(x) for x in only]} if only else {}))}
+
+
+def _hand_chosen(port, p: dict, answers: dict, key: str) -> List[int]:
+    f = _field(p, key)
+    h = f["hand"]
+    v = (answers or {}).get(key)
+    v = v if isinstance(v, list) else ([] if v in (None, "") else [v])
+    try:
+        ids = [int(x) for x in v]
+    except (TypeError, ValueError):
+        raise Refused(f"{f['label']}: not a card of the hand")
+    hand = {c["id"]: c for c in getattr(port, "hand_cards", lambda f_: [])(h["of"])}
+    ok = lambda c: not ("home" in h["exclude"] and c["home"]) and not ("bull" in h["exclude"] and c["nid"] == "TM-130") \
+        and (not h.get("only") or c["id"] in h["only"])
+    if any(i not in hand or not ok(hand[i]) for i in ids) or len(set(ids)) != len(ids):
+        raise Refused(f"{f['label']}: not one of the cards you may choose")
+    if not f["min"] <= len(ids) <= f["max"]:
+        raise Refused(f"{f['label']}: choose {f['min']}" + (f" to {f['max']}" if f["max"] != f["min"] else ""))
+    return ids
+
+
 def _field(p: dict, key: str) -> dict:
     return next(f for f in p["form"]["fields"] if f["key"] == key)
 
@@ -1042,6 +1068,13 @@ def _draw(port, faction: str, deck: str, n: int = 1) -> int:
     return sum(1 for _ in range(n) if f and f(faction, deck))
 
 
+def _steal_id(port, frm: str, to: str):
+    """As _steal, but which card (its instance id), or None."""
+    f = getattr(port, "steal_card", None)
+    r = f(frm, to) if f and frm != to else None
+    return r if isinstance(r, int) and not isinstance(r, bool) else None
+
+
 def _steal(port, frm: str, to: str) -> bool:
     f = getattr(port, "steal_card", None)
     return bool(f and frm != to and f(frm, to))
@@ -1120,6 +1153,11 @@ def _tribute_begin(port, player):
 def _tribute_finish(port, player, p, answers):
     if p["data"].get("step") == "unrest":
         return _tribute_unrest(port, player, p, answers)
+    if p["data"].get("step") == "discard":
+        cid = _hand_chosen(port, p, answers, "card")[0]
+        port.discard_card(player, cid)
+        port.log("tm_event", {"nid": "TM-081", "player": player, "note": "a card of his hand discarded"})
+        return None
     n = int(_chosen(answers, _field(p, "n"))[0])
     gv = port.gv()
     tv = dict(gv.get("tm_vp") or {})
@@ -1131,11 +1169,11 @@ def _tribute_finish(port, player, p, answers):
     rep = {"nid": "TM-081", "player": player, "drawn": _draw(port, player, "main", n), "minus_card": True}
     if n == 3:
         rep["resources"] = _draw(port, player, "naval")
-        rep["note"] = "discard a card of your choice (with Discard)"
     port.log("tm_event", rep)
     if n != 3:
         return None
     p["data"]["queue"] = [q for q in getattr(port, "players", lambda: list(PLAYERS))() if q != player]
+    p["data"]["discard"] = True
     return _tribute_ask(port, player, p)
 
 
@@ -1153,6 +1191,9 @@ def _tribute_ask(port, player, p):
             return _form("Kingdom Tribute", [_pick("space", f"Your unrest marker in a space of {PNAME[player]}", _space_opts(sp))]) \
                 | {"who": who, "data": {"step": "unrest", "queue": p["data"]["queue"]}}
         p["data"]["queue"] = []
+    if p["data"].pop("discard", None) and getattr(port, "hand_cards", None):
+        return _form("Kingdom Tribute", [_hand_pick("card", "Discard a card of your choice", player)]) | {
+            "who": player, "data": {"step": "discard", "queue": []}}
     return None
 
 
@@ -1171,13 +1212,42 @@ def _tribute_unrest(port, player, p, answers):
 # TM-083 Missive between Kings (partial)
 def _missive(port, player):
     port.log("tm_event", {"nid": "TM-083", "player": player, "drawn": _draw(port, player, "main", 2),
-                          "resources": _draw(port, player, "naval"), "note": "give one card (not a Home card or the Papal Bull) with Give"})
+                          "resources": _draw(port, player, "naval")})
+    if not getattr(port, "hand_cards", None):
+        return None
+    others = [q for q in getattr(port, "players", lambda: list(PLAYERS))() if q != player]
+    return _form("Missive between Kings", [_hand_pick("card", "Give this card", player, exclude=("home", "bull")),
+                                           _pick("to", "To", [{"value": q, "label": PNAME[q]} for q in others])])
+
+
+def _missive_finish(port, player, p, answers):
+    cid = _hand_chosen(port, p, answers, "card")[0]
+    to = _chosen(answers, _field(p, "to"))[0]
+    port.give_card(player, to, cid)
+    port.log("tm_event", {"nid": "TM-083", "player": player, "note": f"a card given to {PNAME[to]}"})
     return None
 
 
 # TM-099 Aixa, Palace Intrigue (partial)
 def _aixa(port, player):
     port.log("tm_event", {"nid": "TM-099", "player": player, "resources": _draw(port, player, "naval")})
+    gv = port.gv()
+    b = _board(gv, port.turn())
+    nasrid_home = [s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("home") == "nasrid"]
+    if gv.get("nasrids_surrender") or not any(b.player_of(b.controller(s)) == "spain" for s in nasrid_home):
+        port.log("tm_event", {"nid": "TM-099", "player": player,
+                              "note": "no hand is looked at: Spain holds no original Nasrid home space, or the Nasrids have surrendered"})
+        return None
+    return _form("Aixa, Palace Intrigue", [_pick("look", "Choose", [
+        {"value": "spain", "label": "(a) Spain looks at the Muslim's hand"},
+        {"value": "muslim", "label": "(b) the Muslim looks at Spain's hand"}])])
+
+
+def _aixa_finish(port, player, p, answers):
+    who = _chosen(answers, _field(p, "look"))[0]
+    other = "muslim" if who == "spain" else "spain"
+    n = getattr(port, "show_hand", lambda a, b_: 0)(other, who)
+    port.log("tm_event", {"nid": "TM-099", "player": player, "note": f"{PNAME[who]} looks at {PNAME[other]}'s hand ({n} cards, shown to him alone)"})
     return None
 
 
@@ -1290,24 +1360,61 @@ def _pcs(port, player):
 # TM-123 Jews Expelled (partial)
 def _jews(port, player):
     gv = port.gv()
-    rep = {"nid": "TM-123", "player": player,
-           "stolen": [{"from": q, "to": player, "ok": _steal(port, q, player)} for q in ("spain", "portugal") if q != player]}
+    taken = []
+    for q in ("spain", "portugal"):
+        if q == player:                                   # his own: a random card of his hand, which stays there
+            cid = getattr(port, "random_card", lambda f: None)(q)
+        else:
+            cid = _steal_id(port, q, player) if getattr(port, "hand_cards", None) else (_steal(port, q, player) or None)
+        taken.append({"from": q, "to": player, "ok": bool(cid), "id": cid if isinstance(cid, int) and not isinstance(cid, bool) else None})
+    rep = {"nid": "TM-123", "player": player, "stolen": [{k: v for k, v in t.items() if k != "id"} for t in taken]}
     if _vp(gv, "france", "vp_jews", "Jews expelled (1 VP)", 1):
         rep["vp_to"], rep["vp"] = "france", 1
     port.save_gv(gv)
     rep["drew"], rep["drawn"] = "muslim", _draw(port, "muslim", "main")
-    rep["note"] = "keep one of the two cards taken and discard the other, by hand"
     port.log("tm_event", rep)
+    ids = [t["id"] for t in taken if t["id"]]
+    if len(ids) < 2 or not getattr(port, "hand_cards", None):
+        return None
+    return _form("Jews Expelled", [_hand_pick("keep", "Keep this one (the other is discarded)", player, only=ids)]) | {"data": {"ids": ids}}
+
+
+def _jews_finish(port, player, p, answers):
+    keep = _hand_chosen(port, p, answers, "keep")[0]
+    for cid in p["data"]["ids"]:
+        if cid != keep:
+            port.discard_card(player, cid)
+    port.log("tm_event", {"nid": "TM-123", "player": player, "note": "one card kept, the other discarded"})
     return None
 
 
 # TM-127 Bartolomé de las Casas (partial)
 def _casas(port, player):
     rep = {"nid": "TM-127", "player": player, "resources": _draw(port, player, "naval"), "drawn": _draw(port, player, "main")}
+    cid = None
     if player != "spain":
-        rep["stolen"] = [{"from": "spain", "to": player, "ok": _steal(port, "spain", player)}]
-        rep["note"] = "exchange it for one of yours or give it back, with Give"
+        cid = _steal_id(port, "spain", player) if getattr(port, "hand_cards", None) else _steal(port, "spain", player)
+        rep["stolen"] = [{"from": "spain", "to": player, "ok": bool(cid)}]
     port.log("tm_event", rep)
+    if not cid or isinstance(cid, bool) or not getattr(port, "hand_cards", None):
+        return None
+    return _form("Bartolomé de las Casas", [
+        _pick("what", "The card drawn from Spain", [{"value": "return", "label": "Give it back to Spain"},
+                                                     {"value": "exchange", "label": "Keep it and give Spain one of yours instead"}]),
+        _hand_pick("give", "Your card for Spain (if you exchange)", player, exclude=("home",), lo=0)]) | {"data": {"taken": cid}}
+
+
+def _casas_finish(port, player, p, answers):
+    taken = p["data"]["taken"]
+    if _chosen(answers, _field(p, "what"))[0] == "return":
+        port.give_card(player, "spain", taken)
+        port.log("tm_event", {"nid": "TM-127", "player": player, "note": "the card goes back to Spain"})
+        return None
+    give = _hand_chosen(port, p, answers, "give")
+    if not give or give[0] == taken:
+        raise Refused("Choose one of your own cards to give Spain")
+    port.give_card(player, "spain", give[0])
+    port.log("tm_event", {"nid": "TM-127", "player": player, "note": "the card kept; one of his own given to Spain in exchange"})
     return None
 
 
@@ -1346,31 +1453,28 @@ _cp_data = lambda player, p: (p.get("data") or {}).get("cp")
 HANDLERS.update({
     "TM-036": H(_spice_begin, _spice_finish),
     "TM-081": H(_tribute_begin, _tribute_finish),
-    "TM-083": H(_missive),
-    "TM-099": H(_aixa, cp=2),
+    "TM-083": H(_missive, _missive_finish),
+    "TM-099": H(_aixa, _aixa_finish, cp=2),
     "TM-107": H(_beltr_res),
     "TM-110": H(_bga, cp=4),
     "TM-112": H(_boabdil_begin, _boabdil_finish),
     "TM-116": H(_pcs, cp=lambda player, p: 2 if player == "portugal" else 5),
-    "TM-123": H(_jews, cp=2),
-    "TM-127": H(_casas),
+    "TM-123": H(_jews, _jews_finish, cp=2),
+    "TM-127": H(_casas, _casas_finish),
     "TM-108": H(_slave_begin, _slave_finish, cp=_cp_data),
 })
 REGISTRY.update({
     "TM-036": _e("auto", "Checks the player's condition (Agadir and Tangier; Genoa or Venice; Anfa, Agadir and Zone 3) and gives the VP and the cards."),
-    "TM-081": _e("partial", "The 2 or 3 cards, the -1 Card marker for next turn and, with 3, the resource.",
-                 "With 3: each other player's unrest marker and the card you discard."),
-    "TM-083": _e("partial", "The two cards and the naval resource.", "The card you give (with Give)."),
-    "TM-099": _e("partial", "The naval resource and the 2 CP.", "Looking at the other hand (with Show)."),
+    "TM-081": _e("auto", "The 2 or 3 cards, the -1 Card marker for next turn and, with 3, the resource, each other player's unrest marker in a space of yours (each one chooses) and the card you discard (chosen from your hand)."),
+    "TM-083": _e("auto", "The two cards, the naval resource and the card you give (not a Home card or the Papal Bull) to the player you choose."),
+    "TM-099": _e("auto", "The naval resource and the 2 CP; with Spain holding an original Nasrid home space and the Nasrids not surrendered, the hand looked at (shown privately)."),
     "TM-107": _e("partial", "Tui to the Beltranejos, a regular in Tui and one in Sanabria, Portugal's VP (only once they have surrendered).",
                  "Tui's rules as a new key (20.4)."),
     "TM-110": _e("partial", "Checks the condition and gives Spain the third space; the 4 CP.", "Displacing the opposing units there."),
     "TM-112": _e("auto", "The card from the Muslim hand, Boabdil to the Spanish dungeon, Spain's choice, and if freed the VP and the Muslim's key."),
     "TM-116": _e("auto", "The dice per zone with Portuguese settlements, a resource per 5 and a VP per 6; the CP."),
-    "TM-123": _e("partial", "A random card from Spain's and Portugal's hands, France's VP, the Muslim's card, the 2 CP.",
-                 "Keeping one of the two cards and discarding the other."),
-    "TM-127": _e("partial", "The naval resource, the card and (not for Spain) a random card from the Spanish hand.",
-                 "Exchanging or returning it (with Give)."),
+    "TM-123": _e("auto", "A random card from Spain's and from Portugal's hands (your own if you are one of them), the one you keep and the other discarded, France's VP, the Muslim's card, the 2 CP."),
+    "TM-127": _e("auto", "The naval resource, the card and (not for Spain) a random card from the Spanish hand, given back or exchanged for one of yours."),
     "TM-108": _e("partial", "Either option: the resources, or the die with its card, CP or resource.",
                  "Putting one resource onto a Nao or an empty settlement."),
 })
@@ -3214,14 +3318,22 @@ def _albuq_finish(port, player, p, answers):
 def _dipmov_begin(port, player):
     gv = port.gv()
     ms_ = [m for m in MN.MINORS if m != "papacy" and not _mstate(gv, m)["resolved"] and not (m == "naples" and gv.get("naples_dissolved"))]
+    disc = [_hand_pick("discard", "Discard an additional card from your hand", player)] if getattr(port, "hand_cards", None) \
+        and port.hand_cards(player) else []
     if not ms_:
         port.log("tm_event", {"nid": "TM-072", "player": player, "note": "every minor is resolved this turn"})
-        return None
-    return _form("Diplomatic Movements", [_pick("minor", "Deactivate (then activate for you, if you may be its ally)", _minor_opts(ms_))],
-                 text="Discard an additional card from your hand (by hand).")
+        return _form("Diplomatic Movements", disc) if disc else None
+    return _form("Diplomatic Movements", disc + [_pick("minor", "Deactivate (then activate for you, if you may be its ally)",
+                                                       _minor_opts(ms_))])
 
 
 def _dipmov_finish(port, player, p, answers):
+    keys = [f["key"] for f in p["form"]["fields"]]
+    if "discard" in keys:
+        port.discard_card(player, _hand_chosen(port, p, answers, "discard")[0])
+        port.log("tm_event", {"nid": "TM-072", "player": player, "note": "an additional card of his hand discarded"})
+    if "minor" not in keys:
+        return None
     m = _chosen(answers, _field(p, "minor"))[0]
     gv = port.gv()
     rep = {"nid": "TM-072", "player": player, "deactivated": [deactivate(gv, m, port.turn())]}
@@ -3288,8 +3400,7 @@ REGISTRY.update({
     "TM-030": _e("partial", "The Garrison against England to Paris (the squadron and Casanove to a home port); the Etaples marker for North Sea trade.",
                  "Choosing another port for the squadron."),
     "TM-067": _e("auto", "Either the Nao in the Built Naos box or a settlement (with fewer than two on the Exploration Map), or Portugal's influence and the optional check; then 2 free naval moves (in the action menu)."),
-    "TM-072": _e("partial", "The minor deactivated and, if you may be its ally, activated for you.",
-                 "The extra card discarded; playing it first in the Action Phase or as a headline."),
+    "TM-072": _e("partial", "The additional card discarded, the minor deactivated and, if you may be its ally, activated for you.", "Playing it first in the Action Phase or as a headline."),
     "TM-084": _e("partial", "The card from the Spanish hand and the unoccupied unfortified space the Muslim takes next to a Nasrid one.",
                  "Checking the cavalry condition."),
     "TM-114": _e("partial", "The 2 CP.", "Spain's weddings with the +3 Dowry, on the Weddings table."),

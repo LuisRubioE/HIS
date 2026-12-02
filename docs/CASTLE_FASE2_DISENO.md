@@ -712,3 +712,22 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
 - Fuera del impulso del jugador (titular, Invierno) no hay permisos: el diario dice «a mano».
 - Quedan parciales sólo por otras cosas: Portuguese Explorations (los recursos de la segunda
   opción) y Barbary Pirates (la caravana de Tlemcen).
+
+## 26. Las cartas que tocan las manos (2 de diciembre)
+
+- Campo de formulario «de tu mano» (`events._hand_pick` / `_hand_chosen`): el formulario no
+  nombra ninguna carta, porque las variables de la partida son visibles para toda la mesa. La
+  página lo rellena con la mano propia de quien contesta (`getHand`), con las exclusiones del
+  campo (cartas de casa, la Bula Papal, o sólo ciertas instancias), y el servidor comprueba la
+  respuesta contra la mano real.
+- Puerto de eventos: `hand_cards`, `random_card`, `discard_card`, `give_card` y `show_hand`
+  (la mano se enseña en privado, como el botón Show hand); `steal_card` devuelve ahora qué
+  carta robó (`events._steal_id`).
+- Kingdom Tribute (con 3): tras los disturbios, la carta que descartas. Missive between Kings:
+  la carta que das (ni de casa ni la Bula) y a quién. Aixa: si España tiene un espacio natal
+  nazarí original y los nazaríes no se han rendido, (a) España mira la mano musulmana o (b) al
+  revés, en privado. Jews Expelled: una carta al azar de España y otra de Portugal (la propia,
+  al azar, si eres uno de ellos); te quedas una y la otra se descarta. Bartolomé de las Casas:
+  la carta robada a España se devuelve o se cambia por una tuya. Diplomatic Movements: el
+  descarte adicional.
+- Diplomatic Movements sigue parcial sólo por su momento de juego (titular o primera carta).

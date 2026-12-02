@@ -56,3 +56,44 @@ class EventPort(DbPort):
             return None
         de.retrieve_from_discard(self.db, self.game, pl, inst, self.uid, self.uname)
         return inst.card.name
+
+
+    # ── hands (the card events that discard, give, keep or show cards) ─────────
+    def hand_cards(self, faction: str) -> list:
+        """The main-deck cards in a player's hand: id, card code, name, Home card or not."""
+        return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "home": de._is_home(i.card)}
+                for i in self._hand(faction)]
+
+    def random_card(self, faction: str):
+        """A card of a player's hand drawn at random (the verifiable dice); it stays there."""
+        from ...rng import rng_for
+        cards = self._hand(faction)
+        if not cards:
+            return None
+        if self._rng is None:
+            self._rng = rng_for(self.db, self.game)
+        return self._rng.choice(cards, key=lambda i: i.id, why=f"TM: a card from {faction}'s hand at random").id
+
+    def _inst(self, inst_id: int):
+        from ... import models as m
+        return self.db.query(m.CastleGameCardInstance).filter_by(id=int(inst_id), game_id=self.game.id).first()
+
+    def discard_card(self, faction: str, inst_id: int) -> str:
+        inst = self._inst(inst_id)
+        de.discard_from_hand(self.db, self.game, self._player(faction), inst, self.uid, self.uname, notes="card event")
+        return inst.card.name
+
+    def give_card(self, frm: str, to: str, inst_id: int) -> str:
+        inst = self._inst(inst_id)
+        de.give_card(self.db, self.game, self._player(frm), self._player(to), inst, self.uid, self.uname, notes="card event")
+        return inst.card.name
+
+    def show_hand(self, frm: str, to: str) -> int:
+        """frm's hand shown privately to to's player (as the Show hand button)."""
+        pl, other = self._player(frm), self._player(to)
+        hand = self._hand(frm)
+        if pl is None or other is None or not hand:
+            return 0
+        de.show_cards_to_player(self.db, self.game, pl, other.user_id, hand, "hand", self.uid, self.uname,
+                                to_faction=to, notes="card event")
+        return len(hand)

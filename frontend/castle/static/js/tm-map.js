@@ -2942,6 +2942,7 @@ function renderImpulse() {
 // A card event waiting for its player's choices (games/tm/events.py): the form the
 // server sent (one select per single choice, a checkbox list per multiple), or
 // "do it by hand", which clears it.
+const HAND_DRAFT = {};     // the card chosen in a hand field, kept across redraws
 function renderEvent() {
   const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
   let box = document.getElementById('tm-event');
@@ -2952,6 +2953,9 @@ function renderEvent() {
   const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && ((p.asks || p.player) === me || S.ctx.canEnable());
   const queued = ((S.game.game_variables || {}).tm_event_queue || []).length;
   const field = (f) => {
+    // a card of a hand: the form names none (the game's variables are the table's); filled below from the asker's own hand
+    if (f.hand) return `<label class="text-xs" style="display:block;margin:.2rem 0">${ESC(f.label)}:
+      <select data-evf="${ESC(f.key)}" data-evhand="${ESC(f.key)}"><option value="">${f.min === 0 ? '(none)' : 'loading your hand…'}</option></select></label>`;
     const opts = f.options || [];
     if (f.max === 1) return `<label class="text-xs" style="display:block;margin:.2rem 0">${ESC(f.label)}:
       <select data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select></label>`;
@@ -2967,6 +2971,23 @@ function renderEvent() {
       <button class="btn-ghost btn-sm" data-ev="skip" title="CASTLE does nothing more with this event: you apply it by hand on the map">Do it by hand</button>
       <span class="error-msg" id="tm-ev-err"></span></div>`
       : '<div class="text-muted text-xs">Waiting for its player to choose.</div>'}`;
+  const handFields = mine ? p.form.fields.filter(f => f.hand) : [];
+  if (handFields.length) {
+    const draftKey = (f) => `${p.nid}|${p.turn}|${f.key}`;
+    S.ctx.api.getHand(S.game.id, p.asks || p.player).then(cards => {
+      handFields.forEach(f => {
+        const sel = box.querySelector(`[data-evhand="${f.key}"]`);
+        if (!sel) return;
+        const ok = (c) => c.state === 'in_hand' && !['naval', 'caravan'].includes(c.deck_type)
+          && !(f.hand.exclude.includes('home') && c.card?.is_home_card) && !(f.hand.exclude.includes('bull') && c.card?.card_natural_id === 'TM-130')
+          && (!f.hand.only || f.hand.only.includes(c.id));
+        const list = (cards || []).filter(ok);
+        sel.innerHTML = `<option value="">${f.min === 0 ? '(none)' : list.length ? 'choose…' : 'no card you may choose'}</option>`
+          + list.map(c => `<option value="${c.id}"${HAND_DRAFT[draftKey(f)] === String(c.id) ? ' selected' : ''}>${ESC(c.card?.name || '?')}${c.card?.ops_value != null ? ` (${c.card.ops_value} CP)` : ''}</option>`).join('');
+        sel.addEventListener('change', () => { HAND_DRAFT[draftKey(f)] = sel.value; });
+      });
+    }).catch(e => { const x = box.querySelector('#tm-ev-err'); if (x) x.textContent = 'Your hand could not be read: ' + e.message; });
+  }
   const send = async (btn, body) => {
     btn.disabled = true;
     try { await S.ctx.api.tmEvent(S.game.id, body); S.ctx.reload(); }
