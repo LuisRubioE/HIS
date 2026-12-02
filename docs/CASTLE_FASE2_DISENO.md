@@ -560,6 +560,7 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   queda; si no, la rechaza. Diario: `tm_action`, con la marca ⚙ auto.
 - El transporte naval cuesta 1 CP por cada Zona Marítima o puerto en que entra, 2 como mínimo (16.3); el menú lo muestra como «2+ CP» y no lo ofrece con menos de 2 CP.
 - Mover, transporte y movimiento naval, asalto, piratería y guerra exterior siguen en sus
-  herramientas del mapa (que ya descuentan sus CP); influencia, boda y guerra se anotan a
+  herramientas del mapa (que ya descuentan sus CP); influencia y boda se anotan a
   mano con su coste. Lo que no se puede hacer ahora queda plegado en «Not possible now».
 - El orden de impulsos y el gasto anotado a mano siguen en modo aviso.
+- Declarar la guerra no es una acción del impulso (9.4): se paga con cartas en el Segmento de Guerra de la Fase Diplomática, o viene de un evento (Holy War, Sultanate of Fez, Papal Bull...), de la activación de un menor o, contra el Papado, cuesta una carta al azar de la mano (21.7). Por eso no está en el menú ni en la anotación a mano.

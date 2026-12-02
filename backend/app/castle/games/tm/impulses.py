@@ -115,9 +115,12 @@ ACTIONS = {
     "foreign_war": ("Fight foreign war", 1),
     "consolidate": ("Consolidate power (France)", 1),
     "marriage": ("Promote marriage (the dowry)", None),
-    "war": ("Declare war", None),
     "other": ("Other (say which)", None),
 }
+# Declaring war is not an action of the Action Phase: it is paid with cards in the
+# War Segment of the Diplomacy Phase (9.4), or comes from an event (Holy War, Sultanate
+# of Fez, Papal Bull...), from the activation of a minor, or, against the Papacy, costs a
+# random card from the hand (21.7); none of them spends an impulse's CP.
 # Actions whose cost is a minimum, more with the distance: a naval transport is 1 CP
 # to put to sea and 1 CP for each further Sea Zone or port, so 2 at least (16.3:
 # "must have at least 2 CP remaining").

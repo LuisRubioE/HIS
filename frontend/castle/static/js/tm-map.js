@@ -2808,7 +2808,7 @@ const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 
   ['squadron', 'Build naval squadron', 2], ['corsair', 'Build corsair (Muslim)', 1], ['escort', 'Build naval escort', 1],
   ['nao', 'Build Nao (from Turn 3)', 2], ['fortress_settlement', 'Build fortress (settlement)', 2], ['fortress_main', 'Build fortress (main map)', 3],
   ['piracy', 'Initiate piracy', 2], ['influence', 'Buy diplomatic influence', null], ['foreign_war', 'Fight foreign war', 1],
-  ['consolidate', 'Consolidate power (France)', 1], ['marriage', 'Promote marriage (the dowry)', null], ['war', 'Declare war', null],
+  ['consolidate', 'Consolidate power (France)', 1], ['marriage', 'Promote marriage (the dowry)', null],
   ['other', 'Other (say which)', null]];
 // The action menu (backend castle/games/tm/actions.py): every action of the Player
 // Card with its cost now; those CASTLE carries out have their legal places and a

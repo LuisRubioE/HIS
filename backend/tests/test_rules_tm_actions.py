@@ -125,3 +125,11 @@ def test_a_naval_transport_costs_two_at_least():
     assert entry["cp"] == 2 and not warns
     _st, _e, warns = IMP.spend(st, 3, "spain", "naval_transport", cp=1)
     assert any("2 at least" in w for w in warns)
+
+
+def test_declaring_war_is_not_an_action_of_the_impulse():
+    """9.4: wars are declared in the Diplomacy Phase (paid with cards) or by events, not with an impulse's CP."""
+    assert "war" not in IMP.ACTIONS
+    assert "war" not in {r["key"] for r in A.menu(_gv(), 3, "spain")["actions"]}
+    with pytest.raises(ValueError):
+        IMP.spend(_gv()["tm_impulse"], 3, "spain", "war", cp=2)
