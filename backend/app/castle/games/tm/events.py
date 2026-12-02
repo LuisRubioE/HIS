@@ -3204,6 +3204,130 @@ REGISTRY.update({
 })
 
 
+# ── batch 11: Maximilian, Algiers Regency, Boarding and Capture ─────────────
+
+INITIAL_GARRISON = {"milan": 8, "metz": 4}
+
+
+# TM-013 Emperor Maximilian of Austria (partial; 20.7)
+def _maximilian(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-013", "player": player, "units": []}
+    b = _board(gv, port.turn())
+    sg = E.sieges(gv)
+    # 3: Milan and Metz back to their starting garrison while independent and not besieged
+    for s, n in INITIAL_GARRISON.items():
+        if s in sg or b.controller(s) not in ("independent", None) or b.player_of(b.controller(s)):
+            continue
+        have = _units_of(gv, s, ("independent",))
+        for _ in range(max(0, n - have)):
+            _ms(gv).append({"kind": "unit", "space": s, "ctype": "independent.reg.2-1", "v": 1})
+        if n > have:
+            rep["units"].append(f"{n - have} independent regulars in {mv.place_name(s)}")
+    # 4: France's foreign wars reinforced, Maximilian to the war (Burgundy first) unless besieging
+    wars = [w for w in ("war_burgundy", "war_brittany") if any(m.get("space") == w and m.get("kind") == "unit" for m in _ms(gv))]
+    for w in wars:
+        for _ in range(5):
+            _ms(gv).append({"kind": "unit", "space": w, "ctype": "independent.reg.2-1", "v": 1})
+        rep["units"].append(f"5 independent regulars on {mv.place_name(w)}")
+    mx = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") == "maximilian"), None)
+    besieging = mx is not None and mx.get("space") in sg
+    if wars and not besieging:
+        if mx is None:
+            mx = {"kind": "leader", "id": "maximilian", "space": wars[0]}
+            _ms(gv).append(mx)
+        mx["space"] = wars[0]
+        rep["units"].append(f"Maximilian on {mv.place_name(wars[0])}")
+    # 5: the event played marker (the Treaty of Senlis costs France more)
+    gv["maximilian_played"] = True
+    if not any(m.get("kind") == "piece" and m.get("type") == "maximilian_played" for m in _ms(gv)):
+        _ms(gv).append({"kind": "piece", "type": "maximilian_played", "space": "senlis"})
+    rep["note"] = "Maximilian's relief of a besieged Milan or Metz and his attack on a French-held one (20.7, 1 and 2) are played by hand" + \
+        ("; played by France, Spain executes it" if player == "france" else "")
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-033 Algiers Regency, played in the Action Phase (the Winter has its own step)
+def _algiers(port, player):
+    gv = port.gv()
+    rep = {"nid": "TM-033", "player": player, "units": []}
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "algiers", "north_africa")
+    _add_units(gv, "algiers", "ottoman.reg.1", 4)
+    for _ in range(3):
+        _ms(gv).append({"kind": "unit", "space": "algiers", "ctype": "north_africa.ns", "v": 1, "face": "C"})
+    kemal = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") == "kemal_reis"), None)
+    where = kemal.get("space") if kemal and not str(kemal.get("space") or "").startswith("dungeon.") else "algiers"
+    _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "leader" and m.get("id") in ("kemal_reis", "barbarossa"))]
+    _ms(gv).append({"kind": "leader", "id": "barbarossa", "space": where})
+    rep["units"] += ["4 Ottoman regulars and 3 corsairs in Algiers", f"Barbarossa replaces Kemal Reis ({mv.place_name(where)})"]
+    rep["control"] = ["Algiers"]
+    rep["note"] = "the 6 CP are for naval moves and piracy only, ignoring earlier piracy and placing no piracy markers"
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-049 Boarding and Capture (partial)
+def _boarding_begin(port, player):
+    gv = port.gv()
+    cat = de._tm_board_def()["catalog"]
+    mine_zones = {m.get("space") for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == player} | \
+                 {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns"
+                  and E.player_of((cat.get(m.get("ctype")) or {}).get("power")) == player}
+    naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and m.get("space") in mine_zones and XP.is_ocean(m.get("space") or "")
+            and XP._owner(m["id"]) not in (player, None) and m["id"] not in ("columbus", "vasco_da_gama") and not m.get("boarded")]
+    sqs = [i for i, m in enumerate(_ms(gv)) if m.get("kind") == "unit" and m.get("space") in mine_zones
+           and (cat.get(m.get("ctype")) or {}).get("unit") == "ns" and m.get("face") != "C"
+           and E.player_of((cat.get(m.get("ctype")) or {}).get("power")) not in (player, None)]
+    opts = [{"value": f"nao|{n}", "label": f"Nao {XP.nao(n).get('name', n)} ({PNAME.get(XP._owner(n))}) in {mv.place_name(_nao_on(gv, n)['space'])}"} for n in naos] + \
+           [{"value": f"ns|{i}", "label": f"{mv.cls_label(sp_cls(_ms(gv)[i]))} in {mv.place_name(_ms(gv)[i]['space'])}"} for i in sqs]
+    if not opts:
+        port.log("tm_event", {"nid": "TM-049", "player": player, "note": "no opponent's Nao or squadron shares a zone with yours"})
+        return None
+    return _form("Boarding and Capture", [_pick("target", "Capture", opts)])
+
+
+def sp_cls(m):
+    from . import spring as SPR
+    return SPR._cls(m)
+
+
+NAVAL_CTYPE = {"spain": "spain.ns", "portugal": "portugal.ns", "france": "france.ns", "muslim": "north_africa.ns"}
+
+
+def _boarding_finish(port, player, p, answers):
+    kind, ref = _chosen(answers, _field(p, "target"))[0].split("|")
+    gv = port.gv()
+    if kind == "nao":
+        m = _nao_on(gv, ref)
+        m["boarded"] = player
+        what = f"the Nao {XP.nao(ref).get('name', ref)} ({PNAME.get(XP._owner(ref))}) in {mv.place_name(m['space'])}"
+    else:
+        m = _ms(gv)[int(ref)]
+        before = sp_cls(m)
+        m["ctype"], m["boarded"] = NAVAL_CTYPE[player], player
+        m["face"] = "S"
+        what = f"a {mv.cls_label(before)} in {mv.place_name(m['space'])}"
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"{what} boarded: under {PNAME[player]}'s control until eliminated or recaptured"})
+    return None
+
+
+HANDLERS.update({"TM-013": H(_maximilian), "TM-033": H(_algiers, cp=6), "TM-049": H(_boarding_begin, _boarding_finish)})
+REGISTRY.update({
+    "TM-013": _e("partial", "Milan and Metz back to their starting garrison (if independent and not besieged), France's foreign wars "
+                            "reinforced with 5 independents and Maximilian, the event marker for the Treaty of Senlis.",
+                 "Maximilian's relief of a besieged Milan or Metz and his attack on a French-held one (20.7, steps 1 and 2)."),
+    "TM-033": _e("partial", "Played in the Action Phase: Algiers North African, 4 Ottoman regulars, 3 corsairs, Barbarossa for Kemal Reis, 6 CP. "
+                            "Required by the Winter: its own Winter step.",
+                 "Keeping the 6 CP for naval moves and piracy without markers."),
+    "TM-049": _e("partial", "The opponent's Nao or squadron sharing a zone with yours is boarded: the squadron joins your fleet, the Nao is marked.",
+                 "Using a boarded Nao (its moves and loot stay with its owner's tools)."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:

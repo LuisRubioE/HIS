@@ -518,6 +518,12 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Treachery! (95)**: jugada como evento, se elige el asedio y empieza el asalto (o desde la lista de asedios, «Card: immediate assault»), con todos los requisitos dispensados; si tras el asalto los sitiadores siguen superando a los de dentro, los defensores caen todos, sus líderes son capturados y el espacio cambia de manos. Desde la lista de asedios también cuenta como el impulso de quien la juega.
 - Quedan sin tocar: Emperor Maximilian (13; 20.7), la guerra otomano-veneciana (129), Boarding and Capture (49) y la Regencia de Argel (33, que resuelve el Invierno).
 
+**Tanda 11 (hecha): Maximiliano, la Regencia de Argel y Boarding and Capture, las tres parciales.**
+- Emperor Maximilian (13): Milán y Metz vuelven a su guarnición inicial (8 y 4) si son independientes y no están sitiadas; las guerras exteriores de Francia reciben 5 independientes y a Maximiliano (Borgoña primero) si no está sitiando; la marca del evento para el Tratado de Senlis. A mano: el socorro de una ciudad sitiada y el ataque a una francesa (20.7, pasos 1 y 2), que se libran ronda a ronda.
+- Algiers Regency (33) jugada en la fase de Acción: Argel norteafricana, 4 regulares otomanas, 3 corsarios, Barbarroja en lugar de Kemal Reis, 6 CP. Exigida por el Invierno, sigue su paso propio. A mano: reservar los CP para acciones navales.
+- Boarding and Capture (49): la Nao o la escuadra rival que comparte zona con una tuya queda abordada (la escuadra pasa a tu flota). A mano: el uso de una Nao abordada.
+- Solo queda sin tocar la guerra otomano-veneciana (129), una guerra exterior naval con reglas propias.
+
 **Las tandas siguientes (propuesta).**
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).

@@ -10032,6 +10032,8 @@ TM_RESPONSE_EVENTS = (
     "TM-028", "TM-030", "TM-067", "TM-072", "TM-084", "TM-114", "TM-121", "TM-126",
     # batch 10 (Treachery! goes through the immediate assault, with its own pause)
     "TM-058", "TM-060", "TM-095",
+    # batch 11 (Algiers in the Action Phase; the Winter has its own step)
+    "TM-013", "TM-033", "TM-049",
 )
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 

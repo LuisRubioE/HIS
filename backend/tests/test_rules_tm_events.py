@@ -50,7 +50,7 @@ def test_every_handler_is_marked_and_the_card_schema_carries_the_mark():
     base = dict(id=1, name="x", deck_type="main", ops_value=3, is_home_card=False, available_from_turn=1,
                 after_event_action="discard", mandatory_event=False)
     assert CastleCardOut(game_type_code="tm", card_natural_id="TM-085", **base).model_dump()["automation"]["level"] == "auto"
-    assert CastleCardOut(game_type_code="tm", card_natural_id="TM-049", **base).model_dump()["automation"] is None
+    assert CastleCardOut(game_type_code="tm", card_natural_id="TM-063", **base).model_dump()["automation"] is None
     assert CastleCardOut(game_type_code="ie", card_natural_id="TM-085", **base).model_dump()["automation"] is None
 
 
@@ -1051,3 +1051,39 @@ def test_treachery_played_as_an_event_starts_the_assault():
     assert st["kind"] == "assault" and st["battle"]["immediate"] == "TM-095"
     _walk(port, E.state(port._gv), {}, stop=("battle",))
     assert port.logged("tm_assault_result")[0]["success"]
+
+
+# ── batch 11: Maximilian, Algiers Regency, Boarding and Capture ─────────────
+
+def test_maximilian_reinforces_milan_metz_and_the_wars():
+    gv = _gv(independent=[("milan", 3, "independent.reg.2-1"), ("war_burgundy", 2, "independent.reg.2-1")])
+    port = FakeHands(gv)
+    _play(port, "TM-013", "spain")
+    assert _n(port, "milan", "independent") == 8 and _n(port, "metz", "independent") == 4
+    assert _n(port, "war_burgundy", "independent") == 7
+    assert any(m.get("id") == "maximilian" and m.get("space") == "war_burgundy" for m in port._gv["tm_markers"])
+    assert port._gv["maximilian_played"]
+
+
+def test_algiers_regency_in_the_action_phase():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "leader", "id": "kemal_reis", "space": "tunis"})
+    port = FakeHands(gv)
+    _play(port, "TM-033", "muslim")
+    b = E.board(port._gv, 1)
+    assert b.controller("algiers") == "north_africa" and _n(port, "algiers", "ottoman") == 4
+    assert any(m.get("id") == "barbarossa" and m.get("space") == "tunis" for m in port._gv["tm_markers"])
+    assert not any(m.get("id") == "kemal_reis" for m in port._gv["tm_markers"]) and port.cps == [("muslim", 6)]
+
+
+def test_boarding_a_squadron():
+    gv = _gv()
+    sea = next(iter(D["seas"]))
+    gv["tm_markers"] += [{"kind": "unit", "space": sea, "ctype": "france.ns", "v": 1, "face": "S"},
+                         {"kind": "unit", "space": sea, "ctype": "spain.ns", "v": 1, "face": "S"}]
+    port = FakeHands(gv)
+    p = _play(port, "TM-049", "france")
+    t = next(o["value"] for o in _field_of(p, "target")["options"] if o["value"].startswith("ns|"))
+    EV.answer(port, "france", {"target": t})
+    m = port._gv["tm_markers"][int(t.split("|")[1])]
+    assert m["ctype"] == "france.ns" and m["boarded"] == "france"
