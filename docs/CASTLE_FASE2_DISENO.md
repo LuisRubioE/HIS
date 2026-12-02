@@ -526,6 +526,10 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 
 **Tanda 12 (hecha): las que faltaban, todas parciales.** Armagnac rebels (68; disturbios en Auch y dos espacios vecinos que se eligen, Armagnac −3 y otras dos casas −1; a mano la guerra gratuita de Francia contra España), The Desert (71; la primera opción, 3 unidades de una formación no musulmana en un espacio natal norteafricano sin puerto, y 2 CP; a mano la segunda), Holy War (79; los 6 CP; a mano la guerra y el intercambio de unidades), Italian Renaissance (80; los 2 CP, la carta, y la elección de Francia de bajar tres casas por 1 PV; a mano el impulso nuevo) y la guerra otomano-veneciana (129; los 2 CP; a mano la guerra naval).
 
+**Completando las parciales (2 de diciembre).**
+- **La declaración de guerra gratuita**, con las mismas declaraciones legales que el Segmento de Guerra (`diplomacy.dow_options`, 9.4) y sus mismos efectos (la guerra y la influencia vetada en una menor): Sultanate of Fez (y 4 CP salvo contra España), Without Previous Declaration, Armagnac rebels (la de Francia contra España, que decide Francia), Holy War (la del musulmán) y Machiavelli. A mano: resolver una menor a la que se declara la guerra (9.4, paso 4).
+- **Recuperar una carta del descarte** (Tanto Monta, con Isabel viva): la lista del descarte sin la Bula Papal, The Plague, los eventos obligatorios ni las cartas que el jugador jugó este turno (6.2). A mano: no volver a jugarla como evento si ya lo fue este turno.
+
 **Resultado: todas las cartas de TM con evento llevan ya su marca** (59 completas y 68 parciales); solo quedan sin ella las tres que no tienen evento (63 a 65).
 
 **Las tandas siguientes (propuesta).**

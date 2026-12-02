@@ -620,11 +620,6 @@ def test_sultanate_of_fez_units_influence_and_check():
     ans.update(minor="naples", check="genoa")
     EV.answer(port, "muslim", ans)
     assert _infl(port, "naples", "muslim") == b + 1 and port.logged("tm_minor_resolved")[0]["minor"] == "genoa"
-    port = FakeHands(_gv())
-    _play(port, "TM-002", "muslim")
-    EV.answer(port, "muslim", {"option": "war"})
-    EV.answer(port, "muslim", {"target": "portugal"})
-    assert port.cps == [("muslim", 4)]
 
 
 def test_overseas_kingdom_both_options():
@@ -1113,3 +1108,62 @@ def test_the_desert_and_the_renaissance():
     assert p["asks"] == "france" and port.drawn == [("spain", "main")]
     EV.answer(port, "france", {"shift": "yes", "houses": ["bourbon", "orleans", "anjou"]})
     assert _vp(port, "france") == ["vp_renaissance"] and port.cps == [("spain", 2)]
+
+
+# ── completing the partials: free wars, the discard pile ────────────────────
+
+class FakePile(FakeHands):
+    def __init__(self, gv, pile, dice=()):
+        super().__init__(gv, dice=dice)
+        self.pile, self.taken = pile, []
+
+    def discard_pile(self, faction):
+        return self.pile
+
+    def retrieve(self, i, faction):
+        self.taken.append((i, faction))
+        return "a card"
+
+
+def test_free_war_only_where_9_4_allows_it():
+    gv = _gv()
+    opts = EV.war_targets(gv, 3, "muslim")
+    assert opts and all("|" in o["value"] for o in opts)
+    from app.castle.games.tm import diplomacy as DIP
+    port = FakeHands(gv)
+    _play(port, "TM-002", "muslim")
+    p = EV.answer(port, "muslim", {"option": "war"})
+    v = next((o["value"] for o in _field_of(p, "war")["options"] if not o["value"].endswith("|spain")), None)
+    if v:
+        EV.answer(port, "muslim", {"war": v})
+        by, tgt = v.split("|")
+        assert DIP.relation(port._gv, by, tgt) == "war" and port.cps == [("muslim", 4)]
+        assert port.logged("tm_dow")[0]["free"] == "Sultanate of Fez"
+
+
+def test_tanto_monta_retrieves_from_the_discard_pile():
+    pile = [{"id": 1, "nid": "TM-117", "name": "The Plague", "mandatory": False, "mine_this_turn": False},
+            {"id": 2, "nid": "TM-085", "name": "Peasant Revolts", "mandatory": False, "mine_this_turn": False},
+            {"id": 3, "nid": "TM-014", "name": "Master of the Atlantic", "mandatory": True, "mine_this_turn": False},
+            {"id": 4, "nid": "TM-070", "name": "Consolidation", "mandatory": False, "mine_this_turn": True}]
+    port = FakePile(_gv(), pile)
+    _play(port, "TM-005", "spain")
+    p = EV.answer(port, "spain", {"option": "retrieve"})
+    assert [o["value"] for o in _field_of(p, "card")["options"]] == ["2"]
+    EV.answer(port, "spain", {"card": "2"})
+    assert port.taken == [(2, "spain")]
+    gv = _gv()
+    gv["rulers"] = {"spain": "ferdinand_ii"}
+    port = FakePile(gv, pile)
+    _play(port, "TM-005", "spain")
+    assert EV.answer(port, "spain", {"option": "retrieve"}) is None and not port.taken      # Isabella dead
+
+
+def test_armagnac_offers_france_the_war_on_spain():
+    port = FakeHands(_gv())
+    p = _play(port, "TM-068", "spain")
+    near = [o["value"] for o in _field_of(p, "spaces")["options"]][:2]
+    p = EV.answer(port, "spain", {"spaces": near, "houses": ["bourbon", "orleans"]})
+    if p:
+        assert p["asks"] == "france" and all(o["value"].split("|")[1] in ("spain", "castile", "aragon") for o in _field_of(p, "war")["options"])
+        EV.answer(port, "france", {"war": []})

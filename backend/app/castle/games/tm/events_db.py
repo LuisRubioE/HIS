@@ -33,3 +33,26 @@ class EventPort(DbPort):
 
     def passed(self) -> set:
         return {p.faction for p in self.game.players if p.status == "confirmed" and p.passed_current_turn}
+
+    def discard_pile(self, faction: str) -> list:
+        """The main deck's discard pile (public), with what 6.2 needs to know of each card."""
+        from ... import models as m
+        turn = self.turn()
+        mine = {(r.action_data or {}).get("card_natural_id") for r in self.db.query(m.CastleActionLog).filter(
+            m.CastleActionLog.game_id == self.game.id, m.CastleActionLog.turn_number == turn,
+            m.CastleActionLog.action_type.in_(("play_event", "play_ops"))).all()
+            if (r.action_data or {}).get("faction") == faction}
+        rows = (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "discarded",
+                        m.CastleGameCardInstance.deck_type == "main").all())
+        return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "mandatory": de._is_mandatory(i.card),
+                 "mine_this_turn": i.card.card_natural_id in mine} for i in rows]
+
+    def retrieve(self, inst_id: int, faction: str):
+        from ... import models as m
+        inst = self.db.query(m.CastleGameCardInstance).filter_by(id=inst_id, game_id=self.game.id).first()
+        pl = self._player(faction)
+        if inst is None or pl is None:
+            return None
+        de.retrieve_from_discard(self.db, self.game, pl, inst, self.uid, self.uname)
+        return inst.card.name

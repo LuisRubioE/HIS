@@ -828,8 +828,12 @@ def _miscue_finish(port, player, p, answers):
 
 # TM-124 Machiavelli's "The Prince" (partial)
 def _prince_begin(port, player):
-    return _form('Machiavelli\'s "The Prince"', [_pick("minor", "+1 influence in", _minor_opts(ITALIAN))],
-                 text="The free declaration of war, if any, is made by hand.")
+    gv = port.gv()
+    fields = [_pick("minor", "+1 influence in", _minor_opts(ITALIAN))]
+    f = _war_field(gv, port.turn(), player, majors_only=False)
+    if f:
+        fields.append(f)
+    return _form('Machiavelli\'s "The Prince"', fields)
 
 
 def _prince_finish(port, player, p, answers):
@@ -838,6 +842,7 @@ def _prince_finish(port, player, p, answers):
     ch = shift_infl(gv, m, player, 1)
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-124", "player": player, "infl": [ch]})
+    _declare_if(port, player, p, answers, 'Machiavelli\'s "The Prince"')
     return None
 
 
@@ -1646,9 +1651,9 @@ def _fez_finish(port, player, p, answers):
         if c:
             check(port, c[0], "all", None)
         return None
-    if step == "war":
-        p["data"]["cp"] = 0 if _chosen(answers, _field(p, "target"))[0] == "spain" else 4
-        port.log("tm_event", {"nid": "TM-002", "player": player, "note": "declare the war by hand (9.4)"})
+    if step == "war2":
+        w = _declare_if(port, "muslim", p, answers, "Sultanate of Fez")
+        p["data"]["cp"] = 0 if w and w["target"] == "spain" else 4
         return None
     if _chosen(answers, _field(p, "option"))[0] == "units":
         sp = home_spaces(gv, port.turn(), "north_africa", "muslim")
@@ -1657,8 +1662,7 @@ def _fez_finish(port, player, p, answers):
             _pick("minor", "+1 influence in", _minor_opts(others)),
             _pick("check", "Then resolve another minor (all compete; optional)", _minor_opts(_checkable(gv, others)), 0, 1)]) \
             | {"data": {"step": "units"}}
-    return _form("Sultanate of Fez", [_pick("target", "War against", [{"value": q, "label": PNAME[q]} for q in ("spain", "portugal", "france")])]) \
-        | {"data": {"step": "war"}}
+    return _fez_war_form(port, player, p, gv)
 
 
 # TM-003 Overseas Kingdom
@@ -1782,7 +1786,7 @@ def _joanna_finish(port, player, p, answers):
 # TM-005 Tanto Monta, Monta Tanto
 def _tanto_begin(port, player):
     return _option("Tanto Monta, Monta Tanto", [("move", "Move Ferdinand to a controlled home space of Aragon or Castile; 5 CP"),
-                                                 ("retrieve", "If Isabella is alive, retrieve a card from the discard pile (by hand)")])
+                                                 ("retrieve", "If Isabella is alive, retrieve a card from the discard pile")])
 
 
 def _tanto_finish(port, player, p, answers):
@@ -1796,9 +1800,10 @@ def _tanto_finish(port, player, p, answers):
         p["data"]["cp"] = 5
         port.log("tm_event", {"nid": "TM-005", "player": player, "units": [f"Ferdinand from {mv.place_name(frm)} to {mv.place_name(sid)}"]})
         return None
+    if p["data"].get("step") == "retrieve":
+        return _tanto_retrieve(port, player, p, answers)
     if _chosen(answers, _field(p, "option"))[0] == "retrieve":
-        port.log("tm_event", {"nid": "TM-005", "player": player, "note": "retrieve the card from the discard pile by hand (6.2)"})
-        return None
+        return _tanto_retrieve_form(port, player, p, gv)
     if not any(x.get("kind") == "leader" and x.get("id") in ("ferdinand", "ferdinand_aragon") for x in _ms(gv)):
         port.log("tm_event", {"nid": "TM-005", "player": player, "note": "Ferdinand is not on the map"})
         return None
@@ -2816,7 +2821,12 @@ def _take_settlement(nid: str, zones):
         if not names:
             port.log("tm_event", {"nid": nid, "player": player, "note": "no unfortified opponent settlement in a zone you explored"})
             return None
-        return _form(REG_TITLE.get(nid, nid), [_pick("colony", "The settlement", _col_opts(gv, names))],
+        fields = [_pick("colony", "The settlement", _col_opts(gv, names))]
+        if nid == "TM-098":
+            f = _war_field(gv, port.turn(), player)
+            if f:
+                fields.append(f)
+        return _form(REG_TITLE.get(nid, nid), fields,
                      text="It becomes yours (if your force pool has none left, remove it instead, by hand); its resource goes to your Player Card.")
 
     def finish(port, player, p, answers):
@@ -2825,7 +2835,9 @@ def _take_settlement(nid: str, zones):
         _capture_settlement(port, n, player)
         rep = {"nid": nid, "player": player, "note": f"{_col_label(port.gv(), n)} taken from {PNAME.get(before, before)}"}
         if nid == "TM-098":
-            rep["note"] += "; declare war on a major power for free, if you wish, by hand"
+            w = _declare_if(port, player, p, answers, "Without Previous Declaration")
+            if w:
+                rep["war"] = f"war declared on {DIP.NAMES.get(w['target'], w['target'])}"
         port.log("tm_event", rep)
         return None
     return begin, finish
@@ -3338,6 +3350,9 @@ def _armagnac_begin(port, player):
 
 
 def _armagnac_finish(port, player, p, answers):
+    if p["data"].get("step") == "war":
+        _declare_if(port, "france", p, answers, "Armagnac rebels")
+        return None
     gv = port.gv()
     sel = ["auch"] + _chosen(answers, _field(p, "spaces"))
     for s in sel:
@@ -3345,9 +3360,9 @@ def _armagnac_finish(port, player, p, answers):
             _ms(gv).append({"kind": "status", "type": "unrest", "space": s})
     moved = [shift_noble(gv, "armagnac", -3)] + [shift_noble(gv, h, -1) for h in _chosen(answers, _field(p, "houses"))]
     port.save_gv(gv)
-    port.log("tm_event", {"nid": "TM-068", "player": player, "units": ["unrest in " + ", ".join(mv.place_name(s) for s in sel)],
-                          "nobles": moved, "note": "France may declare war on Spain for free now, by hand"})
-    return None
+    port.log("tm_event", {"nid": "TM-068", "player": player, "units": ["unrest in " + ", ".join(mv.place_name(s) for s in sel)], "nobles": moved})
+    f = _war_field(port.gv(), port.turn(), "france", only=("spain", "castile", "aragon"), label="France declares war on Spain for free (optional)")
+    return _form("Armagnac rebels", [f]) | {"who": "france", "data": {"step": "war"}} if f else None
 
 
 # TM-071 The Desert, Insufficient Supplies (partial)
@@ -3384,7 +3399,13 @@ def _desert_finish(port, player, p, answers):
 # TM-079 Holy War (partial)
 def _holywar(port, player):
     port.log("tm_event", {"nid": "TM-079", "player": player,
-                          "note": "the free declaration of war and, in its battles, trading one of your units for an enemy one of the same type: by hand"})
+                          "note": "in its battles, trading one of your units for an enemy one of the same type: by hand"})
+    f = _war_field(port.gv(), port.turn(), "muslim", majors_only=False, label="The Muslim declares war for free on (optional)")
+    return _form("Holy War", [f]) | {"who": "muslim"} if f else None
+
+
+def _holywar_finish(port, player, p, answers):
+    _declare_if(port, "muslim", p, answers, "Holy War")
     return None
 
 
@@ -3423,7 +3444,7 @@ def _otto_venice(port, player):
 HANDLERS.update({
     "TM-068": H(_armagnac_begin, _armagnac_finish),
     "TM-071": H(_desert_begin, _desert_finish, cp=_cp_d),
-    "TM-079": H(_holywar, cp=6),
+    "TM-079": H(_holywar, _holywar_finish, cp=6),
     "TM-080": H(_renaissance_begin, _renaissance_finish, cp=lambda player, p: 2),
     "TM-129": H(_otto_venice, cp=2),
 })
@@ -3436,6 +3457,83 @@ REGISTRY.update({
     "TM-080": _e("partial", "The 2 CP, the card drawn, France's choice to lower three houses for 1 VP.", "Playing the next card as a new impulse."),
     "TM-129": _e("partial", "The 2 CP.", "The naval foreign war itself (20.9)."),
 })
+
+
+# ── completing the partial cards: free declarations of war, the discard pile ─
+
+def war_targets(gv, turn: int, player: str, majors_only: bool = True, only=None) -> list:
+    """The declarations this player may make now (diplomacy.dow_options, 9.4), as options "by|target"."""
+    from types import SimpleNamespace
+    port = SimpleNamespace(gv=gv, turn=turn, tordesillas_played=lambda: bool(gv.get("treaty_tordesillas")))
+    out = []
+    for o in DIP.dow_options(port, player):
+        if o["cost"] is None or (majors_only and o["minor"]) or (only and o["target"] not in only):
+            continue
+        out.append({"value": f"{o['by']}|{o['target']}", "label": f"{DIP.NAMES.get(o['by'], o['by'])} on {DIP.NAMES.get(o['target'], o['target'])}"})
+    return out
+
+
+def free_war(port, player: str, value: str, card: str) -> dict:
+    """A declaration of war at no cost (9.4): the war, and a minor's influence barred, as in the War Segment."""
+    by, tgt = value.split("|")
+    gv = port.gv()
+    DIP._set_relation(gv, by, tgt, "war")
+    if tgt in DIP.MINORS:
+        e = _entry(gv, tgt)
+        infl = dict(_mstate(gv, tgt)["infl"])
+        infl[player] = 0
+        e["infl"] = infl
+        e["banned"] = sorted(set(e.get("banned") or []) | {player})
+    port.save_gv(gv)
+    port.log("tm_dow", {"faction": player, "wars": [{"by": DIP.NAMES.get(by, by), "target": DIP.NAMES.get(tgt, tgt)}], "cost": 0,
+                        "paid": [], "war_preparations": False, "free": card})
+    return {"by": by, "target": tgt}
+
+
+def _war_field(gv, turn, player, majors_only=True, only=None, label="Declare war for free on (optional)"):
+    opts = war_targets(gv, turn, player, majors_only, only)
+    return _pick("war", label, opts, 0, 1) if opts else None
+
+
+def _declare_if(port, player, p, answers, card) -> Optional[dict]:
+    f = next((f for f in p["form"]["fields"] if f["key"] == "war"), None)
+    v = _chosen(answers, f) if f else []
+    return free_war(port, player, v[0], card) if v else None
+
+
+# TM-002 Sultanate of Fez, option b: the free war, and 4 CP unless against Spain
+def _fez_war_form(port, player, p, gv):
+    f = _war_field(gv, port.turn(), "muslim", label="War on")
+    if not f:
+        port.log("tm_event", {"nid": "TM-002", "player": player, "note": "no declaration of war is possible now"})
+        return None
+    f["min"] = 1
+    return _form("Sultanate of Fez", [f]) | {"data": {"step": "war2"}}
+
+
+# TM-005 Tanto Monta, option b: a card from the discard pile (6.2)
+NO_RETRIEVE = {"TM-130", "TM-117"}
+
+
+def _tanto_retrieve_form(port, player, p, gv):
+    if (gv.get("rulers") or {}).get("spain") in ("ferdinand_ii", "cardinal_cisneros"):
+        port.log("tm_event", {"nid": "TM-005", "player": player, "note": "Isabella has died: no card may be retrieved"})
+        return None
+    pile = getattr(port, "discard_pile", lambda f: [])(player)
+    opts = [{"value": str(c["id"]), "label": c["name"]} for c in pile if c["nid"] not in NO_RETRIEVE and not c["mandatory"] and not c["mine_this_turn"]]
+    if not opts:
+        port.log("tm_event", {"nid": "TM-005", "player": player, "note": "no card in the discard pile may be retrieved"})
+        return None
+    return _form("Tanto Monta, Monta Tanto", [_pick("card", "Retrieve from the discard pile", sorted(opts, key=lambda o: o["label"]))],
+                 text="Not the Papal Bull, The Plague, a Mandatory Event, nor a card you played this turn; "
+                      "a card already played as an event this turn may not be played as an event again.") | {"data": {"step": "retrieve"}}
+
+
+def _tanto_retrieve(port, player, p, answers):
+    cid = int(_chosen(answers, _field(p, "card"))[0])
+    name = getattr(port, "retrieve", lambda i, f: None)(cid, player)
+    port.log("tm_event", {"nid": "TM-005", "player": player, "note": f"{name or 'the card'} retrieved from the discard pile"})
+    return None
 
 
 # ── the flow ─────────────────────────────────────────────────────────────────
@@ -3550,3 +3648,21 @@ def skip(port, by: str, moderator: bool = False) -> Optional[dict]:
     if nxt:
         _run(port, nxt["nid"], nxt["name"], nxt["player"], nxt.get("headline", False))
     return pending(port.gv())
+
+
+# the marks of the cards completed after batch 12
+REGISTRY.update({
+    "TM-002": _e("auto", "Either the units, the influence and the status check (all compete); or the free declaration of war "
+                         "(only the legal ones, 9.4) and 4 CP unless it is against Spain."),
+    "TM-005": _e("partial", "Either Ferdinand to the space chosen and 5 CP, or (Isabella alive) the card chosen from the discard pile "
+                            "(not the Papal Bull, The Plague, a Mandatory Event, nor one you played this turn).",
+                 "Not playing that card as an event again this turn if it already was."),
+    "TM-068": _e("auto", "Unrest in Auch and the two spaces chosen next to it, Armagnac -3, two other houses -1, and France's "
+                         "optional free declaration of war on Spain."),
+    "TM-079": _e("partial", "The Muslim's optional free declaration of war (only the legal ones) and the 6 CP.",
+                 "Trading units in its battles; a minor declared on is resolved by hand (9.4 step 4)."),
+    "TM-098": _e("partial", "The opponent's settlement in Zones 1 to 3 becomes yours, its resource to your card, the optional free "
+                            "declaration of war, the 3 CP.", "Removing it instead when your force pool has no settlement left."),
+    "TM-124": _e("partial", "The optional free declaration of war, the 3 CP, +1 influence on an Italian minor.",
+                 "A minor declared on is resolved by hand (9.4 step 4)."),
+})
