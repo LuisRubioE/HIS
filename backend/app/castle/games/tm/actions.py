@@ -22,10 +22,16 @@ Carried out here (rules 12 and 17 of the printed rulebook):
   strategic space with the player's land units in it, a simple one with them in
   it or next to it and no enemy land unit next to it, passes not counting);
   remove unrest (1; 12.4: the same presence, no LoC needed);
-  consolidate power (1, France: a noble house +1).
+  consolidate power (1, France: a noble house +1);
+  buy diplomatic influence (21.5: one level on a minor's column, the cost printed
+  on the level it moves into; not at level 6, not once the minor is resolved this
+  turn, not after declaring war on it, not on a dissolved Naples);
+  promote a marriage (19, Spain from Turn 3: 1 to 5 CP more of dowry for a living,
+  unmarried child with a suitor free; the heir John takes his full +4 for 1 CP;
+  not Isabella and Afonso under the Peace of Alcacovas, who marry at once).
 Done with the map's own tools (their CP spent by the server already): moving a
-formation, naval transport, assault, piracy, Fight Foreign War. Noted with the
-amount: buying influence, the dowry, declaring war.
+formation, naval transport, assault, piracy, Fight Foreign War. Declaring war is
+not an action of the impulse (9.4).
 """
 import copy
 from typing import Dict, List, Optional
@@ -136,11 +142,39 @@ def _sagres(gv) -> bool:
     return bool(gv.get("tm_sagres_played"))
 
 
+def _infl_level(gv, m: str, player: str) -> int:
+    from . import minors as MN
+    return MN.minor_state(gv, m, _d()["powers"])["infl"][player]
+
+
+def _dowry_choice(choice: Optional[str]):
+    """'isabella:2' -> ('isabella', 2)."""
+    try:
+        b, n = (choice or "").split(":")
+        return b, int(n)
+    except ValueError:
+        return None, 0
+
+
 def cost_for(gv, turn: int, player: str, action: str, choice: Optional[str] = None) -> Optional[int]:
-    """The CP an action costs now; recruiting Nasrid cavalry costs 2 (17.2)."""
+    """The CP an action costs now; recruiting Nasrid cavalry costs 2 (17.2); influence
+    what its next level says (21.5); a dowry the CP invested (19)."""
+    from . import minors as MN
     base = None
     if action == "cavalry" and choice and (_d()["spaces"].get(choice) or {}).get("home") == "nasrid":
         base = 2
+    if action == "influence":
+        if choice not in MN.MINORS:
+            return None
+        lvl = _infl_level(gv, choice, player)
+        if lvl >= 6:
+            return None
+        base = MN.infl_cost(choice, lvl + 1)
+    if action == "marriage":
+        _b, n = _dowry_choice(choice)
+        if n < 1:
+            return None
+        base = n
     return IMP.cost_now(gv.get("tm_impulse"), turn, player, action, base=base)
 
 
@@ -214,6 +248,33 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         sps = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"})
         return [{"value": s, "label": mv.place_name(s)} for s in sps
                 if s in _d()["spaces"] and (_land_units(gv, s, player) or _adjacent_presence(gv, s, player))]
+    if action == "influence":
+        from . import minors as MN
+        out = []
+        for m in MN.MINORS:
+            st = MN.minor_state(gv, m, _d()["powers"])
+            lvl = st["infl"][player]
+            if lvl >= 6 or st["resolved"] or player in (st.get("banned") or []) or (m == "naples" and gv.get("naples_dissolved")):
+                continue
+            out.append({"value": m, "label": f"{mv.power_name(m)}: {lvl} → {lvl + 1} ({MN.infl_cost(m, lvl + 1)} CP)"})
+        return out
+    if action == "marriage":
+        if player != "spain" or turn < 3:
+            return []
+        w = W.wed_state(gv)
+        out = []
+        for b in W.BRIDES:
+            if W.ROYAL_TURN[b] > turn or not W.alive(w, b, turn) or W.marriage_on(w, b, turn):
+                continue
+            x = W.suitor_of(w, b, turn)
+            if not x or (b == "isabella" and x == "afonso" and gv.get("peace_alcacovas")):
+                continue
+            cur = w["dowry"].get(b, 0)
+            top = 1 if b == "john" else 5
+            for n in range(1, top - cur + 1):
+                out.append({"value": f"{b}:{n}", "label": f"{W.royal_name(b)} and {W.royal_name(x)}: dowry {cur} → {cur + n} "
+                                                          f"(+{W.dowry_mod(b, cur + n)}), {n} CP"})
+        return out
     if action == "consolidate":
         if player != "france":
             return []
@@ -224,7 +285,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
 
 
 SERVER = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "escort", "nao",
-          "fortress_main", "fortress_settlement", "control", "unrest", "consolidate")
+          "fortress_main", "fortress_settlement", "control", "unrest", "consolidate", "influence", "marriage")
 ON_THE_MAP = {"move_clear": "drag the formation on the map", "move_pass": "drag the formation on the map (over a pass)",
               "naval_transport": "drag the formation by sea on the map", "naval_move": "drag the squadrons on the map",
               "assault": "the siege list (Assault)", "piracy": "the Piracy button", "foreign_war": "the war card (Fight)"}
@@ -246,10 +307,13 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             row["at_least"] = True
         if key in SERVER:
             ch = choices(gv, turn, player, key)
-            if key == "cavalry" and ch and any("2 CP" in o["label"] for o in ch):
-                row["cost_min"] = IMP.cost_now(st, turn, player, key, base=2)    # Nasrid cavalry (17.2)
-                if all("2 CP" in o["label"] for o in ch):
-                    row["cost"] = row["cost_min"]
+            for o in ch:                    # each choice with its own cost (Nasrid cavalry, influence, dowry)
+                o["cp"] = cost_for(gv, turn, player, key, o["value"])
+            costs = [o["cp"] for o in ch if o["cp"] is not None]
+            if costs:
+                row["cost"] = min(costs)
+                if max(costs) > min(costs):
+                    row["at_least"] = True
             row["choices"] = ch
             why = None
             if not ch:
@@ -328,4 +392,14 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
     elif action == "consolidate":
         from .events import shift_noble
         rep["noble"] = shift_noble(gv, choice, 1)
+    elif action == "influence":
+        from .events import shift_infl
+        rep["influence"] = shift_infl(gv, choice, player, 1)
+    elif action == "marriage":
+        from . import weddings as W
+        b, n = _dowry_choice(choice)
+        w = W.wed_state(gv)
+        w["dowry"][b] = w["dowry"].get(b, 0) + n
+        gv["tm_weddings"] = w
+        rep["dowry"] = {"bride": b, "to": w["dowry"][b], "mod": W.dowry_mod(b, w["dowry"][b])}
     return gv, rep

@@ -110,7 +110,8 @@ def test_nasrid_cavalry_shows_its_lower_cost():
     row = _row(A.menu(gv, 3, "muslim"), "cavalry")
     if not any("2 CP" in o["label"] for o in row["choices"]):
         pytest.skip("no Nasrid home space free in this board")
-    assert row["cost_min"] == 2 and row["cost"] == 3
+    assert row["cost"] == 2 and row["at_least"]
+    assert {o["cp"] for o in row["choices"]} == {2, 3}
     nasrid = next(o["value"] for o in row["choices"] if "2 CP" in o["label"])
     assert A.cost_for(gv, 3, "muslim", "cavalry", nasrid) == 2
 
@@ -133,3 +134,43 @@ def test_declaring_war_is_not_an_action_of_the_impulse():
     assert "war" not in {r["key"] for r in A.menu(_gv(), 3, "spain")["actions"]}
     with pytest.raises(ValueError):
         IMP.spend(_gv()["tm_impulse"], 3, "spain", "war", cp=2)
+
+
+
+def test_buying_influence_one_level_at_the_printed_cost():
+    """21.5: one level, costing what the level it moves into says; the Papacy and Navarre 2 CP from level 4."""
+    from app.castle.games.tm import minors as MN
+    gv = _gv()
+    row = _row(A.menu(gv, 3, "spain"), "influence")
+    assert row["server"] and not row["why_not"]
+    assert {o["value"] for o in row["choices"]} == set(MN.MINORS)
+    gv2, rep = A.execute(gv, 3, "spain", "influence", "navarre")      # Spain starts at 1 on Navarre
+    assert rep["influence"]["from"] == 1 and rep["influence"]["to"] == 2
+    assert MN.minor_state(gv2, "navarre", D["powers"])["infl"]["spain"] == 2
+    gv2["tm_minors"]["navarre"]["infl"]["spain"] = 3
+    assert A.cost_for(gv2, 3, "spain", "influence", "navarre") == 2                   # into level 4
+    assert A.cost_for(gv2, 3, "spain", "influence", "venice") == 1
+    gv2["tm_minors"]["navarre"]["infl"]["spain"] = 6
+    gv2["tm_minors"]["venice"] = dict(gv2["tm_minors"].get("venice") or {}, resolved=True)
+    gv2["tm_minors"]["genoa"] = {"banned": ["spain"]}
+    vals = {o["value"] for o in A.choices(gv2, 3, "spain", "influence")}
+    assert not vals & {"navarre", "venice", "genoa"}
+    with pytest.raises(A.Refused):
+        A.execute(gv2, 3, "spain", "influence", "navarre")
+
+
+def test_promoting_a_marriage_raises_the_dowry():
+    """19: Spain from Turn 3; each CP one more of dowry (5 at most); the heir John his full +4 for 1 CP."""
+    from app.castle.games.tm import weddings as W
+    gv = _gv()
+    assert _row(A.menu(gv, 3, "france"), "marriage")["why_not"]
+    assert _row(A.menu(gv, 2, "spain"), "marriage")["why_not"]
+    vals = [o["value"] for o in A.choices(gv, 3, "spain", "marriage")]
+    assert "isabella:1" in vals and "isabella:5" in vals and not any(v.startswith("john") for v in vals)   # John from Turn 4
+    assert A.cost_for(gv, 3, "spain", "marriage", "isabella:3") == 3
+    gv2, rep = A.execute(gv, 3, "spain", "marriage", "isabella:2")
+    assert W.wed_state(gv2)["dowry"]["isabella"] == 2 and rep["dowry"]["mod"] == 1
+    vals = [o["value"] for o in A.choices(gv2, 3, "spain", "marriage")]
+    assert "isabella:3" in vals and "isabella:4" not in vals                       # 2 + 3 = 5 at most
+    assert [v for v in (o["value"] for o in A.choices(gv2, 4, "spain", "marriage")) if v.startswith("john")] == ["john:1"]
+    assert not any(o["value"].startswith("isabella") for o in A.choices(dict(gv2, peace_alcacovas=True), 3, "spain", "marriage"))

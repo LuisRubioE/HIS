@@ -2833,7 +2833,7 @@ function menuHtml(last, used, total) {
       const off = a.why_not || tooDear;
       return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
         ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
-          : `<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${_menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}</option>`).join('')}</select>
+          : `<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${o.cp != null && o.cp > left ? ' disabled' : _menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}</option>`).join('')}</select>
              <button class="btn-primary btn-sm" data-act="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do</button>`}</div>`;
     }
     return `<div class="tm-act map${tooDear ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
@@ -2878,7 +2878,7 @@ function renderImpulse() {
       · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
     if (!ro && last.player === me) h += menuHtml(last, used, total);
     if (!ro && last.player === me) {
-      h += `<div class="tm-row text-xs"><span class="tm-lbl" title="For what the menu does not carry out (influence, marriage, war...) or what was done by hand">Or note by hand</span>
+      h += `<div class="tm-row text-xs"><span class="tm-lbl" title="For what the menu does not carry out, or what was done by hand">Or note by hand</span>
         <select id="tm-cp-act">${TM_ACTIONS.filter(a => !['move_clear', 'move_pass', 'assault', 'piracy'].includes(a[0])).map(a => `<option value="${a[0]}" data-cost="${a[2] ?? ''}">${ESC(a[1])}${a[2] != null ? ` (${a[2]} CP)` : ''}</option>`).join('')}</select>
         <input id="tm-cp-n" type="number" min="0" max="10" placeholder="CP" style="width:3.2rem" title="Leave empty for the action's cost; required when it varies">
         <input id="tm-cp-note" placeholder="where / what" style="width:9rem">

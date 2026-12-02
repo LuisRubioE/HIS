@@ -34,6 +34,17 @@ LINES = {
 }
 INFL_START = {"papacy": {"portugal": 1}, "navarre": {"spain": 1}, "venice": {"muslim": 1, "france": 2},
               "genoa": {"portugal": 2}, "florence": {"france": 1, "muslim": 2}, "naples": {"portugal": 1, "spain": 3}}
+# What moving a marker into each level costs (21.5; printed on the Diplomatic
+# Influence Table): the Papacy and Navarre 1 CP for levels 1-3 and 2 CP for 4-6
+# (Navarre also in 21.7), the Italian states 1 CP throughout.
+INFL_COST = {"papacy": (1, 1, 1, 2, 2, 2), "navarre": (1, 1, 1, 2, 2, 2), "venice": (1,) * 6, "genoa": (1,) * 6,
+             "florence": (1,) * 6, "naples": (1,) * 6}
+
+
+def infl_cost(m: str, to_level: int) -> int:
+    return INFL_COST[m][to_level - 1]
+
+
 POPES = ("paul_ii", "sixtus_iv", "innocent_viii", "alexander_vi", "julius_ii", "leo_x")
 MODES = ("all", "event", "pope", "curia")
 SPANISH = {"castile", "aragon", "spain"}
