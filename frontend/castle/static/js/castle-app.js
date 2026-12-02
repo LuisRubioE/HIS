@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=83';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=76';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=77';
 import { renderIeMap, ieBusy } from './ie-map.js?v=18';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).

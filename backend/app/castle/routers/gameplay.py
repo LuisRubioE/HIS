@@ -1885,6 +1885,13 @@ def tm_assault(
     if not body.card:
         deck_engine.tm_spend_cp(db, game, player, "assault", current_user.id, current_user.display_name, auto=True,
                                 note=body.space)
+    elif body.card == "TM-095":
+        # Treachery! is an event played in its player's impulse (the response cards are not)
+        by = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+        by_pl = next((p for p in game.players if p.faction == by and p.status == "confirmed"), None)
+        card = db.query(castle_models.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-095").first()
+        if by_pl is not None and card is not None:
+            deck_engine.tm_impulse_note(db, game, by_pl, "event", current_user.id, current_user.display_name, card=card, cp=0)
     db.commit()
     return {"engagement": _public(st)}
 

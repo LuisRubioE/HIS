@@ -1010,3 +1010,44 @@ def test_diplomatic_movements_and_raids():
         s = _opt0(p, "space")
         EV.answer(port, "muslim", {"space": s})
         assert E.board(port._gv, 1).controller(s) == "nasrid"
+
+
+# ── batch 10: the impulse cards ─────────────────────────────────────────────
+
+def _imp(gv, current):
+    gv["tm_impulse"] = {"turn": 1, "n": 3, "current": current, "log": [], "passes": 0}
+    return gv
+
+
+def test_holy_inquisition_skips_the_christian_impulse():
+    port = FakeHands(_imp(_gv(), "spain"))
+    _play(port, "TM-060", "muslim")
+    st = port._gv["tm_impulse"]
+    assert st["current"] == "france" and st["log"][-1]["kind"] == "skipped" and st["log"][-1]["player"] == "spain"
+    port = FakeHands(_imp(_gv(), "muslim"))
+    _play(port, "TM-060", "spain")
+    assert port._gv["tm_impulse"]["current"] == "muslim"                       # not a Christian player: nothing
+
+
+def test_strategic_anticipation_adds_an_impulse_before_the_opponent():
+    port = FakeHands(_imp(_gv(), "spain"))
+    _play(port, "TM-058", "france")
+    st = port._gv["tm_impulse"]
+    assert st["current"] == "spain" and st["log"][-1] == {"n": 4, "player": "france", "kind": "anticipation",
+                                                           "card": "Strategic Anticipation", "cp": 3}
+
+
+def test_treachery_played_as_an_event_starts_the_assault():
+    from tests.test_rules_tm_assault import _besieged
+    from tests.test_rules_tm_engagement import _walk
+    gv, to = _besieged(n_out=4, n_in=1, impulse=0)
+    gv["tm_vp"] = {"store": {p: [] for p in EV.PLAYERS}, "flags": {}}
+    port = FakeHands(gv, dice=[1, 1, 1, 1, 1])
+    port.impulses = lambda p: 1
+    p = _play(port, "TM-095", "portugal")
+    assert to in [o["value"] for o in _field_of(p, "space")["options"]]
+    EV.answer(port, "portugal", {"space": to})
+    st = port._gv["tm_engagement"]
+    assert st["kind"] == "assault" and st["battle"]["immediate"] == "TM-095"
+    _walk(port, E.state(port._gv), {}, stop=("battle",))
+    assert port.logged("tm_assault_result")[0]["success"]

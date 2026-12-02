@@ -1165,6 +1165,7 @@ function openImmediateAssault(sid, siege) {
     <div class="text-muted text-xs" style="margin-bottom:.5rem">${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults${mine ? ' with the formation below' : ' with every besieging unit there'}. The server refuses a card you do not hold.</div>
     <label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" checked> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>
     <label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>
+    <label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-095"> <strong>Treachery!</strong> (an event, in your impulse): every requirement waived; if the besiegers still outnumber those inside after it, the defenders are all eliminated and the space is taken</label>
     ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
     <div id="tm-imm-picks" class="text-xs" style="margin-top:.4rem"></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
@@ -2819,7 +2820,7 @@ function renderImpulse() {
   const me = S.ctx.faction(), ro = S.ctx.readOnly();
   const imps = (st.log || []).filter(e => e.kind !== 'response');
   const last = imps.slice(-1)[0];
-  const what = (e) => e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
+  const what = (e) => e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
   let h = `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
     ${st.current ? `${st.current === me ? '<strong>your impulse next</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse next`}` : 'everybody has passed'}
     <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and the CP of each impulse, and warns, in the journal and the Problems list, when something goes out of order or beyond the CP. It does not refuse yet.">(warn only)</span>`;

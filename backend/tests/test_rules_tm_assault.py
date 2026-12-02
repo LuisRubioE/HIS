@@ -378,3 +378,16 @@ def test_the_database_draws_to_a_hand(new_game, db):
         left = db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, deck_type=d, state="in_deck").count()
         assert port.draw_to_hand("spain", d) == bool(left)
         assert count(d) == before[d] + (1 if left else 0)
+
+
+def test_treachery_waives_everything_and_takes_the_space_if_still_outnumbered():
+    """TM-095: an assault with no requirement; the attackers miss, but outnumber those inside:
+    the defenders are eliminated and the space taken."""
+    gv, to = _besieged(n_out=4, n_in=1, impulse=0)
+    port, st = _immediate(gv, to, "portugal", "TM-095", dice=[1, 1, 1] + [1, 1], hands={"portugal": ["TM-095"]}, impulse=1)
+    start = port.logged("tm_assault_start")[0]
+    assert not start["warnings"] and start["card"] == "TM-095"
+    st = _walk(port, st, {}, stop=("battle",))
+    assert port.logged("tm_assault_treachery") and port.logged("tm_assault_result")[0]["success"]
+    from app.castle.games.tm import engagement as E2
+    assert E2.player_of(E2.board(port._gv, 1).controller(to)) == "portugal"

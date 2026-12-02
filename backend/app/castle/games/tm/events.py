@@ -3126,6 +3126,84 @@ REGISTRY.update({
 })
 
 
+# ── batch 10: the impulse cards and Treachery! ──────────────────────────────
+
+from . import impulses as IMP
+
+
+def _impulse(gv, turn: int) -> Optional[dict]:
+    st = gv.get("tm_impulse")
+    return dict(st) if isinstance(st, dict) and st.get("turn") == turn else None
+
+
+# TM-060 Holy Inquisition
+def _inquisition(port, player):
+    gv = port.gv()
+    st = _impulse(gv, port.turn())
+    target = (st or {}).get("current")
+    rep = {"nid": "TM-060", "player": player}
+    if not st or target not in CHRISTIAN or target == player:
+        rep["note"] = "not playable now: it is played just before a Christian player (not you) begins his impulse"
+        port.log("tm_event", rep)
+        return None
+    passed = getattr(port, "passed", lambda: set())()
+    st["log"] = list(st.get("log") or []) + [{"n": int(st.get("n") or 0) + 1, "player": target, "kind": "skipped", "card": "Holy Inquisition", "cp": 0}]
+    st["n"] = int(st.get("n") or 0) + 1
+    st["current"] = IMP.next_after(target, set(passed))
+    port.save_gv(dict(gv, tm_impulse=st))
+    rep["note"] = f"{PNAME[target]}'s impulse is skipped; next: {PNAME.get(st['current'], 'nobody')}"
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-058 Strategic Anticipation
+def _anticipation(port, player):
+    gv = port.gv()
+    st = _impulse(gv, port.turn())
+    rep = {"nid": "TM-058", "player": player}
+    cur = (st or {}).get("current")
+    if not st or not cur or cur == player:
+        rep["note"] = "not playable now: it is played just before an opponent begins his impulse"
+        port.log("tm_event", rep)
+        return None
+    st["log"] = list(st.get("log") or []) + [{"n": int(st.get("n") or 0) + 1, "player": player, "kind": "anticipation",
+                                               "card": "Strategic Anticipation", "cp": 3}]
+    st["n"] = int(st.get("n") or 0) + 1
+    port.save_gv(dict(gv, tm_impulse=st))
+    rep["note"] = f"3 CP of actions now (a resource may extend them); then {PNAME[cur]} takes his impulse"
+    port.log("tm_event", rep)
+    return None
+
+
+# TM-095 Treachery!, played as an event: the siege to betray, then the assault (assault.py)
+def _treachery_begin(port, player):
+    from . import sieges as SGS
+    sg = SGS.sieges(port.gv())
+    if not sg:
+        port.log("tm_event", {"nid": "TM-095", "player": player, "note": "no space under siege"})
+        return None
+    return _form("Treachery!", [_pick("space", "The besieged space", _space_opts(sorted(sg)))])
+
+
+def _treachery_finish(port, player, p, answers):
+    from . import assault as AS
+    sid = _chosen(answers, _field(p, "space"))[0]
+    try:
+        AS.start(port, sid, [], player, card="TM-095", played=True)
+    except E.Refused as e:
+        raise Refused(str(e))
+    return None
+
+
+HANDLERS.update({"TM-060": H(_inquisition), "TM-058": H(_anticipation), "TM-095": H(_treachery_begin, _treachery_finish)})
+REGISTRY.update({
+    "TM-060": _e("auto", "The Christian player whose impulse was about to begin loses it; the next in order plays."),
+    "TM-058": _e("auto", "An extra impulse of 3 CP before the opponent's (it may be extended with a resource); his turn comes next."),
+    "TM-095": _e("auto", "Played as an event (or from the siege list): an assault on the siege you choose with every requirement waived; if the besiegers still "
+                         "outnumber those inside, the defenders are eliminated, their leaders captured and the space taken."),
+})
+
+
 # ── the flow ─────────────────────────────────────────────────────────────────
 
 def has_handler(nid: Optional[str]) -> bool:

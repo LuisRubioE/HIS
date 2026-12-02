@@ -229,7 +229,15 @@ def defender_dice(f: dict, cards: list) -> Tuple[int, int]:
 #     may take place regardless of the presence of defending naval squadrons in
 #     the port or adjacent sea zones, if the port was just placed under siege
 #     this impulse, and even if the assaulting power is not the active power."
-IMMEDIATE = {"TM-052": ("previous",), "TM-055": ("previous", "blockade", "blockade_port")}
+#   TM-095 Treachery! (an event): "Play against any fortified space that is currently
+#     under siege, even a space where a besieging power does not meet the requirements
+#     for assault (either because of a lack of a LOC or because of the presence of naval
+#     units). Immediately initiate an assault by a besieging power ... If after the
+#     assault, the besieging units still outnumber the units within: all defending units
+#     are eliminated; defending leaders are captured; space becomes controlled by
+#     besieging power." Every requirement is waived but the siege itself.
+IMMEDIATE = {"TM-052": ("previous",), "TM-055": ("previous", "blockade", "blockade_port"),
+             "TM-095": ("previous", "blockade", "blockade_port", "loc", "once", "river", "units", "formation")}
 
 
 def immediate_problem(gv, turn, sid: str, card: str, impulse: int) -> Optional[dict]:
@@ -246,7 +254,7 @@ def immediate_problem(gv, turn, sid: str, card: str, impulse: int) -> Optional[d
     return None
 
 
-def start(port, sid: str, picks: list, player: str, card: Optional[str] = None) -> dict:
+def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, played: bool = False) -> dict:
     """An assault by player's formation (picks); or, with card (IMMEDIATE),
     played by player for the besieging power: then the besieger assaults, with
     the picks if player is the besieger, else with every besieging unit there."""
@@ -260,7 +268,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None) 
         siege = SG.sieges(gv).get(sid)
         if not siege:
             raise E.Refused("the space must be under siege (15.1)")
-        if not port.holds(by, card):
+        if not played and not port.holds(by, card):          # played: already played as an event (Treachery!)
             raise E.Refused("You do not hold that card")
         player = siege["besieger"]
         if by != player or not picks:
@@ -282,7 +290,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None) 
     if hard:
         raise E.Refused("; ".join(r["text"] for r in hard))
     warn = [r["text"] for r in reqs if not r["ok"]]
-    card_name = port.play_out(by, card) if card else None
+    card_name = (port.play_out(by, card) if not played else card) if card else None
     inside = SG.inside_powers(gv, sid, powers)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
           "mover": player, "powers": powers, "from": sid, "to": sid, "picks": picks, "warnings": warn,
@@ -413,6 +421,13 @@ def _result(port, st: dict) -> dict:
     left_def = B.forces(gv, sid, b["def"]["powers"])["total"] if b["def"]["powers"] else 0
     left_att = B.forces(gv, sid, b["att"]["powers"])
     success = r["att"]["hits"] >= 1 and left_def == 0 and left_att["total"] >= 1
+    if not success and b.get("immediate") == "TM-095" and left_att["total"] > left_def:
+        # Treachery!: the besiegers still outnumber those inside: the defenders are all eliminated
+        gone = [m for m in E._ms(gv) if m.get("kind") == "unit" and m.get("space") == sid and E._power(m) in b["def"]["powers"]]
+        gv = dict(gv, tm_markers=[m for m in E._ms(gv) if m not in gone])
+        port.save_gv(dict(gv, tm_engagement=st))
+        port.log("tm_assault_treachery", {"id": st["id"], "place": mv.place_name(sid), "eliminated": sum(int(m.get("v") or 1) for m in gone)})
+        success = True
     if success:
         gv, info = _take(gv, st)
         port.save_gv(dict(gv, tm_engagement=st))

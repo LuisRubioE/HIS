@@ -512,6 +512,12 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Parciales**: Treaty of Etaples (30, también en el Invierno del turno 3; la guarnición contra Inglaterra a París, la escuadra y Casanove a un puerto natal, el marcador de Étaples para el comercio del Mar del Norte), Albuquerque (67; la Nao o la influencia y la comprobación; a mano los movimientos navales), Diplomatic Movements (72; la desactivación y la activación para el jugador si puede ser su aliado; a mano el descarte extra y el momento de juego), Nasrid Raids (84; la carta española y el espacio que toma el musulmán; a mano la condición de la caballería) y Marriage Policy (114; los 2 CP; a mano las bodas en su tabla).
 - Quedan sin tocar: Emperor Maximilian (13, 20.7), Treachery! (95), Ottoman-Venetian War (129), Holy Inquisition (60), Strategic Anticipation (58) y Boarding and Capture (49), además de la Regencia de Argel (33), que resuelve el Invierno.
 
+**Tanda 10 (hecha): las cartas de impulso y Treachery!**
+- **Holy Inquisition (60)**: el jugador cristiano cuyo impulso iba a empezar lo pierde; el registro de impulsos lo anota («lost the impulse») y el turno pasa al siguiente.
+- **Strategic Anticipation (58)**: un impulso extra de 3 CP antes del del rival (se puede ampliar con un recurso); el rival juega después.
+- **Treachery! (95)**: jugada como evento, se elige el asedio y empieza el asalto (o desde la lista de asedios, «Card: immediate assault»), con todos los requisitos dispensados; si tras el asalto los sitiadores siguen superando a los de dentro, los defensores caen todos, sus líderes son capturados y el espacio cambia de manos. Desde la lista de asedios también cuenta como el impulso de quien la juega.
+- Quedan sin tocar: Emperor Maximilian (13; 20.7), la guerra otomano-veneciana (129), Boarding and Capture (49) y la Regencia de Argel (33, que resuelve el Invierno).
+
 **Las tandas siguientes (propuesta).**
 - 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
 - 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).

@@ -10030,6 +10030,8 @@ TM_RESPONSE_EVENTS = (
     "TM-093", "TM-098", "TM-115", "TM-119",
     # batch 9
     "TM-028", "TM-030", "TM-067", "TM-072", "TM-084", "TM-114", "TM-121", "TM-126",
+    # batch 10 (Treachery! goes through the immediate assault, with its own pause)
+    "TM-058", "TM-060", "TM-095",
 )
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 
