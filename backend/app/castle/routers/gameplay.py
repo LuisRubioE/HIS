@@ -2895,6 +2895,109 @@ def cos_move_mine(
             "kinds": {k: {"dice": v[0], "medium": v[1], "label": v[2]} for k, v in COSM.KINDS.items()}}
 
 
+class _CosControlIn(BaseModel):
+    action: str                                   # set | trade | harvest
+    location: Optional[str] = Field(None, max_length=60)
+    what: Optional[str] = None                    # owner | religion | culture
+    value: Optional[str] = Field(None, max_length=40)
+    besieged: List[str] = Field(default_factory=list, max_length=100)
+    developed: List[str] = Field(default_factory=list, max_length=100)
+
+
+def _cos_control_view(gv: dict) -> dict:
+    from ..games.cos import control as COSC
+    ctl = COSC.control(gv)
+    cos = gv.get("cos") or {}
+    return {**COSC.summary(gv),
+            "trade": {p: COSC.local_trade(gv, p, ctl=ctl) for p in COSC.MAJORS},
+            "harvest": COSC.harvest(gv, ctl=ctl),
+            "trade_done": list(cos.get("trade_done") or []), "harvest_done": bool(cos.get("harvest_done")),
+            "names": {l["id"]: l["name"] for l in COSC.locations()},
+            "area_names": {a: COSC.area_name(a) for a in COSC.areas()}}
+
+
+@router.get("/games/{game_id}/cos/control")
+def cos_control(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: who controls each location and area, read from the
+    markers on the map and the printed control blocks, with each power's
+    Local Trade and the Harvest as the map stands (games/cos/control.py)."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    return _cos_control_view(game.game_variables or {})
+
+
+@router.post("/games/{game_id}/cos/control")
+def cos_control_do(
+    game_id: int, body: _CosControlIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Change a location's owner, religion or culture (the marker goes on its
+    control block); collect a power's Local Trade; resolve the Harvest."""
+    import copy as _copy
+    from ..games.cos import board as COSB, control as COSC
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    cos = gv.setdefault("cos", {})
+    tr = cos.setdefault("treasury", {})
+    log = lambda t, d: deck_engine._log(db, game.id, game.current_turn or 1, current_user.id,
+                                        current_user.display_name, t, d)
+    try:
+        if body.action == "set":
+            ops, line = COSC.set_ops(gv, body.location or "", body.what or "", body.value)
+            st, _lines, refused = COSB.apply_ops(gv, ops)
+            if refused:
+                raise ValueError("; ".join(refused))
+            gv[COSB.KEY] = st
+            log("cos_control", {"faction": faction, "location": body.location, "what": body.what,
+                                "value": body.value, "lines": [line]})
+        elif body.action == "trade":
+            me = _cos_seat(game, current_user.id, faction)
+            done = list(cos.get("trade_done") or [])
+            if me.faction in done:
+                raise ValueError("Local Trade has been collected this year")
+            t = COSC.local_trade(gv, me.faction, body.besieged, body.developed)
+            before = int(tr.get(me.faction) or 0)
+            tr[me.faction] = before + t["total"]
+            cos["trade_done"] = done + [me.faction]
+            parts = [f"{r['name']} {'besieged' if r['besieged'] else r['net']}" for r in t["rows"]]
+            log("cos_trade", {"faction": me.faction, "total": t["total"], "before": before,
+                              "after": tr[me.faction], "lines": [
+                                  f"{COSC.owner_name(me.faction)} collects Local Trade: {t['total']} econ "
+                                  f"({before} → {tr[me.faction]})" + (f": {', '.join(parts)}" if parts else "")]})
+        elif body.action == "harvest":
+            if cos.get("harvest_done"):
+                raise ValueError("The Harvest has been resolved this year")
+            h = COSC.harvest(gv, body.besieged)
+            parts = []
+            for p, n in h["income"].items():
+                if n:
+                    before = int(tr.get(p) or 0)
+                    tr[p] = before + n
+                    parts.append(f"{COSC.owner_name(p)} +{n} ({before} → {tr[p]})")
+            off = [t["id"] for t in h["tokens"]] + h["depletion"]
+            if off:
+                st, _l, _r = COSB.apply_ops(gv, [{"op": "remove", "id": i} for i in off])
+                gv[COSB.KEY] = st
+            cos["harvest_done"] = True
+            notes = [f"{r['name']}: {n}" for r in h["areas"] for n in r["notes"]]
+            log("cos_harvest", {"faction": faction, "income": h["income"], "lines": [
+                "Harvest: " + ("; ".join(parts) if parts else "no econ"),
+                f"Removed {len(h['tokens'])} harvest token(s) and {len(h['depletion'])} depletion"] + notes})
+        else:
+            raise ValueError(f"Unknown action {body.action!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return _cos_control_view(gv)
+
+
 @router.post("/games/{game_id}/tm/actions")
 def tm_actions_do(
     game_id: int, body: _TmActionIn, faction: Optional[str] = Query(None),

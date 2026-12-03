@@ -2190,6 +2190,16 @@ body.map-max-on { overflow: hidden; }
 .cos-bt-result { margin: .4rem 0; padding: .5rem .7rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); font-size: .88rem; }
 .cos-bt-result ul { margin: .2rem 0 .3rem 1.2rem; }
 /* Castles of Sand: the hidden speed roll */
+.cos-ctl > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.cos-ctl-body { display: flex; flex-direction: column; gap: .6rem; margin-top: .5rem; font-size: .9rem; }
+.cos-ctl-table { border-collapse: collapse; font-size: .85rem; }
+.cos-ctl-table th, .cos-ctl-table td { padding: .2rem .5rem; border-bottom: 1px solid var(--border); text-align: left; }
+.cos-ctl-box { display: flex; flex-direction: column; gap: .35rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-ctl-list { margin: .2rem 0 0 1.2rem; }
+.cos-ctl-list label { margin-left: .4rem; }
+.cos-ctl-set { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.cos-ctl-set select { width: auto; max-width: 16rem; }
+.cos-ctl-box > button { align-self: flex-start; }
 .cos-move > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
 .cos-move-body { display: flex; flex-direction: column; gap: .6rem; margin-top: .5rem; font-size: .9rem; }
 .cos-move-new, .cos-move-mine, .cos-move-keep { display: flex; flex-direction: column; gap: .35rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }

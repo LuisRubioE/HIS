@@ -360,7 +360,48 @@ Guidebook 11.3 y 12 (Inflict Damage); Battle Board v20250405.
   * Los dados de fortificación cuentan las unidades defensoras que indica el
     jugador; la regla no aclara si son las comprometidas o todas.
 
-## 13. Pendiente
+## 13. El control leído del mapa (CoS 11, hecho)
+Guidebook 2.3 (DV), 2.8 (Ownership/Control, Control Blocks, Area Control);
+Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
+* Digitalizado del mapa v20261101 (PDF vectorial): el bloque de control de
+  cada una de las 242 localizaciones (bandera, religión y cultura impresas, y
+  dónde está el bloque), el DV de los 82 centros regionales, el terreno y las
+  capitales de las seis potencias. Las banderas se identificaron contra las
+  fichas de facción del módulo TTS y las religiones con la clave de las
+  reglas; todo revisado a la vista. Cuatro bloques no traen letra de cultura
+  (Jericó, Nablus, Al Qusayr, Hadrianópolis de Pisidia).
+* Las áreas: un centro regional es un área por sí mismo; las localizaciones
+  menores comparten área con las de su grupo de bloques (impresos en orden
+  alfabético). Contrastado con la hoja de diseño de 2020: 180 de 210 dueños
+  coinciden; el resto son cambios del mapa de 2026 (casi todos «sin control»).
+* El control es lo impreso salvo que un marcador lo tape: ctl-<potencia> o
+  Uncontrolled en la casilla política, rel-<religión> (fichas nuevas en el
+  catálogo) en la de religión, culture-<cultura> en la de cultura. Un
+  marcador puesto sobre la localización también cuenta; manda el de arriba.
+  El panel «Map control» cambia el control poniendo el marcador en el bloque.
+* Cuenta por potencia: localizaciones, centros regionales, áreas con mayoría,
+  capital y localizaciones de su religión (contraste: suníes 63, chiíes 30 y
+  latinas 11 caen en las casillas que marca 1110; los ortodoxos, 58, quedan
+  una casilla por debajo: el VP religioso cuenta también patriarcas y sigue a
+  mano).
+* Local Trade: capital, su DV +1; cada centro propio no sitiado, 2; −1 por
+  barrio italiano, devastación y disturbio en ellos; +1 si Developed. Asedio
+  y Developed los marca el jugador (no están en el mapa). Se cobra al tesoro
+  una vez al año.
+* Harvest: las fichas Bumper crop (buena) y Failed harvest (mala) del mapa
+  cuentan en el área de la localización más cercana y se cancelan 1 a 1; un
+  área con buena cosecha da 1 econ por localización propia no sitiada a su
+  potencia mayor; las áreas sin mala cosecha pierden su depleción. Resolver la
+  cosecha paga, retira fichas y depleción, una vez al año; lo de repartir o
+  quitar 2 devastaciones y 2 disturbios queda como aviso al ruling player.
+* Fuera por ahora: áreas costeras y ríos (se cuentan por puertos conectados,
+  que el mapa no dice), tierras de título y pistas de religión.
+* Decisiones propias, a confirmar con Daniel:
+  * La capital gana su DV impreso +1 (por ser capital) y no se descuenta si
+    está sitiada; los otros centros sitiados no ganan.
+  * El total de Local Trade no baja de 0.
+
+## 14. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent

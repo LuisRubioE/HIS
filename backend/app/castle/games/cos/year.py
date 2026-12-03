@@ -417,6 +417,8 @@ def _begin_turn(cos: dict, t: int) -> None:
                interim_done=[], neutralized=None)
     if t == 1:
         cos["offboard_done"] = False
+        cos["trade_done"] = []
+        cos["harvest_done"] = False
 
 
 def reveal(gv: dict, faction: str) -> Optional[int]:

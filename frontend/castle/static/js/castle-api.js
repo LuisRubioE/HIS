@@ -528,6 +528,14 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/cos/move/mine${q}`);
   },
+  // Castles of Sand: control read from the map, Local Trade, Harvest
+  async cosControl(gameId) {
+    return _request('GET', `/games/${gameId}/cos/control`);
+  },
+  async cosControlDo(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/control${q}`, body);
+  },
   // Castles of Sand: VP on each power's tracks, scored by the server
   async cosVp(gameId) {
     return _request('GET', `/games/${gameId}/cos/vp`);
