@@ -314,6 +314,10 @@ async function checkCosCalendar(page) {
   await page.waitForSelector('#cos-year-section .cos-year-table', { timeout: 20000 });
   assert.match(await page.locator('#cos-year-section').innerText(), /secret bids/i, 'CoS: the year opens with the bids');
   assert.equal(await page.locator('#cos-year-section .cos-year-table tbody tr').count(), 6, 'CoS: the six powers in the year panel');
+  const seats = await page.locator('#players-tbody tr td:first-child').allInnerTexts();
+  assert.deepEqual(seats.slice(0, 6).map(t => t.trim()),
+    ['1. JERUSALEM', '2. ANTIOCH', '3. ARTOQUIDS', '4. FATIMIDS', '5. BYZANTIUM', '6. SELJUK'],
+    'CoS: the Players table follows the turn order, the scenario\'s to begin with');
   assert.equal(await page.locator('#cos-year-section [data-y=bid]').count(), 1, 'CoS: the player can bid');
   // the VP on each board's tracks: Byzantium's 9 positive relations score 4
   await page.locator('#cos-vp-section summary').click();

@@ -1635,6 +1635,17 @@ const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
 function _factionOrderFor(game) {
   return _FACTION_ORDER_BY_GAME[game?.game_type_code] || _FACTION_ORDER;
 }
+// The order players read the powers in: Castles of Sand reorders them each New
+// Year (bids and picks), so its lists follow this year's turn order, starting
+// from the scenario's (1110: Jerusalem, Antioch, Artoquids, Fatimids,
+// Byzantium, Seljuks). Other games keep their fixed impulse order. Not for
+// anything that must stay put while the order changes (the effective moderator).
+function _turnOrderFor(game) {
+  const fixed = _factionOrderFor(game);
+  const cosOrder = game?.game_type_code === 'cos' ? game?.game_variables?.cos?.order : null;
+  if (!Array.isArray(cosOrder) || !cosOrder.length) return fixed;
+  return ['moderator', ...cosOrder, ...fixed.filter(f => f !== 'moderator' && !cosOrder.includes(f))];
+}
 const _LOOT_FACTIONS_BY_GAME = {
   vq: ['ottoman', 'england', 'france', 'hre', 'protestant'],  // VQ: no Spain loot
   tm: ['muslim', 'portugal', 'spain', 'france'],
@@ -1803,7 +1814,7 @@ async function pickLootTargetModal(game, sourceFaction, { title = 'Move loot to�
 }
 
 function _sortByFactionOrder(players, game) {
-  const order = game ? _factionOrderFor(game) : _FACTION_ORDER;
+  const order = game ? _turnOrderFor(game) : _FACTION_ORDER;
   return [...players].sort((a, b) => {
     const ai = order.indexOf(a.faction ?? '');
     const bi = order.indexOf(b.faction ?? '');
@@ -1909,7 +1920,7 @@ function renderObserverInfo(game, deckState) {
   sec.innerHTML = '';
 
   // VP (read-only)
-  const _factionOrderNoMod = _factionOrderFor(game).filter(f => f !== 'moderator');
+  const _factionOrderNoMod = _turnOrderFor(game).filter(f => f !== 'moderator');
   const sorted = [...game.players].sort((a, b) => {
     if (a.faction === 'moderator') return 1;
     if (b.faction === 'moderator') return -1;
@@ -2023,7 +2034,7 @@ function renderPlayers(game) {
     </table>`;
   sec.appendChild(div);
   const tbody = qs('#players-tbody');
-  const FACTION_ORDER_NO_MOD = _factionOrderFor(game).filter(f => f !== 'moderator');
+  const FACTION_ORDER_NO_MOD = _turnOrderFor(game).filter(f => f !== 'moderator');
   const sortedPlayers = [...game.players].sort((a, b) => {
     if (a.faction === 'moderator') return 1;
     if (b.faction === 'moderator') return -1;
@@ -2053,8 +2064,11 @@ function renderPlayers(game) {
     const chainCell = showAdmin
       ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : (_chainCp ? `${_chainCp} CP (${_chainN})` : '—')}</td>`
       : '';
+    // Castles of Sand: the position in this year's turn order before the power
+    const _pos = game.game_type_code === 'cos' && p.faction !== 'moderator'
+      ? FACTION_ORDER_NO_MOD.indexOf(p.faction) + 1 : 0;
     tr.innerHTML = `
-      <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+      <td style="white-space:nowrap">${_pos > 0 ? `<span class="text-muted" title="Position in this year's turn order">${_pos}.</span> ` : ''}<span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
       ${rulerCell}${adminCell}${indCell}${chainCell}
       <td class="text-sm">${handStr}</td>
@@ -6773,7 +6787,7 @@ function renderInfoPanel(game, deckState) {
   const sec = qs('#info-section');
   sec.innerHTML = '';
 
-  const _infoFactionOrder = _factionOrderFor(game).filter(f => f !== 'moderator');
+  const _infoFactionOrder = _turnOrderFor(game).filter(f => f !== 'moderator');
   const sortedInfoPlayers = [...game.players].sort((a, b) => {
     if (a.faction === 'moderator') return 1;
     if (b.faction === 'moderator') return -1;
@@ -8949,7 +8963,7 @@ function renderLog(entries) {
 function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   // List factions in the game's impulse/turn order.
-  const _facOrder = _factionOrderFor(currentGame);
+  const _facOrder = _turnOrderFor(currentGame);
   factions.sort((a, b) => {
     const ai = _facOrder.indexOf(a), bi = _facOrder.indexOf(b);
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
