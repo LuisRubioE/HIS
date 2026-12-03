@@ -519,6 +519,14 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/cos/battle/mine${q}`);
   },
+  // Castles of Sand: VP on each power's tracks, scored by the server
+  async cosVp(gameId) {
+    return _request('GET', `/games/${gameId}/cos/vp`);
+  },
+  async cosVpSet(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/vp${q}`, body);
+  },
   async cosRelations(gameId, ops, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/relations${q}`, { ops });

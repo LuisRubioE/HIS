@@ -362,31 +362,31 @@
  "status": {
   "antioch|byzantium": {
    "kind": "truce",
-   "left": 0
+   "left": 6
   },
   "antioch|hethumids": {
    "kind": "truce",
-   "left": 0
+   "left": 6
   },
   "byzantium|seljuk": {
    "kind": "truce",
-   "left": 0
+   "left": 3
   },
   "damascus|jerusalem": {
    "kind": "truce",
-   "left": 0
+   "left": 6
   },
   "danishmends|seljuk": {
    "kind": "truce",
-   "left": 0
+   "left": 3
   },
   "hethumids|seljuk": {
    "kind": "truce",
-   "left": 0
+   "left": 3
   },
   "mosul|seljuk": {
    "kind": "truce",
-   "left": 0
+   "left": 6
   }
  }
 }

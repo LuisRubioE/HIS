@@ -1,10 +1,11 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=89';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=90';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=1';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=1';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=1';
+import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -968,6 +969,7 @@ function _userBusy() {
   if (cosRelBusy()) return true;
   if (cosYearBusy()) return true;
   if (cosBattleBusy()) return true;
+  if (cosVpBusy()) return true;
   return false;
 }
 // What the Tanto Monta map needs from the app.
@@ -1501,6 +1503,7 @@ async function loadGameDetail(gameId, opts = {}) {
     renderCos(game, hand);
     renderCosYear(game, _tmCtx(game), hand).catch(e => { console.warn('CoS year:', e); reportClientEvent('load_failed', `CoS year: ${e && e.message || e}`, game.id); });
     renderCosBoard(game, _tmCtx(game)).catch(e => { console.warn('CoS board:', e); reportClientEvent('load_failed', `CoS board: ${e && e.message || e}`, game.id); });
+    renderCosVp(game, _tmCtx(game)).catch(e => { console.warn('CoS VP:', e); reportClientEvent('load_failed', `CoS VP: ${e && e.message || e}`, game.id); });
     renderCosBattle(game, _tmCtx(game)).catch(e => { console.warn('CoS battle:', e); reportClientEvent('load_failed', `CoS battle: ${e && e.message || e}`, game.id); });
     renderCosRelations(game, _tmCtx(game)).catch(e => { console.warn('CoS relations:', e); reportClientEvent('load_failed', `CoS relations: ${e && e.message || e}`, game.id); });
     const _gw = game.game_variables || {};
@@ -9743,7 +9746,11 @@ function _formatLogEntryText(e) {
     case 'cos_order_pick':
       return `🔀 ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_main_chosen':
-      return `🂠 ${f(d.faction)} puts a Main Event face down (+${d.cp ?? 0} CP)`;
+      return `🂠 ${f(d.faction)} puts a Main Event face down (+${d.cp ?? 0} CP${d.rule ? `; ${esc(d.rule)} of ${d.printed}` : ''})`;
+    case 'cos_vp':
+      return `🏅 ${f(d.power)} ${esc(d.label || d.field)}: ${esc(d.before ?? '?')} → ${esc(d.after)} (${d.total} VP)`;
+    case 'cos_victory':
+      return `🏆 ${d.power ? `${f(d.power)} wins` : 'Victory to settle'}: ${esc(d.how || '')}`;
     case 'cos_main_revealed':
       return d.card ? `🃏 ${f(d.faction)} reveals <strong>${esc(d.card.name)}</strong> (${d.card.cp ?? 0} CP)${d.card.description ? `: ${esc(d.card.description)}` : ''}${d.unique ? ' · unique: out of play' : ''}`
         : `🃏 ${f(d.faction)} has no face-down Main Event to reveal`;

@@ -13,7 +13,7 @@ def test_the_1110_board_from_the_workbook():
     assert R.get(st, "jerusalem", "seljuk") == R.get(st, "seljuk", "jerusalem") == -2
     assert R.get(st, "byzantium", "greek") == 2 and R.get(st, "fatimids", "fatimid_caliph") == 2
     assert R.get(st, "antioch", "hospitaliers") is None                     # not on the board yet
-    assert st["status"]["byzantium|seljuk"]["kind"] == "truce"
+    assert st["status"]["byzantium|seljuk"] == {"kind": "truce", "left": 3}
     assert st["bonds"]["byzantium|hethumids"] == {"kind": "vassal", "overlord": "byzantium"}
     assert st["bonds"]["jerusalem|tripoli"] == {"kind": "ally"}
     # every power has a relation with every power, caliph, the Pontiff, the Italians and every religion
@@ -40,6 +40,14 @@ def test_what_a_relation_means():
     assert "Disband Shia mercenaries" in e["notes"]
     assert any("Muslim pilgrimage routes" in n for n in e["notes"])
     assert R.effects(st, "antioch", "templars")["friend"] == "No relations yet"
+
+
+def test_the_political_count_matches_the_faction_boards():
+    # every positive relation counts, powers and religions alike: the 1110
+    # counts fall in the box each faction board marks (3-4, 7-8, 9-10, 5-6, 5-6, 0-2)
+    st = _st()
+    got = {a: R.summary(st, a)["positive"] for a in R.MAJORS}
+    assert got == {"antioch": 3, "artoquids": 7, "byzantium": 9, "fatimids": 5, "jerusalem": 5, "seljuk": 1}
 
 
 def test_rivalries_and_the_caps_of_a_religion():
@@ -94,10 +102,16 @@ def test_the_year_end():
     # the automatic checks with the caliphs were rolled too
     assert {("fatimids", "fatimid_caliph"), ("seljuk", "abbasid"), ("artoquids", "abbasid")} <= set(by)
     assert st2["checks"] == {}
-    # truces with no counters left start expiring, and go a year later
-    assert st2["status"]["byzantium|seljuk"]["kind"] == "expiring"
-    st3, _, _ = R.year_end({R.KEY: st2}, lambda why: [3, 3])
-    assert "byzantium|seljuk" not in st3["status"]
+    # the 1110 truces run the years the faction boards give (Byzantium-Seljuks 3);
+    # with none left a truce starts expiring, and goes a year later
+    assert st2["status"]["byzantium|seljuk"] == {"kind": "truce", "left": 2}
+    assert st2["status"]["damascus|jerusalem"] == {"kind": "truce", "left": 5}
+    st3 = st2
+    for _ in range(2):
+        st3, _, _ = R.year_end({R.KEY: st3}, lambda why: [3, 3])
+    assert st3["status"]["byzantium|seljuk"]["kind"] == "expiring"
+    st4, _, _ = R.year_end({R.KEY: st3}, lambda why: [3, 3])
+    assert "byzantium|seljuk" not in st4["status"]
 
 
 def _game(new_game, db):

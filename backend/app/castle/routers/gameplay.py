@@ -1,7 +1,7 @@
 """
 CASTLE gameplay endpoints — draw, play, end turn, hand, deck-state.
 """
-from typing import List, Optional
+from typing import List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -2507,8 +2507,12 @@ def cos_year(
             if not inst or inst.game_id != game.id or inst.state != "in_hand" or inst.held_by_player_id != me.id \
                     or inst.deck_type != "main":
                 raise ValueError("Choose a Main Event card in your hand")
-            lines = YEAR.choose_main(gv, f, inst.id, int(inst.card.ops_value or 0), seated)
-            log("cos_main_chosen", {"faction": f, "cp": int(inst.card.ops_value or 0), "lines": lines})
+            from ..games.cos import vp as COSV
+            printed = int(inst.card.ops_value or 0)
+            cp = COSV.main_cp(f, printed)              # Feudal Economy halves, Bureaucratic Administration doubles
+            lines = YEAR.choose_main(gv, f, inst.id, cp, seated)
+            log("cos_main_chosen", {"faction": f, "cp": cp, "printed": printed,
+                                    "rule": COSV.MAIN_CP_RULE.get(f) if cp != printed else None, "lines": lines})
         elif act == "reveal":
             iid = YEAR.reveal(gv, f)
             inst = db.get(castle_models.CastleGameCardInstance, iid) if iid else None
@@ -2531,6 +2535,12 @@ def cos_year(
             t = gv.get("cos", {}).get("turn_in_year")
             lines = YEAR.end_interim(gv)
             log("cos_interim_end", {"turn": t, "lines": lines})
+            # Advance Player Turn: check for victory (Guidebook, Interim 3)
+            win = _cos_victory(gv)
+            if win and not gv["cos"].get("winner"):
+                gv["cos"]["winner"] = {**win, "year": turn, "turn": t}
+                lines.append("Victory: " + (COS.LABELS.get(win["power"], "?") + ", " if win.get("power") else "") + win["how"])
+                log("cos_victory", gv["cos"]["winner"])
         elif act == "refresh":
             lines = YEAR.refresh_council(gv, f, body.council)
             log("cos_council_refresh", {"faction": f, "council": body.council})
@@ -2553,6 +2563,68 @@ def cos_year(
     db.commit()
     return {"cos": YEAR.public_copy(gv), "lines": lines, "card": card,
             "mine": _cos_mine(db, gv, f) if f else None}
+
+
+def _cos_scores(gv: dict) -> dict:
+    from ..games.cos import vp as COSV, relations as COSR
+    st = COSR.state(gv)
+    return COSV.compute(gv, {p: COSR.summary(st, p)["positive"] for p in COSV.TRACKS})
+
+
+def _cos_victory(gv: dict):
+    from ..games.cos import vp as COSV
+    return COSV.victory(_cos_scores(gv))
+
+
+class _CosVpIn(BaseModel):
+    power: str
+    field: str                                    # titles | routes | majority | mission | policy
+    value: Union[int, str, None] = None
+
+
+@router.get("/games/{game_id}/cos/vp")
+def cos_vp(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: each power's VP on its own tracks (games/cos/vp.py), the
+    political count taken from the Relationship Board, and who would win now."""
+    from ..games.cos import vp as COSV
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    gv = game.game_variables or {}
+    scores = _cos_scores(gv)
+    return {"scores": scores, "tracks": COSV.TRACKS, "religion": COSV.RELIGION,
+            "policies": {p: [{"name": n, "text": t} for n, t in v] for p, v in COSV.POLICIES.items()},
+            "main_cp": COSV.MAIN_CP_RULE, "leader": COSV.victory(scores), "winner": (gv.get("cos") or {}).get("winner")}
+
+
+@router.post("/games/{game_id}/cos/vp")
+def cos_vp_set(
+    game_id: int, body: _CosVpIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Change one count on a power's VP tracks (titles, route bonuses, majority
+    locations, mission VP) or its policy. Political VP is counted, not set."""
+    import copy as _copy
+    from ..games.cos import vp as COSV
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        before, after = COSV.set_input(gv, body.power, body.field, body.value)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if before != after:
+        game.game_variables = gv
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_vp", {"faction": faction, "power": body.power, "field": body.field,
+                                    "label": COSV.INPUT_LABEL.get(body.field, "Policy"), "before": before, "after": after,
+                                    "total": _cos_scores(gv)[body.power]["total"]})
+        db.commit()
+    return _cos_scores(gv)[body.power]
 
 
 def _cos_mine(db, gv, f) -> dict:

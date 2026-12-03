@@ -315,6 +315,10 @@ async function checkCosCalendar(page) {
   assert.match(await page.locator('#cos-year-section').innerText(), /secret bids/i, 'CoS: the year opens with the bids');
   assert.equal(await page.locator('#cos-year-section .cos-year-table tbody tr').count(), 6, 'CoS: the six powers in the year panel');
   assert.equal(await page.locator('#cos-year-section [data-y=bid]').count(), 1, 'CoS: the player can bid');
+  // the VP on each board's tracks: Byzantium's 9 positive relations score 4
+  await page.locator('#cos-vp-section summary').click();
+  const byz = await page.locator('#cos-vp-section tr', { hasText: 'Byzantium' }).innerText();
+  assert.match(byz, /9\s*→\s*4/, 'CoS: political VP counted from the Relationship Board');
   // dice and battles: the server rolls the game's own dice
   await page.locator('#cos-battle-section summary').click();
   await page.selectOption('#cos-dice-kind', 'combat');

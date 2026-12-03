@@ -216,8 +216,44 @@ Fuentes (decisiones del 2 de diciembre de 2026):
     habla de 3 en blanco y la cuenta da 11 caras.
   * El Battle Board es de 2025 (v20250405); las reglas, de 2026.
 
-## 7. Pendiente
+## 7. Los VP y la victoria (CoS 5, hecho)
+
+* Las pistas de VP de cada tablero de facción, transcritas en
+  `games/cos/vp.py`: campaña (títulos), cívica (bonos de ruta), política
+  (relaciones positivas), religiosa (lugares de mayoría de su religión) y misión
+  (0 a 5). Cada potencia tiene sus propios umbrales.
+* La política la cuenta el servidor desde la tabla de relaciones: cada relación
+  positiva cuenta una vez, con potencias y religiones (como el `countif` de la
+  hoja). Es el único recuento con el que las seis potencias caen en la casilla
+  que su tablero marca para 1110 (3, 7, 9, 5, 5 y 1). Corregido el resumen, que
+  dejaba fuera las religiones.
+* Los demás recuentos se ponen a mano; 1110 arranca en las casillas marcadas
+  (en un rango, su valor más bajo, que puntúa igual). La política de facción se
+  elige y se muestra con su texto; sus VP van a mano a misión.
+* Victoria: una casilla WIN gana en el acto; si no, más de 20 VP y el máximo, en
+  solitario. Se comprueba al cerrar cada interinato (Interim 3, Advance Player
+  Turn) y se anuncia en el diario; la partida no se cierra sola.
+* Main Event: Jerusalén y Antioquía (Feudal Economy) ingresan la mitad de sus
+  CP, redondeando hacia abajo; Fatimíes y Bizancio (Bureaucratic
+  Administration), el doble.
+* Treguas de 1110 con los años de los tableros: Antioch–Byzantium 6,
+  Antioch–Het'umids 6, Byzantium–Seljuks 3, Damascus–Jerusalem 6,
+  Danishmends–Seljuks 3, Het'umids–Seljuks 3, Mosul–Seljuks 6.
+* A confirmar con Daniel:
+  * 1.2 dice "at year's end"; el Interim dice que se comprueba en cada
+    avance de turno de jugador. Se sigue el Interim.
+  * Las pistas cívicas de Fatimíes y Bizancio repiten 15 y 25 (11-15/15-20,
+    21-25/25-30): se toma la casilla de la derecha.
+  * La pista de campaña selyúcida salta de 0 a 2 títulos.
+  * Cómo se redondea la mitad de un Main Event impar.
+  * Los números en gris de los tableros (CP 11 y tesorería 17 de Jerusalén)
+    no coinciden con la guía de 2019 (tesorería 60): se mantiene la guía.
+
+## 8. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
+* Calcular las políticas de facción que dependen solo de relaciones (Latin
+  Bastion, Defend the Faith, parte de King of the Latins e Independent
+  Principality), cuando Daniel confirme cómo se cuentan.
 * Las reglas opcionales del Año Nuevo y los turnos de proxy, si se usan.
 * La velocidad de movimiento oculta (la tira el siguiente jugador y no la
   enseña hasta gastarla) y la resolución del combate por unidad, si se

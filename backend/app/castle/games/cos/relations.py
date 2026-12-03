@@ -221,9 +221,13 @@ def effects(st: dict, a: str, b: str) -> dict:
 
 
 def summary(st: dict, a: str) -> dict:
-    """One power's row: positive relations (Political VP) and what is over its limits."""
+    """One power's row: positive relations (Political VP) and what is over its limits.
+
+    Every positive relation counts once, with powers and religions alike: the
+    workbook's count (countif +1 and +2 over the whole row), and the only count
+    that lands each power in the box its faction board marks for 1110."""
     row = {b: get(st, a, b) for b in EVERYONE if b != a}
-    return {"positive": sum(1 for b, v in row.items() if v and v > 0 and b in POWERS + INTERVENING),
+    return {"positive": sum(1 for v in row.values() if v and v > 0),
             "over_limit": [b for b in row if row[b] is not None and row[b] > limit(st, a, b)[0]]}
 
 

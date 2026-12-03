@@ -71,7 +71,7 @@ def test_a_whole_year(new_game, db, player_api):
         assert r["mine"]["main"]["name"] == cards[0].card.name
     c = r["cos"]
     assert c["stage"] == "player" and c["dominant"] == c["active"] == "jerusalem" and c["turn_in_year"] == 1
-    assert c["cp"]["jerusalem"] == 3 + chosen["jerusalem"].card.ops_value
+    assert c["cp"]["jerusalem"] == 3 + chosen["jerusalem"].card.ops_value // 2           # Feudal Economy: half
     assert "cos_secret" not in api["byzantium"]("GET", f"/games/{gid}").json()["game_variables"]
     bad = _main_cards(db, gid, "jerusalem")
     assert no("jerusalem", action="main", card=bad[-1].id).status_code == 400          # not at this stage

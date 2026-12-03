@@ -7,6 +7,11 @@ mirrors the rest with formulas, a few of which point at the wrong cell)."""
 import json, sys
 import openpyxl
 
+# The years left on each 1110 truce: the Truces box of the faction boards
+# (CoS Boards Faction v20261101: Jerusalem "Dam (6)", Antioch "Byz (6), Het (6)",
+# Byzantium "Ant (6), Sel (3)", Seljuks "Byz (3), Het (3), Dan (3), Mos (6)").
+TRUCE_YEARS = {"antioch|byzantium": 6, "antioch|hethumids": 6, "byzantium|seljuk": 3, "damascus|jerusalem": 6, "danishmends|seljuk": 3, "hethumids|seljuk": 3, "mosul|seljuk": 6}
+
 COLS = {  # sheet column -> CASTLE id
     "D": "antioch", "E": "artoquids", "F": "byzantium", "G": "fatimids", "H": "jerusalem", "I": "seljuk",
     "K": "aleppo", "L": "damascus", "M": "danishmends", "N": "edessa", "O": "hethumids", "P": "mosul",
@@ -30,7 +35,8 @@ for r, a in ROWS.items():
             rel.setdefault(a, {})[b] = int(v)
         t = ws[f"{col}{r + 1}"].value
         if isinstance(t, str) and t.strip().lower() in ("truce", "expiring"):
-            status["|".join(sorted((a, b)))] = {"kind": t.strip().lower(), "left": 0}
+            key = "|".join(sorted((a, b)))
+            status[key] = {"kind": t.strip().lower(), "left": TRUCE_YEARS.get(key, 0)}
         k = ws[f"{col}{r + 2}"].value
         if isinstance(k, str) and k.strip().lower() in ("ally", "vassal"):
             kind = k.strip().lower()
