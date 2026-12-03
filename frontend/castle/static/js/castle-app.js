@@ -3,7 +3,7 @@ import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=1';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=1';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=2';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=1';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
@@ -9745,7 +9745,13 @@ function _formatLogEntryText(e) {
     case 'cos_bid':
       return `🤫 ${f(d.faction)} has bid for the turn order`;
     case 'cos_bids_revealed':
-      return `📣 The bids are revealed: ${(d.queue || []).map(w => `${f(w)} ${(d.bids || {})[w] ?? 0}`).join(', ')}. They choose in that order. <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+      if (d.pass_time || !d.queue) return `📣 ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+      return `📣 The bids are revealed: ${(d.queue || []).map(w => `${f(w)} ${(d.bids || {})[w] ?? 0}`).join(', ')}. They choose in that order.${(d.lines || []).slice(1).map(l => ` ${esc(l)}.`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+    case 'cos_ruling':
+    case 'cos_option':
+      return `⚖ ${(d.lines || []).map(esc).join('. ')}`;
+    case 'cos_peace_end':
+      return `⏩ ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_order_pick':
       return `🔀 ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_main_chosen':
@@ -9755,6 +9761,8 @@ function _formatLogEntryText(e) {
     case 'cos_victory':
       return `🏆 ${d.power ? `${f(d.power)} wins` : 'Victory to settle'}: ${esc(d.how || '')}`;
     case 'cos_main_revealed':
+      if (d.proxy) return d.card ? `🃏 ${f(d.faction)}, a proxy: ${d.by ? `${f(d.by)} flips` : 'the top card is'} <strong>${esc(d.card.name)}</strong> (${d.card.cp ?? 0} CP)${d.card.description ? `: ${esc(d.card.description)}` : ''}${d.unique ? ' · unique: out of play' : ''}`
+        : `🃏 ${f(d.faction)}, a proxy: the Main Event deck is empty`;
       return d.card ? `🃏 ${f(d.faction)} reveals <strong>${esc(d.card.name)}</strong> (${d.card.cp ?? 0} CP)${d.card.description ? `: ${esc(d.card.description)}` : ''}${d.unique ? ' · unique: out of play' : ''}`
         : `🃏 ${f(d.faction)} has no face-down Main Event to reveal`;
     case 'cos_council':

@@ -17,6 +17,12 @@ const STAGE = {
   player: 'Player phase',
   interim: 'Interim',
   year_end: 'The year is over',
+  pass_time: 'Pass Time: a period of peace',
+};
+const INITIATIVE = {
+  standard: 'Standard: highest bidder first; stay, or swap with a player who has not chosen',
+  option1: 'Option 1: lowest bidder first; stay, or take any position (the others shift)',
+  option2: 'Option 2: lowest bidder first; stay, or swap with any other power',
 };
 const L = (f) => LABEL[f] || f;
 
@@ -38,11 +44,15 @@ export async function renderCosYear(game, ctx, hand = []) {
   if (mineOk && S.mineKey !== key) {
     try { S.mine = await ctx.api.cosYearMine(game.id, me); S.mineKey = key; } catch (e) { S.mine = null; }
   } else if (!mineOk) S.mine = null;
-  host.innerHTML = panel(game, cos, me, seated, mineOk, hand);
+  host.innerHTML = panel(game, cos, me, seated, mineOk, hand, ctx.readOnly());
   wire(host, game, ctx, cos, me);
 }
 
-function panel(game, cos, me, seated, mineOk, hand) {
+function opts(cos) {
+  return { initiative: 'standard', ruling_bid: false, pass_time: false, ...(cos.options || {}) };
+}
+
+function panel(game, cos, me, seated, mineOk, hand, ro) {
   const order = cos.order || [];
   const t = cos.turn_in_year || 1;
   const picksDone = new Set(((cos.picks || {}).done) || []);
@@ -52,17 +62,42 @@ function panel(game, cos, me, seated, mineOk, hand) {
     const state = cos.stage === 'bid' ? ((cos.bids_in || []).includes(f) ? '✓ bid in' : seated.has(f) ? '… bidding' : 'no player: 0')
       : cos.stage === 'order' ? `bid ${(cos.bids || {})[f] ?? 0}${picksDone.has(f) ? ' · chosen' : f === picker ? ' · choosing' : ''}`
       : cos.stage === 'main' ? ((cos.main_set || []).includes(f) ? '✓ face down' : seated.has(f) ? '… choosing' : 'no player')
-      : (cos.passed || []).includes(f) ? 'passed' : '';
+      : (cos.passed || []).includes(f) ? 'passed' : !seated.has(f) ? 'proxy' : '';
     return `<tr class="${f === me ? 'me' : ''}">
       <td>${i + 1}</td>
-      <td><span class="faction-${esc(f)}">${esc(L(f))}</span>${f === cos.dominant && ['player', 'interim'].includes(cos.stage) ? ' <span title="Dominant player">♛</span>' : ''}${f === cos.active ? ' <span title="Active player">▶</span>' : ''}</td>
+      <td><span class="faction-${esc(f)}">${esc(L(f))}</span>${f === cos.dominant && ['player', 'interim'].includes(cos.stage) ? ' <span title="Dominant player">♛</span>' : ''}${f === cos.active ? ' <span title="Active player">▶</span>' : ''}${f === cos.ruling && !['bid', 'order'].includes(cos.stage) ? ' <span title="Ruling Player: makes a single choice for the game, then passes the token">⚖</span>' : ''}</td>
       <td class="num">${(cos.cp || {})[f] ?? 0}</td>
       <td>${COUNCIL.map(c => `<span class="cos-tok ${tok[c] && tok[c] !== 'ready' ? 'spent' : ''}" title="${esc(c)}: ${esc(tok[c] || 'ready')}">${esc(c[0].toUpperCase())}</span>`).join('')}</td>
       <td class="text-muted">${esc(state)}</td></tr>`;
   }).join('');
   const head = `<div class="pip-board-head"><strong>The year: ${esc(STAGE[cos.stage])}${['player', 'interim'].includes(cos.stage) ? ` · turn ${t} of 6${cos.stage === 'interim' ? ` (${esc(SEASONS[t - 1])})` : ''}` : ''}</strong></div>`;
   const table = `<table class="cos-year-table"><thead><tr><th>#</th><th>Power</th><th title="Command Points">CP</th><th title="Council tokens: Campaign, Civic, Political, Religious (dim: spent)">Council</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
-  return `${head}<div class="cos-year">${table}<div class="cos-year-act">${mineOk ? controls(game, cos, me, picker, picksDone, hand) : others(cos)}</div></div>`;
+  const o = opts(cos);
+  const optLine = o.initiative !== 'standard' || o.ruling_bid || o.pass_time
+    ? `<p class="text-muted text-xs">Optional rules: ${[o.initiative !== 'standard' ? `Initiative ${esc(o.initiative.replace('option', 'option '))}` : '', o.ruling_bid ? 'Bidding for Ruling Player' : '', o.pass_time ? 'Pass Time' : ''].filter(Boolean).join(', ')}.</p>` : '';
+  return `${head}${optLine}<div class="cos-year">${table}<div class="cos-year-act">${mineOk ? controls(game, cos, me, picker, picksDone, hand, seated) : others(cos)}${ro ? '' : shared(cos)}</div></div>`;
+}
+
+// What any player (or the moderator) can do: the optional rules before the
+// first bid, and closing a period of peace.
+function shared(cos) {
+  const o = opts(cos);
+  const parts = [];
+  if (cos.stage === 'pass_time' && cos.pass_time) {
+    const pt = cos.pass_time;
+    parts.push(`<div class="cos-year-peace"><strong>${pt.kind === 'short' ? 'A short pass: 1 year' : 'A long pass: 5 years'} of inward focus</strong>
+      <div class="text-xs">Pip dice ${esc((pt.faces || []).join(', '))} = ${pt.total} against ${pt.players} players. Do by hand:</div>
+      <ol class="text-xs">${(pt.steps || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      <button class="btn-primary btn-sm" data-y="end_pass_time">The period of peace is done</button></div>`);
+  }
+  if (cos.stage === 'bid' && !(cos.bids_in || []).length) {
+    parts.push(`<details class="cos-year-opts"><summary>Optional rules for this New Year</summary>
+      <label>Initiative <select data-opt="initiative">${Object.entries(INITIATIVE).map(([k, t]) => `<option value="${k}"${o.initiative === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <label><input type="checkbox" data-opt="ruling_bid"${o.ruling_bid ? ' checked' : ''}> Bidding for Ruling Player (a second secret bid; the highest wins the token)</label>
+      <label><input type="checkbox" data-opt="pass_time"${o.pass_time ? ' checked' : ''}> Pass Time / Period of Peace (if every player bids 0, time passes)</label>
+      <div class="text-muted text-xs">They can be changed until the first bid of the year is in.</div></details>`);
+  }
+  return parts.join('');
 }
 
 function others(cos) {
@@ -70,20 +105,26 @@ function others(cos) {
   return '';
 }
 
-function controls(game, cos, me, picker, picksDone, hand) {
+function controls(game, cos, me, picker, picksDone, hand, seated) {
   const m = S.mine || {};
   const cp = (cos.cp || {})[me] ?? 0;
   const parts = [];
   if (cos.stage === 'bid') {
+    const rb = opts(cos).ruling_bid;
     parts.push(`<div><label>Your bid (CP, secret until all are in)
         <input type="number" id="cos-bid-n" min="0" max="${cp}" value="${m.bid ?? 0}"></label>
+      ${rb ? `<label>For the Ruling Player <input type="number" id="cos-bid-r" min="0" max="${cp}" value="${m.ruling_bid ?? 0}"></label>` : ''}
       <button class="btn-primary btn-sm" data-y="bid">${m.bid != null ? 'Change the bid' : 'Bid'}</button>
-      ${m.bid != null ? `<span class="text-muted text-xs">Your bid: ${m.bid}</span>` : ''}</div>`);
+      ${m.bid != null ? `<span class="text-muted text-xs">Your bid: ${m.bid}${rb ? `, ${m.ruling_bid ?? 0} for the Ruling Player` : ''}</span>` : ''}</div>`);
   } else if (cos.stage === 'order') {
     if (picker === me) {
-      const others = (cos.order || []).filter(f => f !== me && !picksDone.has(f));
-      parts.push(`<div>Your choice: <button class="btn-primary btn-sm" data-y="stay">Stay #${(cos.order || []).indexOf(me) + 1}</button>
-        ${others.map(f => `<button class="btn-ghost btn-sm" data-swap="${f}">Swap with ${esc(L(f))} (#${cos.order.indexOf(f) + 1})</button>`).join('')}</div>`);
+      const rule = opts(cos).initiative;
+      const order = cos.order || [];
+      const others = order.filter(f => f !== me && (rule === 'option2' || !picksDone.has(f)));
+      const moves = rule === 'option1'
+        ? order.map((f, i) => f === me ? '' : `<button class="btn-ghost btn-sm" data-to="${i + 1}">Take #${i + 1}</button>`).join('')
+        : others.map(f => `<button class="btn-ghost btn-sm" data-swap="${f}">Swap with ${esc(L(f))} (#${order.indexOf(f) + 1})</button>`).join('');
+      parts.push(`<div>Your choice: <button class="btn-primary btn-sm" data-y="stay">Stay #${order.indexOf(me) + 1}</button> ${moves}</div>`);
     } else parts.push(`<p class="text-muted text-xs">${picker ? `${esc(L(picker))} chooses now.` : ''}</p>`);
   } else if (cos.stage === 'main') {
     const mains = (hand || []).filter(i => i.deck_type === 'main');
@@ -93,6 +134,9 @@ function controls(game, cos, me, picker, picksDone, hand) {
     if (me === cos.dominant && m.main) parts.push(`<div>Your face-down Main Event: <strong>${esc(m.main.name)}</strong></div>`);
     if (me === cos.dominant && !cos.revealed)
       parts.push(`<div><button class="btn-primary btn-sm" data-y="reveal">Reveal ${m.main ? esc(m.main.name) : 'the Main Event'}</button></div>`);
+    else if (!cos.revealed && !seated.has(cos.dominant))
+      parts.push(`<div>${esc(L(cos.dominant))} is a proxy: the ruling player${cos.ruling ? ` (${esc(L(cos.ruling))})` : ''} resolves the top card of the Main Event deck.
+        <button class="btn-primary btn-sm" data-y="reveal_proxy">Flip the top Main Event card</button></div>`);
     else if (!cos.revealed)
       parts.push(`<p class="text-muted text-xs">${esc(L(cos.dominant))} reveals the Main Event of the turn first.</p>`);
     else if (me === cos.active) {
@@ -108,6 +152,9 @@ function controls(game, cos, me, picker, picksDone, hand) {
   } else if (cos.stage === 'year_end') {
     parts.push('<p class="text-muted text-xs">The year is over: CASTLE\'s next turn is the New Year.</p>');
   }
+  if (cos.ruling === me && !['bid', 'order'].includes(cos.stage))
+    parts.push(`<div class="text-xs">⚖ You hold the Ruling Player token: make a single choice for the game, then
+      <button class="btn-ghost btn-sm" data-y="ruling">pass it on</button></div>`);
   const tok = (cos.council || {})[me] || {};
   const spent = COUNCIL.filter(c => tok[c] && tok[c] !== 'ready');
   parts.push(`<details class="cos-year-cp"><summary>Your CP: ${cp}</summary>
@@ -137,8 +184,14 @@ function wire(host, game, ctx, cos, me) {
     if (a === 'bid') {
       const n = Number(q('#cos-bid-n').value);
       if (!Number.isInteger(n) || n < 0) { alert('A bid is a whole number of CP, 0 or more.'); return; }
-      go({ action: 'bid', n }, b);
+      const rEl = q('#cos-bid-r');
+      const r = rEl ? Number(rEl.value) : 0;
+      if (!Number.isInteger(r) || r < 0) { alert('A bid is a whole number of CP, 0 or more.'); return; }
+      go({ action: 'bid', n, ...(rEl ? { ruling: r } : {}) }, b);
     } else if (a === 'stay') go({ action: 'pick' }, b);
+    else if (a === 'reveal_proxy') { if (confirm(`Flip the top card of the Main Event deck for ${L(cos.dominant)}?`)) go({ action: 'reveal' }, b); }
+    else if (a === 'ruling') go({ action: 'ruling' }, b);
+    else if (a === 'end_pass_time') { if (confirm('Is everything on the list done? The year ends.')) go({ action: 'end_pass_time' }, b); }
     else if (a === 'reveal') { if (confirm('Reveal your Main Event to everyone?')) go({ action: 'reveal' }, b); }
     else if (a === 'pass') go({ action: 'pass' }, b);
     else if (a === 'end_interim') { if (confirm('End the interim? The next player turn begins.')) go({ action: 'end_interim' }, b); }
@@ -147,6 +200,11 @@ function wire(host, game, ctx, cos, me) {
       if (!Number.isInteger(n) || n === 0) { alert('Change the CP by a whole number, + or −.'); return; }
       go({ action: 'cp', n, why: q('#cos-cp-why').value.trim() || null }, b);
     }
+  }));
+  host.querySelectorAll('[data-to]').forEach(b => b.addEventListener('click', () => go({ action: 'pick', to: Number(b.dataset.to) }, b)));
+  host.querySelectorAll('[data-opt]').forEach(el => el.addEventListener('change', () => {
+    const value = el.type === 'checkbox' ? el.checked : el.value;
+    go({ action: 'option', key: el.dataset.opt, value }, el);
   }));
   host.querySelectorAll('[data-swap]').forEach(b => b.addEventListener('click', () => go({ action: 'pick', swap_with: b.dataset.swap }, b)));
   host.querySelectorAll('[data-main]').forEach(b => b.addEventListener('click', () => go({ action: 'main', card: Number(b.dataset.main) }, b)));

@@ -134,3 +134,160 @@ def test_the_year_ends_after_the_sixth_interim():
     assert gv["cos"]["cp"]["artoquids"] == 5                # its dominant pass
     YEAR.start_year(gv)
     assert gv["cos"]["stage"] == "bid" and gv["cos_secret"] == {"bids": {}, "main": {}}
+
+
+def _to_main(gv, seated, picks=None):
+    for f in seated:
+        YEAR.bid(gv, f, 0, seated)
+    for f in seated:
+        if gv["cos"]["stage"] == "order":
+            YEAR.pick(gv, YEAR.picker(gv["cos"]), None, seated)
+
+
+def test_proxies_pass_and_the_ruling_token():
+    gv = {"cos": {"order": list(ORDER), "cp": {f: 0 for f in ORDER}}}
+    YEAR.start_year(gv)
+    seated = ["jerusalem", "fatimids"]                    # the other four are proxies
+    _to_main(gv, seated)
+    assert gv["cos"]["stage"] == "main" and gv["cos"]["ruling"] == "jerusalem"
+    YEAR.choose_main(gv, "jerusalem", 1, 2, seated)
+    lines = YEAR.choose_main(gv, "fatimids", 2, 4, seated)
+    assert "Jerusalem is the dominant player" in lines[-1]
+    # the Ruling Player token: only its holder passes it, to the next player
+    try:
+        YEAR.pass_ruling(gv, "fatimids", seated)
+        assert False
+    except ValueError as e:
+        assert "holds the Ruling Player token" in str(e)
+    YEAR.pass_ruling(gv, "jerusalem", seated)
+    assert gv["cos"]["ruling"] == "fatimids"
+    YEAR.pass_ruling(gv, "fatimids", seated)
+    assert gv["cos"]["ruling"] == "jerusalem"
+    # turn 1: Jerusalem acts, the proxies pass, Fatimids pass, back to Jerusalem
+    YEAR.reveal(gv, "jerusalem")
+    assert YEAR.proxies(gv, seated) == []                 # Jerusalem is active
+    YEAR.act(gv, "jerusalem", "political")
+    lines = YEAR.proxies(gv, seated)
+    assert gv["cos"]["active"] == "fatimids" and len(lines) == 2
+    YEAR.pass_(gv, "fatimids")
+    YEAR.proxies(gv, seated)
+    assert gv["cos"]["active"] == "jerusalem"
+    YEAR.pass_(gv, "jerusalem")
+    lines = YEAR.end_interim(gv, seated)
+    assert "a proxy" in lines[0] and gv["cos"]["dominant"] == "antioch"
+    # turn 2: a proxy is dominant; it passes on its first turn of the token
+    try:
+        YEAR.reveal_proxy(gv, ["antioch"])                  # a seated power reveals its own card
+        assert False
+    except ValueError as e:
+        assert "has a player" in str(e)
+    assert YEAR.reveal_proxy(gv, seated) == "antioch"
+    YEAR.proxies(gv, seated)
+    c = gv["cos"]
+    assert c["active"] == "fatimids" and c["dom_passed"] and c["passed"] == ["artoquids"]
+    YEAR.pass_(gv, "fatimids")
+    YEAR.proxies(gv, seated)
+    YEAR.pass_(gv, "jerusalem")                           # not dominant: the token goes on
+    lines = YEAR.proxies(gv, seated)                      # back to Antioch: its second pass
+    assert gv["cos"]["stage"] == "interim" and "passes again" in lines[-2]
+    assert gv["cos"]["cp"]["antioch"] == 0
+
+
+def test_the_initiative_options():
+    gv = {"cos": {"order": list(ORDER), "cp": {f: 10 for f in ORDER}}}
+    YEAR.start_year(gv)
+    YEAR.set_option(gv, "initiative", "option1")
+    YEAR.set_option(gv, "ruling_bid", True)
+    YEAR.bid(gv, "byzantium", 3, ORDER, ruling=2)
+    try:
+        YEAR.set_option(gv, "pass_time", True)
+        assert False
+    except ValueError as e:
+        assert "before any bid" in str(e)
+    try:
+        YEAR.bid(gv, "seljuk", 6, ORDER, ruling=5)
+        assert False
+    except ValueError as e:
+        assert "10 CP" in str(e)
+    YEAR.bid(gv, "seljuk", 1, ORDER, ruling=4)
+    YEAR.bid(gv, "jerusalem", 1, ORDER, ruling=4)          # tie: higher in the turn order wins
+    for f in ("antioch", "artoquids"):
+        YEAR.bid(gv, f, 0, ORDER)
+    lines, _ = YEAR.bid(gv, "fatimids", 0, ORDER)
+    c = gv["cos"]
+    assert c["ruling_won"] == "jerusalem" and "Jerusalem wins the token" in lines[-1]
+    assert c["cp"]["byzantium"] == 5 and c["cp"]["seljuk"] == 5
+    # from the lowest bidder up: ties go to the higher in the turn order, so it picks later
+    assert c["picks"]["queue"] == ["fatimids", "artoquids", "antioch", "seljuk", "jerusalem", "byzantium"]
+    YEAR.pick(gv, "fatimids", None, ORDER, to=1)          # the others shift down
+    assert c["order"][:4] == ["fatimids", "jerusalem", "antioch", "artoquids"]
+    try:
+        YEAR.pick(gv, "artoquids", "jerusalem", ORDER)
+        assert False
+    except ValueError as e:
+        assert "option 1" in str(e)
+    for f in ("artoquids", "antioch", "seljuk", "jerusalem"):
+        YEAR.pick(gv, f, None, ORDER)
+    lines = YEAR.pick(gv, "byzantium", None, ORDER, to=6)
+    assert c["order"][-1] == "byzantium" and c["stage"] == "main" and c["ruling"] == "jerusalem"
+    # option 2: swap with any power, even one that has chosen
+    YEAR.start_year(gv)
+    YEAR.set_option(gv, "initiative", "option2")
+    YEAR.set_option(gv, "ruling_bid", False)
+    for f in ORDER:
+        YEAR.bid(gv, f, 0, ORDER)
+    first = YEAR.picker(gv["cos"])
+    YEAR.pick(gv, first, None, ORDER)
+    second = YEAR.picker(gv["cos"])
+    YEAR.pick(gv, second, first, ORDER)
+    assert gv["cos"]["picks"]["done"] == [first, second] and gv["cos"]["stage"] == "order"
+
+
+def test_time_passes_when_all_bid_nothing():
+    gv = {"cos": {"order": list(ORDER), "cp": {f: 0 for f in ORDER}, "first_new_year": True}}
+    YEAR.start_year(gv)
+    YEAR.set_option(gv, "pass_time", True)
+    # a pip die: 1-3 blank, 4-5 a 1, 6 a 2 that explodes
+    six = iter([4, 4, 4, 1, 1, 6, 6, 1])                   # 1 + 1 + 1 + 0 + 0 + (2 + 2 + 0) = 7
+    dice = lambda c, s: [next(six) for _ in range(c)]
+    for f in ORDER:
+        YEAR.bid(gv, f, 0, ORDER, dice=lambda c, s: 1 / 0)
+    assert gv["cos"]["stage"] == "order"                   # not in the scenario's first New Year
+    gv["cos"]["first_new_year"] = False
+    YEAR.start_year(gv)
+    for f in ORDER[:-1]:
+        YEAR.bid(gv, f, 0, ORDER, dice=dice)
+    lines, _ = YEAR.bid(gv, "seljuk", 0, ORDER, dice=dice)
+    pt = gv["cos"]["pass_time"]
+    assert gv["cos"]["stage"] == "pass_time" and pt["players"] == 6 and pt["total"] == 7
+    assert pt["kind"] == "long" and pt["years"] == 5 and len(pt["steps"]) == 14
+    assert "time passes" in lines[-1]
+    lines = YEAR.end_pass_time(gv)
+    assert gv["cos"]["stage"] == "year_end"
+
+
+def test_a_proxy_turn_flips_the_top_card(new_game, db, player_api):
+    g = new_game("cos")
+    gid = g["id"]
+    game = db.get(cm.CastleGame, gid)
+    for p in game.players:
+        if p.faction not in ("jerusalem", "fatimids"):
+            p.status = "pending"
+    gv = dict(game.game_variables)
+    gv["cos"] = {**gv["cos"], "stage": "player", "order": list(ORDER), "turn_in_year": 2, "dominant": "antioch",
+                 "active": "antioch", "revealed": False, "passed": [], "dom_passed": False}
+    game.game_variables = gv
+    db.commit()
+    top = db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, deck_type="main", state="in_deck") \
+        .order_by(cm.CastleGameCardInstance.draw_order).first()
+    api = player_api("p1")
+    r = api("POST", f"/games/{gid}/cos/year", params={"faction": "jerusalem"}, json={"action": "reveal"}).json()
+    assert r["card"]["id"] == top.id and r["cos"]["active"] == "fatimids" and r["cos"]["dom_passed"]
+    assert any("proxy" in l for l in r["lines"])
+    db.expire_all()
+    assert db.get(cm.CastleGameCardInstance, top.id).state in ("discarded", "removed")
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_main_revealed").one()
+    assert log.action_data["proxy"] and log.action_data["faction"] == "antioch"
+    # the optional rules: set at the New Year only
+    assert api("POST", f"/games/{gid}/cos/year", ok=False,
+               json={"action": "option", "key": "pass_time", "value": True}).status_code == 400

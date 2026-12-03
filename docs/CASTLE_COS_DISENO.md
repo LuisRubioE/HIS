@@ -279,10 +279,39 @@ panel `cos-move.js`.
     información.
   * Las mitades y los tercios se redondean hacia abajo; el d10 se lee de 1 a 10.
 
-## 9. Pendiente
+## 9. Proxies, Ruling Player y reglas opcionales del Año Nuevo (CoS 7, hecho)
+`castle/games/cos/year.py`, `decks.flip_top`; panel del año.
+* Proxy (Guidebook 2.2): una potencia sin jugador. Si es la activa, el servidor
+  pasa por ella. Si es la dominante, pasa la primera vez que le llega la ficha
+  (los demás juegan) y la segunda se abre el interinato. En su turno, el
+  Evento Principal es la carta superior del mazo de Main Events, que voltea
+  cualquier jugador (el panel nombra al Ruling Player) y queda descartada, o
+  fuera de juego si es única. Un proxy no gana los 5 CP del pase.
+* Ficha de Ruling Player (Guidebook 3.3): al fijarse el orden, al primer
+  jugador; tras cada decisión única su portador la pasa al siguiente jugador en
+  el orden.
+* Reglas opcionales, por partida y elegibles hasta la primera puja del año:
+  * Iniciativa opción 1: del menor postor al mayor, quedarse o tomar cualquier
+    puesto, y los demás se recorren. Opción 2: del menor postor al mayor,
+    quedarse o intercambiar con cualquier potencia, aunque ya haya elegido.
+    Los empates favorecen al más alto en el orden de turno (Guidebook 3), que
+    cuenta como el mayor postor: elige antes en la regla normal y después en
+    las opciones.
+  * Puja por el Ruling Player: una segunda puja secreta; gana la más alta y se
+    pagan ambas. Si nadie puja, la ficha va al primer jugador.
+  * Pass Time: si todos los jugadores pujan 0, un dado pip explosivo por
+    jugador; un total menor o igual que el número de jugadores es una pausa
+    corta (1 año), si no, larga (5 años). El panel muestra la lista de la
+    regla para hacerla a mano y la cierra cualquier jugador; el año termina.
+    No se aplica en el primer Año Nuevo del escenario, en el que todos
+    empiezan con 0 CP.
+* A confirmar con Daniel: si Pass Time puede saltar en el primer Año Nuevo; si
+  un proxy dominante gana los 5 CP; el sentido del desempate en las opciones de
+  iniciativa.
+
+## 10. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
   Principality), cuando Daniel confirme cómo se cuentan.
-* Las reglas opcionales del Año Nuevo y los turnos de proxy, si se usan.
 * La resolución del combate por unidad, si se quiere automatizar.

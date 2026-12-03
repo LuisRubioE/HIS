@@ -2445,9 +2445,13 @@ def cos_treasury(
 
 
 class _CosYearIn(BaseModel):
-    action: str                                  # bid | pick | main | reveal | act | pass | end_interim | refresh | cp
+    action: str        # bid | pick | main | reveal | act | pass | end_interim | refresh | cp | ruling | option | end_pass_time
     n: Optional[int] = None                      # bid: CP; cp: the change (+/-)
+    ruling: Optional[int] = None                 # bid: CP for the Ruling Player (optional rule)
     swap_with: Optional[str] = None              # pick
+    to: Optional[int] = None                     # pick: a position (Initiative option 1)
+    key: Optional[str] = None                    # option
+    value: Union[bool, str, None] = None         # option
     card: Optional[int] = None                   # main: the card instance put face down
     council: Optional[str] = None                # act, refresh
     why: Optional[str] = Field(None, max_length=200)   # cp
@@ -2486,21 +2490,23 @@ def cos_year(
     gv = _copy.deepcopy(game.game_variables or {})
     seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
     act = body.action
-    me = None if act == "end_interim" else _cos_seat(game, current_user.id, faction)
+    me = None if act in ("end_interim", "end_pass_time", "option") else _cos_seat(game, current_user.id, faction)
     f = me.faction if me else faction
     turn = game.current_turn or 1
     log = lambda t, d: deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, t, d)
     card = None
     try:
         if act == "bid":
-            lines, bids = YEAR.bid(gv, f, body.n if body.n is not None else -1, seated)
+            lines, bids = YEAR.bid(gv, f, body.n if body.n is not None else -1, seated, body.ruling,
+                                   lambda c, s: rng_for(db, game).dice(c, s, why="CoS pass time"))
             log("cos_bid", {"faction": f})
             if bids is not None:
                 c = gv["cos"]
-                log("cos_bids_revealed", {"bids": bids, "queue": c["picks"]["queue"], "lines": lines[1:]})
+                log("cos_bids_revealed", {"bids": bids, "queue": (c.get("picks") or {}).get("queue"), "lines": lines[1:],
+                                          "ruling_bids": c.get("ruling_bids"), "pass_time": c.get("pass_time")})
         elif act == "pick":
-            lines = YEAR.pick(gv, f, body.swap_with, seated)
-            log("cos_order_pick", {"faction": f, "swap_with": body.swap_with, "lines": lines,
+            lines = YEAR.pick(gv, f, body.swap_with, seated, body.to)
+            log("cos_order_pick", {"faction": f, "swap_with": body.swap_with, "to": body.to, "lines": lines,
                                    "order": gv["cos"]["order"] if gv["cos"]["stage"] != "order" else None})
         elif act == "main":
             inst = db.get(castle_models.CastleGameCardInstance, body.card or 0)
@@ -2513,6 +2519,16 @@ def cos_year(
             lines = YEAR.choose_main(gv, f, inst.id, cp, seated)
             log("cos_main_chosen", {"faction": f, "cp": cp, "printed": printed,
                                     "rule": COSV.MAIN_CP_RULE.get(f) if cp != printed else None, "lines": lines})
+        elif act == "reveal" and (gv.get("cos") or {}).get("dominant") not in seated:
+            proxy = YEAR.reveal_proxy(gv, seated)
+            inst = COSD.flip_top(db, game, "main")
+            card = _cos_card_view(inst)
+            name = COS.LABELS.get(proxy, proxy)
+            lines = [f"{name} is a proxy: " + (f"the top Main Event card is {inst.card.name}" if inst
+                                               else "the Main Event deck is empty")]
+            log("cos_main_revealed", {"faction": proxy, "card": card, "proxy": True, "by": f,
+                                      "unique": bool(inst and inst.state == "removed")})
+            lines += _cos_proxies(gv, seated, log)
         elif act == "reveal":
             iid = YEAR.reveal(gv, f)
             inst = db.get(castle_models.CastleGameCardInstance, iid) if iid else None
@@ -2525,15 +2541,27 @@ def cos_year(
             else:
                 lines = [f"{COS.LABELS.get(f, f)} has no face-down Main Event to reveal"]
             log("cos_main_revealed", {"faction": f, "card": card, "unique": bool(card and inst.state == "removed")})
+            lines += _cos_proxies(gv, seated, log)
         elif act == "act":
             lines, cost = YEAR.act(gv, f, body.council)
             log("cos_council", {"faction": f, "council": body.council, "cost": cost, "next": gv["cos"]["active"]})
+            lines += _cos_proxies(gv, seated, log)
         elif act == "pass":
             lines = YEAR.pass_(gv, f)
             log("cos_pass", {"faction": f, "lines": lines})
+            lines += _cos_proxies(gv, seated, log)
+        elif act == "ruling":
+            lines = YEAR.pass_ruling(gv, f, seated)
+            log("cos_ruling", {"faction": f, "to": gv["cos"].get("ruling"), "lines": lines})
+        elif act == "option":
+            lines = YEAR.set_option(gv, body.key or "", body.value)
+            log("cos_option", {"faction": faction, "key": body.key, "value": body.value, "lines": lines})
+        elif act == "end_pass_time":
+            lines = YEAR.end_pass_time(gv)
+            log("cos_peace_end", {"lines": lines})
         elif act == "end_interim":
             t = gv.get("cos", {}).get("turn_in_year")
-            lines = YEAR.end_interim(gv)
+            lines = YEAR.end_interim(gv, seated)
             log("cos_interim_end", {"turn": t, "lines": lines})
             # Advance Player Turn: check for victory (Guidebook, Interim 3)
             win = _cos_victory(gv)
@@ -2563,6 +2591,15 @@ def cos_year(
     db.commit()
     return {"cos": YEAR.public_copy(gv), "lines": lines, "card": card,
             "mine": _cos_mine(db, gv, f) if f else None}
+
+
+def _cos_proxies(gv: dict, seated, log) -> list:
+    """Proxies that come up as the active player pass at once."""
+    from ..games.cos import year as YEAR
+    lines = YEAR.proxies(gv, seated)
+    if lines:
+        log("cos_pass", {"proxy": True, "lines": lines})
+    return lines
 
 
 def _cos_scores(gv: dict) -> dict:
@@ -2632,7 +2669,7 @@ def _cos_mine(db, gv, f) -> dict:
     m = YEAR.mine(gv, f)
     main = m.get("main")
     inst = db.get(castle_models.CastleGameCardInstance, main["id"]) if main else None
-    return {"bid": m.get("bid"), "main": _cos_card_view(inst)}
+    return {"bid": m.get("bid"), "ruling_bid": m.get("ruling_bid"), "main": _cos_card_view(inst)}
 
 
 @router.get("/games/{game_id}/cos/year/mine")

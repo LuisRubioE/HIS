@@ -139,6 +139,21 @@ def draw(db, game, player, deck: str) -> Optional[models.CastleGameCardInstance]
     return cards[0]
 
 
+def flip_top(db, game, deck: str = "main") -> Optional[models.CastleGameCardInstance]:
+    """The top card of a draw deck, resolved at once (a proxy's turn): it goes
+    to the discard pile, or out of play if it is unique."""
+    refill(db, game, deck)
+    cards = _deck(db, game, deck)
+    if not cards:
+        return None
+    inst = cards[0]
+    inst.state = "removed" if rarity(inst.card)["rarity"] == "Unique" else "discarded"
+    inst.held_by_player_id = None
+    inst.draw_order = None
+    db.flush()
+    return inst
+
+
 def held(db, game, player, deck: str) -> int:
     return sum(1 for i in _insts(db, game, held_by_player_id=player.id, state="in_hand") if i.deck_type == deck)
 
