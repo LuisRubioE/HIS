@@ -955,7 +955,9 @@ def _run_restore_job(job_id: str, content: bytes) -> None:
 
         tables = backup.get("tables", {})
         total = sum(len(v) for v in tables.values())
-        inspector = sa_inspect(db.bind)
+        # The schema is read on the restore's own connection: on SQLite a second
+        # connection cannot read while this one deletes (database is locked).
+        inspector = sa_inspect(db.connection())
         is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
         existing = [t for t in BACKUP_TABLES if inspector.has_table(t)]
 

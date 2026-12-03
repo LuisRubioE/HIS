@@ -195,3 +195,10 @@ def test_a_short_pass_is_that_year():
     assert YEAR.years_passed({"cos": {"stage": "year_end", "pass_time": {"years": 5}}}) == 5
     assert YEAR.years_passed({"cos": {"stage": "year_end", "pass_time": None}}) == 1
     assert YEAR.years_passed({"cos": {"stage": "bid", "pass_time": {"years": 5}}}) == 1
+
+
+def test_a_victory_is_announced_by_push():
+    from app.castle import push_dispatcher as P
+    assert P._describe("cos_victory", {"power": "jerusalem", "how": "WIN on the campaign track"}, "x") \
+        == "🏆 [JERUSALEM] wins: WIN on the campaign track"
+    assert P._describe("cos_victory", {"power": None, "how": "WIN boxes reached by a, b"}, "x").startswith("🏆 Victory to settle")

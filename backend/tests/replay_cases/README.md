@@ -44,6 +44,24 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 | `pip_full_4turns.json` | PIP | 1 → 5 | 163 (los Edictos de cada turno con Oración Santa y Brujería, que se anulan y deshacen; el Cónclave de invierno resuelto, y con él el reparto) |
 | `tm_full_4turns.json` | TM | 1 → 5 | 328 (además el Espionaje jugado, las Headlines, la Primavera: escolta naval, despliegue, Preparativos de Guerra; y el Invierno con sus tiradas de verdad: comercio, caravanas, recursos que vuelven, colonias que se rellenan) |
 
+## Una partida congelada a mitad (Castles of Sand)
+
+`cos_midyear_battle.json` no empieza en la creación de la partida, sino en una
+instantánea manual tomada en 1111: una batalla abierta, con dos tácticas ya
+elegidas en secreto y la tercera por llegar. Así guarda el estado tal como lo
+escribió el código de ese día, que es lo que encuentra el código nuevo en una
+partida en curso en staging. Después siguen 133 órdenes: la batalla tirada,
+el resto del año, el fin del turno de CASTLE y las pujas, el orden y los Main
+Events de 1112. Si un cambio ya no sabe leer ese estado, la orden falla; si lo
+juega distinto, la prueba nombra la parte que diverge.
+
+    cd backend && python -m tests.make_cos_case --out tests/replay_cases/cos_midyear_battle.json
+
+Regenerarlo solo tras un cambio de reglas intencionado, y decirlo en el commit:
+si se regenera para «arreglar» un fallo de compatibilidad, la red deja de servir.
+El reproductor acepta empezar en una instantánea concreta
+(`load_case(url, id, start="manual")`).
+
 Regenerar uno (por ejemplo tras un cambio de reglas intencionado):
 
     cd backend && python -m tests.make_cases tm --seed 1 --turns 4 --out tests/replay_cases/tm_scripted_4turns.json

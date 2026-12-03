@@ -75,7 +75,11 @@ function panel(game, cos, me, seated, mineOk, hand, ro) {
   const o = opts(cos);
   const optLine = o.initiative !== 'standard' || o.ruling_bid || o.pass_time
     ? `<p class="text-muted text-xs">Optional rules: ${[o.initiative !== 'standard' ? `Initiative ${esc(o.initiative.replace('option', 'option '))}` : '', o.ruling_bid ? 'Bidding for Ruling Player' : '', o.pass_time ? 'Pass Time' : ''].filter(Boolean).join(', ')}.</p>` : '';
-  return `${head}${optLine}<div class="cos-year">${table}<div class="cos-year-act">${mineOk ? controls(game, cos, me, picker, picksDone, hand, seated) : others(cos)}${ro ? '' : shared(cos)}${interimList(cos, ro)}</div></div>`;
+  // A victory is announced to all; the game goes on until the players close it.
+  const w = cos.winner;
+  const win = w ? `<div class="cos-year-win">🏆 <strong>${w.power ? `${esc(L(w.power))} wins` : 'Victory to settle'}</strong>: ${esc(w.how || '')}${w.year ? ` (${1109 + Number(w.year)}, turn ${esc(w.turn ?? '?')})` : ''}.
+    <span class="text-xs">The Guidebook ends the game here; CASTLE leaves it open for the players to confirm.</span></div>` : '';
+  return `${win}${head}${optLine}<div class="cos-year">${table}<div class="cos-year-act">${mineOk ? controls(game, cos, me, picker, picksDone, hand, seated) : others(cos)}${ro ? '' : shared(cos)}${interimList(cos, ro)}</div></div>`;
 }
 
 // What any player (or the moderator) can do: the optional rules before the

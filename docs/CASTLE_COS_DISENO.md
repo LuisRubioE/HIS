@@ -475,9 +475,26 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
   victoria al avanzar el turno de jugador. Una prueba aparte fuerza la pausa
   larga que cruza 1120.
 * Encontró un fallo: la pausa larga avanzaba un año en vez de cinco. Corregido.
-* La victoria queda registrada y a la vista, pero la partida no se cierra
-  sola: el Guidebook dice «wins and the game ends»; falta decidir si CASTLE la
-  da por terminada (con un empate de casillas WIN deciden los jugadores).
+* La victoria se anuncia y la partida no se cierra (decisión del usuario, por
+  ahora): un aviso arriba del panel del año para todos, la línea del diario y
+  una notificación push («🏆 [JERUSALEM] wins: …»). El Guidebook dice «wins and
+  the game ends»; cerrarla queda para cuando el grupo lo confirme.
+
+### Proteger una partida larga en staging (hecho)
+* Partida congelada (`tests/replay_cases/cos_midyear_battle.json`, generada
+  con `tests/make_cos_case.py`): empieza en una instantánea de 1111 con una
+  batalla abierta y dos tácticas secretas, y sigue 133 órdenes hasta las
+  pujas de 1112. Se reproduce en cada ejecución de las pruebas: comprobado que
+  atrapa un cambio que no sabe leer el estado antiguo (la orden falla) y un
+  cambio silencioso de reglas (nombra la parte que diverge, `cos_battle`).
+* Ensayo de copia y restauración (`tests/test_cos_restore.py`), con la copia
+  cifrada de la aplicación: la partida a mitad de batalla vuelve exacta (la
+  misma huella del estado, las tácticas secretas, la semilla y su contador),
+  la tirada siguiente da los mismos dados y la cadena de órdenes sigue sin
+  romperse. Encontró que la restauración fallaba en SQLite (desarrollo, no
+  Railway): leía el esquema con una segunda conexión mientras la primera
+  borraba. Ahora lo lee con la suya.
+* Los backups de Railway para la base de staging los comprueba el usuario.
 
 ## 15. Respuestas probables a las preguntas de Daniel (provisionales)
 Mientras Daniel responde, cada pregunta tiene la respuesta más probable, y

@@ -70,6 +70,9 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return f"Game started — {d.get('player_count', '?')} players, {d.get('initial_deck_size', '?')} cards in deck"
     if action_type == "game_completed":
         return f"Game completed after {d.get('turns_played', '?')} turns"
+    if action_type == "cos_victory":
+        who = _fac(d.get("power"))
+        return f"🏆 {who + ' wins' if who else 'Victory to settle'}: {d.get('how') or '?'}"
     if action_type == "turn_started":
         return f"── Turn {d.get('turn', '?')} started ──"
 
