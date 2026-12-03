@@ -97,7 +97,7 @@ def test_the_routes(new_game, db, player_api):
     assert r["taken"] and r["moves"]["moves"][0]["reveal"]["total"] == total
     db.expire_all()
     kinds = [l.action_type for l in db.query(cm.CastleActionLog).filter_by(game_id=gid)
-             .filter(cm.CastleActionLog.action_type.like("cos_move%"))]
+             .filter(cm.CastleActionLog.action_type.like("cos_move%")).order_by(cm.CastleActionLog.id)]
     assert kinds == ["cos_move_roll", "cos_move_step"]
     roll = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_move_roll").one()
     assert "total" not in roll.action_data and str(total) + " MP" not in " ".join(roll.action_data["lines"])

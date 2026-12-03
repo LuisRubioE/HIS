@@ -136,5 +136,5 @@ def test_the_routes(new_game, db, player_api):
     assert v["harvest_done"] and ctl(ant, "antioch", ok=False, action="harvest").status_code == 400
     db.expire_all()
     kinds = [l.action_type for l in db.query(cm.CastleActionLog).filter_by(game_id=gid)
-             .filter(cm.CastleActionLog.action_type.in_(["cos_control", "cos_trade", "cos_harvest"]))]
+             .filter(cm.CastleActionLog.action_type.in_(["cos_control", "cos_trade", "cos_harvest"])).order_by(cm.CastleActionLog.id)]
     assert kinds == ["cos_control", "cos_trade", "cos_harvest"]
