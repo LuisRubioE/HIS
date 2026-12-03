@@ -677,6 +677,7 @@ BACKUP_TABLES = [
     "users",
     "tournaments",
     "tournament_players",
+    "tournament_planned_tables",
     "games",
     "game_players",
     "game_substitutions",
@@ -708,6 +709,7 @@ BACKUP_TABLES = [
     "castle_game_rng",
     "castle_commands",
     "castle_snapshots",
+    "castle_client_events",
 ]
 # NOTE on compatibility: build_backup_dict skips tables missing from the DB, and
 # restore uses tables.get(table, []) + a has_table() guard, so a NEW server can
