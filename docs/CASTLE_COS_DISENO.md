@@ -324,7 +324,15 @@ panel `cos-move.js`.
   vez por año. El rango de la regla (−40 a +50) confirma que el d10 se lee de
   1 a 10.
 
-## 11. Pendiente
+## 11. Neutralizar un evento (CoS 9, hecho)
+* Player Phase, Main Events 1: un evento revelado que no puede resolverse lo
+  neutraliza su potencia, una vez por turno y tras revelarlo, de una de tres
+  maneras: gastando CP, gastando dos fichas de consejo disponibles, o dejando
+  que cada otro jugador gane 5 CP. El servidor aplica la elegida y la anota.
+* A confirmar con Daniel: cuántos CP. La regla no lo dice; el panel deja
+  poner la cifra (por omisión 1) en lugar de suponer el valor de la carta.
+
+## 12. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent

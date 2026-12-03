@@ -414,7 +414,7 @@ def _begin_turn(cos: dict, t: int) -> None:
     order = cos["order"]
     dom = order[(t - 1) % len(order)]
     cos.update(stage="player", turn_in_year=t, dominant=dom, active=dom, revealed=False, passed=[], dom_passed=False,
-               interim_done=[])
+               interim_done=[], neutralized=None)
     if t == 1:
         cos["offboard_done"] = False
 
@@ -469,6 +469,49 @@ def proxies(gv: dict, seated: List[str]) -> List[str]:
         cos["active"] = _next(cos, a)
         lines.append(f"{_label(a)} (a proxy) passes; {_label(cos['active'])} is the active player")
     return lines
+
+
+def neutralize(gv: dict, faction: str, how: str, n: Optional[int] = None,
+               councils: Optional[List[str]] = None, seated: Optional[List[str]] = None) -> List[str]:
+    """A revealed event that cannot be resolved (its conditions are not met) is
+    neutralized by its power (Player Phase, Main Events 1): EITHER expending CP,
+    OR expending two available council tokens, OR letting every other player
+    gain 5 CP. Once per turn, after the reveal, by the dominant power."""
+    cos = _cos(gv)
+    _need(cos, "player")
+    if faction != cos.get("dominant"):
+        raise ValueError(f"{_label(cos.get('dominant'))} revealed this turn's event")
+    if not cos.get("revealed"):
+        raise ValueError("Reveal the Main Event first")
+    if cos.get("neutralized"):
+        raise ValueError("This turn's event has been neutralized")
+    cp = int(cos["cp"].get(faction, 0))
+    if how == "cp":
+        if not isinstance(n, int) or n < 1:
+            raise ValueError("Say how many CP")
+        if n > cp:
+            raise ValueError(f"You have {cp} CP")
+        cos["cp"][faction] = cp - n
+        line = f"{_label(faction)} neutralizes the event by expending {n} CP"
+    elif how == "council":
+        tokens = cos.setdefault("council", {}).setdefault(faction, {c: "ready" for c in COS.COUNCIL})
+        pick = list(dict.fromkeys(councils or []))
+        if len(pick) != 2 or any(c not in COS.COUNCIL for c in pick):
+            raise ValueError("Choose two council tokens")
+        if any(tokens.get(c) != "ready" for c in pick):
+            raise ValueError("Both council tokens must be available")
+        for c in pick:
+            tokens[c] = "spent"
+        line = f"{_label(faction)} neutralizes the event by expending the {pick[0]} and {pick[1]} council tokens"
+    elif how == "gift":
+        others = [f for f in cos.get("order") or COS.ORDER if f != faction and (seated is None or f in seated)]
+        for f in others:
+            cos["cp"][f] = int(cos["cp"].get(f, 0)) + PASS_GAIN
+        line = f"{_label(faction)} neutralizes the event: every other player gains {PASS_GAIN} CP"
+    else:
+        raise ValueError("Neutralize with cp, council or gift")
+    cos["neutralized"] = how
+    return [line]
 
 
 def _next(cos: dict, f: str) -> str:

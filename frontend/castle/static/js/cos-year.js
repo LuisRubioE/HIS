@@ -149,13 +149,23 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
         <button class="btn-primary btn-sm" data-y="reveal_proxy">Flip the top Main Event card</button></div>`);
     else if (!cos.revealed)
       parts.push(`<p class="text-muted text-xs">${esc(L(cos.dominant))} reveals the Main Event of the turn first.</p>`);
-    else if (me === cos.active) {
+    if (cos.revealed && me === cos.dominant && !cos.neutralized) {
+      const tk = (cos.council || {})[me] || {};
+      const ready = COUNCIL.filter(c => !tk[c] || tk[c] === 'ready');
+      parts.push(`<details class="cos-year-neut"><summary>The event cannot be resolved? Neutralize it</summary>
+        <div><input type="number" id="cos-neut-n" min="1" max="${cp}" value="1"> <button class="btn-ghost btn-sm" data-neut="cp">Expend these CP</button></div>
+        <div>${ready.map(c => `<label><input type="checkbox" data-neut-tok="${c}"> ${esc(c)}</label>`).join(' ')}
+          <button class="btn-ghost btn-sm" data-neut="council" ${ready.length < 2 ? 'disabled' : ''}>Expend two council tokens</button></div>
+        <div><button class="btn-ghost btn-sm" data-neut="gift">Every other player gains 5 CP</button></div></details>`);
+    } else if (cos.neutralized && cos.revealed)
+      parts.push(`<p class="text-muted text-xs">This turn's event was neutralized.</p>`);
+    if (cos.revealed && me === cos.active) {
       const tok = (cos.council || {})[me] || {};
       const cost = 2 * COUNCIL.filter(c => tok[c] && tok[c] !== 'ready').length;
       parts.push(`<div>You are the active player. Call a council (${cost} CP):
         ${COUNCIL.map(c => `<button class="btn-ghost btn-sm" data-act="${c}" ${tok[c] && tok[c] !== 'ready' || cost > cp ? 'disabled' : ''}>${esc(c)}</button>`).join('')}
         <button class="btn-primary btn-sm" data-y="pass">${me === cos.dominant ? 'Pass (+5 CP, ends the phase)' : 'Pass'}</button></div>`);
-    } else parts.push(`<p class="text-muted text-xs">${esc(L(cos.active))} is the active player.</p>`);
+    } else if (cos.revealed) parts.push(`<p class="text-muted text-xs">${esc(L(cos.active))} is the active player.</p>`);
   } else if (cos.stage === 'interim') {
     parts.push(`<div><span class="text-muted text-xs">Each player has gained 5 CP (Bureaucratic Upkeep). Work through the steps below, then</span>
       <button class="btn-primary btn-sm" data-y="end_interim">End the interim</button></div>`);
@@ -212,6 +222,18 @@ function wire(host, game, ctx, cos, me) {
       if (!Number.isInteger(n) || n === 0) { alert('Change the CP by a whole number, + or −.'); return; }
       go({ action: 'cp', n, why: q('#cos-cp-why').value.trim() || null }, b);
     }
+  }));
+  host.querySelectorAll('[data-neut]').forEach(b => b.addEventListener('click', () => {
+    const how = b.dataset.neut;
+    if (how === 'cp') {
+      const n = Number(q('#cos-neut-n').value);
+      if (!Number.isInteger(n) || n < 1) { alert('Say how many CP.'); return; }
+      go({ action: 'neutralize', key: 'cp', n }, b);
+    } else if (how === 'council') {
+      const toks = [...host.querySelectorAll('[data-neut-tok]:checked')].map(i => i.dataset.neutTok);
+      if (toks.length !== 2) { alert('Tick two council tokens.'); return; }
+      go({ action: 'neutralize', key: 'council', councils: toks }, b);
+    } else if (confirm('Every other player gains 5 CP?')) go({ action: 'neutralize', key: 'gift' }, b);
   }));
   host.querySelectorAll('[data-step]').forEach(el => el.addEventListener('change', () => go({ action: 'step', n: Number(el.dataset.step) }, el)));
   host.querySelectorAll('[data-to]').forEach(b => b.addEventListener('click', () => go({ action: 'pick', to: Number(b.dataset.to) }, b)));

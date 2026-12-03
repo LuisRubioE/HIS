@@ -2142,6 +2142,9 @@ body.map-max-on { overflow: hidden; }
 .cos-year-cp summary { cursor: pointer; }
 .cos-year-opts summary { cursor: pointer; }
 .cos-year-steps summary { cursor: pointer; font-weight: 600; }
+.cos-year-neut summary { cursor: pointer; font-size: .85rem; }
+.cos-year-neut > div { margin-top: .3rem; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.cos-year-neut button { width: auto; }
 .cos-year-steps ol { margin: .3rem 0 .4rem 1.3rem; font-size: .85rem; }
 .cos-year-steps li { margin: .15rem 0; }
 .cos-year-steps li.done { color: var(--text-muted, #777); text-decoration: line-through; }

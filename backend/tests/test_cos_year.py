@@ -315,3 +315,39 @@ def test_off_board_support():
         assert False
     except ValueError as e:
         assert "this year" in str(e)
+
+
+def test_neutralizing_an_event():
+    gv = {"cos": {"order": list(ORDER), "cp": {f: 4 for f in ORDER}}}
+    YEAR.start_year(gv)
+    gv["cos"].update(stage="player", turn_in_year=1, dominant="jerusalem", active="jerusalem", revealed=False)
+    try:
+        YEAR.neutralize(gv, "jerusalem", "gift")
+        assert False
+    except ValueError as e:
+        assert "Reveal" in str(e)
+    gv["cos"]["revealed"] = True
+    try:
+        YEAR.neutralize(gv, "jerusalem", "cp", 5)
+        assert False
+    except ValueError as e:
+        assert "4 CP" in str(e)
+    YEAR.neutralize(gv, "jerusalem", "gift", seated=["jerusalem", "antioch", "seljuk"])
+    assert gv["cos"]["cp"] == {"jerusalem": 4, "antioch": 9, "artoquids": 4, "fatimids": 4, "byzantium": 4, "seljuk": 9}
+    try:
+        YEAR.neutralize(gv, "jerusalem", "cp", 1)
+        assert False
+    except ValueError as e:
+        assert "has been neutralized" in str(e)
+    gv["cos"]["neutralized"] = None
+    gv["cos"]["council"] = {"jerusalem": {"campaign": "spent", "civic": "ready", "political": "ready", "religious": "ready"}}
+    try:
+        YEAR.neutralize(gv, "jerusalem", "council", councils=["campaign", "civic"])
+        assert False
+    except ValueError as e:
+        assert "available" in str(e)
+    YEAR.neutralize(gv, "jerusalem", "council", councils=["civic", "political"])
+    assert gv["cos"]["council"]["jerusalem"] == {"campaign": "spent", "civic": "spent", "political": "spent", "religious": "ready"}
+    gv["cos"]["neutralized"] = None
+    YEAR.neutralize(gv, "jerusalem", "cp", 3)
+    assert gv["cos"]["cp"]["jerusalem"] == 1

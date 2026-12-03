@@ -2450,7 +2450,8 @@ class _CosYearIn(BaseModel):
     ruling: Optional[int] = None                 # bid: CP for the Ruling Player (optional rule)
     swap_with: Optional[str] = None              # pick
     to: Optional[int] = None                     # pick: a position (Initiative option 1)
-    key: Optional[str] = None                    # option
+    key: Optional[str] = None                    # option; neutralize: cp | council | gift
+    councils: Optional[List[str]] = None         # neutralize: two council tokens
     value: Union[bool, str, None] = None         # option
     card: Optional[int] = None                   # main: the card instance put face down
     council: Optional[str] = None                # act, refresh
@@ -2551,6 +2552,9 @@ def cos_year(
             lines = YEAR.pass_(gv, f, seated)
             log("cos_pass", {"faction": f, "lines": lines})
             lines += _cos_proxies(gv, seated, log)
+        elif act == "neutralize":
+            lines = YEAR.neutralize(gv, f, body.key or "", body.n, body.councils, seated)
+            log("cos_neutralize", {"faction": f, "how": body.key, "n": body.n, "councils": body.councils, "lines": lines})
         elif act == "ruling":
             lines = YEAR.pass_ruling(gv, f, seated)
             log("cos_ruling", {"faction": f, "to": gv["cos"].get("ruling"), "lines": lines})

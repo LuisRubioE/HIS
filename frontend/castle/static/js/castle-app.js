@@ -3,7 +3,7 @@ import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=1';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=3';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=4';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=1';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
@@ -9769,6 +9769,8 @@ function _formatLogEntryText(e) {
       return `🏛 ${f(d.faction)} calls a ${esc(d.council)} council (${d.cost ?? 0} CP); ${f(d.next)} is the active player`;
     case 'cos_council_refresh':
       return `🏛 ${f(d.faction)} refreshes the ${esc(d.council)} council token (${d.cost ?? 15} CP)`;
+    case 'cos_neutralize':
+      return `🚫 ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_interim_step':
       return `☑ ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_offboard':
