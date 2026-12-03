@@ -249,12 +249,40 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   * Los números en gris de los tableros (CP 11 y tesorería 17 de Jerusalén)
     no coinciden con la guía de 2019 (tesorería 60): se mantiene la guía.
 
-## 8. Pendiente
+## 8. Velocidad de movimiento oculta (CoS 6, hecho)
+Guidebook, Move Focus 1 (Speed), Move All Convoys y Holy War Movement.
+`castle/games/cos/move.py`, rutas `POST /cos/move` y `GET /cos/move/mine`,
+panel `cos-move.js`.
+* Dados: 1d10 por tierra; 2d10 sin infantería y con 5 econ o menos; 3d10 por
+  agua; 2d10 una Guerra Santa por tierra; convoyes 1d10 por tierra y 3d10 por
+  agua. La marcha forzada (con la prueba de estrategia superada, que se tira
+  aparte) suma un dado y solo por tierra; Foraging deja la mitad.
+* "La tirada la hace el siguiente jugador en el orden de turno, que la oculta
+  hasta que la pila agota su movimiento." La tira el servidor; el guardián es
+  la siguiente potencia con jugador en el orden del año, que no sea del mismo
+  usuario que mueve, y la ve en su panel con lo que queda. Si no hay ninguno, la
+  guarda el servidor. Quien mueve no la ve.
+* Quien mueve gasta PM cruce a cruce (1, 2, 3 o 6, o la cifra que haga falta).
+  Si alcanza, el paso se da; al llegar a 0, o si un cruce cuesta más de lo que
+  queda, el movimiento termina y la tirada se revela en el diario. También
+  puede terminarlo a voluntad.
+* Dividir: la pila nueva conserva lo que quedaba. Fusionar: se queda la menor
+  de las dos, y la absorbida se revela cuando termine la otra. Embarcar o
+  desembarcar en un puerto amigo o neutral: la mitad de lo que queda, y luego
+  por 3 (a agua) o entre 3 (a tierra).
+* Estado: `game_variables.cos_move` (público) y `cos_secret.moves` (oculto
+  hasta revelar). El PATCH de variables no los toca. La auditoría de dados
+  solo publica las tiradas de una serie cuya semilla ya se reveló.
+* Decisiones propias, a confirmar con Daniel:
+  * Un cruce que no se puede pagar termina el movimiento (como si el guardián
+    dijera "ya no"), en lugar de dejar probar otro más barato, que filtraría
+    información.
+  * Las mitades y los tercios se redondean hacia abajo; el d10 se lee de 1 a 10.
+
+## 9. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
   Principality), cuando Daniel confirme cómo se cuentan.
 * Las reglas opcionales del Año Nuevo y los turnos de proxy, si se usan.
-* La velocidad de movimiento oculta (la tira el siguiente jugador y no la
-  enseña hasta gastarla) y la resolución del combate por unidad, si se
-  quieren automatizar.
+* La resolución del combate por unidad, si se quiere automatizar.

@@ -2752,6 +2752,87 @@ def cos_battle_mine(
             "tactics": COSBT.TACTICS, "text": COSBT.TACTIC_TEXT}
 
 
+class _CosMoveIn(BaseModel):
+    action: str                                   # roll | step | end | medium | split | merge
+    move: Optional[int] = None
+    stack: Optional[str] = Field(None, max_length=80)
+    kind: Optional[str] = None
+    force_march: bool = False
+    foraging: bool = False
+    mp: Optional[int] = None
+    note: Optional[str] = Field(None, max_length=120)
+    into: Optional[int] = None
+
+
+@router.post("/games/{game_id}/cos/move")
+def cos_move(
+    game_id: int, body: _CosMoveIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: a stack's hidden speed roll, kept by the next player in
+    turn order until the stack has spent its movement (games/cos/move.py)."""
+    import copy as _copy
+    from ..games.cos import setup as COS, move as COSM
+    game = _cos_locked(db, game_id, current_user)
+    me = _cos_seat(game, current_user.id, faction)
+    gv = _copy.deepcopy(game.game_variables or {})
+    # the keeper is another player's seat: not the mover's own other powers
+    keepers = [p.faction for p in game.players
+               if p.faction in COS.ORDER and p.status == "confirmed" and p.user_id != current_user.id]
+    rng = rng_for(db, game)
+    log = lambda t, d: deck_engine._log(db, game.id, game.current_turn or 1, current_user.id,
+                                        current_user.display_name, t, d)
+    m = None
+    taken = None
+    try:
+        if body.action == "roll":
+            lines, m = COSM.roll(gv, me.faction, body.stack, body.kind or "", body.force_march, body.foraging,
+                                 lambda c, s: rng.dice(c, s, why=f"CoS speed {me.faction} {body.stack or ''}"),
+                                 keepers)
+            log("cos_move_roll", {"faction": me.faction, "move": m["id"], "stack": m["stack"], "kind": m["kind"],
+                                  "dice": m["dice"], "keeper": m["keeper"], "lines": lines})
+        elif body.action == "step":
+            lines, taken = COSM.step(gv, me.faction, body.move or 0, body.mp if body.mp is not None else 0, body.note)
+            log("cos_move_step", {"faction": me.faction, "move": body.move, "mp": body.mp, "taken": taken,
+                                  "lines": lines})
+        elif body.action == "end":
+            lines = COSM.end(gv, me.faction, body.move or 0)
+            log("cos_move_end", {"faction": me.faction, "move": body.move, "lines": lines})
+        elif body.action == "medium":
+            lines = COSM.switch_medium(gv, me.faction, body.move or 0)
+            log("cos_move_step", {"faction": me.faction, "move": body.move, "lines": lines})
+        elif body.action == "split":
+            lines, m = COSM.split(gv, me.faction, body.move or 0, body.stack)
+            log("cos_move_split", {"faction": me.faction, "move": m["id"], "from": body.move, "lines": lines})
+        elif body.action == "merge":
+            lines = COSM.merge(gv, me.faction, body.move or 0, body.into or 0)
+            log("cos_move_merge", {"faction": me.faction, "move": body.move, "into": body.into, "lines": lines})
+        else:
+            raise ValueError(f"Unknown action {body.action!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return {"moves": gv.get("cos_move"), "lines": lines, "move": m, "taken": taken}
+
+
+@router.get("/games/{game_id}/cos/move/mine")
+def cos_move_mine(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The speeds this power keeps for the other players' moving stacks."""
+    from ..games.cos import move as COSM
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    me = _cos_seat(game, current_user.id, faction)
+    return {"keeping": COSM.mine(game.game_variables or {}, me.faction),
+            "kinds": {k: {"dice": v[0], "medium": v[1], "label": v[2]} for k, v in COSM.KINDS.items()}}
+
+
 @router.post("/games/{game_id}/tm/actions")
 def tm_actions_do(
     game_id: int, body: _TmActionIn, faction: Optional[str] = Query(None),

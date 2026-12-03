@@ -864,6 +864,7 @@ def update_variables(
             data.game_variables.pop("cos", None)
             data.game_variables.pop("cos_secret", None)
             data.game_variables.pop("cos_battle", None)
+            data.game_variables.pop("cos_move", None)
 
         # PIP board state has one fixed shape per key; refuse writes that don't
         # match instead of storing data the server would ignore or crash on.

@@ -519,6 +519,15 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/cos/battle/mine${q}`);
   },
+  // Castles of Sand: the hidden speed roll of a moving stack
+  async cosMove(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/move${q}`, body);
+  },
+  async cosMoveMine(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/cos/move/mine${q}`);
+  },
   // Castles of Sand: VP on each power's tracks, scored by the server
   async cosVp(gameId) {
     return _request('GET', `/games/${gameId}/cos/vp`);

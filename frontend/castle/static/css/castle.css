@@ -2162,6 +2162,19 @@ body.map-max-on { overflow: hidden; }
 .cos-dice select { width: auto; max-width: 16rem; }
 .cos-battle-new > button, .cos-bt-pick > button { align-self: flex-start; width: auto; }
 .cos-battle-picks { width: auto; min-width: 32rem; }
+/* Castles of Sand: the hidden speed roll */
+.cos-move > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.cos-move-body { display: flex; flex-direction: column; gap: .6rem; margin-top: .5rem; font-size: .9rem; }
+.cos-move-new, .cos-move-mine, .cos-move-keep { display: flex; flex-direction: column; gap: .35rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-move-keep { border-color: #b48a46; background: #fff4d6; }
+.cos-move-keep ul, .cos-move-list { margin: .2rem 0 0 1.2rem; }
+.cos-move-new input[type=text] { width: 18rem; margin-left: .3rem; }
+.cos-move-new select { width: auto; max-width: 26rem; margin-left: .3rem; }
+.cos-move-new > button { align-self: flex-start; width: auto; }
+.cos-move-ctl { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.cos-move-ctl select { width: auto; }
+.cos-move-ctl input[type=text] { width: 12rem; }
+.cos-move-ctl button { width: auto; }
 /* Castles of Sand: victory points */
 .cos-vp > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
 .cos-vp-banner { margin: .4rem 0; padding: .4rem .7rem; border: 1px solid #b48a46; border-radius: var(--radius); background: #fff4d6; font-weight: 600; }

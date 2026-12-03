@@ -325,6 +325,15 @@ async function checkCosCalendar(page) {
   await page.click('#cos-dice-roll');
   await page.waitForFunction(() => /\S/.test(document.querySelector('#cos-dice-out')?.textContent || ''), null, { timeout: 20000 });
   assert.match(await page.locator('#cos-dice-out').innerText(), /^(sword|skull|blank|V|G|H|P|M)$/, 'CoS: a combat die face');
+  // a stack's speed: rolled by the server, hidden from the mover
+  if (!(await page.locator('#cos-mv-stack').isVisible())) await page.locator('#cos-move-section summary').click();
+  await page.fill('#cos-mv-stack', 'Baldwin I');
+  await page.click('#cos-mv-roll');
+  await page.waitForSelector('.cos-move-mine', { timeout: 20000 });
+  const mv = await page.locator('.cos-move-mine').first().innerText();
+  assert.match(mv, /kept by Antioch/, 'CoS: the next player keeps the speed');
+  assert.match(mv, /0 MP spent/, 'CoS: the move starts with nothing spent');
+  assert.doesNotMatch(mv, /MP left/, 'CoS: the mover does not see the speed');
   // the Relationship Board: 15 rows of powers, Jerusalem and Tripoli allied at +2
   await page.locator('#cos-rel-details > summary').click();
   await page.waitForSelector('#cos-rel-table td[data-a]', { timeout: 20000 });
