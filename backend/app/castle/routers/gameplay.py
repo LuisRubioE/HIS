@@ -2490,7 +2490,8 @@ def cos_year(
     gv = _copy.deepcopy(game.game_variables or {})
     seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
     act = body.action
-    me = None if act in ("end_interim", "end_pass_time", "option") else _cos_seat(game, current_user.id, faction)
+    me = None if act in ("end_interim", "end_pass_time", "option", "step", "offboard") \
+        else _cos_seat(game, current_user.id, faction)
     f = me.faction if me else faction
     turn = game.current_turn or 1
     log = lambda t, d: deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, t, d)
@@ -2547,7 +2548,7 @@ def cos_year(
             log("cos_council", {"faction": f, "council": body.council, "cost": cost, "next": gv["cos"]["active"]})
             lines += _cos_proxies(gv, seated, log)
         elif act == "pass":
-            lines = YEAR.pass_(gv, f)
+            lines = YEAR.pass_(gv, f, seated)
             log("cos_pass", {"faction": f, "lines": lines})
             lines += _cos_proxies(gv, seated, log)
         elif act == "ruling":
@@ -2556,6 +2557,12 @@ def cos_year(
         elif act == "option":
             lines = YEAR.set_option(gv, body.key or "", body.value)
             log("cos_option", {"faction": faction, "key": body.key, "value": body.value, "lines": lines})
+        elif act == "step":
+            lines, on = YEAR.toggle_step(gv, body.n if body.n is not None else -1)
+            log("cos_interim_step", {"faction": faction, "step": body.n, "done": on, "lines": lines})
+        elif act == "offboard":
+            lines, res = YEAR.offboard(gv, lambda c, s: rng_for(db, game).dice(c, s, why="CoS off-board support"))
+            log("cos_offboard", {"results": res, "lines": lines})
         elif act == "end_pass_time":
             lines = YEAR.end_pass_time(gv)
             log("cos_peace_end", {"lines": lines})
@@ -2570,8 +2577,10 @@ def cos_year(
                 lines.append("Victory: " + (COS.LABELS.get(win["power"], "?") + ", " if win.get("power") else "") + win["how"])
                 log("cos_victory", gv["cos"]["winner"])
         elif act == "refresh":
+            stage = gv.get("cos", {}).get("stage")
             lines = YEAR.refresh_council(gv, f, body.council)
-            log("cos_council_refresh", {"faction": f, "council": body.council})
+            log("cos_council_refresh", {"faction": f, "council": body.council,
+                                        "cost": YEAR.UPKEEP_REFRESH if stage == "interim" else YEAR.REFRESH_COST})
         elif act == "cp":
             d = body.n
             if not isinstance(d, int) or d == 0 or abs(d) > 999:

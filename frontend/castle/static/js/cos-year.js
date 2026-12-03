@@ -75,7 +75,7 @@ function panel(game, cos, me, seated, mineOk, hand, ro) {
   const o = opts(cos);
   const optLine = o.initiative !== 'standard' || o.ruling_bid || o.pass_time
     ? `<p class="text-muted text-xs">Optional rules: ${[o.initiative !== 'standard' ? `Initiative ${esc(o.initiative.replace('option', 'option '))}` : '', o.ruling_bid ? 'Bidding for Ruling Player' : '', o.pass_time ? 'Pass Time' : ''].filter(Boolean).join(', ')}.</p>` : '';
-  return `${head}${optLine}<div class="cos-year">${table}<div class="cos-year-act">${mineOk ? controls(game, cos, me, picker, picksDone, hand, seated) : others(cos)}${ro ? '' : shared(cos)}</div></div>`;
+  return `${head}${optLine}<div class="cos-year">${table}<div class="cos-year-act">${mineOk ? controls(game, cos, me, picker, picksDone, hand, seated) : others(cos)}${ro ? '' : shared(cos)}${interimList(cos, ro)}</div></div>`;
 }
 
 // What any player (or the moderator) can do: the optional rules before the
@@ -101,8 +101,18 @@ function shared(cos) {
 }
 
 function others(cos) {
-  if (cos.stage === 'interim') return '<p class="text-muted text-xs">The season\'s event is played by hand.</p>';
   return '';
+}
+
+// The interim, step by step: anyone in the game ticks a step off for all to see.
+function interimList(cos, ro) {
+  if (cos.stage !== 'interim' || !(cos.interim_steps || []).length) return '';
+  const done = new Set(cos.interim_done || []);
+  const t = cos.turn_in_year || 1;
+  return `<details class="cos-year-steps" open><summary>The interim of turn ${t}: ${esc(SEASONS[t - 1])} (${done.size} of ${cos.interim_steps.length} done)</summary>
+    <ol>${cos.interim_steps.map((x, i) => `<li class="${done.has(i) ? 'done' : ''}"><label>${ro ? (done.has(i) ? '✓ ' : '') : `<input type="checkbox" data-step="${i}"${done.has(i) ? ' checked' : ''}>`} ${esc(x)}</label></li>`).join('')}</ol>
+    ${t === 6 && !ro ? (cos.offboard_done ? '<p class="text-muted text-xs">Off-board Support has been rolled this year.</p>'
+      : '<button class="btn-ghost btn-sm" data-y="offboard">Roll the Off-board Support (all six treasuries)</button>') : ''}</details>`;
 }
 
 function controls(game, cos, me, picker, picksDone, hand, seated) {
@@ -147,7 +157,7 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
         <button class="btn-primary btn-sm" data-y="pass">${me === cos.dominant ? 'Pass (+5 CP, ends the phase)' : 'Pass'}</button></div>`);
     } else parts.push(`<p class="text-muted text-xs">${esc(L(cos.active))} is the active player.</p>`);
   } else if (cos.stage === 'interim') {
-    parts.push(`<div><span class="text-muted text-xs">The season's event (${esc(SEASONS[(cos.turn_in_year || 1) - 1])}) is played by hand${cos.turn_in_year === 6 ? '; resolve the year\'s relations on the Relationship Board' : ''}.</span>
+    parts.push(`<div><span class="text-muted text-xs">Each player has gained 5 CP (Bureaucratic Upkeep). Work through the steps below, then</span>
       <button class="btn-primary btn-sm" data-y="end_interim">End the interim</button></div>`);
   } else if (cos.stage === 'year_end') {
     parts.push('<p class="text-muted text-xs">The year is over: CASTLE\'s next turn is the New Year.</p>');
@@ -157,11 +167,12 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
       <button class="btn-ghost btn-sm" data-y="ruling">pass it on</button></div>`);
   const tok = (cos.council || {})[me] || {};
   const spent = COUNCIL.filter(c => tok[c] && tok[c] !== 'ready');
+  const refresh = cos.stage === 'interim' ? 5 : 15;
   parts.push(`<details class="cos-year-cp"><summary>Your CP: ${cp}</summary>
     <label>Change by <input type="number" id="cos-cp-d" value="0" step="1"></label>
     <input type="text" id="cos-cp-why" placeholder="Why (a card, a draw…)" maxlength="200">
     <button class="btn-ghost btn-sm" data-y="cp">Change</button>
-    ${spent.length ? `<div>Refresh a council token (15 CP): ${spent.map(c => `<button class="btn-ghost btn-sm" data-refresh="${c}" ${cp < 15 ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
+    ${spent.length ? `<div>Refresh a council token (${refresh} CP${cos.stage === 'interim' ? ', Bureaucratic Upkeep' : ''}): ${spent.map(c => `<button class="btn-ghost btn-sm" data-refresh="${c}" ${cp < refresh ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
   </details>`);
   return parts.join('');
 }
@@ -191,6 +202,7 @@ function wire(host, game, ctx, cos, me) {
     } else if (a === 'stay') go({ action: 'pick' }, b);
     else if (a === 'reveal_proxy') { if (confirm(`Flip the top card of the Main Event deck for ${L(cos.dominant)}?`)) go({ action: 'reveal' }, b); }
     else if (a === 'ruling') go({ action: 'ruling' }, b);
+    else if (a === 'offboard') { if (confirm('Roll the Off-board Support for all six powers? Their treasuries change.')) go({ action: 'offboard' }, b); }
     else if (a === 'end_pass_time') { if (confirm('Is everything on the list done? The year ends.')) go({ action: 'end_pass_time' }, b); }
     else if (a === 'reveal') { if (confirm('Reveal your Main Event to everyone?')) go({ action: 'reveal' }, b); }
     else if (a === 'pass') go({ action: 'pass' }, b);
@@ -201,6 +213,7 @@ function wire(host, game, ctx, cos, me) {
       go({ action: 'cp', n, why: q('#cos-cp-why').value.trim() || null }, b);
     }
   }));
+  host.querySelectorAll('[data-step]').forEach(el => el.addEventListener('change', () => go({ action: 'step', n: Number(el.dataset.step) }, el)));
   host.querySelectorAll('[data-to]').forEach(b => b.addEventListener('click', () => go({ action: 'pick', to: Number(b.dataset.to) }, b)));
   host.querySelectorAll('[data-opt]').forEach(el => el.addEventListener('change', () => {
     const value = el.type === 'checkbox' ? el.checked : el.value;

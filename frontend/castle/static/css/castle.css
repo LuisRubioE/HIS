@@ -2141,6 +2141,12 @@ body.map-max-on { overflow: hidden; }
 .cos-year-cards { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
 .cos-year-cp summary { cursor: pointer; }
 .cos-year-opts summary { cursor: pointer; }
+.cos-year-steps summary { cursor: pointer; font-weight: 600; }
+.cos-year-steps ol { margin: .3rem 0 .4rem 1.3rem; font-size: .85rem; }
+.cos-year-steps li { margin: .15rem 0; }
+.cos-year-steps li.done { color: var(--text-muted, #777); text-decoration: line-through; }
+.cos-year-steps input[type=checkbox] { margin-right: .3rem; }
+.cos-year-steps button { width: auto; }
 .cos-year-opts label { display: block; margin-top: .25rem; }
 .cos-year-opts select { width: auto; max-width: 100%; margin-left: .3rem; }
 .cos-year-peace { padding: .5rem .7rem; border: 1px solid #b48a46; border-radius: var(--radius); background: #fff4d6; }

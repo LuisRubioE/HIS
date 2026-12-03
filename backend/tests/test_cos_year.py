@@ -95,9 +95,16 @@ def test_a_whole_year(new_game, db, player_api):
     r = y("jerusalem", action="act", council="civic").json()                         # 2 CP: one token spent
     assert r["cos"]["cp"]["jerusalem"] == cp0 - 2
     for f in ("byzantium", "artoquids", "fatimids", "antioch", "seljuk"):
-        y(f, action="pass")
+        before = y(f, action="pass").json()["cos"]["cp"]
     c = y("jerusalem", action="pass").json()["cos"]
-    assert c["stage"] == "interim" and c["cp"]["jerusalem"] == cp0 - 2 + 5
+    assert c["stage"] == "interim" and c["cp"]["jerusalem"] == cp0 - 2 + 5 + 5          # the pass and the upkeep
+    assert c["cp"]["seljuk"] == before["seljuk"] + 5 and c["interim_steps"][-1].startswith("Advance Player Turn")
+    # in the interim a council token is refreshed for 5 CP; the steps are ticked off for all to see
+    r = y("jerusalem", action="refresh", council="political").json()
+    assert r["cos"]["cp"]["jerusalem"] == cp0 - 2 + 5 + 5 - 5
+    r = api["antioch"]("POST", f"/games/{gid}/cos/year", json={"action": "step", "n": 2}).json()
+    assert r["cos"]["interim_done"] == [2] and r["lines"][0] == "Done: Construction"
+    assert no("antioch", action="offboard").status_code == 400                       # only at the Year End
     assert player_api("p7")("POST", f"/games/{gid}/cos/year", json={"action": "end_interim"}, ok=False).status_code == 403
     c = y("seljuk", action="end_interim").json()["cos"]
     assert (c["stage"], c["turn_in_year"], c["dominant"], c["revealed"]) == ("player", 2, "byzantium", False)
@@ -131,7 +138,7 @@ def test_the_year_ends_after_the_sixth_interim():
         YEAR.pass_(gv, cos["dominant"])
         YEAR.end_interim(gv)
     assert gv["cos"]["stage"] == "year_end"
-    assert gv["cos"]["cp"]["artoquids"] == 5                # its dominant pass
+    assert gv["cos"]["cp"]["artoquids"] == 5 + 6 * 5        # its dominant pass, and six upkeeps
     YEAR.start_year(gv)
     assert gv["cos"]["stage"] == "bid" and gv["cos_secret"] == {"bids": {}, "main": {}}
 
@@ -169,10 +176,10 @@ def test_proxies_pass_and_the_ruling_token():
     YEAR.act(gv, "jerusalem", "political")
     lines = YEAR.proxies(gv, seated)
     assert gv["cos"]["active"] == "fatimids" and len(lines) == 2
-    YEAR.pass_(gv, "fatimids")
+    YEAR.pass_(gv, "fatimids", seated)
     YEAR.proxies(gv, seated)
     assert gv["cos"]["active"] == "jerusalem"
-    YEAR.pass_(gv, "jerusalem")
+    YEAR.pass_(gv, "jerusalem", seated)
     lines = YEAR.end_interim(gv, seated)
     assert "a proxy" in lines[0] and gv["cos"]["dominant"] == "antioch"
     # turn 2: a proxy is dominant; it passes on its first turn of the token
@@ -185,11 +192,11 @@ def test_proxies_pass_and_the_ruling_token():
     YEAR.proxies(gv, seated)
     c = gv["cos"]
     assert c["active"] == "fatimids" and c["dom_passed"] and c["passed"] == ["artoquids"]
-    YEAR.pass_(gv, "fatimids")
+    YEAR.pass_(gv, "fatimids", seated)
     YEAR.proxies(gv, seated)
-    YEAR.pass_(gv, "jerusalem")                           # not dominant: the token goes on
+    YEAR.pass_(gv, "jerusalem", seated)                           # not dominant: the token goes on
     lines = YEAR.proxies(gv, seated)                      # back to Antioch: its second pass
-    assert gv["cos"]["stage"] == "interim" and "passes again" in lines[-2]
+    assert gv["cos"]["stage"] == "interim" and "passes again" in lines[-3]
     assert gv["cos"]["cp"]["antioch"] == 0
 
 
@@ -291,3 +298,20 @@ def test_a_proxy_turn_flips_the_top_card(new_game, db, player_api):
     # the optional rules: set at the New Year only
     assert api("POST", f"/games/{gid}/cos/year", ok=False,
                json={"action": "option", "key": "pass_time", "value": True}).status_code == 400
+
+
+def test_off_board_support():
+    gv = {"cos": {"order": list(ORDER), "cp": {f: 0 for f in ORDER}, "stage": "interim", "turn_in_year": 6,
+                  "treasury": {"jerusalem": 60, "antioch": 60, "artoquids": 60, "fatimids": 100, "byzantium": 10,
+                               "seljuk": 80}}}
+    rolls = iter([10, 5, 1, 7, 1, 6])                       # in the order of the powers
+    lines, res = YEAR.offboard(gv, lambda c, s: [next(rolls)])
+    assert res["jerusalem"]["amount"] == 25 and res["antioch"]["amount"] == 0
+    assert res["artoquids"]["amount"] == -20 and res["fatimids"]["amount"] == 20       # x10
+    assert res["byzantium"] == {"die": 1, "amount": -40, "before": 10, "after": 0, "owed": 30}
+    assert gv["cos"]["treasury"]["seljuk"] == 85 and "30 still owed" in lines[0]
+    try:
+        YEAR.offboard(gv, lambda c, s: [5])
+        assert False
+    except ValueError as e:
+        assert "this year" in str(e)

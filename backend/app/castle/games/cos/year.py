@@ -104,6 +104,60 @@ LONG_PASS = [
     "The ruling player disbands one noble from each player",
 ]
 PASS_GAIN = 5            # the dominant player's pass (Player Phase, Action Phase 1.2)
+UPKEEP_GAIN = 5          # each player, every interim (Bureaucratic Upkeep)
+REFRESH_COST = 15        # a council token in the player phase (Command Points 3)
+UPKEEP_REFRESH = 5       # ... and during the interim (Bureaucratic Upkeep)
+
+# The interim, step by step (Guidebook, Interim Phase), for the players to tick off.
+INTERIM_COMMON = [
+    "Holy War Progress: the ruling player picks a Military Order location to raid a power it has negative "
+    "relations with; then the dominant player moves and attacks with all Holy War stacks by the script",
+    "Progress Timers: reduce all event and Holy War timers by one; complete events, discard expired cards, "
+    "bring Holy War stacks on when their timers run out",
+    "Construction: remove 1 build and 1 demolition token from each location not under siege (a breach per "
+    "demolition token removed); Military Order locations upgrade their fortifications",
+    "Banking: remove uncontrolled econ not under siege; major powers move econ between treasury and stacks "
+    "within LOC4 of the capital or a regional center; NPP stacks at home gain econ up to 1 per unit",
+    "Move All Convoys (1d10 on land, 3d10 on water; the ruling player may call one movement event each)",
+    "Replenish Stockpiles: desertion, foraging, stabilize, off-board supply, on-board supply",
+    "Bureaucratic Upkeep: each player gains 5 CP (done by CASTLE) and may refresh council tokens for 5 CP each",
+]
+INTERIM_SEASON = {
+    1: ["Recruit (check the Agreement Board for bonuses): disband captured NPP nobles; titles and nobles; "
+        "engineers; units (mercenaries, capital and title units, professional units, militia)"],
+    2: ["Popularity: the ruling player picks 3 titled nobles (+2 relations: remove 1 devastation; positive: "
+        "remove 1 unrest)",
+        "Strife: the ruling player picks 3 titles (-2 relations: add 1 devastation; negative: add 1 unrest)",
+        "NPPs: each player removes 1 unrest from an NPP location, then adds 1 to an NPP location",
+        "Prepare for Trade: tally next turn's trade income"],
+    3: ["Contract and Expand Routes on the Agreement Board, right to left",
+        "Local Trade: the capital earns its DV, each owned unbesieged regional center 2 (−1 per Italian "
+        "Quarter, devastation and unrest; +1 per Developed)",
+        "Foreign Trade: 1× each import, 2× each export, 3× each pilgrimage site per matching pilgrim import, "
+        "plus route bonuses",
+        "Strengthen Routes: complete routes gain a +1 marker (max two)"],
+    4: ["Replace capital: minor powers without their capital take their highest DV location",
+        "Despawn NPPs not in a Holy War stack, a siege, an event or an allied stack",
+        "Return to the Fields: major powers may disband units freely; militia kept add Poor Harvest tokens",
+        "Pay Wages/Maintenance: 1 econ per army unit and siege weapon, 5 per naval unit; 5 per depot and "
+        "embassy; half of the unpaid are disbanded"],
+    5: ["Weather: the ruling player places 3 + 3 Good Harvest tokens, then 3 + 3 Poor Harvest tokens",
+        "Harvest: tokens cancel 1:1; 2+ Poor: 2 devastation and 2 unrest; no Poor: remove all depletion; "
+        "Good: each owned unbesieged location gives 1 econ; 2+ Good: remove 2 devastation and 2 unrest"],
+    6: ["Discard this year's events (those with a timer stay; resolved unique events leave play)",
+        "Populate: return this year's turn-track units; each player converts a location's religion; "
+        "mercenaries to each theater",
+        "Off-board Support: (1d10−5)×10 for Byzantium and the Fatimids, (1d10−5)×5 for the others "
+        "(rolled by CASTLE with the button below)",
+        "Relations: resolve the year end on the Relationship Board (truces, alliances, caliphs, checks)",
+        "Fervor at War!: initiate that religion's Holy War"],
+}
+INTERIM_ADVANCE = "Advance Player Turn: the victory check and the next dominant player (done by CASTLE)"
+OFFBOARD = {"byzantium": 10, "fatimids": 10}       # (1d10 - 5) x this; 5 for the others
+
+
+def interim_steps(t: int) -> List[str]:
+    return INTERIM_COMMON + INTERIM_SEASON.get(t, []) + [INTERIM_ADVANCE]
 COUNCIL_STEP = 2         # CP per council token already spent (Player Phase, Act)
 
 
@@ -359,7 +413,10 @@ def _turn_line(cos: dict, seated: Optional[List[str]]) -> str:
 def _begin_turn(cos: dict, t: int) -> None:
     order = cos["order"]
     dom = order[(t - 1) % len(order)]
-    cos.update(stage="player", turn_in_year=t, dominant=dom, active=dom, revealed=False, passed=[], dom_passed=False)
+    cos.update(stage="player", turn_in_year=t, dominant=dom, active=dom, revealed=False, passed=[], dom_passed=False,
+               interim_done=[])
+    if t == 1:
+        cos["offboard_done"] = False
 
 
 def reveal(gv: dict, faction: str) -> Optional[int]:
@@ -404,9 +461,7 @@ def proxies(gv: dict, seated: List[str]) -> List[str]:
             break
         if a == cos["dominant"]:
             if cos.get("dom_passed"):
-                cos.update(stage="interim", active=None)
-                lines += [f"{_label(a)}, a proxy and the dominant power, passes again",
-                          f"Interim of turn {cos['turn_in_year']}: {COS.SEASONS[cos['turn_in_year']]}"]
+                lines += [f"{_label(a)}, a proxy and the dominant power, passes again"] + _begin_interim(cos, seated)
                 break
             cos["dom_passed"] = True
         else:
@@ -443,15 +498,24 @@ def act(gv: dict, faction: str, council: str) -> Tuple[List[str], int]:
             f"{_label(cos['active'])} is the active player"], cost
 
 
-def pass_(gv: dict, faction: str) -> List[str]:
+def _begin_interim(cos: dict, seated: Optional[List[str]]) -> List[str]:
+    """The interim begins: Bureaucratic Upkeep gives each player 5 CP."""
+    cos.update(stage="interim", active=None, interim_done=[],
+               interim_steps=interim_steps(int(cos.get("turn_in_year") or 1)))
+    players = [f for f in cos.get("order") or COS.ORDER if seated is None or f in seated]
+    for f in players:
+        cos["cp"][f] = int(cos["cp"].get(f, 0)) + UPKEEP_GAIN
+    return [f"Interim of turn {cos['turn_in_year']}: {COS.SEASONS[cos['turn_in_year']]}",
+            f"Bureaucratic Upkeep: each player gains {UPKEEP_GAIN} CP"]
+
+
+def pass_(gv: dict, faction: str, seated: Optional[List[str]] = None) -> List[str]:
     cos = _cos(gv)
     _need(cos, "player")
     _active_check(cos, faction)
     if faction == cos["dominant"]:
         cos["cp"][faction] = int(cos["cp"].get(faction, 0)) + PASS_GAIN
-        cos.update(stage="interim", active=None)
-        return [f"{_label(faction)}, the dominant player, passes and gains {PASS_GAIN} CP",
-                f"Interim of turn {cos['turn_in_year']}: {COS.SEASONS[cos['turn_in_year']]}"]
+        return [f"{_label(faction)}, the dominant player, passes and gains {PASS_GAIN} CP"] + _begin_interim(cos, seated)
     cos["passed"] = cos.get("passed", []) + [faction]
     cos["active"] = _next(cos, faction)
     return [f"{_label(faction)} passes", f"{_label(cos['active'])} is the active player"]
@@ -475,9 +539,12 @@ def end_interim(gv: dict, seated: Optional[List[str]] = None) -> List[str]:
     return ["The year is over: the next CASTLE turn is the New Year"]
 
 
-def refresh_council(gv: dict, faction: str, council: str, cost: int = 15) -> List[str]:
-    """15 CP: refresh a council token (Actions, Command Points 3)."""
+def refresh_council(gv: dict, faction: str, council: str, cost: Optional[int] = None) -> List[str]:
+    """Refresh a council token: 15 CP (Actions, Command Points 3), or 5 CP
+    during the interim (Bureaucratic Upkeep)."""
     cos = _cos(gv)
+    if cost is None:
+        cost = UPKEEP_REFRESH if cos.get("stage") == "interim" else REFRESH_COST
     tokens = cos.setdefault("council", {}).setdefault(faction, {c: "ready" for c in COS.COUNCIL})
     if tokens.get(council) == "ready":
         raise ValueError(f"The {council} council token is ready")
@@ -487,6 +554,45 @@ def refresh_council(gv: dict, faction: str, council: str, cost: int = 15) -> Lis
     cos["cp"][faction] = cp - cost
     tokens[council] = "ready"
     return [f"{_label(faction)} refreshes the {council} council token ({cost} CP)"]
+
+
+def toggle_step(gv: dict, i: int) -> Tuple[List[str], bool]:
+    """Tick (or untick) a step of the interim, for everyone to see."""
+    cos = _cos(gv)
+    _need(cos, "interim")
+    steps = interim_steps(int(cos.get("turn_in_year") or 1))
+    if not isinstance(i, int) or not 0 <= i < len(steps):
+        raise ValueError("No such step")
+    done = list(cos.get("interim_done") or [])
+    on = i not in done
+    cos["interim_done"] = sorted(done + [i]) if on else [x for x in done if x != i]
+    return [("Done: " if on else "Not done: ") + steps[i].split(":")[0]], on
+
+
+def offboard(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str], Dict[str, dict]]:
+    """Year End, Off-board Support: (1d10 - 5) x 10 for Byzantium and the
+    Fatimids, x 5 for the others, into each major power's treasury. A treasury
+    cannot go below 0: what is still owed is shown, for units to be disbanded
+    instead (5 econ each)."""
+    cos = _cos(gv)
+    _need(cos, "interim")
+    if int(cos.get("turn_in_year") or 0) != 6:
+        raise ValueError("Off-board Support is part of the Year End interim (turn 6)")
+    if cos.get("offboard_done"):
+        raise ValueError("Off-board Support has been rolled this year")
+    tr = cos.setdefault("treasury", {})
+    out, lines = {}, []
+    for f in COS.ORDER:
+        d = int(dice(1, 10)[0])
+        amount = (d - 5) * OFFBOARD.get(f, 5)
+        before = int(tr.get(f) or 0)
+        after = max(0, before + amount)
+        tr[f] = after
+        owed = max(0, -(before + amount))
+        out[f] = {"die": d, "amount": amount, "before": before, "after": after, "owed": owed}
+        lines.append(f"{_label(f)} {d}: {amount:+d} econ ({before} → {after})" + (f", {owed} still owed" if owed else ""))
+    cos["offboard_done"] = True
+    return ["Off-board Support: " + "; ".join(lines)], out
 
 
 def mine(gv: dict, faction: str) -> dict:

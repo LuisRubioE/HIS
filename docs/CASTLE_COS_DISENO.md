@@ -277,7 +277,8 @@ panel `cos-move.js`.
   * Un cruce que no se puede pagar termina el movimiento (como si el guardián
     dijera "ya no"), en lugar de dejar probar otro más barato, que filtraría
     información.
-  * Las mitades y los tercios se redondean hacia abajo; el d10 se lee de 1 a 10.
+  * Las mitades y los tercios se redondean hacia abajo. (Que el d10 se lee de 1
+    a 10 lo confirma el Off-board Support: −40 a +50.)
 
 ## 9. Proxies, Ruling Player y reglas opcionales del Año Nuevo (CoS 7, hecho)
 `castle/games/cos/year.py`, `decks.flip_top`; panel del año.
@@ -309,7 +310,21 @@ panel `cos-move.js`.
   un proxy dominante gana los 5 CP; el sentido del desempate en las opciones de
   iniciativa.
 
-## 10. Pendiente
+## 10. El interinato (CoS 8, hecho)
+* Bureaucratic Upkeep: al abrirse cada interinato, cada jugador (no los
+  proxies) gana 5 CP, y durante el interinato refrescar una ficha de consejo
+  cuesta 5 CP en lugar de 15.
+* La lista de pasos del interinato (los comunes, los de la estación y el avance
+  de turno) aparece en el panel; cualquiera de la partida marca un paso como
+  hecho, todos lo ven y queda en el diario.
+* Off-board Support (Year End): el servidor tira 1d10 por cada potencia mayor,
+  (d−5)×10 para Bizancio y los Fatimíes y (d−5)×5 para las demás, y lo aplica
+  a su tesorería; una tesorería no baja de 0 y lo que se queda debiendo se
+  indica (la regla permite pagarlo licenciando unidades, 5 econ cada una). Una
+  vez por año. El rango de la regla (−40 a +50) confirma que el d10 se lee de
+  1 a 10.
+
+## 11. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
