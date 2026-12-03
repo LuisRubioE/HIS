@@ -384,10 +384,15 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
   latinas 11 caen en las casillas que marca 1110; los ortodoxos, 58, quedan
   una casilla por debajo: el VP religioso cuenta también patriarcas y sigue a
   mano).
-* Local Trade: capital, su DV +1; cada centro propio no sitiado, 2; −1 por
-  barrio italiano, devastación y disturbio en ellos; +1 si Developed. Asedio
-  y Developed los marca el jugador (no están en el mapa). Se cobra al tesoro
-  una vez al año.
+* Local Trade: capital, su DV +1 (regla 2.3.4: la capital gana +1 DV); cada
+  centro propio no sitiado, la capital también, 2; −1 por barrio italiano,
+  devastación y disturbio en cualquier localización propia; +1 si Developed.
+  Asedio y Developed los marca el jugador (no están en el mapa). Se cobra al
+  tesoro una vez al año. Contrastado con las Finanzas impresas en gris en los
+  seis tableros de facción (Capital DV, Unbesieged RC ×2, Dev/Unr/IT Qtr ×−1):
+  los seis totales coinciden (Jerusalén 9, Antioquía 14, Artóquidas 8,
+  Fatimíes 25, Bizancio 56, Selyúcidas 22), y también el número de centros de
+  cada potencia (4, 6, 2, 10, 27, 9).
 * Harvest: las fichas Bumper crop (buena) y Failed harvest (mala) del mapa
   cuentan en el área de la localización más cercana y se cancelan 1 a 1; un
   área con buena cosecha da 1 econ por localización propia no sitiada a su
@@ -397,11 +402,47 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
 * Fuera por ahora: áreas costeras y ríos (se cuentan por puertos conectados,
   que el mapa no dice), tierras de título y pistas de religión.
 * Decisiones propias, a confirmar con Daniel:
-  * La capital gana su DV impreso +1 (por ser capital) y no se descuenta si
-    está sitiada; los otros centros sitiados no ganan.
+  * Una capital sitiada sigue ganando su DV +1, pero no los 2 de centro; los
+    otros centros sitiados no ganan nada.
   * El total de Local Trade no baja de 0.
 
-## 14. Pendiente
+## 14. Un año completo y el despliegue de 1110 (MVP, hecho)
+* Ensayo automático (`tests/test_cos_rehearsal.py`): seis jugadores por la API,
+  de las pujas de 1110 a las de 1111: cartas del set, pujas, orden, Main
+  Events, seis turnos (revelar, consejo, pasar), interinatos con sus pasos,
+  Local Trade, cosecha, apoyo exterior, relaciones de fin de año, fin del turno
+  de CASTLE y Año Nuevo con las manos a 3 + 3.
+* Arreglado lo que el ensayo encontró:
+  * Al quedarse una de las dos cartas del set, la otra vuelve al mazo y la mano
+    se rellena (antes quedaba en 2 Main Events).
+  * Las cartas de casa de CoS (la corte: Head, Heir, Regent y oficios) ya no
+    impiden pasar.
+  * El turno de CASTLE (el año) solo termina en «year_end»: «End the year» y
+    «End Turn →» están desactivados durante el año, y el servidor lo rechaza.
+* Despliegue de 1110, además de lo de la sección 3:
+  * Los PC impresos en cada tablero (la guía de 2019 no da ninguno): Bizancio
+    5, Selyúcidas 13, Antioquía 11, Artóquidas 11, Jerusalén 11, Fatimíes 2.
+  * Las bonificaciones de ruta exactas de las Finanzas (16, 0, 3, 5, 1, 28).
+  * La brecha de Baalbek (asedio de Damasco) y los objetivos de la Guerra
+    Santa: Crusade 1 en Beirut, Crusade 1 Secondary en Sidón.
+  * Las treguas, alianzas y el vasallo impresos en los tableros coinciden con
+    la hoja de relaciones (7 treguas, 4 alianzas de potencias mayores y
+    Het'umids vasallo de Bizancio).
+* Lo demás es una lista de 12 puntos bajo el mapa que cualquiera marca al
+  colocarlo (queda en el diario): devastación, depleción y disturbios a
+  repartir, las unidades que la guía no identifica, nobles, el asedio de
+  Damasco, el Rey de Noruega, los mercenarios por área (la lista completa),
+  el econ de nobles y embajadas, y los barrios que no están en el mapa.
+* A confirmar con Daniel:
+  * Tesorerías: la guía de 2019 (en uso) dice Selyúcidas 80, Antioquía,
+    Jerusalén y Artóquidas 60, Fatimíes 100; los tableros de 2026 imprimen 18,
+    30, 17, 10 y 95 (Bizancio 100 en ambos).
+  * Embajadas: la guía da 3 econ a cada una; los tableros imprimen «Art 5»,
+    «Jer 5»…
+  * Cuál es el Noble board de 1110 (no está en el material) y qué unidades son
+    las «1 units» de Kara Hisar, Kastamone, Laodicea y Sidón.
+
+## 15. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent

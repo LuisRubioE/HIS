@@ -170,7 +170,7 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
     parts.push(`<div><span class="text-muted text-xs">Each player has gained 5 CP (Bureaucratic Upkeep). Work through the steps below, then</span>
       <button class="btn-primary btn-sm" data-y="end_interim">End the interim</button></div>`);
   } else if (cos.stage === 'year_end') {
-    parts.push('<p class="text-muted text-xs">The year is over: CASTLE\'s next turn is the New Year.</p>');
+    parts.push('<p class="text-xs">The year is over. Each player presses <b>End the year</b> (above the hand); then anyone presses <b>End Turn →</b> and the New Year begins: hands are drawn up to 3 + 3 and the bidding opens.</p>');
   }
   if (cos.ruling === me && !['bid', 'order'].includes(cos.stage))
     parts.push(`<div class="text-xs">⚖ You hold the Ruling Player token: make a single choice for the game, then

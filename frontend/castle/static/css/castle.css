@@ -2082,6 +2082,9 @@ body.map-max-on { overflow: hidden; }
 .cos-extra details { margin-top: .4rem; }
 .cos-extra summary { cursor: pointer; font-weight: 600; }
 .cos-todo ul { margin: .4rem 0 0 1.2rem; font-size: .9rem; }
+.cos-todo ul { list-style: none; margin-left: .2rem; }
+.cos-todo li { margin: .25rem 0; }
+.cos-todo li.cos-todo-done { color: var(--text-muted); text-decoration: line-through; }
 .cos-situation img { display: block; max-width: 100%; margin-top: .4rem; border: 1px solid var(--border); }
 .cos-treasury { display: flex; gap: .5rem; align-items: end; }
 .cos-treasury input { width: 7rem; margin-left: .4rem; }

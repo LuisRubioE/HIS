@@ -88,4 +88,4 @@ def test_the_main_event_cp_follow_the_faction(new_game, db, player_api):
                                                          held_by_player_id=jer.id).first()
     r = player_api("p1")("POST", f"/games/{gid}/cos/year", params={"faction": "jerusalem"},
                          json={"action": "main", "card": card.id}).json()
-    assert r["cos"]["cp"]["jerusalem"] == card.card.ops_value // 2
+    assert r["cos"]["cp"]["jerusalem"] == 11 + card.card.ops_value // 2          # 11 printed on the board for 1110

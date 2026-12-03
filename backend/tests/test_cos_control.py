@@ -72,18 +72,21 @@ def test_markers_change_control():
 def test_local_trade():
     gv = _gv()
     t = C.local_trade(gv, "jerusalem")
-    # Jerusalem DV 3 + 1 (capital); Acre, Hebron, Tiberias 2 each; Acre has two Italian Quarters
+    # Jerusalem DV 3 + 1 (capital) + 2 (a centre too); Acre, Hebron, Tiberias 2 each; Acre has two
+    # Italian Quarters and Ceasarea, not a centre, one: 4 + 4 x 2 - 3, as on the faction board
     assert [(r["id"], r["base"], len(r["minus"])) for r in t["rows"]] == [
-        ("jerusalem", 4, 0), ("acre", 2, 2), ("hebron", 2, 0), ("tiberias", 2, 0)]
-    assert t["total"] == 8 and t["capital_held"]
+        ("jerusalem", 6, 0), ("acre", 2, 2), ("hebron", 2, 0), ("tiberias", 2, 0), ("ceasarea", 0, 1)]
+    assert t["total"] == 9 and t["capital_held"]
     hebron = B.location("hebron")
     _add(gv, "devastation", hebron["x"] + 4, hebron["y"] + 4)
-    assert C.local_trade(gv, "jerusalem")["total"] == 7
+    assert C.local_trade(gv, "jerusalem")["total"] == 8
     t = C.local_trade(gv, "jerusalem", besieged=["tiberias"], developed=["jerusalem"])
-    assert t["total"] == 6 and next(r for r in t["rows"] if r["id"] == "tiberias")["besieged"]
+    assert t["total"] == 7 and next(r for r in t["rows"] if r["id"] == "tiberias")["besieged"]
     # a control marker on a block is not a piece "in" a neighbouring location
     _add(gv, "ctl-jerusalem", *B.location("hazart")["blk"])
-    assert C.local_trade(gv, "jerusalem")["total"] == 7
+    assert C.local_trade(gv, "jerusalem")["total"] == 8
+    # a besieged capital still earns its DV + 1, not the 2 of a centre
+    assert C.local_trade(gv, "jerusalem", besieged=["jerusalem"])["total"] == 6
 
 
 def test_harvest():
@@ -116,7 +119,7 @@ def test_the_routes(new_game, db, player_api):
     jer, ant = player_api("p1"), player_api("p2")
     ctl = lambda api, f, ok=True, **b: api("POST", f"/games/{gid}/cos/control", params={"faction": f}, json=b, ok=ok)
     v = jer("GET", f"/games/{gid}/cos/control").json()
-    assert v["locations"]["hazart"]["owner"] == "aleppo" and v["trade"]["jerusalem"]["total"] == 8
+    assert v["locations"]["hazart"]["owner"] == "aleppo" and v["trade"]["jerusalem"]["total"] == 9
     v = ctl(ant, "antioch", action="set", location="hazart", what="owner", value="antioch").json()
     assert v["locations"]["hazart"]["owner"] == "antioch" and v["powers"]["antioch"]["locations"] == 16
     assert ctl(ant, "antioch", ok=False, action="set", location="hazart", what="owner",
@@ -125,7 +128,7 @@ def test_the_routes(new_game, db, player_api):
     before = gv["cos"]["treasury"]["jerusalem"]
     v = ctl(jer, "jerusalem", action="trade", besieged=["tiberias"]).json()
     gv = jer("GET", f"/games/{gid}").json()["game_variables"]
-    assert gv["cos"]["treasury"]["jerusalem"] == before + 6 and v["trade_done"] == ["jerusalem"]
+    assert gv["cos"]["treasury"]["jerusalem"] == before + 7 and v["trade_done"] == ["jerusalem"]
     assert ctl(jer, "jerusalem", ok=False, action="trade").status_code == 400            # once a year
     assert player_api("p7")("POST", f"/games/{gid}/cos/control", ok=False,
                             json={"action": "harvest"}).status_code == 403

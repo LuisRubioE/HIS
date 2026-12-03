@@ -339,7 +339,7 @@ async function checkCosCalendar(page) {
   await page.locator('#cos-control-section summary').first().click();
   const ctl = await page.locator('#cos-control-section tr', { hasText: 'Byzantium' }).innerText();
   assert.match(ctl, /^Byzantium\s+68\s+27\b/, 'CoS: Byzantium holds 68 locations, 27 regional centres');
-  assert.match(await page.locator('#cos-ctl-trade').innerText(), /Collect 8 econ/, 'CoS: Jerusalem\'s Local Trade');
+  assert.match(await page.locator('#cos-ctl-trade').innerText(), /Collect 9 econ/, 'CoS: Jerusalem\'s Local Trade');
   // the Relationship Board: 15 rows of powers, Jerusalem and Tripoli allied at +2
   await page.locator('#cos-rel-details > summary').click();
   await page.waitForSelector('#cos-rel-table td[data-a]', { timeout: 20000 });

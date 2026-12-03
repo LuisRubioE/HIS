@@ -197,7 +197,12 @@ def capital(power: str) -> Optional[dict]:
 
 def local_trade(gv: dict, power: str, besieged: Iterable[str] = (), developed: Iterable[str] = (),
                 ctl: Optional[Dict[str, dict]] = None) -> dict:
-    """Interim Turn 3, Local Trade, for one power."""
+    """Interim Turn 3, Local Trade, for one power: the capital earns its DV
+    (+1 for being a capital), each owned Regional Center not besieged earns 2
+    (the capital is one too), less 1 per Italian Quarter, devastation and
+    unrest in the power's locations, plus 1 per Developed centre or capital.
+    Checked against the faction boards' 1110 finances (Capital DV, Unbesieged
+    RC x2, Dev/Unr/IT Qtr x-1): Jerusalem 4 + 4x2 - 3 IQ."""
     if power not in MAJORS:
         raise ValueError(f"No major power {power!r}")
     ctl = ctl or control(gv)
@@ -205,20 +210,25 @@ def local_trade(gv: dict, power: str, besieged: Iterable[str] = (), developed: I
     rows = []
     minus = _pieces_by_location(gv, TRADE_MINUS)
     for l in locations():
-        if l["kind"] != "major" or ctl[l["id"]]["owner"] != power:
+        if ctl[l["id"]]["owner"] != power:
             continue
+        major = l["kind"] == "major"
         cap = l.get("cap") == power
+        here = [BOARD.piece_name(m["p"]) for m in minus.get(l["id"], [])]
+        if not major and not here:
+            continue                               # a minor location counts only for what is on it
         row = {"id": l["id"], "name": l["name"], "capital": cap, "dv": l.get("dv"), "besieged": False,
-               "base": 0, "minus": [], "developed": l["id"] in developed, "net": 0}
-        if l["id"] in besieged and not cap:
+               "centre": major, "base": 0, "minus": here, "developed": major and l["id"] in developed, "net": 0}
+        if l["id"] in besieged and major:
             row["besieged"] = True
-            rows.append(row)
-            continue
-        row["base"] = (int(l.get("dv") or 0) + 1) if cap else 2
-        row["minus"] = [BOARD.piece_name(m["p"]) for m in minus.get(l["id"], [])]
+            if not cap:
+                row["minus"] = []
+                rows.append(row)
+                continue
+        row["base"] = (int(l.get("dv") or 0) + 1 if cap else 0) + (2 if major and not row["besieged"] else 0)
         row["net"] = row["base"] - len(row["minus"]) + (1 if row["developed"] else 0)
         rows.append(row)
-    rows.sort(key=lambda r: (not r["capital"], r["name"]))
+    rows.sort(key=lambda r: (not r["capital"], not r["centre"], r["name"]))
     total = max(0, sum(r["net"] for r in rows))
     cap = capital(power)
     return {"power": power, "rows": rows, "total": total,

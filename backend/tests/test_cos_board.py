@@ -51,14 +51,22 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     assert n["fervor-christian"] == n["fervor-sunni"] == n["fervor-shia"] == 1
     # Italian Quarters: Gibelet and Arsuf are not on the 2026 map
     assert (n["iq-pisa"], n["iq-genoa"], n["iq-venice"]) == (2, 5, 6)
-    assert st["seq"] == len(st["pieces"]) == 19
+    assert st["seq"] == len(st["pieces"]) == 22
     acre = [m for m in st["pieces"] if m["p"].startswith("iq-") and COSB.where("map", m["x"], m["y"]) == "Acre"]
     assert sorted(m["p"] for m in acre) == ["iq-genoa", "iq-venice"]
     assert len({(m["x"], m["y"]) for m in acre}) == 2                      # side by side, both visible
     assert gv["cos"]["treasury"] == {"byzantium": 100, "fatimids": 100, "seljuk": 80,
                                      "antioch": 60, "jerusalem": 60, "artoquids": 60}
+    # Damascus besieges Baalbek (1 breach); the Holy Warriors aim at Beirut, then Sidon
+    where = {m["p"]: COSB.where("map", m["x"], m["y"]) for m in st["pieces"]}
+    assert where["breach-tile-1"] == "Baalbek"
+    assert (where["holy-war-crusade-1"], where["holy-war-crusade-1-secondary"]) == ("Beirut", "Sidon")
+    # the Command Points printed on each faction board for 1110
+    assert gv["cos"]["cp"] == {"byzantium": 5, "seljuk": 13, "antioch": 11, "artoquids": 11, "jerusalem": 11, "fatimids": 2}
     todo = gv["cos"]["setup_todo"]
+    assert gv["cos"]["setup_done"] == [] and len(todo) == 12
     assert any("King of Norway" in t for t in todo)
+    assert any(t.startswith("Available mercenaries") and "27: Militia Navy, Bedouin" in t for t in todo)
     assert any("gibelet" in t.lower() and "arsuf" in t.lower() for t in todo)
     logs = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board_1110").all()
     assert len(logs) == 1
@@ -74,7 +82,7 @@ def test_pieces_are_placed_moved_flipped_and_taken_off(new_game, db, player_api)
     ]}).json()
     assert r["refused"] == []
     a, fort = r["board"]["pieces"][-2:]
-    assert (a["id"], fort["id"]) == (20, 21) and a["p"] == "a1-001" and fort["b"] == "byzantium"
+    assert (a["id"], fort["id"]) == (23, 24) and a["p"] == "a1-001" and fort["b"] == "byzantium"
     db.expire_all()
     log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board").one()
     assert log.action_data["lines"] == ["placed A1-001 in Iconium", "placed Fort Tile in the Empire of Byzantium board"]
@@ -94,7 +102,7 @@ def test_pieces_are_placed_moved_flipped_and_taken_off(new_game, db, player_api)
     r = api("POST", f"/games/{g['id']}/cos/board", json={"ops": [{"op": "remove", "id": a["id"]}]}).json()
     assert a["id"] not in {m["id"] for m in r["board"]["pieces"]}
     db.expire_all()
-    assert len(db.get(cm.CastleGame, g["id"]).game_variables["cos_board"]["pieces"]) == 20
+    assert len(db.get(cm.CastleGame, g["id"]).game_variables["cos_board"]["pieces"]) == 23
 
 
 def test_bad_operations_are_refused(new_game, db, player_api):
@@ -106,7 +114,7 @@ def test_bad_operations_are_refused(new_game, db, player_api):
         {"op": "add", "p": "econ-1", "x": "a", "y": 1},
         {"op": "explode", "id": 1},
     ]}).json()
-    assert len(r["refused"]) == 4 and len(r["board"]["pieces"]) == 19
+    assert len(r["refused"]) == 4 and len(r["board"]["pieces"]) == 22
     assert api("POST", f"/games/{g['id']}/cos/board", json={"ops": []}, ok=False).status_code == 400
     # only the game's players change its board
     assert player_api("p7")("POST", f"/games/{g['id']}/cos/board", ok=False,
@@ -114,7 +122,7 @@ def test_bad_operations_are_refused(new_game, db, player_api):
     # and only through the operations: a whole-variables save leaves it alone
     api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"cos_board": {"seq": 0, "pieces": []}}})
     db.expire_all()
-    assert len(db.get(cm.CastleGame, g["id"]).game_variables["cos_board"]["pieces"]) == 19
+    assert len(db.get(cm.CastleGame, g["id"]).game_variables["cos_board"]["pieces"]) == 22
 
 
 def test_the_board_route_is_for_castles_of_sand_only(new_game, player_api):
@@ -134,3 +142,18 @@ def test_the_treasury(new_game, db, player_api):
     assert (log.action_data["before"], log.action_data["after"]) == (100, 85)
     assert api("POST", f"/games/{g['id']}/cos/treasury", ok=False, json={"power": "mongols", "value": 1}).status_code == 400
     assert api("POST", f"/games/{g['id']}/cos/treasury", ok=False, json={"power": "seljuk", "value": -1}).status_code == 422
+
+
+def test_the_set_up_list_is_ticked_off_for_all(new_game, db, player_api):
+    g, game = _game(new_game, db)
+    gid = g["id"]
+    y = lambda name, ok=True, **b: player_api(name)("POST", f"/games/{gid}/cos/year", json=b, ok=ok)
+    r = y("p2", action="setup", n=0).json()
+    assert r["cos"]["setup_done"] == [0] and r["lines"] == ["Set up: Byzantium"]
+    y("p5", action="setup", n=3)
+    r = y("p2", action="setup", n=0).json()                                  # unticked
+    assert r["cos"]["setup_done"] == [3] and r["lines"] == ["Not set up: Byzantium"]
+    assert y("p2", ok=False, action="setup", n=99).status_code == 400
+    assert player_api("p7")("POST", f"/games/{gid}/cos/year", json={"action": "setup", "n": 1}, ok=False).status_code == 403
+    db.expire_all()
+    assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_setup_item").count() == 3

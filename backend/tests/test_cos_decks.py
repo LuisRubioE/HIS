@@ -128,6 +128,12 @@ def test_the_moderator_advances_to_1111(new_game, admin_api, db):
         if p.faction != "moderator":
             p.passed_current_turn = True
     db.commit()
+    r = admin_api("POST", f"/games/{g['id']}/advance-turn", params={"faction": "moderator"}, ok=False)
+    assert r.status_code == 400 and "not over" in r.text                # not in the middle of the year
+    gv = dict(game.game_variables)
+    gv["cos"] = {**gv["cos"], "stage": "year_end"}
+    game.game_variables = gv
+    db.commit()
     r = admin_api("POST", f"/games/{g['id']}/advance-turn", params={"faction": "moderator"})
     assert r.status_code == 200, r.text
     db.expire_all()

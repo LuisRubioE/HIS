@@ -8086,6 +8086,10 @@ def validate_end_turn(
     )
 
     def _blocks(card: models.CastleCard) -> bool:
+        # CoS: the home cards are the power's court (Head, Heir, Regent and the
+        # offices), held all game; "Mandatory" is only a note there.
+        if game.game_type_code == "cos":
+            return False
         if _is_home(card) or _is_mandatory(card):
             return True
         # IE-047 The Dual Monarchy: whoever holds it can never pass until it is
@@ -8793,6 +8797,11 @@ def end_turn(
     if player.passed_current_turn:
         raise ValueError("You have already passed this round")
 
+    if game.game_type_code == "cos":
+        stage = ((game.game_variables or {}).get("cos") or {}).get("stage")
+        if stage != "year_end":
+            raise ValueError("The year is not over: CASTLE's turn ends after the sixth interim "
+                             f"(the year is at {stage or 'its start'})")
     blocking = validate_end_turn(db, game, player)
     if blocking:
         raise ValueError(f"Must play before passing: {', '.join(blocking)}")
@@ -10612,6 +10621,8 @@ def advance_turn_manually(
     confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
     if not all(p.passed_current_turn for p in confirmed):
         raise ValueError("All players must pass before the turn can advance")
+    if game.game_type_code == "cos" and ((game.game_variables or {}).get("cos") or {}).get("stage") != "year_end":
+        raise ValueError("The year is not over: CASTLE's turn ends after the sixth interim")
     turn = _current_turn(db, game.id)
     return _advance_turn(db, game, user_id, user_name, turn)
 

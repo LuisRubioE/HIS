@@ -12,7 +12,7 @@ A box marked WIN in campaign, civic, political or religious wins at once; a
 power with more than 20 VP and the most wins (Guidebook 1.2).
 
 The 1110 values are the boxes each board marks. Where a marked box is a range
-(civic 3-5) the count is set at its lowest, which scores the same.
+(civic 3-5) the count is the exact one of the board's Finances, which scores the same.
 State: game_variables.cos.vp_in = {power: {titles, routes, majority, mission, policy}}.
 """
 from typing import Dict, List, Optional, Tuple
@@ -51,13 +51,14 @@ for _t in TRACKS.values():
 RELIGION = {"jerusalem": "Latin", "antioch": "Latin", "artoquids": "Sunni", "fatimids": "Shia",
             "byzantium": "Orthodox", "seljuk": "Sunni"}
 
-# The boxes marked for 1110 (political is counted from the Relationship Board)
+# The boxes marked for 1110 (political is counted from the Relationship Board); the route
+# bonuses are the exact counts of each board's Finances (Route Bonuses)
 START_1110 = {
     "jerusalem": {"titles": 1, "routes": 1, "majority": 10, "mission": 2, "policy": "King of the Latins"},
     "antioch": {"titles": 1, "routes": 3, "majority": 10, "mission": 3, "policy": "Independent Principality"},
-    "artoquids": {"titles": 0, "routes": 3, "majority": 60, "mission": 2, "policy": "Master of the Kurds"},
-    "fatimids": {"titles": 3, "routes": 25, "majority": 30, "mission": 5, "policy": "Trade Monopoly"},
-    "byzantium": {"titles": 7, "routes": 15, "majority": 65, "mission": 2, "policy": "Defend the Faith"},
+    "artoquids": {"titles": 0, "routes": 5, "majority": 60, "mission": 2, "policy": "Master of the Kurds"},
+    "fatimids": {"titles": 3, "routes": 28, "majority": 30, "mission": 5, "policy": "Trade Monopoly"},
+    "byzantium": {"titles": 7, "routes": 16, "majority": 65, "mission": 2, "policy": "Defend the Faith"},
     "seljuk": {"titles": 3, "routes": 0, "majority": 60, "mission": 3, "policy": "Independent Sultanate"},
 }
 

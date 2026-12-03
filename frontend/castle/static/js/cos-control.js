@@ -50,9 +50,13 @@ export async function renderCosControl(game, ctx) {
   wire(host, game, ctx);
 }
 
+// Mirrors control.local_trade: the capital earns DV + 1, and 2 more as a
+// regional centre when not besieged; a besieged centre earns nothing.
 function tradeNet(r) {
-  if (!r.capital && S.besieged.has(r.id)) return 0;
-  return r.base - r.minus.length + (S.developed.has(r.id) ? 1 : 0);
+  const bes = r.centre && S.besieged.has(r.id);
+  if (bes && !r.capital) return 0;
+  const base = (r.capital ? (r.dv || 0) + 1 : 0) + (r.centre && !bes ? 2 : 0);
+  return base - r.minus.length + (r.centre && S.developed.has(r.id) ? 1 : 0);
 }
 
 function tradeTotal(t) {
@@ -86,13 +90,14 @@ function tradeHtml(p) {
   const D = S.data;
   const t = D.trade[p];
   const done = D.trade_done.includes(p);
-  const lines = t.rows.map(r => `<li data-id="${esc(r.id)}">${esc(r.name)}: ${r.capital ? `DV ${r.dv} +1 capital` : '2'}
+  const lines = t.rows.map(r => `<li data-id="${esc(r.id)}">${esc(r.name)}: ${r.capital ? `DV ${r.dv} +1 capital, +2 centre` : r.centre ? '2' : 'not a centre'}
       ${r.minus.length ? ` −${r.minus.length} (${esc(r.minus.join(', '))})` : ''}
-      ${r.capital ? '' : `<label class="text-xs"><input type="checkbox" class="cos-ctl-bes" ${S.besieged.has(r.id) ? 'checked' : ''}> besieged</label>`}
-      <label class="text-xs"><input type="checkbox" class="cos-ctl-dev" ${S.developed.has(r.id) ? 'checked' : ''}> developed (+1)</label>
+      ${r.centre ? `<label class="text-xs"><input type="checkbox" class="cos-ctl-bes" ${S.besieged.has(r.id) ? 'checked' : ''}> besieged</label>
+      <label class="text-xs"><input type="checkbox" class="cos-ctl-dev" ${S.developed.has(r.id) ? 'checked' : ''}> developed (+1)</label>` : ''}
       → <strong>${tradeNet(r)}</strong></li>`).join('');
-  return `<div class="cos-ctl-box"><strong>Your Local Trade</strong> <span class="text-muted text-xs">(Interim Turn 3: the capital earns its DV,
-      each owned regional centre not besieged 2; −1 per Italian Quarter, devastation and unrest there; +1 if Developed)</span>
+  return `<div class="cos-ctl-box"><strong>Your Local Trade</strong> <span class="text-muted text-xs">(Interim Turn 3: the capital earns its DV + 1;
+      each owned regional centre not besieged, the capital too, 2; −1 per Italian Quarter, devastation and unrest in your locations; +1 if Developed.
+      As on the faction board's Finances)</span>
     ${t.capital_held ? '' : `<p class="text-xs"><strong>Your capital is not yours:</strong> it earns nothing.</p>`}
     <ul class="cos-ctl-list">${lines || '<li>No regional centre</li>'}</ul>
     <button class="btn-primary btn-sm" id="cos-ctl-trade" ${done ? 'disabled' : ''}>${done ? 'Collected this year' : `Collect ${tradeTotal(t)} econ into the treasury`}</button></div>`;

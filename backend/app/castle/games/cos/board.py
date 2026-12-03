@@ -187,21 +187,42 @@ ITALIAN_QUARTERS = {
 }
 
 TREASURY_1110 = {"byzantium": 100, "fatimids": 100, "seljuk": 80, "antioch": 60, "jerusalem": 60, "artoquids": 60}
+# The Command Points each faction board prints for 1110 (the 2019 guide gives none).
+CP_1110 = {"byzantium": 5, "seljuk": 13, "antioch": 11, "artoquids": 11, "jerusalem": 11, "fatimids": 2}
 
 # What the guide asks for that the server cannot do for the players: which unit
-# or noble counter is meant is not said, or the players choose.
+# or noble counter is meant is not said, or the players choose. Shown under the
+# map as a list that anyone can tick off (cos.setup_done).
+MERCENARIES_1110 = [
+    "Militia Navy, Heavy Franks, Armenians, Heavy Normans, Bulgars, Serbs, Hungarians, Cumans",
+    "Militia Navy, Militia Navy", "Militia Navy, Cumans", "Militia Navy, Armenians", "Militia Navy, Militia Pilgrims",
+    "Cumans, Turkomans", "Turkoman, Petchneg, Armenians", "Militia Navy, Cumans", "Militia Navy, Normans",
+    "Militia Navy, Mountaineers", "Petchneg, Turkoman", "Petchneg, Turkoman", "Militia Navy, Azats",
+    "Militia Navy, Azats", "Armenians, Kurds, Kurds",
+    "Militia Navy, Armenian Siege Engineer, Heavy Normans Militia Navy, Armenians",   # as printed
+    "Nizari, Professional Franks", "Petchnegs, Kurds", "Professional Normans, Heavy Franks", "Mountaineers, Bedouin",
+    "Militia Navy, Bedouin, Bedouin", "Militia Navy, Professional Pilgrim, Heavy Franks", "Bedouin, Bedouin",
+    "Militia Navy, Militia Navy", "Militia Navy, Sudanese",
+    "Militia Navy, Azats, Armenians, Sudanese, Sudanese, Bedouin, Bedouin, Turkoman", "Militia Navy, Bedouin",
+]
 TODO_1110 = [
-    "Byzantium: capital Constantinople. Distribute 14 depletion, 10 devastation and 7 unrest in owned territory, half of it in Areas 5, 6, 8 and 9. Nobles as on the faction board.",
-    "Seljuks of Rum: capital Iconium. 1 unit each in Kara Hissar, Kastamone and Laodicea on the Lycus. Distribute 3 depletion, 2 unrest and 1 devastation in owned territory.",
-    "Antioch: capital Antioch. Distribute 4 devastation, 3 depletion and 2 unrest in owned territory.",
-    "Artoquids: capital Mardin.",
-    "Jerusalem: capital Jerusalem. Distribute 3 depletion, 2 unrest and 1 devastation in owned territory.",
-    "Fatimids: capital Fustat. 1 unit in Sidon. Distribute 6 depletion, 4 unrest and 3 devastation in owned territory.",
-    "Seljuks, Antioch, Artoquids and Fatimids: 2 devastation, 2 depletion and 2 unrest each between the NPP locations of their theater.",
-    "Damascus, if an NPP: active and besieging Baalbek (NPP defense, 1 breach, a Levant noble with the Head card, an engineer with weapons); in Damascus a Levant noble with the Area 21 title.",
-    "Holy Warriors: European noble #1, the King of Norway, in Mediterranean Powers #3 with 2 European professional naval units, 1 European professional heavy infantry, 2 European militia infantry and 25 econ. Primary target Beirut, secondary Sidon.",
-    "Available mercenaries: one of each listed per Area (Scenario Guide 2019, 15).",
-    "Each noble and embassy: 3 econ.",
+    "Byzantium: 14 depletion, 10 devastation and 7 unrest in owned locations, half of them in Areas 5, 6, 8 and 9.",
+    "Seljuks of Rum: 1 unit each in Kara Hissar, Kastamone and Laodicea on the Lycus (the guide does not say which); "
+    "3 depletion, 2 unrest and 1 devastation in owned locations.",
+    "Antioch: 4 devastation, 3 depletion and 2 unrest in owned locations.",
+    "Jerusalem: 3 depletion, 2 unrest and 1 devastation in owned locations.",
+    "Fatimids: 1 unit in Sidon (the guide does not say which); 6 depletion, 4 unrest and 3 devastation in owned locations.",
+    "NPP locations: the Seljuks, Antioch, the Artoquids and the Fatimids each put 2 devastation, 2 depletion and "
+    "2 unrest on the NPP locations of their theater.",
+    "Nobles: each power's, as marked on the 1110 Noble board (the Artoquids have nothing else to place).",
+    "Damascus besieges Baalbek (the breach is placed): at Baalbek the NPP defense and the Damascus siege force, a Levant "
+    "noble with the Head card and a Damascus engineer with weapons; in Damascus a Levant noble with the Area 21 title; "
+    "units and econ as for Activating a Minor Power.",
+    "Holy Warriors (the Crusade 1 targets are placed, Beirut and Sidon): the King of Norway in Mediterranean Powers #3 "
+    "with 2 European professional naval units, 1 European professional heavy infantry, 2 European militia infantry "
+    "and 25 econ.",
+    "Available mercenaries, one of each by Area: " + "; ".join(f"{i}: {m}" for i, m in enumerate(MERCENARIES_1110, 1)) + ".",
+    "Econ: 3 on each noble and each embassy (the embassies are printed in grey on each faction board).",
 ]
 
 
@@ -228,6 +249,12 @@ def set_up_1110(gv: dict) -> dict:
     put("fervor-sunni", "map", _FERVOR_BOX_X[1], _FERVOR_ROW_Y["sunni"])         # 2nd box from the left
     put("fervor-shia", "map", _FERVOR_BOX_X[2], _FERVOR_ROW_Y["shia"])           # centre box
 
+    # Damascus lays siege to Baalbek, which has 1 breach (guide 13.7.2)
+    put("breach-tile-1", "map", *_near(location("baalbek"), 0, 1))
+    # the Holy Warriors' targets: primary Beirut, secondary Sidon (guide 14.2.1)
+    put("holy-war-crusade-1", "map", *_near(location("beirut"), 0, 1))
+    put("holy-war-crusade-1-secondary", "map", *_near(location("sidon"), 0, 1))
+
     missing = []
     for city, places in ITALIAN_QUARTERS.items():
         for loc_id, n in places:
@@ -242,9 +269,24 @@ def set_up_1110(gv: dict) -> dict:
     gv[KEY] = st
     cos = gv.setdefault("cos", {})
     cos["treasury"] = dict(TREASURY_1110)
+    cos["cp"] = {**(cos.get("cp") or {}), **CP_1110}
+    cos["setup_done"] = []
     cos["setup_todo"] = list(TODO_1110) + (
         [f"Italian Quarters not on the 2026 map: {', '.join(missing)}. Place them by hand."] if missing else [])
     return {"placed": len(st["pieces"]), "missing_places": missing}
+
+
+def toggle_setup(gv: dict, i) -> Tuple[List[str], bool]:
+    """Tick (or untick) an item of the 1110 set-up list, for everyone to see."""
+    cos = gv.setdefault("cos", {})
+    todo = cos.get("setup_todo") or []
+    if not isinstance(i, int) or not 0 <= i < len(todo):
+        raise ValueError("No such set-up item")
+    done = list(cos.get("setup_done") or [])
+    on = i not in done
+    cos["setup_done"] = sorted(done + [i]) if on else [x for x in done if x != i]
+    head = todo[i].split(":")[0]
+    return [("Set up: " if on else "Not set up: ") + head], on
 
 
 def _owner(m: dict, loc: dict) -> bool:

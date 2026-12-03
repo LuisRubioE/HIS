@@ -369,8 +369,21 @@ function renderExtra() {
   const ro = S.ctx.readOnly();
   if (S.tab === 'map') {
     const todo = cos.setup_todo || [];
-    box.innerHTML = todo.length ? `<details class="cos-todo"><summary>1110 set-up to place by hand (${todo.length})</summary>
-      <ul>${todo.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
+    const done = new Set(cos.setup_done || []);
+    const left = todo.length - todo.filter((_, i) => done.has(i)).length;
+    box.innerHTML = todo.length ? `<details class="cos-todo" ${S.todoOpen ? 'open' : ''}><summary>1110 set-up to place by hand
+        (${left ? `${left} of ${todo.length} to do` : 'all done ✓'})</summary>
+      <p class="text-muted text-xs">The server has placed the year and turn, Baghdad's policy, the fervor, the Italian Quarters,
+        Baalbek's breach and the Holy War targets, and set the treasuries, CP and VP. Tick an item when it is on the board: everyone sees it.</p>
+      <ul>${todo.map((t, i) => `<li class="${done.has(i) ? 'cos-todo-done' : ''}"><label>
+        <input type="checkbox" data-todo="${i}" ${done.has(i) ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${esc(t)}</label></li>`).join('')}</ul></details>` : '';
+    const det = box.querySelector('details');
+    if (det) det.addEventListener('toggle', () => { S.todoOpen = det.open; });
+    box.querySelectorAll('[data-todo]').forEach(cb => cb.addEventListener('change', async () => {
+      cb.disabled = true;
+      try { await S.ctx.api.cosYear(S.gid, { action: 'setup', n: Number(cb.dataset.todo) }, S.ctx.faction()); S.ctx.reload(); }
+      catch (e) { alert(e.message || e); cb.checked = !cb.checked; cb.disabled = false; }
+    }));
     return;
   }
   if (S.tab === 'trade') { box.innerHTML = ''; return; }

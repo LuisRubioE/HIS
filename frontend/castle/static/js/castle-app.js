@@ -1,13 +1,13 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=92';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=1';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=2';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=4';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=5';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=2';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=1';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=2';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -2537,7 +2537,10 @@ function renderHand(cards, game) {
   const _ieAllNgDone = !_ieNgTurn || _confirmedPlayers.every(_ngDone);
   const _ieNgMustDraw = _ieNgTurn && allPassed && myPlayer && !_ieMyNgDone && !isModerator;
 
-  let endTurnEnabled = allPassed && !_forcedPending;
+  // CoS: CASTLE's turn is the year; it is ended only once the sixth interim is over.
+  const isCoS = game.game_type_code === 'cos';
+  const _cosYearOpen = isCoS && (_gv.cos || {}).stage !== 'year_end';
+  let endTurnEnabled = allPassed && !_forcedPending && !_cosYearOpen;
   if (_ieNgTurn) endTurnEnabled = endTurnEnabled && _ieAllNgDone;
 
   // The End Turn button turns into a National Goals button while NG are pending.
@@ -2565,7 +2568,9 @@ function renderHand(cards, game) {
       ${alreadyPassed
         ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
-        : `<button class="btn-primary btn-sm" id="pass-btn">Pass</button>`}
+        : _cosYearOpen
+          ? `<button class="btn-ghost btn-sm" id="pass-btn" disabled title="CASTLE's turn ends when the year is over, after the sixth interim">End the year</button>`
+          : `<button class="btn-primary btn-sm" id="pass-btn">${isCoS ? 'End the year' : 'Pass'}</button>`}
       ${actionBtnHtml}
       ` : `<em class="text-muted text-xs" style="align-self:center">Moderator view</em>${_ieNgMustDraw ? '' : actionBtnHtml}`}
     </div>`;
@@ -9774,6 +9779,7 @@ function _formatLogEntryText(e) {
       return `🏛 ${f(d.faction)} refreshes the ${esc(d.council)} council token (${d.cost ?? 15} CP)`;
     case 'cos_neutralize':
       return `🚫 ${(d.lines || []).map(esc).join('. ')}`;
+    case 'cos_setup_item':
     case 'cos_interim_step':
       return `☑ ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_offboard':

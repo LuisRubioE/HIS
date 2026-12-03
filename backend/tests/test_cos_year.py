@@ -22,14 +22,15 @@ def test_a_whole_year(new_game, db, player_api):
     no = lambda f, **b: api[f]("POST", f"/games/{gid}/cos/year", params={"faction": f}, json=b, ok=False)
     cos = api["jerusalem"]("GET", f"/games/{gid}").json()["game_variables"]["cos"]
     assert cos["stage"] == "bid" and cos["order"] == ORDER
+    assert cos["cp"] == {"jerusalem": 11, "antioch": 11, "artoquids": 11, "fatimids": 2, "byzantium": 5, "seljuk": 13}
 
-    # CP by hand (a card's cost, a gain): Jerusalem 10, Byzantium 6
+    # CP by hand (a card's cost, a gain): Jerusalem 11 + 10, Byzantium 5 + 6
     y("jerusalem", action="cp", n=10, why="test")
     y("byzantium", action="cp", n=6)
-    assert no("seljuk", action="cp", n=-1).status_code == 400
+    assert no("seljuk", action="cp", n=-14).status_code == 400
 
     # the bids are secret until all are in
-    assert no("jerusalem", action="bid", n=11).status_code == 400
+    assert no("jerusalem", action="bid", n=22).status_code == 400
     r = y("jerusalem", action="bid", n=7).json()
     assert r["mine"]["bid"] == 7 and r["cos"]["bids_in"] == ["jerusalem"]
     gv = api["antioch"]("GET", f"/games/{gid}").json()["game_variables"]
@@ -44,7 +45,7 @@ def test_a_whole_year(new_game, db, player_api):
     r = y("seljuk", action="bid", n=0).json()
     c = r["cos"]
     assert c["stage"] == "order" and c["bids"]["jerusalem"] == 7 and c["bids"]["byzantium"] == 5
-    assert c["cp"]["jerusalem"] == 3 and c["cp"]["byzantium"] == 1
+    assert c["cp"]["jerusalem"] == 14 and c["cp"]["byzantium"] == 6
     assert c["picks"]["queue"] == ["jerusalem", "byzantium", "antioch", "artoquids", "fatimids", "seljuk"]
     db.expire_all()
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_bid").count() == 7
@@ -71,7 +72,7 @@ def test_a_whole_year(new_game, db, player_api):
         assert r["mine"]["main"]["name"] == cards[0].card.name
     c = r["cos"]
     assert c["stage"] == "player" and c["dominant"] == c["active"] == "jerusalem" and c["turn_in_year"] == 1
-    assert c["cp"]["jerusalem"] == 3 + chosen["jerusalem"].card.ops_value // 2           # Feudal Economy: half
+    assert c["cp"]["jerusalem"] == 14 + chosen["jerusalem"].card.ops_value // 2           # Feudal Economy: half
     assert "cos_secret" not in api["byzantium"]("GET", f"/games/{gid}").json()["game_variables"]
     bad = _main_cards(db, gid, "jerusalem")
     assert no("jerusalem", action="main", card=bad[-1].id).status_code == 400          # not at this stage

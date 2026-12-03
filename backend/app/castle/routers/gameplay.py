@@ -2445,7 +2445,7 @@ def cos_treasury(
 
 
 class _CosYearIn(BaseModel):
-    action: str        # bid | pick | main | reveal | act | pass | end_interim | refresh | cp | ruling | option | end_pass_time
+    action: str        # bid | pick | main | reveal | act | pass | end_interim | refresh | cp | ruling | option | end_pass_time | step | offboard | setup
     n: Optional[int] = None                      # bid: CP; cp: the change (+/-)
     ruling: Optional[int] = None                 # bid: CP for the Ruling Player (optional rule)
     swap_with: Optional[str] = None              # pick
@@ -2491,7 +2491,7 @@ def cos_year(
     gv = _copy.deepcopy(game.game_variables or {})
     seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
     act = body.action
-    me = None if act in ("end_interim", "end_pass_time", "option", "step", "offboard") \
+    me = None if act in ("end_interim", "end_pass_time", "option", "step", "offboard", "setup") \
         else _cos_seat(game, current_user.id, faction)
     f = me.faction if me else faction
     turn = game.current_turn or 1
@@ -2564,6 +2564,10 @@ def cos_year(
         elif act == "step":
             lines, on = YEAR.toggle_step(gv, body.n if body.n is not None else -1)
             log("cos_interim_step", {"faction": faction, "step": body.n, "done": on, "lines": lines})
+        elif act == "setup":
+            from ..games.cos import board as COSB
+            lines, on = COSB.toggle_setup(gv, body.n if body.n is not None else -1)
+            log("cos_setup_item", {"faction": faction, "item": body.n, "done": on, "lines": lines})
         elif act == "offboard":
             lines, res = YEAR.offboard(gv, lambda c, s: rng_for(db, game).dice(c, s, why="CoS off-board support"))
             log("cos_offboard", {"results": res, "lines": lines})

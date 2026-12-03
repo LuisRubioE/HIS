@@ -306,6 +306,13 @@ def keep_offer(db, game, faction: str, keep_id: int) -> str:
     gv["cos"] = cos
     game.game_variables = gv
     db.flush()
+    # The hands were drawn up to 3 + 3 with both cards held: the New Year's
+    # draw (New Year, 1) comes after this choice, so the hand is made up again.
+    p = _players(game).get(faction)
+    if p is not None:
+        for deck in {i.deck_type for i in back}:
+            while held(db, game, p, deck) < COS.HAND.get(deck, 0) and draw(db, game, p, deck) is not None:
+                pass
     return ", ".join(i.card.name for i in back)
 
 
