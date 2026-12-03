@@ -2205,6 +2205,8 @@ body.map-max-on { overflow: hidden; }
 .cos-ctl-set { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .cos-ctl-set select { width: auto; max-width: 16rem; }
 .cos-ctl-box > button { align-self: flex-start; }
+.cos-up-checks { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.cos-up-last { padding: .4rem .7rem; border-left: 3px solid var(--accent); background: var(--paper-deep); font-size: .88rem; }
 .cos-move > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
 .cos-move-body { display: flex; flex-direction: column; gap: .6rem; margin-top: .5rem; font-size: .9rem; }
 .cos-move-new, .cos-move-mine, .cos-move-keep { display: flex; flex-direction: column; gap: .35rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }

@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=92';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=93';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=4';
@@ -8,6 +8,7 @@ import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=3';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=2';
+import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=1';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -974,6 +975,7 @@ function _userBusy() {
   if (cosVpBusy()) return true;
   if (cosMoveBusy()) return true;
   if (cosControlBusy()) return true;
+  if (cosUpkeepBusy()) return true;
   return false;
 }
 // What the Tanto Monta map needs from the app.
@@ -1510,6 +1512,7 @@ async function loadGameDetail(gameId, opts = {}) {
     renderCosVp(game, _tmCtx(game)).catch(e => { console.warn('CoS VP:', e); reportClientEvent('load_failed', `CoS VP: ${e && e.message || e}`, game.id); });
     renderCosMove(game, _tmCtx(game)).catch(e => { console.warn('CoS move:', e); reportClientEvent('load_failed', `CoS move: ${e && e.message || e}`, game.id); });
     renderCosControl(game, _tmCtx(game)).catch(e => { console.warn('CoS control:', e); reportClientEvent('load_failed', `CoS control: ${e && e.message || e}`, game.id); });
+    renderCosUpkeep(game, _tmCtx(game)).catch(e => { console.warn('CoS upkeep:', e); reportClientEvent('load_failed', `CoS upkeep: ${e && e.message || e}`, game.id); });
     renderCosBattle(game, _tmCtx(game)).catch(e => { console.warn('CoS battle:', e); reportClientEvent('load_failed', `CoS battle: ${e && e.message || e}`, game.id); });
     renderCosRelations(game, _tmCtx(game)).catch(e => { console.warn('CoS relations:', e); reportClientEvent('load_failed', `CoS relations: ${e && e.message || e}`, game.id); });
     const _gw = game.game_variables || {};
@@ -9811,6 +9814,12 @@ function _formatLogEntryText(e) {
       return `🏴 ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_trade':
       return `💰 ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Counted by CASTLE from the map">⚙ auto</span>`;
+    case 'cos_attrition':
+      return `🏜 ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Rolled by CASTLE">⚙ auto</span>`;
+    case 'cos_wages':
+      return `💸 ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Worked out by CASTLE from the counts the power gave">⚙ auto</span>`;
+    case 'cos_foreign_trade':
+      return `⛵ ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Worked out by CASTLE from the counts the power gave">⚙ auto</span>`;
     case 'cos_harvest':
       return `🌾 ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Counted by CASTLE from the map">⚙ auto</span>`;
     case 'cos_move_roll':

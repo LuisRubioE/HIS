@@ -536,6 +536,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/control${q}`, body);
   },
+  // Castles of Sand: attrition rolled, wages and Foreign Trade charged or credited
+  async cosUpkeep(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/upkeep${q}`, body);
+  },
   // Castles of Sand: VP on each power's tracks, scored by the server
   async cosVp(gameId) {
     return _request('GET', `/games/${gameId}/cos/vp`);

@@ -496,6 +496,28 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
   borraba. Ahora lo lee con la suya.
 * Los backups de Railway para la base de staging los comprueba el usuario.
 
+### Las cuentas largas del año (hecho)
+CASTLE no sabe qué es cada ficha de unidad (son imágenes sin dueño ni tipo),
+así que cada potencia dice lo que tiene y CASTLE tira, suma, cobra o abona en
+la tesorería y lo deja en el diario (`games/cos/upkeep.py`, `POST /cos/upkeep`,
+panel «Upkeep» de la página).
+* Desgaste (Replenish Stockpiles, Foraging): 1 dado de ventaja por cada 4
+  unidades, redondeando hacia arriba; tres casillas para las condiciones
+  hostiles del Guidebook. Con una, E y E+W cuentan como espadas; con más de
+  una, también los escudos. Cada espada: 1 unidad o 2 econ, a elección del
+  dueño, que lo aplica en el mapa. Sin límite de usos (sirve también tras un
+  movimiento o una marcha forzada fallida).
+* Salarios (interinato 4): ejército y armas de asedio ×1, naval ×5, depósitos
+  y embajadas propias ×5. El jugador dice qué deja sin pagar y cuánto pagan
+  las pilas de su bagaje o del lugar (solo unidades: depósitos y embajadas los
+  paga la tesorería, G); el resto sale de la tesorería, que no puede quedar en
+  negativo. Muestra cuántos se disuelven. Una vez al año por potencia.
+* Comercio exterior (interinato 3): importaciones ×1, exportaciones ×2,
+  peregrinaciones ×3, más las bonificaciones de ruta. Una vez al año.
+* «Una vez al año» se guarda como `cos.upkeep.{wages,foreign}[potencia] = turno`,
+  escrito solo al usarse: las partidas en curso no cambian y la partida
+  congelada sigue reproduciéndose igual.
+
 ## 15. Respuestas probables a las preguntas de Daniel (provisionales)
 Mientras Daniel responde, cada pregunta tiene la respuesta más probable, y
 CASTLE la aplica. Base: G = lo dice el Guidebook v20261101 (rules_full); I =
@@ -552,6 +574,13 @@ Preguntas nuevas para Daniel (aún no enviadas):
   tiene ningún Main Event, o todos completan 3 + 3? CASTLE completa 3 + 3 a
   todos. En el primer año de una década, tras el robo, cada uno recibe una
   única y puede quedarse con 4.
+* 44. Desgaste: con más de una condición hostil, «shields also count as
+  swords». ¿Una cara con dos símbolos (sword+shield, shield+shield) cuenta
+  dos espadas? CASTLE cuenta cada símbolo. Y con una condición, ¿la cara E+W
+  es una espada? CASTLE la cuenta como una.
+* 45. Salarios: «1/2 of unpaid units are DISBANDED». Con un número impar sin
+  pagar, ¿se redondea hacia arriba o hacia abajo? CASTLE muestra las dos
+  cifras y lo deja al jugador.
 
 ## 16. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.

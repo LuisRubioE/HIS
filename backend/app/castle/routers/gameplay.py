@@ -1,7 +1,7 @@
 """
 CASTLE gameplay endpoints — draw, play, end turn, hand, deck-state.
 """
-from typing import List, Optional, Union
+from typing import Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -3008,6 +3008,79 @@ def cos_control_do(
     game.game_variables = gv
     db.commit()
     return _cos_control_view(gv)
+
+
+class _CosUpkeepIn(BaseModel):
+    action: str                                   # attrition | wages | foreign
+    stack: Optional[str] = Field(None, max_length=80)          # attrition: which stack
+    units: Optional[int] = None                                 # attrition
+    hostile: List[str] = Field(default_factory=list, max_length=3)   # attrition: upkeep.HOSTILE
+    counts: Optional[Dict[str, int]] = None                     # wages: army, siege, naval, depots, embassies
+    unpaid: Optional[Dict[str, int]] = None                     # wages
+    baggage: int = 0                                            # wages: econ not from the treasury
+    imports: int = 0                                            # foreign
+    exports: int = 0
+    pilgrims: int = 0
+    bonus: int = 0
+
+
+@router.post("/games/{game_id}/cos/upkeep")
+def cos_upkeep(
+    game_id: int, body: _CosUpkeepIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: a stack's attrition rolled, a power's wages and its
+    Foreign Trade worked out and charged or credited to the treasury, each in
+    the journal (games/cos/upkeep.py). Wages and Foreign Trade once a year."""
+    import copy as _copy
+    from ..games.cos import control as COSC, upkeep as COSU
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    cos = gv.setdefault("cos", {})
+    turn = game.current_turn or 1
+    log = lambda t, d: deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, t, d)
+    out: dict = {}
+    try:
+        if body.action == "attrition":
+            stack = (body.stack or "").strip() or "a stack"
+            rng = rng_for(db, game)
+            a = COSU.attrition(body.units, body.hostile,
+                               lambda c, s: rng.dice(c, s, why=f"CoS attrition: {stack}"))
+            line = COSU.attrition_text(stack, a)
+            log("cos_attrition", {"faction": faction, "stack": stack, **a, "lines": [line]})
+            db.commit()
+            return {"attrition": a, "text": line}
+        me = _cos_seat(game, current_user.id, faction)
+        if me.faction not in COSC.MAJORS:
+            raise ValueError("Only a major power has a treasury")
+        if body.action not in ("wages", "foreign"):
+            raise ValueError(f"Unknown action {body.action!r}")
+        done = cos.setdefault("upkeep", {}).setdefault(body.action, {})
+        if done.get(me.faction) == turn:
+            raise ValueError(("Wages have" if body.action == "wages" else "Foreign Trade has") + " been done this year")
+        tr = cos.setdefault("treasury", {})
+        before = int(tr.get(me.faction) or 0)
+        name = COSC.owner_name(me.faction)
+        if body.action == "wages":
+            w = COSU.wages(body.counts or {}, body.unpaid, body.baggage, before)
+            tr[me.faction] = before - w["charge"]
+            lines = COSU.wages_lines(name, w, before, tr[me.faction])
+            log("cos_wages", {"faction": me.faction, **w, "before": before, "after": tr[me.faction], "lines": lines})
+            out = {"wages": w}
+        else:
+            t = COSU.foreign_trade(body.imports, body.exports, body.pilgrims, body.bonus)
+            tr[me.faction] = before + t["total"]
+            line = COSU.foreign_line(name, t, before, tr[me.faction])
+            log("cos_foreign_trade", {"faction": me.faction, **t, "before": before, "after": tr[me.faction],
+                                      "lines": [line]})
+            out = {"foreign": t}
+        done[me.faction] = turn
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return {**out, "treasury": tr, "upkeep": cos["upkeep"]}
 
 
 @router.post("/games/{game_id}/tm/actions")

@@ -1,0 +1,95 @@
+"""Castles of Sand: attrition, wages and Foreign Trade (games/cos/upkeep.py)
+and their route, POST /cos/upkeep."""
+import pytest
+
+from app.castle import models as cm
+from app.castle.games.cos import upkeep as U
+
+ORDER = ["jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"]
+WHO = dict(zip(ORDER, ["p1", "p2", "p3", "p4", "p5", "p6"]))
+
+
+def _fixed(*faces):
+    """dice() returning the advantage faces asked for, by their index."""
+    idx = [U.BT.ADVANTAGE.index(f) + 1 for f in faces]
+
+    def dice(count, sides):
+        assert sides == 10 and count == len(idx)
+        return list(idx)
+    return dice
+
+
+def test_attrition_dice_are_one_per_four_units_rounded_up():
+    assert [U.attrition_dice(n) for n in (1, 4, 5, 8, 9, 13)] == [1, 1, 2, 2, 3, 4]
+
+
+def test_attrition_counts_by_the_hostile_conditions():
+    faces = ("sword+shield", "E+W", "shield+shield")
+    # no hostile condition: the swords alone
+    assert U.attrition(9, [], _fixed(*faces))["swords"] == 1
+    # one: E and E+W count as swords too (an E+W face is one sword)
+    assert U.attrition(9, ["terrain"], _fixed(*faces))["swords"] == 2
+    # more than one: the shields as well, each symbol on a face
+    a = U.attrition(9, ["enemy_ground", "enemy_units"], _fixed(*faces))
+    assert a["swords"] == 5 and a["counting"] == ["swords", "E and E+W", "shields"]
+    assert "shatter 5 units or destroy 10 econ" in U.attrition_text("Baldwin", a)
+    with pytest.raises(ValueError):
+        U.attrition(0, [], _fixed())
+    with pytest.raises(ValueError):
+        U.attrition(4, ["swamp"], _fixed("E"))
+
+
+def test_wages_by_the_rates_and_who_pays():
+    counts = {"army": 12, "siege": 1, "naval": 2, "depots": 1, "embassies": 1}
+    w = U.wages(counts, None, 0, 100)
+    assert w["bill"] == 12 + 1 + 10 + 5 + 5 and w["charge"] == 33
+    w = U.wages(counts, {"army": 3, "embassies": 1}, baggage=4, treasury=40)
+    assert w["bill"] == 9 + 1 + 10 + 5 and w["charge"] == 21
+    lines = U.wages_lines("Jerusalem", w, 40, 19)
+    assert "treasury 21 (40 → 19)" in lines[0]
+    assert any("3 army units; 1 or 2" in l and "disbanded" in l for l in lines)
+    assert any("1 embassy; 0 or 1" in l and "back to the pool" in l for l in lines)
+    # baggage pays the units only; the treasury cannot go below 0
+    with pytest.raises(ValueError, match="depots and embassies"):
+        U.wages({"army": 2, "depots": 1}, None, baggage=3, treasury=100)
+    with pytest.raises(ValueError, match="treasury holds 10"):
+        U.wages(counts, None, 0, 10)
+    with pytest.raises(ValueError, match="More unpaid"):
+        U.wages({"army": 1}, {"army": 2}, 0, 10)
+
+
+def test_foreign_trade():
+    t = U.foreign_trade(imports=2, exports=1, pilgrims=1, bonus=3)
+    assert t["total"] == 2 + 2 + 3 + 3
+    assert U.foreign_line("Antioch", t, 10, 20).startswith("Antioch collects Foreign Trade: 10 econ (10 → 20)")
+
+
+def test_the_route_rolls_charges_and_credits_once_a_year(new_game, db, player_api):
+    g = new_game("cos")
+    gid = g["id"]
+    api = {f: player_api(WHO[f]) for f in ORDER}
+    url = f"/games/{gid}/cos"
+    api["jerusalem"]("POST", f"{url}/treasury", params={"faction": "jerusalem"}, json={"power": "jerusalem", "value": 30})
+
+    r = api["antioch"]("POST", f"{url}/upkeep", params={"faction": "antioch"},
+                       json={"action": "attrition", "stack": "Tancred at Marash", "units": 9, "hostile": ["terrain"]})
+    assert r.status_code == 200, r.text
+    a = r.json()["attrition"]
+    assert a["dice"] == 3 and len(a["faces"]) == 3 and r.json()["text"].startswith("Attrition, Tancred at Marash")
+
+    up = lambda f, **b: api[f]("POST", f"{url}/upkeep", params={"faction": f}, json=b, ok=False)
+    r = up("jerusalem", action="wages", counts={"army": 10, "naval": 1, "depots": 1}, unpaid={"army": 2}, baggage=3)
+    assert r.status_code == 200, r.text
+    assert r.json()["wages"]["charge"] == 8 + 5 + 5 - 3 and r.json()["treasury"]["jerusalem"] == 30 - 15
+    assert up("jerusalem", action="wages", counts={"army": 1}).status_code == 400          # once a year
+    assert up("antioch", action="wages", counts={"army": 999, "naval": 999}).status_code == 400           # its treasury is short
+    r = up("jerusalem", action="foreign", imports=1, exports=2, pilgrims=1, bonus=2)
+    assert r.status_code == 200 and r.json()["treasury"]["jerusalem"] == 15 + 1 + 4 + 3 + 2
+    assert up("jerusalem", action="foreign", imports=1).status_code == 400
+    assert up("jerusalem", action="loot").status_code == 400
+
+    db.expire_all()
+    kinds = [l.action_type for l in db.query(cm.CastleActionLog).filter_by(game_id=gid).all()]
+    assert {"cos_attrition", "cos_wages", "cos_foreign_trade"} <= set(kinds)
+    gv = db.get(cm.CastleGame, gid).game_variables["cos"]
+    assert gv["upkeep"] == {"wages": {"jerusalem": 1}, "foreign": {"jerusalem": 1}}
