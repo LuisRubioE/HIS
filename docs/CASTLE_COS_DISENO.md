@@ -303,7 +303,11 @@ panel `cos-move.js`.
     jugador; un total menor o igual que el número de jugadores es una pausa
     corta (1 año), si no, larga (5 años). El panel muestra la lista de la
     regla para hacerla a mano y la cierra cualquier jugador; el año termina.
-    No se aplica en el primer Año Nuevo del escenario.
+    No se aplica en el primer Año Nuevo del escenario. Al terminar el turno
+    de CASTLE, el marcador avanza 1 año tras una pausa corta y 5 tras una
+    larga («Move the turn tracker up 5 years»): las cartas de los años
+    saltados entran en los mazos y, si se cruza una década (de 1117 a 1122),
+    sus únicas se reparten en ese Año Nuevo.
 * A confirmar con Daniel: si Pass Time puede saltar en el primer Año Nuevo; si
   un proxy dominante gana los 5 CP; el sentido del desempate en las opciones de
   iniciativa.
@@ -460,6 +464,21 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
     pagando PC); «refresh all campaign tokens» del paso del tiempo, ¿se
     refiere a la ficha de consejo «campaign»?
 
+### Varios años seguidos (MVP 4, hecho)
+* Ensayo automático (`tests/test_cos_years.py`): seis jugadores por la API
+  desde 1110 hasta pasar 1120 y una victoria, unos 14 años. Cada año cambia:
+  pujas que mueven el orden, intercambios de puesto, un evento neutralizado,
+  fichas de consejo gastadas y refrescadas, Local Trade, cosecha, apoyo
+  exterior y relaciones de fin de año; un año todos pujan 0 y pasa el tiempo.
+  Comprueba cada Año Nuevo las manos y los CP, el reparto de las únicas de
+  1120, que el mazo de Main Events se agota y se rehace con su descarte, y la
+  victoria al avanzar el turno de jugador. Una prueba aparte fuerza la pausa
+  larga que cruza 1120.
+* Encontró un fallo: la pausa larga avanzaba un año en vez de cinco. Corregido.
+* La victoria queda registrada y a la vista, pero la partida no se cierra
+  sola: el Guidebook dice «wins and the game ends»; falta decidir si CASTLE la
+  da por terminada (con un empate de casillas WIN deciden los jugadores).
+
 ## 15. Respuestas probables a las preguntas de Daniel (provisionales)
 Mientras Daniel responde, cada pregunta tiene la respuesta más probable, y
 CASTLE la aplica. Base: G = lo dice el Guidebook v20261101 (rules_full); I =
@@ -511,6 +530,11 @@ Preguntas nuevas para Daniel (aún no enviadas):
   reparten, o cada pila del lado numeroso pelea por separado contra la pila
   sola (y esa pila reparte sus dados entre ellas)? ¿Y los dados de ventaja de
   la pila sola cuentan contra todo el grupo?
+* 43. Robo del Año Nuevo: «players without Main Event cards draw Main Event
+  cards and Response Cards until they have 3 of each». ¿Solo roba quien no
+  tiene ningún Main Event, o todos completan 3 + 3? CASTLE completa 3 + 3 a
+  todos. En el primer año de una década, tras el robo, cada uno recibe una
+  única y puede quedarse con 4.
 
 ## 16. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.

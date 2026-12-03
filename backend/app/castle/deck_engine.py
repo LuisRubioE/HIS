@@ -9110,6 +9110,11 @@ def _advance_turn(
     # responsible for showing the "Apply Forced Events" button first.
 
     new_turn = old_turn + 1
+    # Castles of Sand: a long Pass Time moves the year marker up 5 years
+    # (Guidebook, Pass Time 12.2.3); a short one, the year itself.
+    if game.game_type_code == "cos":
+        from .games.cos import year as COSY
+        new_turn = old_turn + COSY.years_passed(game.game_variables or {})
 
     if game.max_turns and new_turn > game.max_turns:
         game.status = "completed"
@@ -9316,7 +9321,8 @@ def _advance_turn(
         db.flush()
 
     game_variables = game.game_variables or {}
-    _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
+    for t in range(old_turn + 1, new_turn + 1):      # every year passed (CoS's long Pass Time)
+        _add_new_turn_cards(db, game, t, user_id, user_name, game_variables)
     # PIP: when the Pope died, the deal is deferred until the election resolves
     # (handled by _pip_deal_deferred_hands). Otherwise recompute hand sizes here
     # so a Winter succession (e.g. Tughril → Alp Arslan) deals the new size.
@@ -9339,7 +9345,7 @@ def _advance_turn(
         tm_extra = _tm_card_draw(db, game, new_turn, user_id, user_name) if game.game_type_code == "tm" else None
         if game.game_type_code == "cos":
             from .games.cos import decks as COSD
-            rep = COSD.new_year(db, game, new_turn)
+            rep = COSD.new_year(db, game, new_turn, since=old_turn)
             _log(db, game.id, new_turn, user_id, user_name, "cos_new_year", rep)
             drawn_counts = {f: sum(d.values()) for f, d in rep["drawn"].items()}
         else:

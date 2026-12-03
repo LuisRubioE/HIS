@@ -337,16 +337,23 @@ def draw_up(db, game) -> Dict[str, Dict[str, int]]:
     return drawn
 
 
-def new_year(db, game, turn: int) -> dict:
+def new_year(db, game, turn: int, since: Optional[int] = None) -> dict:
     """The New Year of CASTLE turn ``turn``: the draw, then the decade's unique
-    cards when the year opens a decade (they entered the decks at this turn)."""
+    cards when the year opens a decade (they entered the decks at this turn).
+    After a long Pass Time (``since`` is the turn before it, 5 years back) a
+    decade the years passed through counts too."""
     out = {"drawn": draw_up(db, game)}
     year = COS.year_of(turn)
-    if turn > 1 and year % 10 == 0:
-        fresh = [i for i in _insts(db, game, state="in_deck", turn_entered=turn)
-                 if i.deck_type in EVENT_DECKS and rarity(i.card)["rarity"] == "Unique"]
+    since = turn - 1 if since is None else since
+    decades = [t for t in range(since + 1, turn + 1) if t > 1 and COS.year_of(t) % 10 == 0]
+    if decades:
+        fresh = [i for i in _insts(db, game, state="in_deck") if i.turn_entered in decades
+                 and i.deck_type in EVENT_DECKS and rarity(i.card)["rarity"] == "Unique"]
         if fresh:
-            out["uniques_dealt"] = _deal_uniques(db, game, fresh, why=f"the {year} unique cards")
+            out["uniques_dealt"] = _deal_uniques(
+                db, game, fresh, why=f"the {', '.join(str(COS.year_of(t)) for t in decades)} unique cards")
+    if turn - since > 1:
+        out["years_passed"] = turn - since
     gv = dict(game.game_variables or {})
     cos = dict(gv.get("cos") or {})
     cos.update(first_new_year=False)

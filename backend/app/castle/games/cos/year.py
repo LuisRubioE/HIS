@@ -310,7 +310,19 @@ def end_pass_time(gv: dict) -> List[str]:
     for f in cos.get("order") or COS.ORDER:
         council.setdefault(f, {c: "ready" for c in COS.COUNCIL})["campaign"] = "ready"
     return [f"The period of peace is over ({years} year{'s' if years > 1 else ''}): "
-            "every Campaign council token is refreshed; the next CASTLE turn is the New Year"]
+            "every Campaign council token is refreshed; when CASTLE's turn ends, the year marker moves up "
+            f"{years} year{'s' if years > 1 else ''} to the New Year"]
+
+
+def years_passed(gv: dict) -> int:
+    """How far the year marker moves when CASTLE's turn ends: 5 years after a
+    long Pass Time (Guidebook, Pass Time: "Move the turn tracker up 5 years"),
+    otherwise 1 (a short pass is that year's pause)."""
+    cos = gv.get("cos") or {}
+    pt = cos.get("pass_time") or {}
+    if cos.get("stage") == "year_end" and pt.get("years"):
+        return max(1, int(pt["years"]))
+    return 1
 
 
 def picker(cos: dict) -> Optional[str]:
