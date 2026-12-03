@@ -159,8 +159,66 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   * En la hoja, algunas celdas espejo apuntan a filas equivocadas y AH8/AI8
     comparan con el texto "+ +": se siguió el Guidebook.
 
-## 5. Pendiente
-* CoS 4b: el año: pujas de iniciativa en secreto, elección de orden, Main
-  Event boca abajo y su revelación, los seis turnos con jugador e interinato.
-* CoS 4c: tácticas de batalla en secreto y los dados propios con las caras de
-  TTS, tirados por el servidor.
+## 5. El año (CoS 4b, hecho)
+
+* El servidor lleva el año (`games/cos/year.py`, `POST /cos/year`), por etapas:
+  1. `bid`: cada jugador puja CP en secreto (puede cambiarla hasta que estén
+     todas); al llegar la última se revelan juntas y se pagan.
+  2. `order`: de la puja más alta a la más baja (empate: el que va antes en el
+     orden), cada uno se queda o cambia de puesto con uno que aún no eligió.
+  3. `main`: cada uno pone un Main Event boca abajo y suma sus CP (se puede
+     cambiar hasta que estén todos; los CP siguen a la carta).
+  4. `player`, turnos 1 a 6: el dominante (el n.º del turno en el orden) revela
+     su carta, que va al descarte (las únicas, fuera de juego); luego el
+     jugador activo convoca un consejo (2 CP por ficha de consejo ya gastada, y
+     gasta la suya) o pasa, y el turno de acción gira; cuando pasa el
+     dominante gana 5 CP y empieza el interinato.
+  5. `interim`: el evento de la estación, a mano; cualquiera lo cierra y pasa
+     al turno siguiente. Tras el sexto, `year_end`: el siguiente turno de
+     CASTLE es el Año Nuevo (robo y nuevas pujas).
+* Secreto de verdad: las pujas y la carta boca abajo están en
+  `game_variables.cos_secret`, que el servidor no envía nunca con la partida;
+  cada potencia lee lo suyo en `GET /cos/year/mine`. El diario dice que alguien
+  pujó, no cuánto. La carta boca abajo sigue en la mano (el número de cartas
+  no delata nada).
+* Una potencia sin jugador puja 0, se queda en su puesto y no pone carta.
+* También: refrescar una ficha de consejo (15 CP) y cambiar los CP a mano
+  con su motivo (cartas de respuesta, robos, emergencias).
+* El guardado general de variables no puede tocar `cos` ni `cos_secret`.
+* Fuera por ahora: las reglas opcionales (iniciativa alternativa, puja por el
+  jugador que decide, "Pass Time") y los turnos de proxy.
+
+## 6. Dados y batallas (CoS 4c, hecho)
+
+* Los dados propios, tirados por el servidor (`POST /cos/dice`,
+  `games/cos/battle.py`), con las caras de TTS (07 Dice):
+  * combate, d10: espada, calavera, 2 en blanco, V, G, G, H, P, M;
+  * ventaja ("Siege Dice Dark"), d10: E x2, E+W x2, escudo x3, espada+escudo
+    x2, escudo+escudo x1 (la página cuenta espadas, escudos y E);
+  * evento de movimiento, d20 por terreno (llanura, desierto, montaña, agua),
+    con los símbolos de la Movement Event Key y el resto en blanco;
+  * pip, d6: 3 en blanco, dos 1, un 2 que explota (se vuelve a tirar y suma);
+  * d10 de 0 a 9 y 2d6.
+  El diario dice qué se tiró, para qué y el resultado.
+* Batallas (Prepare Engagement; Battle Board v20250405): se abre una con el
+  lugar, atacantes, defensores y si hay fortificación. En cada uno de los tres
+  enfrentamientos cada potencia con pila elige en secreto táctica (Feint,
+  Skirmish, Vanguard Strike, Full Deployment, Fighting Retreat), unidades
+  comprometidas, noble y una nota; se puede cambiar hasta que estén todas y se
+  revelan juntas. Solo se impone que el Skirmish compromete 1 unidad; las demás
+  restricciones del tablero se avisan junto a la revelación (Feint o Skirmish
+  con fortificación, nada de Feint tras FD, tras FD ambos FD o FR…).
+  Secreto como las pujas (`cos_secret.tactics`, `GET /cos/battle/mine`).
+* El resto del combate (dados por unidad, rutas, capturas) se resuelve a mano
+  con estos dados.
+* A confirmar con Daniel:
+  * El dado de combate de TTS tiene 2 caras en blanco; el texto de reglas
+    habla de 3 en blanco y la cuenta da 11 caras.
+  * El Battle Board es de 2025 (v20250405); las reglas, de 2026.
+
+## 7. Pendiente
+* Las respuestas de Daniel a las discrepancias anotadas en cada sección.
+* Las reglas opcionales del Año Nuevo y los turnos de proxy, si se usan.
+* La velocidad de movimiento oculta (la tira el siguiente jugador y no la
+  enseña hasta gastarla) y la resolución del combate por unidad, si se
+  quieren automatizar.

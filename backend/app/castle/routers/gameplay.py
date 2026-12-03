@@ -2444,6 +2444,242 @@ def cos_treasury(
     return {"treasury": tr}
 
 
+class _CosYearIn(BaseModel):
+    action: str                                  # bid | pick | main | reveal | act | pass | end_interim | refresh | cp
+    n: Optional[int] = None                      # bid: CP; cp: the change (+/-)
+    swap_with: Optional[str] = None              # pick
+    card: Optional[int] = None                   # main: the card instance put face down
+    council: Optional[str] = None                # act, refresh
+    why: Optional[str] = Field(None, max_length=200)   # cp
+
+
+def _cos_seat(game, user_id: int, faction: Optional[str]):
+    """The caller's own seat as a major power (bids and Main Events are a
+    player's own: the moderator cannot make them)."""
+    seats = [p for p in game.players if p.user_id == user_id and p.status == "confirmed" and p.faction != "moderator"]
+    if faction:
+        seats = [p for p in seats if p.faction == faction]
+    if not seats:
+        raise HTTPException(403, "You do not play this power")
+    if len(seats) > 1:
+        raise HTTPException(400, "You play several powers: say which (?faction=)")
+    return seats[0]
+
+
+def _cos_card_view(inst) -> Optional[dict]:
+    if not inst:
+        return None
+    return {"id": inst.id, "name": inst.card.name, "cp": inst.card.ops_value, "description": inst.card.description}
+
+
+@router.post("/games/{game_id}/cos/year")
+def cos_year(
+    game_id: int, body: _CosYearIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: the year (games/cos/year.py). The bids and the face-down
+    Main Events stay secret until they are revealed; the rest is public."""
+    import copy as _copy
+    from ..games.cos import setup as COS, year as YEAR, decks as COSD
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
+    act = body.action
+    me = None if act == "end_interim" else _cos_seat(game, current_user.id, faction)
+    f = me.faction if me else faction
+    turn = game.current_turn or 1
+    log = lambda t, d: deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, t, d)
+    card = None
+    try:
+        if act == "bid":
+            lines, bids = YEAR.bid(gv, f, body.n if body.n is not None else -1, seated)
+            log("cos_bid", {"faction": f})
+            if bids is not None:
+                c = gv["cos"]
+                log("cos_bids_revealed", {"bids": bids, "queue": c["picks"]["queue"], "lines": lines[1:]})
+        elif act == "pick":
+            lines = YEAR.pick(gv, f, body.swap_with, seated)
+            log("cos_order_pick", {"faction": f, "swap_with": body.swap_with, "lines": lines,
+                                   "order": gv["cos"]["order"] if gv["cos"]["stage"] != "order" else None})
+        elif act == "main":
+            inst = db.get(castle_models.CastleGameCardInstance, body.card or 0)
+            if not inst or inst.game_id != game.id or inst.state != "in_hand" or inst.held_by_player_id != me.id \
+                    or inst.deck_type != "main":
+                raise ValueError("Choose a Main Event card in your hand")
+            lines = YEAR.choose_main(gv, f, inst.id, int(inst.card.ops_value or 0), seated)
+            log("cos_main_chosen", {"faction": f, "cp": int(inst.card.ops_value or 0), "lines": lines})
+        elif act == "reveal":
+            iid = YEAR.reveal(gv, f)
+            inst = db.get(castle_models.CastleGameCardInstance, iid) if iid else None
+            if inst and inst.state == "in_hand" and inst.held_by_player_id == me.id:
+                unique = COSD.rarity(inst.card)["rarity"] == "Unique"
+                inst.state = "removed" if unique else "discarded"
+                inst.held_by_player_id = None
+                card = _cos_card_view(inst)
+                lines = [f"{COS.LABELS.get(f, f)} reveals {inst.card.name}"]
+            else:
+                lines = [f"{COS.LABELS.get(f, f)} has no face-down Main Event to reveal"]
+            log("cos_main_revealed", {"faction": f, "card": card, "unique": bool(card and inst.state == "removed")})
+        elif act == "act":
+            lines, cost = YEAR.act(gv, f, body.council)
+            log("cos_council", {"faction": f, "council": body.council, "cost": cost, "next": gv["cos"]["active"]})
+        elif act == "pass":
+            lines = YEAR.pass_(gv, f)
+            log("cos_pass", {"faction": f, "lines": lines})
+        elif act == "end_interim":
+            t = gv.get("cos", {}).get("turn_in_year")
+            lines = YEAR.end_interim(gv)
+            log("cos_interim_end", {"turn": t, "lines": lines})
+        elif act == "refresh":
+            lines = YEAR.refresh_council(gv, f, body.council)
+            log("cos_council_refresh", {"faction": f, "council": body.council})
+        elif act == "cp":
+            d = body.n
+            if not isinstance(d, int) or d == 0 or abs(d) > 999:
+                raise ValueError("Change the CP by a whole number")
+            cos = gv.setdefault("cos", {})
+            before = int(cos.setdefault("cp", {}).get(f, 0))
+            if before + d < 0:
+                raise ValueError(f"{COS.LABELS.get(f, f)} has {before} CP")
+            cos["cp"][f] = before + d
+            lines = [f"{COS.LABELS.get(f, f)}: {before} → {before + d} CP"]
+            log("cos_cp", {"faction": f, "before": before, "after": before + d, "why": (body.why or "").strip() or None})
+        else:
+            raise ValueError(f"Unknown action {act!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return {"cos": YEAR.public_copy(gv), "lines": lines, "card": card,
+            "mine": _cos_mine(db, gv, f) if f else None}
+
+
+def _cos_mine(db, gv, f) -> dict:
+    from ..games.cos import year as YEAR
+    m = YEAR.mine(gv, f)
+    main = m.get("main")
+    inst = db.get(castle_models.CastleGameCardInstance, main["id"]) if main else None
+    return {"bid": m.get("bid"), "main": _cos_card_view(inst)}
+
+
+@router.get("/games/{game_id}/cos/year/mine")
+def cos_year_mine(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """What only this power sees of the year: its bid (until the bids are
+    revealed) and its face-down Main Event."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    me = _cos_seat(game, current_user.id, faction)
+    return _cos_mine(db, game.game_variables or {}, me.faction)
+
+
+class _CosDiceIn(BaseModel):
+    kind: str
+    n: int = 1
+    why: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/games/{game_id}/cos/dice")
+def cos_dice(
+    game_id: int, body: _CosDiceIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: roll the game's own dice (games/cos/battle.py), by the server."""
+    from ..games.cos import battle as COSBT
+    game = _cos_locked(db, game_id, current_user)
+    rng = rng_for(db, game)
+    why = (body.why or "").strip() or None
+    try:
+        r = COSBT.roll(body.kind, body.n, lambda c, s: rng.dice(c, s, why=f"CoS {body.kind}: {why or ''}"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    r["text"] = COSBT.describe(r)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "cos_dice", {"faction": faction, "kind": body.kind, "label": COSBT.KIND_LABEL[body.kind],
+                                  "n": body.n, "text": r["text"], "why": why})
+    db.commit()
+    return r
+
+
+class _CosBattleIn(BaseModel):
+    action: str                                   # open | pick | next | end
+    where: Optional[str] = None
+    attackers: Optional[List[str]] = None
+    defenders: Optional[List[str]] = None
+    fortified: bool = False
+    tactic: Optional[str] = None
+    units: Optional[int] = None
+    noble: Optional[str] = Field(None, max_length=80)
+    note: Optional[str] = Field(None, max_length=200)
+    result: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/games/{game_id}/cos/battle")
+def cos_battle(
+    game_id: int, body: _CosBattleIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: a battle's engagements, each side's tactic picked in
+    secret and revealed together (games/cos/battle.py)."""
+    import copy as _copy
+    from ..games.cos import setup as COS, battle as COSBT
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
+    log = lambda t, d: deck_engine._log(db, game.id, game.current_turn or 1, current_user.id,
+                                        current_user.display_name, t, d)
+    rec = None
+    try:
+        if body.action == "open":
+            lines = COSBT.open_battle(gv, body.where, body.attackers or [], body.defenders or [], body.fortified)
+            b = gv["cos_battle"]
+            log("cos_battle_open", {"faction": faction, "where": b["where"], "attackers": b["attackers"],
+                                    "defenders": b["defenders"], "fortified": b["fortified"]})
+        elif body.action == "pick":
+            me = _cos_seat(game, current_user.id, faction)
+            lines, rec = COSBT.pick(gv, me.faction, body.tactic, body.units if body.units is not None else 0,
+                                    body.noble, body.note, seated)
+            log("cos_tactic_in", {"faction": me.faction, "engagement": gv["cos_battle"]["engagement"]})
+            if rec:
+                log("cos_tactics_revealed", {"where": gv["cos_battle"]["where"], **rec})
+        elif body.action == "next":
+            lines = COSBT.next_engagement(gv)
+            log("cos_battle_next", {"where": gv["cos_battle"]["where"], "engagement": gv["cos_battle"]["engagement"]})
+        elif body.action == "end":
+            lines = COSBT.end_battle(gv, body.result)
+            log("cos_battle_end", {"where": gv["cos_battle"]["where"], "result": gv["cos_battle"].get("result")})
+        else:
+            raise ValueError(f"Unknown action {body.action!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return {"battle": gv.get("cos_battle"), "lines": lines, "revealed": rec}
+
+
+@router.get("/games/{game_id}/cos/battle/mine")
+def cos_battle_mine(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """This power's tactic for the engagement, until it is revealed."""
+    from ..games.cos import battle as COSBT
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    me = _cos_seat(game, current_user.id, faction)
+    return {"pick": COSBT.my_pick(game.game_variables or {}, me.faction),
+            "tactics": COSBT.TACTICS, "text": COSBT.TACTIC_TEXT}
+
+
 @router.post("/games/{game_id}/tm/actions")
 def tm_actions_do(
     game_id: int, body: _TmActionIn, faction: Optional[str] = Query(None),

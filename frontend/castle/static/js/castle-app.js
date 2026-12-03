@@ -1,8 +1,10 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=87';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=89';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=1';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=1';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=1';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -964,6 +966,8 @@ function _userBusy() {
   if (ieBusy()) return true;
   if (cosBusy()) return true;
   if (cosRelBusy()) return true;
+  if (cosYearBusy()) return true;
+  if (cosBattleBusy()) return true;
   return false;
 }
 // What the Tanto Monta map needs from the app.
@@ -1495,7 +1499,9 @@ async function loadGameDetail(gameId, opts = {}) {
     renderPipDiplomacy(game);
     renderPipVp(game);
     renderCos(game, hand);
+    renderCosYear(game, _tmCtx(game), hand).catch(e => { console.warn('CoS year:', e); reportClientEvent('load_failed', `CoS year: ${e && e.message || e}`, game.id); });
     renderCosBoard(game, _tmCtx(game)).catch(e => { console.warn('CoS board:', e); reportClientEvent('load_failed', `CoS board: ${e && e.message || e}`, game.id); });
+    renderCosBattle(game, _tmCtx(game)).catch(e => { console.warn('CoS battle:', e); reportClientEvent('load_failed', `CoS battle: ${e && e.message || e}`, game.id); });
     renderCosRelations(game, _tmCtx(game)).catch(e => { console.warn('CoS relations:', e); reportClientEvent('load_failed', `CoS relations: ${e && e.message || e}`, game.id); });
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
@@ -5139,7 +5145,7 @@ function _pipShowTab(name) {
 // and six player turns, each followed by its interim and seasonal event.
 const COS_START_YEAR = 1110;
 const COS_SEASONS = ['Recruit', 'Popularity and Strife', 'Trade', 'Administration', 'Harvest', 'Year End'];
-const COS_STAGES = { new_year: 'New Year', player: 'Player Phase', interim: 'Interim' };
+const COS_STAGES = { new_year: 'New Year', bid: 'New Year', order: 'New Year', main: 'New Year', player: 'Player Phase', interim: 'Interim', year_end: 'Year over' };
 const _cosYear = game => COS_START_YEAR + Math.max(1, game.current_turn || 1) - 1;
 const _cosLabel = id => (COS_FACTIONS.find(f => f.id === id) || {}).short
   || (COS_FACTIONS.find(f => f.id === id) || {}).label || id;
@@ -9730,6 +9736,41 @@ function _formatLogEntryText(e) {
       const ls = (d.lines || []).map(esc).join('; ');
       return `🤝 The year's end, relations: ${(d.rolls || []).length} checks rolled (2d6). ${ls || 'Nothing changed.'} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
     }
+    case 'cos_bid':
+      return `🤫 ${f(d.faction)} has bid for the turn order`;
+    case 'cos_bids_revealed':
+      return `📣 The bids are revealed: ${(d.queue || []).map(w => `${f(w)} ${(d.bids || {})[w] ?? 0}`).join(', ')}. They choose in that order. <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+    case 'cos_order_pick':
+      return `🔀 ${(d.lines || []).map(esc).join('. ')}`;
+    case 'cos_main_chosen':
+      return `🂠 ${f(d.faction)} puts a Main Event face down (+${d.cp ?? 0} CP)`;
+    case 'cos_main_revealed':
+      return d.card ? `🃏 ${f(d.faction)} reveals <strong>${esc(d.card.name)}</strong> (${d.card.cp ?? 0} CP)${d.card.description ? `: ${esc(d.card.description)}` : ''}${d.unique ? ' · unique: out of play' : ''}`
+        : `🃏 ${f(d.faction)} has no face-down Main Event to reveal`;
+    case 'cos_council':
+      return `🏛 ${f(d.faction)} calls a ${esc(d.council)} council (${d.cost ?? 0} CP); ${f(d.next)} is the active player`;
+    case 'cos_council_refresh':
+      return `🏛 ${f(d.faction)} refreshes the ${esc(d.council)} council token (15 CP)`;
+    case 'cos_pass':
+      return `⏭ ${(d.lines || []).map(esc).join('. ')}`;
+    case 'cos_interim_end':
+      return `⏩ End of the interim of turn ${d.turn ?? '?'}. ${(d.lines || []).map(esc).join('. ')}`;
+    case 'cos_cp':
+      return `🪙 ${f(d.faction)} CP: ${d.before ?? '?'} → ${d.after}${d.why ? ` (${esc(d.why)})` : ''}`;
+    case 'cos_dice':
+      return `🎲 ${d.faction ? `${f(d.faction)}: ` : ''}${d.n} ${esc(d.label || d.kind)} ${d.n === 1 ? 'die' : 'dice'}${d.why ? ` (${esc(d.why)})` : ''}: ${esc(d.text || '')} <span class="auto-badge auto-full" title="Rolled by CASTLE">⚙ auto</span>`;
+    case 'cos_battle_open':
+      return `⚔ Battle at ${esc(d.where)}: ${(d.attackers || []).map(f).join(', ')} attack ${(d.defenders || []).map(f).join(', ')}${d.fortified ? ' (inside fortifications)' : ''}`;
+    case 'cos_tactic_in':
+      return `🤫 ${f(d.faction)} has chosen a tactic (engagement ${d.engagement ?? '?'})`;
+    case 'cos_tactics_revealed': {
+      const ps = Object.entries(d.picks || {}).map(([w, p]) => `${f(w)} ${esc(({ F: 'Feint', S: 'Skirmish', VS: 'Vanguard Strike', FD: 'Full Deployment', FR: 'Fighting Retreat' })[p.tactic] || p.tactic)} (${p.units})${p.noble ? ` with ${esc(p.noble)}` : ''}`).join('; ');
+      return `⚔ ${esc(d.where || '')}, engagement ${d.engagement}: ${ps}${(d.warnings || []).length ? `. ⚠ ${(d.warnings || []).map(esc).join('; ')}` : ''} <span class="auto-badge auto-full" title="Revealed together by CASTLE">⚙ auto</span>`;
+    }
+    case 'cos_battle_next':
+      return `⚔ ${esc(d.where || '')}: engagement ${d.engagement}`;
+    case 'cos_battle_end':
+      return `🏳 The battle at ${esc(d.where || '')} is over${d.result ? `: ${esc(d.result)}` : ''}`;
     case 'cos_treasury':
       return `💰 ${f(d.power)} treasury: ${d.before ?? '?'} → ${d.after}`;
     case 'cos_offer_kept':

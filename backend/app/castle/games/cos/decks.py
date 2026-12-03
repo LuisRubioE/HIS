@@ -323,8 +323,10 @@ def new_year(db, game, turn: int) -> dict:
             out["uniques_dealt"] = _deal_uniques(db, game, fresh, why=f"the {year} unique cards")
     gv = dict(game.game_variables or {})
     cos = dict(gv.get("cos") or {})
-    cos.update(turn_in_year=1, stage="new_year", first_new_year=False)
+    cos.update(first_new_year=False)
     gv["cos"] = cos
+    from . import year as YEAR
+    YEAR.start_year(gv)
     game.game_variables = gv
     db.flush()
     return out

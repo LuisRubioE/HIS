@@ -7099,6 +7099,9 @@ def _cos_initial_setup(db: Session, game: models.CastleGame, user_id=None, user_
     from .games.cos import relations as COSR
     if COSR.KEY not in gv:
         gv[COSR.KEY] = COSR.initial_1110()
+    from .games.cos import year as COSY
+    if COSY.SECRET not in gv:
+        COSY.start_year(gv)          # the first New Year's bids (the draw comes below)
     if COSB.KEY not in gv:
         board_rep = COSB.set_up_1110(gv)
         _log(db, game.id, 1, user_id, user_name, "cos_board_1110", board_rep)

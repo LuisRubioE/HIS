@@ -858,6 +858,12 @@ def update_variables(
         # Castles of Sand: the boards change only by operations (POST /cos/board)
         data.game_variables.pop("cos_board", None)
         data.game_variables.pop("cos_rel", None)
+        if game.game_type_code == "cos":
+            # the calendar, the bids, the CP and the face-down Main Events
+            # change only through the year's actions (POST /cos/year)
+            data.game_variables.pop("cos", None)
+            data.game_variables.pop("cos_secret", None)
+            data.game_variables.pop("cos_battle", None)
 
         # PIP board state has one fixed shape per key; refuse writes that don't
         # match instead of storing data the server would ignore or crash on.

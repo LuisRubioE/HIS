@@ -10,6 +10,10 @@ def _scrub_game_variables(gv: Dict[str, Any]) -> Dict[str, Any]:
     hold TM-062). We replace it with a count so the UI can still show progress."""
     if not isinstance(gv, dict):
         return gv
+    if "cos_secret" in gv:
+        # Castles of Sand: the initiative bids and the face-down Main Events
+        # (games/cos/year.py); each power reads its own at /cos/year/mine
+        gv = {k: v for k, v in gv.items() if k != "cos_secret"}
     if "tm_resp_cfg" in gv or "tm_esp_private" in gv or "tm_window_cfg" in gv:
         # TM response-card settings, the Espionage decision and the card-window
         # settings: private to their holder (own endpoints)

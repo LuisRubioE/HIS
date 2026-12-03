@@ -497,6 +497,28 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/treasury${q}`, { power, value });
   },
+  // Castles of Sand, the year: bids, order picks, face-down Main Events, act/pass, interims
+  async cosYear(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/year${q}`, body);
+  },
+  async cosYearMine(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/cos/year/mine${q}`);
+  },
+  // Castles of Sand: the game's dice (rolled by the server) and battles with secret tactics
+  async cosDice(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/dice${q}`, body);
+  },
+  async cosBattle(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/battle${q}`, body);
+  },
+  async cosBattleMine(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/cos/battle/mine${q}`);
+  },
   async cosRelations(gameId, ops, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/relations${q}`, { ops });

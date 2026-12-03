@@ -1,0 +1,155 @@
+// Castles of Sand: the year (beta) — the secret initiative bids, the order
+// picks, the face-down Main Events, then six turns of player phase and interim.
+// The server runs it (POST /cos/year, castle/games/cos/year.py); the bids and
+// the face-down cards are never in the game's variables: each power reads its
+// own at /cos/year/mine.
+
+let S = null;   // { gid, saving, mine, mineKey }
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LABEL = { jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids', fatimids: 'Fatimids', byzantium: 'Byzantium', seljuk: 'Seljuks' };
+const SEASONS = ['Recruit', 'Popularity and Strife', 'Trade', 'Administration', 'Harvest', 'Year End'];
+const COUNCIL = ['campaign', 'civic', 'political', 'religious'];
+const STAGE = {
+  bid: 'New Year: secret bids for the turn order',
+  order: 'New Year: the turn order picks',
+  main: 'New Year: a Main Event face down',
+  player: 'Player phase',
+  interim: 'Interim',
+  year_end: 'The year is over',
+};
+const L = (f) => LABEL[f] || f;
+
+export function cosYearBusy() {
+  return !!(S && S.saving > 0);
+}
+
+export async function renderCosYear(game, ctx, hand = []) {
+  const host = document.getElementById('cos-year-section');
+  if (!host) return;
+  const cos = game && game.game_type_code === 'cos' ? (game.game_variables || {}).cos : null;
+  if (!cos || !cos.stage || !STAGE[cos.stage]) { host.hidden = true; host.innerHTML = ''; S = null; return; }
+  if (!S || S.gid !== game.id) S = { gid: game.id, saving: 0, mine: null, mineKey: null };
+  host.hidden = false;
+  const me = ctx.faction();
+  const seated = new Set((game.players || []).filter(p => p.status === 'confirmed').map(p => p.faction));
+  const mineOk = me && LABEL[me] && !ctx.readOnly();
+  const key = JSON.stringify([me, cos.stage, cos.turn_in_year, cos.bids_in, cos.main_set, cos.revealed, game.current_turn]);
+  if (mineOk && S.mineKey !== key) {
+    try { S.mine = await ctx.api.cosYearMine(game.id, me); S.mineKey = key; } catch (e) { S.mine = null; }
+  } else if (!mineOk) S.mine = null;
+  host.innerHTML = panel(game, cos, me, seated, mineOk, hand);
+  wire(host, game, ctx, cos, me);
+}
+
+function panel(game, cos, me, seated, mineOk, hand) {
+  const order = cos.order || [];
+  const t = cos.turn_in_year || 1;
+  const picksDone = new Set(((cos.picks || {}).done) || []);
+  const picker = cos.stage === 'order' ? ((cos.picks || {}).queue || []).find(f => !picksDone.has(f)) : null;
+  const rows = order.map((f, i) => {
+    const tok = ((cos.council || {})[f]) || {};
+    const state = cos.stage === 'bid' ? ((cos.bids_in || []).includes(f) ? '✓ bid in' : seated.has(f) ? '… bidding' : 'no player: 0')
+      : cos.stage === 'order' ? `bid ${(cos.bids || {})[f] ?? 0}${picksDone.has(f) ? ' · chosen' : f === picker ? ' · choosing' : ''}`
+      : cos.stage === 'main' ? ((cos.main_set || []).includes(f) ? '✓ face down' : seated.has(f) ? '… choosing' : 'no player')
+      : (cos.passed || []).includes(f) ? 'passed' : '';
+    return `<tr class="${f === me ? 'me' : ''}">
+      <td>${i + 1}</td>
+      <td><span class="faction-${esc(f)}">${esc(L(f))}</span>${f === cos.dominant && ['player', 'interim'].includes(cos.stage) ? ' <span title="Dominant player">♛</span>' : ''}${f === cos.active ? ' <span title="Active player">▶</span>' : ''}</td>
+      <td class="num">${(cos.cp || {})[f] ?? 0}</td>
+      <td>${COUNCIL.map(c => `<span class="cos-tok ${tok[c] && tok[c] !== 'ready' ? 'spent' : ''}" title="${esc(c)}: ${esc(tok[c] || 'ready')}">${esc(c[0].toUpperCase())}</span>`).join('')}</td>
+      <td class="text-muted">${esc(state)}</td></tr>`;
+  }).join('');
+  const head = `<div class="pip-board-head"><strong>The year: ${esc(STAGE[cos.stage])}${['player', 'interim'].includes(cos.stage) ? ` · turn ${t} of 6${cos.stage === 'interim' ? ` (${esc(SEASONS[t - 1])})` : ''}` : ''}</strong></div>`;
+  const table = `<table class="cos-year-table"><thead><tr><th>#</th><th>Power</th><th title="Command Points">CP</th><th title="Council tokens: Campaign, Civic, Political, Religious (dim: spent)">Council</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `${head}<div class="cos-year">${table}<div class="cos-year-act">${mineOk ? controls(game, cos, me, picker, picksDone, hand) : others(cos)}</div></div>`;
+}
+
+function others(cos) {
+  if (cos.stage === 'interim') return '<p class="text-muted text-xs">The season\'s event is played by hand.</p>';
+  return '';
+}
+
+function controls(game, cos, me, picker, picksDone, hand) {
+  const m = S.mine || {};
+  const cp = (cos.cp || {})[me] ?? 0;
+  const parts = [];
+  if (cos.stage === 'bid') {
+    parts.push(`<div><label>Your bid (CP, secret until all are in)
+        <input type="number" id="cos-bid-n" min="0" max="${cp}" value="${m.bid ?? 0}"></label>
+      <button class="btn-primary btn-sm" data-y="bid">${m.bid != null ? 'Change the bid' : 'Bid'}</button>
+      ${m.bid != null ? `<span class="text-muted text-xs">Your bid: ${m.bid}</span>` : ''}</div>`);
+  } else if (cos.stage === 'order') {
+    if (picker === me) {
+      const others = (cos.order || []).filter(f => f !== me && !picksDone.has(f));
+      parts.push(`<div>Your choice: <button class="btn-primary btn-sm" data-y="stay">Stay #${(cos.order || []).indexOf(me) + 1}</button>
+        ${others.map(f => `<button class="btn-ghost btn-sm" data-swap="${f}">Swap with ${esc(L(f))} (#${cos.order.indexOf(f) + 1})</button>`).join('')}</div>`);
+    } else parts.push(`<p class="text-muted text-xs">${picker ? `${esc(L(picker))} chooses now.` : ''}</p>`);
+  } else if (cos.stage === 'main') {
+    const mains = (hand || []).filter(i => i.deck_type === 'main');
+    parts.push(`<div>${m.main ? `Face down: <strong>${esc(m.main.name)}</strong> (${m.main.cp} CP). You can change it until all have chosen.` : 'Put one of your Main Events face down; its CP go to your pool.'}
+      <div class="cos-year-cards">${mains.map(i => `<button class="btn-ghost btn-sm" data-main="${i.id}" ${m.main && m.main.id === i.id ? 'disabled' : ''}>${esc(i.card.name)} · ${i.card.ops_value} CP</button>`).join('') || '<span class="text-muted">No Main Event in your hand.</span>'}</div></div>`);
+  } else if (cos.stage === 'player') {
+    if (me === cos.dominant && m.main) parts.push(`<div>Your face-down Main Event: <strong>${esc(m.main.name)}</strong></div>`);
+    if (me === cos.dominant && !cos.revealed)
+      parts.push(`<div><button class="btn-primary btn-sm" data-y="reveal">Reveal ${m.main ? esc(m.main.name) : 'the Main Event'}</button></div>`);
+    else if (!cos.revealed)
+      parts.push(`<p class="text-muted text-xs">${esc(L(cos.dominant))} reveals the Main Event of the turn first.</p>`);
+    else if (me === cos.active) {
+      const tok = (cos.council || {})[me] || {};
+      const cost = 2 * COUNCIL.filter(c => tok[c] && tok[c] !== 'ready').length;
+      parts.push(`<div>You are the active player. Call a council (${cost} CP):
+        ${COUNCIL.map(c => `<button class="btn-ghost btn-sm" data-act="${c}" ${tok[c] && tok[c] !== 'ready' || cost > cp ? 'disabled' : ''}>${esc(c)}</button>`).join('')}
+        <button class="btn-primary btn-sm" data-y="pass">${me === cos.dominant ? 'Pass (+5 CP, ends the phase)' : 'Pass'}</button></div>`);
+    } else parts.push(`<p class="text-muted text-xs">${esc(L(cos.active))} is the active player.</p>`);
+  } else if (cos.stage === 'interim') {
+    parts.push(`<div><span class="text-muted text-xs">The season's event (${esc(SEASONS[(cos.turn_in_year || 1) - 1])}) is played by hand${cos.turn_in_year === 6 ? '; resolve the year\'s relations on the Relationship Board' : ''}.</span>
+      <button class="btn-primary btn-sm" data-y="end_interim">End the interim</button></div>`);
+  } else if (cos.stage === 'year_end') {
+    parts.push('<p class="text-muted text-xs">The year is over: CASTLE\'s next turn is the New Year.</p>');
+  }
+  const tok = (cos.council || {})[me] || {};
+  const spent = COUNCIL.filter(c => tok[c] && tok[c] !== 'ready');
+  parts.push(`<details class="cos-year-cp"><summary>Your CP: ${cp}</summary>
+    <label>Change by <input type="number" id="cos-cp-d" value="0" step="1"></label>
+    <input type="text" id="cos-cp-why" placeholder="Why (a card, a draw…)" maxlength="200">
+    <button class="btn-ghost btn-sm" data-y="cp">Change</button>
+    ${spent.length ? `<div>Refresh a council token (15 CP): ${spent.map(c => `<button class="btn-ghost btn-sm" data-refresh="${c}" ${cp < 15 ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
+  </details>`);
+  return parts.join('');
+}
+
+function wire(host, game, ctx, cos, me) {
+  const go = async (body, btn) => {
+    if (btn) btn.disabled = true;
+    S.saving++;
+    try {
+      const r = await ctx.api.cosYear(game.id, body, me);
+      S.mineKey = null;
+      if (r.card) alert(`${r.card.name}\n\n${r.card.description || ''}`);
+    } catch (e) { alert(e.message || e); if (btn) btn.disabled = false; }
+    finally { S.saving--; }
+    ctx.reload();
+  };
+  const q = (sel) => host.querySelector(sel);
+  host.querySelectorAll('[data-y]').forEach(b => b.addEventListener('click', () => {
+    const a = b.dataset.y;
+    if (a === 'bid') {
+      const n = Number(q('#cos-bid-n').value);
+      if (!Number.isInteger(n) || n < 0) { alert('A bid is a whole number of CP, 0 or more.'); return; }
+      go({ action: 'bid', n }, b);
+    } else if (a === 'stay') go({ action: 'pick' }, b);
+    else if (a === 'reveal') { if (confirm('Reveal your Main Event to everyone?')) go({ action: 'reveal' }, b); }
+    else if (a === 'pass') go({ action: 'pass' }, b);
+    else if (a === 'end_interim') { if (confirm('End the interim? The next player turn begins.')) go({ action: 'end_interim' }, b); }
+    else if (a === 'cp') {
+      const n = Number(q('#cos-cp-d').value);
+      if (!Number.isInteger(n) || n === 0) { alert('Change the CP by a whole number, + or −.'); return; }
+      go({ action: 'cp', n, why: q('#cos-cp-why').value.trim() || null }, b);
+    }
+  }));
+  host.querySelectorAll('[data-swap]').forEach(b => b.addEventListener('click', () => go({ action: 'pick', swap_with: b.dataset.swap }, b)));
+  host.querySelectorAll('[data-main]').forEach(b => b.addEventListener('click', () => go({ action: 'main', card: Number(b.dataset.main) }, b)));
+  host.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => go({ action: 'act', council: b.dataset.act }, b)));
+  host.querySelectorAll('[data-refresh]').forEach(b => b.addEventListener('click', () => go({ action: 'refresh', council: b.dataset.refresh }, b)));
+}

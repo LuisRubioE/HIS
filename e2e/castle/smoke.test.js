@@ -310,6 +310,17 @@ async function checkCosCalendar(page) {
   assert.ok(await page.locator('#cos-board-section .cos-piece').count() >= 19, 'CoS: the 1110 markers are on the map');
   assert.equal(await page.locator('#cos-board-section [data-cos-tab]').count(), 8, 'CoS: the map, six faction boards, agreements');
   assert.ok(await page.locator('#cos-board-section .cos-loc').count() === 242, 'CoS: the named locations');
+  // the year: the New Year's secret bids, the six powers with their CP and council tokens
+  await page.waitForSelector('#cos-year-section .cos-year-table', { timeout: 20000 });
+  assert.match(await page.locator('#cos-year-section').innerText(), /secret bids/i, 'CoS: the year opens with the bids');
+  assert.equal(await page.locator('#cos-year-section .cos-year-table tbody tr').count(), 6, 'CoS: the six powers in the year panel');
+  assert.equal(await page.locator('#cos-year-section [data-y=bid]').count(), 1, 'CoS: the player can bid');
+  // dice and battles: the server rolls the game's own dice
+  await page.locator('#cos-battle-section summary').click();
+  await page.selectOption('#cos-dice-kind', 'combat');
+  await page.click('#cos-dice-roll');
+  await page.waitForFunction(() => /\S/.test(document.querySelector('#cos-dice-out')?.textContent || ''), null, { timeout: 20000 });
+  assert.match(await page.locator('#cos-dice-out').innerText(), /^(sword|skull|blank|V|G|H|P|M)$/, 'CoS: a combat die face');
   // the Relationship Board: 15 rows of powers, Jerusalem and Tripoli allied at +2
   await page.locator('#cos-rel-details > summary').click();
   await page.waitForSelector('#cos-rel-table td[data-a]', { timeout: 20000 });
