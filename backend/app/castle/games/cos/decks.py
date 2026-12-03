@@ -225,10 +225,14 @@ def set_up_1110(db, game) -> dict:
 
     offered = {n.lower() for pair in OFFERS.values() for n in pair}
     keep = {n.lower() for n in KEEP_1095}
-    # 1. the 1095 cards out of play, but the four kept and those a set is offered
+    # 1. the 1095 cards out of play, but the four kept and those a set is offered;
+    #    an offered name with a later copy (Exodus) is offered as the later card,
+    #    so its 1095 copy goes out of play too
+    later = {i.card.name.lower() for i in cards if (rarity(i.card)["decade"] or 0) > 1095}
+    spared = keep | (offered - later)
     for inst in cards:
         r = rarity(inst.card)
-        if r["decade"] == 1095 and inst.card.name.lower() not in keep | offered:
+        if r["decade"] == 1095 and inst.card.name.lower() not in spared:
             inst.state = "removed"
             out["out_of_play"].append(inst.card.name)
     live = [i for i in cards if i.state == "in_deck"]

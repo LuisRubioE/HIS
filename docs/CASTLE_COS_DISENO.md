@@ -303,8 +303,7 @@ panel `cos-move.js`.
     jugador; un total menor o igual que el número de jugadores es una pausa
     corta (1 año), si no, larga (5 años). El panel muestra la lista de la
     regla para hacerla a mano y la cierra cualquier jugador; el año termina.
-    No se aplica en el primer Año Nuevo del escenario, en el que todos
-    empiezan con 0 CP.
+    No se aplica en el primer Año Nuevo del escenario.
 * A confirmar con Daniel: si Pass Time puede saltar en el primer Año Nuevo; si
   un proxy dominante gana los 5 CP; el sentido del desempate en las opciones de
   iniciativa.
@@ -428,6 +427,18 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
   * Las treguas, alianzas y el vasallo impresos en los tableros coinciden con
     la hoja de relaciones (7 treguas, 4 alianzas de potencias mayores y
     Het'umids vasallo de Bizancio).
+* Ensayo por la página (Playwright, fuera del repositorio): seis sesiones de
+  navegador pulsan los botones reales durante un año completo, unos 120 clics
+  en minuto y medio, sin errores. Encontró y quedó arreglado:
+  * Se podía pujar sin haber elegido entre las dos cartas del set, y la
+    potencia jugaba el año con una carta de más: el servidor rechaza la puja
+    hasta elegir, y el panel de la puja lo recuerda.
+  * La confirmación de «End the year» decía «Pass your turn?».
+* Un fallo intermitente del despliegue de cartas (1 de cada 13): «Exodus»
+  existe en 1095 y en 1110; el paso 1 perdonaba las cartas ofrecidas por su
+  nombre, así que el Exodus de 1095 se salvaba, quedaba en el mazo y a veces
+  se repartía como carta única (a Bizancio, en vez de su única de 1110). Ahora
+  la copia de 1095 sale de juego cuando el set ofrece la de 1110.
 * Lo demás es una lista de 12 puntos bajo el mapa que cualquiera marca al
   colocarlo (queda en el diario): devastación, depleción y disturbios a
   repartir, las unidades que la guía no identifica, nobles, el asedio de
@@ -441,6 +452,12 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
     «Jer 5»…
   * Cuál es el Noble board de 1110 (no está en el material) y qué unidades son
     las «1 units» de Kara Hisar, Kastamone, Laodicea y Sidón.
+  * La guía se contradice: el punto 8 deja fuera de juego todas las cartas de
+    1095 salvo cuatro, y el 8.5 reparte «the unique 1095, 1100 and 1110
+    cards». CASTLE sigue el punto 8 (las únicas de 1095 no se reparten).
+  * Las fichas de consejo gastadas no se recuperan solas en el Año Nuevo (solo
+    pagando PC); «refresh all campaign tokens» del paso del tiempo, ¿se
+    refiere a la ficha de consejo «campaign»?
 
 ## 15. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.

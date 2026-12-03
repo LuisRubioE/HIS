@@ -2140,6 +2140,7 @@ body.map-max-on { overflow: hidden; }
 .cos-tok { display: inline-block; width: 1.25rem; text-align: center; margin-right: 2px; border: 1px solid var(--line-strong); border-radius: 3px; font-size: .72rem; }
 .cos-tok.spent { opacity: .3; text-decoration: line-through; }
 .cos-year-act { display: flex; flex-direction: column; gap: .45rem; font-size: .9rem; }
+.cos-year-warn { margin: 0; padding: .35rem .55rem; border-left: 3px solid var(--warning, #c98a1b); background: rgba(201,138,27,.1); font-size: .85rem; }
 .cos-year-act input[type=number] { width: 4.5rem; margin: 0 .3rem; }
 .cos-year-cards { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
 .cos-year-cp summary { cursor: pointer; }

@@ -24,6 +24,10 @@ def test_a_whole_year(new_game, db, player_api):
     assert cos["stage"] == "bid" and cos["order"] == ORDER
     assert cos["cp"] == {"jerusalem": 11, "antioch": 11, "artoquids": 11, "fatimids": 2, "byzantium": 5, "seljuk": 13}
 
+    # the sets' opening choice comes before the bids
+    for f, ids in (cos.get("offers") or {}).items():
+        api[f]("POST", f"/games/{gid}/cos/keep-offer", params={"faction": f}, json={"keep": ids[0]})
+
     # CP by hand (a card's cost, a gain): Jerusalem 11 + 10, Byzantium 5 + 6
     y("jerusalem", action="cp", n=10, why="test")
     y("byzantium", action="cp", n=6)

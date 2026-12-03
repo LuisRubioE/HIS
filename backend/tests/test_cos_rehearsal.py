@@ -28,7 +28,12 @@ def test_a_year_from_bids_to_the_next_new_year(new_game, db, player_api):
     # The 1110 set-up: hands of 3 + 3 (the set's offers kept first), the treasuries
     db.expire_all()
     gv = state()["game_variables"]
-    for f, ids in ((gv.get("cos") or {}).get("offers") or {}).items():
+    offers = (gv.get("cos") or {}).get("offers") or {}
+    assert offers, "the 1110 sets offer their two cards"
+    f0 = next(iter(offers))                          # no bid before the opening choice
+    r = api[f0]("POST", f"{url}/cos/year", params={"faction": f0}, json={"action": "bid", "n": 0}, ok=False)
+    assert r.status_code == 400 and "opening choice" in r.json()["detail"]
+    for f, ids in offers.items():
         api[f]("POST", f"{url}/cos/keep-offer", params={"faction": f}, json={"keep": ids[0]})
     db.expire_all()
     for f in ORDER:

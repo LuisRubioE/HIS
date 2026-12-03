@@ -61,6 +61,13 @@ def test_the_1110_set_up(new_game, db):
     disc = collections.Counter(i.deck_type for i in by["discarded"])
     assert disc["main"] >= rares["main"] // 2 - 2 and disc["response"] >= rares["response"] // 2 - 2
     assert all(COSD.rarity(i.card)["rarity"] == "Rare" for i in by["discarded"])
+    # no 1095 card left anywhere but the four kept and the sets' offers; a name with a
+    # 1110 copy (Exodus) is offered as the 1110 card, never dealt as a stray 1095 one
+    stray = [i.card.name for i in insts if COSD.rarity(i.card)["decade"] == 1095 and i.state != "removed"
+             and i.card.name not in COSD.KEEP_1095 and i.state != "in_hand"]
+    assert not stray, stray
+    assert not [i for i in insts if i.card.name == "Exodus" and COSD.rarity(i.card)["decade"] == 1095
+                and i.state != "removed"]
     # no unique card of a later decade yet
     assert all((COSD.rarity(i.card)["decade"] or 0) <= 1110 for i in insts)
     # every major: its six faction cards, at least 3 + 3 event cards, a unique card

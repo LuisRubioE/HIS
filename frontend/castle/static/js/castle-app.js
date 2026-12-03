@@ -1,9 +1,9 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=92';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=2';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=4';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=5';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=6';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=2';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
@@ -2722,7 +2722,8 @@ function renderHand(cards, game) {
 
   qs('#pass-btn')?.addEventListener('click', async () => {
     clearErr('hand-error');
-    if (!confirm('Pass your turn?')) return;
+    const _cosEnd = (currentGame || {}).game_type_code === 'cos';
+    if (!confirm(_cosEnd ? 'End the year? When all six have ended it, the turn advances to the New Year.' : 'Pass your turn?')) return;
     try {
       await CastleAPI.endTurn(currentGameId, activeFaction);
       // Small delay to let the backend commit before reloading.

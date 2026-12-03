@@ -121,6 +121,7 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
   const parts = [];
   if (cos.stage === 'bid') {
     const rb = opts(cos).ruling_bid;
+    if (((cos.offers || {})[me] || []).length) parts.push(`<p class="cos-year-warn">First make your opening choice (in your hand, below): keep one of your set's two cards. Then bid.</p>`);
     parts.push(`<div><label>Your bid (CP, secret until all are in)
         <input type="number" id="cos-bid-n" min="0" max="${cp}" value="${m.bid ?? 0}"></label>
       ${rb ? `<label>For the Ruling Player <input type="number" id="cos-bid-r" min="0" max="${cp}" value="${m.ruling_bid ?? 0}"></label>` : ''}

@@ -254,6 +254,13 @@ function wireDrag(g, m) {
     const d = S.drag; S.drag = null;
     window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp);
     if (!d) return;
+    if (!d.moved && S.pick && !S.ctx.readOnly()) {
+      // placing: a click on a piece already there places the new one there (a
+      // location soon fills with pieces); Done or Esc first to choose a piece
+      const p = toBoard(S.view.root, d.x0, d.y0);
+      placeAt(p.x, p.y);
+      return;
+    }
     if (!d.moved) { S.sel = S.sel === m.id ? null : m.id; S.pick = null; renderPalette(); drawPieces(); renderSelbar(); return; }
     const piece = S.pieces.find(x => x.id === m.id);
     if (piece) { piece.x = round1(d.x); piece.y = round1(d.y); S.pieces = S.pieces.filter(x => x !== piece).concat([piece]); }
@@ -284,21 +291,56 @@ function wireDrag(g, m) {
 }
 const round1 = (v) => Math.round(v * 10) / 10;
 
-// A new piece goes where the board was clicked; on a named location it goes
-// onto the location, fanned beside the pieces already there.
-function placeAt(x, y) {
-  let px = x, py = y;
-  if (S.tab === 'map') {
-    const l = nearLocation(x, y);
-    if (l) {
-      const here = S.pieces.filter(m => m.b === 'map' && Math.hypot(m.x - l.x, m.y - l.y) <= REACH[l.kind] + 6).length;
-      px = l.x + here * 7; py = l.y - here * 7;
+// Where the server counts a piece as "on" a location (games/cos/control.py):
+// within this distance of it, nearer to it than to any other location, and not
+// on a square of a control block (those are read as markers).
+const ON_LOC = { major: 46, minor: 24 };
+const ON_SQUARE = 11, PITCH = 18.15;
+let _squares = null;
+function squaresAll() {
+  if (!_squares) _squares = _def.locations.flatMap(l => l.blk ? [0, 1, 2].map(i => [l.blk[0] + i * PITCH, l.blk[1]]) : []);
+  return _squares;
+}
+// Clearly nearer to l than to any other location (2 units to spare, so that
+// rounding never hands the piece to a neighbour).
+function clearlyAt(l, x, y) {
+  const d = Math.hypot(l.x - x, l.y - y);
+  return _def.locations.every(o => o === l || Math.hypot(o.x - x, o.y - y) > d + 2);
+}
+// The free spots of a location, from its centre outwards: every spot still
+// counts as on the location, so a pile of devastation all counts.
+export function locationSpots(l) {
+  const R = ON_LOC[l.kind] || 24;
+  const cand = [[l.x, l.y]];
+  for (const [f, n] of [[0.38, 6], [0.72, 12], [0.9, 18]])
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI + f;          // each ring a little turned, so the pieces show
+      cand.push([l.x + Math.cos(a) * R * f, l.y + Math.sin(a) * R * f]);
     }
+  return cand.filter(([x, y]) => clearlyAt(l, x, y)
+    && !squaresAll().some(([sx, sy]) => Math.abs(sx - x) <= ON_SQUARE + 2 && Math.abs(sy - y) <= ON_SQUARE + 2));
+}
+
+// A new piece goes where the board was clicked; on a named location it goes
+// onto the location, in its free spots (as many as "per click" says).
+function placeAt(x, y) {
+  const n = Math.max(1, Math.min(30, S.pickN || 1));
+  const ops = [];
+  const l = S.tab === 'map' ? nearLocation(x, y) : null;
+  if (l) {
+    const spots = locationSpots(l);
+    const taken = (sx, sy) => S.pieces.concat(ops).some(m => m.b === 'map' && Math.hypot(m.x - sx, m.y - sy) < 4);
+    const free = spots.filter(([sx, sy]) => !taken(sx, sy));
+    for (let k = 0; k < n; k++) {
+      const [sx, sy] = free[k] || spots[k % spots.length];
+      ops.push({ op: 'add', p: S.pick, b: 'map', x: round1(sx + (free[k] ? 0 : 1.5)), y: round1(sy + (free[k] ? 0 : 1.5)) });
+    }
+  } else {
+    for (let k = 0; k < n; k++) ops.push({ op: 'add', p: S.pick, b: S.tab, x: round1(x + k * 7), y: round1(y - k * 7) });
   }
-  const op = { op: 'add', p: S.pick, b: S.tab, x: round1(px), y: round1(py) };
-  S.pieces.push({ id: -Date.now(), p: S.pick, b: S.tab, x: op.x, y: op.y, f: 0, pending: true });
+  ops.forEach((op, k) => S.pieces.push({ id: -Date.now() - k, p: op.p, b: op.b, x: op.x, y: op.y, f: 0, pending: true }));
   drawPieces();
-  send([op]);
+  send(ops);
 }
 
 async function send(ops) {
@@ -325,8 +367,15 @@ function renderSelbar() {
   if (S.pick && !m) {
     bar.hidden = false;
     bar.innerHTML = `<span>Placing <strong>${esc(pieceName(S.pick))}</strong>: click the board, as many times as you need.</span>
+      <label class="text-xs" title="How many go down with each click: on a location they all count as on it">Per click
+        <input type="number" id="cos-pick-n" min="1" max="30" step="1" value="${S.pickN || 1}" style="width:4rem"></label>
       <button class="btn-ghost btn-sm" data-act="cancel">Done</button>`;
     bar.querySelector('[data-act=cancel]').onclick = () => { S.pick = null; renderPalette(); renderSelbar(); };
+    bar.querySelector('#cos-pick-n').onchange = (e) => {
+      const v = Math.floor(Number(e.target.value));
+      S.pickN = Number.isFinite(v) ? Math.max(1, Math.min(30, v)) : 1;
+      e.target.value = S.pickN;
+    };
     return;
   }
   if (!m) { bar.hidden = true; bar.innerHTML = ''; return; }

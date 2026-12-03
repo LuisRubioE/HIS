@@ -131,8 +131,9 @@ INTERIM_SEASON = {
         "NPPs: each player removes 1 unrest from an NPP location, then adds 1 to an NPP location",
         "Prepare for Trade: tally next turn's trade income"],
     3: ["Contract and Expand Routes on the Agreement Board, right to left",
-        "Local Trade: the capital earns its DV, each owned unbesieged regional center 2 (−1 per Italian "
-        "Quarter, devastation and unrest; +1 per Developed)",
+        "Local Trade: the capital earns its DV + 1, and it and each owned unbesieged regional center 2; −1 per "
+        "Italian Quarter, devastation and unrest in owned locations; +1 per Developed (counted and collected in "
+        "the Map control panel)",
         "Foreign Trade: 1× each import, 2× each export, 3× each pilgrimage site per matching pilgrim import, "
         "plus route bonuses",
         "Strengthen Routes: complete routes gain a +1 marker (max two)"],
@@ -243,6 +244,9 @@ def bid(gv: dict, faction: str, n: int, seated: List[str], ruling: Optional[int]
         raise ValueError("Bidding for the Ruling Player is not in use")
     if n + r > cp:
         raise ValueError(f"You have {cp} CP")
+    if (cos.get("offers") or {}).get(faction):
+        raise ValueError("First make your opening choice: keep one of your set's two cards "
+                         "(the other goes back to its deck)")
     sec = _secret(gv)
     sec["bids"][faction] = n
     sec["ruling_bids"][faction] = r
