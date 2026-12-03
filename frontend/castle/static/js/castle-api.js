@@ -497,6 +497,20 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/treasury${q}`, { power, value });
   },
+  async cosRelations(gameId, ops, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/relations${q}`, { ops });
+  },
+  async cosRelationsYearEnd(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/relations/year-end${q}`);
+  },
+  async cosRelationsBoard(gameId) {
+    return _request('GET', `/games/${gameId}/cos/relations/board`);
+  },
+  async cosRelationsEffects(gameId, a, b) {
+    return _request('GET', `/games/${gameId}/cos/relations/effects?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
+  },
   async tmActions(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/actions${q}`);

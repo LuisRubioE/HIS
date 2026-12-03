@@ -2089,3 +2089,42 @@ body.map-max-on { overflow: hidden; }
   .cos-board-wrap { grid-template-columns: minmax(0, 1fr); }
   .cos-palette { max-height: 14rem; }
 }
+/* Castles of Sand: the Relationship Board */
+.cos-rel > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.cos-rel-body { margin-top: .5rem; }
+.cos-rel-top { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; margin-bottom: .4rem; }
+.cos-rel-legend { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; color: var(--ink-faint); }
+.cos-rel-v { display: inline-block; min-width: 1.8rem; text-align: center; border-radius: 3px; padding: 0 .2rem; color: #222; }
+.cos-rel-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.cos-rel-table { border-collapse: collapse; font-size: .78rem; white-space: nowrap; }
+.cos-rel-table th, .cos-rel-table td { border: 1px solid rgba(0, 0, 0, .12); padding: .15rem .25rem; text-align: center; }
+.cos-rel-table thead th { background: var(--paper-deep); }
+.cos-rel-g { font-weight: 600; font-size: .72rem; }
+.cos-rel-ch { vertical-align: bottom; height: 6.5rem; padding: .2rem 0 !important; }
+.cos-rel-ch span { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 600; }
+.cos-rel-rh { position: sticky; left: 0; z-index: 1; background: var(--paper-deep); text-align: left !important; }
+.cos-rel-rh.me { text-decoration: underline; text-underline-offset: 3px; }
+.cos-rel-sep > * { border-top: 3px solid var(--line-strong, #555) !important; }
+.cos-rel-c { cursor: pointer; min-width: 2rem; color: #222; font-variant-numeric: tabular-nums; }
+.cos-rel-c sup { font-size: .62rem; margin-left: 1px; }
+.cos-rel-c:hover { outline: 2px solid #333; outline-offset: -2px; }
+.cos-rel-c.sel { outline: 3px solid #1f4fbf; outline-offset: -3px; }
+.cos-rel-c.over, .cos-rel-vp.over { box-shadow: inset 0 0 0 2px #c0141b; }
+.cos-rel-self { background: #444; }
+.cos-rel .v2 { background: #3f9b4a; color: #fff !important; }
+.cos-rel .v1 { background: #a9d9a0; }
+.cos-rel .v0 { background: #eee8d8; }
+.cos-rel .vm1 { background: #f2b3a6; }
+.cos-rel .vm2 { background: #c8402c; color: #fff !important; }
+.cos-rel-c.none { background: repeating-linear-gradient(45deg, #f6f3ea, #f6f3ea 4px, #e3ddcc 4px, #e3ddcc 6px); }
+.cos-rel-vp { font-weight: 700; }
+.cos-rel-cell { margin-top: .6rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-rel-cell-head { display: flex; justify-content: space-between; align-items: center; }
+.cos-rel-eff { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; margin: .4rem 0; font-size: .9rem; }
+.cos-rel-eff dt { font-weight: 600; }
+.cos-rel-eff dd { margin: 0; }
+.cos-rel-notes { margin: .2rem 0 .4rem 1.2rem; font-size: .88rem; }
+.cos-rel-ctl { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; font-size: .88rem; }
+.cos-rel-ctl .active { outline: 2px solid #1f4fbf; }
+.cos-rel-ctl input[type=number] { width: 3.5rem; }
+.cos-rel-last ul { margin: .3rem 0 0 1.2rem; font-size: .88rem; }

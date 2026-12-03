@@ -857,6 +857,7 @@ def update_variables(
         data.game_variables.pop("tm_esp_private", None)
         # Castles of Sand: the boards change only by operations (POST /cos/board)
         data.game_variables.pop("cos_board", None)
+        data.game_variables.pop("cos_rel", None)
 
         # PIP board state has one fixed shape per key; refuse writes that don't
         # match instead of storing data the server would ignore or crash on.

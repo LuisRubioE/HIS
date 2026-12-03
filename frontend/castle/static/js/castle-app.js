@@ -1,7 +1,8 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=86';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=87';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=1';
+import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -962,6 +963,7 @@ function _userBusy() {
   if (tmBusy()) return true;
   if (ieBusy()) return true;
   if (cosBusy()) return true;
+  if (cosRelBusy()) return true;
   return false;
 }
 // What the Tanto Monta map needs from the app.
@@ -1494,6 +1496,7 @@ async function loadGameDetail(gameId, opts = {}) {
     renderPipVp(game);
     renderCos(game, hand);
     renderCosBoard(game, _tmCtx(game)).catch(e => { console.warn('CoS board:', e); reportClientEvent('load_failed', `CoS board: ${e && e.message || e}`, game.id); });
+    renderCosRelations(game, _tmCtx(game)).catch(e => { console.warn('CoS relations:', e); reportClientEvent('load_failed', `CoS relations: ${e && e.message || e}`, game.id); });
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -9719,6 +9722,14 @@ function _formatLogEntryText(e) {
     }
     case 'cos_board_1110':
       return `🗺 The 1110 markers on the map: the year and turn, Baghdad's policy (Central), religious fervor (Latin War!, Sunni 2nd box, Shia centre) and the Italian Quarters (${d.placed || 0} pieces).${(d.missing_places || []).length ? ` Not on the 2026 map: ${(d.missing_places || []).map(esc).join(', ')}.` : ''} The rest of the set-up is listed under the map. <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+    case 'cos_relations': {
+      const ls = (d.lines || []).map(esc).join('; ');
+      return `🤝 ${d.faction ? `${f(d.faction)}: ` : ''}${ls || 'no change'}${d.more ? ` and ${d.more} more` : ''}`;
+    }
+    case 'cos_relations_year_end': {
+      const ls = (d.lines || []).map(esc).join('; ');
+      return `🤝 The year's end, relations: ${(d.rolls || []).length} checks rolled (2d6). ${ls || 'Nothing changed.'} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+    }
     case 'cos_treasury':
       return `💰 ${f(d.power)} treasury: ${d.before ?? '?'} → ${d.after}`;
     case 'cos_offer_kept':

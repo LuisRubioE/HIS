@@ -310,6 +310,15 @@ async function checkCosCalendar(page) {
   assert.ok(await page.locator('#cos-board-section .cos-piece').count() >= 19, 'CoS: the 1110 markers are on the map');
   assert.equal(await page.locator('#cos-board-section [data-cos-tab]').count(), 8, 'CoS: the map, six faction boards, agreements');
   assert.ok(await page.locator('#cos-board-section .cos-loc').count() === 242, 'CoS: the named locations');
+  // the Relationship Board: 15 rows of powers, Jerusalem and Tripoli allied at +2
+  await page.locator('#cos-rel-details > summary').click();
+  await page.waitForSelector('#cos-rel-table td[data-a]', { timeout: 20000 });
+  assert.equal(await page.locator('#cos-rel-table tbody tr').count(), 15, 'CoS: the powers on the Relationship Board');
+  const jt = page.locator('#cos-rel-table td[data-a="jerusalem"][data-b="tripoli"]');
+  assert.match(await jt.innerText(), /^\+2\s*A/, 'CoS: Jerusalem and Tripoli, +2 and allied');
+  await jt.click();
+  await page.waitForSelector('#cos-rel-cell:not([hidden]) .cos-rel-eff', { timeout: 20000 });
+  assert.match(await page.locator('#cos-rel-cell').innerText(), /No harm allowed \(allies\)/, 'CoS: what the relation means');
 }
 
 for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {

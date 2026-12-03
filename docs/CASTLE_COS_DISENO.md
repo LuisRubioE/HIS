@@ -116,8 +116,51 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   * Los marcadores de control y de barrio italiano están en las hojas de 2023
     (`CoS Chit A`), no en TTS.
 
-## 4. Pendiente
-* CoS 4: la tabla de relaciones con sus efectos calculados por pareja,
-  rivalidades y la tirada de fin de año (2d6) por el servidor; pujas de
-  iniciativa, Main Event boca abajo y tácticas de batalla en secreto; dados
-  propios con las caras de TTS.
+## 4. Las relaciones (CoS 4a, hecho)
+
+* Valores de 1110: la hoja RELATIONS BOARD de "Relations Board for Play
+  20261101.xlsx" (`scripts/cos/cos_relations.py` la vuelca a
+  `games/cos/relations_1110.json`): 300 valores, 7 treguas y 8 lazos (7
+  alianzas y Het'umids vasallo de Bizancio).
+* Filas: las 15 potencias que cambian relaciones (6 mayores y 9 menores).
+  Columnas: todos, también los califas, el Pontífice, los nizaríes, las órdenes,
+  los italianos y las religiones. Entre dos potencias la relación es un solo
+  número, igual desde los dos lados. Las órdenes no tienen relación hasta que
+  entran en juego.
+* Lo que el servidor calcula (`games/cos/relations.py`), con las fórmulas de la
+  hoja MAJOR POWER RELATIONS donde coinciden con el Guidebook:
+  * por pareja: amigo o enemigo, agresión permitida, tregua posible, comercio,
+    alianza, reacciones (mayor hacia menor) y notas (mercenarios, rutas de
+    peregrinación, excomunión, Defensor de la Fe);
+  * los límites: rivalidades (Hospitalarios, Templarios y el lado musulmán;
+    chiíes y suníes; Génova, Pisa y Venecia; armenios y griegos), la relación
+    con una religión como tope de la de su jefe y sus órdenes, las religiones
+    menores en 0 como máximo; una casilla por encima de su límite se marca;
+  * la cuenta de relaciones positivas (los VP políticos);
+  * al subir una relación, sus rivales positivas bajan a 0; a −2 se rompe la
+    alianza o el vasallaje.
+* Fin de año (interinato del turno 6), un botón y el servidor: las treguas que
+  expiraban se van, las demás descuentan un año (a 0 pasan a expirar); se añaden
+  los chequeos automáticos (−1 de cada mayor con su califa, −1 de cada señor con
+  su vasallo mayor); cada chequeo se tira con 2d6 + relación + marcadores:
+  13 o más +2, 9 a 12 +1, 2 a 4 −1, 1 o menos −2, y desde 0 solo con total par.
+  Una vez por año (409 si se repite).
+* Rutas: `POST /cos/relations` (set, check, uncheck, truce, bond),
+  `POST /cos/relations/year-end`, `GET /cos/relations/board`,
+  `GET /cos/relations/effects`. El guardado general de variables no toca
+  `cos_rel`.
+* Página: la tabla en colores bajo los tableros, con marcas de tregua (T, t),
+  alianza (A), vasallaje (V, ♛ el señor) y chequeos (▲▼); pulsar una casilla
+  muestra lo que significa y los controles.
+* A confirmar con Daniel:
+  * "Neutral es pegajoso": se lee como "desde 0 solo se sale con total par".
+  * Las treguas de 1110 empiezan con 0 años: expiran al final de 1110 y se van
+    al final de 1111.
+  * En la hoja, algunas celdas espejo apuntan a filas equivocadas y AH8/AI8
+    comparan con el texto "+ +": se siguió el Guidebook.
+
+## 5. Pendiente
+* CoS 4b: el año: pujas de iniciativa en secreto, elección de orden, Main
+  Event boca abajo y su revelación, los seis turnos con jugador e interinato.
+* CoS 4c: tácticas de batalla en secreto y los dados propios con las caras de
+  TTS, tirados por el servidor.

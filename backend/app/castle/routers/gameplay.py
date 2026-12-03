@@ -2300,6 +2300,113 @@ def cos_board_ops(
     return {"board": st, "refused": refused}
 
 
+class _CosRelIn(BaseModel):
+    ops: List[dict]
+
+
+def _cos_locked(db: Session, game_id: int, current_user) -> castle_models.CastleGame:
+    """The CoS game row, locked for the change, and the caller a participant."""
+    from .games import _assert_participant
+    game = db.query(castle_models.CastleGame).filter(
+        castle_models.CastleGame.id == game_id).with_for_update().first()
+    if not game:
+        raise HTTPException(404, "Game not found")
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    _assert_participant(game, current_user)
+    return game
+
+
+@router.post("/games/{game_id}/cos/relations")
+def cos_relations_ops(
+    game_id: int, body: _CosRelIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: change the Relationship Board (set a relation, add or
+    take off a check marker, truces, alliances and vassals). Rivalries and the
+    caps from religions follow by themselves (games/cos/relations.py)."""
+    import copy as _copy
+    from ..games.cos import relations as COSR
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        st, lines, refused = COSR.apply_ops(gv, body.ops)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if st != COSR.state(gv):
+        gv[COSR.KEY] = st
+        game.game_variables = gv
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_relations", {"faction": faction, "lines": lines[:20], "more": max(0, len(lines) - 20)})
+        db.commit()
+    return {"relations": st, "refused": refused}
+
+
+@router.post("/games/{game_id}/cos/relations/year-end")
+def cos_relations_year_end(
+    game_id: int, faction: Optional[str] = Query(None), again: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand, interim of turn 6: truces count down, the automatic
+    checks are added and every check marker is rolled (2d6) by the server."""
+    import copy as _copy
+    from ..games.cos import relations as COSR
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    cos = gv.setdefault("cos", {})
+    turn = game.current_turn or 1
+    if cos.get("rel_year_end") == turn and not again:
+        raise HTTPException(409, "The relations of this year are already resolved")
+    rng = rng_for(db, game)
+    st, lines, rolls = COSR.year_end(gv, lambda why: rng.dice(2, 6, why=why))
+    gv[COSR.KEY] = st
+    cos["rel_year_end"] = turn
+    game.game_variables = gv
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                     "cos_relations_year_end", {"faction": faction, "lines": lines, "rolls": rolls})
+    db.commit()
+    return {"relations": st, "lines": lines, "rolls": rolls}
+
+
+@router.get("/games/{game_id}/cos/relations/board")
+def cos_relations_board(
+    game_id: int, db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The whole Relationship Board with what the server works out for each
+    row: the cap on every cell and the Political VP count of positive relations."""
+    from ..games.cos import relations as COSR
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    st = COSR.state(game.game_variables or {})
+    caps = {a: {b: COSR.limit(st, a, b)[0] for b in COSR.EVERYONE if b != a} for a in COSR.POWERS}
+    return {"rows": COSR.POWERS, "majors": COSR.MAJORS, "cols": COSR.EVERYONE,
+            "groups": {"major": COSR.MAJORS, "minor": COSR.MINORS, "intervening": COSR.INTERVENING, "religion": COSR.RELIGIONS},
+            "labels": COSR.LABELS, "state": st, "caps": caps,
+            "summary": {a: COSR.summary(st, a) for a in COSR.POWERS},
+            "year_end_done": (game.game_variables or {}).get("cos", {}).get("rel_year_end") == (game.current_turn or 1)}
+
+
+@router.get("/games/{game_id}/cos/relations/effects")
+def cos_relations_effects(
+    game_id: int, a: str = Query(...), b: str = Query(...),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """What a's relation with b means now (friend or foe, aggression, truce,
+    trade, alliance, reactions, limits)."""
+    from ..games.cos import relations as COSR
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    if a not in COSR.EVERYONE or b not in COSR.EVERYONE:
+        raise HTTPException(400, "Unknown power")
+    return COSR.effects(COSR.state(game.game_variables or {}), a, b)
+
+
 class _CosTreasuryIn(BaseModel):
     power: str
     value: int = Field(..., ge=0, le=99999)
