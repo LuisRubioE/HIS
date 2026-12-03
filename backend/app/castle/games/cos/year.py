@@ -73,7 +73,7 @@ SHORT_PASS = [
     "its theater, then the ruling player removes 2 in each theater",
     "Major powers earn trade and harvest income and may repay loans; empires roll on their focus tables",
     "Remove 5 build or demolition tokens from each project and one +1 from each truce and loan tracker; "
-    "refresh all campaign tokens",
+    "refresh all campaign tokens (CASTLE does it when the period of peace ends)",
     "In turn order, each player may play a mandatory Main Event and add its CP, or discard a "
     "non-mandatory one; each may discard 1 reaction",
 ]
@@ -90,7 +90,8 @@ LONG_PASS = [
     "player 4 in each theater",
     "Major powers earn trade and harvest income twice and repay all loans; empires roll twice on their "
     "focus tables",
-    "Remove all alliances and timers (loans, truces, build and demolition tokens); refresh all campaign tokens",
+    "Remove all alliances and timers (loans, truces, build and demolition tokens); refresh all campaign "
+    "tokens (CASTLE does it when the period of peace ends)",
     "+1 to all complete trade routes",
     "Each major power fully converts one owned location to its culture and two adjacent locations to its "
     "political control",
@@ -259,9 +260,12 @@ def bid(gv: dict, faction: str, n: int, seated: List[str], ruling: Optional[int]
     rbids = {f: int(sec["ruling_bids"].get(f, 0)) for f in order} if opt["ruling_bid"] else None
     for f in order:
         cos["cp"][f] = int(cos["cp"].get(f, 0)) - bids[f] - (rbids[f] if rbids else 0)
-    queue = sorted(order, key=lambda f: (-bids[f], order.index(f)))
-    if opt["initiative"] != "standard":
-        queue.reverse()                            # from the lowest bidder up
+    # A tie favours the power higher in turn order (Guidebook 1.3, Decisions):
+    # it picks first, whichever way the bids run.
+    if opt["initiative"] != "standard":            # from the lowest bidder up
+        queue = sorted(order, key=lambda f: (bids[f], order.index(f)))
+    else:
+        queue = sorted(order, key=lambda f: (-bids[f], order.index(f)))
     sec["bids"], sec["ruling_bids"] = {}, {}
     lines = [f"{_label(faction)} has bid", "The bids are revealed: " +
              ", ".join(f"{_label(f)} {bids[f]}" for f in sorted(order, key=lambda f: (-bids[f], order.index(f))))]
@@ -300,8 +304,13 @@ def end_pass_time(gv: dict) -> List[str]:
     _need(cos, "pass_time")
     years = (cos.get("pass_time") or {}).get("years", 1)
     cos.update(stage="year_end", active=None)
+    # Pass Time, short and long: "Refresh all campaign tokens", the Campaign
+    # council token of every power (Guidebook, Pass Time 6 and 7).
+    council = cos.setdefault("council", {})
+    for f in cos.get("order") or COS.ORDER:
+        council.setdefault(f, {c: "ready" for c in COS.COUNCIL})["campaign"] = "ready"
     return [f"The period of peace is over ({years} year{'s' if years > 1 else ''}): "
-            "the next CASTLE turn is the New Year"]
+            "every Campaign council token is refreshed; the next CASTLE turn is the New Year"]
 
 
 def picker(cos: dict) -> Optional[str]:

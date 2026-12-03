@@ -59,6 +59,7 @@ def test_a_year_from_bids_to_the_next_new_year(new_game, db, player_api):
         assert (c["stage"], c["turn_in_year"], c["dominant"], c["active"]) == ("player", t, dom, dom)
         r = y(dom, action="reveal")
         assert r["card"], f"turn {t}: {dom} has no Main Event"
+        assert r["cos"]["revealed_cp"] == int(r["card"]["cp"] or 0)   # offered to neutralize it
         c = y(dom, action="act", council="campaign")["cos"] if t == 1 else r["cos"]
         while c["active"] != dom:
             c = y(c["active"], action="pass")["cos"]

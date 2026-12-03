@@ -26,7 +26,10 @@ INPUT_LABEL = {"titles": "Titles", "routes": "Route bonuses", "majority": "Major
 _CIVIC = [(0, 0), (1, 1), (3, 2), (6, 3), (8, 4), (11, 5), (13, 6), (16, WIN)]
 # Fatimids and Byzantium: the board prints 11-15 then 15-20, and 21-25 then
 # 25-30; 15 and 25 are read as the later box.
-_CIVIC_BIG = [(0, 0), (1, 1), (6, 2), (11, 3), (15, 4), (21, 5), (25, 6), (31, WIN)]
+# The Fatimid and Byzantine boards print 11-15 then 15-20, and 21-25 then 25-30:
+# the boxes run in steps of five (1, 6, 11, 16, 21, 26, 31), so 15 and 25 are
+# read as the end of the lower box (a provisional reading, question 16).
+_CIVIC_BIG = [(0, 0), (1, 1), (6, 2), (11, 3), (16, 4), (21, 5), (26, 6), (31, WIN)]
 _POLITICAL = [(0, 0), (3, 1), (5, 2), (7, 3), (9, 4), (11, 5), (13, 6), (15, WIN)]
 _LATIN = [(0, 0), (5, 1), (10, 2), (15, 3), (20, 4), (25, 5), (30, 6), (35, WIN)]
 _SUNNI = [(0, 0), (55, 1), (60, 2), (65, 3), (70, 4), (75, 5), (80, 6), (85, WIN)]
@@ -110,9 +113,10 @@ MAIN_CP_RULE = {"jerusalem": "Feudal Economy: half", "antioch": "Feudal Economy:
 
 
 def main_cp(power: str, value: int) -> int:
-    """A Main Event's CP for this power; halves round down."""
+    """A Main Event's CP for this power. A half rounds up: the Guidebook's
+    rounding when none is specified ("round up from 1/2 or higher")."""
     num, den = MAIN_CP.get(power, (1, 1))
-    return (int(value) * num) // den
+    return (2 * int(value) * num + den) // (2 * den)
 
 
 def score(track: list, n: int):

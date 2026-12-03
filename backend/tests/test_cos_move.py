@@ -24,9 +24,9 @@ def test_the_speed_and_its_keeper():
     # the next seated power, round the year's order; the server when there is none
     assert M.keeper_for(gv, "seljuk", ["jerusalem", "seljuk"]) == "jerusalem"
     assert M.keeper_for(gv, "antioch", ["antioch"]) is None
-    # foraging halves (down); force march only on land
+    # foraging halves (7 / 2 = 3.5 rounds up: Guidebook 1.2); force march only on land
     _, f = M.roll(gv, "antioch", "Tancred", "land", False, True, _dice(7), ORDER)
-    assert gv["cos_secret"]["moves"][str(f["id"])]["total"] == 3
+    assert gv["cos_secret"]["moves"][str(f["id"])]["total"] == 4
     try:
         M.roll(gv, "fatimids", "Fleet", "water", True, False, _dice(1, 1, 1, 1), ORDER)
         assert False
@@ -101,3 +101,16 @@ def test_the_routes(new_game, db, player_api):
     assert kinds == ["cos_move_roll", "cos_move_step"]
     roll = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_move_roll").one()
     assert "total" not in roll.action_data and str(total) + " MP" not in " ".join(roll.action_data["lines"])
+
+
+def test_fractions_of_movement_round_as_the_guidebook_says():
+    # Guidebook 1.2: "round up from 1/2 or higher, and down if lower than 1/2"
+    assert [M._rnd(n, 2) for n in (5, 6, 7)] == [3, 3, 4]
+    assert [M._rnd(n, 3) for n in (4, 5, 6)] == [1, 2, 2]
+    gv = _gv()
+    _, a = M.roll(gv, "fatimids", "al-Afdal", "water", False, False, _dice(5, 1, 1), ORDER)   # 7
+    M.switch_medium(gv, "fatimids", a["id"])                            # 7 / 2 / 3 = 1.17 -> 1
+    assert gv["cos_secret"]["moves"][str(a["id"])]["left"] == 1
+    _, b = M.roll(gv, "fatimids", "the fleet", "land", False, False, _dice(7), ORDER)        # 7
+    M.switch_medium(gv, "fatimids", b["id"])                            # 7 / 2 * 3 = 10.5 -> 11
+    assert gv["cos_secret"]["moves"][str(b["id"])]["left"] == 11

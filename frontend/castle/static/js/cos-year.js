@@ -154,7 +154,8 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
       const tk = (cos.council || {})[me] || {};
       const ready = COUNCIL.filter(c => !tk[c] || tk[c] === 'ready');
       parts.push(`<details class="cos-year-neut"><summary>The event cannot be resolved? Neutralize it</summary>
-        <div><input type="number" id="cos-neut-n" min="1" max="${cp}" value="1"> <button class="btn-ghost btn-sm" data-neut="cp">Expend these CP</button></div>
+        <div><input type="number" id="cos-neut-n" min="1" max="${cp}" value="${cos.revealed_cp || 1}"> <button class="btn-ghost btn-sm" data-neut="cp">Expend these CP</button>
+          ${cos.revealed_cp ? `<span class="text-muted text-xs">the event's value, ${cos.revealed_cp} CP (provisional: the rule names no amount)</span>` : ''}</div>
         <div>${ready.map(c => `<label><input type="checkbox" data-neut-tok="${c}"> ${esc(c)}</label>`).join(' ')}
           <button class="btn-ghost btn-sm" data-neut="council" ${ready.length < 2 ? 'disabled' : ''}>Expend two council tokens</button></div>
         <div><button class="btn-ghost btn-sm" data-neut="gift">Every other player gains 5 CP</button></div></details>`);

@@ -459,7 +459,53 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
     pagando PC); «refresh all campaign tokens» del paso del tiempo, ¿se
     refiere a la ficha de consejo «campaign»?
 
-## 15. Pendiente
+## 15. Respuestas probables a las preguntas de Daniel (provisionales)
+Mientras Daniel responde, cada pregunta tiene la respuesta más probable, y
+CASTLE la aplica. Base: G = lo dice el Guidebook v20261101 (rules_full); I =
+inferencia; U = decisión del usuario. «Cambio» = CASTLE hacía otra cosa.
+
+| # | Pregunta | Respuesta provisional | Base | Estado |
+| --- | --- | --- | --- | --- |
+| 1 | Dado de combate | El de TTS: 10 caras, dos en blanco (el texto lista 11) | I | Ya así |
+| 2 | Gibelet y Arsuf | Quitados del mapa de 2026: sin esos barrios | I | Ya así |
+| 3 | «Sack» de Jerusalén | Quitada: Jerusalén solo recibe Holy Sepulcher Keys | I | Ya así |
+| 4 | Byzantines Debase Coinage | Sí se ofrece a Bizancio: la guía la nombra | I | Ya así |
+| 5 | Holy Spear | Es la Holy Lance | I | Ya así |
+| 6 | Control y barrios italianos | Siguen en el juego (Local Trade los cuenta) | G | Ya así |
+| 7 | Neutral «pegajoso» | El total par; da igual en probabilidad (2d6 par: 1/2) | I | Ya así |
+| 8 | Duración de treguas | El número son fichas +1: una menos por año; sin fichas, «expiring» | G | Ya así |
+| 9 | Chequeos de fin de año | Califa propio y señor de vasallo mayor (G: «Shia and Sunni major powers and their Caliph, and major powers and their major power vassals») | G | Ya así |
+| 10 | Celdas espejo | La fila de cada potencia | I | Ya así |
+| 11 | AH8/AI8 | La rivalidad del Guidebook | I | Ya así |
+| 12 | Battle Board y Feint | Vigente; Feint solo Seljuk, Danishmends o Mosul (lo dice el tablero) | G | Ya así |
+| 13 | Primer Año Nuevo | Se puja (ya hay CP iniciales, pregunta 38) | I | Ya así |
+| 14 | Cuándo se gana | En cada avance de turno de jugador (el procedimiento) | G | Ya así |
+| 15 | VP políticos | Toda relación positiva de la fila | I | Ya así |
+| 16 | Pistas cívicas 15/25 | Pasos de cinco: 15 y 25 cierran la casilla inferior | I | Cambio |
+| 16b | Pista selyúcida 0, 2, 3 | Intencionada (como Bizancio 0, 6, 7) | I | Ya así |
+| 17 | Mitad de Feudal Economy | Redondea hacia arriba (G 1.2: «round up from 1/2») | G | Cambio |
+| 18, 34 | Tesorerías | La guía de 2019, por decisión del usuario (Daniel diría probablemente los tableros) | U | Ya así |
+| 19 | Velocidad oculta | El cruce impagable termina el movimiento (I); mitades y tercios con el redondeo de G 1.2 | G, I | Cambio |
+| 20 | Pass Time el primer año | No se aplica | I | Ya así |
+| 21 | Proxies y los 5 CP | No: son «non-player» y los 5 CP son de «players» | G | Ya así |
+| 22 | Empate con opciones 1 y 2 | Favorece al más alto en el orden: elige antes (G 1.3) | G | Cambio |
+| 23 | CP para neutralizar | El valor de la carta, propuesto y editable | I | Cambio |
+| 24 | Off-board Support con deuda | Tesorería a 0; lo debido se paga disolviendo unidades (5 econ cada una) | G | Ya así |
+| 25 | Combate por bandos o Pair Off | Pair Off existe (G, Prepare Engagement): probablemente por parejas | G | Pendiente: trabajo grande |
+| 26 | Dados de fortificación | Las unidades que indique el jugador | I | Ya así |
+| 27, 28, 41 | Local Trade | Lectura de los tableros; capital sitiada: DV + 1 sin los 2 | I | Ya así |
+| 29 | «Developed» | Casilla a mano | I | Ya así |
+| 30 | Local Trade bajo cero | No baja de 0 | I | Ya así |
+| 31 | 58 frente a 65 ortodoxos | Sin respuesta posible: a mano | I | A mano |
+| 32 | Culturas E y S | Sin respuesta posible | I | A mano |
+| 33 | Fichas de cosecha | En el área donde están, también la del centro regional | I | Ya así |
+| 35 | Embajadas | 3 econ, como la guía (coherente con las tesorerías) | U | Ya así |
+| 36, 37 | Nobles y unidades de 1110 | Sin respuesta posible: a mano | I | A mano |
+| 38 | PC iniciales | Los grises de los tableros | I | Ya así |
+| 39 | Fichas de consejo | Nada las refresca en el Año Nuevo; Pass Time refresca la de Campaign de todos (G 593: «Campaign Council token») | G | Cambio |
+| 40 | Únicas de 1095 | Fuera de juego: todas las cartas de 1095 son únicas, así que repartirlas vaciaría el punto 8 | I | Ya así |
+
+## 16. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent

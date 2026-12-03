@@ -229,16 +229,16 @@ def test_the_initiative_options():
     c = gv["cos"]
     assert c["ruling_won"] == "jerusalem" and "Jerusalem wins the token" in lines[-1]
     assert c["cp"]["byzantium"] == 5 and c["cp"]["seljuk"] == 5
-    # from the lowest bidder up: ties go to the higher in the turn order, so it picks later
-    assert c["picks"]["queue"] == ["fatimids", "artoquids", "antioch", "seljuk", "jerusalem", "byzantium"]
-    YEAR.pick(gv, "fatimids", None, ORDER, to=1)          # the others shift down
-    assert c["order"][:4] == ["fatimids", "jerusalem", "antioch", "artoquids"]
+    # from the lowest bidder up; a tie favours the higher in the turn order (Guidebook 1.3), so it picks first
+    assert c["picks"]["queue"] == ["antioch", "artoquids", "fatimids", "jerusalem", "seljuk", "byzantium"]
+    YEAR.pick(gv, "antioch", None, ORDER, to=1)           # the others shift down
+    assert c["order"][:4] == ["antioch", "jerusalem", "artoquids", "fatimids"]
     try:
         YEAR.pick(gv, "artoquids", "jerusalem", ORDER)
         assert False
     except ValueError as e:
         assert "option 1" in str(e)
-    for f in ("artoquids", "antioch", "seljuk", "jerusalem"):
+    for f in ("artoquids", "fatimids", "jerusalem", "seljuk"):
         YEAR.pick(gv, f, None, ORDER)
     lines = YEAR.pick(gv, "byzantium", None, ORDER, to=6)
     assert c["order"][-1] == "byzantium" and c["stage"] == "main" and c["ruling"] == "jerusalem"
@@ -274,8 +274,12 @@ def test_time_passes_when_all_bid_nothing():
     assert gv["cos"]["stage"] == "pass_time" and pt["players"] == 6 and pt["total"] == 7
     assert pt["kind"] == "long" and pt["years"] == 5 and len(pt["steps"]) == 14
     assert "time passes" in lines[-1]
+    # "Refresh all campaign tokens": every power's Campaign council token, the others stay
+    gv["cos"]["council"] = {"jerusalem": {"campaign": "spent", "civic": "spent", "political": "ready", "religious": "ready"}}
     lines = YEAR.end_pass_time(gv)
-    assert gv["cos"]["stage"] == "year_end"
+    assert gv["cos"]["stage"] == "year_end" and "Campaign council token" in lines[0]
+    assert gv["cos"]["council"]["jerusalem"] == {"campaign": "ready", "civic": "spent", "political": "ready", "religious": "ready"}
+    assert all(gv["cos"]["council"][f]["campaign"] == "ready" for f in ORDER)
 
 
 def test_a_proxy_turn_flips_the_top_card(new_game, db, player_api):

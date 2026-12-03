@@ -17,7 +17,8 @@ crossing by crossing; while the stack can pay, the step is taken. When the MP
 are spent, or a crossing costs more than is left, the move ends and the roll
 is revealed. A split keeps the MP left; a merge keeps the lesser of the two;
 changing between water and land costs half of what is left, then divides it
-by 3 (to land) or multiplies it by 3 (to water). Halves and thirds round down.
+by 3 (to land) or multiplies it by 3 (to water). Fractions follow the
+Guidebook's rounding: up from 1/2, down below it.
 A d10 reads 1 to 10.
 
 Public: game_variables.cos_move = {seq, moves: [...]}; secret until the move
@@ -96,6 +97,12 @@ def _stack_name(stack: Optional[str]) -> str:
     return s
 
 
+def _rnd(num: int, den: int) -> int:
+    """num / den rounded as the Guidebook says when nothing else is specified
+    (1.2): up from 1/2 or higher, down below it."""
+    return (2 * int(num) + den) // (2 * den)
+
+
 def roll(gv: dict, power: str, stack: str, kind: str, force_march: bool, foraging: bool,
          dice: Callable[[int, int], List[int]], seated: List[str]) -> Tuple[List[str], dict]:
     if kind not in KINDS:
@@ -106,7 +113,7 @@ def roll(gv: dict, power: str, stack: str, kind: str, force_march: bool, foragin
     n += 1 if force_march else 0
     stack = _stack_name(stack)
     faces = [int(v) for v in dice(n, 10)]
-    total = sum(faces) // (2 if foraging else 1)
+    total = _rnd(sum(faces), 2) if foraging else sum(faces)
     keeper = keeper_for(gv, power, seated)
     m = _new(gv, power, stack, kind, medium, keeper, dice=n, force_march=bool(force_march), foraging=bool(foraging))
     _secret(gv)[str(m["id"])] = {"faces": faces, "total": total, "left": total}
@@ -182,9 +189,9 @@ def switch_medium(gv: dict, power: str, move_id: int) -> List[str]:
     then a third (water to land) or three times (land to water)."""
     m = _find(gv, move_id, power)
     sec = _secret(gv)[str(m["id"])]
-    half = sec["left"] // 2
     to = "land" if m["medium"] == "water" else "water"
-    sec["left"] = half // 3 if to == "land" else half * 3
+    # half of what is left, then a third or three times: one rounding at the end
+    sec["left"] = _rnd(sec["left"], 6) if to == "land" else _rnd(sec["left"] * 3, 2)
     m["medium"] = to
     m["steps"] = m["steps"] + [{"mp": 0, "note": f"to {to}"}]
     lines = [f"{_label(power)} {m['stack']} (#{m['id']}) {'debarks' if to == 'land' else 'embarks'}: now moves on {to}"]

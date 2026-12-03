@@ -2539,6 +2539,8 @@ def cos_year(
                 inst.state = "removed" if unique else "discarded"
                 inst.held_by_player_id = None
                 card = _cos_card_view(inst)
+                # public once revealed: the neutralize panel offers it as the CP to expend
+                gv["cos"]["revealed_cp"] = int(inst.card.ops_value or 0)
                 lines = [f"{COS.LABELS.get(f, f)} reveals {inst.card.name}"]
             else:
                 lines = [f"{COS.LABELS.get(f, f)} has no face-down Main Event to reveal"]

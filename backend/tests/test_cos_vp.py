@@ -9,7 +9,9 @@ def test_the_tracks():
     assert V.score(V.TRACKS["jerusalem"]["campaign"], 4) == V.WIN
     assert V.score(V.TRACKS["byzantium"]["campaign"], 5) == 0 and V.score(V.TRACKS["byzantium"]["campaign"], 7) == 2
     assert V.score(V.TRACKS["seljuk"]["campaign"], 1) == 0                     # the board skips 1
-    assert V.score(V.TRACKS["fatimids"]["civic"], 15) == 4 and V.score(V.TRACKS["fatimids"]["civic"], 25) == 6
+    # the boxes run in steps of five: 15 ends the 11 box, 16 opens the next (question 16)
+    assert V.score(V.TRACKS["fatimids"]["civic"], 15) == 3 and V.score(V.TRACKS["fatimids"]["civic"], 16) == 4
+    assert V.score(V.TRACKS["fatimids"]["civic"], 25) == 5 and V.score(V.TRACKS["fatimids"]["civic"], 26) == 6
     assert V.score(V.TRACKS["antioch"]["political"], 4) == 1 and V.score(V.TRACKS["antioch"]["political"], 15) == V.WIN
     assert V.score(V.TRACKS["fatimids"]["religious"], 55) == V.WIN
 
@@ -27,7 +29,7 @@ def test_the_1110_boxes():
 
 def test_victory():
     base = {"jerusalem": 5, "antioch": 3, "artoquids": 7, "fatimids": 5, "byzantium": 9, "seljuk": 1}
-    gv = {"cos": {"vp_in": {"fatimids": {"titles": 6, "routes": 25, "majority": 50, "mission": 5}}}}
+    gv = {"cos": {"vp_in": {"fatimids": {"titles": 6, "routes": 26, "majority": 50, "mission": 5}}}}
     s = V.compute(gv, base)                                          # 6+6+2+6+5 = 25
     assert s["fatimids"]["total"] == 25 and V.victory(s)["power"] == "fatimids"
     gv["cos"]["vp_in"]["byzantium"] = {"titles": 12}
@@ -36,7 +38,9 @@ def test_victory():
 
 
 def test_main_event_cp():
-    assert (V.main_cp("jerusalem", 5), V.main_cp("antioch", 4), V.main_cp("fatimids", 3), V.main_cp("seljuk", 3)) == (2, 2, 6, 3)
+    # a half rounds up (Guidebook 1.2: "round up from 1/2 or higher")
+    assert (V.main_cp("jerusalem", 5), V.main_cp("antioch", 4), V.main_cp("fatimids", 3), V.main_cp("seljuk", 3)) == (3, 2, 6, 3)
+    assert V.main_cp("antioch", 1) == 1 and V.main_cp("jerusalem", 0) == 0
 
 
 def test_the_routes(new_game, db, player_api):
