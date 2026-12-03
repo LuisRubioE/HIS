@@ -2740,6 +2740,11 @@ class _CosBattleIn(BaseModel):
     noble: Optional[str] = Field(None, max_length=80)
     note: Optional[str] = Field(None, max_length=200)
     result: Optional[str] = Field(None, max_length=200)
+    detail: Optional[List[dict]] = None           # pick: the committed units, one row per kind
+    adv: int = 0                                  # pick: advantage dice (noble, fortification, port)
+    gift: int = 0                                 # pick: dice granted to the opponent (a negative noble)
+    shields: str = "shatters"                     # pick: what the shields cancel first
+    foraging: bool = False                        # pick: the stack has a Foraging token
 
 
 @router.post("/games/{game_id}/cos/battle")
@@ -2767,10 +2772,17 @@ def cos_battle(
         elif body.action == "pick":
             me = _cos_seat(game, current_user.id, faction)
             lines, rec = COSBT.pick(gv, me.faction, body.tactic, body.units if body.units is not None else 0,
-                                    body.noble, body.note, seated)
+                                    body.noble, body.note, seated, body.detail, body.adv, body.gift, body.shields,
+                                    body.foraging)
             log("cos_tactic_in", {"faction": me.faction, "engagement": gv["cos_battle"]["engagement"]})
             if rec:
                 log("cos_tactics_revealed", {"where": gv["cos_battle"]["where"], **rec})
+        elif body.action == "roll":
+            rng = rng_for(db, game)
+            lines, res = COSBT.resolve(gv, lambda c, s: rng.dice(c, s, why="CoS engagement"))
+            rec = gv["cos_battle"]["revealed"]
+            log("cos_engagement_rolled", {"where": gv["cos_battle"]["where"], "engagement": gv["cos_battle"]["engagement"],
+                                          "lines": lines, "result": res})
         elif body.action == "next":
             lines = COSBT.next_engagement(gv)
             log("cos_battle_next", {"where": gv["cos_battle"]["where"], "engagement": gv["cos_battle"]["engagement"]})

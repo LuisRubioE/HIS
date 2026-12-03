@@ -143,21 +143,61 @@ def _battle(gv: dict) -> dict:
     return b
 
 
-def pick(gv: dict, faction: str, tactic: str, units: int, noble: str, note: str, seated: List[str]) -> Tuple[List[str], Optional[dict]]:
+STRENGTH = ["G", "M", "P", "H"]           # Garrison < Militia < Professional < Heavy
+CAVALRY = ("", "missile", "heavy")          # mounted cavalry, for the tactics that use it
+SHIELDS = ("shatters", "routs")             # what a side's shields cancel first
+
+
+def _detail(rows) -> List[dict]:
+    """The committed units, one row per kind: {n, s, vet, cav, buff}."""
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 12:
+        raise ValueError("List the committed units: 1 to 12 rows")
+    out = []
+    for r in rows:
+        r = r or {}
+        n, st, buff = r.get("n"), r.get("s"), r.get("buff", 0)
+        cav = r.get("cav") or ""
+        if not isinstance(n, int) or not 1 <= n <= 99:
+            raise ValueError("Each row is 1 or more units")
+        if st not in STRENGTH:
+            raise ValueError("A unit's strength is G, M, P or H")
+        if cav not in CAVALRY:
+            raise ValueError("Cavalry is missile or heavy (mounted), or none")
+        if not isinstance(buff, int) or not -3 <= buff <= 3:
+            raise ValueError("Buffs and debuffs: -3 to +3")
+        out.append({"n": n, "s": st, "vet": bool(r.get("vet")), "cav": cav, "buff": buff})
+    return out
+
+
+def pick(gv: dict, faction: str, tactic: str, units: int, noble: str, note: str, seated: List[str],
+         detail: Optional[list] = None, adv: int = 0, gift: int = 0, shields: str = "shatters",
+         foraging: bool = False) -> Tuple[List[str], Optional[dict]]:
     """A secret pick for this engagement; it may be changed until the last is in.
-    When every side's player has picked, all are revealed together."""
+    When every side's player has picked, all are revealed together. With the
+    committed units listed (detail) and the advantage dice, the engagement can
+    be rolled by the server once it is revealed (resolve)."""
     b = _battle(gv)
     sides = b["attackers"] + b["defenders"]
     if faction not in sides:
         raise ValueError(f"{_label(faction)} has no stack in this battle")
     if tactic not in TACTICS:
         raise ValueError("The tactics are " + ", ".join(f"{k} ({v})" for k, v in TACTICS.items()))
+    rows = _detail(detail) if detail else None
+    if rows:
+        units = sum(r["n"] for r in rows)
     if not isinstance(units, int) or units < 1 or units > 99:
         raise ValueError("Commit 1 or more units")
     if tactic == "S" and units != 1:
         raise ValueError("A Skirmish commits exactly 1 unit")
+    for k, v in (("Advantage dice", adv), ("Dice granted to the opponent", gift)):
+        if not isinstance(v, int) or not 0 <= v <= 40:
+            raise ValueError(f"{k}: 0 to 40")
+    if shields not in SHIELDS:
+        raise ValueError("Shields cancel shatters or routs first")
     sec = gv.setdefault("cos_secret", {}).setdefault("tactics", {})
     sec[faction] = {"tactic": tactic, "units": units, "noble": (noble or "").strip()[:80], "note": (note or "").strip()[:200]}
+    if rows:
+        sec[faction].update(detail=rows, adv=adv, gift=gift, shields=shields, foraging=bool(foraging))
     if faction not in b["picks_in"]:
         b["picks_in"] = b["picks_in"] + [faction]
     if not all(f in sec for f in sides if f in seated):
@@ -195,6 +235,141 @@ def _warnings(b: dict, picks: Dict[str, dict]) -> List[str]:
         if t == "F" and f not in ("seljuk",):
             out.append(f"{name}: Feint only for Seljuk, Danishmend or Mosul stacks (check the stack)")
     return out
+
+
+def _side_of(b: dict, f: str) -> str:
+    return "attackers" if f in b["attackers"] else "defenders"
+
+
+def _tactic_effects(b: dict, f: str, p: dict, picks: Dict[str, dict]) -> Tuple[int, List[str]]:
+    """The Battle Board's buff (+1) or debuff (-1) on all of a power's committed
+    units, from its tactic against the other side's."""
+    t, eng = p["tactic"], b["engagement"]
+    opp = [q for g, q in picks.items() if _side_of(b, g) != _side_of(b, f)]
+    opp_t = {q["tactic"] for q in opp}
+    if t == "S":
+        return 1, ["Skirmish: the unit is buffed"]
+    if t == "VS" and eng == 1 and (opp_t & {"FD", "FR"} or any(q.get("foraging") for q in opp)):
+        return 1, ["Vanguard Strike in the 1st engagement against FD, FR or a foraging stack: buffed"]
+    if t == "FD" and eng == 1 and opp_t & {"VS", "F", "FR"}:
+        return -1, ["Full Deployment in the 1st engagement against VS, F or FR: debuffed"]
+    return 0, []
+
+
+def _retreat_wins(b: dict, picks: Dict[str, dict]) -> Optional[str]:
+    """Fighting Retreat stops and wins the engagement if the opponent is inside
+    fortifications (the FR side attacks a fortified place), or in the 1st
+    engagement against a Full Deployment."""
+    for f, p in picks.items():
+        if p["tactic"] != "FR":
+            continue
+        opp_t = {q["tactic"] for g, q in picks.items() if _side_of(b, g) != _side_of(b, f)}
+        if (b["fortified"] and f in b["attackers"]) or (b["engagement"] == 1 and "FD" in opp_t):
+            return f
+    return None
+
+
+def resolve(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str], dict]:
+    """Inflict Damage (Guidebook 12) for the revealed engagement: a combat die
+    per committed unit and the advantage dice, by the server.
+
+    A unit inflicts a rout on a G, M, P or H face up to its strength; a veteran
+    a shatter on a V; a Professional or Heavy unit a shatter on a sword; a
+    non-veteran suffers a rout on a skull. Advantage dice: each sword inflicts a
+    rout; each shield cancels a rout suffered or turns a shatter into a rout (in
+    the order the side chose). Routs suffered beyond one per committed unit
+    become shatters. Assigning them, captures, stolen econ, breaking and
+    pursuit stay with the players."""
+    b = _battle(gv)
+    rec = b.get("revealed")
+    if not rec or rec.get("engagement") != b["engagement"]:
+        raise ValueError("Reveal this engagement's tactics first")
+    if rec.get("rolled"):
+        raise ValueError("This engagement has been rolled")
+    picks = rec["picks"]
+    missing = [f for f, p in picks.items() if not p.get("detail")]
+    if missing:
+        raise ValueError("To roll, every side lists its committed units: missing " + ", ".join(map(_label, missing)))
+    fr = _retreat_wins(b, picks)
+    if fr:
+        res = {"stopped": fr, "powers": {}, "sides": {}}
+        lines = [f"{b['where']}, engagement {b['engagement']}: {_label(fr)}'s Fighting Retreat stops the engagement "
+                 "and wins it; no dice are rolled"]
+        _store(b, res)
+        return lines, res
+    powers, sides = {}, {"attackers": _blank(), "defenders": _blank()}
+    for f, p in picks.items():
+        side = sides[_side_of(b, f)]
+        tb, notes = _tactic_effects(b, f, p, picks)
+        adv = int(p.get("adv") or 0)
+        rolls = []
+        out = {"routs": 0, "shatters": 0, "self_routs": 0}
+        for row in p["detail"]:
+            cav_buff = 1 if row["cav"] == "missile" and p["tactic"] in ("F", "FR") else 0
+            if row["cav"] == "missile" and p["tactic"] in ("F", "FR") or row["cav"] == "heavy" and p["tactic"] in ("VS", "FD"):
+                adv += row["n"]
+            rank = max(0, min(3, STRENGTH.index(row["s"]) + row["buff"] + tb + cav_buff))
+            faces = [COMBAT[v - 1] for v in dice(row["n"], 10)]
+            for face in faces:
+                if face in STRENGTH and STRENGTH.index(face) <= rank:
+                    out["routs"] += 1
+                elif face == "V" and row["vet"]:
+                    out["shatters"] += 1
+                elif face == "sword" and rank >= 2:
+                    out["shatters"] += 1
+                elif face == "skull" and not row["vet"]:
+                    out["self_routs"] += 1
+            rolls.append({"n": row["n"], "as": STRENGTH[rank], "vet": row["vet"], "faces": faces})
+        powers[f] = {"tactic": p["tactic"], "notes": notes, "rolls": rolls, "adv_dice": adv, **out}
+        side["committed"] += p["units"]
+        side["adv"] += adv
+        for k in out:
+            side[k] += out[k]
+        sides["defenders" if _side_of(b, f) == "attackers" else "attackers"]["adv"] += int(p.get("gift") or 0)
+        side.setdefault("shields_first", p.get("shields") or "shatters")
+    for name, side in sides.items():
+        faces = [ADVANTAGE[v - 1] for v in dice(side["adv"], 10)] if side["adv"] else []
+        side["adv_faces"] = faces
+        side["swords"] = sum(x.count("sword") for x in faces)
+        side["shields"] = sum(x.count("shield") for x in faces)
+        side["engineer"] = sum(1 for x in faces if x.startswith("E"))
+    lines = [f"{b['where']}, engagement {b['engagement']}:"]
+    for name, side in sides.items():
+        other = sides["defenders" if name == "attackers" else "attackers"]
+        routs = other["routs"] + other["swords"] + side["self_routs"]
+        shatters = other["shatters"]
+        shields = side["shields"]
+        if side.get("shields_first", "shatters") == "shatters":
+            down = min(shields, shatters); shatters -= down; routs += down; shields -= down
+            cancel = min(shields, routs); routs -= cancel; shields -= cancel
+        else:
+            cancel = min(shields, routs); routs -= cancel; shields -= cancel
+            down = min(shields, shatters); shatters -= down; routs += down; shields -= down
+        over = max(0, routs - side["committed"])
+        side["suffered"] = {"routs": routs - over, "shatters": shatters + over, "cancelled": cancel,
+                            "downgraded": down, "excess": over}
+    for name, side in sides.items():
+        other = sides["defenders" if name == "attackers" else "attackers"]
+        side["inflicted"] = other["suffered"]["routs"] + other["suffered"]["shatters"]
+        s = side["suffered"]
+        who = ", ".join(_label(f) for f in picks if _side_of(b, f) == name)
+        lines.append(f"{who}: {s['routs']} rout(s) to take (max 1 per committed unit) and {s['shatters']} shatter(s) "
+                     f"for the other side to choose" + (f" (shields cancelled {s['cancelled']} and turned "
+                     f"{s['downgraded']} shatter(s) into routs)" if s["cancelled"] or s["downgraded"] else "") + ".")
+    res = {"powers": powers, "sides": sides}
+    _store(b, res)
+    return lines, res
+
+
+def _blank() -> dict:
+    return {"committed": 0, "adv": 0, "routs": 0, "shatters": 0, "self_routs": 0}
+
+
+def _store(b: dict, res: dict) -> None:
+    b["revealed"]["rolled"] = res
+    for h in b["history"]:
+        if h["engagement"] == b["engagement"]:
+            h["rolled"] = res
 
 
 def next_engagement(gv: dict) -> List[str]:

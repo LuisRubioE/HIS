@@ -209,8 +209,7 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   restricciones del tablero se avisan junto a la revelación (Feint o Skirmish
   con fortificación, nada de Feint tras FD, tras FD ambos FD o FR…).
   Secreto como las pujas (`cos_secret.tactics`, `GET /cos/battle/mine`).
-* El resto del combate (dados por unidad, rutas, capturas) se resuelve a mano
-  con estos dados.
+* Los dados de cada enfrentamiento los tira el servidor (CoS 10, sección 12).
 * A confirmar con Daniel:
   * El dado de combate de TTS tiene 2 caras en blanco; el texto de reglas
     habla de 3 en blanco y la cuenta da 11 caras.
@@ -332,9 +331,37 @@ panel `cos-move.js`.
 * A confirmar con Daniel: cuántos CP. La regla no lo dice; el panel deja
   poner la cifra (por omisión 1) en lugar de suponer el valor de la carta.
 
-## 12. Pendiente
+## 12. El combate unidad por unidad (CoS 10, hecho)
+Guidebook 11.3 y 12 (Inflict Damage); Battle Board v20250405.
+* En su elección secreta cada potencia lista sus unidades comprometidas, una
+  fila por tipo: cuántas, fuerza (G, M, P, H), veterana, caballería montada
+  (de proyectiles o pesada) y buff o debuff de cartas; más sus dados de ventaja
+  (noble, fortificación, puerto; el panel calcula los de fortificación), los
+  que regala al rival un noble con habilidad negativa, qué cancelan primero
+  sus escudos y si lleva ficha de Foraging. Todo se revela junto.
+* Al revelar, el servidor aplica el Battle Board: Skirmish mejora; Vanguard
+  Strike mejora en el 1.er enfrentamiento contra FD, FR o una pila con
+  Foraging; Full Deployment empeora en el 1.er contra VS, F o FR; en F y FR la
+  caballería de proyectiles mejora y da 1 dado; en VS y FD la pesada da 1
+  dado. Fighting Retreat para y gana si el rival está fortificado o en el 1.er
+  contra FD: no se tira.
+* "Tirar el enfrentamiento": un dado de combate por unidad. Ruta sobre G, M,
+  P o H hasta su fuerza; destrozo con V si es veterana y con espada si es P o
+  H; calavera, ruta propia si no es veterana. Dados de ventaja: cada espada,
+  una ruta; cada escudo cancela una ruta o convierte un destrozo en ruta, en
+  el orden elegido. Las rutas por encima de una por unidad comprometida se
+  vuelven destrozos. Una vez por enfrentamiento; queda en el historial y en el
+  diario.
+* A mano: repartir las rutas, elegir cada destrozo (rutar, destrozar una
+  rutada, robar econ, rutar la reserva o intentar una captura), quién gana,
+  la ruptura y la persecución, y las reglas opcionales de unidades.
+* Decisiones propias, a confirmar con Daniel:
+  * Las cuentas se hacen por bando, no por emparejamientos (Pair Off).
+  * Los dados de fortificación cuentan las unidades defensoras que indica el
+    jugador; la regla no aclara si son las comprometidas o todas.
+
+## 13. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
   Principality), cuando Daniel confirme cómo se cuentan.
-* La resolución del combate por unidad, si se quiere automatizar.

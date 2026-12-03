@@ -97,3 +97,87 @@ def test_the_dice_route(new_game, db, player_api):
     assert log.action_data["why"] == "siege of Ascalon" and log.action_data["text"] == r["text"]
     assert api("POST", f"/games/{g['id']}/cos/dice", json={"kind": "bones", "n": 1}, ok=False).status_code == 400
     assert player_api("p7")("POST", f"/games/{g['id']}/cos/dice", json={"kind": "d10", "n": 1}, ok=False).status_code == 403
+
+
+def _engagement(b_fortified=False, engagement=1):
+    gv = {}
+    B.open_battle(gv, "Dorylaeum", ["jerusalem"], ["seljuk"], b_fortified)
+    gv["cos_battle"]["engagement"] = engagement
+    return gv
+
+
+def test_rolling_an_engagement_unit_by_unit():
+    gv = _engagement()
+    seated = ["jerusalem", "seljuk"]
+    # Full Deployment against a Feint in the 1st engagement: Jerusalem's units are debuffed
+    B.pick(gv, "jerusalem", "FD", 0, "Baldwin", "", seated,
+           detail=[{"n": 2, "s": "P", "vet": True}, {"n": 1, "s": "H"}], adv=1)
+    # Feint: the mounted missile cavalry is buffed and grants 1 advantage die each
+    _, rec = B.pick(gv, "seljuk", "F", 0, "Kilij Arslan", "", seated,
+                    detail=[{"n": 2, "s": "M", "cav": "missile"}])
+    assert rec["picks"]["jerusalem"]["units"] == 3
+    # combat: 1 sword 2 skull 3-4 blank 5 V 6-7 G 8 H 9 P 10 M; advantage: 1-2 E 3-4 E+W 5-7 shield
+    # 8-9 sword+shield 10 shield+shield
+    lines, res = B.resolve(gv, _fixed([10, 5, 1, 2, 8, 10, 8, 1]))
+    jer, sel = res["powers"]["jerusalem"], res["powers"]["seljuk"]
+    assert [r["as"] for r in jer["rolls"]] == ["M", "P"] and "debuffed" in jer["notes"][0]
+    assert (jer["routs"], jer["shatters"], jer["self_routs"]) == (1, 2, 0)        # M: rout; V veteran, sword P: shatters
+    assert sel["rolls"][0]["as"] == "P" and sel["adv_dice"] == 2
+    assert (sel["routs"], sel["shatters"], sel["self_routs"]) == (0, 0, 1)        # skull: its own rout; H is above P
+    att, dfn = res["sides"]["attackers"], res["sides"]["defenders"]
+    assert (att["shields"], dfn["swords"], dfn["shields"], dfn["engineer"]) == (2, 1, 1, 1)
+    assert att["suffered"] == {"routs": 0, "shatters": 0, "cancelled": 1, "downgraded": 0, "excess": 0}
+    # 1 + 1 routs, 2 shatters; the shield turns a shatter into a rout: 3 routs on 2 units, 1 becomes a shatter
+    assert dfn["suffered"] == {"routs": 2, "shatters": 2, "cancelled": 0, "downgraded": 1, "excess": 1}
+    assert att["inflicted"] == 4 and "Seljuks of Rum: 2 rout(s) to take" in " ".join(lines)
+    assert gv["cos_battle"]["history"][0]["rolled"] == res
+    try:
+        B.resolve(gv, _fixed([1] * 20))
+        assert False
+    except ValueError as e:
+        assert "has been rolled" in str(e)
+
+
+def test_a_fighting_retreat_stops_the_engagement():
+    gv = _engagement()
+    seated = ["jerusalem", "seljuk"]
+    B.pick(gv, "jerusalem", "FD", 0, "", "", seated, detail=[{"n": 4, "s": "P"}])
+    B.pick(gv, "seljuk", "FR", 0, "", "", seated, detail=[{"n": 2, "s": "M"}])
+    lines, res = B.resolve(gv, _fixed([]))
+    assert res["stopped"] == "seljuk" and "Fighting Retreat" in lines[0]
+
+
+def test_rolling_needs_every_side_listed(new_game, db, player_api):
+    g = new_game("cos")
+    gid = g["id"]
+    jer, sel = player_api("p1"), player_api("p6")
+    bt = lambda api, f, **b: api("POST", f"/games/{gid}/cos/battle", params={"faction": f}, json=b)
+    bt(jer, "jerusalem", action="open", where="Ascalon", attackers=["jerusalem"], defenders=["seljuk"])
+    bt(jer, "jerusalem", action="pick", tactic="VS", detail=[{"n": 2, "s": "H", "cav": "heavy"}], adv=1)
+    bt(sel, "seljuk", action="pick", tactic="VS", units=3)
+    r = jer("POST", f"/games/{gid}/cos/battle", params={"faction": "jerusalem"}, json={"action": "roll"}, ok=False)
+    assert r.status_code == 400 and "Seljuks" in r.json()["detail"]
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    gv = dict(game.game_variables)
+    gv["cos_battle"] = {**gv["cos_battle"], "engagement": 2, "revealed": None, "picks_in": []}
+    game.game_variables = gv
+    db.commit()
+    bt(jer, "jerusalem", action="pick", tactic="VS", detail=[{"n": 2, "s": "H", "cav": "heavy"}], adv=1)
+    rev = bt(sel, "seljuk", action="pick", tactic="FD", detail=[{"n": 3, "s": "M"}], gift=2).json()["revealed"]
+    assert rev["picks"]["seljuk"]["detail"][0]["s"] == "M"
+    r = bt(jer, "jerusalem", action="roll").json()
+    s = r["revealed"]["rolled"]["sides"]
+    assert s["attackers"]["adv"] == 1 + 2 + 2              # its own, 2 heavy cavalry in VS, 2 granted by the Seljuks
+    assert r["battle"]["history"][-1]["rolled"] == r["revealed"]["rolled"]
+    db.expire_all()
+    assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_engagement_rolled").count() == 1
+    assert bad_rows_refused(jer, gid)
+
+
+def bad_rows_refused(api, gid):
+    for rows in ([{"n": 0, "s": "P"}], [{"n": 1, "s": "X"}], [{"n": 1, "s": "P", "buff": 5}], [{"n": 1, "s": "P", "cav": "camel"}]):
+        r = api("POST", f"/games/{gid}/cos/battle", params={"faction": "jerusalem"}, ok=False,
+                json={"action": "pick", "tactic": "VS", "detail": rows})
+        assert r.status_code == 400, rows
+    return True

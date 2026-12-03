@@ -4,7 +4,7 @@ import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=1';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=4';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=1';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=2';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
 
@@ -9798,6 +9798,8 @@ function _formatLogEntryText(e) {
       const ps = Object.entries(d.picks || {}).map(([w, p]) => `${f(w)} ${esc(({ F: 'Feint', S: 'Skirmish', VS: 'Vanguard Strike', FD: 'Full Deployment', FR: 'Fighting Retreat' })[p.tactic] || p.tactic)} (${p.units})${p.noble ? ` with ${esc(p.noble)}` : ''}`).join('; ');
       return `⚔ ${esc(d.where || '')}, engagement ${d.engagement}: ${ps}${(d.warnings || []).length ? `. ⚠ ${(d.warnings || []).map(esc).join('; ')}` : ''} <span class="auto-badge auto-full" title="Revealed together by CASTLE">⚙ auto</span>`;
     }
+    case 'cos_engagement_rolled':
+      return `🎲 ${(d.lines || []).map(esc).join(' ')} <span class="auto-badge auto-full" title="Rolled by CASTLE">⚙ auto</span>`;
     case 'cos_battle_next':
       return `⚔ ${esc(d.where || '')}: engagement ${d.engagement}`;
     case 'cos_battle_end':

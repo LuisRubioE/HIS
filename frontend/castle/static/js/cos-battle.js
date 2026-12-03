@@ -3,7 +3,7 @@
 // all are in (POST /cos/battle, castle/games/cos/battle.py); each power reads
 // its own pick at /cos/battle/mine.
 
-let S = null;   // { gid, saving, mine, mineKey, last, locs }
+let S = null;   // { gid, saving, mine, mineKey, last, locs, rows, rowsKey }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POWERS = ['jerusalem', 'antioch', 'artoquids', 'fatimids', 'byzantium', 'seljuk'];
@@ -13,6 +13,23 @@ const DICE = [['combat', 'Combat (d10)'], ['advantage', 'Advantage (fort)'], ['m
   ['move-desert', 'Move event: desert'], ['move-mountains', 'Move event: mountains'], ['move-water', 'Move event: water'],
   ['pip', 'Pip (explodes on 2)'], ['d10', 'd10 (0-9)'], ['2d6', '2d6']];
 const TACTICS = { F: 'Feint', S: 'Skirmish', VS: 'Vanguard Strike', FD: 'Full Deployment', FR: 'Fighting Retreat' };
+const STR = { G: 'Garrison', M: 'Militia', P: 'Professional', H: 'Heavy' };
+const SIDE = { attackers: 'Attackers', defenders: 'Defenders' };
+// Fortification and port advantage dice (Guidebook 12.2.2), for the defenders who did not Vanguard Strike
+const FORTS = [['', 'None'], ['port1', 'Circled port: 1 die'], ['port2', 'Triangle port: 2 dice'],
+  ['town', 'Town or city: 1 per 2 defending units (only if the units equal its DV)'],
+  ['castle', 'Castle, strong walled city, metropolis: 1 per defending unit'], ['fortress', 'Fortress: 2 per defending unit']];
+
+function fortDice(kind, units, breaches, dv) {
+  let n = 0;
+  if (kind === 'port1') n = 1;
+  else if (kind === 'port2') n = 2;
+  else if (kind === 'town') n = units === dv ? Math.floor(units / 2) : 0;
+  else if (kind === 'castle') n = units;
+  else if (kind === 'fortress') n = 2 * units;
+  if (!kind.startsWith('port')) n -= breaches;
+  return Math.max(0, n);
+}
 
 export function cosBattleBusy() {
   return !!(S && S.saving > 0);
@@ -31,7 +48,7 @@ export async function renderCosBattle(game, ctx) {
   const host = document.getElementById('cos-battle-section');
   if (!host) return;
   if (!game || game.game_type_code !== 'cos') { host.hidden = true; host.innerHTML = ''; S = null; return; }
-  if (!S || S.gid !== game.id) S = { gid: game.id, saving: 0, mine: null, mineKey: null, last: null, locs: null, open: false };
+  if (!S || S.gid !== game.id) S = { gid: game.id, saving: 0, mine: null, mineKey: null, last: null, locs: null, open: false, rows: null, rowsKey: null };
   host.hidden = false;
   const b = (game.game_variables || {}).cos_battle || null;
   const me = ctx.faction();
@@ -41,6 +58,12 @@ export async function renderCosBattle(game, ctx) {
   if (inIt && S.mineKey !== key) {
     try { S.mine = await ctx.api.cosBattleMine(game.id, me); S.mineKey = key; } catch (e) { S.mine = null; }
   } else if (!inIt) S.mine = null;
+  const rk = JSON.stringify([b && b.seq, b && b.engagement]);
+  if (S.rowsKey !== rk) {
+    const d = S.mine && S.mine.pick && S.mine.pick.detail;
+    S.rows = d ? d.map(r => ({ ...r })) : [{ n: 1, s: 'P', vet: false, cav: '', buff: 0 }];
+    S.rowsKey = rk;
+  }
   const locs = ro ? [] : await locations();
   host.innerHTML = `<details class="cos-battle" ${S.open || (b && b.open) ? 'open' : ''}><summary>Dice and battles</summary>
     <div class="cos-battle-body">
@@ -61,14 +84,46 @@ function diceHtml() {
   </div>`;
 }
 
+function rowText(r) {
+  return `${r.n} ${r.s}${r.vet ? ' veteran' : ''}${r.cav ? ` ${r.cav} cav.` : ''}${r.buff ? ` (${r.buff > 0 ? '+' : ''}${r.buff})` : ''}`;
+}
+
 function picksTable(rec) {
-  return `<table class="cos-battle-picks"><thead><tr><th>Power</th><th>Tactic</th><th>Units</th><th>Noble</th><th>Note</th></tr></thead><tbody>
+  return `<table class="cos-battle-picks"><thead><tr><th>Power</th><th>Tactic</th><th>Units</th><th>Advantage dice</th><th>Noble</th><th>Note</th></tr></thead><tbody>
     ${Object.entries(rec.picks).map(([f, p]) => `<tr><td><span class="faction-${esc(f)}">${esc(L(f))}</span></td><td>${esc(TACTICS[p.tactic] || p.tactic)}</td>
-      <td>${p.units}</td><td>${esc(p.noble || '')}</td><td>${esc(p.note || '')}</td></tr>`).join('')}</tbody></table>
-    ${(rec.warnings || []).length ? `<ul class="cos-battle-warn">${rec.warnings.map(w => `<li>⚠ ${esc(w)}</li>`).join('')}</ul>` : ''}`;
+      <td>${p.units}${p.detail ? `<div class="text-muted text-xs">${p.detail.map(rowText).map(esc).join(', ')}</div>` : ''}</td>
+      <td>${p.detail ? `${p.adv || 0}${p.gift ? `, gives ${p.gift}` : ''}${p.foraging ? ' · foraging' : ''}` : ''}</td>
+      <td>${esc(p.noble || '')}</td><td>${esc(p.note || '')}</td></tr>`).join('')}</tbody></table>
+    ${(rec.warnings || []).length ? `<ul class="cos-battle-warn">${rec.warnings.map(w => `<li>⚠ ${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${rec.rolled ? rolledHtml(rec.rolled) : ''}`;
+}
+
+function rolledHtml(r) {
+  if (r.stopped) return `<p class="cos-bt-result">Fighting Retreat: ${esc(L(r.stopped))} stops the engagement and wins it. No dice.</p>`;
+  const powers = Object.entries(r.powers || {}).map(([f, p]) => `<li><span class="faction-${esc(f)}">${esc(L(f))}</span>
+      ${(p.notes || []).map(n => `<em>${esc(n)}</em>. `).join('')}${p.rolls.map(x => `${x.n} as ${esc(x.as)}${x.vet ? ' (vet.)' : ''}: ${x.faces.map(esc).join(', ')}`).join('; ')}
+      → ${p.routs} rout(s), ${p.shatters} shatter(s) inflicted${p.self_routs ? `, ${p.self_routs} skull(s) on itself` : ''}</li>`).join('');
+  const sides = Object.entries(r.sides || {}).map(([k, s]) => `<li><strong>${esc(SIDE[k])}</strong>: advantage ${s.adv_faces.length ? s.adv_faces.map(esc).join(', ') : 'none'}
+      (${s.swords} sword, ${s.shields} shield${s.engineer ? `, ${s.engineer} E` : ''}). <strong>Suffer ${s.suffered.routs} rout(s) and ${s.suffered.shatters} shatter(s)</strong>
+      <span class="text-muted text-xs">(shields cancelled ${s.suffered.cancelled}, turned ${s.suffered.downgraded} shatter(s) into routs${s.suffered.excess ? `; ${s.suffered.excess} rout(s) over the committed units became shatters` : ''}; damage inflicted ${s.inflicted})</span></li>`).join('');
+  return `<div class="cos-bt-result"><strong>The dice</strong><ul>${powers}</ul><ul>${sides}</ul>
+    <p class="text-muted text-xs">Receivers assign the routs (max 1 per committed unit); inflicters choose each shatter: rout a committed unit, shatter a routed one, steal 1/4 of the baggage econ, rout one in reserve, or try to capture a personality (advantage dice: E disbands, sword injures, all shields escape).</p></div>`;
+}
+
+function rowsHtml() {
+  return `<table class="cos-bt-rows"><thead><tr><th>Units</th><th>Strength</th><th>Veteran</th><th>Mounted cavalry</th><th>Buff</th><th></th></tr></thead><tbody>
+    ${S.rows.map((r, i) => `<tr data-row="${i}"><td><input type="number" min="1" max="99" data-k="n" value="${r.n}"></td>
+      <td><select data-k="s">${Object.entries(STR).map(([k, t]) => `<option value="${k}"${r.s === k ? ' selected' : ''}>${k}: ${t}</option>`).join('')}</select></td>
+      <td><input type="checkbox" data-k="vet"${r.vet ? ' checked' : ''}></td>
+      <td><select data-k="cav"><option value="">no</option><option value="missile"${r.cav === 'missile' ? ' selected' : ''}>missile</option><option value="heavy"${r.cav === 'heavy' ? ' selected' : ''}>heavy</option></select></td>
+      <td><select data-k="buff">${[-2, -1, 0, 1, 2].map(n => `<option value="${n}"${(r.buff || 0) === n ? ' selected' : ''}>${n > 0 ? '+' : ''}${n}</option>`).join('')}</select></td>
+      <td>${S.rows.length > 1 ? `<button class="btn-ghost btn-sm" data-delrow="${i}" title="Remove">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>
+    <button class="btn-ghost btn-sm" id="cos-bt-addrow">Add a row</button>
+    <span class="text-muted text-xs">Strength before the tactic: the server buffs or debuffs by the Battle Board. Buff: response cards. Dismounted cavalry fights as G.</span>`;
 }
 
 function battleHtml(b, me, ro, inIt, locs) {
+  S.me = me;
   if (!b || !b.open) {
     const last = b && b.history && b.history.length ? `<p class="text-muted text-xs">Last battle: ${esc(b.where)}${b.result ? `, ${esc(b.result)}` : ''}.</p>` : '';
     if (ro) return last;
@@ -92,7 +147,18 @@ function battleHtml(b, me, ro, inIt, locs) {
       <div class="cos-bt-tactics">${Object.entries(TACTICS).map(([k, t]) => `<label class="cos-bt-tactic" title="${esc(text[k] || '')}">
         <input type="radio" name="cos-bt-tactic" value="${k}"${pick && pick.tactic === k ? ' checked' : ''}> <strong>${esc(t)}</strong>
         <span class="text-muted text-xs">${esc(text[k] || '')}</span></label>`).join('')}</div>
-      <label>Units committed <input type="number" id="cos-bt-units" min="1" max="99" value="${pick ? pick.units : 1}"></label>
+      <div><strong>Committed units</strong> <div id="cos-bt-rowsbox">${rowsHtml()}</div></div>
+      <label>Advantage dice <input type="number" id="cos-bt-adv" min="0" max="40" value="${pick ? pick.adv || 0 : 0}" title="Noble's tactical skill, fortification, port; the tactic's cavalry dice are added by the server"></label>
+      ${b.fortified && b.defenders.includes(S.me) ? `<details class="cos-bt-fort"><summary>Fortification dice</summary>
+        <select id="cos-ft-kind">${FORTS.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
+        <label>Defending units (no garrisons) <input type="number" id="cos-ft-units" min="0" value="0"></label>
+        <label>Breaches <input type="number" id="cos-ft-br" min="0" value="0"></label>
+        <label>DV <input type="number" id="cos-ft-dv" min="0" value="0"></label>
+        <button class="btn-ghost btn-sm" id="cos-ft-add">Add to the advantage dice</button>
+        <span class="text-muted text-xs">Not if you Vanguard Strike.</span></details>` : ''}
+      <label>Dice granted to the opponent <input type="number" id="cos-bt-gift" min="0" max="40" value="${pick ? pick.gift || 0 : 0}" title="A noble with a negative tactical skill"></label>
+      <label>Shields cancel first <select id="cos-bt-shields"><option value="shatters">shatters (each turns into a rout)</option><option value="routs"${pick && pick.shields === 'routs' ? ' selected' : ''}>routs</option></select></label>
+      <label><input type="checkbox" id="cos-bt-forage"${pick && pick.foraging ? ' checked' : ''}> This stack has a Foraging token</label>
       <label>Noble <input type="text" id="cos-bt-noble" maxlength="80" value="${esc(pick ? pick.noble : '')}"></label>
       <label>Note <input type="text" id="cos-bt-note" maxlength="200" value="${esc(pick ? pick.note : '')}" placeholder="buffs, debuffs, cards…"></label>
       <button class="btn-primary btn-sm" id="cos-bt-pick">${pick ? 'Change' : 'Choose'}</button></div>`;
@@ -103,9 +169,27 @@ function battleHtml(b, me, ro, inIt, locs) {
       <div class="text-muted text-xs">${revealedNow ? 'Revealed.' : `Tactics: ${status}`}</div></div>
     ${revealedNow ? picksTable(b.revealed) : ''}
     ${mine}
-    ${ro ? '' : `<div class="cos-bt-ctl">${revealedNow && b.engagement < 3 ? '<button class="btn-ghost btn-sm" id="cos-bt-next">Next engagement</button>' : ''}
+    ${ro ? '' : `<div class="cos-bt-ctl">${revealedNow && !b.revealed.rolled && Object.values(b.revealed.picks).every(p => p.detail) ? '<button class="btn-primary btn-sm" id="cos-bt-roll">Roll the engagement</button>' : ''}
+      ${revealedNow && b.engagement < 3 ? '<button class="btn-ghost btn-sm" id="cos-bt-next">Next engagement</button>' : ''}
       <button class="btn-ghost btn-sm" id="cos-bt-end">End the battle</button></div>`}
     ${older.length ? `<details><summary>Earlier engagements</summary>${older.map(r => `<div><em>Engagement ${r.engagement}</em>${picksTable(r)}</div>`).join('')}</details>` : ''}`;
+}
+
+// The units table is redrawn on its own, so the rest of the unsent pick stays as typed.
+function wireRows(host) {
+  const box = host.querySelector('#cos-bt-rowsbox');
+  if (!box) return;
+  const redraw = () => { box.innerHTML = rowsHtml(); wireRows(host); };
+  box.querySelectorAll('.cos-bt-rows [data-row]').forEach(tr => {
+    const i = Number(tr.dataset.row);
+    tr.querySelectorAll('[data-k]').forEach(el => el.addEventListener('change', () => {
+      const k = el.dataset.k;
+      S.rows[i][k] = k === 'vet' ? el.checked : k === 'n' || k === 'buff' ? Number(el.value) : el.value;
+    }));
+  });
+  box.querySelectorAll('[data-delrow]').forEach(bt => bt.addEventListener('click', () => { S.rows.splice(Number(bt.dataset.delrow), 1); redraw(); }));
+  const add = box.querySelector('#cos-bt-addrow');
+  if (add) add.onclick = () => { S.rows.push({ n: 1, s: 'M', vet: false, cav: '', buff: 0 }); redraw(); };
 }
 
 function wire(host, game, ctx, b, me) {
@@ -133,13 +217,25 @@ function wire(host, game, ctx, b, me) {
     send(() => ctx.api.cosBattle(game.id, { action: 'open', where: q('#cos-bt-where').value.trim(), attackers: side('a'),
       defenders: side('d'), fortified: q('#cos-bt-fort').checked }, me), open);
   };
+  wireRows(host);
+  const ft = q('#cos-ft-add');
+  if (ft) ft.onclick = () => {
+    const n = fortDice(q('#cos-ft-kind').value, Number(q('#cos-ft-units').value) || 0, Number(q('#cos-ft-br').value) || 0, Number(q('#cos-ft-dv').value) || 0);
+    q('#cos-bt-adv').value = Number(q('#cos-bt-adv').value || 0) + n;
+  };
   const pick = q('#cos-bt-pick');
   if (pick) pick.onclick = () => {
     const t = host.querySelector('input[name=cos-bt-tactic]:checked');
     if (!t) { alert('Choose a tactic.'); return; }
-    send(() => ctx.api.cosBattle(game.id, { action: 'pick', tactic: t.value, units: Number(q('#cos-bt-units').value),
+    const detail = S.rows.map(r => ({ n: Number(r.n), s: r.s, vet: !!r.vet, cav: r.cav || '', buff: Number(r.buff) || 0 }));
+    if (detail.some(r => !Number.isInteger(r.n) || r.n < 1)) { alert('Each row is 1 or more units.'); return; }
+    send(() => ctx.api.cosBattle(game.id, { action: 'pick', tactic: t.value, detail,
+      adv: Number(q('#cos-bt-adv').value) || 0, gift: Number(q('#cos-bt-gift').value) || 0,
+      shields: q('#cos-bt-shields').value, foraging: q('#cos-bt-forage').checked,
       noble: q('#cos-bt-noble').value.trim() || null, note: q('#cos-bt-note').value.trim() || null }, me), pick);
   };
+  const rollB = q('#cos-bt-roll');
+  if (rollB) rollB.onclick = () => send(() => ctx.api.cosBattle(game.id, { action: 'roll' }, me), rollB);
   const next = q('#cos-bt-next');
   if (next) next.onclick = () => send(() => ctx.api.cosBattle(game.id, { action: 'next' }, me), next);
   const end = q('#cos-bt-end');
