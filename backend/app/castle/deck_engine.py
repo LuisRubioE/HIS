@@ -7088,12 +7088,17 @@ def discard_from_loot(
 
 def _cos_initial_setup(db: Session, game: models.CastleGame, user_id=None, user_name: str = "") -> None:
     """Castles of Sand (beta): the calendar, the empty ledgers and the 1110
-    event decks with the first New Year draw (games/cos). The board itself is
-    placed by hand."""
-    from .games.cos import setup as COS, decks as COSD
-    gv = dict(game.game_variables or {})
+    event decks with the first New Year draw, and the markers of the 1110
+    scenario the server can place on the boards (games/cos). The rest of the
+    board is placed by hand, from the list the page shows."""
+    import copy as _copy
+    from .games.cos import setup as COS, decks as COSD, board as COSB
+    gv = _copy.deepcopy(dict(game.game_variables or {}))
     for k, v in COS.initial_gv().items():
         gv.setdefault(k, v)
+    if COSB.KEY not in gv:
+        board_rep = COSB.set_up_1110(gv)
+        _log(db, game.id, 1, user_id, user_name, "cos_board_1110", board_rep)
     game.game_variables = gv
     db.flush()
     if not any(i.deck_type in COSD.EVENT_DECKS for i in COSD._insts(db, game, state="in_deck")):

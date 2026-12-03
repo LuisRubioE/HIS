@@ -2260,6 +2260,83 @@ def cos_keep_offer(
     return {"kept": kept.card.name if kept else None, "returned": back}
 
 
+class _CosBoardIn(BaseModel):
+    ops: List[dict]
+
+
+@router.post("/games/{game_id}/cos/board")
+def cos_board_ops(
+    game_id: int, body: _CosBoardIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: place, move, flip or take off pieces on the boards.
+
+    The operations are applied by the server, one by one, to the board as it is
+    now (games/cos/board.py), so two players moving pieces at the same time do
+    not undo each other. An operation on a piece that is gone is refused alone."""
+    import copy as _copy
+    from ..games.cos import board as COSB
+    from .games import _assert_participant
+    game = db.query(castle_models.CastleGame).filter(
+        castle_models.CastleGame.id == game_id).with_for_update().first()
+    if not game:
+        raise HTTPException(404, "Game not found")
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    _assert_participant(game, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        st, lines, refused = COSB.apply_ops(gv, body.ops)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if st != COSB.state(gv):
+        gv[COSB.KEY] = st
+        game.game_variables = gv
+        if lines:
+            deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                             "cos_board", {"faction": faction, "lines": lines[:12], "more": max(0, len(lines) - 12)})
+        db.commit()
+    return {"board": st, "refused": refused}
+
+
+class _CosTreasuryIn(BaseModel):
+    power: str
+    value: int = Field(..., ge=0, le=99999)
+
+
+@router.post("/games/{game_id}/cos/treasury")
+def cos_treasury(
+    game_id: int, body: _CosTreasuryIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: set a power's treasury (econ), shown on its faction board."""
+    import copy as _copy
+    from ..games.cos import setup as COS
+    from .games import _assert_participant
+    game = db.query(castle_models.CastleGame).filter(
+        castle_models.CastleGame.id == game_id).with_for_update().first()
+    if not game:
+        raise HTTPException(404, "Game not found")
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    _assert_participant(game, current_user)
+    if body.power not in COS.ORDER:
+        raise HTTPException(400, f"No power {body.power!r}")
+    gv = _copy.deepcopy(game.game_variables or {})
+    cos = gv.setdefault("cos", {})
+    tr = cos.setdefault("treasury", {})
+    before = tr.get(body.power)
+    if before != body.value:
+        tr[body.power] = body.value
+        game.game_variables = gv
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_treasury", {"faction": faction, "power": body.power, "before": before, "after": body.value})
+        db.commit()
+    return {"treasury": tr}
+
+
 @router.post("/games/{game_id}/tm/actions")
 def tm_actions_do(
     game_id: int, body: _TmActionIn, faction: Optional[str] = Query(None),

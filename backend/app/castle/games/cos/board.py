@@ -1,0 +1,252 @@
+"""Castles of Sand: the boards and the pieces on them.
+
+The boards (the map, the six faction boards and the Agreement Board) are
+pictures from the TTS module; the page draws the pieces over them where the
+players put them. Nothing is enforced: a piece is a picture at a point.
+
+The definition (boards, the 242 named locations of the map, the piece
+catalogue) is ``frontend/castle/static/data/cos-board.json``, built from the
+TTS folder. Coordinates are board units: PDF points for the map (2016 x 3168),
+points at 72 per inch for the other boards.
+
+State: ``game_variables.cos_board = {"seq": n, "pieces": [{id, p, b, x, y, f}]}``
+  id  the piece's number in this game
+  p   the catalogue piece (cos-board.json "pieces")
+  b   the board it is on ("map", a power, "trade")
+  x,y its centre, in board units
+  f   the face shown (0 front, 1 back)
+The list order is the drawing order: the last is on top.
+
+Changes come as operations (``apply_ops``) the server applies one by one on
+its own copy, so two players moving pieces at once never undo each other's
+work, which a whole-list save would.
+"""
+import copy
+import json
+import math
+import os
+from functools import lru_cache
+from typing import Dict, List, Optional, Tuple
+
+KEY = "cos_board"
+MAX_OPS = 300
+
+_DEF_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "..",
+                         "frontend", "castle", "static", "data", "cos-board.json")
+
+
+@lru_cache(maxsize=1)
+def definition() -> dict:
+    with open(_DEF_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def location(loc_id: str) -> Optional[dict]:
+    return next((l for l in definition()["locations"] if l["id"] == loc_id), None)
+
+
+def piece_name(pid: str) -> str:
+    pc = definition()["pieces"].get(pid)
+    return pc["n"] if pc else pid
+
+
+def board_name(bid: str) -> str:
+    b = definition()["boards"].get(bid)
+    return b["name"] if b else bid
+
+
+def where(b: str, x: float, y: float) -> str:
+    """Where a point is, in words: the nearest named location of the map if the
+    point is on it, else the board."""
+    if b != "map":
+        return f"the {board_name(b)} board" if not board_name(b).endswith("Board") else f"the {board_name(b)}"
+    best, bd = None, 1e9
+    for l in definition()["locations"]:
+        reach = 46 if l["kind"] == "major" else 24
+        d = math.hypot(l["x"] - x, l["y"] - y)
+        if d <= reach and d < bd:
+            best, bd = l, d
+    return best["name"] if best else "the map"
+
+
+def state(gv: dict) -> dict:
+    st = gv.get(KEY)
+    if not isinstance(st, dict) or not isinstance(st.get("pieces"), list):
+        st = {"seq": 0, "pieces": []}
+    return st
+
+
+def _num(v, name) -> float:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a number")
+    if math.isnan(f) or math.isinf(f):
+        raise ValueError(f"{name} must be a number")
+    return f
+
+
+def _place(b: str, x, y) -> Tuple[float, float]:
+    bd = definition()["boards"].get(b)
+    if not bd:
+        raise ValueError(f"No board {b!r}")
+    x, y = _num(x, "x"), _num(y, "y")
+    return round(min(max(x, 0.0), bd["w"]), 1), round(min(max(y, 0.0), bd["h"]), 1)
+
+
+def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
+    """Apply ``ops`` to a copy of the board state of ``gv``.
+
+    Returns (new state, journal lines, refusals). An operation that cannot be
+    done (a piece someone else just removed, an unknown picture) is refused on
+    its own; the others still apply.
+
+      {"op": "add",    "p": piece, "b": board, "x": .., "y": .., "f": 0}
+      {"op": "move",   "id": n, "x": .., "y": .., "b": board (optional)}
+      {"op": "flip",   "id": n}
+      {"op": "remove", "id": n}
+      {"op": "top",    "id": n}             bring to the top of its pile
+    """
+    if not isinstance(ops, list) or not ops:
+        raise ValueError("No operations")
+    if len(ops) > MAX_OPS:
+        raise ValueError(f"At most {MAX_OPS} operations at a time")
+    st = copy.deepcopy(state(gv))
+    pieces = st["pieces"]
+    cat = definition()["pieces"]
+    lines, refused = [], []
+
+    def find(i):
+        try:
+            i = int(i)
+        except (TypeError, ValueError):
+            return None
+        return next((m for m in pieces if m.get("id") == i), None)
+
+    for op in ops:
+        kind = (op or {}).get("op") if isinstance(op, dict) else None
+        try:
+            if kind == "add":
+                pid = op.get("p")
+                if pid not in cat:
+                    raise ValueError(f"No piece {pid!r}")
+                b = op.get("b") or "map"
+                x, y = _place(b, op.get("x"), op.get("y"))
+                nf = len(cat[pid].get("f") or [None])
+                f = int(op.get("f") or 0)
+                st["seq"] = int(st.get("seq") or 0) + 1
+                pieces.append({"id": st["seq"], "p": pid, "b": b, "x": x, "y": y, "f": f if 0 <= f < nf else 0})
+                lines.append(f"placed {cat[pid]['n']} in {where(b, x, y)}")
+            elif kind in ("move", "flip", "remove", "top"):
+                m = find(op.get("id"))
+                if not m:
+                    raise ValueError("That piece is no longer there")
+                name = piece_name(m["p"])
+                if kind == "move":
+                    b = op.get("b") or m["b"]
+                    x, y = _place(b, op.get("x"), op.get("y"))
+                    before = where(m["b"], m["x"], m["y"])
+                    m.update(b=b, x=x, y=y)
+                    pieces.remove(m)
+                    pieces.append(m)            # a moved piece lands on top
+                    after = where(b, x, y)
+                    lines.append(f"moved {name} from {before} to {after}" if before != after else f"moved {name} in {after}")
+                elif kind == "flip":
+                    nf = len(cat.get(m["p"], {}).get("f") or [None])
+                    if nf < 2:
+                        raise ValueError(f"{name} has one side")
+                    m["f"] = (int(m.get("f") or 0) + 1) % nf
+                    lines.append(f"flipped {name} in {where(m['b'], m['x'], m['y'])}")
+                elif kind == "remove":
+                    pieces.remove(m)
+                    lines.append(f"took {name} off {where(m['b'], m['x'], m['y'])}")
+                else:
+                    pieces.remove(m)
+                    pieces.append(m)
+            else:
+                raise ValueError(f"Unknown operation {kind!r}")
+        except ValueError as e:
+            refused.append(str(e))
+    return st, lines, refused
+
+
+# ── the 1110 scenario on the boards (Scenario Guide 2019, 9 to 16) ───────────
+
+# Track boxes of the map, in map units (measured on the v20261101 map).
+_BAGHDAD_CENTRAL = (1888.0, 2048.0)
+_FERVOR_ROW_Y = {"latin": 2975.0, "shia": 3041.0, "sunni": 3107.5}
+_FERVOR_BOX_X = [1165.6, 1205.3, 1245.0, 1284.8, 1324.5]      # Calm, 2, 3, 4, WAR!
+_YEAR_1110 = (1597.5, 2273.0)
+_PLAYER_TURN_1 = (1520.5, 2390.5)
+
+# 9.1, the Italian Quarters, by location (two scenario places are not on the 2026 map)
+ITALIAN_QUARTERS = {
+    "pisa": [("antioch", 1), ("lattikeh", 1)],
+    "genoa": [("jableh", 2), ("gibelet", 2), ("tripoli", 1), ("ceasarea", 1), ("acre", 1), ("arsuf", 1)],
+    "venice": [("constantinople", 1), ("acre", 1), ("alexandria", 1), ("callipoli", 1), ("abydos", 1), ("smyrna", 1)],
+}
+
+TREASURY_1110 = {"byzantium": 100, "fatimids": 100, "seljuk": 80, "antioch": 60, "jerusalem": 60, "artoquids": 60}
+
+# What the guide asks for that the server cannot do for the players: which unit
+# or noble counter is meant is not said, or the players choose.
+TODO_1110 = [
+    "Byzantium: capital Constantinople. Distribute 14 depletion, 10 devastation and 7 unrest in owned territory, half of it in Areas 5, 6, 8 and 9. Nobles as on the faction board.",
+    "Seljuks of Rum: capital Iconium. 1 unit each in Kara Hissar, Kastamone and Laodicea on the Lycus. Distribute 3 depletion, 2 unrest and 1 devastation in owned territory.",
+    "Antioch: capital Antioch. Distribute 4 devastation, 3 depletion and 2 unrest in owned territory.",
+    "Artoquids: capital Mardin.",
+    "Jerusalem: capital Jerusalem. Distribute 3 depletion, 2 unrest and 1 devastation in owned territory.",
+    "Fatimids: capital Fustat. 1 unit in Sidon. Distribute 6 depletion, 4 unrest and 3 devastation in owned territory.",
+    "Seljuks, Antioch, Artoquids and Fatimids: 2 devastation, 2 depletion and 2 unrest each between the NPP locations of their theater.",
+    "Damascus, if an NPP: active and besieging Baalbek (NPP defense, 1 breach, a Levant noble with the Head card, an engineer with weapons); in Damascus a Levant noble with the Area 21 title.",
+    "Holy Warriors: European noble #1, the King of Norway, in Mediterranean Powers #3 with 2 European professional naval units, 1 European professional heavy infantry, 2 European militia infantry and 25 econ. Primary target Beirut, secondary Sidon.",
+    "Available mercenaries: one of each listed per Area (Scenario Guide 2019, 15).",
+    "Each noble and embassy: 3 econ.",
+]
+
+
+def _near(loc: dict, k: int, n: int) -> Tuple[float, float]:
+    """Where the k-th of n markers sits on a location: under its lower left,
+    fanned so that all show."""
+    r = 40.0 if loc["kind"] == "major" else 17.0
+    return round(loc["x"] - r * 0.55 + k * 9.0, 1), round(loc["y"] + r * 0.6 + k * 4.0, 1)
+
+
+def set_up_1110(gv: dict) -> dict:
+    """Put on the boards what the 1110 scenario places and the server can
+    place without guessing; return a report with what was not placed."""
+    st = {"seq": 0, "pieces": []}
+
+    def put(pid, b, x, y, f=0):
+        st["seq"] += 1
+        st["pieces"].append({"id": st["seq"], "p": pid, "b": b, "x": round(x, 1), "y": round(y, 1), "f": f})
+
+    put("turn-token", "map", *_YEAR_1110)
+    put("turn-token", "map", *_PLAYER_TURN_1)
+    put("baghdad-policy-token", "map", *_BAGHDAD_CENTRAL)
+    put("fervor-christian", "map", _FERVOR_BOX_X[4], _FERVOR_ROW_Y["latin"])     # Latin: War!
+    put("fervor-sunni", "map", _FERVOR_BOX_X[1], _FERVOR_ROW_Y["sunni"])         # 2nd box from the left
+    put("fervor-shia", "map", _FERVOR_BOX_X[2], _FERVOR_ROW_Y["shia"])           # centre box
+
+    missing = []
+    for city, places in ITALIAN_QUARTERS.items():
+        for loc_id, n in places:
+            loc = location(loc_id)
+            if not loc:
+                missing.append(f"{n} {city.capitalize()} quarter{'s' if n > 1 else ''} in {loc_id.capitalize()}")
+                continue
+            already = sum(1 for m in st["pieces"] if m["p"].startswith("iq-") and _owner(m, loc))
+            for k in range(n):
+                put(f"iq-{city}", "map", *_near(loc, already + k, n))
+
+    gv[KEY] = st
+    cos = gv.setdefault("cos", {})
+    cos["treasury"] = dict(TREASURY_1110)
+    cos["setup_todo"] = list(TODO_1110) + (
+        [f"Italian Quarters not on the 2026 map: {', '.join(missing)}. Place them by hand."] if missing else [])
+    return {"placed": len(st["pieces"]), "missing_places": missing}
+
+
+def _owner(m: dict, loc: dict) -> bool:
+    r = 60.0 if loc["kind"] == "major" else 30.0
+    return m["b"] == "map" and math.hypot(m["x"] - loc["x"], m["y"] - loc["y"]) <= r

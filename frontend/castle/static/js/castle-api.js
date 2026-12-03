@@ -488,6 +488,15 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/keep-offer${q}`, { keep });
   },
+  // Castles of Sand boards: place, move, flip, take off pieces (operations applied by the server)
+  async cosBoard(gameId, ops, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/board${q}`, { ops });
+  },
+  async cosTreasury(gameId, power, value, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/treasury${q}`, { power, value });
+  },
   async tmActions(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/actions${q}`);

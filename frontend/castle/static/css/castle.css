@@ -2050,3 +2050,42 @@ body.map-max-on { overflow: hidden; }
 .cos-offer { margin-top: .8rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
 .cos-offer-card { margin: .5rem 0; padding-top: .4rem; border-top: 1px dashed var(--border); }
 .cos-offer-card .hand-card-desc { font-size: .9rem; margin: .3rem 0 .4rem; }
+
+/* Castles of Sand boards (cos-map.js): the board, the piece palette beside it */
+.cos-board-head { flex-wrap: wrap; gap: .5rem; }
+.cos-board-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: .6rem; align-items: start; }
+.cos-board-wrap.cos-ro { grid-template-columns: minmax(0, 1fr); }
+.cos-board-canvas { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.cos-board-svg { max-height: 82vh; touch-action: none; }
+.cos-palette { display: flex; flex-direction: column; gap: .35rem; max-height: 82vh; }
+.cos-palette select, .cos-palette input { width: 100%; }
+.cos-pal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr)); gap: .25rem; overflow-y: auto;
+  padding: .25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-pal-item { padding: 2px; border: 2px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; line-height: 0; }
+.cos-pal-item img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; }
+.cos-pal-item:hover { border-color: var(--border); }
+.cos-pal-item.active { border-color: #a4462c; background: rgba(164, 70, 44, .15); }
+.cos-drawn { display: inline-flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; border-radius: 4px;
+  font: 700 .85rem/1 sans-serif; }
+.cos-loc { fill: transparent; stroke: none; cursor: pointer; }
+.cos-loc:hover { stroke: #a4462c; stroke-width: 3; stroke-dasharray: 6 4; }
+.cos-piece { cursor: grab; }
+.cos-ro .cos-piece { cursor: default; }
+.cos-piece.cos-dragging { opacity: .8; cursor: grabbing; }
+.cos-sel { fill: none; stroke: #ffd400; stroke-width: 3; }
+.cos-flash { fill: none; stroke: #ffd400; stroke-width: 6; animation: cos-flash 1.2s ease-in-out 2; }
+@keyframes cos-flash { 50% { stroke-opacity: .2; } }
+.cos-selbar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .4rem; padding: .4rem .6rem;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-selbar select { width: auto; }
+.cos-extra { margin-top: .5rem; }
+.cos-extra details { margin-top: .4rem; }
+.cos-extra summary { cursor: pointer; font-weight: 600; }
+.cos-todo ul { margin: .4rem 0 0 1.2rem; font-size: .9rem; }
+.cos-situation img { display: block; max-width: 100%; margin-top: .4rem; border: 1px solid var(--border); }
+.cos-treasury { display: flex; gap: .5rem; align-items: end; }
+.cos-treasury input { width: 7rem; margin-left: .4rem; }
+@media (max-width: 760px) {
+  .cos-board-wrap { grid-template-columns: minmax(0, 1fr); }
+  .cos-palette { max-height: 14rem; }
+}

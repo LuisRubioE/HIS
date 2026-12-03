@@ -305,6 +305,11 @@ async function checkCosCalendar(page) {
   assert.deepEqual(order.map(t => t.replace(/^\d+\.\s*/, '')),
     ['Jerusalem', 'Antioch', 'Artoquids', 'Fatimids', 'Byzantium', 'Seljuks'], 'CoS: the 1110 turn order');
   assert.match(await page.locator('#game-detail-meta').innerText(), /Year 1110 · Turn 1\/6/i, 'CoS: the meta line');
+  // the map with the 1110 markers the server placed, and the boards' tabs
+  await page.waitForSelector('#cos-board-section .cos-piece', { timeout: 20000 });
+  assert.ok(await page.locator('#cos-board-section .cos-piece').count() >= 19, 'CoS: the 1110 markers are on the map');
+  assert.equal(await page.locator('#cos-board-section [data-cos-tab]').count(), 8, 'CoS: the map, six faction boards, agreements');
+  assert.ok(await page.locator('#cos-board-section .cos-loc').count() === 242, 'CoS: the named locations');
 }
 
 for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {

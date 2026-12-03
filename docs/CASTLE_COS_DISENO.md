@@ -75,10 +75,48 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   * "Byzantines Debase Coinage" es de 1095 en 2026; se ofrece a Bizancio
     igualmente, porque la guía la nombra.
 
-## 3. Pendiente
-* CoS 3: el mapa con sus lugares nombrados y colocación libre (movimiento por
-  áreas y conexiones más adelante, solo informativo), fichas de TTS,
-  tableros de facción y de acuerdos como paneles, despliegue inicial de 1110.
+## 3. Los tableros (CoS 3, hecho)
+
+* Ocho pestañas: el mapa, los seis tableros de facción y el Agreement Board,
+  con las imágenes de TTS (v20261101) en WebP. El mapa tiene dos tamaños; el
+  grande se carga al acercarse. Arrastrar desplaza, la rueda acerca.
+* Definición: `frontend/castle/static/data/cos-board.json` (tableros, lugares,
+  catálogo de fichas). El servidor la lee también (`games/cos/board.py`).
+  Unidades: puntos; el mapa mide 2016 x 3168, un tablero de facción 593 x 607.
+* Lugares: 242 nombres sacados del PDF del mapa (pdftotext -bbox), con su
+  nombre moderno, posición y tipo (82 grandes, 160 pequeños). Comprobados
+  sobre la imagen. Se buscan por cualquiera de los dos nombres. "ERDEK +
+  CYZIUS" y "CAUNOS + HEGIA" son un solo lugar cada uno.
+* Fichas: 907, en 15 grupos. Las 700 de unidades y nobles de TTS (hojas A1,
+  B1, B2, C1 y la milicia) no traen nombre: se llaman por su archivo (A1-001).
+  Las de dos caras (fortificación, castillo, demolición, brecha, +1/-1, comercio
+  interrumpido, ingenieros) se voltean. Control, barrios italianos y "no trade"
+  no tienen imagen en TTS: la página los dibuja.
+* Colocación libre: se elige una ficha en la paleta y se pulsa el tablero; en
+  un lugar nombrado queda sobre él, en abanico junto a las que ya están. Una
+  ficha se arrastra para moverla; pulsada, se puede voltear, duplicar, subir
+  encima, mandar a otro tablero o quitar.
+* Estado: `game_variables.cos_board` (`{seq, pieces: [{id, p, b, x, y, f}]}`).
+  Cambia solo por operaciones que aplica el servidor una a una
+  (`POST /cos/board`: add, move, flip, remove, top), con la fila de la partida
+  bloqueada; dos jugadores moviendo a la vez no se pisan, y una operación sobre
+  una ficha que ya no está se rechaza sola. El guardado general de variables
+  no puede tocarlo. El diario dice qué se movió y adónde (el lugar más cercano).
+* Tesorería por potencia en `cos.treasury`, editable en su tablero
+  (`POST /cos/treasury`). Bajo cada tablero, la página 2 del PDF: la situación
+  de la potencia en 1110.
+* Despliegue de 1110 hecho por el servidor al crear la partida: año y turno,
+  política de Bagdad (Central), fervor religioso (latino War!, suní 2.ª
+  casilla, chií centro), barrios italianos y tesorerías (Bizancio y Fatimíes
+  100, Selyúcidas 80, Antioquía, Jerusalén y Artóquidas 60). Lo que la guía no
+  identifica con una ficha concreta (unidades, nobles, devastación a repartir,
+  el Rey de Noruega, mercenarios) queda en una lista bajo el mapa.
+* Discrepancias con la guía de 2019, a confirmar con Daniel:
+  * Gibelet y Arsuf (2 + 1 barrios genoveses) no están en el mapa de 2026.
+  * Los marcadores de control y de barrio italiano están en las hojas de 2023
+    (`CoS Chit A`), no en TTS.
+
+## 4. Pendiente
 * CoS 4: la tabla de relaciones con sus efectos calculados por pareja,
   rivalidades y la tirada de fin de año (2d6) por el servidor; pujas de
   iniciativa, Main Event boca abajo y tácticas de batalla en secreto; dados
