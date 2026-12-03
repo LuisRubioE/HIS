@@ -16,6 +16,9 @@ Battles (Guidebook, Prepare Engagement; Battle Board v20250405): up to three
 engagements; in each, every player with a stack secretly picks a tactic and
 commits units, and all are revealed together. Only the Skirmish's one unit is
 enforced; the board's other restrictions are listed beside the reveal.
+Pair Off (Guidebook 11.2): the attacker pairs off the opposing stacks 1:1
+before 2:1, and all at 2:1 before 3:1; each pair fights on its own, so the
+damage is worked out pair by pair (cos_battle.pairs).
 Public: game_variables.cos_battle. Secret until the reveal:
 game_variables.cos_secret.tactics = {power: {tactic, units, noble, note}}.
 """
@@ -128,12 +131,69 @@ def open_battle(gv: dict, where: str, attackers: List[str], defenders: List[str]
         raise ValueError("A battle needs a power on each side")
     seq = int((gv.get("cos_battle") or {}).get("seq") or 0) + 1
     gv["cos_battle"] = {"open": True, "seq": seq, "where": where, "attackers": a, "defenders": d,
-                        "fortified": bool(fortified), "engagement": 1, "picks_in": [], "history": []}
+                        "fortified": bool(fortified), "engagement": 1, "picks_in": [], "history": [],
+                        "pairs": auto_pairs(a, d)}
     gv.setdefault("cos_secret", {}).setdefault("bids", {})
     gv["cos_secret"].setdefault("main", {})
     gv["cos_secret"]["tactics"] = {}
     return [f"Battle at {where}: {', '.join(map(_label, a))} attack {', '.join(map(_label, d))}"
             + (" (inside fortifications)" if fortified else "")]
+
+
+def auto_pairs(attackers: List[str], defenders: List[str]) -> List[dict]:
+    """The default Pair Off: the larger side's stacks, in order, dealt round the
+    smaller side's (1:1 for all before any 2:1, all 2:1 before any 3:1)."""
+    few, many = (defenders, attackers) if len(attackers) >= len(defenders) else (attackers, defenders)
+    groups = [[f] for f in few]
+    for i, f in enumerate(many):
+        groups[i % len(few)].append(f)
+    if few is defenders:
+        return [{"attackers": g[1:], "defenders": g[:1]} for g in groups]
+    return [{"attackers": g[:1], "defenders": g[1:]} for g in groups]
+
+
+def pairs_of(b: dict) -> List[dict]:
+    """The battle's pairs (a battle opened before Pair Off: the default)."""
+    return b.get("pairs") or auto_pairs(b["attackers"], b["defenders"])
+
+
+def _pair_text(p: dict) -> str:
+    return f"{' + '.join(map(_label, p['attackers']))} against {' + '.join(map(_label, p['defenders']))}"
+
+
+def set_pairs(gv: dict, faction: str, pairs) -> List[str]:
+    """Pair Off (Guidebook 11.2), by the attacker before the tactics are
+    picked: every stack in one pair, one stack facing one, two or three; as
+    many pairs as the smaller side has stacks, and no pair larger by more
+    than one stack than another."""
+    b = _battle(gv)
+    if faction not in b["attackers"]:
+        raise ValueError("The attacker pairs off the stacks")
+    if b["picks_in"] or (b.get("revealed") or {}).get("engagement") == b["engagement"]:
+        raise ValueError("Pair off before any tactic is picked in this engagement")
+    if not isinstance(pairs, list) or not pairs:
+        raise ValueError("List the pairs")
+    out, seen = [], []
+    for p in pairs:
+        p = p if isinstance(p, dict) else {}
+        a = [f for f in p.get("attackers") or [] if isinstance(f, str)]
+        d = [f for f in p.get("defenders") or [] if isinstance(f, str)]
+        if any(f not in b["attackers"] for f in a) or any(f not in b["defenders"] for f in d):
+            raise ValueError("A pair has a power that is not on that side of this battle")
+        if not a or not d or min(len(a), len(d)) != 1:
+            raise ValueError("Each pair is one stack against one or more")
+        out.append({"attackers": a, "defenders": d})
+        seen += a + d
+    everyone = b["attackers"] + b["defenders"]
+    if sorted(seen) != sorted(everyone):
+        raise ValueError("Every stack is in exactly one pair")
+    if len(out) != min(len(b["attackers"]), len(b["defenders"])):
+        raise ValueError("Pair off 1:1 before going to 2:1")
+    sizes = [max(len(p["attackers"]), len(p["defenders"])) for p in out]
+    if max(sizes) - min(sizes) > 1:
+        raise ValueError("Pair off all at 2:1 before going to 3:1")
+    b["pairs"] = out
+    return [f"{_label(faction)} pairs off at {b['where']}: " + "; ".join(map(_pair_text, out))]
 
 
 def _battle(gv: dict) -> dict:
@@ -204,7 +264,7 @@ def pick(gv: dict, faction: str, tactic: str, units: int, noble: str, note: str,
         return [f"{_label(faction)} has chosen a tactic"], None
     picks = {f: sec[f] for f in sides if f in sec}
     warnings = _warnings(b, picks)
-    rec = {"engagement": b["engagement"], "picks": picks, "warnings": warnings}
+    rec = {"engagement": b["engagement"], "picks": picks, "warnings": warnings, "pairs": pairs_of(b)}
     b["history"] = b["history"] + [rec]
     b["revealed"] = rec
     gv["cos_secret"]["tactics"] = {}
@@ -243,7 +303,7 @@ def _side_of(b: dict, f: str) -> str:
 
 def _tactic_effects(b: dict, f: str, p: dict, picks: Dict[str, dict]) -> Tuple[int, List[str]]:
     """The Battle Board's buff (+1) or debuff (-1) on all of a power's committed
-    units, from its tactic against the other side's."""
+    units, from its tactic against the other side's (``picks``: its pair's)."""
     t, eng = p["tactic"], b["engagement"]
     opp = [q for g, q in picks.items() if _side_of(b, g) != _side_of(b, f)]
     opp_t = {q["tactic"] for q in opp}
@@ -271,15 +331,19 @@ def _retreat_wins(b: dict, picks: Dict[str, dict]) -> Optional[str]:
 
 def resolve(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str], dict]:
     """Inflict Damage (Guidebook 12) for the revealed engagement: a combat die
-    per committed unit and the advantage dice, by the server.
+    per committed unit and the advantage dice, by the server, pair by pair
+    (Pair Off, 11.2): a stack's dice hit only the stacks it is paired with.
 
     A unit inflicts a rout on a G, M, P or H face up to its strength; a veteran
     a shatter on a V; a Professional or Heavy unit a shatter on a sword; a
     non-veteran suffers a rout on a skull. Advantage dice: each sword inflicts a
     rout; each shield cancels a rout suffered or turns a shatter into a rout (in
     the order the side chose). Routs suffered beyond one per committed unit
-    become shatters. Assigning them, captures, stolen econ, breaking and
-    pursuit stay with the players."""
+    become shatters. When two or three stacks face one, their dice and their
+    damage are pooled; the receiving players share the routs, and the inflicting
+    player chooses where each shatter falls (provisional: the Guidebook does not
+    say). Assigning them, captures, stolen econ, breaking and pursuit stay with
+    the players."""
     b = _battle(gv)
     rec = b.get("revealed")
     if not rec or rec.get("engagement") != b["engagement"]:
@@ -290,14 +354,43 @@ def resolve(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str],
     missing = [f for f, p in picks.items() if not p.get("detail")]
     if missing:
         raise ValueError("To roll, every side lists its committed units: missing " + ", ".join(map(_label, missing)))
-    fr = _retreat_wins(b, picks)
-    if fr:
-        res = {"stopped": fr, "powers": {}, "sides": {}}
-        lines = [f"{b['where']}, engagement {b['engagement']}: {_label(fr)}'s Fighting Retreat stops the engagement "
-                 "and wins it; no dice are rolled"]
-        _store(b, res)
-        return lines, res
-    powers, sides = {}, {"attackers": _blank(), "defenders": _blank()}
+    pairs = rec.get("pairs") or pairs_of(b)
+    lines = [f"{b['where']}, engagement {b['engagement']}:"]
+    powers, groups = {}, []
+    for pair in pairs:
+        members = [f for f in pair["attackers"] + pair["defenders"] if f in picks]
+        sub = {f: picks[f] for f in members}
+        if len(pairs) > 1:
+            lines.append(_pair_text(pair) + ":")
+        g = {"attackers": pair["attackers"], "defenders": pair["defenders"]}
+        if not any(f in sub for f in pair["attackers"]) or not any(f in sub for f in pair["defenders"]):
+            g["empty"] = True
+            lines.append("No tactic on one side of this pair: no dice")
+            groups.append(g)
+            continue
+        fr = _retreat_wins(b, sub)
+        if fr:
+            g.update(stopped=fr, sides={})
+            lines.append(f"{_label(fr)}'s Fighting Retreat stops the engagement and wins it; no dice are rolled")
+            groups.append(g)
+            continue
+        g["sides"] = _fight(b, sub, dice, powers, lines)
+        groups.append(g)
+    res = {"powers": powers, "groups": groups}
+    if len(groups) == 1:             # one pair: the whole battle, as before Pair Off
+        res["sides"] = groups[0].get("sides", {})
+        if groups[0].get("stopped"):
+            res["stopped"] = groups[0]["stopped"]
+            lines = [f"{b['where']}, engagement {b['engagement']}: {_label(res['stopped'])}'s Fighting Retreat "
+                     "stops the engagement and wins it; no dice are rolled"]
+    _store(b, res)
+    return lines, res
+
+
+def _fight(b: dict, picks: Dict[str, dict], dice: Callable[[int, int], List[int]],
+           powers: dict, lines: List[str]) -> dict:
+    """One pair's dice and damage: ``picks`` are its stacks' picks."""
+    sides = {"attackers": _blank(), "defenders": _blank()}
     for f, p in picks.items():
         side = sides[_side_of(b, f)]
         tb, notes = _tactic_effects(b, f, p, picks)
@@ -333,7 +426,6 @@ def resolve(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str],
         side["swords"] = sum(x.count("sword") for x in faces)
         side["shields"] = sum(x.count("shield") for x in faces)
         side["engineer"] = sum(1 for x in faces if x.startswith("E"))
-    lines = [f"{b['where']}, engagement {b['engagement']}:"]
     for name, side in sides.items():
         other = sides["defenders" if name == "attackers" else "attackers"]
         routs = other["routs"] + other["swords"] + side["self_routs"]
@@ -356,9 +448,7 @@ def resolve(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str],
         lines.append(f"{who}: {s['routs']} rout(s) to take (max 1 per committed unit) and {s['shatters']} shatter(s) "
                      f"for the other side to choose" + (f" (shields cancelled {s['cancelled']} and turned "
                      f"{s['downgraded']} shatter(s) into routs)" if s["cancelled"] or s["downgraded"] else "") + ".")
-    res = {"powers": powers, "sides": sides}
-    _store(b, res)
-    return lines, res
+    return sides
 
 
 def _blank() -> dict:

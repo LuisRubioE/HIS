@@ -181,3 +181,115 @@ def bad_rows_refused(api, gid):
                 json={"action": "pick", "tactic": "VS", "detail": rows})
         assert r.status_code == 400, rows
     return True
+
+
+def test_the_default_pair_off():
+    assert B.auto_pairs(["jerusalem"], ["seljuk"]) == [{"attackers": ["jerusalem"], "defenders": ["seljuk"]}]
+    # three against two: 1:1 for all, then the third makes a 2:1
+    assert B.auto_pairs(["jerusalem", "antioch", "byzantium"], ["seljuk", "fatimids"]) == [
+        {"attackers": ["jerusalem", "byzantium"], "defenders": ["seljuk"]},
+        {"attackers": ["antioch"], "defenders": ["fatimids"]}]
+    # the defenders outnumber
+    assert B.auto_pairs(["seljuk"], ["jerusalem", "antioch"]) == [{"attackers": ["seljuk"], "defenders": ["jerusalem", "antioch"]}]
+    gv = {}
+    B.open_battle(gv, "Antioch", ["jerusalem", "antioch"], ["seljuk", "fatimids"], False)
+    assert gv["cos_battle"]["pairs"] == [{"attackers": ["jerusalem"], "defenders": ["seljuk"]},
+                                         {"attackers": ["antioch"], "defenders": ["fatimids"]}]
+
+
+def _refused(fn, *args, says=""):
+    try:
+        fn(*args)
+    except ValueError as e:
+        assert says in str(e), str(e)
+        return True
+    raise AssertionError(f"accepted: {args}")
+
+
+def test_the_attacker_pairs_off_by_the_rules():
+    gv = {}
+    B.open_battle(gv, "Edessa", ["jerusalem", "antioch", "byzantium", "artoquids"], ["seljuk", "fatimids"], False)
+    one = lambda a, d: {"attackers": a, "defenders": d}
+    assert _refused(B.set_pairs, gv, "seljuk", [one(["jerusalem"], ["seljuk"])], says="attacker pairs off")
+    # three against one and one against one: all at 2:1 before 3:1
+    assert _refused(B.set_pairs, gv, "jerusalem", [one(["jerusalem", "antioch", "byzantium"], ["seljuk"]),
+                                                   one(["artoquids"], ["fatimids"])], says="before going to 3:1")
+    assert _refused(B.set_pairs, gv, "jerusalem", [one(["jerusalem", "antioch"], ["seljuk"])], says="exactly one pair")
+    assert _refused(B.set_pairs, gv, "jerusalem", [one(["jerusalem", "antioch"], ["seljuk", "fatimids"]),
+                                                   one(["byzantium", "artoquids"], [])], says="one stack against")
+    lines = B.set_pairs(gv, "antioch", [one(["jerusalem", "artoquids"], ["fatimids"]), one(["antioch", "byzantium"], ["seljuk"])])
+    assert "Jerusalem + Artoquids against Fatimids" in lines[0]
+    gv2 = {}
+    B.open_battle(gv2, "Acre", ["jerusalem", "antioch"], ["seljuk", "fatimids"], False)
+    # two against two: 1:1, not one 2:1 and an idle stack
+    assert _refused(B.set_pairs, gv2, "jerusalem", [one(["jerusalem", "antioch"], ["seljuk"]), one([], ["fatimids"])])
+    assert _refused(B.set_pairs, gv2, "jerusalem", [one(["jerusalem"], ["seljuk", "fatimids"]), one(["antioch"], [])])
+    B.set_pairs(gv2, "jerusalem", [one(["jerusalem"], ["fatimids"]), one(["antioch"], ["seljuk"])])
+    B.pick(gv2, "jerusalem", "VS", 1, "", "", ["jerusalem", "antioch", "seljuk", "fatimids"])
+    assert _refused(B.set_pairs, gv2, "jerusalem", [one(["jerusalem"], ["seljuk"]), one(["antioch"], ["fatimids"])],
+                    says="before any tactic")
+
+
+def test_each_pair_fights_on_its_own():
+    gv = {}
+    seated = ["jerusalem", "antioch", "seljuk", "fatimids"]
+    B.open_battle(gv, "Acre", ["jerusalem", "antioch"], ["seljuk", "fatimids"], False)
+    B.set_pairs(gv, "jerusalem", [{"attackers": ["jerusalem"], "defenders": ["fatimids"]},
+                                  {"attackers": ["antioch"], "defenders": ["seljuk"]}])
+    for f in seated:
+        _, rec = B.pick(gv, f, "VS", 0, "", "", seated, detail=[{"n": 1, "s": "H"}])
+    assert rec["pairs"][0]["defenders"] == ["fatimids"]
+    # pair 1: Jerusalem H (rout on its Fatimid opponent), Fatimids blank;
+    # pair 2: Antioch blank, Seljuks sword (a Heavy unit's shatter on Antioch)
+    lines, res = B.resolve(gv, _fixed([8, 3, 3, 1]))
+    g1, g2 = res["groups"]
+    assert g1["sides"]["defenders"]["suffered"]["routs"] == 1 and g1["sides"]["attackers"]["inflicted"] == 1
+    assert g2["sides"]["defenders"]["suffered"] == {"routs": 0, "shatters": 0, "cancelled": 0, "downgraded": 0, "excess": 0}
+    assert g2["sides"]["attackers"]["suffered"]["shatters"] == 1
+    assert "sides" not in res and "Jerusalem against Fatimids:" in lines
+    assert "Fatimids: 1 rout(s) to take" in " ".join(lines)
+
+
+def test_two_stacks_against_one_pool_their_damage():
+    gv = {}
+    seated = ["jerusalem", "antioch", "seljuk"]
+    B.open_battle(gv, "Dorylaeum", ["jerusalem", "antioch"], ["seljuk"], False)
+    B.pick(gv, "jerusalem", "VS", 0, "", "", seated, detail=[{"n": 1, "s": "H"}])
+    B.pick(gv, "antioch", "VS", 0, "", "", seated, detail=[{"n": 1, "s": "H"}])
+    B.pick(gv, "seljuk", "VS", 0, "", "", seated, detail=[{"n": 1, "s": "M"}])
+    # two H routs on the one Seljuk unit: the second becomes a shatter; the
+    # Seljuk M rout falls on the pair, for its two players to share
+    lines, res = B.resolve(gv, _fixed([8, 8, 10]))
+    s = res["sides"]
+    assert s["defenders"]["suffered"] == {"routs": 1, "shatters": 1, "cancelled": 0, "downgraded": 0, "excess": 1}
+    assert s["attackers"]["suffered"]["routs"] == 1 and s["attackers"]["committed"] == 2
+
+
+def test_a_fighting_retreat_stops_only_its_pair():
+    gv = {}
+    seated = ["jerusalem", "antioch", "seljuk", "fatimids"]
+    B.open_battle(gv, "Acre", ["jerusalem", "antioch"], ["seljuk", "fatimids"], False)
+    B.pick(gv, "jerusalem", "FD", 0, "", "", seated, detail=[{"n": 2, "s": "P"}])
+    B.pick(gv, "seljuk", "FR", 0, "", "", seated, detail=[{"n": 1, "s": "M"}])
+    B.pick(gv, "antioch", "VS", 0, "", "", seated, detail=[{"n": 1, "s": "H"}])
+    B.pick(gv, "fatimids", "VS", 0, "", "", seated, detail=[{"n": 1, "s": "H"}])
+    lines, res = B.resolve(gv, _fixed([8, 3]))
+    assert res["groups"][0]["stopped"] == "seljuk" and "stopped" not in res
+    assert res["groups"][1]["sides"]["defenders"]["suffered"]["routs"] == 1
+    assert set(res["powers"]) == {"antioch", "fatimids"}
+
+
+def test_pairing_off_through_the_route(new_game, db, player_api):
+    g = new_game("cos")
+    gid = g["id"]
+    jer, ant, sel = player_api("p1"), player_api("p2"), player_api("p6")
+    bt = lambda api, f, **b: api("POST", f"/games/{gid}/cos/battle", params={"faction": f}, json=b)
+    bt(jer, "jerusalem", action="open", where="Acre", attackers=["jerusalem", "antioch"], defenders=["seljuk", "fatimids"])
+    pairs = [{"attackers": ["jerusalem"], "defenders": ["fatimids"]}, {"attackers": ["antioch"], "defenders": ["seljuk"]}]
+    r = sel("POST", f"/games/{gid}/cos/battle", params={"faction": "seljuk"}, json={"action": "pair", "pairs": pairs}, ok=False)
+    assert r.status_code == 400 and "attacker" in r.json()["detail"]
+    r = bt(ant, "antioch", action="pair", pairs=pairs).json()
+    assert r["battle"]["pairs"] == pairs
+    db.expire_all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_battle_pairs").one()
+    assert log.action_data["faction"] == "antioch" and log.action_data["pairs"] == pairs

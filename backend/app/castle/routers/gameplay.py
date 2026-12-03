@@ -2736,7 +2736,7 @@ def cos_dice(
 
 
 class _CosBattleIn(BaseModel):
-    action: str                                   # open | pick | next | end
+    action: str                                   # open | pair | pick | roll | next | end
     where: Optional[str] = None
     attackers: Optional[List[str]] = None
     defenders: Optional[List[str]] = None
@@ -2751,6 +2751,7 @@ class _CosBattleIn(BaseModel):
     gift: int = 0                                 # pick: dice granted to the opponent (a negative noble)
     shields: str = "shatters"                     # pick: what the shields cancel first
     foraging: bool = False                        # pick: the stack has a Foraging token
+    pairs: Optional[List[dict]] = None            # pair: [{attackers: [...], defenders: [...]}] (Pair Off)
 
 
 @router.post("/games/{game_id}/cos/battle")
@@ -2775,6 +2776,11 @@ def cos_battle(
             b = gv["cos_battle"]
             log("cos_battle_open", {"faction": faction, "where": b["where"], "attackers": b["attackers"],
                                     "defenders": b["defenders"], "fortified": b["fortified"]})
+        elif body.action == "pair":
+            me = _cos_seat(game, current_user.id, faction)
+            lines = COSBT.set_pairs(gv, me.faction, body.pairs)
+            log("cos_battle_pairs", {"faction": me.faction, "where": gv["cos_battle"]["where"],
+                                     "engagement": gv["cos_battle"]["engagement"], "pairs": gv["cos_battle"]["pairs"]})
         elif body.action == "pick":
             me = _cos_seat(game, current_user.id, faction)
             lines, rec = COSBT.pick(gv, me.faction, body.tactic, body.units if body.units is not None else 0,

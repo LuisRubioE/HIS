@@ -84,6 +84,31 @@ function diceHtml() {
   </div>`;
 }
 
+// Pair Off (Guidebook 11.2): the battle's pairs, or the default for a battle opened before it
+function autoPairs(att, dfn) {
+  const aMore = att.length >= dfn.length;
+  const few = aMore ? dfn : att, many = aMore ? att : dfn;
+  const groups = few.map(f => [f]);
+  many.forEach((f, i) => groups[i % few.length].push(f));
+  return groups.map(g => aMore ? { attackers: g.slice(1), defenders: g.slice(0, 1) } : { attackers: g.slice(0, 1), defenders: g.slice(1) });
+}
+const pairsOf = (b) => (b.pairs && b.pairs.length ? b.pairs : autoPairs(b.attackers, b.defenders));
+const pairText = (p) => `${p.attackers.map(L).map(esc).join(' + ')} against ${p.defenders.map(L).map(esc).join(' + ')}`;
+
+// The attacker's ranking Noble pairs off before the tactics are picked; only worth asking
+// when each side has two stacks or more (otherwise there is one way to pair them).
+function pairEditor(b) {
+  const aMore = b.attackers.length >= b.defenders.length;
+  const few = aMore ? b.defenders : b.attackers, many = aMore ? b.attackers : b.defenders;
+  const cur = {};
+  pairsOf(b).forEach(p => { const one = aMore ? p.defenders[0] : p.attackers[0]; (aMore ? p.attackers : p.defenders).forEach(f => { cur[f] = one; }); });
+  return `<details class="cos-bt-pairs"><summary>Pair off the stacks</summary>
+    ${many.map(f => `<label><span class="faction-${esc(f)}">${esc(L(f))}</span> against
+      <select data-pairof="${esc(f)}">${few.map(o => `<option value="${esc(o)}"${cur[f] === o ? ' selected' : ''}>${esc(L(o))}</option>`).join('')}</select></label>`).join(' ')}
+    <button class="btn-ghost btn-sm" id="cos-bt-pair">Pair off</button>
+    <span class="text-muted text-xs">1:1 before 2:1, and all at 2:1 before 3:1. Before any tactic is picked.</span></details>`;
+}
+
 function rowText(r) {
   return `${r.n} ${r.s}${r.vet ? ' veteran' : ''}${r.cav ? ` ${r.cav} cav.` : ''}${r.buff ? ` (${r.buff > 0 ? '+' : ''}${r.buff})` : ''}`;
 }
@@ -98,15 +123,24 @@ function picksTable(rec) {
     ${rec.rolled ? rolledHtml(rec.rolled) : ''}`;
 }
 
+function sidesHtml(sides) {
+  return Object.entries(sides || {}).map(([k, s]) => `<li><strong>${esc(SIDE[k])}</strong>: advantage ${s.adv_faces.length ? s.adv_faces.map(esc).join(', ') : 'none'}
+      (${s.swords} sword, ${s.shields} shield${s.engineer ? `, ${s.engineer} E` : ''}). <strong>Suffer ${s.suffered.routs} rout(s) and ${s.suffered.shatters} shatter(s)</strong>
+      <span class="text-muted text-xs">(shields cancelled ${s.suffered.cancelled}, turned ${s.suffered.downgraded} shatter(s) into routs${s.suffered.excess ? `; ${s.suffered.excess} rout(s) over the committed units became shatters` : ''}; damage inflicted ${s.inflicted})</span></li>`).join('');
+}
+
 function rolledHtml(r) {
   if (r.stopped) return `<p class="cos-bt-result">Fighting Retreat: ${esc(L(r.stopped))} stops the engagement and wins it. No dice.</p>`;
+  const groups = r.groups && r.groups.length > 1 ? r.groups : null;
   const powers = Object.entries(r.powers || {}).map(([f, p]) => `<li><span class="faction-${esc(f)}">${esc(L(f))}</span>
       ${(p.notes || []).map(n => `<em>${esc(n)}</em>. `).join('')}${p.rolls.map(x => `${x.n} as ${esc(x.as)}${x.vet ? ' (vet.)' : ''}: ${x.faces.map(esc).join(', ')}`).join('; ')}
       → ${p.routs} rout(s), ${p.shatters} shatter(s) inflicted${p.self_routs ? `, ${p.self_routs} skull(s) on itself` : ''}</li>`).join('');
-  const sides = Object.entries(r.sides || {}).map(([k, s]) => `<li><strong>${esc(SIDE[k])}</strong>: advantage ${s.adv_faces.length ? s.adv_faces.map(esc).join(', ') : 'none'}
-      (${s.swords} sword, ${s.shields} shield${s.engineer ? `, ${s.engineer} E` : ''}). <strong>Suffer ${s.suffered.routs} rout(s) and ${s.suffered.shatters} shatter(s)</strong>
-      <span class="text-muted text-xs">(shields cancelled ${s.suffered.cancelled}, turned ${s.suffered.downgraded} shatter(s) into routs${s.suffered.excess ? `; ${s.suffered.excess} rout(s) over the committed units became shatters` : ''}; damage inflicted ${s.inflicted})</span></li>`).join('');
+  const sides = groups
+    ? groups.map(g => `<li class="cos-bt-pair"><strong>${pairText(g)}</strong>${g.stopped ? `: Fighting Retreat, ${esc(L(g.stopped))} stops the engagement and wins it. No dice.`
+      : g.empty ? ': no tactic on one side, no dice.' : `<ul>${sidesHtml(g.sides)}</ul>`}</li>`).join('')
+    : sidesHtml(r.sides);
   return `<div class="cos-bt-result"><strong>The dice</strong><ul>${powers}</ul><ul>${sides}</ul>
+    ${groups ? '<p class="text-muted text-xs">Each pair fights on its own. Where two or three stacks face one, the damage is pooled: the receivers share the routs and the inflicter chooses where each shatter falls (provisional).</p>' : ''}
     <p class="text-muted text-xs">Receivers assign the routs (max 1 per committed unit); inflicters choose each shatter: rout a committed unit, shatter a routed one, steal 1/4 of the baggage econ, rout one in reserve, or try to capture a personality (advantage dice: E disbands, sword injures, all shields escape).</p></div>`;
 }
 
@@ -164,8 +198,13 @@ function battleHtml(b, me, ro, inIt, locs) {
       <button class="btn-primary btn-sm" id="cos-bt-pick">${pick ? 'Change' : 'Choose'}</button></div>`;
   }
   const older = (b.history || []).filter(r => !(revealedNow && r.engagement === b.engagement));
+  const pairs = pairsOf(b);
+  const canPair = inIt && b.attackers.includes(me) && !revealedNow && !(b.picks_in || []).length
+    && Math.min(b.attackers.length, b.defenders.length) >= 2;
   return `<div class="cos-bt-head"><strong>Battle at ${esc(b.where)}</strong> · engagement ${b.engagement} of 3${b.fortified ? ' · inside fortifications' : ''}
-      <div class="text-xs">${b.attackers.map(L).map(esc).join(', ')} against ${b.defenders.map(L).map(esc).join(', ')}</div>
+      <div class="text-xs">${pairs.length > 1 || b.attackers.length + b.defenders.length > 2 ? `Pairs: ${pairs.map(pairText).join('; ')}`
+        : `${b.attackers.map(L).map(esc).join(', ')} against ${b.defenders.map(L).map(esc).join(', ')}`}</div>
+      ${canPair ? pairEditor(b) : ''}
       <div class="text-muted text-xs">${revealedNow ? 'Revealed.' : `Tactics: ${status}`}</div></div>
     ${revealedNow ? picksTable(b.revealed) : ''}
     ${mine}
@@ -216,6 +255,15 @@ function wire(host, game, ctx, b, me) {
     const side = (s) => [...host.querySelectorAll(`[data-side=${s}]:checked`)].map(i => i.value);
     send(() => ctx.api.cosBattle(game.id, { action: 'open', where: q('#cos-bt-where').value.trim(), attackers: side('a'),
       defenders: side('d'), fortified: q('#cos-bt-fort').checked }, me), open);
+  };
+  const pairB = q('#cos-bt-pair');
+  if (pairB) pairB.onclick = () => {
+    const aMore = b.attackers.length >= b.defenders.length;
+    const few = aMore ? b.defenders : b.attackers;
+    const by = Object.fromEntries(few.map(o => [o, []]));
+    host.querySelectorAll('[data-pairof]').forEach(sel => by[sel.value].push(sel.dataset.pairof));
+    const pairs = few.map(o => (aMore ? { attackers: by[o], defenders: [o] } : { attackers: [o], defenders: by[o] }));
+    send(() => ctx.api.cosBattle(game.id, { action: 'pair', pairs }, me), pairB);
   };
   wireRows(host);
   const ft = q('#cos-ft-add');

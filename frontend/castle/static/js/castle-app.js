@@ -4,7 +4,7 @@ import { renderIeMap, ieBusy } from './ie-map.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=4';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=8';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=2';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=3';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=2';
@@ -9822,6 +9822,8 @@ function _formatLogEntryText(e) {
       return `🐎 ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_battle_open':
       return `⚔ Battle at ${esc(d.where)}: ${(d.attackers || []).map(f).join(', ')} attack ${(d.defenders || []).map(f).join(', ')}${d.fortified ? ' (inside fortifications)' : ''}`;
+    case 'cos_battle_pairs':
+      return `⚔ ${f(d.faction)} pairs off at ${esc(d.where || '')}: ${(d.pairs || []).map(p => `${(p.attackers || []).map(f).join(' + ')} against ${(p.defenders || []).map(f).join(' + ')}`).join('; ')}`;
     case 'cos_tactic_in':
       return `🤫 ${f(d.faction)} has chosen a tactic (engagement ${d.engagement ?? '?'})`;
     case 'cos_tactics_revealed': {

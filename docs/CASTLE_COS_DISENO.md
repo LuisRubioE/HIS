@@ -355,7 +355,8 @@ Guidebook 11.3 y 12 (Inflict Damage); Battle Board v20250405.
   rutada, robar econ, rutar la reserva o intentar una captura), quién gana,
   la ruptura y la persecución, y las reglas opcionales de unidades.
 * Decisiones propias, a confirmar con Daniel:
-  * Las cuentas se hacen por bando, no por emparejamientos (Pair Off).
+  * Las cuentas se hacen por parejas (Pair Off, G 11.2; ver la sección 15,
+    pregunta 25).
   * Los dados de fortificación cuentan las unidades defensoras que indica el
     jugador; la regla no aclara si son las comprometidas o todas.
 
@@ -491,7 +492,7 @@ inferencia; U = decisión del usuario. «Cambio» = CASTLE hacía otra cosa.
 | 22 | Empate con opciones 1 y 2 | Favorece al más alto en el orden: elige antes (G 1.3) | G | Cambio |
 | 23 | CP para neutralizar | El valor de la carta, propuesto y editable | I | Cambio |
 | 24 | Off-board Support con deuda | Tesorería a 0; lo debido se paga disolviendo unidades (5 econ cada una) | G | Ya así |
-| 25 | Combate por bandos o Pair Off | Pair Off existe (G, Prepare Engagement): probablemente por parejas | G | Pendiente: trabajo grande |
+| 25 | Combate por bandos o Pair Off | Por parejas (G 11.2: «pairs off opposing stacks 1:1 before going to 2:1, and all at 2:1 before going to 3:1»). El atacante empareja antes de elegir tácticas; por defecto, reparto en orden. En un 2:1 o 3:1, los dados y el daño del grupo se suman: los receptores se reparten las rutas y el que inflige elige dónde cae cada destrozo (I: el Guidebook no lo dice; pregunta 42) | G, I | Cambio |
 | 26 | Dados de fortificación | Las unidades que indique el jugador | I | Ya así |
 | 27, 28, 41 | Local Trade | Lectura de los tableros; capital sitiada: DV + 1 sin los 2 | I | Ya así |
 | 29 | «Developed» | Casilla a mano | I | Ya así |
@@ -504,6 +505,12 @@ inferencia; U = decisión del usuario. «Cambio» = CASTLE hacía otra cosa.
 | 38 | PC iniciales | Los grises de los tableros | I | Ya así |
 | 39 | Fichas de consejo | Nada las refresca en el Año Nuevo; Pass Time refresca la de Campaign de todos (G 593: «Campaign Council token») | G | Cambio |
 | 40 | Únicas de 1095 | Fuera de juego: todas las cartas de 1095 son únicas, así que repartirlas vaciaría el punto 8 | I | Ya así |
+
+Preguntas nuevas para Daniel (aún no enviadas):
+* 42. Pair Off con 2:1 o 3:1: ¿el daño del grupo se suma y los jugadores lo
+  reparten, o cada pila del lado numeroso pelea por separado contra la pila
+  sola (y esa pila reparte sus dados entre ellas)? ¿Y los dados de ventaja de
+  la pila sola cuentan contra todo el grupo?
 
 ## 16. Pendiente
 * Las respuestas de Daniel a las discrepancias anotadas en cada sección.
