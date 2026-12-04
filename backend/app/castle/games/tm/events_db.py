@@ -84,8 +84,8 @@ class EventPort(DbPort):
     # ── hands (the card events that discard, give, keep or show cards) ─────────
     def hand_cards(self, faction: str) -> list:
         """The main-deck cards in a player's hand: id, card code, name, Home card or not."""
-        return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "home": de._is_home(i.card)}
-                for i in self._hand(faction)]
+        return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "home": de._is_home(i.card),
+                 "mandatory": bool(de._is_mandatory(i.card))} for i in self._hand(faction)]
 
     def payables(self, faction: str) -> list:
         """The cards and resources in a player's hand with their CP (a card or resource discarded
@@ -99,7 +99,8 @@ class EventPort(DbPort):
                         m.CastleGameCardInstance.held_by_player_id == pl.id)
                 .order_by(m.CastleGameCardInstance.id).all())
         return [{"id": i.id, "name": i.card.name, "cp": int(i.card.ops_value or 0),
-                 "resource": i.deck_type in ("naval", "caravan")} for i in rows]
+                 "resource": i.deck_type in ("naval", "caravan"),
+                 "mandatory": i.deck_type == "main" and bool(de._is_mandatory(i.card))} for i in rows]
 
     def discard_payable(self, faction: str, inst_id: int) -> str:
         """Discard a card (as discard_card) or a resource (to the discard, as 18.3) from a hand."""

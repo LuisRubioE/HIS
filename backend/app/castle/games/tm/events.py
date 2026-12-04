@@ -134,6 +134,11 @@ def _chosen(answers: dict, field: dict) -> list:
     return v
 
 
+# A Mandatory Event is never discarded by choice (a random discard or draw may take it):
+# the owner's ruling of 4 Dec 2026.
+MANDATORY_KEPT = ("mandatory",)
+
+
 def _hand_pick(key: str, label: str, of: str, exclude=(), only=None, lo: int = 1, hi: int = 1, resources: bool = False) -> dict:
     """A choice among the cards of a player's hand (with resources: its resources too). The form names
     no card (the game's variables are the table's to see): the page fills it from that player's own
@@ -155,7 +160,7 @@ def _hand_chosen(port, p: dict, answers: dict, key: str) -> List[int]:
     src = getattr(port, "payables" if h.get("resources") else "hand_cards", lambda f_: [])
     hand = {c["id"]: c for c in src(h["of"])}
     ok = lambda c: not ("home" in h["exclude"] and c.get("home")) and not ("bull" in h["exclude"] and c.get("nid") == "TM-130") \
-        and (not h.get("only") or c["id"] in h["only"])
+        and not ("mandatory" in h["exclude"] and c.get("mandatory")) and (not h.get("only") or c["id"] in h["only"])
     if any(i not in hand or not ok(hand[i]) for i in ids) or len(set(ids)) != len(ids):
         raise Refused(f"{f['label']}: not one of the cards you may choose")
     if not f["min"] <= len(ids) <= f["max"]:
@@ -1277,7 +1282,7 @@ def _tribute_ask(port, player, p):
                 | {"who": who, "data": {"step": "unrest", "queue": p["data"]["queue"]}}
         p["data"]["queue"] = []
     if p["data"].pop("discard", None) and getattr(port, "hand_cards", None):
-        return _form("Kingdom Tribute", [_hand_pick("card", "Discard a card of your choice", player)]) | {
+        return _form("Kingdom Tribute", [_hand_pick("card", "Discard a card of your choice", player, exclude=MANDATORY_KEPT)]) | {
             "who": player, "data": {"step": "discard", "queue": []}}
     return None
 
@@ -3552,12 +3557,12 @@ def _wako_targets(gv) -> list:
 
 
 def _wako_awards(gv, zone: str, target: str) -> list:
+    """Each success: a resource drawn from the reserve (the owner's ruling of 4 Dec 2026), or a
+    settlement of the target there with no resource eliminated."""
     from . import ocean_piracy as OP
-    opts = []
+    opts = [{"value": "draw:", "label": "Draw a naval resource from the reserve"}]
     for c in OP.settlements(gv, zone, target):
-        if (_colonies(gv).get(c) or {}).get("resource_id"):
-            opts.append({"value": "res:" + c, "label": f"Take the resource of {_col_label(gv, c)}"})
-        else:
+        if not (_colonies(gv).get(c) or {}).get("resource_id"):
             opts.append({"value": "elim:" + c, "label": f"Eliminate {_col_label(gv, c)} (it has no resource)"})
     return opts
 
@@ -3567,8 +3572,8 @@ def _wako_award_form(gv, d: dict):
     if not opts:
         return None
     return _form("Asian Wako Pirates", [_pick("award", f"Wako success ({d['left']} left): your award", opts)],
-                 text="For every success: a resource of one of the target's settlements there, or the elimination of one "
-                      "of them that has no resource.") | {"who": "muslim", "data": dict(d, step="award")}
+                 text="For every success: a naval resource drawn from the reserve, or the elimination of one of the "
+                      "target's settlements there that has no resource.") | {"who": "muslim", "data": dict(d, step="award")}
 
 
 def _wako(port, player):
@@ -3595,15 +3600,12 @@ def _wako_finish(port, player, p, answers):
     if d.get("step") == "award":
         v = _chosen(answers, _field(p, "award"))[0]
         kind, c = v.split(":", 1)
-        label = _col_label(gv, c)
-        if kind == "res":
-            take = getattr(port, "colony_take", None)
-            if take:
-                take(c, "in_hand", "muslim", "Asian Wako Pirates")
-            note = f"a resource taken from {label}"
+        if kind == "draw":                       # from the reserve (the owner's ruling, 4 Dec 2026)
+            got = _draw(port, "muslim", "naval")
+            note = "a naval resource drawn from the reserve" if got else "no naval resource left in the reserve"
         else:
+            note = f"{_col_label(gv, c)} eliminated"
             _remove_settlement(port, c, "Asian Wako Pirates")
-            note = f"{label} eliminated"
         port.log("tm_event", {"nid": "TM-119", "player": "muslim", "note": note})
         left = int(d["left"]) - 1
         return _wako_award_form(port.gv(), dict(d, left=left)) if left > 0 else None
@@ -3624,8 +3626,8 @@ def _wako_finish(port, player, p, answers):
 
 HANDLERS["TM-119"] = H(_wako, _wako_finish)
 REGISTRY["TM-119"] = _e("auto", "The Muslim's VP; the piracy with 6 dice in Ocean Zone 4, 5 or 6 against the target the Muslim picks "
-                                "(each defensive hit takes off a die), and for each success a resource from a target settlement "
-                                "there or the elimination of one with no resource; no piracy marker.")
+                                "(each defensive hit takes off a die), and for each success a naval resource drawn from the reserve "
+                                "or the elimination of a target settlement there with no resource; no piracy marker.")
 _b, _f = _take_settlement("TM-093", ALL_ZONES)
 HANDLERS["TM-093"] = H(_b, _f)
 _b, _f = _take_settlement("TM-098", ("ocean_1", "ocean_2", "ocean_3"))
@@ -3726,6 +3728,8 @@ def _voyage_begin(nid):
         if owner:
             owner(spot, v["who"])                          # and its naval resource drawn onto it
         rep["units"].append(f"a settlement at {_col_label(port.gv(), spot)} (the Nao dismantled, to the Turn Track)")
+        if _draw(port, player, "naval"):          # "Draw a naval resource": one more, to the card's player
+            rep["units"].append(f"a naval resource drawn by {PNAME.get(player, player)}")
         rep["note"] = f"+1 to resource returns from {mv.place_name(z)} (the Overseas Voyage marker)"
         port.log("tm_event", rep)
         return None
@@ -3825,7 +3829,7 @@ def _dipmov_begin(port, player):
                               "note": "not playable: it must be played as a headline or as the first card of the Action Phase"})
         return None
     ms_ = [m for m in MN.MINORS if m != "papacy" and not _mstate(gv, m)["resolved"] and not (m == "naples" and gv.get("naples_dissolved"))]
-    disc = [_hand_pick("discard", "Discard an additional card from your hand", player)] if getattr(port, "hand_cards", None) \
+    disc = [_hand_pick("discard", "Discard an additional card from your hand", player, exclude=MANDATORY_KEPT)] if getattr(port, "hand_cards", None) \
         and port.hand_cards(player) else []
     if not ms_:
         port.log("tm_event", {"nid": "TM-072", "player": player, "note": "every minor is resolved this turn"})
@@ -3964,8 +3968,8 @@ REGISTRY.update({
     "TM-028": _e("auto", "Columbus' Nao in Zone 1 and Vasco da Gama's in Zone 3 (or the nearest zone explored, or the Built Naos box); "
                          "the New World and the Indian Ocean open."),
     "TM-121": _e("auto", "Spain's 2 VP (the 1 VP side flipped), a Castilian Nao to Zone 7, exploring it (below 9 counts as 9), "
-                         "the settlement it founds, the naval resource; 4 CP if you are not Spain."),
-    "TM-126": _e("auto", "Portugal's 2 VP, a Portuguese Nao to Zone 5, exploring it, its settlement, the naval resource; 4 CP if you are not Portugal."),
+                         "the settlement it founds with its resource, one more naval resource drawn; 4 CP if you are not Spain."),
+    "TM-126": _e("auto", "Portugal's 2 VP, a Portuguese Nao to Zone 5, exploring it, its settlement with its resource, one more naval resource drawn; 4 CP if you are not Portugal."),
     "TM-030": _e("auto", "The Garrison against England to Paris (the squadron and Casanove to the French home port France chooses); "
                          "the Etaples marker for North Sea trade."),
     "TM-067": _e("auto", "Either the Nao in the Built Naos box or a settlement (with fewer than two on the Exploration Map), or Portugal's influence and the optional check; then 2 free naval moves (in the action menu)."),
@@ -4307,7 +4311,7 @@ def _desert_finish(port, player, p, answers):
                                   "note": "no Portuguese land units in a fortified home space of the Sultanate of Fez held by Portugal"})
             return None
         pay = [_hand_pick("pay", "Discard a card or resource to keep land units (2 CP keeps 4, 3 CP 6, 4 CP 8, 5 or more all)",
-                          "portugal", lo=0, hi=1, resources=True)] if getattr(port, "payables", None) else []
+                          "portugal", exclude=MANDATORY_KEPT, lo=0, hi=1, resources=True)] if getattr(port, "payables", None) else []
         return _form("The Desert: Portugal in the Sultanate of Fez", pay,
                      text=f"Portugal has {len(slots)} land unit(s) in the fortified home spaces of Fez it holds; without a "
                           "discard, all are lost.") | {"who": "portugal", "data": {"step": "fez"}}
@@ -4476,7 +4480,7 @@ def _spy_finish(port, player, p, answers):
         n = min(2, len([c for c in port.hand_cards(player) if not c.get("home")]))
         if not n:
             return None
-        return _form("Espionage", [_hand_pick("discard", f"Discard {n} cards from your hand", player, exclude=("home",), lo=n, hi=n)]) \
+        return _form("Espionage", [_hand_pick("discard", f"Discard {n} cards from your hand", player, exclude=("home",) + MANDATORY_KEPT, lo=n, hi=n)]) \
             | {"data": {"step": "discard"}}
     ids = _hand_chosen(port, p, answers, "discard")
     names = [port.discard_card(player, i) for i in ids]

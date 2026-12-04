@@ -73,12 +73,13 @@ def test_wako_pirates_roll_six_dice_and_take_their_awards():
     assert {o["value"] for o in p["form"]["fields"][0]["options"]} == {"ocean_4|portugal", "ocean_6|spain"}
     p = EV.answer(port, "muslim", {"target": "ocean_4|portugal"})
     assert "1 hit" in port.logged("tm_event")[-1]["note"] and "2 successes" in port.logged("tm_event")[-1]["note"]
-    assert {o["value"] for o in p["form"]["fields"][0]["options"]} == {"res:calicut", "elim:malindi"}
-    p = EV.answer(port, "muslim", {"award": "res:calicut"})
-    assert ("colony_take", {"name": "calicut", "state": "in_hand", "to": "muslim"}) in port.journal
-    assert {o["value"] for o in p["form"]["fields"][0]["options"]} == {"elim:calicut", "elim:malindi"}   # emptied now
-    assert EV.answer(port, "muslim", {"award": "elim:calicut"}) is None
-    assert port._gv["colonies"]["calicut"]["owner"] == "none"
+    # the owner's ruling of 4 Dec 2026: a resource drawn from the reserve, not the target's
+    assert {o["value"] for o in p["form"]["fields"][0]["options"]} == {"draw:", "elim:malindi"}
+    p = EV.answer(port, "muslim", {"award": "draw:"})
+    assert ("muslim", "naval") in port.drawn and port._gv["colonies"]["calicut"]["resource_id"]
+    assert not any(j[0] == "colony_take" for j in port.journal)
+    assert EV.answer(port, "muslim", {"award": "elim:malindi"}) is None
+    assert port._gv["colonies"]["malindi"]["owner"] == "none"
     assert not any(m.get("type") == "piracy" for m in port._gv["tm_markers"])
 
 

@@ -992,7 +992,9 @@ def test_columbus_discovers_the_new_world():
     EV.answer(port, "spain", {"nao": "nao_s01", "spot": "hispaniola"})
     assert _vp(port, "spain") == ["vp_voyages_s"] and port._gv["colonies"]["hispaniola"]["owner"] == "spain"
     assert next(m for m in port._gv["tm_markers"] if m.get("id") == "nao_s01")["space"] == "turn_track"
-    assert port.cps == [("france", 4)] and ("spain", "naval") not in port.drawn    # the resource goes onto the settlement
+    # the settlement's own resource goes onto it; the card's "draw a naval resource" is one more for the
+    # card's player (the owner's ruling of 4 Dec 2026)
+    assert port.cps == [("france", 4)] and port.drawn == [("france", "naval")]
     assert port._gv["tm_founded"]["voyage"] == {"ocean_7": "spain"}
     from app.castle.games.tm import weddings as W
     assert W.explored_by(port._gv, "ocean_7", "spain")

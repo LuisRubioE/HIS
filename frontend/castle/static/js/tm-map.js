@@ -3077,6 +3077,7 @@ function renderEvent() {
         if (!sel) return;
         const ok = (c) => c.state === 'in_hand' && (f.hand.resources || !['naval', 'caravan'].includes(c.deck_type))
           && !(f.hand.exclude.includes('home') && c.card?.is_home_card) && !(f.hand.exclude.includes('bull') && c.card?.card_natural_id === 'TM-130')
+          && !(f.hand.exclude.includes('mandatory') && (c.card?.card_type === 'mandatory' || c.card?.mandatory_event))
           && (!f.hand.only || f.hand.only.includes(c.id));
         const list = (cards || []).filter(ok);
         sel.innerHTML = `<option value="">${f.min === 0 ? '(none)' : list.length ? 'choose…' : 'no card you may choose'}</option>`

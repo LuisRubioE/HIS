@@ -142,3 +142,17 @@ def test_the_marks_of_the_cards_automated_lately_are_not_overwritten():
             "TM-107": "auto", "TM-124": "auto", "TM-129": "auto", "TM-013": "auto", "TM-086": "auto", "TM-114": "auto",
             "TM-023": "auto", "TM-117": "auto", "TM-019": "auto", "TM-111": "auto", "TM-011": "auto", "TM-012": "auto"}
     assert {k: EV.REGISTRY[k]["level"] for k in want} == want
+
+
+def test_a_chosen_discard_may_not_be_a_mandatory_event():
+    # the owner's ruling of 4 Dec 2026: a Mandatory Event leaves the hand by a random discard only,
+    # never by one the player chooses (TM-072 here; Kingdom Tribute, Espionage and Fez alike)
+    m = dict(C(2, "TM-014"), mandatory=True)
+    port = FakeCards(_gv(), {"spain": [C(1), m]})
+    p = EV.on_play(port, "TM-072", "TM-072", "spain")
+    assert "mandatory" in p["form"]["fields"][0]["hand"]["exclude"]
+    minor = [p["form"]["fields"][1]["options"][0]["value"]]
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"discard": ["2"], "minor": minor})
+    EV.answer(port, "spain", {"discard": ["1"], "minor": minor})
+    assert port.discarded == [("spain", 1)]
