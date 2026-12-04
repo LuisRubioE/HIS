@@ -1,6 +1,7 @@
 """
 CASTLE gameplay endpoints — draw, play, end turn, hand, deck-state.
 """
+import copy
 from typing import Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -1776,6 +1777,47 @@ def tm_engagement_mine(
     if mod:
         out["waiting"] = waiting
     return out
+
+
+class _TmHolyWarIn(BaseModel):
+    own: str
+    theirs: str
+
+
+@router.get("/games/{game_id}/tm/holy-war")
+def tm_holy_war_get(game_id: int, db: Session = Depends(get_db),
+                    current_user: his_models.User = Depends(get_castle_user)):
+    """TM-079 Holy War: the trade the Muslim may make now (games/tm/holy_war.py), or none."""
+    from ..games.tm import holy_war as HW
+    game = _tm_participant(db, game_id, current_user)
+    return {"offer": HW.offer(game.game_variables or {}, game.current_turn or 1)}
+
+
+@router.post("/games/{game_id}/tm/holy-war")
+def tm_holy_war_post(game_id: int, body: _TmHolyWarIn, db: Session = Depends(get_db),
+                     current_user: his_models.User = Depends(get_castle_user)):
+    """TM-079 Holy War: one Muslim unit for one opposing unit of the same type, in the
+    impulse's field battle or assault, before or after the combat. The Muslim player
+    (or the moderator)."""
+    from ..games.tm import holy_war as HW
+    from ..games.tm import engagement as tm_eng
+    game = _tm_participant(db, game_id, current_user)
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not mod and not any(p.user_id == current_user.id and p.faction == "muslim" and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "The Muslim player makes the Holy War trade")
+    gv = copy.deepcopy(dict(game.game_variables or {}))
+    turn = game.current_turn or 1
+    try:
+        rep = HW.trade(gv, turn, body.own, body.theirs)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_holy_war_trade", rep)
+    db.commit()
+    return {"ok": True, **rep}
 
 
 class _TmWindowCfgIn(BaseModel):

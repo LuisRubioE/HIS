@@ -4213,10 +4213,14 @@ def _desert_fez_pay(port, player, p, answers):
         | {"who": "portugal", "data": {"step": "fez_lose"}}
 
 
-# TM-079 Holy War (partial)
+# TM-079 Holy War: the trade in its battles is games/tm/holy_war.py, on the impulse's grant
 def _holywar(port, player):
-    port.log("tm_event", {"nid": "TM-079", "player": player,
-                          "note": "in its battles, trading one of your units for an enemy one of the same type: by hand"})
+    gv = port.gv()
+    if _grant(gv, port, "muslim", "Holy War", holy_war=True):
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-079", "player": player,
+                              "note": "in a field battle or assault of these CP, the Muslim may trade one of his infantry or "
+                                      "cavalry units for an opposing one of the same type, before or after the combat"})
     f = _war_field(port.gv(), port.turn(), "muslim", majors_only=False, label="The Muslim declares war for free on (optional)")
     return _form("Holy War", [f]) | {"who": "muslim"} if f else None
 
@@ -4290,6 +4294,44 @@ def _renaissance_finish(port, player, p, answers):
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
+
+
+# TM-074 Espionage, second option: "Play in the Action Phase to review the hand of an
+# opponent. Then draw 3 cards from the deck and 1 resource from the pool. Finally, discard
+# any 2 cards from your hand." (The first option, before the Headlines, is tm_espionage.)
+# The resource: a caravan for the Muslim, a naval resource for the others (as every draw
+# from the pool in CASTLE).
+def _spy_begin(port, player):
+    if getattr(port, "headline_now", False) or not getattr(port, "in_action_phase", lambda: True)():
+        port.log("tm_event", {"nid": "TM-074", "player": player,
+                              "note": "Espionage is played in the Action Phase, or before the Headlines from its own panel"})
+        return None
+    opts = [{"value": q, "label": PNAME[q]} for q in PLAYERS if q != player]
+    return _form("Espionage", [_pick("target", "Review the hand of", opts)]) | {"data": {"step": "target"}}
+
+
+def _spy_finish(port, player, p, answers):
+    if p["data"].get("step") == "target":
+        target = _chosen(answers, _field(p, "target"))[0]
+        seen = getattr(port, "show_hand", lambda a, b: 0)(target, player)
+        drawn = _draw(port, player, "main", 3)
+        res = _draw(port, player, "caravan" if player == "muslim" else "naval")
+        port.log("tm_event", {"nid": "TM-074", "player": player, "drawn": drawn, "resources": res,
+                              "note": f"{PNAME[target]}'s hand reviewed ({seen} cards)"})
+        if len(getattr(port, "hand_cards", lambda f: [])(player)) < 1:
+            return None
+        n = min(2, len([c for c in port.hand_cards(player) if not c.get("home")]))
+        if not n:
+            return None
+        return _form("Espionage", [_hand_pick("discard", f"Discard {n} cards from your hand", player, exclude=("home",), lo=n, hi=n)]) \
+            | {"data": {"step": "discard"}}
+    ids = _hand_chosen(port, p, answers, "discard")
+    names = [port.discard_card(player, i) for i in ids]
+    port.log("tm_event", {"nid": "TM-074", "player": player, "note": f"{len(names)} cards discarded: " + ", ".join(names)})
+    return None
+
+
+HANDLERS["TM-074"] = H(_spy_begin, _spy_finish)
 
 
 # TM-129 Ottoman-Venetian War (20.9; games/tm/ov_war.py)
@@ -4907,12 +4949,15 @@ REGISTRY.update({
                          "discarded and its impulse gives just 2 CP, which no resource extends."),
     "TM-068": _e("auto", "Unrest in Auch and the two spaces chosen next to it, Armagnac -3, two other houses -1, and France's "
                          "optional free declaration of war on Spain."),
+    "TM-074": _e("auto", "Before the Headlines: the hand seen, the card kept, Espionage given and its limits. In the Action "
+                         "Phase: the opponent's hand shown to the player, 3 cards and 1 resource drawn, 2 cards discarded."),
     REN_LATER: _e("auto", "France's choice after Italian Renaissance's new impulse."),
     "TM-080": _e("auto", "The 2 CP and the card drawn; the next card the player plays is a brand new impulse (no out-of-turn "
                          "warning); when the impulse after it starts, France is asked whether to lower three houses for 1 VP."),
-    "TM-079": _e("partial", "The Muslim's optional free declaration of war (only the legal ones), on a minor its status "
-                            "check and the winner's intervention or isolation (9.4 step 4), and the 6 CP.",
-                 "Trading units in its battles."),
+    "TM-079": _e("auto", "The Muslim's optional free declaration of war (only the legal ones), on a minor its status "
+                         "check and the winner's intervention or isolation (9.4 step 4), the 6 CP, and in a field battle or "
+                         "assault of that impulse one trade of a Muslim unit for an opposing one of the same type, before or "
+                         "after the combat."),
     "TM-098": _e("auto", "The opponent's settlement in Zones 1 to 3 becomes yours (or is removed when your force pool has no "
                          "settlement counter left), its resource to your card, the optional free declaration of war, the 3 CP."),
     "TM-124": _e("auto", "+1 influence on an Italian minor, the optional free declaration of war (on a minor, its status "

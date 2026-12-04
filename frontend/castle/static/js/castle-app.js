@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=94';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=93';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=95';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=94';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=5';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -9137,6 +9137,7 @@ const ACTION_EMOJI = {
   witchcraft_decline: '🪄',
   witchcraft_declined_all: '🪄',
   tm_response_played: '🪄',
+  tm_holy_war_trade: '☪',
   tm_response_pause: '⏸',
   tm_response_none: '🪄',
   toggle_activated: '🔔',
@@ -9542,6 +9543,8 @@ function _formatLogEntryText(e) {
       return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}${d.card_name ? ' ' + esc(d.card_name) : ''}: paused for a possible response card`;
     case 'tm_response_none':
       return `No response card was played: ${esc(d.cancelled_card || '')} resolves`;
+    case 'tm_holy_war_trade':
+      return `Holy War in ${esc(d.place || '')}: the Muslim eliminated ${esc(d.own || '')} and, in exchange, ${esc(d.theirs || '')}`;
     case 'tm_response_played':
       return `${f(d.faction)} played ${esc(d.card_name || d.card_natural_id || '')} as a response against ${esc(d.against || '')}`;
     case 'witchcraft_declined_all':

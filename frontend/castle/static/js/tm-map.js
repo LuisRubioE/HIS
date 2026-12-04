@@ -1392,6 +1392,7 @@ function renderEngage() {
     box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
+    renderHolyWar(box);
     box.querySelector('#tm-eng-on')?.addEventListener('change', async (e) => {
       try {
         await S.ctx.api.updateVariables(S.game.id, { game_variables: { tm_rules: Object.assign({}, gv.tm_rules || {}, { engagement: e.target.checked }) },
@@ -1556,6 +1557,35 @@ function renderEngage() {
       b.disabled = false;
     }
   }));
+  renderHolyWar(box);
+}
+// TM-079 Holy War (backend games/tm/holy_war.py): in the impulse of the card, one
+// Muslim unit traded for an opposing one of the same type, before or after a combat.
+function holyWarDue() {
+  const gv = S.game.game_variables || {};
+  const imp = gv.tm_impulse || {}, st = gv.tm_engagement || {};
+  const last = [...(imp.log || [])].reverse().find(e => e.kind !== 'response');
+  return imp.turn === S.game.current_turn && last && last.player === 'muslim' && (last.grants || {}).holy_war
+    && st.battle && st.turn === S.game.current_turn && !st.holy_war;
+}
+function renderHolyWar(box) {
+  const me = S.ctx.faction(), mod = S.ctx.canEnable();
+  if (!box || S.ctx.readOnly() || !(me === 'muslim' || mod) || !holyWarDue()) return;
+  S.ctx.api.tmHolyWar(S.game.id).then(r => {
+    const o = r && r.offer;
+    if (!o || !document.body.contains(box) || box.querySelector('#tm-hw')) return;
+    const row = document.createElement('div'); row.id = 'tm-hw'; row.className = 'tm-row text-xs';
+    const opt = (u) => `<option value="${ESC(u.cls)}" data-cat="${u.cat}">${ESC(clsShort(u.cls, u.n))}</option>`;
+    row.innerHTML = `<span>☪ <strong>Holy War</strong> in ${ESC(o.place)} (${o.when === 'after' ? 'after' : 'before'} the combat): eliminate your
+      <select id="tm-hw-own">${o.mine.map(opt).join('')}</select> and their <select id="tm-hw-their">${o.theirs.map(opt).join('')}</select> (same type)</span>
+      <span class="tm-acts"><button class="btn-primary btn-sm" id="tm-hw-go">Trade</button></span> <span class="text-xs" id="tm-hw-msg"></span>`;
+    box.appendChild(row);
+    row.querySelector('#tm-hw-go').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try { await S.ctx.api.tmHolyWar(S.game.id, { own: row.querySelector('#tm-hw-own').value, theirs: row.querySelector('#tm-hw-their').value }); S.ctx.reload(); }
+      catch (err) { row.querySelector('#tm-hw-msg').textContent = 'Not done: ' + err.message; e.target.disabled = false; }
+    });
+  }).catch(() => {});
 }
 
 // ── Combat (13.2, 13.3, 14, 15.1) ──────────────────────────────────────────

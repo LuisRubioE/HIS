@@ -445,6 +445,9 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/engagement${q}`, body);
   },
+  async tmHolyWar(gameId, trade = null) {
+    return trade ? _request('POST', `/games/${gameId}/tm/holy-war`, trade) : _request('GET', `/games/${gameId}/tm/holy-war`);
+  },
   async tmEngagementMine(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/engagement/mine${q}`);

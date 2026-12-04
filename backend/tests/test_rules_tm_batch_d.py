@@ -183,3 +183,80 @@ def test_renaissance_asks_france_after_the_new_impulse(new_game, db):
     assert not game.game_variables.get("tm_event")
     assert game.game_variables["tm_impulse"]["log"][-1]["cp"] == 3              # no CP from the later question
     db.rollback()
+
+
+# ── TM-074 Espionage in the Action Phase ─────────────────────────────────────
+
+def test_espionage_in_the_action_phase(new_game, db):
+    from app.castle import models as cm
+    from app.castle.games.tm.events_db import EventPort
+    g = new_game("tm")
+    game = db.get(cm.CastleGame, g["id"])
+    ps = {p.faction: p for p in game.players}
+    def mk(state, deck="main", who=None, nid="TM-085"):
+        i = cm.CastleGameCardInstance(game_id=game.id, card_id=_card(db, nid, nid).id, deck_type=deck, state=state,
+                                      held_by_player_id=who.id if who else None)
+        db.add(i)
+        return i
+    for k in range(4):
+        mk("in_deck")
+    mk("in_deck", "naval")
+    mk("in_hand", who=ps["spain"])
+    db.flush()
+    hand0 = {i.id for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="in_hand", held_by_player_id=ps["portugal"].id)}
+    port = EventPort(db, game, None, "t")
+    p = EV.on_play(port, "TM-074", "Espionage", "portugal")
+    assert "spain" in [o["value"] for o in _field_of(p, "target")["options"]] and "portugal" not in str(_field_of(p, "target")["options"])
+    p = EV.answer(port, "portugal", {"target": "spain"})
+    hand = db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="in_hand", held_by_player_id=ps["portugal"].id).all()
+    new = [i for i in hand if i.id not in hand0]
+    assert sum(i.deck_type == "main" for i in new) == 3 and sum(i.deck_type == "naval" for i in new) == 1
+    assert _field_of(p, "discard")["min"] == 2
+    shown = db.query(cm.CastleActionLog).filter(cm.CastleActionLog.game_id == game.id,
+                                               cm.CastleActionLog.action_type.like("%show%")).count()
+    assert shown >= 1
+    two = [i.id for i in new if i.deck_type == "main"][:2]
+    assert EV.answer(port, "portugal", {"discard": [str(x) for x in two]}) is None
+    assert all(db.get(cm.CastleGameCardInstance, x).state == "discarded" for x in two)
+    db.rollback()
+
+
+# ── TM-079 Holy War: the trade in its combats ────────────────────────────────
+
+def _hw_gv(step="b_resp"):
+    from app.castle.games.tm import battle as B
+    gv = _gv(north_africa=[("oran", 3, "north_africa.inf.1")], castile=[("oran", 2, None)])
+    st, _ = I.note(None, 1, "muslim", "event", set(), card="Holy War")
+    gv["tm_impulse"] = I.grant(st, 1, "muslim", "Holy War", holy_war=True)
+    gv["tm_engagement"] = {"id": 1, "turn": 1, "to": "oran", "step": step,
+                           "battle": {"att": {"player": "muslim", "powers": ["north_africa"]},
+                                      "def": {"players": ["spain"], "powers": ["castile"]}}}
+    return gv, B
+
+
+def test_holy_war_trades_one_unit_before_the_combat():
+    from app.castle.games.tm import holy_war as HW, engagement as E
+    gv, B = _hw_gv()
+    o = HW.offer(gv, 1)
+    assert o and o["when"] == "before" and o["space"] == "oran"
+    own, theirs = o["mine"][0]["cls"], o["theirs"][0]["cls"]
+    before = (B.forces(gv, "oran", ["north_africa"])["total"], B.forces(gv, "oran", ["castile"])["total"])
+    HW.trade(gv, 1, own, theirs)
+    assert (B.forces(gv, "oran", ["north_africa"])["total"], B.forces(gv, "oran", ["castile"])["total"]) == (before[0] - 1, before[1] - 1)
+    assert HW.offer(gv, 1) is None
+    with pytest.raises(E.Refused):
+        HW.trade(gv, 1, own, theirs)                                   # once a combat
+
+
+def test_holy_war_not_during_the_combat_nor_in_another_impulse():
+    from app.castle.games.tm import holy_war as HW, engagement as E
+    gv, _B = _hw_gv("b_catt")
+    assert HW.offer(gv, 1) is None
+    o_cls = [u["cls"] for u in HW._units(gv, "oran", ["north_africa"])][0]
+    t_cls = [u["cls"] for u in HW._units(gv, "oran", ["castile"])][0]
+    with pytest.raises(E.Refused, match="not during"):
+        HW.trade(gv, 1, o_cls, t_cls)
+    gv, _B = _hw_gv("done")
+    assert HW.offer(gv, 1)["when"] == "after"
+    gv["tm_impulse"], _ = I.note(gv["tm_impulse"], 1, "portugal", "ops", set())
+    assert HW.offer(gv, 1) is None

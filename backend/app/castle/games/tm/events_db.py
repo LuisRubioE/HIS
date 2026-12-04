@@ -31,6 +31,9 @@ class EventPort(DbPort):
     def colony_owner(self, name: str, owner: str) -> None:
         de.tm_set_colony_owner(self.db, self.game, name, owner, self.uid, self.uname)
 
+    def in_action_phase(self) -> bool:
+        return de._tm_in_action_phase(self.db, self.game)
+
     def passed(self) -> set:
         return {p.faction for p in self.game.players if p.status == "confirmed" and p.passed_current_turn}
 
