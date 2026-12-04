@@ -1506,7 +1506,7 @@ def _slave_spots(gv, player: str) -> list:
     from . import ocean_piracy as OP
     nao_name = lambda i: OP._raw_nao(i).get("name") or i.replace("_", " ")
     out = [{"value": "nao:" + m["id"], "label": f"Nao {nao_name(m['id'])} in {str(m.get('space')).replace('ocean_', 'Ocean Zone ')}"}
-           for m in _ms(gv) if m.get("kind") == "nao" and OP.nao_player(m.get("id")) == player and OP.is_ocean(m.get("space"))]
+           for m in _ms(gv) if m.get("kind") == "nao" and OP.nao_player(m.get("id"), gv) == player and OP.is_ocean(m.get("space"))]
     out += [{"value": "col:" + n, "label": f"The empty settlement {_col_label(gv, n)}"}
             for n, c in sorted(_colonies(gv).items()) if isinstance(c, dict) and c.get("owner") == player
             and not c.get("resource_id") and (de.TM_COLONIES.get(n) or {}).get("type") != "caravan"]
@@ -4162,15 +4162,19 @@ def _algiers(port, player):
 def _boarding_begin(port, player):
     gv = port.gv()
     cat = de._tm_board_def()["catalog"]
-    mine_zones = {m.get("space") for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == player} | \
+    mine_zones = {m.get("space") for m in _ms(gv) if m.get("kind") == "nao" and XP.controller(gv, m.get("id")) == player} | \
                  {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns"
                   and E.player_of((cat.get(m.get("ctype")) or {}).get("power")) == player}
+    # an opponent's Nao, or one of yours an opponent boarded (recaptured)
     naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and m.get("space") in mine_zones and XP.is_ocean(m.get("space") or "")
-            and XP._owner(m["id"]) not in (player, None) and m["id"] not in ("columbus", "vasco_da_gama") and not m.get("boarded")]
+            and XP.controller(gv, m["id"]) not in (player, None) and m["id"] not in ("columbus", "vasco_da_gama")]
     sqs = [i for i, m in enumerate(_ms(gv)) if m.get("kind") == "unit" and m.get("space") in mine_zones
            and (cat.get(m.get("ctype")) or {}).get("unit") == "ns" and m.get("face") != "C"
            and E.player_of((cat.get(m.get("ctype")) or {}).get("power")) not in (player, None)]
-    opts = [{"value": f"nao|{n}", "label": f"Nao {XP.nao(n).get('name', n)} ({PNAME.get(XP._owner(n))}) in {mv.place_name(_nao_on(gv, n)['space'])}"} for n in naos] + \
+    def _whose(n):
+        b = _nao_on(gv, n).get("boarded")
+        return PNAME.get(XP._owner(n)) + (f", boarded by {PNAME.get(b)}" if b else "")
+    opts = [{"value": f"nao|{n}", "label": f"Nao {XP.nao(n).get('name', n)} ({_whose(n)}) in {mv.place_name(_nao_on(gv, n)['space'])}"} for n in naos] + \
            [{"value": f"ns|{i}", "label": f"{mv.cls_label(sp_cls(_ms(gv)[i]))} in {mv.place_name(_ms(gv)[i]['space'])}"} for i in sqs]
     if not opts:
         port.log("tm_event", {"nid": "TM-049", "player": player, "note": "no opponent's Nao or squadron shares a zone with yours"})
@@ -4191,12 +4195,25 @@ def _boarding_finish(port, player, p, answers):
     gv = port.gv()
     if kind == "nao":
         m = _nao_on(gv, ref)
-        m["boarded"] = player
         what = f"the Nao {XP.nao(ref).get('name', ref)} ({PNAME.get(XP._owner(ref))}) in {mv.place_name(m['space'])}"
+        if XP._owner(ref) == player:                  # recaptured: its own again
+            m.pop("boarded", None)
+            port.save_gv(gv)
+            port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"{what} recaptured"})
+            return None
+        m["boarded"] = player
     else:
         m = _ms(gv)[int(ref)]
         before = sp_cls(m)
-        m["ctype"], m["boarded"] = NAVAL_CTYPE[player], player
+        orig = m.get("orig") or m.get("ctype")
+        if orig == NAVAL_CTYPE[player]:               # recaptured: its own again
+            m["ctype"] = orig
+            m.pop("boarded", None)
+            m.pop("orig", None)
+            port.save_gv(gv)
+            port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"a {mv.cls_label(before)} in {mv.place_name(m['space'])} recaptured"})
+            return None
+        m["ctype"], m["boarded"], m["orig"] = NAVAL_CTYPE[player], player, orig
         m["face"] = "S"
         what = f"a {mv.cls_label(before)} in {mv.place_name(m['space'])}"
     port.save_gv(gv)
@@ -4213,8 +4230,9 @@ REGISTRY.update({
                          "their starting garrison (if independent and not besieged); France's foreign wars reinforced with 5 "
                          "independents and Maximilian; the event marker for the Treaty of Senlis."),
     "TM-033": _e("auto", "Played in the Action Phase: Algiers North African, 4 Ottoman regulars, 3 corsairs, Barbarossa for Kemal Reis, 6 CP only for naval moves and piracy (with no marker, ignoring earlier piracy). Required by the Winter: its own Winter step."),
-    "TM-049": _e("partial", "The opponent's Nao or squadron sharing a zone with yours is boarded: the squadron joins your fleet, the Nao is marked.",
-                 "Using a boarded Nao (its moves and loot stay with its owner's tools)."),
+    "TM-049": _e("auto", "The opponent's Nao or squadron sharing a zone with yours is boarded: the squadron joins your fleet, the "
+                         "Nao is marked and sails, founds settlements and takes piracy loot for its captor; one of yours "
+                         "boarded by an opponent may be recaptured the same way."),
 })
 
 

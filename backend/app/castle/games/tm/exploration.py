@@ -102,7 +102,7 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
     why = where_problem(to, player, turn, bool(flags.get("overseas")), bool(flags.get("sagres")))
     if why:
         rep["warnings"].append(why)
-    on_map = [m for m in ms if m.get("kind") == "nao" and _owner(m.get("id")) == player and is_ocean(m.get("space") or "")]
+    on_map = [m for m in ms if m.get("kind") == "nao" and controller(gv, m.get("id")) == player and is_ocean(m.get("space") or "")]
     if frm == BUILT and len(on_map) + len(ids) > 2:
         rep["warnings"].append("a player never has more than two Naos on the Exploration Map (16.1)")
     mk = {m["id"]: m for m in ms if m.get("kind") == "nao"}
@@ -123,6 +123,7 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
             if res == "sunk":
                 m["space"] = TURN_TRACK
                 m.pop("damaged", None)
+                m.pop("boarded", None)
                 continue
             if res == "damaged":
                 m["damaged"] = True
@@ -147,6 +148,7 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
                 m2 = next(x for x in ms if x.get("kind") == "nao" and x.get("id") == lead)
                 m2["space"] = TURN_TRACK
                 m2.pop("damaged", None)
+                m2.pop("boarded", None)
                 rep["terra"]["result"] = "sunk"
             elif res == "damaged":
                 next(x for x in ms if x.get("kind") == "nao" and x.get("id") == lead)["damaged"] = True
@@ -158,3 +160,12 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
 def _owner(nid: str) -> Optional[str]:
     from . import engagement as E
     return E.player_of(nao(nid).get("power"))
+
+
+def controller(gv, nid: str) -> Optional[str]:
+    """Who controls the Nao: its owner, or the player who boarded it (TM-049 Boarding and
+    Capture: "under control of the capturing power until eliminated or recaptured")."""
+    m = next((x for x in (gv or {}).get("tm_markers") or [] if isinstance(x, dict) and x.get("kind") == "nao" and x.get("id") == nid), None)
+    if not m or m.get("space") == TURN_TRACK:          # eliminated: the capture is over
+        return _owner(nid)
+    return m.get("boarded") or _owner(nid)

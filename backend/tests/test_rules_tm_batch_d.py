@@ -340,3 +340,53 @@ def test_castile_split_shows_three_cards_to_france(new_game, db):
     de._tm_save_gv(db, game, gv)
     assert EV.castile_split_due(port) is None and not game.game_variables.get("tm_event")
     db.rollback()
+
+
+# ── TM-049: a boarded Nao serves its captor, and may be recaptured ─────────
+
+def test_boarded_nao_serves_its_captor_and_is_recaptured():
+    from tests.test_rules_tm_events import _gv, _play, _field_of, FakeHands
+    from app.castle.games.tm import events as EV, exploration as XP, ocean_piracy as OP
+    gv = _gv()
+    gv["tm_markers"] += [{"kind": "nao", "id": "nao_p01", "space": "ocean_2"},
+                         {"kind": "nao", "id": "nao_s01", "space": "ocean_2"}]
+    port = FakeHands(gv)
+    p = _play(port, "TM-049", "spain")
+    t = next(o["value"] for o in _field_of(p, "target")["options"] if o["value"] == "nao|nao_p01")
+    EV.answer(port, "spain", {"target": t})
+    assert XP.controller(port._gv, "nao_p01") == "spain" and OP.nao_player("nao_p01", port._gv) == "spain"
+    # Portugal recaptures it from the zone where its other Nao sails
+    port._gv["tm_markers"].append({"kind": "nao", "id": "nao_p11", "space": "ocean_2"})
+    p = _play(port, "TM-049", "portugal")
+    opts = _field_of(p, "target")["options"]
+    lab = next(o for o in opts if o["value"] == "nao|nao_p01")
+    assert "boarded by" in lab["label"]
+    EV.answer(port, "portugal", {"target": "nao|nao_p01"})
+    m = next(x for x in port._gv["tm_markers"] if x.get("id") == "nao_p01")
+    assert "boarded" not in m and XP.controller(port._gv, "nao_p01") == "portugal"
+
+
+def test_boarded_nao_eliminated_returns_to_its_owner():
+    from app.castle.games.tm import exploration as XP
+    gv = {"tm_markers": [{"kind": "nao", "id": "nao_p01", "space": "turn_track", "boarded": "spain"}]}
+    assert XP.controller(gv, "nao_p01") == "portugal"
+
+
+def test_boarded_squadron_is_recaptured():
+    from tests.test_rules_tm_events import _gv, _play, _field_of, FakeHands
+    from app.castle.games.tm import events as EV
+    gv = _gv()
+    sea = next(iter(D["seas"]))
+    gv["tm_markers"] += [{"kind": "unit", "space": sea, "ctype": "france.ns", "v": 1, "face": "S"},
+                         {"kind": "unit", "space": sea, "ctype": "spain.ns", "v": 1, "face": "S"}]
+    port = FakeHands(gv)
+    p = _play(port, "TM-049", "france")
+    t = next(o["value"] for o in _field_of(p, "target")["options"] if o["value"].startswith("ns|"))
+    EV.answer(port, "france", {"target": t})
+    i = int(t.split("|")[1])
+    assert port._gv["tm_markers"][i]["orig"] == "spain.ns"
+    port._gv["tm_markers"].append({"kind": "unit", "space": sea, "ctype": "spain.ns", "v": 1, "face": "S"})
+    p = _play(port, "TM-049", "spain")
+    EV.answer(port, "spain", {"target": f"ns|{i}"})
+    m = port._gv["tm_markers"][i]
+    assert m["ctype"] == "spain.ns" and "boarded" not in m and "orig" not in m

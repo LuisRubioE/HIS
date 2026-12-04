@@ -2163,7 +2163,7 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
         return None
     if not tm_check.action_phase(gv, turn):
         return None
-    player = tm_exp._owner(picks[0]["item"]["id"])
+    player = tm_exp.controller(gv, picks[0]["item"]["id"])          # a boarded Nao sails for its captor (TM-049)
     if not player or not any(p.user_id == user.id and p.faction == player and p.status == "confirmed" for p in game.players):
         return None                                   # the moderator by hand (G4)
     b = deck_engine._TmBoard(game, turn)

@@ -56,7 +56,11 @@ def nao_marker(gv, nid: str) -> Optional[dict]:
     return next((m for m in E._ms(gv) if m.get("kind") == "nao" and m.get("id") == nid), None)
 
 
-def nao_player(nid: str) -> Optional[str]:
+def nao_player(nid: str, gv=None) -> Optional[str]:
+    """The Nao's player: its owner, or with gv the player who boarded it (TM-049)."""
+    if gv is not None:
+        from . import exploration as XP
+        return XP.controller(gv, nid)
     return E.player_of(_raw_nao(nid).get("power"))
 
 
@@ -89,7 +93,7 @@ def _squadrons(gv, loc: str, player: str) -> int:
 
 def requirements(gv, turn, zone: str, nid: str, player: str, target: str, event: bool) -> List[dict]:
     m = nao_marker(gv, nid)
-    out = [{"code": "nao", "ok": bool(m) and m.get("space") == zone and is_ocean(zone) and nao_player(nid) == player,
+    out = [{"code": "nao", "ok": bool(m) and m.get("space") == zone and is_ocean(zone) and nao_player(nid, gv) == player,
             "refuse": True, "text": "a Nao of yours in that Ocean Zone (16.5)"},
            {"code": "target", "ok": target != player and bool(settlements(gv, zone, target)), "refuse": True,
             "text": "a settlement of another player in that Ocean Zone (16.5)"}]
@@ -182,7 +186,7 @@ def container_of(port, gv: dict, nid: str, player: str) -> Optional[int]:
     loot = dict(gv.get(LOOT_KEY) or {})
     if loot.get(nid):
         return int(loot[nid])
-    taken = {int(c) for n, c in loot.items() if nao_player(n) == player and nao_marker(gv, n)}
+    taken = {int(c) for n, c in loot.items() if nao_player(n, gv) == player and nao_marker(gv, n)}
     for c in range(1, port.loot_containers(player) + 1):
         if c not in taken and not port.loot_ids(player, c):
             return c
