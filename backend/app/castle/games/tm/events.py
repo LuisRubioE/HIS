@@ -5169,7 +5169,7 @@ def _militia_stacks(gv, exclude=()) -> list:
         if sid in exclude:
             continue
         for q, f in E.land_at(gv, sid).items():
-            n = sum(int(m.get("v") or 0) for m in f["units"] if m.get("face") == "M")
+            n = sum(int(m.get("v") or 0) for m in f["units"] if de._tm_face(m) == "M")
             if n:
                 out.append((sid, q, n))
     return out

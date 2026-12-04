@@ -862,7 +862,7 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
         if n // 3:
             _tm_add_vp(gv, "muslim", [{"type": "vp_alhambra", "label": f"Alhambra (Nasrid surrender, Turn {ended})", "vp": 1} for _ in range(n // 3)])
         morisco_here = {m.get("space") for m in ms if (m.get("kind") == "piece" and m.get("type") == "moriscos_up")
-                        or (m.get("kind") == "unit" and _tm_power_of_marker(d, m) == "morisco")}
+                        or (m.get("kind") == "unit" and _tm_power_of_marker(d, m) == "morisco" and _tm_face(m) != "M")}
         # Spain's choice with a Nasrid key still standing: Morisco regulars go there
         # (22.1, at least one in that key), so it stays Nasrid
         if case == "declared":
@@ -2177,6 +2177,13 @@ def _tm_res_snapshot(db: Session, game: models.CastleGame, st: dict) -> None:
 # 18.5 Disbanding Militia: one die per militia that is not in the Canaries, on
 # a Foreign War card, in a formation with a leader or in a home key; each 1
 # disbands one, the owner choosing which.
+def _tm_face(m: dict) -> str:
+    """A land counter's face: its own, else the catalog's (the Morisco militia have only
+    one kind of face), else regular."""
+    c = _tm_board_def()["catalog"].get(m.get("ctype")) or {}
+    return m.get("face") or c.get("default_face") or ("S" if c.get("unit") == "ns" else "R")
+
+
 def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
     d = _tm_board_def()
     led = {}
@@ -2186,7 +2193,7 @@ def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
     out = {}
     for m in b.markers:
         cat = d["catalog"].get(m.get("ctype")) or {}
-        if m.get("kind") != "unit" or m.get("face") != "M" or cat.get("unit") != "inf":
+        if m.get("kind") != "unit" or _tm_face(m) != "M" or cat.get("unit") != "inf":
             continue
         pw = cat.get("power")
         if b.player_of(pw) != pl:

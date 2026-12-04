@@ -40,7 +40,7 @@ let S = null;   // { def, game, ctx, markers, base, dirty, ctrl, place, saving, 
 function cat(ct) { return S.def.catalog[ct]; }
 function clsOf(m) {   // stack class of a unit marker: owner, unit type, face where faces differ in kind
   const c = cat(m.ctype); if (!c) return null;
-  const face = (c.unit === 'inf' || c.unit === 'ns') ? (m.face || (c.unit === 'ns' ? 'S' : 'R')) : '';
+  const face = (c.unit === 'inf' || c.unit === 'ns') ? (m.face || c.default_face || (c.unit === 'ns' ? 'S' : 'R')) : '';
   return `${c.power}|${c.unit}|${face}`;
 }
 function clsParts(cls) { const [power, unit, face] = cls.split('|'); return { power, unit, face }; }
@@ -2896,7 +2896,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=24');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=25');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

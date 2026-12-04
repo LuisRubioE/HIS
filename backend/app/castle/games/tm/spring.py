@@ -260,7 +260,7 @@ def _cls(m) -> Optional[str]:
     c = _d()["catalog"].get(m.get("ctype")) or {}
     if not c:
         return None
-    face = (m.get("face") or ("S" if c.get("unit") == "ns" else "R")) if c.get("unit") in ("inf", "ns") else ""
+    face = de._tm_face(m) if c.get("unit") in ("inf", "ns") else ""
     return f"{c.get('power')}|{c.get('unit')}|{face}"
 
 

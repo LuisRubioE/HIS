@@ -54,7 +54,7 @@ def _kind(m) -> str:
     if u == "art":
         return "art"
     if u == "inf":
-        return "mil" if (m.get("face") or "R") == "M" else "reg"
+        return "mil" if de._tm_face(m) == "M" else "reg"
     return "reg"                                     # minor regulars, Military Orders
 
 

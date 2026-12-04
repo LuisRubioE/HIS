@@ -127,7 +127,8 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
     nasrid_marker = lambda s: next((m for m in ms if m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid"), None)
     for sid, sp in d["spaces"].items():
         if sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key" \
-                and any(m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco" for m in ms):
+                and any(m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"
+                        and de._tm_face(m) != "M" for m in ms):          # a Morisco regular (20.1), not militia
             mk = nasrid_marker(sid)
             if mk is not None:
                 ms.remove(mk)

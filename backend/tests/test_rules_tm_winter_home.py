@@ -158,3 +158,12 @@ def test_the_nearest_space_counts_the_sea():
     assert WH._dist("messina")["naples"] == 1                # port, Tyrrhenian Sea, port
     assert WH.nearest("messina", {"gerona", "naples"}) == (1, ["naples"])
     assert WH.nearest("calatrava", {"cordoba", "seville"})[1] == ["cordoba"]     # by land as before
+
+
+def test_the_two_faced_morisco_counters_are_militia():
+    # the owner's ruling of 4 Dec 2026 (reading (a)): the two single-faced value-1 counters
+    # are the only Morisco regulars; the four counters of 2 and 1 are militia
+    from app.castle.games.tm import spring as SP
+    assert de._tm_face({"ctype": "morisco.reg.2-1", "v": 2}) == "M"
+    assert SP._cls({"ctype": "morisco.reg.2-1", "v": 1}) == "morisco|inf|M"
+    assert SP._cls({"ctype": "morisco.reg.1", "v": 1}) == "morisco|reg|"
