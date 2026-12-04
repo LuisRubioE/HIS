@@ -4824,9 +4824,9 @@ def skip(port, by: str, moderator: bool = False) -> Optional[dict]:
 REGISTRY.update({
     "TM-002": _e("auto", "Either the units, the influence and the status check (all compete); or the free declaration of war "
                          "(only the legal ones, 9.4) and 4 CP unless it is against Spain."),
-    "TM-005": _e("partial", "Either Ferdinand to the space chosen and 5 CP, or (Isabella alive) the card chosen from the discard pile "
-                            "(not the Papal Bull, The Plague, a Mandatory Event, nor one you played this turn).",
-                 "Not playing that card as an event again this turn if it already was."),
+    "TM-005": _e("auto", "Either Ferdinand to the space chosen and 5 CP, or (Isabella alive) the card chosen from the discard pile "
+                         "(not the Papal Bull, The Plague, a Mandatory Event, nor one you played this turn); a card already played "
+                         "as an event this turn is refused as an event again (6.2)."),
     "TM-068": _e("auto", "Unrest in Auch and the two spaces chosen next to it, Armagnac -3, two other houses -1, and France's "
                          "optional free declaration of war on Spain."),
     "TM-079": _e("partial", "The Muslim's optional free declaration of war (only the legal ones), on a minor its status "

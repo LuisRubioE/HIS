@@ -7342,6 +7342,16 @@ def _pip_events_this_turn(db: Session, game: models.CastleGame) -> list:
     return _pip_events_from_log(db, game.id, turn)
 
 
+def _tm_event_played_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
+    """TM 6.2: a card retrieved from the discard pile (Tanto Monta) is not played as an event again
+    in a turn in which it already was."""
+    turn = _current_turn(db, game.id)
+    rows = db.query(models.CastleActionLog.action_data).filter(
+        models.CastleActionLog.game_id == game.id, models.CastleActionLog.turn_number == turn,
+        models.CastleActionLog.action_type == "play_event").all()
+    return any((r[0] or {}).get("card_natural_id") == natural_id for r in rows)
+
+
 def _pip_event_fired_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
     return natural_id in _pip_events_this_turn(db, game)
 
@@ -7509,6 +7519,9 @@ def play_card(
         from . import tm_espionage
         if tm_espionage.forced_instance(game) == card_instance.id:
             raise ValueError("The Espionage you received can only be played for CP or to support your headline, never as an event")
+        if _tm_event_played_this_turn(db, game, card.card_natural_id):
+            raise ValueError(f"'{card.name}' was already played as an event this turn (6.2: a card taken back from the "
+                             f"discard pile is not played as an event twice in a turn): play it for its CP.")
     forced_dual = _pip_forced_dual(game, card, player)
     # PIP aid (Cards): an event never happens twice in the same turn; a card
     # whose event already fired this turn (e.g. retrieved from the discard) is
