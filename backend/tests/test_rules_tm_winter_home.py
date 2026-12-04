@@ -1,0 +1,153 @@
+"""TM Winter 18.5, land units return (castle/games/tm/winter_home.py)."""
+import copy
+
+import pytest
+
+from app.castle import deck_engine as de
+from app.castle.games.tm import winter_home as WH
+from tests.test_rules_tm_engagement import _board
+from tests.test_rules_tm_ocean_piracy import OFake
+
+D = de._tm_board_def()
+R = "castile|inf|R"
+
+
+def _gv(*extra, **units):
+    gv = _board(**units)
+    gv["tm_markers"] = list(extra) + gv["tm_markers"]     # the first control marker on a space counts
+    return gv
+
+
+def _at(port, sid, power="castile"):
+    return sum(int(m.get("v") or 1) for m in port._gv["tm_markers"] if m.get("kind") == "unit"
+               and m.get("space") == sid and (D["catalog"].get(m.get("ctype")) or {}).get("power") == power)
+
+
+def _stack(gv, ref, player="spain"):
+    return next(s for s in WH.options(gv, 1, player)["stacks"] if s["ref"] == ref)
+
+
+def test_a_strategic_space_keeps_one_the_rest_to_the_nearest_fortified_space():
+    gv = _gv(castile=[("calatrava", 3, None)])
+    s = _stack(gv, "calatrava|castile")
+    assert s["status"] == "must" and s["stay"] == 1 and s["nearest"] == ["cordoba"]
+    port = OFake(gv)
+    with pytest.raises(WH.Refused):                                   # one unit only may remain
+        WH.apply(port, "spain", {"units": {"calatrava|castile": {R: {"stay": 2, "cordoba": 1}}}})
+    rep = WH.apply(port, "spain", {"units": {"calatrava|castile": {R: {"stay": 1, "cordoba": 2}}}})
+    assert _at(port, "calatrava") == 1 and _at(port, "cordoba") == 2 and not rep["attrition"]
+
+
+def test_four_at_most_in_a_fortified_space_the_excess_to_a_home_key():
+    gv = _gv(castile=[("cartagena", 6, None)])
+    s = _stack(gv, "cartagena|castile")
+    assert s["status"] == "may" and s["stay"] == 4 and "seville" in s["home"]
+    port = OFake(gv)
+    with pytest.raises(WH.Refused):
+        WH.apply(port, "spain", {"units": {"cartagena|castile": {R: {"stay": 5, "seville": 1}}}})
+    with pytest.raises(WH.Refused):                                   # not to another fortified space
+        WH.apply(port, "spain", {"units": {"cartagena|castile": {R: {"stay": 4, "cordoba": 2}}}})
+    WH.apply(port, "spain", {"units": {"cartagena|castile": {R: {"stay": 4, "seville": 2}}}})
+    assert _at(port, "cartagena") == 4 and _at(port, "seville") == 2
+
+
+def test_the_nearest_space_holds_four_with_the_newcomers():
+    gv = _gv(castile=[("calatrava", 3, None), ("cordoba", 3, None)])
+    port = OFake(gv)
+    with pytest.raises(WH.Refused):
+        WH.apply(port, "spain", {"units": {"calatrava|castile": {R: {"cordoba": 3}}}})
+    # by default: one stays, one fits in Cordoba, the last to a home key
+    rep = WH.apply(OFake(gv), "spain", {})
+    assert sum(m["n"] for m in rep["moves"]) == 2
+
+
+def test_attrition_halves_a_stack_that_ends_in_unrest():
+    unrest = {"kind": "status", "type": "unrest", "space": "cordoba"}
+    gv = _gv(unrest, castile=[("calatrava", 3, None)])
+    assert _stack(gv, "calatrava|castile")["safe"]["cordoba"] is False
+    port = OFake(gv)
+    rep = WH.apply(port, "spain", {"units": {"calatrava|castile": {R: {"stay": 1, "cordoba": 2}}}})
+    a, = rep["attrition"]
+    assert (a["n"], a["lost"]) == (2, 1)                                  # half of 2, rounded up
+    assert _at(port, "cordoba") == 1
+
+
+def test_the_canary_islands_keep_their_units():
+    sid = next(s for s, sp in D["spaces"].items() if sp.get("zone") == "Canarias" and sp.get("home") == "guanche")
+    gv = _gv(castile=[(sid, 5, None)])
+    s = _stack(gv, f"{sid}|castile")
+    assert s["status"] == "may" and s["stay"] >= 5
+    port = OFake(gv)
+    WH.apply(port, "spain", {})
+    assert _at(port, sid) == 5
+
+
+def test_a_leader_left_alone_goes_with_his_units_or_home():
+    gv = _gv(castile=[("calatrava", 2, None)])
+    gv["tm_markers"].append({"kind": "leader", "id": "isabella", "space": "calatrava"})
+    plan = {"units": {"calatrava|castile": {R: {"cordoba": 2}}}}
+    with pytest.raises(WH.Refused):
+        WH.apply(OFake(gv), "spain", dict(plan, leaders={"isabella": "stay"}))
+    with pytest.raises(WH.Refused):
+        WH.apply(OFake(gv), "spain", dict(plan, leaders={"isabella": "granada"}))
+    port = OFake(gv)
+    rep = WH.apply(port, "spain", plan)                                  # by default, with them
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "isabella")["space"] == "cordoba"
+    assert rep["leaders"][0]["to"]
+    port = OFake(gv)
+    WH.apply(port, "spain", dict(plan, leaders={"isabella": "seville"}))
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "isabella")["space"] == "seville"
+
+
+def test_no_controlled_home_key_the_excess_is_eliminated():
+    keys = [s for s, sp in D["spaces"].items() if sp.get("type") == "key" and "castile" in (sp.get("home"), sp.get("home2"))]
+    lost = [{"kind": "control", "space": k, "power": "portugal"} for k in keys]
+    gv = _gv(*lost, castile=[("cartagena", 6, None)])
+    s = _stack(gv, "cartagena|castile")
+    assert s["home"] == []
+    port = OFake(gv)
+    rep = WH.apply(port, "spain", {})
+    assert _at(port, "cartagena") == 4 and rep["eliminated"][0]["n"] == 2
+
+
+def test_units_in_a_home_key_never_move():
+    gv = _gv(castile=[("seville", 7, None)])
+    assert not any(s["space"] == "seville" for s in WH.options(gv, 1, "spain")["stacks"])
+
+
+def test_portuguese_units_in_a_beltranejos_key_one_formation():
+    gv = _gv(portugal=[("plasencia", 6, None)])
+    assert _stack(gv, "plasencia|portugal", "portugal")["stay"] == 4        # no leader: four
+    gv["tm_markers"].append({"kind": "leader", "id": "alfonso_v", "space": "plasencia"})
+    assert _stack(gv, "plasencia|portugal", "portugal")["stay"] >= 6
+    gv["peace_alcacovas"] = True                                          # no more allies
+    assert _stack(gv, "plasencia|portugal", "portugal")["status"] == "must"
+
+
+def test_winter_home_on_the_database(new_game, admin_api, db):
+    from app.castle import models as cm
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(D["initial"])
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    game = db.query(cm.CastleGame).get(gid)
+    rep = de.tm_winter_home(db, game, "france", {}, 1, "t")              # the defaults
+    db.commit()
+    assert rep["moves"] and not rep["eliminated"]
+    ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
+    paris = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == "paris")
+    assert paris == 0                                                     # Paris is not fortified
+    logs = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_winter_home").all()
+    assert logs and logs[-1].action_data["faction"] == "france"
+
+
+def test_leaders_taken_by_no_player_go_to_the_turn_track():
+    # 14.1 step 9 (Independents) and, by the owner's ruling of 4 Dec 2026, an inactive minor
+    from app.castle.games.tm import engagement as E
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "leader", "id": "isabella", "space": "calatrava"})
+    g2 = E.capture(gv, ["isabella"], None)
+    assert next(m for m in g2["tm_markers"] if m.get("id") == "isabella")["space"] == "turn_track"
+    assert not (g2.get("tm_vp") or {}).get("store")
+    g3 = E.capture(gv, ["isabella"], "portugal")
+    assert next(m for m in g3["tm_markers"] if m.get("id") == "isabella")["space"] == "dungeon.portugal"

@@ -217,3 +217,23 @@ def test_the_route_improves_north_sea_trade(new_game, admin_api, db):
     assert db.query(cm.CastleGame).get(gid).game_variables["tm_ns_improvements"] == 1
     log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_action").all()
     assert log and "1 of 4 trade improvements" in log[-1].action_data.get("note", "")
+
+
+def test_control_from_next_door_goes_to_the_power_next_door():
+    # 12.2 (b): only Nasrid units adjacent: a Nasrid control marker (the owner's ruling, 4 Dec 2026)
+    gv = _gv()
+    gv["tm_impulse"]["current"] = "muslim"
+    b = E.board(gv, 3)
+    target = n = None
+    for s, sp in sorted(D["spaces"].items()):
+        if sp.get("type") != "simple" or b.player_of(b.controller(s)) in ("muslim", None):
+            continue
+        near = [x for x in E.neighbours(s, passes=False) if b.player_of(b.controller(x)) == "muslim"]
+        if near:
+            target, n = s, near[0]
+            break
+    gv["tm_markers"].append({"kind": "unit", "space": n, "ctype": "nasrid.inf.1", "v": 1, "face": "R"})
+    if target not in [o["value"] for o in A.choices(gv, 3, "muslim", "control")]:
+        pytest.skip("no such space without other requirements")
+    gv2, _r = A.execute(gv, 3, "muslim", "control", target)
+    assert E.board(gv2, 3).controller(target) == "nasrid"

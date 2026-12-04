@@ -9,9 +9,12 @@ box) in the Action Phase:
     1, 2 and 3; the others only once Overseas Voyages has been played. At most two
     Naos of a player on the Exploration Map. These warn (the warn mode of PR 5).
   - each Nao crossing a Hazardous Passage (the red borders) makes a Navigation
-    Check (2D6 + crew; +1 Maritime Technology): 2-5 sunk (to the Turn Track), 6-7
-    damaged (already damaged: sunk). None between Zone 1 and Zone A for a player
-    who controls five or more Canary Islands, and none with Experienced Pilot.
+    Check for each arrow (2D6 + crew; +1 Maritime Technology): 2-5 sunk (to the
+    Turn Track), 6-7 damaged (already damaged: sunk). The border between Zones 1
+    and A has two arrows, the others one (the printed map; Columbus "from two to
+    one", 16.7). None between Zone 1 and Zone A for a player who controls five or
+    more Canary Islands, and none with Experienced Pilot. Columbus's Nao, on its
+    first attempt to explore Zone A, makes one.
   - into a zone the player has not explored, one Nao (the first the player moved)
     rolls on the Terra Incognita table (2D6 + crew; +1 Maritime Technology; +1 for
     the Muslim to zones 1, 2, 3, A and B with Ceuta, or Gibraltar taken before
@@ -49,6 +52,17 @@ def border(a: str, b: str) -> Optional[str]:
         if {e["a"], e["b"]} == {a, b}:
             return e.get("border")
     return None
+
+
+DOUBLE_ARROWS = {frozenset(("ocean_1", "ocean_A"))}
+COLUMBUS_A = "tm_columbus_tried_a"      # Columbus's first attempt to explore Zone A is made
+
+
+def arrows(a: str, b: str) -> int:
+    """Hazardous Passage arrows on the border between two zones (the printed map)."""
+    if border(a, b) != "red":
+        return 0
+    return 2 if frozenset((a, b)) in DOUBLE_ARROWS else 1
 
 
 def nao(nid: str) -> dict:
@@ -109,14 +123,19 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
     mk = {m["id"]: m for m in ms if m.get("kind") == "nao"}
     alive = []
     # no Navigation Check with five Canary Islands (between 1 and A), nor with Experienced Pilot played for him
-    hazard = border(frm, to) == "red" and not ({frm, to} == {"ocean_1", "ocean_A"} and flags.get("canaries5")) \
-        and not flags.get("pilot")
+    n_arrows = 0 if ({frm, to} == {"ocean_1", "ocean_A"} and flags.get("canaries5")) or flags.get("pilot") \
+        else arrows(frm, to)
+    first_a = to == "ocean_A" and "columbus" in ids and not gv.get(COLUMBUS_A) and not W.explored_by(gv, to, player)
+    if first_a:
+        gv[COLUMBUS_A] = True
     for nid in ids:
         m = mk.get(nid)
         if not m:
             continue
-        if hazard:
-            d = roll2(f"TM 16.6 Navigation Check: {nid}")
+        checks = min(n_arrows, 1) if (first_a and nid == "columbus") else n_arrows
+        sunk = False
+        for k in range(checks):
+            d = roll2(f"TM 16.6 Navigation Check: {nid}" + (f" ({k + 1} of {checks})" if checks > 1 else ""))
             res = navigation(d, int(nao(nid).get("crew") or 0), bool(flags.get("tech")))
             if res == "damaged" and m.get("damaged"):
                 res = "sunk"
@@ -125,9 +144,12 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
                 m["space"] = TURN_TRACK
                 m.pop("damaged", None)
                 m.pop("boarded", None)
-                continue
+                sunk = True
+                break
             if res == "damaged":
                 m["damaged"] = True
+        if sunk:
+            continue
         alive.append(nid)
     moving = list(alive)
     if alive and not W.explored_by(gv, to, player):

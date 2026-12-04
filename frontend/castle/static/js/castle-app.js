@@ -1090,6 +1090,55 @@ function _tmFleetPlan(box, i, f) {
   box.querySelectorAll(`[data-fll="${i}"]`).forEach(x => { plan.leaders[x.dataset.id] = x.value; });
   return plan;
 }
+// 18.5 Land units return: where each stack goes, carried out by CASTLE
+// (castle/games/tm/winter_home.py), with attrition (the cheapest units lost first).
+function _tmHomeForm(h, i) {
+  const out = [];
+  const num = (attrs, v, max) => `<input type="number" min="0" max="${max}" value="${v}" ${attrs} style="width:3rem">`;
+  (h.stacks || []).forEach(s => {
+    const names = s.dest_names || {};
+    const warn = (x) => s.safe && s.safe[x] === false ? ' ⚠ attrition' : '';
+    const head = `🛡 <strong>${s.n} ${esc(s.power_name)}</strong> in ${esc(s.space_name)}: ${s.status === 'may'
+      ? (s.stay >= 1000 ? 'may stay' : `may stay (at most ${s.stay} land units), the rest to a home key`)
+      : `must leave${s.stay ? ` (${s.stay === 1 ? 'one unit' : s.stay >= 1000 ? 'any' : s.stay} may stay)` : ''}`}`;
+    const rows = Object.entries(s.classes || {}).map(([c, n]) => {
+      const def = (s.default || {})[c] || {};
+      const homeDef = Object.entries(def).find(([x]) => (s.home || []).includes(x) && !(s.nearest || []).includes(x));
+      const parts = [];
+      if (s.stay) parts.push(`<label>stay ${num(`data-whu="${i}" data-ref="${esc(s.ref)}" data-c="${esc(c)}" data-d="stay"`, def.stay || 0, n)}</label>`);
+      (s.nearest || []).forEach(x => {
+        parts.push(`<label>${esc(names[x] || x)}${(s.needs_leader || {})[x] ? ' (with the leader)' : ''}${warn(x)} ${num(`data-whu="${i}" data-ref="${esc(s.ref)}" data-c="${esc(c)}" data-d="${esc(x)}"`, def[x] || 0, n)}</label>`);
+      });
+      if ((s.home || []).length) {
+        parts.push(`<label>home key <select data-whk="${i}" data-ref="${esc(s.ref)}" data-c="${esc(c)}" style="width:auto;padding:.1rem .3rem">${s.home.map(x => `<option value="${esc(x)}" ${homeDef && homeDef[0] === x ? 'selected' : ''}>${esc(names[x] || x)}${warn(x)}</option>`).join('')}</select> ${num(`data-whh="${i}" data-ref="${esc(s.ref)}" data-c="${esc(c)}"`, homeDef ? homeDef[1] : 0, n)}</label>`);
+      } else if (def.eliminated) {
+        parts.push(`<span class="tm-warn">${def.eliminated} with nowhere to go: eliminated</span>`);
+        parts.push(`<input type="hidden" data-whu="${i}" data-ref="${esc(s.ref)}" data-c="${esc(c)}" data-d="eliminated" value="${def.eliminated}">`);
+      }
+      return `<div style="margin-left:1rem">${n} ${esc((s.class_names || {})[c] || c)}: ${parts.join(' ')}</div>`;
+    });
+    out.push(`<div>${head}${rows.join('')}</div>`);
+  });
+  (h.leaders || []).forEach(l => {
+    const opts = [['', 'as CASTLE sees fit'], ['stay', 'stays'], ...(l.home || []).map(x => [x, `home to ${(l.home_names || {})[x] || x}`])];
+    const near = [...new Set((h.stacks || []).filter(s => s.space === l.space).flatMap(s => s.nearest || []))];
+    near.forEach(x => opts.push([x, `with the units to ${((h.stacks || []).find(s => (s.dest_names || {})[x]) || {}).dest_names?.[x] || x}`]));
+    out.push(`<div>👤 ${esc(l.name)}: <select data-whl="${i}" data-id="${esc(l.id)}" style="width:auto;padding:.1rem .3rem">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>`);
+  });
+  if (!out.length) out.push('<div class="text-muted">Nothing to move: your land units are in home keys.</div>');
+  return `<div class="text-xs" style="display:flex;flex-direction:column;gap:.25rem">${out.join('')}</div>`;
+}
+function _tmHomePlan(box, i) {
+  const plan = { units: {}, leaders: {} };
+  const put = (ref, c, d, n) => { if (!n) return; const row = ((plan.units[ref] ||= {})[c] ||= {}); row[d] = (row[d] || 0) + n; };
+  box.querySelectorAll(`[data-whu="${i}"]`).forEach(x => put(x.dataset.ref, x.dataset.c, x.dataset.d, +x.value || 0));
+  box.querySelectorAll(`[data-whh="${i}"]`).forEach(x => {
+    const k = box.querySelector(`[data-whk="${i}"][data-ref="${x.dataset.ref}"][data-c="${x.dataset.c}"]`);
+    put(x.dataset.ref, x.dataset.c, k ? k.value : '', +x.value || 0);
+  });
+  box.querySelectorAll(`[data-whl="${i}"]`).forEach(x => { if (x.value) plan.leaders[x.dataset.id] = x.value; });
+  return plan;
+}
 function _tmResKit(r, game) {
   const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
   const N = (c) => esc(r.names[c] || c);
@@ -1097,7 +1146,7 @@ function _tmResKit(r, game) {
   const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator') || currentUser?.role === 'admin';
   const me = isObserver ? null : activeFaction;
   const MANUAL = {
-    home: ['On the map, move your land units back to fortified spaces or home keys (one unit may stay in each controlled strategic space; units in the Canaries may stay). A stack whose path crosses or ends on a space not friendly or in unrest loses half its units. Leaders go with their units.', 'Done: my units are home'],
+    home: ['Your land units go to a controlled home key or the nearest fortified space of their power (at most four there); one may stay in a controlled strategic space, units in the Canaries may stay. A stack whose path crosses or ends on a space not friendly or in unrest loses half its units (the cheapest first). Leaders go with their units or home. CASTLE moves them.', 'Carry out 18.5'],
     fleet: ['Each Nao goes to your closest settlement, to the Built Naos box or stays at sea; escorts stay or try a home port; naval squadrons go to the nearest port of their power. CASTLE moves them and rolls the checks.', 'Carry out 18.7'],
     algiers: ['TM-033 Algiers Regency: the Muslim player now has up to 6 CP for naval moves and piracy (even in a sea already used). Play them on the map, then confirm.', 'Done: 6 CP played'],
   };
@@ -1109,6 +1158,7 @@ function _tmResKit(r, game) {
     const wrap = (what, ctl) => `<span class="text-xs">${what}</span>${act ? `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl} ${hand}</div>`
       : locked ? '<div class="text-muted text-xs">Not yet: finish the steps above first.</div>' : `<div class="text-muted text-xs">Waiting for ${P(it.actor)}.</div>`}`;
     if (it.kind === 'fleet' && it.fleet) return wrap(_tmFleetForm(it.fleet, i), `<button class="btn-primary btn-sm" data-roll="${i}">Carry out 18.7</button>`);
+    if (it.kind === 'home' && it.home) return wrap(_tmHomeForm(it.home, i), `<button class="btn-primary btn-sm" data-roll="${i}">Carry out 18.5</button>`);
     if (MANUAL[it.kind]) return wrap(brief ? '' : MANUAL[it.kind][0], `<button class="btn-primary btn-sm" data-roll="${i}">${MANUAL[it.kind][1]}</button>`);
     if (it.kind === 'plague' && it.pending) {
       const man = Object.entries(it.pending.manual || {}).map(([k, n]) => `${N(k)} ${n}`).join(', ');
@@ -1194,6 +1244,7 @@ function _tmResKit(r, game) {
       if (q(`[data-impr="${i}"]`)) opts.improvements = +q(`[data-impr="${i}"]`).value || 0;
       if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
       if (it.kind === 'fleet' && it.fleet) opts.plan = _tmFleetPlan(box, i, it.fleet);
+      if (it.kind === 'home' && it.home) opts.plan = _tmHomePlan(box, i);
       b.disabled = true;
       go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
     }));
@@ -9589,6 +9640,13 @@ function _formatLogEntryText(e) {
       return `Cesare Borgia (21.7, Alexander VI): the Muslim controls the Papacy. ${d.removed ? `${d.removed} Papal regulars removed; ` : ''}Borgia and seven Papal regulars in ${esc(d.place || '')}${(d.displaced || []).length ? ` (displaced there: ${d.displaced.map(esc).join(', ')})` : ''}; the Papacy at war with every power; the Papal Bull to the Muslim${d.bull ? ` (${f(d.bull)} draws a card instead)` : ''}`;
     case 'tm_borgia_papacy_end':
       return `The Muslim's Papacy ends (${esc(d.why || '')}): ${d.vp ? `+${d.vp} VP for the Muslim (${(d.vp_spaces || []).map(esc).join(', ')})` : 'no Papal key, strategic or fortified space outside Rome, Ravenna and Ancona'}${(d.displaced || []).length ? ` · displaced: ${d.displaced.map(esc).join(', ')}` : ''}${(d.returned || []).length ? ` · back to their home powers: ${d.returned.map(esc).join(', ')}` : ''}${(d.restored || []).length ? ` · restored: ${d.restored.map(esc).join(', ')}` : ''}`;
+    case 'tm_winter_home': {
+      const mv_ = (d.moves || []).map(r => `${r.n} ${esc(r.power)} from ${esc(r.from)} to ${esc(r.to)}`);
+      const at = (d.attrition || []).map(r => `attrition ${esc(r.from)} → ${esc(r.to)}: ${r.lost} of ${r.n} lost (${Object.entries(r.units || {}).map(([u, n]) => `${n} ${esc(u)}`).join(', ')})`);
+      const el = (d.eliminated || []).map(r => `${r.n} ${esc(r.power)} in ${esc(r.from)} eliminated (no controlled home key)`);
+      const ld = (d.leaders || []).map(r => `${esc(r.name)} to ${esc(r.to)}`);
+      return `🏰 ${f(d.faction)}, land units return (18.5): ${[...mv_, ...at, ...el, ...ld].join(' · ') || 'nothing to move'}`;
+    }
     case 'tm_winter_fleet': {
       const nav = (r) => r.dice ? ` 🎲 ${r.dice.join('+')}${r.mods ? ` +${r.mods}` : ''} → ${esc(r.result)}` : '';
       const naos = (d.naos || []).map(r => `${esc(r.name)} (${esc(r.zone)}): ${r.to ? `to ${esc(r.to)}` : r.choice === 'built' ? 'to the Built Naos box' : r.result && !r.dice ? esc(r.result) : 'stays'}${nav(r)}${r.resources ? `, ${r.resources} resource(s) to the Warehouse` : ''}${r.lost_loot ? ', its loot lost' : ''}${r.removed ? ', removed from the game (16.7)' : ''}`);

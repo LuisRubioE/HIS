@@ -68,6 +68,30 @@ def test_a_hazardous_passage_and_the_canaries():
     assert rep["navigation"] == [] and len(left) == 1                              # Experienced Pilot: no check either
 
 
+def test_zone_1_to_a_has_two_arrows_and_columbus_one_on_his_first_try():
+    # the printed map: two arrows between Zones 1 and A, one on the other red borders;
+    # 16.7: Columbus's first attempt to explore Zone A, "from two to one"
+    assert X.arrows("ocean_1", "ocean_A") == 2 and X.arrows("ocean_2", "ocean_B") == 1
+    assert X.arrows("ocean_3", "ocean_4") == 1 and X.arrows("ocean_1", "ocean_2") == 0
+    gv = _gv(NAO("nao_p11", "ocean_1"))
+    gv["tm_markers"].append({"kind": "control", "space": "ocean_A", "power": W.EXPLORER_POWER["portugal"], "shape": "hex"})
+    _g, left, rep = X.voyage(gv, 4, "portugal", "ocean_1", "ocean_A", [{"item": {"kind": "nao", "id": "nao_p11"}}],
+                             _dice([6, 6, 6, 6]), {"overseas": True})
+    assert len(rep["navigation"]) == 2 and len(left) == 1
+    _g, left, rep = X.voyage(gv, 4, "portugal", "ocean_1", "ocean_A", [{"item": {"kind": "nao", "id": "nao_p11"}}],
+                             _dice([1, 1]), {"overseas": True})
+    assert len(rep["navigation"]) == 1 and rep["navigation"][0]["result"] == "sunk"   # no second roll once sunk
+    gv = _gv(NAO("columbus", "ocean_1"))
+    g2, _left, rep = X.voyage(gv, 4, "spain", "ocean_1", "ocean_A", [{"item": {"kind": "nao", "id": "columbus"}}],
+                              _dice([6, 6, 2, 2]), {"overseas": True})
+    assert len(rep["navigation"]) == 1 and g2.get(X.COLUMBUS_A)
+    g2["tm_markers"] = [m if m.get("id") != "columbus" else dict(m, space="ocean_1") for m in g2["tm_markers"]
+                        if not (m.get("kind") == "control" and m.get("space") == "ocean_A")]
+    _g, _left, rep = X.voyage(g2, 4, "spain", "ocean_1", "ocean_A", [{"item": {"kind": "nao", "id": "columbus"}}],
+                              _dice([6, 6, 6, 6, 6, 6]), {"overseas": True})
+    assert len(rep["navigation"]) == 2                                              # the second try: two
+
+
 def test_two_naos_at_most_on_the_exploration_map():
     gv = _gv(NAO("nao_p11", "ocean_1"), NAO("nao_p12", "ocean_2"), NAO("nao_p01", "built_naos"))
     gv["tm_markers"].append({"kind": "control", "space": "ocean_1", "power": "portugal", "shape": "hex"})

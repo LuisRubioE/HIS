@@ -491,6 +491,12 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
         gv["tm_vp"] = tv
     elif action == "control":
         here = ["nasrid" if q == "morisco" else q for q in E.land_at(gv, choice) if E.player_of(q) == player]
+        if not here:
+            # 12.2 (b) from next door: the power whose units are adjacent (the owner's ruling, 4 Dec 2026)
+            here = sorted({"nasrid" if q == "morisco" else q for n in E.neighbours(choice, passes=False)
+                           for q in E.land_at(gv, n) if E.player_of(q) == player and E.land_at(gv, n)[q]["units"]})
+            if len(here) > 1:
+                here = []
         power = here[0] if here else ("castile" if player == "spain" else "north_africa" if player == "muslim" else player)
         de._tm_set_control(_ms(gv), _d(), choice, power)
     elif action == "unrest":

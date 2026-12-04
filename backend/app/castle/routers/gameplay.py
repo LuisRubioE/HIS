@@ -1366,6 +1366,10 @@ def tm_resources_get(
         if it["kind"] == "fleet" and not it.get("done"):
             it["fleet"] = _wf.options(game.game_variables or {}, game.current_turn or 1, it["player"],
                                       deck_engine.tm_fleet_flags(db, game, it["player"]))
+    from ..games.tm import winter_home as _wh
+    for it in items:   # 18.5: where each land stack and army leader may go
+        if it["kind"] == "home" and not it.get("done"):
+            it["home"] = _wh.options(game.game_variables or {}, game.current_turn or 1, it["player"])
     names = {sid: sp.get("name", sid) for sid, sp in d["spaces"].items()}
     names.update({c: (d["settlements"].get(c) or d["spaces"].get(c) or {}).get("name") or c.replace("_", " ").title()
                   for c in deck_engine.TM_COLONIES})

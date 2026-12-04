@@ -2467,6 +2467,20 @@ def tm_winter_fleet(db: Session, game: models.CastleGame, player: str, plan: dic
     return rep
 
 
+def tm_winter_home(db: Session, game: models.CastleGame, player: str, plan: dict,
+                   uid: Optional[int], uname: str) -> dict:
+    """18.5 for one player: land units and army leaders home (ValueError if the plan breaks a rule)."""
+    from .games.tm import winter_home as _wh
+    from .games.tm.engagement_db import DbPort
+    try:
+        rep = _wh.apply(DbPort(db, game, uid, uname), player, plan)
+    except _wh.Refused as e:
+        raise ValueError(str(e))
+    if rep["moves"] or rep["eliminated"] or rep["leaders"]:
+        _log(db, game.id, game.current_turn or 1, uid, uname, "tm_winter_home", {"faction": player, **rep})
+    return rep
+
+
 def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict,
                       uid: Optional[int], uname: str, auto: bool = False) -> dict:
     turn = game.current_turn or 1
@@ -2489,6 +2503,8 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     roll2 = lambda: rng_for(db, game).dice(2, why=f"TM 18.8 {key}")
     res = {"key": key, "label": item["label"], "player": item["player"]}
+    if item["kind"] == "home" and "plan" in opts:      # 18.5 on the server (games/tm/winter_home.py);
+        res["home"] = tm_winter_home(db, game, item["player"], opts.get("plan") or {}, uid, uname)   # no plan: by hand
     if item["kind"] == "fleet" and "plan" in opts:     # 18.7 on the server (games/tm/winter_fleet.py);
         res["fleet"] = tm_winter_fleet(db, game, item["player"], opts.get("plan") or {}, uid, uname)   # no plan: placed by hand
     if item["kind"] in ("home", "fleet", "algiers"):

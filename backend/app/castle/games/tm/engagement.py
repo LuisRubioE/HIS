@@ -682,10 +682,17 @@ def _enter(port: Port, st: dict) -> None:
 
 
 def capture(gv: dict, leader_ids: list, captor: str) -> dict:
-    """Leaders to the captor's dungeon; 1 VP for a first capture (the Leader captured marker)."""
+    """Leaders to the captor's dungeon; 1 VP for a first capture (the Leader captured marker).
+    With no player to take them (Independents, 14.1 step 9; an inactive minor, the owner's
+    ruling of 4 Dec 2026) they go to the Turn Track and return next turn."""
     if not leader_ids:
         return gv
     gv = copy.deepcopy(gv)
+    if captor not in IMPULSE:
+        for m in gv.get("tm_markers") or []:
+            if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") in leader_ids:
+                m["space"] = "turn_track"
+        return gv
     for m in gv.get("tm_markers") or []:
         if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") in leader_ids:
             m["space"] = f"dungeon.{captor}"
