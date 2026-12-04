@@ -2922,22 +2922,30 @@ def cos_move_mine(
 
 
 class _CosControlIn(BaseModel):
-    action: str                                   # set | trade | harvest
+    action: str                                   # set | trade | harvest | construction
     location: Optional[str] = Field(None, max_length=60)
     what: Optional[str] = None                    # owner | religion | culture
     value: Optional[str] = Field(None, max_length=40)
     besieged: List[str] = Field(default_factory=list, max_length=100)
     developed: List[str] = Field(default_factory=list, max_length=100)
+    repairs: List[str] = Field(default_factory=list, max_length=100)   # construction: breach repairs
 
 
-def _cos_control_view(gv: dict) -> dict:
-    from ..games.cos import control as COSC
+def _cos_construction_key(gv: dict, year) -> list:
+    """The interim the Construction step belongs to: [year, turn in the year]."""
+    return [year, (gv.get("cos") or {}).get("turn_in_year")]
+
+
+def _cos_control_view(gv: dict, year=None) -> dict:
+    from ..games.cos import control as COSC, construction as COSK
     ctl = COSC.control(gv)
     cos = gv.get("cos") or {}
     return {**COSC.summary(gv),
             "trade": {p: COSC.local_trade(gv, p, ctl=ctl) for p in COSC.MAJORS},
             "harvest": COSC.harvest(gv, ctl=ctl),
             "trade_done": list(cos.get("trade_done") or []), "harvest_done": bool(cos.get("harvest_done")),
+            "construction": COSK.preview(gv), "construction_done": _cos_construction_key(gv, year) == cos.get("construction_done"),
+            "stage": cos.get("stage"),
             "names": {l["id"]: l["name"] for l in COSC.locations()},
             "area_names": {a: COSC.area_name(a) for a in COSC.areas()}}
 
@@ -2954,7 +2962,7 @@ def cos_control(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "cos":
         raise HTTPException(400, "Only in Castles of Sand")
-    return _cos_control_view(game.game_variables or {})
+    return _cos_control_view(game.game_variables or {}, game.current_turn)
 
 
 @router.post("/games/{game_id}/cos/control")
@@ -3020,13 +3028,23 @@ def cos_control_do(
             log("cos_harvest", {"faction": faction, "income": h["income"], "lines": [
                 "Harvest: " + ("; ".join(parts) if parts else "no econ"),
                 f"Removed {len(h['tokens'])} harvest token(s) and {len(h['depletion'])} depletion"] + notes})
+        elif body.action == "construction":
+            from ..games.cos import construction as COSK
+            if cos.get("stage") != "interim":
+                raise ValueError("Construction is a step of the interim")
+            key = _cos_construction_key(gv, game.current_turn)
+            if cos.get("construction_done") == key:
+                raise ValueError("Construction has been done in this interim")
+            r = COSK.run(gv, body.besieged, body.repairs)
+            cos["construction_done"] = key
+            log("cos_construction", {"faction": faction, "rows": r["rows"], "lines": r["lines"]})
         else:
             raise ValueError(f"Unknown action {body.action!r}")
     except ValueError as e:
         raise HTTPException(400, str(e))
     game.game_variables = gv
     db.commit()
-    return _cos_control_view(gv)
+    return _cos_control_view(gv, game.current_turn)
 
 
 class _CosUpkeepIn(BaseModel):

@@ -27,8 +27,8 @@ function boardKey(game) {
   const gv = game.game_variables || {};
   const b = gv.cos_board || {};
   const c = gv.cos || {};
-  return JSON.stringify([(b.pieces || []).map(m => `${m.id}:${m.p}:${m.x},${m.y}`), c.trade_done || [], !!c.harvest_done,
-    c.treasury || {}]);
+  return JSON.stringify([(b.pieces || []).map(m => `${m.id}:${m.p}:${m.x},${m.y}:${m.f || 0}`), c.trade_done || [], !!c.harvest_done,
+    c.treasury || {}, c.stage || '', c.turn_in_year || 0, c.construction_done || null]);
 }
 
 export async function renderCosControl(game, ctx) {
@@ -36,7 +36,7 @@ export async function renderCosControl(game, ctx) {
   if (!host) return;
   if (!game || game.game_type_code !== 'cos') { host.hidden = true; host.innerHTML = ''; S = null; return; }
   if (!S || S.gid !== game.id) S = { gid: game.id, key: null, data: null, saving: 0, open: false, loc: '', what: 'owner',
-    besieged: new Set(), developed: new Set(), hBesieged: new Set() };
+    besieged: new Set(), developed: new Set(), hBesieged: new Set(), kBesieged: new Set(), repairs: new Set() };
   host.hidden = false;
   const key = boardKey(game);
   if (S.key !== key && !cosControlBusy()) {
@@ -44,7 +44,7 @@ export async function renderCosControl(game, ctx) {
   }
   if (!S.data) return;
   host.innerHTML = `<details class="cos-ctl" ${S.open ? 'open' : ''}>
-    <summary>Map control: locations, Local Trade, Harvest</summary>
+    <summary>Map control: locations, Local Trade, Harvest, Construction</summary>
     <div class="cos-ctl-body">${html(ctx)}</div></details>`;
   host.querySelector('details').addEventListener('toggle', (e) => { S.open = e.target.open; });
   wire(host, game, ctx);
@@ -91,7 +91,7 @@ function html(ctx) {
     <tbody>${rows}</tbody></table>
     <p class="text-muted text-xs">Read from the printed control blocks and the markers on them. Religion counts locations only:
     the Religious VP track also counts patriarchs and is kept by hand in the VP panel.</p>`;
-  return `${table}${mePower && !ro ? tradeHtml(mePower) : ''}${harvestHtml(ro)}${setHtml(ro)}${areasHtml()}`;
+  return `${table}${mePower && !ro ? tradeHtml(mePower) : ''}${harvestHtml(ro)}${constructionHtml(ro)}${setHtml(ro)}${areasHtml()}`;
 }
 
 function tradeHtml(p) {
@@ -133,6 +133,32 @@ function harvestHtml(ro) {
       (${h.depletion.length} token${h.depletion.length === 1 ? '' : 's'}).${h.stray.length ? ` ${h.stray.length} token(s) far from any location are not counted.` : ''}</p>
     ${ro ? '' : `<button class="btn-ghost btn-sm" id="cos-ctl-harvest" ${D.harvest_done ? 'disabled' : ''}>${D.harvest_done ? 'Resolved this year'
       : 'Resolve the Harvest: pay the income, take off the tokens and the depletion'}</button>`}</div>`;
+}
+
+// Interim step 3, Construction (castle/games/cos/construction.py): one build and
+// one demolition token off each location not under siege, a breach for each
+// demolition token. The tiles carry numbers: a "3" is three tokens.
+function constructionHtml(ro) {
+  const D = S.data;
+  const rows = (D.construction || []).map(r => {
+    const bes = r.invested || S.kBesieged.has(r.location);
+    const parts = [];
+    if (r.build) parts.push(`${r.build} build${r.developing ? ' (Public Works: +1 under them)' : r.fort ? ' (fortifications)' : ''}`);
+    if (r.demolition) parts.push(`${r.demolition} demolition${r.razed ? ' (razing)' : ''}`);
+    if (r.breaches) parts.push(`${r.breaches} breach${r.breaches === 1 ? '' : 'es'}`);
+    return `<li data-loc="${esc(r.location)}"><strong>${esc(r.name)}</strong>: ${parts.join(', ')}
+      ${r.invested ? ' <span class="text-xs">· invested: no work</span>'
+        : ro ? '' : ` <label class="text-xs"><input type="checkbox" class="cos-ctl-kbes" ${bes ? 'checked' : ''}> under siege</label>`}
+      ${!ro && r.build && r.breaches && !r.invested ? ` <label class="text-xs" title="Repair Defenses tops each breach with a build token: when the build token goes, a breach goes with it">
+        <input type="checkbox" class="cos-ctl-rep" ${S.repairs.has(r.location) ? 'checked' : ''}> the build tokens repair breaches</label>` : ''}</li>`;
+  }).join('');
+  const can = D.stage === 'interim' && !D.construction_done;
+  return `<div class="cos-ctl-box"><strong>Construction</strong> <span class="text-muted text-xs">(every interim, step 3: one build and
+      one demolition token come off each location not under siege; each demolition token adds a breach. A tile's number is its tokens.
+      What a finished work does is yours to apply: CASTLE says which finished)</span>
+    ${rows ? `<ul class="cos-ctl-list">${rows}</ul>` : '<p class="text-muted text-xs">No build or demolition tokens on the map.</p>'}
+    ${ro ? '' : `<button class="btn-ghost btn-sm" id="cos-ctl-construction" ${can ? '' : 'disabled'}>${D.construction_done ? 'Done in this interim'
+      : D.stage !== 'interim' ? 'Construction is done in the interim' : 'Do the Construction step for everyone'}</button>`}</div>`;
 }
 
 function setHtml(ro) {
@@ -195,6 +221,16 @@ function wire(host, game, ctx) {
     if (confirm(n < 0 ? `Local Trade is ${n}: pay ${-n} econ from your treasury? If it cannot pay, it stops at 0 and you suffer Civil War. Once a year.`
       : `Collect ${n} econ of Local Trade into your treasury? Once a year.`))
       send({ action: 'trade', besieged: [...S.besieged], developed: [...S.developed] }, trade);
+  };
+  host.querySelectorAll('.cos-ctl-kbes, .cos-ctl-rep').forEach(cb => cb.addEventListener('change', () => {
+    const id = cb.closest('li').dataset.loc;
+    const set = cb.classList.contains('cos-ctl-kbes') ? S.kBesieged : S.repairs;
+    if (cb.checked) set.add(id); else set.delete(id);
+  }));
+  const cons = host.querySelector('#cos-ctl-construction');
+  if (cons) cons.onclick = () => {
+    if (confirm('Do the Construction step for every location? One build and one demolition token come off each location not under siege. Once an interim.'))
+      send({ action: 'construction', besieged: [...S.kBesieged], repairs: [...S.repairs] }, cons);
   };
   const harvest = host.querySelector('#cos-ctl-harvest');
   if (harvest) harvest.onclick = () => {

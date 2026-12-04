@@ -116,7 +116,8 @@ INTERIM_COMMON = [
     "Progress Timers: reduce all event and Holy War timers by one; complete events, discard expired cards, "
     "bring Holy War stacks on when their timers run out (truce timers: CASTLE ticks them when the interim ends)",
     "Construction: remove 1 build and 1 demolition token from each location not under siege (a breach per "
-    "demolition token removed); Military Order locations upgrade their fortifications",
+    "demolition token removed; CASTLE does it with the button in the Map control panel); Military Order "
+    "locations upgrade their fortifications",
     "Banking: remove uncontrolled econ not under siege; major powers move econ between treasury and stacks "
     "within LOC4 of the capital or a regional center; NPP stacks at home gain econ up to 1 per unit",
     "Move All Convoys (1d10 on land, 3d10 on water; the ruling player may call one movement event each)",

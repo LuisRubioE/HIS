@@ -7,7 +7,7 @@ import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=4';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=3';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=4';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=2';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9820,6 +9820,8 @@ function _formatLogEntryText(e) {
       return `💸 ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Worked out by CASTLE from the counts the power gave">⚙ auto</span>`;
     case 'cos_foreign_trade':
       return `⛵ ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Worked out by CASTLE from the counts the power gave">⚙ auto</span>`;
+    case 'cos_construction':
+      return `🏗 Construction: ${(d.lines || []).map(esc).join(' · ')} <span class="auto-badge auto-full" title="Done by CASTLE on the map's tiles">⚙ auto</span>`;
     case 'cos_harvest':
       return `🌾 ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Counted by CASTLE from the map">⚙ auto</span>`;
     case 'cos_move_roll':

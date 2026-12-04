@@ -327,6 +327,19 @@ panel `cos-move.js`.
   indica (la regla permite pagarlo licenciando unidades, 5 econ cada una). Una
   vez por año. El rango de la regla (−40 a +50) confirma que el d10 se lee de
   1 a 10.
+* Construction (paso 3 de cada interinato; `games/cos/construction.py`): un
+  botón en el panel de control del mapa quita una ficha de obra y una de
+  demolición de cada lugar que no esté asediado, y añade una brecha por cada
+  ficha de demolición retirada. Las fichas llevan número (Construction Tile
+  1 a 4; Demolition 1 y, volteada, 2; Breach Tile 1 = 1 o 2, Breach Tile 3 =
+  3 o 4): quitar una ficha rebaja la de arriba en uno. Un lugar está asediado
+  si tiene la ficha Invested o los jugadores lo marcan. Repair Defenses
+  (una ficha de obra encima de cada brecha) no se distingue en el mapa de
+  una obra: los jugadores marcan esos lugares y entonces se va también una
+  brecha. CASTLE anuncia las obras terminadas (Public Works: el +1 pasa a
+  contar como Developed por sí solo; un arrasamiento: poner unrest y quitar
+  las brechas) y no aplica más efectos. Una vez por interinato y solo en el
+  interinato.
 
 ## 11. Neutralizar un evento (CoS 9, hecho)
 * Player Phase, Main Events 1: un evento revelado que no puede resolverse lo
