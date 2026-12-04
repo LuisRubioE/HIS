@@ -399,7 +399,8 @@ def _roll(port, st: dict) -> dict:
                                  "defender": {"dice": r["def"]["dice"], "hits": r["def"]["hits"]},
                                  "cards": {"att": [B.COMBAT[c] for c in ca], "def": [B.COMBAT[c] for c in cd]},
                                  "defended": defended})
-    st["step"], st["waiting"], st["pending"] = "a_after", list(port.players()), {"cards": ["TM-051", "TM-052"]}
+    cards = ["TM-051", "TM-052"] + (["TM-001"] if "nasrid" in b["def"]["powers"] and not surprise else [])
+    st["step"], st["waiting"], st["pending"] = "a_after", list(port.players()), {"cards": cards}
     return st
 
 
@@ -575,6 +576,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         nid = data.get("nid") or (ctx.get("cards") or [None])[0]
         if nid not in (ctx.get("cards") or []):
             raise E.Refused("That card does not answer this")
+        if nid == "TM-001" and player not in b["def"]["players"]:
+            raise E.Refused("The Alhambra of Granada is played by the Nasrid defender")
         if nid == "TM-051" and player != b["att"]["player"] and player not in b["def"]["players"]:
             raise E.Refused("Leadership is played by a side in the assault")
         if step == "a_cancel" and ctx.get("by") == player:
@@ -648,7 +651,13 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
         return st
     if step == "a_after":
         r = b["roll"]
-        if nid == "TM-052":                            # Master of Siege Artillery: 3 more attacking dice, hitting on 3-6
+        if nid == "TM-001":                            # the Alhambra: the attacker rerolls with three fewer dice
+            n = max(0, len(r["att"]["dice"]) - 3)
+            dice = port.roll(n, "TM The Alhambra of Granada: the attacker rerolls with three fewer dice")
+            before = r["att"]["hits"]
+            r["att"] = {"dice": dice, "hits": de._tm_hits(dice, 0, 0)}
+            port.log("tm_assault_alhambra", {"id": st["id"], "player": player, "dice": dice, "hits": r["att"]["hits"], "before": before})
+        elif nid == "TM-052":                            # Master of Siege Artillery: 3 more attacking dice, hitting on 3-6
             dice = port.roll(3, "TM Master of Siege Artillery")
             add = sum(1 for x in dice if x >= 3)
             r["att"]["hits"] += add

@@ -64,6 +64,34 @@ class EventPort(DbPort):
         return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "home": de._is_home(i.card)}
                 for i in self._hand(faction)]
 
+    def payables(self, faction: str) -> list:
+        """The cards and resources in a player's hand with their CP (a card or resource discarded
+        for its value: The Desert, TM-071): id, name, cp, resource."""
+        from ... import models as m
+        pl = self._player(faction)
+        if pl is None:
+            return []
+        rows = (self.db.query(m.CastleGameCardInstance)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "in_hand",
+                        m.CastleGameCardInstance.held_by_player_id == pl.id)
+                .order_by(m.CastleGameCardInstance.id).all())
+        return [{"id": i.id, "name": i.card.name, "cp": int(i.card.ops_value or 0),
+                 "resource": i.deck_type in ("naval", "caravan")} for i in rows]
+
+    def discard_payable(self, faction: str, inst_id: int) -> str:
+        """Discard a card (as discard_card) or a resource (to the discard, as 18.3) from a hand."""
+        from datetime import datetime, timezone
+        inst = self._inst(inst_id)
+        pl = self._player(faction)
+        if inst is None or pl is None or inst.state != "in_hand" or inst.held_by_player_id != pl.id:
+            raise ValueError("not in that hand")
+        if inst.deck_type not in ("naval", "caravan"):
+            return self.discard_card(faction, inst_id)
+        inst.state, inst.held_by_player_id = "discarded", None
+        inst.played_at = datetime.now(timezone.utc)
+        self.db.flush()
+        return inst.card.name
+
     def random_card(self, faction: str):
         """A card of a player's hand drawn at random (the verifiable dice); it stays there."""
         from ...rng import rng_for

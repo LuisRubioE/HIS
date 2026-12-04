@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=94';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=92';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=93';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=5';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -9209,6 +9209,7 @@ const ACTION_EMOJI = {
   tm_assault_roll: '🏰',
   tm_assault_result: '🏰',
   tm_assault_siege_master: '🏰',
+  tm_assault_alhambra: '🏰',
   tm_assault_sack: '🏰',
   tm_siege_end: '🏰',
   tm_siege_retreat: '🏰',
@@ -9991,6 +9992,7 @@ function _formatLogEntryText(e) {
     case 'tm_assault_result': return d.success
       ? `${d.place} is taken: ${d.control} gains control${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${(d.removed || []).length ? `; removed: ${d.removed.join(', ')}` : ''}${(d.turn_track || []).length ? `; to the Turn Track: ${d.turn_track.join(', ')}` : ''}`
       : `The assault on ${d.place} fails${d.displaced && Object.keys(d.displaced).length ? `; leaders displaced: ${Object.entries(d.displaced).map(([l, p]) => `${l} → ${p}`).join(', ')}` : ''}`;
+    case 'tm_assault_alhambra': return `The Alhambra of Granada: the attacker rerolls with three fewer dice: ${(d.dice || []).join(' ') || 'no dice'} → ${d.hits} hit${d.hits === 1 ? '' : 's'} (was ${d.before})`;
     case 'tm_assault_siege_master': return `Master of Siege Artillery: ${(d.dice || []).join(' ')} → +${d.added} hits (3-6)`;
     case 'tm_battle_independents_hold':
       return `🛡 The independents hold ${esc(d.place || '')}: in an unfortified space they never retreat; not eliminated, the attacker retreats (21.8)`;

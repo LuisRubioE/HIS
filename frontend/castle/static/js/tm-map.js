@@ -1107,7 +1107,7 @@ function pswatch(p) { return `<span class="pip-swatch" style="background:${S.def
 const ENG_CARD = { 'TM-059': 'Torrential Rains', 'TM-048': 'Ambush', 'TM-054': 'Organized Retreat', 'TM-050': 'Cavalry Pursuit',
   'TM-053': 'Nobles Return Home', 'TM-061': 'Mercenary Militias', 'TM-051': 'Leadership', 'TM-062': 'Witchcraft',
   'TM-042': 'Arquebusiers', 'TM-043': 'Favorable Terrain', 'TM-044': 'Fierce Defense', 'TM-045': 'Heavy Cavalry', 'TM-046': 'Surprise Attack',
-  'TM-052': 'Master of Siege Artillery', 'TM-056': 'Sack', 'TM-057': 'Sea Fog', 'TM-047': 'Admiralty' };
+  'TM-052': 'Master of Siege Artillery', 'TM-056': 'Sack', 'TM-057': 'Sea Fog', 'TM-047': 'Admiralty', 'TM-001': 'The Alhambra of Granada' };
 const ENG_WINDOW_CARD = { rains: ['TM-059'], ambush: ['TM-048'], organized: ['TM-054'], pursuit: ['TM-050'] };
 const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', intercept: 'Interception (13.2)',
   ambush: 'The interception failed: Ambush? (any player)', avoid: 'Avoid battle (13.3)',
@@ -1120,7 +1120,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   b_relief_ask: 'Relief force (15.2): which units inside join the battle?', m_refuge: 'Maximilian attacks (20.7): France takes refuge inside or fights in the field', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
-  a_after: 'Assault: Leadership or Master of Siege Artillery? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)',
+  a_after: 'Assault: Leadership, Master of Siege Artillery or, for a Nasrid defender, The Alhambra of Granada? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)',
   n_rains: 'Naval move: Torrential Rains? (the other players)', n_intercept: 'Naval interception (16.1 step 4)',
   n_fog_i: 'The naval interception succeeded: Sea Fog? (any player)', n_avoid: 'Naval avoid battle (16.1 step 6)',
   n_fog_a: 'The naval avoid battle failed: Sea Fog? (any player)', n_order: 'Several enemies: whom to fight first (16.1 step 9)',
@@ -3045,12 +3045,12 @@ function renderEvent() {
       handFields.forEach(f => {
         const sel = box.querySelector(`[data-evhand="${f.key}"]`);
         if (!sel) return;
-        const ok = (c) => c.state === 'in_hand' && !['naval', 'caravan'].includes(c.deck_type)
+        const ok = (c) => c.state === 'in_hand' && (f.hand.resources || !['naval', 'caravan'].includes(c.deck_type))
           && !(f.hand.exclude.includes('home') && c.card?.is_home_card) && !(f.hand.exclude.includes('bull') && c.card?.card_natural_id === 'TM-130')
           && (!f.hand.only || f.hand.only.includes(c.id));
         const list = (cards || []).filter(ok);
         sel.innerHTML = `<option value="">${f.min === 0 ? '(none)' : list.length ? 'choose…' : 'no card you may choose'}</option>`
-          + list.map(c => `<option value="${c.id}"${HAND_DRAFT[draftKey(f)] === String(c.id) ? ' selected' : ''}>${ESC(c.card?.name || '?')}${c.card?.ops_value != null ? ` (${c.card.ops_value} CP)` : ''}</option>`).join('');
+          + list.map(c => `<option value="${c.id}"${HAND_DRAFT[draftKey(f)] === String(c.id) ? ' selected' : ''}>${['naval', 'caravan'].includes(c.deck_type) ? 'Resource: ' : ''}${ESC(c.card?.name || '?')}${c.card?.ops_value != null ? ` (${c.card.ops_value} CP)` : ''}</option>`).join('');
         sel.addEventListener('change', () => { HAND_DRAFT[draftKey(f)] = sel.value; });
       });
     }).catch(e => { const x = box.querySelector('#tm-ev-err'); if (x) x.textContent = 'Your hand could not be read: ' + e.message; });

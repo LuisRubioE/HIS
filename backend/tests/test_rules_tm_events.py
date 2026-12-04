@@ -757,8 +757,10 @@ def test_city_states_rebel_wipes_out_and_hands_back():
     port = FakeHands(gv, dice=[6, 1, 1, 1, 1, 1])
     p = _play(port, "TM-069", "france")
     assert "toledo" in [o["value"] for o in _field_of(p, "space")["options"]]
-    EV.answer(port, "france", {"space": "toledo"})
+    p = EV.answer(port, "france", {"space": "toledo"})
     home = D["spaces"]["toledo"]["home"]                                     # the space's home power takes it back
+    assert {o["value"] for o in _field_of(p, "home")["options"]} == {home, D["spaces"]["toledo"]["home2"]}
+    EV.answer(port, "france", {"home": home})                               # two home powers: the player chooses
     assert _n(port, "toledo", "portugal") == 0 and E.board(port._gv, 1).controller("toledo") == home
     assert _n(port, "toledo", home) == 1
 
@@ -793,9 +795,9 @@ def test_morisco_uprising():
     p = _play(port, "TM-125", "muslim")
     assert port.drawn == [("muslim", "caravan")]
     if p:
-        sel = [o["value"] for o in _field_of(p, "spaces")["options"]][:_field_of(p, "spaces")["min"]]
-        EV.answer(port, "muslim", {"spaces": sel})
-        assert all(_n(port, s, "morisco") == 1 for s in sel)
+        sel = [o["value"] for o in _field_of(p, "reg")["options"]][:2]
+        EV.answer(port, "muslim", {"reg": sel, "up": []})
+        assert all(_n(port, s, "morisco") == (1 if len(sel) == 2 else 2) for s in sel)
 
 
 # ── batch 7: trade, Seed of an Empire, reinforcements by CP ─────────────────
