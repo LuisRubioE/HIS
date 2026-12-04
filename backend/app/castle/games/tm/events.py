@@ -2199,15 +2199,86 @@ def _one_of_each(kinds):
         raise Refused("More than one regular may be added, but no more than one unit of each other type")
 
 
+# ── an event's move "using the rules for Spring Deployment" (TM-007, TM-010; spring.event_move) ──
+def _shim(port, gv=None):
+    from types import SimpleNamespace
+    return SimpleNamespace(game_variables=gv if gv is not None else port.gv(), current_turn=port.turn(),
+                           game_type_code="tm", status="active")
+
+
+def _evmove_start(port, player, p, title: str, powers, privileges: dict):
+    from . import spring as SPR
+    p["data"]["cp"] = 2
+    forms = [f for f in SPR.event_formations(_shim(port), powers) if f["classes"] or f["leaders"]]
+    if not forms:
+        port.log("tm_event", {"nid": p["nid"], "player": player, "note": "no formation at a home key to move; 2 CP"})
+        return None
+    opts = [{"value": f"{f['power']}|{f['origin']}", "label": f"{mv.power_name(f['power'])} from {mv.place_name(f['origin'])}"} for f in forms]
+    return _form(title, [_pick("from", "The formation moves from", opts)]) | {"data": {"step": "mv_from", "priv": privileges, "title": title}}
+
+
+def _evmove_step(port, player, p, answers):
+    """The steps after the origin: the units and the leader, then the destination, then the move."""
+    from . import spring as SPR
+    d, step, title = p["data"], p["data"]["step"], p["data"].get("title") or p.get("name")
+    if step == "mv_from":
+        power, origin = _chosen(answers, _field(p, "from"))[0].split("|")
+        f = next((x for x in SPR.event_formations(_shim(port), [power]) if x["origin"] == origin), None)
+        if not f:
+            raise Refused("That formation is not there any more")
+        units = [{"value": f"{r['cls']}|{k}", "label": f"{r['label']} {k}"} for r in f["classes"] for k in range(1, r["avail"] + 1)]
+        leaders = [{"value": l, "label": (de._tm_board_def()["leaders"].get(l) or {}).get("name", l)} for l in f["leaders"]]
+        fields = [_pick("units", "The units that move (one box per unit)", units, 0, len(units))]
+        if leaders:
+            fields.append(_pick("leader", "Its leader (one at most)", leaders, 0, 1))
+        return _form(title, fields, text="A single-leader formation (5.0): the leader's command rating, one more "
+                                         "if cavalry goes; without a leader, 4 units.") | {"data": {"step": "mv_units", "power": power, "origin": origin}}
+    if step == "mv_units":
+        amounts: Dict[str, int] = {}
+        for v in _chosen(answers, _field(p, "units")):
+            cls = v.rsplit("|", 1)[0]
+            amounts[cls] = amounts.get(cls, 0) + 1
+        lids = _chosen(answers, _field(p, "leader")) if any(f["key"] == "leader" for f in p["form"]["fields"]) else []
+        n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
+        dests = SPR.event_destinations(_shim(port), d["power"], d["origin"], n, **(d.get("priv") or {}))
+        if not dests:
+            raise Refused("No space can be reached with that formation")
+        opts = [{"value": s, "label": mv.place_name(s) + (" (by sea)" if how == "sea" else "")} for s, how in sorted(dests.items(), key=lambda x: mv.place_name(x[0]))]
+        return _form(title, [_pick("dest", "To", opts)]) | {"data": {"step": "mv_dest", "units": amounts, "leaders": lids}}
+    gv = port.gv()
+    dest = _chosen(answers, _field(p, "dest"))[0]
+    try:
+        rep = SPR.event_move(_shim(port, gv), d["power"], d["origin"], d.get("units") or {}, d.get("leaders") or [], dest, **(d.get("priv") or {}))
+    except ValueError as e:
+        raise Refused(str(e))
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": p["nid"], "player": player,
+                          "units": [f"{', '.join(rep['detail'] + rep['leaders']) or 'the formation'} from {rep['from']} to {rep['to']}"
+                                    + (" by sea" if rep["by_sea"] else "")]})
+    return None
+
+
+CROWN_OF_ARAGON_MOVE = {"big_by_sea": True, "med_chain": True, "ignore_fleets": True}
+RISE_OF_FRANCE_MOVE = {"passes": 1}
+
+
 ANY_LAND = ["reg", "mil", "cav", "art"]
-_b7, _f7 = _units_card("TM-007", "Crown of Aragon", [("move", "Move a Spanish formation by Spring Deployment (by hand); 2 CP"),
-                                                     ("units", "Add 4 land units of any type to Aragonese home spaces")],
-                       {"move": lambda port, player, p, gv: (p["data"].update(cp=2), port.log("tm_event", {"nid": "TM-007", "player": player, "note": "move the formation by hand (Spring Deployment rules)"}), None)[2],
-                        "units": ("aragon", "aragon", "spain", [(f"Unit {i}", ANY_LAND) for i in range(1, 5)], None, _one_of_each)})
-_b8, _f8 = _units_card("TM-008", "Power of the Crown", [("units", "Loyalty +1 for a house; 2 regulars and 1 cavalry at home or in a foreign war"),
-                                                        ("cancel", "Cancel Tanto Monta's retrieval (a response, by hand)")],
-                       {"units": ("france", "france", "france", [("Regular", ["reg"]), ("Regular", ["reg"]), ("Cavalry", ["cav"])], None, None),
-                        "cancel": None})
+_b7, _f7u = _units_card("TM-007", "Crown of Aragon", [("move", "Move a Spanish single-leader formation from a home key (Spring Deployment rules, "
+                                                               "more than 5 by sea, several Mediterranean Sea Zones, past other fleets); then 2 CP"),
+                                                      ("units", "Add 4 land units of any type to Aragonese home spaces")],
+                        {"move": lambda port, player, p, gv: _evmove_start(port, player, p, "Crown of Aragon", ("castile", "aragon"), CROWN_OF_ARAGON_MOVE),
+                         "units": ("aragon", "aragon", "spain", [(f"Unit {i}", ANY_LAND) for i in range(1, 5)], None, _one_of_each)})
+
+
+def _f7(port, player, p, answers):
+    if str(p["data"].get("step") or "").startswith("mv_"):
+        return _evmove_step(port, player, p, answers)
+    return _f7u(port, player, p, answers)
+
+
+# TM-008's second option is a response to Tanto Monta's retrieval (asked to France then: _tanto_retrieve)
+_b8, _f8 = _units_card("TM-008", "Power of the Crown", [("units", "Loyalty +1 for a house; 2 regulars and 1 cavalry at home or in a foreign war")],
+                       {"units": ("france", "france", "france", [("Regular", ["reg"]), ("Regular", ["reg"]), ("Cavalry", ["cav"])], None, None)})
 
 
 def _council_a(port, player, p, gv):
@@ -2255,11 +2326,14 @@ _b12, _f12 = _units_card("TM-012", "Barbary Pirates of Tlemcen", [("cp", "Up to 
 # TM-010 The Rise of France
 def _rise_begin(port, player):
     return _option("The Rise of France", [("units", "1 cavalry and 1 regular or 2 militia to a space with one of your leaders"),
-                                           ("move", "Move a single-leader formation (by hand, Spring Deployment); 2 CP")])
+                                           ("move", "Move a single-leader formation from a French home key (Spring Deployment rules, "
+                                                    "one pass); Italian independents and the Papacy allied this turn; 2 CP")])
 
 
 def _rise_finish(port, player, p, answers):
     gv = port.gv()
+    if str(p["data"].get("step") or "").startswith("mv_"):
+        return _evmove_step(port, player, p, answers)
     if p["data"].get("step") == "units":
         sid = _chosen(answers, _field(p, "space"))[0]
         mix = _chosen(answers, _field(p, "mix"))[0]
@@ -2273,9 +2347,12 @@ def _rise_finish(port, player, p, answers):
         port.log("tm_event", rep)
         return None
     if _chosen(answers, _field(p, "option"))[0] == "move":
-        p["data"]["cp"] = 2
-        port.log("tm_event", {"nid": "TM-010", "player": player, "note": "move the formation by hand"})
-        return None
+        from . import spring as SPR
+        gv[SPR.RISE] = {"turn": port.turn()}          # "During this move and for the rest of the turn"
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-010", "player": player,
+                              "note": "for the rest of the turn the simple independent spaces of Italy and the Papacy's spaces are allied to France"})
+        return _evmove_start(port, player, p, "The Rise of France", ("france",), RISE_OF_FRANCE_MOVE)
     sp = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "leader" and E.player_of(_power_of_leader(m.get("id"))) == "france"
                  and m.get("space") in de._tm_board_def()["spaces"]})
     if not sp:
@@ -4943,6 +5020,12 @@ REGISTRY.update({
                          "optional free declaration of war on Spain."),
     "TM-074": _e("auto", "Before the Headlines: the hand seen, the card kept, Espionage given and its limits. In the Action "
                          "Phase: the opponent's hand shown to the player, 3 cards and 1 resource drawn, 2 cards discarded."),
+    "TM-007": _e("auto", "Either the 4 Aragonese units (one of each type but regulars), or the move of a Spanish single-leader "
+                         "formation from a home key by the Spring Deployment rules (more than 5 by sea, a chain of Mediterranean "
+                         "Sea Zones, past other powers' fleets) and the 2 CP."),
+    "TM-010": _e("auto", "Either the cavalry and the regular or 2 militia with a French leader; or the move of a French single-leader "
+                         "formation from a home key by the Spring Deployment rules (one pass crossed), the Italian simple independent "
+                         "spaces and the Papacy's spaces allied to France for the rest of the turn, and the 2 CP."),
     REN_LATER: _e("auto", "France's choice after Italian Renaissance's new impulse."),
     "TM-080": _e("auto", "The 2 CP and the card drawn; the next card the player plays is a brand new impulse (no out-of-turn "
                          "warning); when the impulse after it starts, France is asked whether to lower three houses for 1 VP."),

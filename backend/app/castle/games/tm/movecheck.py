@@ -269,7 +269,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     ctrl = bd.controller(to)
     if gib and ctrl in ("castile", "nasrid"):
         ctrl = None                                   # the other side's Gibraltar: open to them (20.1)
-    if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl):
+    from .spring import italy_allied_gv                # TM-010: the Papacy's spaces allied to France this turn
+    if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl) \
+            and not any(italy_allied_gv(gv, turn, q, to, ctrl) for q in powers):
         warn.append(f"{mv.place_name(to)} is held by {mv.power_name(ctrl)}, and you are neither at war nor allied with it (13.1)")
     # the units already there (13.1)
     here = {q: f for q, f in E.land_at(gv, to).items()

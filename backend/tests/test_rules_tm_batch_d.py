@@ -260,3 +260,48 @@ def test_holy_war_not_during_the_combat_nor_in_another_impulse():
     assert HW.offer(gv, 1)["when"] == "after"
     gv["tm_impulse"], _ = I.note(gv["tm_impulse"], 1, "portugal", "ops", set())
     assert HW.offer(gv, 1) is None
+
+
+# ── TM-007 / TM-010: an event's move by the Spring Deployment rules ──────────
+
+def test_crown_of_aragon_moves_a_formation_by_the_spring_rules():
+    from tests.test_rules_tm_events import FakeHands
+    gv = _gv(castile=[("seville", 3, None)])
+    gv["tm_markers"].append({"kind": "leader", "id": "gran_capitan", "space": "seville"})
+    port = FakeHands(gv)
+    _play(port, "TM-007", "spain")
+    p = EV.answer(port, "spain", {"option": "move"})
+    frm = [o["value"] for o in _field_of(p, "from")["options"]]
+    assert "castile|seville" in frm
+    p = EV.answer(port, "spain", {"from": "castile|seville"})
+    units = [o["value"] for o in _field_of(p, "units")["options"] if o["value"].startswith("castile|inf|R|")][:2]
+    p = EV.answer(port, "spain", {"units": units, "leader": ["gran_capitan"]})
+    dests = [o["value"] for o in _field_of(p, "dest")["options"]]
+    assert dests and "seville" not in dests
+    to = dests[0]
+    EV.answer(port, "spain", {"dest": to})
+    assert any(m.get("id") == "gran_capitan" and m.get("space") == to for m in port._gv["tm_markers"])
+    assert port.cps == [("spain", 2)]
+
+
+def test_rise_of_france_allies_the_italian_independents_for_the_turn():
+    from app.castle.games.tm import spring as SPR
+    gv = _gv()
+    assert not SPR.italy_allied_gv(gv, 1, "france", "siena")
+    gv[SPR.RISE] = {"turn": 1}
+    assert SPR.italy_allied_gv(gv, 1, "france", "siena") and SPR.italy_allied_gv(gv, 1, "france", "ancona", ctrl="papacy")
+    assert not SPR.italy_allied_gv(gv, 1, "france", "milan")              # a key, not a simple space
+    assert not SPR.italy_allied_gv(gv, 1, "spain", "siena") and not SPR.italy_allied_gv(gv, 2, "france", "siena")
+
+
+def test_the_event_destinations_cross_passes_only_when_allowed():
+    from types import SimpleNamespace
+    from app.castle.games.tm import spring as SPR
+    from app.castle import deck_engine as de
+    gv = _gv(castile=[("lyon", 2, "france.inf.1")])
+    g = SimpleNamespace(game_variables=gv, current_turn=1, game_type_code="tm", status="active")
+    d0 = SPR.event_destinations(g, "france", "lyon", 2)
+    d1 = SPR.event_destinations(g, "france", "lyon", 2, passes=1)
+    assert set(d0) <= set(d1)
+    passes = {a if b == "lyon" else b for a, b, k in de._tm_board_def()["edges"] if k == "pass" and "lyon" in (a, b)}
+    assert not (passes & set(d0))

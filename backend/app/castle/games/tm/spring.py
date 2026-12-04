@@ -415,6 +415,170 @@ def destinations(game, power: str, origin: str, n_units: int, warprep: bool = Fa
     return out
 
 
+# ── Event moves "using the rules for Spring Deployment" (TM-007, TM-010) ─────
+MED = ("alboran", "lion", "barbary", "tyrrhenian", "central_med")
+RISE = "tm_rise_of_france"          # TM-010: {"turn"}: Italian independents and the Papacy allied to France
+
+
+def italy_allied(game, power: str, sid: str) -> bool:
+    """TM-010 The Rise of France: "for the rest of the turn treat all simple unfortified
+    spaces under independent control in Italy and spaces controlled by Papacy as allied
+    spaces (for all purposes except for control of them, if France are at war with the Papacy)"."""
+    return italy_allied_gv(game.game_variables or {}, game.current_turn or 1, power, sid)
+
+
+def italy_allied_gv(gv, turn: int, power: str, sid: str, ctrl: Optional[str] = None) -> bool:
+    if (gv.get(RISE) or {}).get("turn") != turn or _player_of(power) != "france":
+        return False
+    sp = _d()["spaces"].get(sid) or {}
+    if ctrl is None:
+        from types import SimpleNamespace
+        ctrl = de._TmBoard(SimpleNamespace(game_variables=gv), turn).controller(sid)
+    return ctrl == "papacy" or (ctrl == "independent" and sp.get("zone") == "Italy" and sp.get("type") == "simple")
+
+
+def event_destinations(game, power: str, origin: str, n_units: int, *, passes: int = 0, big_by_sea: bool = False,
+                       med_chain: bool = False, ignore_fleets: bool = False) -> dict:
+    """As destinations(), with an event's privileges: passes crossed (TM-010: one),
+    more than five units by sea, a chain of Mediterranean Sea Zones, other powers'
+    fleets ignored (TM-007). {space: 'land'|'sea'}."""
+    from . import movecheck as C
+    d = _d()
+    b = de._TmBoard(game, game.current_turn or 1)
+    ms = _ms(game)
+    blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    units_at = {}
+    for m in ms:
+        if m.get("kind") in ("unit", "leader") and m.get("space") in d["spaces"]:
+            units_at.setdefault(m["space"], set()).add(_upower(m))
+    adj = {}
+    for a, c, kind in d["edges"]:
+        adj.setdefault(a, set()).add((c, kind == "pass"))
+        adj.setdefault(c, set()).add((a, kind == "pass"))
+
+    def ok_space(sid):
+        if sid in blocked or not b.in_play(sid):
+            return False
+        if not (_friendly(game, power, b.controller(sid)) or italy_allied(game, power, sid)):
+            return False
+        return all(_friendly(game, power, p) for p in units_at.get(sid, set()) if p and p != "independent") \
+            and ("independent" not in units_at.get(sid, set()) or italy_allied(game, power, sid))
+
+    def sea_open(z):
+        if ignore_fleets:
+            return True
+        ports = [sid for sid, sp_ in d["spaces"].items() if z in (sp_.get("ports") or [])]
+        own = any(_is_squadron(m) and _friendly(game, power, _upower(m)) and _player_of(_upower(m)) == _player_of(power)
+                  and (m.get("space") == z or m.get("space") in ports) for m in ms)
+        for m in ms:
+            if not (_is_squadron(m) and m.get("space") in ports):
+                continue
+            q = _upower(m)
+            if _player_of(q) == _player_of(power) or q not in ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon"):
+                continue
+            if _at_war(game, power, q) or not own:
+                return False
+        return True
+
+    def zones_from(z0):
+        """The Sea Zones a crossing may end in, from z0: z0, and with med_chain the Mediterranean ones beyond."""
+        out, todo = {z0}, [z0]
+        while med_chain and todo:
+            z = todo.pop()
+            for y in MED:
+                if y not in out and z in MED and C.sea_link(z, y) and sea_open(y):
+                    out.add(y)
+                    todo.append(y)
+        return out
+
+    out = {}
+    start = (origin, False, 0)
+    seen = {start}
+    dq = deque([start])
+    while dq:
+        s, used, pz = dq.popleft()
+        nxt = [(t, used, pz + (1 if is_pass else 0)) for t, is_pass in adj.get(s, ()) if pz + (1 if is_pass else 0) <= passes]
+        if not used and (n_units <= 5 or big_by_sea):
+            for z0 in (d["spaces"].get(s) or {}).get("ports") or []:
+                if not sea_open(z0):
+                    continue
+                for z in zones_from(z0):
+                    for sid, sp_ in d["spaces"].items():
+                        if sid != s and z in (sp_.get("ports") or []):
+                            nxt.append((sid, True, pz))
+        for t, u, p_ in nxt:
+            if (t, u, p_) in seen or not ok_space(t):
+                continue
+            seen.add((t, u, p_))
+            if t != origin:
+                prev = out.get(t)
+                out[t] = "land" if (prev == "land" or not u) else "sea"
+            dq.append((t, u, p_))
+    out.pop(origin, None)
+    return out
+
+
+def event_formations(game, powers) -> list:
+    """For an event's form: [{power, origin, classes, leaders}] at the powers' home keys."""
+    ms = _ms(game)
+    out = []
+    for pw in powers:
+        for k in home_keys_with_troops(game, pw, st={}):
+            out.append({"power": pw, "origin": k, "classes": _classes_at(game, pw, k, ms, {}),
+                        "leaders": _leaders_at(game, pw, k, ms, {})})
+    return out
+
+
+def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: str, **privileges) -> dict:
+    """Move a single-leader formation from a home key of power to dest (on game.game_variables,
+    in place). Raises ValueError. Returns the report."""
+    d = _d()
+    nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
+    if origin not in home_keys_with_troops(game, power, st={}):
+        raise ValueError(f"{NAMES.get(power, power)}: start from one of its home keys with troops")
+    ms = [dict(m) for m in (game.game_variables.get("tm_markers") or []) if isinstance(m, dict)]
+    classes = {r["cls"]: r for r in _classes_at(game, power, origin, ms, {})}
+    amounts = {c: int(n) for c, n in (units or {}).items() if int(n or 0) > 0}
+    for c, n in amounts.items():
+        if c not in classes or n > classes[c]["avail"] or n not in classes[c]["options"]:
+            raise ValueError(f"Those units are not in {nm(origin)} (or the pool has no counters for that split)")
+    lids = [l for l in (leaders or []) if l in set(_leaders_at(game, power, origin, ms, {}))]
+    if len(lids) > 1:
+        raise ValueError("A single-leader formation: one leader at most")
+    if not amounts and not lids:
+        raise ValueError("Pick the units and the leader that move")
+    comp = COMPANION.get(power)
+    if any(classes[c]["needs_multi"] for c in amounts) and not any({power, comp} <= MULTI.get(l, set()) for l in lids):
+        raise ValueError(f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers")
+    n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
+    cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
+    lim, bonus = formation_limit([{"id": l} for l in lids], [])
+    if n > lim + (bonus if cav else 0):
+        raise ValueError(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
+    dests = event_destinations(game, power, origin, n, **privileges)
+    if dest not in dests:
+        raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)} by these rules")
+    for cls, k in amounts.items():
+        tot = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == origin and _cls(m) == cls)
+        here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == dest and _cls(m) == cls)
+        nxt = _remake(ms, cls, [(origin, tot - k), (dest, here + k)])
+        if nxt is None:
+            nxt = _remake(ms, cls, [(origin, tot - k), ("__away__", k)])
+            if nxt is None:
+                raise ValueError(f"{classes[cls]['label']}: the pool has no counters for that split")
+            for m in nxt:
+                if m.get("space") == "__away__":
+                    m["space"] = dest
+        ms = nxt
+    for m in ms:
+        if m.get("kind") == "leader" and m.get("id") in lids and m.get("space") == origin:
+            m["space"] = dest
+    game.game_variables["tm_markers"] = ms
+    return {"power": NAMES.get(power, power), "from": nm(origin), "to": nm(dest), "units": n,
+            "detail": [f"{k} {classes[cls]['label']}" for cls, k in amounts.items()],
+            "leaders": [(d["leaders"].get(l) or {}).get("name", l) for l in lids], "by_sea": dests.get(dest) == "sea"}
+
+
 # ── War Preparations (TM-097), the one card played in this segment ──────────
 WAR_PREP = "TM-097"
 
