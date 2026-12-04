@@ -135,6 +135,16 @@ class EventPort(DbPort):
                                 to_faction=to, notes="card event")
         return len(hand)
 
+    def show_cards(self, frm: str, to: str, ids: list) -> int:
+        """Some cards of frm's hand shown privately to to's player, in this order."""
+        pl, other = self._player(frm), self._player(to)
+        cards = [i for i in (self._inst(x) for x in ids) if i is not None]
+        if pl is None or other is None or not cards:
+            return 0
+        de.show_cards_to_player(self.db, self.game, pl, other.user_id, cards, "hand", self.uid, self.uname,
+                                to_faction=to, notes="card event")
+        return len(cards)
+
     def draw_cp_resource(self, faction: str, deck: str) -> bool:
         """A resource that awards CP: the others drawn go back to the pool (8.4)."""
         pl = self._player(faction)

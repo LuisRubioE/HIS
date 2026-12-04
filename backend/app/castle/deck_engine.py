@@ -9423,6 +9423,11 @@ def _advance_turn(
             drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name, extra=tm_extra)
         if game.game_type_code == "tm":
             _tm_clear_card_markers(db, game, new_turn, user_id, user_name)
+            if (game.game_variables or {}).get("tm_castile_split"):
+                # TM-038: after the deal, Spain shows three cards to France
+                from .games.tm import events as _tev
+                from .games.tm.events_db import EventPort as _EvPort
+                _tev.castile_split_due(_EvPort(db, game, user_id, user_name))
     # End-of-turn recap: how many regular cards each player was just dealt
     # (mirrors the VP recap; home cards excluded). When the deal is deferred
     # until the Pope election, skip it here — an all-zero recap is misleading;

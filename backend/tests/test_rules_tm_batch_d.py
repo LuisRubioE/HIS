@@ -305,3 +305,38 @@ def test_the_event_destinations_cross_passes_only_when_allowed():
     assert set(d0) <= set(d1)
     passes = {a if b == "lyon" else b for a, b, k in de._tm_board_def()["edges"] if k == "pass" and "lyon" in (a, b)}
     assert not (passes & set(d0))
+
+
+# ── TM-038: Spain shows three cards to France in the next Card Draw ──────────
+
+def test_castile_split_shows_three_cards_to_france(new_game, db):
+    from app.castle import models as cm
+    from app.castle.games.tm.events_db import EventPort
+    g = new_game("tm")
+    game = db.get(cm.CastleGame, g["id"])
+    ps = {p.faction: p for p in game.players}
+    ids = []
+    for k in range(4):
+        i = cm.CastleGameCardInstance(game_id=game.id, card_id=_card(db, f"TM-08{k}", f"C{k}").id, deck_type="main",
+                                      state="in_hand", held_by_player_id=ps["spain"].id)
+        db.add(i)
+        db.flush()
+        ids.append(i.id)
+    gv = dict(game.game_variables or {})
+    gv["tm_castile_split"] = {"turn": (game.current_turn or 1) - 1}
+    gv["rulers"] = dict(gv.get("rulers") or {}, spain="ferdinand_ii")
+    de._tm_save_gv(db, game, gv)
+    port = EventPort(db, game, None, "t")
+    p = EV.castile_split_due(port)
+    assert p["asks"] == "spain" and "tm_castile_split" not in game.game_variables
+    p = EV.answer(port, "spain", {"show": [str(x) for x in ids[:3]]})
+    assert p["asks"] == "france" and all("C" not in o["label"] for o in _field_of(p, "keep")["options"])
+    assert db.query(cm.CastleShownCard).filter_by(game_id=game.id).count() == 3
+    EV.answer(port, "france", {"keep": str(ids[1])})
+    assert db.get(cm.CastleGameCardInstance, ids[1]).held_by_player_id == ps["france"].id
+    gv = dict(game.game_variables)
+    gv["tm_castile_split"] = {"turn": 0}
+    gv["rulers"] = dict(gv["rulers"], spain="cardinal_cisneros")          # no longer the ruler: nothing
+    de._tm_save_gv(db, game, gv)
+    assert EV.castile_split_due(port) is None and not game.game_variables.get("tm_event")
+    db.rollback()

@@ -1035,8 +1035,20 @@ def forced(port, nid: str, name: str) -> Optional[dict]:
     return _run(port, nid, name, None, True)
 
 
-# TM-038 Isabella Dies, Crown of Castile Split: the ruler is Phase 1's; the card drawn here
+# TM-038 Isabella Dies, Crown of Castile Split: the ruler is Phase 1's; the card drawn here.
+# "If this card is still in place as the Spanish ruler in the Card Draw Phase just after the
+# cards are dealt, the Spanish player chooses 3 cards to show to the French player who
+# selects one of them for himself." Marked here (SPLIT); deck_engine asks after the next
+# deal (castile_split_due) while Ferdinand II is still Spain's ruler. The three cards are
+# shown to France in private (the journal of shown cards); the form names none of them.
+SPLIT = "tm_castile_split"
+SPLIT_LATER = "TM-038/show"
+
+
 def _castile_split(port, player):
+    gv = port.gv()
+    gv[SPLIT] = {"turn": port.turn()}
+    port.save_gv(gv)
     if player is None:
         port.log("tm_event", {"nid": "TM-038", "player": None, "note": "resolved in the Winter: no card drawn"})
         return None
@@ -1045,7 +1057,46 @@ def _castile_split(port, player):
     return None
 
 
+def castile_split_due(port) -> Optional[dict]:
+    """After the deal of a later turn's Card Draw Phase: Spain shows 3 cards to France, once."""
+    gv = port.gv()
+    m = gv.get(SPLIT)
+    if not m or int(m.get("turn") or 0) >= port.turn():
+        return None
+    gv.pop(SPLIT, None)
+    port.save_gv(gv)
+    if (gv.get("rulers") or {}).get("spain") != "ferdinand_ii":
+        return None
+    return on_play(port, SPLIT_LATER, "Isabella Dies, Crown of Castile Split", "spain")
+
+
+def _split_begin(port, player):
+    n = min(3, len([c for c in getattr(port, "hand_cards", lambda f: [])("spain") if not c.get("home")]))
+    if not n:
+        port.log("tm_event", {"nid": "TM-038", "player": "spain", "note": "Spain has no card to show to France"})
+        return None
+    return _form("Isabella Dies, Crown of Castile Split", [_hand_pick("show", f"Show {n} cards to France", "spain", exclude=("home",), lo=n, hi=n)],
+                 text="Ferdinand II is still Spain's ruler: France keeps one of the cards you show.") | {"data": {"step": "show"}}
+
+
+def _split_finish(port, player, p, answers):
+    if p["data"].get("step") == "show":
+        ids = _hand_chosen(port, p, answers, "show")
+        getattr(port, "show_cards", lambda a, b, i: None)("spain", "france", ids)
+        opts = [{"value": str(i), "label": f"The {('first', 'second', 'third')[k]} card Spain showed you"} for k, i in enumerate(ids)]
+        return _form("Isabella Dies, Crown of Castile Split", [_pick("keep", "Keep for yourself", opts)],
+                     text="Spain shows you three cards (in your shown cards, in this order): keep one.") \
+            | {"who": "france", "data": {"step": "keep", "ids": ids}}
+    cid = int(_chosen(answers, _field(p, "keep"))[0])
+    if cid not in [int(x) for x in p["data"].get("ids") or []]:
+        raise Refused("One of the cards Spain showed")
+    getattr(port, "give_card", lambda a, b, i: None)("spain", "france", cid)
+    port.log("tm_event", {"nid": "TM-038", "player": "france", "note": "France keeps one of the three cards Spain showed it"})
+    return None
+
+
 HANDLERS["TM-038"] = H(_castile_split)
+HANDLERS[SPLIT_LATER] = H(_split_begin, _split_finish, cp=None)
 
 
 REG_TITLE = {"TM-078": "Genovese Diplomacy", "TM-122": "Clash of Interests in Navarre"}
@@ -5026,6 +5077,9 @@ REGISTRY.update({
     "TM-010": _e("auto", "Either the cavalry and the regular or 2 militia with a French leader; or the move of a French single-leader "
                          "formation from a home key by the Spring Deployment rules (one pass crossed), the Italian simple independent "
                          "spaces and the Papacy's spaces allied to France for the rest of the turn, and the 2 CP."),
+    SPLIT_LATER: _e("auto", "Spain shows three cards to France, who keeps one (Isabella Dies, Crown of Castile Split)."),
+    "TM-038": _e("auto", "The new ruler (Charisma, Administrative Value), the card drawn by its player, and in the next Card Draw "
+                         "Phase, if Ferdinand II still rules Spain, the three cards Spain shows France (in private), who keeps one."),
     REN_LATER: _e("auto", "France's choice after Italian Renaissance's new impulse."),
     "TM-080": _e("auto", "The 2 CP and the card drawn; the next card the player plays is a brand new impulse (no out-of-turn "
                          "warning); when the impulse after it starts, France is asked whether to lower three houses for 1 VP."),
