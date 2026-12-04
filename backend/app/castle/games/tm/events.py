@@ -69,9 +69,8 @@ REGISTRY: Dict[str, dict] = {
     # rulers and Popes (Phase 1)
     "TM-025": _e("auto", "Boabdil as Muslim ruler when its conditions are met (asked when played, rechecked each Winter from Turn 5), "
                          "his Administrative Rating 1 while the Nasrids hold Gibraltar, and the card out of play when they surrender."),
-    "TM-026": _e("partial", "The new ruler (Charisma, Administrative Value); the Leader Table replaces Muley Hacén's counter with "
-                            "Boabdil in Turn 3.",
-                 "Whether Muley Hacén's leader counter leaves the map at once when the card is played before Turn 3."),
+    "TM-026": _e("auto", "The new ruler (Charisma, Administrative Value); the Leader Table replaces Muley Hacén's counter with "
+                         "Boabdil in the Card Draw Phase of Turn 3, before the card (in the deck from Turn 3) can be played."),
     "TM-037": _e("partial", "The new ruler (Charisma, Administrative Value).", "Anything else the card says."),
     "TM-038": _e("partial", "The new ruler (Charisma, Administrative Value) and the card drawn by its player.",
                  "In the next Card Draw Phase, Spain showing 3 cards to France, who keeps one."),
@@ -4939,10 +4938,13 @@ REGISTRY.update({
     "TM-130": _e("auto", "For the Papacy's ally: the Excommunication (a random card of a Christian player allied to the Muslim or "
                          "at war with the Papacy, discarded) or the Crusade (a free war on a Muslim power and/or a random card of an "
                          "allied Muslim's hand discarded); the 4 CP."),
-    "TM-125": _e("partial", "The caravan resource that awards CP (the others back to the pool); the two Morisco regulars and up "
+    "TM-125": _e("auto", "The caravan resource that awards CP (the others back to the pool); the two Morisco regulars and up "
                             "to two Morisco Uprising markers where the Muslim chooses, moved if already on the map, each space "
-                            "Nasrid (a key a home space again); their Winter effects (20.1).",
-                 "The Morisco units' other special rules of 20.1 (as they move and fight)."),
+                            "Nasrid (a key a home space again); their Winter effects (20.1); and their rules: the Muslim's "
+                            "units, Nasrid for war and peace (the North African's side after the surrender), moving, "
+                            "controlling and assaulting only into Nasrid home spaces, taking spaces for the Nasrid, the "
+                            "Uprising markers as Unrest for all but the Nasrid (Spain alone removes them), besiegers moved "
+                            "in Winter to the nearest Nasrid fortified space, one impulse a turn after the surrender."),
 })
 
 

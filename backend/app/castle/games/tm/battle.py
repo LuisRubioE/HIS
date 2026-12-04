@@ -203,7 +203,7 @@ def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: s
     else:
         cand = [s for s in E.neighbours(sid) if s != came_from]
     b = E.board(gv, turn)
-    blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") == "plague"} | E.unrest_spaces(gv, powers)
     out = []
     for s in cand:
         if s in blocked or not b.in_play(s):

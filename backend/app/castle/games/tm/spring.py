@@ -90,7 +90,15 @@ def _is_squadron(m):
 def _player_of(power):
     if power in ("castile", "aragon", "spain"):
         return "spain"
+    if power == "morisco":                       # 20.1: the Muslim player's
+        return "muslim"
     return (_d()["powers"].get(power) or {}).get("player")
+
+
+def _morisco_as(game) -> str:
+    """20.1: "the Morisco regular units on the map are considered Nasrid for all purposes" while
+    the Nasrid Kingdom stands; after its surrender CASTLE reads them as the North African's side."""
+    return "north_africa" if (game.game_variables or {}).get("nasrids_surrender") else "nasrid"
 
 
 def _friendly(game, me_power: str, other: Optional[str]) -> bool:
@@ -98,6 +106,8 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
         return False
     if "papacy" in (me_power, other):
         return _papal_friendly(game, me_power, other)
+    if "morisco" in (me_power, other):
+        me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
     me = _player_of(me_power)
     if _player_of(other) == me:
         return True
@@ -153,6 +163,8 @@ def _at_war(game, me_power, other) -> bool:
         return True
     if "papacy" in (me_power, other):
         return _papal_war(game, me_power, other)
+    if "morisco" in (me_power, other):
+        me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
     a, b = _DIP.get(me_power, me_power), _DIP.get(other, other)
     if a in dip.MAJORS and (b in dip.MAJORS or b in dip.MINORS):
         return dip.relation(game.game_variables, a, b) == "war"

@@ -227,6 +227,15 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if strait and to == "gibraltar" and set(powers) <= set(MUSLIM) and player == "muslim" \
             and _player(bd.controller("gibraltar")) == "muslim":
         link = "road"                                 # 2.4, 20.1: south to north, a normal connection for the Muslim
+    homes = {(de._tm_board_def()["spaces"].get(to) or {}).get(k) for k in ("home", "home2")}
+    if "morisco" in powers and gv.get("nasrids_surrender") and _morisco_again(gv, turn):
+        warn.append("after the Nasrid surrender the Moriscos act in one impulse a turn, with the CP of a single "
+                    "resource, never a card (20.1, the Morisco Activated marker)")
+    if "morisco" in powers and "nasrid" not in homes:
+        warn.append("Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)")
+    if gv.get("nasrids_surrender") and set(powers) & {"portugal", "france"} and not homes & {"castile", "nasrid"} \
+            and any(E._power(m) == "morisco" for m in E._ms(gv) if m.get("space") == to and E._is_land_unit(m)):
+        warn.append("Portugal and France attack Morisco units only in Castilian or Nasrid home spaces (9.4)")
     from . import borgia as BG
     if BG.active(gv) and set(powers) & set(MUSLIM) and (bd.controller(to) == "papacy"
                                                         or any(E._power(m) == "papacy" for m in E._ms(gv)
@@ -367,6 +376,30 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
     if any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == to for m in E._ms(gv)):
         warn.append(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1; The Plague)")
     return warn, [], 1
+
+
+# 20.1 after the Nasrid surrender: "Each turn, the Muslim player may only use CPs from a single
+# resource (never a card) to ... move Morisco units ... Once the Muslim player has used a resource
+# to act with the Morisco, place the Morisco Activated marker" (game_variables.tm_morisco_active:
+# the turn and the impulse in which they acted).
+def _impulse_n(gv, turn) -> Optional[int]:
+    from . import impulses as IMP
+    imp = IMP.impulse_of(gv.get("tm_impulse"), turn)
+    return imp.get("n") if imp else None
+
+
+def morisco_mark(gv: dict, turn: int, picks: list) -> dict:
+    """gv with the Morisco Activated marker when Moriscos move after the surrender (in place)."""
+    if gv.get("nasrids_surrender") and "morisco" in E.mover_powers(picks):
+        act = gv.get("tm_morisco_active")
+        if not (isinstance(act, dict) and act.get("turn") == turn):
+            gv["tm_morisco_active"] = {"turn": turn, "n": _impulse_n(gv, turn)}
+    return gv
+
+
+def _morisco_again(gv, turn) -> bool:
+    act = gv.get("tm_morisco_active")
+    return isinstance(act, dict) and act.get("turn") == turn and act.get("n") != _impulse_n(gv, turn)
 
 
 def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional[int] = None) -> dict:

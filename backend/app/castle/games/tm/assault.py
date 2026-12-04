@@ -83,7 +83,7 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     d = de._tm_board_def()
     b = E.board(gv, turn)
     ms = E._ms(gv)
-    blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") == "plague"} | E.unrest_spaces(gv, powers)
     mine = lambda c: any(c == p or E.friendly(gv, p, c) for p in powers)
     enemy_here = {m.get("space") for m in ms if m.get("kind") in ("unit", "leader", "nao")
                   and any(E.at_war(gv, p, E._power(m)) for p in powers if E._power(m))}
@@ -476,6 +476,8 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
         by_power[E._power(m)] = by_power.get(E._power(m), 0) + int(m.get("v") or 0)
     power = max(sorted(by_power), key=lambda p: by_power[p]) if by_power else b["att"]["powers"][0]
     b["prev_owner"] = E.player_of(E.board(gv, st["turn"]).controller(sid))     # for Sack
+    if power == "morisco":
+        power = "nasrid"                                  # 20.1: a Nasrid control marker
     de._tm_set_control(ms, d, sid, power)
     caught, removed, away = [], [], []
     inside = SG.inside_powers(gv, sid, b["att"]["powers"])

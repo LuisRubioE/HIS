@@ -112,7 +112,8 @@ def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
         home = sp.get("home")
         if home not in pw or b.player_of(b.controller(s)) != player:
             continue
-        if _enemy_in(gv, s, player) or _status(gv, s, "unrest") or _status(gv, s, "plague"):
+        if _enemy_in(gv, s, player) or _status(gv, s, "unrest") or _status(gv, s, "plague") \
+                or (player != "muslim" and s in E.uprising_spaces(gv)):
             continue
         if ports and not sp.get("ports"):
             continue
@@ -316,7 +317,8 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else "")})
         return sorted(out, key=lambda o: o["label"])
     if action == "unrest":
-        sps = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"})
+        sps = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"}
+                     | (E.uprising_spaces(gv) if player == "spain" else set()))      # 20.1: Spain (only) removes them
         return [{"value": s, "label": mv.place_name(s)} for s in sps
                 if s in _d()["spaces"] and (_land_units(gv, s, player) or _adjacent_presence(gv, s, player))]
     if action == "influence":
@@ -488,11 +490,13 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
         tv["forts"] = forts
         gv["tm_vp"] = tv
     elif action == "control":
-        here = [q for q in E.land_at(gv, choice) if E.player_of(q) == player]
+        here = ["nasrid" if q == "morisco" else q for q in E.land_at(gv, choice) if E.player_of(q) == player]
         power = here[0] if here else ("castile" if player == "spain" else "north_africa" if player == "muslim" else player)
         de._tm_set_control(_ms(gv), _d(), choice, power)
     elif action == "unrest":
-        gv["tm_markers"] = [m for m in _ms(gv) if not (m.get("kind") == "status" and m.get("type") == "unrest" and m.get("space") == choice)]
+        up = player == "spain" and choice in E.uprising_spaces(gv) and not _status(gv, choice, "unrest")
+        gv["tm_markers"] = [m for m in _ms(gv) if not (m.get("space") == choice and (
+            (m.get("kind") == "status" and m.get("type") == "unrest") or (up and m.get("kind") == "piece" and m.get("type") == "moriscos_up")))]
     elif action == "consolidate":
         from .events import shift_noble
         rep["noble"] = shift_noble(gv, choice, 1)

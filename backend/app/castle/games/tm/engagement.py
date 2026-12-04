@@ -264,6 +264,19 @@ def mover_powers(picks: list) -> List[str]:
 INDEPENDENT_POWERS = ("independent", "guanche", "tribal")
 
 
+def uprising_spaces(gv) -> set:
+    return {m.get("space") for m in _ms(gv) if m.get("kind") == "piece" and m.get("type") == "moriscos_up"}
+
+
+def unrest_spaces(gv, powers) -> set:
+    """The spaces in Unrest for these powers: the Unrest markers, and the Morisco Uprising
+    markers, which "act as if they are in Unrest for all powers except the Nasrid" (20.1)."""
+    out = {m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"}
+    if not set(powers or []) <= {"nasrid", "morisco"}:
+        out |= uprising_spaces(gv)
+    return out
+
+
 def power_player(gv, power: Optional[str]) -> Optional[str]:
     """The player who commands a power's units: a major's own, a minor's ally (21.3), the
     Papacy's ally or, with the Muslim's Borgia and Alexander VI, the Muslim (21.7)."""
@@ -399,6 +412,8 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
     if warnings is None and n_units(units) > limit:
         st["notes"].append(f"formation of {n_units(units)} units over its limit of {limit} (5.1)")
     gv = dict(gv, tm_engagement=st)
+    from .movecheck import morisco_mark
+    morisco_mark(gv, port.turn(), picks)
     port.save_gv(gv)
     port.log("tm_engage_start", {"id": st["id"], "mover": mover, "from": mv.place_name(frm), "to": mv.place_name(to),
                                  "what": describe(gv, frm, picks),

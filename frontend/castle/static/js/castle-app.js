@@ -9295,7 +9295,9 @@ function _formatLogEntryText(e) {
         const r = p.rolls.map(x => `${P(x.who)} ${x.units} unit${x.units === 1 ? '' : 's'}: ${x.dice.join(', ')}${x.lost ? ` → <strong>loses ${x.lost}</strong> (owner's choice)` : ''}`).join('; ');
         out.push(`Plague in ${esc(p.space)} (18.5): ${r || 'no units'}${p.ill.length ? `; <strong>${esc(p.ill.join(', '))} falls ill</strong>: to the Turn Track, back in Turn ${d.back_turn}` : ''}; the Plague marker comes off`);
       });
-      (d.morisco || []).forEach(m => out.push(m.what === 'regular'
+      (d.morisco || []).forEach(m => out.push(m.what === 'besiegers'
+        ? `the ${m.n} Morisco unit${m.n === 1 ? '' : 's'} besieging ${esc(m.space)} ${m.to ? `go to ${esc(m.to)}` : 'have nowhere to go and stay'} (20.1)`
+        : m.what === 'regular'
         ? `Moriscos in ${esc(m.space)} (20.1): Nasrid home again; <strong>add 2 Morisco militia</strong> there`
         : m.militia ? `Morisco Uprising in ${esc(m.space)}: ${m.die}, the marker comes off and it is a Nasrid home space again; <strong>add 1 Morisco militia</strong>` : `Morisco Uprising in ${esc(m.space)}: ${m.die}, it holds`));
       if (d.caravan) out.push('Moriscos on the map after the Nasrid surrender: <strong>the Muslim player draws a caravan resource</strong>');

@@ -534,3 +534,69 @@ def test_the_papal_bull_goes_to_the_muslims_hand(new_game, db):
     assert port.card_to_hand("TM-130", "muslim") == "spain"
     assert inst.state == "in_hand" and inst.held_by_player_id == port._player("muslim").id
     assert len(port._hand("spain")) == before            # it went, and a card came from the deck instead
+
+
+# ── TM-125: the Morisco units' rules (20.1) ─────────────────────────────────
+
+def test_the_moriscos_are_the_muslims_and_nasrid_at_war():
+    from tests.test_rules_tm_events import _gv
+    from app.castle.games.tm import engagement as E, diplomacy as DIP
+    gv = _gv()
+    DIP._set_relation(gv, "spain", "nasrid", "war")
+    assert E.player_of("morisco") == "muslim"
+    assert E.at_war(gv, "morisco", "castile") and E.friendly(gv, "morisco", "nasrid")
+    assert E.mover_player(gv, [{"cls": "morisco|reg|", "n": 1}]) == "muslim"
+    gv["nasrids_surrender"] = True                         # then on the North African's side
+    assert E.at_war(gv, "morisco", "castile") == E.at_war(gv, "north_africa", "castile")
+
+
+def test_the_moriscos_move_only_into_nasrid_spaces():
+    from tests.test_rules_tm_events import _gv
+    from app.castle.games.tm import movecheck as MC
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "unit", "space": "zahara", "ctype": "morisco.reg.1", "v": 1})
+    picks = [{"cls": "morisco|reg|", "n": 1}]
+    w = MC.check(gv, 1, "zahara", "jerez", picks)["warnings"]
+    assert any("original Nasrid home spaces" in x for x in w)
+    assert not any("original Nasrid home spaces" in x for x in MC.check(gv, 1, "zahara", "setenil", picks)["warnings"])
+
+
+def test_the_uprising_markers_are_unrest_for_all_but_the_nasrid():
+    from tests.test_rules_tm_events import _gv
+    from app.castle.games.tm import engagement as E, actions as A
+    gv = _gv()
+    gv["tm_markers"] += [{"kind": "piece", "type": "moriscos_up", "space": "sohail"},
+                         {"kind": "unit", "space": "sohail", "ctype": "castile.inf.1", "v": 1}]
+    assert "sohail" in E.unrest_spaces(gv, ["castile"]) and "sohail" not in E.unrest_spaces(gv, ["nasrid", "morisco"])
+    assert "sohail" in [o["value"] for o in A.choices(gv, 1, "spain", "unrest")]
+    assert "sohail" not in [o["value"] for o in A.choices(gv, 1, "france", "unrest")]
+    gv2, _rep = A.execute(gv, 1, "spain", "unrest", "sohail")
+    assert not E.uprising_spaces(gv2)
+
+
+def test_besieging_moriscos_go_to_the_nearest_nasrid_fortified_space_in_winter():
+    from tests.test_rules_tm_events import _gv
+    from app.castle.games.tm import winter as W
+    gv = _gv()
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "setenil", "castile")
+    gv["tm_markers"].append({"kind": "unit", "space": "setenil", "ctype": "morisco.reg.1", "v": 1})
+    gv["tm_sieges"] = {"setenil": {"besieger": "muslim", "powers": ["morisco"], "turn": 1}}
+    info, ms = W.upkeep(gv, 1, lambda n: [6] * n)
+    row = next(m for m in info["morisco"] if m["what"] == "besiegers")
+    m = next(x for x in ms if x.get("ctype") == "morisco.reg.1")
+    assert row["to"] and m["space"] != "setenil"
+
+
+def test_after_the_surrender_the_moriscos_act_in_one_impulse_a_turn():
+    from tests.test_rules_tm_events import _gv
+    from app.castle.games.tm import movecheck as MC, moves as mv
+    gv = _gv()
+    gv["nasrids_surrender"] = True
+    gv["tm_impulse"] = {"turn": 1, "n": 1, "current": "muslim", "log": [{"n": 1, "player": "muslim", "kind": "ops", "cp": 2}]}
+    gv["tm_markers"].append({"kind": "unit", "space": "zahara", "ctype": "morisco.reg.1", "v": 1})
+    picks = [{"cls": "morisco|reg|", "n": 1}]
+    gv2, _ = mv.apply(gv, "zahara", "setenil", picks, 1)
+    assert gv2["tm_morisco_active"] == {"turn": 1, "n": 1}
+    assert not any("one impulse a turn" in w for w in MC.check(gv2, 1, "setenil", "zahara", picks)["warnings"])
+    gv2["tm_impulse"]["log"].append({"n": 2, "player": "muslim", "kind": "ops", "cp": 2})
+    assert any("one impulse a turn" in w for w in MC.check(gv2, 1, "setenil", "zahara", picks)["warnings"])

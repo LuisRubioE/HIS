@@ -229,6 +229,8 @@ def apply(gv: dict, frm: str, to: str, picks: list, turn: int) -> Tuple[dict, di
     if why:
         raise MoveError(why)
     gv = copy.deepcopy(gv)
+    from .movecheck import morisco_mark
+    morisco_mark(gv, turn, picks)
     ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
     parts = []
     for p in [p for p in picks if p.get("cls")]:

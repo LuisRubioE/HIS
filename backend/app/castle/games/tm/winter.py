@@ -143,6 +143,26 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
             morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 1})
         else:
             morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 0})
+    # 20.1: "In winter, Moriscos units remain in place and never return home, except if they are
+    # part of a besieging formation. In such a case, they are moved to the nearest fortified space
+    # they control (or non-fortified if they do not control any)."
+    from .events import _nearest
+    from . import engagement as E
+    sieges = gv.get("tm_sieges") if isinstance(gv.get("tm_sieges"), dict) else {}
+    g2 = dict(gv, tm_markers=ms)
+    for sid, sg in sorted(sieges.items()):
+        if "morisco" not in (sg.get("powers") or []):
+            continue
+        movers = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"]
+        if not movers:
+            continue
+        ours = lambda x: x != sid and b.controller(x) == "nasrid"
+        to = _nearest(g2, turn, sid, lambda x: ours(x) and E.fortified(g2, x)) or _nearest(g2, turn, sid, ours)
+        if to:
+            for m in movers:
+                m["space"] = to
+        morisco.append({"space": sname(sid), "what": "besiegers", "to": sname(to) if to else None,
+                        "n": sum(int(m.get("v") or 1) for m in movers)})
     if morisco:
         info["morisco"] = morisco
         info["caravan"] = bool(gv.get("nasrids_surrender")) and any(m.get("kind") == "unit" and upower(m) == "morisco" for m in ms)
