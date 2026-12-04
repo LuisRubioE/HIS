@@ -19,7 +19,7 @@ What the server does (the rest is played by hand, as PIP's first version):
 
 * the 1110 deck set-up (set_up_1110), as Daniel Hartsig described it on
   4 Dec 2026 where it differs from the Scenarios guide;
-* the New Year: the decade's unique cards and the draw to 3 + 3 (new_year);
+* the New Year: the decade's unique cards and the draw of 3 for a category a player is out of (new_year);
 * a deck that runs out is made again from its own discard pile (refill).
 """
 import csv
@@ -336,13 +336,17 @@ def keep_offer(db, game, faction: str, keep_id: int) -> str:
 
 # ── the New Year (Guidebook, TURNS 2) ────────────────────────────────────────
 
-def draw_up(db, game) -> Dict[str, Dict[str, int]]:
+def draw_up(db, game, only_empty: bool = False) -> Dict[str, Dict[str, int]]:
     """In turn order, each player draws Main Event and Response cards until
-    holding 3 of each (New Year, 1)."""
+    holding 3 of each. In the New Year (only_empty) a player draws 3 of a
+    category only if out of cards of it (Daniel Hartsig, 4 Dec 2026: "This
+    forces everyone to play through their events")."""
     seated, drawn = _players(game), {}
     for f in _order(game):
         p = seated[f]
         for deck, n in COS.HAND.items():
+            if only_empty and held(db, game, p, deck) > 0:
+                continue
             got = 0
             while held(db, game, p, deck) < n and draw(db, game, p, deck) is not None:
                 got += 1
@@ -356,7 +360,7 @@ def new_year(db, game, turn: int, since: Optional[int] = None) -> dict:
     cards when the year opens a decade (they entered the decks at this turn).
     After a long Pass Time (``since`` is the turn before it, 5 years back) a
     decade the years passed through counts too."""
-    out = {"drawn": draw_up(db, game)}
+    out = {"drawn": draw_up(db, game, only_empty=True)}
     year = COS.year_of(turn)
     since = turn - 1 if since is None else since
     decades = [t for t in range(since + 1, turn + 1) if t > 1 and COS.year_of(t) % 10 == 0]

@@ -5,7 +5,9 @@ is what a player's page sends; nothing is set by hand in the database.
 Each year varies: bids that change the turn order, swaps, a neutralized event,
 council tokens spent and refreshed, Local Trade, the Harvest, off-board
 support, the relations at the year's end; one year everybody bids 0 and time
-passes. The Main Event deck runs out and is made again from its discard pile.
+passes. (The deck made again from its discard pile is test_cos_decks: since
+Daniel Hartsig's 4 Dec 2026 answer a player draws only when out of a category,
+and these years no longer empty the Main Event deck.)
 """
 from app.castle import models as cm
 from app.castle.games.cos import setup as COS
@@ -39,7 +41,8 @@ def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):
     for f, ids in offers.items():
         api[f]("POST", f"{url}/cos/keep-offer", params={"faction": f}, json={"keep": ids[0]})
 
-    k, seen_orders, passes, win, acts, piles, played = 0, set(), [], None, [], [], []
+    k, seen_orders, passes, win, acts, played = 0, set(), [], None, [], []
+    before = {}
     while True:
         g_ = state()
         turn, c = g_["current_turn"], g_["game_variables"]["cos"]
@@ -47,10 +50,11 @@ def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):
         db.expire_all()
         ny = [l for l in _logs(db, gid, "cos_new_year") if l.turn_number == turn]
         extra = (ny[-1].action_data.get("uniques_dealt") or {}) if ny else {}
-        piles.append(db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, deck_type="main", state="discarded").count())
-        for f in ORDER:   # the New Year's draw to 3 + 3, then a decade's unique card to each player
+        for f in ORDER:   # the New Year's 3 of a category only when out of it (Daniel Hartsig,
+            # 4 Dec 2026), then a decade's unique card to each player
+            m0, r0 = before.get(f, (0, 0))
             n = len(_hand(db, gid, f, "main")) + len(_hand(db, gid, f, "response"))
-            assert n == 6 + (1 if f in extra else 0), (turn, f, n, extra)
+            assert n == (m0 or 3) + (r0 or 3) + (1 if f in extra else 0), (turn, f, n, m0, r0, extra)
         assert all(v >= 0 for v in c["cp"].values()), (turn, c["cp"])
 
         # ── New Year: the bids ──
@@ -127,6 +131,8 @@ def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):
             assert c["stage"] == "year_end"
 
         # ── Year over: CASTLE's turn ends ──
+        db.expire_all()
+        before = {f: (len(_hand(db, gid, f, "main")), len(_hand(db, gid, f, "response"))) for f in ORDER}
         for f in ORDER:
             r = api[f]("POST", f"{url}/end-turn", params={"faction": f})
             assert r.status_code == 200, (turn, f, r.text)
@@ -148,8 +154,6 @@ def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):
     db.expire_all()
     dealt = [l.action_data.get("uniques_dealt") for l in _logs(db, gid, "cos_new_year") if l.action_data.get("uniques_dealt")]
     assert len(dealt) == 1 and len(dealt[0]) == 6, dealt
-    # The Main Event deck ran out and was made again from its discard pile
-    assert any(b < a for a, b in zip(piles, piles[1:])), ("the deck never ran out", piles)
     # The victory: Jerusalem, on its campaign track, at once ("wins immediately": a WIN box
     # does not wait for the year's end, only the 20 VP way does)
     wturn, wt, w = win

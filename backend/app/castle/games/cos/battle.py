@@ -94,11 +94,14 @@ def describe(r: dict) -> str:
 
 
 # ── battles ─────────────────────────────────────────────────────────────────
+# Turkic culture (Daniel Hartsig, 4 Dec 2026): the Seljuks of Rum and the Artoquids
+# among the majors; Danishmends, Cumans and Mengucheks among the others.
+TURKIC_MAJORS = ("seljuk", "artoquids")
 TACTICS = {
     "F": "Feint", "S": "Skirmish", "VS": "Vanguard Strike", "FD": "Full Deployment", "FR": "Fighting Retreat",
 }
 TACTIC_TEXT = {
-    "F": "Commit 1/3 of units (round up). Not usable unless Seljuk, Danishmends or Mosul; not after a FD or if "
+    "F": "Commit 1/3 of units (round up). Only a Turkic power leading the stack; not after a FD or if "
          "either side is inside fortifications. Each mounted missile cavalry unit is buffed and grants 1 advantage die.",
     "S": "Commit 1 unit. Not usable after any other tactic or if either side is inside fortifications. "
          "The committed unit is buffed.",
@@ -292,11 +295,10 @@ def _warnings(b: dict, picks: Dict[str, dict]) -> List[str]:
             out.append(f"{name}: no Skirmish after any other tactic")
         if prev_fd and t not in ("FD", "FR"):
             out.append(f"{name}: after a Full Deployment both sides must use FD or FR")
-        if t == "F" and f not in ("seljuk",):
-            # Daniel Hartsig, 4 Dec 2026: "Seljuk" is the Seljuks of Rum only; the Danishmends
-            # feint too; the Artoquids maybe (not decided)
-            out.append(f"{name}: Feint only for Seljuk (of Rum), Danishmend or Mosul stacks (check the stack; "
-                       "the Artoquids are not decided yet)")
+        if t == "F" and f not in TURKIC_MAJORS:
+            # Daniel Hartsig, 4 Dec 2026: "All Turkic powers can utilize Feint if they lead a stack"
+            out.append(f"{name}: Feint only when a Turkic power leads the stack (Seljuks of Rum, Artoquids, "
+                       "Danishmends, Cumans, Mengucheks): check who leads it")
     return out
 
 

@@ -11,13 +11,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const POWERS = ['jerusalem', 'antioch', 'artoquids', 'fatimids', 'byzantium', 'seljuk'];
 const NAME = { jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids', fatimids: 'Fatimids', byzantium: 'Byzantium',
   seljuk: 'Seljuks', danishmends: 'Danishmends', aleppo: 'Aleppo', damascus: 'Damascus', edessa: 'Edessa', hethumids: 'Hethumids',
-  mosul: 'Mosul', rubenids: 'Rubenids', tripoli: 'Tripoli', vasilids: 'Vasilids', independent: 'Independent' };
+  mosul: 'Mosul', rubenids: 'Rubenids', tripoli: 'Tripoli', vasilids: 'Vasilids', independent: 'Independent',
+  hospitallers: 'Hospitallers', templars: 'Templars', nizari: 'Nizari', venice: 'Venice', genoa: 'Genoa', pisa: 'Pisa' };
 const owner = (o) => o ? (NAME[o] || o) : 'Uncontrolled';
 const REL = { latin: 'Latin', orthodox: 'Orthodox', armenian: 'Armenian', sunni: 'Sunni', shia: 'Shia', minor: 'Minor religions' };
-const CUL = { arab: 'Arab', armenian: 'Armenian', byzantine: 'Byzantine', frank: 'Frank', persian: 'Persian', turk: 'Turk', E: 'Egyptian', S: 'S (Buissera; asked)' };
+const CUL = { arab: 'Arab', armenian: 'Armenian', byzantine: 'Byzantine', frank: 'Frank', persian: 'Persian', turk: 'Turk', E: 'Egyptian' };
 const cul = (c) => c ? (CUL[c] || c) : 'none printed';
 // who can be given a location with a marker (the NPPs only by going back to the printed block)
-const OWNERS = [...POWERS, 'danishmends'];
+const OWNERS = [...POWERS, 'danishmends', 'hospitallers', 'templars', 'nizari', 'venice', 'genoa', 'pisa', 'independent'];
 
 export function cosControlBusy() {
   return !!(S && S.saving > 0);

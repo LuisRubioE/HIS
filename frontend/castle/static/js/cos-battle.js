@@ -43,7 +43,7 @@ export function cosBattleBusy() {
 async function locations() {
   if (S.locs) return S.locs;
   try {
-    const r = await fetch('/castle/static/data/cos-board.json?v=2');
+    const r = await fetch('/castle/static/data/cos-board.json?v=3');
     S.locs = r.ok ? (await r.json()).locations.map(l => l.name).sort() : [];
   } catch (e) { S.locs = []; }
   return S.locs;

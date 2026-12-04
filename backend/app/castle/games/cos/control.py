@@ -41,7 +41,10 @@ HARVEST_REACH = 160.0     # a harvest token belongs to the area of the nearest l
 MAJORS = list(COS.ORDER)
 CTL_PIECE = {"byzantium": "ctl-byzantium", "seljuk": "ctl-seljuk", "antioch": "ctl-antioch",
              "artoquids": "ctl-artoquids", "jerusalem": "ctl-jerusalem", "fatimids": "ctl-fatimids",
-             "danishmends": "ctl-danishmends"}
+             "danishmends": "ctl-danishmends", "hospitallers": "ctl-hospitallers", "templars": "ctl-templars",
+             "nizari": "ctl-nizari", "independent": "ctl-independent",
+             # an Italian Quarter can revolt: its plain flag is its control token
+             "venice": "ctl-venice", "genoa": "ctl-genoa", "pisa": "ctl-pisa"}   # these seven: Daniel Hartsig, 4 Dec 2026
 RELIGIONS = ["latin", "orthodox", "armenian", "sunni", "shia", "minor"]
 CULTURES = ["arab", "armenian", "byzantine", "frank", "persian", "turk"]
 UNCONTROLLED = {"plains": "uncontrolled-plains", "marsh": "uncontrolled-marsh",
@@ -52,12 +55,14 @@ NAMES = {"byzantium": "Byzantium", "seljuk": "Seljuks", "antioch": "Antioch", "a
          "jerusalem": "Jerusalem", "fatimids": "Fatimids", "danishmends": "Danishmends", "aleppo": "Aleppo",
          "damascus": "Damascus", "edessa": "Edessa", "hethumids": "Hethumids", "mosul": "Mosul",
          "rubenids": "Rubenids", "tripoli": "Tripoli", "vasilids": "Vasilids", "independent": "Independent",
+         "hospitallers": "Hospitallers", "templars": "Templars", "nizari": "Nizari",
+         "venice": "Venice", "genoa": "Genoa", "pisa": "Pisa",
          None: "Uncontrolled"}
 REL_NAMES = {"latin": "Latin", "orthodox": "Orthodox", "armenian": "Armenian", "sunni": "Sunni", "shia": "Shia",
              "minor": "Minor religions"}
 CUL_NAMES = {"arab": "Arab", "armenian": "Armenian", "byzantine": "Byzantine", "frank": "Frank",
-             "persian": "Persian", "turk": "Turk", "E": "Egyptian", "S": "S (printed at Buissera only; asked)",
-             None: "none printed"}   # E = Egyptian (Daniel Hartsig, 4 Dec 2026; the E at Kahta is a misprint)
+             "persian": "Persian", "turk": "Turk", "E": "Egyptian",
+             None: "none printed"}   # E = Egyptian; Kahta is R (Armenian), Buissera A (Arab) (Daniel Hartsig, 4 Dec 2026)
 POWER_RELIGION = {"jerusalem": "latin", "antioch": "latin", "artoquids": "sunni", "fatimids": "shia",
                   "byzantium": "orthodox", "seljuk": "sunni"}
 TRADE_MINUS = ("iq-venice", "iq-genoa", "iq-pisa", "devastation", "unrest")
@@ -72,11 +77,12 @@ HALF_TRADE = {"jerusalem": "Feudal Economy", "antioch": "Feudal Economy", "selju
 
 
 def halve_trade(power: str, gross: int) -> int:
-    """Trade income after the power's economy: halved, rounded up, for the
-    Feudal and Nomad economies. A Local Trade below 0 is not income and is
-    not halved (our reading)."""
-    if power in HALF_TRADE and gross > 0:
-        return (gross + 1) // 2
+    """Trade income after the power's economy: halved for the Feudal and Nomad
+    economies, a Local Trade below 0 too (Daniel Hartsig, 4 Dec 2026: "off
+    loading the local economy also means off loading the risks"). Halves round
+    up, to the next higher whole number (rules, Rounding): 3 → 2, −3 → −1."""
+    if power in HALF_TRADE:
+        return -((-gross) // 2)
     return gross
 BUILDING = ("construction-tile", "construction-tile-2", "construction-tile-3", "construction-tile-4")
 
@@ -149,7 +155,7 @@ def control(gv: dict) -> Dict[str, dict]:
         here = mk.get(l["id"]) or {"p": [], "r": [], "c": []}
         if here["p"]:
             top = here["p"][-1]["p"]
-            own, own_by = (None if top.startswith("uncontrolled-") else top[4:]), "marker"
+            own, own_by = (None if top.startswith("uncontrolled-") else _owner_of(top[4:])), "marker"
         r_by = "printed"
         if here["r"]:
             rel, r_by = here["r"][-1]["p"][4:], "marker"

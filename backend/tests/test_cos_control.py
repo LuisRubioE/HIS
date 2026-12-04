@@ -69,6 +69,21 @@ def test_markers_change_control():
         assert "already" in str(e)
 
 
+
+def test_the_military_orders_nizari_and_italian_quarters_have_control_tokens():
+    # Daniel Hartsig, 4 Dec 2026: the TTS bags for Hospitallers, Templars, Nizari and
+    # Independent; an Italian Quarter can revolt, and its plain flag is its control token
+    gv = _gv()
+    for loc, who, piece in (("acre", "venice", "ctl-venice"), ("tripoli", "genoa", "ctl-genoa"),
+                            ("jableh", "pisa", "ctl-pisa"), ("hazart", "hospitallers", "ctl-hospitallers"),
+                            ("turbessel", "templars", "ctl-templars"), ("aleppo", "nizari", "ctl-nizari")):
+        ops, line = C.set_ops(gv, loc, "owner", who)
+        assert ops[-1]["p"] == piece and C.owner_name(who) in line
+        gv[B.KEY] = B.apply_ops(gv, ops)[0]
+        assert C.control(gv)[loc]["owner"] == who, loc
+    assert B.definition()["pieces"]["ctl-genoa"]["draw"]["fg"] == "#d8262b"
+
+
 def test_local_trade():
     gv = _gv()
     t = C.local_trade(gv, "jerusalem")
@@ -114,7 +129,7 @@ def test_developed_is_a_plus_one_tile_and_trade_may_go_below_zero():
         _add(gv, ("devastation", "unrest")[k % 2], jer["x"] - 8 + 3 * (k % 5), jer["y"] + 6 + 2 * (k // 5))
     t = C.local_trade(gv, "jerusalem", besieged=["acre", "hebron", "tiberias"])
     assert row(t, "jerusalem")["net"] == 3 + 1 + 2 + 1 - 10 and t["gross"] == -3 - 1      # and Ceasarea's quarter
-    assert t["total"] == -4                       # a loss is not halved (our reading)
+    assert t["total"] == -2                       # a loss is halved too (Daniel Hartsig, 4 Dec 2026)
 
 
 def test_harvest():

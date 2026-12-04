@@ -2708,7 +2708,15 @@ def cos_year(
             lines = YEAR.end_pass_time(gv)
             # short: "Advance all timers 6 times"; long: "Remove all alliances and timers"
             lines += COSR.long_peace(gv) if long_pass else COSR.advance_timers(gv, 6)
+            # "I will add a victory check in the Pass Time section" (Daniel Hartsig, 4 Dec 2026):
+            # the peace ends with the full check, as a Year End does
+            win = _cos_victory(gv, year_end=True)
+            if win and not gv["cos"].get("winner"):
+                gv["cos"]["winner"] = {**win, "year": turn, "turn": "pass_time"}
+                lines.append("Victory: " + (COS.LABELS.get(win["power"], "?") + ", " if win.get("power") else "") + win["how"])
             log("cos_peace_end", {"lines": lines})
+            if gv["cos"].get("winner", {}).get("turn") == "pass_time":
+                log("cos_victory", gv["cos"]["winner"])
         elif act == "end_interim":
             from ..games.cos import relations as COSR
             t = gv.get("cos", {}).get("turn_in_year")

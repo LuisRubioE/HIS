@@ -11,9 +11,7 @@ const MAJORS = ['jerusalem', 'antioch', 'artoquids', 'fatimids', 'byzantium', 's
 const NAME = { jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids', fatimids: 'Fatimids', byzantium: 'Byzantium', seljuk: 'Seljuks' };
 // mirrors upkeep.HOSTILE, WAGE_RATES and TRADE_RATES
 const HOSTILE = [
-  ['terrain', 'In a desert, mountain, sea or peripheral area'],
-  ['enemy_ground', 'In an enemy controlled area or location'],
-  ['enemy_units', 'In a location with enemy units'],
+  ['season', 'In terrain bad for the time of year: mountains in winter (turns 1 and 6), swamp in spring and fall (2 and 5), desert in summer (3 and 4), deep desert all year'],
 ];
 const WAGES = [['army', 'Army units', 1], ['siege', 'Siege weapons', 1], ['naval', 'Naval units', 5],
   ['depots', 'Depots', 5], ['embassies', 'Owned embassies', 5]];
@@ -76,10 +74,8 @@ function attritionHtml(ro) {
 }
 
 function attritionPreview() {
-  const n = Math.ceil(num(S.f.units) / 4);
-  const k = S.f.hostile.size;
-  const counting = ['swords', ...(k >= 1 ? ['E and E+W'] : []), ...(k >= 2 ? ['shields'] : [])].join(', ');
-  return `${n} advantage ${n === 1 ? 'die' : 'dice'}, counting ${esc(counting)}${k >= 2 ? ' (each symbol on a face counts)' : ''}.`;
+  const n = Math.ceil(num(S.f.units) / 4) * (S.f.hostile.size ? 2 : 1);
+  return `${n} advantage ${n === 1 ? 'die' : 'dice'}${S.f.hostile.size ? ' (two sets)' : ''}; only swords count.`;
 }
 
 function wagesBill() {

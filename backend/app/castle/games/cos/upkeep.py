@@ -6,12 +6,12 @@ CASTLE rolls, adds up, charges or credits the treasury and writes it in the
 journal. Three tools (Guidebook):
 
   Attrition    Replenish Stockpiles, Foraging, Resolve Attrition: 1 advantage
-               die per 4 units in the stack (round up); each sword shatters 1
-               unit or destroys 2 econ (owner's choice). If the stack is in a
-               desert, mountain, sea or peripheral area; in an enemy controlled
-               area or location; or in a location with enemy units, E and E+W
-               also count as swords; if more than one of these is true,
-               shields count as swords too.
+               die per 4 units in the stack (round up), and another set of as
+               many dice if the stack is in terrain bad for the time of year
+               (mountains in winter, swamp in spring and fall, desert in
+               summer, deep desert all year). Only swords count: each shatters
+               1 unit or destroys 2 econ (owner's choice). (Daniel Hartsig,
+               4 Dec 2026.)
   Pay Wages    Interim Turn 4: 1 econ per army unit and siege weapon, 5 per
                naval unit; the treasury may pay 5 per depot and owned embassy.
                Half of the unpaid units are disbanded, half of the unpaid
@@ -23,9 +23,8 @@ Payments may be drawn from the treasury, local resources or baggage (Econ,
 Payments): the treasury is charged what the player does not say comes from
 baggage or local draws. Depots and embassies are paid by the treasury only.
 
-Readings that are ours, not the Guidebook's (CASTLE_COS_DISENO.md, Q44 and
-Q45): a face with two symbols counts each symbol (sword+shield is 2 swords
-when shields count); half of an odd number unpaid is shown both ways.
+Half of an odd number unpaid rounds up (rules, Rounding: "round up from 1/2";
+Daniel Hartsig, 4 Dec 2026). A sword+shield face is one sword.
 """
 from math import ceil
 from typing import Callable, Dict, List, Optional
@@ -33,9 +32,8 @@ from typing import Callable, Dict, List, Optional
 from . import battle as BT
 
 HOSTILE = {
-    "terrain": "in a desert, mountain, sea or peripheral area",
-    "enemy_ground": "in an enemy controlled area or location",
-    "enemy_units": "in a location with enemy units",
+    "season": "in terrain bad for the time of year (mountains in winter, swamp in spring and fall, "
+              "desert in summer, deep desert all year)",
 }
 WAGE_RATES = {"army": 1, "siege": 1, "naval": 5, "depots": 5, "embassies": 5}
 WAGE_LABEL = {"army": "army unit", "siege": "siege weapon", "naval": "naval unit", "depots": "depot",
@@ -74,24 +72,20 @@ def attrition(units: int, hostile: List[str], dice: Callable[[int, int], List[in
         raise ValueError(f"Unknown condition {bad[0]!r}")
     hostile = [h for h in HOSTILE if h in set(hostile or [])]
     n = attrition_dice(units)
-    r = BT.roll("advantage", n, dice)
-    e_count, shields = len(hostile) >= 1, len(hostile) >= 2
-    swords = 0
-    for face in r["faces"]:
-        for sym in face.split("+"):
-            if sym == "sword" or (sym == "E" and e_count) or (sym == "shield" and shields):
-                swords += 1     # an E+W face is one E
-    counts = ["swords"] + (["E and E+W"] if e_count else []) + (["shields"] if shields else [])
-    return {"units": units, "dice": n, "hostile": hostile, "faces": r["faces"], "swords": swords,
-            "counting": counts}
+    sets = 2 if hostile else 1
+    r = BT.roll("advantage", n * sets, dice)
+    swords = sum(face.split("+").count("sword") for face in r["faces"])
+    return {"units": units, "dice": n * sets, "sets": sets, "hostile": hostile, "faces": r["faces"], "swords": swords,
+            "counting": ["swords only"]}
 
 
 def attrition_text(stack: str, a: dict) -> str:
     where = "; ".join(HOSTILE[h] for h in a["hostile"]) or "no hostile condition"
     hit = (f"{_plural(a['swords'], 'sword')}: shatter {_plural(a['swords'], 'unit')} or destroy "
            f"{2 * a['swords']} econ, the owner's choice (1 unit or 2 econ per sword)") if a["swords"] else "no loss"
-    return (f"Attrition, {stack}: {a['units']} units, {a['dice']} advantage {'die' if a['dice'] == 1 else 'dice'}"
-            f" ({where}; counting {', '.join(a['counting'])}): {', '.join(a['faces'])}. {hit}")
+    sets = " (two sets)" if a.get("sets") == 2 else ""
+    return (f"Attrition, {stack}: {a['units']} units, {a['dice']} advantage {'die' if a['dice'] == 1 else 'dice'}{sets}"
+            f" ({where}; only swords count): {', '.join(a['faces'])}. {hit}")
 
 
 # ── wages ───────────────────────────────────────────────────────────────────
@@ -115,7 +109,7 @@ def wages(counts: Dict[str, int], unpaid: Optional[Dict[str, int]] = None, bagga
             units_bill += cost
         lost = unpaid[k] / 2
         rows.append({"kind": k, "label": WAGE_LABEL[k], "rate": rate, "count": counts[k], "unpaid": unpaid[k],
-                     "paid": paid, "cost": cost, "lose_low": int(lost), "lose_high": ceil(lost)})
+                     "paid": paid, "cost": cost, "lose_low": ceil(lost), "lose_high": ceil(lost)})
     if baggage > units_bill:
         raise ValueError(f"Baggage and local draws pay only the units ({units_bill} econ): "
                          "the treasury pays the depots and embassies")
@@ -136,7 +130,7 @@ def wages_lines(name: str, w: dict, before: int, after: int) -> List[str]:
             continue
         what = "disbanded" if r["kind"] not in TREASURY_ONLY else "back to the pool"
         half = (str(r["lose_low"]) if r["lose_low"] == r["lose_high"]
-                else f"{r['lose_low']} or {r['lose_high']} (half of {r['unpaid']}; the Guidebook does not say how to round)")
+                else f"{r['lose_low']} or {r['lose_high']}")
         out.append(f"Unpaid: {_plural(r['unpaid'], r['label'])}; {half} {what}")
     return out
 

@@ -1,14 +1,14 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=95';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=94';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=5';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=4';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=5';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=4';
-import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=2';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=5';
+import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=3';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)

@@ -82,6 +82,8 @@ def test_a_year_from_bids_to_the_next_new_year(new_game, db, player_api):
     assert c["stage"] == "year_end"
 
     # Year over: each player ends the CASTLE turn, then the turn advances to the New Year
+    db.expire_all()
+    before = {f: (len(_hand(db, gid, f, "main")), len(_hand(db, gid, f, "response"))) for f in ORDER}
     for f in ORDER:
         r = api[f]("POST", f"{url}/end-turn", params={"faction": f})
         assert r.status_code == 200, (f, r.text)
@@ -93,9 +95,10 @@ def test_a_year_from_bids_to_the_next_new_year(new_game, db, player_api):
     assert c["stage"] == "bid" and c["turn_in_year"] == 1 and c["order"] == order
     assert c["treasury"] != treasury0
     db.expire_all()
-    for f in ORDER:
-        assert len(_hand(db, gid, f, "main")) == 3, f
-        assert len(_hand(db, gid, f, "response")) == 3, f
+    for f in ORDER:      # 3 of a category only when out of it (Daniel Hartsig, 4 Dec 2026)
+        m0, r0 = before[f]
+        assert len(_hand(db, gid, f, "main")) == (m0 or 3), f
+        assert len(_hand(db, gid, f, "response")) == (r0 or 3), f
     # the year's once-only steps are open again
     c = y("jerusalem", action="bid", n=0)["cos"]
     assert c["bids_in"] == ["jerusalem"]

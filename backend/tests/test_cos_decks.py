@@ -119,16 +119,19 @@ def test_an_empty_deck_is_made_from_its_discard_pile(new_game, db):
     assert got is not None and got.state == "in_hand"
 
 
-def test_the_new_year_draws_up_to_three_of_each_and_deals_a_decade(new_game, db):
+def test_the_new_year_draws_three_only_when_out_of_a_category_and_deals_a_decade(new_game, db):
+    # Daniel Hartsig, 4 Dec 2026: "players only draw 3 if out of cards for that category"
     g, game = _game(new_game, db)
-    jer = next(p for p in game.players if p.faction == "jerusalem")
     for i in _held(db, game, "jerusalem", "main"):
         i.state, i.held_by_player_id = "discarded", None
+    one = _held(db, game, "antioch", "main")[0]         # Antioch still holds 2 Main Events
+    one.state, one.held_by_player_id = "discarded", None
     db.flush()
     from app.castle import deck_engine as de
     de._add_new_turn_cards(db, game, 11, None, "t", game.game_variables)    # 1120 opens a decade
     rep = COSD.new_year(db, game, 11)
     assert rep["drawn"]["jerusalem"]["main"] == 3
+    assert "main" not in rep["drawn"].get("antioch", {})
     assert set(rep["uniques_dealt"]) == set(COS.ORDER)
     assert all(COSD.rarity(i.card)["decade"] == 1120 for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, turn_entered=11)
                if COSD.rarity(i.card)["rarity"] == "Unique" and i.state == "in_hand")
