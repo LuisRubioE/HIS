@@ -77,8 +77,9 @@ def where_problem(zone: str, player: str, turn: int, overseas: bool, sagres: boo
     return "Ocean Zones 4 to 8, A and B only once Overseas Voyages has been played (16.1)"
 
 
-def navigation(die2: List[int], crew: int, tech: bool) -> str:
-    t = sum(die2) + crew + (1 if tech else 0)
+def navigation(die2: List[int], crew: int, tech: bool, mods: int = 0) -> str:
+    """The Navigation Table (16.6); mods: 18.7's +2 to the Built Naos box, +1 staying in a group, +3 an escort home."""
+    t = sum(die2) + crew + (1 if tech else 0) + mods
     return "sunk" if t <= 5 else "damaged" if t <= 7 else "ok"
 
 

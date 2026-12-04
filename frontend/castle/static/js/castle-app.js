@@ -1053,6 +1053,43 @@ function _tmResSummary(d, names) {
 // The rows of the Winter steps that CASTLE rolls or that a player confirms
 // (discard, Plague, militia, units home, Naos, resources, reveal). Built once
 // per render from /tm/resources; wire() hooks every button in the container.
+// 18.7 Naos and naval units return: the player's choices, carried out by CASTLE
+// (castle/games/tm/winter_fleet.py) with the Navigation Checks.
+function _tmFleetForm(f, i) {
+  const out = [];
+  const sel = (attr, opts) => `<select ${attr} style="width:auto;padding:.1rem .3rem">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`;
+  (f.naos || []).forEach(n => {
+    const opts = (n.settlements || []).map(t => [`settlement:${t.id}`, `to ${t.name} (no check)`]);
+    opts.push(['built', `to the Built Naos box (Navigation +2${n.loot ? '; its resources to the Warehouse, the Nao to the Turn Track' : ''})`]);
+    opts.push(['stay', n.no_check ? 'stay at sea (no check: Overseas Voyages this turn)' : 'stay at sea (Navigation; +1 if two or more of yours stay in the zone)']);
+    out.push(`<div>⛵ <strong>${esc(n.name)}</strong> in ${esc(n.zone_name)}${n.damaged ? ' (damaged)' : ''}${n.loot ? ' with loot' : ''}: ${sel(`data-fln="${i}" data-id="${esc(n.id)}"`, opts)}</div>`);
+  });
+  (f.escorts || []).forEach(e => {
+    const opts = [['stay', 'stays in the Ocean Zone']].concat((e.home || []).map(h => [`home:${h.id}`, `tries ${h.name} (Navigation +3: damaged stays, sunk is lost)`]));
+    out.push(`<div>🛡 ${esc(e.name)} escorting in ${esc(e.zone_name)}: ${sel(`data-fle="${i}" data-ref="${esc(e.ref)}"`, opts)}</div>`);
+  });
+  (f.fleets || []).forEach(s => {
+    const names = s.option_names || {};
+    if (!s.options.length) { out.push(`<div>⚓ ${s.n} ${esc(s.power_name)} squadron${s.n > 1 ? 's' : ''} in ${esc(s.space_name)}: <span class="tm-warn">no port of its power to go to: eliminated</span></div>`); return; }
+    if (s.options.length === 1) { out.push(`<div>⚓ ${s.n} ${esc(s.power_name)} in ${esc(s.space_name)} → ${esc(names[s.options[0]])}</div>`); return; }
+    out.push(`<div>⚓ ${s.n} ${esc(s.power_name)} in ${esc(s.space_name)}, equally near: ${s.options.map((p, k) =>
+      `<label class="text-xs">${esc(names[p])} <input type="number" min="0" max="${s.n}" value="${k === 0 ? s.n : 0}" data-flf="${i}" data-ref="${esc(s.ref)}" data-p="${esc(p)}" style="width:3rem"></label>`).join(' ')}</div>`);
+  });
+  (f.leaders || []).forEach(l => {
+    if (l.alone || l.options.length < 2) { out.push(`<div>👤 ${esc(l.name)} ${l.alone ? 'goes to a home port of his power' : 'goes with his squadrons'}</div>`); return; }
+    out.push(`<div>👤 ${esc(l.name)} goes with the squadrons to ${sel(`data-fll="${i}" data-id="${esc(l.id)}"`, l.options.map(p => [p, (l.option_names || {})[p] || p]))}</div>`);
+  });
+  if (!out.length) out.push('<div class="text-muted">Nothing at sea: your squadrons are already in ports of your power.</div>');
+  return `<div class="text-xs" style="display:flex;flex-direction:column;gap:.25rem">${out.join('')}${(f.staying || []).length ? `<div class="text-muted">Already in a port of their power: ${f.staying.map(s => `${s.n} ${esc(s.power_name)} in ${esc(s.space_name)}`).join(', ')}.</div>` : ''}</div>`;
+}
+function _tmFleetPlan(box, i, f) {
+  const plan = { naos: {}, escorts: {}, fleets: {}, leaders: {} };
+  box.querySelectorAll(`[data-fln="${i}"]`).forEach(x => { plan.naos[x.dataset.id] = x.value; });
+  box.querySelectorAll(`[data-fle="${i}"]`).forEach(x => { plan.escorts[x.dataset.ref] = x.value; });
+  box.querySelectorAll(`[data-flf="${i}"]`).forEach(x => { (plan.fleets[x.dataset.ref] ||= {})[x.dataset.p] = +x.value || 0; });
+  box.querySelectorAll(`[data-fll="${i}"]`).forEach(x => { plan.leaders[x.dataset.id] = x.value; });
+  return plan;
+}
 function _tmResKit(r, game) {
   const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
   const N = (c) => esc(r.names[c] || c);
@@ -1061,7 +1098,7 @@ function _tmResKit(r, game) {
   const me = isObserver ? null : activeFaction;
   const MANUAL = {
     home: ['On the map, move your land units back to fortified spaces or home keys (one unit may stay in each controlled strategic space; units in the Canaries may stay). A stack whose path crosses or ends on a space not friendly or in unrest loses half its units. Leaders go with their units.', 'Done: my units are home'],
-    fleet: ['On the map: each Nao goes to one of your settlements or to the Built Naos box, or rolls the Navigation Check to stay at sea; naval squadrons go back to ports of the Main Map (loaned ones to a port of their owner).', 'Done: Naos and squadrons placed'],
+    fleet: ['Each Nao goes to your closest settlement, to the Built Naos box or stays at sea; escorts stay or try a home port; naval squadrons go to the nearest port of their power. CASTLE moves them and rolls the checks.', 'Carry out 18.7'],
     algiers: ['TM-033 Algiers Regency: the Muslim player now has up to 6 CP for naval moves and piracy (even in a sea already used). Play them on the map, then confirm.', 'Done: 6 CP played'],
   };
   const rowBody = (it, i, locked, brief) => {
@@ -1071,6 +1108,7 @@ function _tmResKit(r, game) {
     const hand = act && !MANUAL[it.kind] ? `<button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button>` : '';
     const wrap = (what, ctl) => `<span class="text-xs">${what}</span>${act ? `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl} ${hand}</div>`
       : locked ? '<div class="text-muted text-xs">Not yet: finish the steps above first.</div>' : `<div class="text-muted text-xs">Waiting for ${P(it.actor)}.</div>`}`;
+    if (it.kind === 'fleet' && it.fleet) return wrap(_tmFleetForm(it.fleet, i), `<button class="btn-primary btn-sm" data-roll="${i}">Carry out 18.7</button>`);
     if (MANUAL[it.kind]) return wrap(brief ? '' : MANUAL[it.kind][0], `<button class="btn-primary btn-sm" data-roll="${i}">${MANUAL[it.kind][1]}</button>`);
     if (it.kind === 'plague' && it.pending) {
       const man = Object.entries(it.pending.manual || {}).map(([k, n]) => `${N(k)} ${n}`).join(', ');
@@ -1155,6 +1193,7 @@ function _tmResKit(r, game) {
       const q = (sel) => box.querySelector(sel);
       if (q(`[data-impr="${i}"]`)) opts.improvements = +q(`[data-impr="${i}"]`).value || 0;
       if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
+      if (it.kind === 'fleet' && it.fleet) opts.plan = _tmFleetPlan(box, i, it.fleet);
       b.disabled = true;
       go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
     }));
@@ -9550,6 +9589,14 @@ function _formatLogEntryText(e) {
       return `Cesare Borgia (21.7, Alexander VI): the Muslim controls the Papacy. ${d.removed ? `${d.removed} Papal regulars removed; ` : ''}Borgia and seven Papal regulars in ${esc(d.place || '')}${(d.displaced || []).length ? ` (displaced there: ${d.displaced.map(esc).join(', ')})` : ''}; the Papacy at war with every power; the Papal Bull to the Muslim${d.bull ? ` (${f(d.bull)} draws a card instead)` : ''}`;
     case 'tm_borgia_papacy_end':
       return `The Muslim's Papacy ends (${esc(d.why || '')}): ${d.vp ? `+${d.vp} VP for the Muslim (${(d.vp_spaces || []).map(esc).join(', ')})` : 'no Papal key, strategic or fortified space outside Rome, Ravenna and Ancona'}${(d.displaced || []).length ? ` · displaced: ${d.displaced.map(esc).join(', ')}` : ''}${(d.returned || []).length ? ` · back to their home powers: ${d.returned.map(esc).join(', ')}` : ''}${(d.restored || []).length ? ` · restored: ${d.restored.map(esc).join(', ')}` : ''}`;
+    case 'tm_winter_fleet': {
+      const nav = (r) => r.dice ? ` 🎲 ${r.dice.join('+')}${r.mods ? ` +${r.mods}` : ''} → ${esc(r.result)}` : '';
+      const naos = (d.naos || []).map(r => `${esc(r.name)} (${esc(r.zone)}): ${r.to ? `to ${esc(r.to)}` : r.choice === 'built' ? 'to the Built Naos box' : r.result && !r.dice ? esc(r.result) : 'stays'}${nav(r)}${r.resources ? `, ${r.resources} resource(s) to the Warehouse` : ''}${r.lost_loot ? ', its loot lost' : ''}${r.removed ? ', removed from the game (16.7)' : ''}`);
+      const esc_ = (d.escorts || []).map(r => `${esc(r.name)} (${esc(r.zone)}): ${r.choice === 'stay' ? 'stays' : r.to ? `home to ${esc(r.to)}` : 'tries home'}${nav(r)}`);
+      const fl = (d.fleets || []).map(r => `${r.n} ${esc(r.power)} from ${esc(r.from)}: ${r.eliminated ? 'no port, eliminated' : Object.entries(r.to || {}).map(([p, n]) => `${n} to ${esc(p)}`).join(', ')}`);
+      const ld = (d.leaders || []).map(r => `${esc(r.name)} to ${esc(r.to || 'nowhere')}`);
+      return `⚓ ${f(d.faction)}, Naos and naval units return (18.7): ${[...naos, ...esc_, ...fl, ...ld].join(' · ') || 'nothing to move'}`;
+    }
     case 'tm_holy_war_trade':
       return `Holy War in ${esc(d.place || '')}: the Muslim eliminated ${esc(d.own || '')} and, in exchange, ${esc(d.theirs || '')}`;
     case 'tm_response_played':

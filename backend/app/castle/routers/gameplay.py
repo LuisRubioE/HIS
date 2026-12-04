@@ -1361,6 +1361,11 @@ def tm_resources_get(
     for it in items:   # a Warehouse is private: others see only how many
         if it["kind"] == "discard" and not _tm_plays(game, current_user, it["player"]):
             it["cards"] = [{"hidden": True} for _ in it.get("cards") or []]
+    from ..games.tm import winter_fleet as _wf
+    for it in items:   # 18.7: what each Nao, escort, squadron and naval leader may do
+        if it["kind"] == "fleet" and not it.get("done"):
+            it["fleet"] = _wf.options(game.game_variables or {}, game.current_turn or 1, it["player"],
+                                      deck_engine.tm_fleet_flags(db, game, it["player"]))
     names = {sid: sp.get("name", sid) for sid, sp in d["spaces"].items()}
     names.update({c: (d["settlements"].get(c) or d["spaces"].get(c) or {}).get("name") or c.replace("_", " ").title()
                   for c in deck_engine.TM_COLONIES})
