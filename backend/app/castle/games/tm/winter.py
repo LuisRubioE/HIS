@@ -169,6 +169,10 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
         info["caravan"] = bool(gv.get("nasrids_surrender")) and any(m.get("kind") == "unit" and upower(m) == "morisco" for m in ms)
     # 18.4 Loaned markers, 18.9 piracy markers, 18.10 Admin markers
     gone = {}
+    from . import deals as TD
+    back = TD.end_loans(ms)                         # 18.4: the lent squadrons are their owners' again
+    if back:
+        info["loans_back"] = back
     for kind, pre in (("loans", "loan_"), ("piracy", "pirate_"), ("admin", "admin_")):
         n = sum(1 for m in ms if m.get("kind") == "piece" and str(m.get("type") or "").startswith(pre))
         if n:

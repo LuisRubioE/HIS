@@ -20,12 +20,27 @@ Terms (a list of dicts, "kind" first):
   resources  {from, to, n}     up to two resources drawn at random
   influence  {from, to, minor, n}  up to two levels a turn, on minors not allied
                                to the player who cedes them
+  loan       {from, to, space, n}  naval squadrons (not corsairs) of one major
+                               power on the main map lent for this turn (9.2) to
+                               an ally, or to another power of the same player (a
+                               deal announced with oneself); never Portugal and
+                               Spain after Alcaçovas. Each goes to the nearest
+                               port the receiver controls (Sea Zones count 1),
+                               becomes the receiver's squadron with a Loaned
+                               marker and goes back to its owner in Winter (18.4)
+  space      {id, from, to}    control of a space yielded, under 9.1 a) to f);
+                               the units in it displaced (12.5)
+  militia    {from, to, take: {space: n}, place: {space: n}}  up to three, between
+                               powers not at war; placed in the receiver's home
+                               keys or home strategic spaces, controlled, free of
+                               Unrest, within the Winter stacking limits
+  ship       {ref}             a captured Nao ("nao:<id>") or squadron
+                               ("ns:<space>:<its own counter>") back to its owner;
+                               two terms make an exchange
 
 Each term binds the two players of the deal, one on each side. Cards and
-resources go one way between two players in a turn, at most two.
-
-Not here yet (the map still does them by hand): loans of naval squadrons, a
-space's control yielded, militia, captured Naos and squadrons returned.
+resources go one way between two players in a turn, at most two; loans and
+militia one way too.
 
 The rules work on game_variables; what they need from the game goes through a
 port: gv(), save_gv(gv), turn(), random_give(frm, to, resources, n) -> int.
@@ -38,7 +53,7 @@ from ... import deck_engine as de
 from . import diplomacy as DIP
 from . import minors as MN
 
-KINDS = ("peace", "alliance", "leader", "no_roll", "cards", "resources", "influence")
+KINDS = ("peace", "alliance", "leader", "no_roll", "cards", "resources", "influence", "loan", "space", "militia", "ship")
 MAJORS = DIP.MAJORS
 PLAYERS = DIP.ORDER
 CHRISTIAN = ("portugal", "spain", "france")
@@ -58,6 +73,8 @@ def _book(gv: dict, turn: int) -> dict:
     b = (gv or {}).get(KEY)
     if not isinstance(b, dict) or b.get("turn") != turn:
         b = {"turn": turn, "terms": {}, "given": {}, "ceded": {}, "no_roll": []}
+    for k in ("lent", "militia"):
+        b.setdefault(k, {})
     return b
 
 
@@ -106,6 +123,21 @@ def describe(gv: dict, t: dict) -> str:
     if k == "influence":
         return (f"{t['n']} level{'s' if t['n'] != 1 else ''} of influence over {_name(t['minor'])} "
                 f"from {_name(t['from'])} to {_name(t['to'])}")
+    if k == "loan":
+        n = t.get("n", 0)
+        where = f", to {_place(t['dest'])}" if t.get("dest") else ""
+        return (f"{n} squadron{'s' if n != 1 else ''} of {_name(t['from'])} in {_place(t.get('space') or '')} "
+                f"lent to {_name(t['to'])} for this turn{where}")
+    if k == "space":
+        return f"{_place(t.get('id') or '')} yielded by {_name(t['from'])} to {_name(t['to'])}"
+    if k == "militia":
+        tk = ", ".join(f"{v} from {_place(s)}" for s, v in sorted((t.get("take") or {}).items()))
+        pl = ", ".join(f"{v} to {_place(s)}" for s, v in sorted((t.get("place") or {}).items()))
+        n = sum(int(v) for v in (t.get("take") or {}).values())
+        return f"{n} militia from {_name(t['from'])} to {_name(t['to'])} ({tk}; {pl})"
+    if k == "ship":
+        c = t.get("label") or next((x["label"] for x in captured_ships(gv) if x["ref"] == t.get("ref")), t.get("ref"))
+        return f"{c} returned"
     return str(k)
 
 
@@ -209,7 +241,353 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
         raw[m] = entry
         gv["tm_minors"] = raw
         return
+    if k == "loan":
+        return _loan(gv, turn, frm, to, t, book)
+    if k == "space":
+        return _yield(gv, turn, frm, to, t)
+    if k == "militia":
+        return _militia(gv, turn, frm, to, t, book)
+    if k == "ship":
+        return _ship(gv, frm, to, t)
     raise Refused("Unknown kind of agreement")
+
+
+# ── the agreements that move pieces on the map ──────────────────────────────
+
+SPANISH_CROWNS = ("castile", "aragon")
+
+
+def _crowns(power: str) -> tuple:
+    """The powers on the map (catalogue and control) of a power of the Diplomacy Chart."""
+    return ("castile", "aragon", "spain") if power == "spain" else (power,)
+
+
+def _ms(gv: dict) -> list:
+    return [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+
+
+def _cat(m: dict) -> dict:
+    return de._tm_board_def()["catalog"].get(m.get("ctype")) or {}
+
+
+def _place(sid: str) -> str:
+    from . import moves as mv
+    return mv.place_name(sid)
+
+
+def _pl(p: str) -> Optional[str]:
+    return DIP.player_of(p or "")
+
+
+def _two_powers(frm: str, to: str, f: str, r: str, what: str, same_player: bool = False) -> None:
+    if f not in MAJORS or r not in MAJORS or f == r:
+        raise Refused(f"{what}: two major powers")
+    if same_player and frm == to and _pl(f) == _pl(r) == frm:
+        return
+    _sides(frm, to, _pl(f), _pl(r), what)
+
+
+# 9.2 loans of naval squadrons
+
+def lendable(gv: dict, power: str, space: Optional[str] = None) -> list:
+    """The power's squadrons that may be lent: on the main map, not corsairs, not
+    captured, not already on loan."""
+    from . import movecheck as C
+    out = []
+    for m in _ms(gv):
+        c = _cat(m)
+        if m.get("kind") != "unit" or c.get("unit") != "ns" or c.get("power") not in _crowns(power):
+            continue
+        if de._tm_face(m) != "S" or m.get("boarded") or m.get("lent") or C.kind(m.get("space") or "") is None:
+            continue
+        if space is None or m.get("space") == space:
+            out.append(m)
+    return out
+
+
+def loan_port(gv: dict, turn: int, start: str, power: str) -> Optional[str]:
+    """9.2: the nearest port the receiving power controls, each Sea Zone crossed
+    counting 1 (a tie: the first by name)."""
+    import heapq
+    from . import movecheck as C
+    d = de._tm_board_def()
+    seas = C._seas()
+    b = DIP._board(gv, turn)
+    coast = {z: sorted(s for s, x in d["spaces"].items() if z in (x.get("ports") or [])) for z in seas}
+    links = {z: sorted(y for y in seas if y != z and C.sea_link(z, y)) for z in seas}
+    ok = lambda s: s in d["spaces"] and (d["spaces"][s].get("ports") or []) and b.in_play(s) \
+        and b.controller(s) in _crowns(power)
+    dist, q, best = {start: 0}, [(0, start)], None
+    while q:
+        k, x = heapq.heappop(q)
+        if k > dist.get(x, k):
+            continue
+        if best is not None and k > best[0]:
+            break
+        if ok(x) and (best is None or (k, x) < best):
+            best = (k, x)
+        if x in seas:
+            nxt = [(y, 0) for y in coast[x]] + [(y, 1) for y in links[x]]
+        else:
+            nxt = [(z, 1) for z in (d["spaces"].get(x) or {}).get("ports") or [] if z in seas]
+        for y, w in nxt:
+            if k + w < dist.get(y, 10 ** 9):
+                dist[y] = k + w
+                heapq.heappush(q, (k + w, y))
+    return best[1] if best else None
+
+
+def _loan(gv, turn, frm, to, t, book) -> None:
+    f, r, sid, n = t.get("from"), t.get("to"), t.get("space"), t.get("n", 0)
+    _two_powers(frm, to, f, r, "A loan of squadrons", same_player=True)
+    if {f, r} == {"portugal", "spain"} and gv.get("peace_alcacovas"):
+        raise Refused("Portugal and Spain never lend each other squadrons while the Peace of Alcaçovas is in effect (9.2)")
+    if _pl(f) != _pl(r):
+        if DIP.relation(gv, f, r) != "allied":
+            raise Refused(f"{_name(f)} and {_name(r)} are not allied: the loan goes with the alliance (9.2)")
+        key, back = f"{_pl(f)}>{_pl(r)}", f"{_pl(r)}>{_pl(f)}"
+        if book["lent"].get(back):
+            raise Refused("Squadrons are lent one way only between two players in a turn (9.2)")
+        book["lent"][key] = book["lent"].get(key, 0) + max(n, 0)
+    ships = lendable(gv, f, sid)
+    have = sum(int(m.get("v") or 1) for m in ships)
+    if n < 1 or n > have:
+        raise Refused(f"{_name(f)} has {have} squadron{'s' if have != 1 else ''} to lend in {_place(sid or '')}")
+    dest = loan_port(gv, turn, sid, r)
+    if not dest:
+        raise Refused(f"{_name(r)} controls no port the squadrons could reach")
+    if f"{r}.ns" not in de._tm_board_def()["catalog"]:
+        raise Refused(f"{_name(r)} has no squadrons")
+    left = n
+    for m in ships:
+        if not left:
+            break
+        v = int(m.get("v") or 1)
+        if v > left:                                  # the rest of the stack stays the lender's
+            gv["tm_markers"].append(dict(m, v=v - left))
+            m["v"] = v = left
+        m.update(lent=m["ctype"], ctype=f"{r}.ns", space=dest, face="S")
+        for _ in range(v):
+            gv["tm_markers"].append({"kind": "piece", "type": f"loan_{r}", "space": dest})
+        left -= v
+    t["dest"] = dest
+
+
+def end_loans(ms: list) -> int:
+    """18.4: the squadrons on loan are their owners' again (a captured one stays the captor's)."""
+    n = 0
+    for m in ms:
+        if m.get("kind") == "unit" and m.get("lent"):
+            if not m.get("boarded"):
+                m["ctype"] = m["lent"]
+            m.pop("lent", None)
+            n += 1
+    return n
+
+
+# 9.1 a space's control yielded
+
+def yield_problem(gv: dict, turn: int, sid: str, f: str, r: str) -> Optional[str]:
+    """Why f may not yield sid to r (9.1 a to f), or None."""
+    d = de._tm_board_def()
+    sp = d["spaces"].get(sid)
+    if not sp:
+        return "Not a space of the map"
+    b = DIP._board(gv, turn)
+    if not b.in_play(sid) or b.controller(sid) not in _crowns(f):
+        return f"{_name(f)} does not control {_place(sid)}"
+    homes = {h for h in (sp.get("home"), sp.get("home2")) if h}
+    minor = sp.get("home") if sp.get("home") in MN.MINORS else None
+    ally = None
+    if minor:
+        ally = MN.papacy_ally(gv) if minor == "papacy" else \
+            _pl(MN.minor_state(gv, minor, d["powers"]).get("control") or "")
+        ally = ally if ally in PLAYERS else None
+    pair = {_pl(f), _pl(r)}
+    if r in homes or (r == "spain" and homes & set(SPANISH_CROWNS)):
+        return None                                                   # a) back home
+    if minor and ally == _pl(r):
+        return None                                                   # a) a minor's home to its ally
+    if "castile" in homes and pair == {"spain", "portugal"}:
+        return None                                                   # b)
+    if "aragon" in homes and pair == {"spain", "france"}:
+        return None                                                   # c)
+    if "independent" in homes and not ally:
+        return None                                                   # d)
+    if sp.get("zone") == "Navarre" and pair == {"spain", "france"}:
+        return None                                                   # e)
+    if sp.get("zone") == "Italy" and not ally and pair <= {"spain", "muslim", "france"}:
+        return None                                                   # f)
+    return f"{_place(sid)} may not go from {_name(f)} to {_name(r)} (9.1 a to f)"
+
+
+def _control_power(sid: str, r: str) -> str:
+    if r != "spain":
+        return r
+    sp = de._tm_board_def()["spaces"][sid]
+    homes = {sp.get("home"), sp.get("home2")}
+    if "aragon" in homes or sp.get("zone") in ("Italy", "Sicily", "Sardinia"):
+        return "aragon"
+    return "castile"
+
+
+def _yield(gv, turn, frm, to, t) -> None:
+    f, r, sid = t.get("from"), t.get("to"), t.get("id")
+    _two_powers(frm, to, f, r, "A space yielded")
+    why = yield_problem(gv, turn, sid or "", f, r)
+    if why:
+        raise Refused(why)
+    from . import events as EV
+    from . import engagement as E
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, _control_power(sid, r))
+    here = sorted({E._power(m) for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader")
+                   and E._power(m) and E.player_of(E._power(m)) != _pl(r)})
+    t["displaced"] = EV.displace(gv, turn, sid, here) if here else []
+
+
+# 9.1 militia
+
+def _militia_at(gv: dict, power: str, sid: str) -> dict:
+    """{class: units} of the power's militia in a space (the Morisco ones are not the Muslim's to give)."""
+    from . import spring as SP
+    out = {}
+    for m in _ms(gv):
+        c = _cat(m)
+        if m.get("kind") == "unit" and m.get("space") == sid and c.get("unit") == "inf" \
+                and c.get("power") in _crowns(power) and de._tm_face(m) == "M":
+            k = SP._cls(m)
+            out[k] = out.get(k, 0) + int(m.get("v") or 1)
+    return out
+
+
+def militia_spaces(gv: dict, power: str) -> dict:
+    """{space: militia} where the power has some."""
+    out = {}
+    for m in _ms(gv):
+        sid = m.get("space")
+        if sid in out or sid not in de._tm_board_def()["spaces"]:
+            continue
+        n = sum(_militia_at(gv, power, sid).values())
+        if n:
+            out[sid] = n
+    return out
+
+
+def militia_homes(gv: dict, turn: int, power: str) -> list:
+    """Where a power may place militia it receives: its home keys or home strategic
+    spaces, controlled by it, free of Unrest, within the Winter stacking limits."""
+    from . import engagement as E
+    d = de._tm_board_def()
+    b = DIP._board(gv, turn)
+    crowns = [p for p in _crowns(power) if p != "spain"]
+    unrest = E.unrest_spaces(gv, crowns)
+    return sorted(s for s, sp in d["spaces"].items() if sp.get("type") in ("key", "strategic")
+                  and {sp.get("home"), sp.get("home2")} & set(crowns) and b.in_play(s)
+                  and b.controller(s) in _crowns(power) and s not in unrest)
+
+
+def _land_units(gv: dict, sid: str, player: str) -> int:
+    from . import engagement as E
+    return sum(int(m.get("v") or 1) for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") == sid
+               and _cat(m).get("unit") not in ("ns", None) and E.player_of(E._power(m)) == player)
+
+
+def _ints(x) -> dict:
+    if not isinstance(x, dict):
+        raise Refused("Militia: which spaces?")
+    try:
+        return {str(k): int(v) for k, v in x.items() if int(v)}
+    except (TypeError, ValueError):
+        raise Refused("Militia: how many?")
+
+
+def _militia(gv, turn, frm, to, t, book) -> None:
+    from . import spring as SP
+    from . import winter_home as WH
+    f, r = t.get("from"), t.get("to")
+    _two_powers(frm, to, f, r, "Militia given")
+    if DIP.relation(gv, f, r) == "war":
+        raise Refused(f"{_name(f)} and {_name(r)} are at war (9.1)")
+    take, place = _ints(t.get("take")), _ints(t.get("place"))
+    n = sum(take.values())
+    if n != sum(place.values()) or any(v < 0 for v in list(take.values()) + list(place.values())):
+        raise Refused("Militia: as many placed as taken")
+    key, back = f"{_pl(f)}>{_pl(r)}", f"{_pl(r)}>{_pl(f)}"
+    if book["militia"].get(back):
+        raise Refused("Militia go one way only between two players in a turn (9.1)")
+    if not 1 <= n or book["militia"].get(key, 0) + n > 3:
+        raise Refused("Three militia at most (9.1)")
+    book["militia"][key] = book["militia"].get(key, 0) + n
+    ms = _ms(gv)
+    for sid, k in sorted(take.items()):
+        have = _militia_at({"tm_markers": ms}, f, sid)
+        if sum(have.values()) < k:
+            raise Refused(f"{_name(f)} has {sum(have.values())} militia in {_place(sid)}")
+        for cls, v in sorted(have.items()):
+            g = min(v, k)
+            if g:
+                try:
+                    ms = WH._remove(ms, sid, cls, g)
+                except WH.Refused as e:
+                    raise Refused(str(e))
+                k -= g
+    ok = set(militia_homes(gv, turn, r))
+    for sid, k in sorted(place.items()):
+        if sid not in ok:
+            raise Refused(f"{_place(sid)}: a home key or home strategic space of {_name(r)}, "
+                          "controlled by it and free of Unrest (9.1)")
+        sp = de._tm_board_def()["spaces"][sid]
+        if sp.get("type") == "strategic" and _land_units({"tm_markers": ms}, sid, _pl(r)) + k > 1:
+            raise Refused(f"{_place(sid)}: one land unit at most in a strategic space in Winter")
+        p = r if r != "spain" else next(h for h in (sp.get("home"), sp.get("home2")) if h in SPANISH_CROWNS)
+        cls = f"{p}|inf|M"
+        cur = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
+        nxt = SP._remake(ms, cls, [(sid, cur + k)])
+        if nxt is None:
+            raise Refused(f"{_name(r)} has no militia left in its pool for {_place(sid)}")
+        ms = nxt
+    gv["tm_markers"] = ms
+
+
+# 9.1 captured Naos and squadrons
+
+def captured_ships(gv: dict) -> list:
+    """[{ref, captor, owner, label}] of the Naos and major powers' squadrons boarded."""
+    from . import exploration as XP
+    out = []
+    for m in _ms(gv):
+        if m.get("kind") == "nao" and m.get("boarded"):
+            owner = XP._owner(m.get("id"))
+            out.append({"ref": f"nao:{m['id']}", "captor": m["boarded"], "owner": owner,
+                        "label": f"the Nao {XP.nao(m['id']).get('name', m['id'])} of {_name(owner or '')}"})
+        elif m.get("kind") == "unit" and m.get("boarded") and m.get("orig"):
+            pw = (de._tm_board_def()["catalog"].get(m["orig"]) or {}).get("power")
+            owner = _pl(pw)
+            if owner:
+                ref = f"ns:{m.get('space')}:{m['orig']}"
+                if not any(x["ref"] == ref for x in out):
+                    out.append({"ref": ref, "captor": m["boarded"], "owner": owner,
+                                "label": f"a squadron of {_name(pw)} in {_place(m.get('space') or '')}"})
+    return out
+
+
+def _ship(gv, frm, to, t) -> None:
+    ref = str(t.get("ref") or "")
+    c = next((x for x in captured_ships(gv) if x["ref"] == ref), None)
+    if not c:
+        raise Refused("No such captured Nao or squadron")
+    _sides(frm, to, c["captor"], c["owner"], "A captured ship")
+    t["label"] = c["label"]
+    if ref.startswith("nao:"):
+        m = next(m for m in _ms(gv) if m.get("kind") == "nao" and m.get("id") == ref[4:] and m.get("boarded"))
+        m.pop("boarded", None)
+        return
+    _k, sid, orig = ref.split(":", 2)
+    m = next(m for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") == sid and m.get("orig") == orig and m.get("boarded"))
+    m["ctype"] = orig
+    m["face"] = "S"
+    for k in ("boarded", "orig"):
+        m.pop(k, None)
 
 
 def check(gv: dict, turn: int, frm: str, to: str, terms: list) -> list:
@@ -252,13 +630,15 @@ def _papacy_off(gv: dict, turn: int, player: str) -> Optional[str]:
 def apply(port, frm: str, to: str, terms: list) -> dict:
     """Carry out a deal confirmed: checked again, then each term in order."""
     turn = port.turn()
-    gv = port.gv()
+    gv = copy.deepcopy(port.gv())
     terms = check(gv, turn, frm, to, terms)
     book = _book(gv, turn)
     done, notes, later = [], [], []
     for t in terms:
         _check_one(gv, turn, frm, to, t, book)
         done.append(describe(gv, t))
+        if t["kind"] == "space" and t.get("displaced"):
+            notes.append(f"displaced from {_place(t['id'])} (12.5): " + ", ".join(t["displaced"]))
         if t["kind"] == "alliance":
             pair = {t["a"], t["b"]}
             mus = pair & set(MUSLIM_POWERS)
@@ -299,7 +679,30 @@ def options(gv: dict, turn: int, frm: str, to: str) -> dict:
         except Refused:
             return False
     peace = [p for p in pairs if ok([{"kind": "peace", "a": p[0], "b": p[1]}])]
-    return {"peace": peace,
+    mine = pw(frm) if frm == to else pw(frm) + pw(to)
+    other = lambda q: [x for x in (pw(frm) if frm == to else (pw(to) if _pl(q) == frm else pw(frm))) if x != q]
+    fleets = []
+    for q in mine:
+        at = {}
+        for m in lendable(gv, q):
+            at[m["space"]] = at.get(m["space"], 0) + int(m.get("v") or 1)
+        fleets += [{"power": q, "space": sid, "name": _place(sid), "n": n, "to": other(q)} for sid, n in sorted(at.items())]
+    spaces = []
+    if frm != to:
+        d = de._tm_board_def()
+        b = DIP._board(gv, turn)
+        for sid in sorted(d["spaces"]):
+            c = b.controller(sid) if b.in_play(sid) else None
+            for q in mine:
+                if c in _crowns(q):
+                    spaces += [{"id": sid, "name": _place(sid), "from": q, "to": r} for r in other(q)
+                               if not yield_problem(gv, turn, sid, q, r)]
+    militia = {q: [{"space": s, "name": _place(s), "n": n} for s, n in sorted(militia_spaces(gv, q).items())]
+               for q in (mine if frm != to else [])}
+    homes = {q: [{"space": s, "name": _place(s)} for s in militia_homes(gv, turn, q)] for q in (mine if frm != to else [])}
+    ships = [x for x in captured_ships(gv) if {x["captor"], x["owner"]} == {frm, to} and frm != to]
+    return {"peace": peace, "sides": {frm: pw(frm), to: pw(to)}, "fleets": fleets, "spaces": spaces, "militia": militia, "militia_homes": homes,
+            "ships": ships,
             "alliance": [p for p in pairs if ok(([{"kind": "peace", "a": p[0], "b": p[1]}] if p in peace else [])
                                                 + [{"kind": "alliance", "a": p[0], "b": p[1]}])],
             "captives": caps, "influence": infl, "minors": list(MN.MINORS),

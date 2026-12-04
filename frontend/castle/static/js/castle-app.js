@@ -9395,6 +9395,7 @@ function _formatLogEntryText(e) {
       const r = d.removed || {};
       const rm = [r.loans && `${r.loans} Loaned`, r.piracy && `${r.piracy} piracy`, r.admin && `${r.admin} Admin −1/−2`].filter(Boolean);
       if (rm.length) out.push(`markers removed: ${rm.join(', ')}`);
+      if (d.loans_back) out.push(`${d.loans_back} lent squadron${d.loans_back === 1 ? '' : 's'} their owners' again (18.4)`);
       if (d.plague_removed) out.push('Plague markers removed');
       if (d.papal) out.push(esc(d.papal));
       return `❄️ Winter Phase, Turn ${d.turn}: ${out.join(' · ')}`;
@@ -12772,6 +12773,10 @@ async function _tmTermsBuilder(game, box, me, to) {
     : t.kind === 'leader' ? `${(o.captives.find(c => c.id === t.id) || {}).name || t.id} returned home`
     : t.kind === 'no_roll' ? `no benefit roll for ${(o.captives.find(c => c.id === t.id) || {}).name || t.id}`
     : t.kind === 'influence' ? `${t.n} influence on ${nm(t.minor)}: ${nm(t.from)} to ${nm(t.to)}`
+    : t.kind === 'loan' ? `${t.n} squadron${t.n === 1 ? '' : 's'} of ${nm(t.from)} in ${t.name || t.space} lent to ${nm(t.to)}`
+    : t.kind === 'space' ? `${t.name || t.id} yielded: ${nm(t.from)} to ${nm(t.to)}`
+    : t.kind === 'militia' ? `${Object.values(t.take).reduce((a, b) => a + b, 0)} militia: ${nm(t.from)} (${t.names[0]}) to ${nm(t.to)} (${t.names[1]})`
+    : t.kind === 'ship' ? `${(o.ships.find(x => x.ref === t.ref) || {}).label || t.ref} returned`
     : `${t.n} ${t.n === 1 ? t.kind.replace(/s$/, '') : t.kind} at random: ${nm(t.from)} to ${nm(t.to)}`;
   const dirOpts = `<option value="me">from me to ${esc(nm(to))}</option><option value="them">from ${esc(nm(to))} to me</option>`;
   const draw = () => {
@@ -12782,8 +12787,12 @@ async function _tmTermsBuilder(game, box, me, to) {
           ${(o.peace || []).length ? '<option value="peace">End a war</option>' : ''}
           ${(o.alliance || []).length ? '<option value="alliance">Alliance for this turn (9.2; a war ended first)</option>' : ''}
           ${(o.captives || []).length ? '<option value="leader">Return a captured leader</option><option value="no_roll">No benefit roll for a captive</option>' : ''}
-          <option value="cards">Cards at random (1 or 2)</option><option value="resources">Resources at random (1 or 2)</option>
-          <option value="influence">Cede influence on a minor</option></select>
+          ${to !== me ? `<option value="cards">Cards at random (1 or 2)</option><option value="resources">Resources at random (1 or 2)</option>
+          <option value="influence">Cede influence on a minor</option>` : ''}
+          ${(o.fleets || []).length ? '<option value="loan">Lend naval squadrons (9.2; allies, or your own powers)</option>' : ''}
+          ${(o.spaces || []).length ? '<option value="space">Yield control of a space (9.1 a to f)</option>' : ''}
+          ${Object.values(o.militia || {}).some(l => l.length) ? '<option value="militia">Give militia (up to 3)</option>' : ''}
+          ${(o.ships || []).length ? '<option value="ship">Return a captured Nao or squadron</option>' : ''}</select>
         <span class="dt-fields"></span>
         <button class="btn-secondary btn-xs dt-add">Add</button></div>`;
     const kind = box.querySelector('.dt-kind'), fields = box.querySelector('.dt-fields');
@@ -12793,7 +12802,29 @@ async function _tmTermsBuilder(game, box, me, to) {
         : k === 'alliance' ? `<select class="dt-pair">${pairOpts(o.alliance)}</select>`
         : (k === 'leader' || k === 'no_roll') ? `<select class="dt-leader">${o.captives.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (held by ${esc(nm(c.captor))})</option>`).join('')}</select>`
         : k === 'influence' ? `<select class="dt-dir">${dirOpts}</select> <select class="dt-minor">${o.minors.map(m => `<option value="${esc(m)}">${esc(nm(m))}</option>`).join('')}</select> <select class="dt-n"><option>1</option><option>2</option></select>`
+        : k === 'loan' ? `<select class="dt-fleet">${o.fleets.map((x, i) => `<option value="${i}">${esc(nm(x.power))}: ${x.n} in ${esc(x.name)}</option>`).join('')}</select> to <select class="dt-recv"></select> <select class="dt-n"></select>`
+        : k === 'space' ? `<select class="dt-space">${o.spaces.map((x, i) => `<option value="${i}">${esc(x.name)}: ${esc(nm(x.from))} to ${esc(nm(x.to))}</option>`).join('')}</select>`
+        : k === 'militia' ? `<select class="dt-giver">${Object.keys(o.militia).filter(p => o.militia[p].length).map(p => `<option value="${esc(p)}">${esc(nm(p))}</option>`).join('')}</select> from <select class="dt-take"></select> <select class="dt-n"><option>1</option><option>2</option><option>3</option></select> to <select class="dt-recv"></select> in <select class="dt-place"></select>`
+        : k === 'ship' ? `<select class="dt-ship">${o.ships.map(x => `<option value="${esc(x.ref)}">${esc(x.label)} (held by ${esc(nm(x.captor))})</option>`).join('')}</select>`
         : `<select class="dt-dir">${dirOpts}</select> <select class="dt-n"><option>1</option><option>2</option></select>`;
+      const sideOf = p => Object.keys(o.sides || {}).find(pl => (o.sides[pl] || []).includes(p));
+      const others = p => { const pl = sideOf(p), pls = Object.keys(o.sides || {}); const oth = pls.find(x => x !== pl) || pl; return (o.sides[oth] || []).filter(x => x !== p); };
+      const opt = (list, lab) => list.map(x => `<option value="${esc(x.value)}">${esc(lab(x))}</option>`).join('');
+      if (k === 'loan') {
+        const sync = () => { const f = o.fleets[+fields.querySelector('.dt-fleet').value] || { to: [], n: 0 };
+          fields.querySelector('.dt-recv').innerHTML = opt(f.to.map(p => ({ value: p })), x => nm(x.value));
+          fields.querySelector('.dt-n').innerHTML = Array.from({ length: f.n }, (_, i) => `<option>${i + 1}</option>`).join(''); };
+        fields.querySelector('.dt-fleet').addEventListener('change', sync); sync();
+      }
+      if (k === 'militia') {
+        const sync = () => { const g = fields.querySelector('.dt-giver').value;
+          fields.querySelector('.dt-take').innerHTML = opt((o.militia[g] || []).map(x => ({ value: x.space, n: x.n, name: x.name })), x => `${x.name} (${x.n})`);
+          const recv = fields.querySelector('.dt-recv');
+          recv.innerHTML = opt(others(g).filter(p => (o.militia_homes || {})[p]).map(p => ({ value: p })), x => nm(x.value));
+          const place = () => { fields.querySelector('.dt-place').innerHTML = opt(((o.militia_homes || {})[recv.value] || []).map(x => ({ value: x.space, name: x.name })), x => x.name); };
+          recv.onchange = place; place(); };
+        fields.querySelector('.dt-giver')?.addEventListener('change', sync); if (fields.querySelector('.dt-giver')) sync();
+      }
     };
     kind.addEventListener('change', showFields);
     showFields();
@@ -12805,6 +12836,15 @@ async function _tmTermsBuilder(game, box, me, to) {
       if (k === 'peace' || k === 'alliance') { const [a, b] = (v('.dt-pair') || '').split('|'); t = { kind: k, a, b }; }
       else if (k === 'leader' || k === 'no_roll') t = { kind: k, id: v('.dt-leader') };
       else if (k === 'influence') t = { kind: k, from, to: dest, minor: v('.dt-minor'), n: +v('.dt-n') };
+      else if (k === 'loan') { const f = o.fleets[+v('.dt-fleet')]; if (!f || !v('.dt-recv')) return; t = { kind: k, from: f.power, to: v('.dt-recv'), space: f.space, name: f.name, n: +v('.dt-n') }; }
+      else if (k === 'space') { const x = o.spaces[+v('.dt-space')]; if (!x) return; t = { kind: k, id: x.id, from: x.from, to: x.to, name: x.name }; }
+      else if (k === 'militia') {
+        const g = v('.dt-giver'), r = v('.dt-recv'), a = v('.dt-take'), b = v('.dt-place'), n = +v('.dt-n');
+        if (!g || !r || !a || !b) return;
+        const sel = c => fields.querySelector(c), lab = c => sel(c).options[sel(c).selectedIndex].text.replace(/ \(\d+\)$/, '');
+        t = { kind: k, from: g, to: r, take: { [a]: n }, place: { [b]: n }, names: [lab('.dt-take'), lab('.dt-place')] };
+      }
+      else if (k === 'ship') t = { kind: k, ref: v('.dt-ship') };
       else t = { kind: k, from, to: dest, n: +v('.dt-n') };
       _diploTerms.push(t);
       draw();
@@ -12923,7 +12963,7 @@ async function _handleDiplomacyAction(btn, game) {
     } else if (action === 'send') {
       const to = qs('#diplo-target').value;
       const text = qs('#diplo-text').value.trim();
-      const terms = game.game_type_code === 'tm' ? _diploTerms.slice() : [];
+      const terms = game.game_type_code === 'tm' ? _diploTerms.map(({ name, names, ...t }) => t) : [];
       if (!text && !terms.length) { alert('Write the proposal text first'); btn.disabled = false; return; }
       const phase = await CastleAPI.getDiplomacy(game.id);
       const fromF = phase.current_proposer_faction;

@@ -271,9 +271,21 @@ def propose(
             from sqlalchemy.orm.attributes import flag_modified
             flag_modified(game, "game_variables")
             db.flush()
+            if frm == to:                      # announced with oneself: accepted at once, so carried out now
+                _carry_out(db, game, current_user, pid, frm, to, terms)
     if not text:
         raise HTTPException(400, "Write the proposal text first")
     return _run(db, game, phase, current_user, rules.propose, data.from_faction, data.to_faction, text, after=after)
+
+
+def _carry_out(db, game, user, pid, frm: str, to: str, terms: list) -> None:
+    from ..games.tm.deals_db import DealPort
+    port = DealPort(db, game, user.id, user.display_name)
+    try:
+        rep = TD.apply(port, frm, to, terms)
+    except TD.Refused as e:
+        raise HTTPException(400, str(e))
+    store.log(db, game, user, "tm_deal_carried_out", dict(rep, proposal_id=pid, from_faction=frm, to_faction=to))
 
 
 def _tm_check(game, frm: str, to: str, terms: list, why: str = "") -> list:
@@ -317,14 +329,7 @@ def respond(
                   "This deal can no longer be carried out, so it can only be declined: ")
 
         def after(state):
-            from ..games.tm.deals_db import DealPort
-            port = DealPort(db, game, current_user.id, current_user.display_name)
-            try:
-                rep = TD.apply(port, row.from_faction, row.to_faction, terms)
-            except TD.Refused as e:
-                raise HTTPException(400, str(e))
-            store.log(db, game, current_user, "tm_deal_carried_out",
-                      dict(rep, proposal_id=proposal_id, from_faction=row.from_faction, to_faction=row.to_faction))
+            _carry_out(db, game, current_user, proposal_id, row.from_faction, row.to_faction, terms)
     return _run(db, game, phase, current_user, rules.respond, proposal_id, data.accept, after=after)
 
 

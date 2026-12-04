@@ -183,3 +183,140 @@ def test_cards_drawn_at_random_never_a_home_card_nor_the_papal_bull(new_game, db
     db.flush()
     moved = {nid for nid, i in ids.items() if db.get(cm.CastleGameCardInstance, i).held_by_player_id == seats["france"].id}
     assert moved == {f"TM-P{game.id}", f"TM-N{game.id}"}
+
+
+# ── batch 2: loans, spaces, militia, captured ships ─────────────────────────
+
+def _at(gv, sid, **kw):
+    return [m for m in gv["tm_markers"] if m.get("space") == sid and all(m.get(k) == v for k, v in kw.items())]
+
+
+def test_squadrons_lent_to_an_ally_go_to_its_nearest_port_and_come_back_in_winter():
+    from app.castle.games.tm import winter as W
+    gv = _gv(portugal__france=None, spain__france="allied")
+    assert len(TD.lendable(gv, "spain", "denia")) >= 1
+    port = Port(gv)
+    rep = TD.apply(port, "spain", "france", [{"kind": "loan", "from": "spain", "to": "france", "space": "denia", "n": 1}])
+    g = port._gv
+    lent = [m for m in g["tm_markers"] if m.get("lent")]
+    assert len(lent) == 1 and lent[0]["lent"] == "spain.ns" and lent[0]["ctype"] == "france.ns"
+    dest = lent[0]["space"]
+    assert DIP._board(g, 2).controller(dest) == "france" and _at(g, dest, kind="piece", type="loan_france")
+    assert "lent to France" in rep["terms"][0] and dest == TD.loan_port(gv, 2, "denia", "france")
+    assert sum(int(m.get("v") or 1) for m in TD.lendable(g, "spain", "denia")) == \
+        sum(int(m.get("v") or 1) for m in TD.lendable(gv, "spain", "denia")) - 1      # the rest stays Spanish
+    with pytest.raises(TD.Refused):                       # one way only in a turn
+        TD.check(g, 2, "spain", "france", [{"kind": "loan", "from": "france", "to": "spain", "space": "bordeaux", "n": 1}])
+    ms = copy.deepcopy(g["tm_markers"])
+    assert TD.end_loans(ms) == 1
+    back = next(m for m in ms if m.get("space") == dest and m.get("ctype") == "spain.ns")
+    assert "lent" not in back
+
+
+
+def test_a_loan_needs_the_alliance_and_never_portugal_and_spain_after_alcacovas():
+    gv = _gv(portugal__france=None)
+    with pytest.raises(TD.Refused, match="not allied"):
+        TD.check(gv, 2, "spain", "france", [{"kind": "loan", "from": "spain", "to": "france", "space": "denia", "n": 1}])
+    TD.check(gv, 2, "spain", "france", [{"kind": "peace", "a": "spain", "b": "france"},
+                                        {"kind": "alliance", "a": "spain", "b": "france"},
+                                        {"kind": "loan", "from": "spain", "to": "france", "space": "denia", "n": 1}])
+    with pytest.raises(TD.Refused):                       # more than are there
+        TD.check(gv, 2, "spain", "france", [{"kind": "peace", "a": "spain", "b": "france"},
+                                            {"kind": "alliance", "a": "spain", "b": "france"},
+                                            {"kind": "loan", "from": "spain", "to": "france", "space": "denia", "n": 9}])
+    gv = _gv(portugal__spain="allied")
+    gv["peace_alcacovas"] = True
+    with pytest.raises(TD.Refused, match="Alcaçovas"):
+        TD.check(gv, 2, "spain", "portugal", [{"kind": "loan", "from": "spain", "to": "portugal", "space": "denia", "n": 1}])
+
+
+def test_a_loan_between_the_powers_of_one_player_is_announced_alone():
+    gv = _gv()
+    sq = TD.lendable(gv, "north_africa")
+    assert sq and all(de_face(m) == "S" for m in sq)        # the corsairs are never lent
+    sid = sq[0]["space"]
+    t = TD.check(gv, 2, "muslim", "muslim", [{"kind": "loan", "from": "north_africa", "to": "nasrid", "space": sid, "n": 1}])
+    assert DIP._board(gv, 2).controller(t[0]["dest"]) == "nasrid"
+    with pytest.raises(TD.Refused):                       # anything else needs two players
+        TD.check(gv, 2, "spain", "spain", [{"kind": "loan", "from": "spain", "to": "france", "space": "denia", "n": 1}])
+
+
+def de_face(m):
+    from app.castle import deck_engine as de
+    return de._tm_face(m)
+
+
+def test_a_space_yielded_under_9_1_and_its_units_displaced():
+    gv = _gv(portugal__france=None)
+    assert TD.yield_problem(gv, 2, "seville", "spain", "france")      # Castile: only with Portugal (b)
+    assert TD.yield_problem(gv, 2, "seville", "spain", "portugal") is None
+    port = Port(gv)
+    had = _at(gv, "denia", kind="unit")
+    rep = TD.apply(port, "spain", "france", [{"kind": "space", "id": "denia", "from": "spain", "to": "france"}])
+    g = port._gv
+    assert DIP._board(g, 2).controller("denia") == "france"
+    assert not [m for m in _at(g, "denia", kind="unit") if (D["catalog"].get(m["ctype"]) or {}).get("power") != "france"]
+    assert not had or "displaced from Denia" in " ".join(rep["notes"])
+
+
+def test_militia_traded_one_way_three_at_most_to_a_home_space():
+    gv = _gv(portugal__france=None)
+    DIP._set_relation(gv, "spain", "france", None)
+    homes = [s for s in TD.militia_homes(gv, 2, "spain") if D["spaces"][s]["type"] == "key"]
+    have = TD.militia_spaces(gv, "france")
+    src = next(s for s, n in have.items() if n >= 1)
+    port = Port(gv)
+    before = sum(TD.militia_spaces(gv, "spain").values())
+    TD.apply(port, "france", "spain", [{"kind": "militia", "from": "france", "to": "spain",
+                                        "take": {src: 1}, "place": {homes[0]: 1}}])
+    g = port._gv
+    assert TD.militia_spaces(g, "france").get(src, 0) == have[src] - 1
+    assert sum(TD.militia_spaces(g, "spain").values()) == before + 1
+    for bad in ({"from": "spain", "to": "france", "take": {"seville": 1}, "place": {"bordeaux": 1}},   # the other way
+                {"from": "france", "to": "spain", "take": {src: 3}, "place": {homes[0]: 3}},          # four in all
+                {"from": "france", "to": "spain", "take": {src: 1}, "place": {"bordeaux": 1}}):       # not Spain's
+        with pytest.raises(TD.Refused):
+            TD.check(g, 2, "france", "spain", [dict(bad, kind="militia")])
+    with pytest.raises(TD.Refused, match="at war"):
+        TD.check(_gv(), 2, "france", "spain", [{"kind": "militia", "from": "france", "to": "spain",
+                                                "take": {src: 1}, "place": {homes[0]: 1}}])
+
+
+def test_captured_squadrons_and_naos_returned():
+    gv = _gv()
+    sq = next(m for m in gv["tm_markers"] if m.get("ctype") == "spain.ns")
+    sq.update(ctype="north_africa.ns", boarded="muslim", orig="spain.ns")
+    gv["tm_markers"].append({"kind": "nao", "id": "nao_p01", "space": "ocean_1", "boarded": "spain"})
+    o = TD.options(gv, 2, "muslim", "spain")
+    ref = f"ns:{sq['space']}:spain.ns"
+    assert [x["ref"] for x in o["ships"]] == [ref]
+    with pytest.raises(TD.Refused):                       # not between these two
+        TD.check(gv, 2, "muslim", "portugal", [{"kind": "ship", "ref": ref}])
+    port = Port(gv)
+    TD.apply(port, "muslim", "spain", [{"kind": "ship", "ref": ref}])
+    back = [m for m in port._gv["tm_markers"] if m.get("space") == sq["space"] and m.get("ctype") == "spain.ns"]
+    assert back and not any(m.get("boarded") for m in back)
+    nao_ref = next(x["ref"] for x in TD.captured_ships(gv) if x["ref"].startswith("nao:"))
+    port2 = Port(gv)
+    TD.apply(port2, "spain", "portugal", [{"kind": "ship", "ref": nao_ref}])
+    assert not any(m.get("boarded") for m in port2._gv["tm_markers"] if m.get("kind") == "nao")
+
+
+def test_a_loan_announced_with_oneself_is_carried_out_at_once(new_game, player_api, db):
+    g = new_game("tm")
+    gid = g["id"]
+    game = db.get(cm.CastleGame, gid)
+    game.game_variables = dict(game.game_variables or {}, **_gv())
+    game.current_turn = 2
+    db.commit()
+    sid = TD.lendable(_gv(), "north_africa")[0]["space"]
+    p1 = player_api("p1")                                   # the Muslim
+    ph = p1("POST", f"/games/{gid}/diplomacy/propose",
+            json={"from_faction": "muslim", "to_faction": "muslim",
+                  "terms": [{"kind": "loan", "from": "north_africa", "to": "nasrid", "space": sid, "n": 1}]}).json()
+    assert ph["proposals"][-1]["status"] == "accepted"
+    db.expire_all()
+    gv2 = db.get(cm.CastleGame, gid).game_variables
+    assert [m for m in gv2["tm_markers"] if m.get("lent") == "north_africa.ns" and m.get("ctype") == "nasrid.ns"]
+    assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_deal_carried_out").count() == 1
