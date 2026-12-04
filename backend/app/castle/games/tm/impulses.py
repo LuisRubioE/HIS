@@ -114,6 +114,7 @@ ACTIONS = {
     "influence": ("Buy diplomatic influence", None),
     "foreign_war": ("Fight foreign war", 1),
     "consolidate": ("Consolidate power (France)", 1),
+    "north_sea": ("Improve North Sea Trade (France)", 2),
     "marriage": ("Promote marriage (the dowry)", None),
     "guanche": ("Build a Guanche unit (with a Guanche card)", 1),
     "other": ("Other (say which)", None),

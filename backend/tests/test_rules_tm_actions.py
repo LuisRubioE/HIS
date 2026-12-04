@@ -174,3 +174,46 @@ def test_promoting_a_marriage_raises_the_dowry():
     assert "isabella:3" in vals and "isabella:4" not in vals                       # 2 + 3 = 5 at most
     assert [v for v in (o["value"] for o in A.choices(gv2, 4, "spain", "marriage")) if v.startswith("john")] == ["john:1"]
     assert not any(o["value"].startswith("isabella") for o in A.choices(dict(gv2, peace_alcacovas=True), 3, "spain", "marriage"))
+
+
+def test_improve_north_sea_trade_is_france_s_four_times_a_game():
+    """France's Trade in the North Sea: Improve North Sea Trade, 2 CP, a trade
+    improvement marker each time, four times a game; +1 each on the Winter roll
+    once the Treaty of Etaples is signed."""
+    gv = _gv()
+    assert _row(A.menu(gv, 3, "spain"), "north_sea")["why_not"] == "France only"
+    assert A.choices(gv, 3, "spain", "north_sea") == []
+    assert IMP.ACTIONS["north_sea"][1] == 2
+    for n in range(1, 5):
+        gv, rep = A.execute(gv, 3, "france", "north_sea", "north_sea")
+        assert gv["tm_ns_improvements"] == n and rep["improvements"] == n
+    assert "Etaples" in rep["note"]
+    assert A.choices(gv, 3, "france", "north_sea") == []
+    assert "4 times" in _row(A.menu(gv, 3, "france"), "north_sea")["why_not"]
+    with pytest.raises(A.Refused):
+        A.execute(gv, 3, "france", "north_sea", "north_sea")
+    g2 = _gv()
+    g2["tm_vp"]["flags"] = {"france": {"etaples": True}}
+    _g, rep = A.execute(g2, 3, "france", "north_sea", "north_sea")
+    assert rep["note"] == "1 of 4 trade improvements: +1 on the North Sea trade roll"
+
+
+def test_the_route_improves_north_sea_trade(new_game, admin_api, db):
+    from app.castle import models as cm
+    from app.castle import deck_engine as de
+    g = new_game("tm")
+    gid = g["id"]
+    gv = _gv()
+    imp = dict(gv["tm_impulse"], turn=1)
+    imp["log"] = [dict(imp["log"][0], player="france")]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": copy.deepcopy(D["initial"]),
+                                                                           "tm_board": True, "tm_impulse": imp}})
+    if not de._tm_in_action_phase(db, db.query(cm.CastleGame).get(gid)):
+        pytest.skip("the test game is not in the Action Phase")
+    m = admin_api("POST", f"/games/{gid}/tm/actions", params={"faction": "france"},
+                  json={"action": "north_sea", "choice": "north_sea"}).json()
+    assert m["budget"]["left"] == 3
+    db.expire_all()
+    assert db.query(cm.CastleGame).get(gid).game_variables["tm_ns_improvements"] == 1
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_action").all()
+    assert log and "1 of 4 trade improvements" in log[-1].action_data.get("note", "")

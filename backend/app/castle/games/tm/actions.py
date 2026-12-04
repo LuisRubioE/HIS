@@ -23,6 +23,9 @@ Carried out here (rules 12 and 17 of the printed rulebook):
   it or next to it and no enemy land unit next to it, passes not counting);
   remove unrest (1; 12.4: the same presence, no LoC needed);
   consolidate power (1, France: a noble house +1);
+  improve North Sea Trade (2, France: one trade improvement marker in the North
+  Sea Trade box, four a game; each +1 on the Winter North Sea trade roll once
+  the Treaty of Etaples is signed; rules, France's Trade in the North Sea);
   buy diplomatic influence (21.5: one level on a minor's column, the cost printed
   on the level it moves into; not at level 6, not once the minor is resolved this
   turn, not after declaring war on it, not on a dissolved Naples);
@@ -157,6 +160,17 @@ def _dowry_choice(choice: Optional[str]):
         return None, 0
 
 
+NS_MAX = 4   # Improve North Sea Trade: "This action can be used four times per game"
+
+
+def ns_improvements(gv) -> int:
+    """France's trade improvement markers in the North Sea Trade box (0-4)."""
+    try:
+        return max(0, min(NS_MAX, int(gv.get("tm_ns_improvements") or 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
 def cost_for(gv, turn: int, player: str, action: str, choice: Optional[str] = None) -> Optional[int]:
     """The CP an action costs now; recruiting Nasrid cavalry costs 2 (17.2); influence
     what its next level says (21.5); a dowry the CP invested (19)."""
@@ -258,6 +272,11 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         names = {x.get("id"): x.get("name") for x in mv.raw().get("settlements") or []}
         return [{"value": n, "label": names.get(n) or n} for n, c in sorted(cols.items())
                 if isinstance(c, dict) and c.get("owner") == player and n not in has_fort and (de.TM_COLONIES.get(n) or {}).get("type") != "caravan"]
+    if action == "north_sea":
+        n = ns_improvements(gv)
+        if player != "france" or n >= NS_MAX:
+            return []
+        return [{"value": "north_sea", "label": f"North Sea Trade box: {n} → {n + 1} of {NS_MAX}"}]
     if action == "control":
         out = []
         pw = powers_of(gv, player)
@@ -324,7 +343,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
 
 SERVER = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "escort", "nao",
           "fortress_main", "fortress_settlement", "control", "unrest", "consolidate", "influence", "marriage", "naval_move",
-          "guanche")
+          "guanche", "north_sea")
 ON_THE_MAP = {"move_clear": "drag the formation on the map", "move_pass": "drag the formation on the map (over a pass)",
               "naval_transport": "drag the formation by sea on the map",
               "assault": "the siege list (Assault)", "piracy": "the Piracy button", "foreign_war": "the war card (Fight)"}
@@ -370,6 +389,9 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                 why = "Aragon and France only"
             if key == "consolidate" and player != "france":
                 why = "France only"
+            if key == "north_sea":
+                why = ("France only" if player != "france" else
+                       f"used the {NS_MAX} times a game allows" if ns_improvements(gv) >= NS_MAX else None)
             if key == "guanche" and not grants.get("guanche_ok"):
                 why = "only in the impulse of Island People's Pride or Bencomo, Guanche Leader (21.8)"
             only = grants.get("only")
@@ -462,6 +484,13 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
     elif action == "influence":
         from .events import shift_infl
         rep["influence"] = shift_infl(gv, choice, player, 1)
+    elif action == "north_sea":
+        n = min(NS_MAX, ns_improvements(gv) + 1)
+        gv["tm_ns_improvements"] = n
+        etaples = bool((((gv.get("tm_vp") or {}).get("flags") or {}).get("france") or {}).get("etaples"))
+        rep["improvements"] = n
+        rep["note"] = (f"{n} of {NS_MAX} trade improvements: +{n} on the North Sea trade roll"
+                       + ("" if etaples else ", counted once the Treaty of Etaples is signed"))
     elif action == "marriage":
         from . import weddings as W
         b, n = _dowry_choice(choice)

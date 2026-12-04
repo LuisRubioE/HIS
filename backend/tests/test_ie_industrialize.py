@@ -98,3 +98,15 @@ def test_the_turn_advance_runs_it_if_nobody_did(new_game, admin_api, db):
     assert game.game_variables["ie_industrialized_turn"] == (game.current_turn or 1)
     austria = db.query(cm.CastleGamePlayer).filter_by(game_id=gid, faction="austria").one()
     assert austria.extra_state["industrialization"] == 0
+
+
+def test_the_power_projection_flashpoint_gives_no_cards():
+    """3.3: dominating Power Projection is +1 on industrialization, never a card;
+    its tokens have no "+1 Card" back (the Vassal art pairs it with one)."""
+    import json
+    import os
+    from app.castle import hand_sizes as HS
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "static", "data", "ie-board.json")
+    pieces = json.load(open(path, encoding="utf-8"))["pieces"]
+    for t in ("fp_power_projection_1", "fp_power_projection_2"):
+        assert len(pieces[t]["faces"]) == 1 and t not in HS._FP_CARDS
