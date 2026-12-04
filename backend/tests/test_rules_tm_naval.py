@@ -272,3 +272,14 @@ def test_seville_reaches_the_gulf_of_cadiz_only_with_jerez():
     gv2 = _gv(_ship("seville"))
     _set(gv2, "jerez", "castile")
     assert [c["space"] for c in N.intercept_candidates(gv2, 1, "cadiz", ["portugal"], "portugal")] == ["seville"]
+
+
+def test_admiralty_for_the_nasrid_brings_kemal_reis_into_the_combat():
+    gv = _gv(_ship("cadiz"), _ship("alboran", "nasrid"), {"kind": "leader", "id": "kemal_reis", "space": "algiers"})
+    from app.castle.games.tm import diplomacy as DIP
+    DIP._set_relation(gv, "spain", "nasrid", "war")
+    port, st = _go(gv, "cadiz", "alboran", SP, dice=[1] * 30, hands={"muslim": ["TM-047"]},
+                   answers={"n_adm_before": lambda s: ("card", {"nid": "TM-047"}) if s["waiting"][0] == "muslim" else ("pass", {})})
+    k = next(m for m in port.gv()["tm_markers"] if m.get("id") == "kemal_reis")
+    assert k["space"] == "alboran" and k["loaned"] == "nasrid" and k["loan"] == "admiralty"
+    assert len(port.logged("tm_naval_roll")[0]["defender"]["dice"]) == 2 + 4 + 2

@@ -273,7 +273,7 @@ def turn_track_leaders(ms: list, board) -> list:
         if m.get("kind") != "leader" or m.get("space") != TURN_TRACK:
             continue
         ld = d["leaders"].get(m.get("id")) or {}
-        power = ld.get("power")
+        power = m.get("loaned") or ld.get("power")          # Kemal Reis lent to the Nasrids (kemal.py)
         where = (naval_leader_home(board, power) if ld.get("naval") else de._tm_leader_home(board, power)) if power else None
         if where:
             m["space"] = where

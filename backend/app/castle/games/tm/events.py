@@ -23,6 +23,7 @@ from typing import Callable, Dict, List, Optional
 from ... import deck_engine as de
 from . import engagement as E
 from . import moves as mv
+from . import kemal as KR
 
 
 class Refused(Exception):
@@ -47,8 +48,8 @@ REGISTRY: Dict[str, dict] = {
     "TM-044": _e("auto", WINDOWS),
     "TM-045": _e("auto", WINDOWS),
     "TM-046": _e("auto", WINDOWS),
-    "TM-047": _e("partial", "Both options, in the naval combat windows.",
-                 "Kemal Reis's loan to the Nasrid for the rest of the turn."),
+    "TM-047": _e("auto", "Both options, in the naval combat windows; Kemal Reis joins the Nasrid combat and stays lent to the "
+                         "Nasrids for the rest of the turn."),
     "TM-048": _e("auto", "Both options: after a failed interception, and to cancel a Combat card in a battle or assault."),
     "TM-050": _e("auto", "Both options: after winning a field battle, and after an enemy avoids battle."),
     "TM-051": _e("auto", "Both options, in field battles and assaults."),
@@ -2854,16 +2855,27 @@ def _aid_begin(port, player):
     gv = port.gv()
     b = _board(gv, port.turn())
     sp = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "nasrid" and b.player_of(b.controller(s)) == "muslim"]
-    return _form("North African Aid", _budget_fields(sp, ["reg", "mil", "cav"], 5),
-                 text="5 CP of North African land units in Nasrid home spaces under Muslim control (even besieged).") | {"who": "muslim"}
+    fields = _budget_fields(sp, ["reg", "mil", "cav"], 5)
+    fleets = KR.nasrid_fleets(gv) if KR.in_play(gv) and (KR.marker(gv) or {}).get("loan") != "aid" else []
+    if fleets:
+        fields.append(_pick("kemal", "Transfer Kemal Reis to a Nasrid naval unit?",
+                            [{"value": "no", "label": "No"}] + [{"value": s, "label": f"Yes, to {mv.place_name(s)}"} for s in fleets]))
+    return _form("North African Aid", fields,
+                 text="5 CP of North African land units in Nasrid home spaces under Muslim control (even besieged). Kemal Reis may "
+                      "become a Nasrid naval leader, until a Card Draw Phase in which he goes back.") | {"who": "muslim"}
 
 
 def _aid_finish(port, player, p, answers):
     gv = port.gv()
     units = _budget_place(port, gv, "muslim", p, answers, 5, fixed_power="north_africa")
+    rep = {"nid": "TM-113", "player": "muslim", "units": units}
+    if any(f["key"] == "kemal" for f in p["form"]["fields"]):
+        to = _chosen(answers, _field(p, "kemal"))[0]
+        if to != "no":
+            KR.lend_aid(gv, to)
+            rep["kemal"] = f"Kemal Reis to the Nasrid naval unit in {mv.place_name(to)}: a Nasrid naval leader until a Card Draw Phase"
     port.save_gv(gv)
-    port.log("tm_event", {"nid": "TM-113", "player": "muslim", "units": units,
-                          "note": "Kemal Reis may now go to the Nasrid navy, by hand"})
+    port.log("tm_event", rep)
     return None
 
 
@@ -2927,8 +2939,8 @@ REGISTRY.update({
                          "the naval resource and the card from the other's hand."),
     "TM-029": _e("auto", "Spain's Mesta roll (with its Cantabrian ports) and, for Portugal or France, the naval resource and the card from the other's hand."),
     "TM-096": _e("auto", "Up to 5 CP of units (land, squadrons in ports, Naos), where you control or have units; besieged stacks up to 4."),
-    "TM-113": _e("partial", "Up to 5 CP of North African land units in Nasrid home spaces held by the Muslim; the 2 CP.",
-                 "Moving Kemal Reis to the Nasrid navy."),
+    "TM-113": _e("auto", "Up to 5 CP of North African land units in Nasrid home spaces held by the Muslim; Kemal Reis to a Nasrid "
+                         "naval unit if the player wants (back in a later Card Draw Phase when asked, from his marker); the 2 CP."),
     "TM-006": _e("auto", "The 5 units in Castilian home spaces, the Naos box or one qualifying Canary space (up to 3), one of each type but regulars."),
 })
 

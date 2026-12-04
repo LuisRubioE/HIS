@@ -1986,6 +1986,39 @@ def tm_found_settlement(
     return {"ok": True, "warnings": rep["warnings"], "vp": rep.get("vp")}
 
 
+class _TmKemalBackIn(BaseModel):
+    back: bool = True
+
+
+@router.post("/games/{game_id}/tm/kemal-back")
+def tm_kemal_back(
+    game_id: int, body: _TmKemalBackIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """North African Aid (TM-113): the Muslim player asks for Kemal Reis back from the
+    Nasrids at the next Card Draw Phase, or changes their mind (castle/games/tm/kemal.py)."""
+    import copy as _copy
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import kemal as tm_kemal
+    game = _tm_participant(db, game_id, current_user)
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    if "muslim" not in owned and not mod:
+        raise HTTPException(403, "Only the Muslim player decides where Kemal Reis goes")
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        tm_kemal.set_back(gv, body.back)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_kemal_back",
+                     {"faction": "muslim", "back": body.back})
+    db.commit()
+    return {"ok": True, "back": body.back}
+
+
 class _TmNaoPiracyIn(BaseModel):
     nao: str
     target: str

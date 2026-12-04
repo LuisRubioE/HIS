@@ -698,13 +698,17 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
     f = st["fight"]
     if step == "n_adm_before":
         side = "att" if "nasrid" in f["att_powers"] else "def"
-        kemal = _kemal_in_play(port.gv())
-        add = 4 + (int((_d()["leaders"].get(KEMAL) or {}).get("battle") or 0) if kemal else 0)
-        f["extra"][side] += add
+        from . import kemal as KR
+        gv = port.gv()
+        kemal = KR.lend_admiralty(gv, port.turn(), st["to"])
+        if kemal:
+            port.save_gv(gv)
+        f["extra"][side] += 4
         f["admiralty"] = True
         port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name,
-                                   "effect": f"for the Nasrid: {add} more dice" + (" (4, and Kemal Reis's: he is loaned to the Nasrid "
-                                                                                   "for the rest of the turn, by hand)" if kemal else "")})
+                                   "effect": "for the Nasrid: 4 more dice" + (", and Kemal Reis joins the combat (his Battle Rating, "
+                                                                              "if he is the best leader there); he is lent to the "
+                                                                              "Nasrid for the rest of the turn" if kemal else "")})
         st["step"], st["waiting"], st["pending"] = "n_roll", [], None
         return st
     if step == "n_after":

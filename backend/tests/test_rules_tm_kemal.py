@@ -41,7 +41,7 @@ def test_north_african_aid_sends_him_to_a_nasrid_fleet_until_asked_back():
     K.set_back(port._gv, True)
     ch = K.kemal_returns(port._gv["tm_markers"], 6, b)
     assert ch and "loaned" not in m and m["space"] != "malaga"
-    with pytest.raises(EV.Refused):
+    with pytest.raises(K.E.Refused):
         K.set_back(port._gv, True)
 
 
@@ -64,7 +64,8 @@ def test_the_route_asks_him_back(new_game, admin_api, player_api):
     from tests.conftest import FACTIONS
     g = new_game("tm")
     gid = g["id"]
-    gv = _with_fleets(_gv())
+    gv = admin_api("GET", f"/games/{gid}").json()["game_variables"]
+    gv = _with_fleets({"tm_markers": [m for m in gv["tm_markers"] if m.get("id") != "kemal_reis"]})
     K.lend_aid(gv, "malaga")
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": gv["tm_markers"], "tm_board": True}})
     muslim = player_api(f"p{FACTIONS['tm'].index('muslim') + 1}")

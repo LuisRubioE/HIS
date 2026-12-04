@@ -1558,6 +1558,9 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     # 8.1: the leaders waiting on the Turn Track (after the table: one it replaced does not come back)
     back_tt = _tmw.turn_track_leaders(ms, b)
     changes += back_tt
+    # TM-047 / TM-113: Kemal Reis's loan to the Nasrids ends
+    from .games.tm import kemal as _tmk
+    changes += _tmk.kemal_returns(ms, turn, b)
     if back_tt and len(keep_q) == len(quarantine):
         gv = dict(game.game_variables or {})
         gv["tm_markers"] = ms
