@@ -2122,6 +2122,8 @@ def _tanto_finish(port, player, p, answers):
         return None
     if p["data"].get("step") == "retrieve":
         return _tanto_retrieve(port, player, p, answers)
+    if p["data"].get("step") == "crown":
+        return _tanto_crown(port, player, p, answers)
     if _chosen(answers, _field(p, "option"))[0] == "retrieve":
         return _tanto_retrieve_form(port, player, p, gv)
     if not any(x.get("kind") == "leader" and x.get("id") in ("ferdinand", "ferdinand_aragon") for x in _ms(gv)):
@@ -4225,13 +4227,52 @@ def _holywar_finish(port, player, p, answers):
     return _minor_step4(port, "muslim", _declare_if(port, "muslim", p, answers, "Holy War"))
 
 
-# TM-080 Italian Renaissance (partial)
-def _renaissance_begin(port, player):
-    port.log("tm_event", {"nid": "TM-080", "player": player, "drawn": _draw(port, player, "main"),
-                          "note": "now play any card as a new impulse"})
+# TM-080 Italian Renaissance: "Take 2 CP of actions. When complete, draw a card from the
+# deck. Now play any card from your hand as a brand new impulse. After this impulse is
+# completed, France has the option to decrease the loyalty of three noble houses by one
+# level. If the French player opts to make these loyalty shifts, France gains 1 VP."
+# The new impulse is noted on the impulse (grant new_impulse: no out-of-order warning);
+# France is asked when the next impulse after it starts (renaissance_due). Played
+# outside an impulse (a headline), France is asked at once.
+REN = "tm_renaissance"
+REN_LATER = "TM-080/loyalty"
+
+
+def _renaissance_form():
     return _form("Italian Renaissance", [_pick("shift", "France may lower three noble houses by 1 for 1 VP", [
         {"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}]),
         _pick("houses", "The three houses (if yes)", _house_opts(), 0, 3)]) | {"who": "france"}
+
+
+def _renaissance_begin(port, player):
+    drawn = _draw(port, player, "main")
+    gv = port.gv()
+    if _grant(gv, port, player, "Italian Renaissance", new_impulse=True):
+        from . import impulses as IMP
+        imp = IMP.impulse_of(gv.get("tm_impulse"), port.turn()) or {}
+        gv[REN] = {"turn": port.turn(), "player": player, "n": int(imp.get("n") or 0)}
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": "TM-080", "player": player, "drawn": drawn,
+                              "note": "2 CP of actions; then play any card from your hand as a brand new impulse. "
+                                      "France chooses its nobles' loyalty after that impulse"})
+        return None
+    port.log("tm_event", {"nid": "TM-080", "player": player, "drawn": drawn, "note": "now play any card as a new impulse"})
+    return _renaissance_form()
+
+
+def renaissance_due(port) -> Optional[dict]:
+    """After the new impulse of Italian Renaissance (the next impulse has started): France's choice."""
+    gv = port.gv()
+    r = gv.get(REN)
+    if not r:
+        return None
+    st = gv.get("tm_impulse") or {}
+    last = next((e for e in reversed(st.get("log") or []) if e.get("kind") != "response"), None)
+    if st.get("turn") == r.get("turn") and (not last or int(last.get("n") or 0) <= int(r.get("n") or 0) or last.get("bonus")):
+        return None
+    gv.pop(REN, None)
+    port.save_gv(gv)
+    return on_play(port, REN_LATER, "Italian Renaissance", "france")
 
 
 def _renaissance_finish(port, player, p, answers):
@@ -4300,6 +4341,7 @@ HANDLERS.update({
     "TM-071": H(_desert_begin, _desert_finish, cp=_cp_d),
     "TM-079": H(_holywar, _holywar_finish, cp=6),
     "TM-080": H(_renaissance_begin, _renaissance_finish, cp=lambda player, p: 2),
+    REN_LATER: H(lambda port, player: _renaissance_form(), _renaissance_finish, cp=None),
     "TM-129": H(_otto_venice, _otto_venice_finish, cp=lambda player, p: None if (p.get("data") or {}).get("later") else 2),
 })
 REGISTRY.update({
@@ -4440,8 +4482,39 @@ def _tanto_retrieve_form(port, player, p, gv):
                       "a card already played as an event this turn may not be played as an event again.") | {"data": {"step": "retrieve"}}
 
 
+def _crown_card(port, player):
+    """TM-008 Power of the Crown in France's hand (a Home card: everyone knows it is there)."""
+    if player == "france":
+        return None
+    return next((c for c in getattr(port, "hand_cards", lambda f: [])("france") if c.get("nid") == "TM-008"), None)
+
+
 def _tanto_retrieve(port, player, p, answers):
     cid = int(_chosen(answers, _field(p, "card"))[0])
+    crown = _crown_card(port, player)
+    if crown:
+        # TM-008, second option: "Play as a response to cancel play of the Home Card
+        # Tanto Monta, Monta Tanto if it was played to retrieve a card from the discard pile."
+        pile = {str(c["id"]): c["name"] for c in getattr(port, "discard_pile", lambda f: [])(player)}
+        return _form("Tanto Monta, Monta Tanto", [_pick("crown", "Play Power of the Crown to cancel it?", [
+            {"value": "no", "label": "No: let Spain retrieve the card"},
+            {"value": "yes", "label": "Yes: Power of the Crown cancels Tanto Monta (no card retrieved)"}])],
+            text=f"Spain plays Tanto Monta, Monta Tanto to retrieve {pile.get(str(cid), 'a card')} from the discard pile.") \
+            | {"who": "france", "data": {"step": "crown", "card": cid, "crown": crown["id"]}}
+    return _tanto_take(port, player, cid)
+
+
+def _tanto_crown(port, player, p, answers):
+    cid = int(p["data"]["card"])
+    if _chosen(answers, _field(p, "crown"))[0] == "yes" and _crown_card(port, player):
+        getattr(port, "play_response", lambda f, i, a: None)("france", p["data"]["crown"], "TM-005")
+        port.log("tm_event", {"nid": "TM-005", "player": player,
+                              "note": "cancelled by France's Power of the Crown: no card retrieved"})
+        return None
+    return _tanto_take(port, player, cid)
+
+
+def _tanto_take(port, player, cid: int):
     name = getattr(port, "retrieve", lambda i, f: None)(cid, player)
     port.log("tm_event", {"nid": "TM-005", "player": player, "note": f"{name or 'the card'} retrieved from the discard pile"})
     return None
@@ -4827,8 +4900,16 @@ REGISTRY.update({
     "TM-005": _e("auto", "Either Ferdinand to the space chosen and 5 CP, or (Isabella alive) the card chosen from the discard pile "
                          "(not the Papal Bull, The Plague, a Mandatory Event, nor one you played this turn); a card already played "
                          "as an event this turn is refused as an event again (6.2)."),
+    "TM-008": _e("auto", "Either a house's loyalty, the 2 regulars and the cavalry (at home or on a foreign war card); or, as a "
+                         "response, France is asked when Spain plays Tanto Monta to retrieve a card, and cancels it."),
+    "TM-062": _e("auto", "Cancels a card in the battle windows, and in the Action Phase any card another player plays as an "
+                         "event or for its CP, if its holder set it to pause for it (in private). The cancelled card is "
+                         "discarded and its impulse gives just 2 CP, which no resource extends."),
     "TM-068": _e("auto", "Unrest in Auch and the two spaces chosen next to it, Armagnac -3, two other houses -1, and France's "
                          "optional free declaration of war on Spain."),
+    REN_LATER: _e("auto", "France's choice after Italian Renaissance's new impulse."),
+    "TM-080": _e("auto", "The 2 CP and the card drawn; the next card the player plays is a brand new impulse (no out-of-turn "
+                         "warning); when the impulse after it starts, France is asked whether to lower three houses for 1 VP."),
     "TM-079": _e("partial", "The Muslim's optional free declaration of war (only the legal ones), on a minor its status "
                             "check and the winner's intervention or isolation (9.4 step 4), and the 6 CP.",
                  "Trading units in its battles."),

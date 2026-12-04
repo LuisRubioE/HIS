@@ -7407,6 +7407,11 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
             _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": player.faction, "warning": w})
             client_events.record(db, "rule_warning", f"Impulse: {w}", user_id=user_id, game_id=game.id,
                                  detail={"turn": turn, "faction": player.faction})
+    # TM-080 Italian Renaissance: France's choice once the new impulse it gave is over
+    if gv.get("tm_renaissance") and not out_of_turn:
+        from .games.tm import events as _tev
+        from .games.tm.events_db import EventPort as _EvPort
+        _tev.renaissance_due(_EvPort(db, game, user_id, user_name))
     # 20.7 step 2: Maximilian's attack goes on at the start of each impulse of the event's player
     is_extension = card is not None and (card.deck_type or "") in ("naval", "caravan")
     if kind in ("ops", "event", "pass") and not is_extension and not out_of_turn \
@@ -10198,7 +10203,10 @@ TM_RESPONSE_EVENTS = (
     "TM-013", "TM-033", "TM-049",
     # batch 12
     "TM-068", "TM-071", "TM-079", "TM-080", "TM-129",
+    # Response cards played outside a battle; Espionage in the Action Phase
+    "TM-053", "TM-061", "TM-074",
 )
+TM_RESPONSE_CP = "CP"                 # the setting for any card played for its CP (TM-062)
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 
 
@@ -10220,7 +10228,7 @@ def tm_response_targets(db: Session, game: models.CastleGame) -> list:
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleCard.card_natural_id.in_(TM_RESPONSE_EVENTS),
     ).all()
-    out = []
+    out = [{"id": TM_RESPONSE_CP, "name": "any card played for its CP"}]
     for nid in TM_RESPONSE_EVENTS:
         insts = [r for r in rows if r.card.card_natural_id == nid]
         if not insts or all(r.state == "removed" for r in insts):
@@ -10318,11 +10326,16 @@ def tm_hold_play_for_response(
     if a response-card holder asked to pause for it, hold the whole play and
     ask him (returns True). The card stays in hand until it is decided."""
     nid = inst.card.card_natural_id if inst.card else None
-    if (game.game_type_code != "tm" or play_type != "event" or nid not in TM_RESPONSE_EVENTS
-            or nid == "TM-090"
-            or (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1)):
+    if game.game_type_code != "tm" or (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1):
         return False
-    waiting = _tm_response_waiting(db, game, nid, player.faction)
+    if play_type == "event" and nid in TM_RESPONSE_EVENTS and nid != "TM-090":
+        key = nid
+    elif (play_type == "ops" and (inst.card.deck_type or "main") == "main" and (inst.deck_type or "main") == "main"
+          and _tm_in_action_phase(db, game)):
+        key = TM_RESPONSE_CP          # TM-062 cancels a card played for its CP too
+    else:
+        return False
+    waiting = _tm_response_waiting(db, game, key, player.faction)
     if not waiting:
         return False
     turn = game.current_turn or 1
@@ -10369,6 +10382,65 @@ def tm_open_response_window(
         "faction": triggering_player.faction, "card_natural_id": card_natural_id,
     }, card_instance_id=card_instance_id)
     return True
+
+
+def tm_card_cancelled(db: Session, game: models.CastleGame, inst: models.CastleGameCardInstance) -> None:
+    """A card cancelled before it resolved (Witchcraft, Power of the Crown):
+    to the discard pile; a Home card keeps its owner there (it goes back to him)."""
+    home = _is_home(inst.card)
+    inst.state = "discarded"
+    if not _cards.keeps_holder("discarded", home):
+        inst.held_by_player_id = None
+    inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+
+
+def tm_play_response(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+                     inst: models.CastleGameCardInstance, against: str, user_id: Optional[int], user_name: str) -> None:
+    """A card played as a response outside the combat windows (Power of the Crown
+    against Tanto Monta's retrieval): out of turn, no impulse; a Home card counts
+    among the two a turn."""
+    tm_card_cancelled(db, game, inst)
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "tm_response_played", {
+        "faction": player.faction, "card_natural_id": inst.card.card_natural_id, "card_name": inst.card.name,
+        "against": against}, card_instance_id=inst.id)
+    if _is_home(inst.card):
+        _tm_note_hc_play(db, game, player.faction, turn, user_id, user_name, inst.card)
+
+
+def tm_witchcraft_cancelled_impulse(db: Session, game: models.CastleGame, deferred: dict,
+                                    user_id: Optional[int], user_name: str) -> Optional[str]:
+    """TM-062: "If the cancelled card was played as the event or CP for player's
+    impulse, they cannot replace it with a new selection. Instead that player
+    receives just 2CP of actions and is not able to extend the impulse."
+    The held play's card is discarded (a Home card counts among the two a turn)
+    and the impulse noted with 2 CP and no extension. Returns its player."""
+    if (deferred or {}).get("kind") != "replay_play":
+        return None
+    inst = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.id == deferred.get("instance_id")).first()
+    pl = db.query(models.CastleGamePlayer).filter(models.CastleGamePlayer.id == deferred.get("player_id")).first()
+    if not inst or not pl:
+        return None
+    card = inst.card
+    tm_card_cancelled(db, game, inst)
+    turn = _current_turn(db, game.id)
+    if _is_home(card):
+        _tm_note_hc_play(db, game, pl.faction, turn, user_id, user_name, card)
+    from .games.tm import impulses as _imp
+    if not _tm_in_action_phase(db, game) or _imp.out_of_turn_card(card.card_natural_id, card.card_type):
+        return pl.faction
+    passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+    gv = dict(game.game_variables or {})
+    st, warnings = _imp.note(gv.get("tm_impulse"), turn, pl.faction, "ops", passed,
+                             card=f"{card.name} (cancelled by Witchcraft)", cp=_imp.WITCHCRAFT_CP)
+    st = _imp.no_extension(st, turn, pl.faction, "Witchcraft")
+    gv["tm_impulse"] = st
+    _tm_save_gv(db, game, gv)
+    for w in warnings:
+        _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": pl.faction, "warning": w})
+    return pl.faction
 
 
 def _fire_witchcraft_deferred(

@@ -8388,7 +8388,7 @@ async function _tmRenderResponseCards(game, pending) {
   const info = qs('#info-section');
   const names = { 'TM-090': 'Ruler Falls Ill' };
   if (pending && pending.card_name) names[pending.card_natural_id] = pending.card_name;
-  const cardName = (nid) => names[nid] ? `${nid} ${names[nid]}` : nid;
+  const cardName = (nid) => nid === 'CP' ? 'any card played for its CP' : (names[nid] ? `${nid} ${names[nid]}` : nid);
   if (pending && pending.mode === 'config') {
     const b = el('div', 'panel mb');
     b.id = 'wc-banner';
@@ -8434,7 +8434,7 @@ function _tmOpenResponseConfig(game, cfg, cardName) {
     <p class="text-xs text-muted">Only you see this. You can change it at any time. The game never pauses when you play one of these cards yourself.</p>
     <label class="tm-resp-opt"><input type="radio" name="tm-resp-mode" value="none" ${cfg.mode !== 'pause' ? 'checked' : ''}> <strong>A)</strong> I will not use it</label>
     <label class="tm-resp-opt"><input type="radio" name="tm-resp-mode" value="pause" ${cfg.mode === 'pause' ? 'checked' : ''}> <strong>B)</strong> Pause so I can use it against these cards:</label>
-    <div class="tm-resp-list">${opts.length ? opts.map(o => `<div class="tm-resp-row"><label><input type="checkbox" class="tm-resp-card" value="${esc(o.id)}" ${cfg.targets[o.id] ? 'checked' : ''}> ${esc(o.id)} ${esc(o.name)}</label> ${whoSel(o.id)}</div>`).join('')
+    <div class="tm-resp-list">${opts.length ? opts.map(o => `<div class="tm-resp-row"><label><input type="checkbox" class="tm-resp-card" value="${esc(o.id)}" ${cfg.targets[o.id] ? 'checked' : ''}> ${o.id === 'CP' ? '<strong>Any card played for its CP</strong>' : `${esc(o.id)} ${esc(o.name)}`}</label> ${whoSel(o.id)}</div>`).join('')
       : '<p class="text-sm text-muted">No automated event it can answer is in play now.</p>'}</div>
     <div class="flex gap-sm flex-wrap" style="margin-top:.75rem"><button class="btn-primary btn-sm" id="tm-resp-save">Save</button><button class="btn-ghost btn-sm" id="tm-resp-cancel">Cancel</button></div>
     <p class="error-msg" id="tm-resp-err"></p>`;
@@ -9136,6 +9136,7 @@ const ACTION_EMOJI = {
   witchcraft_used: '🪄',
   witchcraft_decline: '🪄',
   witchcraft_declined_all: '🪄',
+  tm_response_played: '🪄',
   tm_response_pause: '⏸',
   tm_response_none: '🪄',
   toggle_activated: '🔔',
@@ -9541,6 +9542,8 @@ function _formatLogEntryText(e) {
       return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}${d.card_name ? ' ' + esc(d.card_name) : ''}: paused for a possible response card`;
     case 'tm_response_none':
       return `No response card was played: ${esc(d.cancelled_card || '')} resolves`;
+    case 'tm_response_played':
+      return `${f(d.faction)} played ${esc(d.card_name || d.card_natural_id || '')} as a response against ${esc(d.against || '')}`;
     case 'witchcraft_declined_all':
       return `Everyone declined Witchcraft — ${esc(d.cancelled_card || '')} resolves`;
     case 'pope_succession': {

@@ -4199,16 +4199,17 @@ def witchcraft_response(
         # as a zombie. Force it to "discarded" here so cancellation always
         # matches the rules regardless of the card's default routing.
         cancelled_id = pending.get("card_instance_id")
-        if cancelled_id:
+        deferred = pending.get("deferred") or {}
+        if deferred.get("kind") == "replay_play":
+            # the whole play was held: the card discarded, its impulse just 2 CP, no extension
+            deck_engine.tm_witchcraft_cancelled_impulse(db, game, deferred, current_user.id, current_user.display_name)
+        elif cancelled_id:
             cancelled_inst = db.query(castle_models.CastleGameCardInstance).filter(
                 castle_models.CastleGameCardInstance.id == cancelled_id,
                 castle_models.CastleGameCardInstance.game_id == game_id,
             ).first()
             if cancelled_inst and cancelled_inst.state in ("in_play", "in_hand"):
-                cancelled_inst.state = "discarded"
-                cancelled_inst.held_by_player_id = None
-                cancelled_inst.played_at = datetime.now(timezone.utc)
-                db.flush()
+                deck_engine.tm_card_cancelled(db, game, cancelled_inst)
         _append_log(db, game_id, current_user, "witchcraft_used", {
             "faction": fnorm,
             "card_natural_id": deck_engine.TM_WITCHCRAFT_CARD,

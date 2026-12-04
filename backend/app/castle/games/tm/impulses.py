@@ -20,6 +20,7 @@ from typing import List, Optional, Tuple
 
 ORDER = ("muslim", "portugal", "spain", "france")
 MANDATORY_CP = 3                      # 6.1: a Mandatory Event gives 3 CP after it
+WITCHCRAFT_CP = 2                     # TM-062: the cancelled impulse gives just 2 CP
 
 
 def out_of_turn_card(natural_id: Optional[str], card_type: Optional[str]) -> bool:
@@ -58,12 +59,20 @@ def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, 
     if out_of_turn and player != expected:
         st["log"].append({"n": st["n"], "player": player, "kind": "response", "card": card})
         return st, []
+    bonus = False
+    i = next((i for i in range(len(st["log"]) - 1, -1, -1) if st["log"][i].get("kind") != "response"), None)
+    prev = st["log"][i] if i is not None else None
+    if prev and prev.get("player") == player and (prev.get("grants") or {}).get("new_impulse") \
+            and not prev.get("bonus_taken") and kind in ("ops", "event"):
+        # Italian Renaissance (TM-080): "Now play any card from your hand as a brand new impulse"
+        st["log"][i] = dict(prev, bonus_taken=True)
+        expected, bonus = player, True
     if expected and player != expected:
         warnings.append(f"it was {label(expected)}'s impulse, not {label(player)}'s (11.0: impulses in the order "
                         f"Muslim, Portugal, Spain, France)")
     st["n"] = int(st.get("n") or 0) + 1
     st["log"].append({"n": st["n"], "player": player, "kind": kind, "card": card, "cp": int(cp or 0),
-                      "out_of_order": bool(warnings)})
+                      "out_of_order": bool(warnings), **({"bonus": True} if bonus else {})})
     st["passes"] = int(st.get("passes") or 0) + 1 if kind == "pass" else 0
     st["current"] = next_after(player, set(passed))
     return st, warnings
@@ -206,9 +215,23 @@ def extend(state: Optional[dict], turn: int, player: str, card: str, cp: int) ->
         return st, [f"{label(player)} plays a resource outside its own impulse: it can only extend an impulse in which it played a card (11.0)"]
     idx = _last(st, turn)
     e = st["log"][idx]
+    warnings = []
+    if e.get("no_extend"):
+        warnings.append(f"{label(player)}'s impulse cannot be extended: its card was cancelled by {e['no_extend']} (TM-062)")
     e["extensions"] = list(e.get("extensions") or []) + [{"card": card, "cp": int(cp or 0)}]
     st["log"][idx] = e
-    return st, []
+    return st, warnings
+
+
+def no_extension(state: dict, turn: int, player: str, why: str) -> dict:
+    """The player's impulse may not be extended by a resource (Witchcraft)."""
+    st = dict(state or {})
+    st["log"] = [dict(e) for e in (st.get("log") or [])]
+    imp = impulse_of(st, turn)
+    if imp is not None and imp.get("player") == player:
+        idx = _last(st, turn)
+        st["log"][idx] = dict(st["log"][idx], no_extend=why)
+    return st
 
 
 def set_event_cp(state: Optional[dict], turn: int, player: str, cp: int) -> Tuple[dict, List[str]]:

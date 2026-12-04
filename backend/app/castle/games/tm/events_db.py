@@ -106,6 +106,12 @@ class EventPort(DbPort):
         from ... import models as m
         return self.db.query(m.CastleGameCardInstance).filter_by(id=int(inst_id), game_id=self.game.id).first()
 
+    def play_response(self, faction: str, inst_id: int, against: str) -> str:
+        """A card of faction's hand played as a response to another card (Power of the Crown)."""
+        inst = self._inst(inst_id)
+        de.tm_play_response(self.db, self.game, self._player(faction), inst, against, self.uid, self.uname)
+        return inst.card.name
+
     def discard_card(self, faction: str, inst_id: int) -> str:
         inst = self._inst(inst_id)
         de.discard_from_hand(self.db, self.game, self._player(faction), inst, self.uid, self.uname, notes="card event")
