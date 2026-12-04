@@ -151,3 +151,10 @@ def test_leaders_taken_by_no_player_go_to_the_turn_track():
     assert not (g2.get("tm_vp") or {}).get("store")
     g3 = E.capture(gv, ["isabella"], "portugal")
     assert next(m for m in g3["tm_markers"] if m.get("id") == "isabella")["space"] == "dungeon.portugal"
+
+
+def test_the_nearest_space_counts_the_sea():
+    # the owner's ruling of 4 Dec 2026: the sea counts, each Sea Zone traversed one step (as in 9.2)
+    assert WH._dist("messina")["naples"] == 1                # port, Tyrrhenian Sea, port
+    assert WH.nearest("messina", {"gerona", "naples"}) == (1, ["naples"])
+    assert WH.nearest("calatrava", {"cordoba", "seville"})[1] == ["cordoba"]     # by land as before

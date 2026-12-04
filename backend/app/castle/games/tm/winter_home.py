@@ -39,8 +39,9 @@ units to fortified Beltranejos home spaces (a key: one formation), never after
 Alcaçovas; Beltranejos units never to Portuguese spaces.
 
 CASTLE's readings, where the rules are silent:
-  * "nearest" counts moves along roads and passes; a stack that reaches no such
-    space by land (on an island) counts Sea Zones as steps too;
+  * "nearest" counts moves along roads and passes and, by the owner's ruling of
+    4 Dec 2026, the sea too: each Sea Zone traversed is one step, as in 9.2
+    (port, Sea Zone, port: one step);
   * a full nearest space (more than four with the newcomers) is not replaced by
     the next one: the units go to a home key;
   * minor power units may go to a home key of their ally or to a key of their
@@ -191,28 +192,32 @@ def _links(sid: str, by_sea: bool) -> List[str]:
     return out
 
 
-def _dist(frm: str, by_sea: bool) -> Dict[str, int]:
+def _dist(frm: str) -> Dict[str, int]:
+    """Steps from frm by land and sea (the owner's ruling of 4 Dec 2026: the sea counts).
+    Each land connection is one step and each Sea Zone traversed another, as in 9.2:
+    port, Sea Zone, port is one step (0-1 breadth-first search)."""
+    seas = C._seas()
     seen, q = {frm: 0}, deque([frm])
     while q:
         x = q.popleft()
-        for y in _links(x, by_sea):
-            if y not in seen:
-                seen[y] = seen[x] + 1
-                q.append(y)
+        for y in _links(x, True):
+            w = 0 if (x in seas and y not in seas) else 1
+            if y not in seen or seen[x] + w < seen[y]:
+                seen[y] = seen[x] + w
+                (q.appendleft if w == 0 else q.append)(y)
     return seen
 
 
 def nearest(frm: str, targets: set) -> Tuple[Optional[int], List[str]]:
-    """The targets at the fewest steps by land (by land and sea if none is reached by land)."""
+    """The targets at the fewest steps, by land and sea."""
     if not targets:
         return None, []
-    for by_sea in (False, True):
-        dist = _dist(frm, by_sea)
-        hit = [(dist[t], t) for t in targets if t in dist]
-        if hit:
-            best = min(dd for dd, _ in hit)
-            return best, sorted(t for dd, t in hit if dd == best)
-    return None, []
+    dist = _dist(frm)
+    hit = [(dist[t], t) for t in targets if t in dist]
+    if not hit:
+        return None, []
+    best = min(dd for dd, _ in hit)
+    return best, sorted(t for dd, t in hit if dd == best)
 
 
 def safe_path(gv, turn, power: str, frm: str, to: str) -> bool:
