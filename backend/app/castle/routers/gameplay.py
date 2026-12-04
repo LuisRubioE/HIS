@@ -2349,8 +2349,9 @@ def cos_relations_year_end(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Castles of Sand, interim of turn 6: truces count down, the automatic
-    checks are added and every check marker is rolled (2d6) by the server."""
+    """Castles of Sand, interim of turn 6: the automatic checks are added and
+    every check marker is rolled (2d6) by the server. (Truce timers tick at the
+    end of every interim.)"""
     import copy as _copy
     from ..games.cos import relations as COSR
     game = _cos_locked(db, game_id, current_user)
@@ -2574,14 +2575,22 @@ def cos_year(
             lines, res = YEAR.offboard(gv, lambda c, s: rng_for(db, game).dice(c, s, why="CoS off-board support"))
             log("cos_offboard", {"results": res, "lines": lines})
         elif act == "end_pass_time":
+            from ..games.cos import relations as COSR
+            long_pass = (gv.get("cos", {}).get("pass_time") or {}).get("kind") == "long"
             lines = YEAR.end_pass_time(gv)
+            # short: "Advance all timers 6 times"; long: "Remove all alliances and timers"
+            lines += COSR.long_peace(gv) if long_pass else COSR.advance_timers(gv, 6)
             log("cos_peace_end", {"lines": lines})
         elif act == "end_interim":
+            from ..games.cos import relations as COSR
             t = gv.get("cos", {}).get("turn_in_year")
             lines = YEAR.end_interim(gv, seated)
+            # Progress Timers, every interim: the truce timers tick down (Daniel Hartsig, 4 Dec 2026)
+            lines += COSR.advance_timers(gv)
             log("cos_interim_end", {"turn": t, "lines": lines})
-            # Advance Player Turn: check for victory (Guidebook, Interim 3)
-            win = _cos_victory(gv)
+            # A WIN box wins at once; more than 20 VP and the most, only at the
+            # year's end (turn 6, Year End, step 5, after the relations)
+            win = _cos_victory(gv, year_end=int(t or 1) >= 6)
             if win and not gv["cos"].get("winner"):
                 gv["cos"]["winner"] = {**win, "year": turn, "turn": t}
                 lines.append("Victory: " + (COS.LABELS.get(win["power"], "?") + ", " if win.get("power") else "") + win["how"])
@@ -2627,9 +2636,14 @@ def _cos_scores(gv: dict) -> dict:
     return COSV.compute(gv, {p: COSR.summary(st, p)["positive"] for p in COSV.TRACKS})
 
 
-def _cos_victory(gv: dict):
+def _cos_civil_war_line(name: str, short: int) -> str:
+    return (f"{name} cannot pay {short} econ: the treasury stops at 0 and {name} suffers CIVIL WAR "
+            "(Guidebook, Civil War: resolve it on the board)")
+
+
+def _cos_victory(gv: dict, year_end: bool = True):
     from ..games.cos import vp as COSV
-    return COSV.victory(_cos_scores(gv))
+    return COSV.victory(_cos_scores(gv), year_end=year_end)
 
 
 class _CosVpIn(BaseModel):
@@ -2975,13 +2989,18 @@ def cos_control_do(
                 raise ValueError("Local Trade has been collected this year")
             t = COSC.local_trade(gv, me.faction, body.besieged, body.developed)
             before = int(tr.get(me.faction) or 0)
-            tr[me.faction] = before + t["total"]
+            # Local Trade may be below 0; a treasury cannot: it stops at 0 and the
+            # power suffers CIVIL WAR (Daniel Hartsig, 4 Dec 2026; Guidebook, Treasury)
+            short = max(0, -(before + t["total"]))
+            tr[me.faction] = max(0, before + t["total"])
             cos["trade_done"] = done + [me.faction]
             parts = [f"{r['name']} {'besieged' if r['besieged'] else r['net']}" for r in t["rows"]]
+            lines = [f"{COSC.owner_name(me.faction)} collects Local Trade: {t['total']} econ "
+                     f"({before} → {tr[me.faction]})" + (f": {', '.join(parts)}" if parts else "")]
+            if short:
+                lines.append(_cos_civil_war_line(COSC.owner_name(me.faction), short))
             log("cos_trade", {"faction": me.faction, "total": t["total"], "before": before,
-                              "after": tr[me.faction], "lines": [
-                                  f"{COSC.owner_name(me.faction)} collects Local Trade: {t['total']} econ "
-                                  f"({before} → {tr[me.faction]})" + (f": {', '.join(parts)}" if parts else "")]})
+                              "after": tr[me.faction], "civil_war": bool(short), "lines": lines})
         elif body.action == "harvest":
             if cos.get("harvest_done"):
                 raise ValueError("The Harvest has been resolved this year")
@@ -3069,7 +3088,7 @@ def cos_upkeep(
             log("cos_wages", {"faction": me.faction, **w, "before": before, "after": tr[me.faction], "lines": lines})
             out = {"wages": w}
         else:
-            t = COSU.foreign_trade(body.imports, body.exports, body.pilgrims, body.bonus)
+            t = COSU.foreign_trade(body.imports, body.exports, body.pilgrims, body.bonus, power=me.faction)
             tr[me.faction] = before + t["total"]
             line = COSU.foreign_line(name, t, before, tr[me.faction])
             log("cos_foreign_trade", {"faction": me.faction, **t, "before": before, "after": tr[me.faction],

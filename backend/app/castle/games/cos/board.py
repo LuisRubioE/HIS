@@ -186,43 +186,45 @@ ITALIAN_QUARTERS = {
     "venice": [("constantinople", 1), ("acre", 1), ("alexandria", 1), ("callipoli", 1), ("abydos", 1), ("smyrna", 1)],
 }
 
-TREASURY_1110 = {"byzantium": 100, "fatimids": 100, "seljuk": 80, "antioch": 60, "jerusalem": 60, "artoquids": 60}
-# The Command Points each faction board prints for 1110 (the 2019 guide gives none).
+# The 1110 treasuries and Command Points printed on the 2026 faction boards
+# (Daniel Hartsig, 4 Dec 2026: the boards are right; the Scenarios guide still
+# lists 100/80/60).
+TREASURY_1110 = {"byzantium": 100, "fatimids": 95, "seljuk": 18, "antioch": 30, "jerusalem": 17, "artoquids": 10}
 CP_1110 = {"byzantium": 5, "seljuk": 13, "antioch": 11, "artoquids": 11, "jerusalem": 11, "fatimids": 2}
 
 # What the guide asks for that the server cannot do for the players: which unit
 # or noble counter is meant is not said, or the players choose. Shown under the
-# map as a list that anyone can tick off (cos.setup_done).
-MERCENARIES_1110 = [
-    "Militia Navy, Heavy Franks, Armenians, Heavy Normans, Bulgars, Serbs, Hungarians, Cumans",
-    "Militia Navy, Militia Navy", "Militia Navy, Cumans", "Militia Navy, Armenians", "Militia Navy, Militia Pilgrims",
-    "Cumans, Turkomans", "Turkoman, Petchneg, Armenians", "Militia Navy, Cumans", "Militia Navy, Normans",
-    "Militia Navy, Mountaineers", "Petchneg, Turkoman", "Petchneg, Turkoman", "Militia Navy, Azats",
-    "Militia Navy, Azats", "Armenians, Kurds, Kurds",
-    "Militia Navy, Armenian Siege Engineer, Heavy Normans Militia Navy, Armenians",   # as printed
-    "Nizari, Professional Franks", "Petchnegs, Kurds", "Professional Normans, Heavy Franks", "Mountaineers, Bedouin",
-    "Militia Navy, Bedouin, Bedouin", "Militia Navy, Professional Pilgrim, Heavy Franks", "Bedouin, Bedouin",
-    "Militia Navy, Militia Navy", "Militia Navy, Sudanese",
-    "Militia Navy, Azats, Armenians, Sudanese, Sudanese, Bedouin, Bedouin, Turkoman", "Militia Navy, Bedouin",
-]
+# map as a list that anyone can tick off (cos.setup_done). From the Scenarios
+# guide v20261101 (3 Dec 2026).
+MERCENARIES_1110 = {
+    "Anatolian": "one each of Cuman Veteran Professional Missile Cavalry (Sunni), Turkoman Professional Missile "
+                 "Cavalry (Sunni), Turkoman Professional Missile Cavalry (other), Norman Veteran Heavy Cavalry (Latin), "
+                 "Hungarian Professional Infantry (Latin), Bulgar Militia Infantry (Orthodox), Armenian Veteran Heavy "
+                 "Infantry (Armenian); two Merchants Militia Naval (no religion)",
+    "Levantine": "one each of Turkoman Veteran Professional Cavalry (Sunni), Kurds Veteran Professional Infantry "
+                 "(Sunni), Kurds Professional Infantry (Shia), Bedouin Veteran Militia Cavalry (Shia), Azabs Veteran "
+                 "Heavy Cavalry (Armenian), Merchants Militia Naval (no religion), Engineer (Armenian)",
+    "Sinai": "one each of Sudanese Professional Infantry (Other), Bedouin Veteran Militia Infantry (Shia), Bedouin "
+             "Veteran Militia Cavalry (Shia), Bedouin Veteran Professional Cavalry (Shia), Armenians Veteran Heavy "
+             "Infantry (Armenian), Merchants Militia Naval (no religion); two Sudanese Veteran Professional Infantry (Other)",
+}
 TODO_1110 = [
     "Byzantium: 14 depletion, 10 devastation and 7 unrest in owned locations, half of them in Areas 5, 6, 8 and 9.",
-    "Seljuks of Rum: 1 unit each in Kara Hissar, Kastamone and Laodicea on the Lycus (the guide does not say which); "
-    "3 depletion, 2 unrest and 1 devastation in owned locations.",
+    "Seljuks of Rum: 3 depletion, 2 unrest and 1 devastation in owned locations.",
     "Antioch: 4 devastation, 3 depletion and 2 unrest in owned locations.",
     "Jerusalem: 3 depletion, 2 unrest and 1 devastation in owned locations.",
-    "Fatimids: 1 unit in Sidon (the guide does not say which); 6 depletion, 4 unrest and 3 devastation in owned locations.",
+    "Fatimids: 6 depletion, 4 unrest and 3 devastation in owned locations.",
     "NPP locations: the Seljuks, Antioch, the Artoquids and the Fatimids each put 2 devastation, 2 depletion and "
     "2 unrest on the NPP locations of their theater.",
-    "Nobles: each power's, as marked on the 1110 Noble board (the Artoquids have nothing else to place).",
+    "Nobles: each power's, as in the TTS set-up (the Scenarios guide does not list them yet).",
     "Damascus besieges Baalbek (the breach is placed): at Baalbek the NPP defense and the Damascus siege force, a Levant "
     "noble with the Head card and a Damascus engineer with weapons; in Damascus a Levant noble with the Area 21 title; "
     "units and econ as for Activating a Minor Power.",
     "Holy Warriors (the Crusade 1 targets are placed, Beirut and Sidon): the King of Norway in Mediterranean Powers #3 "
     "with 2 European professional naval units, 1 European professional heavy infantry, 2 European militia infantry "
     "and 25 econ.",
-    "Available mercenaries, one of each by Area: " + "; ".join(f"{i}: {m}" for i, m in enumerate(MERCENARIES_1110, 1)) + ".",
-    "Econ: 3 on each noble and each embassy (the embassies are printed in grey on each faction board).",
+    "Available mercenaries by theater: " + "; ".join(f"{t}: {m}" for t, m in MERCENARIES_1110.items()) + ".",
+    "Econ: 3 on each noble and 5 on each embassy (the embassies are printed in grey on each faction board).",
 ]
 
 

@@ -70,25 +70,28 @@ def test_the_1110_set_up(new_game, db):
                 and i.state != "removed"]
     # no unique card of a later decade yet
     assert all((COSD.rarity(i.card)["decade"] or 0) <= 1110 for i in insts)
-    # every major: its six faction cards, at least 3 + 3 event cards, a unique card
+    # every major: its six faction cards, at least 3 + 3 event cards
     for f in COS.ORDER:
         assert len(_held(db, game, f, "faction")) == 6
         assert len(_held(db, game, f, "main")) >= 3 and len(_held(db, game, f, "response")) >= 3
-        assert any(COSD.rarity(i.card)["rarity"] == "Unique" and COSD.rarity(i.card)["decade"] == 1110
-                   for i in _held(db, game, f, "main"))
-    # the remaining unique cards sit in the top 30 of the Main Event deck
+    # Daniel Hartsig, 4 Dec 2026: no unique card dealt to each player; the 1110 cards not
+    # offered are shuffled into the top 30 of the draw deck, and the hands drawn from it
+    log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_setup_1110").one()
+    assert log.action_data["top30"] == {"main": 12} and not log.action_data.get("uniques_dealt")
     deck = COSD._deck(db, game, "main")
     uniq = [k for k, i in enumerate(deck) if COSD.rarity(i.card)["rarity"] == "Unique"]
-    assert uniq and max(uniq) < 30 + len(uniq)
-    # the guide's Jerusalem "Sack" is not in the 2026 cards
-    log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_setup_1110").one()
-    assert log.action_data["missing"] == ["Sack"]
+    drawn = sum(1 for i in insts if i.state == "in_hand" and i.deck_type == "main"
+                and COSD.rarity(i.card)["rarity"] == "Unique" and not any(i.id in v for v in
+                game.game_variables["cos"]["offers"].values()))
+    assert len(uniq) + drawn == 12 and (not uniq or max(uniq) < 30 + 12)
+    # "Sack" is now "Fear of Reprisal": every set has its two cards
+    assert log.action_data["missing"] == []
 
 
 def test_keeping_one_of_the_two_cards(new_game, db, player_api):
     g, game = _game(new_game, db)
     offers = game.game_variables["cos"]["offers"]
-    assert set(offers) == {"byzantium", "seljuk", "antioch", "artoquids", "fatimids"}   # Jerusalem: one card only
+    assert set(offers) == set(COS.ORDER)        # Jerusalem: Fear of Reprisal (once "Sack") and the Keys
     keep, other = offers["seljuk"]
     api = player_api("p6")                                                              # the Seljuk player
     r = api("POST", f"/games/{g['id']}/cos/keep-offer", params={"faction": "seljuk"}, json={"keep": keep})
@@ -96,6 +99,11 @@ def test_keeping_one_of_the_two_cards(new_game, db, player_api):
     db.expire_all()
     assert db.get(cm.CastleGameCardInstance, keep).state == "in_hand"
     assert db.get(cm.CastleGameCardInstance, other).state == "in_deck"
+    # face down into the top 30 of its deck
+    db.expire_all()
+    game = db.get(cm.CastleGame, g["id"])
+    back = db.get(cm.CastleGameCardInstance, other)
+    assert [i.id for i in COSD._deck(db, game, back.deck_type)].index(other) < 30 + 12
     assert "seljuk" not in db.get(cm.CastleGame, g["id"]).game_variables["cos"]["offers"]
     r = api("POST", f"/games/{g['id']}/cos/keep-offer", params={"faction": "seljuk"}, json={"keep": keep}, ok=False)
     assert r.status_code == 400

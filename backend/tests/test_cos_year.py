@@ -2,6 +2,7 @@
 the player phases and interims (castle/games/cos/year.py)."""
 from app.castle import models as cm
 from app.castle.games.cos import year as YEAR
+from app.castle.games.cos import setup as COS
 
 ORDER = ["jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"]
 WHO = dict(zip(ORDER, ["p1", "p2", "p3", "p4", "p5", "p6"]))
@@ -262,11 +263,7 @@ def test_time_passes_when_all_bid_nothing():
     # a pip die: 1-3 blank, 4-5 a 1, 6 a 2 that explodes
     six = iter([4, 4, 4, 1, 1, 6, 6, 1])                   # 1 + 1 + 1 + 0 + 0 + (2 + 2 + 0) = 7
     dice = lambda c, s: [next(six) for _ in range(c)]
-    for f in ORDER:
-        YEAR.bid(gv, f, 0, ORDER, dice=lambda c, s: 1 / 0)
-    assert gv["cos"]["stage"] == "order"                   # not in the scenario's first New Year
-    gv["cos"]["first_new_year"] = False
-    YEAR.start_year(gv)
+    # the first New Year too (Daniel Hartsig, 4 Dec 2026: the boards give CP, no exception)
     for f in ORDER[:-1]:
         YEAR.bid(gv, f, 0, ORDER, dice=dice)
     lines, _ = YEAR.bid(gv, "seljuk", 0, ORDER, dice=dice)
@@ -274,12 +271,11 @@ def test_time_passes_when_all_bid_nothing():
     assert gv["cos"]["stage"] == "pass_time" and pt["players"] == 6 and pt["total"] == 7
     assert pt["kind"] == "long" and pt["years"] == 5 and len(pt["steps"]) == 14
     assert "time passes" in lines[-1]
-    # "Refresh all campaign tokens": every power's Campaign council token, the others stay
+    # "if time is passed then all tokens are refreshed for free" (Daniel Hartsig)
     gv["cos"]["council"] = {"jerusalem": {"campaign": "spent", "civic": "spent", "political": "ready", "religious": "ready"}}
     lines = YEAR.end_pass_time(gv)
-    assert gv["cos"]["stage"] == "year_end" and "Campaign council token" in lines[0]
-    assert gv["cos"]["council"]["jerusalem"] == {"campaign": "ready", "civic": "spent", "political": "ready", "religious": "ready"}
-    assert all(gv["cos"]["council"][f]["campaign"] == "ready" for f in ORDER)
+    assert gv["cos"]["stage"] == "year_end" and "every council token" in lines[0]
+    assert all(gv["cos"]["council"][f] == {c: "ready" for c in COS.COUNCIL} for f in ORDER)
 
 
 def test_a_proxy_turn_flips_the_top_card(new_game, db, player_api):
@@ -317,8 +313,10 @@ def test_off_board_support():
     lines, res = YEAR.offboard(gv, lambda c, s: [next(rolls)])
     assert res["jerusalem"]["amount"] == 25 and res["antioch"]["amount"] == 0
     assert res["artoquids"]["amount"] == -20 and res["fatimids"]["amount"] == 20       # x10
-    assert res["byzantium"] == {"die": 1, "amount": -40, "before": 10, "after": 0, "owed": 30}
-    assert gv["cos"]["treasury"]["seljuk"] == 85 and "30 still owed" in lines[0]
+    # owing more than it holds: the treasury stops at 0 and the power suffers civil war
+    assert res["byzantium"] == {"die": 1, "amount": -40, "before": 10, "after": 0, "owed": 30, "civil_war": True}
+    assert gv["cos"]["treasury"]["seljuk"] == 85 and "30 short" in lines[0]
+    assert len(lines) == 2 and "Byzantium cannot pay 30" in lines[1] and "CIVIL WAR" in lines[1]
     try:
         YEAR.offboard(gv, lambda c, s: [5])
         assert False
@@ -337,10 +335,10 @@ def test_neutralizing_an_event():
         assert "Reveal" in str(e)
     gv["cos"]["revealed"] = True
     try:
-        YEAR.neutralize(gv, "jerusalem", "cp", 5)
+        YEAR.neutralize(gv, "jerusalem", "cp")
         assert False
     except ValueError as e:
-        assert "4 CP" in str(e)
+        assert "costs 20 CP" in str(e) and "4 CP" in str(e)
     YEAR.neutralize(gv, "jerusalem", "gift", seated=["jerusalem", "antioch", "seljuk"])
     assert gv["cos"]["cp"] == {"jerusalem": 4, "antioch": 9, "artoquids": 4, "fatimids": 4, "byzantium": 4, "seljuk": 9}
     try:
@@ -358,5 +356,6 @@ def test_neutralizing_an_event():
     YEAR.neutralize(gv, "jerusalem", "council", councils=["civic", "political"])
     assert gv["cos"]["council"]["jerusalem"] == {"campaign": "spent", "civic": "spent", "political": "spent", "religious": "ready"}
     gv["cos"]["neutralized"] = None
-    YEAR.neutralize(gv, "jerusalem", "cp", 3)
-    assert gv["cos"]["cp"]["jerusalem"] == 1
+    gv["cos"]["cp"]["jerusalem"] = 23
+    YEAR.neutralize(gv, "jerusalem", "cp", 3)              # always 20 (Command Points: nullify a Main Event)
+    assert gv["cos"]["cp"]["jerusalem"] == 3

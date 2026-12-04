@@ -343,7 +343,7 @@ async function checkCosCalendar(page) {
   await page.locator('#cos-control-section summary').first().click();
   const ctl = await page.locator('#cos-control-section tr', { hasText: 'Byzantium' }).innerText();
   assert.match(ctl, /^Byzantium\s+68\s+27\b/, 'CoS: Byzantium holds 68 locations, 27 regional centres');
-  assert.match(await page.locator('#cos-ctl-trade').innerText(), /Collect 9 econ/, 'CoS: Jerusalem\'s Local Trade');
+  assert.match(await page.locator('#cos-ctl-trade').innerText(), /Collect 5 econ/, 'CoS: Jerusalem\'s Local Trade (9, halved by its Feudal Economy)');
   // six devastation in one click on Jerusalem: all six count against its Local Trade
   await page.fill('#cos-loc-search', 'Jerusalem');
   await page.locator('#cos-loc-results [data-loc="jerusalem"]').click();
@@ -353,7 +353,7 @@ async function checkCosCalendar(page) {
   await page.locator('#cos-pick-n').dispatchEvent('change');
   await page.locator('#cos-board-section circle.cos-loc', { has: page.locator('title', { hasText: /^Jerusalem$/ }) })
     .click({ force: true });
-  await page.waitForFunction(() => /Collect 3 econ/.test(document.querySelector('#cos-ctl-trade')?.textContent || ''),
+  await page.waitForFunction(() => /Collect 2 econ/.test(document.querySelector('#cos-ctl-trade')?.textContent || ''),
     null, { timeout: 20000 });
   await page.locator('#cos-selbar [data-act=cancel]').click();
   // the Relationship Board: 15 rows of powers, Jerusalem and Tripoli allied at +2

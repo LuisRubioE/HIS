@@ -99,18 +99,18 @@ TACTICS = {
 }
 TACTIC_TEXT = {
     "F": "Commit 1/3 of units (round up). Not usable unless Seljuk, Danishmends or Mosul; not after a FD or if "
-         "either side is inside fortifications. Each mounted missile cavalry unit is buffed and grants 1 fort die.",
+         "either side is inside fortifications. Each mounted missile cavalry unit is buffed and grants 1 advantage die.",
     "S": "Commit 1 unit. Not usable after any other tactic or if either side is inside fortifications. "
          "The committed unit is buffed.",
-    "VS": "Commit 1/3 of units (round up). Inside fortifications: no fort dice from fortifications. Committed cavalry "
-          "may fight mounted; each committed mounted heavy cavalry grants 1 fort die. Committed units buffed in the "
+    "VS": "Commit 1/3 of units (round up). Inside fortifications: no advantage dice from fortifications. Committed cavalry "
+          "may fight mounted; each committed mounted heavy cavalry grants 1 advantage die. Committed units buffed in the "
           "1st engagement vs. FD, FR or a foraging stack.",
     "FD": "Commit 2/3 (round up) or more of units. Not usable in the 1st engagement when foraging. Each committed "
-          "mounted heavy cavalry grants 1 fort die. Committed units debuffed in the 1st engagement vs. VS, F and FR. "
+          "mounted heavy cavalry grants 1 advantage die. Committed units debuffed in the 1st engagement vs. VS, F and FR. "
           "Must be followed on both sides by FD or FR.",
     "FR": "Commit 1/3 of units (round up). No use inside fortifications. If the opponent is inside fortifications, or "
           "in the 1st engagement vs. FD: stop and win the engagement. Each mounted missile cavalry unit is buffed "
-          "and grants 1 fort die. Retreat on a win, break on a loss.",
+          "and grants 1 advantage die. Retreat on a win, break on a loss.",
 }
 MAX_ENGAGEMENTS = 3
 
@@ -293,7 +293,10 @@ def _warnings(b: dict, picks: Dict[str, dict]) -> List[str]:
         if prev_fd and t not in ("FD", "FR"):
             out.append(f"{name}: after a Full Deployment both sides must use FD or FR")
         if t == "F" and f not in ("seljuk",):
-            out.append(f"{name}: Feint only for Seljuk, Danishmend or Mosul stacks (check the stack)")
+            # Daniel Hartsig, 4 Dec 2026: "Seljuk" is the Seljuks of Rum only; the Danishmends
+            # feint too; the Artoquids maybe (not decided)
+            out.append(f"{name}: Feint only for Seljuk (of Rum), Danishmend or Mosul stacks (check the stack; "
+                       "the Artoquids are not decided yet)")
     return out
 
 

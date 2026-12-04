@@ -69,6 +69,7 @@ function attritionHtml(ro) {
     </div>
     <div class="cos-up-checks">${HOSTILE.map(([id, t]) =>
       `<label><input type="checkbox" class="cos-up-h" data-id="${id}" ${f.hostile.has(id) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
+    <p class="text-muted text-xs">Acclimation (faction boards): deserts do not inflict attrition on stacks led by the Fatimids, mountains on stacks led by the Artoquids. Leave the terrain unticked for them there.</p>
     <div class="text-xs" id="cos-up-apre">${attritionPreview()}</div>
     ${ro ? '' : `<button class="btn-primary btn-sm" id="cos-up-roll" ${num(f.units) ? '' : 'disabled'}>Roll attrition</button>`}
   </div>`;
@@ -107,9 +108,18 @@ function wagesSum(b, tr) {
     <strong>${b.charge}</strong> from the treasury (${tr} → ${tr - b.charge})${b.charge > tr ? ' <span style="color:var(--rubric)">: the treasury cannot pay this</span>' : ''}.`;
 }
 
-function tradeTotal() {
+// Faction boards: "Trade income is halved" for the Feudal (Jerusalem, Antioch)
+// and Nomad (Seljuks) economies, rounded up. Mirrors control.halve_trade.
+const HALF_TRADE = { jerusalem: 'Feudal Economy', antioch: 'Feudal Economy', seljuk: 'Nomad Economy' };
+let ME = null;
+function tradeGross() {
   return TRADE.reduce((a, [k, , r]) => a + num(S.t[k]) * r, 0);
 }
+function tradeTotal() {
+  const g = tradeGross();
+  return HALF_TRADE[ME] && g > 0 ? Math.ceil(g / 2) : g;
+}
+const halfNote = () => (HALF_TRADE[ME] ? ` (${tradeGross()} halved by your ${HALF_TRADE[ME]}, rounded up)` : '');
 
 function wagesHtml(game, me) {
   const st = state(game);
@@ -127,6 +137,7 @@ function wagesHtml(game, me) {
   return `<div class="cos-ctl-box"><strong>Pay Wages, ${esc(NAME[me])}</strong>
     <span class="text-muted text-xs">(Interim Turn 4. Count every army unit, siege weapon and naval unit of your stacks,
       and your depots and owned embassies. Half of what goes unpaid is disbanded or returns to its pool)</span>
+    ${me === 'jerusalem' || me === 'antioch' ? '<p class="text-xs"><strong>Feudal Economy:</strong> only mercenary units, naval units, embassies and depots require maintenance: count only your mercenary army units.</p>' : ''}
     <table class="cos-ctl-table"><thead><tr><th></th><th>You have</th><th>Unpaid</th><th>Rate</th><th>Econ</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table>
     <label class="text-xs">Paid by the stacks from baggage or local draws (units only):
@@ -142,6 +153,7 @@ function tradeHtml(game, me) {
   const done = (st.upkeep.foreign || {})[me] === st.turn;
   if (done) return `<div class="cos-ctl-box"><strong>Foreign Trade, ${esc(NAME[me])}</strong>
     <span class="text-xs">Collected this year: the journal has the sum.</span></div>`;
+  ME = me;
   const total = tradeTotal();
   const tr = Number(st.treasury[me] || 0);
   return `<div class="cos-ctl-box"><strong>Foreign Trade, ${esc(NAME[me])}</strong>
@@ -149,7 +161,7 @@ function tradeHtml(game, me) {
     <table class="cos-ctl-table"><tbody>${TRADE.map(([k, label, r]) => `<tr><td>${esc(label)}</td>
       <td><input type="number" class="cos-up-t" data-k="${k}" min="0" max="999" value="${num(S.t[k]) || ''}" style="width:4.5rem"></td>
       <td>${k === 'bonus' ? '' : `× ${r}`}</td><td><strong class="cos-up-tpart" data-k="${k}">${num(S.t[k]) * r}</strong></td></tr>`).join('')}</tbody></table>
-    <div class="text-xs" id="cos-up-tsum" data-tr="${tr}">Foreign Trade <strong>${total}</strong> econ into the treasury (${tr} → ${tr + total}).</div>
+    <div class="text-xs" id="cos-up-tsum" data-tr="${tr}">Foreign Trade <strong>${total}</strong> econ into the treasury (${tr} → ${tr + total})${halfNote()}.</div>
     <button class="btn-primary btn-sm" id="cos-up-trade" ${done ? 'disabled' : ''}>${done ? 'Collected this year' : `Collect ${total} econ`}</button>
   </div>`;
 }
@@ -182,7 +194,7 @@ function wire(host, game, ctx) {
     TRADE.forEach(([k, , r]) => { q(`.cos-up-tpart[data-k="${k}"]`).textContent = num(S.t[k]) * r; });
     const sum = q('#cos-up-tsum');
     const tr = Number(sum.dataset.tr), total = tradeTotal();
-    sum.innerHTML = `Foreign Trade <strong>${total}</strong> econ into the treasury (${tr} → ${tr + total}).`;
+    sum.innerHTML = `Foreign Trade <strong>${total}</strong> econ into the treasury (${tr} → ${tr + total})${halfNote()}.`;
     const btn = q('#cos-up-trade');
     if (!btn.disabled) btn.textContent = `Collect ${total} econ`;
   };
@@ -226,7 +238,7 @@ function wire(host, game, ctx) {
   const trade = body.querySelector('#cos-up-trade');
   if (trade) trade.onclick = () => {
     const p = Object.fromEntries(TRADE.map(([k]) => [k, num(S.t[k])]));
-    const total = TRADE.reduce((a, [k, , r]) => a + p[k] * r, 0);
+    const total = tradeTotal();
     if (!confirm(`Collect ${total} econ of Foreign Trade into your treasury? Once a year.`)) return;
     send({ action: 'foreign', ...p }, trade, (r) => { S.last = `Foreign Trade collected: ${r.foreign.total} econ.`; S.t = {}; });
   };

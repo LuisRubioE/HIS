@@ -62,7 +62,7 @@ function html(d, ro, me) {
   }).join('');
   return `<details class="cos-vp" ${S.open ? 'open' : ''}><summary>Victory points${w ? ' · 🏆' : ''}</summary>
     ${banner}
-    <p class="text-muted text-xs">Each power scores on its own board's tracks. Political VP counts the positive relations on the Relationship Board; the other counts are set by hand. A WIN box wins at once; otherwise more than 20 VP and the most, checked when an interim ends.</p>
+    <p class="text-muted text-xs">Each power scores on its own board's tracks. Political VP counts the positive relations on the Relationship Board; the other counts are set by hand. A WIN box wins at once; otherwise more than 20 VP and the most, checked at the year's end (Year End interim, after Relations).</p>
     <div class="cos-vp-scroll"><table class="cos-vp-table"><thead><tr><th>Power</th>${COLS.map(([, , l, what]) => `<th title="${esc(what)}">${esc(l)}</th>`).join('')}<th>Total</th><th>Policy</th></tr></thead>
     <tbody>${rows}</tbody></table></div></details>`;
 }

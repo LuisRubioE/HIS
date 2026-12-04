@@ -63,7 +63,14 @@ def test_the_routes(new_game, db, player_api):
                             json={"power": "antioch", "field": "titles", "value": 0}).status_code == 403
 
 
-def test_a_win_is_announced_when_an_interim_ends(new_game, db, player_api):
+def test_a_win_box_wins_at_once_and_20_vp_at_the_year_end(new_game, db, player_api):
+    """A WIN box "wins immediately"; more than 20 VP and the most wins "at
+    year's end" (Year End, step 5; Daniel Hartsig, 4 Dec 2026)."""
+    big = {p: {"wins": [], "total": 5} for p in V.TRACKS}
+    big["fatimids"]["total"] = 22
+    assert V.victory(big, year_end=False) is None and V.victory(big)["power"] == "fatimids"
+    big["seljuk"]["wins"] = ["campaign"]
+    assert V.victory(big, year_end=False)["power"] == "seljuk"
     g = new_game("cos")
     gid = g["id"]
     game = db.get(cm.CastleGame, gid)

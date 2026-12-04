@@ -33,8 +33,7 @@ Optional rules (cos.options, set before any bid of the year is in):
                         any other power;
   ruling_bid            a second secret bid: the highest wins the Ruling Player
                         token (both bids are paid);
-  pass_time             when every player bids 0 (not in the scenario's first
-                        New Year), time passes: one exploding pip die per
+  pass_time             when every player bids 0, time passes: one exploding pip die per
                         player; a total up to the number of players is a short
                         pass (1 year), more a long pass (5 years).
 Ties go to the power higher in the turn order (Guidebook 3): it counts as the
@@ -72,8 +71,8 @@ SHORT_PASS = [
     "Remove half of the depletion in each theater; each major power removes 2 devastation or unrest in "
     "its theater, then the ruling player removes 2 in each theater",
     "Major powers earn trade and harvest income and may repay loans; empires roll on their focus tables",
-    "Remove 5 build or demolition tokens from each project and one +1 from each truce and loan tracker; "
-    "refresh all campaign tokens (CASTLE does it when the period of peace ends)",
+    "Advance all timers 6 times (CASTLE does the truces); refresh all council tokens, free (CASTLE does it "
+    "when the period of peace ends)",
     "In turn order, each player may play a mandatory Main Event and add its CP, or discard a "
     "non-mandatory one; each may discard 1 reaction",
 ]
@@ -90,8 +89,8 @@ LONG_PASS = [
     "player 4 in each theater",
     "Major powers earn trade and harvest income twice and repay all loans; empires roll twice on their "
     "focus tables",
-    "Remove all alliances and timers (loans, truces, build and demolition tokens); refresh all campaign "
-    "tokens (CASTLE does it when the period of peace ends)",
+    "Remove all alliances and timers (loans, truces, build and demolition tokens); refresh all council "
+    "tokens, free (CASTLE removes the alliances and truces and refreshes the tokens when the period of peace ends)",
     "+1 to all complete trade routes",
     "Each major power fully converts one owned location to its culture and two adjacent locations to its "
     "political control",
@@ -105,6 +104,7 @@ LONG_PASS = [
     "The ruling player disbands one noble from each player",
 ]
 PASS_GAIN = 5            # the dominant player's pass (Player Phase, Action Phase 1.2)
+NULLIFY_COST = 20        # "20 CP: nullify a Main Event card you played" (Command Points; Daniel Hartsig, Q23)
 UPKEEP_GAIN = 5          # each player, every interim (Bureaucratic Upkeep)
 REFRESH_COST = 15        # a council token in the player phase (Command Points 3)
 UPKEEP_REFRESH = 5       # ... and during the interim (Bureaucratic Upkeep)
@@ -114,7 +114,7 @@ INTERIM_COMMON = [
     "Holy War Progress: the ruling player picks a Military Order location to raid a power it has negative "
     "relations with; then the dominant player moves and attacks with all Holy War stacks by the script",
     "Progress Timers: reduce all event and Holy War timers by one; complete events, discard expired cards, "
-    "bring Holy War stacks on when their timers run out",
+    "bring Holy War stacks on when their timers run out (truce timers: CASTLE ticks them when the interim ends)",
     "Construction: remove 1 build and 1 demolition token from each location not under siege (a breach per "
     "demolition token removed); Military Order locations upgrade their fortifications",
     "Banking: remove uncontrolled econ not under siege; major powers move econ between treasury and stacks "
@@ -133,8 +133,8 @@ INTERIM_SEASON = {
         "Prepare for Trade: tally next turn's trade income"],
     3: ["Contract and Expand Routes on the Agreement Board, right to left",
         "Local Trade: the capital earns its DV + 1, and it and each owned unbesieged regional center 2; −1 per "
-        "Italian Quarter, devastation and unrest in owned locations; +1 per Developed (counted and collected in "
-        "the Map control panel)",
+        "Italian Quarter, devastation and unrest in owned locations; +1 per Developed (a +1 tile on its DV); it may "
+        "be below 0; halved for the Feudal and Nomad economies (counted and collected in the Map control panel)",
         "Foreign Trade: 1× each import, 2× each export, 3× each pilgrimage site per matching pilgrim import, "
         "plus route bonuses",
         "Strengthen Routes: complete routes gain a +1 marker (max two)"],
@@ -145,21 +145,23 @@ INTERIM_SEASON = {
         "embassy; half of the unpaid are disbanded"],
     5: ["Weather: the ruling player places 3 + 3 Good Harvest tokens, then 3 + 3 Poor Harvest tokens",
         "Harvest: tokens cancel 1:1; 2+ Poor: 2 devastation and 2 unrest; no Poor: remove all depletion; "
-        "Good: each owned unbesieged location gives 1 econ; 2+ Good: remove 2 devastation and 2 unrest"],
+        "Good: each owned unbesieged location gives 1 econ (never to the Feudal and Nomad economies); 2+ Good: remove 2 devastation and 2 unrest"],
     6: ["Discard this year's events (those with a timer stay; resolved unique events leave play)",
         "Populate: return this year's turn-track units; each player converts a location's religion; "
         "mercenaries to each theater",
         "Off-board Support: (1d10−5)×10 for Byzantium and the Fatimids, (1d10−5)×5 for the others "
         "(rolled by CASTLE with the button below)",
-        "Relations: resolve the year end on the Relationship Board (truces, alliances, caliphs, checks)",
+        "Relations: resolve the year end on the Relationship Board (alliances, caliphs, checks)",
         "Fervor at War!: initiate that religion's Holy War"],
 }
-INTERIM_ADVANCE = "Advance Player Turn: the victory check and the next dominant player (done by CASTLE)"
+INTERIM_ADVANCE = "Advance Player Turn: the next dominant player (done by CASTLE)"
+YEAR_END_ADVANCE = ("Check for Victory, then Advance Player Turn: the power with the most VP over 20 wins "
+                    "(done by CASTLE when the interim ends)")
 OFFBOARD = {"byzantium": 10, "fatimids": 10}       # (1d10 - 5) x this; 5 for the others
 
 
 def interim_steps(t: int) -> List[str]:
-    return INTERIM_COMMON + INTERIM_SEASON.get(t, []) + [INTERIM_ADVANCE]
+    return INTERIM_COMMON + INTERIM_SEASON.get(t, []) + [YEAR_END_ADVANCE if t == 6 else INTERIM_ADVANCE]
 COUNCIL_STEP = 2         # CP per council token already spent (Player Phase, Act)
 
 
@@ -276,7 +278,7 @@ def bid(gv: dict, faction: str, n: int, seated: List[str], ruling: Optional[int]
         lines.append("The bids for the Ruling Player: " + ", ".join(f"{_label(f)} {rbids[f]}" for f in order if f in seated)
                      + (f"; {_label(won)} wins the token" if won else "; no one bid: it goes to the first player"))
     cos.update(bids=bids, ruling_bids=rbids, ruling_won=won)
-    if (opt["pass_time"] and dice is not None and not cos.get("first_new_year")
+    if (opt["pass_time"] and dice is not None
             and all(bids[f] == 0 for f in order if f in seated)):
         lines += _pass_time(cos, [f for f in order if f in seated], dice)
         return lines, bids
@@ -304,13 +306,14 @@ def end_pass_time(gv: dict) -> List[str]:
     _need(cos, "pass_time")
     years = (cos.get("pass_time") or {}).get("years", 1)
     cos.update(stage="year_end", active=None)
-    # Pass Time, short and long: "Refresh all campaign tokens", the Campaign
-    # council token of every power (Guidebook, Pass Time 6 and 7).
+    # Pass Time, short and long: "if time is passed then all tokens are
+    # refreshed for free" (Daniel Hartsig, 4 Dec 2026; the Guidebook says
+    # "Refresh all campaign tokens"): every council token of every power.
     council = cos.setdefault("council", {})
     for f in cos.get("order") or COS.ORDER:
-        council.setdefault(f, {c: "ready" for c in COS.COUNCIL})["campaign"] = "ready"
+        council[f] = {c: "ready" for c in COS.COUNCIL}
     return [f"The period of peace is over ({years} year{'s' if years > 1 else ''}): "
-            "every Campaign council token is refreshed; when CASTLE's turn ends, the year marker moves up "
+            "every council token of every power is refreshed; when CASTLE's turn ends, the year marker moves up "
             f"{years} year{'s' if years > 1 else ''} to the New Year"]
 
 
@@ -501,9 +504,10 @@ def proxies(gv: dict, seated: List[str]) -> List[str]:
 def neutralize(gv: dict, faction: str, how: str, n: Optional[int] = None,
                councils: Optional[List[str]] = None, seated: Optional[List[str]] = None) -> List[str]:
     """A revealed event that cannot be resolved (its conditions are not met) is
-    neutralized by its power (Player Phase, Main Events 1): EITHER expending CP,
-    OR expending two available council tokens, OR letting every other player
-    gain 5 CP. Once per turn, after the reveal, by the dominant power."""
+    neutralized by its power (Player Phase, Main Events 1): EITHER expending CP
+    (20, as Command Points prices nullifying a Main Event), OR expending two
+    available council tokens, OR letting every other player gain 5 CP. Once per
+    turn, after the reveal, by the dominant power. ``n`` is no longer used."""
     cos = _cos(gv)
     _need(cos, "player")
     if faction != cos.get("dominant"):
@@ -514,10 +518,9 @@ def neutralize(gv: dict, faction: str, how: str, n: Optional[int] = None,
         raise ValueError("This turn's event has been neutralized")
     cp = int(cos["cp"].get(faction, 0))
     if how == "cp":
-        if not isinstance(n, int) or n < 1:
-            raise ValueError("Say how many CP")
+        n = NULLIFY_COST
         if n > cp:
-            raise ValueError(f"You have {cp} CP")
+            raise ValueError(f"Neutralizing costs {n} CP and you have {cp} CP")
         cos["cp"][faction] = cp - n
         line = f"{_label(faction)} neutralizes the event by expending {n} CP"
     elif how == "council":
@@ -642,8 +645,8 @@ def toggle_step(gv: dict, i: int) -> Tuple[List[str], bool]:
 def offboard(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str], Dict[str, dict]]:
     """Year End, Off-board Support: (1d10 - 5) x 10 for Byzantium and the
     Fatimids, x 5 for the others, into each major power's treasury. A treasury
-    cannot go below 0: what is still owed is shown, for units to be disbanded
-    instead (5 econ each)."""
+    cannot go below 0: a power that owes more than it holds goes to 0 and
+    suffers CIVIL WAR (Daniel Hartsig, 4 Dec 2026)."""
     cos = _cos(gv)
     _need(cos, "interim")
     if int(cos.get("turn_in_year") or 0) != 6:
@@ -659,10 +662,13 @@ def offboard(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str]
         after = max(0, before + amount)
         tr[f] = after
         owed = max(0, -(before + amount))
-        out[f] = {"die": d, "amount": amount, "before": before, "after": after, "owed": owed}
-        lines.append(f"{_label(f)} {d}: {amount:+d} econ ({before} → {after})" + (f", {owed} still owed" if owed else ""))
+        out[f] = {"die": d, "amount": amount, "before": before, "after": after, "owed": owed,
+                  "civil_war": bool(owed)}
+        lines.append(f"{_label(f)} {d}: {amount:+d} econ ({before} → {after})" + (f", {owed} short" if owed else ""))
     cos["offboard_done"] = True
-    return ["Off-board Support: " + "; ".join(lines)], out
+    war = [f"{_label(f)} cannot pay {v['owed']} econ: the treasury stops at 0 and {_label(f)} suffers CIVIL WAR "
+           "(Guidebook, Civil War: resolve it on the board)" for f, v in out.items() if v["owed"]]
+    return ["Off-board Support: " + "; ".join(lines)] + war, out
 
 
 def mine(gv: dict, faction: str) -> dict:

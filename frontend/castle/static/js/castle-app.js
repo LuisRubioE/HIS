@@ -1,14 +1,14 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=93';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=89';
 import { renderIeMap, ieBusy } from './ie-map.js?v=19';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=4';
-import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=1';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=9';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=3';
-import { renderCosVp, cosVpBusy } from './cos-vp.js?v=1';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=5';
+import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=4';
+import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=2';
-import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=1';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=3';
+import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=2';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -9748,7 +9748,7 @@ function _formatLogEntryText(e) {
       const ip = Object.entries(d.in_play || {}).map(([w, c]) => `${esc(c)} (${w === 'tripoli' ? 'Tripoli' : f(w)})`).join(', ');
       const off = Object.entries(d.offers || {}).filter(([, cs]) => cs.length > 1).map(([w, cs]) => `${f(w)}: ${cs.map(esc).join(' or ')}`).join('; ');
       const uq = Object.entries(d.uniques_dealt || {}).length;
-      return `🏰 The 1110 decks: ${n} cards of 1095 out of play; in play ${ip || 'none'}; ${(d.rare_discarded || {}).main || 0} rare Main Events and ${(d.rare_discarded || {}).response || 0} rare Responses to the discard pile; a unique card dealt to each of ${uq} players, the rest in the top 30; each player drew to 3 Main Events and 3 Responses.${off ? ` To choose (keep one, the other goes back face down): ${off}.` : ''}${(d.missing || []).length ? ` Not among the current cards: ${(d.missing || []).map(esc).join(', ')}.` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+      return `🏰 The 1110 decks: ${n} cards of 1095 out of play; in play ${ip || 'none'}; ${(d.rare_discarded || {}).main || 0} rare Main Events and ${(d.rare_discarded || {}).response || 0} rare Responses to the discard pile; ${uq ? `a unique card dealt to each of ${uq} players, the rest in the top 30` : `${(d.top30 || {}).main || 0} unique cards of 1095 and 1110 shuffled into the top 30 of the Main Event deck`}; each player drew to 3 Main Events and 3 Responses.${off ? ` To choose (keep one, the other goes back face down into the top 30): ${off}.` : ''}${(d.missing || []).length ? ` Not among the current cards: ${(d.missing || []).map(esc).join(', ')}.` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
     }
     case 'cos_new_year': {
       const dr = Object.entries(d.drawn || {}).map(([w, x]) => `${f(w)} ${x.main || 0}+${x.response || 0}`).join(', ');

@@ -142,15 +142,23 @@ def wages_lines(name: str, w: dict, before: int, after: int) -> List[str]:
 
 
 # ── foreign trade ───────────────────────────────────────────────────────────
-def foreign_trade(imports: int = 0, exports: int = 0, pilgrims: int = 0, bonus: int = 0) -> dict:
+def foreign_trade(imports: int = 0, exports: int = 0, pilgrims: int = 0, bonus: int = 0,
+                  power: Optional[str] = None) -> dict:
+    """Foreign Trade; ``power`` halves it for the Feudal and Nomad economies
+    ("Trade income is halved", faction boards; rounded up)."""
+    from .control import HALF_TRADE, halve_trade
     v = {"imports": _n(imports, "Import agreements"), "exports": _n(exports, "Export agreements"),
          "pilgrims": _n(pilgrims, "Pilgrimage sites matched by a pilgrim import"),
          "bonus": _n(bonus, "Route bonuses")}
     parts = {k: v[k] * r for k, r in TRADE_RATES.items()}
-    return {**v, "parts": parts, "total": sum(parts.values()) + v["bonus"]}
+    gross = sum(parts.values()) + v["bonus"]
+    total = halve_trade(power, gross) if power else gross
+    return {**v, "parts": parts, "gross": gross, "total": total,
+            "halved": HALF_TRADE.get(power) if total != gross else None}
 
 
 def foreign_line(name: str, t: dict, before: int, after: int) -> str:
     bits = [f"{_plural(t['imports'], 'import')} × 1", f"{_plural(t['exports'], 'export')} × 2",
             f"{_plural(t['pilgrims'], 'pilgrimage')} × 3", f"route bonuses {t['bonus']}"]
-    return f"{name} collects Foreign Trade: {t['total']} econ ({before} → {after}): {', '.join(bits)}"
+    half = f"; {t['gross']} halved by its {t['halved']}, rounded up" if t.get("halved") else ""
+    return f"{name} collects Foreign Trade: {t['total']} econ ({before} → {after}): {', '.join(bits)}{half}"

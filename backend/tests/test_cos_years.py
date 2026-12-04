@@ -150,7 +150,8 @@ def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):
     assert len(dealt) == 1 and len(dealt[0]) == 6, dealt
     # The Main Event deck ran out and was made again from its discard pile
     assert any(b < a for a, b in zip(piles, piles[1:])), ("the deck never ran out", piles)
-    # The victory: Jerusalem, on its campaign track, at the advance of a player turn
+    # The victory: Jerusalem, on its campaign track, at once ("wins immediately": a WIN box
+    # does not wait for the year's end, only the 20 VP way does)
     wturn, wt, w = win
     assert w["power"] == "jerusalem" and "campaign" in w["how"] and wturn >= 12 and wt == 2
     assert len(_logs(db, gid, "cos_victory")) == 1

@@ -158,8 +158,8 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
       const tk = (cos.council || {})[me] || {};
       const ready = COUNCIL.filter(c => !tk[c] || tk[c] === 'ready');
       parts.push(`<details class="cos-year-neut"><summary>The event cannot be resolved? Neutralize it</summary>
-        <div><input type="number" id="cos-neut-n" min="1" max="${cp}" value="${cos.revealed_cp || 1}"> <button class="btn-ghost btn-sm" data-neut="cp">Expend these CP</button>
-          ${cos.revealed_cp ? `<span class="text-muted text-xs">the event's value, ${cos.revealed_cp} CP (provisional: the rule names no amount)</span>` : ''}</div>
+        <div><button class="btn-ghost btn-sm" data-neut="cp" ${cp < 20 ? 'disabled' : ''}>Expend 20 CP</button>
+          <span class="text-muted text-xs">(Command Points: 20 CP nullify a Main Event you played)</span></div>
         <div>${ready.map(c => `<label><input type="checkbox" data-neut-tok="${c}"> ${esc(c)}</label>`).join(' ')}
           <button class="btn-ghost btn-sm" data-neut="council" ${ready.length < 2 ? 'disabled' : ''}>Expend two council tokens</button></div>
         <div><button class="btn-ghost btn-sm" data-neut="gift">Every other player gains 5 CP</button></div></details>`);
@@ -232,9 +232,7 @@ function wire(host, game, ctx, cos, me) {
   host.querySelectorAll('[data-neut]').forEach(b => b.addEventListener('click', () => {
     const how = b.dataset.neut;
     if (how === 'cp') {
-      const n = Number(q('#cos-neut-n').value);
-      if (!Number.isInteger(n) || n < 1) { alert('Say how many CP.'); return; }
-      go({ action: 'neutralize', key: 'cp', n }, b);
+      if (confirm('Expend 20 CP to neutralize the event?')) go({ action: 'neutralize', key: 'cp' }, b);
     } else if (how === 'council') {
       const toks = [...host.querySelectorAll('[data-neut-tok]:checked')].map(i => i.dataset.neutTok);
       if (toks.length !== 2) { alert('Tick two council tokens.'); return; }

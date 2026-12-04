@@ -65,12 +65,12 @@ function renderTop() {
   box.innerHTML = `
     <div class="cos-rel-legend">
       <span class="cos-rel-v v2">+2</span><span class="cos-rel-v v1">+1</span><span class="cos-rel-v v0">0</span><span class="cos-rel-v vm1">−1</span><span class="cos-rel-v vm2">−2</span>
-      <span>T truce · t expiring · A allied · V vassal (♛ overlord) · ▲▼ check markers · a red frame: over its limit</span>
+      <span>T truce (its timer in turns) · A allied · V vassal (♛ overlord) · ▲▼ check markers · a red frame: over its limit</span>
     </div>
     <div class="cos-rel-checks">${checks.length ? `Check markers to roll at the year's end: ${checks.map(esc).join('; ')}` : 'No check markers on the board.'}
       ${ro ? '' : b.year_end_done
         ? '<span class="text-muted"> · This year\'s relations are resolved.</span>'
-        : ' <button class="btn-ghost btn-sm" id="cos-rel-yearend" title="Interim of turn 6: truces count down, the automatic checks with the caliphs and the vassals are added, every check is rolled (2d6)">Resolve the year\'s end</button>'}
+        : ' <button class="btn-ghost btn-sm" id="cos-rel-yearend" title="Interim of turn 6: the automatic checks with the caliphs and the vassals are added, every check is rolled (2d6)">Resolve the year\'s end</button>'}
     </div>`;
   const ye = box.querySelector('#cos-rel-yearend');
   if (ye) ye.onclick = async () => {
@@ -106,7 +106,7 @@ function cellHtml(a, o) {
   const cap = ((b.caps || {})[a] || {})[o];
   const over = v != null && cap != null && v > cap;
   const marks = [];
-  if (tr) marks.push(tr.kind === 'expiring' ? 't' : 'T');
+  if (tr) marks.push(tr.kind === 'expiring' ? 'T0' : `T${tr.left}`);
   if (bond) marks.push(bond.kind === 'ally' ? 'A' : bond.overlord === a ? '♛' : 'V');
   if (chk) marks.push(chk > 0 ? '▲'.repeat(Math.min(chk, 3)) : '▼'.repeat(Math.min(-chk, 3)));
   const cls = v == null ? 'none' : v >= 0 ? `v${v}` : `vm${-v}`;
@@ -161,7 +161,7 @@ function renderCell() {
     ['Relation', e.value == null ? 'none yet' : fmt(e.value)],
     ['Limit', `${fmt(e.limit)}${(e.limit_why || []).length ? ` (${e.limit_why.join('; ')})` : ''}${e.over_limit ? ' · over it: bring it down' : ''}`],
     ['Standing', e.friend], ['Aggression', e.aggression],
-    ['Truce', tr ? `${tr.kind}${tr.kind === 'truce' ? `, ${tr.left} more year(s) before it starts expiring` : ''}` : e.truce_possible == null ? null : e.truce_possible ? 'possible' : 'not possible'],
+    ['Truce', tr ? (tr.kind === 'truce' ? `timer ${tr.left}: ends after ${tr.left} more interim${tr.left === 1 ? '' : 's'}` : 'ends at the next interim') : e.truce_possible == null ? null : e.truce_possible ? 'possible' : 'not possible'],
     ['Trade', e.trade], ['Alliance', e.bond ? (e.bond === 'ally' ? 'allied' : `vassalage: ${L(e.overlord === a ? o : a)} vassal of ${L(e.overlord)}`) : e.alliance],
     ['Reactions', e.reactions],
   ].filter(([, v]) => v != null && v !== '');
@@ -176,9 +176,8 @@ function renderCell() {
       <button class="btn-ghost btn-sm" data-chk="-1" title="A −1 check marker">▼ −1</button>
       ${chk ? `<button class="btn-ghost btn-sm" data-act="uncheck">Take off (${fmt(chk)})</button>` : ''}
       ${bothPowers ? `<label>Truce <select data-act="truce">
-          <option value="">none</option><option value="truce"${tr?.kind === 'truce' ? ' selected' : ''}>truce</option>
-          <option value="expiring"${tr?.kind === 'expiring' ? ' selected' : ''}>expiring</option></select></label>
-        <label title="Years the truce runs before it starts expiring">for <input type="number" min="0" max="20" data-act="left" value="${tr?.left ?? 1}"></label>
+          <option value="">none</option><option value="truce"${tr ? ' selected' : ''}>truce</option></select></label>
+        <label title="The truce timer: it ticks down at the end of every interim and the truce ends when it runs out (6 = one year)">timer <input type="number" min="1" max="60" data-act="left" value="${tr?.left || 6}"></label>
         <label>Bond <select data-act="bond">
           <option value="">none</option><option value="ally"${e.bond === 'ally' ? ' selected' : ''}>allied</option>
           <option value="vassal:${a}"${e.bond === 'vassal' && e.overlord === a ? ' selected' : ''}>${esc(L(o))} vassal of ${esc(L(a))}</option>

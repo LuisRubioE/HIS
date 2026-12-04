@@ -58,11 +58,13 @@ Fuentes (decisiones del 2 de diciembre de 2026):
      dice "Holy Spear"), True Cross (Jerusalén), Genoese Assistance (Trípoli,
      sin dueño).
   3. Cada set recibe sus dos cartas y se queda una; la otra vuelve boca abajo
-     a su mazo (panel en la página, ruta `POST /cos/keep-offer`). Cuando un
-     nombre se repite por décadas se usa la de 1110.
+     a su mazo, entre las 30 primeras (panel en la página, ruta
+     `POST /cos/keep-offer`). Cuando un nombre se repite por décadas se usa la
+     de 1110.
   4. La mitad de las raras de cada mazo al descarte.
-  5. Las únicas de 1095 a 1110: una a cada jugador, el resto barajado en las
-     30 primeras del Main Event.
+  5. Las únicas que quedan (las de 1110 no ofrecidas) se barajan en las 30
+     primeras de su mazo, sin repartir una a cada jugador (Daniel, 4 de
+     diciembre, sección 15, pregunta 40).
   6. El primer Año Nuevo: cada jugador roba hasta 3 Main Event y 3 Response.
 * Año Nuevo en cada avance de turno: el robo hasta 3 + 3 y, si el año abre
   década, las únicas nuevas (una a cada uno, el resto en las 30 primeras).
@@ -70,8 +72,8 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   vacío se rehace con su propio descarte. El orden de los mazos se conserva
   (no se rebaraja en cada avance).
 * Discrepancias con la guía de 2019, a confirmar con Daniel:
-  * "Sack" (la segunda carta de Jerusalén) no existe en las cartas de 2026:
-    Jerusalén recibe solo Holy Sepulcher Keys Returned.
+  * "Sack" (la segunda carta de Jerusalén) se llama ahora Fear of Reprisal
+    (resuelto, sección 15).
   * "Byzantines Debase Coinage" es de 1095 en 2026; se ofrece a Bizancio
     igualmente, porque la guía la nombra.
 
@@ -245,8 +247,8 @@ Fuentes (decisiones del 2 de diciembre de 2026):
     21-25/25-30): se toma la casilla de la derecha.
   * La pista de campaña selyúcida salta de 0 a 2 títulos.
   * Cómo se redondea la mitad de un Main Event impar.
-  * Los números en gris de los tableros (CP 11 y tesorería 17 de Jerusalén)
-    no coinciden con la guía de 2019 (tesorería 60): se mantiene la guía.
+  * Los números en gris de los tableros (CP 11 y tesorería 17 de Jerusalén):
+    valen los tableros (resuelto, sección 15).
 
 ## 8. Velocidad de movimiento oculta (CoS 6, hecho)
 Guidebook, Move Focus 1 (Speed), Move All Convoys y Holy War Movement.
@@ -450,11 +452,8 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
   Damasco, el Rey de Noruega, los mercenarios por área (la lista completa),
   el econ de nobles y embajadas, y los barrios que no están en el mapa.
 * A confirmar con Daniel:
-  * Tesorerías: la guía de 2019 (en uso) dice Selyúcidas 80, Antioquía,
-    Jerusalén y Artóquidas 60, Fatimíes 100; los tableros de 2026 imprimen 18,
-    30, 17, 10 y 95 (Bizancio 100 en ambos).
-  * Embajadas: la guía da 3 econ a cada una; los tableros imprimen «Art 5»,
-    «Jer 5»…
+  * Tesorerías y embajadas: valen los tableros (18, 30, 17, 10, 95 y 100;
+    5 econ por embajada). Resuelto, sección 15.
   * Cuál es el Noble board de 1110 (no está en el material) y qué unidades son
     las «1 units» de Kara Hisar, Kastamone, Laodicea y Sidón.
   * La guía se contradice: el punto 8 deja fuera de juego todas las cartas de
@@ -518,57 +517,74 @@ panel «Upkeep» de la página).
   escrito solo al usarse: las partidas en curso no cambian y la partida
   congelada sigue reproduciéndose igual.
 
-## 15. Respuestas probables a las preguntas de Daniel (provisionales)
-Mientras Daniel responde, cada pregunta tiene la respuesta más probable, y
-CASTLE la aplica. Base: G = lo dice el Guidebook v20261101 (rules_full); I =
-inferencia; U = decisión del usuario. «Cambio» = CASTLE hacía otra cosa.
+## 15. Las respuestas de Daniel (3 y 4 de diciembre de 2026)
+Daniel Hartsig respondió las preguntas 1 a 41 por WhatsApp (su «41» es nuestra
+42). Base: D = lo dice Daniel; G = Guidebook v20261101 revisado el 4 de
+diciembre (rules2026); T = tableros de facción del 4 de diciembre; I =
+lectura nuestra. «Cambio» = CASTLE hacía otra cosa y ya hace lo de Daniel.
 
-| # | Pregunta | Respuesta provisional | Base | Estado |
+| # | Pregunta | Respuesta | Base | Estado |
 | --- | --- | --- | --- | --- |
-| 1 | Dado de combate | El de TTS: 10 caras, dos en blanco (el texto lista 11) | I | Ya así |
-| 2 | Gibelet y Arsuf | Quitados del mapa de 2026: sin esos barrios | I | Ya así |
-| 3 | «Sack» de Jerusalén | Quitada: Jerusalén solo recibe Holy Sepulcher Keys | I | Ya así |
-| 4 | Byzantines Debase Coinage | Sí se ofrece a Bizancio: la guía la nombra | I | Ya así |
-| 5 | Holy Spear | Es la Holy Lance | I | Ya así |
-| 6 | Control y barrios italianos | Siguen en el juego (Local Trade los cuenta) | G | Ya así |
-| 7 | Neutral «pegajoso» | El total par; da igual en probabilidad (2d6 par: 1/2) | I | Ya así |
-| 8 | Duración de treguas | El número son fichas +1: una menos por año; sin fichas, «expiring» | G | Ya así |
-| 9 | Chequeos de fin de año | Califa propio y señor de vasallo mayor (G: «Shia and Sunni major powers and their Caliph, and major powers and their major power vassals») | G | Ya así |
-| 10 | Celdas espejo | La fila de cada potencia | I | Ya así |
-| 11 | AH8/AI8 | La rivalidad del Guidebook | I | Ya así |
-| 12 | Battle Board y Feint | Vigente; Feint solo Seljuk, Danishmends o Mosul (lo dice el tablero) | G | Ya así |
-| 13 | Primer Año Nuevo | Se puja (ya hay CP iniciales, pregunta 38) | I | Ya así |
-| 14 | Cuándo se gana | En cada avance de turno de jugador (el procedimiento) | G | Ya así |
-| 15 | VP políticos | Toda relación positiva de la fila | I | Ya así |
-| 16 | Pistas cívicas 15/25 | Pasos de cinco: 15 y 25 cierran la casilla inferior | I | Cambio |
-| 16b | Pista selyúcida 0, 2, 3 | Intencionada (como Bizancio 0, 6, 7) | I | Ya así |
-| 17 | Mitad de Feudal Economy | Redondea hacia arriba (G 1.2: «round up from 1/2») | G | Cambio |
-| 18, 34 | Tesorerías | La guía de 2019, por decisión del usuario (Daniel diría probablemente los tableros) | U | Ya así |
-| 19 | Velocidad oculta | El cruce impagable termina el movimiento (I); mitades y tercios con el redondeo de G 1.2 | G, I | Cambio |
-| 20 | Pass Time el primer año | No se aplica | I | Ya así |
-| 21 | Proxies y los 5 CP | No: son «non-player» y los 5 CP son de «players» | G | Ya así |
-| 22 | Empate con opciones 1 y 2 | Favorece al más alto en el orden: elige antes (G 1.3) | G | Cambio |
-| 23 | CP para neutralizar | El valor de la carta, propuesto y editable | I | Cambio |
-| 24 | Off-board Support con deuda | Tesorería a 0; lo debido se paga disolviendo unidades (5 econ cada una) | G | Ya así |
-| 25 | Combate por bandos o Pair Off | Por parejas (G 11.2: «pairs off opposing stacks 1:1 before going to 2:1, and all at 2:1 before going to 3:1»). El atacante empareja antes de elegir tácticas; por defecto, reparto en orden. En un 2:1 o 3:1, los dados y el daño del grupo se suman: los receptores se reparten las rutas y el que inflige elige dónde cae cada destrozo (I: el Guidebook no lo dice; pregunta 42) | G, I | Cambio |
-| 26 | Dados de fortificación | Las unidades que indique el jugador | I | Ya así |
-| 27, 28, 41 | Local Trade | Lectura de los tableros; capital sitiada: DV + 1 sin los 2 | I | Ya así |
-| 29 | «Developed» | Casilla a mano | I | Ya así |
-| 30 | Local Trade bajo cero | No baja de 0 | I | Ya así |
-| 31 | 58 frente a 65 ortodoxos | Sin respuesta posible: a mano | I | A mano |
-| 32 | Culturas E y S | Sin respuesta posible | I | A mano |
-| 33 | Fichas de cosecha | En el área donde están, también la del centro regional | I | Ya así |
-| 35 | Embajadas | 3 econ, como la guía (coherente con las tesorerías) | U | Ya así |
-| 36, 37 | Nobles y unidades de 1110 | Sin respuesta posible: a mano | I | A mano |
-| 38 | PC iniciales | Los grises de los tableros | I | Ya así |
-| 39 | Fichas de consejo | Nada las refresca en el Año Nuevo; Pass Time refresca la de Campaign de todos (G 593: «Campaign Council token») | G | Cambio |
-| 40 | Únicas de 1095 | Fuera de juego: todas las cartas de 1095 son únicas, así que repartirlas vaciaría el punto 8 | I | Ya así |
+| 1 | Dado de combate | El de TTS, dos caras en blanco | D | Ya así |
+| 2 | Guía de escenarios | Ignorar la de 2019; la vigente es Scenarios v20261101 (incompleta: ante la duda, TTS). Cada potencia recibe dos cartas para elegir una | D | Ya así |
+| 3 | «Sack» de Jerusalén | Ahora se llama Fear of Reprisal: Jerusalén elige entre ella y Holy Sepulcher Keys Returned | D | Cambio |
+| 4 | Byzantines Debase Coinage | Bizancio la puede elegir en 1110 | D | Ya así |
+| 5 | Holy Spear | Es la Holy Lance | D | Ya así |
+| 6 | Barrios italianos | Existen («districts» en TTS); Daniel mandó la foto de las fichas: bandera de la ciudad con cruz y un edificio | D | Fichas nuevas `iq-*.webp` a imagen de las de TTS (colores por confirmar, pregunta 51) |
+| 7 | Neutral «pegajoso» | El total final (dados más modificadores) | D | Ya así |
+| 8 | Duración de treguas | Un temporizador que baja en cada interinato («advance timers»); al acabarse, la tregua se va. Los 6 y 3 de los tableros son turnos. Pass Time corto: seis veces; largo: se quitan treguas y alianzas | D | Cambio |
+| 9 | Chequeos de fin de año | Sí | D | Ya así |
+| 10 | Celdas espejo | La suposición es probablemente correcta | D | Ya así |
+| 11 | AH8/AI8 | Deben buscar cualquier número mayor que 0 | D | Ya así |
+| 12 | Battle Board y Feint | Vigente; «Seljuk» es solo Rum; los Danishmends también fintan; los Artoquids «quizá» | D | Ya así (Artoquids sin decidir) |
+| 13 | CP de los tableros | Sí | D | Ya así |
+| 14 | Cuándo se gana | Al final del año: fin de año, paso 5, tras las relaciones. El reglamento precisa que una casilla WIN gana en el acto; solo «más de 20 PV y el máximo» espera al fin de año | D, G | Cambio: WIN al terminar cualquier interinato, 20 PV solo en el de fin de año |
+| 15 | VP políticos | Toda relación positiva | D | Ya así |
+| 16 | Pistas cívicas; pista selyúcida | 16 a 20 y 26 a 30 (cajas de cinco); la primera casilla selyúcida es 0 a 1 (en la pista de títulos, como ya hacía CASTLE) | D, T | Ya así |
+| 17 | Mitad de Feudal Economy | Redondeo hacia arriba | D | Ya así |
+| 18, 34 | Tesorerías | Las de los tableros: Bizancio 100, fatimíes 95, selyúcidas 18, Antioquía 30, Jerusalén 17, Artoquids 10 (la guía de escenarios aún dice 100/80/60) | D, T | Cambio |
+| 19 | Velocidad oculta | El movimiento termina | D | Ya así |
+| 20 | Pass Time el primer año | Los tableros dan CP: sin excepción | D | Cambio |
+| 21 | Proxies y los 5 CP | No son potencias | D | Ya así |
+| 22 | Empates | Elige antes el más alto en el orden | D | Ya así |
+| 23 | CP para neutralizar | Los de Command Points: «20 CP: nullify a Main Event card you played» | D, G | Cambio |
+| 24 | Deuda | La tesorería queda en 0 y la potencia sufre CIVIL WAR (también Off-board Support y un Local Trade negativo) | D | Cambio |
+| 25, 41 | Pair Off | Parejas independientes; varias pilas contra una suman su daño | D | Ya así |
+| 26 | Dados de fortificación | Se llaman dados de ventaja; solo cuentan las unidades comprometidas; sin exclusión de guarnición ni mínimo de ciudad; tope = DV del lugar (los puertos también por unidad comprometida, G) | D, G | Cambio |
+| 27 | Capital como centro regional | Cuenta si lo es | D | Ya así |
+| 28 | Capitales | Siempre ganan | D | Ya así |
+| 29 | «Developed» | Un marcador +1 sobre el DV del lugar: CASTLE lo ve en el mapa (sin fichas de obra encima) | D, G | Cambio |
+| 30 | Local Trade bajo cero | Puede bajar de 0 | D | Cambio |
+| 31 | Patriarcas | Cuentan para el VP religioso; Daniel pide los recuentos por religión (abajo) | D | A mano (los patriarcas) |
+| 32 | Culturas E y S | E = egipcia; la E de Kahta (al este de Mansur) es errata; la S solo está en Buissera | D | Cambio (nombre) |
+| 33 | Fichas de cosecha | Dentro de las áreas; los centros regionales son áreas | D | Ya así |
+| 35 | Embajadas | 5 econ, como los tableros | D, T | Cambio |
+| 36, 37 | Nobles y unidades de 1110 | De los tableros y del montaje de TTS; la guía nueva quita las «1 units» | D | A mano |
+| 38 | CP iniciales | Los de los tableros | D | Ya así |
+| 39 | Fichas de consejo | Solo los CP las refrescan, salvo Pass Time, que refresca todas gratis | D | Cambio |
+| 40 | Mazos de 1110 | Comunes, infrecuentes y la mitad de las raras (la otra mitad al descarte); se apartan las 30 de arriba, se barajan con las de 1095 que quedan y todas las de 1110, y vuelven arriba; sin carta única repartida a cada jugador | D | Cambio |
 
-Preguntas nuevas para Daniel (aún no enviadas):
-* 42. Pair Off con 2:1 o 3:1: ¿el daño del grupo se suma y los jugadores lo
-  reparten, o cada pila del lado numeroso pelea por separado contra la pila
-  sola (y esa pila reparte sus dados entre ellas)? ¿Y los dados de ventaja de
-  la pila sola cuentan contra todo el grupo?
+Recuentos por religión del mapa de 1110 (para la pregunta 31): localidades
+impresas, más los patriarcas del recuadro «Religious Centers» del mapa.
+
+| Religión | Localidades | Patriarcas | Total | Casilla marcada en el tablero |
+| --- | --- | --- | --- | --- |
+| Latina | 11 | 1 (Jerusalén) | 12 | 10 a 14 (Jerusalén, Antioquía): cuadra |
+| Ortodoxa | 58 | 4 (Constantinopla, Éfeso, Nicea, Antioquía) | 62 | 65 a 69 (Bizancio): no cuadra |
+| Suní | 63 | 5 (Iconio, Justinianópolis, Myra, Al Raqqah, Mardin) | 68 | 60 a 64 (selyúcidas, Artoquids): no cuadra |
+| Chií | 30 | 3 (Alepo, Damasco, El Cairo) | 33 | 30 a 34 (fatimíes): cuadra |
+| Armenia | 19 | 1 (Adana) | 20 | (sin potencia) |
+| Menores | 61 | 1 (Alejandría) | 62 | (sin potencia) |
+
+Lo que CASTLE añadió al revisar los tableros nuevos (no lo preguntamos): las
+economías Feudal (Jerusalén, Antioquía) y Nomad (selyúcidas) cobran la mitad
+del comercio, local y exterior, redondeando hacia arriba, y la cosecha no les
+da econ; las feudales solo mantienen mercenarios, unidades navales, embajadas
+y depósitos (el panel lo recuerda). Una pérdida de Local Trade no se divide
+(lectura nuestra). La aclimatación al desierto (fatimíes) y a la montaña
+(Artoquids) quita el desgaste de ese terreno: el panel lo recuerda.
+
+Preguntas nuevas para Daniel (enviadas el 4 de diciembre con la respuesta):
 * 43. Robo del Año Nuevo: «players without Main Event cards draw Main Event
   cards and Response Cards until they have 3 of each». ¿Solo roba quien no
   tiene ningún Main Event, o todos completan 3 + 3? CASTLE completa 3 + 3 a
@@ -581,9 +597,25 @@ Preguntas nuevas para Daniel (aún no enviadas):
 * 45. Salarios: «1/2 of unpaid units are DISBANDED». Con un número impar sin
   pagar, ¿se redondea hacia arriba o hacia abajo? CASTLE muestra las dos
   cifras y lo deja al jugador.
+* 46. Treguas: el reglamento del 4 de diciembre aún dice en el fin de año
+  «Remove one +1 token from each existing Truce and Loan token... expiring
+  box», y el Treaty pone cinco fichas +1. CASTLE sigue la respuesta 8 (baja en
+  cada interinato). ¿Se quita ese paso del fin de año? ¿Una tregua nueva dura
+  5 turnos? ¿Los préstamos también bajan por interinato?
+* 47. «Developed»: la ficha +1 tiene un +2 al dorso. ¿Un +2 da +2 econ?
+  CASTLE cuenta cualquier ficha +1 como Developed (+1).
+* 48. Economías Feudal y Nomad: ¿la mitad se aplica a un Local Trade negativo?
+  CASTLE divide solo un ingreso positivo.
+* 49. ¿Qué cultura lleva Kahta, y qué es la S de Buissera?
+* 50. Pass Time no tiene fin de año: ¿se comprueba la victoria al acabar el
+  periodo de paz, o en el siguiente fin de año? CASTLE espera al siguiente.
+* 51. Barrios italianos: en la foto de TTS deducimos Génova = blanca con cruz
+  roja, Pisa = roja con cruz blanca y Venecia = marrón con cruz roja.
+  ¿Correcto? ¿Y para qué sirve la ficha sin edificio?
 
 ## 16. Pendiente
-* Las respuestas de Daniel a las discrepancias anotadas en cada sección.
+* Las respuestas de Daniel a las preguntas 43 a 51.
+* Los nobles de 1110, cuando Daniel los pase del montaje de TTS.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
   Principality), cuando Daniel confirme cómo se cuentan.

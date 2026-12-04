@@ -56,10 +56,29 @@ NAMES = {"byzantium": "Byzantium", "seljuk": "Seljuks", "antioch": "Antioch", "a
 REL_NAMES = {"latin": "Latin", "orthodox": "Orthodox", "armenian": "Armenian", "sunni": "Sunni", "shia": "Shia",
              "minor": "Minor religions"}
 CUL_NAMES = {"arab": "Arab", "armenian": "Armenian", "byzantine": "Byzantine", "frank": "Frank",
-             "persian": "Persian", "turk": "Turk", "E": "E", "S": "S", None: "none printed"}
+             "persian": "Persian", "turk": "Turk", "E": "Egyptian", "S": "S (printed at Buissera only; asked)",
+             None: "none printed"}   # E = Egyptian (Daniel Hartsig, 4 Dec 2026; the E at Kahta is a misprint)
 POWER_RELIGION = {"jerusalem": "latin", "antioch": "latin", "artoquids": "sunni", "fatimids": "shia",
                   "byzantium": "orthodox", "seljuk": "sunni"}
 TRADE_MINUS = ("iq-venice", "iq-genoa", "iq-pisa", "devastation", "unrest")
+# Developed (Daniel Hartsig, 4 Dec 2026): a +1 marker on the location's DV.
+# Build Public Works places it "topped by 9 build tokens": with construction
+# tiles still on the location it is not developed yet.
+DEVELOP = ("plus-1-tile",)
+# Power abilities printed on the faction boards: "Trade income is halved and
+# harvest never produces econ" (Feudal Economy: Jerusalem, Antioch; Nomad
+# Economy: the Seljuks). Halves round up (Guidebook: "round up from 1/2").
+HALF_TRADE = {"jerusalem": "Feudal Economy", "antioch": "Feudal Economy", "seljuk": "Nomad Economy"}
+
+
+def halve_trade(power: str, gross: int) -> int:
+    """Trade income after the power's economy: halved, rounded up, for the
+    Feudal and Nomad economies. A Local Trade below 0 is not income and is
+    not halved (our reading)."""
+    if power in HALF_TRADE and gross > 0:
+        return (gross + 1) // 2
+    return gross
+BUILDING = ("construction-tile", "construction-tile-2", "construction-tile-3", "construction-tile-4")
 
 
 def owner_name(o: Optional[str]) -> str:
@@ -200,8 +219,9 @@ def local_trade(gv: dict, power: str, besieged: Iterable[str] = (), developed: I
     """Interim Turn 3, Local Trade, for one power: the capital earns its DV
     (+1 for being a capital), each owned Regional Center not besieged earns 2
     (the capital is one too), less 1 per Italian Quarter, devastation and
-    unrest in the power's locations, plus 1 per Developed centre or capital.
-    Checked against the faction boards' 1110 finances (Capital DV, Unbesieged
+    unrest in the power's locations, plus 1 per Developed centre or capital
+    (a +1 tile on it, or ticked by the player). The total may be below 0
+    (Daniel Hartsig, 4 Dec 2026). Checked against the faction boards' 1110 finances (Capital DV, Unbesieged
     RC x2, Dev/Unr/IT Qtr x-1): Jerusalem 4 + 4x2 - 3 IQ."""
     if power not in MAJORS:
         raise ValueError(f"No major power {power!r}")
@@ -209,6 +229,7 @@ def local_trade(gv: dict, power: str, besieged: Iterable[str] = (), developed: I
     besieged, developed = set(besieged or ()), set(developed or ())
     rows = []
     minus = _pieces_by_location(gv, TRADE_MINUS)
+    marks = _pieces_by_location(gv, DEVELOP + BUILDING)
     for l in locations():
         if ctl[l["id"]]["owner"] != power:
             continue
@@ -217,8 +238,13 @@ def local_trade(gv: dict, power: str, besieged: Iterable[str] = (), developed: I
         here = [BOARD.piece_name(m["p"]) for m in minus.get(l["id"], [])]
         if not major and not here:
             continue                               # a minor location counts only for what is on it
+        kinds = {m["p"] for m in marks.get(l["id"], [])}
+        tile = major and bool(kinds & set(DEVELOP))
+        building = bool(kinds & set(BUILDING))
         row = {"id": l["id"], "name": l["name"], "capital": cap, "dv": l.get("dv"), "besieged": False,
-               "centre": major, "base": 0, "minus": here, "developed": major and l["id"] in developed, "net": 0}
+               "centre": major, "base": 0, "minus": here, "developed_tile": tile and not building,
+               "developing": tile and building, "net": 0}
+        row["developed"] = major and (row["developed_tile"] or l["id"] in developed)
         if l["id"] in besieged and major:
             row["besieged"] = True
             if not cap:
@@ -229,9 +255,11 @@ def local_trade(gv: dict, power: str, besieged: Iterable[str] = (), developed: I
         row["net"] = row["base"] - len(row["minus"]) + (1 if row["developed"] else 0)
         rows.append(row)
     rows.sort(key=lambda r: (not r["capital"], not r["centre"], r["name"]))
-    total = max(0, sum(r["net"] for r in rows))
+    gross = sum(r["net"] for r in rows)
+    total = halve_trade(power, gross)
     cap = capital(power)
-    return {"power": power, "rows": rows, "total": total,
+    return {"power": power, "rows": rows, "gross": gross, "total": total, "halved": HALF_TRADE.get(power)
+            if total != gross else None,
             "capital": cap["id"] if cap else None,
             "capital_held": bool(cap and ctl[cap["id"]]["owner"] == power)}
 
@@ -269,8 +297,8 @@ def harvest(gv: dict, besieged: Iterable[str] = (), ctl: Optional[Dict[str, dict
         if good:
             for i in areas()[a]:
                 o = ctl[i]["owner"]
-                if o in MAJORS and i not in besieged:
-                    gain[o] += 1
+                if o in MAJORS and i not in besieged and o not in HALF_TRADE:
+                    gain[o] += 1            # Feudal and Nomad economies: harvest never produces econ
         income.update(gain)
         notes = []
         if poor >= 2:

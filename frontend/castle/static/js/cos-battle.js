@@ -9,27 +9,32 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const POWERS = ['jerusalem', 'antioch', 'artoquids', 'fatimids', 'byzantium', 'seljuk'];
 const LABEL = { jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids', fatimids: 'Fatimids', byzantium: 'Byzantium', seljuk: 'Seljuks' };
 const L = (f) => LABEL[f] || f;
-const DICE = [['combat', 'Combat (d10)'], ['advantage', 'Advantage (fort)'], ['move-plains', 'Move event: plains'],
+const DICE = [['combat', 'Combat (d10)'], ['advantage', 'Advantage'], ['move-plains', 'Move event: plains'],
   ['move-desert', 'Move event: desert'], ['move-mountains', 'Move event: mountains'], ['move-water', 'Move event: water'],
   ['pip', 'Pip (explodes on 2)'], ['d10', 'd10 (0-9)'], ['2d6', '2d6']];
 const TACTICS = { F: 'Feint', S: 'Skirmish', VS: 'Vanguard Strike', FD: 'Full Deployment', FR: 'Fighting Retreat' };
 const STR = { G: 'Garrison', M: 'Militia', P: 'Professional', H: 'Heavy' };
 const SIDE = { attackers: 'Attackers', defenders: 'Defenders' };
-// Fortification and port advantage dice (Guidebook 12.2.2), for the defenders who did not Vanguard Strike
-const FORTS = [['', 'None'], ['port1', 'Circled port: 1 die'], ['port2', 'Triangle port: 2 dice'],
-  ['town', 'Town or city: 1 per 2 defending units (only if the units equal its DV)'],
-  ['castle', 'Castle, strong walled city, metropolis: 1 per defending unit'], ['fortress', 'Fortress: 2 per defending unit']];
+// Advantage dice from fortifications and ports (Guidebook v20261101, Prepare
+// Engagement, as Daniel Hartsig revised it on 4 Dec 2026): per COMMITTED
+// friendly unit; breaches take 1 each off the fortification's dice; never more
+// than the location's DV. Not for a stack that Vanguard Strikes from inside.
+const FORTS = [['', 'None'], ['port1', 'Circled port: 1 per committed unit'], ['port2', 'Triangle port: 2 per committed unit'],
+  ['town', 'Town or city: 1 per 2 committed units'],
+  ['castle', 'Castle, strong walled city, metropolis: 1 per committed unit'], ['fortress', 'Fortress: 2 per committed unit']];
 
-function fortDice(kind, units, breaches, dv) {
+export function advantageDice(kind, units, breaches, dv) {
   let n = 0;
-  if (kind === 'port1') n = 1;
-  else if (kind === 'port2') n = 2;
-  else if (kind === 'town') n = units === dv ? Math.floor(units / 2) : 0;
+  if (kind === 'port1') n = units;
+  else if (kind === 'port2') n = 2 * units;
+  else if (kind === 'town') n = Math.ceil(units / 2);         // half rounds up (Rounding, page 1)
   else if (kind === 'castle') n = units;
   else if (kind === 'fortress') n = 2 * units;
-  if (!kind.startsWith('port')) n -= breaches;
-  return Math.max(0, n);
+  if (kind && !kind.startsWith('port')) n -= breaches;
+  n = Math.max(0, n);
+  return dv > 0 ? Math.min(n, dv) : n;
 }
+const committed = () => (S && S.rows ? S.rows.reduce((a, r) => a + (Number(r.n) || 0), 0) : 0);
 
 export function cosBattleBusy() {
   return !!(S && S.saving > 0);
@@ -38,7 +43,7 @@ export function cosBattleBusy() {
 async function locations() {
   if (S.locs) return S.locs;
   try {
-    const r = await fetch('/castle/static/data/cos-board.json?v=1');
+    const r = await fetch('/castle/static/data/cos-board.json?v=2');
     S.locs = r.ok ? (await r.json()).locations.map(l => l.name).sort() : [];
   } catch (e) { S.locs = []; }
   return S.locs;
@@ -183,13 +188,13 @@ function battleHtml(b, me, ro, inIt, locs) {
         <span class="text-muted text-xs">${esc(text[k] || '')}</span></label>`).join('')}</div>
       <div><strong>Committed units</strong> <div id="cos-bt-rowsbox">${rowsHtml()}</div></div>
       <label>Advantage dice <input type="number" id="cos-bt-adv" min="0" max="40" value="${pick ? pick.adv || 0 : 0}" title="Noble's tactical skill, fortification, port; the tactic's cavalry dice are added by the server"></label>
-      ${b.fortified && b.defenders.includes(S.me) ? `<details class="cos-bt-fort"><summary>Fortification dice</summary>
+      ${b.defenders.includes(S.me) ? `<details class="cos-bt-fort"><summary>Advantage dice from the fortification or the port</summary>
         <select id="cos-ft-kind">${FORTS.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
-        <label>Defending units (no garrisons) <input type="number" id="cos-ft-units" min="0" value="0"></label>
+        <span class="text-xs">For your committed units, counted from the table above (garrisons included)</span>
         <label>Breaches <input type="number" id="cos-ft-br" min="0" value="0"></label>
-        <label>DV <input type="number" id="cos-ft-dv" min="0" value="0"></label>
+        <label>DV of the location <input type="number" id="cos-ft-dv" min="0" value="0" title="The most dice granted; 0 = not capped"></label>
         <button class="btn-ghost btn-sm" id="cos-ft-add">Add to the advantage dice</button>
-        <span class="text-muted text-xs">Not if you Vanguard Strike.</span></details>` : ''}
+        <span class="text-muted text-xs">At most the DV. Fortifications: not if you Vanguard Strike.</span></details>` : ''}
       <label>Dice granted to the opponent <input type="number" id="cos-bt-gift" min="0" max="40" value="${pick ? pick.gift || 0 : 0}" title="A noble with a negative tactical skill"></label>
       <label>Shields cancel first <select id="cos-bt-shields"><option value="shatters">shatters (each turns into a rout)</option><option value="routs"${pick && pick.shields === 'routs' ? ' selected' : ''}>routs</option></select></label>
       <label><input type="checkbox" id="cos-bt-forage"${pick && pick.foraging ? ' checked' : ''}> This stack has a Foraging token</label>
@@ -268,7 +273,7 @@ function wire(host, game, ctx, b, me) {
   wireRows(host);
   const ft = q('#cos-ft-add');
   if (ft) ft.onclick = () => {
-    const n = fortDice(q('#cos-ft-kind').value, Number(q('#cos-ft-units').value) || 0, Number(q('#cos-ft-br').value) || 0, Number(q('#cos-ft-dv').value) || 0);
+    const n = advantageDice(q('#cos-ft-kind').value, committed(), Number(q('#cos-ft-br').value) || 0, Number(q('#cos-ft-dv').value) || 0);
     q('#cos-bt-adv').value = Number(q('#cos-bt-adv').value || 0) + n;
   };
   const pick = q('#cos-bt-pick');

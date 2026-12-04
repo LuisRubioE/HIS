@@ -24,11 +24,8 @@ INPUT_LABEL = {"titles": "Titles", "routes": "Route bonuses", "majority": "Major
 
 # (lowest count, VP) per box, left to right
 _CIVIC = [(0, 0), (1, 1), (3, 2), (6, 3), (8, 4), (11, 5), (13, 6), (16, WIN)]
-# Fatimids and Byzantium: the board prints 11-15 then 15-20, and 21-25 then
-# 25-30; 15 and 25 are read as the later box.
-# The Fatimid and Byzantine boards print 11-15 then 15-20, and 21-25 then 25-30:
-# the boxes run in steps of five (1, 6, 11, 16, 21, 26, 31), so 15 and 25 are
-# read as the end of the lower box (a provisional reading, question 16).
+# Fatimids and Byzantium: boxes of five, 1-5, 6-10, 11-15, 16-20, 21-25, 26-30,
+# 31+ (Daniel Hartsig, 4 Dec 2026, question 16; the boards of 4 Dec print it so).
 _CIVIC_BIG = [(0, 0), (1, 1), (6, 2), (11, 3), (16, 4), (21, 5), (26, 6), (31, WIN)]
 _POLITICAL = [(0, 0), (3, 1), (5, 2), (7, 3), (9, 4), (11, 5), (13, 6), (15, WIN)]
 _LATIN = [(0, 0), (5, 1), (10, 2), (15, 3), (20, 4), (25, 5), (30, 6), (35, WIN)]
@@ -44,7 +41,7 @@ TRACKS: Dict[str, Dict[str, list]] = {
                  "religious": _SHIA},
     "byzantium": {"campaign": [(0, 0), (6, 1), (7, 2), (8, 3), (9, 4), (10, 5), (11, 6), (12, WIN)], "civic": _CIVIC_BIG,
                   "religious": _ORTHODOX},
-    # the Seljuk board goes 0, 2, 3 ...: one title scores nothing
+    # the Seljuk board goes 0-1, 2, 3 ...: one title scores nothing (Daniel Hartsig, 4 Dec 2026)
     "seljuk": {"campaign": [(0, 0), (2, 1), (3, 2), (4, 3), (5, 4), (6, 5), (7, 6), (8, WIN)], "civic": _CIVIC,
                "religious": _SUNNI},
 }
@@ -152,14 +149,18 @@ def compute(gv: dict, positives: Dict[str, int]) -> Dict[str, dict]:
     return out
 
 
-def victory(scores: Dict[str, dict]) -> Optional[dict]:
-    """A WIN box wins at once; otherwise more than 20 VP and the most (alone)."""
+def victory(scores: Dict[str, dict], year_end: bool = True) -> Optional[dict]:
+    """A WIN box wins at once ("wins immediately"); otherwise more than 20 VP
+    and the most (alone), "at year's end" only (Year End, step 5; Daniel
+    Hartsig, 4 Dec 2026): ``year_end`` False checks the WIN boxes alone."""
     win = [p for p, s in scores.items() if s["wins"]]
     if len(win) == 1:
         p = win[0]
         return {"power": p, "how": f"WIN on the {', '.join(scores[p]['wins'])} track"}
     if len(win) > 1:
         return {"power": None, "how": "WIN boxes reached by " + ", ".join(win) + ": the players decide", "tied": win}
+    if not year_end:
+        return None
     best = max(s["total"] for s in scores.values())
     top = [p for p, s in scores.items() if s["total"] == best]
     if best > 20 and len(top) == 1:

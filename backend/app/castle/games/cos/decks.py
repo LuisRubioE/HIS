@@ -17,7 +17,8 @@ Unique, Mandatory"). "Mandatory" is only recorded: it is not CASTLE's
 
 What the server does (the rest is played by hand, as PIP's first version):
 
-* the 1110 deck set-up of the 2019 Scenario Guide (set_up_1110);
+* the 1110 deck set-up (set_up_1110), as Daniel Hartsig described it on
+  4 Dec 2026 where it differs from the Scenarios guide;
 * the New Year: the decade's unique cards and the draw to 3 + 3 (new_year);
 * a deck that runs out is made again from its own discard pile (refill).
 """
@@ -171,7 +172,7 @@ OFFERS = {
     "seljuk": ("Riots in Baghdad", "Danishmends Support Coup"),                     # Set B
     "antioch": ("Pontiff Supports the See of Antioch", "Banquet at Arms"),          # Set C
     "artoquids": ("Exodus", "Athanasius Quarrels with Bar-Sabuni"),                 # Set D
-    "jerusalem": ("Sack", "Holy Sepulcher Keys Returned"),                          # Set E
+    "jerusalem": ("Fear of Reprisal", "Holy Sepulcher Keys Returned"),              # Set E ("Sack" renamed)
     "fatimids": ("Nizari Seize Power", "Rubenid Sneak Attack"),                     # Set F
 }
 TOP = 30          # the decade's unique cards are shuffled into the top 30 cards
@@ -274,9 +275,20 @@ def set_up_1110(db, game) -> dict:
     db.flush()
     for deck in EVENT_DECKS:
         shuffle(db, game, deck, why=f"the 1110 {deck} deck")
-    # 5. the unique cards of 1095, 1100 and 1110: one each, the rest in the top 30
+    # 5. Daniel Hartsig, 4 Dec 2026: "the top 30 cards of the draw deck are removed,
+    #    the remaining 1095 cards and all of the 1110 cards are shuffled in, and all
+    #    are placed back on top of the deck before each player draws the rest of
+    #    their starting hand. The response draw deck follows a similar process."
+    #    No unique card is dealt to each player at the start (the guide's 8.5).
+    #    The dated cards are the unique ones; the commons, uncommons and rares are
+    #    undated and make the draw deck.
     uniques = [i for i in live if i.state == "in_deck" and rarity(i.card)["rarity"] == "Unique"]
-    out["uniques_dealt"] = _deal_uniques(db, game, uniques, why="the 1095-1110 unique cards")
+    out["top30"] = {}
+    for deck in EVENT_DECKS:
+        mine = [i for i in uniques if i.deck_type == deck]
+        if mine:
+            _into_top(db, game, deck, mine, why=f"the 1095 and 1110 {deck} cards into the top {TOP}")
+            out["top30"][deck] = len(mine)
     cos["first_new_year"] = True
     gv["cos"] = cos
     game.game_variables = gv
@@ -287,7 +299,8 @@ def set_up_1110(db, game) -> dict:
 
 def keep_offer(db, game, faction: str, keep_id: int) -> str:
     """The set's choice: keep ``keep_id``; the other card goes back face down to
-    its deck (shuffled in). Returns the name of the card returned."""
+    its deck, shuffled into the top 30 cards with the other 1095 and 1110 cards
+    (Daniel Hartsig, 4 Dec 2026). Returns the name of the card returned."""
     gv = dict(game.game_variables or {})
     cos = dict(gv.get("cos") or {})
     offers = dict(cos.get("offers") or {})
@@ -303,8 +316,9 @@ def keep_offer(db, game, faction: str, keep_id: int) -> str:
             inst.state, inst.held_by_player_id, inst.draw_order = "in_deck", None, None
             back.append(inst)
     db.flush()
-    for inst in back:
-        shuffle(db, game, inst.deck_type, why=f"{faction} returns a card face down")
+    for deck in {i.deck_type for i in back}:
+        _into_top(db, game, deck, [i for i in back if i.deck_type == deck],
+                  why=f"{faction} returns a card face down into the top {TOP}")
     offers.pop(faction)
     cos["offers"] = offers
     gv["cos"] = cos

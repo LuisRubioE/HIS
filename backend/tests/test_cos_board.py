@@ -55,8 +55,9 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     acre = [m for m in st["pieces"] if m["p"].startswith("iq-") and COSB.where("map", m["x"], m["y"]) == "Acre"]
     assert sorted(m["p"] for m in acre) == ["iq-genoa", "iq-venice"]
     assert len({(m["x"], m["y"]) for m in acre}) == 2                      # side by side, both visible
-    assert gv["cos"]["treasury"] == {"byzantium": 100, "fatimids": 100, "seljuk": 80,
-                                     "antioch": 60, "jerusalem": 60, "artoquids": 60}
+    # the treasuries printed on the 2026 faction boards (Daniel Hartsig: the boards are right)
+    assert gv["cos"]["treasury"] == {"byzantium": 100, "fatimids": 95, "seljuk": 18,
+                                     "antioch": 30, "jerusalem": 17, "artoquids": 10}
     # Damascus besieges Baalbek (1 breach); the Holy Warriors aim at Beirut, then Sidon
     where = {m["p"]: COSB.where("map", m["x"], m["y"]) for m in st["pieces"]}
     assert where["breach-tile-1"] == "Baalbek"
@@ -66,7 +67,8 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     todo = gv["cos"]["setup_todo"]
     assert gv["cos"]["setup_done"] == [] and len(todo) == 12
     assert any("King of Norway" in t for t in todo)
-    assert any(t.startswith("Available mercenaries") and "27: Militia Navy, Bedouin" in t for t in todo)
+    assert any(t.startswith("Available mercenaries by theater") and "Sinai: one each of Sudanese" in t for t in todo)
+    assert any("5 on each embassy" in t for t in todo) and not any("Kara" in t for t in todo)
     assert any("gibelet" in t.lower() and "arsuf" in t.lower() for t in todo)
     logs = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board_1110").all()
     assert len(logs) == 1

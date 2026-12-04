@@ -102,16 +102,35 @@ def test_the_year_end():
     # the automatic checks with the caliphs were rolled too
     assert {("fatimids", "fatimid_caliph"), ("seljuk", "abbasid"), ("artoquids", "abbasid")} <= set(by)
     assert st2["checks"] == {}
-    # the 1110 truces run the years the faction boards give (Byzantium-Seljuks 3);
-    # with none left a truce starts expiring, and goes a year later
-    assert st2["status"]["byzantium|seljuk"] == {"kind": "truce", "left": 2}
-    assert st2["status"]["damascus|jerusalem"] == {"kind": "truce", "left": 5}
-    st3 = st2
-    for _ in range(2):
-        st3, _, _ = R.year_end({R.KEY: st3}, lambda why: [3, 3])
-    assert st3["status"]["byzantium|seljuk"]["kind"] == "expiring"
-    st4, _, _ = R.year_end({R.KEY: st3}, lambda why: [3, 3])
-    assert "byzantium|seljuk" not in st4["status"]
+    # the year end leaves the truces alone: their timers tick in every interim
+    assert st2["status"] == _st()["status"]
+
+
+def test_truce_timers_tick_every_interim():
+    """Daniel Hartsig, 4 Dec 2026: the truce number is a timer, advanced in
+    every interim; the truce is removed when it runs out. Pass Time advances
+    all timers 6 times; a long pass removes all alliances and timers."""
+    gv = {R.KEY: _st()}
+    assert gv[R.KEY]["status"]["byzantium|seljuk"] == {"kind": "truce", "left": 3}
+    assert R.advance_timers(gv) == [] and gv[R.KEY]["status"]["byzantium|seljuk"]["left"] == 2
+    R.advance_timers(gv)
+    lines = R.advance_timers(gv)                    # the third interim: the 3-turn truces end
+    assert "byzantium|seljuk" not in gv[R.KEY]["status"] and gv[R.KEY]["status"]["damascus|jerusalem"]["left"] == 3
+    assert any("Byzantium" in l and "truce ends" in l for l in lines) and len(lines) == 3
+    assert len(R.advance_timers(gv, 6)) == 4 and gv[R.KEY]["status"] == {}
+    # an "expiring" truce left by an older game goes at the next tick
+    gv[R.KEY]["status"]["antioch|byzantium"] = {"kind": "expiring", "left": 0}
+    assert len(R.advance_timers(gv)) == 1 and gv[R.KEY]["status"] == {}
+    # a long pass: truces and alliances go, vassalage stays
+    gv = {R.KEY: _st()}
+    st, _, _ = R.apply_ops(gv, [{"op": "bond", "a": "jerusalem", "b": "antioch", "kind": "ally"},
+                                {"op": "bond", "a": "jerusalem", "b": "edessa", "kind": "vassal", "overlord": "jerusalem"}])
+    gv = {R.KEY: st}
+    bonds = {k: v["kind"] for k, v in st["bonds"].items()}
+    lines = R.long_peace(gv)
+    assert gv[R.KEY]["status"] == {} and "antioch|jerusalem" not in gv[R.KEY]["bonds"]
+    assert {k for k, v in bonds.items() if v == "vassal"} <= set(gv[R.KEY]["bonds"])
+    assert any("alliance is removed" in l for l in lines)
 
 
 def _game(new_game, db):

@@ -15,7 +15,8 @@ they do not, the Guidebook.
 
 State: game_variables.cos_rel =
   {"rel":    {power: {other: -2..2}},           both directions for two powers
-   "status": {"a|b": {"kind": "truce"|"expiring", "left": n}},
+   "status": {"a|b": {"kind": "truce", "left": n}},   n: the truce timer, in turns
+                                                 ("expiring" is an old game's 0)
    "bonds":  {"a|b": {"kind": "ally"} | {"kind": "vassal", "overlord": a}},
    "checks": {power: {other: n}}}                net +1/-1 markers to resolve
 The 1110 values are the workbook's (relations_1110.json).
@@ -375,23 +376,52 @@ def outcome(total: int, current: int) -> int:
     return step
 
 
+def advance_timers(gv: dict, times: int = 1) -> List[str]:
+    """Advance Timers, in every interim (Daniel Hartsig, 4 Dec 2026): each truce
+    timer ticks down by one; a truce whose timer runs out is removed. Pass Time
+    advances all timers 6 times. A truce left "expiring" by an older game has
+    no time left and goes at the next tick."""
+    st = copy.deepcopy(state(gv))
+    lines = []
+    for key, s in sorted(st["status"].items()):
+        if s.get("kind") not in ("truce", "expiring"):
+            continue
+        a, b = key.split("|")
+        left = 0 if s.get("kind") == "expiring" else int(s.get("left") or 0)
+        left -= times
+        if left <= 0:
+            st["status"].pop(key)
+            lines.append(f"{label(a)}–{label(b)}: the truce timer has run out, the truce ends")
+        else:
+            st["status"][key] = {"kind": "truce", "left": left}
+    gv[KEY] = st
+    return lines
+
+
+def long_peace(gv: dict) -> List[str]:
+    """A long Pass Time: "Remove all alliances and timers (including loans,
+    truces...)". Vassalage is not an alliance and stays."""
+    st = copy.deepcopy(state(gv))
+    lines = []
+    for key in sorted(st["status"]):
+        a, b = key.split("|")
+        lines.append(f"{label(a)}–{label(b)}: the truce is removed (long pass)")
+    st["status"] = {}
+    for key in sorted(k for k, v in st["bonds"].items() if v.get("kind") == "ally"):
+        a, b = key.split("|")
+        st["bonds"].pop(key)
+        lines.append(f"{label(a)}–{label(b)}: the alliance is removed (long pass)")
+    gv[KEY] = st
+    return lines
+
+
 def year_end(gv: dict, roll2d6) -> Tuple[dict, List[str], List[dict]]:
-    """The interim of turn 6: expiring truces go, the others count down, the
-    automatic checks are added (Shia and Sunni majors with their caliph, majors
-    with their major-power vassals), then every check is rolled: 2d6 + the
-    relation + the markers. ``roll2d6(why)`` returns the two dice."""
+    """The interim of turn 6: the automatic checks are added (Shia and Sunni
+    majors with their caliph, majors with their major-power vassals), then
+    every check is rolled: 2d6 + the relation + the markers. ``roll2d6(why)``
+    returns the two dice. (Truce timers tick in every interim: advance_timers.)"""
     st = copy.deepcopy(state(gv))
     lines, rolls = [], []
-    for key, s in list(st["status"].items()):
-        a, b = key.split("|")
-        if s.get("kind") == "expiring":
-            st["status"].pop(key)
-            lines.append(f"{label(a)}–{label(b)}: the truce has expired")
-        else:
-            s["left"] = int(s.get("left") or 0) - 1
-            if s["left"] <= 0:
-                s["kind"], s["left"] = "expiring", 0
-                lines.append(f"{label(a)}–{label(b)}: the truce is expiring")
     for maj, cal in CALIPH_OF.items():
         st["checks"].setdefault(maj, {})
         st["checks"][maj][cal] = st["checks"][maj].get(cal, 0) - 1

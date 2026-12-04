@@ -14,7 +14,7 @@ const NAME = { jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids
   mosul: 'Mosul', rubenids: 'Rubenids', tripoli: 'Tripoli', vasilids: 'Vasilids', independent: 'Independent' };
 const owner = (o) => o ? (NAME[o] || o) : 'Uncontrolled';
 const REL = { latin: 'Latin', orthodox: 'Orthodox', armenian: 'Armenian', sunni: 'Sunni', shia: 'Shia', minor: 'Minor religions' };
-const CUL = { arab: 'Arab', armenian: 'Armenian', byzantine: 'Byzantine', frank: 'Frank', persian: 'Persian', turk: 'Turk' };
+const CUL = { arab: 'Arab', armenian: 'Armenian', byzantine: 'Byzantine', frank: 'Frank', persian: 'Persian', turk: 'Turk', E: 'Egyptian', S: 'S (Buissera; asked)' };
 const cul = (c) => c ? (CUL[c] || c) : 'none printed';
 // who can be given a location with a marker (the NPPs only by going back to the printed block)
 const OWNERS = [...POWERS, 'danishmends'];
@@ -51,16 +51,24 @@ export async function renderCosControl(game, ctx) {
 }
 
 // Mirrors control.local_trade: the capital earns DV + 1, and 2 more as a
-// regional centre when not besieged; a besieged centre earns nothing.
+// regional centre when not besieged; a besieged centre earns nothing. A +1
+// tile on the location (no build tokens left on it) makes it Developed.
+const isDev = (r) => r.centre && (r.developed_tile || S.developed.has(r.id));
 function tradeNet(r) {
   const bes = r.centre && S.besieged.has(r.id);
   if (bes && !r.capital) return 0;
   const base = (r.capital ? (r.dv || 0) + 1 : 0) + (r.centre && !bes ? 2 : 0);
-  return base - r.minus.length + (r.centre && S.developed.has(r.id) ? 1 : 0);
+  return base - r.minus.length + (isDev(r) ? 1 : 0);
 }
 
+// Faction boards: "Trade income is halved" (Feudal Economy: Jerusalem, Antioch;
+// Nomad Economy: the Seljuks), rounded up; a loss is not halved. Mirrors
+// control.halve_trade.
+const HALF_TRADE = { jerusalem: 'Feudal Economy', antioch: 'Feudal Economy', seljuk: 'Nomad Economy' };
+const tradeGross = (t) => t.rows.reduce((a, r) => a + tradeNet(r), 0);     // may be below 0 (Daniel Hartsig)
 function tradeTotal(t) {
-  return Math.max(0, t.rows.reduce((a, r) => a + tradeNet(r), 0));
+  const g = tradeGross(t);
+  return HALF_TRADE[t.power] && g > 0 ? Math.ceil(g / 2) : g;
 }
 
 function html(ctx) {
@@ -93,14 +101,17 @@ function tradeHtml(p) {
   const lines = t.rows.map(r => `<li data-id="${esc(r.id)}">${esc(r.name)}: ${r.capital ? `DV ${r.dv} +1 capital, +2 centre` : r.centre ? '2' : 'not a centre'}
       ${r.minus.length ? ` −${r.minus.length} (${esc(r.minus.join(', '))})` : ''}
       ${r.centre ? `<label class="text-xs"><input type="checkbox" class="cos-ctl-bes" ${S.besieged.has(r.id) ? 'checked' : ''}> besieged</label>
-      <label class="text-xs"><input type="checkbox" class="cos-ctl-dev" ${S.developed.has(r.id) ? 'checked' : ''}> developed (+1)</label>` : ''}
+      ${r.developed_tile ? '<span class="text-xs">developed (+1 tile on the map)</span>'
+        : `<label class="text-xs" title="Developed: a +1 marker on the location's DV. CASTLE sees a +1 tile placed at the lower right of the location; tick it if the tile is elsewhere">
+          <input type="checkbox" class="cos-ctl-dev" ${S.developed.has(r.id) ? 'checked' : ''}> developed (+1)</label>${r.developing ? ' <span class="text-xs text-muted">(+1 tile under build tokens: not yet)</span>' : ''}`}` : ''}
       → <strong>${tradeNet(r)}</strong></li>`).join('');
   return `<div class="cos-ctl-box"><strong>Your Local Trade</strong> <span class="text-muted text-xs">(Interim Turn 3: the capital earns its DV + 1;
       each owned regional centre not besieged, the capital too, 2; −1 per Italian Quarter, devastation and unrest in your locations; +1 if Developed.
-      As on the faction board's Finances)</span>
+      As on the faction board's Finances. It may be below 0: a treasury that cannot pay stops at 0 and the power suffers Civil War)</span>
     ${t.capital_held ? '' : `<p class="text-xs"><strong>Your capital is not yours:</strong> it earns nothing.</p>`}
     <ul class="cos-ctl-list">${lines || '<li>No regional centre</li>'}</ul>
-    <button class="btn-primary btn-sm" id="cos-ctl-trade" ${done ? 'disabled' : ''}>${done ? 'Collected this year' : `Collect ${tradeTotal(t)} econ into the treasury`}</button></div>`;
+    ${HALF_TRADE[p] && tradeGross(t) > 0 ? `<p class="text-xs">${tradeGross(t)} econ, halved by your ${HALF_TRADE[p]} (rounded up): <strong>${tradeTotal(t)}</strong>. Your harvest never produces econ.</p>` : ''}
+    <button class="btn-primary btn-sm" id="cos-ctl-trade" ${done ? 'disabled' : ''}>${done ? 'Collected this year' : tradeTotal(t) < 0 ? `Pay ${-tradeTotal(t)} econ of Local Trade from the treasury` : `Collect ${tradeTotal(t)} econ into the treasury`}</button></div>`;
 }
 
 function harvestHtml(ro) {
@@ -180,7 +191,9 @@ function wire(host, game, ctx) {
   const trade = host.querySelector('#cos-ctl-trade');
   if (trade) trade.onclick = () => {
     const t = S.data.trade[me];
-    if (confirm(`Collect ${tradeTotal(t)} econ of Local Trade into your treasury? Once a year.`))
+    const n = tradeTotal(t);
+    if (confirm(n < 0 ? `Local Trade is ${n}: pay ${-n} econ from your treasury? If it cannot pay, it stops at 0 and you suffer Civil War. Once a year.`
+      : `Collect ${n} econ of Local Trade into your treasury? Once a year.`))
       send({ action: 'trade', besieged: [...S.besieged], developed: [...S.developed] }, trade);
   };
   const harvest = host.querySelector('#cos-ctl-harvest');

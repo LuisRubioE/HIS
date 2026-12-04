@@ -62,6 +62,11 @@ def test_foreign_trade():
     t = U.foreign_trade(imports=2, exports=1, pilgrims=1, bonus=3)
     assert t["total"] == 2 + 2 + 3 + 3
     assert U.foreign_line("Antioch", t, 10, 20).startswith("Antioch collects Foreign Trade: 10 econ (10 → 20)")
+    # Feudal and Nomad economies: trade income halved, rounded up
+    h = U.foreign_trade(imports=2, exports=1, pilgrims=1, bonus=2, power="seljuk")
+    assert h["gross"] == 9 and h["total"] == 5 and h["halved"] == "Nomad Economy"
+    assert "9 halved by its Nomad Economy" in U.foreign_line("Seljuks", h, 0, 5)
+    assert U.foreign_trade(imports=3, power="byzantium")["total"] == 3
 
 
 def test_the_route_rolls_charges_and_credits_once_a_year(new_game, db, player_api):
@@ -84,7 +89,7 @@ def test_the_route_rolls_charges_and_credits_once_a_year(new_game, db, player_ap
     assert up("jerusalem", action="wages", counts={"army": 1}).status_code == 400          # once a year
     assert up("antioch", action="wages", counts={"army": 999, "naval": 999}).status_code == 400           # its treasury is short
     r = up("jerusalem", action="foreign", imports=1, exports=2, pilgrims=1, bonus=2)
-    assert r.status_code == 200 and r.json()["treasury"]["jerusalem"] == 15 + 1 + 4 + 3 + 2
+    assert r.status_code == 200 and r.json()["treasury"]["jerusalem"] == 15 + 5      # 1 + 4 + 3 + 2, halved
     assert up("jerusalem", action="foreign", imports=1).status_code == 400
     assert up("jerusalem", action="loot").status_code == 400
 
