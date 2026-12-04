@@ -722,6 +722,47 @@ def _tm_beltranejos_beaten(b: _TmBoard) -> bool:
     return bool(homes) and not any(b.controller(sid) == "beltranejos" for sid in homes)
 
 
+def tm_tordesillas(db: Session, game: models.CastleGame, turn: int, ended: int,
+                   user_id: Optional[int], user_name: str) -> bool:
+    """TM-031 Treaty of Tordesillas (20.4), playable while the Peace of Alcaçovas is
+    in force: the Beltranejos surrender (22.1), the treaty marked (a war between
+    Spain and Portugal costs 6 CP, piracy between them by Nao 3 CP), the war at
+    sea over, Portugal 2 VP. The settlement limits it sets (Portugal not in zones 7
+    and 8, Spain not in 4 to 6) are kept in the flag for the founding of settlements."""
+    gv = dict(game.game_variables or {})
+    if not gv.get("peace_alcacovas"):
+        _log(db, game.id, turn, user_id, user_name, "tm_event",
+             {"nid": "TM-031", "note": "not playable: the Peace of Alcaçovas is not in force"})
+        return False
+    _tm_beltranejos_surrender(db, game, turn, ended, user_id, user_name, why="tordesillas")
+    gv = dict(game.game_variables or {})
+    gv["treaty_tordesillas"] = True
+    ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+    sea = [m for m in ms if m.get("type") == "war_at_sea"]
+    gv["tm_markers"] = [m for m in ms if m not in sea]
+    tv = (gv.get("tm_vp") or {}).get("store") or {}
+    if not any(isinstance(x, dict) and x.get("type") == "vp_tordesillas" for x in tv.get("portugal") or []):
+        _tm_add_vp(gv, "portugal", [{"type": "vp_tordesillas", "label": "Treaty of Tordesillas (2 VP)", "vp": 2}])
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_event",
+         {"nid": "TM-031", "vp_to": "portugal", "vp": 2,
+          "note": "the Treaty of Tordesillas: war between Spain and Portugal now costs 6 CP, piracy between them 3 CP"
+                  + ("; the war at sea is over" if sea else "")})
+    return True
+
+
+def tm_alcacovas_unmet(b: _TmBoard) -> Optional[str]:
+    """TM-106: playable if Castile controls 1 or more Beltranejos home keys or 2
+    or more Beltranejos strategic home spaces. None when it may be played."""
+    homes = [(sid, sp.get("type")) for sid, sp in b.spaces.items() if "beltranejos" in (sp.get("home"), sp.get("home2"))]
+    castile = ("castile", "spain")          # a plain Spanish control marker is Castile's here
+    keys = sum(1 for sid, t in homes if t == "key" and b.controller(sid) in castile)
+    strat = sum(1 for sid, t in homes if t == "strategic" and b.controller(sid) in castile)
+    if keys >= 1 or strat >= 2:
+        return None
+    return f"Castile controls {keys} Beltranejos home key{'s' if keys != 1 else ''} and {strat} strategic home space{'s' if strat != 1 else ''} (1 key or 2 strategic needed)"
+
+
 def _tm_beltranejos_surrender(db: Session, game: models.CastleGame, turn: int, ended: int,
                               user_id: Optional[int], user_name: str, why: str) -> bool:
     gv = dict(game.game_variables or {})
@@ -7564,7 +7605,7 @@ def play_card(
             db, game, card.card_natural_id, turn, user_id, user_name, card.name,
         )
         if game.game_type_code == "tm" and card.card_natural_id == TM_TORDESILLAS_CARD:
-            _tm_beltranejos_surrender(db, game, turn, turn, user_id, user_name, why="tordesillas")
+            tm_tordesillas(db, game, turn, turn, user_id, user_name)
         if game.game_type_code == "tm":
             from .games.tm import events as _tm_events
             if _tm_events.has_handler(card.card_natural_id):
@@ -8858,6 +8899,12 @@ def _tm_maybe_flip_toggle_for_card(
     gv = dict(game.game_variables or {})
     if gv.get(toggle_key):
         return
+    if card_natural_id == "TM-106" and gv.get("tm_board") and isinstance(gv.get("tm_markers"), list):
+        why = tm_alcacovas_unmet(_TmBoard(game, turn))
+        if why:
+            _log(db, game.id, turn, user_id, user_name, "tm_event",
+                 {"nid": "TM-106", "note": f"not playable: {why}; the Peace of Alcaçovas is not signed"})
+            return
     gv[toggle_key] = True
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
@@ -8953,7 +9000,7 @@ def _tm_process_forced_cards(
             from .games.tm.events_db import EventPort
             _tm_events.forced(EventPort(db, game, user_id, user_name), natural_id, inst.card.name)
         if natural_id == TM_TORDESILLAS_CARD:
-            _tm_beltranejos_surrender(db, game, old_turn, old_turn, user_id, user_name, why="tordesillas")
+            tm_tordesillas(db, game, old_turn, old_turn, user_id, user_name)
         if natural_id == TM_ALGIERS_CARD:
             halted = True
             _log(db, game.id, old_turn, user_id, user_name, "tm_algiers_interrupt", {

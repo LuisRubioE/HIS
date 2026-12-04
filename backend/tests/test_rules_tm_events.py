@@ -915,11 +915,17 @@ def test_settlement_surrenders_and_without_declaration():
     port = FakeCols(_cols(_gv(), explored=("ocean_1",)))
     p = _play(port, "TM-093", "portugal")
     assert {o["value"] for o in _field_of(p, "colony")["options"]} == {"cape_verde", "elmina"}     # zone 2 not explored
-    EV.answer(port, "portugal", {"colony": "cape_verde"})
+    EV.answer(port, "portugal", {"colony": "cape_verde", "pool": "yes"})
     assert port._gv["colonies"]["cape_verde"]["owner"] == "portugal"
     assert ("colony_take", {"name": "cape_verde", "state": "in_hand", "to": "portugal"}) in port.journal
     port = FakeCols(_cols(_gv()))
     assert _play(port, "TM-098", "portugal") is None                                  # nothing explored
+    port = FakeCols(_cols(_gv(), explored=("ocean_1",)))
+    _play(port, "TM-093", "portugal")
+    EV.answer(port, "portugal", {"colony": "cape_verde", "pool": "no"})               # no counter left: removed
+    assert port._gv["colonies"]["cape_verde"]["owner"] == "none"
+    assert ("colony_take", {"name": "cape_verde", "state": "in_hand", "to": "portugal"}) in port.journal
+    assert "removed" in port.logged("tm_event")[-1]["note"]
 
 
 def test_natural_disasters():
@@ -954,7 +960,7 @@ def test_settlement_surrenders_for_real(new_game, admin_api, db):
     assert rid
     port = EventPort(db, game, 1, "t")
     EV.on_play(port, "TM-093", "Settlement Surrenders", "portugal")
-    EV.answer(port, "portugal", {"colony": "cape_verde"})
+    EV.answer(port, "portugal", {"colony": "cape_verde", "pool": "yes"})
     db.commit()
     game = db.query(cm.CastleGame).get(gid)
     assert game.game_variables["colonies"]["cape_verde"]["owner"] == "portugal"
@@ -986,7 +992,9 @@ def test_columbus_discovers_the_new_world():
     assert p["asks"] == "spain"
     EV.answer(port, "spain", {"nao": "nao_s01", "spot": "hispaniola"})
     assert _vp(port, "spain") == ["vp_voyages_s"] and port._gv["colonies"]["hispaniola"]["owner"] == "spain"
-    assert not any(m.get("id") == "nao_s01" for m in port._gv["tm_markers"]) and port.cps == [("france", 4)]
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "nao_s01")["space"] == "turn_track"
+    assert port.cps == [("france", 4)] and ("spain", "naval") not in port.drawn    # the resource goes onto the settlement
+    assert port._gv["tm_founded"]["voyage"] == {"ocean_7": "spain"}
     from app.castle.games.tm import weddings as W
     assert W.explored_by(port._gv, "ocean_7", "spain")
 
@@ -997,9 +1005,15 @@ def test_etaples_brings_the_garrison_home():
         {"kind": "unit", "space": "england_garrison", "ctype": "france.inf.1", "v": 1, "face": "R"},
         {"kind": "leader", "space": "england_garrison", "id": "casanove"}]
     port = FakeHands(gv)
-    _play(port, "TM-030", "spain")
-    assert not any(m.get("space") == "england_garrison" for m in port._gv["tm_markers"])
+    p = _play(port, "TM-030", "spain")
     assert port._gv["tm_vp"]["flags"]["france"]["etaples"]
+    if p:                                                        # several French home ports: France picks one
+        assert p["asks"] == "france" and next(m for m in port._gv["tm_markers"] if m.get("ctype") == "france.inf.1"
+                                              and m.get("face") == "R" and m.get("space") == "paris")
+        where = _field_of(p, "port")["options"][-1]["value"]
+        EV.answer(port, "france", {"port": where})
+        assert next(m for m in port._gv["tm_markers"] if m.get("id") == "casanove")["space"] == where
+    assert not any(m.get("space") == "england_garrison" for m in port._gv["tm_markers"])
 
 
 def test_diplomatic_movements_and_raids():
@@ -1009,7 +1023,21 @@ def test_diplomatic_movements_and_raids():
     _play(port, "TM-072", "france")
     EV.answer(port, "france", {"minor": "navarre"})
     assert port._gv["tm_minors"]["navarre"]["control"] == "france"
+    gv = _gv()                                                             # France's second card: too late
+    gv["tm_impulse"] = {"turn": 1, "n": 2, "current": "france", "passes": 0,
+                        "log": [{"player": "france", "kind": "ops", "cp": 3}, {"player": "france", "kind": "event", "cp": 0}]}
+    port = FakeHands(gv)
+    assert _play(port, "TM-072", "france") is None and "not playable" in port.logged("tm_event")[-1]["note"]
+    port = FakeHands(gv)
+    port.headline_now = False
+    assert EV.on_play(port, "TM-072", "Diplomatic Movements", "france", headline=True)   # as a headline it may
     port = FakeHands(_gv())
+    assert _play(port, "TM-084", "muslim") is None and not port.stolen      # no Nasrid cavalry in reach
+    assert "not playable" in port.logged("tm_event")[-1]["note"]
+    gv = _gv()
+    gv["tm_markers"].append(EV.unit_marker("nasrid", "cav", "granada"))  # Granada, Loja (Nasrid), Córdoba (Castile)
+    assert EV.raids_source(gv, 1) == ("granada", "cordoba")
+    port = FakeHands(gv)
     p = _play(port, "TM-084", "muslim")
     assert port.stolen == [("spain", "muslim")]
     if p:

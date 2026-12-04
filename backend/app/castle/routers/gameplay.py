@@ -1938,6 +1938,54 @@ def tm_piracy(
     return {"engagement": _public(st)}
 
 
+class _TmFoundIn(BaseModel):
+    nao: str
+    colony: str
+
+
+@router.post("/games/{game_id}/tm/found-settlement")
+def tm_found_settlement(
+    game_id: int, body: _TmFoundIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A Nao founds a settlement on the Exploration Map (16.6; castle/games/tm/founding.py):
+    the Nao to the Turn Track, the settlement the player's, a naval resource on it."""
+    import copy as _copy
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import founding as tm_found
+    from ..games.tm import moves as tm_mv
+    game = _tm_participant(db, game_id, current_user)
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+    if not player or (player not in owned and not mod):
+        raise HTTPException(403, "Say for which player the settlement is")
+    turn = game.current_turn or 1
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        rep = tm_found.found(gv, turn, player, body.nao, body.colony)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, gv)
+    try:
+        deck_engine.tm_set_colony_owner(db, game, body.colony, player, current_user.id, current_user.display_name,
+                                        acting_faction=player)
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    _tm_record_warnings(db, game, current_user, rep["warnings"], "Found a settlement", rep["zone"], body.colony)
+    vp = rep.get("vp") or {}
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_settlement_founded", {
+        "faction": player, "colony": body.colony, "colony_name": tm_found.name(body.colony), "zone": rep["zone"],
+        "zone_name": tm_mv.place_name(rep["zone"]), "nao": body.nao,
+        "nao_name": tm_mv.item_name({"kind": "nao", "id": body.nao}),
+        "warnings": rep["warnings"], **({"vp": vp["vp"], "vp_to": vp["player"]} if vp else {})})
+    db.commit()
+    return {"ok": True, "warnings": rep["warnings"], "vp": rep.get("vp")}
+
+
 class _TmNaoPiracyIn(BaseModel):
     nao: str
     target: str
@@ -1970,7 +2018,7 @@ def tm_nao_piracy(
     _tm_record_warnings(db, game, current_user, st.get("warnings") or [], "Piracy", st.get("to") or "", st.get("to") or "")
     if not body.event:
         deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
-                                note=body.nao)
+                                cp=tm_op.piracy_cp(game.game_variables or {}, player, body.target), note=body.nao)
     db.commit()
     return {"engagement": _public(st)}
 

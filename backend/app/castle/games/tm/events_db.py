@@ -114,3 +114,32 @@ class EventPort(DbPort):
         if not isinstance(col, dict):
             return False
         return de._tm_refill_single_colony(self.db, self.game, name, col, self.turn(), self.uid, self.uname) is not None
+
+    def resource_to_nao(self, faction: str, nid: str) -> bool:
+        """A naval resource drawn from the pool onto one of the player's Naos (its
+        loot box, as piracy loot is kept): TM-108. False with no free box, no room
+        on the Nao (two resources, one if damaged) or an empty pool."""
+        from datetime import datetime, timezone
+        from ... import models as m
+        from . import ocean_piracy as OP
+        gv = self.gv()
+        nao = OP.nao_marker(gv, nid)
+        pl = self._player(faction)
+        if nao is None or pl is None:
+            return False
+        c = OP.container_of(self, gv, nid, faction)
+        if c is None or len(self.loot_ids(faction, c)) >= OP.capacity(bool(nao.get("damaged"))):
+            return False
+        inst = (self.db.query(m.CastleGameCardInstance)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.deck_type == "naval",
+                        m.CastleGameCardInstance.state == "in_deck")
+                .order_by(m.CastleGameCardInstance.draw_order.asc().nullslast(), m.CastleGameCardInstance.id).first())
+        if inst is None:
+            return False
+        inst.state, inst.held_by_player_id, inst.loot_container = "stored_loot", pl.id, c
+        inst.drawn_at = datetime.now(timezone.utc)
+        self.db.flush()
+        loot = dict(gv.get(OP.LOOT_KEY) or {})
+        loot[nid] = c
+        self.save_gv(dict(gv, **{OP.LOOT_KEY: loot}))
+        return True

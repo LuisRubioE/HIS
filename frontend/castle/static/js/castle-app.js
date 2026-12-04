@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=93';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=91';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=94';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=92';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=5';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -9567,6 +9567,13 @@ function _formatLogEntryText(e) {
     case 'draw_naval_to_loot':       return `${f(d.faction)} drew a random naval resource into their loot`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (back to the pool)</span>`;
     case 'draw_cp_resource_failed':  return `<span class="text-muted">${d.reason ? `${esc(d.reason)}: ` : ''}${f(d.faction)} tried to draw a CP resource but there is none left in the pool</span>`;
+    case 'tm_kemal_back':
+      return d.back ? '⚓ Kemal Reis goes back to the North Africans at the next Card Draw Phase (North African Aid)'
+        : '⚓ Kemal Reis stays a Nasrid naval leader (North African Aid)';
+    case 'tm_settlement_founded':
+      return `🏗 ${f(d.faction)} founds a settlement at <strong>${esc(d.colony_name || d.colony || '?')}</strong> (${esc(d.zone_name || '')}): `
+        + `the Nao ${esc(d.nao_name || '')} goes to the Turn Track${d.vp ? `; ${f(d.vp_to)} +${d.vp} VP (Overseas Voyage)` : ''}`
+        + `${(d.warnings || []).length ? ` <span class="text-muted">⚠ ${d.warnings.map(esc).join('; ')}</span>` : ''}`;
     case 'colony_owner_changed': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
       return `${f(d.actor_faction || d.new_owner)} changed <strong>${cn}</strong> owner: ${f(d.old_owner)} → ${f(d.new_owner)}${d.fortress_removed ? ' (its fortress is removed)' : ''}`;
@@ -9912,6 +9919,7 @@ function _formatLogEntryText(e) {
       if (d.war) parts.push(esc(d.war));
       if (d.vp_to) parts.push(`${factionTag(d.vp_to)} +${d.vp || 1} VP`);
       if (d.vp && !d.vp_to) parts.push(`+${d.vp} VP`);
+      if (d.kemal) parts.push(esc(d.kemal));
       if (d.note) parts.push(esc(d.note));
       return `🕊 ${esc(d.name || d.nid)} (${P(d.player)}): ${parts.join(' · ') || 'nothing to change'}`;
     }

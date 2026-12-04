@@ -537,6 +537,10 @@ function renderPanel() {
     h += `<div class="tm-row ${pk ? 'picked' : ''}" data-item="${m.kind}:${m.id}">`;
     if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="${key}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
     h += `${ctrImg(m, 38)} <span>${ESC(name)}</span>`;
+    if (m.kind === 'leader' && m.loaned) {
+      h += ` <span class="text-muted text-xs" title="${m.loan === 'aid' ? 'North African Aid (20.8): a Nasrid naval leader until a Card Draw Phase in which he goes back' : 'Admiralty: loaned to the Nasrids for the rest of the turn'}">loaned to the ${ESC(powerName(m.loaned))}${m.loan === 'aid' && m.back ? ', back to the North Africans at the next Card Draw' : ''}</span>`;
+      if (!ro && m.loan === 'aid') h += ` <button class="btn-ghost btn-sm" data-act="kemal-back" data-back="${m.back ? '0' : '1'}" title="In the next Card Draw Phase he goes back to the North Africans, placed as if returning from the Turn Track">${m.back ? 'Keep him with the Nasrids' : 'Send him back at the next Card Draw'}</button>`;
+    }
     if (!ro && !pk) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="moveitem">⤳ Move</button>
       ${m.kind === 'nao' ? `<button class="btn-ghost btn-sm" data-act="damage">${m.damaged ? 'Repair' : 'Damage'}</button>` : ''}
       <button class="btn-ghost btn-sm" data-act="delitem" title="${toTurnTrack(it, place) ? 'Eliminated: to the Turn Track' : place === 'turn_track' ? 'Back to the pool' : 'Off the map'}">✕</button></span>`;
@@ -661,6 +665,15 @@ function renderColonyPanel(box, place) {
     h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${mark} <strong>${own === 'none' ? 'nobody' : FACTION_NAME[own]}</strong>`;
     if (!ro && !caravan) h += `<select id="tm-col-owner" style="margin-left:auto">${['none', ...FACTIONS].map(f =>
       `<option value="${f}" ${f === own ? 'selected' : ''}>${f === 'none' ? '— nobody —' : FACTION_NAME[f]}</option>`).join('')}</select>`;
+    // 16.6: a Nao of the player in this Ocean Zone founds the settlement (the server checks it and draws the resource)
+    if (!ro && !caravan && own === 'none') {
+      const zone = 'ocean_' + st.ocean;
+      const naos = S.markers.filter(m => m.kind === 'nao' && m.space === zone);
+      h += `</div><div class="tm-row"><span class="tm-lbl">Found it</span>${naos.length
+        ? `<select id="tm-found-nao">${naos.map(m => `<option value="${ESC(m.id)}">${ESC(itemName({ kind: 'nao', id: m.id }))}</option>`).join('')}</select>
+           <button class="btn-primary btn-sm" data-act="found" style="margin-left:auto">Found settlement</button>`
+        : `<span class="text-muted text-xs">a Nao of yours in Ocean Zone ${st.ocean} founds it (16.6)</span>`}`;
+    }
     h += `</div><div class="tm-row"><span class="tm-lbl">${caravan ? 'Caravan resource' : 'Naval resource'}</span>${c.resource_id != null
       ? ctrImg({ kind: 'status', type: caravan ? 'resource_caravan' : 'resource_naval' }, 30) + ' waiting to be collected'
       : '<span class="text-muted">none</span>'}<span class="text-muted text-xs" style="margin-left:auto">collected from Settlements &amp; Caravans</span></div>`;
@@ -693,6 +706,15 @@ function renderColonyPanel(box, place) {
   box.innerHTML = h;
   box.classList.remove('hidden');
   box.querySelector('[data-act="close"]').addEventListener('click', () => { S.place = null; renderPanel(); });
+  box.querySelector('[data-act="found"]')?.addEventListener('click', async () => {
+    const nao = box.querySelector('#tm-found-nao')?.value;
+    if (!nao) return;
+    try {
+      const r = await S.ctx.api.tmFoundSettlement(S.game.id, { nao, colony: place }, S.ctx.faction());
+      if ((r.warnings || []).length) alert('Founded, with a warning:\n' + r.warnings.join('\n'));
+      S.ctx.reload();
+    } catch (e) { alert('Not founded: ' + e.message); }
+  });
   box.querySelector('[data-act="naomove"]')?.addEventListener('click', () => {
     const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
     if (nao) { _moving = { from: place, picks: [{ item: { kind: 'nao', id: nao.id } }] }; renderPanel(); }
@@ -810,6 +832,10 @@ function wirePanel(box) {
       const to = face === 'C' ? 'S' : 'C';
       const m = stackAt(place, cls)[0];
       if (m) { m.face = to; persist(`⇄ ${placeName(place)}: 1 ${powerName(power)} ${FACE_LABEL[face].replace(/s$/, '')} → ${FACE_LABEL[to].replace(/s$/, '')}`); }
+    }
+    else if (act === 'kemal-back') {
+      S.ctx.api.tmKemalBack(S.game.id, b.dataset.back === '1', S.ctx.faction()).then(() => S.ctx.reload()).catch(e => alert('Not changed: ' + e.message));
+      return;
     }
     else if (act === 'moveitem') { const [kind, id] = item.split(':'); _moving = { from: place, picks: [{ item: { kind, id } }] }; }
     else if (act === 'damage') {

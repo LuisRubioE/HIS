@@ -117,6 +117,12 @@ def nao_hits(damaged: bool, hits: int) -> str:
     return "damaged" if hits == 1 else "unharmed"
 
 
+def piracy_cp(gv, player: str, target: str):
+    """3 CP between Spain and Portugal under the Treaty of Tordesillas (20.4); else
+    None, the action's own cost (16.5's 2, or a free one an event gave)."""
+    return 3 if gv.get("treaty_tordesillas") and {player, target} == {"spain", "portugal"} else None
+
+
 def capacity(damaged: bool) -> int:
     return 1 if damaged else 2
 

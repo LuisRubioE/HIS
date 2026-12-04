@@ -65,16 +65,24 @@ REGISTRY: Dict[str, dict] = {
     "TM-062": _e("partial", "Cancels a card in the battle windows, and the events the server resolves (if its holder asks to pause).",
                  "Cancelling any other card."),
     # rulers and Popes (Phase 1)
-    **{n: _e("partial", "The new ruler (Charisma, Administrative Value).", "Anything else the card says.")
-       for n in ("TM-025", "TM-026", "TM-037", "TM-038")},
+    "TM-025": _e("auto", "Boabdil as Muslim ruler when its conditions are met (asked when played, rechecked each Winter from Turn 5), "
+                         "his Administrative Rating 1 while the Nasrids hold Gibraltar, and the card out of play when they surrender."),
+    "TM-026": _e("partial", "The new ruler (Charisma, Administrative Value); the Leader Table replaces Muley Hacén's counter with "
+                            "Boabdil in Turn 3.",
+                 "Whether Muley Hacén's leader counter leaves the map at once when the card is played before Turn 3."),
+    "TM-037": _e("partial", "The new ruler (Charisma, Administrative Value).", "Anything else the card says."),
+    "TM-038": _e("partial", "The new ruler (Charisma, Administrative Value) and the card drawn by its player.",
+                 "In the next Card Draw Phase, Spain showing 3 cards to France, who keeps one."),
     **{n: _e("auto", "The new ruler, and the new leader replaces the old one on the map (18.x Leaders).")
        for n in ("TM-018", "TM-020", "TM-035", "TM-040")},
     **{n: _e("partial", "The new Pope.", "Resolving control of the Papacy (21.7).")
        for n in ("TM-015", "TM-027", "TM-032", "TM-039", "TM-041")},
     "TM-022": _e("partial", "Starts the Reconquest (the state of war).", "Zahara, its units and the VP."),
-    "TM-106": _e("partial", "Signs the Peace of Alcaçovas and its clean-up.", "Checking that Castile meets the condition."),
+    "TM-106": _e("auto", "Checks that Castile holds a Beltranejos home key or two of their strategic home spaces, then signs the Peace of Alcaçovas and its clean-up."),
     "TM-118": _e("partial", "Marks the Treaty of Barcelona.", "Ferdinand, Roussillon and the peace."),
-    "TM-031": _e("partial", "The Beltranejos surrender.", "The rest of 20.4."),
+    "TM-031": _e("auto", "Checks the Peace of Alcaçovas is in force; the Beltranejos surrender; the treaty marked (a war between "
+                         "Spain and Portugal costs 6 CP, piracy between them 3 CP); the war at sea over; Portugal's 2 VP. "
+                         "Founding a settlement warns of the limits (Portugal not in Ocean Zones 7 and 8, Spain not in 4 to 6)."),
     "TM-074": _e("partial", "The use before the Headlines (the hand seen, the card kept, Espionage given and its limits).",
                  "The Action Phase use."),
     "TM-075": _e("auto", "Remembered for the player all the turn: no Navigation Checks, Lost at Sea treated as no effect, no Winter plunder."),
@@ -545,8 +553,8 @@ REGISTRY.update({
     "TM-086": _e("partial", "The leader the player chooses goes to the Turn Track.",
                  "Placing it again next turn (a controlled home key, fortress or strategic space)."),
     "TM-088": _e("auto", "The University box: 3 VP with a development marker, else the player's choice (1 VP and 4 CP, or the marker and 3 CP)."),
-    "TM-091": _e("partial", "Portugal's VP; 5 CP when another player plays it. Exploration already knows it was played.",
-                 "Building three Naos a turn and settlements in Zones 1 to 3 (checked by the players)."),
+    "TM-091": _e("auto", "Portugal's VP; 5 CP when another player plays it. Building a third Nao a turn on Turns 1 and 2 "
+                         "and founding off Portugal's coloured spaces in Zones 1 to 3 then pass the server's checks."),
     "TM-102": _e("auto", "Unrest in the listed spaces the player chooses; France's VP."),
     "TM-105": _e("auto", "The Maritime Technology marker for Portugal or Spain: +1 on Navigation, Mapping and Terra Incognita rolls."),
     "TM-117": _e("partial", "The three Plague markers (the other two next to the first by road); leaving them is checked (13.1).",
@@ -1023,6 +1031,19 @@ def forced(port, nid: str, name: str) -> Optional[dict]:
     return _run(port, nid, name, None, True)
 
 
+# TM-038 Isabella Dies, Crown of Castile Split: the ruler is Phase 1's; the card drawn here
+def _castile_split(port, player):
+    if player is None:
+        port.log("tm_event", {"nid": "TM-038", "player": None, "note": "resolved in the Winter: no card drawn"})
+        return None
+    n = _draw(port, player, "main")
+    port.log("tm_event", {"nid": "TM-038", "player": player, "note": "a card drawn" if n else "no card left to draw"})
+    return None
+
+
+HANDLERS["TM-038"] = H(_castile_split)
+
+
 REG_TITLE = {"TM-078": "Genovese Diplomacy", "TM-122": "Clash of Interests in Navarre"}
 _b, _f = _infl_check("TM-078", "genoa", 1)
 HANDLERS["TM-078"] = H(_b, _f)
@@ -1424,9 +1445,22 @@ def _casas_finish(port, player, p, answers):
 
 
 # TM-108 Slave Trade (partial)
+def _slave_spots(gv, player: str) -> list:
+    """Where TM-108's first resource may go: the player's Naos on the Exploration
+    Map and its settlements with no resource."""
+    from . import ocean_piracy as OP
+    nao_name = lambda i: OP._raw_nao(i).get("name") or i.replace("_", " ")
+    out = [{"value": "nao:" + m["id"], "label": f"Nao {nao_name(m['id'])} in {str(m.get('space')).replace('ocean_', 'Ocean Zone ')}"}
+           for m in _ms(gv) if m.get("kind") == "nao" and OP.nao_player(m.get("id")) == player and OP.is_ocean(m.get("space"))]
+    out += [{"value": "col:" + n, "label": f"The empty settlement {_col_label(gv, n)}"}
+            for n, c in sorted(_colonies(gv).items()) if isinstance(c, dict) and c.get("owner") == player
+            and not c.get("resource_id") and (de.TM_COLONIES.get(n) or {}).get("type") != "caravan"]
+    return out
+
+
 def _slave_begin(port, player):
     return _form("Slave Trade", [_pick("option", "Option", [
-        {"value": "res", "label": "Three naval resources: one onto a Nao or an empty settlement (by hand), two to your Player Card"},
+        {"value": "res", "label": "Three naval resources: one onto a Nao or an empty settlement of yours, two to your Player Card"},
         {"value": "die", "label": "Roll a die: 4-6 a card and 2 CP; 1-3 2 CP or a resource"}])])
 
 
@@ -1440,9 +1474,27 @@ def _slave_finish(port, player, p, answers):
             p["data"]["cp"] = 2
         port.log("tm_event", rep)
         return None
+    if p["data"].get("step") == "spot":
+        kind, x = _chosen(answers, _field(p, "spot"))[0].split(":", 1)
+        if kind == "nao":
+            f = getattr(port, "resource_to_nao", None)
+            ok = bool(f and f(player, x))
+            where = "onto a Nao"
+        else:
+            f = getattr(port, "colony_refill", None)
+            ok = bool(f and f(x))
+            where = f"onto {_col_label(port.gv(), x)}"
+        rep = {"nid": "TM-108", "player": player, "resources": _draw(port, player, "naval", 2),
+               "note": (f"a naval resource {where}" if ok else f"no resource could go {where} (no room or an empty pool)")
+                       + "; two to the Player Card"}
+        port.log("tm_event", rep)
+        return None
     if _chosen(answers, _field(p, "option"))[0] == "res":
-        port.log("tm_event", {"nid": "TM-108", "player": player, "resources": _draw(port, player, "naval", 3),
-                              "note": "put one of the three onto a Nao or an empty settlement by hand"})
+        spots = _slave_spots(port.gv(), player)
+        if spots:
+            return _form("Slave Trade", [_pick("spot", "The first naval resource goes onto", spots)]) | {"data": {"step": "spot"}}
+        port.log("tm_event", {"nid": "TM-108", "player": player, "resources": _draw(port, player, "naval", 2),
+                              "note": "no Nao on the Exploration Map nor empty settlement: only the two to the Player Card"})
         return None
     d = port.roll(1, "TM-108 Slave Trade")[0]
     if d >= 4:
@@ -1479,8 +1531,8 @@ REGISTRY.update({
     "TM-116": _e("auto", "The dice per zone with Portuguese settlements, a resource per 5 and a VP per 6; the CP."),
     "TM-123": _e("auto", "A random card from Spain's and from Portugal's hands (your own if you are one of them), the one you keep and the other discarded, France's VP, the Muslim's card, the 2 CP."),
     "TM-127": _e("auto", "The naval resource, the card and (not for Spain) a random card from the Spanish hand, given back or exchanged for one of yours."),
-    "TM-108": _e("partial", "Either option: the resources, or the die with its card, CP or resource.",
-                 "Putting one resource onto a Nao or an empty settlement."),
+    "TM-108": _e("auto", "Either option: the first naval resource onto the Nao or empty settlement the player picks and two to "
+                         "the Player Card, or the die with its card, CP or resource."),
 })
 
 
@@ -3046,8 +3098,8 @@ REGISTRY.update({
     "TM-092": _e("auto", "Your naval units on the Turn Track back to the pool; the 2 CP, 2 free naval moves, a Nao built into one of your settlements and +1 on Terra Incognita rolls for the impulse (the action menu and the voyages)."),
     "TM-097": _e("partial", "The card drawn; with the Spring option, the regular in a friendly key.",
                  "Paying for the wars; the Spring Deployment privileges."),
-    "TM-100": _e("partial", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick), the event marker.",
-                 "Displacing the other Nasrid units; recruiting militia there."),
+    "TM-100": _e("auto", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick) and the rest displaced "
+                         "(12.5), the event marker; from then on Castile's militia recruitment in Alhama (the action menu)."),
     "TM-101": _e("auto", "6 CP of units in the Canary spaces you control; 4 CP more if you are not Spain."),
     "TM-087": _e("auto", "The leaders freed from one dungeon, each owner choosing a controlled fortified home space; the 3 CP."),
 })
@@ -3124,19 +3176,34 @@ def _take_settlement(nid: str, zones):
         if not names:
             port.log("tm_event", {"nid": nid, "player": player, "note": "no unfortified opponent settlement in a zone you explored"})
             return None
-        fields = [_pick("colony", "The settlement", _col_opts(gv, names))]
+        fields = [_pick("colony", "The settlement", _col_opts(gv, names)),
+                  _pick("pool", "Do you still have a settlement counter in your force pool? (if not, it is simply removed)",
+                        [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}])]
         if nid == "TM-098":
             f = _war_field(gv, port.turn(), player)
             if f:
                 fields.append(f)
         return _form(REG_TITLE.get(nid, nid), fields,
-                     text="It becomes yours (if your force pool has none left, remove it instead, by hand); its resource goes to your Player Card.")
+                     text="It becomes yours (with no settlement counter left in your force pool it is removed instead); "
+                          "its resource goes to your Player Card either way.")
 
     def finish(port, player, p, answers):
         n = _chosen(answers, _field(p, "colony"))[0]
         before = (_colonies(port.gv()).get(n) or {}).get("owner")
-        _capture_settlement(port, n, player)
-        rep = {"nid": nid, "player": player, "note": f"{_col_label(port.gv(), n)} taken from {PNAME.get(before, before)}"}
+        label = _col_label(port.gv(), n)
+        f = next((f for f in p["form"]["fields"] if f["key"] == "pool"), None)
+        has_counter = not f or (_chosen(answers, f) or ["yes"])[0] == "yes"
+        if has_counter:
+            _capture_settlement(port, n, player)
+            note = f"{label} taken from {PNAME.get(before, before)}"
+        else:
+            take, owner = getattr(port, "colony_take", None), getattr(port, "colony_owner", None)
+            if take and (_colonies(port.gv()).get(n) or {}).get("resource_id"):
+                take(n, "in_hand", player, "settlement taken")
+            if owner:
+                owner(n, "none")
+            note = f"{label} of {PNAME.get(before, before)} removed (no settlement counter left in the force pool)"
+        rep = {"nid": nid, "player": player, "note": note}
         if nid == "TM-098":
             w = _declare_if(port, player, p, answers, "Without Previous Declaration")
             if w:
@@ -3188,27 +3255,103 @@ def _disaster_finish(port, player, p, answers):
                                              _col_opts(port.gv(), unfortified_settlements(port.gv())), k, k)]) | {"data": {"step": "dice"}}
 
 
-# TM-119 Asian Wako Pirates (partial)
+# TM-119 Asian Wako Pirates
+WAKO_ZONES = ("ocean_4", "ocean_5", "ocean_6")
+
+
+def _wako_targets(gv) -> list:
+    from . import ocean_piracy as OP
+    out = []
+    for z in WAKO_ZONES:
+        for q in PLAYERS:
+            if q != "muslim" and OP.settlements(gv, z, q):
+                out.append((z, q))
+    return out
+
+
+def _wako_awards(gv, zone: str, target: str) -> list:
+    from . import ocean_piracy as OP
+    opts = []
+    for c in OP.settlements(gv, zone, target):
+        if (_colonies(gv).get(c) or {}).get("resource_id"):
+            opts.append({"value": "res:" + c, "label": f"Take the resource of {_col_label(gv, c)}"})
+        else:
+            opts.append({"value": "elim:" + c, "label": f"Eliminate {_col_label(gv, c)} (it has no resource)"})
+    return opts
+
+
+def _wako_award_form(gv, d: dict):
+    opts = _wako_awards(gv, d["zone"], d["target"])
+    if not opts:
+        return None
+    return _form("Asian Wako Pirates", [_pick("award", f"Wako success ({d['left']} left): your award", opts)],
+                 text="For every success: a resource of one of the target's settlements there, or the elimination of one "
+                      "of them that has no resource.") | {"who": "muslim", "data": dict(d, step="award")}
+
+
 def _wako(port, player):
     gv = port.gv()
-    rep = {"nid": "TM-119", "player": player, "note": "the piracy with 6 dice in zone 4, 5 or 6 is made by hand (no Muslim piracy marker)"}
+    rep = {"nid": "TM-119", "player": player}
     if _vp(gv, "muslim", "vp_wako", "Wako pirates (1 VP)", 1, once=False):
         rep["vp_to"], rep["vp"] = "muslim", 1
     port.save_gv(gv)
+    targets = _wako_targets(gv)
+    if not targets:
+        rep["note"] = "no settlement of another player in Ocean Zones 4 to 6: no piracy"
+        port.log("tm_event", rep)
+        return None
     port.log("tm_event", rep)
-    return None
+    opts = [{"value": f"{z}|{q}", "label": f"{z.replace('ocean_', 'Ocean Zone ')}: {PNAME[q]}"} for z, q in targets]
+    return _form("Asian Wako Pirates", [_pick("target", "The piracy with 6 dice: zone and target", opts)],
+                 text="No Muslim piracy marker is placed.") | {"who": "muslim", "data": {"step": "target"}}
 
 
-HANDLERS["TM-119"] = H(_wako)
-REGISTRY["TM-119"] = _e("partial", "The Muslim's VP.", "The piracy with 6 dice in Ocean Zone 4, 5 or 6 and what it wins.")
+def _wako_finish(port, player, p, answers):
+    from . import ocean_piracy as OP
+    gv = port.gv()
+    d = p["data"]
+    if d.get("step") == "award":
+        v = _chosen(answers, _field(p, "award"))[0]
+        kind, c = v.split(":", 1)
+        label = _col_label(gv, c)
+        if kind == "res":
+            take = getattr(port, "colony_take", None)
+            if take:
+                take(c, "in_hand", "muslim", "Asian Wako Pirates")
+            note = f"a resource taken from {label}"
+        else:
+            _remove_settlement(port, c, "Asian Wako Pirates")
+            note = f"{label} eliminated"
+        port.log("tm_event", {"nid": "TM-119", "player": "muslim", "note": note})
+        left = int(d["left"]) - 1
+        return _wako_award_form(port.gv(), dict(d, left=left)) if left > 0 else None
+    zone, target = _chosen(answers, _field(p, "target"))[0].split("|")
+    defence = OP.defence_dice(gv, zone, target)
+    ddice = port.roll(defence["total"], "TM-119 Wako: the defence")
+    dhits = sum(1 for x in ddice if x >= 5)
+    adice = port.roll(max(0, 6 - dhits), "TM-119 Wako: the pirates") if dhits < 6 else []
+    k = sum(1 for x in adice if x >= 5)
+    port.log("tm_event", {"nid": "TM-119", "player": "muslim", "dice": ddice + adice,
+                          "note": f"{zone.replace('ocean_', 'Ocean Zone ')} against {PNAME[target]}: defence {ddice} "
+                                  f"({dhits} hit{'s' if dhits != 1 else ''}), {len(adice)} pirate dice {adice}: "
+                                  f"{k} success{'es' if k != 1 else ''}"})
+    if not k:
+        return None
+    return _wako_award_form(port.gv(), {"zone": zone, "target": target, "left": k})
+
+
+HANDLERS["TM-119"] = H(_wako, _wako_finish)
+REGISTRY["TM-119"] = _e("auto", "The Muslim's VP; the piracy with 6 dice in Ocean Zone 4, 5 or 6 against the target the Muslim picks "
+                                "(each defensive hit takes off a die), and for each success a resource from a target settlement "
+                                "there or the elimination of one with no resource; no piracy marker.")
 _b, _f = _take_settlement("TM-093", ALL_ZONES)
 HANDLERS["TM-093"] = H(_b, _f)
 _b, _f = _take_settlement("TM-098", ("ocean_1", "ocean_2", "ocean_3"))
 HANDLERS["TM-098"] = H(_b, _f, cp=3)
 HANDLERS["TM-115"] = H(_disaster_begin, _disaster_finish)
 REGISTRY.update({
-    "TM-093": _e("partial", "The opponent's unfortified settlement in a zone you explored becomes yours; its resource to your Player Card.",
-                 "Removing it instead when your force pool has no settlement left."),
+    "TM-093": _e("auto", "The opponent's unfortified settlement in a zone you explored becomes yours (or is removed when your force pool "
+                         "has no settlement counter left); its resource to your Player Card."),
     "TM-098": _e("partial", "The same in Ocean Zones 1 to 3; the 3 CP.", "The free declaration of war; the force pool check."),
     "TM-115": _e("auto", "Two unfortified settlements (in two zones) and their resources removed, the three dice and one more per 5-6; "
                          "France's or the Muslim's VP."),
@@ -3288,13 +3431,19 @@ def _voyage_begin(nid):
             if total >= 11 and not WED.cartography_problem(gv, z, v["who"]):
                 gv, _c = WED.cartography(gv, z, v["who"])
                 rep["units"].append("a Cartography VP")
-        _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "nao" and m.get("id") == nao)]   # the Nao founds the settlement
+        from . import founding as FD
+        for m in _ms(gv):                                  # the Nao founds the settlement "as usual" (16.6): to the Turn Track
+            if m.get("kind") == "nao" and m.get("id") == nao:
+                m["space"] = FD.TURN_TRACK
+                m.pop("damaged", None)
+        f = dict(gv.get(FD.KEY) or {})
+        f["voyage"] = dict(f.get("voyage") or {}, **{z: v["who"]})
+        gv[FD.KEY] = f
         port.save_gv(gv)
         owner = getattr(port, "colony_owner", None)
         if owner:
-            owner(spot, v["who"])
-        rep["units"].append(f"a settlement at {_col_label(port.gv(), spot)} (the Nao dismantled)")
-        rep["resources"] = _draw(port, player, "naval")
+            owner(spot, v["who"])                          # and its naval resource drawn onto it
+        rep["units"].append(f"a settlement at {_col_label(port.gv(), spot)} (the Nao dismantled, to the Turn Track)")
         rep["note"] = f"+1 to resource returns from {mv.place_name(z)} (the Overseas Voyage marker)"
         port.log("tm_event", rep)
         return None
@@ -3304,24 +3453,44 @@ def _voyage_begin(nid):
 REG_TITLE.update({"TM-121": "Christopher Columbus Discovers the New World", "TM-126": "Vasco da Gama Arrives in India"})
 
 
-# TM-030 Treaty of Etaples (partial)
+# TM-030 Treaty of Etaples
+def _etaples_naval(m) -> bool:
+    cat = de._tm_board_def()["catalog"]
+    return (m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns") or \
+        (m.get("kind") == "leader" and bool((de._tm_board_def()["leaders"].get(m.get("id")) or {}).get("naval")))
+
+
 def _etaples(port, player):
     gv = port.gv()
-    cat = de._tm_board_def()["catalog"]
     ports = [s for s in home_spaces(gv, port.turn(), "france", "france", besieged=True) if is_port(s)]
-    rep = {"nid": "TM-030", "player": player, "units": []}
-    for m in _ms(gv):
-        if m.get("space") != "england_garrison":
-            continue
-        naval = (m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns") or \
-                (m.get("kind") == "leader" and (de._tm_board_def()["leaders"].get(m.get("id")) or {}).get("naval"))
-        m["space"] = (ports[0] if ports else "paris") if naval else "paris"
-    rep["units"].append("the Garrison against England to Paris" + (f" (the squadron and Casanove to {mv.place_name(ports[0])})" if ports else ""))
+    garrison = [m for m in _ms(gv) if m.get("space") == "england_garrison"]
+    for m in garrison:
+        if not _etaples_naval(m):
+            m["space"] = "paris"
+    naval = [m for m in garrison if _etaples_naval(m)]
     _set_flag(gv, "france", "etaples")
-    rep["note"] = "free trade in the North Sea: each French trade improvement now counts"
+    port.save_gv(gv)
+    if naval and len(ports) > 1:
+        return _form("Treaty of Etaples", [_pick("port", "The French home port for the squadron and Casanove", _space_opts(ports))],
+                     text="The land units of the Garrison against England are now in Paris.") | {"who": "france"}
+    return _etaples_end(port, player, ports[0] if ports else "paris")
+
+
+def _etaples_end(port, player, where: str):
+    gv = port.gv()
+    moved = [m for m in _ms(gv) if m.get("space") == "england_garrison" and _etaples_naval(m)]
+    for m in moved:
+        m["space"] = where
+    rep = {"nid": "TM-030", "player": player,
+           "units": ["the Garrison against England to Paris" + (f" (the squadron and Casanove to {mv.place_name(where)})" if moved else "")],
+           "note": "free trade in the North Sea: each French trade improvement now counts"}
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
+
+
+def _etaples_finish(port, player, p, answers):
+    return _etaples_end(port, player, _chosen(answers, _field(p, "port"))[0])
 
 
 # TM-067 Albuquerque, Lion of the Seas (partial)
@@ -3364,9 +3533,15 @@ def _albuq_finish(port, player, p, answers):
         | {"data": {"step": "infl"}}
 
 
-# TM-072 Diplomatic Movements (partial)
+# TM-072 Diplomatic Movements
 def _dipmov_begin(port, player):
     gv = port.gv()
+    from . import impulses as _IMP
+    n = _IMP.count_for(gv.get("tm_impulse"), port.turn(), player)
+    if not getattr(port, "headline_now", False) and n is not None and n > 1:
+        port.log("tm_event", {"nid": "TM-072", "player": player,
+                              "note": "not playable: it must be played as a headline or as the first card of the Action Phase"})
+        return None
     ms_ = [m for m in MN.MINORS if m != "papacy" and not _mstate(gv, m)["resolved"] and not (m == "naples" and gv.get("naples_dissolved"))]
     disc = [_hand_pick("discard", "Discard an additional card from your hand", player)] if getattr(port, "hand_cards", None) \
         and port.hand_cards(player) else []
@@ -3399,10 +3574,43 @@ def _dipmov_finish(port, player, p, answers):
     return None
 
 
-# TM-084 Nasrid Raids (partial)
+# TM-084 Nasrid Raids
+def raids_source(gv, turn) -> Optional[tuple]:
+    """TM-084's condition: Nasrid cavalry within 2 spaces of a Spanish-controlled
+    space; a space in between must be Nasrid-controlled, and that path may not
+    cross a pass. Returns (cavalry space, Spanish space) or None. A Spanish space
+    next to the cavalry counts whatever the connection (the pass clause is about
+    the path through an intervening space)."""
+    b = _board(gv, turn)
+    spanish = lambda s: b.player_of(b.controller(s)) == "spain"
+    for sid in sorted(de._tm_board_def()["spaces"]):
+        if not E.n_cav((E.land_at(gv, sid).get("nasrid") or {}).get("units") or []):
+            continue
+        for n in E.neighbours(sid, passes=True):
+            if spanish(n):
+                return sid, n
+        for mid in E.neighbours(sid, passes=False):
+            if b.controller(mid) != "nasrid":
+                continue
+            for n in E.neighbours(mid, passes=False):
+                if n != sid and spanish(n):
+                    return sid, n
+    return None
+
+
 def _raids_begin(port, player):
+    gv = port.gv()
+    if gv.get("nasrids_surrender"):
+        port.log("tm_event", {"nid": "TM-084", "player": player, "note": "not playable: the Nasrid Kingdom has surrendered"})
+        return None
+    src = raids_source(gv, port.turn())
+    if not src:
+        port.log("tm_event", {"nid": "TM-084", "player": player,
+                              "note": "not playable: no Nasrid cavalry within 2 spaces of a Spanish-controlled space "
+                                      "(through a Nasrid space, no pass)"})
+        return None
     rep = {"nid": "TM-084", "player": player, "stolen": [{"from": "spain", "to": "muslim", "ok": _steal(port, "spain", "muslim")}],
-           "note": "the condition (Nasrid cavalry within 2 spaces of a Spanish space) is the players' to check"}
+           "note": f"Nasrid cavalry in {mv.place_name(src[0])} within reach of {mv.place_name(src[1])}"}
     port.log("tm_event", rep)
     gv = port.gv()
     b = _board(gv, port.turn())
@@ -3463,7 +3671,7 @@ for _n in VOYAGE:
     HANDLERS[_n] = H(_b, _f, cp=lambda player, p, _n=_n: None if player == VOYAGE[_n]["who"] else 4)
 HANDLERS.update({
     "TM-028": H(_overseas),
-    "TM-030": H(_etaples),
+    "TM-030": H(_etaples, _etaples_finish),
     "TM-067": H(_albuq_begin, _albuq_finish),
     "TM-072": H(_dipmov_begin, _dipmov_finish),
     "TM-084": H(_raids_begin, _raids_finish),
@@ -3476,12 +3684,13 @@ REGISTRY.update({
     "TM-121": _e("auto", "Spain's 2 VP (the 1 VP side flipped), a Castilian Nao to Zone 7, exploring it (below 9 counts as 9), "
                          "the settlement it founds, the naval resource; 4 CP if you are not Spain."),
     "TM-126": _e("auto", "Portugal's 2 VP, a Portuguese Nao to Zone 5, exploring it, its settlement, the naval resource; 4 CP if you are not Portugal."),
-    "TM-030": _e("partial", "The Garrison against England to Paris (the squadron and Casanove to a home port); the Etaples marker for North Sea trade.",
-                 "Choosing another port for the squadron."),
+    "TM-030": _e("auto", "The Garrison against England to Paris (the squadron and Casanove to the French home port France chooses); "
+                         "the Etaples marker for North Sea trade."),
     "TM-067": _e("auto", "Either the Nao in the Built Naos box or a settlement (with fewer than two on the Exploration Map), or Portugal's influence and the optional check; then 2 free naval moves (in the action menu)."),
-    "TM-072": _e("partial", "The additional card discarded, the minor deactivated and, if you may be its ally, activated for you.", "Playing it first in the Action Phase or as a headline."),
-    "TM-084": _e("partial", "The card from the Spanish hand and the unoccupied unfortified space the Muslim takes next to a Nasrid one.",
-                 "Checking the cavalry condition."),
+    "TM-072": _e("auto", "Checks it is a headline or the first card of the Action Phase; the additional card discarded, the minor "
+                         "deactivated and, if you may be its ally, activated for you."),
+    "TM-084": _e("auto", "The condition (Nasrid cavalry within 2 spaces of a Spanish space), the card from the Spanish hand and the "
+                         "unoccupied unfortified space the Muslim takes next to a Nasrid one."),
     "TM-114": _e("partial", "The 2 CP.", "Spain's weddings with the +3 Dowry, on the Weddings table."),
 })
 
@@ -4322,6 +4531,10 @@ class _Named:
 
 def _run(port, nid, name, player, headline) -> Optional[dict]:
     h = HANDLERS[nid]
+    try:
+        port.headline_now = headline              # a handler that depends on it (TM-072) reads it
+    except AttributeError:
+        pass
     with _Named(port, name):
         form = h.begin(port, player)
     p = {"nid": nid, "name": name, "player": player, "headline": headline, "turn": port.turn(), "data": {},
@@ -4413,8 +4626,8 @@ REGISTRY.update({
     "TM-079": _e("partial", "The Muslim's optional free declaration of war (only the legal ones), on a minor its status "
                             "check and the winner's intervention or isolation (9.4 step 4), and the 6 CP.",
                  "Trading units in its battles."),
-    "TM-098": _e("partial", "The opponent's settlement in Zones 1 to 3 becomes yours, its resource to your card, the optional free "
-                            "declaration of war, the 3 CP.", "Removing it instead when your force pool has no settlement left."),
+    "TM-098": _e("auto", "The opponent's settlement in Zones 1 to 3 becomes yours (or is removed when your force pool has no "
+                         "settlement counter left), its resource to your card, the optional free declaration of war, the 3 CP."),
     "TM-124": _e("auto", "+1 influence on an Italian minor, the optional free declaration of war (on a minor, its status "
                          "check and the winner's intervention or isolation, 9.4 step 4), the 3 CP."),
 })
@@ -4438,3 +4651,112 @@ REGISTRY.update({
 REGISTRY["TM-120"] = _e("partial", "Borgia and 4 of your militia in your Italian space; for France, the independent Italian spaces without "
                                    "troops; Borgia leaves the map when the turn ends.", "21.7 with Alexander VI.")
 
+
+
+# ── TM-053 Nobles Return Home and TM-061 Mercenary Militias outside a battle ──
+# In a battle's window the server already applies them (battle.py, b_resp/a_resp);
+# played as an event at any other time, they come here.
+def _militia_stacks(gv, exclude=()) -> list:
+    """(space, power, militia) for every stack with militia on the main map."""
+    out = []
+    for sid in sorted(de._tm_board_def()["spaces"]):
+        if sid in exclude:
+            continue
+        for q, f in E.land_at(gv, sid).items():
+            n = sum(int(m.get("v") or 0) for m in f["units"] if m.get("face") == "M")
+            if n:
+                out.append((sid, q, n))
+    return out
+
+
+def _stack_opts(stacks) -> list:
+    return [{"value": f"{s}|{q}", "label": f"{mv.place_name(s)}: {mv.power_name(q)} "
+                                           f"({n} militia)"} for s, q, n in stacks]
+
+
+def _nobles_begin(port, player):
+    stacks = _militia_stacks(port.gv())
+    if not stacks:
+        port.log("tm_event", {"nid": "TM-053", "player": player, "note": "no militia on the map"})
+        return None
+    fields = [_pick("first", "Half its militia (rounded up) go home: the stack", _stack_opts(stacks)),
+              _pick("second", "Up to two militia from another stack (optional)", _stack_opts(stacks), 0, 1)]
+    return _form("Nobles Return Home", fields)
+
+
+def _nobles_finish(port, player, p, answers):
+    import math
+    gv = port.gv()
+    first = _chosen(answers, _field(p, "first"))[0]
+    second = (_chosen(answers, _field(p, "second")) or [None])[0]
+    if second and second.split("|")[0] == first.split("|")[0]:
+        raise Refused("The second stack must be in another space")
+    lines = []
+    for v, take in ((first, lambda n: math.ceil(n / 2)), (second, lambda n: min(2, n))):
+        if not v:
+            continue
+        sid, q = v.split("|")
+        n = next((k for s, w, k in _militia_stacks(gv) if s == sid and w == q), 0)
+        k = take(n)
+        if k:
+            gv = E.remove_units(gv, sid, [{"cls": f"{q}|inf|M", "n": k}])
+            lines.append(f"{k} militia removed in {mv.place_name(sid)}")
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-053", "player": player, "units": lines})
+    return None
+
+
+def _merc_spaces(gv, turn, player) -> list:
+    """TM-061 first option: (space, power) where the player may add 4 militia: a
+    space one of its powers controls, or one with its units not under siege."""
+    b = _board(gv, turn)
+    sg = E.sieges(gv)
+    out = []
+    for sid in sorted(de._tm_board_def()["spaces"]):
+        ctrl = b.controller(sid)
+        mine = [q for q, f in E.land_at(gv, sid).items() if E.player_of(q) == player and f["units"]]
+        free = [q for q in mine if not (sid in sg and q not in (sg[sid].get("powers") or []))]
+        powers = ([ctrl] if ctrl and E.player_of(ctrl) == player else []) + [q for q in free if q != ctrl]
+        out += [(sid, q) for q in powers if q in de._tm_board_def()["powers"]]
+    return out
+
+
+def _merc_begin(port, player):
+    opts = _merc_spaces(port.gv(), port.turn(), player)
+    if not opts:
+        port.log("tm_event", {"nid": "TM-061", "player": player, "note": "no space you control nor stack of yours out of a siege"})
+        return None
+    return _form("Mercenary Militias", [_pick("where", "Add 4 militia of your power to",
+                                              [{"value": f"{s}|{q}", "label": f"{mv.place_name(s)} ({mv.power_name(q)})"}
+                                               for s, q in opts])],
+                 text="Outside a field battle: the first option. (Switching an opponent's militia is played in a battle's window.)")
+
+
+def _merc_finish(port, player, p, answers):
+    from . import spring as SP
+    sid, q = _chosen(answers, _field(p, "where"))[0].split("|")
+    gv = port.gv()
+    ms = E._ms(gv)
+    cls = f"{q}|inf|M"
+    t = sum(int(m.get("v") or 0) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
+    nxt = SP._remake(ms, cls, [(sid, t + 4)])
+    added = 4
+    while nxt is None and added > 1:                    # as many as the pool still has
+        added -= 1
+        nxt = SP._remake(ms, cls, [(sid, t + added)])
+    if nxt is None:
+        port.log("tm_event", {"nid": "TM-061", "player": player, "note": "no militia counter left in the pool"})
+        return None
+    gv["tm_markers"] = nxt
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": "TM-061", "player": player,
+                          "units": [f"{added} militia in {mv.place_name(sid)}" + ("" if added == 4 else " (the pool had no more)")]})
+    return None
+
+
+HANDLERS["TM-053"] = H(_nobles_begin, _nobles_finish)
+HANDLERS["TM-061"] = H(_merc_begin, _merc_finish)
+REGISTRY["TM-053"] = _e("auto", "Before a field battle or assault, in its window; at any other time as an event: half the militia "
+                                "(rounded up) of the stack chosen and up to two of another.")
+REGISTRY["TM-061"] = _e("auto", "In a battle's window either option; at any other time as an event, the 4 militia in a space you "
+                                "control or with your units out of a siege.")

@@ -120,6 +120,18 @@ def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
     return sorted(out, key=lambda x: mv.place_name(x[0]))
 
 
+def _alhama(gv, turn, player) -> List[tuple]:
+    """TM-100: after Andalusian Nobles Seize Alhama, Castile recruits militia (only)
+    in Alhama as if it were a limited home space."""
+    if player != "spain" or not gv.get("alhama_event"):
+        return []
+    b = E.board(gv, turn)
+    if b.player_of(b.controller("alhama")) != "spain" or _enemy_in(gv, "alhama", player) \
+            or _status(gv, "alhama", "unrest") or _status(gv, "alhama", "plague"):
+        return []
+    return [("alhama", "castile")]
+
+
 def _opts(pairs, tag=None) -> list:
     return [{"value": s, "label": mv.place_name(s) + (f" ({tag(p)})" if tag else "")} for s, p in pairs]
 
@@ -231,8 +243,10 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
     from . import assault as A
     from . import weddings as W
     b = E.board(gv, turn)
-    if action in ("regular", "militia"):
+    if action == "regular":
         return _opts(_home_spaces(gv, turn, player), tag=lambda p: mv.power_name(p))
+    if action == "militia":
+        return _opts(_home_spaces(gv, turn, player) + _alhama(gv, turn, player), tag=lambda p: mv.power_name(p))
     if action == "cavalry":
         return _opts(_home_spaces(gv, turn, player), tag=lambda p: mv.power_name(p) + (", 2 CP" if p == "nasrid" else ""))
     if action == "artillery":
@@ -448,7 +462,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
     home_of = lambda s: (_d()["spaces"].get(s) or {}).get("home")
     if action in ("regular", "militia", "cavalry", "artillery"):
         kind = {"regular": "reg", "militia": "mil", "cavalry": "cav", "artillery": "art"}[action]
-        _ms(gv).append(_unit(home_of(choice), kind, choice))
+        _ms(gv).append(_unit("castile" if (action == "militia" and choice == "alhama" and gv.get("alhama_event")) else home_of(choice),
+                             kind, choice))
     elif action == "squadron":
         pw = home_of(choice)
         _ms(gv).append(_unit("spain" if pw in ("castile", "aragon") else pw, "ns", choice))
