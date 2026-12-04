@@ -988,6 +988,7 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/diplomacy/proposals/${proposalId}/respond`, { accept });
   },
   async diplomacyEndRound(gameId)             { return _request('POST', `/games/${gameId}/diplomacy/end-round`); },
+  async tmDealOptions(gameId, to)             { return _request('GET',  `/games/${gameId}/diplomacy/tm-deal-options?to=${encodeURIComponent(to)}`); },
   async diplomacyModEdit(gameId, proposalId, text) {
     return _request('PATCH', `/games/${gameId}/diplomacy/proposals/${proposalId}`, { text });
   },

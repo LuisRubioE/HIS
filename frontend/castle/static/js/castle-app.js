@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=95';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=94';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=96';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=95';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -8605,7 +8605,8 @@ async function renderTmDiplomacySegments(game) {
             <button class="btn-secondary btn-sm tmd-keep" data-l="${esc(c.id)}">Leave him captive</button></div>`;
       } else if (c.status === 'open') body = `<span class="text-muted">waiting for ${esc(nm(c.owner))}</span>`;
       else if (c.status === 'kept') {
-        if (c.captor === me && !anyOpen && r == null) body = `<button class="btn-primary btn-sm tmd-roll" data-l="${esc(c.id)}">Roll d6 + ${c.battle}</button> <button class="btn-ghost btn-sm tmd-skip" data-l="${esc(c.id)}">No roll</button>`;
+        if (c.no_roll && r == null) body = 'no benefit roll (agreed in the negotiations, 9.1)';
+        else if (c.captor === me && !anyOpen && r == null) body = `<button class="btn-primary btn-sm tmd-roll" data-l="${esc(c.id)}">Roll d6 + ${c.battle}</button> <button class="btn-ghost btn-sm tmd-skip" data-l="${esc(c.id)}">No roll</button>`;
         else if (c.captor === me && r && r.ok && !r.choice) body = `${esc(rollTxt)}: <button class="btn-primary btn-sm tmd-res" data-l="${esc(c.id)}" ${c.pool ? '' : 'disabled title="The naval pool is empty"'}>Draw a resource</button>
             <span class="text-xs">or Unrest in up to 3:</span> ${(c.unrest_options || []).map(o => `<label class="text-xs"><input type="checkbox" class="tmd-un" value="${esc(o.id)}"> ${esc(o.name)}</label>`).join(' ')} <button class="btn-secondary btn-sm tmd-unrest" data-l="${esc(c.id)}">Place Unrest</button>`;
         else body = rollTxt ? esc(rollTxt) : (anyOpen ? 'stays captive (the captor rolls once every ransom is answered)' : `<span class="text-muted">waiting for ${esc(nm(c.captor))}'s roll</span>`);
@@ -9619,6 +9620,7 @@ function _formatLogEntryText(e) {
     case 'tm_war_preparations': return `⚔️ ${f(d.faction)} plays <strong>War Preparations</strong> for ${esc(d.power)}'s Spring deployment${d.regular ? `: +1 regular in ${esc(d.regular)}` : ' (no regular left in the pool)'}; ${d.drew === false ? 'no card left to draw' : 'draws 1 card'}`;
     case 'tm_spring_deploy': return d.skip ? `${f(d.faction)}: no Spring deployment for ${esc(d.power)}` : d.by_hand ? `${f(d.faction)}: ${esc(d.power)} deployed by hand (a card allows it)`
       : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${(d.detail || []).length ? esc(d.detail.join(', ')) : `${d.units} unit${d.units === 1 ? '' : 's'}`}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
+    case 'tm_deal_carried_out': return `⚖️ Deal carried out (9.1): ${(d.terms || []).map(esc).join('; ')}${(d.notes || []).length ? ` · ${(d.notes || []).map(esc).join('; ')}` : ''}`;
     case 'tm_dipl_started': return `⚖️ Diplomacy Phase, Turn ${d.turn}: the negotiations are over; now the Ransom Segment${d.captives ? ` (${d.captives} leader${d.captives === 1 ? '' : 's'} captive)` : ''}, then the declarations of war`;
     case 'tm_dipl_war_started': return `⚔️ War Segment (9.4): declarations of war, in impulse order`;
     case 'tm_dipl_done': return `⚖️ Ransom and War Segments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Headline Phase opens`;
@@ -12695,6 +12697,8 @@ async function renderDiplomacyPanel(game) {
               <input id="diplo-text" type="text" maxlength="500" placeholder="Write your proposal…" style="flex:1;min-width:120px"/>
               <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
             </div>
+            ${isTM ? `<details class="diplo-terms" style="margin-top:.4rem"><summary class="text-sm">Binding agreements (9.1): CASTLE carries them out when the deal is confirmed</summary>
+              <div id="diplo-terms-box" class="text-sm" style="margin-top:.3rem"></div></details>` : ''}
             <div class="diplo-compose-row diplo-end-round-row" style="margin-top:.6rem">
               <button
                 class="btn-primary diplo-end-round-btn"
@@ -12747,6 +12751,66 @@ async function renderDiplomacyPanel(game) {
   section.querySelectorAll('[data-diplo-action]').forEach(btn => {
     btn.addEventListener('click', (ev) => _handleDiplomacyAction(ev.currentTarget, game));
   });
+  const termsBox = section.querySelector('#diplo-terms-box');
+  if (termsBox) {
+    const load = () => _tmTermsBuilder(game, termsBox, currentFac, qs('#diplo-target')?.value);
+    section.querySelector('.diplo-terms').addEventListener('toggle', e => { if (e.target.open) load(); });
+    qs('#diplo-target')?.addEventListener('change', () => { _diploTerms = []; if (section.querySelector('.diplo-terms').open) load(); });
+  }
+}
+
+// TM 9.1/9.2: the binding terms of a deal, built from what the server offers
+// (games/tm/deals.py) and checked again there when sent and when confirmed.
+let _diploTerms = [];
+async function _tmTermsBuilder(game, box, me, to) {
+  if (!to || !me) return;
+  let o;
+  try { o = await CastleAPI.tmDealOptions(game.id, to); } catch (e) { box.innerHTML = `<span class="text-muted">${esc(e.message || 'Not available')}</span>`; return; }
+  const nm = p => (o.names || {})[p] || p;
+  const pairOpts = list => list.map(([a, b]) => `<option value="${esc(a)}|${esc(b)}">${esc(nm(a))} and ${esc(nm(b))}</option>`).join('');
+  const descr = t => t.kind === 'peace' ? `peace: ${nm(t.a)} and ${nm(t.b)}` : t.kind === 'alliance' ? `alliance: ${nm(t.a)} and ${nm(t.b)}`
+    : t.kind === 'leader' ? `${(o.captives.find(c => c.id === t.id) || {}).name || t.id} returned home`
+    : t.kind === 'no_roll' ? `no benefit roll for ${(o.captives.find(c => c.id === t.id) || {}).name || t.id}`
+    : t.kind === 'influence' ? `${t.n} influence on ${nm(t.minor)}: ${nm(t.from)} to ${nm(t.to)}`
+    : `${t.n} ${t.n === 1 ? t.kind.replace(/s$/, '') : t.kind} at random: ${nm(t.from)} to ${nm(t.to)}`;
+  const dirOpts = `<option value="me">from me to ${esc(nm(to))}</option><option value="them">from ${esc(nm(to))} to me</option>`;
+  const draw = () => {
+    box.innerHTML = `
+      <div>${_diploTerms.length ? _diploTerms.map((t, i) => `<div>• ${esc(descr(t))} <button class="btn-ghost btn-xs" data-rm="${i}">✕</button></div>`).join('') : '<span class="text-muted">No binding agreement: only the text above.</span>'}</div>
+      <div class="diplo-compose-row" style="margin-top:.3rem;flex-wrap:wrap;gap:.3rem">
+        <select class="dt-kind">
+          ${(o.peace || []).length ? '<option value="peace">End a war</option>' : ''}
+          ${(o.alliance || []).length ? '<option value="alliance">Alliance for this turn (9.2; a war ended first)</option>' : ''}
+          ${(o.captives || []).length ? '<option value="leader">Return a captured leader</option><option value="no_roll">No benefit roll for a captive</option>' : ''}
+          <option value="cards">Cards at random (1 or 2)</option><option value="resources">Resources at random (1 or 2)</option>
+          <option value="influence">Cede influence on a minor</option></select>
+        <span class="dt-fields"></span>
+        <button class="btn-secondary btn-xs dt-add">Add</button></div>`;
+    const kind = box.querySelector('.dt-kind'), fields = box.querySelector('.dt-fields');
+    const showFields = () => {
+      const k = kind.value;
+      fields.innerHTML = k === 'peace' ? `<select class="dt-pair">${pairOpts(o.peace)}</select>`
+        : k === 'alliance' ? `<select class="dt-pair">${pairOpts(o.alliance)}</select>`
+        : (k === 'leader' || k === 'no_roll') ? `<select class="dt-leader">${o.captives.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (held by ${esc(nm(c.captor))})</option>`).join('')}</select>`
+        : k === 'influence' ? `<select class="dt-dir">${dirOpts}</select> <select class="dt-minor">${o.minors.map(m => `<option value="${esc(m)}">${esc(nm(m))}</option>`).join('')}</select> <select class="dt-n"><option>1</option><option>2</option></select>`
+        : `<select class="dt-dir">${dirOpts}</select> <select class="dt-n"><option>1</option><option>2</option></select>`;
+    };
+    kind.addEventListener('change', showFields);
+    showFields();
+    box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { _diploTerms.splice(+b.dataset.rm, 1); draw(); }));
+    box.querySelector('.dt-add').addEventListener('click', () => {
+      const k = kind.value, v = c => (fields.querySelector(c) || {}).value;
+      const back = v('.dt-dir') === 'them', from = back ? to : me, dest = back ? me : to;
+      let t;
+      if (k === 'peace' || k === 'alliance') { const [a, b] = (v('.dt-pair') || '').split('|'); t = { kind: k, a, b }; }
+      else if (k === 'leader' || k === 'no_roll') t = { kind: k, id: v('.dt-leader') };
+      else if (k === 'influence') t = { kind: k, from, to: dest, minor: v('.dt-minor'), n: +v('.dt-n') };
+      else t = { kind: k, from, to: dest, n: +v('.dt-n') };
+      _diploTerms.push(t);
+      draw();
+    });
+  };
+  draw();
 }
 
 function _diplomacyLine(p, meFac, currentFac, phaseActive, isMod) {
@@ -12859,10 +12923,12 @@ async function _handleDiplomacyAction(btn, game) {
     } else if (action === 'send') {
       const to = qs('#diplo-target').value;
       const text = qs('#diplo-text').value.trim();
-      if (!text) { alert('Write the proposal text first'); btn.disabled = false; return; }
+      const terms = game.game_type_code === 'tm' ? _diploTerms.slice() : [];
+      if (!text && !terms.length) { alert('Write the proposal text first'); btn.disabled = false; return; }
       const phase = await CastleAPI.getDiplomacy(game.id);
       const fromF = phase.current_proposer_faction;
-      await CastleAPI.diplomacyPropose(game.id, { from_faction: fromF, to_faction: to, text });
+      await CastleAPI.diplomacyPropose(game.id, { from_faction: fromF, to_faction: to, text, ...(terms.length ? { terms } : {}) });
+      _diploTerms = [];
     } else if (action === 'end-round') {
       if (!confirm('End your diplomatic round? You won\'t be able to send more proposals this turn.')) {
         btn.disabled = false; return;

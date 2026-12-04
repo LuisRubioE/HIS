@@ -294,6 +294,11 @@ def state(port: Port, uid=None, uname="system") -> Optional[dict]:
         # this turn went on to the Headlines before these segments existed
         return {"turn": turn, "stage": "done", "captives": [], "war": {}}
     caps = captives(gv)
+    from .deals import no_roll
+    waived = no_roll(gv, turn)                  # agreed in the negotiations (9.1): no benefit roll
+    for c in caps:
+        if c["id"] in waived:
+            c["no_roll"] = True
     st = {"turn": turn, "stage": "ransom", "captives": caps,
           "war": {"order": _players(port), "idx": 0, "step": "declare", "done": [], "queue": [], "cur": None}}
     _save(port, st)
@@ -320,7 +325,7 @@ def _advance(port: Port, st, uid, uname):
     turn = port.turn
     if st["stage"] == "ransom":
         open_ = [c for c in st["captives"] if c["status"] == "open"]
-        rolls = [c for c in st["captives"] if c["status"] == "kept" and c["captor"] in ORDER
+        rolls = [c for c in st["captives"] if c["status"] == "kept" and c["captor"] in ORDER and not c.get("no_roll")
                  and (c["roll"] is None or (isinstance(c["roll"], dict) and c["roll"].get("ok") and not c["roll"].get("choice")))]
         if not open_ and not rolls:
             st["stage"] = "war"
@@ -450,6 +455,8 @@ def benefit(port: Port, player: str, lid: str, action: str, spaces: Optional[lis
     if action in ("roll", "skip"):
         if c["roll"] is not None:
             raise ValueError("Already decided")
+        if c.get("no_roll") and action == "roll":
+            raise ValueError("No roll for him: agreed in the negotiations (9.1)")
         if action == "skip":
             c["roll"] = "skip"
         else:
