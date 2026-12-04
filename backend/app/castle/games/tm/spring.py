@@ -56,7 +56,9 @@ class Port(Protocol):
 
 def deploy_powers(game, player: str) -> list:
     gv = game.game_variables or {}
-    return {"muslim": ["north_africa"] + ([] if gv.get("nasrids_surrender") else ["nasrid"]),
+    from . import borgia as BG
+    papal = ["papacy"] if player == "muslim" and BG.active(gv) and (game.current_turn or 1) == 5 else []   # 21.7: Turn 5, from Rome
+    return {"muslim": ["north_africa"] + ([] if gv.get("nasrids_surrender") else ["nasrid"]) + papal,
             "portugal": ["portugal"], "spain": ["castile", "aragon"], "france": ["france"]}[player]
 
 
@@ -94,6 +96,8 @@ def _player_of(power):
 def _friendly(game, me_power: str, other: Optional[str]) -> bool:
     if not other:
         return False
+    if "papacy" in (me_power, other):
+        return _papal_friendly(game, me_power, other)
     me = _player_of(me_power)
     if _player_of(other) == me:
         return True
@@ -114,9 +118,41 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
 LOCKED_WARS = {"beltranejos": ("castile", "aragon", "spain"), "catalonia": ("castile", "aragon", "spain")}
 
 
+# 21.7 The Papacy: the Muslim powers are always at war with it (Enemy of Islam); a
+# Christian power is at war with it by its own declaration (the Diplomacy Chart's
+# marker), allied to it when the Papacy is its ally. With the Muslim's Borgia and
+# Alexander VI the Papal units are at war with every power and friendly to none.
+MUSLIM_POWERS = ("nasrid", "north_africa")
+
+
+def _papal_friendly(game, a: str, b: str) -> bool:
+    from . import borgia as BG
+    q = b if a == "papacy" else a
+    if q == "papacy":
+        return True
+    gv = game.game_variables or {}
+    if BG.active(gv):
+        return False
+    ally = gv.get("papacy_ally")
+    return ally in ("spain", "france", "portugal") and _player_of(q) == ally
+
+
+def _papal_war(game, a: str, b: str) -> bool:
+    from . import borgia as BG
+    q = b if a == "papacy" else a
+    if q == "papacy" or not _player_of(q):
+        return False
+    gv = game.game_variables or {}
+    if BG.active(gv) or q in MUSLIM_POWERS:
+        return True
+    return dip.relation(gv, _DIP.get(q, q), "papacy") == "war"
+
+
 def _at_war(game, me_power, other) -> bool:
     if other in LOCKED_WARS.get(me_power, ()) or me_power in LOCKED_WARS.get(other, ()):
         return True
+    if "papacy" in (me_power, other):
+        return _papal_war(game, me_power, other)
     a, b = _DIP.get(me_power, me_power), _DIP.get(other, other)
     if a in dip.MAJORS and (b in dip.MAJORS or b in dip.MINORS):
         return dip.relation(game.game_variables, a, b) == "war"

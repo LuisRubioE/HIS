@@ -264,6 +264,29 @@ def mover_powers(picks: list) -> List[str]:
 INDEPENDENT_POWERS = ("independent", "guanche", "tribal")
 
 
+def power_player(gv, power: Optional[str]) -> Optional[str]:
+    """The player who commands a power's units: a major's own, a minor's ally (21.3), the
+    Papacy's ally or, with the Muslim's Borgia and Alexander VI, the Muslim (21.7)."""
+    pl = player_of(power)
+    if pl or not power:
+        return pl
+    if power == "papacy":
+        from . import borgia as BG
+        return BG.papal_player(gv)
+    return minor_player(gv, [power])
+
+
+def mover_player(gv, picks: list) -> Optional[str]:
+    """The player moving these picks; Borgia (an independent leader) is the player's he serves (TM-120)."""
+    for q in mover_powers(picks):
+        pl = power_player(gv, q)
+        if pl:
+            return pl
+    if any((p.get("item") or {}).get("id") == "borgia" for p in picks):
+        return (gv or {}).get("tm_borgia_by")
+    return None
+
+
 def _enemy_of(gv, powers, q) -> bool:
     """At war with q; and independent units (21.8) defend against any power that enters
     their space, as an inactive minor does (21.1)."""
@@ -351,7 +374,7 @@ def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
     if not enabled(gv) or not picks or any(mv.pick_cat(p) != "land" for p in picks) or not edge(frm, to):
         return False
     powers = mover_powers(picks)
-    mp = player_of(powers[0]) if powers else None
+    mp = mover_player(gv, picks)
     return bool(defenders_in(gv, to, powers) or intercept_candidates(gv, turn, frm, to, powers, mp))
 
 
@@ -366,7 +389,7 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
     if why:
         raise Refused(why)
     powers = mover_powers(picks)
-    mover = player_of(powers[0])
+    mover = mover_player(gv, picks)
     units, leaders = picked(gv, frm, picks)
     limit, _bonus = sp.formation_limit(leaders, units)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "turn": port.turn(), "mover": mover,
@@ -414,6 +437,11 @@ def minor_player(gv, powers) -> Optional[str]:
     from . import diplomacy as dip
     mins = dip.minors(gv)
     for q in powers or []:
+        if q == "papacy":
+            from . import borgia as BG
+            if BG.papal_player(gv):
+                return BG.papal_player(gv)
+            continue
         ctrl = (mins.get(q) or {}).get("control")
         if ctrl and player_of(ctrl):
             return player_of(ctrl)

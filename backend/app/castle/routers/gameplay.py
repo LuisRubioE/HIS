@@ -1557,7 +1557,7 @@ def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> 
     from ..games.tm.engagement_db import impulses_of
     turn = game.current_turn or 1
     powers = tm_eng.mover_powers(picks or [])
-    player = tm_eng.player_of(powers[0]) if powers else None
+    player = tm_eng.mover_player(gv, picks or [])
     if not player or not tm_check.action_phase(gv, turn):
         return None
     if not any(p.user_id == user.id and p.faction == player and p.status == "confirmed" for p in game.players):
@@ -1614,7 +1614,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         rng = deck_engine.rng_for(db, game)
         r = tm_plague.roll(data.picks, lambda why: rng.die(why=why))
         turn = game.current_turn or 1
-        mover = tm_eng.player_of((tm_eng.mover_powers(data.picks) or [None])[0])
+        mover = tm_eng.mover_player(gv, data.picks)
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_leave",
                          dict(r, place=tm_moves.place_name(data.from_), player=mover))
         losses = tm_plague.auto_losses(data.picks, r["hits"])
@@ -1681,7 +1681,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     from ..games.tm.engagement_db import impulses_of
     turn = game.current_turn or 1
     powers = tm_eng.mover_powers(data.picks)
-    player = tm_eng.player_of(powers[0]) if powers else None
+    player = tm_eng.mover_player(gv, data.picks)
     held = tm_sieges.sieges(gv).get(data.from_)
     if held and any(q in tm_sieges.inside_powers(gv, data.from_, held["powers"]) for q in powers) \
             and any(tm_moves.pick_cat(p) == "land" for p in data.picks):
@@ -1888,7 +1888,7 @@ def tm_assault(
             raise HTTPException(403, "Say for which power you play the card")
     else:
         powers = tm_eng.mover_powers(body.picks)
-        player = tm_eng.player_of(powers[0]) if powers else None
+        player = tm_eng.mover_player(game.game_variables or {}, body.picks)
         if not player or not (mod or player in owned):
             raise HTTPException(403, "You do not assault for that power")
     if tm_eng.state(game.game_variables or {}):

@@ -18,6 +18,26 @@ class EventPort(DbPort):
         """The Pope of the card is now the one in Rome (and the journal says so)."""
         de._apply_pope_succession(self.db, self.game, self.turn(), self.uid, self.uname, new_pope=key, source_card=nid)
 
+    def card_to_hand(self, nid: str, faction: str):
+        """A named card to a player's hand from wherever it is (21.7: the Papal Bull to the Muslim);
+        a player who held it draws a card from the deck instead. Who held it (or None)."""
+        from datetime import datetime, timezone
+        from ... import models as m
+        pl = self._player(faction)
+        inst = (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleCard.card_natural_id == nid).first())
+        if pl is None or inst is None or (inst.state == "in_hand" and inst.held_by_player_id == pl.id):
+            return None
+        holder = None
+        if inst.state == "in_hand" and inst.held_by_player_id:
+            holder = next((p.faction for p in self.game.players if p.id == inst.held_by_player_id), None)
+        inst.state, inst.held_by_player_id = "in_hand", pl.id
+        inst.drawn_at = datetime.now(timezone.utc)
+        self.db.flush()
+        if holder:
+            self.draw_to_hand(holder, "main")
+        return holder
+
     def remove_card(self, nid: str, reason: str) -> None:
         """A card out of the game (from the deck or a hand: its holder draws another)."""
         de.tm_force_card_to_removed(self.db, self.game, nid, self.uid, self.uname, reason=reason, compensate=True, side_effects=False)

@@ -323,6 +323,8 @@ def _resolve_home_card_player(
         # TM: Papal Bull goes to whichever major power is currently allied
         # with the Papacy. If no ally, the card is not dealt this turn.
         ally = (game.game_variables or {}).get("papacy_ally")
+        if (game.game_variables or {}).get("tm_papal_muslim"):
+            ally = "muslim"                     # 21.7: the Muslim's Papacy through Borgia
         if not ally or ally == "none":
             return None
         return db.query(models.CastleGamePlayer).filter(
@@ -9094,10 +9096,12 @@ def _log_cards_recap(
 
 
 def _tm_borgia_leaves(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str) -> None:
-    """TM-120 Cesare Borgia, Condottiere: "Leader is removed from the map at the end of the turn"."""
+    """TM-120 Cesare Borgia, Condottiere: "Leader is removed from the map at the end of the turn";
+    21.7: "Borgia is removed from the map during the Card Draw Phase if any Pope other than
+    Alexander VI is in power in Rome. If Alexander VI is the current Pope, Borgia remains in play"."""
     gv = dict(game.game_variables or {})
     ms = gv.get("tm_markers")
-    if not isinstance(ms, list):
+    if not isinstance(ms, list) or gv.get("current_pope") == "alexander_vi":
         return
     kept = [m for m in ms if not (isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == "borgia")]
     if len(kept) == len(ms):

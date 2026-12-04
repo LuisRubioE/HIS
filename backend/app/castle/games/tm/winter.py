@@ -155,6 +155,10 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
             ms = [m for m in ms if not (m.get("kind") == "piece" and str(m.get("type") or "").startswith(pre))]
     if gone:
         info["removed"] = gone
+    from . import borgia as BG                      # 21.7: the Muslim's Papacy, Winter of Turn 4
+    papal = BG.winter_reinforcement(gv, turn, ms)
+    if papal:
+        info["papal"] = papal
     return info, ms
 
 

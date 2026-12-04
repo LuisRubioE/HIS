@@ -390,3 +390,147 @@ def test_boarded_squadron_is_recaptured():
     EV.answer(port, "spain", {"target": f"ns|{i}"})
     m = port._gv["tm_markers"][i]
     assert m["ctype"] == "spain.ns" and "boarded" not in m and "orig" not in m
+
+
+# ── TM-120 with Alexander VI: the Muslim's Papacy (21.7) ─────────────────────
+
+def _papal_gv():
+    from tests.test_rules_tm_events import _gv
+    gv = _gv()
+    gv["current_pope"] = "alexander_vi"
+    gv["papacy_ally"] = "none"
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "rome", "papacy")    # the test board shows Rome as France's
+    return gv
+
+
+class _BullPort:
+    def __init__(self, base):
+        self.base, self.bull = base, []
+
+    def __getattr__(self, k):
+        return getattr(self.base, k)
+
+    def card_to_hand(self, nid, faction):
+        self.bull.append((nid, faction))
+        return "spain"
+
+
+def _regs(gv, sid):
+    return sum(int(m.get("v") or 1) for m in gv["tm_markers"] if m.get("space") == sid and m.get("ctype") == "papacy.reg.2-1")
+
+
+def test_the_muslims_borgia_takes_the_papacy_with_alexander_vi():
+    from tests.test_rules_tm_events import FakeEv, _play
+    from app.castle.games.tm import events as EV, borgia as BG, engagement as E
+    gv = _papal_gv()
+    gv["tm_markers"].append({"kind": "unit", "space": "ravenna", "ctype": "papacy.reg.2-1", "v": 2})
+    port = FakeEv(gv)
+    port.card_to_hand = lambda nid, f: port.__dict__.setdefault("bull", []).append((nid, f)) or "spain"
+    assert _play(port, "TM-120", "muslim") is None
+    g = port._gv
+    assert BG.active(g) and g["tm_borgia_by"] == "muslim" and port.bull == [("TM-130", "muslim")]
+    assert _regs(g, "rome") == 7 and _regs(g, "ravenna") == 0
+    assert any(m.get("id") == "borgia" and m.get("space") == "rome" for m in g["tm_markers"])
+    j = port.logged("tm_borgia_papacy")[0]
+    assert j["place"] == "Rome" and j["bull"] == "spain"
+    # the Papal units: the Muslim's to move, at war with everybody, the Muslims included
+    picks = [{"cls": "papacy|reg|", "n": 2}]
+    assert E.mover_player(g, picks) == "muslim" and E.mover_player(g, [{"item": {"kind": "leader", "id": "borgia"}}]) == "muslim"
+    assert E.at_war(g, "papacy", "castile") and E.at_war(g, "north_africa", "papacy") and not E.friendly(g, "papacy", "nasrid")
+
+
+def test_borgia_without_alexander_vi_is_the_cards_placement():
+    from tests.test_rules_tm_events import FakeEv, _play
+    from app.castle.games.tm import borgia as BG
+    gv = _papal_gv()
+    gv["current_pope"] = "innocent_viii"
+    port = FakeEv(gv)
+    _play(port, "TM-120", "muslim")                       # no Italian space of the Muslim: nothing
+    assert not BG.active(port._gv)
+    assert BG.can_take(dict(gv, current_pope="alexander_vi", papacy_ally="spain")) == "the Papacy is not inactive"
+
+
+def test_the_papal_units_of_a_christian_ally_are_its_own():
+    from tests.test_rules_tm_events import _gv
+    from app.castle.games.tm import engagement as E
+    gv = _gv()
+    gv["papacy_ally"] = "spain"
+    assert E.mover_player(gv, [{"cls": "papacy|reg|", "n": 1}]) == "spain"
+    assert E.friendly(gv, "castile", "papacy") and E.at_war(gv, "nasrid", "papacy") and not E.at_war(gv, "france", "papacy")
+
+
+def test_alexander_vi_dies_and_the_muslims_papacy_ends():
+    from tests.test_rules_tm_events import FakeEv, _play, _vp, _own
+    from app.castle.games.tm import events as EV, borgia as BG
+    gv = _papal_gv()
+    BG.take(gv, 3)
+    _own(gv, "florence", "papacy")                          # a key taken by the Papal units
+    _own(gv, "nice", "papacy")                              # a strategic space (Nice counts)
+    gv["tm_markers"].append({"kind": "unit", "space": "florence", "ctype": "papacy.reg.2-1", "v": 2})
+    port = FakeEv(gv, dice=[1, 1, 1, 6])
+    _play(port, "TM-039", "portugal")                       # Julius II: Alexander VI dies
+    g = port._gv
+    j = port.logged("tm_borgia_papacy_end")[0]
+    assert j["vp"] == 2 and set(j["vp_spaces"]) == {"Florence", "Nice"} and "vp_borgia_papacy" in _vp(port, "muslim")
+    assert not BG.active(g) and _regs(g, "florence") == 0
+    b = EV._board(g, 3)
+    assert b.controller("florence") == "florence" and b.controller("nice") == "independent"
+    assert any(m.get("space") == "florence" and EV.E._power(m) == "florence" for m in g["tm_markers"] if m.get("kind") == "unit")
+
+
+def test_the_roman_curia_takes_the_papacy_from_the_muslim():
+    from tests.test_rules_tm_events import FakeEv, _play
+    from app.castle.games.tm import borgia as BG
+    gv = _papal_gv()
+    BG.take(gv, 3)
+    port = FakeEv(gv, dice=[6, 1, 1, 1])                    # Spain wins the check
+    _play(port, "TM-089", "spain")
+    from app.castle.games.tm import events as EV
+    EV.answer(port, "spain", {"option": "infl", "check": "yes"})
+    assert not BG.active(port._gv) and port.logged("tm_borgia_papacy_end")[0]["why"] == "the Roman Curia"
+
+
+def test_the_papal_winter_reinforcement_and_spring_deployment():
+    from types import SimpleNamespace
+    from app.castle.games.tm import borgia as BG, spring as SPR
+    gv = _papal_gv()
+    BG.take(gv, 3)
+    ms = list(gv["tm_markers"])
+    assert BG.winter_reinforcement(gv, 4, ms) and _regs(dict(gv, tm_markers=ms), "rome") == 8
+    assert BG.winter_reinforcement(gv, 5, list(gv["tm_markers"])) is None
+    g5 = SimpleNamespace(game_variables=gv, current_turn=5, game_type_code="tm", status="active")
+    assert "papacy" in SPR.deploy_powers(g5, "muslim")
+    assert "papacy" not in SPR.deploy_powers(SimpleNamespace(game_variables=gv, current_turn=4), "muslim")
+
+
+def test_borgia_stays_while_alexander_vi_is_pope(new_game, admin_api, db):
+    from app.castle import models as cm
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(D["initial"]) + [{"kind": "leader", "id": "borgia", "space": "naples"}]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True,
+                                                                           "current_pope": "alexander_vi"}})
+    game = db.query(cm.CastleGame).get(gid)
+    de._tm_borgia_leaves(db, game, 2, 1, "t")
+    db.commit()
+    ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
+    assert any(m.get("id") == "borgia" for m in ms)
+
+
+def test_the_papal_bull_goes_to_the_muslims_hand(new_game, db):
+    from app.castle import models as cm
+    from app.castle.games.tm.events_db import EventPort
+    g = new_game("tm")
+    game = db.query(cm.CastleGame).get(g["id"])
+    port = EventPort(db, game, 1, "t")
+    sp = port._player("spain")
+    inst = cm.CastleGameCardInstance(game_id=game.id, card_id=_card(db, "TM-130", "Papal Bull", 4, "home", "papacy").id,
+                                     deck_type="main", state="in_hand", held_by_player_id=sp.id)
+    spare = cm.CastleGameCardInstance(game_id=game.id, card_id=_card(db, "TM-085", "Peasant Revolts", 4).id,
+                                      deck_type="main", state="in_deck")
+    db.add_all([inst, spare])
+    db.flush()
+    before = len(port._hand("spain"))
+    assert port.card_to_hand("TM-130", "muslim") == "spain"
+    assert inst.state == "in_hand" and inst.held_by_player_id == port._player("muslim").id
+    assert len(port._hand("spain")) == before            # it went, and a card came from the deck instead

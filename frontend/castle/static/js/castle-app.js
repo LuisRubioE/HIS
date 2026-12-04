@@ -9303,6 +9303,7 @@ function _formatLogEntryText(e) {
       const rm = [r.loans && `${r.loans} Loaned`, r.piracy && `${r.piracy} piracy`, r.admin && `${r.admin} Admin −1/−2`].filter(Boolean);
       if (rm.length) out.push(`markers removed: ${rm.join(', ')}`);
       if (d.plague_removed) out.push('Plague markers removed');
+      if (d.papal) out.push(esc(d.papal));
       return `❄️ Winter Phase, Turn ${d.turn}: ${out.join(' · ')}`;
     }
     case 'tm_replacement_chosen': return `🪖 ${esc((d.faction || '?').charAt(0).toUpperCase() + (d.faction || '?').slice(1))} has chosen its winter replacements (18.6)`;
@@ -9543,6 +9544,10 @@ function _formatLogEntryText(e) {
       return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}${d.card_name ? ' ' + esc(d.card_name) : ''}: paused for a possible response card`;
     case 'tm_response_none':
       return `No response card was played: ${esc(d.cancelled_card || '')} resolves`;
+    case 'tm_borgia_papacy':
+      return `Cesare Borgia (21.7, Alexander VI): the Muslim controls the Papacy. ${d.removed ? `${d.removed} Papal regulars removed; ` : ''}Borgia and seven Papal regulars in ${esc(d.place || '')}${(d.displaced || []).length ? ` (displaced there: ${d.displaced.map(esc).join(', ')})` : ''}; the Papacy at war with every power; the Papal Bull to the Muslim${d.bull ? ` (${f(d.bull)} draws a card instead)` : ''}`;
+    case 'tm_borgia_papacy_end':
+      return `The Muslim's Papacy ends (${esc(d.why || '')}): ${d.vp ? `+${d.vp} VP for the Muslim (${(d.vp_spaces || []).map(esc).join(', ')})` : 'no Papal key, strategic or fortified space outside Rome, Ravenna and Ancona'}${(d.displaced || []).length ? ` · displaced: ${d.displaced.map(esc).join(', ')}` : ''}${(d.returned || []).length ? ` · back to their home powers: ${d.returned.map(esc).join(', ')}` : ''}${(d.restored || []).length ? ` · restored: ${d.restored.map(esc).join(', ')}` : ''}`;
     case 'tm_holy_war_trade':
       return `Holy War in ${esc(d.place || '')}: the Muslim eliminated ${esc(d.own || '')} and, in exchange, ${esc(d.theirs || '')}`;
     case 'tm_response_played':

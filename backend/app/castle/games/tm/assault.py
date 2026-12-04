@@ -153,7 +153,9 @@ def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: 
     spc = de._tm_board_def()["spaces"].get(sid) or {}
     zones = spc.get("ports") or []
     gibraltar = sid == "gibraltar" and set(powers) <= {"castile", "nasrid"} and not E.at_war(gv, "castile", "nasrid")
-    if ctrl and zones and not gibraltar:
+    from . import borgia as BG
+    papal = BG.active(gv) and set(powers) <= {"papacy", "independent"}   # 21.7: no naval requirement for them
+    if ctrl and zones and not gibraltar and not papal:
         near = sum(squadrons(gv, z, ctrl) for z in zones)
         out.append({"code": "blockade", "ok": near == 0, "refuse": False,
                     "text": "the controller has no naval unit in an adjacent Sea Zone (15.1)"})

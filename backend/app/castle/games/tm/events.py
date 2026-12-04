@@ -24,6 +24,7 @@ from ... import deck_engine as de
 from . import engagement as E
 from . import moves as mv
 from . import kemal as KR
+from . import borgia as BG
 
 
 class Refused(Exception):
@@ -775,7 +776,12 @@ def _curia_finish(port, player, p, answers):
         port.save_gv(gv)
         if _wants(p, answers):
             port.log("tm_event", rep)
-            check(port, "papacy", "curia", player)          # 21.7: the markers then go back to their boxes
+            j = check(port, "papacy", "curia", player)      # 21.7: the markers then go back to their boxes
+            gv = port.gv()
+            if BG.active(gv) and (j or {}).get("winner") not in (None, "muslim"):
+                r = BG.end(gv, port.turn(), "the Roman Curia")      # the Muslim loses the Papacy
+                port.save_gv(gv)
+                port.log("tm_borgia_papacy_end", dict(r, nid="TM-089"))
             return None
     else:
         rep["deactivated"] = [deactivate(gv, "papacy", port.turn())]
@@ -977,6 +983,11 @@ def _pope(nid: str):
 
     def begin(port, player):
         """player None: the card was resolved in the Winter (no card drawn)."""
+        gv = port.gv()
+        if BG.active(gv):                                 # Alexander VI dies: the Muslim's Papacy ends first (21.7)
+            r = BG.end(gv, port.turn(), "Alexander VI dies")
+            port.save_gv(gv)
+            port.log("tm_borgia_papacy_end", dict(r, nid=nid))
         succeed = getattr(port, "new_pope", None)
         if succeed:
             succeed(key, nid)
@@ -1116,14 +1127,13 @@ for _n in POPE_CARDS:
     _b, _f = _pope(_n)
     HANDLERS[_n] = H(_b, _f)
 
-POPE_MARK = _e("partial", "21.7's succession: the Papacy deactivated, Christian control markers off its home spaces and their "
+POPE_MARK = _e("auto", "21.7's succession: the Papacy deactivated, Christian control markers off its home spaces and their "
                           "units displaced, 1 VP (once a game) to a Christian power at war with the Papacy for Rome and for "
                           "Ravenna returned and its war over, five regulars and a squadron restored; the status check with the "
                           "Pope's affinity (a Christian winner allied with a Muslim power keeps it inactive), the winner's card "
                           "(not in the Winter), the two influence moves; with Alexander VI, Borgia to Rome for the Papacy's new "
-                          "ally.",
-               "Only when the Muslim controls the Papacy through Borgia (TM-120 with Alexander VI, played by hand): the end "
-               "of it when Alexander VI dies (its VP and the Papal units and markers back).")
+                          "ally; the end of the Muslim's Papacy through Borgia when Alexander VI dies (its VP, the Papal units "
+                          "displaced and the Papal markers back to their home powers).")
 REGISTRY.update({
     **{n: POPE_MARK for n in POPE_CARDS},
     "TM-073": _e("auto", "Either option: the influence (+2 Italian, +1 Navarre or the Papacy) and the optional status check, or the deactivation."),
@@ -1838,6 +1848,12 @@ MILITIA = {"france": "france.inf.1", "spain": "aragon.inf.1", "portugal": "portu
 
 def _borgia_begin(port, player):
     gv = port.gv()
+    if player == "muslim" and BG.can_take(gv) is None:  # 21.7: the Muslim takes the Papacy
+        rep = BG.take(gv, port.turn())
+        port.save_gv(gv)
+        holder = getattr(port, "card_to_hand", lambda *a: None)(BG.PAPAL_BULL, "muslim")
+        port.log("tm_borgia_papacy", dict(rep, nid="TM-120", player=player, bull=holder))
+        return None
     b = _board(gv, port.turn())
     sg = E.sieges(gv)
     opts = [s for s, sp in de._tm_board_def()["spaces"].items()
@@ -5127,8 +5143,13 @@ REGISTRY.update({
                          "between Spain and France with their war and units, the Treaty of Barcelona out of the game."),
 })
 
-REGISTRY["TM-120"] = _e("partial", "Borgia and 4 of your militia in your Italian space; for France, the independent Italian spaces without "
-                                   "troops; Borgia leaves the map when the turn ends.", "21.7 with Alexander VI.")
+REGISTRY["TM-120"] = _e("auto", "Borgia and 4 of your militia in your Italian space; for France, the independent Italian spaces without "
+                                "troops; Borgia leaves the map in the Card Draw Phase unless Alexander VI is the Pope. With "
+                                "Alexander VI and the Papacy inactive, the Muslim's play gives him the Papacy (21.7): the Papal Bull, "
+                                "Borgia and seven Papal regulars in Rome (or Ravenna, or Ancona), Papal units at war with every "
+                                "power and moved by the Muslim, his units warned off Papal spaces, no naval requirement for their "
+                                "assaults, the Winter reinforcement of Turn 4 and the spring deployment of Turn 5; it ends when "
+                                "Alexander VI dies or the Roman Curia takes it from him.")
 
 
 

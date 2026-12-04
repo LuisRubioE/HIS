@@ -227,6 +227,12 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if strait and to == "gibraltar" and set(powers) <= set(MUSLIM) and player == "muslim" \
             and _player(bd.controller("gibraltar")) == "muslim":
         link = "road"                                 # 2.4, 20.1: south to north, a normal connection for the Muslim
+    from . import borgia as BG
+    if BG.active(gv) and set(powers) & set(MUSLIM) and (bd.controller(to) == "papacy"
+                                                        or any(E._power(m) == "papacy" for m in E._ms(gv)
+                                                               if m.get("space") == to and E._is_land_unit(m))):
+        warn.append("Muslim units may not attack Papal units nor enter Papal-controlled spaces while the Muslim "
+                    "controls the Papacy through Borgia (21.7)")
     if link:
         cost = 2 if link == "pass" else 1
         if link == "pass":
@@ -372,7 +378,7 @@ def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional
     if any((p.get("item") or {}).get("kind") == "nao" for p in picks):
         return out
     powers = E.mover_powers(picks)
-    player = _player(powers[0]) if powers else None
+    player = E.mover_player(gv, picks)
     if not player:
         return out
     if mv.pick_cat(picks[0]) == "naval":
