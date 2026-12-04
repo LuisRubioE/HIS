@@ -577,6 +577,10 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
     if not warprep and paid < total:
         raise ValueError(f"The declarations cost {total} CP; the cards chosen give {paid}")
     port.discard(list(pay))
+    drew = None
+    if warprep:                                       # TM-097: "After playing this event for either option, draw 1 card."
+        f = getattr(port, "draw_main", None)
+        drew = bool(f and f(player, uid, uname))
     gv = dict(port.gv or {})
     mins = dict(gv.get("tm_minors") or {})
     for by, tgt in seen:
@@ -592,7 +596,8 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
     port.save_gv(gv)
     port.log(uid, uname, "tm_dow", {
         "faction": player, "wars": [{"by": NAMES[b], "target": NAMES[t]} for b, t in sorted(seen)],
-        "cost": total, "paid": [cards[p]["name"] for p in pay], "war_preparations": warprep})
+        "cost": total, "paid": [cards[p]["name"] for p in pay], "war_preparations": warprep,
+        **({"drew": drew} if warprep else {})})
     # the Muslim may bring in his other power (9.4 1a); the minors resolve (step 4)
     muslim_hit = sorted({t for _b, t in seen if t in ("nasrid", "north_africa")})
     w["queue"] = [t for _b, t in sorted(seen) if t in MINORS]

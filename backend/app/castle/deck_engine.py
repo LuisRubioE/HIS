@@ -7524,6 +7524,9 @@ def play_card(
         from . import tm_espionage
         if tm_espionage.forced_instance(game) == card_instance.id:
             raise ValueError("The Espionage you received can only be played for CP or to support your headline, never as an event")
+        if card.card_natural_id == "TM-097" and not from_headlines:
+            raise ValueError("War Preparations is played as its event from the War Segment (to pay the wars declared) "
+                             "or from the Spring Deployment panel; here, play it for its CP.")
         if _tm_event_played_this_turn(db, game, card.card_natural_id):
             raise ValueError(f"'{card.name}' was already played as an event this turn (6.2: a card taken back from the "
                              f"discard pile is not played as an event twice in a turn): play it for its CP.")

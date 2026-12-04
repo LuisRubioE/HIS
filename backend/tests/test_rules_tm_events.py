@@ -863,10 +863,7 @@ def test_sea_dog_war_preparations_canaries():
     _play(port, "TM-092", "france")
     assert not any(m.get("space") == "turn_track" for m in port._gv["tm_markers"]) and port.cps == [("france", 2)]
     port = FakeHands(_gv())
-    _play(port, "TM-097", "france")
-    p = EV.answer(port, "france", {"option": "spring"})
-    EV.answer(port, "france", {"space": _opt0(p, "space")})
-    assert port.drawn == [("france", "main")]
+    assert _play(port, "TM-097", "france") is None and not port.drawn      # its panels play it (War Segment, Spring)
     gv = _gv()
     _own(gv, "lanzarote", "castile")
     port = FakeHands(gv)

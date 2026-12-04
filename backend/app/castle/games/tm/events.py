@@ -3095,26 +3095,18 @@ def _seadog(port, player):
     return None
 
 
-# TM-097 War Preparations (partial)
+# TM-097 War Preparations: its two options are played from their own panels, the War
+# Segment (diplomacy.declare: the wars declared paid, a card drawn) and the Spring
+# Deployment (spring.play_war_preparations: the regular, the privileges, a card drawn);
+# play_card refuses it as an event anywhere else. A headline only says so.
 def _warprep_begin(port, player):
-    return _option("War Preparations", [("war", "In the War Segment: pay the cost of all wars declared (by hand)"),
-                                         ("spring", "In Spring Deployment: a regular in a friendly key (the deployment privileges by hand)")])
+    port.log("tm_event", {"nid": "TM-097", "player": player,
+                          "note": "War Preparations is played in the War Segment or the Spring Deployment, not as a headline"})
+    return None
 
 
 def _warprep_finish(port, player, p, answers):
-    gv = port.gv()
-    if p["data"].get("step") == "spring":
-        sid = _chosen(answers, _field(p, "space"))[0]
-        _ms(gv).append(unit_marker(_power_for(player, sid), "reg", sid))
-        port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-097", "player": player, "units": [f"a regular in {mv.place_name(sid)}"], "drawn": _draw(port, player, "main")})
-        return None
-    if _chosen(answers, _field(p, "option"))[0] == "war":
-        port.log("tm_event", {"nid": "TM-097", "player": player, "note": "the wars declared are paid for by hand", "drawn": _draw(port, player, "main")})
-        return None
-    b = _board(gv, port.turn())
-    keys = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("type") == "key" and b.player_of(b.controller(s)) == player]
-    return _form("War Preparations", [_pick("space", "A regular in", _space_opts(keys))]) | {"data": {"step": "spring"}}
+    return None
 
 
 # TM-100 Andalusian Nobles Seize Alhama (partial)
@@ -3243,8 +3235,8 @@ HANDLERS.update({
 })
 REGISTRY.update({
     "TM-092": _e("auto", "Your naval units on the Turn Track back to the pool; the 2 CP, 2 free naval moves, a Nao built into one of your settlements and +1 on Terra Incognita rolls for the impulse (the action menu and the voyages)."),
-    "TM-097": _e("partial", "The card drawn; with the Spring option, the regular in a friendly key.",
-                 "Paying for the wars; the Spring Deployment privileges."),
+    "TM-097": _e("auto", "In the War Segment it pays for all the wars declared, and a card is drawn; in the Spring Deployment, "
+                         "the regular in a friendly key, the chosen power's deployment privileges, and a card drawn."),
     "TM-100": _e("auto", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick) and the rest displaced "
                          "(12.5), the event marker; from then on Castile's militia recruitment in Alhama (the action menu)."),
     "TM-101": _e("auto", "6 CP of units in the Canary spaces you control; 4 CP more if you are not Spain."),

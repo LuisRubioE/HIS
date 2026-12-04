@@ -9534,7 +9534,7 @@ function _formatLogEntryText(e) {
     case 'tm_leader_released': return `🕊 ${f(d.faction)} releases <strong>${esc(d.leader)}</strong> (agreed); he goes to ${esc(d.space || '?')}`;
     case 'tm_captive_roll': return `🎲 ${f(d.faction)}, captive ${esc(d.leader)}: ${d.die} + ${d.battle} = ${d.total} → ${d.ok ? 'extra benefit' : 'nothing'}`;
     case 'tm_captive_benefit': return `${f(d.faction)} takes ${d.choice === 'resource' ? 'a resource from the pool' : `Unrest in ${esc((d.spaces || []).join(', '))}`} for captive ${esc(d.leader)}`;
-    case 'tm_dow': return `⚔️ ${f(d.faction)} declares war: ${(d.wars || []).map(x => `${esc(x.by)} → <strong>${esc(x.target)}</strong>`).join(', ')} (${d.cost} CP; paid with ${esc((d.paid || []).join(', ') || 'nothing')}${d.war_preparations ? ', War Preparations' : ''})`;
+    case 'tm_dow': return `⚔️ ${f(d.faction)} declares war: ${(d.wars || []).map(x => `${esc(x.by)} → <strong>${esc(x.target)}</strong>`).join(', ')} (${d.cost} CP; paid with ${esc((d.paid || []).join(', ') || 'nothing')}${d.war_preparations ? `, War Preparations${d.drew ? ', and a card drawn' : ''}` : ''})`;
     case 'tm_dow_none': return `${f(d.faction)} declares no war${d.auto ? ' (none possible)' : ''}`;
     case 'tm_dow_muslim_join': return `${f('muslim')} ${d.join ? 'brings' : 'does not bring'} ${esc(d.power)} into the war against ${esc(d.against)}`;
     case 'tm_minor_dow_resolved': return `🤝 War on ${esc(d.minor)}: ${(d.rolls || []).map(r => `${esc(r.faction)} ${r.die}+${r.infl}=${r.total}`).join(' · ') || 'nobody rolls'}${d.winner ? ` → ${f(d.winner)} wins` : ''}`;

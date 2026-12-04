@@ -69,6 +69,10 @@ class FakePort:
     def reveal_resource(self, cid, f, uid, uname):
         self.effects.append(("reveal", cid, f))
 
+    def draw_main(self, f, uid=None, uname=""):
+        self.effects.append(("draw_main", f))
+        return True
+
     def naval_pool(self):
         return self.pool
 
@@ -239,7 +243,8 @@ def test_a_declaration_is_paid_in_full_unless_with_war_preparations():
     q = war(FakePort(hands={"muslim": [card(9, cp=1, nid=R.WAR_PREPARATIONS)]}))
     q.effects.clear()
     R.declare(q, "muslim", [{"by": "north_africa", "target": "france"}], [9])
-    assert kinds(q)[:3] == ["discard", "save", "tm_dow"]
+    assert kinds(q)[:4] == ["discard", "draw_main", "save", "tm_dow"]
+    assert next(e for e in q.effects if e[0] == "log" and e[1] == "tm_dow")[2]["drew"] is True
     assert R.relation(q.gv, "north_africa", "france") == "war"
 
 
