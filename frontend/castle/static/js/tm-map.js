@@ -428,6 +428,26 @@ function toTurnTrack(it, place) {
   return place !== 'turn_track' && (it.kind === 'nao' || (it.kind === 'leader' && !!leaderOf(it.id)?.naval));
 }
 function picksHere() { return _moving && _moving.from === S.place ? _moving.picks : []; }
+// "Select all" (asked by the players, 4 Dec 2026): every land, or every naval,
+// stack, leader and Nao in the space that the acting player may move (all of
+// them for the moderator), picked at once, whole stacks; the move then goes
+// through the server as any other.
+function movablePicks(place, cat) {
+  const me = S.ctx.faction?.();
+  const mine = (power) => !me || me === 'moderator' || playerOf(power) === me;
+  const out = [];
+  const here = S.markers.filter(m => m.space === place);
+  [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort().forEach(cls => {
+    const p = { cls, n: sum(stackAt(place, cls)) };
+    if (pickCat(p) === cat && mine(clsParts(cls).power)) out.push(p);
+  });
+  here.filter(m => m.kind === 'leader' || m.kind === 'nao').forEach(m => {
+    const p = { item: { kind: m.kind, id: m.id } };
+    const pw = m.kind === 'leader' ? leaderOf(m.id)?.power : naoPower(m.id);
+    if (pickCat(p) === cat && mine(pw)) out.push(p);
+  });
+  return out;
+}
 function findPick(key) { return picksHere().find(p => (p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id) === key); }
 function pickKey(p) { return p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id; }
 
@@ -470,6 +490,14 @@ function renderPanel() {
   // Ocean Zones (16.6): who has explored it, and its Cartography VP markers
   if (isOcean(place)) h += oceanRows(place, ro);
 
+  // select everything of one kind at once
+  if (!ro) {
+    const all = ['land', 'naval'].map(c => [c, movablePicks(place, c)]).filter(([, ps]) => ps.length > 1);
+    if (all.length) h += `<div class="tm-row"><span class="tm-lbl">Move together</span>${all.map(([c, ps]) => {
+      const on = picks.length && picks.length === ps.length && ps.every(p => findPick(pickKey(p)));
+      return `<button class="btn-ghost btn-sm" data-act="selall" data-cat="${c}" title="Pick every ${c} stack${c === 'naval' ? ', naval leader and Nao' : ' and leader'} here that you can move, whole">${on ? '☑' : '☐'} All ${c} (${ps.length})</button>`;
+    }).join(' ')}</div>`;
+  }
   // unit stacks
   classes.forEach(cls => {
     const ms = stackAt(place, cls).sort((a, b) => b.v - a.v), T = sum(ms);
@@ -756,6 +784,11 @@ function wirePanel(box) {
     if (act === 'close') { S.place = null; _moving = null; }
     else if (act === 'cancel') { _moving = null; }
     else if (act === 'move') { _moving = { from: place, picks: [{ cls, n: sum(stackAt(place, cls)) }] }; }
+    else if (act === 'selall') {
+      const ps = movablePicks(place, b.dataset.cat);
+      const on = picksHere().length === ps.length && ps.every(p => findPick(pickKey(p)));
+      _moving = on || !ps.length ? null : { from: place, picks: ps };
+    }
     else if (act === 'qdec' || act === 'qinc') { const pk = findPick('u:' + cls); if (pk) return setQty(cls, pk.n + (act === 'qinc' ? 1 : -1)); }
     else if (act === 'minus') {
       // a naval squadron lost goes to the Turn Track, back to the pool next turn
