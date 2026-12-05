@@ -422,7 +422,7 @@ def _room(gv, player: str, sts: List[dict]) -> Dict[str, int]:
 
 
 def _loss_key(cls: str) -> int:
-    pw, unit, face = cls.split("|")
+    pw, unit, face = cls.split("|")[:3]
     k = f"{unit}|{face}"
     return LOSS_ORDER.index(k) if k in LOSS_ORDER else len(LOSS_ORDER)
 

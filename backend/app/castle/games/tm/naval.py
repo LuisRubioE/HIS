@@ -77,7 +77,7 @@ def _ns(m) -> Optional[str]:
     if m.get("kind") != "unit":
         return None
     c = _d()["catalog"].get(m.get("ctype")) or {}
-    return c.get("power") if c.get("unit") == "ns" else None
+    return (m.get("lent_to") or c.get("power")) if c.get("unit") == "ns" else None
 
 
 def ships(gv, loc: str) -> Dict[str, Dict[str, int]]:

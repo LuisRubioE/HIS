@@ -147,7 +147,7 @@ def strait_open(gv, turn, a: str, b: str, powers) -> bool:
 
 
 def _power_of_unit(m) -> Optional[str]:
-    return (_d()["catalog"].get(m.get("ctype")) or {}).get("power")
+    return de._tm_unit_power(m, _d())
 
 
 # ── 5.1 a single formation ───────────────────────────────────────────────────

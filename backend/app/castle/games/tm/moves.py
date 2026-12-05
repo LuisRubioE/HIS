@@ -91,14 +91,24 @@ def cls_parts(cls: str) -> Tuple[str, str, str]:
     return power, unit, face
 
 
+def _lent_note(cls: str) -> str:
+    """ (lent by X) for a class of squadrons on loan (9.2): its 4th part is the lender's counter."""
+    parts = cls.split("|")
+    if len(parts) > 3 and parts[3]:
+        from ... import deck_engine as de
+        lender = (de._tm_board_def()["catalog"].get(parts[3]) or {}).get("power") or parts[3].split(".")[0]
+        return f" (lent by {power_name(lender)})"
+    return ""
+
+
 def cls_label(cls: str) -> str:
     power, unit, face = cls_parts(cls)
-    return f"{power_name(power)} {FACE_LABEL[face] if face else UNIT_LABEL.get(unit, unit)}"
+    return f"{power_name(power)} {FACE_LABEL[face] if face else UNIT_LABEL.get(unit, unit)}{_lent_note(cls)}"
 
 
 def cls_short(cls: str, n: int) -> str:
     power, unit, face = cls_parts(cls)
-    return f"{n}{FACE_SHORT[face] if face else UNIT_SHORT.get(unit, unit)} {power_name(power)}"
+    return f"{n}{FACE_SHORT[face] if face else UNIT_SHORT.get(unit, unit)} {power_name(power)}{_lent_note(cls)}"
 
 
 def item_name(it: dict) -> str:

@@ -198,10 +198,12 @@ def test_squadrons_lent_to_an_ally_go_to_its_nearest_port_and_come_back_in_winte
     port = Port(gv)
     rep = TD.apply(port, "spain", "france", [{"kind": "loan", "from": "spain", "to": "france", "space": "denia", "n": 1}])
     g = port._gv
-    lent = [m for m in g["tm_markers"] if m.get("lent")]
-    assert len(lent) == 1 and lent[0]["lent"] == "spain.ns" and lent[0]["ctype"] == "france.ns"
+    lent = [m for m in g["tm_markers"] if m.get("lent_to")]
+    assert len(lent) == 1 and lent[0]["lent_to"] == "france" and lent[0]["ctype"] == "spain.ns"   # its own counter
     dest = lent[0]["space"]
-    assert DIP._board(g, 2).controller(dest) == "france" and _at(g, dest, kind="piece", type="loan_france")
+    assert DIP._board(g, 2).controller(dest) == "france" and not _at(g, dest, kind="piece", type="loan_france")
+    from app.castle.games.tm import naval as N, spring as SP
+    assert N._ns(lent[0]) == "france" and SP._cls(lent[0]) == "france|ns|S|spain.ns"
     assert "lent to France" in rep["terms"][0] and dest == TD.loan_port(gv, 2, "denia", "france")
     assert sum(int(m.get("v") or 1) for m in TD.lendable(g, "spain", "denia")) == \
         sum(int(m.get("v") or 1) for m in TD.lendable(gv, "spain", "denia")) - 1      # the rest stays Spanish
@@ -210,7 +212,7 @@ def test_squadrons_lent_to_an_ally_go_to_its_nearest_port_and_come_back_in_winte
     ms = copy.deepcopy(g["tm_markers"])
     assert TD.end_loans(ms) == 1
     back = next(m for m in ms if m.get("space") == dest and m.get("ctype") == "spain.ns")
-    assert "lent" not in back
+    assert "lent_to" not in back
 
 
 
@@ -318,5 +320,20 @@ def test_a_loan_announced_with_oneself_is_carried_out_at_once(new_game, player_a
     assert ph["proposals"][-1]["status"] == "accepted"
     db.expire_all()
     gv2 = db.get(cm.CastleGame, gid).game_variables
-    assert [m for m in gv2["tm_markers"] if m.get("lent") == "north_africa.ns" and m.get("ctype") == "nasrid.ns"]
+    assert [m for m in gv2["tm_markers"] if m.get("lent_to") == "nasrid" and m.get("ctype") == "north_africa.ns"]
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_deal_carried_out").count() == 1
+
+
+def test_a_lent_squadron_moved_keeps_its_counter_and_its_mark():
+    """Re-making the stacks (a move) never mixes a lent squadron with the receiver's own, nor drops the mark."""
+    from app.castle.games.tm import spring as SP
+    gv = _gv(portugal__france=None, spain__france="allied")
+    port = Port(gv)
+    TD.apply(port, "spain", "france", [{"kind": "loan", "from": "spain", "to": "france", "space": "denia", "n": 1}])
+    ms = port._gv["tm_markers"]
+    m = next(x for x in ms if x.get("lent_to"))
+    cls = SP._cls(m)
+    nxt = SP._remake(ms, cls, [(m["space"], 0), ("lion", 1)])
+    moved = [x for x in nxt if x.get("space") == "lion" and x.get("lent_to") == "france"]
+    assert len(moved) == 1 and moved[0]["ctype"] == "spain.ns"
+    assert SP._remake(ms, cls, [(m["space"], 2)]) is None          # none comes from Spain's pool

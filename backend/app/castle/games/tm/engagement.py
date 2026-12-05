@@ -86,7 +86,7 @@ def _ms(gv) -> list:
 def _power(m) -> Optional[str]:
     d = de._tm_board_def()
     if m.get("kind") == "unit":
-        return (d["catalog"].get(m.get("ctype")) or {}).get("power")
+        return de._tm_unit_power(m, d)
     if m.get("kind") == "leader":
         return (d["leaders"].get(m.get("id")) or {}).get("power")
     return None

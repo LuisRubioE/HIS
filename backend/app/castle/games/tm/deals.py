@@ -26,8 +26,9 @@ Terms (a list of dicts, "kind" first):
                                deal announced with oneself); never Portugal and
                                Spain after Alcaçovas. Each goes to the nearest
                                port the receiver controls (Sea Zones count 1),
-                               becomes the receiver's squadron with a Loaned
-                               marker and goes back to its owner in Winter (18.4)
+                               keeps its own counter with the receiver's Loaned
+                               marker on it ("lent_to"), moves and fights as the
+                               receiver's, and is its owner's again in Winter (18.4)
   space      {id, from, to}    control of a space yielded, under 9.1 a) to f);
                                the units in it displaced (12.5)
   militia    {from, to, take: {space: n}, place: {space: n}}  up to three, between
@@ -298,7 +299,7 @@ def lendable(gv: dict, power: str, space: Optional[str] = None) -> list:
         c = _cat(m)
         if m.get("kind") != "unit" or c.get("unit") != "ns" or c.get("power") not in _crowns(power):
             continue
-        if de._tm_face(m) != "S" or m.get("boarded") or m.get("lent") or C.kind(m.get("space") or "") is None:
+        if de._tm_face(m) != "S" or m.get("boarded") or m.get("lent_to") or C.kind(m.get("space") or "") is None:
             continue
         if space is None or m.get("space") == space:
             out.append(m)
@@ -356,8 +357,8 @@ def _loan(gv, turn, frm, to, t, book) -> None:
     dest = loan_port(gv, turn, sid, r)
     if not dest:
         raise Refused(f"{_name(r)} controls no port the squadrons could reach")
-    if f"{r}.ns" not in de._tm_board_def()["catalog"]:
-        raise Refused(f"{_name(r)} has no squadrons")
+    if f"loan_{r}" not in (de._tm_board_def().get("pieces") or {}):
+        raise Refused(f"{_name(r)} has no Loaned markers")
     left = n
     for m in ships:
         if not left:
@@ -366,21 +367,17 @@ def _loan(gv, turn, frm, to, t, book) -> None:
         if v > left:                                  # the rest of the stack stays the lender's
             gv["tm_markers"].append(dict(m, v=v - left))
             m["v"] = v = left
-        m.update(lent=m["ctype"], ctype=f"{r}.ns", space=dest, face="S")
-        for _ in range(v):
-            gv["tm_markers"].append({"kind": "piece", "type": f"loan_{r}", "space": dest})
+        m.update(lent_to=r, space=dest, face="S")     # its own counter, the receiver's Loaned marker on it
         left -= v
     t["dest"] = dest
 
 
 def end_loans(ms: list) -> int:
-    """18.4: the squadrons on loan are their owners' again (a captured one stays the captor's)."""
+    """18.4: the Loaned markers come off; the squadrons are their owners' again."""
     n = 0
     for m in ms:
-        if m.get("kind") == "unit" and m.get("lent"):
-            if not m.get("boarded"):
-                m["ctype"] = m["lent"]
-            m.pop("lent", None)
+        if m.get("kind") == "unit" and m.get("lent_to"):
+            m.pop("lent_to", None)
             n += 1
     return n
 

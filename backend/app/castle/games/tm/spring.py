@@ -72,7 +72,7 @@ def _ms(game):
 
 def _upower(m):
     if m.get("kind") == "unit":
-        return (_d()["catalog"].get(m.get("ctype")) or {}).get("power")
+        return de._tm_unit_power(m, _d())
     if m.get("kind") == "leader":
         return (_d()["leaders"].get(m.get("id")) or {}).get("power")
     return None
@@ -261,12 +261,22 @@ def _cls(m) -> Optional[str]:
     if not c:
         return None
     face = de._tm_face(m) if c.get("unit") in ("inf", "ns") else ""
+    if m.get("lent_to") and c.get("unit") == "ns":     # 9.2: the receiver's to use, its own counter kept
+        return f"{m['lent_to']}|ns|{face}|{m.get('ctype')}"
     return f"{c.get('power')}|{c.get('unit')}|{face}"
 
 
+def _lent_ct(cls: str) -> Optional[str]:
+    """The counter of a class of squadrons on loan (its 4th part), or None."""
+    parts = cls.split("|")
+    return parts[3] if len(parts) > 3 and parts[3] else None
+
+
 def _kinds(cls: str) -> list:
-    power, unit, face = cls.split("|")
+    power, unit, face = cls.split("|")[:3]
     cat = _d()["catalog"]
+    if _lent_ct(cls):
+        return [{"ct": _lent_ct(cls), "values": [1]}]
     ks = [(ct, c) for ct, c in cat.items() if c.get("power") == power and c.get("unit") == unit
           and (unit != "ns" or any(f.get("face") == face for f in c.get("faces") or []))]
     plain = [(ct, c) for ct, c in ks if not c.get("special")]
@@ -337,7 +347,8 @@ def _remake(ms: list, cls: str, plan: list):
     current = [m for m in ms if m.get("kind") == "unit" and _cls(m) == cls and m.get("space") in places]
     cat = _d()["catalog"]
     on_board = lambda ct: sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ct)
-    avail = [int((cat.get(k["ct"]) or {}).get("count") or 0) - on_board(k["ct"])
+    lent = _lent_ct(cls)              # lent squadrons only rearrange themselves, nothing from the pool
+    avail = [(0 if lent else int((cat.get(k["ct"]) or {}).get("count") or 0) - on_board(k["ct"]))
              + sum(1 for m in current if m.get("ctype") == k["ct"]) for k in kinds]
     sets = _solve(kinds, avail, [t for _p, t in plan])
     if sets is None:
@@ -350,6 +361,8 @@ def _remake(ms: list, cls: str, plan: list):
             m = {"kind": "unit", "space": place, "ctype": ct, "v": v}
             if face:
                 m["face"] = face
+            if lent:
+                m["lent_to"] = cls.split("|")[0]
             nxt.append(m)
     return nxt
 
@@ -382,7 +395,7 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
         avail = tot - int(locked.get(c) or 0)
         if avail <= 0:
             continue
-        pw, unit, face = c.split("|")
+        pw, unit, face = c.split("|")[:3]
         kind = {"inf": "militia" if face == "M" else "regulars", "cav": "cavalry", "art": "artillery"}.get(unit, unit)
         opts = [k for k in range(1, avail + 1)
                 if k == tot or _remake(ms, c, [(origin, tot - k), ("__away__", k)]) is not None]

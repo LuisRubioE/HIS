@@ -41,19 +41,23 @@ function cat(ct) { return S.def.catalog[ct]; }
 function clsOf(m) {   // stack class of a unit marker: owner, unit type, face where faces differ in kind
   const c = cat(m.ctype); if (!c) return null;
   const face = (c.unit === 'inf' || c.unit === 'ns') ? (m.face || c.default_face || (c.unit === 'ns' ? 'S' : 'R')) : '';
-  return `${c.power}|${c.unit}|${face}`;
+  // a squadron on loan (9.2): the receiver's to move and fight, its own counter kept (4th part)
+  return m.lent_to && c.unit === 'ns' ? `${m.lent_to}|ns|${face}|${m.ctype}` : `${c.power}|${c.unit}|${face}`;
 }
-function clsParts(cls) { const [power, unit, face] = cls.split('|'); return { power, unit, face }; }
+function unitPower(m) { return m.lent_to || cat(m.ctype)?.power; }
+function clsParts(cls) { const [power, unit, face, ct] = cls.split('|'); return { power, unit, face, ct }; }
+function lentNote(ct) { return ct ? ` (lent by ${S.def.powers[cat(ct)?.power]?.name || cat(ct)?.power})` : ''; }
 function clsLabel(cls) {
-  const { power, unit, face } = clsParts(cls);
-  return `${S.def.powers[power]?.name || power} ${face ? FACE_LABEL[face] : UNIT_LABEL[unit]}`;
+  const { power, unit, face, ct } = clsParts(cls);
+  return `${S.def.powers[power]?.name || power} ${face ? FACE_LABEL[face] : UNIT_LABEL[unit]}${lentNote(ct)}`;
 }
 function clsShort(cls, n) {
-  const { power, unit, face } = clsParts(cls);
-  return `${n}${face ? FACE_SHORT[face] : (UNIT_SHORT[unit] || unit)} ${S.def.powers[power]?.name || power}`;
+  const { power, unit, face, ct } = clsParts(cls);
+  return `${n}${face ? FACE_SHORT[face] : (UNIT_SHORT[unit] || unit)} ${S.def.powers[power]?.name || power}${lentNote(ct)}`;
 }
 function kindsFor(cls) {   // counter kinds a class can be made of
-  const { power, unit, face } = clsParts(cls);
+  const { power, unit, face, ct: lentCt } = clsParts(cls);
+  if (lentCt) return [{ ct: lentCt, values: [1] }];
   let ks = Object.entries(S.def.catalog).filter(([, c]) => c.power === power && c.unit === unit
     && (unit !== 'ns' || c.faces.some(f => f.face === face)));
   const plain = ks.filter(([, c]) => !c.special);
@@ -116,14 +120,16 @@ function solve(kinds, avail, targets) {
 function remake(cls, plan) {
   const kinds = kindsFor(cls);
   const current = S.markers.filter(m => m.kind === 'unit' && clsOf(m) === cls && plan.some(p => p.place === m.space));
-  const avail = kinds.map(k => poolLeft(k.ct) + current.filter(m => m.ctype === k.ct).length);
+  const { face, power, ct: lentCt } = clsParts(cls);
+  // lent squadrons only rearrange themselves: none comes from the lender's pool
+  const avail = kinds.map(k => (lentCt ? 0 : poolLeft(k.ct)) + current.filter(m => m.ctype === k.ct).length);
   const sets = solve(kinds, avail, plan.map(p => p.total));
   if (!sets) return null;
-  const { face } = clsParts(cls);
   const next = S.markers.filter(m => !current.includes(m));
   plan.forEach((p, i) => sets[i].forEach(({ ct, v }) => {
     const m = { kind: 'unit', space: p.place, ctype: ct, v };
     if (face) m.face = face;
+    if (lentCt) m.lent_to = power;
     next.push(m);
   }));
   return next;
@@ -1254,7 +1260,7 @@ const PIRACY_TARGETS = [['spain', 'castile'], ['portugal', 'portugal'], ['beltra
 function openPiracy() {
   const me = S.ctx.faction(), mod = S.ctx.canEnable();
   const players = PLAYERS.includes(me) ? [me] : PLAYERS.slice();
-  const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(cat(m.ctype)?.power) === pl
+  const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(unitPower(m)) === pl
     && (S.def.seas || []).some(z => z.id === m.space && !String(z.id).startsWith('ocean_'))).map(m => m.space))];
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">☠ Initiate Piracy (16.4, 16.5)</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem">The server rolls the target's dice against your ships, then yours; the target chooses the awards. Out-of-the-rules declarations (not at war, the marker limits) are allowed but noted.</div>

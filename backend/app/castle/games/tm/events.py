@@ -4183,13 +4183,13 @@ def _boarding_begin(port, player):
     cat = de._tm_board_def()["catalog"]
     mine_zones = {m.get("space") for m in _ms(gv) if m.get("kind") == "nao" and XP.controller(gv, m.get("id")) == player} | \
                  {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns"
-                  and E.player_of((cat.get(m.get("ctype")) or {}).get("power")) == player}
+                  and E.player_of(E._power(m)) == player}
     # an opponent's Nao, or one of yours an opponent boarded (recaptured)
     naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and m.get("space") in mine_zones and XP.is_ocean(m.get("space") or "")
             and XP.controller(gv, m["id"]) not in (player, None) and m["id"] not in ("columbus", "vasco_da_gama")]
     sqs = [i for i, m in enumerate(_ms(gv)) if m.get("kind") == "unit" and m.get("space") in mine_zones
            and (cat.get(m.get("ctype")) or {}).get("unit") == "ns" and m.get("face") != "C"
-           and E.player_of((cat.get(m.get("ctype")) or {}).get("power")) not in (player, None)]
+           and E.player_of(E._power(m)) not in (player, None)]
     def _whose(n):
         b = _nao_on(gv, n).get("boarded")
         return PNAME.get(XP._owner(n)) + (f", boarded by {PNAME.get(b)}" if b else "")
@@ -4232,6 +4232,7 @@ def _boarding_finish(port, player, p, answers):
             port.save_gv(gv)
             port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"a {mv.cls_label(before)} in {mv.place_name(m['space'])} recaptured"})
             return None
+        m.pop("lent_to", None)                        # a lent squadron taken is the captor's (18.4)
         m["ctype"], m["boarded"], m["orig"] = NAVAL_CTYPE[player], player, orig
         m["face"] = "S"
         what = f"a {mv.cls_label(before)} in {mv.place_name(m['space'])}"

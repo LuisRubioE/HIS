@@ -700,9 +700,17 @@ def _tm_save_gv(db: Session, game: models.CastleGame, gv: dict) -> None:
     _tm_vp_refresh(db, game)
 
 
+def _tm_unit_power(m: dict, d: Optional[dict] = None):
+    """The power a unit marker serves: its counter's, or for a squadron on loan
+    (9.2, the "lent_to" mark) the receiving power's."""
+    if m.get("lent_to"):
+        return m["lent_to"]
+    return ((d or _tm_board_def())["catalog"].get(m.get("ctype")) or {}).get("power")
+
+
 def _tm_power_of_marker(d: dict, m: dict):
     if m.get("kind") == "unit":
-        return (d["catalog"].get(m.get("ctype")) or {}).get("power")
+        return _tm_unit_power(m, d)
     if m.get("kind") == "leader":
         return (d["leaders"].get(m.get("id")) or {}).get("power")
     return None

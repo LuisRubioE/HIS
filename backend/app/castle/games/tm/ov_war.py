@@ -68,7 +68,7 @@ def venice_barred(gv: dict, m: str, player: Optional[str]) -> bool:
 
 
 def _power(m: dict) -> Optional[str]:
-    return (_d()["catalog"].get(m.get("ctype")) or {}).get("power")
+    return de._tm_unit_power(m, _d())
 
 
 def ships(gv: dict, side: str) -> List[dict]:
