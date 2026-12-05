@@ -69,7 +69,7 @@ def squadrons(gv, where: str, power: str) -> int:
     d = de._tm_board_def()
     return sum(int(m.get("v") or 0) for m in E._ms(gv) if m.get("kind") == "unit" and m.get("space") == where
                and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns" and (m.get("face") or "S") == "S"
-               and _navy((d["catalog"].get(m.get("ctype")) or {}).get("power")) == _navy(power))
+               and _navy(de._tm_unit_power(m, d)) == _navy(power))
 
 
 # ── the requirements (15.1), one by one ──────────────────────────────────────

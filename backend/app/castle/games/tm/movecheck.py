@@ -126,7 +126,8 @@ def _naval_powers_at(gv, pid: str) -> Dict[str, int]:
         if m.get("kind") == "unit" and m.get("space") == pid:
             c = _d()["catalog"].get(m.get("ctype")) or {}
             if c.get("unit") == "ns":
-                out[c.get("power")] = out.get(c.get("power"), 0) + int(m.get("v") or 0)
+                q = m.get("lent_to") or c.get("power")              # a lent squadron is the receiver's (9.2)
+                out[q] = out.get(q, 0) + int(m.get("v") or 0)
     return out
 
 

@@ -337,3 +337,27 @@ def test_a_lent_squadron_moved_keeps_its_counter_and_its_mark():
     moved = [x for x in nxt if x.get("space") == "lion" and x.get("lent_to") == "france"]
     assert len(moved) == 1 and moved[0]["ctype"] == "spain.ns"
     assert SP._remake(ms, cls, [(m["space"], 2)]) is None          # none comes from Spain's pool
+
+
+def test_a_french_admiral_leads_french_and_lent_portuguese_squadrons_as_one_fleet():
+    """9.2: a lent squadron moves, fights and intercepts as the receiver's: one stack with its own
+    squadrons and naval leader, the dice added together."""
+    from app.castle.games.tm import movecheck as C, moves as mv, naval as N, spring as SP
+    gv = _gv()                                              # Portugal and France allied at the start
+    port = Port(gv)
+    TD.apply(port, "portugal", "france", [{"kind": "loan", "from": "portugal", "to": "france", "space": "lisbon", "n": 2}])
+    g = port._gv
+    sid = next(m["space"] for m in g["tm_markers"] if m.get("lent_to") == "france")
+    g["tm_markers"] += [{"kind": "unit", "space": sid, "ctype": "france.ns", "v": 1, "face": "S"},
+                        {"kind": "leader", "id": "casanove", "space": sid}]
+    sea = D["spaces"][sid]["ports"][0]
+    assert N.ships(g, sid) == {"france": {"S": 3, "C": 0}}
+    picks = N.picks_at(g, sid, ["france"], "france")
+    assert {"cls": "france|ns|S|portugal.ns", "n": 2} in picks and {"item": {"kind": "leader", "id": "casanove"}} in picks
+    rep = C.check(g, 2, sid, sea, picks)
+    assert rep["warnings"] == [], rep
+    g2, _r = mv.apply(g, sid, sea, picks, 2)
+    there = [m for m in g2["tm_markers"] if m.get("space") == sea]
+    assert sum(1 for m in there if m.get("lent_to") == "france" and m["ctype"] == "portugal.ns") == 2
+    assert any(m.get("id") == "casanove" for m in there)
+    assert N.side_dice(g2, sea, ["france"], "france") == 2 * 3 + 2          # 3 squadrons and Casanove
