@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from ...database import get_db
 from ... import models as his_models
 from ..auth import get_castle_user
-from .. import models as castle_models, deck_engine
+from .. import models as castle_models, deck_engine, acting
 from ..rng import rng_for
 from ..schemas import (
     CastleCardInstanceOut,
@@ -40,7 +40,9 @@ def _get_player(
     db: Session, game_id: int, user_id: int, faction: Optional[str] = None,
     *, allow_during_pause: bool = False,
 ) -> castle_models.CastleGamePlayer:
-    """Return a confirmed player for this user. Moderators are excluded from gameplay.
+    """Return a confirmed player for this user. The moderator seat is not a
+    player; but its holder, naming a faction, acts for that faction (the
+    journal says so: castle/acting.py). A site admin is no exception.
 
     Pass ``allow_during_pause=True`` from read-only endpoints (e.g. /hand) so
     they still work while the engine is waiting on a Grand-Vizier or
@@ -55,6 +57,11 @@ def _get_player(
     if faction:
         qs = qs.filter(castle_models.CastleGamePlayer.faction == faction)
     players = qs.all()
+    if not players and faction:
+        g = db.query(castle_models.CastleGame).filter(castle_models.CastleGame.id == game_id).first()
+        seat = acting.seat_for(db, g, user_id, faction) if g else None
+        if seat is not None:
+            players = [seat]
     if not players:
         raise HTTPException(403, "You are not a confirmed player in this game")
     if len(players) > 1 and not faction:
@@ -369,8 +376,8 @@ def advance_turn(
 ):
     """Advance the turn — only when all players have passed."""
     game = _game_or_404(db, game_id)
-    # Only a participant (or admin) may advance the turn of this game.
-    if current_user.role != his_models.UserRole.admin and not any(
+    # Only a participant (a seat, the moderator's included) may advance the turn of this game.
+    if not any(
         p.user_id == current_user.id for p in game.players
     ):
         raise HTTPException(403, "You are not a player in this game")
@@ -562,7 +569,7 @@ def ie_industrialize(
     """Run the End Phase's Industrialization step (20.6) for every power, once a turn.
     Any player of the game or the moderator may press it."""
     game = _game_or_404(db, game_id)
-    if current_user.role != his_models.UserRole.admin and not any(
+    if not any(
             p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "You are not in this game")
     try:
@@ -582,7 +589,7 @@ def ie_end_phase_steps(
     """Run the End Phase steps 20.2, 20.5, 20.7, 20.8 and 20.10 for everyone, once a
     turn, with each power's Militarism choice (20.1). Any player or the moderator."""
     game = _game_or_404(db, game_id)
-    if current_user.role != his_models.UserRole.admin and not any(
+    if not any(
             p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "You are not in this game")
     try:
@@ -594,7 +601,7 @@ def ie_end_phase_steps(
 
 
 def _ie_is_mod(db, game, user) -> bool:
-    return user.role == his_models.UserRole.admin or any(
+    return any(
         p.user_id == user.id and p.faction == "moderator" and p.status == "confirmed" for p in game.players)
 
 
@@ -809,7 +816,7 @@ def ie_alliance_resolution(
     """Start the Alliance Resolution Step (8.6): the End Phase's (20.9) or an event's.
     Any player of the game or the moderator."""
     game = _game_or_404(db, game_id)
-    if current_user.role != his_models.UserRole.admin and not any(
+    if not any(
             p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "You are not in this game")
     try:
@@ -835,17 +842,17 @@ def ie_alliance_choice(
 ):
     """The tied power's player chooses where it shifts (8.6); the moderator may too."""
     game = _game_or_404(db, game_id)
-    is_admin = current_user.role == his_models.UserRole.admin or any(
+    is_mod = any(
         p.user_id == current_user.id and p.faction == "moderator" and p.status == "confirmed" for p in game.players)
     player = None
     try:
         player = _get_player(db, game_id, current_user.id, faction)
     except HTTPException:
-        if not is_admin:
+        if not is_mod:
             raise
     try:
         result = deck_engine.ie_alliance_choose(db, game, player, data.kind, current_user.id,
-                                                current_user.display_name, is_admin=is_admin)
+                                                current_user.display_name, is_admin=is_mod)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -1171,9 +1178,8 @@ _TM_TOGGLE_DEFS = {
 
 
 def _tm_plays(game, user, faction_name: str) -> bool:
-    """The user plays that faction here, or moderates the game, or is an admin."""
-    return any(p.user_id == user.id and p.faction in (faction_name, "moderator") for p in game.players) \
-        or user.role == getattr(his_models.UserRole, "admin", None)
+    """The user plays that faction here, or moderates the game (a site admin is neither, unless seated)."""
+    return any(p.user_id == user.id and p.faction in (faction_name, "moderator") for p in game.players)
 
 
 @router.post("/games/{game_id}/tm/nasrid-surrender-choice")
@@ -1218,8 +1224,7 @@ def tm_victory_revert(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players) \
-        or current_user.role == getattr(his_models.UserRole, "admin", None)
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if not is_mod:
         raise HTTPException(403, "Only the moderator can revert a victory")
     try:
@@ -1519,8 +1524,7 @@ def tm_resolve_minor(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != getattr(his_models.UserRole, "admin", None):
+    if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
     gv = game.game_variables or {}
     adj = {k: v for k, v in (data.adj or {}).items() if v}
@@ -1540,12 +1544,25 @@ def tm_resolve_minor(
     return res
 
 
+def _acts_for(db: Session, game, user, faction: str) -> bool:
+    """The user holds `faction`'s seat, or the moderator's (acting for it)."""
+    return acting.seat_for(db, game, user.id, faction) is not None
+
+
+def _plays_or_acts(db: Session, game, user, faction: str) -> bool:
+    """The user holds `faction`'s seat, or is the moderator acting for it in
+    this request (?faction=, castle/acting.py): then the player's own rules
+    and dice apply. The moderator moving pieces as himself is by hand (G4)."""
+    if any(p.user_id == user.id and p.faction == faction and p.status == "confirmed" for p in game.players):
+        return True
+    return acting.acting_for(db) == faction and acting.is_moderator(game, user.id)
+
+
 def _tm_participant(db: Session, game_id: int, current_user):
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != getattr(his_models.UserRole, "admin", None):
+    if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
     return game
 
@@ -1569,7 +1586,7 @@ def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> 
     player = tm_eng.mover_player(gv, picks or [])
     if not player or not tm_check.action_phase(gv, turn):
         return None
-    if not any(p.user_id == user.id and p.faction == player and p.status == "confirmed" for p in game.players):
+    if not _plays_or_acts(db, game, user, player):
         return None
     try:
         return tm_check.check(gv, turn, frm, to, picks, impulse=impulses_of(db, game, player))
@@ -1742,7 +1759,7 @@ def tm_engagement(
     from ..games.tm import engagement as tm_eng
     from ..games.tm.engagement_db import DbPort as _EngPort
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     player = (faction or "").strip().lower() or None
@@ -1775,7 +1792,7 @@ def tm_engagement_mine(
     from ..games.tm import windows as W
     game = _tm_participant(db, game_id, current_user)
     st = tm_eng.state(game.game_variables or {}) or {}
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     f = (faction or "").strip().lower() or None
@@ -1811,7 +1828,7 @@ def tm_holy_war_post(game_id: int, body: _TmHolyWarIn, db: Session = Depends(get
     from ..games.tm import holy_war as HW
     from ..games.tm import engagement as tm_eng
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if not mod and not any(p.user_id == current_user.id and p.faction == "muslim" and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "The Muslim player makes the Holy War trade")
@@ -1842,7 +1859,7 @@ def tm_window_config_get(
     """A player's private card-window settings (games/tm/windows.py)."""
     from ..games.tm import windows as W
     game = _tm_participant(db, game_id, current_user)
-    if not any(p.user_id == current_user.id and p.faction == faction and p.status == "confirmed" for p in game.players):
+    if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
     return {"settings": W.config(game.game_variables or {}, faction), "groups": W.GROUPS, "modes": list(W.MODES)}
 
@@ -1855,7 +1872,7 @@ def tm_window_config_set(
 ):
     from ..games.tm import windows as W
     game = _tm_participant(db, game_id, current_user)
-    if not any(p.user_id == current_user.id and p.faction == faction and p.status == "confirmed" for p in game.players):
+    if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
     clean = {g: m for g, m in (body.settings or {}).items() if g in W.GROUPS and m in W.MODES}
     gv = dict(game.game_variables or {})
@@ -1887,7 +1904,7 @@ def tm_assault(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     if body.card:
@@ -1965,7 +1982,7 @@ def tm_piracy(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
@@ -2007,7 +2024,7 @@ def tm_found_settlement(
     from ..games.tm import founding as tm_found
     from ..games.tm import moves as tm_mv
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
@@ -2053,7 +2070,7 @@ def tm_kemal_back(
     from ..games.tm import engagement as tm_eng
     from ..games.tm import kemal as tm_kemal
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     if "muslim" not in owned and not mod:
@@ -2088,7 +2105,7 @@ def tm_nao_piracy(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
@@ -2131,7 +2148,7 @@ def tm_siege_retreat(
     pend = next((p for p in (gv.get("tm_siege_retreats") or []) if p.get("space") == body.space), None)
     if not pend:
         raise HTTPException(400, "No broken siege to leave there")
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owns = any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed" for p in game.players)
     if not (owns or mod):
@@ -2173,7 +2190,7 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     if not tm_check.action_phase(gv, turn):
         return None
     player = tm_exp.controller(gv, picks[0]["item"]["id"])          # a boarded Nao sails for its captor (TM-049)
-    if not player or not any(p.user_id == user.id and p.faction == player and p.status == "confirmed" for p in game.players):
+    if not player or not _plays_or_acts(db, game, user, player):
         return None                                   # the moderator by hand (G4)
     b = deck_engine._TmBoard(game, turn)
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
@@ -2210,7 +2227,7 @@ def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Q
     pend = gv.get("tm_plague")
     if not pend:
         raise HTTPException(400, "No move is waiting for Plague losses")
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if not mod and not any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed"
                            for p in game.players):
@@ -2291,7 +2308,7 @@ def tm_dismount(
     from ..games.tm import dismount as tm_dis
     from ..games.tm import engagement as tm_eng
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owner = tm_eng.player_of(body.power)
     if not mod and not any(p.user_id == current_user.id and p.faction == owner and p.status == "confirmed" for p in game.players):
@@ -2339,7 +2356,7 @@ class _TmActionIn(BaseModel):
 
 
 def _tm_actor(game, current_user, faction):
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"
              and p.faction in ("muslim", "portugal", "spain", "france")]
@@ -3300,6 +3317,85 @@ class _TmEventIn(BaseModel):
     answers: dict = {}
 
 
+# ── The moderator's way out of a stuck pending state ─────────────────────────
+# What a game waits on, by key, with what it means. The engagement has its own
+# "close" (/tm/engagement) and a card event its "do it by hand" (/tm/event).
+_PENDING = {
+    "tm_plague": "A move out of a Plague space waits for its losses (13.1)",
+    "tm_siege_retreats": "Broken sieges wait for their besieger's retreat (15.3)",
+    "tm_event_queue": "Card events wait in line behind the current one",
+    "tm_nasrid_evacuation": "The Nasrid evacuation (22.1) waits",
+    "pending_witchcraft": "Witchcraft (TM-062) waits for the other players' answers",
+    "pending_grand_vizier": "Grand Vizier waits for the Ottoman's answer",
+    "pending_conditional_succession": "A conditional succession waits for its answer",
+}
+
+
+def _pending_rows(gv: dict) -> list:
+    rows = []
+    for k, label in _PENDING.items():
+        v = gv.get(k)
+        if not v:
+            continue
+        n = len(v) if isinstance(v, list) else 1
+        rows.append({"key": k, "label": label, "items": n})
+    return rows
+
+
+@router.get("/games/{game_id}/mod/pending")
+def mod_pending(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """What the game waits on that the moderator may clear (his eyes only)."""
+    game = _game_or_404(db, game_id)
+    if not acting.is_moderator(game, current_user.id):
+        raise HTTPException(403, "The moderator only")
+    return {"pending": _pending_rows(game.game_variables or {})}
+
+
+class _ClearPendingIn(BaseModel):
+    key: str
+    reason: Optional[str] = None
+
+
+@router.post("/games/{game_id}/mod/clear-pending")
+def mod_clear_pending(
+    game_id: int, body: _ClearPendingIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The moderator clears a stuck pending state (nothing else is undone: the
+    map, the cards and the dice stay as they are). A snapshot of the game as it
+    was is kept first, and the journal says what was cleared and why."""
+    from .. import commands
+    game = _game_or_404(db, game_id)
+    if not acting.is_moderator(game, current_user.id):
+        raise HTTPException(403, "The moderator only")
+    if body.key not in _PENDING:
+        raise HTTPException(400, f"Not a pending state the moderator may clear: {body.key}")
+    gv = dict(game.game_variables or {})
+    if not gv.get(body.key):
+        raise HTTPException(409, "Nothing is waiting there")
+    snap = commands.take_snapshot(db, game, "mod_clear")   # taken before the clear (reason: 12 chars)
+    was = gv.pop(body.key)
+    if game.game_type_code == "tm":
+        deck_engine._tm_save_gv(db, game, gv)          # and its VP worked out again
+    else:
+        from sqlalchemy.orm.attributes import flag_modified
+        game.game_variables = gv
+        flag_modified(game, "game_variables")
+        db.flush()
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "mod_cleared_pending", {"key": body.key, "label": _PENDING[body.key],
+                                             "items": len(was) if isinstance(was, list) else 1,
+                                             "reason": (body.reason or "").strip()[:300] or None,
+                                             "snapshot_id": snap.id})
+    db.commit()
+    return {"cleared": body.key, "snapshot_id": snap.id, "pending": _pending_rows(gv)}
+
+
 @router.post("/games/{game_id}/tm/event")
 def tm_event_answer(
     game_id: int, body: _TmEventIn,
@@ -3311,7 +3407,7 @@ def tm_event_answer(
     from ..games.tm import events as tm_events
     from ..games.tm.events_db import EventPort
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     pend = tm_events.pending(game.game_variables or {})
@@ -3352,7 +3448,7 @@ def tm_foreign_war(
     game = _tm_participant(db, game_id, current_user)
     if body.box == "ottoman_venetian_war":
         return _tm_ov_war_fight(db, game, current_user, body, faction)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     w = tm_fw.WARS.get(body.box)
@@ -3410,6 +3506,8 @@ def tm_weddings(
     (castle/games/tm/weddings.py)."""
     from ..games.tm import weddings as tm_wed
     game = _tm_participant(db, game_id, current_user)
+    if not _acts_for(db, game, current_user, "spain"):
+        raise HTTPException(403, "The Spanish player (or the moderator) resolves the Royal Weddings (19)")
     turn = game.current_turn or 1
     gv = game.game_variables or {}
     why = tm_wed.problem(gv, data.action, data.bride, turn)
@@ -3446,6 +3544,8 @@ def tm_cartography(
     Gain VP takes one of its 1 VP markers (castle/games/tm/weddings.py)."""
     from ..games.tm import weddings as tm_wed
     game = _tm_participant(db, game_id, current_user)
+    if not _acts_for(db, game, current_user, data.player):
+        raise HTTPException(403, "Only that player (or the moderator) takes its Cartography marker")
     gv = game.game_variables or {}
     why = tm_wed.cartography_problem(gv, data.zone, data.player)
     if why:
@@ -3477,8 +3577,7 @@ def pip_resolve_minor(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "pip":
         raise HTTPException(400, "PIP only")
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != getattr(his_models.UserRole, "admin", None):
+    if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
     gv = game.game_variables or {}
     adj = {k: v for k, v in (data.adj or {}).items() if v}
@@ -3563,8 +3662,7 @@ def tm_combat(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != getattr(his_models.UserRole, "admin", None):
+    if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
     try:
         res = deck_engine.tm_combat_roll(data.kind, data.attacker, data.defender, data.strategic, data.mod,
@@ -3623,7 +3721,7 @@ def tm_toggle(
     is_mod = any(
         p.user_id == current_user.id and p.faction == "moderator"
         for p in game.players
-    ) or current_user.role == getattr(his_models.UserRole, "admin", None)
+    )
 
     if data.value:
         # ACTIVATE
@@ -3729,6 +3827,8 @@ def tm_apply_forced_events(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "Forced events only apply to TM games")
+    if not any(p.user_id == current_user.id for p in game.players):
+        raise HTTPException(403, "You are not in this game")
 
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
@@ -3776,6 +3876,8 @@ def tm_boabdil_decision(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "Boabdil check only applies to TM games")
+    if not any(p.user_id == current_user.id for p in game.players):
+        raise HTTPException(403, "You are not in this game")
     if game.current_turn not in deck_engine.TM_BOABDIL_TURNS:
         raise HTTPException(400, "Boabdil check only applies in turns 5–7")
     decision = (data.decision or "").strip().lower()

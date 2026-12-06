@@ -95,8 +95,7 @@ def _get_game(db: Session, game_id: int) -> castle_models.CastleGame:
 
 
 def _is_moderator(game: castle_models.CastleGame, user: his_models.User) -> bool:
-    if user.role == his_models.UserRole.admin:
-        return True
+    # the moderator's seat only: a site admin has no moderator powers in a game (he may be playing it)
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
 
 

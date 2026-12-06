@@ -10842,8 +10842,15 @@ def move_card_admin(
     user_id: int,
     user_name: str,
     container: Optional[int] = None,
+    deck_position: Optional[str] = None,
 ) -> None:
-    """Moderator/admin: forcibly move any card to any state/player."""
+    """The moderator: move any card to any state/player. Back into the deck,
+    `deck_position` "top" makes it the next card drawn (a mistaken draw
+    undone), "bottom" the last."""
+    if deck_position not in (None, "top", "bottom"):
+        raise ValueError("deck_position must be 'top' or 'bottom'")
+    if deck_position and target_state != "in_deck":
+        raise ValueError("deck_position only applies to a card going back into the deck")
     valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "on_colony", "nostradamus_preview", "election_committed", "headlines_committed"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
@@ -10883,6 +10890,20 @@ def move_card_admin(
     card_instance.loot_container = loot_container_value
     if target_state == "in_deck":
         card_instance.draw_order = None
+        card_instance.drawn_at = None
+        if deck_position:
+            from sqlalchemy import func as sa_func
+            agg = sa_func.min if deck_position == "top" else sa_func.max
+            edge = db.query(agg(models.CastleGameCardInstance.draw_order)).filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == card_instance.deck_type,
+                models.CastleGameCardInstance.state == "in_deck",
+                models.CastleGameCardInstance.id != card_instance.id,
+            ).scalar()
+            if edge is None:                       # an unordered deck: nulls are drawn last
+                card_instance.draw_order = 0 if deck_position == "top" else None
+            else:
+                card_instance.draw_order = edge - 1 if deck_position == "top" else edge + 1
     db.flush()
 
     log_data = {
@@ -10894,6 +10915,8 @@ def move_card_admin(
     }
     if loot_container_value is not None:
         log_data["container"] = loot_container_value
+    if target_state == "in_deck" and deck_position:
+        log_data["deck_position"] = deck_position
     _log(db, game.id, turn, user_id, user_name, "admin_move_card", log_data)
 
 

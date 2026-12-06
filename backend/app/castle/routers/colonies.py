@@ -82,8 +82,7 @@ def _player_for_faction(
 
 
 def _is_mod_or_admin(game: castle_models.CastleGame, user: his_models.User) -> bool:
-    if user.role == his_models.UserRole.admin:
-        return True
+    # the moderator's seat only: a site admin has no moderator powers in a game (he may be playing it)
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
 
 
@@ -215,8 +214,8 @@ def set_colony_owner(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
-    # Any player in this game (or an admin) may reassign colony ownership.
-    if current_user.role != his_models.UserRole.admin and not any(
+    # Any player in this game (a seat) may reassign colony ownership.
+    if not any(
         p.user_id == current_user.id for p in game.players
     ):
         raise HTTPException(403, "You are not a player in this game")

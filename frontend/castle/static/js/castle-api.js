@@ -80,6 +80,8 @@ function reportClientEvent(kind, message, gameId = null, detail = null) {
 const _gameOf = (path) => { const m = /\/games\/(\d+)/.exec(path || ''); return m ? +m[1] : null; };
 const _route = (path) => String(path || '').split('?')[0].replace(/\/\d+/g, '/N');
 
+function _fq(faction) { return faction && faction !== 'moderator' ? `?faction=${encodeURIComponent(faction)}` : ''; }
+
 async function _request(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
@@ -915,10 +917,18 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/board/add-treasure`);
   },
 
-  async moveCard(gameId, instanceId, targetState, targetFaction = null, container = null) {
+  // deckPosition: 'top' (drawn next: a mistaken draw undone) | 'bottom' | null
+  async moveCard(gameId, instanceId, targetState, targetFaction = null, container = null, deckPosition = null) {
     return _request('POST', `/games/${gameId}/admin/move-card`, {
       instance_id: instanceId, target_state: targetState, target_faction: targetFaction, container,
+      ...(deckPosition ? { deck_position: deckPosition } : {}),
     });
+  },
+  async modPending(gameId) {
+    return _request('GET', `/games/${gameId}/mod/pending`);
+  },
+  async modClearPending(gameId, key, reason = '') {
+    return _request('POST', `/games/${gameId}/mod/clear-pending`, { key, reason });
   },
   async takeSnapshot(gameId) {
     return _request('POST', `/games/${gameId}/admin/snapshot`);
@@ -983,11 +993,16 @@ const CastleAPI = {
 
   // ── Diplomacy ──────────────────────────────────────────────────────────────
   async getDiplomacy(gameId)                  { return _request('GET',  `/games/${gameId}/diplomacy`); },
-  async diplomacyPropose(gameId, payload)     { return _request('POST', `/games/${gameId}/diplomacy/propose`, payload); },
-  async diplomacyRespond(gameId, proposalId, accept) {
-    return _request('POST', `/games/${gameId}/diplomacy/proposals/${proposalId}/respond`, { accept });
+  // `faction`: the moderator acting for that player (castle/acting.py); null otherwise
+  async diplomacyPropose(gameId, payload, faction = null) {
+    return _request('POST', `/games/${gameId}/diplomacy/propose${_fq(faction)}`, payload);
   },
-  async diplomacyEndRound(gameId)             { return _request('POST', `/games/${gameId}/diplomacy/end-round`); },
+  async diplomacyRespond(gameId, proposalId, accept, faction = null) {
+    return _request('POST', `/games/${gameId}/diplomacy/proposals/${proposalId}/respond${_fq(faction)}`, { accept });
+  },
+  async diplomacyEndRound(gameId, faction = null) {
+    return _request('POST', `/games/${gameId}/diplomacy/end-round${_fq(faction)}`);
+  },
   async tmDealOptions(gameId, to)             { return _request('GET',  `/games/${gameId}/diplomacy/tm-deal-options?to=${encodeURIComponent(to)}`); },
   async diplomacyModEdit(gameId, proposalId, text) {
     return _request('PATCH', `/games/${gameId}/diplomacy/proposals/${proposalId}`, { text });

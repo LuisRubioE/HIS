@@ -6,7 +6,7 @@ status and proposer, each proposal (new ones get their id, answered ones their
 time), then the journal lines, in order, the same as they always were.
 """
 from datetime import datetime, timezone
-from typing import Dict, List
+from typing import Optional, Dict, List
 
 from sqlalchemy.orm import Session
 
@@ -15,9 +15,17 @@ from .diplomacy import DiplomacyState, Proposal
 from .phase import Actor, Event
 
 
-def actor(game: cm.CastleGame, user) -> Actor:
+def actor(game: cm.CastleGame, user, db: Optional[Session] = None) -> Actor:
+    """The user's seats; and the faction the moderator acts for in this
+    request, if any (castle/acting.py)."""
     seats = [p for p in game.players if p.user_id == user.id and p.faction]
-    return Actor(factions=frozenset(p.faction for p in seats),
+    factions = {p.faction for p in seats}
+    if db is not None:
+        from ... import acting
+        f = acting.acting_for(db)
+        if f and acting.is_moderator(game, user.id):
+            factions.add(f)
+    return Actor(factions=frozenset(factions),
                  moderator=any(p.faction == "moderator" for p in seats))
 
 

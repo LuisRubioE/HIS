@@ -491,12 +491,11 @@ def get_game_log(
     # Determine the requesting user's factions (can have multiple)
     my_factions = {p.faction for p in game.players if p.user_id == current_user.id and p.faction}
     is_mod = "moderator" in my_factions
-    is_admin = current_user.role == his_models.UserRole.admin
     # Redact card names from draw_card entries the user didn't draw themselves
     _SECRET_TYPES = {"draw_card"}
     result = []
     from ..rng import SEAL_LOG_TYPES, seal_public
-    hide_seal = not is_admin and not seal_public()
+    hide_seal = current_user.role != his_models.UserRole.admin and not seal_public()   # rollout gate: commitments only, never seeds
     for entry in entries:
         if hide_seal and entry.action_type in SEAL_LOG_TYPES:
             continue
@@ -506,7 +505,7 @@ def get_game_log(
             d = entry.action_data or {}
             if "to_user_id" in d or "to_faction" in d:
                 entry = _log_copy(entry, {k: v for k, v in d.items() if k not in ("to_user_id", "to_faction")})
-        if entry.action_type in _SECRET_TYPES and not is_mod and not is_admin:
+        if entry.action_type in _SECRET_TYPES and not is_mod:
             entry_faction = (entry.action_data or {}).get("faction")
             if entry_faction not in my_factions:
                 data = dict(entry.action_data or {})
@@ -556,7 +555,7 @@ def replace_player(
 
     # Permission check
     is_creator = game.created_by_id == current_user.id
-    is_admin   = current_user.role == his_models.UserRole.admin
+    is_admin   = _admin_outside(game, current_user)
     is_moderator_player = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.faction == "moderator",
@@ -628,9 +627,8 @@ def kill_ruler(
         p.user_id == current_user.id and p.status == "confirmed"
         for p in game.players
     )
-    is_admin = current_user.role == his_models.UserRole.admin
-    if not (is_player_or_mod or is_admin):
-        raise HTTPException(403, "Only players, the moderator, or an admin can mark a ruler as dead")
+    if not is_player_or_mod:
+        raise HTTPException(403, "Only players or the moderator can mark a ruler as dead")
     try:
         deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name, successor=successor, renounce=renounce)
     except ValueError as exc:
@@ -647,19 +645,15 @@ def revive_ruler(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Undo the most recent death for `faction`. Moderator (acting as
-    moderator) / admin only — for accidental clicks."""
+    """Undo the most recent death for `faction`. The moderator
+    only, for accidental clicks."""
     game = _get_game_or_404(db, game_id)
     acting_as_mod = any(
         p.user_id == current_user.id and p.faction == "moderator" and p.status == "confirmed"
         for p in game.players
     )
-    is_admin = (
-        current_user.role == his_models.UserRole.admin
-        or game.created_by_id == current_user.id
-    )
-    if not (acting_as_mod or is_admin):
-        raise HTTPException(403, "Only the moderator or an admin can undo a death")
+    if not acting_as_mod:
+        raise HTTPException(403, "Only the moderator can undo a death")
     try:
         deck_engine.revive_ruler(db, game, faction, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -1103,11 +1097,22 @@ def pip_resolve_civitate(
     return game
 
 
+
+def _is_mod(game, user) -> bool:
+    """True if the user holds this game's moderator seat. A site admin has no
+    moderator powers in a game: he may be playing it."""
+    return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
+
+
+def _admin_outside(game, user) -> bool:
+    """A site admin with no seat at all in this game: organisational and
+    debugging tools only, never moderator powers."""
+    return (user.role == his_models.UserRole.admin
+            and not any(p.user_id == user.id for p in game.players))
+
 def _pip_user_controls(game, user, faction: str) -> bool:
     if any(p.user_id == user.id and p.faction == faction and p.status == "confirmed"
            for p in game.players):
-        return True
-    if user.role == his_models.UserRole.admin:
         return True
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
 
@@ -1498,6 +1503,9 @@ def post_message(
     # can pollute a TM/VQ/IE journal. (Real PIP games are unaffected.)
     if game.game_type_code != "pip" and _is_pip_leak_text(data.message or ""):
         raise HTTPException(400, "Rejected: PIP-only message in a non-PIP game")
+    if data.faction:
+        from .. import acting
+        acting.seat_for(db, game, current_user.id, data.faction)   # the moderator speaking for a player
     entry = _append_log(db, game_id, current_user, "message", {
         "text": data.message,
         "faction": data.faction,
@@ -1779,6 +1787,7 @@ def resolve_active_event(
 ):
     from sqlalchemy.orm import joinedload
     game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
     inst = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
@@ -1822,11 +1831,7 @@ def give_card(
         ).first()
         if not from_player:
             raise HTTPException(404, f"Faction '{data.from_faction}' not found in game")
-        is_mod_or_owner = (
-            any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-            or game.created_by_id == current_user.id
-            or current_user.role == his_models.UserRole.admin
-        )
+        is_mod_or_owner = _is_mod(game, current_user)
         if from_player.user_id != current_user.id and not is_mod_or_owner:
             raise HTTPException(403, "You cannot give cards on behalf of another player")
     else:
@@ -2359,13 +2364,11 @@ def get_shown_cards(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Who saw which shown hand or card. A player gets what they showed; the
-    moderator, or a site administrator who does not play in this game, gets
-    every show. The journal only says that something was shown."""
+    moderator gets every show. The journal only says that something was shown."""
     game = _get_game_or_404(db, game_id)
     seats = [p for p in game.players if p.user_id == current_user.id and p.faction]
     plays_here = any(p.faction != "moderator" for p in seats)
     is_mod = any(p.faction == "moderator" for p in seats)
-    is_admin = current_user.role == his_models.UserRole.admin
     q = db.query(castle_models.CastleShownCard).options(
         joinedload(castle_models.CastleShownCard.from_player),
         joinedload(castle_models.CastleShownCard.card_instance)
@@ -2375,7 +2378,7 @@ def get_shown_cards(
         from ..routers.gameplay import _get_player
         player = _get_player(db, game_id, current_user.id, faction, allow_during_pause=True)
         q = q.filter(castle_models.CastleShownCard.from_player_id == player.id)
-    elif not (is_mod or (is_admin and not plays_here)):
+    elif not is_mod:
         raise HTTPException(403, "Only the moderator sees every shown hand and card")
     seat_of_user = {p.user_id: p.faction for p in game.players if p.faction and p.faction != "moderator"}
     groups: dict = {}
@@ -2546,7 +2549,7 @@ def get_board_treasures(
     game = _get_game_or_404(db, game_id)
     is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     is_spain = any(p.user_id == current_user.id and p.faction == "spain" for p in game.players)
-    if not (is_moderator or is_spain or current_user.role == his_models.UserRole.admin):
+    if not (is_moderator or is_spain):
         raise HTTPException(403, "Only Spain and moderator can view board treasures")
     spain_player = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
@@ -2605,8 +2608,8 @@ def add_treasure_to_board(
     game = _get_game_or_404(db, game_id)
     is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     is_spain     = any(p.user_id == current_user.id and p.faction == "spain"     for p in game.players)
-    if not (is_moderator or is_spain or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
-        raise HTTPException(403, "Only Spain, the moderator, or an admin can add treasures to the board")
+    if not (is_moderator or is_spain):
+        raise HTTPException(403, "Only Spain or the moderator can add treasures to the board")
     spain_player = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.faction == "spain",
@@ -2633,6 +2636,7 @@ class MoveCardRequest(BaseModel):
     target_state: str        # in_deck | in_hand | discarded | removed | in_play | on_board | on_board_pt | stored_loot
     target_faction: Optional[str] = None  # required when target_state = in_hand or stored_loot
     container: Optional[int] = None       # used when target_state = stored_loot
+    deck_position: Optional[str] = None   # in_deck: "top" (drawn next) | "bottom"; none = after every ordered card
 
 
 @router.post("/games/{game_id}/admin/move-card", response_model=CastleCardInstanceOut)
@@ -2645,8 +2649,8 @@ def admin_move_card(
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if not (is_mod or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
-        raise HTTPException(403, "Only moderator or admin can move cards")
+    if not is_mod:
+        raise HTTPException(403, "Only the moderator can move cards")
 
     inst = (
         db.query(castle_models.CastleGameCardInstance)
@@ -2671,7 +2675,7 @@ def admin_move_card(
         deck_engine.move_card_admin(
             db, game, inst, data.target_state, target_player,
             current_user.id, current_user.display_name,
-            container=data.container,
+            container=data.container, deck_position=data.deck_position,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -2729,10 +2733,12 @@ def admin_history(
 ):
     """The game's whole recorded history as one file, to replay it or to make
     a test case of it (python -m app.castle.replay export --from FILE).
-    Admins only: it holds every hidden card and choice and the dice seeds."""
-    if current_user.role != his_models.UserRole.admin:
-        raise HTTPException(403, "Admins only")
-    _get_game_or_404(db, game_id)
+    Site admins who play no faction in this game only (moderating it is
+    fine): it holds every hidden card and choice and the dice seeds."""
+    game = _get_game_or_404(db, game_id)
+    plays = any(p.user_id == current_user.id and p.faction and p.faction != "moderator" for p in game.players)
+    if current_user.role != his_models.UserRole.admin or plays:
+        raise HTTPException(403, "Only a site admin who plays no faction in this game")
     from fastapi.responses import Response
     from ..replay import ReplayError, dumps_case, read_case
     try:
@@ -2754,8 +2760,8 @@ def admin_snapshot(
     so only its fingerprint is returned."""
     game = _get_game_or_404(db, game_id)
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if not is_mod and current_user.role != his_models.UserRole.admin:
-        raise HTTPException(403, "Only the moderator or an admin can take a snapshot")
+    if not is_mod:
+        raise HTTPException(403, "Only the moderator can take a snapshot")
     snap = commands.take_snapshot(db, game, "manual")
     db.commit()
     return {"id": snap.id, "command_seq": snap.command_seq, "state_hash": snap.state_hash}
@@ -2772,8 +2778,8 @@ def admin_repair_setup(
     what is missing (castle/setup_repair.py). Without apply it only reports."""
     game = _get_game_or_404(db, game_id)
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if not is_mod and current_user.role != his_models.UserRole.admin:
-        raise HTTPException(403, "Only the moderator or an admin can repair the set-up")
+    if not is_mod:
+        raise HTTPException(403, "Only the moderator can repair the set-up")
     from ..setup_repair import repair_setup
     out = repair_setup(db, game, current_user.id, current_user.display_name, apply=apply)
     if apply:
@@ -2810,7 +2816,7 @@ def get_portuguese_board_treasures(
     """Return Portuguese board cards. Only moderator/admin can call this."""
     game = _get_game_or_404(db, game_id)
     is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if not (is_moderator or current_user.role == his_models.UserRole.admin):
+    if not is_moderator:
         raise HTTPException(403, "Only moderator can view Portuguese board card details")
     return (
         db.query(castle_models.CastleGameCardInstance)
@@ -2885,8 +2891,7 @@ def fill_portuguese_board(
     """Refill the Portuguese board up to 3 treasures. Moderator/admin only."""
     game = _get_game_or_404(db, game_id)
     is_mod   = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    is_admin = current_user.role == his_models.UserRole.admin or game.created_by_id == current_user.id
-    if not (is_mod or is_admin):
+    if not is_mod:
         raise HTTPException(403, "Only the moderator can refill the Portuguese board")
     turn = deck_engine._current_turn(db, game.id)
     added = deck_engine._refill_pt_board(
@@ -2935,8 +2940,8 @@ def get_stored_loot(
     """Return stored loot cards. Own faction and moderator only."""
     game = _get_game_or_404(db, game_id)
     is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if is_moderator or current_user.role == his_models.UserRole.admin:
-        # Mod/admin can see any faction
+    if is_moderator:
+        # The moderator can see any faction
         player = db.query(castle_models.CastleGamePlayer).filter(
             castle_models.CastleGamePlayer.game_id == game_id,
             castle_models.CastleGamePlayer.faction == faction,
@@ -3332,14 +3337,13 @@ def _get_game_or_404(db: Session, game_id: int, *, include_deleted: bool = False
 
 
 def _assert_participant(game: castle_models.CastleGame, user: his_models.User) -> None:
-    """Raise 403 unless the user is a player in this game (or a global admin).
+    """Raise 403 unless the user holds a seat in this game (a site admin is no
+    exception: admins have no in-game powers, they may be playing).
 
     Read/observer endpoints stay open; this guards *state-changing* actions so a
     random logged-in user cannot mutate a game they are not part of. Any faction
     (including the moderator seat) counts as a participant.
     """
-    if user.role == his_models.UserRole.admin:
-        return
     if any(p.user_id == user.id for p in game.players):
         return
     raise HTTPException(403, "You are not a player in this game")
@@ -3650,9 +3654,8 @@ def nostradamus_get_preview(
         return []
 
     is_mod   = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    is_admin = current_user.role == his_models.UserRole.admin
     is_owner = player.user_id == current_user.id and (faction is None or faction == player.faction)
-    if not (is_mod or is_admin or is_owner):
+    if not (is_mod or is_owner):
         return []
 
     return (
@@ -3956,8 +3959,7 @@ def polish_election_submit(
         castle_models.CastleGamePlayer.faction == faction,
     ).first()
     is_mod   = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    is_admin = current_user.role == his_models.UserRole.admin
-    if not player and not is_mod and not is_admin:
+    if not player and not is_mod:
         raise HTTPException(403, "You do not play this faction")
 
     submission: dict
@@ -4149,11 +4151,10 @@ def witchcraft_response(
     if pending.get("mode") == "config" and fnorm != pending.get("waiting"):
         raise HTTPException(403, "Nothing to answer")
 
-    # The caller must own the responding faction (or be the moderator/admin).
-    caller_owns = any(
-        p.user_id == current_user.id and p.faction == fnorm and p.status == "confirmed"
-        for p in game.players
-    )
+    # The caller must own the responding faction, or be the moderator acting
+    # for it (castle/acting.py). A site admin is no exception.
+    from .. import acting
+    caller_owns = acting.seat_for(db, game, current_user.id, fnorm) is not None
     if not caller_owns:
         raise HTTPException(403, "You don't control that faction")
 

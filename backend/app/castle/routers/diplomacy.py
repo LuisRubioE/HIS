@@ -234,7 +234,7 @@ def _run(db: Session, game, phase, user, fn, *args, after=None):
     (and then what `after` does with the state, in the same transaction)."""
     state = store.load(game, phase)
     try:
-        events = fn(state, store.actor(game, user), *args)
+        events = fn(state, store.actor(game, user, db), *args)
     except RuleError as e:
         raise http(e)
     store.save(db, game, phase, state, events, user)
@@ -306,7 +306,7 @@ def tm_deal_options(
     if game.game_type_code != "tm":
         raise HTTPException(400, "Tanto Monta only")
     frm = _current_proposer(phase, _faction_order(game))
-    if frm is None or frm not in _user_factions(game, current_user):
+    if frm is None or (frm not in _user_factions(game, current_user) and not _is_moderator(game, current_user)):
         raise HTTPException(403, "Not your round")
     return TD.options(game.game_variables or {}, game.current_turn or 1, frm, to)
 

@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=96';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=98';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=97';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
@@ -985,7 +985,7 @@ async function _tmRenderReplacements(box, game) {
   let r;
   try { r = await CastleAPI.tmReplacements(game.id); } catch (e) { box.innerHTML = ''; return; }
   const P = (f) => f.charAt(0).toUpperCase() + f.slice(1);
-  const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator') || currentUser?.role === 'admin';
+  const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
   if (r.done) {
     box.innerHTML = `<div class="tm-surrender done">🪖 Winter replacements (18.6) placed on the map for every player.</div>`;
     return;
@@ -1143,7 +1143,7 @@ function _tmResKit(r, game) {
   const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
   const N = (c) => esc(r.names[c] || c);
   const route = (pth) => (pth || []).map(N).join(' → ');
-  const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator') || currentUser?.role === 'admin';
+  const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
   const me = isObserver ? null : activeFaction;
   const MANUAL = {
     home: ['Your land units go to a controlled home key or the nearest fortified space of their power (at most four there); one may stay in a controlled strategic space, units in the Canaries may stay. A stack whose path crosses or ends on a space not friendly or in unrest loses half its units (the cheapest first). Leaders go with their units or home. CASTLE moves them.', 'Carry out 18.5'],
@@ -1437,8 +1437,10 @@ function _tmCtx(game) {
     api: CastleAPI,
     faction: () => activeFaction || null,
     readOnly: () => !!isObserver || !!CastleAPI.readOnly,
-    canEnable: () => !isObserver && (currentUser?.role === 'admin'
-      || (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator')),
+    // The moderator's seat only: a site admin has no moderator powers in a
+    // game (he may be playing it).
+    canEnable: () => !isObserver
+      && (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator'),
     log: (t) => CastleAPI.postMessage(currentGameId, t, activeFaction || null)
       .then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}),
     notify: (t) => console.warn(t),
@@ -1535,7 +1537,11 @@ async function loadGameDetail(gameId, opts = {}) {
     // 'moderator' from a game I moderate, opened right before a game I only
     // play), drop it — otherwise I'd keep the moderator's powers (View deck,
     // reshuffle, mod card-moves) in a game where I'm just a player.
-    if (activeFaction && !mySeats.some(p => p.faction === activeFaction)) {
+    // The moderator may act for any player's faction (castle/acting.py on the
+    // server, which marks the journal "the moderator, for X"); everyone else
+    // only for their own seats. A site admin is no exception.
+    const _actable = _actableSeats(game, mySeats);
+    if (activeFaction && !_actable.some(p => p.faction === activeFaction)) {
       activeFaction = null;
     }
     if (!isObserver && mySeats.length === 0) isObserver = true;
@@ -1561,6 +1567,7 @@ async function loadGameDetail(gameId, opts = {}) {
     }
 
     qs('#game-detail-title').textContent = game.name;
+    _renderActAs(game, isObserver ? [] : _actable, mySeats);
     if (!qs('#screen-game').hidden) _setTitle(game.name);
     // Tag the game screen with its type so per-game CSS overrides apply
     // (e.g. PIP repaints the shared 'hre' faction code red — see castle.css).
@@ -1912,6 +1919,42 @@ function _sortByFactionOrder(players, game) {
     const ai = order.indexOf(a.faction ?? '');
     const bi = order.indexOf(b.faction ?? '');
     return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+  });
+}
+
+// The seats this user may act for: his own; and, holding the moderator's
+// seat, every confirmed player's faction as well.
+function _actableSeats(game, mySeats) {
+  if (!mySeats.some(p => p.faction === 'moderator')) return mySeats;
+  const others = (game.players || []).filter(p => p.faction && p.faction !== 'moderator'
+    && p.status === 'confirmed' && !mySeats.some(m => m.faction === p.faction));
+  return [...mySeats, ...others];
+}
+
+// "Acting as": a selector beside the game's title when there is a choice
+// (the moderator, or a user with several seats), and a warning while the
+// moderator acts for a player.
+function _renderActAs(game, actable, mySeats) {
+  const title = qs('#game-detail-title');
+  if (!title) return;
+  let box = qs('#act-as-box');
+  if (!box) {
+    box = el('div', 'act-as-box');
+    box.id = 'act-as-box';
+    box.style.cssText = 'display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 .5rem';
+    title.insertAdjacentElement('afterend', box);
+  }
+  if (actable.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  const label = f => f === 'moderator' ? 'Moderator' : f.charAt(0).toUpperCase() + f.slice(1).replace(/_/g, ' ');
+  const sorted = _sortByFactionOrder(actable, game);
+  const forOther = activeFaction && !mySeats.some(p => p.faction === activeFaction);
+  box.innerHTML = `<label class="text-sm" for="act-as">Acting as</label>
+    <select id="act-as" style="width:auto;max-width:280px;padding:.2rem .5rem">${sorted.map(p => `<option value="${esc(p.faction)}" ${p.faction === activeFaction ? 'selected' : ''}>${esc(label(p.faction))}${mySeats.some(m => m.faction === p.faction) ? '' : ' (for the player)'}</option>`).join('')}</select>
+    ${forOther ? `<span class="text-xs" style="background:#fff3cd;color:#7a5a00;border:1px solid #e0c26b;border-radius:4px;padding:.1rem .4rem" title="Everything you do now is done for that player, and the journal marks it">⚖ You act for ${esc(label(activeFaction))}: the journal marks it “the moderator, for ${esc(label(activeFaction))}”</span>` : ''}`;
+  qs('#act-as', box).addEventListener('change', async (e) => {
+    activeFaction = e.target.value;
+    await loadGameDetail(game.id);
   });
 }
 
@@ -2545,7 +2588,7 @@ function _renderRulerCell(rulers, faction, game) {
   const canDie = !isObserver && ((isVq && VQ_DEATH_SUCCESSION.has(eff.key)) || isPip);
   const historyEntry = game?.game_variables?.rulers_history?.[faction];
   const canRevive = !isObserver && historyEntry &&
-    (activeFaction === 'moderator' || currentUser?.role === 'admin' || game?.created_by_id === currentUser?.id);
+    activeFaction === 'moderator';
   const ripBtn = canDie
     ? `<button class="btn-ghost btn-sm rip-btn" data-faction="${esc(faction)}" title="Mark ruler as dead" style="padding:0 .35rem;margin-left:.25rem">RIP</button>`
     : '';
@@ -2727,6 +2770,7 @@ function renderHand(cards, game) {
                     ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="hc_discarded" data-id="${inst.id}">→ HC Discard</button>
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>`
                     : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
+                       <button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-pos="top" data-id="${inst.id}" title="Back on top of the deck: the next card drawn (a mistaken draw undone)">→ Deck (top)</button>
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
                        ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())} hand</button>`).join('')}
@@ -2760,7 +2804,7 @@ function renderHand(cards, game) {
                   });
                   if (lootCtn == null) return;
                 }
-                await CastleAPI.moveCard(currentGameId, +mvBtn.dataset.id, targetState, targetFaction, lootCtn);
+                await CastleAPI.moveCard(currentGameId, +mvBtn.dataset.id, targetState, targetFaction, lootCtn, mvBtn.dataset.pos || null);
                 // Reload hand view
                 btn.click();
               } catch (err) { errEl.textContent = err.message; }
@@ -6596,11 +6640,7 @@ function renderActiveEvents(events) {
   // escape hatch — players must never see (nor press) those buttons. Same
   // "can moderate this table" test used elsewhere, so a table with no
   // moderator seat still has someone able to unstick the election.
-  const canModerate = !isObserver && (
-    activeFaction === 'moderator'
-    || currentUser?.role === 'admin'
-    || currentGame?.created_by_id === currentUser?.id
-  );
+  const canModerate = !isObserver && activeFaction === 'moderator';
   for (const inst of events) {
     const c = inst.card;
     const isPolish = c.card_natural_id === 'VQ-086';
@@ -6895,9 +6935,7 @@ function renderInfoPanel(game, deckState) {
   if (game.game_type_code !== 'pip') {
   const vpDiv = el('div', 'panel mb');
   const canEditVP = game.game_type_code !== 'pip' && (
-    game.created_by_id === currentUser.id
-    || currentUser.role === 'admin'
-    || game.players.some(p => p.user_id === currentUser.id));
+    game.players.some(p => p.user_id === currentUser.id));
 
   if (canEditVP) {
     // Editable VP editor (existing code)
@@ -6993,8 +7031,7 @@ function renderInfoPanel(game, deckState) {
     const ligaVal = game.game_variables?.catholic_league || false;
     const psVal   = game.game_variables?.protestant_spaces ?? 18;
     const canEditLiga = !isObserver && (
-      game.created_by_id === currentUser.id || currentUser.role === 'admin'
-      || game.players.some(p => p.user_id === currentUser.id)
+      game.players.some(p => p.user_id === currentUser.id)
     );
     const phiConquered = !!game.game_variables?.philippines_conquered;
     const canEditPhi   = !isObserver && activeFaction === 'moderator';
@@ -7137,6 +7174,7 @@ function renderInfoPanel(game, deckState) {
     const _isModerating = activeFaction === 'moderator';
     const _modActions = _isModerating ? [
       { label: '→ Deck',   state: 'in_deck' },
+      { label: '→ Deck (top)', state: 'in_deck', pos: 'top' },
       { label: '→ Remove', state: 'removed' },
       ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
     ] : [];
@@ -7227,15 +7265,11 @@ function renderInfoPanel(game, deckState) {
     // Games created on 12-13 November 2026 got an incomplete set-up (no
     // starting hands, VP or National Goals). The moderator can check and
     // complete it: first a report of what is missing, then, if confirmed, the fix.
-    // The moderator; or, in a game with no moderator seat (a solo test game),
-    // a site admin, who could not reach it otherwise.
-    const _noModSeat = !game.players.some(p => p.faction === 'moderator');
-    const _canRepair = isMod4 || (_noModSeat && currentUser?.role === 'admin' && !isObserver);
-    // Who saw each shown hand or card: the moderator, or an administrator who
-    // does not play in this game (a player who is also an admin sees only
+    // The moderator only: a site admin has no moderator powers in a game.
+    const _canRepair = isMod4;
+    // Who saw each shown hand or card: the moderator only (a player sees
     // their own shows, under their hand).
-    const _seesAllShows = isMod4 || (currentUser?.role === 'admin'
-      && !game.players.some(p => p.user_id === currentUser.id && p.faction && p.faction !== 'moderator'));
+    const _seesAllShows = isMod4;
     if (_seesAllShows) {
       const showRow = el('div', 'flex gap-sm mt-sm flex-wrap');
       showRow.innerHTML = `<button class="btn-ghost btn-sm" id="shown-cards-btn" title="Every hand or card shown privately in this game: who showed it, to whom, and which cards.">Shown cards</button>
@@ -7254,6 +7288,26 @@ function renderInfoPanel(game, deckState) {
         try {
           const r = await CastleAPI.takeSnapshot(currentGameId);
           qs('#take-snapshot-btn', snapRow).textContent = `Snapshot taken ✓ (after action ${r.command_seq})`;
+        } catch (err) { alert(err.message); }
+      });
+    }
+    // What the game waits on (a Plague loss, a broken siege's retreat,
+    // Witchcraft...): when it is stuck, the moderator clears it. The server
+    // keeps a snapshot first and the journal says what was cleared and why.
+    if (_canRepair) {
+      const pendRow = el('div', 'flex gap-sm mt-sm flex-wrap');
+      pendRow.innerHTML = `<button class="btn-ghost btn-sm" id="mod-pending-btn" title="What the game is waiting on; clear it when it is stuck (a snapshot is kept first)">Waiting on…</button>`;
+      deckDiv.appendChild(pendRow);
+      qs('#mod-pending-btn', pendRow).addEventListener('click', async () => {
+        try {
+          const r = await CastleAPI.modPending(currentGameId);
+          if (!r.pending.length) { alert('The game is waiting on nothing the moderator can clear.\n(A battle or siege sequence: "Close" in its panel. A card event: "Do it by hand".)'); return; }
+          for (const p of r.pending) {
+            if (!confirm(`${p.label}${p.items > 1 ? ` (${p.items})` : ''}.\n\nClear it? Nothing else is undone: the map, the cards and the dice stay as they are. A snapshot is kept first.`)) continue;
+            const why = prompt('Why (for the journal)?', '') ?? '';
+            await CastleAPI.modClearPending(currentGameId, p.key, why);
+          }
+          await loadGameDetail(currentGameId);
         } catch (err) { alert(err.message); }
       });
     }
@@ -8181,7 +8235,7 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
       ${hasDetail ? `<div class="pile-card-detail" style="display:none">
         ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
         ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
-          ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+          ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} ${a.pos ? `data-pos="${esc(a.pos)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
           ${cardPlayerActions.map(a => `<button class="btn-ghost btn-sm pile-player-btn" data-type="${esc(a.type)}" data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
         </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}
       </div>` : ''}`;
@@ -8234,7 +8288,7 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
             });
             if (lootCtn == null) return;
           }
-          await CastleAPI.moveCard(currentGameId, +btn.dataset.id, targetState, targetFaction, lootCtn);
+          await CastleAPI.moveCard(currentGameId, +btn.dataset.id, targetState, targetFaction, lootCtn, btn.dataset.pos || null);
           btn.closest('.pile-card').style.opacity = '0.4';
           btn.closest('.pile-card').querySelectorAll('button').forEach(b => b.disabled = true);
           if (errEl) errEl.textContent = 'Moved ✓';
@@ -10240,7 +10294,9 @@ function _formatLogEntryText(e) {
     case 'treasure_added_to_board':return `${f(d.actor_faction || 'moderator')} added a treasure to [SPAIN]'s board`;
     case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
     case 'admin_move_card':
-      return `[MOD] moved a card: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}${_lootCtnTag(d.to_faction, d.container)}`;
+      return `[MOD] moved a card: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.deck_position ? ` (${d.deck_position} of the deck)` : ''}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}${_lootCtnTag(d.to_faction, d.container)}`;
+    case 'mod_cleared_pending':
+      return `[MOD] cleared what the game waited on: ${esc(d.label || d.key)}${d.items > 1 ? ` (${d.items})` : ''}${d.reason ? ` (${esc(d.reason)})` : ''}`;
     case 'deck_reshuffled': {
       if (d.reason === 'nostradamus') return `Deck reshuffled (Nostradamus — unchosen cards returned)`;
       return `[MOD] ${d.deck_type && d.deck_type !== 'all' ? d.deck_type + ' ' : ''}deck reshuffled`;
@@ -10648,7 +10704,7 @@ async function renderSettlementsPanel(game, parentEl) {
   const div = el('div', 'panel mb');
   div.innerHTML = '<div class="section-title">Settlements & Caravans</div>';
   const fac = activeFaction;
-  const isMod = fac === 'moderator' || currentUser?.role === 'admin';
+  const isMod = fac === 'moderator';
   const opponents = ['muslim','portugal','spain','france'].filter(f => f !== fac);
 
   for (const ocean of sortedOceanKeys) {
@@ -11827,8 +11883,7 @@ async function renderHeadlinesPanel(game) {
 
   section.hidden = false;
   const meFac = activeFaction || null;
-  const isMod = meFac === 'moderator'
-    || (currentUser && currentUser.role === 'admin' && !meFac);
+  const isMod = meFac === 'moderator';
 
   if (phase.status === 'pending') {
     section.innerHTML = _renderHeadlinesPending(phase, meFac, isMod);
@@ -12959,7 +13014,7 @@ async function _handleDiplomacyAction(btn, game) {
   btn.disabled = true;
   try {
     if (action === 'accept' || action === 'decline') {
-      await CastleAPI.diplomacyRespond(game.id, id, action === 'accept');
+      await CastleAPI.diplomacyRespond(game.id, id, action === 'accept', activeFaction);
     } else if (action === 'send') {
       const to = qs('#diplo-target').value;
       const text = qs('#diplo-text').value.trim();
@@ -12967,13 +13022,13 @@ async function _handleDiplomacyAction(btn, game) {
       if (!text && !terms.length) { alert('Write the proposal text first'); btn.disabled = false; return; }
       const phase = await CastleAPI.getDiplomacy(game.id);
       const fromF = phase.current_proposer_faction;
-      await CastleAPI.diplomacyPropose(game.id, { from_faction: fromF, to_faction: to, text, ...(terms.length ? { terms } : {}) });
+      await CastleAPI.diplomacyPropose(game.id, { from_faction: fromF, to_faction: to, text, ...(terms.length ? { terms } : {}) }, activeFaction);
       _diploTerms = [];
     } else if (action === 'end-round') {
       if (!confirm('End your diplomatic round? You won\'t be able to send more proposals this turn.')) {
         btn.disabled = false; return;
       }
-      await CastleAPI.diplomacyEndRound(game.id);
+      await CastleAPI.diplomacyEndRound(game.id, activeFaction);
     } else if (action === 'mod-edit') {
       const newText = prompt('Edit proposal text:');
       if (newText == null || !newText.trim()) { btn.disabled = false; return; }
