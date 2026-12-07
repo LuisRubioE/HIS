@@ -128,8 +128,14 @@ function landAdj() {
   return _landAdj;
 }
 // the spaces a player reaches by land from the capital through their own spaces
+// 4.7, 21.1: a space with rebels in it (a WoI marker, or an always-rebel army) cannot be
+// controlled: no key, no power projection, no land connection through it (ie_tracks.py)
+function inRebellion() {
+  return new Set(S.markers.filter(m => m.type === 'woi' || pieceDef(m.type).power === 'rebels' || pieceDef(m.type).alwaysRebel).map(m => m.space));
+}
+function ownerOf(p) { const reb = inRebellion(); return (id) => !reb.has(id) && controlInfo(id)?.who === p; }
 function landReach(p) {
-  const own = (id) => controlInfo(id)?.who === p;
+  const own = ownerOf(p);
   const reach = new Set(), cap = IE_CAPITAL[p], adj = landAdj();
   if (cap && own(cap)) {
     const q = [cap]; reach.add(cap);
@@ -139,7 +145,7 @@ function landReach(p) {
 }
 const OT_LAND_LOC = ['tunisia', 'tripoli'];   // 33.6: count (as keys and for power projection) only with a LoC by land
 function keyCounts(p) {
-  const own = (id) => controlInfo(id)?.who === p;
+  const own = ownerOf(p);
   const reach = landReach(p);
   const pac = new Set(S.markers.filter(m => m.type === 'pacification').map(m => m.space));
   let t = 0, c = 0;
@@ -229,9 +235,9 @@ function fleetPower(m) {
   return who && !IE_CAPITAL[who] ? who : null;
 }
 function powerProjection(p) {
-  const per = [], reach = p === 'ottoman' ? landReach(p) : new Set();
+  const per = [], reach = p === 'ottoman' ? landReach(p) : new Set(), own = ownerOf(p);
   S.def.seas.forEach(z => {
-    const ports = S.def.spaces.filter(sp => (sp.ports || []).includes(z.id) && controlInfo(sp.id)?.who === p
+    const ports = S.def.spaces.filter(sp => (sp.ports || []).includes(z.id) && own(sp.id)
       && !(p === 'ottoman' && OT_LAND_LOC.includes(sp.id) && !reach.has(sp.id)));
     if (!ports.length) return;
     const v = ports.some(sp => sp.type === 'navalbase') && ports.some(sp => sp.type !== 'navalbase') ? 2 : 1;

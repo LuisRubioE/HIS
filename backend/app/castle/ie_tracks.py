@@ -14,7 +14,10 @@ overwritten with what the map says.
     OT counts its Arab and Egyptian keys apart (33.6), and Tunisia and Tripoli
     only if it reaches them by land. German unification spaces are always
     territorial for GE (33.1); India is two colonial keys for the UK (33.2). A
-    key under a pacification marker does not count until pacified.
+    key under a pacification marker does not count until pacified. A space in
+    rebellion (a WoI marker, or rebel units in it) cannot be controlled (4.7,
+    21.1): it counts as no key, gives no power projection, and a land
+    connection cannot be traced through it.
   - Power projection (3.3.1): per naval box, 1 for controlling a port on it,
     2 for a port and a naval base; at most three European boxes count; never
     more than twice the naval units the player controls, those of their
@@ -65,11 +68,26 @@ def _name(p: str) -> str:
     return (board()["powers"].get(p) or {}).get("name") or p or "—"
 
 
+def in_rebellion(markers: list) -> set:
+    """Spaces that cannot be controlled while rebels are in them (4.7, 21.1): a WoI
+    marker (20.8), or a rebel army (the always-rebel ones: Zulu, Mahdi, Ethiopia,
+    the Boxers...)."""
+    pieces = board()["pieces"]
+    return {m.get("space") for m in markers
+            if m.get("type") == "woi" or (pieces.get(m.get("type")) or {}).get("power") == "rebels"
+            or (pieces.get(m.get("type")) or {}).get("alwaysRebel")}
+
+
+def _owner(markers: list, p: str):
+    reb = in_rebellion(markers)
+    return lambda sid: sid not in reb and _ie_control_of(markers, sid) == p
+
+
 def land_reach(markers: list, p: str) -> set:
     """The spaces player p reaches by land from their capital through their
-    own spaces (never neutral or allied ones)."""
+    own spaces (never neutral or allied ones, nor ones in rebellion)."""
     b = board()
-    own = lambda sid: _ie_control_of(markers, sid) == p
+    own = _owner(markers, p)
     reach, cap = set(), CAPITAL.get(p)
     if cap and own(cap):
         q = [cap]
@@ -90,7 +108,7 @@ OT_LAND_LOC = ("tunisia", "tripoli")
 def key_counts(markers: list, p: str) -> Dict[str, int]:
     """{'t': territorial keys, 'c': colonial keys} of player p (3.2.1)."""
     b = board()
-    own = lambda sid: _ie_control_of(markers, sid) == p
+    own = _owner(markers, p)
     reach = land_reach(markers, p)
     pac = {m.get("space") for m in markers if m.get("type") == "pacification"}
     t = c = 0
@@ -149,9 +167,10 @@ def power_projection(markers: list, p: str) -> dict:
     b = board()
     pieces = b["pieces"]
     reach = land_reach(markers, p) if p == "ottoman" else set()
+    own = _owner(markers, p)
     per = []
     for z in b["seas"]:
-        ports = [sp for sp in b["spaces"] if z["id"] in (sp.get("ports") or []) and _ie_control_of(markers, sp["id"]) == p
+        ports = [sp for sp in b["spaces"] if z["id"] in (sp.get("ports") or []) and own(sp["id"])
                  and not (p == "ottoman" and sp["id"] in OT_LAND_LOC and sp["id"] not in reach)]
         if not ports:
             continue
