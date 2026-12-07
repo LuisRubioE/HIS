@@ -584,6 +584,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/actions${q}`, body);
   },
+  async tmPapacyWar(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/papacy-war${q}`, {});
+  },
   async tmEvent(gameId, body) {
     return _request('POST', `/games/${gameId}/tm/event`, body);
   },
@@ -668,10 +672,9 @@ const CastleAPI = {
   async tmPlayCurrentHeadline(gameId, notes = '') {
     return _request('POST', `/games/${gameId}/tm/headlines/play-current`, { notes });
   },
-  async tmPickMinorPower(gameId, minorPower) {
-    return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, {
-      minor_power: minorPower,
-    });
+  async tmPickMinorPower(gameId, body) {
+    // body: { minor_power, player, delta: 1 | -1 } or { skip: true }
+    return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, body);
   },
   async tmHeadlinesAdminTradeoff(gameId, accept) {
     return _request('POST', `/games/${gameId}/tm/headlines/admin-tradeoff`, { accept });

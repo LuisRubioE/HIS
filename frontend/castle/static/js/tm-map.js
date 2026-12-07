@@ -322,6 +322,7 @@ function spanishSide(sp) {
 }
 function controllerOf(place) {
   const sp = spaceOf(place);
+  if (place === 'algiers' && !S.game?.game_variables?.algiers_regency) return 'independent';   // 20.2: nobody's until the Regency
   let p = controlMarker(place)?.power || sp?.home || null;
   if (p === 'naples' && S.game?.game_variables?.naples_dissolved) p = 'independent';   // 21.7: after Ferrante's death
   return p && sp && SPANISH.has(p) ? spanishSide(sp) : p;
@@ -2324,6 +2325,58 @@ function vpFrom(raw) {
 // 20.6 / 20.7: whoever controls both Perpignan and Ceret gains 1 VP, only while
 // it holds them; computed from the map, so the old markers are left out.
 const ROUSSILLON_VP = new Set(['vp_roussillon_f', 'vp_roussillon_s']);
+// 22.3 VP the server works out from the map (castle/tm_vp.py conditional): left
+// out of the card's own markers, shown from game_variables.tm_vp_cond.
+const CONDITIONAL_VP = new Set(['vp_granada', 'vp_anfa_m', 'vp_anfa_p', 'vp_tunis', 'vp_oran_m', 'vp_oran_s', 'vp_bejaia_m',
+  'vp_bejaia_s', 'vp_naples_s', 'vp_naples_f', 'vp_milan_f', 'vp_metz_f', 'vp_ragusa_s', 'vp_ragusa_f', 'vp_ragusa_p',
+  'vp_ragusa_m', 'vp_canaries', 'vp_gran_canaria', 'vp_tenerife', 'vp_allah', 'vp_atlantic_3']);
+// Worked out here from the map the page holds (as castle/tm_vp.py conditional), so
+// a map change shows at once; the once-only facts (Allah is Great, Atlantic Coast
+// Supremacy) come from the server's tm_vp_once.
+const CANARY = { 'Gran Canaria': ['galdar', 'telde', 'real_de_las_palmas'], Tenerife: ['anaza', 'acentejo', 'la_laguna', 'taoro'],
+  'El Hierro': ['el_hierro'], Fuerteventura: ['fuerteventura'], 'La Gomera': ['la_gomera'], Lanzarote: ['lanzarote'], 'La Palma': ['benahoare'] };
+function condAll() {
+  const gv = S.game.game_variables || {}, once = gv.tm_vp_once || {}, rulers = gv.rulers || {};
+  const out = Object.fromEntries(PLAYERS.map(p => [p, []]));
+  const held = sid => playerOf(controllerOf(sid));
+  const add = (p, type, label, vp) => out[p].push({ type, label, vp });
+  if (held('granada') === 'muslim') add('muslim', 'vp_granada', 'Granada', 1);
+  if (held('anfa') === 'muslim') add('muslim', 'vp_anfa_m', 'Anfa', 1);
+  if (held('anfa') === 'portugal') add('portugal', 'vp_anfa_p', 'Anfa', 2);
+  if (gv.algiers_regency && held('tunis') === 'muslim') add('muslim', 'vp_tunis', 'Tunis (after the Algiers Regency)', 1);
+  if (gv.cisneros_regent) [['oran', 'Oran'], ['bejaia', 'Béjaïa']].forEach(([sid, nm]) => {
+    if (held(sid) === 'muslim') add('muslim', `vp_${sid}_m`, `${nm} (after Cardinal Cisneros Regent)`, 1);
+  });
+  if (once.allah) add('muslim', 'vp_allah', `Allah is Great: Rome taken (Turn ${once.allah})`, 5);
+  if (rulers.spain === 'cardinal_cisneros') {
+    [['oran', 'Oran'], ['bejaia', 'Béjaïa']].forEach(([sid, nm]) => { if (held(sid) === 'spain') add('spain', `vp_${sid}_s`, `${nm} (Cisneros ruler)`, 1); });
+    if (held('badis') === 'spain' && held('melilla') === 'spain') add('spain', 'vp_badis_melilla', 'Badis and Melilla (Cisneros ruler)', 1);
+  }
+  if (gv.naples_dissolved) {
+    const strat = S.def.spaces.filter(sp => sp.home === 'naples' && sp.type === 'strategic').map(sp => sp.id);
+    [['spain', 'vp_naples_s'], ['france', 'vp_naples_f']].forEach(([p, t]) => {
+      if (held('naples') === p && strat.filter(x => held(x) === p).length >= 2) add(p, t, 'Dynastic rights over Naples', 1);
+    });
+  }
+  if (held('metz') === 'france') add('france', 'vp_metz_f', 'Metz', 1);
+  if (held('milan') === 'france') add('france', 'vp_milan_f', 'Milan', 1);
+  const ff = ((S.vars.vp.cur.flags || {}).france) || {};
+  if (ff.etaples && ff.senlis && gv.treaty_barcelona && held('milan') === 'france'
+      && [held('nice'), held('modena')].includes('france') && [held('florence'), held('venice'), held('genoa')].includes('france')) {
+    add('france', 'vp_treaties', 'Turning to Italy: the three treaties, Milan, Nice or Modena, Florence, Venice or Genoa', 2);
+  }
+  const r = held('ragusa');
+  if (PLAYERS.includes(r)) add(r, 'vp_ragusa_' + { spain: 's', france: 'f', portugal: 'p', muslim: 'm' }[r], 'Ragusa', 1);
+  const owners = {};
+  Object.entries(CANARY).forEach(([isl, sps]) => { const ps = new Set(sps.map(held)); owners[isl] = ps.size === 1 ? [...ps][0] : null; });
+  [['Gran Canaria', 'vp_gran_canaria'], ['Tenerife', 'vp_tenerife']].forEach(([isl, t]) => { if (PLAYERS.includes(owners[isl])) add(owners[isl], t, isl, 1); });
+  const alls = new Set(Object.values(owners));
+  if (alls.size === 1 && PLAYERS.includes([...alls][0])) add([...alls][0], 'vp_canaries', 'All seven Canary Islands', 1);
+  const atl = once.atlantic && typeof once.atlantic === 'object' ? once.atlantic : null;
+  if (atl && !atl.lost) add('portugal', 'vp_atlantic_3', `Atlantic Coast Supremacy (Turn ${atl.turn})`, 3);
+  return out;
+}
+function condVP(p) { return condAll()[p] || []; }
 function roussillonHolder() {
   const a = playerOf(controllerOf('perpignan')), b = playerOf(controllerOf('ceret'));
   return a && a === b && (a === 'spain' || a === 'france') ? a : null;
@@ -2352,7 +2405,7 @@ function vpTypesFor(pl) {
   const tag = { muslim: 'Muslim', spain: 'Spain', france: 'France', portugal: 'Portugal' }[pl];
   return Object.entries(S.def.pieces).filter(([t, pc]) => {
     if (pc.group !== 'vp') return false;
-    if (t === 'vp_nasrid_res' || ROUSSILLON_VP.has(t)) return false;   // the server adds Nasrid Resistance; Roussillon comes from the map
+    if (t === 'vp_nasrid_res' || ROUSSILLON_VP.has(t) || CONDITIONAL_VP.has(t)) return false;   // the server adds these from the map
     if (t.startsWith('noble_vp_')) return pl === 'france';
     if (VP_OWNERS[t]) return VP_OWNERS[t].includes(pl);
     // a Leader Captive marker is the capturer's, and each player wins it once
@@ -2365,14 +2418,20 @@ function computeVP() {
   const V = S.vars.vp.cur;
   const out = Object.fromEntries(PLAYERS.map(p => [p, { base: 0, spaces: [], items: 0, corsairs: 0, home: [], keys: [], strat: [] }]));
   const blocked = new Set(S.markers.filter(m => m.kind === 'status' && (m.type === 'unrest' || m.type === 'plague')).map(m => m.space));
+  const gv0 = S.game.game_variables || {};
   S.def.spaces.forEach(sp => {
-    if ((sp.type !== 'key' && sp.type !== 'strategic') || !inPlay(sp) || blocked.has(sp.id)) return;
+    // as the server (tm_vp.py): Gaeta, Cerignola, Garigliano simple until the Death of Ferrante (21.7);
+    // Algiers nobody's until the Algiers Regency, a Berber home key afterwards (20.2)
+    const typ = ['gaeta', 'cerignola', 'garigliano'].includes(sp.id) && !gv0.naples_dissolved ? 'simple' : sp.type;
+    if ((typ !== 'key' && typ !== 'strategic') || !inPlay(sp) || blocked.has(sp.id)) return;
+    if (sp.id === 'algiers' && !gv0.algiers_regency) return;
+    const home = sp.id === 'algiers' ? 'north_africa' : sp.home;
     const who = controllerOf(sp.id), pl = playerOf(who);
     if (!pl) return;
-    const two = sp.type === 'key' && ['france', 'north_africa', 'portugal'].includes(who) && (sp.home === who || sp.home2 === who);
+    const two = typ === 'key' && ['france', 'north_africa', 'portugal'].includes(who) && (home === who || sp.home2 === who);
     out[pl].base += two ? 2 : 1;
     out[pl].spaces.push(sp.name + (two ? ' ×2' : ''));
-    (two ? out[pl].home : sp.type === 'key' ? out[pl].keys : out[pl].strat).push(sp.name);
+    (two ? out[pl].home : typ === 'key' ? out[pl].keys : out[pl].strat).push(sp.name);
   });
   // Ottomans Seize Otranto: 2 VP to the Muslim while he holds Otranto (server: tm_vp.py)
   if ((S.game.game_variables || {}).otranto_seized && playerOf(controllerOf('otranto')) === 'muslim' && !blocked.has('otranto')) {
@@ -2386,10 +2445,11 @@ function computeVP() {
   const rous = roussillonHolder();
   PLAYERS.forEach(p => {
     out[p].roussillon = p === rous ? 1 : 0;
-    out[p].items = (V.store[p] || []).reduce((t, x) => t + (Number(x.vp) || 0), 0);
+    out[p].items = (V.store[p] || []).filter(x => !CONDITIONAL_VP.has(x.type)).reduce((t, x) => t + (Number(x.vp) || 0), 0);
+    out[p].cond = condVP(p).reduce((t, x) => t + (Number(x.vp) || 0), 0);
     out[p].corsairs = p === 'muslim' ? V.corsairs : 0;
     out[p].nasrid = p === 'spain' ? -nres : 0;
-    out[p].total = out[p].base + out[p].items + out[p].corsairs + out[p].nasrid + out[p].roussillon;
+    out[p].total = out[p].base + out[p].items + out[p].corsairs + out[p].nasrid + out[p].roussillon + out[p].cond;
   });
   return out;
 }
@@ -2654,8 +2714,13 @@ function renderVp() {
       lines += `<div class="pip-vp-line"><span>Nasrid Resistance <span class="text-muted text-xs">${t5.length ? `(Turn ${t5.join(', ')})` : '(from Turn 5, while the Nasrids hold out)'}${gv.nasrids_surrender ? `, ended: the Nasrids surrendered in Turn ${gv.nasrids_surrender_turn || '?'}` : ''}</span></span><span>${v.nasrid}</span></div>`;
     }
     if (p === 'spain' || p === 'france') lines += `<div class="pip-vp-line" title="Both Perpignan and Ceret (20.6, 20.7): 1 VP while held"><span>Roussillon <span class="text-muted text-xs">${v.roussillon ? '(Perpignan and Ceret held)' : '(1 VP while holding Perpignan and Ceret)'}</span></span><span>${v.roussillon}</span></div>`;
+    condVP(p).forEach(x => {
+      const img = x.type && S.def.pieces[x.type] ? boardImg({ kind: 'piece', type: x.type }, 22) + ' ' : '';
+      lines += `<div class="pip-vp-line" title="Worked out by CASTLE from the map (22.3): it comes and goes with its condition"><span>${img}${ESC(x.label)} <span class="auto-badge auto-full">⚙</span></span><span>${x.vp}</span></div>`;
+    });
     if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${ro || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${ro || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
     (V.store[p] || []).forEach((it, i) => {
+      if (CONDITIONAL_VP.has(it.type)) return;          // worked out by the server (above)
       const img = it.type && S.def.pieces[it.type] ? boardImg({ kind: 'piece', type: it.type }, 22) + ' ' : '';
       lines += `<div class="pip-vp-line item"><span>${img}${ESC(it.label)} <button class="pip-vp-del" data-p="${p}" data-i="${i}" title="Remove" ${ro ? 'disabled' : ''}>✕</button></span><span><input class="pip-vp-amt" data-p="${p}" data-i="${i}" type="number" value="${it.vp}" ${ro ? 'disabled' : ''} /></span></div>`;
     });
@@ -3013,8 +3078,21 @@ function renderImpulse() {
         <span class="error-msg" id="tm-cp-err"></span></div>`;
     }
   }
+  // 21.7: a Christian power not allied with the Papacy may declare war on it, on its impulse, for one random card
+  const mainOf = { spain: 'spain', france: 'france', portugal: 'portugal' };
+  if (!ro && mainOf[me] && (st.current === me || (last && last.kind !== 'pass' && last.player === me)) && gv.papacy_ally !== me
+      && !(gv.tm_markers || []).some(m => m.kind === 'piece' && m.type === 'allied' && m.space === `dip.${mainOf[me]}.papacy`)) {
+    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
+      <span class="error-msg" id="tm-papwar-err"></span></div>`;
+  }
   bar.hidden = false;
   bar.innerHTML = h;
+  bar.querySelector('[data-papwar]')?.addEventListener('click', async (ev) => {
+    if (!confirm('Declare war on the Papacy? One random card from your hand is discarded (21.7).')) return;
+    ev.currentTarget.disabled = true;
+    try { await S.ctx.api.tmPapacyWar(S.game.id, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { ev.currentTarget.disabled = false; const x = bar.querySelector('#tm-papwar-err'); if (x) x.textContent = e.message; }
+  });
   const err = (e) => { const x = bar.querySelector('#tm-cp-err'); if (x) x.textContent = e.message; };
   bar.querySelector('[data-cp="spend"]')?.addEventListener('click', (ev) => {
     const n = bar.querySelector('#tm-cp-n').value;

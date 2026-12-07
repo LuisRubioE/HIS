@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=98';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=97';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=99';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=98';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -9684,6 +9684,10 @@ function _formatLogEntryText(e) {
     case 'tm_leader_released': return `🕊 ${f(d.faction)} releases <strong>${esc(d.leader)}</strong> (agreed); he goes to ${esc(d.space || '?')}`;
     case 'tm_captive_roll': return `🎲 ${f(d.faction)}, captive ${esc(d.leader)}: ${d.die} + ${d.battle} = ${d.total} → ${d.ok ? 'extra benefit' : 'nothing'}`;
     case 'tm_captive_benefit': return `${f(d.faction)} takes ${d.choice === 'resource' ? 'a resource from the pool' : `Unrest in ${esc((d.spaces || []).join(', '))}`} for captive ${esc(d.leader)}`;
+    case 'tm_vp_allah': return `⭐ The Muslim takes Rome for the first time (Turn ${d.turn}): Allah is Great, +5 VP for the rest of the game (22.3)`;
+    case 'tm_vp_atlantic': return `⭐ Portugal holds every port from Tangier to Agadir (Turn ${d.turn}): Atlantic Coast Supremacy, +3 VP until a peace with the Muslim (22.3)`;
+    case 'tm_vp_atlantic_lost': return `⭐ Portugal and the Muslim are at peace again: Atlantic Coast Supremacy lost, −3 VP (22.3)`;
+    case 'tm_papacy_war': return `⚔️ ${f(d.faction)} declares war on <strong>the Papacy</strong> (21.7), paying a random card: ${esc(d.card_name || '')} (no Diplomatic Status check)`;
     case 'tm_dow': return `⚔️ ${f(d.faction)} declares war: ${(d.wars || []).map(x => `${esc(x.by)} → <strong>${esc(x.target)}</strong>`).join(', ')} (${d.cost} CP; paid with ${esc((d.paid || []).join(', ') || 'nothing')}${d.war_preparations ? `, War Preparations${d.drew ? ', and a card drawn' : ''}` : ''})`;
     case 'tm_dow_none': return `${f(d.faction)} declares no war${d.auto ? ' (none possible)' : ''}`;
     case 'tm_dow_muslim_join': return `${f('muslim')} ${d.join ? 'brings' : 'does not bring'} ${esc(d.power)} into the war against ${esc(d.against)}`;
@@ -11991,17 +11995,17 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
     if (s.rank === 2 && rank2outcome === 'admin_tradeoff') {
       const decision = phase.extra_state?.rank2_admin_tradeoff;
       const isMeRank2 = s.faction === meFac;
-      const cost = d6 === 4 ? 1 : d6 === 3 ? 2 : 0;
+      const cost = d6 >= 1 && d6 < 5 ? 5 - d6 : 0;      // 10: one Admin point a pip, to reach the 5
       const eff = _effectiveRuler(currentGame, s.faction);
       const eligible = cost > 0 && eff && eff.admin >= cost;
       if (decision === 'accepted') {
         const c = phase.extra_state?.rank2_admin_tradeoff_cost || cost;
-        extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--success)">Accepted: −${c} admin (this turn), +${c} VP.</div>`;
+        extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--success)">Accepted: −${c} admin (this turn), +1 VP.</div>`;
       } else if (decision === 'declined') {
         extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--text-muted)">Tradeoff declined.</div>`;
       } else if (isMeRank2 && eligible) {
         extra += `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap">
-          <button class="btn-primary btn-sm" data-headlines-tradeoff="accept" data-cost="${cost}">Accept −${cost} admin → +${cost} VP</button>
+          <button class="btn-primary btn-sm" data-headlines-tradeoff="accept" data-cost="${cost}">Accept −${cost} admin → +1 VP</button>
           <button class="btn-ghost btn-sm" data-headlines-tradeoff="decline">Decline</button>
         </div>`;
       } else if (isMeRank2) {
@@ -12031,7 +12035,7 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
   } else if (phase.current_rank === 4) {
     if (meIsCurrent) {
       action = `<div style="margin-top:.5rem">
-        <button class="btn-primary btn-sm" id="headlines-pick-minor-btn">Pick a minor power…</button>
+        <button class="btn-primary btn-sm" id="headlines-pick-minor-btn">Move an influence marker…</button>
         <p class="error-msg" id="headlines-pick-error"></p>
       </div>`;
     } else if (phase.current_rank_faction) {
@@ -12039,8 +12043,11 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
     }
   }
 
+  const mv4 = phase.extra_state?.minor_power_move;
   const minorLine = minorChoice
-    ? `<p class="text-xs" style="margin-top:.3rem">Rank 4 minor-power pick: <strong>${esc(minorChoice.toUpperCase())}</strong></p>`
+    ? `<p class="text-xs" style="margin-top:.3rem">Rank 4: ${minorChoice === 'none' ? 'no influence marker moved'
+        : mv4 ? `${esc(_facLabel(mv4.player))}'s marker on <strong>${esc(mv4.minor.toUpperCase())}</strong> ${mv4.from} → ${mv4.to}`
+        : `<strong>${esc(minorChoice.toUpperCase())}</strong>`}</p>`
     : '';
 
   return `
@@ -12155,34 +12162,44 @@ async function doPlayHeadline(section) {
 }
 
 function openMinorPowerModal(game) {
+  // 10, FOURTH PLACE: "you may move any player's influence marker on a Minor Power up or down one space"
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
-  box.style.maxWidth = '420px';
-  const opts = ['papacy','navarre','genoa','venice','florence','naples'];
+  box.style.maxWidth = '460px';
+  const opts = ['papacy', 'navarre', 'genoa', 'venice', 'florence', 'naples'];
+  const players = ['muslim', 'portugal', 'spain', 'france'];
+  const mins = (game.game_variables || {}).tm_minors || {};
+  const lvl = (m, p) => { const v = mins[m]?.infl?.[p]; return Number.isInteger(v) ? v : null; };
   box.innerHTML = `
-    <div class="overlay-header"><h3>Pick a minor power</h3></div>
-    <p class="text-sm" style="margin:.4rem 0 .8rem">
-      You lost the event but get to place <strong>1 influence</strong> on a minor power.
-      The system will only log your pick — apply it on the board manually.
-    </p>
-    <div class="flex gap" style="flex-wrap:wrap;justify-content:center">
-      ${opts.map(o => `<button class="btn-secondary minor-btn" data-mp="${o}">${o.toUpperCase()}</button>`).join('')}
+    <div class="overlay-header"><h3>Move an influence marker</h3></div>
+    <p class="text-sm" style="margin:.4rem 0 .8rem">Your event is not executed. You may move <strong>any player's</strong>
+      influence marker on a Minor Power one space up or down (10). CASTLE moves it on the Diplomatic Influence Table.</p>
+    <div class="flex gap" style="flex-wrap:wrap;align-items:center">
+      <label class="text-sm">Minor <select id="mp-minor">${opts.map(o => `<option value="${o}">${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
+      <label class="text-sm">Marker of <select id="mp-player">${players.map(p => `<option value="${p}">${_facLabel(p)}</option>`).join('')}</select></label>
+      <span class="text-xs text-muted" id="mp-now"></span>
     </div>
-    <div class="flex gap" style="justify-content:flex-end;margin-top:.6rem">
+    <div class="flex gap" style="justify-content:flex-end;margin-top:.6rem;flex-wrap:wrap">
+      <button class="btn-ghost" id="mp-skip">Move nothing</button>
+      <button class="btn-secondary" data-d="-1">One down</button>
+      <button class="btn-primary" data-d="1">One up</button>
       <button class="btn-ghost" id="mp-cancel">Cancel</button>
     </div>
     <p class="error-msg" id="mp-error" style="margin-top:.4rem"></p>`;
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   const close = () => overlay.remove();
+  const now = () => { const v = lvl(qs('#mp-minor', box).value, qs('#mp-player', box).value);
+    qs('#mp-now', box).textContent = v == null ? '(at its starting level)' : `now at ${v}`; };
+  qs('#mp-minor', box).addEventListener('change', now); qs('#mp-player', box).addEventListener('change', now); now();
   qs('#mp-cancel', box).addEventListener('click', close);
-  box.querySelectorAll('.minor-btn').forEach(btn => btn.addEventListener('click', async () => {
-    try {
-      await CastleAPI.tmPickMinorPower(game.id, btn.dataset.mp);
-      close();
-      await loadGameDetail(game.id);
-    } catch (e) { qs('#mp-error', box).textContent = e.message; }
-  }));
+  const send = async (body) => {
+    try { await CastleAPI.tmPickMinorPower(game.id, body); close(); await loadGameDetail(game.id); }
+    catch (e) { qs('#mp-error', box).textContent = e.message; }
+  };
+  qs('#mp-skip', box).addEventListener('click', () => send({ skip: true }));
+  box.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () =>
+    send({ minor_power: qs('#mp-minor', box).value, player: qs('#mp-player', box).value, delta: +b.dataset.d })));
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 }
 

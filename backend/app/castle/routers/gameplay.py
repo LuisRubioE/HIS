@@ -2366,6 +2366,46 @@ def _tm_actor(game, current_user, faction):
     return player
 
 
+@router.post("/games/{game_id}/tm/papacy-war")
+def tm_papacy_war(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """21.7: a Christian power not allied with the Papacy declares war on it in
+    the Action Phase, on its impulse, by paying one random card from its hand. No
+    Diplomatic Status check for the Papacy follows."""
+    from ..games.tm import diplomacy as tm_dip
+    from ..games.tm import impulses as tm_imp
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    if not deck_engine._tm_in_action_phase(db, game):
+        raise HTTPException(400, "War on the Papacy is declared in the Action Phase (21.7)")
+    gv = game.game_variables or {}
+    st = gv.get("tm_impulse") or {}
+    turn = game.current_turn or 1
+    if tm_imp.budget(st, turn, player) is None and not (st.get("turn") == turn and st.get("current") == player):
+        raise HTTPException(400, "It is not your impulse")
+    why = tm_dip.papacy_dow_problem(gv, player)
+    if why:
+        raise HTTPException(400, why)
+    pl = next((p for p in game.players if p.faction == player), None)
+    if pl is None:
+        raise HTTPException(400, "Nobody plays that power")
+    try:
+        inst = deck_engine.random_discard_from_hand(db, game, pl, "main", current_user.id, current_user.display_name)
+    except ValueError:
+        raise HTTPException(400, "You have no card in hand to pay with (21.7: one random card)")
+    deck_engine._tm_save_gv(db, game, tm_dip.papacy_dow(game.game_variables or {}, player))
+    res = {"faction": player, "card_name": inst.card.name}
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "tm_papacy_war", res, card_instance_id=inst.id)
+    db.commit()
+    return res
+
+
 @router.get("/games/{game_id}/tm/actions")
 def tm_actions_menu(
     game_id: int, faction: Optional[str] = Query(None),

@@ -67,7 +67,7 @@ def test_roussillon_comes_from_the_map_not_from_the_old_marker():
 def test_berber_spaces_count_from_turn_4():
     ms = _markers()
     berber = next(s for s, sp in _tm_board_def()["spaces"].items()
-                  if sp.get("berber") and sp.get("type") in ("key", "strategic"))
+                  if sp.get("berber") and sp.get("type") in ("key", "strategic") and s != "algiers")
     _set_control(ms, berber, "portugal")
     gv = {"tm_markers": ms}
     assert tm_vp.compute(gv, 4)["portugal"]["base"] == tm_vp.compute(gv, 3)["portugal"]["base"] + 1

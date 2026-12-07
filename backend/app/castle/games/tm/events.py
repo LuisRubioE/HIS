@@ -1660,6 +1660,7 @@ def _cisneros(port, player):
         rep["note"] = "not playable: Isabella has not died"
         port.log("tm_event", rep)
         return None
+    gv["cisneros_regent"] = True              # 22.3: Oran and Béjaïa VP from now on
     moved = []
     for s in ("oran", "bejaia"):
         enemies = [q for q in E.land_at(gv, s) if E.player_of(q) != "spain"]
@@ -4159,6 +4160,7 @@ def _maximilian_finish(port, player, p, answers):
 def _algiers(port, player):
     gv = port.gv()
     rep = {"nid": "TM-033", "player": player, "units": []}
+    gv["algiers_regency"] = True              # 20.2: Algiers a Berber home space from now on
     de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "algiers", "north_africa")
     _add_units(gv, "algiers", "ottoman.reg.1", 4)
     for _ in range(3):

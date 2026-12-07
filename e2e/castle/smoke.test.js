@@ -235,7 +235,8 @@ async function checkTmVpAndMap(page, who) {
   const gid = M.games.tm.id;
   const before = await SERVER_VP(who, gid);
   assert.deepEqual(await PAGE_VP(page), before, 'VP table = server VP');
-  // Metz: an independent key at the start; France taking it is one more key for France.
+  // Metz: an independent key at the start; France taking it is one more key for France,
+  // plus the 22.3 Metz VP (1), which the server works out from the map.
   const SPACE = 'metz';
   await page.locator(`#tm-board-canvas [data-place="${SPACE}"]`).first().dispatchEvent('click');
   const sel = page.locator('#tm-place-panel #tm-ctl-power');
@@ -245,7 +246,7 @@ async function checkTmVpAndMap(page, who) {
     const vp = await SERVER_VP(who, gid);
     return vp.france !== before.france && vp;
   }, 'the server to recount France\'s VP');
-  assert.equal(after.france, before.france + 1, 'France +1 VP for Metz');
+  assert.equal(after.france, before.france + 2, 'France +2 VP for Metz (the key and the 22.3 Metz VP)');
   const gv = (await api(who, 'GET', `/games/${gid}`)).game_variables;
   assert.ok(gv.tm_markers.some(m => m.kind === 'control' && m.space === SPACE && m.power === 'france'),
     'the map change is stored');

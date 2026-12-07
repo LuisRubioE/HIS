@@ -776,3 +776,27 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
             if port.espionage_holder() == me:
                 out["war"]["espionage"] = {"opponents": [f for f in ORDER if f != me and port.has_player(f)]}
     return out
+
+
+# ── 21.7 a Christian declaration of war on the Papacy ─────────────────────────
+
+def papacy_dow_problem(gv: dict, player: str) -> Optional[str]:
+    """Why this player may not declare war on the Papacy now (None: he may).
+    21.7: a Christian power not allied with the Papacy, in the Action Phase, by
+    paying one random card from his hand; no Diplomatic Status check follows."""
+    if player not in ("spain", "france", "portugal"):
+        return "Only a Christian power declares war on the Papacy this way (21.7)"
+    by = MAIN_POWER[player]
+    if relation(gv, by, "papacy") == "war":
+        return "You are already at war with the Papacy"
+    from . import minors as MN
+    if MN.papacy_ally(gv) == player or relation(gv, by, "papacy") == "allied":
+        return "You are allied with the Papacy"
+    return None
+
+
+def papacy_dow(gv: dict, player: str) -> dict:
+    """Set the war (the card is paid by the caller). Returns the new gv."""
+    gv = dict(gv)
+    _set_relation(gv, MAIN_POWER[player], "papacy", "war")
+    return gv

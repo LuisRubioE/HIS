@@ -133,10 +133,13 @@ def finish(port, st: dict) -> dict:
         stuck = [q for q in E.land_at(gv, box) if E.player_of(q) != player]
         if stuck:
             rep["others"] = E.describe(gv, box, E.picks_of(gv, box, stuck))
+        # 22.3: 1 VP per victory (Burgundy and Brittany may be fought twice, Tribal Insurrection recurs);
+        # one marker for this engagement only, so a repeated finish adds nothing
         store = ((gv.get("tm_vp") or {}).get("store") or {}).get(player) or []
-        if not any(isinstance(x, dict) and x.get("type") == w["vp"] for x in store):
+        label = f"{w['label']} won (Turn {st['turn']}, battle {st['id']})"
+        if not any(isinstance(x, dict) and x.get("type") == w["vp"] and x.get("label") == label for x in store):
             gv = dict(gv)
-            de._tm_add_vp(gv, player, [{"type": w["vp"], "label": f"{w['label']} won (Turn {st['turn']})", "vp": 1}])
+            de._tm_add_vp(gv, player, [{"type": w["vp"], "label": label, "vp": 1}])
             rep["vp"] = 1
     st["step"], st["waiting"], st["pending"] = "done", [], None
     port.save_gv(dict(gv, tm_engagement=st))

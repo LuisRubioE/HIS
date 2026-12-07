@@ -43,7 +43,7 @@ def test_one_assault_per_space_per_impulse():
 
 def test_the_naval_blockade_corsairs_ignored():
     for sid, s in sorted(D["spaces"].items()):
-        if s.get("type") in ("fortified", "key") and s.get("ports"):
+        if s.get("type") in ("fortified", "key") and s.get("ports") and sid != "algiers":   # 20.2: Algiers cannot be controlled before the Regency
             break
     gv = _board(portugal=[(sid, 3, None)])
     from app.castle import deck_engine as de

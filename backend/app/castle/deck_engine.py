@@ -564,6 +564,8 @@ class _TmBoard:
 
     def controller(self, sid):
         sp = self.spaces.get(sid)
+        if sid == "algiers" and not (self.gv or {}).get("algiers_regency"):
+            return "independent"                      # 20.2: nobody controls Algiers until the Algiers Regency
         p = self.ctrl.get(sid) or (sp or {}).get("home")
         if p == "naples" and (self.gv or {}).get("naples_dissolved"):
             return "independent"                      # 21.7: after Ferrante's death the kingdom's spaces are independent
@@ -1670,7 +1672,7 @@ def _tm_card_markers(b: _TmBoard, faction: str) -> int:
     if faction == "muslim":
         if b.gv.get("gibraltar_before_zahara") or b.gv.get("gibraltar_controlled_by_nasrids") or b.held_by("muslim", "ceuta"):
             n += 1
-        if lost(_TM_NA_KEYS, "muslim") >= 2:
+        if lost(_TM_NA_KEYS + (("algiers",) if b.gv.get("algiers_regency") else ()), "muslim") >= 2:
             n -= 1
         if b.held_by("muslim", "rome") or b.gv.get("papacy_ally") not in ("spain", "france", "portugal"):
             n += 1

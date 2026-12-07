@@ -100,7 +100,10 @@ class PlayHeadlineIn(BaseModel):
 
 
 class PickMinorPowerIn(BaseModel):
-    minor_power: str = Field(..., min_length=1, max_length=30)
+    minor_power: str = Field("", max_length=30)
+    player: Optional[str] = None          # whose influence marker moves (any player's, 10)
+    delta: int = 1                        # +1 up, -1 down
+    skip: bool = False                    # "you may": no move at all
 
 
 class AdminTradeoffIn(BaseModel):
@@ -387,6 +390,7 @@ def _do_reveal(
     # Rank-1 message: eligible for +1 VP (player must record manually).
     rank1 = next((s for s in submissions if s.rank == 1), None)
     if rank1:
+        _headline_vp(db, game, rank1.player.faction, f"Headline Event, 1st place (Turn {phase.turn_number})")
         deck_engine._log(
             db, game.id, phase.turn_number, None, "system",
             "headlines_rank1_bonus", {
@@ -415,6 +419,8 @@ def _roll_d6_for_rank2(
     es["rank2_outcome"] = outcome
     phase.extra_state = es
     db.flush()
+    if outcome == "vp":
+        _headline_vp(db, game, rank2.player.faction, f"Headline Event, 2nd place, roll {roll} (Turn {phase.turn_number})")
     deck_engine._log(
         db, game.id, phase.turn_number, None, "system",
         "headlines_rank2_dice", {
@@ -703,8 +709,8 @@ def pick_minor_power(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Rank-4 player's consolation: place 1 influence on a minor power.
-    The system only logs the choice — there is no influence tracker."""
+    """Rank 4 (10): the event is not executed; the player may move any player's
+    influence marker on a Minor Power one space up or down (or let it be)."""
     game = _get_game(db, game_id)
     phase = _get_or_create_phase(db, game)
     if phase is None or phase.status != "revealed":
@@ -725,25 +731,52 @@ def pick_minor_power(
     sub = next((s for s in phase.submissions if s.rank == 4), None)
     if sub is None:
         raise HTTPException(400, "No rank 4 submission")
-    if sub.player.user_id != current_user.id:
+    if sub.player.user_id != current_user.id and not _is_moderator(game, current_user):
         raise HTTPException(403, "Only the rank 4 player can pick the minor power")
 
-    minor = rules.minor_power(data.minor_power)
-    if minor is None:
-        raise HTTPException(400, f"minor_power must be one of {MINOR_POWERS}")
-
     es = dict(phase.extra_state or {})
-    es["minor_power_choice"] = minor
-    phase.extra_state = es
-    db.flush()
-    deck_engine._log(
-        db, game.id, phase.turn_number,
-        current_user.id, current_user.display_name,
-        "headlines_minor_power_picked", {
-            "faction": sub.player.faction,
-            "minor_power": minor,
-        },
-    )
+    if data.skip:
+        es["minor_power_choice"] = "none"
+        phase.extra_state = es
+        db.flush()
+        deck_engine._log(db, game.id, phase.turn_number, current_user.id, current_user.display_name,
+                         "headlines_minor_power_picked", {"faction": sub.player.faction, "skipped": True})
+    else:
+        from ..games.tm import minors as MN
+        minor = rules.minor_power(data.minor_power)
+        if minor is None:
+            raise HTTPException(400, f"minor_power must be one of {MINOR_POWERS}")
+        whose = data.player or sub.player.faction
+        if whose not in MN.PLAYERS:
+            raise HTTPException(400, "Whose influence marker: muslim, portugal, spain or france")
+        gv = dict(game.game_variables or {})
+        st = MN.minor_state(gv, minor, deck_engine._tm_board_def()["powers"])
+        before = st["infl"][whose]
+        after = rules.influence_move(before, data.delta)
+        if after is None:
+            raise HTTPException(400, f"That marker is at {before}: it cannot move {'up' if data.delta > 0 else 'down'}")
+        raw = dict(gv.get("tm_minors") or {})
+        mm = dict(raw.get(minor) or {})
+        infl = dict(mm.get("infl") or {})
+        infl[whose] = after
+        mm["infl"] = infl
+        raw[minor] = mm
+        gv["tm_minors"] = raw
+        deck_engine._tm_save_gv(db, game, gv)
+        es["minor_power_choice"] = minor
+        es["minor_power_move"] = {"minor": minor, "player": whose, "from": before, "to": after}
+        phase.extra_state = es
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(phase, "extra_state")
+        db.flush()
+        deck_engine._log(
+            db, game.id, phase.turn_number,
+            current_user.id, current_user.display_name,
+            "headlines_minor_power_picked", {
+                "faction": sub.player.faction,
+                "minor_power": minor, "player": whose, "from": before, "to": after,
+            },
+        )
 
     _advance_rank(db, game, phase, from_player=sub.player)
 
@@ -760,7 +793,7 @@ _TM_VP_START_STORE = {"muslim": [{"type": "vp_granada", "label": "Granada", "vp"
                       "portugal": [], "spain": [], "france": []}
 
 
-def _with_headline_vp(raw, faction: str, n: int, roll: int) -> dict:
+def _with_headline_vp(raw, faction: str, n: int, roll: int, label: Optional[str] = None) -> dict:
     """tm_vp with n Headline VP markers (1 VP each, as the counter) added to
     this player's card."""
     import copy
@@ -768,8 +801,15 @@ def _with_headline_vp(raw, faction: str, n: int, roll: int) -> dict:
     store = tv["store"] if isinstance(tv.get("store"), dict) else {}
     tv["store"] = store
     store[faction] = list(store.get(faction) or []) + [
-        {"type": "vp_headline", "label": f"Headline: admin for VP (roll {roll})", "vp": 1} for _ in range(n)]
+        {"type": "vp_headline", "label": label or f"Headline: admin for VP (roll {roll})", "vp": 1} for _ in range(n)]
     return tv
+
+
+def _headline_vp(db, game, faction: str, label: str) -> None:
+    """One Headline VP marker on the player's card (10)."""
+    gv = dict(game.game_variables or {})
+    gv["tm_vp"] = _with_headline_vp(gv.get("tm_vp"), faction, 1, 0, label=label)
+    deck_engine._tm_save_gv(db, game, gv)
 
 
 @router.post("/admin-tradeoff", response_model=HeadlinesPhaseOut)
@@ -798,7 +838,7 @@ def headlines_admin_tradeoff(
     rank2 = next((s for s in phase.submissions if s.rank == 2), None)
     if rank2 is None:
         raise HTTPException(400, "No rank-2 submission")
-    if rank2.player.user_id != current_user.id:
+    if rank2.player.user_id != current_user.id and not _is_moderator(game, current_user):
         raise HTTPException(403, "Only the rank-2 player can decide on the tradeoff")
 
     if data.accept:
@@ -819,7 +859,8 @@ def headlines_admin_tradeoff(
         # The VP go on the player's card as Headline VP markers: TM VP are
         # worked out from the map and those markers (castle/tm_vp.py), so a VP
         # added to the total alone was taken away again at once.
-        gv["tm_vp"] = _with_headline_vp(gv.get("tm_vp"), rank2.player.faction, cost, roll)
+        gv["tm_vp"] = _with_headline_vp(gv.get("tm_vp"), rank2.player.faction, 1, roll,
+                                        label=f"Headline Event, 2nd place: roll {roll} + {cost} admin (Turn {phase.turn_number})")
         from sqlalchemy.orm.attributes import flag_modified
         deck_engine._tm_save_gv(db, game, gv)
 
@@ -836,7 +877,7 @@ def headlines_admin_tradeoff(
                 "faction": rank2.player.faction,
                 "accepted": True,
                 "admin_loss": cost,
-                "vp_gain": cost,
+                "vp_gain": 1,
                 "roll": roll,
             },
         )
