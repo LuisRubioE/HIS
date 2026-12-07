@@ -1400,22 +1400,26 @@ function renderEngage() {
   if (!box) return;
   const gv = S.game.game_variables || {}, st = engState(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
   const on = (gv.tm_rules || {}).engagement !== false;   // on unless the moderator switched it off
+  const enf = (gv.tm_rules || {}).enforce !== false;     // the rules enforced for the players (G3 "exige")
   const meP = S.ctx.faction();
   const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="When the card windows of a move into the enemy and of a battle stop for you (private)">My card windows ⚙</button>` : '';
   if (!st) {
-    box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>` : ''}
+    box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>
+      <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label>` : ''}
       <span class="tm-acts">${!ro && (PLAYERS.includes(meP) || mod) ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy (16.4, 2 CP): the server rolls and applies it">☠ Piracy…</button> ' : ''}${cfgBtn}</span></div>` : '';
     box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
     renderHolyWar(box);
-    box.querySelector('#tm-eng-on')?.addEventListener('change', async (e) => {
+    const setRule = (key) => async (e) => {
       try {
-        await S.ctx.api.updateVariables(S.game.id, { game_variables: { tm_rules: Object.assign({}, gv.tm_rules || {}, { engagement: e.target.checked }) },
+        await S.ctx.api.updateVariables(S.game.id, { game_variables: { tm_rules: Object.assign({}, gv.tm_rules || {}, { [key]: e.target.checked }) },
           base: { tm_rules: gv.tm_rules || null } }, S.ctx.faction());
         S.ctx.reload();
       } catch (err) { alert('Not saved: ' + err.message); }
-    });
+    };
+    box.querySelector('#tm-eng-on')?.addEventListener('change', setRule('engagement'));
+    box.querySelector('#tm-enf-on')?.addEventListener('change', setRule('enforce'));
     return;
   }
   const me = S.ctx.faction(), pend = st.pending || {};

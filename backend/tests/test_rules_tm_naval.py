@@ -223,6 +223,7 @@ def test_the_route_opens_the_naval_sequence(new_game, admin_api, player_api, db)
     ms = [m for m in copy.deepcopy(D["initial"]) if not (m.get("kind") == "unit" and m.get("space") in ("cadiz", "portuguese"))]
     ms += [_ship("cadiz"), _ship("portuguese", "portugal")]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
     r = spain("POST", f"/games/{gid}/tm/move", json={"from": "cadiz", "to": "portuguese", "picks": SP},
               params={"faction": "spain"}).json()

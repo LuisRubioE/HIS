@@ -345,6 +345,7 @@ def test_a_tm_battle_on_the_server_replays(new_game, admin_api, player_api, db):
     gid = g["id"]
     gv = {"tm_board": True, "tm_markers": copy.deepcopy(_tm_board_def()["initial"]), "tm_rules": {"engagement": True}}
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     api = lambda f: player_api(f"p{FACTIONS['tm'].index(f) + 1}")
     r = api("portugal")("POST", f"/games/{gid}/tm/move", json={"from": "trujillo", "to": "seville",
                         "picks": E.picks_of(gv, "trujillo", ["portugal"])}, params={"faction": "portugal"}).json()

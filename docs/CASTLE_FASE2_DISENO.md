@@ -770,3 +770,28 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   Tlemcen a la mano y rellenada). Puerto de eventos: `colony_refill`.
 - Prueba que fija las marcas de las cartas automatizadas: ya ha cazado dos registros tardíos que
   las devolvían a «parcial».
+
+## 29. Movimiento Naval de una sola acción y primera fase de «exige» (7 de diciembre)
+
+**Movimiento Naval (16.1).** Una acción de 1 CP mueve todas las unidades navales y Naos de una
+potencia mayor. El primer movimiento naval (o el botón de la Player Card) abre la acción; los
+siguientes de la misma armada se suman sin coste hasta que el jugador hace otra acción, mueve otra
+vez un barco que ya se movió (sale de un lugar al que esta acción llevó barcos) o mueve la otra
+potencia del musulmán o de Francia (Francia y Cataluña, una sola en el Turno 1). Los viajes de Naos
+y la tirada de Cartografía forman parte de ella (antes las Naos no costaban nada). Un Movimiento
+Naval gratuito de una carta cubre toda la armada. `impulses.spend(..., fleet, start, arrive)`.
+
+**«Exige», fase 1** (G3; `tm_rules.enforce`, encendido por omisión, solo el moderador lo cambia).
+Para un jugador, nunca para el moderador, el servidor rechaza:
+- los avisos inequívocos del movimiento (`movecheck.Hard`): destino no adyacente (tierra y mar), sin
+  camino de transporte naval, transporte de más de cinco o a un puerto con barcos enemigos, la
+  formación (5.1), líderes solos hacia el enemigo, la Peste, el sitiador en su impulso, la
+  formación que perdió en el impulso, barcos a un espacio que no es puerto, líder naval sin barco;
+- actuar fuera de su impulso, salvo justo después de jugar una carta de respuesta (11.0);
+- gastar más CP de los que tiene el impulso (11.1): movimientos, asalto, piratería, guerra
+  extranjera, Naos, Cartografía y el gasto anotado a mano.
+
+Siguen en «avisa» lo que depende de pactos o permisos que el servidor no ve: los estrechos, el
+control del destino y quién está en él, Gibraltar, los moriscos, el Papado con Borgia, Canarias tras
+Alcaçovas, el puerto de otro jugador y el líder naval que se queda solo. Riesgo conocido: un evento
+no automatizado que mueve unidades sin dar CP será rechazado; lo hace el moderador o apaga la casilla.

@@ -141,6 +141,7 @@ def test_the_route(new_game, admin_api, player_api, db):
     g = new_game("tm")
     gid = g["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {k: v for k, v in gv.items() if k != "tm_window_cfg"}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
     r = portugal("POST", f"/games/{gid}/tm/assault", json={"space": to, "picks": [{"cls": "portugal|inf|R", "n": 3}]},
                  params={"faction": "portugal"}).json()

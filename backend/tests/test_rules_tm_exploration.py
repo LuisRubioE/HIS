@@ -106,6 +106,7 @@ def test_the_route(new_game, admin_api, player_api, db, monkeypatch):
     gid = g["id"]
     ms = copy.deepcopy(D["initial"]) + [NAO("nao_p11", "built_naos")]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     seq = iter([6, 6])
 
     class R:

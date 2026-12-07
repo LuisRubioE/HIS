@@ -828,7 +828,7 @@ def _refuse_map_wipe(old_vars: dict, new_vars: dict, sent: dict, game_id: Option
                                      f"{len(before)} counters off the map at once. Reload the page.")
 
 
-TM_LOCKED_VARS = ("tm_markers", "tm_vp", "tm_minors", "tm_weddings")
+TM_LOCKED_VARS = ("tm_markers", "tm_vp", "tm_minors", "tm_weddings", "tm_rules")
 
 
 def _tm_free_edit(game, user_id: int) -> bool:

@@ -269,7 +269,7 @@ def test_naval_leaders_go_with_their_ships():
 
 def test_boxes_and_the_exploration_map_are_not_checked():
     gv = _gv(_unit("seville"))
-    assert _chk(gv, "seville", "built_naos", INF) == {"warnings": [], "notes": [], "cost": None}
+    assert _chk(gv, "seville", "built_naos", INF) == {"warnings": [], "notes": [], "cost": None, "hard": []}
     assert _chk(gv, "seville", "ocean_1", NS)["warnings"] == []
 
 
@@ -297,6 +297,7 @@ def test_the_route_warns_records_and_moves(new_game, admin_api, player_api, db):
                and not any(m.get("space") == s and m.get("kind") in ("unit", "leader") for m in ms))
     ms = [m for m in ms if not (m.get("space") == a and m.get("kind") in ("unit", "leader"))] + [_unit(a)]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
     r = spain("POST", f"/games/{gid}/tm/move", json={"from": a, "to": far, "picks": INF}, params={"faction": "spain"}).json()
     assert r["warnings"] and "not adjacent" in r["warnings"][0]

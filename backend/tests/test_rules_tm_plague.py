@@ -46,6 +46,7 @@ def test_a_move_out_of_a_plague_space(new_game, admin_api, player_api, db, monke
     g = new_game("tm")
     gid = g["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     seq = iter([1, 2, 5])                                                 # two of the three units die
 
     class R:

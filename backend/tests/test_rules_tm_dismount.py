@@ -62,6 +62,7 @@ def test_the_assault_counts_the_dismounted_cavalry(new_game, admin_api, player_a
     g = new_game("tm")
     gid = g["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {k: v for k, v in gv.items() if k != "tm_window_cfg"}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
     too_many = spain("POST", f"/games/{gid}/tm/assault", params={"faction": "spain"}, ok=False, json={
         "space": "toledo", "picks": [{"cls": "aragon|cav|", "n": 2}, {"cls": "aragon|art|", "n": 1}], "dismount": {"aragon": 3}})

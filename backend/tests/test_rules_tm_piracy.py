@@ -178,6 +178,7 @@ def test_the_route(new_game, admin_api, player_api, db):
     gid = g["id"]
     ms = copy.deepcopy(D["initial"]) + [_ship("portuguese")]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
     r = spain("POST", f"/games/{gid}/tm/piracy", json={"zone": "portuguese", "target": "portugal"},
               params={"faction": "spain"}).json()

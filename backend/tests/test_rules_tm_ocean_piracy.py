@@ -182,6 +182,7 @@ def test_the_route_with_the_real_loot(new_game, admin_api, player_api, db):
     gid = g["id"]
     ms = copy.deepcopy(D["initial"]) + [{"kind": "nao", "id": NAO, "space": "ocean_1"}]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     # two naval resources in the deck (the test seed has none), for the settlements to draw
     for i, name in enumerate(("+1 VP", "2 CP")):
         card = cm.CastleCard(game_type_code="tm", card_natural_id=f"TM-NRX{i}", name=name, deck_type="naval")

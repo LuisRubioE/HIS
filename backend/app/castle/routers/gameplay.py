@@ -1640,6 +1640,47 @@ def _tm_move_action(chk: Optional[dict], picks: list) -> Optional[str]:
     return "move_pass" if chk["cost"] == 2 else "move_clear"
 
 
+def _tm_enforced(game, user) -> bool:
+    """G3 "exige" for TM: a player's breach is refused, not only noted. Never for the
+    moderator (who may do anything, as himself or acting for a power); a game may turn
+    it off (game_variables.tm_rules.enforce = false, the moderator's switch)."""
+    if game.game_type_code != "tm" or acting.is_moderator(game, user.id):
+        return False
+    return ((game.game_variables or {}).get("tm_rules") or {}).get("enforce", True) is not False
+
+
+def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optional[int] = None,
+                   fleet: Optional[str] = None, start: Optional[str] = None) -> None:
+    """11.0, 11.1 enforced: an action only in the player's own impulse (or right after a
+    response card it played) and only with the CP the impulse has left."""
+    if not player or not _tm_enforced(game, user) or not deck_engine.tm_cp_open_for(db, game, player):
+        return
+    from ..games.tm import impulses as tm_imp
+    try:
+        why = tm_imp.may_spend((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player,
+                               action, cp, fleet=fleet, start=start)
+    except ValueError as e:
+        why = str(e)
+    if why:
+        raise HTTPException(400, why)
+
+
+def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> None:
+    """A player's move, the rules enforced: what the rules leave no doubt about is
+    refused (movecheck.Hard), and the move's CP must be in its impulse."""
+    if not chk or not _tm_enforced(game, user):
+        return
+    if chk.get("hard"):
+        raise HTTPException(400, "; ".join(chk["hard"]))
+    from ..games.tm import engagement as tm_eng, impulses as tm_imp
+    what = _tm_move_action(chk, data.picks)
+    if what:
+        player = tm_eng.mover_player(gv, data.picks)
+        naval = {"fleet": tm_imp.fleet_of(player, tm_eng.mover_powers(data.picks), game.current_turn or 1),
+                 "start": data.from_} if what == "naval_move" else {}
+        _tm_require_cp(db, game, user, player, what, chk["cost"], **naval)
+
+
 def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Optional[dict]:
     """PR 9b: the move's CP, from the impulse of its player; also when the move opens an
     interception, a battle or a naval combat (the audit: those moves cost nothing)."""
@@ -1717,6 +1758,8 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
     _tm_own_pieces(game, current_user, gv, data.picks)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
+    if not plague_done:
+        _tm_enforce_move(db, game, current_user, gv, chk, data)
     from ..games.tm import plague as tm_plague
     if not plague_done and chk is not None and tm_plague.here(gv, data.from_) \
             and (tm_plague.units_of(data.picks) or tm_plague.leaders_of(data.picks)):
@@ -2006,6 +2049,8 @@ def tm_assault(
             raise HTTPException(403, "You do not assault for that power")
     if tm_eng.state(game.game_variables or {}):
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
+    if not body.card:
+        _tm_require_cp(db, game, current_user, player, "assault")
     picks = list(body.picks)
     if body.dismount and not body.card:
         # 15.1 step 3: the attacker may dismount cavalry of the formation, irreversibly, before the dice
@@ -2079,6 +2124,8 @@ def tm_piracy(
     # Barbary Pirates of Tlemcen and Algiers Regency: no marker, no once-a-zone limit, but their CP are spent
     no_markers = bool(body.event) or bool(_imp.grants_of((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
                                                           player).get("piracy_no_markers"))
+    if not body.event:
+        _tm_require_cp(db, game, current_user, player, "piracy")
     try:
         st = tm_piracy_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.zone,
                                    body.target, player, event=no_markers)
@@ -2198,6 +2245,8 @@ def tm_nao_piracy(
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
     if not player or (player not in owned and not mod):
         raise HTTPException(403, "Say for which player the piracy is")
+    if not body.event:
+        _tm_require_cp(db, game, current_user, player, "piracy", tm_op.piracy_cp(game.game_variables or {}, player, body.target))
     try:
         st = tm_op.start(_EngPort(db, game, current_user.id, current_user.display_name), body.nao, body.target, player,
                          event=body.event)
@@ -2279,6 +2328,10 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     player = tm_exp.controller(gv, picks[0]["item"]["id"])          # a boarded Nao sails for its captor (TM-049)
     if not player or not _plays_or_acts(db, game, user, player):
         return None                                   # the moderator by hand (G4)
+    from ..games.tm import impulses as tm_imp
+    power = (tm_exp.nao(picks[0]["item"]["id"]) or {}).get("power")
+    fleet = tm_imp.fleet_of(player, [power] if power else [], turn)
+    _tm_require_cp(db, game, user, player, "naval_move", 1, fleet=fleet, start=data.from_)
     b = deck_engine._TmBoard(game, turn)
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
              "overseas": _tm_flag_card_played(db, game, natural_id="TM-028"),
@@ -2292,11 +2345,10 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     gv2, left, rep = tm_exp.voyage(gv, turn, player, data.from_, data.to, picks, roll2, flags)
     deck_engine._tm_save_gv(db, game, gv2)
     deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_nao_voyage", rep)
-    from ..games.tm import impulses as tm_imp, moves as tm_moves
-    power = (tm_exp.nao(picks[0]["item"]["id"]) or {}).get("power")
+    from ..games.tm import moves as tm_moves
     deck_engine.tm_spend_cp(db, game, player, "naval_move", user.id, user.display_name, cp=1, auto=True,   # 16.1
                             note=f"Nao: {tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}",
-                            fleet=tm_imp.fleet_of(player, [power] if power else [], turn), start=data.from_, arrive=data.to)
+                            fleet=fleet, start=data.from_, arrive=data.to)
     if rep.get("cartography"):
         deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_cartography", dict(rep["cartography"], how="terra_incognita"))
     _tm_record_warnings(db, game, user, rep["warnings"], "Nao", data.from_, data.to)
@@ -2356,6 +2408,7 @@ def tm_cp(game_id: int, body: _TmCpIn, faction: Optional[str] = Query(None),
     (recruit, build, influence, control...). Warn mode: never refused for the budget."""
     game = _tm_participant(db, game_id, current_user)
     player = _get_player(db, game_id, current_user.id, faction)
+    _tm_require_cp(db, game, current_user, player.faction, body.action, body.cp)
     try:
         entry = deck_engine.tm_spend_cp(db, game, player.faction, body.action, current_user.id, current_user.display_name,
                                         cp=body.cp, note=body.note)
@@ -3757,6 +3810,7 @@ def tm_foreign_war(
     player = tm_eng.player_of(w["power"]) if w else None
     if w and not (mod or player in owned):
         raise HTTPException(403, "You do not fight that war")
+    _tm_require_cp(db, game, current_user, player, "foreign_war")
     try:
         st = tm_fw.start(_EngPort(db, game, current_user.id, current_user.display_name), body.box,
                          player or (owned[0] if owned else ""), home=body.home)
@@ -3780,6 +3834,7 @@ def _tm_ov_war_fight(db, game, current_user, body, faction):
     if tm_events.pending(port.gv()):
         raise HTTPException(400, "An event is waiting for an answer; finish it first")
     two = bool(body.two_cp) and player != "muslim"
+    _tm_require_cp(db, game, current_user, player, "foreign_war", 2 if two else 1)
     try:
         form = tm_ov.fight(port, player, cp=2 if two else 1)
         if form:
@@ -3873,6 +3928,9 @@ def tm_cartography(
         raise HTTPException(400, "The Cartography roll is a Nao's naval move, in the Action Phase (16.6)")
     b = deck_engine._TmBoard(game, turn)
     p = data.player
+    from ..games.tm import impulses as tm_imp
+    _tm_require_cp(db, game, current_user, p, "naval_move", 1, start=data.zone,
+                   fleet=tm_imp.fleet_of(p, [(tm_exp.nao(data.nao) or {}).get("power")] if data.nao else [], turn))
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(p) or {}).get("tech")),
              "pilot": deck_engine._tm_pilot_for(gv, turn) == p,
              "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),

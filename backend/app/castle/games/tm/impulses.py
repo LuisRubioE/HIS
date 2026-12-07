@@ -394,6 +394,38 @@ def budget(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
     return {"total": total, "used": used, "left": max(0, total - used)}
 
 
+def responded(state: Optional[dict], turn: int, player: str) -> bool:
+    """The player played a response card in the impulse going on (after its card)."""
+    if not state or state.get("turn") != turn:
+        return False
+    for e in reversed(state.get("log") or []):
+        if e.get("kind") != "response":
+            return False
+        if e.get("player") == player:
+            return True
+    return False
+
+
+def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Optional[int],
+              fleet: Optional[str] = None, start: Optional[str] = None) -> Optional[str]:
+    """Why the player may not take this action now, the rules enforced (11.0, 11.1),
+    or None: only in its own impulse, and only with the CP the impulse has left. A
+    player who just played a response card may do what it says, out of turn."""
+    imp = impulse_of(state, turn)
+    if imp is None or imp.get("player") != player:
+        if responded(state, turn, player):
+            return None
+        who = label(imp.get("player")) + "'s" if imp else "nobody's"
+        return f"It is {who} impulse, not yours: you act in your own impulse, or with a response card (11.0)"
+    import copy
+    _st, entry, _w = spend(copy.deepcopy(state), turn, player, action, cp=cp, fleet=fleet, start=start)
+    need = int(entry.get("cp") or 0)
+    left = budget(state, turn, player)["left"]
+    if need > left:
+        return f"{ACTIONS[action][0]} costs {need} CP and your impulse has {left} left (11.1)"
+    return None
+
+
 def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: Optional[int] = None) -> Optional[int]:
     """What the action costs now: its base, +1 when repeated with a resource's CP after the card already paid for it (11.0)."""
     base = ACTIONS[action][1] if base is None else base

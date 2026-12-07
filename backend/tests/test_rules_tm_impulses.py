@@ -116,6 +116,9 @@ def test_the_route_and_the_server_s_own_spending(new_game, admin_api, player_api
     muslim = player_api(f"p{FACTIONS['tm'].index('muslim') + 1}")
     r = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "regular"}, params={"faction": "muslim"}).json()
     assert r["spent"]["cp"] == 2
+    over = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "militia"}, params={"faction": "muslim"}, ok=False)
+    assert over.status_code == 400 and "has 0 left" in over.json()["detail"]          # enforced (G3 "exige")
+    admin_api("PATCH", f"/games/{game.id}/variables", json={"game_variables": {"tm_rules": {"enforce": False}}})
     r = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "militia"}, params={"faction": "muslim"}).json()
     rows = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="tm_impulse_warning")]
     assert any("spends 3 CP in an impulse that has 2" in x["warning"] for x in rows)

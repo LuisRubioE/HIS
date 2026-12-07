@@ -52,6 +52,7 @@ def test_the_route_opens_the_landing_and_charges_its_cp(new_game, admin_api, pla
     g = new_game("tm")
     gid = g["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     picks = [{"cls": "castile|inf|R", "n": 1}]
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
     r = spain("POST", f"/games/{gid}/tm/move", json={"from": "seville", "to": "lisbon", "picks": picks},
