@@ -10,7 +10,12 @@ stay in warn mode).
 Carried out here (rules 12 and 17 of the printed rulebook):
   recruit regular (2), militia (1), cavalry (3; the Nasrids 2), siege artillery
   (3; Aragon and France) in a home space of the power, under the player's
-  control, with no enemy unit, unrest or Plague;
+  control, with no enemy unit, unrest or Plague; or on a Foreign War card the
+  power fights (20.9; first there while under the card's minimum, never above
+  its maximum, where CASTLE knows them); Castile's militia on the War in
+  Brittany card (20.9: two an impulse, never more than the Bretons); an allied
+  minor's regulars in its home spaces (21.3); the Papal regulars under Threat
+  to Rome (21.7); each unit made from the force pool (17.1), stacks re-made;
   build a naval squadron (2) in such a home port; a corsair (1, the Muslim) in a
   North African home port; a naval escort (1) in an Ocean Zone the player has
   explored; a Nao (2; from Turn 3, Portugal before: two a turn, three with
@@ -143,6 +148,165 @@ def _opts(pairs, tag=None) -> list:
     return [{"value": s, "label": mv.place_name(s) + (f" ({tag(p)})" if tag else "")} for s, p in pairs]
 
 
+# ── where else units are raised: Foreign War cards, allied minors, Threat to Rome ──
+
+# 20.9: "a major power may never exceed the indicated limit of units on a Foreign
+# War card" and, below the minimum, "the first units that player recruits must go
+# to a Foreign War". The printed numbers are on the cards, not in the rulebook:
+# (minimum, maximum) per card, None where CASTLE does not know it yet (then the
+# limit is not enforced and the moderator corrects by hand).
+FW_LIMITS: Dict[str, tuple] = {"war_burgundy": (None, None), "war_brittany": (None, None),
+                               "tribal_insurrection": (None, None)}
+FW_CASTILE_PER_IMPULSE = 2
+ITALY_ZONES = ("Italy", "Sardinia", "Sicily")     # Corsica and Nice lie in the Italy zone of the map
+
+
+def _fw_units(gv, box: str, powers) -> int:
+    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, box).items() if q in powers)
+
+
+def _fw_active(gv, box: str) -> bool:
+    from . import foreign_war as FW
+    return FW.independents_left(gv, box) > 0
+
+
+def _fw_boxes(gv, player: str) -> List[tuple]:
+    """(box, power) of the Foreign War cards in progress the player's power fights (20.9),
+    under the card's limit when it is known."""
+    from . import foreign_war as FW
+    out = []
+    for box, w in FW.WARS.items():
+        if w["power"] not in powers_of(gv, player) or not _fw_active(gv, box):
+            continue
+        top = (FW_LIMITS.get(box) or (None, None))[1]
+        if top is not None and _fw_units(gv, box, [w["power"]]) >= top:
+            continue
+        out.append((box, w["power"]))
+    return out
+
+
+def _fw_short(gv, player: str) -> List[str]:
+    """The wars the player's power must fill first: under the card's minimum (20.9)."""
+    from . import foreign_war as FW
+    out = []
+    for box, w in FW.WARS.items():
+        low = (FW_LIMITS.get(box) or (None, None))[0]
+        if w["power"] in powers_of(gv, player) and _fw_active(gv, box) and low is not None \
+                and _fw_units(gv, box, [w["power"]]) < low:
+            out.append(box)
+    return out
+
+
+def _castile_brittany(gv, turn: int, player: str) -> List[tuple]:
+    """20.9 Castile Intervention: up to two Castilian militia an impulse on the War in
+    Brittany card while it is active, never more militia there than Bretons."""
+    from . import foreign_war as FW
+    box = "war_brittany"
+    if player != "spain" or not _fw_active(gv, box):
+        return []
+    if _fw_units(gv, box, ["castile"]) + 1 > FW.independents_left(gv, box):
+        return []
+    if _castile_built_now(gv, turn) >= FW_CASTILE_PER_IMPULSE:
+        return []
+    return [(box, "castile")]
+
+
+def _impulse_key(gv, turn: int):
+    return [turn, IMP._last(gv.get("tm_impulse"), turn)]
+
+
+def _castile_built_now(gv, turn: int) -> int:
+    x = gv.get("tm_fw_castile") or {}
+    return int(x.get("n") or 0) if x.get("at") == _impulse_key(gv, turn) else 0
+
+
+def _minor_homes(gv, turn: int, player: str, ports: bool = False) -> List[tuple]:
+    """(space, minor) for the home spaces (ports) of the minors allied to the player that
+    the minor still holds, free of enemies, unrest and Plague (21.3: Raise Regular Troop
+    and Build Naval Squadron for an allied minor, from its counter mix)."""
+    from . import borgia as BG
+    from . import minors as MN
+    b = E.board(gv, turn)
+    out = []
+    for m in MN.MINORS:
+        if m == "papacy":
+            if BG.active(gv) or MN.papacy_ally(gv) != player:
+                continue
+        else:
+            if m == "naples" and gv.get("naples_dissolved"):
+                continue
+            c = MN.minor_state(gv, m, _d()["powers"]).get("control")
+            if not c or b.player_of(c) != player:
+                continue
+        out += _minor_spaces(gv, turn, player, m, ports)
+    return out
+
+
+def _minor_spaces(gv, turn: int, player: str, m: str, ports: bool) -> List[tuple]:
+    b = E.board(gv, turn)
+    out = []
+    for s, sp in _d()["spaces"].items():
+        if sp.get("home") != m or b.controller(s) != m:
+            continue
+        if ports and not sp.get("ports"):
+            continue
+        if _enemy_in(gv, s, player) or _status(gv, s, "unrest") or _status(gv, s, "plague"):
+            continue
+        out.append((s, m))
+    return out
+
+
+def threat_to_rome(gv, turn: int) -> bool:
+    """21.7: the Papacy inactive, Cesare Borgia not on the map, and a space of Italy,
+    Sardinia, Corsica or Sicily occupied by Muslim land units or under Muslim control."""
+    from . import borgia as BG
+    from . import minors as MN
+    if MN.papacy_ally(gv) in BG.CHRISTIAN or BG.active(gv):
+        return False
+    if any(m.get("kind") == "leader" and m.get("id") == "borgia" and m.get("space") in _d()["spaces"] for m in _ms(gv)):
+        return False
+    b = E.board(gv, turn)
+    for s, sp in _d()["spaces"].items():
+        if sp.get("zone") not in ITALY_ZONES:
+            continue
+        if b.player_of(b.controller(s)) == "muslim":
+            return True
+        if any(E.player_of(q) == "muslim" and E.n_units(f["units"]) for q, f in E.land_at(gv, s).items()):
+            return True
+    return False
+
+
+def _papal_threat(gv, turn: int, player: str) -> List[tuple]:
+    """21.7 Threat to Rome: a Christian player recruits Papal regulars in the Papal home spaces."""
+    if player not in ("spain", "france", "portugal") or not threat_to_rome(gv, turn):
+        return []
+    return _minor_spaces(gv, turn, player, "papacy", False)
+
+
+def _targets(gv, turn: int, player: str, action: str) -> List[tuple]:
+    """(where, power) for a build action: the home spaces first, then the other places."""
+    homes = _home_spaces(gv, turn, player)
+    short = _fw_short(gv, player)
+    if action in ("regular", "militia", "cavalry", "artillery") and short:
+        # 20.9: "the first units that player recruits must go to a Foreign War"
+        return [x for x in _fw_boxes(gv, player) if x[0] in short and (action != "artillery" or x[1] in ("aragon", "france"))]
+    if action == "regular":
+        return homes + _fw_boxes(gv, player) + _minor_homes(gv, turn, player) + _papal_threat(gv, turn, player)
+    if action == "militia":
+        return homes + _alhama(gv, turn, player) + _fw_boxes(gv, player) + _castile_brittany(gv, turn, player)
+    if action == "cavalry":
+        return homes + _fw_boxes(gv, player)
+    if action == "artillery":
+        return [x for x in homes + _fw_boxes(gv, player) if x[1] in ("aragon", "france")]
+    if action == "squadron":
+        return _home_spaces(gv, turn, player, ports=True) + _minor_homes(gv, turn, player, ports=True)
+    return []
+
+
+def _target_power(gv, turn: int, player: str, action: str, choice: Optional[str]) -> Optional[str]:
+    return next((p for s, p in _targets(gv, turn, player, action) if s == choice), None)
+
+
 def _adjacent_presence(gv, sid: str, player: str) -> bool:
     """12.2 (b), 12.4: the player's land units next to it (passes not counting) and no enemy land unit next to it."""
     near = E.neighbours(sid, passes=False)
@@ -195,7 +359,7 @@ def cost_for(gv, turn: int, player: str, action: str, choice: Optional[str] = No
     what its next level says (21.5); a dowry the CP invested (19)."""
     from . import minors as MN
     base = None
-    if action == "cavalry" and choice and (_d()["spaces"].get(choice) or {}).get("home") == "nasrid":
+    if action == "cavalry" and choice and _target_power(gv, turn, player, action, choice) == "nasrid":
         base = 2
     if action == "influence":
         if choice not in MN.MINORS:
@@ -250,16 +414,10 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
     from . import assault as A
     from . import weddings as W
     b = E.board(gv, turn)
-    if action == "regular":
-        return _opts(_home_spaces(gv, turn, player), tag=lambda p: mv.power_name(p))
-    if action == "militia":
-        return _opts(_home_spaces(gv, turn, player) + _alhama(gv, turn, player), tag=lambda p: mv.power_name(p))
+    if action in ("regular", "militia", "artillery", "squadron"):
+        return _opts(_targets(gv, turn, player, action), tag=lambda p: mv.power_name(p))
     if action == "cavalry":
-        return _opts(_home_spaces(gv, turn, player), tag=lambda p: mv.power_name(p) + (", 2 CP" if p == "nasrid" else ""))
-    if action == "artillery":
-        return _opts([x for x in _home_spaces(gv, turn, player) if x[1] in ("aragon", "france")], tag=lambda p: mv.power_name(p))
-    if action == "squadron":
-        return _opts(_home_spaces(gv, turn, player, ports=True), tag=lambda p: mv.power_name(p))
+        return _opts(_targets(gv, turn, player, action), tag=lambda p: mv.power_name(p) + (", 2 CP" if p == "nasrid" else ""))
     if action == "corsair":
         return _opts([x for x in _home_spaces(gv, turn, "muslim", ports=True) if x[1] == "north_africa"]) if player == "muslim" else []
     if action == "escort":
@@ -449,6 +607,37 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
 
 # ── doing one ────────────────────────────────────────────────────────────────
 
+_UNIT = {"reg": ("inf", "R"), "mil": ("inf", "M"), "cav": ("cav", ""), "art": ("art", "")}
+
+
+def _minor_reg(power: str) -> bool:
+    cat = _d()["catalog"]
+    return any(c.get("power") == power and c.get("unit") == "reg" for c in cat.values()) \
+        and not any(c.get("power") == power and c.get("unit") == "inf" for c in cat.values())
+
+
+def _build(gv: dict, power: str, kind: str, sid: str, face: Optional[str] = None) -> None:
+    """Add one unit to the stack at `sid` the way the counters allow (17.1):
+    the stack is re-made from the force pool (a 1 and a 1 may become a 2, 5.3),
+    and nothing is built when the pool has no counter left for it."""
+    from . import spring as SP
+    if kind in _UNIT and not _minor_reg(power):
+        unit, f = _UNIT[kind]
+    elif kind == "reg":
+        unit, f = "reg", ""                    # a minor's (or the Papacy's) regulars: one face
+    else:
+        unit, f = "ns", face or "S"
+    cls = f"{power}|{unit}|{f}"
+    ms = _ms(gv)
+    have = sum(int(m.get("v") or 1) for m in ms
+               if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
+    nxt = SP._remake(ms, cls, [(sid, have + 1)])
+    if nxt is None:
+        raise Refused(f"No {mv.power_name(power)} {({'reg': 'regular', 'mil': 'militia', 'cav': 'cavalry', 'art': 'artillery'}).get(kind, 'naval')} "
+                      f"counter is left in the force pool (17.1)")
+    ms[:] = nxt
+
+
 def _unit(power: str, kind: str, sid: str, face: Optional[str] = None) -> dict:
     if kind in ("reg", "mil"):
         return {"kind": "unit", "space": sid, "ctype": f"{power}.inf.1", "v": 1, "face": "R" if kind == "reg" else "M"}
@@ -467,19 +656,20 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
         raise Refused(f"{IMP.ACTIONS.get(action, (action,))[0]}: not possible there now")
     gv = copy.deepcopy(gv)
     rep = {"action": action, "label": IMP.ACTIONS[action][0], "where": legal[choice]}
-    home_of = lambda s: (_d()["spaces"].get(s) or {}).get("home")
     if action in ("regular", "militia", "cavalry", "artillery"):
         kind = {"regular": "reg", "militia": "mil", "cavalry": "cav", "artillery": "art"}[action]
-        _ms(gv).append(_unit("castile" if (action == "militia" and choice == "alhama" and gv.get("alhama_event")) else home_of(choice),
-                             kind, choice))
+        pw = _target_power(gv, turn, player, action, choice)
+        _build(gv, pw, kind, choice)
+        if choice == "war_brittany" and pw == "castile":
+            gv["tm_fw_castile"] = {"at": _impulse_key(gv, turn), "n": _castile_built_now(gv, turn) + 1}
     elif action == "squadron":
-        pw = home_of(choice)
-        _ms(gv).append(_unit("spain" if pw in ("castile", "aragon") else pw, "ns", choice))
+        pw = _target_power(gv, turn, player, action, choice)
+        _build(gv, "spain" if pw in ("castile", "aragon") else pw, "ns", choice)
     elif action == "corsair":
-        _ms(gv).append(_unit("north_africa", "ns", choice, face="C"))
+        _build(gv, "north_africa", "ns", choice, face="C")
     elif action == "escort":
         pw = {"spain": "spain", "muslim": "north_africa"}.get(player, player)
-        _ms(gv).append(_unit(pw, "ns", choice))
+        _build(gv, pw, "ns", choice)
     elif action == "nao":
         nid = _free_nao(gv, player)
         _ms(gv).append({"kind": "nao", "id": nid, "space": choice})
