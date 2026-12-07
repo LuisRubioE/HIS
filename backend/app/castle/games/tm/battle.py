@@ -566,6 +566,9 @@ def _retreat(port, st: dict) -> dict:
         port.log("tm_battle_independents_hold", {"id": st["id"], "place": mv.place_name(sid)})
         lose, lp = "att", b["att"]["powers"]
         left = forces(gv, sid, lp)
+    if lose == "att" and st.get("transport"):
+        # 16.3 step 4: a naval transport that loses the field battle in the port: all eliminated, leaders captured
+        return _do_retreat(port, st, b["att"]["player"], None, inside=[])
     ctrl = E.board(gv, st["turn"]).controller(sid)
     can_in = lose == "def" and E.fortified(gv, sid) and any(q == ctrl or E.friendly(gv, q, ctrl) for q in lp)
     dests = retreat_spaces(gv, st["turn"], sid, lp, lose == "att", st["from"])

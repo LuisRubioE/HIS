@@ -160,13 +160,17 @@ function cartMarkers() {
 }
 const exploredBy = (zone, p) => S.markers.some(m => m.kind === 'control' && m.space === zone && m.power === EXPLORER_POWER[p]);
 const cartHolders = (zone) => PLAYERS.filter(p => (S.vars.vp.cur.store[p] || []).some(x => x.type === cartType(zone)));
+// Step 3: in Tanto Monta the board changes through the game's actions; editing it by
+// hand (adding, removing, flipping, setting control, the VP, influence, dowries) is the
+// moderator's correction. The server refuses it to the players' seats too.
+const freeEdit = () => !!S && !S.ctx.readOnly() && S.ctx.canEnable();
 function oceanRows(zone, ro) {
   const zname = placeName(zone);
   const ex = PLAYERS.filter(p => exploredBy(zone, p)), not = PLAYERS.filter(p => !ex.includes(p));
   let h = `<div class="tm-row"><span class="tm-lbl">Explored by</span><span class="tm-ctrs">${ex.length ? ex.map(p =>
-    `<span class="tm-chip-x">${ctrImg({ kind: 'control', power: EXPLORER_POWER[p], shape: 'hex' }, 28)} ${ESC(PLAYER_LABEL[p])}${ro ? '' : ` <button class="btn-ghost btn-sm" data-act="unexplore" data-p="${p}" title="Remove ${ESC(PLAYER_LABEL[p])}'s exploration marker">✕</button>`}</span>`).join(' ')
+    `<span class="tm-chip-x">${ctrImg({ kind: 'control', power: EXPLORER_POWER[p], shape: 'hex' }, 28)} ${ESC(PLAYER_LABEL[p])}${!freeEdit() ? '' : ` <button class="btn-ghost btn-sm" data-act="unexplore" data-p="${p}" title="Remove ${ESC(PLAYER_LABEL[p])}'s exploration marker">✕</button>`}</span>`).join(' ')
     : '<span class="text-muted text-xs">nobody yet (Terra Incognita)</span>'}</span>`;
-  if (!ro && not.length) h += `<span class="tm-acts"><select id="tm-explore-p">${not.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select>
+  if (freeEdit() && not.length) h += `<span class="tm-acts"><select id="tm-explore-p">${not.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select>
     <button class="btn-secondary btn-sm" data-act="explore" title="A Nao passed the Terra Incognita check (9+): place this player's control marker here">Mark explored</button></span>`;
   h += `</div>`;
   const tot = cartTotal(zone), holders = cartHolders(zone), left = Math.max(0, tot - holders.length);
@@ -202,7 +206,7 @@ function neighbours(id, naval) {
 
 // ── saving: three-way merge against the server, one request at a time ────
 function persist(label) {
-  if (!S || S.ctx.readOnly()) return;
+  if (!freeEdit()) return;
   S.dirty = true;
   draw();
   if (label) S.ctx.log(label);
@@ -484,7 +488,7 @@ function renderPanel() {
     const ctl = controlMarker(place), who = controllerOf(place);
     h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${ctl ? ctrImg(ctl, 30) : swatch(who)} <strong>${ESC(powerName(who))}</strong>
       <span class="text-muted text-xs">${ctl ? `${ctl.shape} marker` : 'home space, no marker'}</span>`;
-    if (!ro) h += `<select id="tm-ctl-power" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">${controlChoices(sp).map(p =>
+    if (freeEdit()) h += `<select id="tm-ctl-power" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">${controlChoices(sp).map(p =>
       `<option value="${p}" ${who === p ? 'selected' : ''}>${ESC(powerName(p))}${isHomeOf(sp, p) ? ' (home)' : ''}</option>`).join('')}</select>`;
     h += `</div>`;
     if (nasridHomeSpace(sp)) {
@@ -493,7 +497,7 @@ function renderPanel() {
         : ctl?.power === 'nasrid' ? ['Nasrid marker: held by the Nasrids, but no longer a home space', 'Make it a home space again']
         : ctl ? ['Another power holds it: a Nasrid home space again if the Nasrids retake it', null]
         : ['Nasrid home space', who === 'nasrid' ? 'Mark the home property lost' : null];
-      h += `<div class="tm-row"><span class="tm-lbl">Reconquista</span><span class="text-xs">${ESC(st[0])}</span>${!ro && st[1] ? ` <button class="btn-secondary btn-sm" data-act="nasrid-flip" style="margin-left:auto">${ESC(st[1])}</button>` : ''}</div>`;
+      h += `<div class="tm-row"><span class="tm-lbl">Reconquista</span><span class="text-xs">${ESC(st[0])}</span>${freeEdit() && st[1] ? ` <button class="btn-secondary btn-sm" data-act="nasrid-flip" style="margin-left:auto">${ESC(st[1])}</button>` : ''}</div>`;
     }
   }
 
@@ -530,10 +534,10 @@ function renderPanel() {
           : `no counters for that split; can move ${splitOptions(place, cls).join(', ') || 'none'}`}</span>`;
     } else if (!ro) {
       h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="move" title="Move some or all of this stack">⤳ Move</button>
-        <button class="btn-ghost btn-sm" data-act="minus" title="${naval && place !== 'turn_track' ? 'One squadron eliminated: to the Turn Track' : 'Remove one (back to the pool)'}">−1</button>
-        <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>
+        ${freeEdit() ? `<button class="btn-ghost btn-sm" data-act="minus" title="${naval && place !== 'turn_track' ? 'One squadron eliminated: to the Turn Track' : 'Remove one (back to the pool)'}">−1</button>
+        <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>` : ''}
         ${clsParts(cls).unit === 'cav' ? `<button class="btn-ghost btn-sm" data-act="dismount" title="Dismount cavalry (5.3): swap them for regulars of the same power, at any time, irreversibly. In an assault cavalry rolls no dice; regulars do.">Dismount</button>` : ''}
-        ${naval && (S.def.catalog[ms[0].ctype]?.faces || []).length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Flip one counter: squadron ⇄ corsair">⇄</button>` : ''}</span>`;
+        ${freeEdit() && naval && (S.def.catalog[ms[0].ctype]?.faces || []).length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Flip one counter: squadron ⇄ corsair">⇄</button>` : ''}</span>`;
     }
     h += `</div>`;
   });
@@ -552,15 +556,15 @@ function renderPanel() {
       if (!ro && m.loan === 'aid') h += ` <button class="btn-ghost btn-sm" data-act="kemal-back" data-back="${m.back ? '0' : '1'}" title="In the next Card Draw Phase he goes back to the North Africans, placed as if returning from the Turn Track">${m.back ? 'Keep him with the Nasrids' : 'Send him back at the next Card Draw'}</button>`;
     }
     if (!ro && !pk) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="moveitem">⤳ Move</button>
-      ${m.kind === 'nao' ? `<button class="btn-ghost btn-sm" data-act="damage">${m.damaged ? 'Repair' : 'Damage'}</button>` : ''}
-      <button class="btn-ghost btn-sm" data-act="delitem" title="${toTurnTrack(it, place) ? 'Eliminated: to the Turn Track' : place === 'turn_track' ? 'Back to the pool' : 'Off the map'}">✕</button></span>`;
+      ${freeEdit() && m.kind === 'nao' ? `<button class="btn-ghost btn-sm" data-act="damage">${m.damaged ? 'Repair' : 'Damage'}</button>` : ''}
+      ${freeEdit() ? `<button class="btn-ghost btn-sm" data-act="delitem" title="${toTurnTrack(it, place) ? 'Eliminated: to the Turn Track' : place === 'turn_track' ? 'Back to the pool' : 'Off the map'}">✕</button>` : ''}</span>`;
     h += `</div>`;
   });
   // status markers
   here.filter(m => m.kind === 'status' || m.kind === 'mesta').forEach(m => {
     const type = m.type || 'mesta';
     h += `<div class="tm-row" data-status="${type}">${ctrImg(m, 30)} <span>${ESC(STATUS_LABEL[type] || type)}</span>`;
-    if (!ro) h += `<button class="btn-ghost btn-sm" data-act="delstatus" style="margin-left:auto">✕</button>`;
+    if (freeEdit()) h += `<button class="btn-ghost btn-sm" data-act="delstatus" style="margin-left:auto">✕</button>`;
     h += `</div>`;
   });
 
@@ -572,7 +576,7 @@ function renderPanel() {
   // board pieces (noble houses, VP depot…)
   here.filter(m => m.kind === 'piece').forEach(m => {
     h += `<div class="tm-row" data-pidx="${S.markers.indexOf(m)}">${ctrImg(m, 34)} <span>${ESC(pieceName(m))}</span>`;
-    if (!ro) h += `<span class="tm-acts"><select class="tm-p-dest" style="max-width:13rem">${allDestinations(place, m)}</select>
+    if (freeEdit()) h += `<span class="tm-acts"><select class="tm-p-dest" style="max-width:13rem">${allDestinations(place, m)}</select>
       <button class="btn-secondary btn-sm" data-act="pmove">Move</button>
       ${pieceDef(m.type).back ? `<button class="btn-ghost btn-sm" data-act="pflip" title="Turn it over">⇄</button>` : ''}
       <button class="btn-ghost btn-sm" data-act="pdel" title="Take it off">✕</button></span>`;
@@ -602,7 +606,7 @@ function renderPanel() {
       <div class="tm-move-to"><label for="tm-move-dest">to</label>
       <select id="tm-move-dest"><option value="">choose a destination…</option>${Object.entries(groups).map(([how, os]) => `<optgroup label="${ESC(how)}">${os.map(o =>
         `<option value="${o.id}">${ESC(placeName(o.id))}</option>`).join('')}</optgroup>`).join('')}
-      ${all.length ? `<optgroup label="anywhere else">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup>` : ''}</select>
+      ${all.length && freeEdit() ? `<optgroup label="anywhere else (moderator)">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup>` : ''}</select>
       ${back && !back.length ? '<span class="tm-warn text-xs">Portugal controls no home key: these units stay here until it regains one (20.9).</span>' : ''}
       <button class="btn-primary btn-sm" data-act="go" disabled>Move</button>
       <span class="text-muted text-xs">or click it on the map</span>
@@ -610,8 +614,8 @@ function renderPanel() {
     S.ctrl?.targets(opts.map(o => o.id));
   } else S.ctrl?.targets([]);
 
-  // add: naos only in the Built Naos box, and nothing else there
-  if (!ro && !picks.length) {
+  // add: naos only in the Built Naos box, and nothing else there (the moderator's correction)
+  if (freeEdit() && !picks.length) {
     const opt = (k, n, sel) => `<option value="${k}" ${sel ? 'selected' : ''}>${ESC(n)}</option>`;
     const def0 = buildPower(place);
     const bk = S.def.boxes.find(b => b.id === place)?.kind;
@@ -673,7 +677,7 @@ function renderColonyPanel(box, place) {
     const own = FACTIONS.includes(c.owner) ? c.owner : 'none';
     const mark = own === 'none' ? '' : caravan ? swatch(FACTION_POWER[own]) : ctrImg({ kind: 'status', type: 'settlement_' + own }, 30);
     h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${mark} <strong>${own === 'none' ? 'nobody' : FACTION_NAME[own]}</strong>`;
-    if (!ro && !caravan) h += `<select id="tm-col-owner" style="margin-left:auto">${['none', ...FACTIONS].map(f =>
+    if (freeEdit() && !caravan) h += `<select id="tm-col-owner" style="margin-left:auto">${['none', ...FACTIONS].map(f =>
       `<option value="${f}" ${f === own ? 'selected' : ''}>${f === 'none' ? '— nobody —' : FACTION_NAME[f]}</option>`).join('')}</select>`;
     // 16.6: a Nao of the player in this Ocean Zone founds the settlement (the server checks it and draws the resource)
     if (!ro && !caravan && own === 'none') {
@@ -691,9 +695,10 @@ function renderColonyPanel(box, place) {
     if (!caravan) {
       const fort = S.markers.find(m => m.kind === 'status' && m.type === 'fortress' && m.space === place);
       h += `<div class="tm-row"><span class="tm-lbl">Fortress</span>${fort ? ctrImg(fort, 30) + ' <strong>built</strong>' : '<span class="text-muted">none</span>'}`;
-      if (!ro && fort) h += `<button class="btn-ghost btn-sm" data-act="delfort" style="margin-left:auto" title="Remove the fortress">✕</button>`;
-      else if (!ro && own !== 'none') h += `<button class="btn-secondary btn-sm" data-act="addfort" style="margin-left:auto">Build fortress</button>`;
-      else if (!ro) h += `<span class="text-muted text-xs" style="margin-left:auto">found a settlement first</span>`;
+      if (freeEdit() && fort) h += `<button class="btn-ghost btn-sm" data-act="delfort" style="margin-left:auto" title="Remove the fortress (moderator correction)">✕</button>`;
+      else if (freeEdit() && own !== 'none') h += `<button class="btn-secondary btn-sm" data-act="addfort" style="margin-left:auto" title="Moderator correction">Build fortress</button>`;
+      else if (!ro && !fort && own !== 'none') h += `<span class="text-muted text-xs" style="margin-left:auto">Build Fortress (Settlement), 2 CP, from the Player Card actions</span>`;
+      else if (!ro && !fort) h += `<span class="text-muted text-xs" style="margin-left:auto">found a settlement first</span>`;
       h += `</div>`;
       // its Nao (18.7: at most one, of the settlement's power)
       const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
@@ -1772,7 +1777,7 @@ function syncVars() {
   });
 }
 function persistVar(k, label) {
-  if (!S || S.ctx.readOnly()) return;
+  if (!freeEdit()) return;
   const st = S.vars[k], key = VARS[k];
   st.dirty = true;
   if (label) S.ctx.log(label);
@@ -1870,9 +1875,9 @@ function renderMinors() {
       if (st.resolved) return `<div class="pip-minor-maj resolved">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">—</span></div>`;
       if ((st.banned || []).includes(p)) return `<div class="pip-minor-maj resolved" title="Declared war on it: no marker for the rest of the game (9.4)">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">⚔ out</span></div>`;
       return `<div class="pip-minor-maj">${pswatch(p)}${tag}${nm}
-        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="-1" ${inf <= 0 || ro ? 'disabled' : ''}>−</button>
+        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="-1" ${inf <= 0 || !freeEdit() ? 'disabled' : ''}>−</button>
         <span class="pip-minor-val">${inf}</span>
-        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="1" ${inf >= 6 || ro ? 'disabled' : ''}>＋</button></div>`;
+        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="1" ${inf >= 6 || !freeEdit() ? 'disabled' : ''}>＋</button></div>`;
     }).join('');
     const ctrl = minorControl(m), ctrlPl = playerOf(ctrl);
     const choices = m === 'papacy'
@@ -1889,7 +1894,7 @@ function renderMinors() {
       ${st.resolved ? '<div class="pip-minor-resolved">Resolved this turn</div>' : ''}
       <div class="pip-minor-control">
         <span class="pip-minor-control-lbl">Control</span>${ctrlSw}
-        <select class="pip-minor-control-sel" data-m="${m}" ${ro ? 'disabled' : ''}>${opts}</select>
+        <select class="pip-minor-control-sel" data-m="${m}" ${!freeEdit() ? 'disabled title="Set by the game\'s actions (alliances, activation, the Papal election); the moderator corrects it"' : ''}>${opts}</select>
       </div>
       <div class="pip-minor-majs">${rows}</div>
       <button class="pip-minor-resolve" data-m="${m}" ${st.resolved || ro ? 'disabled' : ''}>Resolve</button>
@@ -2177,14 +2182,14 @@ function dipCell(id) {
   if (here) {
     const war = here.face === 'back';
     h += `${boardImg(here, 34)} <strong>${war ? 'At war' : 'Allied'}</strong>`;
-    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipflip">${war ? '🤝 Make it an alliance' : '⚔ Make it war'}</button>
+    if (freeEdit()) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipflip">${war ? '🤝 Make it an alliance' : '⚔ Make it war'}</button>
       <button class="btn-ghost btn-sm" data-bact="dipdel">✕ Remove</button></span>`;
   } else if (derived) {
     h += `${boardImg(derived, 34)} <strong>Allied</strong> <span class="text-muted text-xs">set on the Minor Powers tab (its Control)</span>`;
-    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War instead</button></span>`;
+    if (freeEdit()) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War instead</button></span>`;
   } else {
     h += `<span class="text-muted text-xs">nothing here</span>`;
-    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="">🤝 Alliance</button>
+    if (freeEdit()) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="">🤝 Alliance</button>
       <button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War</button></span>`;
   }
   return h + `</div>`;
@@ -2198,7 +2203,7 @@ function renderBoardSide() {
   else if (_sel && S.markers.includes(_sel)) {
     h += `<div class="tm-row"><span class="tm-lbl">Selected</span>${boardImg(_sel)} <strong>${ESC(pieceName(_sel))}</strong>
       <span class="text-muted text-xs">in ${ESC(where(_sel.space))}</span></div>`;
-    if (!ro) h += `<div class="tm-row"><span class="tm-lbl">Move to</span><select id="tm-b-dest">${allDestinations(_sel.space, _sel)}</select>
+    if (freeEdit()) h += `<div class="tm-row"><span class="tm-lbl">Move to</span><select id="tm-b-dest">${allDestinations(_sel.space, _sel)}</select>
         <button class="btn-primary btn-sm" data-bact="move">Move</button>
         ${pieceDef(_sel.type).back ? `<button class="btn-ghost btn-sm" data-bact="flip" title="Turn it over">⇄ Flip</button>` : ''}
         <button class="btn-ghost btn-sm" data-bact="remove" title="Off the boards (back to the box)">✕ Remove</button>
@@ -2208,7 +2213,7 @@ function renderBoardSide() {
     const here = S.markers.filter(m => m.space === _slot);
     h += `<div class="tm-row"><span class="tm-lbl">${ESC(b.name)}</span>${here.length ? here.map(m => `<button class="tm-piece-btn" data-pick="${S.markers.indexOf(m)}" title="Select ${ESC(pieceName(m))}">${boardImg(m, 34)}</button>`).join('') : '<span class="text-muted text-xs">empty</span>'}</div>`;
     const opts = addablePieces(b);
-    if (!ro && opts.length) h += `<div class="tm-row"><span class="tm-lbl">Add a treaty</span><select id="tm-b-add">${opts.map(([t, pc]) => `<option value="${t}">${ESC(pc.name)}</option>`).join('')}</select>
+    if (freeEdit() && opts.length) h += `<div class="tm-row"><span class="tm-lbl">Add a treaty</span><select id="tm-b-add">${opts.map(([t, pc]) => `<option value="${t}">${ESC(pc.name)}</option>`).join('')}</select>
       <button class="btn-secondary btn-sm" data-bact="add">Add</button></div>`;
   } else h += `<div class="tm-row text-muted text-xs">Click a box of the Diplomacy Chart to add or take away an alliance or a war; click a Treaty box for its treaties. The royals move by themselves with the weddings below.</div>`;
   h += weddingTools(ro);
@@ -2232,9 +2237,9 @@ function weddingTools(ro) {
     const alc = b === 'isabella' && sx === 'afonso' && gv.peace_alcacovas;
     return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span>and ${ESC(royalName(sx))}</span>
       <span class="tm-acts"><span class="text-xs">dowry</span>
-        ${ro ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="-1" ${cp <= 0 ? 'disabled' : ''}>−</button>`}
+        ${!freeEdit() ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="-1" ${cp <= 0 ? 'disabled' : ''}>−</button>`}
         <strong>${cp} CP</strong>
-        ${ro ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="1" ${cp >= 5 || (b === 'john' && cp >= 1) ? 'disabled' : ''}>＋</button>`}
+        ${!freeEdit() ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="1" ${cp >= 5 || (b === 'john' && cp >= 1) ? 'disabled' : ''}>＋</button>`}
         <span class="text-muted text-xs">(+${dowryMod(b, cp)})</span>
         ${ro ? '' : alc ? `<button class="btn-primary btn-sm" data-bact="alcacovas">Alcaçovas: married now (1 VP)</button>`
           : `<button class="btn-primary btn-sm" data-bact="wed" data-b="${b}" ${cp < 1 ? 'disabled title="Promote the marriage first (at least 1 CP of dowry)"' : ''}>🎲 Resolve</button>`}</span></div>`;
@@ -2707,7 +2712,7 @@ function renderVp() {
   const wrap = document.getElementById('tm-vp-body');
   if (!wrap || !S) return;
   loadHomeCards();
-  const V = S.vars.vp.cur, vp = computeVP(), ro = S.ctx.readOnly(), gv = S.game.game_variables || {};
+  const V = S.vars.vp.cur, vp = computeVP(), ro = S.ctx.readOnly(), ed = freeEdit(), gv = S.game.game_variables || {};
   const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
   wrap.innerHTML = victoryBlock(gv) + surrenderStrip(gv) + '<div class="pip-vp-grid">' + PLAYERS.map(p => {
     const v = vp[p];
@@ -2725,34 +2730,34 @@ function renderVp() {
       const img = x.type && S.def.pieces[x.type] ? boardImg({ kind: 'piece', type: x.type }, 22) + ' ' : '';
       lines += `<div class="pip-vp-line" title="Worked out by CASTLE from the map (22.3): it comes and goes with its condition"><span>${img}${ESC(x.label)} <span class="auto-badge auto-full">⚙</span></span><span>${x.vp}</span></div>`;
     });
-    if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${ro || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${ro || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
+    if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${!ed || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${!ed || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
     (V.store[p] || []).forEach((it, i) => {
       if (CONDITIONAL_VP.has(it.type)) return;          // worked out by the server (above)
       const img = it.type && S.def.pieces[it.type] ? boardImg({ kind: 'piece', type: it.type }, 22) + ' ' : '';
-      lines += `<div class="pip-vp-line item"><span>${img}${ESC(it.label)} <button class="pip-vp-del" data-p="${p}" data-i="${i}" title="Remove" ${ro ? 'disabled' : ''}>✕</button></span><span><input class="pip-vp-amt" data-p="${p}" data-i="${i}" type="number" value="${it.vp}" ${ro ? 'disabled' : ''} /></span></div>`;
+      lines += `<div class="pip-vp-line item"><span>${img}${ESC(it.label)} <button class="pip-vp-del" data-p="${p}" data-i="${i}" title="Remove" ${!ed ? 'disabled' : ''}>✕</button></span><span><input class="pip-vp-amt" data-p="${p}" data-i="${i}" type="number" value="${it.vp}" ${!ed ? 'disabled' : ''} /></span></div>`;
     });
     const cm = V.cards[p] || [], dm = derivedCardMarkers(p), all = cm.concat(dm);
     const net = all.reduce((t, m) => t + m.sign, 0);
-    const cmRows = cm.map((m, i) => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><input class="pip-cm-note" data-p="${p}" data-i="${i}" type="text" placeholder="reason (optional)…" value="${ESC(m.note)}" ${ro ? 'disabled' : ''} /><label class="tm-cm-perm" title="Permanent: stays on the card after the deal (the others go when the cards are dealt)"><input type="checkbox" class="tm-perm" data-p="${p}" data-i="${i}" ${m.perm ? 'checked' : ''} ${ro ? 'disabled' : ''}> perm.</label><button class="pip-cm-del" data-p="${p}" data-i="${i}" title="Remove this marker" ${ro ? 'disabled' : ''}>✕</button></div>`).join('')
+    const cmRows = cm.map((m, i) => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><input class="pip-cm-note" data-p="${p}" data-i="${i}" type="text" placeholder="reason (optional)…" value="${ESC(m.note)}" ${!ed ? 'disabled' : ''} /><label class="tm-cm-perm" title="Permanent: stays on the card after the deal (the others go when the cards are dealt)"><input type="checkbox" class="tm-perm" data-p="${p}" data-i="${i}" ${m.perm ? 'checked' : ''} ${!ed ? 'disabled' : ''}> perm.</label><button class="pip-cm-del" data-p="${p}" data-i="${i}" title="Remove this marker" ${!ed ? 'disabled' : ''}>✕</button></div>`).join('')
       + dm.map(m => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><span class="text-xs text-muted" style="font-style:italic">${ESC(m.note)}</span></div>`).join('');
     const kb = keysBeyondHome(p), N = SQ_BOXES[p];
     const notHeld = req.filter(k => controllerOf(k) !== MAIN_POWER[p]).map(k => spaceOf(k).name);
     const inBox = (id) => S.markers.filter(m => m.space === id);
     const dungeon = inBox('dungeon.' + p).filter(m => m.kind === 'leader').map(m => leaderOf(m.id)?.name || m.id);
     const garrison = p === 'france' ? inBox('england_garrison') : [];
-    const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
+    const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${!ed ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
       + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>` : '');
     return `<div class="pip-vp-card">
       <div class="pip-vp-head">${pswatch(p)}<strong>${PLAYER_LABEL[p]}</strong><span class="pip-vp-total">${v.total} VP</span></div>
       <div class="pip-vp-lines">${lines}</div>
-      ${ro ? '' : `<button class="pip-vp-add" data-p="${p}">＋ Add VP</button>`}
+      ${!ed ? '' : `<button class="pip-vp-add" data-p="${p}">＋ Add VP</button>`}
       <div class="pip-vp-cardsrow">
         <span>Card markers <span class="text-muted text-xs">(net ${fmt(net)})</span></span>
-        ${ro ? '' : `<span><button class="pip-vp-cm" data-p="${p}" data-d="1">＋1</button> <button class="pip-vp-cm" data-p="${p}" data-d="-1">−1</button></span>`}
+        ${!ed ? '' : `<span><button class="pip-vp-cm" data-p="${p}" data-d="1">＋1</button> <button class="pip-vp-cm" data-p="${p}" data-d="-1">−1</button></span>`}
       </div>
       <div class="pip-cm-list">${cmRows || '<span class="text-muted text-xs">no card markers</span>'}</div>
       <div class="pip-vp-cardsrow"><span>Fortresses still to place</span>
-        <span>${ro ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${ro ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
+        <span>${!ed ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${!ed ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
       <div class="tm-vp-flags">${flags}</div>
       ${surrenderBlock(p, gv, ro)}
       ${handBlock(p)}
@@ -2764,7 +2769,7 @@ function renderVp() {
   const sum = document.getElementById('tm-vp-sum');
   if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
   wireSurrenders(wrap);
-  if (ro) return;
+  if (!ed) return;
   const redo = (label) => { persistVar('vp', label ? vpLog(label) : null); renderVp(); draw(); };
   wrap.querySelectorAll('[data-cors]').forEach(b => b.addEventListener('click', () => {
     const was = V.corsairs; V.corsairs = Math.max(0, Math.min(12, was + +b.dataset.cors));

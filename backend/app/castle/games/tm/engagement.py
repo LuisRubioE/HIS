@@ -381,17 +381,19 @@ def state(gv) -> Optional[dict]:
     return st if isinstance(st, dict) and st.get("step") != "done" else None
 
 
-def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
-    """Does this move open the 13.1 sequence? A land move along a connection
-    with an enemy in the destination or next to it able to intercept."""
-    if not enabled(gv) or not picks or any(mv.pick_cat(p) != "land" for p in picks) or not edge(frm, to):
+def needs_sequence(gv, turn, frm: str, to: str, picks: list, transport: bool = False) -> bool:
+    """Does this move open the 13.1 sequence? A land move along a connection (or the
+    landing of a naval transport, 16.3 step 3) with an enemy in the destination or
+    next to it able to intercept."""
+    if not enabled(gv) or not picks or any(mv.pick_cat(p) != "land" for p in picks) or not (edge(frm, to) or transport):
         return False
     powers = mover_powers(picks)
     mp = mover_player(gv, picks)
     return bool(defenders_in(gv, to, powers) or intercept_candidates(gv, turn, frm, to, powers, mp))
 
 
-def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optional[list] = None) -> dict:
+def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optional[list] = None,
+          cost: Optional[int] = None, transport: bool = False) -> dict:
     """The 13.1 sequence for a move into the enemy. warnings: what the move
     breaks (castle/games/tm/movecheck.py), for the journal; None from callers
     that did not check it (then only the formation size is noted)."""
@@ -406,11 +408,16 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
     units, leaders = picked(gv, frm, picks)
     limit, _bonus = sp.formation_limit(leaders, units)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "turn": port.turn(), "mover": mover,
-          "powers": powers, "from": frm, "to": to, "picks": picks, "cost": 2 if edge(frm, to) == "pass" else 1,
+          "powers": powers, "from": frm, "to": to, "picks": picks,
+          "cost": cost if cost is not None else 2 if edge(frm, to) == "pass" else 1,
           "step": "rains", "waiting": [p for p in port.players() if p != mover], "notes": [],
           "cands": None, "ci": 0, "iwin": None, "tried": [], "avoiders": None, "ai": 0, "pending": None}
     if warnings is None and n_units(units) > limit:
         st["notes"].append(f"formation of {n_units(units)} units over its limit of {limit} (5.1)")
+    if transport:
+        st["transport"] = True          # 16.3: lands from the sea; beaten, it is eliminated
+        st["notes"].append("naval transport: the landing is treated as a move; if it loses the field battle, "
+                           "the transported units are eliminated and their leaders captured (16.3)")
     gv = dict(gv, tm_engagement=st)
     from .movecheck import morisco_mark
     morisco_mark(gv, port.turn(), picks)
@@ -1007,6 +1014,8 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             return _advance(port)                 # the battle opens now (it used to wait for nothing)
         raise Refused("Withdraw or stay")
     if step == "after_withdraw":
+        if action == "back" and st.get("transport"):
+            raise Refused("A naval transport ends in port: it cannot go back by sea (16.3)")
         if action == "back":
             gv2 = relocate(gv, st["to"], st["from"], picks_of(gv, st["to"], st["powers"]))
             st["step"], st["waiting"], st["pending"] = "done", [], None

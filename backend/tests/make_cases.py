@@ -145,7 +145,7 @@ def main(argv=None) -> int:
                     if rivals:
                         new = [dict(m) for m in ms]
                         new[rnd.choice(rivals)]["space"] = f"dungeon.{f}"
-                        act(f, "PATCH", f"/games/{gid}/variables",
+                        act("moderator", "PATCH", f"/games/{gid}/variables",      # step 3: a correction
                             json={"game_variables": {"tm_markers": new}, "base": {"tm_markers": ms}})
                         return
             key, where = {"tm": ("tm_markers", "space"), "pip": ("pip_markers", "city"),
@@ -166,7 +166,8 @@ def main(argv=None) -> int:
                 new.append({"kind": "control", "space": place, "power": power, "shape": "square"})
             else:
                 new.append({"city": place, "kind": "control", "power": f, "shape": "square"})
-            act(f, "PATCH", f"/games/{gid}/variables", json={"game_variables": {key: new}, "base": {key: ms}})
+            act("moderator" if a.code == "tm" else f, "PATCH", f"/games/{gid}/variables",   # TM step 3: the moderator's
+                json={"game_variables": {key: new}, "base": {key: ms}})
 
         def diplomacy():
             """The Diplomacy panel's round (every game): in impulse order, each

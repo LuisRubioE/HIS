@@ -828,6 +828,14 @@ def _refuse_map_wipe(old_vars: dict, new_vars: dict, sent: dict, game_id: Option
                                      f"{len(before)} counters off the map at once. Reload the page.")
 
 
+TM_LOCKED_VARS = ("tm_markers", "tm_vp", "tm_minors", "tm_weddings")
+
+
+def _tm_free_edit(game, user_id: int) -> bool:
+    """Who may still edit the TM map by hand: the moderator's seat only."""
+    return any(p.user_id == user_id and p.faction == "moderator" for p in game.players)
+
+
 @router.patch("/games/{game_id}/variables", response_model=CastleGameOut)
 def update_variables(
     game_id: int,
@@ -880,6 +888,21 @@ def update_variables(
             )
             if not acting_as_mod:
                 raise HTTPException(403, "Only the moderator can change Philippines status")
+
+        # TM (step 3 of closing free edit): the map, the VP markers, the minor powers and the
+        # weddings change only through the game's actions; by hand, only the moderator's seat
+        # corrects them (a site admin is not a moderator: he may be playing). Unchanged
+        # values (a page re-sending what it holds) pass.
+        if game.game_type_code == "tm" and not _tm_free_edit(game, current_user.id):
+            stored = game.game_variables or {}
+            base = data.base or {}
+            locked = [k for k in TM_LOCKED_VARS if k in data.game_variables and data.game_variables[k] != stored.get(k)
+                      and not (k in base and data.game_variables[k] == base[k])]
+            if locked:
+                raise HTTPException(403, "In Tanto Monta the map, the VP, the minor powers and the weddings change "
+                                         "through the game's actions; ask the moderator for a correction")
+            for k in TM_LOCKED_VARS:
+                data.game_variables.pop(k, None)
 
         # TM: any player can change the papacy ally (not mod-restricted).
         if "papacy_ally" in data.game_variables:

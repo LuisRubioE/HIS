@@ -231,6 +231,12 @@ def set_colony_owner(
         p.user_id == current_user.id for p in game.players
     ):
         raise HTTPException(403, "You are not a player in this game")
+    from ..acting import is_moderator
+    if game.game_type_code == "tm" and not is_moderator(game, current_user.id):
+        # Step 3: a settlement is founded, taken or lost through the game's actions;
+        # by hand, only the moderator corrects its owner
+        raise HTTPException(403, "In Tanto Monta a settlement changes hands through the game's actions; "
+                                 "ask the moderator for a correction")
     owner = data.owner.strip().lower()
     if owner not in _VALID_OWNERS:
         raise HTTPException(400, f"owner must be one of {sorted(_VALID_OWNERS)}")

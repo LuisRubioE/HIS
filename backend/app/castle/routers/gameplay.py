@@ -1574,6 +1574,46 @@ class _TmMoveIn(BaseModel):
     picks: list
 
 
+def _tm_own_pieces(game, user, gv: dict, picks: list) -> None:
+    """Step 3: a player moves only his own pieces (his powers', his allied minors', his
+    Naos); the moderator moves anybody's (a correction)."""
+    from .. import acting
+    if acting.is_moderator(game, user.id) or not picks:
+        return
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import ocean_piracy as tm_op
+    owned = {p.faction for p in game.players if p.user_id == user.id and p.status == "confirmed"}
+    whose = set()
+    for p in picks:
+        it = (p.get("item") or {}) if isinstance(p, dict) else {}
+        whose.add(tm_op.nao_player(it.get("id"), gv) if it.get("kind") == "nao" else tm_eng.mover_player(gv, [p]))
+    if not whose <= owned:
+        raise HTTPException(403, "You move only your own pieces; the moderator corrects the others")
+
+
+def _tm_move_action(chk: Optional[dict], picks: list) -> Optional[str]:
+    """Which action of the Player Card a checked move is (11.1, 16.1, 16.3)."""
+    from ..games.tm import moves as tm_moves
+    if not chk or not chk.get("cost"):
+        return None
+    if picks and tm_moves.pick_cat(picks[0]) == "naval":
+        return "naval_move"
+    if any("naval transport" in n for n in chk.get("notes") or []):
+        return "naval_transport"
+    return "move_pass" if chk["cost"] == 2 else "move_clear"
+
+
+def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> None:
+    """PR 9b: the move's CP, from the impulse of its player; also when the move opens an
+    interception, a battle or a naval combat (the audit: those moves cost nothing)."""
+    from ..games.tm import engagement as tm_eng, moves as tm_moves
+    what = _tm_move_action(chk, data.picks)
+    player = tm_eng.mover_player(gv, data.picks)
+    if what and player:
+        deck_engine.tm_spend_cp(db, game, player, what, user.id, user.display_name, cp=chk["cost"], auto=True,
+                                note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}")
+
+
 def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> Optional[dict]:
     """PR 5 (castle/games/tm/movecheck.py): what a player's move on the main map
     breaks, in the Action Phase. None (nothing checked) for the moderator moving
@@ -1632,6 +1672,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
     if gv.get("tm_plague"):
         raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
+    _tm_own_pieces(game, current_user, gv, data.picks)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     from ..games.tm import plague as tm_plague
     if not plague_done and chk is not None and tm_plague.here(gv, data.from_) \
@@ -1680,19 +1721,24 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
                                 by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None)
         except tm_eng.Refused as e:
             raise HTTPException(400, str(e))
+        _tm_charge_move(db, game, current_user, gv, chk, data)       # the move's CP, battle or not (11.1)
         _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
         db.commit()
         from ..games.tm.windows import public as _public
         return {"engagement": _public(st), "text": None}
-    if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
-        # 13.1: the enemy may answer this move (interception, avoid battle...)
+    transport = _tm_move_action(chk, data.picks) == "naval_transport"
+    if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks, transport=transport):
+        # 13.1: the enemy may answer this move (interception, avoid battle...); 16.3 step 3: a naval
+        # transport into the enemy lands as a move
         if tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1):
             chk = None                   # refused below, warned of nothing
         try:
             st = tm_eng.start(_EngPort(db, game, current_user.id, current_user.display_name), data.from_, data.to, data.picks,
-                              by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None)
+                              by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None,
+                              cost=(chk or {}).get("cost") if transport else None, transport=transport)
         except tm_eng.Refused as e:
             raise HTTPException(400, str(e))
+        _tm_charge_move(db, game, current_user, gv, chk, data)       # the move's CP, battle or not (11.1)
         _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
         db.commit()
         from ..games.tm.windows import public as _public
@@ -1727,12 +1773,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         res["siege"] = True
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_move", res)
-    if chk and chk.get("cost") and player:
-        # PR 9b: the move's CP, from the impulse of its player
-        what = ("naval_transport" if any("naval transport" in n for n in chk.get("notes") or [])
-                else "move_pass" if chk["cost"] == 2 else "move_clear")
-        deck_engine.tm_spend_cp(db, game, player, what, current_user.id, current_user.display_name,
-                                cp=chk["cost"], auto=True, note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}")
+    _tm_charge_move(db, game, current_user, gv, chk, data)
     _tm_record_warnings(db, game, current_user, (res.get("warnings") or []) + ([res["warning"]] if res.get("warning") else []),
                         "Move", data.from_, data.to)
     if res.get("siege"):
