@@ -1640,15 +1640,21 @@ def _tm_move_action(chk: Optional[dict], picks: list) -> Optional[str]:
     return "move_pass" if chk["cost"] == 2 else "move_clear"
 
 
-def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> None:
+def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Optional[dict]:
     """PR 9b: the move's CP, from the impulse of its player; also when the move opens an
     interception, a battle or a naval combat (the audit: those moves cost nothing)."""
     from ..games.tm import engagement as tm_eng, moves as tm_moves
+    from ..games.tm import impulses as tm_imp
     what = _tm_move_action(chk, data.picks)
     player = tm_eng.mover_player(gv, data.picks)
     if what and player:
-        deck_engine.tm_spend_cp(db, game, player, what, user.id, user.display_name, cp=chk["cost"], auto=True,
-                                note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}")
+        naval = {}
+        if what == "naval_move":           # 16.1: the whole navy moves on one Naval Move action
+            naval = {"fleet": tm_imp.fleet_of(player, tm_eng.mover_powers(data.picks), game.current_turn or 1),
+                     "start": data.from_, "arrive": data.to}
+        return deck_engine.tm_spend_cp(db, game, player, what, user.id, user.display_name, cp=chk["cost"], auto=True,
+                                       note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}", **naval)
+    return None
 
 
 def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> Optional[dict]:
@@ -1809,8 +1815,11 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         new_gv = tm_sieges.record(new_gv, data.to, player, powers, None, [], turn, impulses_of(db, game, player))
         res["siege"] = True
     deck_engine._tm_save_gv(db, game, new_gv)
+    spent = _tm_charge_move(db, game, current_user, gv, chk, data)
+    if spent and spent.get("joins"):
+        res["cost"] = 0
+        res["notes"] = list(res.get("notes") or []) + ["part of the Naval Move action already taken (16.1)"]
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_move", res)
-    _tm_charge_move(db, game, current_user, gv, chk, data)
     _tm_record_warnings(db, game, current_user, (res.get("warnings") or []) + ([res["warning"]] if res.get("warning") else []),
                         "Move", data.from_, data.to)
     if res.get("siege"):
@@ -2283,6 +2292,11 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     gv2, left, rep = tm_exp.voyage(gv, turn, player, data.from_, data.to, picks, roll2, flags)
     deck_engine._tm_save_gv(db, game, gv2)
     deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_nao_voyage", rep)
+    from ..games.tm import impulses as tm_imp, moves as tm_moves
+    power = (tm_exp.nao(picks[0]["item"]["id"]) or {}).get("power")
+    deck_engine.tm_spend_cp(db, game, player, "naval_move", user.id, user.display_name, cp=1, auto=True,   # 16.1
+                            note=f"Nao: {tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}",
+                            fleet=tm_imp.fleet_of(player, [power] if power else [], turn), start=data.from_, arrive=data.to)
     if rep.get("cartography"):
         deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_cartography", dict(rep["cartography"], how="terra_incognita"))
     _tm_record_warnings(db, game, user, rep["warnings"], "Nao", data.from_, data.to)
@@ -3586,7 +3600,8 @@ def tm_actions_do(
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine.tm_spend_cp(db, game, player, body.action, current_user.id, current_user.display_name, cp=cost,
-                            note=rep.get("where") or "", auto=True)
+                            note=rep.get("where") or "", auto=True,
+                            **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
     from .headlines import resume as _hl_resume
     _hl_resume(db, game)                  # 10: a headline impulse with all its CP spent ends
@@ -3873,8 +3888,11 @@ def tm_cartography(
     if rep.get("cartography"):
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_cartography",
                          dict(rep["cartography"], how="cartography_table"))
+    from ..games.tm import impulses as tm_imp
+    power = (tm_exp.nao(data.nao) or {}).get("power") if data.nao else None
     deck_engine.tm_spend_cp(db, game, p, "naval_move", current_user.id, current_user.display_name,
-                            cp=1, auto=True, note=f"Cartography roll in {rep['zone_name']}")
+                            cp=1, auto=True, note=f"Cartography roll in {rep['zone_name']}",   # 16.1, 16.6
+                            fleet=tm_imp.fleet_of(p, [power] if power else [], turn), start=data.zone)
     db.commit()
     return rep
 

@@ -153,12 +153,43 @@ def impulse_of(state: Optional[dict], turn: int) -> Optional[dict]:
     return (state.get("log") or [])[i] if i is not None else None
 
 
+# 16.1: one Naval Move action (1 CP) moves every naval unit and Nao of one major
+# power, wherever they are, each to an adjacent place, all at once. Spain's navy is
+# one; the Muslim and France name the power that moves (North Africa or the Nasrids;
+# France or Catalonia, one force on Turn 1); Muslim Naos move with North Africa.
+NAVIES = {"spain": ("spain", "castile", "aragon"), "portugal": ("portugal",),
+          "muslim": ("north_africa", "nasrid"), "france": ("france", "catalonia")}
+
+
+def fleet_of(player: str, powers, turn: int) -> Optional[str]:
+    """The navy a naval move of these powers belongs to (None: only allied minors or
+    lent squadrons, which move with whichever navy of the player is moving)."""
+    if player in ("spain", "portugal"):
+        return player
+    if player == "france" and turn == 1:
+        return "france"
+    return next((p for p in powers or () if p in NAVIES.get(player, ())), None)
+
+
+def _joins_naval_move(last: Optional[dict], fleet: Optional[str], start: Optional[str]) -> bool:
+    """A naval move belongs to the Naval Move action just taken: the last thing the
+    impulse spent CP on, by the same navy, and not moving ships that this action
+    already moved (they arrived where this move starts: a second Naval Move)."""
+    if not last or last.get("action") != "naval_move":
+        return False
+    if fleet and last.get("fleet") and fleet != last["fleet"]:
+        return False
+    return not (start and start in (last.get("arrived") or []))
+
+
 def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = None, note: str = "",
-          auto: bool = False) -> Tuple[dict, dict, List[str]]:
+          auto: bool = False, fleet: Optional[str] = None, start: Optional[str] = None,
+          arrive: Optional[str] = None) -> Tuple[dict, dict, List[str]]:
     """CP spent on an action: (new state, the entry, warnings). Warns when it is not
     the player's impulse, when the impulse has not the CP left, and, after a
     resource extended the impulse, when an action the card already paid for is
-    repeated without its +1 (11.0)."""
+    repeated without its +1 (11.0). A naval move (fleet, start, arrive: a stack or
+    Nao moving) joins the Naval Move action just taken at no cost (16.1)."""
     if action not in ACTIONS:
         raise ValueError("Unknown action")
     label_, base = ACTIONS[action]
@@ -181,6 +212,18 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     e = st["log"][idx]
     spent = list(e.get("spent") or [])
     extended = bool(e.get("extensions"))
+    moving = action == "naval_move" and (start is not None or arrive is not None)
+    if moving and _joins_naval_move(spent[-1] if spent else None, fleet, start):
+        last = dict(spent[-1])
+        last["arrived"] = list(last.get("arrived") or []) + ([arrive] if arrive else [])
+        last["moves"] = int(last.get("moves") or 0) + 1
+        if fleet and not last.get("fleet"):
+            last["fleet"] = fleet
+        spent[-1] = last
+        e["spent"] = spent
+        st["log"][idx] = e
+        return st, {"action": action, "cp": 0, "note": note[:120], "auto": auto, "joins": True,
+                    **({"fleet": last["fleet"]} if last.get("fleet") else {})}, warnings
     if action in AT_LEAST and cp < base:
         warnings.append(f"{label_}: {cp} CP; it costs {base} at least (16.3)")
     if extended and base is not None and action not in AT_LEAST and any(s["action"] == action and not s.get("ext") for s in spent) \
@@ -190,16 +233,18 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     used = sum(int(s.get("cp") or 0) for s in spent)
     g = dict(e.get("grants") or {})
     free = False
-    if cp == 0 and int(g.get(action) or 0) > 0:               # a free action the event gave
+    if (cp == 0 or moving) and int(g.get(action) or 0) > 0:   # a free action the event gave
         g[action] = int(g[action]) - 1
         e["grants"] = g
-        free = True
+        free, cp = True, 0
     if g.get("only") and cp and action not in g["only"] and not extended:
         warnings.append(f"{label_}: this impulse's CP ({g.get('only_label') or 'the event'}) are only for "
                         f"{', '.join(ACTIONS[a][0].lower() for a in g['only'] if a in ACTIONS)}")
     if used + cp > total:
         warnings.append(f"{label(player)} spends {used + cp} CP in an impulse that has {total} (11.1)")
     entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": extended, **({"free": True} if free else {})}
+    if action == "naval_move":                                 # a Naval Move action opens (16.1)
+        entry.update(fleet=fleet, arrived=[arrive] if arrive else [], moves=1 if moving else 0)
     spent.append(entry)
     e["spent"] = spent
     st["log"][idx] = e

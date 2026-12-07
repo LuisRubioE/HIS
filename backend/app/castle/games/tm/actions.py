@@ -694,7 +694,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         rep["nao"] = nid
         rep["where"] = "the Built Naos box" if choice == "built_naos" else legal[choice]
     elif action == "naval_move":
-        rep["note"] = "move its ships and Naos on the map now, each one space (16.1)"
+        rep["note"] = ("move its ships and Naos on the map now, each one space: every move of this navy "
+                       "until your next action is part of this Naval Move, at no further CP (16.1)")
     elif action == "guanche":
         _ms(gv).append({"kind": "unit", "space": choice, "ctype": "guanche.reg.1", "v": 1})
     elif action in ("fortress_main", "fortress_settlement"):

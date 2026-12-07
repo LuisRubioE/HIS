@@ -7675,7 +7675,8 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
 
 
 def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str, user_id: Optional[int], user_name: str,
-                cp: Optional[int] = None, note: str = "", auto: bool = False) -> Optional[dict]:
+                cp: Optional[int] = None, note: str = "", auto: bool = False, fleet: Optional[str] = None,
+                start: Optional[str] = None, arrive: Optional[str] = None) -> Optional[dict]:
     """PR 9b: CP spent on an action, in the impulse of its player (games/tm/impulses.py):
     by the server for its own actions (auto), or as the player notes it. Warn mode."""
     if not tm_cp_open_for(db, game, faction) or faction not in ("muslim", "portugal", "spain", "france"):
@@ -7685,7 +7686,8 @@ def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str,
     from .games.tm import impulses as _imp
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
-    st, entry, warnings = _imp.spend(gv.get("tm_impulse"), turn, faction, action, cp=cp, note=note, auto=auto)
+    st, entry, warnings = _imp.spend(gv.get("tm_impulse"), turn, faction, action, cp=cp, note=note, auto=auto,
+                                     fleet=fleet, start=start, arrive=arrive)
     gv["tm_impulse"] = st
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
