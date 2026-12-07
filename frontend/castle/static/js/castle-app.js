@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=99';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=98';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=100';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=99';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1447,6 +1447,9 @@ function _tmCtx(game) {
     reload: () => loadGameDetail(currentGameId),
     popes: () => TM_POPES,
     ruler: (f) => _effectiveRuler(currentGame || game, f),
+    senlis: () => openSenlisModal(currentGame || game),
+    barcelona: () => openBarcelonaModal(currentGame || game, 'a'),
+    barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
   };
 }
 let _quietReloadTimer = null;
@@ -8694,6 +8697,7 @@ async function renderTmDiplomacySegments(game) {
           <button class="btn-primary btn-sm tmd-int" data-y="1">Intervene</button> <button class="btn-secondary btn-sm tmd-int" data-y="0">Leave it isolated</button>` : `<p class="text-sm text-muted">Waiting for ${esc(nm(c.winner))}'s choice.</p>`);
     } else h += `<p class="text-sm text-muted">Waiting for ${esc(nm(w.current))} to declare.</p>`;
   }
+  if (me === 'france' && (_tmSenlisOpen(game) || _tmBarcelonaOpen(game))) h += `<div style="margin-top:.5rem;display:flex;gap:.35rem;flex-wrap:wrap">${_tmSenlisOpen(game) ? '<button class="btn-secondary btn-sm tmd-senlis" title="21.7: France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Senlis…</button>' : ''}${_tmBarcelonaOpen(game) ? '<button class="btn-secondary btn-sm tmd-barcelona" title="21.7 (a): France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Barcelona…</button>' : ''}</div>`;
   if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tmd-skipall" title="Close both segments: the players did them by hand">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tmd-err"></p>';
   sec.hidden = false;
@@ -8738,6 +8742,8 @@ async function renderTmDiplomacySegments(game) {
   qs('.tmd-nodow', sec)?.addEventListener('click', () => act('declare', { decls: [], espionage: espAns() }));
   sec.querySelectorAll('.tmd-join').forEach(b => b.addEventListener('click', () => act('muslim-join', { yes: b.dataset.y === '1' })));
   sec.querySelectorAll('.tmd-int').forEach(b => b.addEventListener('click', () => act('intervene', { yes: b.dataset.y === '1' })));
+  qs('.tmd-senlis', sec)?.addEventListener('click', () => openSenlisModal(game));
+  qs('.tmd-barcelona', sec)?.addEventListener('click', () => openBarcelonaModal(game, 'a'));
   qs('.tmd-skipall', sec)?.addEventListener('click', async () => {
     if (!confirm('Close the Ransom and War Segments for this turn (done by hand)?')) return;
     try { await CastleAPI.tmDiplomacyAct(game.id, 'skip', {}, null); await loadGameDetail(game.id); } catch (e) { err(e); }
@@ -8831,6 +8837,7 @@ async function renderTmSpring(game) {
     h += `${v.troops.length > 1 ? `<p class="text-xs text-muted">Your deployments are simultaneous: set them all, then confirm. Troops that arrive with one cannot leave again with the other; those already at a key can.</p>` : ''}
       <button class="btn-primary btn-sm tms-confirm">${v.troops.length > 1 ? 'Confirm my deployments' : 'Confirm'}</button>`;
   }
+  if (me === 'france' && v.current === 'france' && _tmBarcelonaOpen(game)) h += `<div style="margin-top:.5rem"><button class="btn-secondary btn-sm tms-barcelona" title="21.7 (c): give Spain two cards, or a random resource and a card">✒ Sign the Treaty of Barcelona (cards to Spain)…</button></div>`;
   if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tms-err"></p>';
   sec.hidden = false;
@@ -8888,6 +8895,7 @@ async function renderTmSpring(game) {
     });
   });
   qs('.tms-confirm', sec)?.addEventListener('click', () => act('deploy', { plans: collect.map(f => f()) }));
+  qs('.tms-barcelona', sec)?.addEventListener('click', () => openBarcelonaModal(game, 'c'));
   qs('.tms-skipall', sec)?.addEventListener('click', async () => {
     if (!confirm('Close the Spring deployments for this turn (done by hand)?')) return;
     try { await CastleAPI.tmSpringAct(game.id, 'skip', {}, null); await loadGameDetail(game.id); } catch (e) { err(e); }
@@ -9687,6 +9695,13 @@ function _formatLogEntryText(e) {
     case 'tm_vp_allah': return `⭐ The Muslim takes Rome for the first time (Turn ${d.turn}): Allah is Great, +5 VP for the rest of the game (22.3)`;
     case 'tm_vp_atlantic': return `⭐ Portugal holds every port from Tangier to Agadir (Turn ${d.turn}): Atlantic Coast Supremacy, +3 VP until a peace with the Muslim (22.3)`;
     case 'tm_vp_atlantic_lost': return `⭐ Portugal and the Muslim are at peace again: Atlantic Coast Supremacy lost, −3 VP (22.3)`;
+    case 'tm_rome_conquered': return `🏛 ${f(d.by)} takes <strong>Rome</strong> while at war with the Papacy (21.7): the Papacy becomes its ally after the Succession steps${Object.keys(d.papal_vp || {}).length ? `; ${Object.entries(d.papal_vp).map(([q, n]) => `${f(q)} +${n} VP for giving back Rome or Ravenna`).join(', ')}` : ''}${(d.displaced || []).length ? `; displaced: ${esc(d.displaced.map(x => typeof x === 'string' ? x : (x.text || x.space || '')).join(', '))}` : ''}`;
+    case 'tm_rome_muslim': return `☪ The Muslim takes <strong>Rome</strong> (21.7, 20.2): every Christian power is at war, for good, with both Muslim powers; the Papacy's influence markers back to their starting boxes${d.exile ? `; ${f(d.exile)} is the Papacy's ally in exile` : ''}`;
+    case 'tm_rome_retaken': return `🏛 Rome is back in Christian hands (${f(d.by)}); the wars with the Muslim powers stay (21.7)`;
+    case 'tm_barcelona': return d.mode === 'c'
+      ? `✒ France signs the <strong>Treaty of Barcelona</strong> in its Spring Deployment (21.7 c), giving Spain: ${esc((d.given || []).join(', '))}. The war state is unchanged.`
+      : `✒ France signs the <strong>Treaty of Barcelona</strong> (21.7 a)${(d.roussillon || []).length ? `: ${esc(d.roussillon.join(' and '))} to Aragon` : ''}${d.returned ? `; given back: ${Object.entries(d.returned).map(([q, v]) => `${esc(_tmFacName(q))} ${esc(v.join(', '))}`).join('; ')}` : ''}${d.vp ? `; ${esc(_tmFacName(d.vp_to))} +${d.vp} VP` : ''}${d.peace ? '; Spain and France at peace' : ''}`;
+    case 'tm_senlis': return `✒ France signs the <strong>Treaty of Senlis</strong> (21.7)${d.paid ? `, paying ${d.paid.how === 'resource' ? 'a random resource' : 'a card'}: ${esc(d.paid.card_name || '')}` : ''}. No Maximilian event this turn; he no longer intervenes over Metz${(d.removed || []).length ? `; Maximilian and his army (${d.units || 0}) leave ${esc(d.removed.join(', '))}` : ''}`;
     case 'tm_papacy_war': return `⚔️ ${f(d.faction)} declares war on <strong>the Papacy</strong> (21.7), paying a random card: ${esc(d.card_name || '')} (no Diplomatic Status check)`;
     case 'tm_dow': return `⚔️ ${f(d.faction)} declares war: ${(d.wars || []).map(x => `${esc(x.by)} → <strong>${esc(x.target)}</strong>`).join(', ')} (${d.cost} CP; paid with ${esc((d.paid || []).join(', ') || 'nothing')}${d.war_preparations ? `, War Preparations${d.drew ? ', and a card drawn' : ''}` : ''})`;
     case 'tm_dow_none': return `${f(d.faction)} declares no war${d.auto ? ' (none possible)' : ''}`;
@@ -12159,6 +12174,103 @@ async function doPlayHeadline(section) {
     errEl.textContent = e.message;
     if (btn) { btn.disabled = false; btn.textContent = `Play your Headline`; }
   }
+}
+
+// 21.7 Treaty of Senlis: France signs it alone (Diplomacy Phase, or extending its
+// impulse); after the Maximilian event it costs a random resource or a chosen card.
+async function openSenlisModal(game) {
+  const gv = game.game_variables || {};
+  const cost = !!gv.maximilian_played || (gv.tm_markers || []).some(m => m.kind === 'piece' && m.type === 'maximilian_played');
+  let cards = [];
+  if (cost) {
+    try { cards = (await CastleAPI.getHand(game.id, 'france')).filter(i => i.card && i.deck_type === 'main' && !i.card.is_home_card); }
+    catch (_) { cards = []; }
+  }
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '480px';
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Treaty of Senlis (1493)</h3></div>
+    <p class="text-sm" style="margin:.4rem 0 .6rem">France signs it alone (21.7). On this turn the Emperor Maximilian event cannot be
+      executed; from now on Maximilian no longer intervenes over Metz; if he is besieging Milan or Metz he leaves the map with his army.</p>
+    ${cost ? `<p class="text-sm"><strong>Maximilian was played:</strong> pay a random resource or a card you choose.</p>
+      <div class="flex gap" style="flex-wrap:wrap;align-items:center;margin:.3rem 0">
+        <label class="text-sm"><input type="radio" name="sen-pay" value="resource" checked> A random resource</label>
+        <label class="text-sm"><input type="radio" name="sen-pay" value="card" ${cards.length ? '' : 'disabled'}> This card:</label>
+        <select id="sen-card" ${cards.length ? '' : 'disabled'}>${cards.map(i => `<option value="${i.id}">${esc(i.card.name)}</option>`).join('')}</select></div>` : ''}
+    <div class="flex gap" style="justify-content:flex-end;margin-top:.6rem">
+      <button class="btn-ghost" id="sen-cancel">Cancel</button>
+      <button class="btn-primary" id="sen-go">Sign the treaty</button>
+    </div>
+    <p class="error-msg" id="sen-error" style="margin-top:.4rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#sen-cancel', box).addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  qs('#sen-go', box).addEventListener('click', async (ev) => {
+    const how = cost ? (box.querySelector('input[name="sen-pay"]:checked') || {}).value : null;
+    const body = how === 'card' ? { pay: 'card', card_id: +qs('#sen-card', box).value } : how ? { pay: how } : {};
+    ev.currentTarget.disabled = true;
+    try { await CastleAPI.tmSenlis(game.id, body, 'france'); close(); await loadGameDetail(game.id); }
+    catch (e) { ev.currentTarget.disabled = false; qs('#sen-error', box).textContent = e.message; }
+  });
+}
+// 21.7 Treaty of Barcelona signed by France without the card: (a) in the
+// Diplomacy Phase or extending its impulse; (c) in its Spring Deployment.
+function _tmBarcelonaOpen(game) {
+  const gv = game.game_variables || {};
+  return !gv.treaty_barcelona && !gv.naples_dissolved && (game.current_turn || 1) >= 2;
+}
+async function openBarcelonaModal(game, mode) {
+  let cards = [];
+  if (mode === 'c') {
+    try { cards = (await CastleAPI.getHand(game.id, 'france')).filter(i => i.card && i.deck_type === 'main' && !i.card.is_home_card); }
+    catch (_) { cards = []; }
+  }
+  const opts = cards.map(i => `<option value="${i.id}">${esc(i.card.name)}</option>`).join('');
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '500px';
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Treaty of Barcelona (1493)</h3></div>
+    ${mode === 'a' ? `<p class="text-sm" style="margin:.4rem 0 .6rem">France cedes the Roussillon spaces it controls to Aragon (non-Spanish units there are displaced);
+      each side gives back the other's home spaces it holds, and whoever gives back more fortified, strategic and key spaces gains the difference in VP;
+      Spain and France are at peace. The Treaty of Barcelona card leaves the game.</p>`
+    : `<p class="text-sm" style="margin:.4rem 0 .6rem">During your Spring Deployment you give Spain two cards you choose, or a random resource and one card you choose.
+      The war state stays as it is; the treaty counts as signed and its card leaves the game.</p>
+      <div class="text-sm"><label><input type="radio" name="bc-how" value="two" checked> Two cards:</label>
+        <select id="bc-c1">${opts}</select> <select id="bc-c2">${opts}</select></div>
+      <div class="text-sm" style="margin-top:.3rem"><label><input type="radio" name="bc-how" value="res"> A random resource and this card:</label>
+        <select id="bc-c3">${opts}</select></div>`}
+    <div class="flex gap" style="justify-content:flex-end;margin-top:.6rem">
+      <button class="btn-ghost" id="bc-cancel">Cancel</button>
+      <button class="btn-primary" id="bc-go">Sign the treaty</button>
+    </div>
+    <p class="error-msg" id="bc-error" style="margin-top:.4rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  if (mode === 'c' && cards.length > 1) qs('#bc-c2', box).selectedIndex = 1;
+  const close = () => overlay.remove();
+  qs('#bc-cancel', box).addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  qs('#bc-go', box).addEventListener('click', async (ev) => {
+    let body = { mode };
+    if (mode === 'c') {
+      const how = (box.querySelector('input[name="bc-how"]:checked') || {}).value;
+      body = how === 'res' ? { mode, resource: true, cards: [+qs('#bc-c3', box).value] }
+        : { mode, cards: [+qs('#bc-c1', box).value, +qs('#bc-c2', box).value] };
+    }
+    ev.currentTarget.disabled = true;
+    try { await CastleAPI.tmBarcelona(game.id, body, 'france'); close(); await loadGameDetail(game.id); }
+    catch (e) { ev.currentTarget.disabled = false; qs('#bc-error', box).textContent = e.message; }
+  });
+}
+function _tmSenlisOpen(game) {
+  const gv = game.game_variables || {};
+  const signed = !!((((gv.tm_vp || {}).flags || {}).france || {}).senlis);
+  const war = (gv.tm_markers || []).some(m => m.kind === 'unit' && (m.space === 'war_burgundy' || m.space === 'war_brittany'));
+  return !signed && !war && (game.current_turn || 1) >= 3;
 }
 
 function openMinorPowerModal(game) {

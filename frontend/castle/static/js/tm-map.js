@@ -3085,8 +3085,20 @@ function renderImpulse() {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
       <span class="error-msg" id="tm-papwar-err"></span></div>`;
   }
+  // 21.7 Treaty of Senlis: France may sign it by extending its impulse
+  const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
+  if (!ro && me === 'france' && S.ctx.senlis && (st.current === me || (last && last.kind !== 'pass' && last.player === me))
+      && !ffl.senlis && (S.game.current_turn || 1) >= 3
+      && !(gv.tm_markers || []).some(m => m.kind === 'unit' && (m.space === 'war_burgundy' || m.space === 'war_brittany'))) {
+    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-senlis="1" title="21.7: France extends its impulse to sign it">✒ Sign the Treaty of Senlis…</button></div>`;
+  }
+  if (!ro && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && (st.current === me || (last && last.kind !== 'pass' && last.player === me))) {
+    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-barcelona="1" title="21.7 (a): France extends its impulse to sign it">✒ Sign the Treaty of Barcelona…</button></div>`;
+  }
   bar.hidden = false;
   bar.innerHTML = h;
+  bar.querySelector('[data-senlis]')?.addEventListener('click', () => S.ctx.senlis());
+  bar.querySelector('[data-barcelona]')?.addEventListener('click', () => S.ctx.barcelona());
   bar.querySelector('[data-papwar]')?.addEventListener('click', async (ev) => {
     if (!confirm('Declare war on the Papacy? One random card from your hand is discarded (21.7).')) return;
     ev.currentTarget.disabled = true;

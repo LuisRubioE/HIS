@@ -1,0 +1,83 @@
+"""Who holds Rome (21.7, 20.2), checked after every write (castle/derived.py).
+
+Conquest of Rome: a Christian power at war with the Papacy that gains control
+of Rome takes the Papal alliance. The steps of the Succession for the Papacy
+follow (deactivation, Christian control markers off the Papal home spaces,
+Christian units displaced, 1 VP once a game for giving back Rome and Ravenna,
+the war with the Papacy over, five regulars and a squadron restored), and the
+Papacy becomes the conqueror's ally.
+
+The Muslim takes Rome: every Christian major power is at war, for good, with
+both Muslim powers; the Papacy's influence markers go back to their starting
+boxes; the Christian ally of the Papacy is its ally in exile (the 5 VP are
+tm_vp's Allah is Great)."""
+from typing import List, Tuple
+
+from ... import deck_engine as de
+from . import diplomacy as DIP
+from . import minors as MN
+
+CHRISTIAN = ("spain", "france", "portugal")
+MUSLIM_POWERS = ("nasrid", "north_africa")
+
+
+def _board(gv: dict, turn: int):
+    from types import SimpleNamespace
+    return de._TmBoard(SimpleNamespace(game_variables=gv), turn)
+
+
+def watch(gv: dict, turn: int) -> Tuple[dict, List[tuple]]:
+    """(new gv, [(journal kind, data)]); gv unchanged when nothing happens."""
+    if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return gv, []
+    b = _board(gv, turn)
+    pl = b.player_of(b.controller("rome"))
+    if pl in CHRISTIAN and DIP.relation(gv, pl, "papacy") == "war" and MN.papacy_ally(gv) != pl:
+        return _christian_conquest(dict(gv), turn, pl)
+    if pl == "muslim" and gv.get("tm_rome_muslim_turn") is None:
+        return _muslim_conquest(dict(gv), turn)
+    if pl != "muslim" and gv.get("tm_rome_muslim_turn") is not None and gv.get("tm_rome_muslim_held"):
+        gv = dict(gv)
+        gv["tm_rome_muslim_held"] = False                    # the perpetual wars stay; Rome is back in Christian hands
+        return gv, [("tm_rome_retaken", {"by": pl})]
+    return gv, []
+
+
+def _christian_conquest(gv: dict, turn: int, pl: str):
+    from . import events as EV
+    gv["tm_markers"] = list(gv["tm_markers"])
+    b = _board(gv, turn)
+    held = {s: b.player_of(b.controller(s)) for s in ("rome", "ravenna")}
+    at_war = [q for q in CHRISTIAN if DIP.relation(gv, q, "papacy") == "war"]
+    rep = {"by": pl, "deactivated": EV.deactivate(gv, "papacy", turn), "returned": []}
+    for s in EV._papal_spaces():                          # Christian control markers off the Papal home spaces
+        if b.player_of(b.controller(s)) in CHRISTIAN:
+            de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "papacy")
+            rep["returned"].append(s)
+    rep.update(EV._papal_succession(gv, turn, held, at_war))
+    # the Papacy allied with the conqueror
+    gv["papacy_ally"] = pl
+    ms = gv["tm_markers"]
+    rep["moved"] = MN.transfer_spaces(ms, _board(gv, turn), de._tm_board_def(), "papacy", None, MN.MAIN_POWER[pl])
+    gv["tm_markers"] = ms
+    return gv, [("tm_rome_conquered", rep)]
+
+
+def _muslim_conquest(gv: dict, turn: int):
+    from . import events as EV
+    exile = MN.papacy_ally(gv)
+    gv["tm_rome_muslim_turn"] = turn
+    gv["tm_rome_muslim_held"] = True
+    if exile:
+        gv["papacy_ally_exile"] = exile
+    wars = []
+    for q in CHRISTIAN:
+        for mu in MUSLIM_POWERS:
+            if mu == "nasrid" and gv.get("nasrids_surrender"):
+                continue
+            if DIP.relation(gv, q, mu) != "war":
+                DIP._set_relation(gv, q, mu, "war")
+                wars.append(f"{q}-{mu}")
+    gv["tm_muslim_perpetual_war"] = True
+    EV.reset_infl(gv, "papacy")
+    return gv, [("tm_rome_muslim", {"turn": turn, "exile": exile, "wars": wars})]

@@ -4069,10 +4069,17 @@ INITIAL_GARRISON = {"milan": 8, "metz": 4}
 def _maximilian(port, player):
     gv = port.gv()
     rep = {"nid": "TM-013", "player": player, "units": []}
+    from . import treaties as TR
+    if TR.senlis_blocks_maximilian(gv, port.turn()):
+        rep["note"] = "not executed: the Treaty of Senlis was signed this turn (21.7); the card is for CP only"
+        port.log("tm_event", rep)
+        return None
     b = _board(gv, port.turn())
     sg = E.sieges(gv)
-    # 3: Milan and Metz back to their starting garrison while independent and not besieged
+    # 3: Milan and Metz back to their starting garrison while independent and not besieged (not Metz after Senlis)
     for s, n in INITIAL_GARRISON.items():
+        if s not in TR.maximilian_cities(gv):
+            continue
         if s in sg or b.controller(s) not in ("independent", None) or b.player_of(b.controller(s)):
             continue
         have = _units_of(gv, s, ("independent",))
@@ -4810,14 +4817,18 @@ def _zahara(port, player):
 
 
 # TM-118 Treaty of Barcelona 1493 (20.7)
-def _barcelona(port, player):
-    gv = port.gv()
-    turn = port.turn()
-    rep = {"nid": "TM-118", "player": player}
-    if turn == 1 or gv.get("naples_dissolved"):
-        rep["note"] = "the Treaty cannot be signed on Turn 1 nor after the Death of Ferrante of Naples (20.7)"
-        port.log("tm_event", rep)
-        return None
+def barcelona_problem(gv: dict, turn: int) -> Optional[str]:
+    if (gv or {}).get("treaty_barcelona"):
+        return "The Treaty of Barcelona is signed already"
+    if turn == 1 or (gv or {}).get("naples_dissolved"):
+        return "the Treaty cannot be signed on Turn 1 nor after the Death of Ferrante of Naples (20.7)"
+    return None
+
+
+def barcelona_apply(gv: dict, turn: int, rep: dict) -> dict:
+    """The Treaty of Barcelona signed by its event (b) or by France (a): Ferdinand
+    to Barcelona, Roussillon to Aragon, the home spaces given back with their VP,
+    and peace between Spain and France."""
     d = de._tm_board_def()
     b = _board(gv, turn)
     # Ferdinand to Barcelona, even captive; to Zaragoza if Spain does not hold Barcelona; else he stays
@@ -4865,6 +4876,19 @@ def _barcelona(port, player):
     if DIP.relation(gv, "france", "spain") == "war":
         DIP._set_relation(gv, "france", "spain", None)
         rep["peace"] = True
+    return gv
+
+
+def _barcelona(port, player):
+    gv = port.gv()
+    turn = port.turn()
+    rep = {"nid": "TM-118", "player": player}
+    why = barcelona_problem({k: v for k, v in gv.items() if k != "treaty_barcelona"}, turn)
+    if why:
+        rep["note"] = why
+        port.log("tm_event", rep)
+        return None
+    gv = barcelona_apply(gv, turn, rep)
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None

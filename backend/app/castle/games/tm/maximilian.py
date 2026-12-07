@@ -47,7 +47,8 @@ IND = ["independent"]
 
 def besieged_by_france(gv: dict) -> List[str]:
     """Milan and Metz under a French siege now."""
-    return [c for c in CITIES if (E.sieges(gv).get(c) or {}).get("powers")
+    from .treaties import maximilian_cities
+    return [c for c in maximilian_cities(gv) if (E.sieges(gv).get(c) or {}).get("powers")
             and all(E.player_of(q) == "france" for q in E.sieges(gv)[c]["powers"])]
 
 
@@ -188,8 +189,9 @@ def end(port, st: dict) -> dict:
 # ── step 2: reconquering a French-held Milan or Metz ────────────────────────────
 
 def french_held(gv: dict, turn: int) -> List[str]:
+    from .treaties import maximilian_cities
     b = E.board(gv, turn)
-    return [c for c in CITIES if E.player_of(b.controller(c)) == "france"]
+    return [c for c in maximilian_cities(gv) if E.player_of(b.controller(c)) == "france"]
 
 
 def campaign(gv: dict) -> Optional[dict]:

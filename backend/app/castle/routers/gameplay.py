@@ -2406,6 +2406,163 @@ def tm_papacy_war(
     return res
 
 
+def _tm_treaty_window(db, game, what: str) -> None:
+    """21.7: France signs a treaty by extending its own impulse in the Action
+    Phase, or announcing it in the Diplomacy Phase (before the Headlines)."""
+    from ..games.tm import impulses as tm_imp
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    st = gv.get("tm_impulse") or {}
+    if gv.get("tm_winter_started_turn") == turn:
+        raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
+    if st.get("turn") == turn:                       # the Action Phase has begun: on France's own impulse
+        if tm_imp.budget(st, turn, "france") is None and st.get("current") != "france":
+            raise HTTPException(400, "In the Action Phase France signs it by extending its own impulse (21.7)")
+    elif db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
+        raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
+
+
+class _BarcelonaIn(BaseModel):
+    mode: str = "a"                     # a: cede Roussillon, give back the home spaces, peace | c: cards to Spain in the Spring
+    cards: List[int] = []               # c: the cards France chooses (two, or one with a random resource)
+    resource: bool = False              # c: one random resource and one chosen card
+
+
+@router.post("/games/{game_id}/tm/barcelona")
+def tm_barcelona(
+    game_id: int, data: _BarcelonaIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """21.7 Treaty of Barcelona signed by France without the card. (a) extending
+    its impulse or in the Diplomacy Phase: Roussillon to Aragon, the home spaces
+    given back with their VP, peace with Spain. (c) in France's Spring Deployment:
+    two chosen cards, or a random resource and a chosen card, to Spain; the war
+    state stays as it is. Either way the Treaty of Barcelona card leaves the game."""
+    from ..games.tm import events as tm_ev
+    from ..games.tm import spring as tm_spring
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if player != "france":
+        raise HTTPException(400, "France signs the Treaty of Barcelona this way")
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    why = tm_ev.barcelona_problem(gv, turn)
+    if why:
+        raise HTTPException(400, why[0].upper() + why[1:])
+    fr = next((p for p in game.players if p.faction == "france"), None)
+    sp = next((p for p in game.players if p.faction == "spain"), None)
+    rep = {"mode": data.mode, "turn": turn}
+    if data.mode == "a":
+        _tm_treaty_window(db, game, "The Treaty of Barcelona")
+        new_gv = tm_ev.barcelona_apply(dict(gv), turn, rep)
+        deck_engine._tm_save_gv(db, game, new_gv)
+    elif data.mode == "c":
+        st = tm_spring.state(game)
+        if not st or st.get("stage") not in ("naval", "troops") or tm_spring._current(st) != "france":
+            raise HTTPException(400, "Way (c) is only during France's Spring Deployment (21.7)")
+        if fr is None or sp is None:
+            raise HTTPException(400, "Nobody plays France or Spain")
+        want = 1 if data.resource else 2
+        ids = list(dict.fromkeys(data.cards or []))
+        if len(ids) != want:
+            raise HTTPException(400, "Give Spain two cards you choose, or a random resource and one card you choose (21.7)")
+        insts = [db.get(castle_models.CastleGameCardInstance, i) for i in ids]
+        if any(i is None or i.game_id != game.id or i.held_by_player_id != fr.id or i.state != "in_hand" or i.deck_type != "main"
+               for i in insts):
+            raise HTTPException(400, "Choose cards from France's hand")
+        given = []
+        try:
+            if data.resource:
+                res = [i for i in db.query(castle_models.CastleGameCardInstance).filter(
+                    castle_models.CastleGameCardInstance.game_id == game.id,
+                    castle_models.CastleGameCardInstance.state == "in_hand",
+                    castle_models.CastleGameCardInstance.held_by_player_id == fr.id,
+                    castle_models.CastleGameCardInstance.deck_type.in_(("naval", "caravan"))).all()
+                    if not deck_engine._is_home(i.card)]
+                if not res:
+                    raise ValueError("France has no resource: give two cards instead")
+                pick = rng_for(db, game).choice(res, key=lambda i: i.id, why="Treaty of Barcelona: a random resource")
+                deck_engine.give_card(db, game, fr, sp, pick, current_user.id, current_user.display_name,
+                                      notes="Treaty of Barcelona", random=True)
+                given.append(pick.card.name)
+            for i in insts:
+                deck_engine.give_card(db, game, fr, sp, i, current_user.id, current_user.display_name,
+                                      notes="Treaty of Barcelona")
+                given.append(i.card.name)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        rep["given"] = given
+    else:
+        raise HTTPException(400, "mode is a or c")
+    deck_engine.tm_activate_toggle(db, game, "treaty_barcelona", "TM-118", current_user.id, current_user.display_name,
+                                   actor_faction="france")
+    deck_engine._tm_save_gv(db, game, dict(game.game_variables or {}))
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_barcelona", rep)
+    db.commit()
+    return rep
+
+
+class _SenlisIn(BaseModel):
+    pay: Optional[str] = None          # "resource" (a random one) | "card" (card_id) once Maximilian was played
+    card_id: Optional[int] = None
+
+
+@router.post("/games/{game_id}/tm/senlis")
+def tm_senlis(
+    game_id: int, data: _SenlisIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """21.7 Treaty of Senlis: France signs it alone, extending its impulse in the
+    Action Phase or announcing it in the Diplomacy Phase (before the Headlines);
+    Turn 3 or later, no Foreign War against Burgundy or Brittany; after the
+    Maximilian event it costs a random resource or a card France chooses."""
+    from ..games.tm import treaties as TR
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if player != "france":
+        raise HTTPException(400, "Only France signs the Treaty of Senlis")
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    why = TR.senlis_problem(gv, turn)
+    if why:
+        raise HTTPException(400, why)
+    _tm_treaty_window(db, game, "The Treaty of Senlis")
+    pl = next((p for p in game.players if p.faction == "france"), None)
+    if pl is None:
+        raise HTTPException(400, "Nobody plays France")
+    paid = None
+    if TR.senlis_cost(gv):
+        try:
+            if data.pay == "resource":
+                inst = deck_engine.random_discard_from_hand(db, game, pl, "resources", current_user.id, current_user.display_name)
+            elif data.pay == "card" and data.card_id:
+                inst = db.get(castle_models.CastleGameCardInstance, data.card_id)
+                if inst is None or inst.game_id != game.id or inst.deck_type != "main":
+                    raise ValueError("Choose a card from France's hand")
+                deck_engine.discard_from_hand(db, game, pl, inst, current_user.id, current_user.display_name,
+                                              notes="Treaty of Senlis")
+            else:
+                raise ValueError("Maximilian was played: pay a random resource or a card you choose (21.7)")
+        except ValueError as e:
+            msg = str(e)
+            if "No eligible" in msg:
+                msg = "France has no resource to pay with (21.7): choose a card instead, or it cannot be signed"
+            raise HTTPException(400, msg)
+        paid = {"how": data.pay, "card_name": inst.card.name}
+    new_gv, rep = TR.senlis_sign(game.game_variables or {}, turn)
+    deck_engine._tm_save_gv(db, game, new_gv)
+    rep.update(paid=paid, removed=[deck_engine._tm_board_def()["spaces"].get(x, {}).get("name", x) for x in rep["removed"]])
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_senlis", rep)
+    db.commit()
+    return rep
+
+
 @router.get("/games/{game_id}/tm/actions")
 def tm_actions_menu(
     game_id: int, faction: Optional[str] = Query(None),

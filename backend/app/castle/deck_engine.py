@@ -483,15 +483,24 @@ def _add_new_turn_cards(
         if card.available_condition:
             if not game_variables.get(card.available_condition, False):
                 continue
+        # 21.7: the Treaty of Barcelona card leaves the game once the treaty is
+        # signed (by France without it) or after the Death of Ferrante of Naples
+        gone = (game.game_type_code == "tm" and card.card_natural_id == "TM-118"
+                and (game_variables.get("treaty_barcelona") or game_variables.get("naples_dissolved")))
         inst = models.CastleGameCardInstance(
             game_id=game.id,
             card_id=card.id,
             deck_type=card.deck_type,
-            state="in_deck",
+            state="removed" if gone else "in_deck",
             turn_entered=turn,
         )
         db.add(inst)
         db.flush()
+        if gone:
+            _log(db, game.id, turn, user_id, user_name, "toggle_card_removed", {
+                "toggle": "treaty_barcelona", "card_natural_id": card.card_natural_id, "card_name": card.name,
+                "from_state": "entering the deck"}, card_instance_id=inst.id)
+            continue
         _log(db, game.id, turn, user_id, user_name, "card_entered_deck", {
             "card_name": card.name,
             "card_natural_id": card.card_natural_id,
@@ -1098,6 +1107,28 @@ def tm_watch_treaties(db: Session, game: models.CastleGame, user_id: Optional[in
         _tm_save_gv(db, game, gv)
         _log(db, game.id, turn, user_id, user_name, "tm_alcacovas_broken", {})
         tm_force_card_to_removed(db, game, "TM-031", user_id, user_name, reason="peace_alcacovas_broken")
+
+
+def tm_watch_map(db: Session, game: models.CastleGame, user_id: Optional[int] = None, user_name: str = "CASTLE") -> None:
+    """After every write (castle/derived.py), not only after a map save: who holds
+    Rome (21.7 games/tm/rome.py), the powers' home keys (22.1), the treaties read
+    from the map, and an automatic military victory (22.2)."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "tm" or game.status != "active" or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return
+    from .games.tm import rome as _rome
+    turn = game.current_turn or 1
+    new, logs = _rome.watch(dict(gv), turn)
+    if logs:
+        game.game_variables = new
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        for kind, data in logs:
+            _log(db, game.id, turn, user_id, user_name, kind, data)
+    tm_watch_power_status(db, game, user_id, user_name)
+    tm_watch_treaties(db, game, user_id, user_name)
+    tm_watch_autowin(db, game, user_id, user_name)
 
 
 def tm_peace_signed_cleanup(db: Session, game: models.CastleGame) -> None:
