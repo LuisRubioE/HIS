@@ -401,6 +401,12 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/land-battle/cancel${q}`);
   },
+  async ieEffects(gameId) {
+    return _request('GET', `/games/${gameId}/ie/effects`);
+  },
+  async ieSetEffect(gameId, key, on, power = null) {
+    return _request('POST', `/games/${gameId}/ie/effects`, { key, on, power });
+  },
   async ieCombatTech(gameId, tech) {
     return _request('POST', `/games/${gameId}/ie/combat-tech`, tech);
   },

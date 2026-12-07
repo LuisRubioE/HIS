@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=101';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=102';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=103';
 import { renderIeMap, ieBusy } from './ie-map.js?v=21';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
@@ -7137,6 +7137,15 @@ function renderInfoPanel(game, deckState) {
     _wireTmToggles(tmDiv, game);
   }
 
+  // IE: the events whose effect lasts (castle/games/ie/effects.py)
+  if (game.game_type_code === 'ie') {
+    const ieDiv = el('div', 'panel mb');
+    ieDiv.id = 'ie-effects-panel';
+    ieDiv.innerHTML = '<div class="section-title">IE Lasting Events</div><p class="text-xs text-muted">Loading…</p>';
+    sec.appendChild(ieDiv);
+    _renderIeEffects(ieDiv, game, !isObserver);
+  }
+
   // TM Settlements & Caravans panel
   if (game.game_type_code === 'tm' && !isObserver) {
     renderSettlementsPanel(game, sec);
@@ -10531,6 +10540,55 @@ function _formatLogEntryText(e) {
 
     default: return e.action_type.replace(/_/g, ' ');
   }
+}
+
+// ── IE lasting events ───────────────────────────────────────────────────────
+// Playing the card as an event turns its switch on by itself; a player may also
+// turn one on or off here (the journal records who). "CASTLE applies it": the
+// server uses it in battles, Industrialization or manpower; the rest are reminders.
+const _IE_POWERS = { germany: 'Germany', uk: 'UK', france: 'France', austria: 'Austria-Hungary',
+  russia: 'Russia', ottoman: 'Ottoman' };
+const _IE_SPAN = { game: 'rest of the game', turn: 'this turn', two_turns: 'this turn and the next' };
+
+async function _renderIeEffects(box, game, canEdit) {
+  let effects;
+  try { effects = (await CastleAPI.ieEffects(game.id)).effects || []; }
+  catch (err) { box.innerHTML = `<div class="section-title">IE Lasting Events</div><p class="error-msg">${esc(err.message)}</p>`; return; }
+  const row = (e) => {
+    const who = e.who ? `<select class="hs-input ie-eff-who" data-key="${esc(e.key)}" style="width:auto;font-size:.75rem" ${canEdit && !e.on ? '' : 'disabled'}>
+        ${Object.entries(_IE_POWERS).map(([k, n]) => `<option value="${k}"${(e.by || activeFaction) === k ? ' selected' : ''}>${n}</option>`).join('')}
+      </select>` : '';
+    return `<div class="toggle-wrap" style="margin-top:.4rem" title="${esc(e.text)}">
+      <label class="toggle">
+        <input type="checkbox" class="ie-eff-input" data-key="${esc(e.key)}" ${e.on ? 'checked' : ''} ${canEdit ? '' : 'disabled'}>
+        <span class="toggle-slider"></span>
+      </label>
+      <span class="text-sm">${esc(e.name)} <span class="text-xs text-muted">(${esc(e.card)}, ${_IE_SPAN[e.span] || e.span}${e.on && e.by ? `, ${esc(_IE_POWERS[e.by] || e.by)}` : ''})</span>
+        ${e.applied ? '<span class="text-xs" style="color:var(--success,#3a7)"> CASTLE applies it</span>' : '<span class="text-xs text-muted"> reminder</span>'}</span>
+      ${who}
+      ${e.on ? `<div class="text-xs text-muted" style="margin-left:2.6rem">${esc(e.text)}</div>` : ''}
+    </div>`;
+  };
+  const on = effects.filter(e => e.on), off = effects.filter(e => !e.on);
+  box.innerHTML = `<div class="section-title">IE Lasting Events</div>
+    <p class="text-xs text-muted">Playing the card as an event turns it on by itself. Hover for the card's effect.</p>
+    ${on.length ? on.map(row).join('') : '<p class="text-xs text-muted">None in force.</p>'}
+    <details style="margin-top:.5rem"><summary class="text-xs">Not in force (${off.length})</summary>${off.map(row).join('')}</details>`;
+  box.querySelectorAll('.ie-eff-input').forEach(input => input.addEventListener('change', async () => {
+    const key = input.dataset.key, val = input.checked;
+    const e = effects.find(x => x.key === key);
+    if (!val && !confirm(`Turn ${e.name} off? Do it only to correct a mistake: the card's event is what turns it on.`)) {
+      input.checked = true; return;
+    }
+    const power = e.who ? (box.querySelector(`.ie-eff-who[data-key="${key}"]`)?.value || null) : null;
+    try {
+      await CastleAPI.ieSetEffect(game.id, key, val, power);
+      const [g2, log] = await Promise.all([CastleAPI.getGame(currentGameId), CastleAPI.getLog(currentGameId)]);
+      currentGame = g2;
+      renderInfoPanel(currentGame, []);
+      renderLog(log);
+    } catch (err) { alert(err.message); input.checked = !val; }
+  }));
 }
 
 // ── TM Toggles ──────────────────────────────────────────────────────────────

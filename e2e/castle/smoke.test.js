@@ -274,6 +274,26 @@ async function checkTmPlayerClosed(page) {
   await page.locator('#tm-place-panel [data-act="close"]').click();
 }
 
+// IE: the lasting events panel; a player turns Dreyfus Affair on by hand and
+// the server has it (castle/games/ie/effects.py).
+async function checkIeEffects(page, who) {
+  const gid = M.games.ie.id;
+  await page.waitForFunction(() => /Machine Guns/.test(document.querySelector('#ie-effects-panel')?.textContent || ''),
+    null, { timeout: 20000 });
+  await page.evaluate(() => {
+    const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
+    i.checked = true;
+    i.dispatchEvent(new Event('change'));
+  });
+  await page.waitForFunction(() => {
+    const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
+    return i && i.checked && !i.closest('details');
+  }, null, { timeout: 20000 });
+  const fx = (await api(who, 'GET', `/games/${gid}/ie/effects`)).effects;
+  assert.ok(fx.find(e => e.key === 'dreyfus_affair').on, 'IE: Dreyfus Affair in force');
+  await api(who, 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
+}
+
 // PIP: add one unit to a stack through the city panel; the map is saved
 // whole (never emptied) with the stack one stronger.
 async function checkPipMap(page, who) {
@@ -388,6 +408,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'tm') await checkTmPlayerClosed(ctx.page);
         if (code === 'pip') await checkPipMap(ctx.page, who);
         if (code === 'cos') await checkCosCalendar(ctx.page);
+        if (code === 'ie') await checkIeEffects(ctx.page, who);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
     });

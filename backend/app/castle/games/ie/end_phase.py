@@ -101,10 +101,12 @@ def austrian_citizenships(markers: list, board: dict) -> List[str]:
 
 # ── 20.5 ─────────────────────────────────────────────────────────────────────
 
-def manpower(markers: list, board: dict, counts: Dict[str, Dict[str, int]], bonus: Dict[str, int]) -> Dict[str, dict]:
+def manpower(markers: list, board: dict, counts: Dict[str, Dict[str, int]], bonus: Dict[str, int],
+             extra: Optional[Dict[str, tuple]] = None) -> Dict[str, dict]:
     """Every manpower marker's new value: {marker type: {'power', 'value', 'why'}}.
     counts: each power's {'t', 'c'} keys (ie_tracks.key_counts); bonus: the
-    powers with a +1 already earned."""
+    powers with a +1 already earned; extra: {power: (v, why)} from lasting events
+    (The Young Turks)."""
     out = {}
     for p in IE_PLAYERS:
         k = counts.get(p) or {"t": 0, "c": 0}
@@ -125,6 +127,8 @@ def manpower(markers: list, board: dict, counts: Dict[str, Dict[str, int]], bonu
                 v, why = v + 1, why + f", +1 for {k['c']} colonial keys"
         if bonus.get(p):
             v, why = v + 1, why + (", +1 Imperial Germany" if p == "germany" else ", +1 A New Way Forward")
+        if (extra or {}).get(p):
+            v, why = v + extra[p][0], why + ", " + extra[p][1]
         out[f"{p}_manpower"] = {"power": p, "value": v, "why": why}
     return out
 
@@ -255,7 +259,7 @@ def militarism_problem(markers: list, p: str, choice: dict) -> Optional[str]:
 # ── all of it ────────────────────────────────────────────────────────────────
 
 def run(markers: list, board: dict, counts: Dict[str, Dict[str, int]], militarism: Dict[str, dict],
-        bonus: Dict[str, int], turn: int) -> dict:
+        bonus: Dict[str, int], turn: int, extra: Optional[Dict[str, tuple]] = None) -> dict:
     """In place on markers (a copy of the game's). militarism: each power's
     choice this turn; bonus: {power: turn earned}, updated in place. Returns the
     report for the journal."""
@@ -272,7 +276,7 @@ def run(markers: list, board: dict, counts: Dict[str, Dict[str, int]], militaris
     if "austria" not in bonus and len(cits) >= CITIZENSHIP_BONUS:
         bonus["austria"] = turn
     rep["citizenships"] = cits
-    new = manpower(markers, board, counts, bonus)
+    new = manpower(markers, board, counts, bonus, extra)
     mp, over = [], []
     for t, v in new.items():
         m = _one(markers, t)

@@ -734,6 +734,43 @@ def ie_combat_tech(
     return r
 
 
+class IeEffectIn(BaseModel):
+    key: str
+    on: bool
+    power: Optional[str] = None        # the player it is for (Extreme Militarism, Second Industrial Revolution...)
+
+
+@router.get("/games/{game_id}/ie/effects")
+def ie_effects_view(game_id: int, db: Session = Depends(get_db),
+                    current_user: his_models.User = Depends(get_castle_user)):
+    """The events whose effect lasts, and which are in force now (castle/games/ie/effects.py)."""
+    from ..games.ie import effects as _eff
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "ie":
+        raise HTTPException(400, "Lasting events are an Imperial Elegy feature")
+    return {"effects": _eff.view(game.game_variables or {}, deck_engine._current_turn(db, game.id))}
+
+
+@router.post("/games/{game_id}/ie/effects")
+def ie_effects_set(game_id: int, data: IeEffectIn, db: Session = Depends(get_db),
+                   current_user: his_models.User = Depends(get_castle_user)):
+    """Turn a lasting event's effect on or off by hand (the card's event does it by
+    itself). Any player or the moderator; the journal records who."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "ie":
+        raise HTTPException(400, "Lasting events are an Imperial Elegy feature")
+    if not _ie_is_mod(db, game, current_user) and not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        r = deck_engine.ie_set_effect(db, game, data.key, data.on, data.power,
+                                      current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"effects": r}
+
+
 class IeNavalStart(BaseModel):
     space: str
     against: list = []                 # the enemy players (default: whoever has ships there)

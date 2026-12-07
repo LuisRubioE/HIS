@@ -5706,6 +5706,7 @@ def ie_industrialize(
     if game.game_type_code != "ie":
         raise ValueError("Industrialization is only available in Imperial Elegy")
     from .games.ie import industrialize as _ind
+    from .games.ie import effects as _eff
     from . import ie_tracks as _iet
     turn = turn if turn is not None else _current_turn(db, game.id)
     gv = dict(game.game_variables or {})
@@ -5724,7 +5725,7 @@ def ie_industrialize(
         pl = players[f]
         extra = dict(pl.extra_state or {})
         auto = bool(extra.get("auto_industrialization"))
-        bonus = 1 if f in dom else 0
+        bonus = (1 if f in dom else 0) + _eff.industrialization_bonus(gv, turn, f)
         die = None if auto else rng.die(why=f"IE 20.6 Industrialization: {f}")
         r = _ind.roll_one(f, invested[f], auto, bonus, die)
         moved = None
@@ -5817,7 +5818,8 @@ def ie_end_phase_steps(
         if p.status == "confirmed" and p.faction in _ep.IE_PLAYERS and c and c.get("turn") == turn:
             militarism[p.faction] = {"kind": c.get("kind"), "space": c.get("space")}
     bonus = dict(gv.get("ie_manpower_bonus") or {})
-    rep = _ep.run(markers, board, counts, militarism, bonus, turn)
+    from .games.ie import effects as _eff
+    rep = _ep.run(markers, board, counts, militarism, bonus, turn, extra=_eff.manpower_bonus(gv))
     gv["ie_markers"] = markers
     gv["ie_manpower_bonus"] = bonus
     gv["ie_end_steps_turn"] = turn
@@ -5969,6 +5971,9 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
     mods = _b.modifiers(board, markers, att, dfn, af, df)
     apow = {u["_power"] for u in af}
     dpow = {u["_power"] for u in df}
+    from .games.ie import effects as _eff            # Prussian Military Tradition, Dreyfus Affair
+    for side, lst in _eff.battle_modifiers(game.game_variables or {}, st.get("turn"), st["attacker"], apow, dpow).items():
+        mods[side] = list(mods[side]) + lst
     main_def = st.get("main_defender") or _b.main_defender(board, df)[0]
     after = st.get("step") not in ("att", "def")
     return dict(st, modifiers=mods, main_defender=main_def,
@@ -6330,14 +6335,53 @@ def ie_land_battle_cancel(db: Session, game: models.CastleGame, player: Optional
     _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_cancelled", {"att": st["att"], "dfn": st["dfn"]})
 
 
+def ie_effect_from_card(db: Session, game: models.CastleGame, card: models.CastleCard, faction: Optional[str],
+                        turn: int, user_id: Optional[int], user_name: str) -> None:
+    """An event whose effect lasts (castle/games/ie/effects.py), played as the
+    event: its switch goes on from this turn, for the player who played it."""
+    from .games.ie import effects as _eff
+    e = _eff.BY_CARD.get(card.card_natural_id)
+    if not e:
+        return
+    gv = dict(game.game_variables or {})
+    _eff.set_effect(gv, e["key"], True, turn, faction)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
+        "toggle": e["key"], "card_natural_id": card.card_natural_id, "card_name": card.name, "by": faction})
+
+
+def ie_set_effect(db: Session, game: models.CastleGame, key: str, on: bool, power: Optional[str],
+                  user_id: int, user_name: str) -> list:
+    """A lasting event's switch turned on or off by hand (castle/games/ie/effects.py)."""
+    from .games.ie import effects as _eff
+    if key not in _eff.BY_KEY:
+        raise ValueError("Unknown effect")
+    turn = _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    if _eff.active(gv, key, turn) != bool(on) or (on and power and _eff.by(gv, key) != power):
+        _eff.set_effect(gv, key, bool(on), turn, power)
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "ie_effect", {
+            "toggle": key, "card_natural_id": _eff.BY_KEY[key]["card"], "on": bool(on), "by": power})
+    return _eff.view(gv, turn)
+
+
 def ie_set_combat_tech(db: Session, game: models.CastleGame, machine_guns: Optional[bool],
                        hydraulic_recoil: Optional[bool], user_id: int, user_name: str) -> dict:
     """18.5: Machine Guns and Hydraulic Recoil in effect (once their events are played)."""
     gv = dict(game.game_variables or {})
     ch = {}
-    for k, v in (("ie_machine_guns", machine_guns), ("ie_hydraulic_recoil", hydraulic_recoil)):
+    from .games.ie import effects as _eff
+    for key, k, v in (("machine_guns", "ie_machine_guns", machine_guns),
+                      ("hydraulic_recoil", "ie_hydraulic_recoil", hydraulic_recoil)):
         if v is not None and bool(gv.get(k)) != bool(v):
-            gv[k] = bool(v)
+            _eff.set_effect(gv, key, bool(v), _current_turn(db, game.id))
             ch[k] = bool(v)
     if ch:
         game.game_variables = gv
@@ -7834,6 +7878,7 @@ def play_card(
             gv["dual_monarchy_played"] = True
             game.game_variables = gv
             db.flush()
+        ie_effect_from_card(db, game, card, player.faction, turn, user_id, user_name)
 
     # TM toggle-linked cards: auto-flip the toggle when played as event.
     if play_type == "event":
