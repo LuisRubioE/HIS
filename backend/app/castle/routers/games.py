@@ -1303,17 +1303,14 @@ def pip_romanos_pick(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Romanos IV's accession: the Seljuk, the HRE or the Normans choose one
-    Byzantine key to put in unrest. Strictly the power's own player — neither
-    the moderator nor an admin may choose on its behalf."""
+    Byzantine key to put in unrest. The power's player, or the moderator for
+    it (castle/acting.py); never a site admin as such."""
     game = _get_game_or_404(db, game_id)
     if game.game_type_code != "pip":
         raise HTTPException(400, "Romanos' unrest is a PIP-only step")
-    owns_seat = any(
-        p.user_id == current_user.id and p.faction == faction and p.status == "confirmed"
-        for p in game.players
-    )
-    if not owns_seat:
-        raise HTTPException(403, f"Only {faction}'s own player can choose its key")
+    from .. import acting
+    if acting.seat_for(db, game, current_user.id, faction) is None:
+        raise HTTPException(403, f"Only {faction}'s player (or the moderator) can choose its key")
     try:
         deck_engine._pip_romanos_pick(
             db, game, faction, city, current_user.id, current_user.display_name)

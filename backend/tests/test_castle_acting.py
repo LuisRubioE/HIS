@@ -144,3 +144,38 @@ def test_the_moderator_clears_a_stuck_pending_state(new_game, admin_api, player_
     assert snap.reason == "mod_clear"
     log = (db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="mod_cleared_pending").one())
     assert log.action_data["reason"] == "the besieger left"
+
+
+def test_the_moderator_chooses_romanos_unrest_for_a_power(new_game, admin_api, player_api, db):
+    from app.castle import deck_engine
+    gid = new_game("pip")["id"]
+    game = db.get(cm.CastleGame, gid)
+    two = sorted(deck_engine._PIP_KEY_CITIES)[:2]          # two keys Byzantium controls, for the test
+    game.game_variables = dict(game.game_variables or {},
+                               pip_markers=[{"city": c, "kind": "control", "power": "byzantium"} for c in two],
+                               pip_romanos={"active": True, "pickers": ["seljuk", "hre"], "picks": {}, "turn": 1})
+    db.commit()
+    keys = deck_engine._pip_romanos_eligible_keys(game)
+    assert len(keys) >= 2
+    # another player may not choose for the Seljuk; the moderator may
+    r = player_api("p2")("POST", f"/games/{gid}/pip/romanos/pick", json={"faction": "seljuk", "city": keys[0]}, ok=False)
+    assert r.status_code == 403
+    admin_api("POST", f"/games/{gid}/pip/romanos/pick", json={"faction": "seljuk", "city": keys[0]})
+    db.expire_all()
+    line = (db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="pip_romanos_unrest")
+            .order_by(cm.CastleActionLog.sequence_number.desc()).first())
+    assert line.action_data["by_moderator"] == "seljuk" and line.user_name.endswith("(the moderator, for Seljuk)")
+
+
+def test_a_named_faction_in_the_ocean_actions_must_be_the_callers(new_game, admin_api, player_api):
+    gid = new_game("tm")["id"]
+    r = player_api("p1")("POST", f"/games/{gid}/tm/colonies/ocean/ocean_1/random-to-hand",
+                         params={"faction": "spain"}, ok=False)
+    assert r.status_code == 403                    # Muslim naming Spain
+
+
+def test_the_moderator_sees_a_cos_power_as_its_player(new_game, admin_api, player_api):
+    gid = new_game("cos")["id"]
+    assert admin_api("GET", f"/games/{gid}/cos/year/mine", params={"faction": "antioch"}).status_code == 200
+    r = player_api("p1")("GET", f"/games/{gid}/cos/year/mine", params={"faction": "antioch"}, ok=False)
+    assert r.status_code == 403

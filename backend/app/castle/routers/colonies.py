@@ -86,6 +86,18 @@ def _is_mod_or_admin(game: castle_models.CastleGame, user: his_models.User) -> b
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
 
 
+def _acting_faction(db: Session, game, user, faction: Optional[str]) -> Optional[str]:
+    """The faction this request acts for: the one named, if the caller plays
+    it or moderates (castle/acting.py); else the caller's own seat."""
+    if faction:
+        from .. import acting
+        if acting.seat_for(db, game, user.id, faction) is None:
+            raise HTTPException(403, "You do not play that faction")
+        return faction
+    return next((p.faction for p in game.players
+                 if p.user_id == user.id and p.faction and p.faction != "moderator"), None)
+
+
 def _assert_colony_owner(
     game: castle_models.CastleGame, user: his_models.User,
     col: dict, faction: Optional[str] = None,
@@ -397,11 +409,7 @@ def ocean_random_to_hand(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
-    fac = faction or next(
-        (p.faction for p in game.players
-         if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
-        None,
-    )
+    fac = _acting_faction(db, game, current_user, faction)
     player = _player_for_faction(db, game, fac) if fac else None
     if not player:
         raise HTTPException(403, "Player not found")
@@ -425,11 +433,7 @@ def ocean_random_discard(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
-    fac = faction or next(
-        (p.faction for p in game.players
-         if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
-        None,
-    )
+    fac = _acting_faction(db, game, current_user, faction)
     if not fac:
         raise HTTPException(403, "Player not found")
     try:
@@ -453,11 +457,7 @@ def ocean_random_to_loot(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
-    fac = faction or next(
-        (p.faction for p in game.players
-         if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
-        None,
-    )
+    fac = _acting_faction(db, game, current_user, faction)
     if not fac:
         raise HTTPException(403, "Player not found")
     target = _player_for_faction(db, game, data.target_faction.strip().lower())

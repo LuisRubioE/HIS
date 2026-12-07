@@ -11453,11 +11453,13 @@ function renderPipRomanos(game) {
   const picks = rom.picks || {};
   const eligible = _pipRomanosEligibleKeys(game);
   const mine = new Set(game.players.filter(p => p.user_id === currentUser.id && p.status === 'confirmed').map(p => p.faction));
+  // the moderator acting for a picker (Acting as) chooses for it as well
+  const iModerate = mine.has('moderator');
   const rows = (rom.pickers || []).map(f => {
     const sw = `<span class="pip-swatch" style="background:${_pipPowerColor(f)}"></span>`;
     if (picks[f]) return `<div class="pip-edict-line done">${sw}<strong>${_facLabel(f)}</strong> — unrest in <strong>${esc(_pipCityName(picks[f]))}</strong> ✓</div>`;
-    // Only the power's own player chooses — the moderator can't act for it.
-    if (mine.has(f) && activeFaction === f) {
+    // The power's player chooses; or the moderator, acting for it.
+    if ((mine.has(f) || iModerate) && activeFaction === f) {
       const opts = eligible.map(c => `<option value="${esc(c)}">${esc(_pipCityName(c))}</option>`).join('');
       return `<div class="pip-edict-line current">${sw}<strong>${_facLabel(f)}</strong> —
         <select class="pip-romanos-sel" data-f="${esc(f)}" style="width:auto"><option value="">— choose a Byzantine key —</option>${opts}</select>

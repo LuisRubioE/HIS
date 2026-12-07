@@ -54,6 +54,19 @@ def seat_for(db: Session, game: cm.CastleGame, user_id: int,
     return None
 
 
+def seat_of(game: cm.CastleGame, user_id: int,
+            faction: Optional[str]) -> Optional[cm.CastleGamePlayer]:
+    """seat_for without marking the session: for helpers with no session at
+    hand. A write naming the faction in ?faction= is marked anyway
+    (commands.command_context)."""
+    if not faction or faction == "moderator":
+        return None
+    seat = next((p for p in game.players if p.faction == faction and p.status == "confirmed"), None)
+    if seat is None:
+        return None
+    return seat if (seat.user_id == user_id or is_moderator(game, user_id)) else None
+
+
 def label(faction: str) -> str:
     return faction.replace("_", " ").title()
 

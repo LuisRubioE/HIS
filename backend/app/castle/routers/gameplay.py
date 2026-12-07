@@ -2609,11 +2609,14 @@ class _CosYearIn(BaseModel):
 
 
 def _cos_seat(game, user_id: int, faction: Optional[str]):
-    """The caller's own seat as a major power (bids and Main Events are a
-    player's own: the moderator cannot make them)."""
+    """The caller's seat as a major power; or, for the moderator naming it in
+    ?faction=, that power's (he acts for its player: castle/acting.py)."""
     seats = [p for p in game.players if p.user_id == user_id and p.status == "confirmed" and p.faction != "moderator"]
     if faction:
         seats = [p for p in seats if p.faction == faction]
+        if not seats:
+            s = acting.seat_of(game, user_id, faction)
+            seats = [s] if s is not None else []
     if not seats:
         raise HTTPException(403, "You do not play this power")
     if len(seats) > 1:
