@@ -2287,7 +2287,7 @@
   },
   "state_hash": "cdf55103f25607460718317c36d4e9447e3e99d33d64855ea2e302f3f6074dde",
   "created_at": {
-   "$dt": "2026-12-07T17:59:46"
+   "$dt": "2026-12-07T18:15:20"
   }
  },
  "commands": [
@@ -4149,9 +4149,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 113,
+   "duration_ms": 94,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -4224,9 +4224,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 42,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -4300,9 +4300,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -4377,9 +4377,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -4455,9 +4455,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -4531,9 +4531,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -4609,9 +4609,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -4675,9 +4675,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -4769,22 +4769,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
    "id": 10,
    "game_id": 1,
    "seq": 10,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "france"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -4818,8 +4818,8 @@
      ]
     }
    ],
-   "actor_user_id": 5,
-   "actor_role": "france",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 10,
    "hash_before": "95b0d70314441ccddd811919c5d6632f068726390b2b40840de5c4079c267596",
@@ -4863,9 +4863,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -4965,22 +4965,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
    "id": 12,
    "game_id": 1,
    "seq": 12,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -5014,8 +5014,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 12,
    "hash_before": "6239d7125bc2bba4de8da6e078b6f8db8940c1dd28ddb6e14b6e74a8878cb236",
@@ -5061,7 +5061,7 @@
    },
    "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -5134,9 +5134,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -5224,22 +5224,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
    "id": 15,
    "game_id": 1,
    "seq": 15,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -5283,8 +5283,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 15,
    "hash_before": "228b4427c5b37b7582be147384fecb909689c4c53f9c8cbcf0c9caaa83e0083a",
@@ -5328,9 +5328,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -5438,9 +5438,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -5556,22 +5556,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 44,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
    "id": 18,
    "game_id": 1,
    "seq": 18,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "portugal"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -5615,8 +5615,8 @@
      ]
     }
    ],
-   "actor_user_id": 3,
-   "actor_role": "portugal",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 18,
    "hash_before": "cbf26b3c54f0e96964e148df010093970638cf9dc032b7b5d63c0d50242a7eea",
@@ -5660,9 +5660,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -5727,9 +5727,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -5865,7 +5865,7 @@
    },
    "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -5931,9 +5931,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -6031,9 +6031,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -6149,9 +6149,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -6257,9 +6257,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -6357,9 +6357,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -6438,9 +6438,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:21"
    }
   },
   {
@@ -6506,9 +6506,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -6625,9 +6625,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -6693,9 +6693,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -6761,9 +6761,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -6829,9 +6829,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -6897,9 +6897,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -6965,9 +6965,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -7068,7 +7068,7 @@
    },
    "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -7188,7 +7188,7 @@
    },
    "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -7254,9 +7254,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -7322,9 +7322,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -7390,9 +7390,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -7592,9 +7592,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 58,
+   "duration_ms": 46,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:22"
    }
   },
   {
@@ -7718,9 +7718,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -7804,9 +7804,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -7890,9 +7890,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -7976,9 +7976,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8062,9 +8062,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8148,9 +8148,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8234,9 +8234,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8320,9 +8320,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8406,9 +8406,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8492,9 +8492,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8586,9 +8586,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8686,9 +8686,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8797,9 +8797,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -8914,9 +8914,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9083,9 +9083,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9313,9 +9313,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 126,
+   "duration_ms": 102,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9396,9 +9396,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9470,9 +9470,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9553,9 +9553,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9627,9 +9627,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9707,9 +9707,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9781,9 +9781,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9861,9 +9861,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:23"
    }
   },
   {
@@ -9935,9 +9935,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -10051,9 +10051,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -10193,9 +10193,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -10317,9 +10317,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -10452,9 +10452,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -10618,9 +10618,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -10748,9 +10748,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -10926,9 +10926,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -11091,9 +11091,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -11296,7 +11296,7 @@
    },
    "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -11535,9 +11535,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 43,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -11625,9 +11625,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -11730,9 +11730,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -11831,9 +11831,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -11954,9 +11954,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -12076,9 +12076,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -12206,22 +12206,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
    "id": 80,
    "game_id": 1,
    "seq": 80,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "portugal"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -12255,8 +12255,8 @@
      ]
     }
    ],
-   "actor_user_id": 3,
-   "actor_role": "portugal",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 80,
    "hash_before": "101b1663e3608717436903e754deba008d78214001bee267e5f4322795cb2295",
@@ -12314,7 +12314,7 @@
    },
    "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -12460,9 +12460,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
@@ -12562,22 +12562,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:15:24"
    }
   },
   {
    "id": 83,
    "game_id": 1,
    "seq": 83,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "france"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -12621,8 +12621,8 @@
      ]
     }
    ],
-   "actor_user_id": 5,
-   "actor_role": "france",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 83,
    "hash_before": "12d1d32323a4fb116d86c3da7c63135fb365a17647b3b1887f614940c9eb6a38",
@@ -12680,7 +12680,7 @@
    },
    "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -12789,22 +12789,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
    "id": 85,
    "game_id": 1,
    "seq": 85,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "france"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -12848,8 +12848,8 @@
      ]
     }
    ],
-   "actor_user_id": 5,
-   "actor_role": "france",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 85,
    "hash_before": "f8dd6a606c527694d19acff6d6a1262f4ed3eb9d6d4b56c872fe4c9cd436bd4d",
@@ -12905,22 +12905,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
    "id": 86,
    "game_id": 1,
    "seq": 86,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -12954,8 +12954,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 86,
    "hash_before": "c5903d28b15ded0fb605d3f3e891657c4b24f563584ae5082a6c47540c7f85dc",
@@ -13011,9 +13011,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -13132,20 +13132,20 @@
    },
    "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
    "id": 88,
    "game_id": 1,
    "seq": 88,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "portugal"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -13189,8 +13189,8 @@
      ]
     }
    ],
-   "actor_user_id": 3,
-   "actor_role": "portugal",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 88,
    "hash_before": "2af0a4a1309d5cca313f967f400b313732d0961797dd9907ee454861710de535",
@@ -13246,9 +13246,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -13334,9 +13334,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 42,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -13453,9 +13453,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -13564,9 +13564,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -13675,9 +13675,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 37,
+   "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -13805,9 +13805,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 56,
+   "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -13928,9 +13928,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -14007,9 +14007,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -14086,9 +14086,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -14165,9 +14165,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:25"
    }
   },
   {
@@ -14244,9 +14244,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -14323,9 +14323,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -14595,9 +14595,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 64,
+   "duration_ms": 73,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -14710,9 +14710,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -14831,9 +14831,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -14954,9 +14954,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -15048,9 +15048,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -15142,9 +15142,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -15236,9 +15236,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -15330,9 +15330,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -15424,9 +15424,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:26"
    }
   },
   {
@@ -15518,9 +15518,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -15612,9 +15612,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -15706,9 +15706,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -15808,9 +15808,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -15919,9 +15919,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -16036,9 +16036,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -16160,9 +16160,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -16336,9 +16336,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -16652,9 +16652,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 103,
+   "duration_ms": 85,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -16736,9 +16736,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -16813,7 +16813,7 @@
    },
    "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -16894,7 +16894,7 @@
    },
    "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -16976,9 +16976,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17051,9 +17051,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17132,9 +17132,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17207,9 +17207,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17282,9 +17282,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17429,9 +17429,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17548,9 +17548,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17685,9 +17685,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17822,9 +17822,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -17960,9 +17960,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:27"
    }
   },
   {
@@ -18062,9 +18062,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -18165,9 +18165,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -18369,9 +18369,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -18563,9 +18563,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -18680,9 +18680,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -18770,22 +18770,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
    "id": 137,
    "game_id": 1,
    "seq": 137,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "portugal"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -18829,8 +18829,8 @@
      ]
     }
    ],
-   "actor_user_id": 3,
-   "actor_role": "portugal",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 137,
    "hash_before": "43f39bd2e6325f62f22324f9a89d213b7b94242630a9594c5b8acc8e4213944b",
@@ -18887,7 +18887,7 @@
    },
    "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -18963,9 +18963,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -19041,22 +19041,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 208,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
    "id": 140,
    "game_id": 1,
    "seq": 140,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "france"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -19090,8 +19090,8 @@
      ]
     }
    ],
-   "actor_user_id": 5,
-   "actor_role": "france",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 140,
    "hash_before": "665fbbf0c57b36547a64871a8eed560fdec2a6ca1da9c889a34dc84b1c784eb5",
@@ -19146,9 +19146,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -19251,9 +19251,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -19364,9 +19364,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:28"
    }
   },
   {
@@ -19485,22 +19485,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
    "id": 144,
    "game_id": 1,
    "seq": 144,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "portugal"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -19544,8 +19544,8 @@
      ]
     }
    ],
-   "actor_user_id": 3,
-   "actor_role": "portugal",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 144,
    "hash_before": "47639cc9e1df05c83abc603ffee87a5d09b17f7d67085a2d73fc044d34c391a8",
@@ -19600,9 +19600,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -19696,9 +19696,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -19825,22 +19825,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
    "id": 147,
    "game_id": 1,
    "seq": 147,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -19884,8 +19884,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 147,
    "hash_before": "04a2000e2d88330aaee69d15b00d6579b84f72c31bb60eb0c78e8d8b7215cbb1",
@@ -19940,9 +19940,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20087,9 +20087,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20198,9 +20198,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 32,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20295,9 +20295,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20374,9 +20374,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20493,9 +20493,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 32,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20612,9 +20612,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20723,9 +20723,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 37,
+   "duration_ms": 42,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20852,9 +20852,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -20931,9 +20931,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -21010,9 +21010,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -21089,9 +21089,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -21168,9 +21168,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:29"
    }
   },
   {
@@ -21247,9 +21247,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:30"
    }
   },
   {
@@ -21359,9 +21359,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 56,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:30"
    }
   },
   {
@@ -21489,9 +21489,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 39,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:30"
    }
   },
   {
@@ -21568,9 +21568,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:30"
    }
   },
   {
@@ -21647,9 +21647,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:30"
    }
   },
   {
@@ -21851,9 +21851,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 56,
+   "duration_ms": 63,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:15:30"
    }
   },
   {
@@ -21984,9 +21984,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 43,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22078,9 +22078,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22172,9 +22172,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22266,9 +22266,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22360,9 +22360,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22454,9 +22454,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22548,9 +22548,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22644,7 +22644,7 @@
    },
    "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22736,9 +22736,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22830,9 +22830,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -22932,9 +22932,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -23043,9 +23043,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -23164,9 +23164,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -23295,9 +23295,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -23503,9 +23503,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -23910,9 +23910,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 109,
+   "duration_ms": 85,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -23988,9 +23988,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -24068,7 +24068,7 @@
    },
    "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -24144,9 +24144,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -24222,9 +24222,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -24332,9 +24332,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:31"
    }
   },
   {
@@ -24468,9 +24468,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -24588,9 +24588,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -24709,9 +24709,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -24929,9 +24929,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -25151,9 +25151,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -25278,9 +25278,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -25371,22 +25371,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
    "id": 194,
    "game_id": 1,
    "seq": 194,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -25430,8 +25430,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 194,
    "hash_before": "636f44ff3c0b60a0d5e5d831f6c7a16fec325f6993147110bef9bb5e2c0d6814",
@@ -25489,9 +25489,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -25597,9 +25597,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -25691,22 +25691,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
    "id": 197,
    "game_id": 1,
    "seq": 197,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -25750,8 +25750,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 197,
    "hash_before": "55dd5a71adfdb62c4244eb552ca6384feeaf58ea089986ef16bf0112579c900d",
@@ -25809,9 +25809,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -25890,22 +25890,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
    "id": 199,
    "game_id": 1,
    "seq": 199,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "france"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -25949,8 +25949,8 @@
      ]
     }
    ],
-   "actor_user_id": 5,
-   "actor_role": "france",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 199,
    "hash_before": "b3a24fd0716fbf53e1633ed26f5c107e91366e11819a7f39f4f2d3e8431ee3d7",
@@ -26008,9 +26008,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -26124,9 +26124,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -26218,9 +26218,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -26342,9 +26342,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -26474,9 +26474,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 37,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -26614,9 +26614,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -26735,9 +26735,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -26834,9 +26834,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:32"
    }
   },
   {
@@ -26955,22 +26955,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
    "id": 208,
    "game_id": 1,
    "seq": 208,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -27014,8 +27014,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 208,
    "hash_before": "88bc39549889282bf7de0575dd60477329112fa8375dad0bbcea1c02d8c137d6",
@@ -27073,22 +27073,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
    "id": 209,
    "game_id": 1,
    "seq": 209,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -27132,8 +27132,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 209,
    "hash_before": "46305128ed7640d6e2fdb99b14479a507d859ff9d311bcba1ec3bcc48a6cff36",
@@ -27191,9 +27191,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -27312,9 +27312,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -27433,9 +27433,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -27554,9 +27554,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -27635,9 +27635,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -27734,9 +27734,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -27865,9 +27865,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 50,
+   "duration_ms": 37,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -27979,9 +27979,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -28061,9 +28061,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -28175,22 +28175,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
    "id": 219,
    "game_id": 1,
    "seq": 219,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -28224,8 +28224,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 219,
    "hash_before": "b92b114db4afe181b0a1d30d9e74d0f237f49db159b6878e93dfe9100fbf673e",
@@ -28284,9 +28284,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -28366,9 +28366,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -28448,22 +28448,22 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
    "id": 222,
    "game_id": 1,
    "seq": 222,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -28507,8 +28507,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 222,
    "hash_before": "1bbce8ff93fba45c4ea9a3bd5fd787f3d9e55c7eae34608400ece60e82c8036c",
@@ -28567,9 +28567,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:33"
    }
   },
   {
@@ -28683,7 +28683,7 @@
    },
    "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:34"
    }
   },
   {
@@ -28805,9 +28805,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:34"
    }
   },
   {
@@ -28887,9 +28887,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:34"
    }
   },
   {
@@ -28969,9 +28969,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:34"
    }
   },
   {
@@ -29279,9 +29279,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 60,
+   "duration_ms": 79,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:15:34"
    }
   },
   {
@@ -29430,9 +29430,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -29553,9 +29553,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -29678,9 +29678,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 32,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -29775,9 +29775,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -29872,9 +29872,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -29969,9 +29969,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30066,9 +30066,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30163,9 +30163,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30260,9 +30260,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30359,7 +30359,7 @@
    },
    "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30454,9 +30454,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30551,9 +30551,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30656,9 +30656,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T18:00:03"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30770,9 +30770,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:03"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -30890,9 +30890,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T18:00:03"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -31021,9 +31021,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:03"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -31222,9 +31222,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T18:00:03"
+    "$dt": "2026-12-07T18:15:35"
    }
   },
   {
@@ -31614,9 +31614,9 @@
     "catalog": "634e885c9a288c6d",
     "schema": 1
    },
-   "duration_ms": 87,
+   "duration_ms": 102,
    "created_at": {
-    "$dt": "2026-12-07T18:00:03"
+    "$dt": "2026-12-07T18:15:35"
    }
   }
  ],
@@ -31631,7 +31631,7 @@
    "commitment": "7f4931f04d3ce6da76f5d66e2e933411e3d73f0593470a32685ed909d5043b93",
    "counter": 235,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    },
    "revealed_at": null
   }
@@ -32490,7 +32490,7 @@
    },
    "sequence_number": 1,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32508,7 +32508,7 @@
    },
    "sequence_number": 2,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32526,7 +32526,7 @@
    },
    "sequence_number": 3,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32544,7 +32544,7 @@
    },
    "sequence_number": 4,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32561,7 +32561,7 @@
    },
    "sequence_number": 5,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32577,7 +32577,7 @@
    },
    "sequence_number": 6,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32615,7 +32615,7 @@
    },
    "sequence_number": 7,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32653,7 +32653,7 @@
    },
    "sequence_number": 8,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32674,7 +32674,7 @@
    },
    "sequence_number": 9,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32691,7 +32691,7 @@
    },
    "sequence_number": 10,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32708,7 +32708,7 @@
    },
    "sequence_number": 11,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32725,7 +32725,7 @@
    },
    "sequence_number": 12,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32742,7 +32742,7 @@
    },
    "sequence_number": 13,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32759,7 +32759,7 @@
    },
    "sequence_number": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   },
   {
@@ -32782,7 +32782,7 @@
    },
    "sequence_number": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:15:20"
    }
   }
  ],

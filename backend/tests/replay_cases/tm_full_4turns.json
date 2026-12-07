@@ -2575,7 +2575,7 @@
   },
   "state_hash": "78e9e8c807091284a9708c563fbd697c2a07b242f5e03fb9e7b719850f4d6abf",
   "created_at": {
-   "$dt": "2026-12-07T17:59:46"
+   "$dt": "2026-12-07T18:16:35"
   }
  },
  "commands": [
@@ -4491,9 +4491,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 137,
+   "duration_ms": 74,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -4597,9 +4597,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -4662,9 +4662,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -4753,9 +4753,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -4830,9 +4830,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -4908,9 +4908,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5000,9 +5000,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5096,9 +5096,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5159,9 +5159,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 11,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5230,9 +5230,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5301,9 +5301,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5372,9 +5372,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5476,9 +5476,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5577,9 +5577,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 50,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5645,9 +5645,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5752,9 +5752,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 42,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5871,9 +5871,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 37,
    "created_at": {
-    "$dt": "2026-12-07T17:59:47"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -5973,9 +5973,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 52,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -6082,9 +6082,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -6177,7 +6177,7 @@
    },
    "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -6286,9 +6286,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -6381,9 +6381,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:36"
    }
   },
   {
@@ -6555,9 +6555,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -6703,9 +6703,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 37,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -6910,9 +6910,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 38,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7046,9 +7046,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7128,9 +7128,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7212,9 +7212,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7283,9 +7283,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7417,9 +7417,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7528,9 +7528,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:48"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7649,9 +7649,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7761,9 +7761,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7833,9 +7833,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -7945,9 +7945,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -8017,9 +8017,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -8089,9 +8089,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -8161,22 +8161,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
    "id": 39,
    "game_id": 1,
    "seq": 39,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -8220,8 +8220,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 39,
    "hash_before": "4915b50ff6c3dd2f67c728f14f75a3ee5b8eccfbd288157edb7b53db6b44e754",
@@ -8270,9 +8270,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -8382,22 +8382,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
    "id": 41,
    "game_id": 1,
    "seq": 41,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -8431,8 +8431,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 41,
    "hash_before": "58cd823e959a8ce421c427a938190c089c90a0dbf3b311db3d7b381271615bb6",
@@ -8481,9 +8481,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -8583,9 +8583,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:37"
    }
   },
   {
@@ -8673,9 +8673,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -8768,9 +8768,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -8853,9 +8853,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 59,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -8957,9 +8957,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 61,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -9079,9 +9079,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -9184,9 +9184,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 38,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -9307,9 +9307,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -9379,9 +9379,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:49"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -9663,9 +9663,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 62,
+   "duration_ms": 98,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:16:38"
    }
   },
   {
@@ -9761,9 +9761,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:50"
+    "$dt": "2026-12-07T18:16:39"
    }
   },
   {
@@ -9851,9 +9851,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:16:39"
    }
   },
   {
@@ -9941,9 +9941,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 37,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:16:40"
    }
   },
   {
@@ -10031,9 +10031,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:51"
+    "$dt": "2026-12-07T18:16:40"
    }
   },
   {
@@ -10121,9 +10121,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:40"
    }
   },
   {
@@ -10211,9 +10211,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 38,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -10301,9 +10301,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 38,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -10391,9 +10391,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 38,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -10671,9 +10671,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 93,
+   "duration_ms": 78,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -10780,9 +10780,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -10895,9 +10895,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11021,9 +11021,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11217,9 +11217,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11511,9 +11511,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 102,
+   "duration_ms": 152,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11589,9 +11589,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11667,9 +11667,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11756,7 +11756,7 @@
    },
    "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11834,7 +11834,7 @@
    },
    "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11916,9 +11916,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -11994,9 +11994,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -12077,9 +12077,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:52"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -12191,9 +12191,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:41"
    }
   },
   {
@@ -12327,9 +12327,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 51,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -12447,9 +12447,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -12664,9 +12664,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 60,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -12814,9 +12814,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 37,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13028,9 +13028,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 50,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13241,9 +13241,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 46,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13392,9 +13392,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13480,9 +13480,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13591,9 +13591,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13669,9 +13669,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13755,9 +13755,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13841,9 +13841,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:42"
    }
   },
   {
@@ -13929,7 +13929,7 @@
    },
    "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14062,9 +14062,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 46,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14176,9 +14176,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 48,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14257,9 +14257,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14377,9 +14377,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 40,
    "created_at": {
-    "$dt": "2026-12-07T17:59:53"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14509,9 +14509,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14652,9 +14652,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 47,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14772,9 +14772,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14876,9 +14876,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -14981,9 +14981,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -15087,9 +15087,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:43"
    }
   },
   {
@@ -15250,9 +15250,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 50,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:44"
    }
   },
   {
@@ -15363,9 +15363,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:44"
    }
   },
   {
@@ -15580,9 +15580,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 347,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:44"
    }
   },
   {
@@ -15727,9 +15727,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:44"
    }
   },
   {
@@ -15808,22 +15808,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:44"
    }
   },
   {
    "id": 102,
    "game_id": 1,
    "seq": 102,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -15867,8 +15867,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 102,
    "hash_before": "a08d2337a724b026e5310f417c60a71b9716d5f6bc15be9591bf60c5b4ad4d92",
@@ -15926,22 +15926,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T17:59:54"
+    "$dt": "2026-12-07T18:16:44"
    }
   },
   {
    "id": 103,
    "game_id": 1,
    "seq": 103,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "france"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -15975,8 +15975,8 @@
      ]
     }
    ],
-   "actor_user_id": 5,
-   "actor_role": "france",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 103,
    "hash_before": "94d9222b1563b7370ddbb733e0e01aaa66d3ddcb629789473fe0baa1d0abd4ce",
@@ -16034,9 +16034,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:44"
    }
   },
   {
@@ -16178,9 +16178,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -16303,7 +16303,7 @@
    },
    "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -16433,22 +16433,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
    "id": 107,
    "game_id": 1,
    "seq": 107,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "portugal"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -16492,8 +16492,8 @@
      ]
     }
    ],
-   "actor_user_id": 3,
-   "actor_role": "portugal",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 107,
    "hash_before": "2b85f2c36ca4e9bc5eaad59c298b0182cfc4e9d9763f1deb48be5134b048249e",
@@ -16552,9 +16552,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -16652,9 +16652,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -16766,22 +16766,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 40,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
    "id": 110,
    "game_id": 1,
    "seq": 110,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -16825,8 +16825,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 110,
    "hash_before": "496325025aa25c4d6a34ac98e31f43315c3e04e6c5e59eeff213b4aecb890865",
@@ -16885,9 +16885,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 42,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -17007,9 +17007,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 44,
+   "duration_ms": 54,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -17121,9 +17121,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 39,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -17221,9 +17221,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -17303,9 +17303,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -17417,9 +17417,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 39,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:45"
    }
   },
   {
@@ -17517,9 +17517,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:46"
    }
   },
   {
@@ -17629,9 +17629,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:46"
    }
   },
   {
@@ -17745,9 +17745,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 54,
    "created_at": {
-    "$dt": "2026-12-07T17:59:55"
+    "$dt": "2026-12-07T18:16:46"
    }
   },
   {
@@ -17878,9 +17878,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 39,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:16:46"
    }
   },
   {
@@ -17960,9 +17960,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:16:46"
    }
   },
   {
@@ -18075,9 +18075,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 54,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:16:46"
    }
   },
   {
@@ -18211,7 +18211,7 @@
    },
    "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:16:46"
    }
   },
   {
@@ -18511,7 +18511,7 @@
    },
    "duration_ms": 64,
    "created_at": {
-    "$dt": "2026-12-07T17:59:56"
+    "$dt": "2026-12-07T18:16:46"
    }
   },
   {
@@ -18616,7 +18616,7 @@
    },
    "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:16:47"
    }
   },
   {
@@ -18713,7 +18713,7 @@
    },
    "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:16:47"
    }
   },
   {
@@ -18808,9 +18808,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 65,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:57"
+    "$dt": "2026-12-07T18:16:47"
    }
   },
   {
@@ -18905,9 +18905,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 38,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -19002,9 +19002,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -19099,9 +19099,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 40,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -19196,9 +19196,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -19293,9 +19293,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -19577,9 +19577,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 66,
+   "duration_ms": 69,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -19693,7 +19693,7 @@
    },
    "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -19815,9 +19815,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -19949,9 +19949,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -20160,9 +20160,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -20540,9 +20540,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 91,
+   "duration_ms": 90,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -20618,9 +20618,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:48"
    }
   },
   {
@@ -20696,9 +20696,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -20774,9 +20774,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:58"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -20854,7 +20854,7 @@
    },
    "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -20935,9 +20935,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -21051,7 +21051,7 @@
    },
    "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -21167,9 +21167,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -21296,9 +21296,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -21448,9 +21448,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -21595,9 +21595,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 32,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -21822,9 +21822,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 38,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22012,9 +22012,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22149,9 +22149,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22287,9 +22287,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22375,9 +22375,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22486,9 +22486,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22564,9 +22564,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22650,9 +22650,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22736,9 +22736,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22822,9 +22822,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -22929,9 +22929,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T17:59:59"
+    "$dt": "2026-12-07T18:16:49"
    }
   },
   {
@@ -23051,9 +23051,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -23133,9 +23133,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -23254,9 +23254,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -23387,9 +23387,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -23543,9 +23543,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 35,
+   "duration_ms": 53,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -23647,9 +23647,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -23769,9 +23769,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 41,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -23892,9 +23892,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 39,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -24048,9 +24048,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 56,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -24161,9 +24161,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 47,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -24381,9 +24381,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 37,
+   "duration_ms": 61,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -24528,9 +24528,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 37,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:50"
    }
   },
   {
@@ -24675,20 +24675,20 @@
    },
    "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
    "id": 172,
    "game_id": 1,
    "seq": 172,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -24732,8 +24732,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 172,
    "hash_before": "4b4a95bf7194da932b764e434afd3eb7a38d808bcfad6c4404dc0161205caca1",
@@ -24792,22 +24792,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:00"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
    "id": 173,
    "game_id": 1,
    "seq": 173,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -24851,8 +24851,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 173,
    "hash_before": "a0e02190ddde10edbe30617ed9432b62b07c9dc334a6827fad7ac715db700ebb",
@@ -24911,9 +24911,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -24997,9 +24997,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25083,9 +25083,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25197,9 +25197,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 38,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25279,9 +25279,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25379,9 +25379,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25501,9 +25501,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25587,9 +25587,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25669,9 +25669,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25769,9 +25769,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25901,9 +25901,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -25984,9 +25984,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -26080,9 +26080,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -26203,9 +26203,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:51"
    }
   },
   {
@@ -26326,22 +26326,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 46,
+   "duration_ms": 55,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
    "id": 188,
    "game_id": 1,
    "seq": 188,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "france"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -26403,8 +26403,8 @@
      }
     }
    ],
-   "actor_user_id": 5,
-   "actor_role": "france",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 188,
    "hash_before": "b9322e48a951755618600e46699d337d80b6f02ac9b873f2d06eaa166aee8c42",
@@ -26464,9 +26464,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -26587,9 +26587,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T18:00:01"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -26710,9 +26710,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -26843,9 +26843,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -26926,9 +26926,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -27018,9 +27018,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -27141,9 +27141,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -27254,9 +27254,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 45,
+   "duration_ms": 51,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -27360,9 +27360,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -27475,9 +27475,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -27767,7 +27767,7 @@
    },
    "duration_ms": 81,
    "created_at": {
-    "$dt": "2026-12-07T18:00:02"
+    "$dt": "2026-12-07T18:16:52"
    }
   },
   {
@@ -27896,9 +27896,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:03"
+    "$dt": "2026-12-07T18:16:53"
    }
   },
   {
@@ -27994,9 +27994,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:03"
+    "$dt": "2026-12-07T18:16:53"
    }
   },
   {
@@ -28092,9 +28092,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 40,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:04"
+    "$dt": "2026-12-07T18:16:54"
    }
   },
   {
@@ -28190,9 +28190,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:04"
+    "$dt": "2026-12-07T18:16:54"
    }
   },
   {
@@ -28288,9 +28288,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:04"
+    "$dt": "2026-12-07T18:16:54"
    }
   },
   {
@@ -28386,9 +28386,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:04"
+    "$dt": "2026-12-07T18:16:54"
    }
   },
   {
@@ -28484,9 +28484,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T18:00:04"
+    "$dt": "2026-12-07T18:16:54"
    }
   },
   {
@@ -28582,9 +28582,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:54"
    }
   },
   {
@@ -28862,9 +28862,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 70,
+   "duration_ms": 82,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -28977,9 +28977,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -29098,9 +29098,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -29226,9 +29226,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 38,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -29406,9 +29406,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -29855,9 +29855,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 116,
+   "duration_ms": 110,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -29946,9 +29946,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30028,9 +30028,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30119,9 +30119,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30201,9 +30201,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30291,7 +30291,7 @@
    },
    "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30379,7 +30379,7 @@
    },
    "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30468,9 +30468,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30552,7 +30552,7 @@
    },
    "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30640,7 +30640,7 @@
    },
    "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30720,9 +30720,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30838,9 +30838,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -30975,9 +30975,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:05"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -31127,9 +31127,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -31256,9 +31256,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:55"
    }
   },
   {
@@ -31386,9 +31386,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -31540,9 +31540,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 42,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -31622,9 +31622,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -31712,9 +31712,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -31802,9 +31802,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -31892,9 +31892,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -32018,9 +32018,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 72,
+   "duration_ms": 38,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -32136,9 +32136,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 56,
+   "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -32221,9 +32221,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -32345,9 +32345,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 25,
+   "duration_ms": 39,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -32481,9 +32481,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 52,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -32640,9 +32640,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 55,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -32727,9 +32727,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-07T18:00:06"
+    "$dt": "2026-12-07T18:16:56"
    }
   },
   {
@@ -32851,9 +32851,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 50,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:07"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -32976,9 +32976,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:07"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -33102,9 +33102,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-07T18:00:07"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -33277,9 +33277,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-07T18:00:07"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -33441,9 +33441,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 64,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T18:00:07"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -33643,9 +33643,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 67,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T18:00:07"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -33762,9 +33762,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-07T18:00:07"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -33851,9 +33851,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:07"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -33954,9 +33954,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -34043,22 +34043,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 31,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
    "id": 250,
    "game_id": 1,
    "seq": 250,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "muslim"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -34092,8 +34092,8 @@
      ]
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "muslim",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 250,
    "hash_before": "d5a67561fbb0bc814469ac699b8ec8170be75cf22136b6ce756a20b97e48c080",
@@ -34155,9 +34155,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -34263,9 +34263,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -34421,9 +34421,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -34557,9 +34557,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -34647,22 +34647,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 45,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
    "id": 255,
    "game_id": 1,
    "seq": 255,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "portugal"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -34706,8 +34706,8 @@
      ]
     }
    ],
-   "actor_user_id": 3,
-   "actor_role": "portugal",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 255,
    "hash_before": "6bca031a05c03308149f88e3d05870a1b1c9e0afad3fe00629e968cb34258194",
@@ -34770,9 +34770,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:57"
    }
   },
   {
@@ -34888,9 +34888,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 37,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -35006,9 +35006,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 44,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -35125,22 +35125,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 44,
+   "duration_ms": 38,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
    "id": 259,
    "game_id": 1,
    "seq": 259,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -35184,8 +35184,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 259,
    "hash_before": "d465c69e4cdc5bf51ea80e43fe56ae54250fd2a45f587a58065180401e09c61d",
@@ -35248,9 +35248,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -35382,9 +35382,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T18:00:08"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -35468,9 +35468,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -35586,22 +35586,22 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 37,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
    "id": 263,
    "game_id": 1,
    "seq": 263,
-   "kind": "free_edit",
+   "kind": "moderator",
    "verb": "games.update_variables",
    "http_method": "PATCH",
    "route": "/api/castle/games/{game_id}/variables",
    "args": {
     "query": {
-     "faction": "spain"
+     "faction": "moderator"
     },
     "body": {
      "game_variables": {
@@ -35645,8 +35645,8 @@
      ]
     }
    ],
-   "actor_user_id": 4,
-   "actor_role": "spain",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 263,
    "hash_before": "82b53e4ba3463011f5551e83f38e2334333565904397476b6cc29741825f7202",
@@ -35709,9 +35709,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -35829,7 +35829,7 @@
    },
    "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -35956,9 +35956,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -36074,9 +36074,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -36160,9 +36160,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 45,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -36290,9 +36290,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 38,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:58"
    }
   },
   {
@@ -36626,9 +36626,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 106,
+   "duration_ms": 80,
    "created_at": {
-    "$dt": "2026-12-07T18:00:09"
+    "$dt": "2026-12-07T18:16:59"
    }
   },
   {
@@ -36783,9 +36783,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 40,
    "created_at": {
-    "$dt": "2026-12-07T18:00:10"
+    "$dt": "2026-12-07T18:16:59"
    }
   },
   {
@@ -36892,9 +36892,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 42,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-07T18:00:11"
+    "$dt": "2026-12-07T18:17:00"
    }
   },
   {
@@ -36993,9 +36993,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T18:00:11"
+    "$dt": "2026-12-07T18:17:01"
    }
   },
   {
@@ -37094,9 +37094,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-07T18:00:12"
+    "$dt": "2026-12-07T18:17:01"
    }
   },
   {
@@ -37195,9 +37195,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T18:00:12"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -37296,9 +37296,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 51,
+   "duration_ms": 36,
    "created_at": {
-    "$dt": "2026-12-07T18:00:12"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -37397,9 +37397,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 56,
+   "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-07T18:00:12"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -37498,9 +37498,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 56,
+   "duration_ms": 41,
    "created_at": {
-    "$dt": "2026-12-07T18:00:12"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -37599,9 +37599,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 55,
+   "duration_ms": 41,
    "created_at": {
-    "$dt": "2026-12-07T18:00:12"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -37900,9 +37900,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 128,
+   "duration_ms": 68,
    "created_at": {
-    "$dt": "2026-12-07T18:00:13"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -38018,9 +38018,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-07T18:00:13"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -38142,9 +38142,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-07T18:00:13"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -38277,9 +38277,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-07T18:00:13"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -38475,9 +38475,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-07T18:00:13"
+    "$dt": "2026-12-07T18:17:02"
    }
   },
   {
@@ -38858,9 +38858,9 @@
     "catalog": "59b7096fa30122c6",
     "schema": 1
    },
-   "duration_ms": 90,
+   "duration_ms": 115,
    "created_at": {
-    "$dt": "2026-12-07T18:00:13"
+    "$dt": "2026-12-07T18:17:02"
    }
   }
  ],
@@ -38875,7 +38875,7 @@
    "commitment": "7f4931f04d3ce6da76f5d66e2e933411e3d73f0593470a32685ed909d5043b93",
    "counter": 417,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    },
    "revealed_at": null
   }
@@ -40190,7 +40190,7 @@
    },
    "sequence_number": 1,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40208,7 +40208,7 @@
    },
    "sequence_number": 2,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40226,7 +40226,7 @@
    },
    "sequence_number": 3,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40244,7 +40244,7 @@
    },
    "sequence_number": 4,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40261,7 +40261,7 @@
    },
    "sequence_number": 5,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40277,7 +40277,7 @@
    },
    "sequence_number": 6,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40315,7 +40315,7 @@
    },
    "sequence_number": 7,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40353,7 +40353,7 @@
    },
    "sequence_number": 8,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40374,7 +40374,7 @@
    },
    "sequence_number": 9,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40393,7 +40393,7 @@
    },
    "sequence_number": 10,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40412,7 +40412,7 @@
    },
    "sequence_number": 11,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40431,7 +40431,7 @@
    },
    "sequence_number": 12,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40450,7 +40450,7 @@
    },
    "sequence_number": 13,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40469,7 +40469,7 @@
    },
    "sequence_number": 14,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40488,7 +40488,7 @@
    },
    "sequence_number": 15,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40505,7 +40505,7 @@
    },
    "sequence_number": 16,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   },
   {
@@ -40528,7 +40528,7 @@
    },
    "sequence_number": 17,
    "created_at": {
-    "$dt": "2026-12-07T17:59:46"
+    "$dt": "2026-12-07T18:16:35"
    }
   }
  ],

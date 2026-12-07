@@ -228,8 +228,8 @@ const sameVp = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { 
 const PAGE_VP = page => page.evaluate(() => Object.fromEntries(
   [...document.querySelectorAll('#vp-tbody .vp-input')].map(i => [i.dataset.faction, Number(i.value)])));
 
-// TM: the VP the page shows are the ones the server stores; then change who
-// controls a key through the map's own panel (the page saves tm_markers), and
+// TM: the VP the page shows are the ones the server stores; then the moderator
+// changes who controls a key through the map's own panel (the page saves tm_markers), and
 // the server's new VP reach the page.
 async function checkTmVpAndMap(page, who) {
   const gid = M.games.tm.id;
@@ -262,6 +262,16 @@ async function checkTmVpAndMap(page, who) {
   await page.click('#refresh-game-btn');
   await waitFor(async () => sameVp(await PAGE_VP(page), after), 'the VP table to keep the new VP after a reload');
   assert.deepEqual(await chipVp(), after, 'the page\'s VP summary = server VP, after the refresh');
+}
+
+// TM, step 3: a player's page no longer sets control (or edits the board) by hand;
+// the panel still opens, without the picker.
+async function checkTmPlayerClosed(page) {
+  await page.locator('#tm-board-canvas [data-place="metz"]').first().dispatchEvent('click');
+  await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('#tm-place-panel #tm-ctl-power').count(), 0, 'no control picker for a player');
+  assert.equal(await page.locator('#tm-place-panel details.tm-add').count(), 0, 'no "Add…" for a player');
+  await page.locator('#tm-place-panel [data-act="close"]').click();
 }
 
 // PIP: add one unit to a stack through the city panel; the map is saved
@@ -375,7 +385,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
       await onPage(t, who, code, async (ctx) => {
         await checkPanels(ctx.page, code, who);
         await checkChat(ctx.page, code, who);
-        if (code === 'tm') await checkTmVpAndMap(ctx.page, who);
+        if (code === 'tm') await checkTmPlayerClosed(ctx.page);
         if (code === 'pip') await checkPipMap(ctx.page, who);
         if (code === 'cos') await checkCosCalendar(ctx.page);
         await checkStaleGuard(ctx.page, ctx, code, who);
@@ -385,7 +395,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
       await onPage(t, 'admin', code, async (ctx) => {
         await checkPanels(ctx.page, code, 'admin');
         await checkChat(ctx.page, code, 'admin');
-        if (code === 'tm') assert.deepEqual(await PAGE_VP(ctx.page), await SERVER_VP('admin', M.games.tm.id), 'VP table = server VP');
+        if (code === 'tm') await checkTmVpAndMap(ctx.page, 'admin');     // step 3: the map's corrections are the moderator's
       });
     });
   });

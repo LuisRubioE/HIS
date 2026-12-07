@@ -42,7 +42,7 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 | `ie_scripted_3turns.json` | IE | 1 → 4 | 186 (regenerado el 2 de diciembre, `--seed 1 --turns 3`: el jugador que solo guarda sus Objetivos Nacionales pasa solo) |
 | `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 |
 | `pip_full_4turns.json` | PIP | 1 → 5 | 163 (los Edictos de cada turno con Oración Santa y Brujería, que se anulan y deshacen; el Cónclave de invierno resuelto, y con él el reparto) |
-| `tm_full_4turns.json` | TM | 1 → 5 | 299 (regenerado el 7 de diciembre, `MAKE_CASES_TM_MIX=1 --seed 1 --turns 4 --tm-full`: la Fase de Matrimonios es automática y el Titular ejecutado es un impulso con sus CP; además el Espionaje jugado, las Headlines, la Primavera: escolta naval, despliegue, Preparativos de Guerra; y el Invierno con sus tiradas de verdad: comercio, caravanas, recursos que vuelven, colonias que se rellenan) |
+| `tm_full_4turns.json` | TM | 1 → 5 | 299 (regenerado el 7 de diciembre, `MAKE_CASES_TM_MIX=1 --seed 1 --turns 4 --tm-full`: las correcciones del mapa a mano las hace el moderador (Paso 3), la Fase de Matrimonios es automática y el Titular ejecutado es un impulso con sus CP; además el Espionaje jugado, las Headlines, la Primavera: escolta naval, despliegue, Preparativos de Guerra; y el Invierno con sus tiradas de verdad: comercio, caravanas, recursos que vuelven, colonias que se rellenan) |
 
 ## Una partida congelada a mitad (Castles of Sand)
 
@@ -74,7 +74,7 @@ cartas de recurso, Espionaje y Preparativos de Guerra en la baraja y, por
 mano del moderador, en la de algún jugador; algunas Zonas Oceánicas
 exploradas; liberaciones del captor; el Espionaje usado):
 
-    cd backend && MAKE_CASES_TM_MIX=1 python -m tests.make_cases tm --tm-full --seed 3 --turns 4 --out tests/replay_cases/tm_full_4turns.json
+    cd backend && MAKE_CASES_TM_MIX=1 python -m tests.make_cases tm --tm-full --seed 1 --turns 4 --out tests/replay_cases/tm_full_4turns.json
 
 El de PIP completo (`MAKE_CASES_PIP_MIX=1`) añade a la baraja las dos cartas que
 anulan Edictos y las pone en alguna mano, y resuelve el Cónclave de invierno
