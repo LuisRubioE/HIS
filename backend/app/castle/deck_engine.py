@@ -613,11 +613,54 @@ _TM_CAT_PAIR_SPACES = {"perpignan", "ceret", "gerona", "palamos", "tarragona"}
 _TM_SHAPE = {"key": "square", "strategic": "triangle"}
 
 
-def _tm_set_control(gv_markers: list, d: dict, sid: str, power: str) -> None:
+def _tm_nasrid_home(sp: dict) -> bool:
+    """A Nasrid non-key home space of its own (not Zahara or Gibraltar, also
+    Castilian): where 20.1's Reconquista control markers are used."""
+    return sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key"
+
+
+def _tm_set_reconquista_control(gv_markers: list, d: dict, sid: str, power: str) -> None:
+    """20.1 Control Markers in Nasrid Home Spaces (the map's setNasridHomeControl):
+    - Spain takes it from the Nasrid with no marker there: a special Spanish
+      marker (the home property is lost in the Winter, 18.2, unless retaken);
+      with a Nasrid marker, or one of any other power, there: a normal one;
+    - the Nasrid takes it: from a special Spanish marker, or from any power but
+      Spain, no marker (home again); from a normal Spanish one, a Nasrid marker
+      (home property lost);
+    - any other power: its own marker, as usual."""
+    sp = d["spaces"].get(sid) or {}
+    shape = _TM_SHAPE.get(sp.get("type")) or "hex"
+    old = next((m for m in gv_markers if m.get("kind") == "control" and m.get("space") == sid), None)
+    marker = "spain" if power in _TM_SPANISH else ("nasrid" if power == "morisco" else power)
+    new = None
+    if marker == "spain":
+        if old and old.get("power") == "spain":
+            new = old
+        elif not old:
+            new = {"kind": "control", "space": sid, "power": "spain", "shape": shape, "special": True}
+        else:
+            new = {"kind": "control", "space": sid, "power": "spain", "shape": shape}
+    elif marker == "nasrid":
+        if old and old.get("power") == "nasrid":
+            new = old
+        elif old and old.get("power") == "spain" and not old.get("special"):
+            new = {"kind": "control", "space": sid, "power": "nasrid", "shape": shape, "lost": True}
+    elif marker in d["control"]:
+        new = {"kind": "control", "space": sid, "power": marker, "shape": shape}
+    gv_markers[:] = [m for m in gv_markers if not (m.get("kind") == "control" and m.get("space") == sid)]
+    if new is not None:
+        gv_markers.append(new)
+
+
+def _tm_set_control(gv_markers: list, d: dict, sid: str, power: str, reconquista: bool = True) -> None:
     """Hand a space to a power the way the map's setController does: the
     marker takes the space's shape; a home power needs none, except a major
-    power on its own key or strategic space."""
+    power on its own key or strategic space. A Nasrid non-key home space
+    follows 20.1's Reconquista markers (reconquista=False: the Nasrid
+    surrender's normal Spanish markers, 22.1)."""
     sp = d["spaces"].get(sid) or {}
+    if reconquista and _tm_nasrid_home(sp):
+        return _tm_set_reconquista_control(gv_markers, d, sid, power)
     gv_markers[:] = [m for m in gv_markers if not (m.get("kind") == "control" and m.get("space") == sid)]
     marker = "spain" if power in _TM_SPANISH else power
     major = bool((d["powers"].get(power) or {}).get("player"))
@@ -881,7 +924,7 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
                 continue
             if {sp.get("home"), sp.get("home2")} & {"castile", "aragon", "nasrid"}:
                 if sid not in morisco_here:
-                    _tm_set_control(ms, d, sid, "castile")
+                    _tm_set_control(ms, d, sid, "castile", reconquista=False)   # 22.1: normal Spanish markers
                     to_spain.append(sp.get("name", sid))
             else:
                 _tm_set_control(ms, d, sid, "north_africa")

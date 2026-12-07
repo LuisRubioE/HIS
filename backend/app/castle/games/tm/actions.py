@@ -108,8 +108,14 @@ def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
     b = E.board(gv, turn)
     pw = powers_of(gv, player)
     out = []
+    ms = gv.get("tm_markers") or []
     for s, sp in _d()["spaces"].items():
         home = sp.get("home")
+        if de._tm_nasrid_home(sp):
+            if gv.get("nasrids_surrender"):
+                home = "castile"          # 22.1: Castilian home spaces from then on
+            elif any(m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid" for m in ms):
+                continue                  # 20.1: a Nasrid marker, the home property is lost (no recruits)
         if home not in pw or b.player_of(b.controller(s)) != player:
             continue
         if _enemy_in(gv, s, player) or _status(gv, s, "unrest") or _status(gv, s, "plague") \
