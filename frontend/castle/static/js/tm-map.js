@@ -172,8 +172,11 @@ function oceanRows(zone, ro) {
   const tot = cartTotal(zone), holders = cartHolders(zone), left = Math.max(0, tot - holders.length);
   const can = ex.filter(p => !holders.includes(p));
   h += `<div class="tm-row"><span class="tm-lbl">Cartography</span><span class="text-xs"><strong>${left} of ${tot}</strong> 1 VP marker${tot === 1 ? '' : 's'} left in the box${holders.length ? ` · won by ${holders.map(p => ESC(PLAYER_LABEL[p])).join(', ')}` : ''}</span>`;
-  if (!ro && left && can.length) h += `<span class="tm-acts">${can.map(p => `<button class="btn-primary btn-sm" data-act="cart" data-p="${p}" title="${ESC(PLAYER_LABEL[p])} rolled Gain VP (11+ on the Terra Incognita or Cartography table): the marker goes on their card">＋1 VP ${ESC(PLAYER_LABEL[p])}</button>`).join(' ')}</span>`;
-  h += `</div><div class="text-muted text-xs" style="margin:-.1rem 0 .3rem">When a player's Nao sails into a zone it has not explored, the server rolls Terra Incognita (2D6 + crew: 9-10 explored, 11+ explored and 1 Cartography VP) and the Navigation Checks of the Hazardous Passages. Cartography roll later from here: 11+ for the VP. One marker per player per zone.</div>`;
+  const mod = S.ctx.faction() === 'moderator';
+  const naoHere = (p) => S.markers.some(m => m.kind === 'nao' && m.space === zone && (m.boarded || playerOf(naoPower(m.id))) === p);
+  const rollers = can.filter(naoHere);
+  if (!ro && left && (rollers.length || (mod && can.length))) h += `<span class="tm-acts">${rollers.map(p => `<button class="btn-primary btn-sm" data-act="cart" data-p="${p}" title="A Nao of ${ESC(PLAYER_LABEL[p])} in this zone uses its naval move (1 CP) to roll on the Cartography table: 2D6 + crew, 11+ the VP, 2-5 sunk">🎲 Cartography roll: ${ESC(PLAYER_LABEL[p])}</button>`).join(' ')}${mod ? can.map(p => ` <button class="btn-ghost btn-sm" data-act="cartaward" data-p="${p}" title="Moderator correction: the marker without a roll">＋1 VP ${ESC(PLAYER_LABEL[p])} (correction)</button>`).join('') : ''}</span>`;
+  h += `</div><div class="text-muted text-xs" style="margin:-.1rem 0 .3rem">When a player's Nao sails into a zone it has not explored, the server rolls Terra Incognita (2D6 + crew: 9-10 explored, 11+ explored and 1 Cartography VP) and the Navigation Checks of the Hazardous Passages. Later, a Nao in a zone its player explored may roll on the Cartography table instead of moving (16.6): 11+ for the VP, 2-5 sunk. One marker per player per zone.</div>`;
   return h;
 }
 function neighbours(id, naval) {
@@ -919,10 +922,11 @@ function wirePanel(box) {
         persist(`✕ ${placeName(place)}: ${PLAYER_LABEL[p]}'s exploration marker removed`);
       }
     }
-    else if (act === 'cart') {
-      // the server checks and gives it (backend castle/games/tm/weddings.py)
-      S.ctx.api.tmCartography(S.game.id, { zone: place, player: b.dataset.p }, S.ctx.faction())
-        .then(() => S.ctx.reload(), e => msg('Not done: ' + e.message));
+    else if (act === 'cart' || act === 'cartaward') {
+      // the server rolls (or, for the moderator, awards) it (backend castle/games/tm/exploration.py)
+      S.ctx.api.tmCartography(S.game.id, { zone: place, player: b.dataset.p, award: act === 'cartaward' }, S.ctx.faction())
+        .then(r => { if (r && r.result) msg(`🎲 ${r.dice.join('+')} + ${r.crew} crew${r.mods ? ` + ${r.mods}` : ''} = ${r.total}: ${r.result === 'cartography' ? 'the Cartography VP' : r.result === 'sunk' ? 'the Nao is sunk' : 'no effect'}`); S.ctx.reload(); },
+              e => msg('Not done: ' + e.message));
     }
     else if (act === 'addstatus') {
       const type = document.getElementById('tm-add-status').value;
@@ -2086,9 +2090,12 @@ function diploPieces() {
     if (c && slotOf(`dip.${c}.${m}`)) out.push({ kind: 'piece', type: 'allied', space: `dip.${c}.${m}`, derived: true, solid: true, title: `${powerName(m)} allied to ${powerName(c)} (Minor Powers tab)` });
   });
   const gv = S.game.game_variables || {};
-  if (gv.peace_alcacovas) {
+  const alcT = gv.alcacovas_turn;
+  if (gv.peace_alcacovas && (alcT == null || turnNow() <= alcT + 1)) {
     const free = [1, 2, 3, 4].map(i => 'treaty.' + i).find(id => !S.markers.some(m => m.space === id)) || 'treaty.1';
-    out.push({ kind: 'piece', type: 'alcacovas', space: free, derived: true, title: 'Peace of Alcaçovas in force (toggle)' });
+    const second = alcT != null && turnNow() > alcT;
+    out.push({ kind: 'piece', type: 'alcacovas', space: free, derived: true, ...(second ? { face: 'back' } : {}),
+               title: alcT == null ? 'Peace of Alcaçovas in force' : `Peace of Alcaçovas in force: Portugal and Spain may not go to war until the end of Turn ${alcT + 1}` });
   }
   return out;
 }
@@ -3054,11 +3061,14 @@ function renderImpulse() {
   const me = S.ctx.faction(), ro = S.ctx.readOnly();
   const imps = (st.log || []).filter(e => e.kind !== 'response');
   const last = imps.slice(-1)[0];
-  const what = (e) => e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
-  let h = `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
+  const what = (e) => e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
+  const inHeadline = last && last.kind === 'headline';
+  const sp = gv.tm_spring;
+  if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }
+  let h = inHeadline ? `📰 <strong>Headline Event</strong> · treated as an impulse (10), never extended` : `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
     ${st.current ? `${st.current === me ? '<strong>your impulse next</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse next`}` : 'everybody has passed'}
     <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and the CP of each impulse, and warns, in the journal and the Problems list, when something goes out of order or beyond the CP. It does not refuse yet; the action menu below does refuse what goes beyond the CP left.">(warn only)</span>`;
-  if (last && last.kind !== 'pass') {
+  if (last && last.kind !== 'pass' && last.kind !== 'headline_end') {
     const ext = (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
     const total = (last.cp || 0) + ext;
     const spent = (last.spent || []);
@@ -3161,7 +3171,7 @@ function renderEvent() {
   box.innerHTML = `🃏 <strong>${ESC(p.name || p.nid)}</strong> <span class="auto-badge auto-${p.level === 'auto' ? 'full' : 'partial'}">⚙ ${p.level === 'auto' ? 'auto' : 'partial'}</span>: ${ESC(p.form.title)}, for ${ESC(PLAYER_LABEL[p.asks || p.player] || p.asks || p.player)}${p.form.text ? ` · ${ESC(p.form.text)}` : ''}${queued ? ` <span class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</span>` : ''}
     ${mine ? `<div>${p.form.fields.map(field).join('')}
       <button class="btn-primary btn-sm" data-ev="go">Apply</button>
-      <button class="btn-ghost btn-sm" data-ev="skip" title="CASTLE does nothing more with this event: you apply it by hand on the map">Do it by hand</button>
+      ${S.ctx.faction() === 'moderator' ? '<button class="btn-ghost btn-sm" data-ev="skip" title="Moderator: CASTLE does nothing more with this event, you apply it by hand on the map">Do it by hand</button>' : ''}
       <span class="error-msg" id="tm-ev-err"></span></div>`
       : '<div class="text-muted text-xs">Waiting for its player to choose.</div>'}`;
   const handFields = mine ? p.form.fields.filter(f => f.hand) : [];

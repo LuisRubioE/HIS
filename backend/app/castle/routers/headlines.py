@@ -670,10 +670,12 @@ def play_current_headline(
     sub = next((s for s in phase.submissions if s.rank == phase.current_rank), None)
     if sub is None:
         raise HTTPException(400, "No submission for the current rank")
-    if sub.player.user_id != current_user.id:
+    if sub.player.user_id != current_user.id and not _is_moderator(game, current_user):
         raise HTTPException(403, "Only the current-rank player can play their headline")
     if sub.headline_played:
         raise HTTPException(400, "Headline already played")
+    if (phase.extra_state or {}).get("waiting"):
+        raise HTTPException(400, "The previous headline's impulse is not over yet")
 
     # Play via the engine. Mandatory cards become event+CP automatically.
     # Play via the engine. Mandatory cards become event+CP automatically.
@@ -695,8 +697,78 @@ def play_current_headline(
     sub.headline_played = True
     db.flush()
 
-    _advance_rank(db, game, phase, from_player=sub.player)
+    # 10: the executed headline is an impulse: with CP to spend (or its event still asking),
+    # the next rank waits until the player ends it (/end-impulse)
+    if _headline_busy(game, sub.player.faction):
+        es = dict(phase.extra_state or {})
+        es["waiting"] = sub.player.faction
+        phase.extra_state = es
+        db.flush()
+    else:
+        deck_engine.tm_headline_close(db, game)
+        _advance_rank(db, game, phase, from_player=sub.player)
 
+    db.commit()
+    db.refresh(phase)
+    return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
+
+
+def _headline_busy(game: castle_models.CastleGame, faction: str, cp_left_counts: bool = True) -> bool:
+    """Whether the executed headline still holds the segment: its event waits for an
+    answer, a battle it started is open, or (unless told otherwise) it has CP left."""
+    gv = game.game_variables or {}
+    from ..games.tm import engagement as _eng
+    if gv.get("tm_event") or gv.get("tm_event_queue") or _eng.state(gv):
+        return True
+    if not cp_left_counts or deck_engine._tm_headline_player(game) != faction:
+        return False
+    from ..games.tm import impulses as _imp
+    bud = _imp.budget(gv.get("tm_impulse"), game.current_turn or 1, faction)
+    return bool(bud and bud["left"] > 0)
+
+
+def resume(db: Session, game: castle_models.CastleGame, force: bool = False) -> bool:
+    """A headline waiting on its impulse (10): once its event is resolved and its CP spent
+    (or, forced, when its player ends it), the impulse closes and the next rank plays.
+    Returns whether it moved on. Called after event answers and actions."""
+    if game.game_type_code != "tm":
+        return False
+    phase = (db.query(castle_models.CastleHeadlinesPhase)
+             .filter_by(game_id=game.id, turn_number=game.current_turn or 1).first())
+    es = dict((phase.extra_state or {}) if phase else {})
+    faction = es.get("waiting")
+    if not phase or phase.status != "revealed" or not faction:
+        return False
+    if _headline_busy(game, faction, cp_left_counts=not force):
+        return False
+    es.pop("waiting", None)
+    phase.extra_state = es
+    db.flush()
+    deck_engine.tm_headline_close(db, game)
+    deck_engine._log(db, game.id, phase.turn_number, None, "system", "headlines_impulse_over", {"faction": faction})
+    player = next((p for p in game.players if p.faction == faction), None)
+    if player is not None:
+        _advance_rank(db, game, phase, from_player=player)
+    return True
+
+
+@router.post("/end-impulse", response_model=HeadlinesPhaseOut)
+def end_headline_impulse(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """10: the player (or the moderator) ends the impulse of an executed headline; the next rank plays."""
+    game = _get_game(db, game_id)
+    phase = _get_or_create_phase(db, game)
+    faction = ((phase.extra_state or {}) if phase else {}).get("waiting")
+    if not faction:
+        raise HTTPException(400, "No headline impulse is open")
+    if faction not in _user_factions(game, current_user) and not _is_moderator(game, current_user):
+        raise HTTPException(403, "Only its player (or the moderator) ends it")
+    if _headline_busy(game, faction, cp_left_counts=False):
+        raise HTTPException(400, "Its event or a battle is not over yet")
+    resume(db, game, force=True)
     db.commit()
     db.refresh(phase)
     return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))

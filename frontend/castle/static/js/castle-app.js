@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=100';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=99';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=101';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=102';
 import { renderIeMap, ieBusy } from './ie-map.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -9451,9 +9451,9 @@ function _formatLogEntryText(e) {
       (d.morisco || []).forEach(m => out.push(m.what === 'besiegers'
         ? `the ${m.n} Morisco unit${m.n === 1 ? '' : 's'} besieging ${esc(m.space)} ${m.to ? `go to ${esc(m.to)}` : 'have nowhere to go and stay'} (20.1)`
         : m.what === 'regular'
-        ? `Moriscos in ${esc(m.space)} (20.1): Nasrid home again; <strong>add 2 Morisco militia</strong> there`
-        : m.militia ? `Morisco Uprising in ${esc(m.space)}: ${m.die}, the marker comes off and it is a Nasrid home space again; <strong>add 1 Morisco militia</strong>` : `Morisco Uprising in ${esc(m.space)}: ${m.die}, it holds`));
-      if (d.caravan) out.push('Moriscos on the map after the Nasrid surrender: <strong>the Muslim player draws a caravan resource</strong>');
+        ? `Moriscos in ${esc(m.space)} (20.1): Nasrid home again; ${m.militia ? `${m.militia} Morisco militia placed there` : 'no Morisco militia left in the force pool'}`
+        : m.die >= 4 ? `Morisco Uprising in ${esc(m.space)}: ${m.die}, the marker comes off and it is a Nasrid home space again; ${m.militia ? '1 Morisco militia placed there' : 'no Morisco militia left in the force pool'}` : `Morisco Uprising in ${esc(m.space)}: ${m.die}, it holds`));
+      if (d.caravan) out.push(d.caravan_drawn ? `Moriscos on the map after the Nasrid surrender: the Muslim player draws a caravan resource, ${esc(d.caravan_drawn)}` : 'Moriscos on the map after the Nasrid surrender: <strong>the Muslim player draws a caravan resource</strong>');
       const r = d.removed || {};
       const rm = [r.loans && `${r.loans} Loaned`, r.piracy && `${r.piracy} piracy`, r.admin && `${r.admin} Admin −1/−2`].filter(Boolean);
       if (rm.length) out.push(`markers removed: ${rm.join(', ')}`);
@@ -9697,6 +9697,19 @@ function _formatLogEntryText(e) {
     case 'tm_vp_atlantic_lost': return `⭐ Portugal and the Muslim are at peace again: Atlantic Coast Supremacy lost, −3 VP (22.3)`;
     case 'tm_rome_conquered': return `🏛 ${f(d.by)} takes <strong>Rome</strong> while at war with the Papacy (21.7): the Papacy becomes its ally after the Succession steps${Object.keys(d.papal_vp || {}).length ? `; ${Object.entries(d.papal_vp).map(([q, n]) => `${f(q)} +${n} VP for giving back Rome or Ravenna`).join(', ')}` : ''}${(d.displaced || []).length ? `; displaced: ${esc(d.displaced.map(x => typeof x === 'string' ? x : (x.text || x.space || '')).join(', '))}` : ''}`;
     case 'tm_rome_muslim': return `☪ The Muslim takes <strong>Rome</strong> (21.7, 20.2): every Christian power is at war, for good, with both Muslim powers; the Papacy's influence markers back to their starting boxes${d.exile ? `; ${f(d.exile)} is the Papacy's ally in exile` : ''}`;
+    case 'tm_alcacovas_signed': {
+      const parts = ['the war between Portugal and Spain is over (peace binding this turn and the next; the War at Sea goes on as long)'];
+      if ((d.displaced || []).length) parts.push(`Portugal and the Beltranejos part ways, units displaced: ${esc(d.displaced.join('; '))}`);
+      if ((d.canaries || []).length) parts.push(`Portugal leaves the Canaries (${esc(d.canaries.join(', '))} to Castile)`);
+      const r = d.returned || {};
+      if ((r.spain || []).length) parts.push(`Spain returns ${esc(r.spain.join(', '))}`);
+      if ((r.portugal || []).length) parts.push(`Portugal returns ${esc(r.portugal.join(', '))}`);
+      if (d.bonus) parts.push(`${f(d.bonus.to)} gains ${d.bonus.vp} Alcaçovas bonus VP`);
+      if (d.vp) parts.push(`Portugal ${d.vp} VP`);
+      parts.push(d.wedding === true ? 'Isabella of Asturias and Afonso of Portugal married at once (1 VP to Spain)' : `no wedding (${esc(String(d.wedding || ''))})`);
+      return `🕊 The <strong>Peace of Alcaçovas</strong> is signed (20.4): ${parts.join('; ')}. Spain now gives Portugal a card as war reparations.`;
+    }
+    case 'tm_war_at_sea_over': return '🕊 The obligation of the Peace of Alcaçovas has expired: the war at sea between Portugal and Spain is over';
     case 'tm_rome_retaken': return `🏛 Rome is back in Christian hands (${f(d.by)}); the wars with the Muslim powers stay (21.7)`;
     case 'tm_barcelona': return d.mode === 'c'
       ? `✒ France signs the <strong>Treaty of Barcelona</strong> in its Spring Deployment (21.7 c), giving Spain: ${esc((d.given || []).join(', '))}. The war state is unchanged.`
@@ -10054,7 +10067,7 @@ function _formatLogEntryText(e) {
     case 'cos_offer_kept':
       return `🏰 ${f(d.faction)} keeps ${esc(d.kept || '?')}; ${esc(d.returned || 'the other card')} goes back face down to its deck`;
     case 'tm_action':
-      return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.note ? `: ${esc(d.note)}` : ''} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
+      return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
     case 'tm_impulse_warning':
       return `⏱ Out of impulse order: ${esc(d.warning || '')}`;
     case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}${d.detected ? ' — begun by its player: the stack was already there, so it may be assaulted at once' : ''}`;
@@ -10212,6 +10225,11 @@ function _formatLogEntryText(e) {
         + ((d.dowry_lost || []).length ? ` (dowry lost: ${d.dowry_lost.map(b => b.replace(/^\w/, c => c.toUpperCase())).join(', ')})` : '');
       if (d.action === 'isolated') return `France isolated: all three dynastic alliances in place; 1 VP to Spain (Turn ${d.turn})`;
       return 'Royal weddings';
+    }
+    case 'tm_cartography_roll': {
+      const lbl = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[d.player] || d.player;
+      const out = d.result === 'cartography' ? 'the Cartography VP' : d.result === 'sunk' ? 'the Nao is sunk (to the Turn Track)' : 'no effect';
+      return `🎲 ${lbl}'s Cartography roll in ${esc(d.zone_name || '')} (16.6): ${(d.dice || []).join('+')} + ${d.crew} crew${d.mods ? ` + ${d.mods}` : ''} = ${d.total}: ${out}`;
     }
     case 'tm_cartography': {
       const lbl = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[d.player] || d.player;
@@ -10525,15 +10543,8 @@ const _TM_TOGGLES = [
   {
     key: 'peace_alcacovas',
     label: 'Peace of Alcaçovas (signed by agreement)',
-    confirmOn: 'Turn this on only if Portugal and Spain sign the Peace of Alcaçovas by agreement in the Diplomacy Phase (the card does it by itself). It cannot be undone. CASTLE takes their war counter off the Diplomatic Status Display; if a war counter between them goes back later, CASTLE treats the peace as broken and the Treaty of Tordesillas leaves the game. Sign it?',
-    confirmOff: 'WARNING: CASTLE already breaks the peace by itself when Portugal and Spain are at war again on the Diplomatic Status Display. Use this only to correct the game. This is TOTALLY IRREVERSIBLE: the Treaty of Tordesillas (TM-031) leaves the game. Are you sure?',
-    playerCanDeactivate: true,
-  },
-  {
-    key: 'treaty_barcelona',
-    label: 'Treaty of Barcelona',
-    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if France signs the Treaty of Barcelona without using the card (during the diplomacy phase, spring deployment, or extending the turn). Are you sure?',
-    playerCanDeactivate: false,
+    confirmOn: 'Turn this on only if Portugal and Spain sign the Peace of Alcaçovas by agreement in the Diplomacy Phase of Turn 3 or later (the card does it by itself). It cannot be undone. CASTLE applies every immediate effect (20.4): the war ends and peace binds them this turn and the next, the War at Sea, Portugal and the Beltranejos apart, Portugal out of the Canaries, Portugal 3 VP, the wedding of Isabella and Afonso, the home spaces returned with the bonus VP, Spain\'s card of war reparations, and the card leaves the deck. Sign it?',
+    confirmOff: 'Moderator correction: CASTLE already breaks the peace by itself when Portugal and Spain are at war again on the Diplomatic Status Display. This is IRREVERSIBLE: the Treaty of Tordesillas (TM-031) leaves the game. Are you sure?',
   },
 ];
 
@@ -10542,7 +10553,8 @@ function _tmTogglesHTML(game, canEdit) {
   return _TM_TOGGLES.map(t => {
     const val = !!gv[t.key];
     const locked = !!gv[`${t.key}_locked`];
-    const disabled = !canEdit && !val && locked ? 'disabled' : '';
+    const mod = activeFaction === 'moderator';
+    const disabled = !canEdit || (!mod && (val || locked || !['portugal', 'spain'].includes(activeFaction))) ? 'disabled' : '';
     return `<div class="toggle-wrap" style="margin-top:.5rem">
       <label class="toggle">
         <input type="checkbox" class="tm-toggle-input" data-toggle="${t.key}" ${val ? 'checked' : ''} ${disabled}>
@@ -11916,6 +11928,11 @@ async function renderHeadlinesPanel(game) {
     section.innerHTML = _renderHeadlinesRevealed(phase, meFac, isMod);
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
+    qs('#headlines-end-impulse-btn', section)?.addEventListener('click', async (ev) => {
+      ev.currentTarget.disabled = true;
+      try { await CastleAPI.tmEndHeadlineImpulse(currentGameId); await loadGameDetail(currentGameId); }
+      catch (e) { ev.currentTarget.disabled = false; const x = qs('#headlines-end-error', section); if (x) x.textContent = e.message; }
+    });
     section.querySelectorAll('[data-headlines-tradeoff]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const accept = btn.dataset.headlinesTradeoff === 'accept';
@@ -12037,7 +12054,15 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
   }).join('');
 
   let action = '';
-  if (phase.current_rank >= 1 && phase.current_rank <= 3) {
+  const waiting = phase.extra_state?.waiting;
+  if (waiting) {
+    // 10: the executed headline is an impulse: its CP spent with the action menu on the map
+    action = (waiting === meFac || isMod)
+      ? `<div style="margin-top:.5rem" class="text-xs">Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map, then end it.
+          <div style="margin-top:.3rem"><button class="btn-primary btn-sm" id="headlines-end-impulse-btn">End the headline impulse</button></div>
+          <p class="error-msg" id="headlines-end-error"></p></div>`
+      : `<p class="text-muted text-xs" style="margin-top:.5rem">${_facLabel(waiting)} is spending the CP of their headline…</p>`;
+  } else if (phase.current_rank >= 1 && phase.current_rank <= 3) {
     if (meIsCurrent) {
       action = `<div style="margin-top:.5rem">
         <textarea id="headlines-play-notes" placeholder="How are you playing it? (notes for the log)…" rows="2" style="width:100%;font-size:.78rem;margin-bottom:.3rem"></textarea>

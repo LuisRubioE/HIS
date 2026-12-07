@@ -1109,6 +1109,32 @@ def tm_watch_treaties(db: Session, game: models.CastleGame, user_id: Optional[in
         tm_force_card_to_removed(db, game, "TM-031", user_id, user_name, reason="peace_alcacovas_broken")
 
 
+def _tm_marriage_phase(db: Session, game: models.CastleGame, turn: int,
+                       user_id: Optional[int], user_name: str) -> None:
+    """Phase 6, the Marriage Resolution Phase (from Turn 3, 19): every promoted marriage
+    not rolled yet this turn is rolled, France isolated is checked (19.2) and the Death
+    Table rolled (19.3), each once, by the server. The buttons stay for doing them earlier."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "tm" or turn < 3 or gv.get("tm_marriage_phase_turn") == turn:
+        return
+    from .games.tm import weddings as _wed
+    rng = rng_for(db, game)
+    rolled = {(r.action_data or {}).get("bride") for r in db.query(models.CastleActionLog).filter_by(
+        game_id=game.id, turn_number=turn, action_type="tm_wedding") if (r.action_data or {}).get("action") == "wedding"}
+    gv = dict(gv)
+    steps = [("wedding", b) for b in _wed.BRIDES if b not in rolled] + [("isolated", None), ("death", None)]
+    for action, bride in steps:
+        if _wed.problem(gv, action, bride, turn):
+            continue
+        w = _wed.wed_state(gv)
+        why = (f"TM 19 royal wedding: {_wed.royal_name(bride)}" if action == "wedding"
+               else f"TM 19 Death Table, Turn {turn}: " + ", ".join(_wed.royal_name(k) for k in _wed.at_risk(w, turn)))
+        gv, res = _wed.apply(gv, action, bride, turn, lambda n, why=why: rng.dice(n, why=why))
+        _log(db, game.id, turn, user_id, user_name, "tm_wedding", dict(res, auto=True))
+    gv["tm_marriage_phase_turn"] = turn
+    _tm_save_gv(db, game, gv)
+
+
 def tm_watch_map(db: Session, game: models.CastleGame, user_id: Optional[int] = None, user_name: str = "CASTLE") -> None:
     """After every write (castle/derived.py), not only after a map save: who holds
     Rome (21.7 games/tm/rome.py), the powers' home keys (22.1), the treaties read
@@ -1117,8 +1143,13 @@ def tm_watch_map(db: Session, game: models.CastleGame, user_id: Optional[int] = 
     if game.game_type_code != "tm" or game.status != "active" or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
         return
     from .games.tm import rome as _rome
+    from .games.tm import alcacovas as _alc
     turn = game.current_turn or 1
     new, logs = _rome.watch(dict(gv), turn)
+    exp = _alc.expire(new, turn)
+    if exp is not None:
+        new = exp
+        logs = list(logs) + [("tm_war_at_sea_over", {"turn": turn})]
     if logs:
         game.game_variables = new
         from sqlalchemy.orm.attributes import flag_modified
@@ -1131,19 +1162,21 @@ def tm_watch_map(db: Session, game: models.CastleGame, user_id: Optional[int] = 
     tm_watch_autowin(db, game, user_id, user_name)
 
 
-def tm_peace_signed_cleanup(db: Session, game: models.CastleGame) -> None:
-    """The Peace of Alcaçovas ends the war between Portugal and Spain: take
-    their war counter off the Diplomatic Status Display (so that a later war
-    counter means the peace is broken)."""
+def tm_peace_signed_cleanup(db: Session, game: models.CastleGame,
+                            user_id: Optional[int] = None, user_name: str = "CASTLE") -> None:
+    """The Peace of Alcaçovas signed (by the card or by agreement): its immediate
+    effects (games/tm/alcacovas.py), then Spain's card of war reparations."""
     gv = dict(game.game_variables or {})
-    ms = gv.get("tm_markers")
-    if not isinstance(ms, list):
+    if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)) or gv.get("alcacovas_turn") is not None:
         return
-    kept = [m for m in ms if not (isinstance(m, dict) and m.get("kind") == "piece" and m.get("type") == "allied"
-                                  and m.get("face") == "back" and m.get("space") in ("dip.portugal.spain", "dip.spain.portugal"))]
-    if len(kept) != len(ms):
-        gv["tm_markers"] = kept
-        _tm_save_gv(db, game, gv)
+    from .games.tm import alcacovas as _alc
+    turn = game.current_turn or 1
+    gv, rep = _alc.sign(gv, turn)
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_alcacovas_signed", rep)
+    from .games.tm import events as _tev
+    from .games.tm.events_db import EventPort as _EvPort
+    _tev.alcacovas_reparation(_EvPort(db, game, user_id, user_name))
 
 
 def tm_watch_power_status(db: Session, game: models.CastleGame,
@@ -1405,6 +1438,12 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
     if len(info) > 1:
         gv["tm_markers"] = ms
         _tm_save_gv(db, game, gv)
+        if info.get("caravan"):         # 20.1: Moriscos left after the surrender, a caravan resource
+            muslim = next((p for p in game.players if p.faction == "muslim"), None)
+            if muslim is not None:
+                got, _sk = tm_draw_cp_resource(db, game, muslim, turn, user_id, user_name,
+                                               reason="Moriscos in winter (20.1)", deck_type="caravan")
+                info["caravan_drawn"] = got.card.name if got is not None else None
         _log(db, game.id, turn, user_id, user_name, "tm_winter_upkeep", info)
 
 
@@ -7510,6 +7549,45 @@ def _tm_in_action_phase(db: Session, game: models.CastleGame) -> bool:
     return not (hp and hp.status not in ("completed", "skipped"))
 
 
+def _tm_headline_player(game: models.CastleGame) -> Optional[str]:
+    """10: the player whose executed Headline Event is being treated as an impulse (its CP
+    spent through the server like an impulse's), or None."""
+    if game.game_type_code != "tm" or game.status != "active":
+        return None
+    from .games.tm import impulses as _imp
+    return _imp.headline_player((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1)
+
+
+def tm_cp_open_for(db: Session, game: models.CastleGame, faction: str) -> bool:
+    """Whether this player may spend CP through the server now: in the Action Phase, or in
+    the open impulse of its own Headline Event (10)."""
+    return _tm_in_action_phase(db, game) or (faction is not None and _tm_headline_player(game) == faction)
+
+
+def tm_headline_open(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, card) -> None:
+    """10: the headline about to be executed opens its impulse; a Mandatory Event gives 3 CP (6.1),
+    an event's own CP are set when it is resolved."""
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    gv["tm_impulse"] = _imp.open_headline(gv.get("tm_impulse"), turn, player.faction, card.name,
+                                          cp=3 if _is_mandatory(card) else 0)
+    _tm_save_gv(db, game, gv)
+
+
+def tm_headline_close(db: Session, game: models.CastleGame) -> Optional[str]:
+    """The open headline impulse closed; who it was (or None)."""
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    who = _imp.headline_player(gv.get("tm_impulse"), turn)
+    if who is None:
+        return None
+    gv["tm_impulse"] = _imp.close_headline(gv.get("tm_impulse"), turn)
+    _tm_save_gv(db, game, gv)
+    return who
+
+
 def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, kind: str,
                     user_id: Optional[int], user_name: str, card=None, cp: int = 0) -> None:
     """PR 9a (games/tm/impulses.py): an impulse taken in the Action Phase, or a pass;
@@ -7556,9 +7634,9 @@ def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str,
                 cp: Optional[int] = None, note: str = "", auto: bool = False) -> Optional[dict]:
     """PR 9b: CP spent on an action, in the impulse of its player (games/tm/impulses.py):
     by the server for its own actions (auto), or as the player notes it. Warn mode."""
-    if not _tm_in_action_phase(db, game) or faction not in ("muslim", "portugal", "spain", "france"):
+    if not tm_cp_open_for(db, game, faction) or faction not in ("muslim", "portugal", "spain", "france"):
         if not auto:
-            raise ValueError("CP are spent in the Action Phase")
+            raise ValueError("CP are spent in the Action Phase (or in your own Headline Event)")
         return None
     from .games.tm import impulses as _imp
     turn = game.current_turn or 1
@@ -7582,8 +7660,8 @@ def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str,
 
 def tm_set_event_cp(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, cp: int,
                     user_id: int, user_name: str) -> None:
-    """The CP an event just played gave (6.1), for its impulse."""
-    if not _tm_in_action_phase(db, game):
+    """The CP an event just played gave (6.1), for its impulse (or its Headline Event's, 10)."""
+    if not tm_cp_open_for(db, game, player.faction):
         raise ValueError("Only in the Action Phase")
     from .games.tm import impulses as _imp
     turn = game.current_turn or 1
@@ -7724,6 +7802,9 @@ def play_card(
         "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
 
+    # TM 10: an executed headline is treated as an impulse, its CP spent through the server
+    if game.game_type_code == "tm" and from_headlines and play_type == "event":
+        tm_headline_open(db, game, player, card)
     # TM (PR 9a): the impulse this card play takes
     if game.game_type_code == "tm" and not from_headlines:
         tm_impulse_note(db, game, player, play_type, user_id, user_name, card=card,
@@ -9065,13 +9146,13 @@ def _tm_maybe_flip_toggle_for_card(
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
-    if toggle_key == "peace_alcacovas":
-        tm_peace_signed_cleanup(db, game)
     _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
         "toggle": toggle_key,
         "card_natural_id": card_natural_id,
         "card_name": card_name,
     })
+    if toggle_key == "peace_alcacovas":
+        tm_peace_signed_cleanup(db, game, user_id, user_name)
 
 
 def _tm_maybe_apply_succession_for_card(
@@ -9281,6 +9362,7 @@ def _advance_turn(
     victory = None
     if game.game_type_code == "tm":
         _tm_winter_upkeep(db, game, old_turn, user_id, user_name)
+        _tm_marriage_phase(db, game, old_turn, user_id, user_name)
         victory = _tm_victory_phase(db, game, old_turn, user_id, user_name)
 
     # End-of-turn VP snapshot for the turn that is closing (all game types).
@@ -10788,7 +10870,7 @@ def tm_activate_toggle(
     if toggle_key == "peace_alcacovas":
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")
-        tm_peace_signed_cleanup(db, game)
+        tm_peace_signed_cleanup(db, game, user_id, user_name)
 
 
 def _tm_assert_not_reserved_in_headlines(

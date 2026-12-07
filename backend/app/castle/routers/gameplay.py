@@ -1164,7 +1164,7 @@ _TM_TOGGLE_DEFS = {
     },
     "peace_alcacovas": {
         "card": "TM-106",
-        "player_can_deactivate": True,
+        "player_can_deactivate": False,
         "deactivate_locks": True,
     },
     "treaty_barcelona": {
@@ -3488,8 +3488,8 @@ def tm_actions_do(
     from ..games.tm import impulses as tm_imp
     game = _tm_participant(db, game_id, current_user)
     player = _tm_actor(game, current_user, faction)
-    if not deck_engine._tm_in_action_phase(db, game):
-        raise HTTPException(400, "Actions are taken in the Action Phase")
+    if not deck_engine.tm_cp_open_for(db, game, player):
+        raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
     gv = game.game_variables or {}
     turn = game.current_turn or 1
     bud = tm_imp.budget(gv.get("tm_impulse"), turn, player)
@@ -3501,13 +3501,17 @@ def tm_actions_do(
     if cost is None or cost > bud["left"]:
         raise HTTPException(400, f"It costs {cost} CP and your impulse has {bud['left']} left")
     try:
-        new_gv, rep = tm_actions.execute(gv, turn, player, body.action, body.choice)
+        rng = deck_engine.rng_for(db, game)
+        new_gv, rep = tm_actions.execute(gv, turn, player, body.action, body.choice,
+                                         pick=lambda xs: rng.choice(sorted(xs), why="TM 17.4 a Nao drawn from the force pool"))
     except tm_actions.Refused as e:
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine.tm_spend_cp(db, game, player, body.action, current_user.id, current_user.display_name, cp=cost,
                             note=rep.get("where") or "", auto=True)
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
+    from .headlines import resume as _hl_resume
+    _hl_resume(db, game)                  # 10: a headline impulse with all its CP spent ends
     db.commit()
     return tm_actions.menu(game.game_variables or {}, turn, player, sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
 
@@ -3615,6 +3619,9 @@ def tm_event_answer(
         raise HTTPException(409, "No event is waiting")
     if tm_events.asks(pend) not in owned and not mod:
         raise HTTPException(403, "Its player answers this event")
+    if body.action == "skip" and not mod:
+        # the audit: a player who skips keeps the event's benefit and avoids its cost
+        raise HTTPException(403, "Only the moderator resolves an event by hand")
     port = EventPort(db, game, current_user.id, current_user.display_name)
     by = tm_events.asks(pend)
     try:
@@ -3624,6 +3631,8 @@ def tm_event_answer(
             nxt = tm_events.answer(port, by, body.answers, moderator=True)
     except tm_events.Refused as e:
         raise HTTPException(400, str(e))
+    from .headlines import resume as _hl_resume
+    _hl_resume(db, game)                  # 10: a headline whose event is now over, with no CP left, moves on
     db.commit()
     return {"event": nxt}
 
@@ -3732,6 +3741,8 @@ def tm_weddings(
 class _TmCartIn(BaseModel):
     zone: str
     player: str
+    nao: Optional[str] = None         # the Nao that rolls (default: the player's best crew in the zone)
+    award: bool = False               # the moderator's correction: the marker without a roll
 
 
 @router.post("/games/{game_id}/tm/cartography")
@@ -3740,22 +3751,54 @@ def tm_cartography(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """TM Cartography (16.6): a player who explored an Ocean Zone and rolled
-    Gain VP takes one of its 1 VP markers (castle/games/tm/weddings.py)."""
+    """TM Cartography (16.6): a Nao of a player who explored the Ocean Zone uses its
+    naval movement to roll on the Cartography table (castle/games/tm/exploration.py),
+    1 CP of a Naval Move in the Action Phase. The moderator may instead award the
+    marker without a roll (award), as a correction."""
+    from ..games.tm import exploration as tm_exp
     from ..games.tm import weddings as tm_wed
     game = _tm_participant(db, game_id, current_user)
     if not _acts_for(db, game, current_user, data.player):
-        raise HTTPException(403, "Only that player (or the moderator) takes its Cartography marker")
+        raise HTTPException(403, "Only that player (or the moderator) rolls for its Cartography")
+    mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     gv = game.game_variables or {}
-    why = tm_wed.cartography_problem(gv, data.zone, data.player)
-    if why:
-        raise HTTPException(400, why)
-    new_gv, res = tm_wed.cartography(gv, data.zone, data.player)
+    turn = game.current_turn or 1
+    if data.award:
+        if not mod:
+            raise HTTPException(403, "Only the moderator awards a Cartography marker without the roll")
+        why = tm_wed.cartography_problem(gv, data.zone, data.player)
+        if why:
+            raise HTTPException(400, why)
+        new_gv, res = tm_wed.cartography(gv, data.zone, data.player)
+        deck_engine._tm_save_gv(db, game, new_gv)
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                         "tm_cartography", dict(res, how="moderator"))
+        db.commit()
+        return res
+    from ..games.tm import movecheck as tm_check
+    if not tm_check.action_phase(gv, turn):
+        raise HTTPException(400, "The Cartography roll is a Nao's naval move, in the Action Phase (16.6)")
+    b = deck_engine._TmBoard(game, turn)
+    p = data.player
+    flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(p) or {}).get("tech")),
+             "pilot": deck_engine._tm_pilot_for(gv, turn) == p,
+             "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
+             "mapping": int(_tm_imp_grants(gv, turn, p).get("mapping") or 0)}
+    rng = deck_engine.rng_for(db, game)
+    try:
+        new_gv, rep = tm_exp.cartography_roll(gv, p, data.zone, data.nao,
+                                              lambda why: [rng.die(why=why), rng.die(why=why)], flags)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
-    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
-                     "tm_cartography", res)
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_cartography_roll", rep)
+    if rep.get("cartography"):
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_cartography",
+                         dict(rep["cartography"], how="cartography_table"))
+    deck_engine.tm_spend_cp(db, game, p, "naval_move", current_user.id, current_user.display_name,
+                            cp=1, auto=True, note=f"Cartography roll in {rep['zone_name']}")
     db.commit()
-    return res
+    return rep
 
 
 class _PipMinorIn(BaseModel):
@@ -3915,6 +3958,8 @@ def tm_toggle(
     defn = _TM_TOGGLE_DEFS.get(toggle_name)
     if not defn:
         raise HTTPException(404, "Unknown toggle")
+    if not any(p.user_id == current_user.id for p in game.players):
+        raise HTTPException(403, "You are not in this game")
 
     gv = dict(game.game_variables or {})
     current_val = gv.get(toggle_name, False)
@@ -3922,6 +3967,20 @@ def tm_toggle(
         p.user_id == current_user.id and p.faction == "moderator"
         for p in game.players
     )
+    # The server applies these by itself (the card, the map, /tm/barcelona); the one
+    # agreement left to the players is the Peace of Alcaçovas signed in the Diplomacy
+    # Phase of Turn 3 or later, by Portugal or Spain (20.4). The moderator may do anything.
+    if not is_mod:
+        if toggle_name != "peace_alcacovas" or not data.value:
+            raise HTTPException(403, "Only the moderator changes this by hand: the server applies it by itself")
+        if faction not in ("portugal", "spain") or not _tm_plays(game, current_user, faction):
+            raise HTTPException(403, "Portugal or Spain signs the Peace of Alcaçovas by agreement")
+        turn = game.current_turn or 1
+        if turn < 3:
+            raise HTTPException(400, "The Peace of Alcaçovas is signed by agreement from Turn 3 (20.4)")
+        if (gv.get("tm_impulse") or {}).get("turn") == turn or gv.get("tm_winter_started_turn") == turn or \
+                db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
+            raise HTTPException(400, "The Peace of Alcaçovas is signed by agreement in the Diplomacy Phase (20.4)")
 
     if data.value:
         # ACTIVATE

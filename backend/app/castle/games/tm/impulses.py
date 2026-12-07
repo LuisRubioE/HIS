@@ -145,7 +145,7 @@ def _last(state: Optional[dict], turn: int) -> Optional[int]:
         return None
     log = state.get("log") or []
     i = next((i for i in range(len(log) - 1, -1, -1) if log[i].get("kind") != "response"), None)
-    return i if i is not None and log[i].get("kind") != "pass" else None
+    return i if i is not None and log[i].get("kind") not in ("pass", "headline_end") else None
 
 
 def impulse_of(state: Optional[dict], turn: int) -> Optional[dict]:
@@ -239,11 +239,40 @@ def set_event_cp(state: Optional[dict], turn: int, player: str, cp: int) -> Tupl
     st = dict(state or {})
     st["log"] = [dict(e) for e in (st.get("log") or [])]
     imp = impulse_of(st, turn)
-    if imp is None or imp.get("player") != player or imp.get("kind") != "event":
+    if imp is None or imp.get("player") != player or imp.get("kind") not in ("event", "headline"):
         raise ValueError("Only after playing an event in your own impulse")
     idx = _last(st, turn)
     st["log"][idx] = dict(st["log"][idx], cp=int(cp))
     return st, []
+
+
+# ── the Headline Event (10): "Treat this segment as a normal impulse for the purposes
+# of resolving the event; this event can never be extended". The executed headline
+# is an entry of kind "headline" in the turn's impulse log, with the CP its event
+# gives (a Mandatory Event's 3, a Home card's...), spent like any impulse's; an entry
+# "headline_end" closes it. Neither counts as an impulse of the Action Phase.
+
+def open_headline(state: Optional[dict], turn: int, player: str, card: Optional[str], cp: int = 0) -> dict:
+    st = dict(state) if state and state.get("turn") == turn else fresh(turn, set())
+    st["log"] = [dict(e) for e in (st.get("log") or [])]
+    st["log"].append({"n": 0, "player": player, "kind": "headline", "card": card, "cp": int(cp or 0)})
+    return st
+
+
+def headline_player(state: Optional[dict], turn: int) -> Optional[str]:
+    """The player whose Headline Event impulse is open, or None."""
+    imp = impulse_of(state, turn)
+    return imp.get("player") if imp and imp.get("kind") == "headline" else None
+
+
+def close_headline(state: Optional[dict], turn: int) -> Optional[dict]:
+    """The open headline impulse closed (None if none is open)."""
+    p = headline_player(state, turn)
+    if p is None:
+        return None
+    st = dict(state)
+    st["log"] = list(st.get("log") or []) + [{"n": 0, "player": p, "kind": "headline_end"}]
+    return st
 
 
 # ── what an event allows for the rest of its impulse ─────────────────────────

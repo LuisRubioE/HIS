@@ -140,3 +140,39 @@ def test_the_turn_change_brings_the_turn_track_leaders_back(new_game, db, monkey
     after = db.get(cm.CastleGame, g["id"]).game_variables["tm_markers"]
     assert not any(m.get("space") == "turn_track" for m in after)                  # the squadron back to the pool
     assert {"kind": "leader", "space": "granada", "id": "el_zagal"} in after       # El Zagal home
+
+
+def _nasrid_non_keys():
+    from app.castle.deck_engine import _tm_board_def
+    d = _tm_board_def()
+    taken = {m.get("space") for m in d["initial"] if m.get("kind") == "unit"}
+    return [s for s, sp in sorted(d["spaces"].items())
+            if sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key" and s not in taken]
+
+
+def _militia_in(ms, sid):
+    return sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == sid
+               and m.get("ctype") == "morisco.reg.2-1")
+
+
+def test_moriscos_in_winter_place_their_militia_from_the_pool():
+    a, b = _nasrid_non_keys()[:2]
+    gv = _board([{"kind": "control", "space": a, "power": "nasrid"},
+                 {"kind": "unit", "space": a, "ctype": "morisco.reg.1", "v": 1},
+                 {"kind": "control", "space": b, "power": "nasrid"},
+                 {"kind": "piece", "type": "moriscos_up", "space": b}])
+    info, ms = W.upkeep(gv, 3, lambda n: [5] * n)
+    rows = {r["what"]: r for r in info["morisco"]}
+    assert rows["regular"]["militia"] == 2 and _militia_in(ms, a) == 2
+    assert rows["uprising"]["die"] == 5 and rows["uprising"]["militia"] == 1 and _militia_in(ms, b) == 1
+    assert not any(m.get("kind") == "control" and m.get("space") in (a, b) and m.get("power") == "nasrid" for m in ms)
+    assert not any(m.get("type") == "moriscos_up" for m in ms)
+
+
+def test_moriscos_in_winter_place_no_militia_when_the_pool_is_empty():
+    a, c = _nasrid_non_keys()[0], _nasrid_non_keys()[2]
+    full = [{"kind": "unit", "space": c, "ctype": "morisco.reg.2-1", "v": 2, "face": "M"} for _ in range(4)]
+    gv = _board([{"kind": "control", "space": a, "power": "nasrid"},
+                 {"kind": "unit", "space": a, "ctype": "morisco.reg.1", "v": 1}] + full)
+    info, ms = W.upkeep(gv, 3, lambda n: [5] * n)
+    assert info["morisco"][0]["militia"] == 0 and _militia_in(ms, a) == 0 and _militia_in(ms, c) == 8

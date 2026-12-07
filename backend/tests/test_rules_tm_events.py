@@ -1360,3 +1360,32 @@ def test_alexander_vi_won_by_the_muslim_leaves_borgia_where_he_is():
     _play(port, "TM-032", "portugal")
     assert any(m.get("id") == "borgia" and m.get("space") == "florence" for m in port._gv["tm_markers"])
     assert port._gv["tm_borgia_by"] == "france"
+
+
+def test_roman_curia_check_won_gives_two_influence_moves():
+    port = FakeEv(_gv(), dice=[6, 1, 1, 1])                 # Spain wins the check
+    _play(port, "TM-089", "spain")
+    p = EV.answer(port, "spain", {"option": "infl", "check": "yes"})
+    assert p and p["nid"] == "TM-089" and p["data"]["step"] == "moves" and EV.asks(p) == "spain"
+    before = _infl(port, "venice", "spain")
+    EV.answer(port, "spain", {"m1": "venice|spain|1", "m2": []})
+    assert _infl(port, "venice", "spain") == before + 1
+    assert EV.pending(port._gv) is None
+
+
+def test_the_winter_forces_algiers_cisneros_and_isabellas_death():
+    """18.1: forced in the Winter, these do what the card says (no card drawn, no impulse)."""
+    assert {"TM-033", "TM-037", "TM-038"} <= EV.FORCED_EVENTS
+    port = FakeEv(_gv())
+    EV.forced(port, "TM-033", "Algiers Regency")
+    gv = port._gv
+    assert gv.get("algiers_regency")
+    assert sum(int(m.get("v") or 1) for m in gv["tm_markers"] if m.get("space") == "algiers"
+               and m.get("ctype") == "ottoman.reg.1") >= 4
+    assert any(m.get("kind") == "leader" and m.get("id") == "barbarossa" for m in gv["tm_markers"])
+    gv = _gv()
+    gv["rulers"] = {"spain": "cardinal_cisneros"}
+    port = FakeEv(gv)
+    EV.forced(port, "TM-037", "Cardinal Cisneros Regent")
+    assert port._gv.get("cisneros_regent")
+    assert sum(1 for m in port._gv["tm_markers"] if m.get("space") == "oran" and m.get("ctype") == "castile.order.1")

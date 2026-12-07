@@ -155,8 +155,8 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
     if alive and not W.explored_by(gv, to, player):
         lead = alive[0]
         m = mk[lead]
-        mods = (1 if flags.get("tech") else 0) + (1 if player == "muslim" and to in MUSLIM_ZONES and flags.get("muslim_bonus") else 0) \
-            + int(flags.get("mapping") or 0)                # Sea Dog (TM-092): +1 this impulse
+        mods = (1 if flags.get("tech") else 0) + (1 if player == "muslim" and to in MUSLIM_ZONES and flags.get("muslim_bonus") else 0)
+        # Sea Dog's +1 is on the Mapping (Cartography) table only (16.6): cartography_roll
         d = roll2(f"TM 16.6 Terra Incognita: {lead} into {to}")
         res = terra_incognita(d, int(nao(lead).get("crew") or 0), mods, bool(flags.get("pilot")))
         rep["terra"] = {"nao": lead, "dice": d, "mods": mods, "result": res}
@@ -192,3 +192,54 @@ def controller(gv, nid: str) -> Optional[str]:
     if not m or m.get("space") == TURN_TRACK:          # eliminated: the capture is over
         return _owner(nid)
     return m.get("boarded") or _owner(nid)
+
+
+# ── 16.6 Cartography: a later attempt at a zone's 1 VP marker ───────────────
+
+def cartography_naos(gv: dict, player: str, zone: str) -> List[str]:
+    """The player's Naos in that Ocean Zone, the best crew first."""
+    ids = [m["id"] for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "nao"
+           and m.get("space") == zone and controller(gv, m.get("id")) == player]
+    return sorted(ids, key=lambda n: (-int(nao(n).get("crew") or 0), n))
+
+
+def escorts_in(gv: dict, player: str, zone: str) -> int:
+    from . import engagement as E
+    return sum(1 for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "unit"
+               and m.get("space") == zone and E.player_of(E._power(m)) == player)
+
+
+def cartography_roll(gv: dict, player: str, zone: str, nid: Optional[str], roll2, flags: dict) -> Tuple[dict, dict]:
+    """A Nao in a zone the player explored uses its naval movement to roll on the
+    Cartography table (2D6 + crew; +1 Maritime Technology, +1 Sea Dog, +1 with a
+    naval escort, +1 for the Muslim in zones 1, 2, 3, A and B with Ceuta or
+    Gibraltar before Zahara): 2-5 sunk (no effect with Experienced Pilot), 6-10
+    nothing, 11+ the zone's Cartography VP. Raises ValueError when it may not."""
+    import copy
+    if not is_ocean(zone):
+        raise ValueError("Cartography is rolled in an Ocean Zone")
+    why = W.cartography_problem(gv, zone, player)
+    if why:
+        raise ValueError(why)
+    naos = cartography_naos(gv, player, zone)
+    nid = nid or (naos[0] if naos else None)
+    if not nid or nid not in naos:
+        raise ValueError("A Nao of yours in that Ocean Zone makes the Cartography roll (16.6)")
+    gv = copy.deepcopy(gv)
+    mods = (1 if flags.get("tech") else 0) + int(flags.get("mapping") or 0) \
+        + (1 if escorts_in(gv, player, zone) else 0) \
+        + (1 if player == "muslim" and zone in MUSLIM_ZONES and flags.get("muslim_bonus") else 0)
+    crew = int(nao(nid).get("crew") or 0)
+    d = roll2(f"TM 16.6 Cartography: {nid} in {zone}")
+    total = sum(d) + crew + mods
+    res = "cartography" if total >= 11 else "none" if total >= 6 else ("none" if flags.get("pilot") else "sunk")
+    rep = {"player": player, "zone": zone, "zone_name": mv.place_name(zone), "nao": nid, "dice": d, "crew": crew,
+           "mods": mods, "total": total, "result": res}
+    if res == "sunk":
+        m = next(x for x in gv["tm_markers"] if isinstance(x, dict) and x.get("kind") == "nao" and x.get("id") == nid)
+        m["space"] = TURN_TRACK
+        m.pop("damaged", None)
+        m.pop("boarded", None)
+    elif res == "cartography":
+        gv, rep["cartography"] = W.cartography(gv, zone, player)
+    return gv, rep

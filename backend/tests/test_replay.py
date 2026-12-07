@@ -280,7 +280,7 @@ def test_weddings_and_cartography_on_the_server_replay(new_game, admin_api, db):
     game = db.get(cm.CastleGame, gid)
     game.current_turn = 3          # outside any command: the replay starts again from its resync snapshot
     db.commit()
-    admin_api("POST", f"/games/{gid}/tm/cartography", json={"zone": "ocean_3", "player": "france"})
+    admin_api("POST", f"/games/{gid}/tm/cartography", json={"zone": "ocean_3", "player": "france", "award": True})
     admin_api("POST", f"/games/{gid}/tm/weddings", json={"action": "wedding", "bride": "isabella"})
     admin_api("POST", f"/games/{gid}/tm/weddings", json={"action": "death"})
     rc, out = _replay(gid)

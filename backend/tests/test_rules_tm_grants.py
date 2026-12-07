@@ -1,6 +1,6 @@
 """What an event allows for the rest of its impulse (games/tm/impulses.py grants): free
 naval moves (TM-003, TM-011, TM-067, TM-092), CP only for naval actions (TM-012, TM-033),
-piracy with no marker, a Nao straight into a settlement and +1 on Terra Incognita (Sea Dog)."""
+piracy with no marker, a Nao straight into a settlement and +1 on the Cartography table (Sea Dog)."""
 import copy
 
 from app.castle.games.tm import actions as A
@@ -78,12 +78,16 @@ def test_sea_dog_naval_moves_a_nao_into_a_settlement_and_plus_one_on_terra_incog
     assert "cape_verde" not in [o["value"] for o in A.choices(gv2, 3, "portugal", "nao")]   # one Nao a settlement
 
 
-def test_the_mapping_bonus_reaches_the_terra_incognita_roll():
+def test_the_mapping_bonus_is_for_the_cartography_table_not_terra_incognita():
+    """16.6 lists Sea Dog among the Cartography modifiers only (the card: "+1 on the Mapping table")."""
     gv = {"tm_board": True, "tm_markers": copy.deepcopy(D["initial"]) + [{"kind": "nao", "id": "nao_p11", "space": "ocean_1"}]}
     dice = iter([4, 4, 4, 4])
     _g, _l, rep = X.voyage(gv, 3, "portugal", "ocean_1", "ocean_2", [{"item": {"kind": "nao", "id": "nao_p11"}}],
                            lambda why: [next(dice), next(dice)], {"mapping": 1})
-    assert rep["terra"]["mods"] == 1
+    assert rep["terra"]["mods"] == 0
+    gv["tm_markers"].append({"kind": "control", "space": "ocean_1", "power": "portugal", "shape": "hex"})
+    _g, rep = X.cartography_roll(gv, "portugal", "ocean_1", None, lambda why: [4, 4], {"mapping": 1})
+    assert rep["mods"] == 1
 
 
 def test_algiers_regency_reserves_its_cp_for_naval_moves_and_piracy():

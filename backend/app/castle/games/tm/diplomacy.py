@@ -208,6 +208,11 @@ def _cost(port: Port, a: str, b: str):
     return raw
 
 
+def _alc_in_force(gv: dict, turn: int) -> bool:
+    from .alcacovas import in_force
+    return in_force(gv, turn)
+
+
 def dow_options(port: Port, player: str) -> list:
     """Every declaration this player's powers may make now, with its cost, and
     the ones he may not, with the reason."""
@@ -240,6 +245,8 @@ def dow_options(port: Port, player: str) -> list:
                 why = "already resolved this turn"
             elif start and _key(by, tgt) in start.get("war", []):
                 why = "peace was made with it in this Diplomacy Phase"
+            elif {by, tgt} == {"portugal", "spain"} and _alc_in_force(gv, turn):
+                why = f"the Peace of Alcaçovas binds Portugal and Spain until the end of Turn {int(gv['alcacovas_turn']) + 1} (20.4)"
             elif tgt == "spain" and by == "north_africa" and (not gv.get("muley_hacen_zahara") or turn in (2, 3)):
                 why = "not before Muley Hacen Seizes Zahara, nor on Turns 2 and 3"
             elif tgt == "navarre":

@@ -182,6 +182,10 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
         if rel == "allied":
             raise Refused(f"{_name(a)} and {_name(b)} are already allied")
         other = {"portugal": "spain", "spain": "portugal"}
+        if {a, b} == {"portugal", "spain"}:
+            from .naval import war_at_sea
+            if war_at_sea(gv):
+                raise Refused("Portugal and Spain may not ally while the war at sea of the Peace of Alcaçovas lasts (20.4)")
         if "france" in (a, b):
             o = b if a == "france" else a
             if o in other and DIP.relation(gv, "france", other[o]) == "allied":

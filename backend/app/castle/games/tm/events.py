@@ -79,7 +79,11 @@ REGISTRY: Dict[str, dict] = {
     **{n: _e("partial", "The new Pope.", "Resolving control of the Papacy (21.7).")
        for n in ("TM-015", "TM-027", "TM-032", "TM-039", "TM-041")},
     "TM-022": _e("partial", "Starts the Reconquest (the state of war).", "Zahara, its units and the VP."),
-    "TM-106": _e("auto", "Checks that Castile holds a Beltranejos home key or two of their strategic home spaces, then signs the Peace of Alcaçovas and its clean-up."),
+    "TM-106": _e("auto", "Checks that Castile holds a Beltranejos home key or two of their strategic home spaces, then signs the "
+                         "Peace of Alcaçovas with all its immediate effects (20.4): the war over and peace for two turns, the War at "
+                         "Sea, Portugal and the Beltranejos apart (units displaced), Portugal out of the Canaries, Portugal 3 VP, "
+                         "the wedding of Isabella and Afonso, the home spaces returned with the bonus VP, and Spain's card of war "
+                         "reparations."),
     "TM-118": _e("partial", "Marks the Treaty of Barcelona.", "Ferdinand, Roussillon and the peace."),
     "TM-031": _e("auto", "Checks the Peace of Alcaçovas is in force; the Beltranejos surrender; the treaty marked (a war between "
                          "Spain and Portugal costs 6 CP, piracy between them 3 CP); the war at sea over; Portugal's 2 VP. "
@@ -771,7 +775,33 @@ def _curia_begin(port, player):
                  text="After either option every Papal influence marker goes back to its starting box.")
 
 
+def _two_moves_form(port, winner: str, title: str) -> dict:
+    """21.7: the winner of the Papacy's status check moves two influence markers (anybody's) one level
+    up or down on the Italian minors; the Muslim does it while Rome is his."""
+    gv = port.gv()
+    b = _board(gv, port.turn())
+    mover = "muslim" if b.player_of(b.controller("rome")) == "muslim" else winner
+    opts = _infl_move_opts(gv)
+    return _form(title, [_pick("m1", "First move", opts, 0, 1), _pick("m2", "Second move", opts, 0, 1)],
+                 text=f"{PNAME[winner]} won the Papacy's status check: move two influence markers (anybody's) one level up or down, "
+                      "on any minor but Navarre and the Papacy (21.7).") | {"who": mover, "data": {"winner": winner, "step": "moves"}}
+
+
+def _two_moves_finish(port, nid: str, p, answers) -> None:
+    gv = port.gv()
+    moved = []
+    for k in ("m1", "m2"):
+        for v in _chosen(answers, _field(p, k)):
+            m, q, by = v.split("|")
+            moved.append(shift_infl(gv, m, q, int(by)))
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": nid, "player": asks(p), "infl": moved})
+
+
 def _curia_finish(port, player, p, answers):
+    if p.get("data", {}).get("step") == "moves":
+        _two_moves_finish(port, "TM-089", p, answers)
+        return None
     opt = _chosen(answers, _field(p, "option"))[0]
     gv = port.gv()
     rep = {"nid": "TM-089", "player": player}
@@ -786,7 +816,8 @@ def _curia_finish(port, player, p, answers):
                 r = BG.end(gv, port.turn(), "the Roman Curia")      # the Muslim loses the Papacy
                 port.save_gv(gv)
                 port.log("tm_borgia_papacy_end", dict(r, nid="TM-089"))
-            return None
+            winner = (j or {}).get("winner")
+            return _two_moves_form(port, winner, "Roman Curia: two influence moves") if winner in PNAME else None
     else:
         rep["deactivated"] = [deactivate(gv, "papacy", port.turn())]
     gv = port.gv() if opt == "infl" else gv
@@ -1017,23 +1048,10 @@ def _pope(nid: str):
         if player is not None:                            # Action Phase or Headlines: the winner draws a card
             got = bool(getattr(port, "draw_to_hand", lambda *a: False)(winner, "main"))
             port.log("tm_event", {"nid": nid, "player": player, "winner": winner, "card": got})
-        gv = port.gv()
-        b = _board(gv, port.turn())
-        mover = "muslim" if b.player_of(b.controller("rome")) == "muslim" else winner
-        opts = _infl_move_opts(gv)
-        return _form("A new Pope: two influence moves", [_pick("m1", "First move", opts, 0, 1), _pick("m2", "Second move", opts, 0, 1)],
-                     text=f"{PNAME[winner]} won the Papacy's status check: move two influence markers (anybody's) one level up or down, "
-                          "on any minor but Navarre and the Papacy (21.7).") | {"who": mover, "data": {"winner": winner}}
+        return _two_moves_form(port, winner, "A new Pope: two influence moves")
 
     def finish(port, player, p, answers):
-        gv = port.gv()
-        moved = []
-        for k in ("m1", "m2"):
-            for v in _chosen(answers, _field(p, k)):
-                m, q, by = v.split("|")
-                moved.append(shift_infl(gv, m, q, int(by)))
-        port.save_gv(gv)
-        port.log("tm_event", {"nid": nid, "player": asks(p), "infl": moved})
+        _two_moves_finish(port, nid, p, answers)
         return None
     return begin, finish
 
@@ -1114,6 +1132,36 @@ HANDLERS["TM-038"] = H(_castile_split)
 HANDLERS[SPLIT_LATER] = H(_split_begin, _split_finish, cp=None)
 
 
+# 20.4 the Peace of Alcaçovas (games/tm/alcacovas.py): the card of war reparations,
+# Spain's choice from its hand to Portugal; a draw for Portugal when Spain has none.
+ALC_LATER = "TM-106/reparation"
+
+
+def alcacovas_reparation(port) -> Optional[dict]:
+    return on_play(port, ALC_LATER, "Peace of Alcaçovas", "spain")
+
+
+def _reparation_begin(port, player):
+    if not [c for c in getattr(port, "hand_cards", lambda f: [])("spain") if not c.get("home")]:
+        n = _draw(port, "portugal", "main")
+        port.log("tm_event", {"nid": "TM-106", "player": "spain",
+                              "note": "Spain has no card for the war reparations: Portugal draws one" if n
+                              else "Spain has no card for the war reparations, and the deck none for Portugal"})
+        return None
+    return _form("Peace of Alcaçovas: war reparations", [_hand_pick("card", "Give Portugal a card of your choice", "spain", exclude=("home",))],
+                 text="20.4: Spain gives Portugal a card from its hand as war reparations.")
+
+
+def _reparation_finish(port, player, p, answers):
+    cid = _hand_chosen(port, p, answers, "card")[0]
+    getattr(port, "give_card", lambda a, b, i: None)("spain", "portugal", cid)
+    port.log("tm_event", {"nid": "TM-106", "player": "spain", "note": "Spain gives Portugal a card as war reparations"})
+    return None
+
+
+HANDLERS[ALC_LATER] = H(_reparation_begin, _reparation_finish, cp=None)
+
+
 REG_TITLE = {"TM-078": "Genovese Diplomacy", "TM-122": "Clash of Interests in Navarre"}
 _b, _f = _infl_check("TM-078", "genoa", 1)
 HANDLERS["TM-078"] = H(_b, _f)
@@ -1143,7 +1191,8 @@ REGISTRY.update({
     "TM-073": _e("auto", "Either option: the influence (+2 Italian, +1 Navarre or the Papacy) and the optional status check, or the deactivation."),
     "TM-078": _e("auto", "Genoa's influence and the optional status check."),
     "TM-082": _e("auto", "Either option: Florence's influence and the optional check, or (Turns 1-2) France's VP and the four minors deactivated and reset."),
-    "TM-089": _e("auto", "Either option (the Papacy's influence and the Roman Curia check, or its deactivation); the markers back to their boxes."),
+    "TM-089": _e("auto", "Either option (the Papacy's influence and the Roman Curia check, or its deactivation); the markers back to their "
+                         "boxes; after the check, the winner's two influence moves (the Muslim's while Rome is his)."),
     "TM-109": _e("auto", "Venice's influence (2 with the Papacy as ally or Rome), the optional check and, if won, two markers back on other Italian minors."),
     "TM-122": _e("auto", "Navarre's influence (2 for Spain with Julius II) and the optional status check."),
     "TM-128": _e("auto", "Either option: four levels off the other powers' influence, or a minor deactivated."),
@@ -3383,7 +3432,7 @@ HANDLERS.update({
     "TM-087": H(_ransom_begin, _ransom_finish, cp=lambda player, p: 3),
 })
 REGISTRY.update({
-    "TM-092": _e("auto", "Your naval units on the Turn Track back to the pool; the 2 CP, 2 free naval moves, a Nao built into one of your settlements and +1 on Terra Incognita rolls for the impulse (the action menu and the voyages)."),
+    "TM-092": _e("auto", "Your naval units on the Turn Track back to the pool; the 2 CP, 2 free naval moves, a Nao built into one of your settlements and +1 on Cartography (Mapping) rolls for the impulse (16.6)."),
     "TM-097": _e("auto", "In the War Segment it pays for all the wars declared, and a card is drawn; in the Spring Deployment, "
                          "the regular in a friendly key, the chosen power's deployment privileges, and a card drawn."),
     "TM-100": _e("auto", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick) and the rest displaced "
@@ -4178,9 +4227,13 @@ def _algiers(port, player):
     _ms(gv).append({"kind": "leader", "id": "barbarossa", "space": where})
     rep["units"] += ["4 Ottoman regulars and 3 corsairs in Algiers", f"Barbarossa replaces Kemal Reis ({mv.place_name(where)})"]
     rep["control"] = ["Algiers"]
-    ok = _grant(gv, port, player, "Algiers Regency", only=["naval_move", "piracy"], only_label="Algiers Regency", piracy_no_markers=True)
-    rep["note"] = "the 6 CP are for naval moves and piracy only, ignoring earlier piracy and placing no piracy markers" + \
-        ("" if ok else " (by hand: no impulse of yours)")
+    if player is None:                         # forced in the Winter (18.1): the 6 CP are the Winter's Algiers step
+        rep["player"] = "muslim"
+        rep["note"] = "forced in the Winter: the Muslim's 6 CP of naval moves and piracy are the Winter's Algiers Regency step"
+    else:
+        ok = _grant(gv, port, player, "Algiers Regency", only=["naval_move", "piracy"], only_label="Algiers Regency", piracy_no_markers=True)
+        rep["note"] = "the 6 CP are for naval moves and piracy only, ignoring earlier piracy and placing no piracy markers" + \
+            ("" if ok else " (by hand: no impulse of yours)")
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -4731,6 +4784,14 @@ def _tanto_take(port, player, cid: int):
 
 # ── 12.5 Displacement, for the events that call for it ──────────────────────
 
+def _sea_next(z: str) -> List[str]:
+    out = []
+    for x in mv.raw().get("seaAdjacency", []):
+        if z in (x.get("a"), x.get("b")):
+            out.append(x["b"] if x.get("a") == z else x["a"])
+    return out
+
+
 def _nearest(gv, turn: int, start: str, ok) -> Optional[str]:
     """Breadth first from start, Sea Zones counting as spaces (12.5); a tie goes to the first by name."""
     from collections import deque
@@ -4745,6 +4806,7 @@ def _nearest(gv, turn: int, start: str, ok) -> Optional[str]:
                 nxt += d["spaces"][x].get("ports") or []
             else:
                 nxt += [s for s, sp_ in d["spaces"].items() if x in (sp_.get("ports") or [])]
+                nxt += _sea_next(x)                       # Sea Zone to Sea Zone: an island is not a dead end
             for y in sorted(nxt):
                 if y not in seen:
                     seen.add(y)
@@ -4960,6 +5022,8 @@ def _bull_finish(port, player, p, answers):
 
 HANDLERS.update({"TM-022": H(_zahara), "TM-118": H(_barcelona), "TM-130": H(_bull, _bull_finish, cp=4)})
 FORCED_EVENTS |= {"TM-022"}
+# 18.1: the Algiers Regency, Cisneros and Isabella's death forced in the Winter do what the card says (no card drawn)
+FORCED_EVENTS |= {"TM-033", "TM-037", "TM-038"}
 REGISTRY.update({
     "TM-022": _e("auto", "Zahara to the Nasrids, the 4 Nasrid regulars there, the Spanish units there eliminated and the others "
                          "displaced (12.5), the Muslim's VP; and the Reconquest's state of war."),
@@ -5078,7 +5142,7 @@ def _done(port, p: dict) -> None:
     nxt = q.pop(0) if q else None
     gv["tm_event_queue"] = q
     port.save_gv(gv)
-    if cp is not None and not p.get("headline"):
+    if cp is not None:                       # a headline's CP go to its impulse (10)
         setter = getattr(port, "event_cp", None)
         if setter:
             setter(p["player"], int(cp))
@@ -5145,6 +5209,7 @@ REGISTRY.update({
                          "formation from a home key by the Spring Deployment rules (one pass crossed), the Italian simple independent "
                          "spaces and the Papacy's spaces allied to France for the rest of the turn, and the 2 CP."),
     SPLIT_LATER: _e("auto", "Spain shows three cards to France, who keeps one (Isabella Dies, Crown of Castile Split)."),
+    ALC_LATER: _e("auto", "Spain's card of war reparations to Portugal (Peace of Alcaçovas)."),
     "TM-038": _e("auto", "The new ruler (Charisma, Administrative Value), the card drawn by its player, and in the next Card Draw "
                          "Phase, if Ferdinand II still rules Spain, the three cards Spain shows France (in private), who keeps one."),
     REN_LATER: _e("auto", "France's choice after Italian Renaissance's new impulse."),

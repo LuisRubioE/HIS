@@ -229,6 +229,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             and _player(bd.controller("gibraltar")) == "muslim":
         link = "road"                                 # 2.4, 20.1: south to north, a normal connection for the Muslim
     homes = {(de._tm_board_def()["spaces"].get(to) or {}).get(k) for k in ("home", "home2")}
+    if "portugal" in powers and gv.get("peace_alcacovas") \
+            and (de._tm_board_def()["spaces"].get(to) or {}).get("zone") == "Canarias":
+        warn.append("Portugal may no longer enter the Canary Islands after the Peace of Alcaçovas (20.4)")
     if "morisco" in powers and gv.get("nasrids_surrender") and _morisco_again(gv, turn):
         warn.append("after the Nasrid surrender the Moriscos act in one impulse a turn, with the CP of a single "
                     "resource, never a card (20.1, the Morisco Activated marker)")

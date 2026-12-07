@@ -1,0 +1,35 @@
+"""12.2: a port taken with the Control Unfortified Space action: the ships there retreat (naval.port_changed_hands)."""
+import copy
+
+from app.castle import deck_engine as de
+from app.castle.games.tm import naval as NV
+
+D = de._tm_board_def()
+
+
+def _gv(*extra):
+    return {"tm_board": True, "tm_markers": copy.deepcopy(D["initial"]) + list(extra)}
+
+
+def _at(gv, sid, ctype):
+    return sum(int(m.get("v") or 1) for m in gv["tm_markers"] if m.get("kind") == "unit" and m.get("space") == sid
+               and m.get("ctype") == ctype)
+
+
+def test_the_old_owners_ships_retreat_to_a_free_sea_zone():
+    gv = _gv({"kind": "unit", "space": "bone", "ctype": "north_africa.ns", "v": 1, "face": "C"})
+    de._tm_set_control(gv["tm_markers"], D, "bone", "spain")
+    new, out = NV.port_changed_hands(gv, 3, "bone", "castile")
+    assert out and out[0]["power"] == "north_africa" and out[0]["to"] and not out[0]["eliminated"]
+    assert _at(new, "bone", "north_africa.ns") == 0 and _at(new, "barbary", "north_africa.ns") >= 1
+
+
+def test_eliminated_with_enemy_ships_in_every_sea_zone_and_friends_stay():
+    gv = _gv({"kind": "unit", "space": "bone", "ctype": "north_africa.ns", "v": 1, "face": "C"},
+             {"kind": "unit", "space": "barbary", "ctype": "spain.ns", "v": 1, "face": "S"})
+    new, out = NV.port_changed_hands(gv, 3, "bone", "castile")
+    if NV.naval_war(gv, "north_africa", "spain"):
+        assert out[0]["eliminated"] and _at(new, NV.TURN_TRACK, "north_africa.ns") >= 1
+    gv = _gv({"kind": "unit", "space": "bone", "ctype": "spain.ns", "v": 1, "face": "S"})
+    _, out = NV.port_changed_hands(gv, 3, "bone", "castile")
+    assert out == []

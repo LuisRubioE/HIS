@@ -124,6 +124,18 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
         info["back_turn"] = turn + 2
     # 20.1 Morisco effects in winter
     morisco = []
+    from . import actions as _act
+
+    def _militia(sid: str, n: int) -> int:
+        """20.1: n Morisco militia into the space, as many as the force pool still has."""
+        put, holder = 0, {"tm_markers": ms}
+        for _ in range(n):
+            try:
+                _act._build(holder, "morisco", "mil", sid)
+            except _act.Refused:
+                break
+            put += 1
+        return put
     nasrid_marker = lambda s: next((m for m in ms if m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid"), None)
     for sid, sp in d["spaces"].items():
         if sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key" \
@@ -132,7 +144,7 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
             mk = nasrid_marker(sid)
             if mk is not None:
                 ms.remove(mk)
-                morisco.append({"space": sname(sid), "what": "regular", "militia": 2})
+                morisco.append({"space": sname(sid), "what": "regular", "militia": _militia(sid, 2)})
     for up in [m for m in ms if m.get("kind") == "piece" and m.get("type") == "moriscos_up"]:
         x = roll(1)[0]
         sid = up.get("space")
@@ -141,7 +153,7 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
             mk = nasrid_marker(sid)
             if mk is not None:
                 ms.remove(mk)
-            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 1})
+            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": _militia(sid, 1)})
         else:
             morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 0})
     # 20.1: "In winter, Moriscos units remain in place and never return home, except if they are

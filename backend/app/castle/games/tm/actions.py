@@ -114,6 +114,8 @@ def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
     pw = powers_of(gv, player)
     out = []
     ms = gv.get("tm_markers") or []
+    gone = {q for q, k in (("catalonia", "catalans_surrender"), ("beltranejos", "beltranejos_surrender"),
+                           ("nasrid", "nasrids_surrender")) if gv.get(k)}       # 22.1: no recruits after the surrender
     for s, sp in _d()["spaces"].items():
         home = sp.get("home")
         if de._tm_nasrid_home(sp):
@@ -121,8 +123,16 @@ def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
                 home = "castile"          # 22.1: Castilian home spaces from then on
             elif any(m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid" for m in ms):
                 continue                  # 20.1: a Nasrid marker, the home property is lost (no recruits)
-        if home not in pw or b.player_of(b.controller(s)) != player:
+        if b.player_of(b.controller(s)) != player:
             continue
+        # 2.4: a space split between two home powers is a home space for whichever of them holds it
+        # (Zahara and Gibraltar, the Catalan and Beltranejo spaces; Algiers for North Africa after the Regency)
+        homes = [h for h in (home, sp.get("home2")) if h and h in pw and h not in gone
+                 and not (s == "algiers" and h == "north_africa" and not gv.get("algiers_regency"))]
+        if not homes:
+            continue
+        c = b.controller(s)
+        home = c if c in homes else homes[0]
         if _enemy_in(gv, s, player) or _status(gv, s, "unrest") or _status(gv, s, "plague") \
                 or (player != "muslim" and s in E.uprising_spaces(gv)):
             continue
@@ -400,11 +410,19 @@ def naval_move_powers(gv, player: str) -> List[dict]:
     return out
 
 
-def _free_nao(gv, player: str) -> Optional[str]:
+def _free_naos(gv, player: str) -> List[str]:
     power = "north_africa" if player == "muslim" else player
     on = {m.get("id") for m in _ms(gv) if m.get("kind") == "nao"}
-    return next((x["id"] for x in mv.raw().get("naos", []) if x.get("power") == power and x["id"] not in on
-                 and x["id"] not in ("columbus", "vasco_da_gama")), None)
+    return [x["id"] for x in mv.raw().get("naos", []) if x.get("power") == power and x["id"] not in on
+            and x["id"] not in ("columbus", "vasco_da_gama")]
+
+
+def _free_nao(gv, player: str, pick=None) -> Optional[str]:
+    """17.4: "Randomly draw a Nao counter from your force pool" (pick: the server's random choice)."""
+    free = _free_naos(gv, player)
+    if not free:
+        return None
+    return pick(free) if pick and len(free) > 1 else free[0]
 
 
 # ── the menu ─────────────────────────────────────────────────────────────────
@@ -601,7 +619,7 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
     if grants.get("guanche_cp"):
         notes.append(f"{grants['guanche_cp']} of the CP only for building, moving or assaulting with Guanche units")
     if grants.get("mapping"):
-        notes.append(f"+{grants['mapping']} on Terra Incognita rolls")
+        notes.append(f"+{grants['mapping']} on Cartography rolls")
     return {"budget": bud, "actions": out, "grants": notes, "from": grants.get("from") or []}
 
 
@@ -649,7 +667,7 @@ def _unit(power: str, kind: str, sid: str, face: Optional[str] = None) -> dict:
     return m
 
 
-def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict, dict):
+def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=None) -> (dict, dict):
     """(new gv, what the journal says). Raises Refused when the choice is not legal now."""
     legal = {o["value"]: o["label"] for o in choices(gv, turn, player, action)}
     if choice not in legal:
@@ -671,8 +689,9 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
         pw = {"spain": "spain", "muslim": "north_africa"}.get(player, player)
         _build(gv, pw, "ns", choice)
     elif action == "nao":
-        nid = _free_nao(gv, player)
+        nid = _free_nao(gv, player, pick)
         _ms(gv).append({"kind": "nao", "id": nid, "space": choice})
+        rep["nao"] = nid
         rep["where"] = "the Built Naos box" if choice == "built_naos" else legal[choice]
     elif action == "naval_move":
         rep["note"] = "move its ships and Naos on the map now, each one space (16.1)"
@@ -695,6 +714,11 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str) -> (dict
                 here = []
         power = here[0] if here else ("castile" if player == "spain" else "north_africa" if player == "muslim" else player)
         de._tm_set_control(_ms(gv), _d(), choice, power)
+        if _d()["spaces"].get(choice, {}).get("ports"):
+            from . import naval as NV
+            gv, gone = NV.port_changed_hands(gv, turn, choice, power)    # 12.2: the ships in the port retreat
+            if gone:
+                rep["naval_retreats"] = gone
     elif action == "unrest":
         up = player == "spain" and choice in E.uprising_spaces(gv) and not _status(gv, choice, "unrest")
         gv["tm_markers"] = [m for m in _ms(gv) if not (m.get("space") == choice and (

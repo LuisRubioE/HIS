@@ -680,6 +680,9 @@ const CastleAPI = {
   async tmPlayCurrentHeadline(gameId, notes = '') {
     return _request('POST', `/games/${gameId}/tm/headlines/play-current`, { notes });
   },
+  async tmEndHeadlineImpulse(gameId) {
+    return _request('POST', `/games/${gameId}/tm/headlines/end-impulse`, {});
+  },
   async tmPickMinorPower(gameId, body) {
     // body: { minor_power, player, delta: 1 | -1 } or { skip: true }
     return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, body);
