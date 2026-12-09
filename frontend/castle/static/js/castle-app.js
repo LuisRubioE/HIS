@@ -10296,6 +10296,7 @@ function _formatLogEntryText(e) {
       const actor = d.faction ? f(d.faction) : '[MOD]';
       return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
     }
+    case 'ie_turn_marker':         return `⏳ ${Object.entries(d.moved || {}).map(([t, v]) => `${t === 'gw_turn' ? 'Great War turn' : 'Turn'} marker → ${esc(String(v.to || '').split('.').pop())}`).join(', ')}`;
     case 'turn_track_cleared':     return `⏳ New turn: ${d.removed} piece${d.removed === 1 ? '' : 's'} on the Turn Track went back to the pool`;
     case 'tm_card_draw_rolls': {
       const rr = (d.rolls || []).map(r => `${esc(r.name)} ${r.die} (${esc(r.need)}) ${r.ok ? '✓' : '✗'}`).join(', ');

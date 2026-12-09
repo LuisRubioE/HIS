@@ -6483,6 +6483,38 @@ def _ie_clear_all_industrialization(
     db.flush()
 
 
+def _ie_place_turn_markers(
+    db: Session, game: models.CastleGame,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """The Turn marker on the map follows the game's turn (turn.1 to turn.7),
+    and once the Great War has begun its own marker follows the war turn
+    (gwturn.0 to gwturn.5). Only markers already on the map are moved."""
+    if game.game_type_code != "ie":
+        return
+    gv = dict(game.game_variables or {})
+    markers = gv.get("ie_markers")
+    if not (gv.get("ie_board") and isinstance(markers, list)):
+        return
+    want = {"turn": f"turn.{max(1, min(7, int(game.current_turn or 1)))}"}
+    if gv.get("great_war"):
+        want["gw_turn"] = f"gwturn.{max(0, min(IE_WAR_MAX_TURN, int(gv.get('war_turn') or 0)))}"
+    moved, out = {}, []
+    for m in markers:
+        if isinstance(m, dict) and m.get("type") in want and m.get("space") != want[m["type"]]:
+            moved[m["type"]] = {"from": m.get("space"), "to": want[m["type"]]}
+            m = dict(m, space=want[m["type"]])
+        out.append(m)
+    if not moved:
+        return
+    gv["ie_markers"] = out
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, game.current_turn, user_id, user_name, "ie_turn_marker", {"moved": moved})
+
+
 def _ie_reset_turn_tracks(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
@@ -6655,6 +6687,7 @@ def ie_detonate_great_war(
     if state:
         state.active_phase = "great_war"
     db.flush()
+    _ie_place_turn_markers(db, game, user_id, user_name)
     _log(db, game.id, turn, user_id, user_name, "great_war_detonated", {
         "by_turn": turn, "gw_deck_size": seeded,
         "ng_revealed": revealed, "cards_discarded": discarded,
@@ -6693,6 +6726,7 @@ def _advance_war_turn(
         if p.status == "confirmed":
             p.passed_current_turn = False
     db.flush()
+    _ie_place_turn_markers(db, game, user_id, user_name)
     _log(db, game.id, game.current_turn, user_id, user_name, "war_turn_started", {
         "war_turn": new_war,
     })
@@ -9466,6 +9500,7 @@ def _advance_turn(
 
     state.current_turn = new_turn
     game.current_turn = new_turn
+    _ie_place_turn_markers(db, game, user_id, user_name)
 
     for p in game.players:
         if p.status == "confirmed":
