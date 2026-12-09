@@ -3282,8 +3282,8 @@ const _pipPlunderRoom  = (p) => _pipPlunderCap(p) - _pipPlunderOnMap(p);
 // to the power's land force limit and makes the opening deployment (fifteen
 // Byzantine and eleven Imperial garrisons of 1) with room to spare.
 const PIP_MAJOR_MIX = {   // 6s, 4s, 2s, 1s
-  // Byzantium starts with many garrisons and few big counters: keeping them all costs
-  byzantium: [1, 1, 4, 16], hre: [2, 2, 5, 16], normandy: [2, 2, 4, 6], papacy: [1, 2, 3, 3],
+  // Byzantium and the Empire share the force limit (46) and the many garrisons of 1
+  byzantium: [2, 2, 5, 16], hre: [2, 2, 5, 16], normandy: [2, 2, 4, 6], papacy: [1, 2, 3, 3],
 };
 function _pipCounterKinds(power) {
   if (power === 'seljuk') return [
@@ -3393,6 +3393,7 @@ const _PIP_TTYPE_LABEL = { R: 'regulars', M: 'mercenaries', C: 'cavalry' };
 // Counters of a power not in use on the map (for the pool hint).
 function _pipCountersLeft(power) {
   const kinds = _pipCounterKinds(power); if (!kinds) return null;
+  if (_pipUnfit(_pipMarkers).includes(`${_pipPowerLabel(power)} land units`)) return 'none: the stacks on the map already need more counters than the mix has';
   const used = {};
   _pipCounterFit(_pipMarkers).forEach((c, m) => { if (m.power === power && !c.over) c.forEach(x => { used[x.k] = (used[x.k] || 0) + 1; }); });
   return kinds.map(k => `${k.id}×${Math.max(0, k.n - (used[k.id] || 0))}`).join(' ');
@@ -5726,8 +5727,11 @@ function _pipUnitAdjust(idx, delta) {
   }
   if (m.kind === 'troops' && (m.count || 0) + delta > 0) {
     const next = _pipMarkers.map(x => x === m ? { ...x, count: (x.count || 0) + delta } : x);
-    const bad = _pipNewlyUnfit(_pipMarkers, next);
-    if (bad.length) { alert(`No counters left to ${delta > 0 ? 'build one more' : 'take one off'}: ${bad.join(', ')}.`); return; }
+    if (delta > 0) { if (_pipBuildRefused(next, m.power)) return; }
+    else {
+      const bad = _pipNewlyUnfit(_pipMarkers, next);
+      if (bad.length) { alert(`No counters left to take one off: ${bad.join(', ')}.`); return; }
+    }
   }
   // A ship lost waits on the Turn Track (back to the pool next turn).
   if (isShip && delta < 0 && city !== 'turn_track') {
@@ -5792,7 +5796,7 @@ function _pipRenderCityPanel(cityId) {
     h += `<div class="tm-row ${pk ? 'picked' : ''}">`;
     if (mcat) h += `<input type="checkbox" class="tm-pick pip-pick" data-idx="${o.i}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
     h += `<span class="tm-lbl">${m.kind === 'leader' && m.excom ? `<span style="color:#c0392b" title="Excommunicated: command halved">${esc(label)}</span>` : esc(label)}</span><span class="tm-ctrs">${chips}</span>`;
-    if (isCount) h += ` <strong>${m.count}</strong>${m.kind === 'ship' ? ' <span class="text-muted text-xs">SQ</span>' : ''}${vals && vals.length > 1 ? ` <span class="text-muted text-xs">(${vals.join('+')})</span>` : ''}${overMix.has(m) ? ` <span class="tm-warn text-xs" title="${esc(_pipPowerLabel(m.power))} has more stacks on the map than its counters can make (${esc(_pipCountersLeft(m.power) || '')} free). The table still works; builds and splits that need counters it lacks are refused.">⚠ beyond ${esc(_pipPowerLabel(m.power))}'s counters</span>` : ''}`;
+    if (isCount) h += ` <strong>${m.count}</strong>${m.kind === 'ship' ? ' <span class="text-muted text-xs">SQ</span>' : ''}${vals && vals.length > 1 ? ` <span class="text-muted text-xs">(${vals.join('+')})</span>` : ''}${overMix.has(m) ? ` <span class="tm-warn text-xs" title="${esc(_pipPowerLabel(m.power))} has more stacks on the map than its counters can make (${esc(_pipCountersLeft(m.power) || '')} free). Builds are refused until stacks are disbanded or merged; moves and splits may not make it worse.">⚠ beyond ${esc(_pipPowerLabel(m.power))}'s counters</span>` : ''}`;
     if (pk && isCount) {
       const step = m.kind === 'ship' ? 2 : 1, n = pk.p.count ?? m.count;
       h += `<span class="tm-acts"><span class="text-muted text-xs">move</span>
@@ -5987,8 +5991,7 @@ function _pipWireAddForm(panel, cityId) {
       const n = Math.max(1, parseInt(uN.value, 10) || 1), room = _pipLandRoom(power);
       if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more land unit(s): the force limit is ${_pipLandCap(power)}.`); return; }
       m = { city: cityId, kind: 'troops', power, ttype: k, count: n };
-      const bad = _pipNewlyUnfit(_pipMarkers, _pipConsolidateMarkers([..._pipMarkers, m]));
-      if (bad.length) { alert(`No counters left to make that: ${bad.join(', ')}. Try a different amount.`); return; }
+      if (_pipBuildRefused(_pipConsolidateMarkers([..._pipMarkers, m]), power)) return;
     }
     _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
     _pipLogMarker(`➕ ${_pipCityName(cityId)}: added ${_pipUnitLabel(m)}`);
@@ -6044,6 +6047,16 @@ function _pipSplitPreview(m, n) {
 }
 function _pipSplitAmounts(m) {
   return [...Array(m.count || 0).keys()].map(i => i + 1).filter(k => _pipSplitPreview(m, k));
+}
+// A build may never leave a power needing counters it does not have, even
+// when it was already beyond them (moves and splits only may not make it worse).
+// The moderator may still override, after a warning.
+function _pipBuildRefused(after, power) {
+  const g = `${_pipPowerLabel(power)} land units`;
+  if (!_pipUnfit(after).includes(g)) return false;
+  if (activeFaction === 'moderator') return !confirm(`${g}: the counter mix cannot make that. Build it anyway as moderator?`);
+  alert(`No counters left to build that: ${g} would need more counters than the mix has (counters left: ${_pipCountersLeft(power)}). Disband or merge stacks first, or build a different amount.`);
+  return true;
 }
 // Groups the counter mix can make before but not after a change.
 function _pipNewlyUnfit(before, after) {
