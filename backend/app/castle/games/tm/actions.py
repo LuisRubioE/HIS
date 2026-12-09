@@ -652,8 +652,27 @@ def _build(gv: dict, power: str, kind: str, sid: str, face: Optional[str] = None
     nxt = SP._remake(ms, cls, [(sid, have + 1)])
     if nxt is None:
         raise Refused(f"No {mv.power_name(power)} {({'reg': 'regular', 'mil': 'militia', 'cav': 'cavalry', 'art': 'artillery'}).get(kind, 'naval')} "
-                      f"counter is left in the force pool (17.1)")
+                      f"counter is left in the force pool (17.1){_in_use(ms, cls)}")
     ms[:] = nxt
+
+
+def _in_use(ms: list, cls: str) -> str:
+    """Where the counters of a class are, for the refusal: the squadrons one by
+    one (a counter is one squadron), the land counters by value."""
+    from . import spring as SP
+    cat = _d()["catalog"]
+    cts = [k["ct"] for k in SP._kinds(cls)]
+    total = sum(int((cat.get(ct) or {}).get("count") or 0) for ct in cts)
+    used = [m for m in ms if m.get("kind") == "unit" and m.get("ctype") in cts]
+    if not total:
+        return ""
+    if cls.split("|")[1] == "ns":
+        where = {}
+        for m in used:
+            n = mv.place_name(m.get("space") or "?") + (f" (lent to {mv.power_name(m['lent_to'])})" if m.get("lent_to") else "")
+            where[n] = where.get(n, 0) + 1
+        return f": {len(used)} of its {total} counters are in use ({', '.join(f'{k} {v}' if v > 1 else k for k, v in sorted(where.items()))})"
+    return f": {len(used)} of its {total} counters are in use"
 
 
 def _unit(power: str, kind: str, sid: str, face: Optional[str] = None) -> dict:

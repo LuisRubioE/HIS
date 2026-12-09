@@ -272,6 +272,11 @@ async function checkTmPlayerClosed(page) {
   assert.equal(await page.locator('#tm-place-panel #tm-ctl-power').count(), 0, 'no control picker for a player');
   assert.equal(await page.locator('#tm-place-panel details.tm-add').count(), 0, 'no "Add…" for a player');
   await page.locator('#tm-place-panel [data-act="close"]').click();
+  // the force pool stays readable for a player (17.1): open it, a power's counters listed
+  await page.locator('#tm-pool > summary').click();
+  await page.locator('#tm-pool table tbody tr').first().waitFor({ timeout: 10000 });
+  assert.ok(await page.locator('#tm-pool table tbody tr').count() > 0, 'the force pool lists counters');
+  await page.locator('#tm-pool > summary').click();
 }
 
 // IE: the lasting events panel; a player turns Dreyfus Affair on by hand and

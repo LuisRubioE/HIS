@@ -1042,6 +1042,7 @@ function onPlaceClick(id) {
 
 // ── off-board boxes (foreign wars, the English garrison…) ─────────────────
 function renderBoxes() {
+  if (_poolOpen) renderPool();
   const host = document.getElementById('tm-boxes');
   if (!host) return;
   host.innerHTML = S.def.virtualBoxes.map(b => {
@@ -2977,7 +2978,7 @@ export async function renderTmMap(game, ctx) {
   ensureBoardPieces();
   showTab(_tab);
   draw();
-  renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPlague(); renderEvent();
+  renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPool(); renderPlague(); renderEvent();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
@@ -3059,6 +3060,51 @@ function menuHtml(last, used, total) {
     ${off.length ? `<details class="text-xs" data-fold="off" style="margin-top:.2rem" ${_menuSel._offOpen ? 'open' : ''}><summary class="text-muted">Not possible now (${off.length})</summary>
       <div class="tm-acts">${off.map(row).join('')}</div></details>` : ''}
     <span class="error-msg" id="tm-act-err">${ESC(_menu.err || '')}</span></details>`;
+}
+// The force pool (17.1), for everyone to read: each power's counters, how many
+// are in use (on the map, on cards and boxes, waiting on the Turn Track) and how
+// many are left to build. Builds are made from the action menu (or by the moderator).
+let _poolPower = null, _poolOpen = false;
+function renderPool() {
+  const sec = document.getElementById('tm-board-section'); if (!sec || !S || !S.def) return;
+  let box = document.getElementById('tm-pool');
+  if (!box) {
+    box = document.createElement('details'); box.id = 'tm-pool'; box.className = 'tm-tool text-sm'; box.style.margin = '.3rem 0';
+    box.addEventListener('toggle', () => { if (_poolOpen !== box.open) { _poolOpen = box.open; renderPool(); } });
+    sec.insertBefore(box, document.getElementById('tm-board-body'));
+  }
+  const all = [...new Set(Object.values(S.def.catalog).map(c => c.power))];
+  const me = S.ctx.faction();
+  const mine = all.filter(p => S.def.powers[p]?.player === me);
+  const rest = all.filter(p => !mine.includes(p)).sort((a, b) => powerName(a).localeCompare(powerName(b)));
+  if (!_poolPower || !all.includes(_poolPower)) _poolPower = mine[0] || 'castile';
+  let h = `<summary><strong>📦 Force pool</strong> <span class="text-muted text-xs">the counters each power has left to build (17.1)</span></summary>`;
+  if (_poolOpen) {
+    const opt = (p) => `<option value="${p}"${p === _poolPower ? ' selected' : ''}>${ESC(powerName(p))}</option>`;
+    h += `<div class="tm-row"><span class="tm-lbl">Power</span><select id="tm-pool-power">${mine.map(opt).join('')}${mine.length ? '<option disabled>──────</option>' : ''}${rest.map(opt).join('')}</select></div>`;
+    const ORDER = ['inf', 'reg', 'cav', 'art', 'order', 'ns'];
+    const cts = Object.entries(S.def.catalog).filter(([, c]) => c.power === _poolPower)
+      .sort(([a, x], [b, y]) => ORDER.indexOf(x.unit) - ORDER.indexOf(y.unit) || Math.max(...x.faces.map(f => f.v)) - Math.max(...y.faces.map(f => f.v)) || a.localeCompare(b));
+    const rows = cts.map(([ct, c]) => {
+      const used = S.markers.filter(m => m.kind === 'unit' && m.ctype === ct);
+      const places = {};
+      used.forEach(m => { const n = placeName(m.space) + (m.lent_to ? ` (lent to ${powerName(m.lent_to)})` : ''); places[n] = (places[n] || 0) + 1; });
+      const list = Object.entries(places).sort().map(([k, n]) => n > 1 ? `${ESC(k)} ×${n}` : ESC(k)).join(', ');
+      const faces = [...new Set(c.faces.map(f => f.face ? `${f.v}${FACE_SHORT[f.face] || f.face}` : `${f.v}`))].join(' / ');
+      const left = (c.count || 0) - used.length;
+      return `<tr><td>${ESC(UNIT_LABEL[c.unit] || c.unit)}${c.special ? ' <span class="text-muted">(special)</span>' : ''}</td><td>${ESC(faces)}</td>
+        <td style="text-align:center"><strong${left <= 0 ? ' class="tm-warn"' : ''}>${left}</strong> of ${c.count || 0}</td>
+        <td class="text-muted text-xs">${list || '—'}</td></tr>`;
+    }).join('');
+    const naos = S.def.naos.filter(n => n.power === _poolPower);
+    h += rows ? `<table class="text-xs" style="border-collapse:collapse;width:100%"><thead><tr class="text-muted"><th style="text-align:left">Unit</th><th style="text-align:left">Counter</th><th>Left to build</th><th style="text-align:left">In use</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<div class="text-muted text-xs">No counters of its own.</div>';
+    if (naos.length) h += `<div class="text-xs" style="margin-top:.2rem">⚓ Naos: <strong>${naosOffMap(_poolPower).length}</strong> of ${naos.length} off the map</div>`;
+    h += `<div class="text-muted text-xs" style="margin-top:.2rem">A counter on the Turn Track is still in use until it comes back at the start of the next turn. An infantry counter is a regular (R) on one face and militia (M) on the other; NS is a naval squadron.</div>`;
+  }
+  box.open = _poolOpen;
+  box.innerHTML = h;
+  box.querySelector('#tm-pool-power')?.addEventListener('change', (e) => { _poolPower = e.target.value; renderPool(); });
 }
 function renderImpulse() {
   const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;

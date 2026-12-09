@@ -133,3 +133,15 @@ def test_after_the_nasrid_surrender_the_old_nasrid_homes_raise_castilians():
     assert A.cost_for(gv, 3, "spain", "cavalry", "baza") == 3                # not the Nasrids' 2
     gv2, _r = A.execute(gv, 3, "spain", "cavalry", "baza")
     assert any(m.get("space") == "baza" and m.get("ctype") == "castile.cav.2-1" for m in gv2["tm_markers"])
+
+
+def test_a_refused_squadron_says_where_the_counters_are():
+    """17.1: the four French squadron counters; the refusal names where they are."""
+    gv = _gv()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("ctype") != "france.ns"]
+    for sid in ("england_garrison", "turn_track", "marseille", "bordeaux"):
+        gv["tm_markers"].append({"kind": "unit", "space": sid, "ctype": "france.ns", "v": 1, "face": "S"})
+    with pytest.raises(A.Refused) as e:
+        A.execute(gv, 3, "france", "squadron", "marseille")
+    msg = str(e.value)
+    assert "4 of its 4 counters are in use" in msg and "Garrison against England" in msg and "Marseille" in msg
