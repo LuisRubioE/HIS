@@ -2362,6 +2362,12 @@ def _evmove_step(port, player, p, answers):
         lids = _chosen(answers, _field(p, "leader")) if any(f["key"] == "leader" for f in p["form"]["fields"]) else []
         if not amounts and not lids:        # refused here, while the units can still be picked again
             raise Refused("Pick the units and the leader that move")
+        f = next((x for x in SPR.event_formations(_shim(port), [d["power"]]) if x["origin"] == d["origin"]), None)
+        opts = {r["cls"]: r for r in (f or {}).get("classes") or []}
+        for c, k in amounts.items():        # 5.3: only the splits the counters allow
+            if c in opts and k not in opts[c]["options"]:
+                can = ", ".join(str(x) for x in opts[c]["options"]) or "none"
+                raise Refused(f"{mv.cls_label(c)}: the counters cannot split {k} off that stack; amounts that can move: {can}")
         n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
         dests = SPR.event_destinations(_shim(port), d["power"], d["origin"], n, **(d.get("priv") or {}))
         if not dests:

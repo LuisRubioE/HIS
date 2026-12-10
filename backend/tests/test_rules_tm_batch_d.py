@@ -301,6 +301,27 @@ def test_an_event_move_with_nothing_picked_is_refused_before_the_destination():
     p = EV.answer(port, "spain", {"units": [], "leader": ["gran_capitan"]})
     assert _field_of(p, "dest")["options"]
 
+
+def test_an_event_move_the_counters_cannot_split_is_refused_at_the_units_step():
+    """5.3: 2 off a single 4-counter with no 1s or 2s left: refused while the units
+    can be picked again (before, the destination step refused it, with no way back)."""
+    from tests.test_rules_tm_events import FakeHands
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "unit", "space": "seville", "ctype": "castile.inf.4", "v": 4, "face": "R"})
+    for ct, n in (("castile.inf.1", 14), ("castile.inf.2", 6)):
+        gv["tm_markers"] += [{"kind": "unit", "space": "toledo", "ctype": ct, "v": int(ct[-1]), "face": "M"} for _ in range(n)]
+    port = FakeHands(gv)
+    _play(port, "TM-007", "spain")
+    EV.answer(port, "spain", {"option": "move"})
+    p = EV.answer(port, "spain", {"from": "castile|seville"})
+    boxes = [o["value"] for o in _field_of(p, "units")["options"] if o["value"].startswith("castile|inf|R|")]
+    with pytest.raises(EV.Refused) as e:
+        EV.answer(port, "spain", {"units": boxes[:2], "leader": []})
+    assert "amounts that can move: 4" in str(e.value)
+    assert port._gv["tm_event"]["data"]["step"] == "mv_units"
+    p = EV.answer(port, "spain", {"units": boxes[:4], "leader": []})
+    assert _field_of(p, "dest")["options"]
+
 def test_rise_of_france_allies_the_italian_independents_for_the_turn():
     from app.castle.games.tm import spring as SPR
     gv = _gv()
