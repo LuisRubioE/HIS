@@ -2949,3 +2949,16 @@ a.tourn-seat-chip:hover, a.tourn-seat-chip:focus-visible { box-shadow: 0 0 0 2px
   .tn-live { padding: var(--s4); }
   .tn-roll a { grid-template-columns: 4.4rem 1fr; }
 }
+
+/* ---- OpenSkill (second rating, on trial) ---- */
+.rank-skill-note { margin: -0.3rem 0 0.8rem; font-size: 0.85rem; }
+.openskill-help { color: var(--gold-light); text-decoration: underline; text-underline-offset: 2px; }
+.openskill-explain { max-width: 44rem; }
+.openskill-explain p { margin: 0 0 0.7rem; line-height: 1.5; }
+.openskill-formula {
+  margin: 0.4rem 0 0.9rem; padding: 0.7rem 0.9rem; border-radius: 6px;
+  background: rgba(200, 168, 75, 0.08); border: 1px solid rgba(200, 168, 75, 0.25);
+  font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 0.98rem;
+}
+.openskill-formula p { margin: 0.2rem 0; }
+.openskill-table { margin: 0 0 0.8rem 1.2rem; line-height: 1.6; }

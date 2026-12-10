@@ -256,6 +256,34 @@ class GamePlayer(Base):
     user = relationship("User", back_populates="game_players")
 
 
+class SkillRating(Base):
+    """A player's OpenSkill in one game type (app/skill.py), rebuilt from the
+    whole history whenever the Elo is."""
+    __tablename__ = "skill_ratings"
+
+    id        = Column(Integer, primary_key=True)
+    user_id   = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    game_type = Column(String(10), nullable=False)
+    mu        = Column(Float, nullable=False)
+    sigma     = Column(Float, nullable=False)
+    games     = Column(Integer, nullable=False, default=0)
+
+    __table_args__ = (UniqueConstraint("user_id", "game_type", name="uq_skill_rating_user_game"),)
+
+
+class SkillGameChange(Base):
+    """What one seat of a game did to its player's OpenSkill (mu - 3 sigma):
+    before and after. user_id is who received it (the substitution rule of the Elo)."""
+    __tablename__ = "skill_game_changes"
+
+    id             = Column(Integer, primary_key=True)
+    game_player_id = Column(Integer, ForeignKey("game_players.id", ondelete="CASCADE"),
+                            nullable=False, unique=True)
+    user_id        = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    before         = Column(Float, nullable=False)
+    after          = Column(Float, nullable=False)
+
+
 class TournamentSeries(Base):
     """Top-level competition: HIS League, HIS Cup, HIS Teams…"""
     __tablename__ = "tournament_series"

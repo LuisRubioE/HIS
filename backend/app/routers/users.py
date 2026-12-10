@@ -5,7 +5,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 
 from ..database import get_db
-from .. import models, schemas, auth as auth_utils
+from .. import models, schemas, skill, auth as auth_utils
 from ..models import GAME_FACTIONS, GAME_ELO_ATTR
 from ..audit import log_action, log_field_changes
 
@@ -146,6 +146,12 @@ def ranking(
         honours.setdefault(uid, []).append({"position": pos, "name": name})
     for r in result:
         r.honours = honours.get(r.id, [])
+    skills = {sr.user_id: sr for sr in db.query(models.SkillRating)
+              .filter(models.SkillRating.game_type == game)}
+    for r in result:
+        sr = skills.get(r.id)
+        if sr:
+            r.skill, r.skill_mu, r.skill_sigma = skill.shown(sr.mu, sr.sigma), sr.mu, sr.sigma
     # Contact details (email) are visible only to authenticated viewers.
     if viewer is None:
         for r in result:
@@ -425,7 +431,12 @@ def player_profile(
     effective.sort(key=_played_at, reverse=True)
 
     recent_games = []
+    _recent_gp_ids = [gp.id for _, gp, _, _ in effective[:5] if gp is not None]
+    skill_by_gp = {c.game_player_id: c for c in db.query(models.SkillGameChange).filter(
+        models.SkillGameChange.game_player_id.in_(_recent_gp_ids),
+        models.SkillGameChange.user_id == user_id)} if _recent_gp_ids else {}
     for kind, gp, g, s in effective[:5]:
+        _sk = skill_by_gp.get(gp.id) if gp is not None else None
         tournament_name = None
         if g.tournament_id:
             t = db.query(models.Tournament).filter(models.Tournament.id == g.tournament_id).first()
@@ -436,6 +447,7 @@ def player_profile(
                 game_id=g.id, external_id=g.external_id, game_type=g.game_type or "his",
                 faction=gp.faction, final_position=gp.final_position,
                 victory_points=gp.victory_points, elo_before=gp.elo_before, elo_after=gp.elo_after,
+                skill_before=_sk.before if _sk else None, skill_after=_sk.after if _sk else None,
                 won=g.winning_faction == faction_str,
                 played_at=g.completed_at or g.created_at, tournament_name=tournament_name,
             ))
@@ -447,6 +459,7 @@ def player_profile(
                 victory_points=gp.victory_points if gp else None,
                 elo_before=gp.elo_before if gp else None,
                 elo_after=gp.elo_after if gp else None,
+                skill_before=_sk.before if _sk else None, skill_after=_sk.after if _sk else None,
                 won=False,
                 played_at=g.completed_at or g.created_at, tournament_name=tournament_name,
             ))
@@ -517,8 +530,22 @@ def player_profile(
         user_out.timezone = None
         user_out.timezone_iana = None
         user_out.birth_date = None
+    # OpenSkill and its place among the active players rated in this game
+    skill_out = None
+    rated = (db.query(models.SkillRating)
+             .join(models.User, models.User.id == models.SkillRating.user_id)
+             .filter(models.SkillRating.game_type == game, models.User.is_active == True)  # noqa: E712
+             .all())
+    mine = next((sr for sr in rated if sr.user_id == user_id), None)
+    if mine:
+        value = skill.shown(mine.mu, mine.sigma)
+        skill_out = {"shown": value, "mu": mine.mu, "sigma": mine.sigma, "games": mine.games,
+                     "rank": 1 + sum(1 for sr in rated if skill.shown(sr.mu, sr.sigma) > value),
+                     "of": len(rated)}
+
     return schemas.PlayerProfile(
         user=user_out,
+        skill=skill_out,
         recent_games=recent_games,
         wins_by_faction=wins_by_faction,
         games_by_faction=games_by_faction,

@@ -257,6 +257,8 @@ let currentUser = null;
 let allUsers = [];
 let allTournaments = [];
 let fullRanking = [];
+// Which rating the ranking page orders by: "elo" or "skill" (OpenSkill, on trial)
+let rankingSystem = localStorage.getItem("rankingSystem") === "skill" ? "skill" : "elo";
 let pendingKarmaForms = [];
 let karmaVotes = {};
 let currentKarmaGameId = null;
@@ -388,6 +390,61 @@ function eloChange(before, after) {
   const delta = Math.round(after - before);
   const cls = delta >= 0 ? "up" : "down";
   return `<span class="elo-delta ${cls}">${delta >= 0 ? "+" : ""}${delta}</span>`;
+}
+
+// ---- OpenSkill (backend app/skill.py): mu - 3 sigma, one decimal ----
+function skillFmt(v) { return v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1); }
+function skillChange(before, after) {
+  if (before == null || after == null) return "";
+  const d = Math.round((after - before) * 10) / 10;
+  return `<span class="elo-delta ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${d.toFixed(1)}</span>`;
+}
+function skillTitle(mu, sigma) {
+  return mu == null ? "" : `μ ${mu.toFixed(1)} · σ ${sigma.toFixed(2)}`;
+}
+function openSkillHelpLink() {
+  return `<a href="#" class="openskill-help" onclick="openSkillHelp();return false">How is OpenSkill calculated?</a>`;
+}
+function openSkillHelp() {
+  let ov = el("openskill-help-overlay");
+  if (!ov) {
+    ov = document.createElement("div");
+    ov.id = "openskill-help-overlay"; ov.className = "modal-overlay";
+    document.body.appendChild(ov);
+    ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-close]")) ov.style.display = "none"; });
+  }
+  const f = [
+    "σ ← √(σ² + τ²)",
+    "c = √(Σ<sub>seats</sub> (σ² + σ<sub>power</sub>² + β²))",
+    "x = (μ + μ<sub>power</sub>) / c",
+    "E = Σ<sub>k</sub> P(place k) · K<sub>k</sub>",
+    "g = ∂E/∂μ  ·  V = variance of the points scored",
+    "μ ← μ + σ² · g · (K<sub>place</sub> − E) / (g² (σ² + σ<sub>power</sub>²) + V/w)",
+    "σ² ← σ² − (σ² · g)² / (g² (σ² + σ<sub>power</sub>²) + V/w)",
+    "OpenSkill = μ − 3σ",
+  ];
+  ov.innerHTML = `<div class="modal-box openskill-explain" role="dialog" aria-modal="true" aria-labelledby="os-h">
+    <div class="modal-header"><h3 id="os-h">How is OpenSkill calculated?</h3>
+      <button class="btn btn-ghost" type="button" data-close aria-label="Close">✕</button></div>
+    <p>OpenSkill is a second rating, shown beside the Elo while it is on trial. It rates the completed games of each game separately (HIS, VQ and TM) with the Bayesian method of Weng and Lin, the model of Plackett and Luce used by the open source openskill libraries, adapted to games of 4, 5 or 6 players in which the federation's points table says what each place is worth.</p>
+    <p>Each player has two numbers: μ (mu), the estimated skill, and σ (sigma), how uncertain that estimate is. A new player starts at μ = 25 and σ = 25/3 ≈ 8.33.</p>
+    <p>The OpenSkill shown is μ − 3σ, to one decimal place: a cautious estimate, a level the player is almost certainly above. A new player shows 0.0, and it can be negative.</p>
+    <p>Each seat is a team of two: the player and the power. The powers are rated too, so the results themselves say how hard each one is. Winning with a power that seldom wins is worth more, and losing with one that often wins costs more. A power's difficulty does not change over time, so it is estimated again from the whole history every time a result is recorded, and every rating is then recalculated game by game with it. That is why a new result can move, very slightly, the rating of players who did not play it.</p>
+    <p>Before a game, the model works out from everyone's μ and power how many table points each seat should score. After it, each player's μ moves by what the seat scored minus what it should have scored, and moves more while σ is large. σ shrinks with every game. Among equal players with average powers, the changes keep the proportions of the points table exactly.</p>
+    <p>For each seat, the first line before the game and the rest after it:</p>
+    <div class="openskill-formula">${f.map(l => `<p>${l}</p>`).join("")}</div>
+    <p>P(place k) is the chance of finishing k-th that the model gives each seat, with weights e<sup>x</sup>; K is the points table:</p>
+    <ul class="openskill-table">
+      <li>6 players: 400 · 0 · −65 · −100 · −115 · −120</li>
+      <li>4 players: 250 · 0 · −100 · −150</li>
+      <li>5 players, for the games that will have them: 325 · 0 · −80 · −110 · −135</li>
+    </ul>
+    <p>Parameters: μ₀ = 25 · σ₀ = 25/3 · β = 25/6 · τ = 0.3 · w = 3 (each game counts as three observations, because these games are long and few) · powers start at μ = 0, σ = 4.</p>
+    <p>Substitutions follow the rule of the Elo: the result goes to whoever finished the game if the power won, and to the player who started it if it lost. A change in turn 0 is not a substitution.</p>
+    <p>The ranking orders players by μ − 3σ. There is no provisional mark: σ already says how uncertain an OpenSkill is.</p>
+    <p><a href="https://jmlr.org/papers/v12/weng11a.html" target="_blank" rel="noopener">The original paper (Weng and Lin, 2011)</a> · <a href="https://openskill.me" target="_blank" rel="noopener">openskill.me</a></p>
+  </div>`;
+  ov.style.display = "flex";
 }
 
 function karmaDisplay(score) {
@@ -1537,7 +1594,7 @@ async function loadRanking() {
   const cont = el("ranking-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    fullRanking = await API.users.ranking(currentGame);
+    fullRanking = sortRankingBySystem(await API.users.ranking(currentGame));
     if (fullRanking.length === 0) {
       cont.innerHTML = `<div class="game-tabs">${gameTabs("setCurrentGame")}</div><div class="loader">No players yet.</div>`; return;
     }
@@ -1564,14 +1621,19 @@ async function loadRanking() {
           <option value="12">Active last year</option>
           <option value="24">Active last 2 years</option>
         </select>
+        <select id="rank-system" onchange="setRankingSystem(this.value)" aria-label="Rating">
+          <option value="elo"${rankingSystem === "elo" ? " selected" : ""}>Rating: Elo</option>
+          <option value="skill"${rankingSystem === "skill" ? " selected" : ""}>Rating: OpenSkill (trial)</option>
+        </select>
       </div>
+      <p id="rank-skill-note" class="rank-skill-note"${rankingSystem === "skill" ? "" : " hidden"}>${openSkillHelpLink()}</p>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th class="col-rank">#</th>
               <th>Player</th>
-              <th>Rating</th>
+              <th id="rank-rating-th">${rankingSystem === "skill" ? "OpenSkill" : "Rating"}</th>
               <th>Games</th>
               <th>Wins</th>
               <th>Win %</th>
@@ -1587,6 +1649,21 @@ async function loadRanking() {
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
+}
+
+function sortRankingBySystem(list) {
+  const cfg = GAME_CONFIG[currentGame];
+  const key = rankingSystem === "skill" ? (u => u.skill ?? -Infinity) : (u => u[cfg.eloField] || 0);
+  return list.slice().sort((a, b) => key(b) - key(a));
+}
+
+function setRankingSystem(value) {
+  rankingSystem = value === "skill" ? "skill" : "elo";
+  localStorage.setItem("rankingSystem", rankingSystem);
+  fullRanking = sortRankingBySystem(fullRanking);
+  const th = el("rank-rating-th"); if (th) th.textContent = rankingSystem === "skill" ? "OpenSkill" : "Rating";
+  const note = el("rank-skill-note"); if (note) note.hidden = rankingSystem !== "skill";
+  filterRanking();
 }
 
 function filterRanking() {
@@ -1642,7 +1719,9 @@ function renderRankingRows(players) {
           <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}${honourMedals(u.honours)}</span>
         </div>
       </td>
-      <td style="white-space:nowrap"><span class="elo-badge">${Math.round(elo)}</span></td>
+      <td style="white-space:nowrap">${rankingSystem === "skill"
+        ? `<span class="elo-badge" title="${skillTitle(u.skill_mu, u.skill_sigma)}">${skillFmt(u.skill)}</span>`
+        : `<span class="elo-badge">${Math.round(elo)}</span>`}</td>
       <td style="white-space:nowrap">${played}</td>
       <td style="white-space:nowrap">${won}</td>
       <td style="white-space:nowrap">${winRate}%</td>
@@ -1681,7 +1760,7 @@ async function showPlayerProfile(userId, opts = {}) {
     const gamesHtml = p.recent_games.length === 0
       ? `<div class="loader">No completed ${cfg.shortName} games yet.</div>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Rating</th></tr></thead>
+          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Rating</th><th>OpenSkill</th></tr></thead>
           <tbody>
             ${p.recent_games.map(g => {
               const pos1 = g.final_position === 1;
@@ -1696,6 +1775,7 @@ async function showPlayerProfile(userId, opts = {}) {
                 <td style="text-align:center">${posCell}</td>
                 <td>${g.victory_points != null ? g.victory_points : "—"}</td>
                 <td>${g.elo_after != null ? Math.round(g.elo_after) + eloChange(g.elo_before, g.elo_after) : "—"}</td>
+                <td>${g.skill_after != null ? skillFmt(g.skill_after) + skillChange(g.skill_before, g.skill_after) : "—"}</td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -1753,12 +1833,14 @@ async function showPlayerProfile(userId, opts = {}) {
       <div class="game-tabs" style="margin-bottom:0.8rem">${profileGameTabs(userId)}</div>
       <div class="stats-grid" style="margin-bottom:1rem">
         <div class="stat-card"><div class="stat-value elo-badge">${Math.round(elo)}</div><div class="stat-label">${cfg.shortName} Rating</div></div>
+        ${p.skill ? `<div class="stat-card"><div class="stat-value elo-badge" title="${skillTitle(p.skill.mu, p.skill.sigma)}">${skillFmt(p.skill.shown)}</div><div class="stat-label">OpenSkill · #${p.skill.rank} of ${p.skill.of}</div></div>` : ""}
         <div class="stat-card"><div class="stat-value">${played}</div><div class="stat-label">Games</div></div>
         <div class="stat-card"><div class="stat-value">${won}</div><div class="stat-label">Wins</div></div>
         <div class="stat-card"><div class="stat-value">${winRate}%</div><div class="stat-label">Win rate</div></div>
         ${p.avg_victory_points != null ? `<div class="stat-card"><div class="stat-value">${p.avg_victory_points}</div><div class="stat-label">Avg VP</div></div>` : ""}
         ${u.karma_score != null ? `<div class="stat-card"><div class="stat-value">${karmaDisplay(u.karma_score)}</div><div class="stat-label">Karma</div></div>` : ""}
       </div>
+      ${p.skill ? `<p class="rank-skill-note">${openSkillHelpLink()}</p>` : ""}
       ${(() => {
         const honours = (p.tournaments || []).filter(t => t.final_position && t.final_position <= 3 && !t.disqualified);
         if (!honours.length) return "";
@@ -2845,7 +2927,7 @@ async function showGameDetail(gameId, opts = {}) {
       ${g.table_moderator_name ? `<div style="margin-bottom:0.5rem;font-size:0.9rem;display:flex;align-items:center;gap:0.4rem"><span title="Table moderator" style="font-size:1rem">🛡</span><span>Table moderator: <strong>${escHtml(g.table_moderator_name)}</strong></span></div>` : ""}
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
-        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>
+        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th><th>OpenSkill</th></tr></thead>
         <tbody>
           ${g.players.map(p => {
             const pos1 = p.final_position === 1;
@@ -2859,6 +2941,8 @@ async function showGameDetail(gameId, opts = {}) {
             const eloBefore = isNonWinningSub ? "—" : (p.elo_before != null ? Math.round(p.elo_before) : "—");
             const eloAfterStr = isNonWinningSub ? `<span style="color:var(--text-muted);font-size:0.8rem" title="ELO credited to original player">—</span>`
               : (p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—");
+            const skillStr = isNonWinningSub ? `<span style="color:var(--text-muted);font-size:0.8rem" title="OpenSkill credited to original player">—</span>`
+              : (p.skill_after != null ? skillFmt(p.skill_after) + skillChange(p.skill_before, p.skill_after) : "—");
             return `<tr>
               <td style="text-align:center">${posCell}</td>
               <td>
@@ -2870,6 +2954,7 @@ async function showGameDetail(gameId, opts = {}) {
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>
               <td>${eloBefore}</td>
               <td>${eloAfterStr}</td>
+              <td title="OpenSkill after the game">${skillStr}</td>
             </tr>`;
           }).join("")}
         </tbody>
