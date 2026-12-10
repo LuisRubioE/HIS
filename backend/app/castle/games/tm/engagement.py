@@ -403,7 +403,8 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
     why = mv.problem(gv, frm, to, picks, port.turn())
     if why:
         raise Refused(why)
-    powers = mover_powers(picks)
+    relocate(gv, frm, to, picks)        # the counters must allow the split now (5.3), not when it enters:
+    powers = mover_powers(picks)        # refused there, it would stop whoever answers last
     mover = mover_player(gv, picks)
     units, leaders = picked(gv, frm, picks)
     limit, _bonus = sp.formation_limit(leaders, units)

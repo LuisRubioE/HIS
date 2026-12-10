@@ -426,3 +426,23 @@ def test_a_formation_that_lost_earlier_in_the_impulse_avoids_battle_without_a_ro
     log = port.logged("tm_engage_avoid")[-1]
     assert log["automatic"] and log["success"]
     assert E.n_units(E.land_at(port._gv, dest)["castile"]["units"]) == 2
+
+
+def test_a_split_the_counters_cannot_make_is_refused_before_the_sequence_opens():
+    """5.3: 2 off a single 4-counter, with no 1s or 2s left in the pool. Refused to
+    the mover when the move starts; before, it failed when the units entered, and
+    the player declining the interception could not answer (only the moderator)."""
+    frm, to, side, far = _find()
+    gv = _board(castile=[(side, 3, None)])
+    gv["tm_markers"].append({"kind": "unit", "space": frm, "ctype": "portugal.inf.4", "v": 4, "face": "R"})
+    for ct, n in (("portugal.inf.1", 10), ("portugal.inf.2", 4)):
+        gv["tm_markers"] += [{"kind": "unit", "space": "lisbon", "ctype": ct, "v": int(ct[-1]), "face": "R"} for _ in range(n)]
+    picks = [dict(p, n=2) if p.get("cls") else p for p in E.picks_of(gv, frm, ["portugal"])]
+    port = Fake(gv)
+    with pytest.raises(E.Refused) as e:
+        E.start(port, frm, to, picks, by="t")
+    assert "no counters left to split 2 off 4" in str(e.value)
+    assert not E.state(port._gv)                                          # nothing left open
+    whole = E.picks_of(gv, frm, ["portugal"])
+    st = E.start(Fake(gv), frm, to, whole, by="t")                        # the whole stack goes
+    assert st["step"] == "rains"
