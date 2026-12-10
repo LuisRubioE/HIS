@@ -249,6 +249,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if step.startswith("m_"):
                     cands += [("field", {}), ("refuge", {})]
                 moved = False
+                why = []
                 for action, data in cands:
                     if not action:
                         continue
@@ -260,9 +261,10 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         moved = True
                         stats["engagement_answers"] += 1
                         break
+                    why.append(f"{action}: {res.text[:90]}")
                 if not moved:
                     finding("STUCK", f"engagement step {step}: no answer found for {p}",
-                            json.dumps({k: v for k, v in ctx.items() if k != "avail"})[:250])
+                            json.dumps({k: v for k, v in ctx.items() if k != "avail"})[:250] + " / " + " | ".join(dict.fromkeys(why))[:700])
                     moderator(f"/games/{gid}/tm/engagement", f"engagement closed at {step}",
                               json={"action": "close", "data": {}})
                     return
@@ -449,6 +451,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     continue
                 return
 
+        last_head = {}
+
         def headlines():
             for _ in range(30):
                 r = api("admin", "GET", f"/games/{gid}/tm/headlines")
@@ -503,7 +507,9 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                                      json={"minor_power": rnd.choice(mp)}).status_code >= 300:
                         return
                     continue
-                if act(f, "POST", f"/games/{gid}/tm/headlines/play-current", json={"notes": "audit"}).status_code >= 300:
+                r = act(f, "POST", f"/games/{gid}/tm/headlines/play-current", json={"notes": "audit"})
+                if r.status_code >= 300:
+                    last_head["why"] = f"{f} play-current: {r.text[:300]} | extra: {json.dumps(es, default=str)[:300]}"
                     return
                 settle()
 
@@ -551,16 +557,19 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 finding("STUCK", f"diplomacy stage {(tm_view() or {}).get('stage')} left open", "")
                 moderator(f"/games/{gid}/tm/diplomacy/skip", "diplomacy skipped", json={})
             where["phase"] = "headlines"
+            last_head.clear()
             headlines()
             r = api("admin", "GET", f"/games/{gid}/tm/headlines")
             if r.status_code == 200 and r.json().get("status") in ("pending", "revealed"):
-                finding("STUCK", f"headlines left {r.json().get('status')}", r.json().get("current_rank"))
+                finding("STUCK", f"headlines left {r.json().get('status')}", f"rank {r.json().get('current_rank')}: {last_head.get('why', '')}")
             where["phase"] = "spring"
             spring()
             v = api("admin", "GET", f"/games/{gid}/tm/spring").json() or {}
             if v.get("stage") in ("naval", "troops"):
                 finding("STUCK", f"spring left at {v.get('stage')} ({v.get('current')})", "")
                 moderator(f"/games/{gid}/tm/spring/skip", "spring skipped", json={})
+
+        last_pass = {}
 
         def pass_out(f):
             """A player passes; if the server asks for a card first, it is played."""
@@ -582,7 +591,9 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     for c in [c for c in cards if not c.get("card", {}).get("is_home_card")][:int(m.group(1))]:
                         act(f, "POST", f"/games/{gid}/cards/{c['id']}/discard-hand")
                     continue
+                last_pass[f] = r.text[:300]
                 return False
+            last_pass[f] = "still asked to play or discard after 5 tries: " + r.text[:250]
             return False
 
         def action_phase():
@@ -606,7 +617,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 impulse(f)
             for f in FACTIONS:
                 if f not in done and not pass_out(f):
-                    finding("STUCK", f"{f} cannot pass at the end of the Action Phase", "")
+                    finding("STUCK", f"{f} cannot pass at the end of the Action Phase", last_pass.get(f, ""))
 
         def res_choice(it, p):
             """A legal answer to a winter choice: the militia that disband, each resource's result."""
