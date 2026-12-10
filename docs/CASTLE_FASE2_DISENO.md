@@ -814,7 +814,7 @@ Cada partida corre en su propio subproceso con una base SQLite temporal. El info
 - **MODERATOR**: lo que tuvo que hacer el moderador.
 - **REFUSED**: los rechazos a los jugadores, por ruta y motivo; en su mayoría jugadas al azar ilegales.
 
-Primeros hallazgos y lo hecho:
+Hallazgos (8 partidas, hasta el turno 6) y lo hecho:
 - 379 opciones de construcción ofrecidas sin ficha en la reserva (el caso de la escuadra de Marsella).
   El menú marca ahora cada una con `full` y el motivo; la interfaz las muestra en gris («no counter
   left, 17.1»), y la acción entera lo dice si no queda ninguna.
@@ -822,6 +822,23 @@ Primeros hallazgos y lo hecho:
   (un 4 libre no hace una pila de 1). CASTLE rehace solo la pila donde se construye; no hace cambio con
   pilas de otros espacios. Pendiente de confirmar con 5.3 del reglamento impreso.
 - Un mensaje de movimiento naval llamaba puerto a un espacio de tierra; corregido.
+- **Las pérdidas siempre se aplican** (`engagement.remove_units`). Antes solo se rehacía la pila que
+  perdía: una ficha de 4 que debía quedar en 3 sin 1 ni 2 libres se rechazaba, y el rechazo caía en
+  quien respondía entonces (una ventana de cartas, el titular de otro jugador); en una partida auditada
+  se paró el turno 4 entero. Ahora: la pila sola; si no, se hace cambio con todas las pilas de la clase
+  (`spring._remake_anywhere`, cada una con su total); y si ni así cabe en la mezcla, la pérdida se hace
+  con fichas de más y la vista de la reserva dice cuántas sobran, para ordenarlas a mano.
+- **Una división que las fichas no permiten se rechaza al principio**: al abrir la secuencia de un
+  movimiento hacia el enemigo (antes fallaba al entrar y bloqueaba al que rechazaba la intercepción)
+  y en el paso de unidades de los movimientos por evento (Crown of Aragon), igual que la selección
+  vacía.
 - Falsos positivos del guion, corregidos en el guion: las ventanas de cartas ocultan a quién esperan
   (`hidden_wait`, se pregunta en privado a `/tm/engagement/mine`), los pasos de invierno que espera
   CASTLE y las elecciones pendientes (`/tm/resources/assign`).
+
+- Una prueba de CoS fallaba una de cada seis veces: la carta devuelta al mazo se puede volver a robar
+  al completar la mano (el motor es correcto; la prueba no lo admitía).
+
+Tras los arreglos de pérdidas y divisiones, dos partidas de cinco turnos (semillas 11 y 12) terminaron
+sin caídas y sin opciones falsas en el menú; la única intervención del moderador que quedó (la división
+de Crown of Aragon) se arregló después.
