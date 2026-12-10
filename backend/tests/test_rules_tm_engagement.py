@@ -446,3 +446,51 @@ def test_a_split_the_counters_cannot_make_is_refused_before_the_sequence_opens()
     whole = E.picks_of(gv, frm, ["portugal"])
     st = E.start(Fake(gv), frm, to, whole, by="t")                        # the whole stack goes
     assert st["step"] == "rains"
+
+
+def _castile(gv, sid, ct, n, face="R"):
+    gv["tm_markers"] += [{"kind": "unit", "space": sid, "ctype": ct, "v": int(ct.rsplit(".", 1)[1]), "face": face}
+                         for _ in range(n)]
+
+
+def _totals(gv, cls="castile|inf|R"):
+    from app.castle.games.tm import spring as SP
+    out = {}
+    for m in gv["tm_markers"]:
+        if m.get("kind") == "unit" and SP._cls(m) == cls:
+            out[m["space"]] = out.get(m["space"], 0) + m["v"]
+    return out
+
+
+def test_a_loss_makes_change_with_the_stacks_elsewhere():
+    """5.3: one loss from a single 4-counter, with every 1 and 2 of Castile in
+    other stacks: change is made with them (a 2+1+1 becomes a 4), every other
+    stack keeps its total. Before, the loss was refused and the battle stuck."""
+    gv = _board()
+    _castile(gv, "toledo", "castile.inf.4", 1)
+    _castile(gv, "burgos", "castile.inf.2", 6)
+    _castile(gv, "avila", "castile.inf.1", 14)
+    before = _totals(gv)
+    gv2 = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}])
+    after = _totals(gv2)
+    assert after["toledo"] == 3 and after["burgos"] == before["burgos"] and after["avila"] == before["avila"]
+    from collections import Counter
+    used = Counter(m["ctype"] for m in gv2["tm_markers"] if (m.get("ctype") or "").startswith("castile.inf"))
+    assert all(used[ct] <= n for ct, n in {"castile.inf.1": 14, "castile.inf.2": 6, "castile.inf.4": 3, "castile.inf.6": 2}.items())
+
+
+def test_a_loss_is_made_even_beyond_the_pool():
+    """When no change can be made within the mix (fourteen stacks of 1 hold every
+    1, and an odd total needs one), the loss is still made, with a counter the
+    pool lacks; the Force pool view shows it overdrawn, to tidy by hand."""
+    from app.castle.games.tm import spring as SP
+    gv = _board()
+    _castile(gv, "toledo", "castile.inf.6", 1)
+    ones = [s for s in sorted(D["spaces"]) if s != "toledo"][:14]
+    for sid in ones:
+        _castile(gv, sid, "castile.inf.1", 1)
+    assert SP._remake_anywhere(gv["tm_markers"], "castile|inf|R", "toledo", 5) is None
+    gv2 = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}])
+    assert _totals(gv2)["toledo"] == 5
+    assert all(_totals(gv2)[s] == 1 for s in ones)
+    assert sum(1 for m in gv2["tm_markers"] if m.get("ctype") == "castile.inf.1") == 15     # one beyond the 14

@@ -369,6 +369,42 @@ def _remake(ms: list, cls: str, plan: list):
     return nxt
 
 
+def _remake_anywhere(ms: list, cls: str, place: str, total: int, beyond_pool: bool = False):
+    """The stack of a class at place re-made to total by making change with the
+    class's stacks everywhere (5.3), as players do at the table: every stack of
+    the class keeps its total, its counters may change. The largest stacks are
+    made first, each with the fewest counters. beyond_pool: if even that fails,
+    the counters the pool lacks are taken anyway (a loss must always be made;
+    the journal says the mix needs tidying). Returns the new markers, or None."""
+    kinds = _kinds(cls)
+    cat = _d()["catalog"]
+    mine = [m for m in ms if m.get("kind") == "unit" and _cls(m) == cls]
+    if _lent_ct(cls):
+        return None
+    totals = {}
+    for m in mine:
+        totals[m.get("space")] = totals.get(m.get("space"), 0) + int(m.get("v") or 1)
+    totals[place] = total
+    other = lambda ct: sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ct and _cls(m) != cls)
+    avail = [99 if beyond_pool else max(0, int((cat.get(k["ct"]) or {}).get("count") or 0) - other(k["ct"])) for k in kinds]
+    face = cls.split("|")[2]
+    ids = {id(m) for m in mine}
+    nxt = [m for m in ms if id(m) not in ids]
+    for sid, t in sorted(totals.items(), key=lambda x: (-x[1], str(x[0]))):
+        if t <= 0:
+            continue
+        sets = _solve(kinds, avail, [t])
+        if sets is None:
+            return None
+        for ct, v in sets[0]:
+            avail[[k["ct"] for k in kinds].index(ct)] -= 1
+            m = {"kind": "unit", "space": sid, "ctype": ct, "v": v}
+            if face:
+                m["face"] = face
+            nxt.append(m)
+    return nxt
+
+
 def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
     """The unit classes a deployment of this power may take from origin:
     [{cls, total (here), avail (not moved yet this Spring), options, needs_multi}].

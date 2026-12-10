@@ -1087,7 +1087,12 @@ def remove_units(gv: dict, sid: str, picks: list) -> dict:
         if not p.get("cls") or not p.get("n"):
             continue
         t = sum(int(m.get("v") or 0) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and sp._cls(m) == p["cls"])
-        nxt = sp._remake(ms, p["cls"], [(sid, max(0, t - p["n"]))])
+        left = max(0, t - p["n"])
+        nxt = sp._remake(ms, p["cls"], [(sid, left)])
+        if nxt is None:                 # 5.3: change made with the class's stacks elsewhere
+            nxt = sp._remake_anywhere(ms, p["cls"], sid, left)
+        if nxt is None:                 # a loss is always made; the Force pool view shows the counters
+            nxt = sp._remake_anywhere(ms, p["cls"], sid, left, beyond_pool=True)    # overdrawn, to tidy by hand
         if nxt is None:
             raise Refused(f"{mv.cls_label(p['cls'])}: the pool cannot re-make that stack")
         ms = nxt

@@ -3093,7 +3093,7 @@ function renderPool() {
       const faces = [...new Set(c.faces.map(f => f.face ? `${f.v}${FACE_SHORT[f.face] || f.face}` : `${f.v}`))].join(' / ');
       const left = (c.count || 0) - used.length;
       return `<tr><td>${ESC(UNIT_LABEL[c.unit] || c.unit)}${c.special ? ' <span class="text-muted">(special)</span>' : ''}</td><td>${ESC(faces)}</td>
-        <td style="text-align:center"><strong${left <= 0 ? ' class="tm-warn"' : ''}>${left}</strong> of ${c.count || 0}</td>
+        <td style="text-align:center"><strong${left <= 0 ? ' class="tm-warn"' : ''}>${left}</strong> of ${c.count || 0}${left < 0 ? `<div class="tm-warn" title="A loss was made with counters the pool lacks (5.3): re-make the stacks of this unit with fewer counters">${-left} too many: tidy the stacks</div>` : ''}</td>
         <td class="text-muted text-xs">${list || '—'}</td></tr>`;
     }).join('');
     const naos = S.def.naos.filter(n => n.power === _poolPower);
