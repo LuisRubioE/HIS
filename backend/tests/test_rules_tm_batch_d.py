@@ -284,6 +284,23 @@ def test_crown_of_aragon_moves_a_formation_by_the_spring_rules():
     assert port.cps == [("spain", 2)]
 
 
+
+def test_an_event_move_with_nothing_picked_is_refused_before_the_destination():
+    """Nothing picked is refused at the units step, which stays open to pick again
+    (before, the destination step came and then nothing could finish it)."""
+    from tests.test_rules_tm_events import FakeHands
+    gv = _gv(castile=[("seville", 3, None)])
+    gv["tm_markers"].append({"kind": "leader", "id": "gran_capitan", "space": "seville"})
+    port = FakeHands(gv)
+    _play(port, "TM-007", "spain")
+    EV.answer(port, "spain", {"option": "move"})
+    p = EV.answer(port, "spain", {"from": "castile|seville"})
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"units": [], "leader": []})
+    assert port._gv["tm_event"]["data"]["step"] == "mv_units"
+    p = EV.answer(port, "spain", {"units": [], "leader": ["gran_capitan"]})
+    assert _field_of(p, "dest")["options"]
+
 def test_rise_of_france_allies_the_italian_independents_for_the_turn():
     from app.castle.games.tm import spring as SPR
     gv = _gv()

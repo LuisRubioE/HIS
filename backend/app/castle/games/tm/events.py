@@ -2360,6 +2360,8 @@ def _evmove_step(port, player, p, answers):
             cls = v.rsplit("|", 1)[0]
             amounts[cls] = amounts.get(cls, 0) + 1
         lids = _chosen(answers, _field(p, "leader")) if any(f["key"] == "leader" for f in p["form"]["fields"]) else []
+        if not amounts and not lids:        # refused here, while the units can still be picked again
+            raise Refused("Pick the units and the leader that move")
         n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
         dests = SPR.event_destinations(_shim(port), d["power"], d["origin"], n, **(d.get("priv") or {}))
         if not dests:
