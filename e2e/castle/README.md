@@ -1,6 +1,6 @@
 # CASTLE browser smoke tests
 
-Every game type's page (VQ, TM, IE, PIP) in a real Chromium, against a freshly
+Every game type's page (VQ, TM, IE, PIP, CoS) in a real Chromium, against a freshly
 seeded server. About 20 seconds.
 
 ## Run locally

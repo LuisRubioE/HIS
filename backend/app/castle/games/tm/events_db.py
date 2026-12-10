@@ -1,0 +1,213 @@
+"""The database side of games/tm/events.py: the engagement port, plus the CP an event gives."""
+from ... import deck_engine as de
+from .engagement_db import DbPort
+
+
+class EventPort(DbPort):
+    def event_cp(self, faction: str, cp: int) -> None:
+        """The event's CP on the impulse (9b); nothing outside the Action Phase."""
+        pl = self._player(faction)
+        if pl is None:
+            return
+        try:
+            de.tm_set_event_cp(self.db, self.game, pl, cp, self.uid, self.uname)
+        except ValueError:
+            pass
+
+    def new_pope(self, key: str, nid: str) -> None:
+        """The Pope of the card is now the one in Rome (and the journal says so)."""
+        de._apply_pope_succession(self.db, self.game, self.turn(), self.uid, self.uname, new_pope=key, source_card=nid)
+
+    def card_to_hand(self, nid: str, faction: str):
+        """A named card to a player's hand from wherever it is (21.7: the Papal Bull to the Muslim);
+        a player who held it draws a card from the deck instead. Who held it (or None)."""
+        from datetime import datetime, timezone
+        from ... import models as m
+        pl = self._player(faction)
+        inst = (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleCard.card_natural_id == nid).first())
+        if pl is None or inst is None or (inst.state == "in_hand" and inst.held_by_player_id == pl.id):
+            return None
+        holder = None
+        if inst.state == "in_hand" and inst.held_by_player_id:
+            holder = next((p.faction for p in self.game.players if p.id == inst.held_by_player_id), None)
+        inst.state, inst.held_by_player_id = "in_hand", pl.id
+        inst.drawn_at = datetime.now(timezone.utc)
+        self.db.flush()
+        if holder:
+            self.draw_to_hand(holder, "main")
+        return holder
+
+    def remove_card(self, nid: str, reason: str) -> None:
+        """A card out of the game (from the deck or a hand: its holder draws another)."""
+        de.tm_force_card_to_removed(self.db, self.game, nid, self.uid, self.uname, reason=reason, compensate=True, side_effects=False)
+
+    def colony_take(self, name: str, state: str, faction, why: str) -> None:
+        """A settlement's resource: discarded, or to a player's hand (unnamed in the journal)."""
+        de._tm_colony_take_resource(self.db, self.game, name, state, self._player(faction) if faction else None,
+                                    self.uid, self.uname, action_type="colony_discard" if state == "discarded" else "colony_take_to_hand",
+                                    extra_data={"reason": why})
+
+    def colony_owner(self, name: str, owner: str) -> None:
+        de.tm_set_colony_owner(self.db, self.game, name, owner, self.uid, self.uname)
+
+    def in_action_phase(self) -> bool:
+        return de._tm_in_action_phase(self.db, self.game)
+
+    def passed(self) -> set:
+        return {p.faction for p in self.game.players if p.status == "confirmed" and p.passed_current_turn}
+
+    def discard_pile(self, faction: str) -> list:
+        """The main deck's discard pile (public), with what 6.2 needs to know of each card."""
+        from ... import models as m
+        turn = self.turn()
+        mine = {(r.action_data or {}).get("card_natural_id") for r in self.db.query(m.CastleActionLog).filter(
+            m.CastleActionLog.game_id == self.game.id, m.CastleActionLog.turn_number == turn,
+            m.CastleActionLog.action_type.in_(("play_event", "play_ops"))).all()
+            if (r.action_data or {}).get("faction") == faction}
+        rows = (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "discarded",
+                        m.CastleGameCardInstance.deck_type == "main").all())
+        return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "mandatory": de._is_mandatory(i.card),
+                 "mine_this_turn": i.card.card_natural_id in mine} for i in rows]
+
+    def retrieve(self, inst_id: int, faction: str):
+        from ... import models as m
+        inst = self.db.query(m.CastleGameCardInstance).filter_by(id=inst_id, game_id=self.game.id).first()
+        pl = self._player(faction)
+        if inst is None or pl is None:
+            return None
+        de.retrieve_from_discard(self.db, self.game, pl, inst, self.uid, self.uname)
+        return inst.card.name
+
+
+    # ── hands (the card events that discard, give, keep or show cards) ─────────
+    def hand_cards(self, faction: str) -> list:
+        """The main-deck cards in a player's hand: id, card code, name, Home card or not."""
+        return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "home": de._is_home(i.card),
+                 "mandatory": bool(de._is_mandatory(i.card))} for i in self._hand(faction)]
+
+    def payables(self, faction: str) -> list:
+        """The cards and resources in a player's hand with their CP (a card or resource discarded
+        for its value: The Desert, TM-071): id, name, cp, resource."""
+        from ... import models as m
+        pl = self._player(faction)
+        if pl is None:
+            return []
+        rows = (self.db.query(m.CastleGameCardInstance)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "in_hand",
+                        m.CastleGameCardInstance.held_by_player_id == pl.id)
+                .order_by(m.CastleGameCardInstance.id).all())
+        return [{"id": i.id, "name": i.card.name, "cp": int(i.card.ops_value or 0),
+                 "resource": i.deck_type in ("naval", "caravan"),
+                 "mandatory": i.deck_type == "main" and bool(de._is_mandatory(i.card))} for i in rows]
+
+    def discard_payable(self, faction: str, inst_id: int) -> str:
+        """Discard a card (as discard_card) or a resource (to the discard, as 18.3) from a hand."""
+        from datetime import datetime, timezone
+        inst = self._inst(inst_id)
+        pl = self._player(faction)
+        if inst is None or pl is None or inst.state != "in_hand" or inst.held_by_player_id != pl.id:
+            raise ValueError("not in that hand")
+        if inst.deck_type not in ("naval", "caravan"):
+            return self.discard_card(faction, inst_id)
+        inst.state, inst.held_by_player_id = "discarded", None
+        inst.played_at = datetime.now(timezone.utc)
+        self.db.flush()
+        return inst.card.name
+
+    def random_card(self, faction: str):
+        """A card of a player's hand drawn at random (the verifiable dice); it stays there."""
+        from ...rng import rng_for
+        cards = self._hand(faction)
+        if not cards:
+            return None
+        if self._rng is None:
+            self._rng = rng_for(self.db, self.game)
+        return self._rng.choice(cards, key=lambda i: i.id, why=f"TM: a card from {faction}'s hand at random").id
+
+    def _inst(self, inst_id: int):
+        from ... import models as m
+        return self.db.query(m.CastleGameCardInstance).filter_by(id=int(inst_id), game_id=self.game.id).first()
+
+    def play_response(self, faction: str, inst_id: int, against: str) -> str:
+        """A card of faction's hand played as a response to another card (Power of the Crown)."""
+        inst = self._inst(inst_id)
+        de.tm_play_response(self.db, self.game, self._player(faction), inst, against, self.uid, self.uname)
+        return inst.card.name
+
+    def discard_card(self, faction: str, inst_id: int) -> str:
+        inst = self._inst(inst_id)
+        de.discard_from_hand(self.db, self.game, self._player(faction), inst, self.uid, self.uname, notes="card event")
+        return inst.card.name
+
+    def give_card(self, frm: str, to: str, inst_id: int) -> str:
+        inst = self._inst(inst_id)
+        de.give_card(self.db, self.game, self._player(frm), self._player(to), inst, self.uid, self.uname, notes="card event")
+        return inst.card.name
+
+    def show_hand(self, frm: str, to: str) -> int:
+        """frm's hand shown privately to to's player (as the Show hand button)."""
+        pl, other = self._player(frm), self._player(to)
+        hand = self._hand(frm)
+        if pl is None or other is None or not hand:
+            return 0
+        de.show_cards_to_player(self.db, self.game, pl, other.user_id, hand, "hand", self.uid, self.uname,
+                                to_faction=to, notes="card event")
+        return len(hand)
+
+    def show_cards(self, frm: str, to: str, ids: list) -> int:
+        """Some cards of frm's hand shown privately to to's player, in this order."""
+        pl, other = self._player(frm), self._player(to)
+        cards = [i for i in (self._inst(x) for x in ids) if i is not None]
+        if pl is None or other is None or not cards:
+            return 0
+        de.show_cards_to_player(self.db, self.game, pl, other.user_id, cards, "hand", self.uid, self.uname,
+                                to_faction=to, notes="card event")
+        return len(cards)
+
+    def draw_cp_resource(self, faction: str, deck: str) -> bool:
+        """A resource that awards CP: the others drawn go back to the pool (8.4)."""
+        pl = self._player(faction)
+        if pl is None:
+            return False
+        got, _skipped = de.tm_draw_cp_resource(self.db, self.game, pl, self.turn(), self.uid, self.uname,
+                                               reason="card event", deck_type=deck)
+        return got is not None
+
+    def colony_refill(self, name: str) -> bool:
+        """A settlement (or caravan box) emptied by an event gets a new resource from its pool."""
+        gv = self.game.game_variables or {}
+        col = (gv.get("colonies") or {}).get(name)
+        if not isinstance(col, dict):
+            return False
+        return de._tm_refill_single_colony(self.db, self.game, name, col, self.turn(), self.uid, self.uname) is not None
+
+    def resource_to_nao(self, faction: str, nid: str) -> bool:
+        """A naval resource drawn from the pool onto one of the player's Naos (its
+        loot box, as piracy loot is kept): TM-108. False with no free box, no room
+        on the Nao (two resources, one if damaged) or an empty pool."""
+        from datetime import datetime, timezone
+        from ... import models as m
+        from . import ocean_piracy as OP
+        gv = self.gv()
+        nao = OP.nao_marker(gv, nid)
+        pl = self._player(faction)
+        if nao is None or pl is None:
+            return False
+        c = OP.container_of(self, gv, nid, faction)
+        if c is None or len(self.loot_ids(faction, c)) >= OP.capacity(bool(nao.get("damaged"))):
+            return False
+        inst = (self.db.query(m.CastleGameCardInstance)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.deck_type == "naval",
+                        m.CastleGameCardInstance.state == "in_deck")
+                .order_by(m.CastleGameCardInstance.draw_order.asc().nullslast(), m.CastleGameCardInstance.id).first())
+        if inst is None:
+            return False
+        inst.state, inst.held_by_player_id, inst.loot_container = "stored_loot", pl.id, c
+        inst.drawn_at = datetime.now(timezone.utc)
+        self.db.flush()
+        loot = dict(gv.get(OP.LOOT_KEY) or {})
+        loot[nid] = c
+        self.save_gv(dict(gv, **{OP.LOOT_KEY: loot}))
+        return True

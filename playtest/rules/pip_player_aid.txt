@@ -504,7 +504,11 @@ Anatolian Collapse [SELJUK / BYZANTIUM (ERE)]
 The Seljuk conquest of Byzantine Anatolia begins.
 
 Trigger
-The Seljuks' first victory over Byzantium in a field battle or an assault (taking Iconium or Nicaea by assault counts, since an assault also scores hits).
+The first of these two Seljuk victories over Byzantium (ERE):
+• a field battle won by the Seljuks; or
+• a successful assault on Iconium or Nicaea, the only yellow-green home keys, held by Byzantium.
+An assault anywhere else never triggers it, even if it succeeds: not on a yellow-green fortress (Attaleia, Pergamon, Smyrna, Ephesus, Tarsus), nor on any other key (Antioch, Constantinople).
+Successful assault (Here I Stand 15.1): after casualties, no defending land unit is left in the space, at least one attacking land unit survives, and the attacker scored at least one hit (an empty key also needs that hit). The key then comes under Seljuk control. A failed assault, or one that leaves a single defender alive, triggers nothing.
 
 When it triggers
 • Unfortified dual yellow-green spaces with no Byzantine garrison come under Seljuk control.

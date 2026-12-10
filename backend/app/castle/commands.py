@@ -224,6 +224,8 @@ def _actor(db: Session, request: Request, game: m.CastleGame, body_args: Any):
         claimed = (claimed or "").strip().lower() or None
         if claimed and claimed in owned:
             role = claimed
+        elif claimed and "moderator" in owned:
+            role = f"moderator:{claimed}"[:30]     # acting for that faction (castle/acting.py)
         elif len(owned) == 1:
             role = owned[0]
         elif user.role == his_models.UserRole.admin:
@@ -247,6 +249,32 @@ async def request_body(request: Request) -> bytes:
         return b""
 
 
+def _caller(db: Session, request: Request):
+    from ..auth import decode_access_token, get_user_by_email
+    auth = request.headers.get("authorization", "")
+    token = request.cookies.get("his_session") or (auth[7:] if auth.lower().startswith("bearer ") else None)
+    return get_user_by_email(db, decode_access_token(token).get("sub", "")) if token else None
+
+
+def _mark_acting(db: Session, request: Request, game_id: int) -> None:
+    """A write by the moderator naming another faction in ?faction= (the
+    page's "acting as") is done for that faction: the session is marked, and
+    the journal says so (castle/acting.py). Not the body's "faction": there
+    it may mean something else (a colony's new owner). Never fails the
+    request; the route still checks who may do what."""
+    try:
+        claimed = (request.query_params.get("faction") or "").strip().lower()
+        if not claimed or claimed == "moderator":
+            return
+        user = _caller(db, request)
+        game = db.get(m.CastleGame, game_id) if user is not None else None
+        if game is not None:
+            from . import acting
+            acting.seat_for(db, game, user.id, claimed)
+    except Exception:          # noqa: BLE001
+        logger.exception("CASTLE acting mark failed (game %s)", game_id)
+
+
 def command_context(request: Request, body: bytes = Depends(request_body),
                     db: Session = Depends(get_db)) -> None:
     """Router dependency: the game's row lock, then the command's context.
@@ -268,6 +296,7 @@ def command_context(request: Request, body: bytes = Depends(request_body),
     except (TypeError, ValueError):
         return
     lock_game(db, game_id)
+    _mark_acting(db, request, game_id)
     if not recording_enabled():
         return
     try:

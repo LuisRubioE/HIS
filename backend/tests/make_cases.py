@@ -145,7 +145,7 @@ def main(argv=None) -> int:
                     if rivals:
                         new = [dict(m) for m in ms]
                         new[rnd.choice(rivals)]["space"] = f"dungeon.{f}"
-                        act(f, "PATCH", f"/games/{gid}/variables",
+                        act("moderator", "PATCH", f"/games/{gid}/variables",      # step 3: a correction
                             json={"game_variables": {"tm_markers": new}, "base": {"tm_markers": ms}})
                         return
             key, where = {"tm": ("tm_markers", "space"), "pip": ("pip_markers", "city"),
@@ -166,7 +166,8 @@ def main(argv=None) -> int:
                 new.append({"kind": "control", "space": place, "power": power, "shape": "square"})
             else:
                 new.append({"city": place, "kind": "control", "power": f, "shape": "square"})
-            act(f, "PATCH", f"/games/{gid}/variables", json={"game_variables": {key: new}, "base": {key: ms}})
+            act("moderator" if a.code == "tm" else f, "PATCH", f"/games/{gid}/variables",   # TM step 3: the moderator's
+                json={"game_variables": {key: new}, "base": {key: ms}})
 
         def diplomacy():
             """The Diplomacy panel's round (every game): in impulse order, each
@@ -425,6 +426,20 @@ def main(argv=None) -> int:
                     continue
                 if ph["status"] != "revealed":
                     return
+                es = ph.get("extra_state") or {}
+                w = es.get("waiting")
+                if w in seat:
+                    # 10: the headline is an impulse: one action of its CP through the server, then it ends
+                    m = act(w, "GET", f"/games/{gid}/tm/actions")
+                    if m.status_code < 300:
+                        left = ((m.json().get("budget") or {}).get("left")) or 0
+                        doable = [(x["key"], o["value"]) for x in m.json().get("actions") or [] if x.get("choices")
+                                  and not x.get("why_not") for o in x["choices"] if o.get("cp") is not None and o["cp"] <= left]
+                        if doable:
+                            k, v = doable[rnd.randrange(len(doable))]
+                            act(w, "POST", f"/games/{gid}/tm/actions", json={"action": k, "choice": v})
+                    act(w, "POST", f"/games/{gid}/tm/headlines/end-impulse")
+                    continue
                 f = ph.get("current_rank_faction")
                 if f not in seat:
                     return

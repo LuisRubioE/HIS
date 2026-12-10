@@ -228,14 +228,15 @@ const sameVp = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { 
 const PAGE_VP = page => page.evaluate(() => Object.fromEntries(
   [...document.querySelectorAll('#vp-tbody .vp-input')].map(i => [i.dataset.faction, Number(i.value)])));
 
-// TM: the VP the page shows are the ones the server stores; then change who
-// controls a key through the map's own panel (the page saves tm_markers), and
+// TM: the VP the page shows are the ones the server stores; then the moderator
+// changes who controls a key through the map's own panel (the page saves tm_markers), and
 // the server's new VP reach the page.
 async function checkTmVpAndMap(page, who) {
   const gid = M.games.tm.id;
   const before = await SERVER_VP(who, gid);
   assert.deepEqual(await PAGE_VP(page), before, 'VP table = server VP');
-  // Metz: an independent key at the start; France taking it is one more key for France.
+  // Metz: an independent key at the start; France taking it is one more key for France,
+  // plus the 22.3 Metz VP (1), which the server works out from the map.
   const SPACE = 'metz';
   await page.locator(`#tm-board-canvas [data-place="${SPACE}"]`).first().dispatchEvent('click');
   const sel = page.locator('#tm-place-panel #tm-ctl-power');
@@ -245,7 +246,7 @@ async function checkTmVpAndMap(page, who) {
     const vp = await SERVER_VP(who, gid);
     return vp.france !== before.france && vp;
   }, 'the server to recount France\'s VP');
-  assert.equal(after.france, before.france + 1, 'France +1 VP for Metz');
+  assert.equal(after.france, before.france + 2, 'France +2 VP for Metz (the key and the 22.3 Metz VP)');
   const gv = (await api(who, 'GET', `/games/${gid}`)).game_variables;
   assert.ok(gv.tm_markers.some(m => m.kind === 'control' && m.space === SPACE && m.power === 'france'),
     'the map change is stored');
@@ -261,6 +262,41 @@ async function checkTmVpAndMap(page, who) {
   await page.click('#refresh-game-btn');
   await waitFor(async () => sameVp(await PAGE_VP(page), after), 'the VP table to keep the new VP after a reload');
   assert.deepEqual(await chipVp(), after, 'the page\'s VP summary = server VP, after the refresh');
+}
+
+// TM, step 3: a player's page no longer sets control (or edits the board) by hand;
+// the panel still opens, without the picker.
+async function checkTmPlayerClosed(page) {
+  await page.locator('#tm-board-canvas [data-place="metz"]').first().dispatchEvent('click');
+  await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('#tm-place-panel #tm-ctl-power').count(), 0, 'no control picker for a player');
+  assert.equal(await page.locator('#tm-place-panel details.tm-add').count(), 0, 'no "Add…" for a player');
+  await page.locator('#tm-place-panel [data-act="close"]').click();
+  // the force pool stays readable for a player (17.1): open it, a power's counters listed
+  await page.locator('#tm-pool > summary').click();
+  await page.locator('#tm-pool table tbody tr').first().waitFor({ timeout: 10000 });
+  assert.ok(await page.locator('#tm-pool table tbody tr').count() > 0, 'the force pool lists counters');
+  await page.locator('#tm-pool > summary').click();
+}
+
+// IE: the lasting events panel; a player turns Dreyfus Affair on by hand and
+// the server has it (castle/games/ie/effects.py).
+async function checkIeEffects(page, who) {
+  const gid = M.games.ie.id;
+  await page.waitForFunction(() => /Machine Guns/.test(document.querySelector('#ie-effects-panel')?.textContent || ''),
+    null, { timeout: 20000 });
+  await page.evaluate(() => {
+    const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
+    i.checked = true;
+    i.dispatchEvent(new Event('change'));
+  });
+  await page.waitForFunction(() => {
+    const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
+    return i && i.checked && !i.closest('details');
+  }, null, { timeout: 20000 });
+  const fx = (await api(who, 'GET', `/games/${gid}/ie/effects`)).effects;
+  assert.ok(fx.find(e => e.key === 'dreyfus_affair').on, 'IE: Dreyfus Affair in force');
+  await api(who, 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
 }
 
 // PIP: add one unit to a stack through the city panel; the map is saved
@@ -297,15 +333,87 @@ after(async () => {
   if (server) server.kill('SIGTERM');
 });
 
-for (const code of ['vq', 'tm', 'ie', 'pip']) {
+// Castles of Sand (beta): the calendar header, the year and the 1110 turn order
+async function checkCosCalendar(page) {
+  const head = await page.locator('#cos-section').innerText();
+  assert.match(head, /Year 1110/i, 'CoS: the calendar shows 1110');
+  const order = await page.locator('#cos-section .cos-order li').allInnerTexts();
+  assert.deepEqual(order.map(t => t.replace(/^\d+\.\s*/, '')),
+    ['Jerusalem', 'Antioch', 'Artoquids', 'Fatimids', 'Byzantium', 'Seljuks'], 'CoS: the 1110 turn order');
+  assert.match(await page.locator('#game-detail-meta').innerText(), /Year 1110 · Turn 1\/6/i, 'CoS: the meta line');
+  // the map with the 1110 markers the server placed, and the boards' tabs
+  await page.waitForSelector('#cos-board-section .cos-piece', { timeout: 20000 });
+  assert.ok(await page.locator('#cos-board-section .cos-piece').count() >= 19, 'CoS: the 1110 markers are on the map');
+  assert.equal(await page.locator('#cos-board-section [data-cos-tab]').count(), 8, 'CoS: the map, six faction boards, agreements');
+  assert.ok(await page.locator('#cos-board-section .cos-loc').count() === 242, 'CoS: the named locations');
+  // the year: the New Year's secret bids, the six powers with their CP and council tokens
+  await page.waitForSelector('#cos-year-section .cos-year-table', { timeout: 20000 });
+  assert.match(await page.locator('#cos-year-section').innerText(), /secret bids/i, 'CoS: the year opens with the bids');
+  assert.equal(await page.locator('#cos-year-section .cos-year-table tbody tr').count(), 6, 'CoS: the six powers in the year panel');
+  const seats = await page.locator('#players-tbody tr td:first-child').allInnerTexts();
+  assert.deepEqual(seats.slice(0, 6).map(t => t.trim()),
+    ['1. JERUSALEM', '2. ANTIOCH', '3. ARTOQUIDS', '4. FATIMIDS', '5. BYZANTIUM', '6. SELJUK'],
+    'CoS: the Players table follows the turn order, the scenario\'s to begin with');
+  assert.equal(await page.locator('#cos-year-section [data-y=bid]').count(), 1, 'CoS: the player can bid');
+  // the VP on each board's tracks: Byzantium's 9 positive relations score 4
+  await page.locator('#cos-vp-section summary').click();
+  const byz = await page.locator('#cos-vp-section tr', { hasText: 'Byzantium' }).innerText();
+  assert.match(byz, /9\s*→\s*4/, 'CoS: political VP counted from the Relationship Board');
+  // dice and battles: the server rolls the game's own dice
+  await page.locator('#cos-battle-section summary').click();
+  await page.selectOption('#cos-dice-kind', 'combat');
+  await page.click('#cos-dice-roll');
+  await page.waitForFunction(() => /\S/.test(document.querySelector('#cos-dice-out')?.textContent || ''), null, { timeout: 20000 });
+  assert.match(await page.locator('#cos-dice-out').innerText(), /^(sword|skull|blank|V|G|H|P|M)$/, 'CoS: a combat die face');
+  // a stack's speed: rolled by the server, hidden from the mover
+  if (!(await page.locator('#cos-mv-stack').isVisible())) await page.locator('#cos-move-section summary').click();
+  await page.fill('#cos-mv-stack', 'Baldwin I');
+  await page.click('#cos-mv-roll');
+  await page.waitForSelector('.cos-move-mine', { timeout: 20000 });
+  const mv = await page.locator('.cos-move-mine').first().innerText();
+  assert.match(mv, /kept by Antioch/, 'CoS: the next player keeps the speed');
+  assert.match(mv, /0 MP spent/, 'CoS: the move starts with nothing spent');
+  assert.doesNotMatch(mv, /MP left/, 'CoS: the mover does not see the speed');
+  // control read from the printed blocks: Jerusalem's Local Trade as the map stands
+  await page.waitForSelector('#cos-control-section details', { timeout: 20000 });
+  await page.locator('#cos-control-section summary').first().click();
+  const ctl = await page.locator('#cos-control-section tr', { hasText: 'Byzantium' }).innerText();
+  assert.match(ctl, /^Byzantium\s+68\s+27\b/, 'CoS: Byzantium holds 68 locations, 27 regional centres');
+  assert.match(await page.locator('#cos-ctl-trade').innerText(), /Collect 5 econ/, 'CoS: Jerusalem\'s Local Trade (9, halved by its Feudal Economy)');
+  // six devastation in one click on Jerusalem: all six count against its Local Trade
+  await page.fill('#cos-loc-search', 'Jerusalem');
+  await page.locator('#cos-loc-results [data-loc="jerusalem"]').click();
+  await page.locator('#cos-pal-filter').fill('devastation');
+  await page.locator('#cos-pal-grid [data-pid="devastation"]').click();
+  await page.fill('#cos-pick-n', '6');
+  await page.locator('#cos-pick-n').dispatchEvent('change');
+  await page.locator('#cos-board-section circle.cos-loc', { has: page.locator('title', { hasText: /^Jerusalem$/ }) })
+    .click({ force: true });
+  await page.waitForFunction(() => /Collect 2 econ/.test(document.querySelector('#cos-ctl-trade')?.textContent || ''),
+    null, { timeout: 20000 });
+  await page.locator('#cos-selbar [data-act=cancel]').click();
+  // the Relationship Board: 15 rows of powers, Jerusalem and Tripoli allied at +2
+  await page.locator('#cos-rel-details > summary').click();
+  await page.waitForSelector('#cos-rel-table td[data-a]', { timeout: 20000 });
+  assert.equal(await page.locator('#cos-rel-table tbody tr').count(), 15, 'CoS: the powers on the Relationship Board');
+  const jt = page.locator('#cos-rel-table td[data-a="jerusalem"][data-b="tripoli"]');
+  assert.match(await jt.innerText(), /^\+2\s*A/, 'CoS: Jerusalem and Tripoli, +2 and allied');
+  await jt.click();
+  await page.waitForSelector('#cos-rel-cell:not([hidden]) .cos-rel-eff', { timeout: 20000 });
+  assert.match(await page.locator('#cos-rel-cell').innerText(), /No harm allowed \(allies\)/, 'CoS: what the relation means');
+}
+
+for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
   describe(code, () => {
     test(`${code}: a player's page loads, writes, and refuses a stale client`, async (t) => {
       const who = M.games[code].player;
       await onPage(t, who, code, async (ctx) => {
         await checkPanels(ctx.page, code, who);
         await checkChat(ctx.page, code, who);
-        if (code === 'tm') await checkTmVpAndMap(ctx.page, who);
+        if (code === 'tm') await checkTmPlayerClosed(ctx.page);
         if (code === 'pip') await checkPipMap(ctx.page, who);
+        if (code === 'cos') await checkCosCalendar(ctx.page);
+        if (code === 'ie') await checkIeEffects(ctx.page, who);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
     });
@@ -313,7 +421,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip']) {
       await onPage(t, 'admin', code, async (ctx) => {
         await checkPanels(ctx.page, code, 'admin');
         await checkChat(ctx.page, code, 'admin');
-        if (code === 'tm') assert.deepEqual(await PAGE_VP(ctx.page), await SERVER_VP('admin', M.games.tm.id), 'VP table = server VP');
+        if (code === 'tm') await checkTmVpAndMap(ctx.page, 'admin');     // step 3: the map's corrections are the moderator's
       });
     });
   });

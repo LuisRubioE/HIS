@@ -82,9 +82,20 @@ def _player_for_faction(
 
 
 def _is_mod_or_admin(game: castle_models.CastleGame, user: his_models.User) -> bool:
-    if user.role == his_models.UserRole.admin:
-        return True
+    # the moderator's seat only: a site admin has no moderator powers in a game (he may be playing it)
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
+
+
+def _acting_faction(db: Session, game, user, faction: Optional[str]) -> Optional[str]:
+    """The faction this request acts for: the one named, if the caller plays
+    it or moderates (castle/acting.py); else the caller's own seat."""
+    if faction:
+        from .. import acting
+        if acting.seat_for(db, game, user.id, faction) is None:
+            raise HTTPException(403, "You do not play that faction")
+        return faction
+    return next((p.faction for p in game.players
+                 if p.user_id == user.id and p.faction and p.faction != "moderator"), None)
 
 
 def _assert_colony_owner(
@@ -215,11 +226,17 @@ def set_colony_owner(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
-    # Any player in this game (or an admin) may reassign colony ownership.
-    if current_user.role != his_models.UserRole.admin and not any(
+    # Any player in this game (a seat) may reassign colony ownership.
+    if not any(
         p.user_id == current_user.id for p in game.players
     ):
         raise HTTPException(403, "You are not a player in this game")
+    from ..acting import is_moderator
+    if game.game_type_code == "tm" and not is_moderator(game, current_user.id):
+        # Step 3: a settlement is founded, taken or lost through the game's actions;
+        # by hand, only the moderator corrects its owner
+        raise HTTPException(403, "In Tanto Monta a settlement changes hands through the game's actions; "
+                                 "ask the moderator for a correction")
     owner = data.owner.strip().lower()
     if owner not in _VALID_OWNERS:
         raise HTTPException(400, f"owner must be one of {sorted(_VALID_OWNERS)}")
@@ -398,11 +415,7 @@ def ocean_random_to_hand(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
-    fac = faction or next(
-        (p.faction for p in game.players
-         if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
-        None,
-    )
+    fac = _acting_faction(db, game, current_user, faction)
     player = _player_for_faction(db, game, fac) if fac else None
     if not player:
         raise HTTPException(403, "Player not found")
@@ -426,11 +439,7 @@ def ocean_random_discard(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
-    fac = faction or next(
-        (p.faction for p in game.players
-         if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
-        None,
-    )
+    fac = _acting_faction(db, game, current_user, faction)
     if not fac:
         raise HTTPException(403, "Player not found")
     try:
@@ -454,11 +463,7 @@ def ocean_random_to_loot(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
-    fac = faction or next(
-        (p.faction for p in game.players
-         if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
-        None,
-    )
+    fac = _acting_faction(db, game, current_user, faction)
     if not fac:
         raise HTTPException(403, "Player not found")
     target = _player_for_faction(db, game, data.target_faction.strip().lower())

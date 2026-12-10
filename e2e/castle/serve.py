@@ -60,7 +60,7 @@ def main():
             db.close()
         auth = {"Authorization": f"Bearer {users['admin']['token']}"}
         games = {}
-        for code in ("vq", "tm", "ie", "pip"):
+        for code in ("vq", "tm", "ie", "pip", "cos"):
             r = client.post("/api/castle/games", headers=auth, json={
                 "game_type_code": code, "name": f"e2e {code}", "players": game_players(code, users)})
             assert r.status_code == 201, (code, r.status_code, r.text[:500])

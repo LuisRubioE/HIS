@@ -82,6 +82,13 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         PhaseSpec("national_goals", note="end of turns 1, 3 and 5"),
         PhaseSpec("great_war", note="its own turn track once detonated (the full IE sequence is to be confirmed)"),
     )),
+    # Castles of Sand (beta): the board, the cards and the tables, no rules
+    # enforcement yet (castle/games/cos). A CASTLE turn is one year.
+    "cos": GameTypeSpec("cos", "Castles of Sand", phases=(
+        PhaseSpec("new_year", "Turns 2", note="the draw (3 Main + 3 Response), the decade's unique cards, secret initiative bids, the face-down Main Event"),
+        PhaseSpec("player", "Turns 3", note="six per year: the dominant player's Main Event, then act or pass with council tokens; by hand"),
+        PhaseSpec("interim", "Turns 4", note="Holy War, timers, construction, banking, convoys, upkeep and the seasonal event; by hand"),
+    )),
     "vq": GameTypeSpec("vq", "Virgin Queen"),     # recorded and replayed, its rules not separated: it leaves CASTLE
 }
 

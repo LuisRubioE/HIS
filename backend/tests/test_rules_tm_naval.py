@@ -223,6 +223,7 @@ def test_the_route_opens_the_naval_sequence(new_game, admin_api, player_api, db)
     ms = [m for m in copy.deepcopy(D["initial"]) if not (m.get("kind") == "unit" and m.get("space") in ("cadiz", "portuguese"))]
     ms += [_ship("cadiz"), _ship("portuguese", "portugal")]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms, "tm_board": True}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
     r = spain("POST", f"/games/{gid}/tm/move", json={"from": "cadiz", "to": "portuguese", "picks": SP},
               params={"faction": "spain"}).json()
@@ -272,3 +273,14 @@ def test_seville_reaches_the_gulf_of_cadiz_only_with_jerez():
     gv2 = _gv(_ship("seville"))
     _set(gv2, "jerez", "castile")
     assert [c["space"] for c in N.intercept_candidates(gv2, 1, "cadiz", ["portugal"], "portugal")] == ["seville"]
+
+
+def test_admiralty_for_the_nasrid_brings_kemal_reis_into_the_combat():
+    gv = _gv(_ship("cadiz"), _ship("alboran", "nasrid"), {"kind": "leader", "id": "kemal_reis", "space": "algiers"})
+    from app.castle.games.tm import diplomacy as DIP
+    DIP._set_relation(gv, "spain", "nasrid", "war")
+    port, st = _go(gv, "cadiz", "alboran", SP, dice=[1] * 30, hands={"muslim": ["TM-047"]},
+                   answers={"n_adm_before": lambda s: ("card", {"nid": "TM-047"}) if s["waiting"][0] == "muslim" else ("pass", {})})
+    k = next(m for m in port.gv()["tm_markers"] if m.get("id") == "kemal_reis")
+    assert k["space"] == "alboran" and k["loaned"] == "nasrid" and k["loan"] == "admiralty"
+    assert len(port.logged("tm_naval_roll")[0]["defender"]["dice"]) == 2 + 4 + 2

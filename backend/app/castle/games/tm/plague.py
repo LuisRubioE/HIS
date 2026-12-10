@@ -1,0 +1,82 @@
+"""TM: leaving a space with a Plague marker (13.1 of the printed rulebook), on the
+server (Phase 2, the TM rule gaps after PR 9; docs/CASTLE_FASE2_DISENO.md section 16).
+
+"Each land or naval unit that attempts to move out of a space with a Plague marker
+(in either the Spring or Action Phases) must roll one die: if they roll a 1, 2 or 3
+they are eliminated. If several units move out of a Plague space together roll
+dice for all units simultaneously; the moving player may then decide which ones to
+lose for each roll of a 1, 2, or 3. Roll a separate die for each leader moving from
+a Plague space; if they roll a 1 or 2 place them on the Turn Track to reenter play
+next turn."
+
+The move route rolls first. With no choice to make (one kind of unit moving, or
+all of them lost) it applies the losses and goes on with the survivors; otherwise
+the move waits (game_variables.tm_plague) for the player to say which units die.
+"""
+from typing import List, Optional, Tuple
+
+from . import engagement as E
+
+TURN_TRACK = "turn_track"
+
+
+def here(gv, sid: str) -> bool:
+    return any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == sid for m in E._ms(gv))
+
+
+def units_of(picks: list) -> int:
+    return sum(int(p.get("n") or 0) for p in picks if p.get("cls"))
+
+
+def leaders_of(picks: list) -> List[str]:
+    return [p["item"]["id"] for p in picks if p.get("item") and p["item"].get("kind") == "leader"]
+
+
+def roll(picks: list, die) -> dict:
+    """The dice: one per unit moving, one per leader."""
+    ud = [die(f"TM 13.1 Plague: a unit leaving") for _ in range(units_of(picks))]
+    ld = {lid: die(f"TM 13.1 Plague: leader {lid} leaving") for lid in leaders_of(picks)}
+    return {"unit_dice": ud, "hits": sum(1 for d in ud if d <= 3), "leader_dice": ld,
+            "leaders_out": [lid for lid, d in ld.items() if d <= 2]}
+
+
+def auto_losses(picks: list, hits: int) -> Optional[list]:
+    """The units lost when there is nothing to choose: one kind moving, or all of them."""
+    cls = [p for p in picks if p.get("cls") and p.get("n")]
+    if not hits:
+        return []
+    if hits >= units_of(picks):
+        return [dict(p) for p in cls]
+    if len({p["cls"] for p in cls}) == 1:
+        return [{"cls": cls[0]["cls"], "n": hits}]
+    return None
+
+
+def check_losses(picks: list, losses: list, hits: int) -> None:
+    have = {p["cls"]: int(p.get("n") or 0) for p in picks if p.get("cls")}
+    total = 0
+    for p in losses:
+        if not p.get("cls") or p["cls"] not in have or int(p.get("n") or 0) < 0 or int(p["n"]) > have[p["cls"]]:
+            raise E.Refused("Choose the losses among the units moving")
+        total += int(p["n"])
+    if total != min(hits, units_of(picks)):
+        raise E.Refused(f"Choose {min(hits, units_of(picks))} unit(s) lost to the Plague")
+
+
+def apply(gv: dict, frm: str, picks: list, losses: list, leaders_out: List[str]) -> Tuple[dict, list]:
+    """The losses and the leaders off to the Turn Track: (new gv, the picks that still move)."""
+    gv = E.remove_units(gv, frm, [p for p in losses if p.get("n")])
+    if leaders_out:
+        gv = E.relocate(gv, frm, TURN_TRACK, [{"item": {"kind": "leader", "id": lid}} for lid in leaders_out])
+    lost = {p["cls"]: int(p["n"]) for p in losses if p.get("cls")}
+    left = []
+    for p in picks:
+        if p.get("cls"):
+            n = int(p.get("n") or 0) - lost.get(p["cls"], 0)
+            if n > 0:
+                left.append(dict(p, n=n))
+        elif p.get("item") and p["item"].get("id") in leaders_out:
+            continue
+        else:
+            left.append(p)
+    return gv, left

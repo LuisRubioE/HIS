@@ -40,20 +40,24 @@ let S = null;   // { def, game, ctx, markers, base, dirty, ctrl, place, saving, 
 function cat(ct) { return S.def.catalog[ct]; }
 function clsOf(m) {   // stack class of a unit marker: owner, unit type, face where faces differ in kind
   const c = cat(m.ctype); if (!c) return null;
-  const face = (c.unit === 'inf' || c.unit === 'ns') ? (m.face || (c.unit === 'ns' ? 'S' : 'R')) : '';
-  return `${c.power}|${c.unit}|${face}`;
+  const face = (c.unit === 'inf' || c.unit === 'ns') ? (m.face || c.default_face || (c.unit === 'ns' ? 'S' : 'R')) : '';
+  // a squadron on loan (9.2): the receiver's to move and fight, its own counter kept (4th part)
+  return m.lent_to && c.unit === 'ns' ? `${m.lent_to}|ns|${face}|${m.ctype}` : `${c.power}|${c.unit}|${face}`;
 }
-function clsParts(cls) { const [power, unit, face] = cls.split('|'); return { power, unit, face }; }
+function unitPower(m) { return m.lent_to || cat(m.ctype)?.power; }
+function clsParts(cls) { const [power, unit, face, ct] = cls.split('|'); return { power, unit, face, ct }; }
+function lentNote(ct) { return ct ? ` (lent by ${S.def.powers[cat(ct)?.power]?.name || cat(ct)?.power})` : ''; }
 function clsLabel(cls) {
-  const { power, unit, face } = clsParts(cls);
-  return `${S.def.powers[power]?.name || power} ${face ? FACE_LABEL[face] : UNIT_LABEL[unit]}`;
+  const { power, unit, face, ct } = clsParts(cls);
+  return `${S.def.powers[power]?.name || power} ${face ? FACE_LABEL[face] : UNIT_LABEL[unit]}${lentNote(ct)}`;
 }
 function clsShort(cls, n) {
-  const { power, unit, face } = clsParts(cls);
-  return `${n}${face ? FACE_SHORT[face] : (UNIT_SHORT[unit] || unit)} ${S.def.powers[power]?.name || power}`;
+  const { power, unit, face, ct } = clsParts(cls);
+  return `${n}${face ? FACE_SHORT[face] : (UNIT_SHORT[unit] || unit)} ${S.def.powers[power]?.name || power}${lentNote(ct)}`;
 }
 function kindsFor(cls) {   // counter kinds a class can be made of
-  const { power, unit, face } = clsParts(cls);
+  const { power, unit, face, ct: lentCt } = clsParts(cls);
+  if (lentCt) return [{ ct: lentCt, values: [1] }];
   let ks = Object.entries(S.def.catalog).filter(([, c]) => c.power === power && c.unit === unit
     && (unit !== 'ns' || c.faces.some(f => f.face === face)));
   const plain = ks.filter(([, c]) => !c.special);
@@ -116,14 +120,16 @@ function solve(kinds, avail, targets) {
 function remake(cls, plan) {
   const kinds = kindsFor(cls);
   const current = S.markers.filter(m => m.kind === 'unit' && clsOf(m) === cls && plan.some(p => p.place === m.space));
-  const avail = kinds.map(k => poolLeft(k.ct) + current.filter(m => m.ctype === k.ct).length);
+  const { face, power, ct: lentCt } = clsParts(cls);
+  // lent squadrons only rearrange themselves: none comes from the lender's pool
+  const avail = kinds.map(k => (lentCt ? 0 : poolLeft(k.ct)) + current.filter(m => m.ctype === k.ct).length);
   const sets = solve(kinds, avail, plan.map(p => p.total));
   if (!sets) return null;
-  const { face } = clsParts(cls);
   const next = S.markers.filter(m => !current.includes(m));
   plan.forEach((p, i) => sets[i].forEach(({ ct, v }) => {
     const m = { kind: 'unit', space: p.place, ctype: ct, v };
     if (face) m.face = face;
+    if (lentCt) m.lent_to = power;
     next.push(m);
   }));
   return next;
@@ -154,20 +160,27 @@ function cartMarkers() {
 }
 const exploredBy = (zone, p) => S.markers.some(m => m.kind === 'control' && m.space === zone && m.power === EXPLORER_POWER[p]);
 const cartHolders = (zone) => PLAYERS.filter(p => (S.vars.vp.cur.store[p] || []).some(x => x.type === cartType(zone)));
+// Step 3: in Tanto Monta the board changes through the game's actions; editing it by
+// hand (adding, removing, flipping, setting control, the VP, influence, dowries) is the
+// moderator's correction. The server refuses it to the players' seats too.
+const freeEdit = () => !!S && !S.ctx.readOnly() && S.ctx.canEnable();
 function oceanRows(zone, ro) {
   const zname = placeName(zone);
   const ex = PLAYERS.filter(p => exploredBy(zone, p)), not = PLAYERS.filter(p => !ex.includes(p));
   let h = `<div class="tm-row"><span class="tm-lbl">Explored by</span><span class="tm-ctrs">${ex.length ? ex.map(p =>
-    `<span class="tm-chip-x">${ctrImg({ kind: 'control', power: EXPLORER_POWER[p], shape: 'hex' }, 28)} ${ESC(PLAYER_LABEL[p])}${ro ? '' : ` <button class="btn-ghost btn-sm" data-act="unexplore" data-p="${p}" title="Remove ${ESC(PLAYER_LABEL[p])}'s exploration marker">✕</button>`}</span>`).join(' ')
+    `<span class="tm-chip-x">${ctrImg({ kind: 'control', power: EXPLORER_POWER[p], shape: 'hex' }, 28)} ${ESC(PLAYER_LABEL[p])}${!freeEdit() ? '' : ` <button class="btn-ghost btn-sm" data-act="unexplore" data-p="${p}" title="Remove ${ESC(PLAYER_LABEL[p])}'s exploration marker">✕</button>`}</span>`).join(' ')
     : '<span class="text-muted text-xs">nobody yet (Terra Incognita)</span>'}</span>`;
-  if (!ro && not.length) h += `<span class="tm-acts"><select id="tm-explore-p">${not.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select>
+  if (freeEdit() && not.length) h += `<span class="tm-acts"><select id="tm-explore-p">${not.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select>
     <button class="btn-secondary btn-sm" data-act="explore" title="A Nao passed the Terra Incognita check (9+): place this player's control marker here">Mark explored</button></span>`;
   h += `</div>`;
   const tot = cartTotal(zone), holders = cartHolders(zone), left = Math.max(0, tot - holders.length);
   const can = ex.filter(p => !holders.includes(p));
   h += `<div class="tm-row"><span class="tm-lbl">Cartography</span><span class="text-xs"><strong>${left} of ${tot}</strong> 1 VP marker${tot === 1 ? '' : 's'} left in the box${holders.length ? ` · won by ${holders.map(p => ESC(PLAYER_LABEL[p])).join(', ')}` : ''}</span>`;
-  if (!ro && left && can.length) h += `<span class="tm-acts">${can.map(p => `<button class="btn-primary btn-sm" data-act="cart" data-p="${p}" title="${ESC(PLAYER_LABEL[p])} rolled Gain VP (11+ on the Terra Incognita or Cartography table): the marker goes on their card">＋1 VP ${ESC(PLAYER_LABEL[p])}</button>`).join(' ')}</span>`;
-  h += `</div><div class="text-muted text-xs" style="margin:-.1rem 0 .3rem">Explore: Terra Incognita 9-10 explored, 11+ explored and 1 Cartography VP (2D6 + crew). Cartography roll later from here: 11+ for the VP. One marker per player per zone.</div>`;
+  const mod = S.ctx.faction() === 'moderator';
+  const naoHere = (p) => S.markers.some(m => m.kind === 'nao' && m.space === zone && (m.boarded || playerOf(naoPower(m.id))) === p);
+  const rollers = can.filter(naoHere);
+  if (!ro && left && (rollers.length || (mod && can.length))) h += `<span class="tm-acts">${rollers.map(p => `<button class="btn-primary btn-sm" data-act="cart" data-p="${p}" title="A Nao of ${ESC(PLAYER_LABEL[p])} in this zone uses its naval move (1 CP) to roll on the Cartography table: 2D6 + crew, 11+ the VP, 2-5 sunk">🎲 Cartography roll: ${ESC(PLAYER_LABEL[p])}</button>`).join(' ')}${mod ? can.map(p => ` <button class="btn-ghost btn-sm" data-act="cartaward" data-p="${p}" title="Moderator correction: the marker without a roll">＋1 VP ${ESC(PLAYER_LABEL[p])} (correction)</button>`).join('') : ''}</span>`;
+  h += `</div><div class="text-muted text-xs" style="margin:-.1rem 0 .3rem">When a player's Nao sails into a zone it has not explored, the server rolls Terra Incognita (2D6 + crew: 9-10 explored, 11+ explored and 1 Cartography VP) and the Navigation Checks of the Hazardous Passages. Later, a Nao in a zone its player explored may roll on the Cartography table instead of moving (16.6): 11+ for the VP, 2-5 sunk. One marker per player per zone.</div>`;
   return h;
 }
 function neighbours(id, naval) {
@@ -193,7 +206,7 @@ function neighbours(id, naval) {
 
 // ── saving: three-way merge against the server, one request at a time ────
 function persist(label) {
-  if (!S || S.ctx.readOnly()) return;
+  if (!freeEdit()) return;
   S.dirty = true;
   draw();
   if (label) S.ctx.log(label);
@@ -316,7 +329,9 @@ function spanishSide(sp) {
 }
 function controllerOf(place) {
   const sp = spaceOf(place);
-  const p = controlMarker(place)?.power || sp?.home || null;
+  if (place === 'algiers' && !S.game?.game_variables?.algiers_regency) return 'independent';   // 20.2: nobody's until the Regency
+  let p = controlMarker(place)?.power || sp?.home || null;
+  if (p === 'naples' && S.game?.game_variables?.naples_dissolved) p = 'independent';   // 21.7: after Ferrante's death
   return p && sp && SPANISH.has(p) ? spanishSide(sp) : p;
 }
 function controlChoices(sp) {
@@ -427,6 +442,26 @@ function toTurnTrack(it, place) {
   return place !== 'turn_track' && (it.kind === 'nao' || (it.kind === 'leader' && !!leaderOf(it.id)?.naval));
 }
 function picksHere() { return _moving && _moving.from === S.place ? _moving.picks : []; }
+// "Select all" (asked by the players, 4 Dec 2026): every land, or every naval,
+// stack, leader and Nao in the space that the acting player may move (all of
+// them for the moderator), picked at once, whole stacks; the move then goes
+// through the server as any other.
+function movablePicks(place, cat) {
+  const me = S.ctx.faction?.();
+  const mine = (power) => !me || me === 'moderator' || playerOf(power) === me;
+  const out = [];
+  const here = S.markers.filter(m => m.space === place);
+  [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort().forEach(cls => {
+    const p = { cls, n: sum(stackAt(place, cls)) };
+    if (pickCat(p) === cat && mine(clsParts(cls).power)) out.push(p);
+  });
+  here.filter(m => m.kind === 'leader' || m.kind === 'nao').forEach(m => {
+    const p = { item: { kind: m.kind, id: m.id } };
+    const pw = m.kind === 'leader' ? leaderOf(m.id)?.power : naoPower(m.id);
+    if (pickCat(p) === cat && mine(pw)) out.push(p);
+  });
+  return out;
+}
 function findPick(key) { return picksHere().find(p => (p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id) === key); }
 function pickKey(p) { return p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id; }
 
@@ -453,7 +488,7 @@ function renderPanel() {
     const ctl = controlMarker(place), who = controllerOf(place);
     h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${ctl ? ctrImg(ctl, 30) : swatch(who)} <strong>${ESC(powerName(who))}</strong>
       <span class="text-muted text-xs">${ctl ? `${ctl.shape} marker` : 'home space, no marker'}</span>`;
-    if (!ro) h += `<select id="tm-ctl-power" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">${controlChoices(sp).map(p =>
+    if (freeEdit()) h += `<select id="tm-ctl-power" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">${controlChoices(sp).map(p =>
       `<option value="${p}" ${who === p ? 'selected' : ''}>${ESC(powerName(p))}${isHomeOf(sp, p) ? ' (home)' : ''}</option>`).join('')}</select>`;
     h += `</div>`;
     if (nasridHomeSpace(sp)) {
@@ -462,13 +497,21 @@ function renderPanel() {
         : ctl?.power === 'nasrid' ? ['Nasrid marker: held by the Nasrids, but no longer a home space', 'Make it a home space again']
         : ctl ? ['Another power holds it: a Nasrid home space again if the Nasrids retake it', null]
         : ['Nasrid home space', who === 'nasrid' ? 'Mark the home property lost' : null];
-      h += `<div class="tm-row"><span class="tm-lbl">Reconquista</span><span class="text-xs">${ESC(st[0])}</span>${!ro && st[1] ? ` <button class="btn-secondary btn-sm" data-act="nasrid-flip" style="margin-left:auto">${ESC(st[1])}</button>` : ''}</div>`;
+      h += `<div class="tm-row"><span class="tm-lbl">Reconquista</span><span class="text-xs">${ESC(st[0])}</span>${freeEdit() && st[1] ? ` <button class="btn-secondary btn-sm" data-act="nasrid-flip" style="margin-left:auto">${ESC(st[1])}</button>` : ''}</div>`;
     }
   }
 
   // Ocean Zones (16.6): who has explored it, and its Cartography VP markers
   if (isOcean(place)) h += oceanRows(place, ro);
 
+  // select everything of one kind at once
+  if (!ro) {
+    const all = ['land', 'naval'].map(c => [c, movablePicks(place, c)]).filter(([, ps]) => ps.length > 1);
+    if (all.length) h += `<div class="tm-row"><span class="tm-lbl">Move together</span>${all.map(([c, ps]) => {
+      const on = picks.length && picks.length === ps.length && ps.every(p => findPick(pickKey(p)));
+      return `<button class="btn-ghost btn-sm" data-act="selall" data-cat="${c}" title="Pick every ${c} stack${c === 'naval' ? ', naval leader and Nao' : ' and leader'} here that you can move, whole">${on ? '☑' : '☐'} All ${c} (${ps.length})</button>`;
+    }).join(' ')}</div>`;
+  }
   // unit stacks
   classes.forEach(cls => {
     const ms = stackAt(place, cls).sort((a, b) => b.v - a.v), T = sum(ms);
@@ -491,9 +534,10 @@ function renderPanel() {
           : `no counters for that split; can move ${splitOptions(place, cls).join(', ') || 'none'}`}</span>`;
     } else if (!ro) {
       h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="move" title="Move some or all of this stack">⤳ Move</button>
-        <button class="btn-ghost btn-sm" data-act="minus" title="${naval && place !== 'turn_track' ? 'One squadron eliminated: to the Turn Track' : 'Remove one (back to the pool)'}">−1</button>
-        <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>
-        ${naval && (S.def.catalog[ms[0].ctype]?.faces || []).length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Flip one counter: squadron ⇄ corsair">⇄</button>` : ''}</span>`;
+        ${freeEdit() ? `<button class="btn-ghost btn-sm" data-act="minus" title="${naval && place !== 'turn_track' ? 'One squadron eliminated: to the Turn Track' : 'Remove one (back to the pool)'}">−1</button>
+        <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>` : ''}
+        ${clsParts(cls).unit === 'cav' ? `<button class="btn-ghost btn-sm" data-act="dismount" title="Dismount cavalry (5.3): swap them for regulars of the same power, at any time, irreversibly. In an assault cavalry rolls no dice; regulars do.">Dismount</button>` : ''}
+        ${freeEdit() && naval && (S.def.catalog[ms[0].ctype]?.faces || []).length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Flip one counter: squadron ⇄ corsair">⇄</button>` : ''}</span>`;
     }
     h += `</div>`;
   });
@@ -507,16 +551,20 @@ function renderPanel() {
     h += `<div class="tm-row ${pk ? 'picked' : ''}" data-item="${m.kind}:${m.id}">`;
     if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="${key}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
     h += `${ctrImg(m, 38)} <span>${ESC(name)}</span>`;
+    if (m.kind === 'leader' && m.loaned) {
+      h += ` <span class="text-muted text-xs" title="${m.loan === 'aid' ? 'North African Aid (20.8): a Nasrid naval leader until a Card Draw Phase in which he goes back' : 'Admiralty: loaned to the Nasrids for the rest of the turn'}">loaned to the ${ESC(powerName(m.loaned))}${m.loan === 'aid' && m.back ? ', back to the North Africans at the next Card Draw' : ''}</span>`;
+      if (!ro && m.loan === 'aid') h += ` <button class="btn-ghost btn-sm" data-act="kemal-back" data-back="${m.back ? '0' : '1'}" title="In the next Card Draw Phase he goes back to the North Africans, placed as if returning from the Turn Track">${m.back ? 'Keep him with the Nasrids' : 'Send him back at the next Card Draw'}</button>`;
+    }
     if (!ro && !pk) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="moveitem">⤳ Move</button>
-      ${m.kind === 'nao' ? `<button class="btn-ghost btn-sm" data-act="damage">${m.damaged ? 'Repair' : 'Damage'}</button>` : ''}
-      <button class="btn-ghost btn-sm" data-act="delitem" title="${toTurnTrack(it, place) ? 'Eliminated: to the Turn Track' : place === 'turn_track' ? 'Back to the pool' : 'Off the map'}">✕</button></span>`;
+      ${freeEdit() && m.kind === 'nao' ? `<button class="btn-ghost btn-sm" data-act="damage">${m.damaged ? 'Repair' : 'Damage'}</button>` : ''}
+      ${freeEdit() ? `<button class="btn-ghost btn-sm" data-act="delitem" title="${toTurnTrack(it, place) ? 'Eliminated: to the Turn Track' : place === 'turn_track' ? 'Back to the pool' : 'Off the map'}">✕</button>` : ''}</span>`;
     h += `</div>`;
   });
   // status markers
   here.filter(m => m.kind === 'status' || m.kind === 'mesta').forEach(m => {
     const type = m.type || 'mesta';
     h += `<div class="tm-row" data-status="${type}">${ctrImg(m, 30)} <span>${ESC(STATUS_LABEL[type] || type)}</span>`;
-    if (!ro) h += `<button class="btn-ghost btn-sm" data-act="delstatus" style="margin-left:auto">✕</button>`;
+    if (freeEdit()) h += `<button class="btn-ghost btn-sm" data-act="delstatus" style="margin-left:auto">✕</button>`;
     h += `</div>`;
   });
 
@@ -528,7 +576,7 @@ function renderPanel() {
   // board pieces (noble houses, VP depot…)
   here.filter(m => m.kind === 'piece').forEach(m => {
     h += `<div class="tm-row" data-pidx="${S.markers.indexOf(m)}">${ctrImg(m, 34)} <span>${ESC(pieceName(m))}</span>`;
-    if (!ro) h += `<span class="tm-acts"><select class="tm-p-dest" style="max-width:13rem">${allDestinations(place, m)}</select>
+    if (freeEdit()) h += `<span class="tm-acts"><select class="tm-p-dest" style="max-width:13rem">${allDestinations(place, m)}</select>
       <button class="btn-secondary btn-sm" data-act="pmove">Move</button>
       ${pieceDef(m.type).back ? `<button class="btn-ghost btn-sm" data-act="pflip" title="Turn it over">⇄</button>` : ''}
       <button class="btn-ghost btn-sm" data-act="pdel" title="Take it off">✕</button></span>`;
@@ -558,7 +606,7 @@ function renderPanel() {
       <div class="tm-move-to"><label for="tm-move-dest">to</label>
       <select id="tm-move-dest"><option value="">choose a destination…</option>${Object.entries(groups).map(([how, os]) => `<optgroup label="${ESC(how)}">${os.map(o =>
         `<option value="${o.id}">${ESC(placeName(o.id))}</option>`).join('')}</optgroup>`).join('')}
-      ${all.length ? `<optgroup label="anywhere else">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup>` : ''}</select>
+      ${all.length && freeEdit() ? `<optgroup label="anywhere else (moderator)">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup>` : ''}</select>
       ${back && !back.length ? '<span class="tm-warn text-xs">Portugal controls no home key: these units stay here until it regains one (20.9).</span>' : ''}
       <button class="btn-primary btn-sm" data-act="go" disabled>Move</button>
       <span class="text-muted text-xs">or click it on the map</span>
@@ -566,8 +614,8 @@ function renderPanel() {
     S.ctrl?.targets(opts.map(o => o.id));
   } else S.ctrl?.targets([]);
 
-  // add: naos only in the Built Naos box, and nothing else there
-  if (!ro && !picks.length) {
+  // add: naos only in the Built Naos box, and nothing else there (the moderator's correction)
+  if (freeEdit() && !picks.length) {
     const opt = (k, n, sel) => `<option value="${k}" ${sel ? 'selected' : ''}>${ESC(n)}</option>`;
     const def0 = buildPower(place);
     const bk = S.def.boxes.find(b => b.id === place)?.kind;
@@ -629,8 +677,17 @@ function renderColonyPanel(box, place) {
     const own = FACTIONS.includes(c.owner) ? c.owner : 'none';
     const mark = own === 'none' ? '' : caravan ? swatch(FACTION_POWER[own]) : ctrImg({ kind: 'status', type: 'settlement_' + own }, 30);
     h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${mark} <strong>${own === 'none' ? 'nobody' : FACTION_NAME[own]}</strong>`;
-    if (!ro && !caravan) h += `<select id="tm-col-owner" style="margin-left:auto">${['none', ...FACTIONS].map(f =>
+    if (freeEdit() && !caravan) h += `<select id="tm-col-owner" style="margin-left:auto">${['none', ...FACTIONS].map(f =>
       `<option value="${f}" ${f === own ? 'selected' : ''}>${f === 'none' ? '— nobody —' : FACTION_NAME[f]}</option>`).join('')}</select>`;
+    // 16.6: a Nao of the player in this Ocean Zone founds the settlement (the server checks it and draws the resource)
+    if (!ro && !caravan && own === 'none') {
+      const zone = 'ocean_' + st.ocean;
+      const naos = S.markers.filter(m => m.kind === 'nao' && m.space === zone);
+      h += `</div><div class="tm-row"><span class="tm-lbl">Found it</span>${naos.length
+        ? `<select id="tm-found-nao">${naos.map(m => `<option value="${ESC(m.id)}">${ESC(itemName({ kind: 'nao', id: m.id }))}</option>`).join('')}</select>
+           <button class="btn-primary btn-sm" data-act="found" style="margin-left:auto">Found settlement</button>`
+        : `<span class="text-muted text-xs">a Nao of yours in Ocean Zone ${st.ocean} founds it (16.6)</span>`}`;
+    }
     h += `</div><div class="tm-row"><span class="tm-lbl">${caravan ? 'Caravan resource' : 'Naval resource'}</span>${c.resource_id != null
       ? ctrImg({ kind: 'status', type: caravan ? 'resource_caravan' : 'resource_naval' }, 30) + ' waiting to be collected'
       : '<span class="text-muted">none</span>'}<span class="text-muted text-xs" style="margin-left:auto">collected from Settlements &amp; Caravans</span></div>`;
@@ -638,9 +695,10 @@ function renderColonyPanel(box, place) {
     if (!caravan) {
       const fort = S.markers.find(m => m.kind === 'status' && m.type === 'fortress' && m.space === place);
       h += `<div class="tm-row"><span class="tm-lbl">Fortress</span>${fort ? ctrImg(fort, 30) + ' <strong>built</strong>' : '<span class="text-muted">none</span>'}`;
-      if (!ro && fort) h += `<button class="btn-ghost btn-sm" data-act="delfort" style="margin-left:auto" title="Remove the fortress">✕</button>`;
-      else if (!ro && own !== 'none') h += `<button class="btn-secondary btn-sm" data-act="addfort" style="margin-left:auto">Build fortress</button>`;
-      else if (!ro) h += `<span class="text-muted text-xs" style="margin-left:auto">found a settlement first</span>`;
+      if (freeEdit() && fort) h += `<button class="btn-ghost btn-sm" data-act="delfort" style="margin-left:auto" title="Remove the fortress (moderator correction)">✕</button>`;
+      else if (freeEdit() && own !== 'none') h += `<button class="btn-secondary btn-sm" data-act="addfort" style="margin-left:auto" title="Moderator correction">Build fortress</button>`;
+      else if (!ro && !fort && own !== 'none') h += `<span class="text-muted text-xs" style="margin-left:auto">Build Fortress (Settlement), 2 CP, from the Player Card actions</span>`;
+      else if (!ro && !fort) h += `<span class="text-muted text-xs" style="margin-left:auto">found a settlement first</span>`;
       h += `</div>`;
       // its Nao (18.7: at most one, of the settlement's power)
       const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
@@ -663,6 +721,15 @@ function renderColonyPanel(box, place) {
   box.innerHTML = h;
   box.classList.remove('hidden');
   box.querySelector('[data-act="close"]').addEventListener('click', () => { S.place = null; renderPanel(); });
+  box.querySelector('[data-act="found"]')?.addEventListener('click', async () => {
+    const nao = box.querySelector('#tm-found-nao')?.value;
+    if (!nao) return;
+    try {
+      const r = await S.ctx.api.tmFoundSettlement(S.game.id, { nao, colony: place }, S.ctx.faction());
+      if ((r.warnings || []).length) alert('Founded, with a warning:\n' + r.warnings.join('\n'));
+      S.ctx.reload();
+    } catch (e) { alert('Not founded: ' + e.message); }
+  });
   box.querySelector('[data-act="naomove"]')?.addEventListener('click', () => {
     const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
     if (nao) { _moving = { from: place, picks: [{ item: { kind: 'nao', id: nao.id } }] }; renderPanel(); }
@@ -754,6 +821,11 @@ function wirePanel(box) {
     if (act === 'close') { S.place = null; _moving = null; }
     else if (act === 'cancel') { _moving = null; }
     else if (act === 'move') { _moving = { from: place, picks: [{ cls, n: sum(stackAt(place, cls)) }] }; }
+    else if (act === 'selall') {
+      const ps = movablePicks(place, b.dataset.cat);
+      const on = picksHere().length === ps.length && ps.every(p => findPick(pickKey(p)));
+      _moving = on || !ps.length ? null : { from: place, picks: ps };
+    }
     else if (act === 'qdec' || act === 'qinc') { const pk = findPick('u:' + cls); if (pk) return setQty(cls, pk.n + (act === 'qinc' ? 1 : -1)); }
     else if (act === 'minus') {
       // a naval squadron lost goes to the Turn Track, back to the pool next turn
@@ -763,11 +835,22 @@ function wirePanel(box) {
       } else err = setStrength(place, cls, sum(stackAt(place, cls)) - 1);
     }
     else if (act === 'plus') err = setStrength(place, cls, sum(stackAt(place, cls)) + 1);
+    else if (act === 'dismount') {
+      const T = sum(stackAt(place, cls)), power = clsParts(cls).power;
+      const n = parseInt(window.prompt(`Dismount how many ${powerName(power)} cavalry in ${placeName(place)} (of ${T})? They become regulars of the same power. This cannot be undone (5.3).`, String(T)), 10);
+      if (!n) return;
+      S.ctx.api.tmDismount(S.game.id, { space: place, power, n }, S.ctx.faction()).then(() => S.ctx.reload()).catch(e => alert('Not dismounted: ' + e.message));
+      return;
+    }
     else if (act === 'flipns') {
       const { power, face } = clsParts(cls);
       const to = face === 'C' ? 'S' : 'C';
       const m = stackAt(place, cls)[0];
       if (m) { m.face = to; persist(`⇄ ${placeName(place)}: 1 ${powerName(power)} ${FACE_LABEL[face].replace(/s$/, '')} → ${FACE_LABEL[to].replace(/s$/, '')}`); }
+    }
+    else if (act === 'kemal-back') {
+      S.ctx.api.tmKemalBack(S.game.id, b.dataset.back === '1', S.ctx.faction()).then(() => S.ctx.reload()).catch(e => alert('Not changed: ' + e.message));
+      return;
     }
     else if (act === 'moveitem') { const [kind, id] = item.split(':'); _moving = { from: place, picks: [{ item: { kind, id } }] }; }
     else if (act === 'damage') {
@@ -844,10 +927,11 @@ function wirePanel(box) {
         persist(`✕ ${placeName(place)}: ${PLAYER_LABEL[p]}'s exploration marker removed`);
       }
     }
-    else if (act === 'cart') {
-      // the server checks and gives it (backend castle/games/tm/weddings.py)
-      S.ctx.api.tmCartography(S.game.id, { zone: place, player: b.dataset.p }, S.ctx.faction())
-        .then(() => S.ctx.reload(), e => msg('Not done: ' + e.message));
+    else if (act === 'cart' || act === 'cartaward') {
+      // the server rolls (or, for the moderator, awards) it (backend castle/games/tm/exploration.py)
+      S.ctx.api.tmCartography(S.game.id, { zone: place, player: b.dataset.p, award: act === 'cartaward' }, S.ctx.faction())
+        .then(r => { if (r && r.result) msg(`🎲 ${r.dice.join('+')} + ${r.crew} crew${r.mods ? ` + ${r.mods}` : ''} = ${r.total}: ${r.result === 'cartography' ? 'the Cartography VP' : r.result === 'sunk' ? 'the Nao is sunk' : 'no effect'}`); S.ctx.reload(); },
+              e => msg('Not done: ' + e.message));
     }
     else if (act === 'addstatus') {
       const type = document.getElementById('tm-add-status').value;
@@ -861,7 +945,10 @@ function wirePanel(box) {
   const lp = document.getElementById('tm-add-lpower'), ls = document.getElementById('tm-add-leader');
   if (lp && ls) {
     const fillL = () => {
-      const free = S.def.leaders.filter(l => l.power === lp.value && !S.markers.some(m => m.kind === 'leader' && m.id === l.id));
+      // Ferdinand is one counter with two sides (20.5): the two-colour one, and the red one after Isabella Dies
+      const SIDES = ['ferdinand', 'ferdinand_aragon'];
+      const onMap = (id) => S.markers.some(m => m.kind === 'leader' && (m.id === id || (SIDES.includes(id) && SIDES.includes(m.id))));
+      const free = S.def.leaders.filter(l => l.power === lp.value && !onMap(l.id));
       ls.innerHTML = free.length ? free.map(l => `<option value="${l.id}">${ESC(l.name)}</option>`).join('') : '<option value="">(all on the map)</option>';
     };
     lp.addEventListener('change', fillL); fillL();
@@ -955,6 +1042,7 @@ function onPlaceClick(id) {
 
 // ── off-board boxes (foreign wars, the English garrison…) ─────────────────
 function renderBoxes() {
+  if (_poolOpen) renderPool();
   const host = document.getElementById('tm-boxes');
   if (!host) return;
   host.innerHTML = S.def.virtualBoxes.map(b => {
@@ -1036,7 +1124,7 @@ function pswatch(p) { return `<span class="pip-swatch" style="background:${S.def
 const ENG_CARD = { 'TM-059': 'Torrential Rains', 'TM-048': 'Ambush', 'TM-054': 'Organized Retreat', 'TM-050': 'Cavalry Pursuit',
   'TM-053': 'Nobles Return Home', 'TM-061': 'Mercenary Militias', 'TM-051': 'Leadership', 'TM-062': 'Witchcraft',
   'TM-042': 'Arquebusiers', 'TM-043': 'Favorable Terrain', 'TM-044': 'Fierce Defense', 'TM-045': 'Heavy Cavalry', 'TM-046': 'Surprise Attack',
-  'TM-052': 'Master of Siege Artillery', 'TM-056': 'Sack', 'TM-057': 'Sea Fog', 'TM-047': 'Admiralty' };
+  'TM-052': 'Master of Siege Artillery', 'TM-056': 'Sack', 'TM-057': 'Sea Fog', 'TM-047': 'Admiralty', 'TM-001': 'The Alhambra of Granada' };
 const ENG_WINDOW_CARD = { rains: ['TM-059'], ambush: ['TM-048'], organized: ['TM-054'], pursuit: ['TM-050'] };
 const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', intercept: 'Interception (13.2)',
   ambush: 'The interception failed: Ambush? (any player)', avoid: 'Avoid battle (13.3)',
@@ -1046,10 +1134,10 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   b_charge_att: 'Attacker: cavalry charge?', b_charge_def: 'Defender: cavalry charge?', b_catt: "Attacker's Combat cards (14 step 4)",
   b_cdef: "Defender's Combat cards (14 step 5)", b_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
   b_after: 'Leadership? (either side, after the roll)', b_losses: 'Casualties (14 step 8)', b_pursuit: 'Cavalry Pursuit? (the winner)',
-  b_relief_ask: 'Relief force (15.2): which units inside join the battle?', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
+  b_relief_ask: 'Relief force (15.2): which units inside join the battle?', m_refuge: 'Maximilian attacks (20.7): France takes refuge inside or fights in the field', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
-  a_after: 'Assault: Leadership or Master of Siege Artillery? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)',
+  a_after: 'Assault: Leadership, Master of Siege Artillery or, for a Nasrid defender, The Alhambra of Granada? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)',
   n_rains: 'Naval move: Torrential Rains? (the other players)', n_intercept: 'Naval interception (16.1 step 4)',
   n_fog_i: 'The naval interception succeeded: Sea Fog? (any player)', n_avoid: 'Naval avoid battle (16.1 step 6)',
   n_fog_a: 'The naval avoid battle failed: Sea Fog? (any player)', n_order: 'Several enemies: whom to fight first (16.1 step 9)',
@@ -1057,13 +1145,40 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   n_cancel: 'A Combat card was played: Witchcraft?', n_adm_before: 'Naval combat: Admiralty for the Nasrid? (before the roll)',
   n_after: 'Naval combat: Admiralty? (after the roll, 5 dice for either side)', n_losses: 'Naval casualties (16.2 step 8)',
   n_retreat: 'Naval retreat (16.2 step 9)',
-  p_rains: 'Piracy: Torrential Rains? (the other players; it prohibits it)', p_awards: 'Piracy: the target chooses the awards (16.4 step 5)' };
+  p_rains: 'Piracy: Torrential Rains? (the other players; it prohibits it)', p_awards: 'Piracy: the target chooses the awards (16.4 step 5)',
+  x_rains: 'Nao piracy: Torrential Rains? (the other players; it prohibits it)', x_awards: 'Nao piracy: the target chooses the awards (16.5 step 5)',
+  x_keep: 'Nao piracy: over its capacity, which resources the Nao keeps (16.5 step 6)', x_home: 'Nao piracy: does the Nao return home now? (16.5 step 7)' };
 function engState() { const st = (S.game.game_variables || {}).tm_engagement; return st && st.step !== 'done' ? st : null; }
+// The numbers chosen in a picker survive the page redrawing itself (another
+// player's move, the 30-second poll): kept here by picker, class and size until
+// the question changes (pickDraftScope). On a phone, − and + buttons, as number
+// boxes there show no arrows (2 December 2026, a player could not set his losses).
+const PICK_DRAFT = {};
+let PICK_SCOPE = null;
+function pickDraftScope(sig) { if (sig !== PICK_SCOPE) { PICK_SCOPE = sig; Object.keys(PICK_DRAFT).forEach(k => delete PICK_DRAFT[k]); } }
 function picksEditor(avail, name, full = true) {
-  return (avail || []).map((p, i) => p.cls
-    ? `<label class="tm-cb-f">${ESC(clsShort(p.cls, p.n))} <input type="number" min="0" max="${p.n}" value="${full ? p.n : 0}" data-${name}="${i}"></label>`
-    : `<label class="tm-cb-f"><input type="checkbox" ${full ? 'checked' : ''} data-${name}="${i}"> ${ESC(itemName(p.item))}</label>`).join(' ');
+  return (avail || []).map((p, i) => {
+    if (!p.cls) return `<label class="tm-cb-f"><input type="checkbox" ${full ? 'checked' : ''} data-${name}="${i}"> ${ESC(itemName(p.item))}</label>`;
+    const key = ['eng', 'engin', 'pl'].includes(name) ? `${name}|${p.cls}|${p.n}` : '';   // the panels that redraw themselves
+    const v = key && key in PICK_DRAFT ? PICK_DRAFT[key] : (full ? p.n : 0);
+    return `<span class="tm-cb-f tm-stepper">${ESC(clsShort(p.cls, p.n))}
+      <button type="button" class="tm-step" data-step="-1" aria-label="one less">−</button><input type="number" inputmode="numeric" min="0" max="${p.n}" value="${v}" data-${name}="${i}"${key ? ` data-draft="${ESC(key)}"` : ''}><button type="button" class="tm-step" data-step="1" aria-label="one more">+</button></span>`;
+  }).join(' ');
 }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.tm-step');
+  if (!b) return;
+  e.preventDefault();
+  const inp = b.parentElement.querySelector('input[type="number"]');
+  if (!inp) return;
+  const lo = +inp.min || 0, hi = inp.max === '' ? Infinity : +inp.max;
+  inp.value = Math.max(lo, Math.min(hi, (parseInt(inp.value, 10) || 0) + (+b.dataset.step)));
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t && t.dataset && t.dataset.draft) PICK_DRAFT[t.dataset.draft] = t.value;
+});
 function readPicks(box, avail, name) {
   const out = [];
   (avail || []).forEach((p, i) => {
@@ -1104,10 +1219,14 @@ function openAssault(sid, siege) {
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Assault ${ESC(placeName(sid))} (15.1)</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem">A single formation of the besiegers there. The server checks the requirements (siege laid in an earlier impulse, one assault per impulse, line of communication, naval blockade, formation size): for now it warns in the journal rather than refusing.</div>
     <div class="text-xs">${picksEditor(avail, 'asl')}</div>
+    ${avail.filter(p => p.cls && clsParts(p.cls).unit === 'cav').map(p => `<div class="text-xs" style="margin-top:.4rem">🐎 Dismount <input type="number" data-dis="${ESC(clsParts(p.cls).power)}" min="0" max="${p.n}" value="0" style="width:3rem"> of the ${p.n} ${ESC(powerName(clsParts(p.cls).power))} cavalry first: in an assault cavalry rolls no dice, regulars do (15.1 step 3). Irreversible.</div>`).join('')}
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-asl-go">Assault →</button></div>`);
   box.querySelector('#tm-asl-go').addEventListener('click', async () => {
     const picks = readPicks(box, avail, 'asl');
-    try { await S.ctx.api.tmAssault(S.game.id, { space: sid, picks }, siege.besieger); close(); S.ctx.reload(); }
+    const dismount = {};
+    box.querySelectorAll('[data-dis]').forEach(i => { const n = parseInt(i.value, 10) || 0; if (n > 0) dismount[i.dataset.dis] = n; });
+    if (Object.keys(dismount).length && !confirm('Dismount ' + Object.entries(dismount).map(([p, n]) => `${n} ${powerName(p)} cavalry`).join(', ') + '? They become regulars for good.')) return;
+    try { await S.ctx.api.tmAssault(S.game.id, { space: sid, picks, dismount }, siege.besieger); close(); S.ctx.reload(); }
     catch (e) { alert('No assault: ' + e.message); }
   });
 }
@@ -1122,6 +1241,7 @@ function openImmediateAssault(sid, siege) {
     <div class="text-muted text-xs" style="margin-bottom:.5rem">${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults${mine ? ' with the formation below' : ' with every besieging unit there'}. The server refuses a card you do not hold.</div>
     <label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" checked> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>
     <label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>
+    <label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-095"> <strong>Treachery!</strong> (an event, in your impulse): every requirement waived; if the besiegers still outnumber those inside after it, the defenders are all eliminated and the space is taken</label>
     ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
     <div id="tm-imm-picks" class="text-xs" style="margin-top:.4rem"></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
@@ -1143,29 +1263,54 @@ function openImmediateAssault(sid, siege) {
     catch (e) { alert('No assault: ' + e.message); }
   });
 }
-// Piracy on the main map (backend castle/games/tm/piracy.py, 16.4)
+// Piracy on the main map (backend castle/games/tm/piracy.py, 16.4). The target is a
+// major power: Spain (Castile and Aragon, one foreign policy), Portugal, the
+// Beltranejos, France, Catalonia, the Nasrids or North Africa.
+const PIRACY_TARGETS = [['spain', 'castile'], ['portugal', 'portugal'], ['beltranejos', 'beltranejos'], ['france', 'france'],
+  ['catalonia', 'catalonia'], ['nasrid', 'nasrid'], ['north_africa', 'north_africa']];
 function openPiracy() {
   const me = S.ctx.faction(), mod = S.ctx.canEnable();
   const players = PLAYERS.includes(me) ? [me] : PLAYERS.slice();
-  const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(cat(m.ctype)?.power) === pl
+  const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(unitPower(m)) === pl
     && (S.def.seas || []).some(z => z.id === m.space && !String(z.id).startsWith('ocean_'))).map(m => m.space))];
-  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">☠ Initiate Piracy (16.4)</div>
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">☠ Initiate Piracy (16.4, 16.5)</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem">The server rolls the target's dice against your ships, then yours; the target chooses the awards. Out-of-the-rules declarations (not at war, the marker limits) are allowed but noted.</div>
     ${players.length > 1 ? `<div class="text-xs">Pirate <select id="tm-pi-who">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
-    <div class="tm-row text-xs"><span class="tm-lbl">Sea Zone</span><select id="tm-pi-zone"></select></div>
+    <div class="tm-row text-xs"><span class="tm-lbl">Where</span><select id="tm-pi-mode"><option value="main">Main map: squadrons or corsairs in a Sea Zone (16.4)</option><option value="nao">Exploration Map: a Nao in an Ocean Zone (16.5)</option></select></div>
+    <div class="tm-row text-xs" id="tm-pi-zone-row"><span class="tm-lbl">Sea Zone</span><select id="tm-pi-zone"></select></div>
+    <div class="tm-row text-xs" id="tm-pi-nao-row" style="display:none"><span class="tm-lbl">Nao</span><select id="tm-pi-nao"></select></div>
     <div class="tm-row text-xs"><span class="tm-lbl">Target</span><select id="tm-pi-target"></select></div>
     <label class="text-xs"><input type="checkbox" id="tm-pi-event"> by Barbary Pirates of Tlemcen or Algiers Regency (no piracy marker)</label>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-pi-go">Piracy →</button></div>`);
   const who = () => box.querySelector('#tm-pi-who')?.value || players[0];
+  const naoMode = () => box.querySelector('#tm-pi-mode').value === 'nao';
+  const naosOf = (pl) => S.markers.filter(m => m.kind === 'nao' && String(m.space || '').startsWith('ocean_') && playerOf(S.def.naos.find(n => n.id === m.id)?.power) === pl);
+  const settlers = (zone) => { const cols = (S.game.game_variables || {}).colonies || {};
+    return [...new Set(Object.values(cols).filter(c => c && c.ocean === zone && PLAYERS.includes(c.owner) && c.owner !== who()).map(c => c.owner))]; };
   const fill = () => {
+    box.querySelector('#tm-pi-zone-row').style.display = naoMode() ? 'none' : ''; box.querySelector('#tm-pi-nao-row').style.display = naoMode() ? '' : 'none';
+    if (naoMode()) {
+      const ns = naosOf(who());
+      box.querySelector('#tm-pi-nao').innerHTML = ns.map(m => `<option value="${m.id}">${ESC(itemName({ kind: 'nao', id: m.id }))} in ${ESC(placeName(m.space))}${m.damaged ? ' (damaged)' : ''}</option>`).join('') || '<option value="">(no Nao of yours in an Ocean Zone)</option>';
+      const z = ns.find(m => m.id === box.querySelector('#tm-pi-nao').value)?.space;
+      box.querySelector('#tm-pi-target').innerHTML = settlers(z).map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('') || '<option value="">(no settlement of another player there)</option>';
+      return;
+    }
     const zs = zonesOf(who());
     box.querySelector('#tm-pi-zone').innerHTML = zs.map(z => `<option value="${z}">${ESC(placeName(z))}</option>`).join('') || '<option value="">(no ships of yours at sea)</option>';
-    box.querySelector('#tm-pi-target').innerHTML = PLAYERS.filter(p => p !== who()).map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('');
+    box.querySelector('#tm-pi-target').innerHTML = PIRACY_TARGETS.filter(([, pw]) => playerOf(pw) !== who())
+      .map(([t]) => `<option value="${t}">${ESC(t === 'spain' ? 'Spain (Castile and Aragon)' : powerName(t))}</option>`).join('');
   };
-  box.querySelector('#tm-pi-who')?.addEventListener('change', fill); fill();
+  box.querySelector('#tm-pi-who')?.addEventListener('change', fill);
+  box.querySelector('#tm-pi-mode').addEventListener('change', fill);
+  box.querySelector('#tm-pi-nao').addEventListener('change', fill); fill();
   box.querySelector('#tm-pi-go').addEventListener('click', async () => {
-    const body = { zone: box.querySelector('#tm-pi-zone').value, target: box.querySelector('#tm-pi-target').value, event: box.querySelector('#tm-pi-event').checked };
-    try { await S.ctx.api.tmPiracy(S.game.id, body, who()); close(); S.ctx.reload(); }
+    const event = box.querySelector('#tm-pi-event').checked, target = box.querySelector('#tm-pi-target').value;
+    try {
+      if (naoMode()) await S.ctx.api.tmNaoPiracy(S.game.id, { nao: box.querySelector('#tm-pi-nao').value, target, event }, who());
+      else await S.ctx.api.tmPiracy(S.game.id, { zone: box.querySelector('#tm-pi-zone').value, target, event }, who());
+      close(); S.ctx.reload();
+    }
     catch (e) { alert('No piracy: ' + e.message); }
   });
 }
@@ -1178,6 +1323,41 @@ function renderSieges(box) {
   const busy = !!engState();
   const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy ? `<span class="tm-acts" style="order:2">${x.besieger === me || mod ? `<button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1): the requirements are checked by the server">Assault (1 CP)</button> ` : ''}<button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
     ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside`}</div>`);
+  // a stack of mine in another power's fortified space with no siege recorded (it got
+  // there before the war, or by hand): its player may begin the siege (sieges.begin)
+  if (!ro && !busy && me) {
+    const cand = [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit !== 'ns' && playerOf(cat(m.ctype)?.power) === me)
+      .map(m => m.space))].filter(sid => !sg[sid] && ['key', 'fortified'].includes(spaceOf(sid)?.type)
+        && controllerOf(sid) && playerOf(controllerOf(sid)) !== me);
+    cand.forEach(sid => rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-begin="${sid}" title="Your units are in a fortified space of another power but no siege is recorded (they got there before the war, or by hand). If that power is your enemy and you outnumber those inside, the siege begins now and counts from an earlier impulse: you may assault at once.">Begin siege</button></span>🏰 <strong>${ESC(placeName(sid))}</strong>: your units are there, no siege recorded</div>`));
+  }
+  // Fight Foreign War (20.9): a field battle on the war card, 1 CP (castle/games/tm/foreign_war.py)
+  if (!ro && !busy) {
+    const WARS = { war_burgundy: 'france', war_brittany: 'france', tribal_insurrection: 'portugal' };
+    Object.entries(WARS).forEach(([box, pw]) => {
+      if (!(pw === me || mod)) return;
+      const here = S.markers.filter(m => m.kind === 'unit' && m.space === box);
+      const ind = here.filter(m => ['independent', 'tribal', 'guanche'].includes(cat(m.ctype)?.power)).reduce((a, m) => a + (m.v || 1), 0);
+      const own = here.filter(m => playerOf(cat(m.ctype)?.power) === pw).reduce((a, m) => a + (m.v || 1), 0);
+      if (!ind || !own) return;
+      const homes = pw === 'portugal' ? ['lisbon', 'oporto', 'coimbra', 'ceuta'].filter(k => controllerOf(k) === 'portugal') : [];
+      rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2">${homes.length > 1 ? `<select data-fwhome="${box}" title="Where the units go if the war is won (20.9)">${homes.map(k => `<option value="${k}">${ESC(placeName(k))}</option>`).join('')}</select> ` : ''}<button class="btn-primary btn-sm" data-fw="${box}" title="Fight Foreign War (20.9): a field battle between all your units on the card and all the independents there; no extra dice for them and no retreat. Combat and response cards are allowed. Won when no independent is left: your units go home and you take the War Winner VP.">Fight (1 CP)</button></span>⚔ <strong>${ESC(placeName(box))}</strong>: ${own} of yours against ${ind} independent${ind === 1 ? '' : 's'}</div>`);
+    });
+  }
+  // The Ottoman-Venetian War (20.9; castle/games/tm/ov_war.py): a naval round on its card, 1 CP (2 for the Great Captain's 2 dice)
+  const ov = (S.game.game_variables || {}).tm_ov_war;
+  if (!ro && !busy && ov && ov.active) {
+    const on = S.markers.filter(m => m.space === 'ottoman_venetian_war');
+    const n = (ct) => on.filter(m => m.kind === 'unit' && m.ctype === ct).length;
+    const vctl = playerOf(((S.game.game_variables || {}).tm_minors || {}).venice?.control);
+    const vby = ['spain', 'france', 'portugal'].includes(vctl) ? vctl : 'portugal';
+    const fighters = [...new Set([n('spain.nsw') ? 'spain' : null, n('venice.nsw') ? vby : null, n('ottoman.ns') ? 'muslim' : null].filter(Boolean))];
+    const gc = on.some(m => m.kind === 'leader' && m.id === 'gran_capitan');
+    if (fighters.includes(me) || mod) {
+      const christian = me !== 'muslim';
+      rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2"><button class="btn-primary btn-sm" data-ov="1" title="Fight Foreign War (20.9): every naval unit rolls 2 dice for its side, Kemal Reis 1, the Great Captain 1, your side 1 more; a 5 or 6 hits and two hits sink a unit; no retreat. You choose the Christian losses.">Fight (1 CP)</button>${christian && gc ? ` <button class="btn-secondary btn-sm" data-ov="2" title="The Great Captain rolls 2 dice instead of 1 (20.9)">Fight, Great Captain 2 dice (2 CP)</button>` : ''}</span>⚓ <strong>Ottoman-Venetian War</strong>: ${n('spain.nsw') + n('venice.nsw')} Christian squadron${n('spain.nsw') + n('venice.nsw') === 1 ? '' : 's'}${gc ? ' and the Great Captain' : ''} against ${n('ottoman.ns')} Ottoman${on.some(m => m.kind === 'leader' && m.id === 'kemal_reis') ? ' and Kemal Reis' : ''}</div>`);
+    }
+  }
   pend.forEach(p => {
     const mine = p.player === me || mod;
     rows.push(`<div class="tm-row text-xs">⚠ The siege of <strong>${ESC(placeName(p.space))}</strong> is broken: ${ESC(PLAYER_LABEL[p.player] || p.player)} must retreat (15.3)
@@ -1191,6 +1371,22 @@ function renderSieges(box) {
   box.appendChild(div);
   div.querySelectorAll('[data-assault]').forEach(b => b.addEventListener('click', () => openAssault(b.dataset.assault, sg[b.dataset.assault])));
   div.querySelectorAll('[data-imm]').forEach(b => b.addEventListener('click', () => openImmediateAssault(b.dataset.imm, sg[b.dataset.imm])));
+  div.querySelectorAll('[data-begin]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await S.ctx.api.tmSiegeBegin(S.game.id, { space: b.dataset.begin }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('No siege: ' + e.message); b.disabled = false; }
+  }));
+  div.querySelectorAll('[data-fw]').forEach(b => b.addEventListener('click', async () => {
+    const box = b.dataset.fw, sel = div.querySelector(`[data-fwhome="${box}"]`);
+    b.disabled = true;
+    try { await S.ctx.api.tmForeignWar(S.game.id, { box, home: sel ? sel.value : null }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('No battle: ' + e.message); b.disabled = false; }
+  }));
+  div.querySelectorAll('[data-ov]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await S.ctx.api.tmForeignWar(S.game.id, { box: 'ottoman_venetian_war', two_cp: b.dataset.ov === '2' }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('No battle: ' + e.message); b.disabled = false; }
+  }));
   div.querySelectorAll('[data-srgo]').forEach(b => b.addEventListener('click', async () => {
     const sid = b.dataset.srgo, to = div.querySelector(`[data-sr="${sid}"]`).value;
     b.disabled = true;
@@ -1205,24 +1401,30 @@ function renderEngage() {
   if (!box) return;
   const gv = S.game.game_variables || {}, st = engState(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
   const on = (gv.tm_rules || {}).engagement !== false;   // on unless the moderator switched it off
+  const enf = (gv.tm_rules || {}).enforce !== false;     // the rules enforced for the players (G3 "exige")
   const meP = S.ctx.faction();
   const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="When the card windows of a move into the enemy and of a battle stop for you (private)">My card windows ⚙</button>` : '';
   if (!st) {
-    box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>` : ''}
+    box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>
+      <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label>` : ''}
       <span class="tm-acts">${!ro && (PLAYERS.includes(meP) || mod) ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy (16.4, 2 CP): the server rolls and applies it">☠ Piracy…</button> ' : ''}${cfgBtn}</span></div>` : '';
     box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
-    box.querySelector('#tm-eng-on')?.addEventListener('change', async (e) => {
+    renderHolyWar(box);
+    const setRule = (key) => async (e) => {
       try {
-        await S.ctx.api.updateVariables(S.game.id, { game_variables: { tm_rules: Object.assign({}, gv.tm_rules || {}, { engagement: e.target.checked }) },
+        await S.ctx.api.updateVariables(S.game.id, { game_variables: { tm_rules: Object.assign({}, gv.tm_rules || {}, { [key]: e.target.checked }) },
           base: { tm_rules: gv.tm_rules || null } }, S.ctx.faction());
         S.ctx.reload();
       } catch (err) { alert('Not saved: ' + err.message); }
-    });
+    };
+    box.querySelector('#tm-eng-on')?.addEventListener('change', setRule('engagement'));
+    box.querySelector('#tm-enf-on')?.addEventListener('change', setRule('enforce'));
     return;
   }
   const me = S.ctx.faction(), pend = st.pending || {};
+  pickDraftScope(`eng:${st.id}:${st.step}:${pend.ask || ''}:${(st.waiting || []).join(',')}`);
   // An open card window does not say who it waits for (backend games/tm/windows.py):
   // ask the server, in private, whether I am asked (the moderator learns who is).
   if (st.hidden_wait) {
@@ -1236,17 +1438,17 @@ function renderEngage() {
   const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
   const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : st.kind === 'piracy' ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? ((st.maximilian || {}).mode === 'reconquer' ? `for Maximilian, attacking French-held ${ESC(placeName(st.to))} (20.7)` : `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)`) : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
     <span class="tm-acts">${cfgBtn}${mod && !ro ? ` <button class="btn-ghost btn-sm" data-eng="close" title="Close the sequence; the map stays as it is">Close (moderator)</button>` : ''}</span></div>`;
   let ctl = '';
   if (answerFor && !ro) {
-    const who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
+    let who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
     const cards = pend.cards || ENG_WINDOW_CARD[st.step];
     if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
-         'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains'].includes(st.step)) {
+         'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains', 'x_rains'].includes(st.step)) {
       ctl = `${who}<span class="tm-acts"><button class="btn-secondary btn-sm" data-eng="pass">Pass</button>
         ${(cards || []).map(c => `<button class="btn-primary btn-sm" data-eng="card" data-nid="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`).join(' ')}</span>`;
       if (st.step === 'n_after') ctl += `<div class="text-xs">Admiralty: 5 more dice for <label><input type="radio" name="tm-adm" value="att" checked> the attacker</label> <label><input type="radio" name="tm-adm" value="def"> the defender</label></div>`;
@@ -1270,6 +1472,13 @@ function renderEngage() {
     } else if (ask === 'charge') {
       ctl = `${who}<span class="tm-acts"><button class="btn-primary btn-sm" data-eng="charge">Charge</button> <button class="btn-secondary btn-sm" data-eng="no_charge">No charge</button></span>`;
     } else if (ask === 'combat') {
+      if (st.kind === 'assault' && pend.side === 'def') {
+        const me = S.ctx.faction();
+        const cav = {};
+        S.markers.filter(m => m.kind === 'unit' && m.space === st.to && cat(m.ctype)?.unit === 'cav' && playerOf(cat(m.ctype)?.power) === me)
+          .forEach(m => { const pw = cat(m.ctype).power; cav[pw] = (cav[pw] || 0) + (Number(m.v) || 0); });
+        Object.entries(cav).forEach(([pw, n]) => { who += `<div class="text-xs">🐎 Your ${n} ${ESC(powerName(pw))} cavalry inside roll no dice in the assault: <button class="btn-ghost btn-sm" data-dismount="${ESC(pw)}" data-n="${n}">Dismount them</button> (they become regulars, for good; 15.1 step 4)</div>`; });
+      }
       ctl = `${who}<span class="tm-acts"><select id="tm-eng-cc">${(pend.cards || []).map(c => `<option value="${c}">${ESC(ENG_CARD[c] || c)}</option>`).join('')}</select>
         <button class="btn-primary btn-sm" data-eng="combat">Play it</button> <button class="btn-secondary btn-sm" data-eng="done">No more Combat cards</button></span>`;
     } else if (ask === 'losses') {
@@ -1279,11 +1488,23 @@ function renderEngage() {
       ctl = `${who}<div class="text-xs">${pend.relief ? 'The relief force lost on equal hits (15.2): choose who goes inside; ' : ''}${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
         the rest to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
-    } else if (ask === 'p_awards') {
-      const caps = pend.caps || {}, NAME = { ship: 'naval units of yours eliminated', card: 'cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed' };
+    } else if (ask === 'x_keep') {
+      ctl = `${who}<div class="text-xs">The Nao carries ${pend.keep}: choose ${pend.keep === 1 ? 'the resource it keeps' : 'the resources it keeps'}; the rest are discarded. <span id="tm-keep-list">…</span></div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="keep">Keep these</button></span>`;
+      S.ctx.api.getStoredLoot(S.game.id, answerFor).then(rows => {     // names: only the pirate sees them
+        const el = document.getElementById('tm-keep-list'); if (!el) return;
+        el.innerHTML = (pend.ids || []).map(id => { const r = (rows || []).find(x => x.id === id);
+          return `<label class="tm-cb-f"><input type="checkbox" data-keep="${id}"> ${ESC(r?.card?.name || r?.card_name || ('resource #' + id))}</label>`; }).join(' ');
+      }).catch(() => {});
+    } else if (ask === 'x_home') {
+      ctl = `${who}<span class="text-xs">Its resources to your Warehouse (revealed) and the Nao to the Turn Track, or it stays in the Ocean Zone.</span>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="home">Return home</button> <button class="btn-secondary btn-sm" data-eng="stay">Stay</button></span>`;
+    } else if (ask === 'p_awards' || ask === 'x_awards') {
+      const caps = pend.caps || {}, NAME = { ship: 'naval units of yours eliminated', card: 'cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed', resource: 'resources from your settlements' };
       ctl = `${who}<div class="text-xs">${pend.n} hit${pend.n === 1 ? '' : 's'}: divide them as equally as possible among the awards that help the pirate (none a second time until each possible one is given once).
-        ${['ship', 'card', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<label class="tm-cb-f">${NAME[a]} (max ${caps[a]}) <input type="number" min="0" max="${caps[a]}" value="0" data-aw="${a}" style="width:3.5rem"></label>`).join(' ')}
-        ${caps.ship > 0 ? `<div>Which naval units: ${(pend.ships || []).map((x, i) => `<label class="tm-cb-f">${ESC(clsShort(x.cls, x.n))} in ${ESC(placeName(x.space))} <input type="number" min="0" max="${x.n}" value="0" data-aws="${i}" style="width:3.5rem"></label>`).join(' ')}</div>` : ''}</div>
+        ${['ship', 'card', 'resource', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<span class="tm-cb-f tm-stepper">${NAME[a]} (max ${caps[a]}) <button type="button" class="tm-step" data-step="-1">−</button><input type="number" inputmode="numeric" min="0" max="${caps[a]}" value="${PICK_DRAFT['aw|' + a] ?? 0}" data-aw="${a}" data-draft="aw|${a}"><button type="button" class="tm-step" data-step="1">+</button></span>`).join(' ')}
+        ${(pend.colonies || []).length ? `<div>Your fortress let you choose the settlements the resources come from: ${pend.colonies.map(c => `<label class="tm-cb-f"><input type="checkbox" data-awc="${c}"> ${ESC(placeName(c))}</label>`).join(' ')}</div>` : ''}
+        ${caps.ship > 0 ? `<div>Which naval units: ${(pend.ships || []).map((x, i) => `<span class="tm-cb-f tm-stepper">${ESC(clsShort(x.cls, x.n))} in ${ESC(placeName(x.space))} <button type="button" class="tm-step" data-step="-1">−</button><input type="number" inputmode="numeric" min="0" max="${x.n}" value="${PICK_DRAFT['aws|' + i] ?? 0}" data-aws="${i}" data-draft="aws|${i}"><button type="button" class="tm-step" data-step="1">+</button></span>`).join(' ')}</div>` : ''}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="awards">Give these awards</button></span>`;
     } else if (ask === 'n_intercept') {
       ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng')}</div>
@@ -1303,6 +1524,9 @@ function renderEngage() {
     } else if (ask === 'relief') {
       ctl = `${who}<div class="text-xs">Your formation relieves the besieged. Those inside that join fight with it (and may be lost); those held back neither roll nor suffer, and stay inside: ${picksEditor(pend.avail, 'eng')}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="relief">Join the battle with these</button></span>`;
+    } else if (ask === 'm_refuge') {
+      ctl = `${who}<div class="text-xs">Maximilian attacks ${ESC(placeName(st.to))} with ${(st.picks || []).filter(p => p.cls).reduce((t, p) => t + p.n, 0)} independent units. With your ${pend.n} unit${pend.n === 1 ? '' : 's'} you may take refuge inside the fortifications (he assaults at once, and again each impulse of the event's player while he outnumbers you) or fight him in a field battle (20.7).</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="refuge">Take refuge inside</button> <button class="btn-secondary btn-sm" data-eng="field">Fight in the field</button></span>`;
     } else if (ask === 'break') {
       ctl = `${who}<div class="text-xs">to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="break">Leave</button></span>`;
@@ -1311,6 +1535,13 @@ function renderEngage() {
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
   box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
   renderSieges(box);
+  box.querySelectorAll('[data-dismount]').forEach(b => b.addEventListener('click', async () => {
+    const pw = b.dataset.dismount, n = parseInt(b.dataset.n, 10) || 0;
+    if (!n || !confirm(`Dismount your ${n} ${powerName(pw)} cavalry in ${placeName(st.to)}? They become regulars for good (15.1 step 4).`)) return;
+    b.disabled = true;
+    try { await S.ctx.api.tmDismount(S.game.id, { space: st.to, power: pw, n }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('Not dismounted: ' + e.message); b.disabled = false; }
+  }));
   box.querySelectorAll('[data-eng]').forEach(b => b.addEventListener('click', async () => {
     const a = b.dataset.eng, dest = box.querySelector('#tm-eng-dest')?.value || null;
     let body = { action: a, data: {} };
@@ -1334,7 +1565,9 @@ function renderEngage() {
     else if (a === 'awards') {
       body.data.choice = {}; box.querySelectorAll('[data-aw]').forEach(i => { body.data.choice[i.dataset.aw] = parseInt(i.value, 10) || 0; });
       body.data.ships = (pend.ships || []).map((x, i) => ({ space: x.space, cls: x.cls, n: parseInt(box.querySelector(`[data-aws="${i}"]`)?.value, 10) || 0 })).filter(x => x.n);
+      body.data.colonies = [...box.querySelectorAll('[data-awc]:checked')].map(i => i.dataset.awc);
     }
+    else if (a === 'keep') body.data.keep = [...box.querySelectorAll('[data-keep]:checked')].map(i => parseInt(i.dataset.keep, 10));
     if (a === 'close' && !confirm('Close this sequence? The map stays as it is now.')) return;
     b.disabled = true;
     try {
@@ -1345,6 +1578,35 @@ function renderEngage() {
       b.disabled = false;
     }
   }));
+  renderHolyWar(box);
+}
+// TM-079 Holy War (backend games/tm/holy_war.py): in the impulse of the card, one
+// Muslim unit traded for an opposing one of the same type, before or after a combat.
+function holyWarDue() {
+  const gv = S.game.game_variables || {};
+  const imp = gv.tm_impulse || {}, st = gv.tm_engagement || {};
+  const last = [...(imp.log || [])].reverse().find(e => e.kind !== 'response');
+  return imp.turn === S.game.current_turn && last && last.player === 'muslim' && (last.grants || {}).holy_war
+    && st.battle && st.turn === S.game.current_turn && !st.holy_war;
+}
+function renderHolyWar(box) {
+  const me = S.ctx.faction(), mod = S.ctx.canEnable();
+  if (!box || S.ctx.readOnly() || !(me === 'muslim' || mod) || !holyWarDue()) return;
+  S.ctx.api.tmHolyWar(S.game.id).then(r => {
+    const o = r && r.offer;
+    if (!o || !document.body.contains(box) || box.querySelector('#tm-hw')) return;
+    const row = document.createElement('div'); row.id = 'tm-hw'; row.className = 'tm-row text-xs';
+    const opt = (u) => `<option value="${ESC(u.cls)}" data-cat="${u.cat}">${ESC(clsShort(u.cls, u.n))}</option>`;
+    row.innerHTML = `<span>☪ <strong>Holy War</strong> in ${ESC(o.place)} (${o.when === 'after' ? 'after' : 'before'} the combat): eliminate your
+      <select id="tm-hw-own">${o.mine.map(opt).join('')}</select> and their <select id="tm-hw-their">${o.theirs.map(opt).join('')}</select> (same type)</span>
+      <span class="tm-acts"><button class="btn-primary btn-sm" id="tm-hw-go">Trade</button></span> <span class="text-xs" id="tm-hw-msg"></span>`;
+    box.appendChild(row);
+    row.querySelector('#tm-hw-go').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try { await S.ctx.api.tmHolyWar(S.game.id, { own: row.querySelector('#tm-hw-own').value, theirs: row.querySelector('#tm-hw-their').value }); S.ctx.reload(); }
+      catch (err) { row.querySelector('#tm-hw-msg').textContent = 'Not done: ' + err.message; e.target.disabled = false; }
+    });
+  }).catch(() => {});
 }
 
 // ── Combat (13.2, 13.3, 14, 15.1) ──────────────────────────────────────────
@@ -1520,7 +1782,7 @@ function syncVars() {
   });
 }
 function persistVar(k, label) {
-  if (!S || S.ctx.readOnly()) return;
+  if (!freeEdit()) return;
   const st = S.vars[k], key = VARS[k];
   st.dirty = true;
   if (label) S.ctx.log(label);
@@ -1618,9 +1880,9 @@ function renderMinors() {
       if (st.resolved) return `<div class="pip-minor-maj resolved">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">—</span></div>`;
       if ((st.banned || []).includes(p)) return `<div class="pip-minor-maj resolved" title="Declared war on it: no marker for the rest of the game (9.4)">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">⚔ out</span></div>`;
       return `<div class="pip-minor-maj">${pswatch(p)}${tag}${nm}
-        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="-1" ${inf <= 0 || ro ? 'disabled' : ''}>−</button>
+        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="-1" ${inf <= 0 || !freeEdit() ? 'disabled' : ''}>−</button>
         <span class="pip-minor-val">${inf}</span>
-        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="1" ${inf >= 6 || ro ? 'disabled' : ''}>＋</button></div>`;
+        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="1" ${inf >= 6 || !freeEdit() ? 'disabled' : ''}>＋</button></div>`;
     }).join('');
     const ctrl = minorControl(m), ctrlPl = playerOf(ctrl);
     const choices = m === 'papacy'
@@ -1637,7 +1899,7 @@ function renderMinors() {
       ${st.resolved ? '<div class="pip-minor-resolved">Resolved this turn</div>' : ''}
       <div class="pip-minor-control">
         <span class="pip-minor-control-lbl">Control</span>${ctrlSw}
-        <select class="pip-minor-control-sel" data-m="${m}" ${ro ? 'disabled' : ''}>${opts}</select>
+        <select class="pip-minor-control-sel" data-m="${m}" ${!freeEdit() ? 'disabled title="Set by the game\'s actions (alliances, activation, the Papal election); the moderator corrects it"' : ''}>${opts}</select>
       </div>
       <div class="pip-minor-majs">${rows}</div>
       <button class="pip-minor-resolve" data-m="${m}" ${st.resolved || ro ? 'disabled' : ''}>Resolve</button>
@@ -1838,9 +2100,12 @@ function diploPieces() {
     if (c && slotOf(`dip.${c}.${m}`)) out.push({ kind: 'piece', type: 'allied', space: `dip.${c}.${m}`, derived: true, solid: true, title: `${powerName(m)} allied to ${powerName(c)} (Minor Powers tab)` });
   });
   const gv = S.game.game_variables || {};
-  if (gv.peace_alcacovas) {
+  const alcT = gv.alcacovas_turn;
+  if (gv.peace_alcacovas && (alcT == null || turnNow() <= alcT + 1)) {
     const free = [1, 2, 3, 4].map(i => 'treaty.' + i).find(id => !S.markers.some(m => m.space === id)) || 'treaty.1';
-    out.push({ kind: 'piece', type: 'alcacovas', space: free, derived: true, title: 'Peace of Alcaçovas in force (toggle)' });
+    const second = alcT != null && turnNow() > alcT;
+    out.push({ kind: 'piece', type: 'alcacovas', space: free, derived: true, ...(second ? { face: 'back' } : {}),
+               title: alcT == null ? 'Peace of Alcaçovas in force' : `Peace of Alcaçovas in force: Portugal and Spain may not go to war until the end of Turn ${alcT + 1}` });
   }
   return out;
 }
@@ -1922,14 +2187,14 @@ function dipCell(id) {
   if (here) {
     const war = here.face === 'back';
     h += `${boardImg(here, 34)} <strong>${war ? 'At war' : 'Allied'}</strong>`;
-    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipflip">${war ? '🤝 Make it an alliance' : '⚔ Make it war'}</button>
+    if (freeEdit()) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipflip">${war ? '🤝 Make it an alliance' : '⚔ Make it war'}</button>
       <button class="btn-ghost btn-sm" data-bact="dipdel">✕ Remove</button></span>`;
   } else if (derived) {
     h += `${boardImg(derived, 34)} <strong>Allied</strong> <span class="text-muted text-xs">set on the Minor Powers tab (its Control)</span>`;
-    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War instead</button></span>`;
+    if (freeEdit()) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War instead</button></span>`;
   } else {
     h += `<span class="text-muted text-xs">nothing here</span>`;
-    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="">🤝 Alliance</button>
+    if (freeEdit()) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="">🤝 Alliance</button>
       <button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War</button></span>`;
   }
   return h + `</div>`;
@@ -1943,7 +2208,7 @@ function renderBoardSide() {
   else if (_sel && S.markers.includes(_sel)) {
     h += `<div class="tm-row"><span class="tm-lbl">Selected</span>${boardImg(_sel)} <strong>${ESC(pieceName(_sel))}</strong>
       <span class="text-muted text-xs">in ${ESC(where(_sel.space))}</span></div>`;
-    if (!ro) h += `<div class="tm-row"><span class="tm-lbl">Move to</span><select id="tm-b-dest">${allDestinations(_sel.space, _sel)}</select>
+    if (freeEdit()) h += `<div class="tm-row"><span class="tm-lbl">Move to</span><select id="tm-b-dest">${allDestinations(_sel.space, _sel)}</select>
         <button class="btn-primary btn-sm" data-bact="move">Move</button>
         ${pieceDef(_sel.type).back ? `<button class="btn-ghost btn-sm" data-bact="flip" title="Turn it over">⇄ Flip</button>` : ''}
         <button class="btn-ghost btn-sm" data-bact="remove" title="Off the boards (back to the box)">✕ Remove</button>
@@ -1953,7 +2218,7 @@ function renderBoardSide() {
     const here = S.markers.filter(m => m.space === _slot);
     h += `<div class="tm-row"><span class="tm-lbl">${ESC(b.name)}</span>${here.length ? here.map(m => `<button class="tm-piece-btn" data-pick="${S.markers.indexOf(m)}" title="Select ${ESC(pieceName(m))}">${boardImg(m, 34)}</button>`).join('') : '<span class="text-muted text-xs">empty</span>'}</div>`;
     const opts = addablePieces(b);
-    if (!ro && opts.length) h += `<div class="tm-row"><span class="tm-lbl">Add a treaty</span><select id="tm-b-add">${opts.map(([t, pc]) => `<option value="${t}">${ESC(pc.name)}</option>`).join('')}</select>
+    if (freeEdit() && opts.length) h += `<div class="tm-row"><span class="tm-lbl">Add a treaty</span><select id="tm-b-add">${opts.map(([t, pc]) => `<option value="${t}">${ESC(pc.name)}</option>`).join('')}</select>
       <button class="btn-secondary btn-sm" data-bact="add">Add</button></div>`;
   } else h += `<div class="tm-row text-muted text-xs">Click a box of the Diplomacy Chart to add or take away an alliance or a war; click a Treaty box for its treaties. The royals move by themselves with the weddings below.</div>`;
   h += weddingTools(ro);
@@ -1977,9 +2242,9 @@ function weddingTools(ro) {
     const alc = b === 'isabella' && sx === 'afonso' && gv.peace_alcacovas;
     return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span>and ${ESC(royalName(sx))}</span>
       <span class="tm-acts"><span class="text-xs">dowry</span>
-        ${ro ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="-1" ${cp <= 0 ? 'disabled' : ''}>−</button>`}
+        ${!freeEdit() ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="-1" ${cp <= 0 ? 'disabled' : ''}>−</button>`}
         <strong>${cp} CP</strong>
-        ${ro ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="1" ${cp >= 5 || (b === 'john' && cp >= 1) ? 'disabled' : ''}>＋</button>`}
+        ${!freeEdit() ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="1" ${cp >= 5 || (b === 'john' && cp >= 1) ? 'disabled' : ''}>＋</button>`}
         <span class="text-muted text-xs">(+${dowryMod(b, cp)})</span>
         ${ro ? '' : alc ? `<button class="btn-primary btn-sm" data-bact="alcacovas">Alcaçovas: married now (1 VP)</button>`
           : `<button class="btn-primary btn-sm" data-bact="wed" data-b="${b}" ${cp < 1 ? 'disabled title="Promote the marriage first (at least 1 CP of dowry)"' : ''}>🎲 Resolve</button>`}</span></div>`;
@@ -2077,6 +2342,58 @@ function vpFrom(raw) {
 // 20.6 / 20.7: whoever controls both Perpignan and Ceret gains 1 VP, only while
 // it holds them; computed from the map, so the old markers are left out.
 const ROUSSILLON_VP = new Set(['vp_roussillon_f', 'vp_roussillon_s']);
+// 22.3 VP the server works out from the map (castle/tm_vp.py conditional): left
+// out of the card's own markers, shown from game_variables.tm_vp_cond.
+const CONDITIONAL_VP = new Set(['vp_granada', 'vp_anfa_m', 'vp_anfa_p', 'vp_tunis', 'vp_oran_m', 'vp_oran_s', 'vp_bejaia_m',
+  'vp_bejaia_s', 'vp_naples_s', 'vp_naples_f', 'vp_milan_f', 'vp_metz_f', 'vp_ragusa_s', 'vp_ragusa_f', 'vp_ragusa_p',
+  'vp_ragusa_m', 'vp_canaries', 'vp_gran_canaria', 'vp_tenerife', 'vp_allah', 'vp_atlantic_3']);
+// Worked out here from the map the page holds (as castle/tm_vp.py conditional), so
+// a map change shows at once; the once-only facts (Allah is Great, Atlantic Coast
+// Supremacy) come from the server's tm_vp_once.
+const CANARY = { 'Gran Canaria': ['galdar', 'telde', 'real_de_las_palmas'], Tenerife: ['anaza', 'acentejo', 'la_laguna', 'taoro'],
+  'El Hierro': ['el_hierro'], Fuerteventura: ['fuerteventura'], 'La Gomera': ['la_gomera'], Lanzarote: ['lanzarote'], 'La Palma': ['benahoare'] };
+function condAll() {
+  const gv = S.game.game_variables || {}, once = gv.tm_vp_once || {}, rulers = gv.rulers || {};
+  const out = Object.fromEntries(PLAYERS.map(p => [p, []]));
+  const held = sid => playerOf(controllerOf(sid));
+  const add = (p, type, label, vp) => out[p].push({ type, label, vp });
+  if (held('granada') === 'muslim') add('muslim', 'vp_granada', 'Granada', 1);
+  if (held('anfa') === 'muslim') add('muslim', 'vp_anfa_m', 'Anfa', 1);
+  if (held('anfa') === 'portugal') add('portugal', 'vp_anfa_p', 'Anfa', 2);
+  if (gv.algiers_regency && held('tunis') === 'muslim') add('muslim', 'vp_tunis', 'Tunis (after the Algiers Regency)', 1);
+  if (gv.cisneros_regent) [['oran', 'Oran'], ['bejaia', 'Béjaïa']].forEach(([sid, nm]) => {
+    if (held(sid) === 'muslim') add('muslim', `vp_${sid}_m`, `${nm} (after Cardinal Cisneros Regent)`, 1);
+  });
+  if (once.allah) add('muslim', 'vp_allah', `Allah is Great: Rome taken (Turn ${once.allah})`, 5);
+  if (rulers.spain === 'cardinal_cisneros') {
+    [['oran', 'Oran'], ['bejaia', 'Béjaïa']].forEach(([sid, nm]) => { if (held(sid) === 'spain') add('spain', `vp_${sid}_s`, `${nm} (Cisneros ruler)`, 1); });
+    if (held('badis') === 'spain' && held('melilla') === 'spain') add('spain', 'vp_badis_melilla', 'Badis and Melilla (Cisneros ruler)', 1);
+  }
+  if (gv.naples_dissolved) {
+    const strat = S.def.spaces.filter(sp => sp.home === 'naples' && sp.type === 'strategic').map(sp => sp.id);
+    [['spain', 'vp_naples_s'], ['france', 'vp_naples_f']].forEach(([p, t]) => {
+      if (held('naples') === p && strat.filter(x => held(x) === p).length >= 2) add(p, t, 'Dynastic rights over Naples', 1);
+    });
+  }
+  if (held('metz') === 'france') add('france', 'vp_metz_f', 'Metz', 1);
+  if (held('milan') === 'france') add('france', 'vp_milan_f', 'Milan', 1);
+  const ff = ((S.vars.vp.cur.flags || {}).france) || {};
+  if (ff.etaples && ff.senlis && gv.treaty_barcelona && held('milan') === 'france'
+      && [held('nice'), held('modena')].includes('france') && [held('florence'), held('venice'), held('genoa')].includes('france')) {
+    add('france', 'vp_treaties', 'Turning to Italy: the three treaties, Milan, Nice or Modena, Florence, Venice or Genoa', 2);
+  }
+  const r = held('ragusa');
+  if (PLAYERS.includes(r)) add(r, 'vp_ragusa_' + { spain: 's', france: 'f', portugal: 'p', muslim: 'm' }[r], 'Ragusa', 1);
+  const owners = {};
+  Object.entries(CANARY).forEach(([isl, sps]) => { const ps = new Set(sps.map(held)); owners[isl] = ps.size === 1 ? [...ps][0] : null; });
+  [['Gran Canaria', 'vp_gran_canaria'], ['Tenerife', 'vp_tenerife']].forEach(([isl, t]) => { if (PLAYERS.includes(owners[isl])) add(owners[isl], t, isl, 1); });
+  const alls = new Set(Object.values(owners));
+  if (alls.size === 1 && PLAYERS.includes([...alls][0])) add([...alls][0], 'vp_canaries', 'All seven Canary Islands', 1);
+  const atl = once.atlantic && typeof once.atlantic === 'object' ? once.atlantic : null;
+  if (atl && !atl.lost) add('portugal', 'vp_atlantic_3', `Atlantic Coast Supremacy (Turn ${atl.turn})`, 3);
+  return out;
+}
+function condVP(p) { return condAll()[p] || []; }
 function roussillonHolder() {
   const a = playerOf(controllerOf('perpignan')), b = playerOf(controllerOf('ceret'));
   return a && a === b && (a === 'spain' || a === 'france') ? a : null;
@@ -2105,7 +2422,7 @@ function vpTypesFor(pl) {
   const tag = { muslim: 'Muslim', spain: 'Spain', france: 'France', portugal: 'Portugal' }[pl];
   return Object.entries(S.def.pieces).filter(([t, pc]) => {
     if (pc.group !== 'vp') return false;
-    if (t === 'vp_nasrid_res' || ROUSSILLON_VP.has(t)) return false;   // the server adds Nasrid Resistance; Roussillon comes from the map
+    if (t === 'vp_nasrid_res' || ROUSSILLON_VP.has(t) || CONDITIONAL_VP.has(t)) return false;   // the server adds these from the map
     if (t.startsWith('noble_vp_')) return pl === 'france';
     if (VP_OWNERS[t]) return VP_OWNERS[t].includes(pl);
     // a Leader Captive marker is the capturer's, and each player wins it once
@@ -2118,23 +2435,38 @@ function computeVP() {
   const V = S.vars.vp.cur;
   const out = Object.fromEntries(PLAYERS.map(p => [p, { base: 0, spaces: [], items: 0, corsairs: 0, home: [], keys: [], strat: [] }]));
   const blocked = new Set(S.markers.filter(m => m.kind === 'status' && (m.type === 'unrest' || m.type === 'plague')).map(m => m.space));
+  const gv0 = S.game.game_variables || {};
   S.def.spaces.forEach(sp => {
-    if ((sp.type !== 'key' && sp.type !== 'strategic') || !inPlay(sp) || blocked.has(sp.id)) return;
+    // as the server (tm_vp.py): Gaeta, Cerignola, Garigliano simple until the Death of Ferrante (21.7);
+    // Algiers nobody's until the Algiers Regency, a Berber home key afterwards (20.2)
+    const typ = ['gaeta', 'cerignola', 'garigliano'].includes(sp.id) && !gv0.naples_dissolved ? 'simple' : sp.type;
+    if ((typ !== 'key' && typ !== 'strategic') || !inPlay(sp) || blocked.has(sp.id)) return;
+    if (sp.id === 'algiers' && !gv0.algiers_regency) return;
+    const home = sp.id === 'algiers' ? 'north_africa' : sp.home;
     const who = controllerOf(sp.id), pl = playerOf(who);
     if (!pl) return;
-    const two = sp.type === 'key' && ['france', 'north_africa', 'portugal'].includes(who) && (sp.home === who || sp.home2 === who);
+    const two = typ === 'key' && ['france', 'north_africa', 'portugal'].includes(who) && (home === who || sp.home2 === who);
     out[pl].base += two ? 2 : 1;
     out[pl].spaces.push(sp.name + (two ? ' ×2' : ''));
-    (two ? out[pl].home : sp.type === 'key' ? out[pl].keys : out[pl].strat).push(sp.name);
+    (two ? out[pl].home : typ === 'key' ? out[pl].keys : out[pl].strat).push(sp.name);
   });
+  // Ottomans Seize Otranto: 2 VP to the Muslim while he holds Otranto (server: tm_vp.py)
+  if ((S.game.game_variables || {}).otranto_seized && playerOf(controllerOf('otranto')) === 'muslim' && !blocked.has('otranto')) {
+    out.muslim.base += 2; out.muslim.spaces.push('Otranto ×2');
+  }
+  // 20.4 Resistance of the Beltranejos: Tui, a key worth 1 VP to Portugal while the Beltranejos hold it (server: tm_vp.py)
+  if ((S.game.game_variables || {}).tui_key && controllerOf('tui') === 'beltranejos' && !blocked.has('tui')) {
+    out.portugal.base += 1; out.portugal.spaces.push('Tui (key)'); out.portugal.keys.push('Tui');
+  }
   const nres = ((S.game.game_variables || {}).tm_nasrid_resistance || []).length;   // −1 per Victory Phase (server)
   const rous = roussillonHolder();
   PLAYERS.forEach(p => {
     out[p].roussillon = p === rous ? 1 : 0;
-    out[p].items = (V.store[p] || []).reduce((t, x) => t + (Number(x.vp) || 0), 0);
+    out[p].items = (V.store[p] || []).filter(x => !CONDITIONAL_VP.has(x.type)).reduce((t, x) => t + (Number(x.vp) || 0), 0);
+    out[p].cond = condVP(p).reduce((t, x) => t + (Number(x.vp) || 0), 0);
     out[p].corsairs = p === 'muslim' ? V.corsairs : 0;
     out[p].nasrid = p === 'spain' ? -nres : 0;
-    out[p].total = out[p].base + out[p].items + out[p].corsairs + out[p].nasrid + out[p].roussillon;
+    out[p].total = out[p].base + out[p].items + out[p].corsairs + out[p].nasrid + out[p].roussillon + out[p].cond;
   });
   return out;
 }
@@ -2385,7 +2717,7 @@ function renderVp() {
   const wrap = document.getElementById('tm-vp-body');
   if (!wrap || !S) return;
   loadHomeCards();
-  const V = S.vars.vp.cur, vp = computeVP(), ro = S.ctx.readOnly(), gv = S.game.game_variables || {};
+  const V = S.vars.vp.cur, vp = computeVP(), ro = S.ctx.readOnly(), ed = freeEdit(), gv = S.game.game_variables || {};
   const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
   wrap.innerHTML = victoryBlock(gv) + surrenderStrip(gv) + '<div class="pip-vp-grid">' + PLAYERS.map(p => {
     const v = vp[p];
@@ -2399,33 +2731,38 @@ function renderVp() {
       lines += `<div class="pip-vp-line"><span>Nasrid Resistance <span class="text-muted text-xs">${t5.length ? `(Turn ${t5.join(', ')})` : '(from Turn 5, while the Nasrids hold out)'}${gv.nasrids_surrender ? `, ended: the Nasrids surrendered in Turn ${gv.nasrids_surrender_turn || '?'}` : ''}</span></span><span>${v.nasrid}</span></div>`;
     }
     if (p === 'spain' || p === 'france') lines += `<div class="pip-vp-line" title="Both Perpignan and Ceret (20.6, 20.7): 1 VP while held"><span>Roussillon <span class="text-muted text-xs">${v.roussillon ? '(Perpignan and Ceret held)' : '(1 VP while holding Perpignan and Ceret)'}</span></span><span>${v.roussillon}</span></div>`;
-    if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${ro || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${ro || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
+    condVP(p).forEach(x => {
+      const img = x.type && S.def.pieces[x.type] ? boardImg({ kind: 'piece', type: x.type }, 22) + ' ' : '';
+      lines += `<div class="pip-vp-line" title="Worked out by CASTLE from the map (22.3): it comes and goes with its condition"><span>${img}${ESC(x.label)} <span class="auto-badge auto-full">⚙</span></span><span>${x.vp}</span></div>`;
+    });
+    if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${!ed || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${!ed || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
     (V.store[p] || []).forEach((it, i) => {
+      if (CONDITIONAL_VP.has(it.type)) return;          // worked out by the server (above)
       const img = it.type && S.def.pieces[it.type] ? boardImg({ kind: 'piece', type: it.type }, 22) + ' ' : '';
-      lines += `<div class="pip-vp-line item"><span>${img}${ESC(it.label)} <button class="pip-vp-del" data-p="${p}" data-i="${i}" title="Remove" ${ro ? 'disabled' : ''}>✕</button></span><span><input class="pip-vp-amt" data-p="${p}" data-i="${i}" type="number" value="${it.vp}" ${ro ? 'disabled' : ''} /></span></div>`;
+      lines += `<div class="pip-vp-line item"><span>${img}${ESC(it.label)} <button class="pip-vp-del" data-p="${p}" data-i="${i}" title="Remove" ${!ed ? 'disabled' : ''}>✕</button></span><span><input class="pip-vp-amt" data-p="${p}" data-i="${i}" type="number" value="${it.vp}" ${!ed ? 'disabled' : ''} /></span></div>`;
     });
     const cm = V.cards[p] || [], dm = derivedCardMarkers(p), all = cm.concat(dm);
     const net = all.reduce((t, m) => t + m.sign, 0);
-    const cmRows = cm.map((m, i) => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><input class="pip-cm-note" data-p="${p}" data-i="${i}" type="text" placeholder="reason (optional)…" value="${ESC(m.note)}" ${ro ? 'disabled' : ''} /><label class="tm-cm-perm" title="Permanent: stays on the card after the deal (the others go when the cards are dealt)"><input type="checkbox" class="tm-perm" data-p="${p}" data-i="${i}" ${m.perm ? 'checked' : ''} ${ro ? 'disabled' : ''}> perm.</label><button class="pip-cm-del" data-p="${p}" data-i="${i}" title="Remove this marker" ${ro ? 'disabled' : ''}>✕</button></div>`).join('')
+    const cmRows = cm.map((m, i) => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><input class="pip-cm-note" data-p="${p}" data-i="${i}" type="text" placeholder="reason (optional)…" value="${ESC(m.note)}" ${!ed ? 'disabled' : ''} /><label class="tm-cm-perm" title="Permanent: stays on the card after the deal (the others go when the cards are dealt)"><input type="checkbox" class="tm-perm" data-p="${p}" data-i="${i}" ${m.perm ? 'checked' : ''} ${!ed ? 'disabled' : ''}> perm.</label><button class="pip-cm-del" data-p="${p}" data-i="${i}" title="Remove this marker" ${!ed ? 'disabled' : ''}>✕</button></div>`).join('')
       + dm.map(m => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><span class="text-xs text-muted" style="font-style:italic">${ESC(m.note)}</span></div>`).join('');
     const kb = keysBeyondHome(p), N = SQ_BOXES[p];
     const notHeld = req.filter(k => controllerOf(k) !== MAIN_POWER[p]).map(k => spaceOf(k).name);
     const inBox = (id) => S.markers.filter(m => m.space === id);
     const dungeon = inBox('dungeon.' + p).filter(m => m.kind === 'leader').map(m => leaderOf(m.id)?.name || m.id);
     const garrison = p === 'france' ? inBox('england_garrison') : [];
-    const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
+    const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${!ed ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
       + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>` : '');
     return `<div class="pip-vp-card">
       <div class="pip-vp-head">${pswatch(p)}<strong>${PLAYER_LABEL[p]}</strong><span class="pip-vp-total">${v.total} VP</span></div>
       <div class="pip-vp-lines">${lines}</div>
-      ${ro ? '' : `<button class="pip-vp-add" data-p="${p}">＋ Add VP</button>`}
+      ${!ed ? '' : `<button class="pip-vp-add" data-p="${p}">＋ Add VP</button>`}
       <div class="pip-vp-cardsrow">
         <span>Card markers <span class="text-muted text-xs">(net ${fmt(net)})</span></span>
-        ${ro ? '' : `<span><button class="pip-vp-cm" data-p="${p}" data-d="1">＋1</button> <button class="pip-vp-cm" data-p="${p}" data-d="-1">−1</button></span>`}
+        ${!ed ? '' : `<span><button class="pip-vp-cm" data-p="${p}" data-d="1">＋1</button> <button class="pip-vp-cm" data-p="${p}" data-d="-1">−1</button></span>`}
       </div>
       <div class="pip-cm-list">${cmRows || '<span class="text-muted text-xs">no card markers</span>'}</div>
       <div class="pip-vp-cardsrow"><span>Fortresses still to place</span>
-        <span>${ro ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${ro ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
+        <span>${!ed ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${!ed ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
       <div class="tm-vp-flags">${flags}</div>
       ${surrenderBlock(p, gv, ro)}
       ${handBlock(p)}
@@ -2437,7 +2774,7 @@ function renderVp() {
   const sum = document.getElementById('tm-vp-sum');
   if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
   wireSurrenders(wrap);
-  if (ro) return;
+  if (!ed) return;
   const redo = (label) => { persistVar('vp', label ? vpLog(label) : null); renderVp(); draw(); };
   wrap.querySelectorAll('[data-cors]').forEach(b => b.addEventListener('click', () => {
     const was = V.corsairs; V.corsairs = Math.max(0, Math.min(12, was + +b.dataset.cors));
@@ -2641,13 +2978,13 @@ export async function renderTmMap(game, ctx) {
   ensureBoardPieces();
   showTab(_tab);
   draw();
-  renderPanel(); renderBoxes(); renderEngage();
+  renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPool(); renderPlague(); renderEvent();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=23');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=25');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
@@ -2667,3 +3004,287 @@ export function tmBusy() {
 // exposed for tests
 export const _tm = { wed: { from: (raw) => wedFrom(raw), suitorOf: (b) => suitorOf(b), royalAlive: (k) => royalAlive(k), marriageOn: (b) => marriageOn(b), alliedHouses: () => [...alliedHouses()], dowryMod }, solve, click: (id) => onPlaceClick(id), setMinorControl: (m, pl) => setMinorControl(m, pl), controllerOf: (id) => controllerOf(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
   vpFor(markers) { const keep = S.markers; S.markers = markers; try { return computeVP(); } finally { S.markers = keep; } } };
+
+// Whose impulse it is (11.0; backend castle/games/tm/impulses.py, PR 9a and 9b, warn mode):
+// the server notes every card played and every pass of the Action Phase, and the CP
+// each impulse spends (its own actions by itself; the others as the player notes them).
+const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 'Move formation over pass', 2],
+  ['naval_transport', 'Naval transport (1 CP per Sea Zone or port entered)', null], ['naval_move', 'Naval move', 1], ['assault', 'Assault fortified space', 1],
+  ['control', 'Control unfortified space', 1], ['unrest', 'Remove unrest', 1], ['regular', 'Recruit regular infantry', 2],
+  ['militia', 'Recruit militia infantry', 1], ['cavalry', 'Recruit cavalry', 3], ['artillery', 'Recruit siege artillery (Aragon, France)', 3],
+  ['squadron', 'Build naval squadron', 2], ['corsair', 'Build corsair (Muslim)', 1], ['escort', 'Build naval escort', 1],
+  ['nao', 'Build Nao (from Turn 3)', 2], ['fortress_settlement', 'Build fortress (settlement)', 2], ['fortress_main', 'Build fortress (main map)', 3],
+  ['piracy', 'Initiate piracy', 2], ['influence', 'Buy diplomatic influence', null], ['foreign_war', 'Fight foreign war', 1],
+  ['consolidate', 'Consolidate power (France)', 1], ['north_sea', 'Improve North Sea Trade (France)', 2], ['marriage', 'Promote marriage (the dowry)', null],
+  ['other', 'Other (say which)', null]];
+// The action menu (backend castle/games/tm/actions.py): every action of the Player
+// Card with its cost now; those CASTLE carries out have their legal places and a
+// Do button, refused past the CP left; the others say where they are done.
+let _menu = { key: null, data: null, loading: false };
+const _menuSel = {};   // what is chosen in each select, kept across redraws
+function menuHtml(last, used, total) {
+  const gv = S.game.game_variables || {};
+  const key = `${S.game.id}:${gv.tm_impulse.turn}:${gv.tm_impulse.n}:${used}:${total}:${JSON.stringify(gv.tm_markers || []).length}`;
+  if (_menu.key !== key && !_menu.loading) {
+    _menu.loading = true;
+    S.ctx.api.tmActions(S.game.id, S.ctx.faction()).then(d => { _menu = { key, data: d, loading: false, err: _menu.err }; renderImpulse(); })
+      .catch(() => { _menu = { key, data: null, loading: false }; });
+  }
+  const m = _menu.data;
+  if (!m || !m.budget) return `<div class="tm-row text-xs text-muted">Loading the actions…</div>`;
+  const left = m.budget.left;
+  const row = (a) => {
+    const cost = a.free ? `free (${a.free} left)` : a.cost != null ? `${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
+    const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
+    if (a.server) {
+      const off = a.why_not || tooDear;
+      return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
+        ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
+          : `<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${o.full ? ` disabled title="${ESC(o.full)}"` : o.cp != null && o.cp > left ? ' disabled' : _menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}${o.full ? ' (no counter left, 17.1)' : ''}</option>`).join('')}</select>
+             <button class="btn-primary btn-sm" data-act="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do</button>`}</div>`;
+    }
+    return `<div class="tm-act map${tooDear ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
+      <span class="text-muted">${ESC(a.how || '')}</span></div>`;
+  };
+  // what can be done now first; what cannot (no legal place, not this power, not enough CP) folded away
+  const can = (a) => a.free || a.cost == null || (a.cost_min ?? a.cost) <= left;
+  const now = m.actions.filter(a => a.server && !a.why_not && can(a)), map = m.actions.filter(a => !a.server && can(a));
+  const off = m.actions.filter(a => !now.includes(a) && !map.includes(a));
+  return `<details class="tm-menu" data-fold="menu" ${_menuSel._closed ? '' : 'open'}><summary><strong>📋 Actions: ${left} CP left</strong> <span class="text-muted">of ${m.budget.total}</span>
+      <span class="auto-badge auto-full" title="CASTLE carries these out and counts their CP">⚙ auto</span></summary>
+    ${(m.grants || []).length ? `<div class="text-xs" style="margin:.15rem 0">🃏 ${ESC((m.from || []).join(', '))}: ${(m.grants || []).map(ESC).join(' · ')}</div>` : ''}
+    ${left <= 0 ? '<div class="text-xs text-muted">No CP left in this impulse.</div>' : ''}
+    ${now.length ? `<div class="tm-acts">${now.map(row).join('')}</div>` : ''}
+    ${map.length ? `<div class="text-xs text-muted" style="margin-top:.2rem">On the map (CASTLE counts their CP when you do them):</div>
+    <div class="tm-acts">${map.map(row).join('')}</div>` : ''}
+    ${off.length ? `<details class="text-xs" data-fold="off" style="margin-top:.2rem" ${_menuSel._offOpen ? 'open' : ''}><summary class="text-muted">Not possible now (${off.length})</summary>
+      <div class="tm-acts">${off.map(row).join('')}</div></details>` : ''}
+    <span class="error-msg" id="tm-act-err">${ESC(_menu.err || '')}</span></details>`;
+}
+// The force pool (17.1), for everyone to read: each power's counters, how many
+// are in use (on the map, on cards and boxes, waiting on the Turn Track) and how
+// many are left to build. Builds are made from the action menu (or by the moderator).
+let _poolPower = null, _poolOpen = false;
+function renderPool() {
+  const sec = document.getElementById('tm-board-section'); if (!sec || !S || !S.def) return;
+  let box = document.getElementById('tm-pool');
+  if (!box) {
+    box = document.createElement('details'); box.id = 'tm-pool'; box.className = 'tm-tool text-sm'; box.style.margin = '.3rem 0';
+    box.addEventListener('toggle', () => { if (_poolOpen !== box.open) { _poolOpen = box.open; renderPool(); } });
+    sec.insertBefore(box, document.getElementById('tm-board-body'));
+  }
+  const all = [...new Set(Object.values(S.def.catalog).map(c => c.power))];
+  const me = S.ctx.faction();
+  const mine = all.filter(p => S.def.powers[p]?.player === me);
+  const rest = all.filter(p => !mine.includes(p)).sort((a, b) => powerName(a).localeCompare(powerName(b)));
+  if (!_poolPower || !all.includes(_poolPower)) _poolPower = mine[0] || 'castile';
+  let h = `<summary><strong>📦 Force pool</strong> <span class="text-muted text-xs">the counters each power has left to build (17.1)</span></summary>`;
+  if (_poolOpen) {
+    const opt = (p) => `<option value="${p}"${p === _poolPower ? ' selected' : ''}>${ESC(powerName(p))}</option>`;
+    h += `<div class="tm-row"><span class="tm-lbl">Power</span><select id="tm-pool-power">${mine.map(opt).join('')}${mine.length ? '<option disabled>──────</option>' : ''}${rest.map(opt).join('')}</select></div>`;
+    const ORDER = ['inf', 'reg', 'cav', 'art', 'order', 'ns'];
+    const cts = Object.entries(S.def.catalog).filter(([, c]) => c.power === _poolPower)
+      .sort(([a, x], [b, y]) => ORDER.indexOf(x.unit) - ORDER.indexOf(y.unit) || Math.max(...x.faces.map(f => f.v)) - Math.max(...y.faces.map(f => f.v)) || a.localeCompare(b));
+    const rows = cts.map(([ct, c]) => {
+      const used = S.markers.filter(m => m.kind === 'unit' && m.ctype === ct);
+      const places = {};
+      used.forEach(m => { const n = placeName(m.space) + (m.lent_to ? ` (lent to ${powerName(m.lent_to)})` : ''); places[n] = (places[n] || 0) + 1; });
+      const list = Object.entries(places).sort().map(([k, n]) => n > 1 ? `${ESC(k)} ×${n}` : ESC(k)).join(', ');
+      const faces = [...new Set(c.faces.map(f => f.face ? `${f.v}${FACE_SHORT[f.face] || f.face}` : `${f.v}`))].join(' / ');
+      const left = (c.count || 0) - used.length;
+      return `<tr><td>${ESC(UNIT_LABEL[c.unit] || c.unit)}${c.special ? ' <span class="text-muted">(special)</span>' : ''}</td><td>${ESC(faces)}</td>
+        <td style="text-align:center"><strong${left <= 0 ? ' class="tm-warn"' : ''}>${left}</strong> of ${c.count || 0}${left < 0 ? `<div class="tm-warn" title="A loss was made with counters the pool lacks (5.3): re-make the stacks of this unit with fewer counters">${-left} too many: tidy the stacks</div>` : ''}</td>
+        <td class="text-muted text-xs">${list || '—'}</td></tr>`;
+    }).join('');
+    const naos = S.def.naos.filter(n => n.power === _poolPower);
+    h += rows ? `<table class="text-xs" style="border-collapse:collapse;width:100%"><thead><tr class="text-muted"><th style="text-align:left">Unit</th><th style="text-align:left">Counter</th><th>Left to build</th><th style="text-align:left">In use</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<div class="text-muted text-xs">No counters of its own.</div>';
+    if (naos.length) h += `<div class="text-xs" style="margin-top:.2rem">⚓ Naos: <strong>${naosOffMap(_poolPower).length}</strong> of ${naos.length} off the map</div>`;
+    h += `<div class="text-muted text-xs" style="margin-top:.2rem">A counter on the Turn Track is still in use until it comes back at the start of the next turn. An infantry counter is a regular (R) on one face and militia (M) on the other; NS is a naval squadron.</div>`;
+  }
+  box.open = _poolOpen;
+  box.innerHTML = h;
+  box.querySelector('#tm-pool-power')?.addEventListener('change', (e) => { _poolPower = e.target.value; renderPool(); });
+}
+function renderImpulse() {
+  const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
+  let bar = document.getElementById('tm-impulse');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'tm-impulse'; bar.className = 'tm-tool text-sm'; bar.style.margin = '.3rem 0';
+    sec.insertBefore(bar, document.getElementById('tm-board-body')); }
+  const gv = S.game.game_variables || {}, st = gv.tm_impulse;
+  if (!st || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) { bar.hidden = true; return; }
+  const me = S.ctx.faction(), ro = S.ctx.readOnly();
+  const imps = (st.log || []).filter(e => e.kind !== 'response');
+  const last = imps.slice(-1)[0];
+  const what = (e) => e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
+  const inHeadline = last && last.kind === 'headline';
+  const sp = gv.tm_spring;
+  if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }
+  let h = inHeadline ? `📰 <strong>Headline Event</strong> · treated as an impulse (10), never extended` : `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
+    ${st.current ? `${st.current === me ? '<strong>your impulse next</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse next`}` : 'everybody has passed'}
+    <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and the CP of each impulse, and warns, in the journal and the Problems list, when something goes out of order or beyond the CP. It does not refuse yet; the action menu below does refuse what goes beyond the CP left.">(warn only)</span>`;
+  if (last && last.kind !== 'pass' && last.kind !== 'headline_end') {
+    const ext = (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
+    const total = (last.cp || 0) + ext;
+    const spent = (last.spent || []);
+    const used = spent.reduce((t, x) => t + (x.cp || 0), 0);
+    const lab = (a) => (TM_ACTIONS.find(x => x[0] === a) || [a, a])[1];
+    h += `<div class="tm-row text-xs" style="margin-top:.2rem"><span class="tm-lbl">${ESC(PLAYER_LABEL[last.player] || last.player)}</span>
+      ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
+      · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
+    if (!ro && last.player === me) h += menuHtml(last, used, total);
+    if (!ro && last.player === me) {
+      h += `<div class="tm-row text-xs"><span class="tm-lbl" title="For what the menu does not carry out, or what was done by hand">Or note by hand</span>
+        <select id="tm-cp-act">${TM_ACTIONS.filter(a => !['move_clear', 'move_pass', 'assault', 'piracy'].includes(a[0])).map(a => `<option value="${a[0]}" data-cost="${a[2] ?? ''}">${ESC(a[1])}${a[2] != null ? ` (${a[2]} CP)` : ''}</option>`).join('')}</select>
+        <input id="tm-cp-n" type="number" min="0" max="10" placeholder="CP" style="width:3.2rem" title="Leave empty for the action's cost; required when it varies">
+        <input id="tm-cp-note" placeholder="where / what" style="width:9rem">
+        <button class="btn-secondary btn-sm" data-cp="spend" title="Moves, assaults and piracy are counted by the server itself">Note it</button>
+        ${last.kind === 'event' ? `<span style="margin-left:.6rem">the event gave <input id="tm-cp-ev" type="number" min="0" max="10" value="${last.cp || 0}" style="width:3rem"> CP <button class="btn-ghost btn-sm" data-cp="event">Set</button></span>` : ''}
+        <span class="error-msg" id="tm-cp-err"></span></div>`;
+    }
+  }
+  // 21.7: a Christian power not allied with the Papacy may declare war on it, on its impulse, for one random card
+  const mainOf = { spain: 'spain', france: 'france', portugal: 'portugal' };
+  if (!ro && mainOf[me] && (st.current === me || (last && last.kind !== 'pass' && last.player === me)) && gv.papacy_ally !== me
+      && !(gv.tm_markers || []).some(m => m.kind === 'piece' && m.type === 'allied' && m.space === `dip.${mainOf[me]}.papacy`)) {
+    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
+      <span class="error-msg" id="tm-papwar-err"></span></div>`;
+  }
+  // 21.7 Treaty of Senlis: France may sign it by extending its impulse
+  const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
+  if (!ro && me === 'france' && S.ctx.senlis && (st.current === me || (last && last.kind !== 'pass' && last.player === me))
+      && !ffl.senlis && (S.game.current_turn || 1) >= 3
+      && !(gv.tm_markers || []).some(m => m.kind === 'unit' && (m.space === 'war_burgundy' || m.space === 'war_brittany'))) {
+    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-senlis="1" title="21.7: France extends its impulse to sign it">✒ Sign the Treaty of Senlis…</button></div>`;
+  }
+  if (!ro && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && (st.current === me || (last && last.kind !== 'pass' && last.player === me))) {
+    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-barcelona="1" title="21.7 (a): France extends its impulse to sign it">✒ Sign the Treaty of Barcelona…</button></div>`;
+  }
+  bar.hidden = false;
+  bar.innerHTML = h;
+  bar.querySelector('[data-senlis]')?.addEventListener('click', () => S.ctx.senlis());
+  bar.querySelector('[data-barcelona]')?.addEventListener('click', () => S.ctx.barcelona());
+  bar.querySelector('[data-papwar]')?.addEventListener('click', async (ev) => {
+    if (!confirm('Declare war on the Papacy? One random card from your hand is discarded (21.7).')) return;
+    ev.currentTarget.disabled = true;
+    try { await S.ctx.api.tmPapacyWar(S.game.id, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { ev.currentTarget.disabled = false; const x = bar.querySelector('#tm-papwar-err'); if (x) x.textContent = e.message; }
+  });
+  const err = (e) => { const x = bar.querySelector('#tm-cp-err'); if (x) x.textContent = e.message; };
+  bar.querySelector('[data-cp="spend"]')?.addEventListener('click', (ev) => {
+    const n = bar.querySelector('#tm-cp-n').value;
+    ev.currentTarget.disabled = true;
+    S.ctx.api.tmCp(S.game.id, { action: bar.querySelector('#tm-cp-act').value, cp: n === '' ? null : parseInt(n, 10),
+      note: bar.querySelector('#tm-cp-note').value || '' }, S.ctx.faction()).then(() => S.ctx.reload())
+      .catch(e => { ev.currentTarget.disabled = false; err(e); });
+  });
+  bar.querySelector('[data-fold="menu"]')?.addEventListener('toggle', (e) => { _menuSel._closed = !e.currentTarget.open; });
+  bar.querySelector('[data-fold="off"]')?.addEventListener('toggle', (e) => { _menuSel._offOpen = e.currentTarget.open; });
+  bar.querySelectorAll('[data-actc]').forEach(x => x.addEventListener('change', () => { _menuSel[x.dataset.actc] = x.value; }));
+  bar.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
+    const key = b.dataset.act, sel = bar.querySelector(`[data-actc="${key}"]`);
+    const e2 = bar.querySelector('#tm-act-err');
+    if (!sel || !sel.value) { e2.textContent = 'Choose where first'; return; }
+    _menu.err = '';
+    bar.querySelectorAll('[data-act]').forEach(x => { x.disabled = true; });
+    _menu.err = '';
+    try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice: sel.value }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { _menu.err = e.message; renderImpulse(); }
+  }));
+  bar.querySelector('[data-cp="event"]')?.addEventListener('click', () =>
+    S.ctx.api.tmEventCp(S.game.id, { cp: parseInt(bar.querySelector('#tm-cp-ev').value, 10) || 0 }, S.ctx.faction())
+      .then(() => S.ctx.reload()).catch(err));
+}
+
+// A move out of a Plague space waiting for its losses (13.1; backend castle/games/tm/plague.py).
+// A card event waiting for its player's choices (games/tm/events.py): the form the
+// server sent (one select per single choice, a checkbox list per multiple), or
+// "do it by hand", which clears it.
+const HAND_DRAFT = {};     // the card chosen in a hand field, kept across redraws
+function renderEvent() {
+  const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
+  let box = document.getElementById('tm-event');
+  if (!box) { box = document.createElement('div'); box.id = 'tm-event'; box.className = 'tm-tool text-sm'; box.style.margin = '.3rem 0';
+    sec.insertBefore(box, document.getElementById('tm-board-body')); }
+  const p = (S.game.game_variables || {}).tm_event;
+  if (!p || !p.form) { box.hidden = true; box.innerHTML = ''; return; }
+  const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && ((p.asks || p.player) === me || S.ctx.canEnable());
+  const queued = ((S.game.game_variables || {}).tm_event_queue || []).length;
+  const field = (f) => {
+    // a card of a hand: the form names none (the game's variables are the table's); filled below from the asker's own hand
+    if (f.hand) return `<label class="text-xs" style="display:block;margin:.2rem 0">${ESC(f.label)}:
+      <select data-evf="${ESC(f.key)}" data-evhand="${ESC(f.key)}"><option value="">${f.min === 0 ? '(none)' : 'loading your hand…'}</option></select></label>`;
+    const opts = f.options || [];
+    if (f.max === 1) return `<label class="text-xs" style="display:block;margin:.2rem 0">${ESC(f.label)}:
+      <select data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select></label>`;
+    return `<div class="text-xs" style="margin:.2rem 0">${ESC(f.label)} <span class="text-muted">(choose ${f.min === f.max ? f.min : `${f.min} to ${f.max}`})</span>
+      ${opts.length > 30 ? `<input type="search" data-evq="${ESC(f.key)}" placeholder="Filter…" style="font-size:.75rem;margin-left:.4rem;width:10rem">` : ''}
+      <div style="max-height:9rem;overflow:auto;border:1px solid var(--line,#ccc);padding:.2rem .4rem;columns:3 11rem">${opts.map(o =>
+        `<label style="display:block" data-evl="${ESC(f.key)}"><input type="checkbox" data-evm="${ESC(f.key)}" value="${ESC(o.value)}"> ${ESC(o.label)}</label>`).join('')}</div></div>`;
+  };
+  box.hidden = false;
+  box.innerHTML = `🃏 <strong>${ESC(p.name || p.nid)}</strong> <span class="auto-badge auto-${p.level === 'auto' ? 'full' : 'partial'}">⚙ ${p.level === 'auto' ? 'auto' : 'partial'}</span>: ${ESC(p.form.title)}, for ${ESC(PLAYER_LABEL[p.asks || p.player] || p.asks || p.player)}${p.form.text ? ` · ${ESC(p.form.text)}` : ''}${queued ? ` <span class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</span>` : ''}
+    ${mine ? `<div>${p.form.fields.map(field).join('')}
+      <button class="btn-primary btn-sm" data-ev="go">Apply</button>
+      ${S.ctx.faction() === 'moderator' ? '<button class="btn-ghost btn-sm" data-ev="skip" title="Moderator: CASTLE does nothing more with this event, you apply it by hand on the map">Do it by hand</button>' : ''}
+      <span class="error-msg" id="tm-ev-err"></span></div>`
+      : '<div class="text-muted text-xs">Waiting for its player to choose.</div>'}`;
+  const handFields = mine ? p.form.fields.filter(f => f.hand) : [];
+  if (handFields.length) {
+    const draftKey = (f) => `${p.nid}|${p.turn}|${f.key}`;
+    S.ctx.api.getHand(S.game.id, p.asks || p.player).then(cards => {
+      handFields.forEach(f => {
+        const sel = box.querySelector(`[data-evhand="${f.key}"]`);
+        if (!sel) return;
+        const ok = (c) => c.state === 'in_hand' && (f.hand.resources || !['naval', 'caravan'].includes(c.deck_type))
+          && !(f.hand.exclude.includes('home') && c.card?.is_home_card) && !(f.hand.exclude.includes('bull') && c.card?.card_natural_id === 'TM-130')
+          && !(f.hand.exclude.includes('mandatory') && (c.card?.card_type === 'mandatory' || c.card?.mandatory_event))
+          && (!f.hand.only || f.hand.only.includes(c.id));
+        const list = (cards || []).filter(ok);
+        sel.innerHTML = `<option value="">${f.min === 0 ? '(none)' : list.length ? 'choose…' : 'no card you may choose'}</option>`
+          + list.map(c => `<option value="${c.id}"${HAND_DRAFT[draftKey(f)] === String(c.id) ? ' selected' : ''}>${['naval', 'caravan'].includes(c.deck_type) ? 'Resource: ' : ''}${ESC(c.card?.name || '?')}${c.card?.ops_value != null ? ` (${c.card.ops_value} CP)` : ''}</option>`).join('');
+        sel.addEventListener('change', () => { HAND_DRAFT[draftKey(f)] = sel.value; });
+      });
+    }).catch(e => { const x = box.querySelector('#tm-ev-err'); if (x) x.textContent = 'Your hand could not be read: ' + e.message; });
+  }
+  const send = async (btn, body) => {
+    btn.disabled = true;
+    try { await S.ctx.api.tmEvent(S.game.id, body); S.ctx.reload(); }
+    catch (e) { btn.disabled = false; box.querySelector('#tm-ev-err').textContent = e.message; }
+  };
+  box.querySelector('[data-ev="go"]')?.addEventListener('click', (ev) => {
+    const answers = {};
+    p.form.fields.forEach(f => {
+      if (f.max === 1) { const v = box.querySelector(`[data-evf="${f.key}"]`)?.value; answers[f.key] = v ? [v] : []; }
+      else answers[f.key] = [...box.querySelectorAll(`[data-evm="${f.key}"]:checked`)].map(x => x.value);
+    });
+    send(ev.currentTarget, { action: 'answer', answers });
+  });
+  box.querySelector('[data-ev="skip"]')?.addEventListener('click', (ev) => send(ev.currentTarget, { action: 'skip' }));
+  box.querySelectorAll('[data-evq]').forEach(q => q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase();
+    box.querySelectorAll(`[data-evl="${q.dataset.evq}"]`).forEach(l => {
+      l.style.display = !t || l.textContent.toLowerCase().includes(t) || l.querySelector('input').checked ? '' : 'none';
+    });
+  }));
+}
+function renderPlague() {
+  const sec = document.getElementById('tm-board-section'); if (!sec || !S) return;
+  let box = document.getElementById('tm-plague');
+  if (!box) { box = document.createElement('div'); box.id = 'tm-plague'; box.className = 'tm-tool text-sm'; box.style.margin = '.3rem 0';
+    sec.insertBefore(box, document.getElementById('tm-board-body')); }
+  const p = (S.game.game_variables || {}).tm_plague;
+  if (!p) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!engState()) pickDraftScope(`plague:${p.from}:${p.hits}`);
+  const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && (p.player === me || S.ctx.canEnable());
+  const avail = (p.picks || []).filter(x => x.cls);
+  box.hidden = false;
+  box.innerHTML = `⚕ <strong>Plague</strong> (13.1): ${ESC(PLAYER_LABEL[p.player] || p.player)}'s move out of ${ESC(placeName(p.from))} lost <strong>${p.hits}</strong> unit${p.hits === 1 ? '' : 's'}${(p.leaders_out || []).length ? ` and ${p.leaders_out.length} leader${p.leaders_out.length === 1 ? '' : 's'} to the Turn Track` : ''}.
+    ${mine ? `<div class="text-xs">Choose which units die: ${picksEditor(avail, 'pl', false)} <button class="btn-primary btn-sm" data-pl="go">Lose these and move on</button> <span class="error-msg" id="tm-pl-err"></span></div>`
+      : '<span class="text-muted text-xs">Waiting for its player to choose the losses.</span>'}`;
+  box.querySelector('[data-pl="go"]')?.addEventListener('click', async (ev) => {
+    ev.currentTarget.disabled = true;
+    try { await S.ctx.api.tmPlague(S.game.id, { losses: readPicks(box, avail, 'pl') }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { ev.currentTarget.disabled = false; box.querySelector('#tm-pl-err').textContent = e.message; }
+  });
+}

@@ -25,12 +25,14 @@ def _board(remove, add):
     return out + copy.deepcopy(add)
 
 
-def test_the_same_as_the_browser_on_120_random_boards():
+def test_the_same_as_the_browser_on_180_random_boards():
     """Boards made and counted by ie-map.js keyCounts / powerProjection in a real
     page (20 November 2026: allied minors' fleets and Tunisia / Tripoli without
-    a LoC among them); the server must give the same, player by player."""
+    a LoC among them; 7 December 2026, recounted with spaces in rebellion, and 60
+    more boards with WoI markers and rebel armies); the server must give the same,
+    player by player."""
     boards = json.loads((HERE / "data_ie_tracks_browser.json").read_text())
-    assert len(boards) == 120
+    assert len(boards) == 180
     for b in boards:
         ms = _board(b["remove"], b["add"])
         for p in T.CAPITAL:
@@ -140,3 +142,46 @@ def test_connections_not_on_the_art_and_their_kinds():
     assert kinds[frozenset(("st_petersburg", "urals"))] == "xmap"
     assert kinds[frozenset(("tsaritsyn", "urals"))] == "xmap"
     assert kinds[frozenset(("moscow", "urals"))] == "tsrr"
+
+
+def test_a_generic_minor_squadron_counts_for_the_ally_of_its_minor():
+    """The generic Minor power squadron belongs to the minor it was built for (its port),
+    and keeps belonging to it out at sea; then 3.3.1 counts it for that minor's ally."""
+    base = T.power_projection(_with(), "uk")
+    ally = {"kind": "piece", "type": "uk_dipl", "space": "greece", "face": 1}
+    in_port = {"kind": "piece", "type": "m_generic_sq", "space": "greece"}
+    at_sea = {"kind": "piece", "type": "m_generic_sq", "space": "east_med", "minor": "greece"}
+    untagged_at_sea = {"kind": "piece", "type": "m_generic_sq", "space": "east_med"}
+    assert T.power_projection(_with(ally, in_port), "uk")["naval"] == base["naval"] + 1
+    assert T.power_projection(_with(ally, at_sea), "uk")["naval"] == base["naval"] + 1
+    assert T.power_projection(_with(ally, untagged_at_sea), "uk")["naval"] == base["naval"]
+    assert T.power_projection(_with(in_port), "uk")["naval"] == base["naval"]          # Greece not the UK's ally
+    pieces = T.board()["pieces"]
+    assert T.fleet_power(_with(), in_port, pieces) == "greece" and T.fleet_power(_with(), at_sea, pieces) == "greece"
+
+
+def test_a_space_in_rebellion_is_no_key():
+    """4.7 and 21.1: while a space contains rebels it cannot be controlled. A WoI marker
+    (20.8) or an always-rebel army takes the key off its owner's count; a pacification
+    marker in a player's space does too, until pacified (12.11). Daniel's report,
+    7 December 2026: Russia with two WoI markers on its keys still counted them."""
+    ms = copy.deepcopy(INITIAL)
+    base = T.key_counts(ms, "russia")["t"]
+    assert T.board()["by_id"]["poland"]["type"] == "key" and T.board()["by_id"]["poland"]["home"] == "russia"
+    woi = ms + [{"kind": "piece", "type": "woi", "space": "poland", "face": 0}]
+    assert T.key_counts(woi, "russia")["t"] == base - 1
+    rebels = ms + [{"kind": "piece", "type": "m_zulu_army", "space": "poland"}]
+    assert T.key_counts(rebels, "russia")["t"] == base - 1
+    pac = ms + [{"kind": "piece", "type": "pacification", "space": "poland", "face": 0}]
+    assert T.key_counts(pac, "russia")["t"] == base - 1
+    # the marker gone, the key counts again
+    assert T.key_counts(ms, "russia")["t"] == base
+
+
+def test_no_land_connection_through_a_space_in_rebellion():
+    ms = copy.deepcopy(INITIAL)
+    reach = T.land_reach(ms, "france")
+    assert "paris" in reach and len(reach) > 1
+    first = next(y for y in sorted(T.board()["adj"]["paris"]) if y in reach and y != "paris")
+    cut = ms + [{"kind": "piece", "type": "woi", "space": first, "face": 1}]
+    assert first not in T.land_reach(cut, "france")

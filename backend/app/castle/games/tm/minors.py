@@ -34,6 +34,17 @@ LINES = {
 }
 INFL_START = {"papacy": {"portugal": 1}, "navarre": {"spain": 1}, "venice": {"muslim": 1, "france": 2},
               "genoa": {"portugal": 2}, "florence": {"france": 1, "muslim": 2}, "naples": {"portugal": 1, "spain": 3}}
+# What moving a marker into each level costs (21.5; printed on the Diplomatic
+# Influence Table): the Papacy and Navarre 1 CP for levels 1-3 and 2 CP for 4-6
+# (Navarre also in 21.7), the Italian states 1 CP throughout.
+INFL_COST = {"papacy": (1, 1, 1, 2, 2, 2), "navarre": (1, 1, 1, 2, 2, 2), "venice": (1,) * 6, "genoa": (1,) * 6,
+             "florence": (1,) * 6, "naples": (1,) * 6}
+
+
+def infl_cost(m: str, to_level: int) -> int:
+    return INFL_COST[m][to_level - 1]
+
+
 POPES = ("paul_ii", "sixtus_iv", "innocent_viii", "alexander_vi", "julius_ii", "leo_x")
 MODES = ("all", "event", "pope", "curia")
 SPANISH = {"castile", "aragon", "spain"}
@@ -93,6 +104,8 @@ def problem(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional
         return "Pick the new Pope"
     if any(k not in PLAYERS or not isinstance(v, int) or isinstance(v, bool) or abs(v) > 12 for k, v in (adj or {}).items()):
         return "Modifiers are whole numbers for the four players"
+    if m == "naples" and (gv or {}).get("naples_dissolved"):
+        return "Naples is no longer a minor power (Death of Ferrante of Naples, 21.7)"
     if minor_state(gv, m, powers)["resolved"]:
         return "Already resolved this turn"
     return None
@@ -166,13 +179,22 @@ def apply(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional[s
         entry["banned"] = list(st["banned"])
     prev = ally_power(m, gv, st)
     winner_player = res["winner"]
+    from .ov_war import venice_barred
+    barred = res["activates"] and venice_barred(gv, m, winner_player)
+    if barred:
+        res = dict(res, barred=True)                     # 20.9: no Muslim ally; 21.6 step 4's deactivation stands
+    if m == "papacy" and res["activates"] and winner_player in ("spain", "france", "portugal"):
+        # 21.7: a Christian winner allied with a Muslim power keeps the Papacy inactive
+        from .diplomacy import relation
+        if any(relation(gv, winner_player, q) == "allied" for q in ("nasrid", "north_africa")):
+            res = dict(res, activates=False, muslim_ally=True)
     if m == "papacy":
         v = winner_player if res["activates"] else "none"
         if (papacy_ally(gv) or "none") != v:
             gv["papacy_ally"] = v
         new = MAIN_POWER[v] if v in PLAYERS else None
     else:
-        new = control_power(m, winner_player) if res["activates"] else None
+        new = None if barred else (control_power(m, winner_player) if res["activates"] else None)
         entry["control"] = new
     raw[m] = entry
     gv["tm_minors"] = raw

@@ -511,9 +511,10 @@ FP_ART = {'italy': ('FP Italy.png', 'FP 1 Card.png'), 'china_japan': ('FP Qing C
           'balkans': ('FP Balkans.png', 'FP Half Card.png'), 'central_europe': ('FP Central Eurpoe.png', 'FP Half Card.png'),
           'low_countries': ('FP Lowlands.png', 'FP Half Card.png'), 'great_game': ('FP Great Game.png', 'FP Half Card.png'),
           'caucasus': ('FP Caucuses.png', 'FP Half Card.png'), 'suez': ('FP Suez Canal.png', 'FP Half Card.png'),
-          'power_projection_1': ('FP Power Projection.png', 'FP 1 Card.png'), 'power_projection_2': ('FP PP 2nd.png', 'FP Half Card.png')}
+          # Power Projection gives no cards, only +1 on industrialization (3.3): one face
+          'power_projection_1': ('FP Power Projection.png',), 'power_projection_2': ('FP PP 2nd.png',)}
 for fid, fn in FLASHPOINTS:
-    piece(f'fp_{fid}', f'Flashpoint: {fn}', list(FP_ART[fid]), 'flashpoint', None, face_names=['', 'card bonus'], flashpoint=fid)
+    piece(f'fp_{fid}', f'Flashpoint: {fn}', list(FP_ART[fid]), 'flashpoint', None, face_names=['', 'card bonus'][:len(FP_ART[fid])], flashpoint=fid)
 
 # ---------------------------------------------------------------- the other boards
 panels, aids = [], []

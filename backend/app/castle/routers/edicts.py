@@ -95,14 +95,17 @@ def _get_game(db: Session, game_id: int) -> castle_models.CastleGame:
 
 
 def _is_moderator(game: castle_models.CastleGame, user: his_models.User) -> bool:
-    if user.role == his_models.UserRole.admin:
-        return True
+    # the moderator's seat only: a site admin has no moderator powers in a game (he may be playing it)
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
 
 
 def _player_for_user(game, user, faction=None):
     matches = [p for p in game.players
                if p.user_id == user.id and p.faction and p.faction != "moderator"]
+    if faction and not any(p.faction == faction for p in matches):
+        from .. import acting                    # the moderator acting for that player
+        s = acting.seat_of(game, user.id, faction)
+        return s if s is not None and s.faction != "moderator" else None
     if faction:
         return next((p for p in matches if p.faction == faction), None)
     return matches[0] if matches else None

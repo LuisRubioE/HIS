@@ -38,11 +38,29 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 
 | Caso | Juego | Turnos | Acciones aceptadas |
 |---|---|---|---|
-| `tm_scripted_4turns.json` | TM | 1 → 5 | 260 (con rescates, beneficios del captor y declaraciones de guerra) |
-| `ie_scripted_3turns.json` | IE | 1 → 4 | 187 (regenerado el 19 de noviembre: las pistas de llaves las mueve el servidor) |
+| `tm_scripted_4turns.json` | TM | 1 → 5 | 260 (regenerado el 7 de diciembre, `--seed 1 --turns 4`; con rescates, beneficios del captor y declaraciones de guerra) |
+| `ie_scripted_3turns.json` | IE | 1 → 4 | 186 (regenerado el 2 de diciembre, `--seed 1 --turns 3`: el jugador que solo guarda sus Objetivos Nacionales pasa solo) |
 | `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 |
 | `pip_full_4turns.json` | PIP | 1 → 5 | 163 (los Edictos de cada turno con Oración Santa y Brujería, que se anulan y deshacen; el Cónclave de invierno resuelto, y con él el reparto) |
-| `tm_full_4turns.json` | TM | 1 → 5 | 328 (además el Espionaje jugado, las Headlines, la Primavera: escolta naval, despliegue, Preparativos de Guerra; y el Invierno con sus tiradas de verdad: comercio, caravanas, recursos que vuelven, colonias que se rellenan) |
+| `tm_full_4turns.json` | TM | 1 → 5 | 299 (regenerado el 7 de diciembre, `MAKE_CASES_TM_MIX=1 --seed 1 --turns 4 --tm-full`: las correcciones del mapa a mano las hace el moderador (Paso 3), la Fase de Matrimonios es automática y el Titular ejecutado es un impulso con sus CP; además el Espionaje jugado, las Headlines, la Primavera: escolta naval, despliegue, Preparativos de Guerra; y el Invierno con sus tiradas de verdad: comercio, caravanas, recursos que vuelven, colonias que se rellenan) |
+
+## Una partida congelada a mitad (Castles of Sand)
+
+`cos_midyear_battle.json` no empieza en la creación de la partida, sino en una
+instantánea manual tomada en 1111: una batalla abierta, con dos tácticas ya
+elegidas en secreto y la tercera por llegar. Así guarda el estado tal como lo
+escribió el código de ese día, que es lo que encuentra el código nuevo en una
+partida en curso en staging. Después siguen 133 órdenes: la batalla tirada,
+el resto del año, el fin del turno de CASTLE y las pujas, el orden y los Main
+Events de 1112. Si un cambio ya no sabe leer ese estado, la orden falla; si lo
+juega distinto, la prueba nombra la parte que diverge.
+
+    cd backend && python -m tests.make_cos_case --out tests/replay_cases/cos_midyear_battle.json
+
+Regenerarlo solo tras un cambio de reglas intencionado, y decirlo en el commit:
+si se regenera para «arreglar» un fallo de compatibilidad, la red deja de servir.
+El reproductor acepta empezar en una instantánea concreta
+(`load_case(url, id, start="manual")`).
 
 Regenerar uno (por ejemplo tras un cambio de reglas intencionado):
 
@@ -56,7 +74,7 @@ cartas de recurso, Espionaje y Preparativos de Guerra en la baraja y, por
 mano del moderador, en la de algún jugador; algunas Zonas Oceánicas
 exploradas; liberaciones del captor; el Espionaje usado):
 
-    cd backend && MAKE_CASES_TM_MIX=1 python -m tests.make_cases tm --tm-full --seed 3 --turns 4 --out tests/replay_cases/tm_full_4turns.json
+    cd backend && MAKE_CASES_TM_MIX=1 python -m tests.make_cases tm --tm-full --seed 1 --turns 4 --out tests/replay_cases/tm_full_4turns.json
 
 El de PIP completo (`MAKE_CASES_PIP_MIX=1`) añade a la baraja las dos cartas que
 anulan Edictos y las pone en alguna mano, y resuelve el Cónclave de invierno

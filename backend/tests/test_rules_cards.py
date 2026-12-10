@@ -90,3 +90,28 @@ def test_passing_over_the_admin_limit():
     assert C.pass_over_admin("pip", admin=1, kept=3, court_intrigues_on_me=True, holds_card_worth_2=False) == (None, 2)
     why, ex = C.pass_over_admin("pip", admin=1, kept=3, court_intrigues_on_me=True, holds_card_worth_2=True)
     assert why.startswith("Court Intrigues") and ex == 0
+
+
+def test_the_catalogue_export_is_public_and_imports_back_unchanged(client, users, db):
+    """GET /api/castle/cards/export (public, the owner's decision of 1 December 2026):
+    the CSV in the import's columns; importing it back changes nothing."""
+    import csv
+    import io
+    from app.castle import models as cm
+    db.add(cm.CastleCard(game_type_code="tm", card_natural_id="TM-EXP1", name="Export, \"quoted\"",
+                         description="Line one\nLine two", card_type="event", deck_type="main", ops_value=3,
+                         ops_value_headline=4, after_event_action="remove", available_from_turn=2))
+    db.commit()
+    r = client.get("/api/castle/cards/export", params={"game_type": "tm"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    rows = {x["card_natural_id"]: x for x in csv.DictReader(io.StringIO(r.text))}
+    assert rows["TM-EXP1"]["description"] == "Line one\nLine two" and rows["TM-EXP1"]["ops_value_headline"] == "4"
+    js = client.get("/api/castle/cards/export", params={"game_type": "tm", "format": "json"}).json()
+    assert any(x["card_natural_id"] == "TM-EXP1" and x["type"] == "event" for x in js)
+    before = client.get("/api/castle/cards/export", params={"game_type": "tm"}).text
+    res = client.post("/api/castle/admin/cards/import", data={"game_type_code": "tm"},
+                      files={"file": ("tm.csv", before.encode(), "text/csv")},
+                      headers={"Authorization": f"Bearer {users['admin']['token']}"})
+    assert res.status_code == 200, res.text
+    assert res.json()["added"] == 0 and not res.json()["errors"]
+    assert client.get("/api/castle/cards/export", params={"game_type": "tm"}).text == before

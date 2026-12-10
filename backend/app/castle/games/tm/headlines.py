@@ -22,8 +22,9 @@ HEADLINE_ALLOWED_TYPES = {"home", "mandatory", "event"}
 SUPPORT_ALLOWED_TYPES = {"home", "event", "response", "combat", "cp"}
 MINOR_POWERS = ["papacy", "navarre", "genoa", "venice", "florence", "naples"]
 
-RANK1_MESSAGE = "Congratulations. You gain 1 VP (don't forget to add it here and in the board)."
-RANK4_MESSAGE = "You lost the event — pick a minor power and add 1 influence there."
+RANK1_MESSAGE = "Congratulations: 1 VP for a Headline Event, on your card."
+RANK4_MESSAGE = ("Your event is not executed; you may move any player's influence marker on a Minor Power "
+                 "one space up or down (10).")
 ESPIONAGE_AS_HEADLINE = ("The Espionage you received can only support your headline or be played for CP, "
                          "never as its event")
 
@@ -70,17 +71,24 @@ def submission_problem(slot: str, *, in_my_hand: bool, deck_type: str, card_type
 
 
 def rank2_outcome(roll: int) -> Tuple[str, str]:
-    """(outcome, message) of the rank-2 die: 5-6 a VP, 3-4 a VP for admin, else nothing."""
+    """(outcome, message) of the rank-2 die (10): 5 or more, 1 VP; below, the player may
+    take points off his ruler's Admin Rating for this turn, one pip each, to reach the 5."""
     if roll >= 5:
-        return "vp", RANK1_MESSAGE
-    if roll >= 3:
-        return "admin_tradeoff", "You might reduce your admin value to get 1 VP."
-    return "none", "Unlucky — no bonus VP for you this time."
+        return "vp", "5 or more: 1 VP, on your card."
+    return "admin_tradeoff", f"You may take {5 - roll} from your ruler's Admin Rating this turn to reach the 5 and gain 1 VP."
 
 
 def tradeoff_cost(roll: int) -> Optional[int]:
-    """Admin lost (and VP gained) by the tradeoff: 1 on a 4, 2 on a 3."""
-    return 1 if roll == 4 else 2 if roll == 3 else None
+    """Admin points the rank-2 player gives up to reach a 5 (10): one a pip; the VP is always 1."""
+    return 5 - roll if 1 <= roll < 5 else None
+
+
+def influence_move(infl: int, delta: int) -> Optional[int]:
+    """Rank 4 (10): a marker one space up or down, 0 to 6; None if it cannot move that way."""
+    if delta not in (1, -1):
+        return None
+    n = infl + delta
+    return n if 0 <= n <= 6 else None
 
 
 def after_turn(current_rank: int, player_rank: Optional[int]) -> Tuple[str, int]:

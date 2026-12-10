@@ -124,12 +124,12 @@ def test_the_routes(new_game, admin_api, db):
     gid = g["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {
         "tm_board": True, "tm_markers": _explored("ocean_2", "spain")["tm_markers"]}})
-    r = admin_api("POST", f"/games/{gid}/tm/cartography", json={"zone": "ocean_2", "player": "spain"}).json()
+    r = admin_api("POST", f"/games/{gid}/tm/cartography", json={"zone": "ocean_2", "player": "spain", "award": True}).json()
     assert r["zone_name"] == "Ocean Zone 2" and r["left"] == 1
     db.expire_all()
     game = db.get(cm.CastleGame, gid)
     assert game.game_variables["tm_vp"]["store"]["spain"][-1]["type"] == "cart_ocean_2"
-    bad = admin_api("POST", f"/games/{gid}/tm/cartography", json={"zone": "ocean_2", "player": "spain"}, ok=False)
+    bad = admin_api("POST", f"/games/{gid}/tm/cartography", json={"zone": "ocean_2", "player": "spain", "award": True}, ok=False)
     assert bad.status_code == 400 and "One Cartography" in bad.text
     # no wedding before Turn 3, and the Death Table only with someone at risk
     assert admin_api("POST", f"/games/{gid}/tm/weddings", json={"action": "death"}, ok=False).status_code == 400

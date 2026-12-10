@@ -208,6 +208,11 @@ def _cost(port: Port, a: str, b: str):
     return raw
 
 
+def _alc_in_force(gv: dict, turn: int) -> bool:
+    from .alcacovas import in_force
+    return in_force(gv, turn)
+
+
 def dow_options(port: Port, player: str) -> list:
     """Every declaration this player's powers may make now, with its cost, and
     the ones he may not, with the reason."""
@@ -240,6 +245,8 @@ def dow_options(port: Port, player: str) -> list:
                 why = "already resolved this turn"
             elif start and _key(by, tgt) in start.get("war", []):
                 why = "peace was made with it in this Diplomacy Phase"
+            elif {by, tgt} == {"portugal", "spain"} and _alc_in_force(gv, turn):
+                why = f"the Peace of Alcaçovas binds Portugal and Spain until the end of Turn {int(gv['alcacovas_turn']) + 1} (20.4)"
             elif tgt == "spain" and by == "north_africa" and (not gv.get("muley_hacen_zahara") or turn in (2, 3)):
                 why = "not before Muley Hacen Seizes Zahara, nor on Turns 2 and 3"
             elif tgt == "navarre":
@@ -294,6 +301,11 @@ def state(port: Port, uid=None, uname="system") -> Optional[dict]:
         # this turn went on to the Headlines before these segments existed
         return {"turn": turn, "stage": "done", "captives": [], "war": {}}
     caps = captives(gv)
+    from .deals import no_roll
+    waived = no_roll(gv, turn)                  # agreed in the negotiations (9.1): no benefit roll
+    for c in caps:
+        if c["id"] in waived:
+            c["no_roll"] = True
     st = {"turn": turn, "stage": "ransom", "captives": caps,
           "war": {"order": _players(port), "idx": 0, "step": "declare", "done": [], "queue": [], "cur": None}}
     _save(port, st)
@@ -320,7 +332,7 @@ def _advance(port: Port, st, uid, uname):
     turn = port.turn
     if st["stage"] == "ransom":
         open_ = [c for c in st["captives"] if c["status"] == "open"]
-        rolls = [c for c in st["captives"] if c["status"] == "kept" and c["captor"] in ORDER
+        rolls = [c for c in st["captives"] if c["status"] == "kept" and c["captor"] in ORDER and not c.get("no_roll")
                  and (c["roll"] is None or (isinstance(c["roll"], dict) and c["roll"].get("ok") and not c["roll"].get("choice")))]
         if not open_ and not rolls:
             st["stage"] = "war"
@@ -450,6 +462,8 @@ def benefit(port: Port, player: str, lid: str, action: str, spaces: Optional[lis
     if action in ("roll", "skip"):
         if c["roll"] is not None:
             raise ValueError("Already decided")
+        if c.get("no_roll") and action == "roll":
+            raise ValueError("No roll for him: agreed in the negotiations (9.1)")
         if action == "skip":
             c["roll"] = "skip"
         else:
@@ -505,6 +519,9 @@ def _set_relation(gv: dict, a: str, b: str, rel: str):
     slot = _slot(a, b)
     ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)
           and not (m.get("kind") == "piece" and m.get("type") == "allied" and m.get("space") == slot)]
+    if rel is None:                                    # no marker: neither at war nor allied
+        gv["tm_markers"] = ms
+        return
     m = {"kind": "piece", "type": "allied", "space": slot}
     if rel == "war":
         m["face"] = "back"
@@ -574,6 +591,10 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
     if not warprep and paid < total:
         raise ValueError(f"The declarations cost {total} CP; the cards chosen give {paid}")
     port.discard(list(pay))
+    drew = None
+    if warprep:                                       # TM-097: "After playing this event for either option, draw 1 card."
+        f = getattr(port, "draw_main", None)
+        drew = bool(f and f(player, uid, uname))
     gv = dict(port.gv or {})
     mins = dict(gv.get("tm_minors") or {})
     for by, tgt in seen:
@@ -589,7 +610,8 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
     port.save_gv(gv)
     port.log(uid, uname, "tm_dow", {
         "faction": player, "wars": [{"by": NAMES[b], "target": NAMES[t]} for b, t in sorted(seen)],
-        "cost": total, "paid": [cards[p]["name"] for p in pay], "war_preparations": warprep})
+        "cost": total, "paid": [cards[p]["name"] for p in pay], "war_preparations": warprep,
+        **({"drew": drew} if warprep else {})})
     # the Muslim may bring in his other power (9.4 1a); the minors resolve (step 4)
     muslim_hit = sorted({t for _b, t in seen if t in ("nasrid", "north_africa")})
     w["queue"] = [t for _b, t in sorted(seen) if t in MINORS]
@@ -647,6 +669,12 @@ def _next_minor(port: Port, st, uid, uname):
         winner = next(p for p in L["act"] if any(r["faction"] == p and r["total"] == best for r in rolls))
         port.log(uid, uname, "tm_minor_dow_resolved", {
             "minor": NAMES[m], "rolls": rolls, "winner": winner, "declarer": w["declarer"]})
+        from .ov_war import venice_barred
+        if venice_barred(port.gv, m, winner):             # 20.9: no Muslim alliance with Venice during the war
+            _resolved(port, m)
+            port.log(uid, uname, "tm_minor_intervention", {"faction": winner, "minor": NAMES[m], "intervene": False,
+                                                           "against": NAMES[w["by_of"][m]], "spaces": [], "barred": True})
+            continue
         w["step"] = "intervene"
         w["cur"] = {"minor": m, "winner": winner, "rolls": rolls, "declarer_power": w["by_of"][m]}
         _save(port, st)
@@ -667,6 +695,32 @@ def _resolved(port: Port, m):
     port.save_gv(gv)
 
 
+def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: str):
+    """9.4 step 4, Intervention: the minor becomes the winner's ally, at war with the power
+    that declared war on it, and its own spaces pass to its new ally (as the Minor Powers
+    tab does). (new gv, the names of the spaces moved). Used by the War Segment and by the
+    events that declare war on a minor for free (events.py)."""
+    d = de._tm_board_def()
+    power = MINOR_LINES[m].get("muslim", "north_africa") if player == "muslim" else MAIN_POWER[player]
+    b = _board(gv_now, turn)                   # the map as it stands, before this change
+    gv = dict(gv_now or {})
+    mins = dict(gv.get("tm_minors") or {})
+    mv = dict(mins.get(m) or {})
+    mv["control"] = power
+    mins[m] = mv
+    gv["tm_minors"] = mins
+    _set_relation(gv, power, declarer_power, "war")
+    ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)]
+    moved = []
+    for sid, sp in d["spaces"].items():
+        if b.controller(sid) == m and (sp.get("home") == m or any(
+                x.get("kind") == "control" and x.get("space") == sid and x.get("power") == m for x in ms)):
+            de._tm_set_control(ms, d, sid, power)
+            moved.append(sp.get("name", sid))
+    gv["tm_markers"] = ms
+    return gv, moved
+
+
 def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
     st = state(port)
     w = (st or {}).get("war") or {}
@@ -674,26 +728,9 @@ def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
         raise ValueError("Nothing to answer")
     cur = w["cur"]
     m = cur["minor"]
-    d = de._tm_board_def()
     moved = []
     if yes:
-        power = MINOR_LINES[m].get("muslim", "north_africa") if player == "muslim" else MAIN_POWER[player]
-        b = _board(port.gv, port.turn)         # the map as it stands, before this change
-        gv = dict(port.gv or {})
-        mins = dict(gv.get("tm_minors") or {})
-        mv = dict(mins.get(m) or {})
-        mv["control"] = power
-        mins[m] = mv
-        gv["tm_minors"] = mins
-        _set_relation(gv, power, cur["declarer_power"], "war")
-        # the minor's own spaces pass to its new ally (as the Minor Powers tab does)
-        ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)]
-        for sid, sp in d["spaces"].items():
-            if b.controller(sid) == m and (sp.get("home") == m or any(
-                    x.get("kind") == "control" and x.get("space") == sid and x.get("power") == m for x in ms)):
-                de._tm_set_control(ms, d, sid, power)
-                moved.append(sp.get("name", sid))
-        gv["tm_markers"] = ms
+        gv, moved = intervention(port.gv, port.turn, m, player, cur["declarer_power"])
         port.save_gv(gv)
     _resolved(port, m)
     port.log(uid, uname, "tm_minor_intervention", {
@@ -746,3 +783,27 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
             if port.espionage_holder() == me:
                 out["war"]["espionage"] = {"opponents": [f for f in ORDER if f != me and port.has_player(f)]}
     return out
+
+
+# ── 21.7 a Christian declaration of war on the Papacy ─────────────────────────
+
+def papacy_dow_problem(gv: dict, player: str) -> Optional[str]:
+    """Why this player may not declare war on the Papacy now (None: he may).
+    21.7: a Christian power not allied with the Papacy, in the Action Phase, by
+    paying one random card from his hand; no Diplomatic Status check follows."""
+    if player not in ("spain", "france", "portugal"):
+        return "Only a Christian power declares war on the Papacy this way (21.7)"
+    by = MAIN_POWER[player]
+    if relation(gv, by, "papacy") == "war":
+        return "You are already at war with the Papacy"
+    from . import minors as MN
+    if MN.papacy_ally(gv) == player or relation(gv, by, "papacy") == "allied":
+        return "You are allied with the Papacy"
+    return None
+
+
+def papacy_dow(gv: dict, player: str) -> dict:
+    """Set the war (the card is paid by the caller). Returns the new gv."""
+    gv = dict(gv)
+    _set_relation(gv, MAIN_POWER[player], "papacy", "war")
+    return gv

@@ -80,6 +80,8 @@ function reportClientEvent(kind, message, gameId = null, detail = null) {
 const _gameOf = (path) => { const m = /\/games\/(\d+)/.exec(path || ''); return m ? +m[1] : null; };
 const _route = (path) => String(path || '').split('?')[0].replace(/\/\d+/g, '/N');
 
+function _fq(faction) { return faction && faction !== 'moderator' ? `?faction=${encodeURIComponent(faction)}` : ''; }
+
 async function _request(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
@@ -355,6 +357,70 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/ng/take-unification${q}`);
   },
+  async ieIndustrialize(gameId) {
+    return _request('POST', `/games/${gameId}/ie/industrialize`);
+  },
+  async ieAllianceResolution(gameId, reason) {
+    return _request('POST', `/games/${gameId}/ie/alliance-resolution`, { reason });
+  },
+  async ieAllianceChoice(gameId, kind, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/alliance-choice${q}`, { kind });
+  },
+  async ieLandBattle(gameId, att, dfn, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/land-battle${q}`, { att, dfn });
+  },
+  async ieLandBattleView(gameId) {
+    return _request('GET', `/games/${gameId}/ie/land-battle`);
+  },
+  async ieLandBattleDeclare(gameId, decl, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/land-battle/declare${q}`, decl);
+  },
+  async ieLandBattleAnswer(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/land-battle/answer${q}`, body);
+  },
+  async ieNavalBattle(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/naval-battle${q}`, body);
+  },
+  async ieNavalView(gameId) {
+    return _request('GET', `/games/${gameId}/ie/naval-battle`);
+  },
+  async ieNavalAnswer(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/naval-battle/answer${q}`, body);
+  },
+  async ieNavalCancel(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/naval-battle/cancel${q}`);
+  },
+  async ieLandBattleCancel(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/land-battle/cancel${q}`);
+  },
+  async ieEffects(gameId) {
+    return _request('GET', `/games/${gameId}/ie/effects`);
+  },
+  async ieSetEffect(gameId, key, on, power = null) {
+    return _request('POST', `/games/${gameId}/ie/effects`, { key, on, power });
+  },
+  async ieCombatTech(gameId, tech) {
+    return _request('POST', `/games/${gameId}/ie/combat-tech`, tech);
+  },
+  async ieEndPhaseSteps(gameId) {
+    return _request('POST', `/games/${gameId}/ie/end-phase-steps`);
+  },
+  async ieMilitarism(gameId, kind, space = null, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/militarism${q}`, { kind, space });
+  },
+  async ieAutoIndustrialization(gameId, on, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/auto-industrialization${q}`, { on });
+  },
   async ieIndustrialization(gameId, delta, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/industrialization${q}`, { delta });
@@ -387,6 +453,9 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/engagement${q}`, body);
   },
+  async tmHolyWar(gameId, trade = null) {
+    return trade ? _request('POST', `/games/${gameId}/tm/holy-war`, trade) : _request('GET', `/games/${gameId}/tm/holy-war`);
+  },
   async tmEngagementMine(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/engagement/mine${q}`);
@@ -404,6 +473,145 @@ const CastleAPI = {
   async tmPiracy(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/piracy${q}`, body);
+  },
+  async tmFoundSettlement(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/found-settlement${q}`, body);
+  },
+  async tmKemalBack(gameId, back, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/kemal-back${q}`, { back });
+  },
+  async tmNaoPiracy(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/nao-piracy${q}`, body);
+  },
+  async tmPlague(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/plague${q}`, body);
+  },
+  async tmCp(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/cp${q}`, body);
+  },
+  async tmEventCp(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/event-cp${q}`, body);
+  },
+  async tmDismount(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/dismount${q}`, body);
+  },
+  // Castles of Sand, 1110 set-up: keep one of the set's two cards
+  async cosKeepOffer(gameId, keep, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/keep-offer${q}`, { keep });
+  },
+  // Castles of Sand boards: place, move, flip, take off pieces (operations applied by the server)
+  async cosBoard(gameId, ops, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/board${q}`, { ops });
+  },
+  async cosTreasury(gameId, power, value, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/treasury${q}`, { power, value });
+  },
+  // Castles of Sand, the year: bids, order picks, face-down Main Events, act/pass, interims
+  async cosYear(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/year${q}`, body);
+  },
+  async cosYearMine(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/cos/year/mine${q}`);
+  },
+  // Castles of Sand: the game's dice (rolled by the server) and battles with secret tactics
+  async cosDice(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/dice${q}`, body);
+  },
+  async cosBattle(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/battle${q}`, body);
+  },
+  async cosBattleMine(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/cos/battle/mine${q}`);
+  },
+  // Castles of Sand: the hidden speed roll of a moving stack
+  async cosMove(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/move${q}`, body);
+  },
+  async cosMoveMine(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/cos/move/mine${q}`);
+  },
+  // Castles of Sand: control read from the map, Local Trade, Harvest
+  async cosControl(gameId) {
+    return _request('GET', `/games/${gameId}/cos/control`);
+  },
+  async cosControlDo(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/control${q}`, body);
+  },
+  // Castles of Sand: attrition rolled, wages and Foreign Trade charged or credited
+  async cosUpkeep(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/upkeep${q}`, body);
+  },
+  // Castles of Sand: VP on each power's tracks, scored by the server
+  async cosVp(gameId) {
+    return _request('GET', `/games/${gameId}/cos/vp`);
+  },
+  async cosVpSet(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/vp${q}`, body);
+  },
+  async cosRelations(gameId, ops, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/relations${q}`, { ops });
+  },
+  async cosRelationsYearEnd(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/relations/year-end${q}`);
+  },
+  async cosRelationsBoard(gameId) {
+    return _request('GET', `/games/${gameId}/cos/relations/board`);
+  },
+  async cosRelationsEffects(gameId, a, b) {
+    return _request('GET', `/games/${gameId}/cos/relations/effects?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
+  },
+  async tmActions(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/tm/actions${q}`);
+  },
+  async tmAction(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/actions${q}`, body);
+  },
+  async tmBarcelona(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/barcelona${q}`, body || {});
+  },
+  async tmSenlis(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/senlis${q}`, body || {});
+  },
+  async tmPapacyWar(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/papacy-war${q}`, {});
+  },
+  async tmEvent(gameId, body) {
+    return _request('POST', `/games/${gameId}/tm/event`, body);
+  },
+  async tmForeignWar(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/foreign-war${q}`, body);
+  },
+  async tmSiegeBegin(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/siege-begin${q}`, body);
   },
   async tmSiegeRetreat(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
@@ -478,10 +686,12 @@ const CastleAPI = {
   async tmPlayCurrentHeadline(gameId, notes = '') {
     return _request('POST', `/games/${gameId}/tm/headlines/play-current`, { notes });
   },
-  async tmPickMinorPower(gameId, minorPower) {
-    return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, {
-      minor_power: minorPower,
-    });
+  async tmEndHeadlineImpulse(gameId) {
+    return _request('POST', `/games/${gameId}/tm/headlines/end-impulse`, {});
+  },
+  async tmPickMinorPower(gameId, body) {
+    // body: { minor_power, player, delta: 1 | -1 } or { skip: true }
+    return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, body);
   },
   async tmHeadlinesAdminTradeoff(gameId, accept) {
     return _request('POST', `/games/${gameId}/tm/headlines/admin-tradeoff`, { accept });
@@ -727,10 +937,18 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/board/add-treasure`);
   },
 
-  async moveCard(gameId, instanceId, targetState, targetFaction = null, container = null) {
+  // deckPosition: 'top' (drawn next: a mistaken draw undone) | 'bottom' | null
+  async moveCard(gameId, instanceId, targetState, targetFaction = null, container = null, deckPosition = null) {
     return _request('POST', `/games/${gameId}/admin/move-card`, {
       instance_id: instanceId, target_state: targetState, target_faction: targetFaction, container,
+      ...(deckPosition ? { deck_position: deckPosition } : {}),
     });
+  },
+  async modPending(gameId) {
+    return _request('GET', `/games/${gameId}/mod/pending`);
+  },
+  async modClearPending(gameId, key, reason = '') {
+    return _request('POST', `/games/${gameId}/mod/clear-pending`, { key, reason });
   },
   async takeSnapshot(gameId) {
     return _request('POST', `/games/${gameId}/admin/snapshot`);
@@ -795,11 +1013,17 @@ const CastleAPI = {
 
   // ── Diplomacy ──────────────────────────────────────────────────────────────
   async getDiplomacy(gameId)                  { return _request('GET',  `/games/${gameId}/diplomacy`); },
-  async diplomacyPropose(gameId, payload)     { return _request('POST', `/games/${gameId}/diplomacy/propose`, payload); },
-  async diplomacyRespond(gameId, proposalId, accept) {
-    return _request('POST', `/games/${gameId}/diplomacy/proposals/${proposalId}/respond`, { accept });
+  // `faction`: the moderator acting for that player (castle/acting.py); null otherwise
+  async diplomacyPropose(gameId, payload, faction = null) {
+    return _request('POST', `/games/${gameId}/diplomacy/propose${_fq(faction)}`, payload);
   },
-  async diplomacyEndRound(gameId)             { return _request('POST', `/games/${gameId}/diplomacy/end-round`); },
+  async diplomacyRespond(gameId, proposalId, accept, faction = null) {
+    return _request('POST', `/games/${gameId}/diplomacy/proposals/${proposalId}/respond${_fq(faction)}`, { accept });
+  },
+  async diplomacyEndRound(gameId, faction = null) {
+    return _request('POST', `/games/${gameId}/diplomacy/end-round${_fq(faction)}`);
+  },
+  async tmDealOptions(gameId, to)             { return _request('GET',  `/games/${gameId}/diplomacy/tm-deal-options?to=${encodeURIComponent(to)}`); },
   async diplomacyModEdit(gameId, proposalId, text) {
     return _request('PATCH', `/games/${gameId}/diplomacy/proposals/${proposalId}`, { text });
   },

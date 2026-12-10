@@ -21,6 +21,12 @@ def refresh(db, game) -> dict:
         # the sieges first (a broken siege moves units and may capture leaders)
         from .games.tm.sieges import refresh as tm_sieges
         out["sieges"] = tm_sieges(db, game)
+        # Ferdinand's counter on the side the Spanish ruler calls for (20.5)
+        from .deck_engine import tm_ferdinand_sync
+        out["ferdinand"] = tm_ferdinand_sync(db, game)
+        # Rome, the home keys, the treaties read from the map, the automatic victory
+        from .deck_engine import tm_watch_map
+        tm_watch_map(db, game)
         from .tm_vp import refresh as tm
         out["vp"] = tm(db, game)
     if code == "pip":

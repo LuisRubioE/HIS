@@ -43,7 +43,7 @@ def test_one_assault_per_space_per_impulse():
 
 def test_the_naval_blockade_corsairs_ignored():
     for sid, s in sorted(D["spaces"].items()):
-        if s.get("type") in ("fortified", "key") and s.get("ports"):
+        if s.get("type") in ("fortified", "key") and s.get("ports") and sid != "algiers":   # 20.2: Algiers cannot be controlled before the Regency
             break
     gv = _board(portugal=[(sid, 3, None)])
     from app.castle import deck_engine as de
@@ -141,6 +141,7 @@ def test_the_route(new_game, admin_api, player_api, db):
     g = new_game("tm")
     gid = g["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {k: v for k, v in gv.items() if k != "tm_window_cfg"}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
     r = portugal("POST", f"/games/{gid}/tm/assault", json={"space": to, "picks": [{"cls": "portugal|inf|R", "n": 3}]},
                  params={"faction": "portugal"}).json()
@@ -281,3 +282,113 @@ def test_an_immediate_assault_through_the_route_needs_the_card(new_game, admin_a
     france = player_api(f"p{FACTIONS['tm'].index('france') + 1}")
     r = france("POST", f"/games/{gid}/tm/assault", json={"space": to, "card": "TM-052"}, params={"faction": "france"}, ok=False)
     assert r.status_code == 400 and "hold" in r.json()["detail"]
+
+
+# ── a siege standing on the map but never recorded (staging report, 30 November 2026) ──
+
+def _toledo(*units):
+    from tests.test_rules_tm_engagement import _board
+    gv = _board()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("space") == "toledo" and m.get("kind") == "unit")] \
+        + [dict(u, kind="unit", space="toledo") for u in units]
+    return gv
+
+
+def test_a_siege_standing_on_the_map_is_begun_by_its_player():
+    """Aragonese units entered Toledo (the Beltranejos') before the one Spain ruling
+    put them at war: no siege was recorded, so no assault. Its player begins it."""
+    from app.castle.games.tm import assault as A
+    from app.castle.games.tm import engagement as E
+    from app.castle.games.tm import sieges as SG
+    gv = _toledo({"ctype": "aragon.inf.2", "v": 2}, {"ctype": "aragon.cav.2-1", "v": 1})
+    assert "toledo" not in SG.sieges(gv)
+    with pytest.raises(E.Refused, match="no units"):
+        SG.begin(gv, 1, "toledo", "portugal")
+    new, res = SG.begin(gv, 1, "toledo", "spain")
+    assert SG.sieges(new)["toledo"]["besieger"] == "spain" and res["detected"]
+    req = {r["code"]: r for r in A.requirements(new, 1, "toledo", "spain", ["aragon"], [], 1)}
+    assert req["siege"]["ok"] and req["previous"]["ok"]                 # from an earlier impulse: assault at once
+    with pytest.raises(E.Refused, match="already"):
+        SG.begin(new, 1, "toledo", "spain")
+    assert SG.check(new, 1)[0]["tm_sieges"]["toledo"]                   # the recount keeps it
+
+
+def test_no_siege_begun_without_outnumbering_or_against_a_friend():
+    from app.castle.games.tm import engagement as E
+    from app.castle.games.tm import sieges as SG
+    gv = _toledo({"ctype": "aragon.inf.1", "v": 1}, {"ctype": "beltranejos.inf.2", "v": 2})
+    if any(m.get("ctype") == "beltranejos.inf.2" for m in gv["tm_markers"]) and \
+            __import__("app.castle.deck_engine", fromlist=["x"])._tm_board_def()["catalog"].get("beltranejos.inf.2"):
+        with pytest.raises(E.Refused, match="outnumber"):
+            SG.begin(gv, 1, "toledo", "spain")
+    gv = _toledo({"ctype": "aragon.inf.2", "v": 2})
+    de = __import__("app.castle.deck_engine", fromlist=["x"])
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "toledo", "castile")
+    with pytest.raises(E.Refused, match="not held by an enemy"):
+        SG.begin(gv, 1, "toledo", "spain")
+
+
+def test_sack_draws_the_resource_and_the_cards():
+    """Sack (56): a naval resource, a card from the deck on 5-6, a card from the previous
+    owner's hand on 5-6 in a key; drawn by the server now, unnamed."""
+    from app.castle.games.tm import assault as A
+    from tests.test_rules_tm_engagement import Fake, _board
+
+    class SackPort(Fake):
+        def __init__(self, gv, dice):
+            super().__init__(gv, dice=dice)
+            self.drawn, self.stolen = [], []
+
+        def draw_to_hand(self, f, deck):
+            self.drawn.append((f, deck))
+            return True
+
+        def steal_card(self, a, b):
+            self.stolen.append((a, b))
+            return True
+
+        def window_closed(self, st):
+            return st
+    key = next(s for s, sp in __import__("app.castle.deck_engine", fromlist=["x"])._tm_board_def()["spaces"].items()
+               if sp.get("type") == "key")
+    port = SackPort(_board(), dice=[6, 5])
+    st = {"id": 1, "kind": "assault", "step": "a_sack", "to": key, "turn": 1, "waiting": ["spain"], "pending": {},
+          "battle": {"att": {"player": "spain", "powers": ["castile"]}, "def": {"players": [], "powers": []},
+                     "cards": {"att": [], "def": []}, "prev_owner": "portugal"}}
+    A._card(port, st, "spain", "TM-056", {})
+    out = port.logged("tm_assault_sack")[0]
+    assert port.drawn == [("spain", "naval"), ("spain", "main")] and port.stolen == [("portugal", "spain")]
+    assert out["resource_given"] and out["deck_card_given"] and out["hand_card_given"]
+    port = SackPort(_board(), dice=[2, 1])
+    st["step"] = "a_sack"
+    A._card(port, st, "spain", "TM-056", {})
+    assert port.drawn == [("spain", "naval")] and port.stolen == []
+
+
+def test_the_database_draws_to_a_hand(new_game, db):
+    from app.castle import models as cm
+    from app.castle.games.tm.engagement_db import DbPort
+    g = new_game("tm")
+    game = db.query(cm.CastleGame).get(g["id"])
+    spain = next(p for p in game.players if p.faction == "spain")
+    count = lambda deck: db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, held_by_player_id=spain.id,
+                                                                       state="in_hand", deck_type=deck).count()
+    before = {d: count(d) for d in ("naval", "main")}
+    port = DbPort(db, game, None, "t")
+    for d in ("naval", "main"):
+        left = db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, deck_type=d, state="in_deck").count()
+        assert port.draw_to_hand("spain", d) == bool(left)
+        assert count(d) == before[d] + (1 if left else 0)
+
+
+def test_treachery_waives_everything_and_takes_the_space_if_still_outnumbered():
+    """TM-095: an assault with no requirement; the attackers miss, but outnumber those inside:
+    the defenders are eliminated and the space taken."""
+    gv, to = _besieged(n_out=4, n_in=1, impulse=0)
+    port, st = _immediate(gv, to, "portugal", "TM-095", dice=[1, 1, 1] + [1, 1], hands={"portugal": ["TM-095"]}, impulse=1)
+    start = port.logged("tm_assault_start")[0]
+    assert not start["warnings"] and start["card"] == "TM-095"
+    st = _walk(port, st, {}, stop=("battle",))
+    assert port.logged("tm_assault_treachery") and port.logged("tm_assault_result")[0]["success"]
+    from app.castle.games.tm import engagement as E2
+    assert E2.player_of(E2.board(port._gv, 1).controller(to)) == "portugal"

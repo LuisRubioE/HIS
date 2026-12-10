@@ -126,7 +126,7 @@ def test_plague():
     assert _warned(_chk(gv, a, x, INF), "Plague")
     gv = _gv(_unit(a), {"kind": "status", "space": a, "type": "plague"})
     res = _chk(gv, a, x, INF)
-    assert not res["warnings"] and any("Plague" in n for n in res["notes"])
+    assert not res["warnings"] and not any("Plague" in n for n in res["notes"])   # leaving: the server rolls (plague.py)
 
 
 def test_besiegers_do_not_move_in_the_impulse_of_the_siege():
@@ -269,7 +269,7 @@ def test_naval_leaders_go_with_their_ships():
 
 def test_boxes_and_the_exploration_map_are_not_checked():
     gv = _gv(_unit("seville"))
-    assert _chk(gv, "seville", "built_naos", INF) == {"warnings": [], "notes": [], "cost": None}
+    assert _chk(gv, "seville", "built_naos", INF) == {"warnings": [], "notes": [], "cost": None, "hard": []}
     assert _chk(gv, "seville", "ocean_1", NS)["warnings"] == []
 
 
@@ -297,6 +297,7 @@ def test_the_route_warns_records_and_moves(new_game, admin_api, player_api, db):
                and not any(m.get("space") == s and m.get("kind") in ("unit", "leader") for m in ms))
     ms = [m for m in ms if not (m.get("space") == a and m.get("kind") in ("unit", "leader"))] + [_unit(a)]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
     r = spain("POST", f"/games/{gid}/tm/move", json={"from": a, "to": far, "picks": INF}, params={"faction": "spain"}).json()
     assert r["warnings"] and "not adjacent" in r["warnings"][0]
@@ -350,7 +351,8 @@ def test_the_beltranejos_and_catalonia_are_locked_in_their_wars():
     gv = _board()
     assert E.at_war(gv, "beltranejos", "castile") and E.at_war(gv, "castile", "beltranejos")
     assert E.at_war(gv, "catalonia", "aragon") and E.at_war(gv, "aragon", "catalonia")
-    assert not E.at_war(gv, "beltranejos", "aragon") and not E.at_war(gv, "catalonia", "castile")
+    # one Spain: Aragon and Castile are both at war with both (the owner's ruling, 24 November 2026)
+    assert E.at_war(gv, "beltranejos", "aragon") and E.at_war(gv, "catalonia", "castile")
     # so a Beltranejo formation entering Castilian troops opens the 13.1 sequence (it did not before)
     a, x = _road()
     gv = _gv(_unit(a, "beltranejos.inf.2", v=1, face="R"), _unit(x))

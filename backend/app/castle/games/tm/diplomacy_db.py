@@ -91,6 +91,13 @@ class DbPort:
         self.db.flush()
         return inst.id
 
+    def draw_main(self, faction: str, uid=None, uname: str = "system") -> bool:
+        """A card from the main deck to the player's hand (War Preparations); False when none is left."""
+        try:
+            return de.draw_card(self.db, self.game, self._seat(faction), uid, uname, "main") is not None
+        except ValueError:
+            return False
+
     def reveal_resource(self, card_id: int, faction: str, uid, uname) -> None:
         de._tm_reveal_resource(self.db, self.game, self._inst(card_id), faction, uid, uname, now=True)
 

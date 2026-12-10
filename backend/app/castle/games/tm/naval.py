@@ -41,7 +41,7 @@ The Portugal-Spain "War at Sea" after Alcaçovas (20.4) is read from its marker
 on the map. Not here: Boarding and Capture (by hand), piracy (PR 6b, 6c).
 """
 import copy
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from ... import deck_engine as de
 from . import engagement as E
@@ -77,7 +77,7 @@ def _ns(m) -> Optional[str]:
     if m.get("kind") != "unit":
         return None
     c = _d()["catalog"].get(m.get("ctype")) or {}
-    return c.get("power") if c.get("unit") == "ns" else None
+    return (m.get("lent_to") or c.get("power")) if c.get("unit") == "ns" else None
 
 
 def ships(gv, loc: str) -> Dict[str, Dict[str, int]]:
@@ -698,13 +698,17 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
     f = st["fight"]
     if step == "n_adm_before":
         side = "att" if "nasrid" in f["att_powers"] else "def"
-        kemal = _kemal_in_play(port.gv())
-        add = 4 + (int((_d()["leaders"].get(KEMAL) or {}).get("battle") or 0) if kemal else 0)
-        f["extra"][side] += add
+        from . import kemal as KR
+        gv = port.gv()
+        kemal = KR.lend_admiralty(gv, port.turn(), st["to"])
+        if kemal:
+            port.save_gv(gv)
+        f["extra"][side] += 4
         f["admiralty"] = True
         port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name,
-                                   "effect": f"for the Nasrid: {add} more dice" + (" (4, and Kemal Reis's: he is loaned to the Nasrid "
-                                                                                   "for the rest of the turn, by hand)" if kemal else "")})
+                                   "effect": "for the Nasrid: 4 more dice" + (", and Kemal Reis joins the combat (his Battle Rating, "
+                                                                              "if he is the best leader there); he is lent to the "
+                                                                              "Nasrid for the rest of the turn" if kemal else "")})
         st["step"], st["waiting"], st["pending"] = "n_roll", [], None
         return st
     if step == "n_after":
@@ -727,3 +731,24 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
         st["step"], st["waiting"], st["pending"] = f.pop("cancel_back", "n_cdef"), [], None
         return st
     return st
+
+
+def port_changed_hands(gv: dict, turn: int, sid: str, new_power: str) -> Tuple[dict, List[dict]]:
+    """12.2: a port taken with the Control Unfortified Space action: the naval units there
+    not friendly to its new controller retreat at once to a Sea Zone next to it free of
+    their enemies' ships (16.2 step 9; the first by name when there are several), or are
+    eliminated when there is none. (gv, the retreats)."""
+    out = []
+    for q in sorted(ships(gv, sid)):
+        if q == new_power or E.friendly(gv, q, new_power) or _player(q) == _player(new_power):
+            continue
+        pl = _player(q) or q
+        dests = sorted(z for z in adjacent(gv, turn, sid, [q]) if C.kind(z) != "space"
+                       and not any(_hostile(gv, x, [q]) for x in ships(gv, z)))
+        dest = dests[0] if dests else None
+        picks = picks_at(gv, sid, [q], pl)
+        what = E.describe(gv, sid, picks)
+        gv = E.relocate(gv, sid, dest or TURN_TRACK, picks)
+        out.append({"power": q, "player": pl, "what": what, "to": mv.place_name(dest) if dest else None,
+                    "eliminated": not dest, "port": mv.place_name(sid)})
+    return gv, out

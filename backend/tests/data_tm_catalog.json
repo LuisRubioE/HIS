@@ -1,0 +1,1305 @@
+{
+"_source": "The Tanto Monta card list (the owner's spreadsheet): number, title, type, CP, turn of entry and whether the card leaves the game after its event. No card text. For tests/tm_audit.py.",
+"cards": [
+{
+"card_natural_id": "TM-001",
+"name": "The Alhambra in Granada",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "muslim"
+},
+{
+"card_natural_id": "TM-002",
+"name": "Sultanate of Fez",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "muslim"
+},
+{
+"card_natural_id": "TM-003",
+"name": "The Kingdom of Overseas",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "portugal"
+},
+{
+"card_natural_id": "TM-004",
+"name": "Juana la Beltraneja, Queen",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "portugal"
+},
+{
+"card_natural_id": "TM-005",
+"name": "Tanto Monta, Monta Tanto",
+"card_type": "home",
+"ops_value": 6,
+"ops_value_headline": 5,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "spain"
+},
+{
+"card_natural_id": "TM-006",
+"name": "Germ of an Empire",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "spain"
+},
+{
+"card_natural_id": "TM-007",
+"name": "The Crown of Aragon",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "spain"
+},
+{
+"card_natural_id": "TM-008",
+"name": "The Power of the Crown",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "france"
+},
+{
+"card_natural_id": "TM-009",
+"name": "Consell del Principat",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "france"
+},
+{
+"card_natural_id": "TM-010",
+"name": "The Rise of France",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": "france"
+},
+{
+"card_natural_id": "TM-011",
+"name": "Portuguese Explorations",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": "portugal"
+},
+{
+"card_natural_id": "TM-012",
+"name": "Berberiscos Tremecén",
+"card_type": "home",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "discard",
+"home_card_faction": "muslim"
+},
+{
+"card_natural_id": "TM-013",
+"name": "Emperor Maximilian Austria",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-014",
+"name": "Portugal, owner of the Atlantic",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-015",
+"name": "Sixtus IV, Pope",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-016",
+"name": "War against Burgundy",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-017",
+"name": "War of Brittany, the mad war",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-018",
+"name": "Charles VIII, King of France",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-019",
+"name": "Island Village Pride",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-020",
+"name": "John II, King of Portugal",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-021",
+"name": "Control of Mediterranean Trade",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-022",
+"name": "Muley-Hacen takes Zahara",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-023",
+"name": "Ottomans take Otranto",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-024",
+"name": "Tribal Insurrection",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-025",
+"name": "Boabdil, emir of Granada",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-026",
+"name": "El Zagal takes power",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-027",
+"name": "Innocent VIII, Pope",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-028",
+"name": "Overseas Travel",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-029",
+"name": "Rivalry in trade with England",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-030",
+"name": "Treaty of Etaples 1492",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-031",
+"name": "Treaty of Tordesillas 1494",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-032",
+"name": "Alexander VI, Pope",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-033",
+"name": "Regency of Algiers",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-034",
+"name": "Ferdinand I of Naples dies",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-035",
+"name": "Manuel I, King of Portugal",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-036",
+"name": "Spice Trade",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-037",
+"name": "Cardinal Cisneros regent",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 5,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-038",
+"name": "Isabella dies, crown of Castile departed",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 5,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-039",
+"name": "Julius II, Pope",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 5,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-040",
+"name": "Louis XII, King of France",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 5,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-041",
+"name": "Leo X, Pope",
+"card_type": "mandatory",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 7,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-042",
+"name": "Harquebusiers",
+"card_type": "combat",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-043",
+"name": "Propitious terrain",
+"card_type": "combat",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-044",
+"name": "Defense at all costs",
+"card_type": "combat",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-045",
+"name": "Heavy cavalry",
+"card_type": "combat",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-046",
+"name": "Surprise Attack",
+"card_type": "combat",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-047",
+"name": "Admiralty",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-048",
+"name": "Ambush",
+"card_type": "response",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-049",
+"name": "Boarding and Capture",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-050",
+"name": "Cavalry Pursuit",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-051",
+"name": "Leadership",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-052",
+"name": "Siege Artillery Master of Artillery",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-053",
+"name": "Nobles return home",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-054",
+"name": "Withdrawal in order",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-055",
+"name": "Port mouth sabotaged",
+"card_type": "response",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-056",
+"name": "Looting",
+"card_type": "response",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-057",
+"name": "Maritime Fog",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-058",
+"name": "Strategic Anticipation",
+"card_type": "response",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-059",
+"name": "Torrential rains",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-060",
+"name": "Holy Inquisition",
+"card_type": "response",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-061",
+"name": "Mercenary militias",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-062",
+"name": "Witchcraft",
+"card_type": "response",
+"ops_value": 2,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-063",
+"name": "RRCC Military Milestones",
+"card_type": "event",
+"ops_value": 6,
+"ops_value_headline": 7,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-064",
+"name": "Anniversaries of 1492",
+"card_type": "event",
+"ops_value": 6,
+"ops_value_headline": 8,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-065",
+"name": "Title \"Catholics\" 1496",
+"card_type": "event",
+"ops_value": 6,
+"ops_value_headline": 7,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-066",
+"name": "Abencerrajes, influence or betrayal",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-067",
+"name": "Alfonso León de los Mares",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-068",
+"name": "Armagnac rebels",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-069",
+"name": "Rebellion in a captured city",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-070",
+"name": "Consolidating Royal Power",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-071",
+"name": "The Desert. Lack of Supplies",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-072",
+"name": "Diplomatic Movements",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-073",
+"name": "Diplomatic Offensive",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-074",
+"name": "Espionage",
+"card_type": "event",
+"ops_value": 2,
+"ops_value_headline": 4,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-075",
+"name": "Experienced Pilot",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-076",
+"name": "Famine",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-077",
+"name": "Intrigues at the French court",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-078",
+"name": "Genoese diplomacy",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-079",
+"name": "Holy War",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-080",
+"name": "Italian Renaissance",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-081",
+"name": "Actual taxes",
+"card_type": "event",
+"ops_value": 6,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-082",
+"name": "Lorenzo II, Magnificent: The Medici",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-083",
+"name": "King to King missive",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-084",
+"name": "Razías Nazaríes",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-085",
+"name": "Peasant revolts",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-086",
+"name": "Poisoned wine",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-087",
+"name": "Rescue",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-088",
+"name": "Rise of the Universities",
+"card_type": "event",
+"ops_value": 6,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-089",
+"name": "Roman Curia",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-090",
+"name": "The sick ruler",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-091",
+"name": "Sagres School, Enrique Navegante",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-092",
+"name": "Sea Wolves",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-093",
+"name": "Settlement surrendered",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-094",
+"name": "Food shortages",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-095",
+"name": "Betrayal",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-096",
+"name": "Unexpected reinforcements",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-097",
+"name": "War Preparations",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-098",
+"name": "Without prior declaration",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-099",
+"name": "Aixa, Palace Intrigues",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-100",
+"name": "Andalusian nobles take Alhama",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-101",
+"name": "Conquering impulse of the Canary Islands",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-102",
+"name": "Catalan presses, Pere Joan Sala",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-103",
+"name": "Guanche Modorra",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-104",
+"name": "Guanche rebellion in La Gomera",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-105",
+"name": "Marine technology",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-106",
+"name": "Peace of Alcaçovas",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-107",
+"name": "Beltraneja resistance",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-108",
+"name": "Slave Trade",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-109",
+"name": "Venetian intrigues",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 2,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-110",
+"name": "Baza, Guadix and Almeria capitulate",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-111",
+"name": "Bencomo, Caudillo Guanche",
+"card_type": "event",
+"ops_value": 5,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-112",
+"name": "Boabdil, hostage of the RR.CC.",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-113",
+"name": "Defense of Al-Andalus, North African aid",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-114",
+"name": "Marriage policy",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-115",
+"name": "Natural Catastrophes",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-116",
+"name": "Portuguese commercial settlements",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-117",
+"name": "Black plague, the plague",
+"card_type": "event",
+"ops_value": 6,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-118",
+"name": "Treaty of Barcelona 1493",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 3,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-119",
+"name": "Asian Wako Pirates",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-120",
+"name": "Cesar Borgia, condotiero",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-121",
+"name": "Christopher Columbus discovers the New World",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-122",
+"name": "Navarre crossroads",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-123",
+"name": "Expulsion of the Jews",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-124",
+"name": "Machiavelli's \"The Prince\".",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-125",
+"name": "Moorish uprising 1499",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-126",
+"name": "Vasco de Gama arrives in India",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 4,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-127",
+"name": "Bartolomé de las Casas",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 5,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-128",
+"name": "Diplomatic Rupture",
+"card_type": "event",
+"ops_value": 4,
+"ops_value_headline": null,
+"available_from_turn": 5,
+"after_event_action": "discard",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-129",
+"name": "Turkish-Venetian War 1499-1503",
+"card_type": "event",
+"ops_value": 3,
+"ops_value_headline": null,
+"available_from_turn": 5,
+"after_event_action": "remove",
+"home_card_faction": null
+},
+{
+"card_natural_id": "TM-130",
+"name": "Papal Bull",
+"card_type": "home",
+"ops_value": 6,
+"ops_value_headline": 5,
+"available_from_turn": 1,
+"after_event_action": "discard",
+"home_card_faction": "papacy"
+}
+]
+}

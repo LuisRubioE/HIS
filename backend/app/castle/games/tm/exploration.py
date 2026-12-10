@@ -1,0 +1,245 @@
+"""TM: a Nao's voyage between Ocean Zones (16.1 restrictions and 16.6 of the printed
+rulebook), on the server (Phase 2, the TM rule gaps after PR 9;
+docs/CASTLE_FASE2_DISENO.md section 16).
+
+When a player moves Naos into an Ocean Zone (from another, or from the Built Naos
+box) in the Action Phase:
+  - where it may go (16.1): on Turns 1 and 2 only Portugal, to the zone of the turn
+    (any of 1, 2, 3 with School of Sagres, Henry the Navigator); from Turn 3 zones
+    1, 2 and 3; the others only once Overseas Voyages has been played. At most two
+    Naos of a player on the Exploration Map. These warn (the warn mode of PR 5).
+  - each Nao crossing a Hazardous Passage (the red borders) makes a Navigation
+    Check for each arrow (2D6 + crew; +1 Maritime Technology): 2-5 sunk (to the
+    Turn Track), 6-7 damaged (already damaged: sunk). The border between Zones 1
+    and A has two arrows, the others one (the printed map; Columbus "from two to
+    one", 16.7). None between Zone 1 and Zone A for a player who controls five or
+    more Canary Islands, and none with Experienced Pilot. Columbus's Nao, on its
+    first attempt to explore Zone A, makes one.
+  - into a zone the player has not explored, one Nao (the first the player moved)
+    rolls on the Terra Incognita table (2D6 + crew; +1 Maritime Technology; +1 for
+    the Muslim to zones 1, 2, 3, A and B with Ceuta, or Gibraltar taken before
+    Muley Hacén Seizes Zahara): 2-5 sunk (no effect and no advance with
+    Experienced Pilot played for him this turn), 6-8 damaged and back where it
+    started, 9-10 explored, 11+ explored and a Cartography VP (if one is left).
+    The others go with it if it explores, and stay if not.
+"""
+from typing import Dict, List, Optional, Tuple
+
+from ... import deck_engine as de
+from . import moves as mv
+from . import weddings as W
+
+BUILT = "built_naos"
+TURN_TRACK = "turn_track"
+FIRST_ZONES = ("ocean_1", "ocean_2", "ocean_3")
+MUSLIM_ZONES = ("ocean_1", "ocean_2", "ocean_3", "ocean_A", "ocean_B")
+# the seven Canary Islands (12.6), by their spaces
+ISLANDS = {"Gran Canaria": ("galdar", "telde", "real_de_las_palmas"),
+           "Tenerife": ("anaza", "acentejo", "la_laguna", "taoro"),
+           "La Palma": ("benahoare",), "El Hierro": ("el_hierro",), "La Gomera": ("la_gomera",),
+           "Fuerteventura": ("fuerteventura",), "Lanzarote": ("lanzarote",)}
+
+
+def is_ocean(sid: str) -> bool:
+    return ((de._tm_board_def()["seas"].get(sid) or {}).get("kind") == "ocean")
+
+
+def border(a: str, b: str) -> Optional[str]:
+    """'blue', 'red' (a Hazardous Passage), or None if not adjacent."""
+    if {a, b} == {BUILT, "ocean_1"}:
+        return "blue"
+    for e in mv.raw().get("seaAdjacency", []):
+        if {e["a"], e["b"]} == {a, b}:
+            return e.get("border")
+    return None
+
+
+DOUBLE_ARROWS = {frozenset(("ocean_1", "ocean_A"))}
+COLUMBUS_A = "tm_columbus_tried_a"      # Columbus's first attempt to explore Zone A is made
+
+
+def arrows(a: str, b: str) -> int:
+    """Hazardous Passage arrows on the border between two zones (the printed map)."""
+    if border(a, b) != "red":
+        return 0
+    return 2 if frozenset((a, b)) in DOUBLE_ARROWS else 1
+
+
+def nao(nid: str) -> dict:
+    return next((x for x in mv.raw().get("naos", []) if x.get("id") == nid), {}) or {}
+
+
+def islands_of(gv, turn, player: str) -> int:
+    b = de._TmBoard(_g(gv), turn)
+    return sum(1 for spaces in ISLANDS.values() if all(b.player_of(b.controller(s)) == player for s in spaces))
+
+
+def _g(gv):
+    from . import engagement as E
+    return E._g(gv)
+
+
+def where_problem(zone: str, player: str, turn: int, overseas: bool, sagres: bool) -> Optional[str]:
+    if turn <= 2:
+        if player != "portugal":
+            return "on Turns 1 and 2 only Portugal has Naos (16.1)"
+        if sagres:
+            return None if zone in FIRST_ZONES else "with School of Sagres, Portugal may enter zones 1, 2 and 3 (16.1)"
+        return None if zone == f"ocean_{turn}" else f"on Turn {turn} Portugal's Naos go only to Ocean Zone {turn} (16.1)"
+    if zone in FIRST_ZONES or overseas:
+        return None
+    return "Ocean Zones 4 to 8, A and B only once Overseas Voyages has been played (16.1)"
+
+
+def navigation(die2: List[int], crew: int, tech: bool, mods: int = 0) -> str:
+    """The Navigation Table (16.6); mods: 18.7's +2 to the Built Naos box, +1 staying in a group, +3 an escort home."""
+    t = sum(die2) + crew + (1 if tech else 0) + mods
+    return "sunk" if t <= 5 else "damaged" if t <= 7 else "ok"
+
+
+def terra_incognita(die2: List[int], crew: int, mods: int, pilot: bool) -> str:
+    t = sum(die2) + crew + mods
+    if t <= 5:
+        return "stay" if pilot else "sunk"
+    if t <= 8:
+        return "damaged"
+    return "cartography" if t >= 11 else "explored"
+
+
+def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, roll2, flags: dict) -> Tuple[dict, list, dict]:
+    """(gv with the damage, the sinkings and the exploration marker, the picks that
+    still move to `to`, the report). flags: tech, overseas, sagres, pilot, muslim_bonus."""
+    import copy
+    gv = copy.deepcopy(gv)
+    ms = gv["tm_markers"]
+    ids = [p["item"]["id"] for p in picks if (p.get("item") or {}).get("kind") == "nao"]
+    rep = {"from": frm, "to": to, "player": player, "warnings": [], "navigation": [], "terra": None}
+    why = where_problem(to, player, turn, bool(flags.get("overseas")), bool(flags.get("sagres")))
+    if why:
+        rep["warnings"].append(why)
+    on_map = [m for m in ms if m.get("kind") == "nao" and controller(gv, m.get("id")) == player and is_ocean(m.get("space") or "")]
+    if frm == BUILT and len(on_map) + len(ids) > 2:
+        rep["warnings"].append("a player never has more than two Naos on the Exploration Map (16.1)")
+    mk = {m["id"]: m for m in ms if m.get("kind") == "nao"}
+    alive = []
+    # no Navigation Check with five Canary Islands (between 1 and A), nor with Experienced Pilot played for him
+    n_arrows = 0 if ({frm, to} == {"ocean_1", "ocean_A"} and flags.get("canaries5")) or flags.get("pilot") \
+        else arrows(frm, to)
+    first_a = to == "ocean_A" and "columbus" in ids and not gv.get(COLUMBUS_A) and not W.explored_by(gv, to, player)
+    if first_a:
+        gv[COLUMBUS_A] = True
+    for nid in ids:
+        m = mk.get(nid)
+        if not m:
+            continue
+        checks = min(n_arrows, 1) if (first_a and nid == "columbus") else n_arrows
+        sunk = False
+        for k in range(checks):
+            d = roll2(f"TM 16.6 Navigation Check: {nid}" + (f" ({k + 1} of {checks})" if checks > 1 else ""))
+            res = navigation(d, int(nao(nid).get("crew") or 0), bool(flags.get("tech")))
+            if res == "damaged" and m.get("damaged"):
+                res = "sunk"
+            rep["navigation"].append({"nao": nid, "dice": d, "result": res})
+            if res == "sunk":
+                m["space"] = TURN_TRACK
+                m.pop("damaged", None)
+                m.pop("boarded", None)
+                sunk = True
+                break
+            if res == "damaged":
+                m["damaged"] = True
+        if sunk:
+            continue
+        alive.append(nid)
+    moving = list(alive)
+    if alive and not W.explored_by(gv, to, player):
+        lead = alive[0]
+        m = mk[lead]
+        mods = (1 if flags.get("tech") else 0) + (1 if player == "muslim" and to in MUSLIM_ZONES and flags.get("muslim_bonus") else 0)
+        # Sea Dog's +1 is on the Mapping (Cartography) table only (16.6): cartography_roll
+        d = roll2(f"TM 16.6 Terra Incognita: {lead} into {to}")
+        res = terra_incognita(d, int(nao(lead).get("crew") or 0), mods, bool(flags.get("pilot")))
+        rep["terra"] = {"nao": lead, "dice": d, "mods": mods, "result": res}
+        if res in ("explored", "cartography"):
+            ms.append({"kind": "control", "space": to, "power": W.EXPLORER_POWER[player], "shape": "hex"})
+            if res == "cartography" and not W.cartography_problem(gv, to, player):
+                gv, rep["cartography"] = W.cartography(gv, to, player)
+                ms = gv["tm_markers"]
+        else:
+            moving = []
+            if res == "sunk" or (res == "damaged" and m.get("damaged")):
+                m2 = next(x for x in ms if x.get("kind") == "nao" and x.get("id") == lead)
+                m2["space"] = TURN_TRACK
+                m2.pop("damaged", None)
+                m2.pop("boarded", None)
+                rep["terra"]["result"] = "sunk"
+            elif res == "damaged":
+                next(x for x in ms if x.get("kind") == "nao" and x.get("id") == lead)["damaged"] = True
+    gv["tm_markers"] = ms
+    rep["moved"] = moving
+    return gv, [{"item": {"kind": "nao", "id": n}} for n in moving], rep
+
+
+def _owner(nid: str) -> Optional[str]:
+    from . import engagement as E
+    return E.player_of(nao(nid).get("power"))
+
+
+def controller(gv, nid: str) -> Optional[str]:
+    """Who controls the Nao: its owner, or the player who boarded it (TM-049 Boarding and
+    Capture: "under control of the capturing power until eliminated or recaptured")."""
+    m = next((x for x in (gv or {}).get("tm_markers") or [] if isinstance(x, dict) and x.get("kind") == "nao" and x.get("id") == nid), None)
+    if not m or m.get("space") == TURN_TRACK:          # eliminated: the capture is over
+        return _owner(nid)
+    return m.get("boarded") or _owner(nid)
+
+
+# ── 16.6 Cartography: a later attempt at a zone's 1 VP marker ───────────────
+
+def cartography_naos(gv: dict, player: str, zone: str) -> List[str]:
+    """The player's Naos in that Ocean Zone, the best crew first."""
+    ids = [m["id"] for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "nao"
+           and m.get("space") == zone and controller(gv, m.get("id")) == player]
+    return sorted(ids, key=lambda n: (-int(nao(n).get("crew") or 0), n))
+
+
+def escorts_in(gv: dict, player: str, zone: str) -> int:
+    from . import engagement as E
+    return sum(1 for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "unit"
+               and m.get("space") == zone and E.player_of(E._power(m)) == player)
+
+
+def cartography_roll(gv: dict, player: str, zone: str, nid: Optional[str], roll2, flags: dict) -> Tuple[dict, dict]:
+    """A Nao in a zone the player explored uses its naval movement to roll on the
+    Cartography table (2D6 + crew; +1 Maritime Technology, +1 Sea Dog, +1 with a
+    naval escort, +1 for the Muslim in zones 1, 2, 3, A and B with Ceuta or
+    Gibraltar before Zahara): 2-5 sunk (no effect with Experienced Pilot), 6-10
+    nothing, 11+ the zone's Cartography VP. Raises ValueError when it may not."""
+    import copy
+    if not is_ocean(zone):
+        raise ValueError("Cartography is rolled in an Ocean Zone")
+    why = W.cartography_problem(gv, zone, player)
+    if why:
+        raise ValueError(why)
+    naos = cartography_naos(gv, player, zone)
+    nid = nid or (naos[0] if naos else None)
+    if not nid or nid not in naos:
+        raise ValueError("A Nao of yours in that Ocean Zone makes the Cartography roll (16.6)")
+    gv = copy.deepcopy(gv)
+    mods = (1 if flags.get("tech") else 0) + int(flags.get("mapping") or 0) \
+        + (1 if escorts_in(gv, player, zone) else 0) \
+        + (1 if player == "muslim" and zone in MUSLIM_ZONES and flags.get("muslim_bonus") else 0)
+    crew = int(nao(nid).get("crew") or 0)
+    d = roll2(f"TM 16.6 Cartography: {nid} in {zone}")
+    total = sum(d) + crew + mods
+    res = "cartography" if total >= 11 else "none" if total >= 6 else ("none" if flags.get("pilot") else "sunk")
+    rep = {"player": player, "zone": zone, "zone_name": mv.place_name(zone), "nao": nid, "dice": d, "crew": crew,
+           "mods": mods, "total": total, "result": res}
+    if res == "sunk":
+        m = next(x for x in gv["tm_markers"] if isinstance(x, dict) and x.get("kind") == "nao" and x.get("id") == nid)
+        m["space"] = TURN_TRACK
+        m.pop("damaged", None)
+        m.pop("boarded", None)
+    elif res == "cartography":
+        gv, rep["cartography"] = W.cartography(gv, zone, player)
+    return gv, rep

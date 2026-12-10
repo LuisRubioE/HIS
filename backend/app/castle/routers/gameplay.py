@@ -1,7 +1,8 @@
 """
 CASTLE gameplay endpoints — draw, play, end turn, hand, deck-state.
 """
-from typing import List, Optional
+import copy
+from typing import Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from ...database import get_db
 from ... import models as his_models
 from ..auth import get_castle_user
-from .. import models as castle_models, deck_engine
+from .. import models as castle_models, deck_engine, acting
 from ..rng import rng_for
 from ..schemas import (
     CastleCardInstanceOut,
@@ -39,7 +40,9 @@ def _get_player(
     db: Session, game_id: int, user_id: int, faction: Optional[str] = None,
     *, allow_during_pause: bool = False,
 ) -> castle_models.CastleGamePlayer:
-    """Return a confirmed player for this user. Moderators are excluded from gameplay.
+    """Return a confirmed player for this user. The moderator seat is not a
+    player; but its holder, naming a faction, acts for that faction (the
+    journal says so: castle/acting.py). A site admin is no exception.
 
     Pass ``allow_during_pause=True`` from read-only endpoints (e.g. /hand) so
     they still work while the engine is waiting on a Grand-Vizier or
@@ -54,6 +57,11 @@ def _get_player(
     if faction:
         qs = qs.filter(castle_models.CastleGamePlayer.faction == faction)
     players = qs.all()
+    if not players and faction:
+        g = db.query(castle_models.CastleGame).filter(castle_models.CastleGame.id == game_id).first()
+        seat = acting.seat_for(db, g, user_id, faction) if g else None
+        if seat is not None:
+            players = [seat]
     if not players:
         raise HTTPException(403, "You are not a confirmed player in this game")
     if len(players) > 1 and not faction:
@@ -368,8 +376,8 @@ def advance_turn(
 ):
     """Advance the turn — only when all players have passed."""
     game = _game_or_404(db, game_id)
-    # Only a participant (or admin) may advance the turn of this game.
-    if current_user.role != his_models.UserRole.admin and not any(
+    # Only a participant (a seat, the moderator's included) may advance the turn of this game.
+    if not any(
         p.user_id == current_user.id for p in game.players
     ):
         raise HTTPException(403, "You are not a player in this game")
@@ -550,6 +558,394 @@ def ie_industrialization(
         raise HTTPException(400, str(exc))
     db.commit()
     return {"industrialization": total}
+
+
+@router.post("/games/{game_id}/ie/industrialize")
+def ie_industrialize(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Run the End Phase's Industrialization step (20.6) for every power, once a turn.
+    Any player of the game or the moderator may press it."""
+    game = _game_or_404(db, game_id)
+    if not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        result = deck_engine.ie_industrialize(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
+@router.post("/games/{game_id}/ie/end-phase-steps")
+def ie_end_phase_steps(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Run the End Phase steps 20.2, 20.5, 20.7, 20.8 and 20.10 for everyone, once a
+    turn, with each power's Militarism choice (20.1). Any player or the moderator."""
+    game = _game_or_404(db, game_id)
+    if not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        result = deck_engine.ie_end_phase_steps(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
+def _ie_is_mod(db, game, user) -> bool:
+    return any(
+        p.user_id == user.id and p.faction == "moderator" and p.status == "confirmed" for p in game.players)
+
+
+def _ie_player_or_mod(db, game_id, game, user, faction):
+    try:
+        return _get_player(db, game_id, user.id, faction)
+    except HTTPException:
+        if not _ie_is_mod(db, game, user):
+            raise
+        return None
+
+
+class IeLandBattleStart(BaseModel):
+    att: str
+    dfn: str
+
+
+@router.post("/games/{game_id}/ie/land-battle")
+def ie_land_battle_start(
+    game_id: int, data: IeLandBattleStart, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    """A land battle action (15.2.6, 18.0): the acting power attacks dfn from att."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        r = deck_engine.ie_land_battle_start(db, game, player, data.att, data.dfn, current_user.id,
+                                             current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+class IeLandBattleDeclare(BaseModel):
+    support: dict = {}                 # {space: [army types]}
+    elite: Optional[str] = None
+    extra: int = 0
+    notes: str = ""
+    main: Optional[str] = None         # the defender: the main defender, among the players there
+    hold: list = []                    # the attacker: armies in the attacking space that do not attack
+
+
+@router.post("/games/{game_id}/ie/land-battle/declare")
+def ie_land_battle_declare(
+    game_id: int, data: IeLandBattleDeclare, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    """A side's declaration (18.1, step 2); after the defender's the dice are rolled."""
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        r = deck_engine.ie_land_battle_declare(db, game, player, data.model_dump(), current_user.id,
+                                               current_user.display_name, is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+class IeLandBattleAnswer(BaseModel):
+    add: Optional[bool] = None         # recoil: the victor inflicts +1 loss on both sides
+    plan: Optional[dict] = None        # losses: {unit key: steps}
+    first: Optional[str] = None        # losses: the unit of the main force that takes the first
+    dest: Optional[dict] = None        # retreat: {unit key: space}
+    keys: Optional[list] = None        # advance: the units that advance
+
+
+@router.post("/games/{game_id}/ie/land-battle/answer")
+def ie_land_battle_answer(
+    game_id: int, data: IeLandBattleAnswer, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    """The battle's steps after the dice (18.4 to 18.7): recoil, losses, retreat, advance."""
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        r = deck_engine.ie_land_battle_answer(db, game, player, data.model_dump(exclude_none=True), current_user.id,
+                                              current_user.display_name, is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+@router.get("/games/{game_id}/ie/land-battle")
+def ie_land_battle_view(game_id: int, db: Session = Depends(get_db),
+                        current_user: his_models.User = Depends(get_castle_user)):
+    """The land battle being resolved, with each side's options from the map."""
+    game = _game_or_404(db, game_id)
+    st = (game.game_variables or {}).get("ie_battle")
+    return {"battle": deck_engine._ie_battle_view(game, st) if st else None,
+            "last": (game.game_variables or {}).get("ie_last_battle")}
+
+
+@router.post("/games/{game_id}/ie/land-battle/cancel")
+def ie_land_battle_cancel(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        deck_engine.ie_land_battle_cancel(db, game, player, current_user.id, current_user.display_name,
+                                          is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True}
+
+
+class IeCombatTech(BaseModel):
+    machine_guns: Optional[bool] = None
+    hydraulic_recoil: Optional[bool] = None
+
+
+@router.post("/games/{game_id}/ie/combat-tech")
+def ie_combat_tech(
+    game_id: int, data: IeCombatTech,
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    """18.5: Machine Guns and Hydraulic Recoil in effect. Any player or the moderator."""
+    game = _game_or_404(db, game_id)
+    if not _ie_is_mod(db, game, current_user) and not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    r = deck_engine.ie_set_combat_tech(db, game, data.machine_guns, data.hydraulic_recoil,
+                                       current_user.id, current_user.display_name)
+    db.commit()
+    return r
+
+
+class IeEffectIn(BaseModel):
+    key: str
+    on: bool
+    power: Optional[str] = None        # the player it is for (Extreme Militarism, Second Industrial Revolution...)
+
+
+@router.get("/games/{game_id}/ie/effects")
+def ie_effects_view(game_id: int, db: Session = Depends(get_db),
+                    current_user: his_models.User = Depends(get_castle_user)):
+    """The events whose effect lasts, and which are in force now (castle/games/ie/effects.py)."""
+    from ..games.ie import effects as _eff
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "ie":
+        raise HTTPException(400, "Lasting events are an Imperial Elegy feature")
+    return {"effects": _eff.view(game.game_variables or {}, deck_engine._current_turn(db, game.id))}
+
+
+@router.post("/games/{game_id}/ie/effects")
+def ie_effects_set(game_id: int, data: IeEffectIn, db: Session = Depends(get_db),
+                   current_user: his_models.User = Depends(get_castle_user)):
+    """Turn a lasting event's effect on or off by hand (the card's event does it by
+    itself). Any player or the moderator; the journal records who."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "ie":
+        raise HTTPException(400, "Lasting events are an Imperial Elegy feature")
+    if not _ie_is_mod(db, game, current_user) and not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        r = deck_engine.ie_set_effect(db, game, data.key, data.on, data.power,
+                                      current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"effects": r}
+
+
+class IeNavalStart(BaseModel):
+    space: str
+    against: list = []                 # the enemy players (default: whoever has ships there)
+    came_from: Optional[str] = None    # the naval box (or port) the attackers came from
+
+
+@router.post("/games/{game_id}/ie/naval-battle")
+def ie_naval_start(game_id: int, data: IeNavalStart, faction: Optional[str] = Query(None),
+                   db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """A naval battle (19.0) where the acting power's ships moved in."""
+    from ..games.ie import naval_db as _nd
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        r = _nd.start(db, game, player, data.space, data.against, data.came_from, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+class IeNavalAnswer(BaseModel):
+    ports: Optional[list] = None       # intercept: from which ports
+    to: Optional[str] = None           # avoid / retreat: where
+    retreat: Optional[bool] = None     # mines: take two hits and retreat
+    plan: Optional[dict] = None        # losses: {unit key: steps}
+    extra: Optional[int] = None        # declarations
+    notes: Optional[str] = None
+    add: Optional[bool] = None         # Hydraulic Recoil
+
+
+@router.post("/games/{game_id}/ie/naval-battle/answer")
+def ie_naval_answer(game_id: int, data: IeNavalAnswer, faction: Optional[str] = Query(None),
+                    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from ..games.ie import naval_db as _nd
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        r = _nd.answer(db, game, player, data.model_dump(exclude_none=True), current_user.id, current_user.display_name,
+                       is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+@router.get("/games/{game_id}/ie/naval-battle")
+def ie_naval_view(game_id: int, db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from ..games.ie import naval_db as _nd
+    game = _game_or_404(db, game_id)
+    st = (game.game_variables or {}).get("ie_naval")
+    return {"naval": _nd.view(game, st) if st else None, "last": (game.game_variables or {}).get("ie_last_naval")}
+
+
+@router.post("/games/{game_id}/ie/naval-battle/cancel")
+def ie_naval_cancel(game_id: int, faction: Optional[str] = Query(None),
+                    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from ..games.ie import naval_db as _nd
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        _nd.cancel(db, game, player, current_user.id, current_user.display_name, is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True}
+
+
+class IeAllianceResolutionRequest(BaseModel):
+    reason: str = "end_phase"          # end_phase, shifting_alliances, alliance_system
+
+
+@router.post("/games/{game_id}/ie/alliance-resolution")
+def ie_alliance_resolution(
+    game_id: int,
+    data: IeAllianceResolutionRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Start the Alliance Resolution Step (8.6): the End Phase's (20.9) or an event's.
+    Any player of the game or the moderator."""
+    game = _game_or_404(db, game_id)
+    if not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        result = deck_engine.ie_alliance_resolution(db, game, current_user.id, current_user.display_name,
+                                                    reason=data.reason)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
+class IeAllianceChoiceRequest(BaseModel):
+    kind: str                          # te, ta or neutral
+
+
+@router.post("/games/{game_id}/ie/alliance-choice")
+def ie_alliance_choice(
+    game_id: int,
+    data: IeAllianceChoiceRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The tied power's player chooses where it shifts (8.6); the moderator may too."""
+    game = _game_or_404(db, game_id)
+    is_mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" and p.status == "confirmed" for p in game.players)
+    player = None
+    try:
+        player = _get_player(db, game_id, current_user.id, faction)
+    except HTTPException:
+        if not is_mod:
+            raise
+    try:
+        result = deck_engine.ie_alliance_choose(db, game, player, data.kind, current_user.id,
+                                                current_user.display_name, is_admin=is_mod)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
+class IeMilitarismRequest(BaseModel):
+    kind: Optional[str] = None          # "army", "fort" or None to take it back
+    space: Optional[str] = None
+
+
+@router.post("/games/{game_id}/ie/militarism")
+def ie_militarism(
+    game_id: int,
+    data: IeMilitarismRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The acting power's Militarism choice for this turn's end phase (20.1)."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        choice = deck_engine.ie_set_militarism(
+            db, game, player, {"kind": data.kind, "space": data.space} if data.kind else None,
+            current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"militarism": choice}
+
+
+class IeAutoIndustrializationRequest(BaseModel):
+    on: bool
+
+
+@router.post("/games/{game_id}/ie/auto-industrialization")
+def ie_auto_industrialization(
+    game_id: int,
+    data: IeAutoIndustrializationRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Put the acting power's auto industrialization chit on or take it off (12.13, 20.6)."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        on = deck_engine.ie_set_auto_industrialization(
+            db, game, player, data.on, current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"auto_industrialization": on}
 
 
 @router.post("/games/{game_id}/ie/detonate-war")
@@ -805,7 +1201,7 @@ _TM_TOGGLE_DEFS = {
     },
     "peace_alcacovas": {
         "card": "TM-106",
-        "player_can_deactivate": True,
+        "player_can_deactivate": False,
         "deactivate_locks": True,
     },
     "treaty_barcelona": {
@@ -819,9 +1215,8 @@ _TM_TOGGLE_DEFS = {
 
 
 def _tm_plays(game, user, faction_name: str) -> bool:
-    """The user plays that faction here, or moderates the game, or is an admin."""
-    return any(p.user_id == user.id and p.faction in (faction_name, "moderator") for p in game.players) \
-        or user.role == getattr(his_models.UserRole, "admin", None)
+    """The user plays that faction here, or moderates the game (a site admin is neither, unless seated)."""
+    return any(p.user_id == user.id and p.faction in (faction_name, "moderator") for p in game.players)
 
 
 @router.post("/games/{game_id}/tm/nasrid-surrender-choice")
@@ -866,8 +1261,7 @@ def tm_victory_revert(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players) \
-        or current_user.role == getattr(his_models.UserRole, "admin", None)
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if not is_mod:
         raise HTTPException(403, "Only the moderator can revert a victory")
     try:
@@ -1009,6 +1403,15 @@ def tm_resources_get(
     for it in items:   # a Warehouse is private: others see only how many
         if it["kind"] == "discard" and not _tm_plays(game, current_user, it["player"]):
             it["cards"] = [{"hidden": True} for _ in it.get("cards") or []]
+    from ..games.tm import winter_fleet as _wf
+    for it in items:   # 18.7: what each Nao, escort, squadron and naval leader may do
+        if it["kind"] == "fleet" and not it.get("done"):
+            it["fleet"] = _wf.options(game.game_variables or {}, game.current_turn or 1, it["player"],
+                                      deck_engine.tm_fleet_flags(db, game, it["player"]))
+    from ..games.tm import winter_home as _wh
+    for it in items:   # 18.5: where each land stack and army leader may go
+        if it["kind"] == "home" and not it.get("done"):
+            it["home"] = _wh.options(game.game_variables or {}, game.current_turn or 1, it["player"])
     names = {sid: sp.get("name", sid) for sid, sp in d["spaces"].items()}
     names.update({c: (d["settlements"].get(c) or d["spaces"].get(c) or {}).get("name") or c.replace("_", " ").title()
                   for c in deck_engine.TM_COLONIES})
@@ -1158,8 +1561,7 @@ def tm_resolve_minor(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != getattr(his_models.UserRole, "admin", None):
+    if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
     gv = game.game_variables or {}
     adj = {k: v for k, v in (data.adj or {}).items() if v}
@@ -1179,12 +1581,25 @@ def tm_resolve_minor(
     return res
 
 
+def _acts_for(db: Session, game, user, faction: str) -> bool:
+    """The user holds `faction`'s seat, or the moderator's (acting for it)."""
+    return acting.seat_for(db, game, user.id, faction) is not None
+
+
+def _plays_or_acts(db: Session, game, user, faction: str) -> bool:
+    """The user holds `faction`'s seat, or is the moderator acting for it in
+    this request (?faction=, castle/acting.py): then the player's own rules
+    and dice apply. The moderator moving pieces as himself is by hand (G4)."""
+    if any(p.user_id == user.id and p.faction == faction and p.status == "confirmed" for p in game.players):
+        return True
+    return acting.acting_for(db) == faction and acting.is_moderator(game, user.id)
+
+
 def _tm_participant(db: Session, game_id: int, current_user):
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != getattr(his_models.UserRole, "admin", None):
+    if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
     return game
 
@@ -1196,6 +1611,93 @@ class _TmMoveIn(BaseModel):
     picks: list
 
 
+def _tm_own_pieces(game, user, gv: dict, picks: list) -> None:
+    """Step 3: a player moves only his own pieces (his powers', his allied minors', his
+    Naos); the moderator moves anybody's (a correction)."""
+    from .. import acting
+    if acting.is_moderator(game, user.id) or not picks:
+        return
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import ocean_piracy as tm_op
+    owned = {p.faction for p in game.players if p.user_id == user.id and p.status == "confirmed"}
+    whose = set()
+    for p in picks:
+        it = (p.get("item") or {}) if isinstance(p, dict) else {}
+        whose.add(tm_op.nao_player(it.get("id"), gv) if it.get("kind") == "nao" else tm_eng.mover_player(gv, [p]))
+    if not whose <= owned:
+        raise HTTPException(403, "You move only your own pieces; the moderator corrects the others")
+
+
+def _tm_move_action(chk: Optional[dict], picks: list) -> Optional[str]:
+    """Which action of the Player Card a checked move is (11.1, 16.1, 16.3)."""
+    from ..games.tm import moves as tm_moves
+    if not chk or not chk.get("cost"):
+        return None
+    if picks and tm_moves.pick_cat(picks[0]) == "naval":
+        return "naval_move"
+    if any("naval transport" in n for n in chk.get("notes") or []):
+        return "naval_transport"
+    return "move_pass" if chk["cost"] == 2 else "move_clear"
+
+
+def _tm_enforced(game, user) -> bool:
+    """G3 "exige" for TM: a player's breach is refused, not only noted. Never for the
+    moderator (who may do anything, as himself or acting for a power); a game may turn
+    it off (game_variables.tm_rules.enforce = false, the moderator's switch)."""
+    if game.game_type_code != "tm" or acting.is_moderator(game, user.id):
+        return False
+    return ((game.game_variables or {}).get("tm_rules") or {}).get("enforce", True) is not False
+
+
+def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optional[int] = None,
+                   fleet: Optional[str] = None, start: Optional[str] = None) -> None:
+    """11.0, 11.1 enforced: an action only in the player's own impulse (or right after a
+    response card it played) and only with the CP the impulse has left."""
+    if not player or not _tm_enforced(game, user) or not deck_engine.tm_cp_open_for(db, game, player):
+        return
+    from ..games.tm import impulses as tm_imp
+    try:
+        why = tm_imp.may_spend((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player,
+                               action, cp, fleet=fleet, start=start)
+    except ValueError as e:
+        why = str(e)
+    if why:
+        raise HTTPException(400, why)
+
+
+def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> None:
+    """A player's move, the rules enforced: what the rules leave no doubt about is
+    refused (movecheck.Hard), and the move's CP must be in its impulse."""
+    if not chk or not _tm_enforced(game, user):
+        return
+    if chk.get("hard"):
+        raise HTTPException(400, "; ".join(chk["hard"]))
+    from ..games.tm import engagement as tm_eng, impulses as tm_imp
+    what = _tm_move_action(chk, data.picks)
+    if what:
+        player = tm_eng.mover_player(gv, data.picks)
+        naval = {"fleet": tm_imp.fleet_of(player, tm_eng.mover_powers(data.picks), game.current_turn or 1),
+                 "start": data.from_} if what == "naval_move" else {}
+        _tm_require_cp(db, game, user, player, what, chk["cost"], **naval)
+
+
+def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Optional[dict]:
+    """PR 9b: the move's CP, from the impulse of its player; also when the move opens an
+    interception, a battle or a naval combat (the audit: those moves cost nothing)."""
+    from ..games.tm import engagement as tm_eng, moves as tm_moves
+    from ..games.tm import impulses as tm_imp
+    what = _tm_move_action(chk, data.picks)
+    player = tm_eng.mover_player(gv, data.picks)
+    if what and player:
+        naval = {}
+        if what == "naval_move":           # 16.1: the whole navy moves on one Naval Move action
+            naval = {"fleet": tm_imp.fleet_of(player, tm_eng.mover_powers(data.picks), game.current_turn or 1),
+                     "start": data.from_, "arrive": data.to}
+        return deck_engine.tm_spend_cp(db, game, player, what, user.id, user.display_name, cp=chk["cost"], auto=True,
+                                       note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}", **naval)
+    return None
+
+
 def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> Optional[dict]:
     """PR 5 (castle/games/tm/movecheck.py): what a player's move on the main map
     breaks, in the Action Phase. None (nothing checked) for the moderator moving
@@ -1205,10 +1707,10 @@ def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> 
     from ..games.tm.engagement_db import impulses_of
     turn = game.current_turn or 1
     powers = tm_eng.mover_powers(picks or [])
-    player = tm_eng.player_of(powers[0]) if powers else None
+    player = tm_eng.mover_player(gv, picks or [])
     if not player or not tm_check.action_phase(gv, turn):
         return None
-    if not any(p.user_id == user.id and p.faction == player and p.status == "confirmed" for p in game.players):
+    if not _plays_or_acts(db, game, user, player):
         return None
     try:
         return tm_check.check(gv, turn, frm, to, picks, impulse=impulses_of(db, game, player))
@@ -1239,6 +1741,10 @@ def tm_move(
 ):
     """Move pieces on the TM map (castle/games/tm/moves.py): what the page's
     finishMove did, on the server. Refused with the page's own reasons."""
+    return _tm_move_impl(game_id, data, db, current_user)
+
+
+def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plague_done: bool = False):
     from ..games.tm import moves as tm_moves
     game = _tm_participant(db, game_id, current_user)
     gv = game.game_variables or {}
@@ -1248,7 +1754,49 @@ def tm_move(
     from ..games.tm.engagement_db import DbPort as _EngPort
     if tm_eng.state(gv):
         raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
+    if gv.get("tm_plague"):
+        raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
+    _tm_own_pieces(game, current_user, gv, data.picks)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
+    if not plague_done:
+        _tm_enforce_move(db, game, current_user, gv, chk, data)
+    from ..games.tm import plague as tm_plague
+    if not plague_done and chk is not None and tm_plague.here(gv, data.from_) \
+            and (tm_plague.units_of(data.picks) or tm_plague.leaders_of(data.picks)):
+        # 13.1: a die for each unit (1-3 eliminated, the player chooses which) and each leader (1-2: Turn Track)
+        rng = deck_engine.rng_for(db, game)
+        r = tm_plague.roll(data.picks, lambda why: rng.die(why=why))
+        turn = game.current_turn or 1
+        mover = tm_eng.mover_player(gv, data.picks)
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_leave",
+                         dict(r, place=tm_moves.place_name(data.from_), player=mover))
+        losses = tm_plague.auto_losses(data.picks, r["hits"])
+        if losses is None:
+            pend = {"from": data.from_, "to": data.to, "picks": data.picks, "hits": r["hits"],
+                    "leaders_out": r["leaders_out"], "player": mover, "turn": turn}
+            deck_engine._tm_save_gv(db, game, dict(gv, tm_plague=pend))
+            db.commit()
+            return {"plague": pend, "text": None}
+        gv2, left = tm_plague.apply(gv, data.from_, data.picks, losses, r["leaders_out"])
+        deck_engine._tm_save_gv(db, game, gv2)
+        if losses or r["leaders_out"]:
+            deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_losses",
+                             {"place": tm_moves.place_name(data.from_), "player": mover,
+                              "lost": tm_eng.describe(gv, data.from_, losses) if losses else None,
+                              "leaders": r["leaders_out"], "auto": True})
+        if not tm_plague.units_of(left) and not tm_plague.leaders_of(left):
+            db.commit()
+            return {"text": "nobody left to move: lost to the Plague", "plague": r}
+        data = data.model_copy(update={"picks": left})
+        gv = game.game_variables or {}
+        chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
+    voyage = _tm_nao_voyage(db, game, current_user, gv, data)
+    if voyage is not None:
+        if not voyage["picks"]:
+            db.commit()
+            return {"text": None, "voyage": voyage["report"]}
+        data = data.model_copy(update={"picks": voyage["picks"]})
+        gv = game.game_variables or {}
     from ..games.tm import naval as tm_naval
     if tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
         # 16.1: a naval move the enemy may answer (interception, avoid battle, naval combat)
@@ -1259,19 +1807,24 @@ def tm_move(
                                 by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None)
         except tm_eng.Refused as e:
             raise HTTPException(400, str(e))
+        _tm_charge_move(db, game, current_user, gv, chk, data)       # the move's CP, battle or not (11.1)
         _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
         db.commit()
         from ..games.tm.windows import public as _public
         return {"engagement": _public(st), "text": None}
-    if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
-        # 13.1: the enemy may answer this move (interception, avoid battle...)
+    transport = _tm_move_action(chk, data.picks) == "naval_transport"
+    if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks, transport=transport):
+        # 13.1: the enemy may answer this move (interception, avoid battle...); 16.3 step 3: a naval
+        # transport into the enemy lands as a move
         if tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1):
             chk = None                   # refused below, warned of nothing
         try:
             st = tm_eng.start(_EngPort(db, game, current_user.id, current_user.display_name), data.from_, data.to, data.picks,
-                              by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None)
+                              by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None,
+                              cost=(chk or {}).get("cost") if transport else None, transport=transport)
         except tm_eng.Refused as e:
             raise HTTPException(400, str(e))
+        _tm_charge_move(db, game, current_user, gv, chk, data)       # the move's CP, battle or not (11.1)
         _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
         db.commit()
         from ..games.tm.windows import public as _public
@@ -1286,7 +1839,7 @@ def tm_move(
     from ..games.tm.engagement_db import impulses_of
     turn = game.current_turn or 1
     powers = tm_eng.mover_powers(data.picks)
-    player = tm_eng.player_of(powers[0]) if powers else None
+    player = tm_eng.mover_player(gv, data.picks)
     held = tm_sieges.sieges(gv).get(data.from_)
     if held and any(q in tm_sieges.inside_powers(gv, data.from_, held["powers"]) for q in powers) \
             and any(tm_moves.pick_cat(p) == "land" for p in data.picks):
@@ -1305,6 +1858,10 @@ def tm_move(
         new_gv = tm_sieges.record(new_gv, data.to, player, powers, None, [], turn, impulses_of(db, game, player))
         res["siege"] = True
     deck_engine._tm_save_gv(db, game, new_gv)
+    spent = _tm_charge_move(db, game, current_user, gv, chk, data)
+    if spent and spent.get("joins"):
+        res["cost"] = 0
+        res["notes"] = list(res.get("notes") or []) + ["part of the Naval Move action already taken (16.1)"]
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_move", res)
     _tm_record_warnings(db, game, current_user, (res.get("warnings") or []) + ([res["warning"]] if res.get("warning") else []),
                         "Move", data.from_, data.to)
@@ -1332,7 +1889,7 @@ def tm_engagement(
     from ..games.tm import engagement as tm_eng
     from ..games.tm.engagement_db import DbPort as _EngPort
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     player = (faction or "").strip().lower() or None
@@ -1365,7 +1922,7 @@ def tm_engagement_mine(
     from ..games.tm import windows as W
     game = _tm_participant(db, game_id, current_user)
     st = tm_eng.state(game.game_variables or {}) or {}
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     f = (faction or "").strip().lower() or None
@@ -1376,6 +1933,47 @@ def tm_engagement_mine(
     if mod:
         out["waiting"] = waiting
     return out
+
+
+class _TmHolyWarIn(BaseModel):
+    own: str
+    theirs: str
+
+
+@router.get("/games/{game_id}/tm/holy-war")
+def tm_holy_war_get(game_id: int, db: Session = Depends(get_db),
+                    current_user: his_models.User = Depends(get_castle_user)):
+    """TM-079 Holy War: the trade the Muslim may make now (games/tm/holy_war.py), or none."""
+    from ..games.tm import holy_war as HW
+    game = _tm_participant(db, game_id, current_user)
+    return {"offer": HW.offer(game.game_variables or {}, game.current_turn or 1)}
+
+
+@router.post("/games/{game_id}/tm/holy-war")
+def tm_holy_war_post(game_id: int, body: _TmHolyWarIn, db: Session = Depends(get_db),
+                     current_user: his_models.User = Depends(get_castle_user)):
+    """TM-079 Holy War: one Muslim unit for one opposing unit of the same type, in the
+    impulse's field battle or assault, before or after the combat. The Muslim player
+    (or the moderator)."""
+    from ..games.tm import holy_war as HW
+    from ..games.tm import engagement as tm_eng
+    game = _tm_participant(db, game_id, current_user)
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not mod and not any(p.user_id == current_user.id and p.faction == "muslim" and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "The Muslim player makes the Holy War trade")
+    gv = copy.deepcopy(dict(game.game_variables or {}))
+    turn = game.current_turn or 1
+    try:
+        rep = HW.trade(gv, turn, body.own, body.theirs)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_holy_war_trade", rep)
+    db.commit()
+    return {"ok": True, **rep}
 
 
 class _TmWindowCfgIn(BaseModel):
@@ -1391,7 +1989,7 @@ def tm_window_config_get(
     """A player's private card-window settings (games/tm/windows.py)."""
     from ..games.tm import windows as W
     game = _tm_participant(db, game_id, current_user)
-    if not any(p.user_id == current_user.id and p.faction == faction and p.status == "confirmed" for p in game.players):
+    if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
     return {"settings": W.config(game.game_variables or {}, faction), "groups": W.GROUPS, "modes": list(W.MODES)}
 
@@ -1404,7 +2002,7 @@ def tm_window_config_set(
 ):
     from ..games.tm import windows as W
     game = _tm_participant(db, game_id, current_user)
-    if not any(p.user_id == current_user.id and p.faction == faction and p.status == "confirmed" for p in game.players):
+    if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
     clean = {g: m for g, m in (body.settings or {}).items() if g in W.GROUPS and m in W.MODES}
     gv = dict(game.game_variables or {})
@@ -1420,6 +2018,7 @@ class _TmAssaultIn(BaseModel):
     space: str
     picks: list = []
     card: Optional[str] = None       # TM-052 (second option) or TM-055: an immediate assault
+    dismount: dict = {}              # {power: n}: cavalry of the formation dismounted first (15.1 step 3)
 
 
 @router.post("/games/{game_id}/tm/assault")
@@ -1435,7 +2034,7 @@ def tm_assault(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     if body.card:
@@ -1445,18 +2044,54 @@ def tm_assault(
             raise HTTPException(403, "Say for which power you play the card")
     else:
         powers = tm_eng.mover_powers(body.picks)
-        player = tm_eng.player_of(powers[0]) if powers else None
+        player = tm_eng.mover_player(game.game_variables or {}, body.picks)
         if not player or not (mod or player in owned):
             raise HTTPException(403, "You do not assault for that power")
     if tm_eng.state(game.game_variables or {}):
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
+    if not body.card:
+        _tm_require_cp(db, game, current_user, player, "assault")
+    picks = list(body.picks)
+    if body.dismount and not body.card:
+        # 15.1 step 3: the attacker may dismount cavalry of the formation, irreversibly, before the dice
+        from ..games.tm import dismount as tm_dis
+        gv = game.game_variables or {}
+        done = []
+        try:
+            for pw, n in sorted(body.dismount.items()):
+                n = int(n or 0)
+                if not n:
+                    continue
+                in_picks = sum(p.get("n", 0) for p in picks if p.get("cls") == f"{pw}|cav|")
+                if n > in_picks:
+                    raise tm_eng.Refused(f"Only {in_picks} cavalry of that power assault")
+                gv, res = tm_dis.dismount(gv, body.space, pw, n)
+                picks = tm_dis.convert_picks(picks, pw, n)
+                done.append(res)
+        except (tm_eng.Refused, ValueError) as e:
+            raise HTTPException(400, str(e))
+        if done:
+            deck_engine._tm_save_gv(db, game, gv)
+            for res in done:
+                deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                                 "tm_dismount", dict(res, why="assault"))
     try:
-        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, body.picks,
+        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, picks,
                                     player, card=body.card)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
                         "Assault", body.space, body.space)
+    if not body.card:
+        deck_engine.tm_spend_cp(db, game, player, "assault", current_user.id, current_user.display_name, auto=True,
+                                note=body.space)
+    elif body.card == "TM-095":
+        # Treachery! is an event played in its player's impulse (the response cards are not)
+        by = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+        by_pl = next((p for p in game.players if p.faction == by and p.status == "confirmed"), None)
+        card = db.query(castle_models.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-095").first()
+        if by_pl is not None and card is not None:
+            deck_engine.tm_impulse_note(db, game, by_pl, "event", current_user.id, current_user.display_name, card=card, cp=0)
     db.commit()
     return {"engagement": _public(st)}
 
@@ -1479,21 +2114,155 @@ def tm_piracy(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
     if not player or (player not in owned and not mod) or player not in tm_piracy_rules.MARKER:
         raise HTTPException(403, "Say for which player the piracy is")
+    from ..games.tm import impulses as _imp
+    # Barbary Pirates of Tlemcen and Algiers Regency: no marker, no once-a-zone limit, but their CP are spent
+    no_markers = bool(body.event) or bool(_imp.grants_of((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
+                                                          player).get("piracy_no_markers"))
+    if not body.event:
+        _tm_require_cp(db, game, current_user, player, "piracy")
     try:
         st = tm_piracy_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.zone,
-                                   body.target, player, event=body.event)
+                                   body.target, player, event=no_markers)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
                         "Piracy", body.zone, body.zone)
+    if not body.event:
+        deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
+                                note=body.zone)
     db.commit()
     return {"engagement": _public(st)}
+
+
+class _TmFoundIn(BaseModel):
+    nao: str
+    colony: str
+
+
+@router.post("/games/{game_id}/tm/found-settlement")
+def tm_found_settlement(
+    game_id: int, body: _TmFoundIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A Nao founds a settlement on the Exploration Map (16.6; castle/games/tm/founding.py):
+    the Nao to the Turn Track, the settlement the player's, a naval resource on it."""
+    import copy as _copy
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import founding as tm_found
+    from ..games.tm import moves as tm_mv
+    game = _tm_participant(db, game_id, current_user)
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+    if not player or (player not in owned and not mod):
+        raise HTTPException(403, "Say for which player the settlement is")
+    turn = game.current_turn or 1
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        rep = tm_found.found(gv, turn, player, body.nao, body.colony)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, gv)
+    try:
+        deck_engine.tm_set_colony_owner(db, game, body.colony, player, current_user.id, current_user.display_name,
+                                        acting_faction=player)
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    _tm_record_warnings(db, game, current_user, rep["warnings"], "Found a settlement", rep["zone"], body.colony)
+    vp = rep.get("vp") or {}
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_settlement_founded", {
+        "faction": player, "colony": body.colony, "colony_name": tm_found.name(body.colony), "zone": rep["zone"],
+        "zone_name": tm_mv.place_name(rep["zone"]), "nao": body.nao,
+        "nao_name": tm_mv.item_name({"kind": "nao", "id": body.nao}),
+        "warnings": rep["warnings"], **({"vp": vp["vp"], "vp_to": vp["player"]} if vp else {})})
+    db.commit()
+    return {"ok": True, "warnings": rep["warnings"], "vp": rep.get("vp")}
+
+
+class _TmKemalBackIn(BaseModel):
+    back: bool = True
+
+
+@router.post("/games/{game_id}/tm/kemal-back")
+def tm_kemal_back(
+    game_id: int, body: _TmKemalBackIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """North African Aid (TM-113): the Muslim player asks for Kemal Reis back from the
+    Nasrids at the next Card Draw Phase, or changes their mind (castle/games/tm/kemal.py)."""
+    import copy as _copy
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import kemal as tm_kemal
+    game = _tm_participant(db, game_id, current_user)
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    if "muslim" not in owned and not mod:
+        raise HTTPException(403, "Only the Muslim player decides where Kemal Reis goes")
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        tm_kemal.set_back(gv, body.back)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_kemal_back",
+                     {"faction": "muslim", "back": body.back})
+    db.commit()
+    return {"ok": True, "back": body.back}
+
+
+class _TmNaoPiracyIn(BaseModel):
+    nao: str
+    target: str
+    event: bool = False
+
+
+@router.post("/games/{game_id}/tm/nao-piracy")
+def tm_nao_piracy(
+    game_id: int, body: _TmNaoPiracyIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Piracy on the Exploration Map by a Nao (16.5; castle/games/tm/ocean_piracy.py)."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import ocean_piracy as tm_op
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.windows import public as _public
+    game = _tm_participant(db, game_id, current_user)
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+    if not player or (player not in owned and not mod):
+        raise HTTPException(403, "Say for which player the piracy is")
+    if not body.event:
+        _tm_require_cp(db, game, current_user, player, "piracy", tm_op.piracy_cp(game.game_variables or {}, player, body.target))
+    try:
+        st = tm_op.start(_EngPort(db, game, current_user.id, current_user.display_name), body.nao, body.target, player,
+                         event=body.event)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    _tm_record_warnings(db, game, current_user, st.get("warnings") or [], "Piracy", st.get("to") or "", st.get("to") or "")
+    if not body.event:
+        deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
+                                cp=tm_op.piracy_cp(game.game_variables or {}, player, body.target), note=body.nao)
+    db.commit()
+    return {"engagement": _public(st)}
+
+
+def _tm_imp_grants(gv, turn, player) -> dict:
+    from ..games.tm import impulses as _imp
+    return _imp.grants_of((gv or {}).get("tm_impulse"), turn, player)
 
 
 class _TmSiegeRetreatIn(BaseModel):
@@ -1515,7 +2284,7 @@ def tm_siege_retreat(
     pend = next((p for p in (gv.get("tm_siege_retreats") or []) if p.get("space") == body.space), None)
     if not pend:
         raise HTTPException(400, "No broken siege to leave there")
-    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+    mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owns = any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed" for p in game.players)
     if not (owns or mod):
@@ -1528,6 +2297,1554 @@ def tm_siege_retreat(
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_retreat", res)
     db.commit()
     return res
+
+
+def _tm_flag_card_played(db, game, natural_id: Optional[str] = None, name_like: Optional[str] = None) -> bool:
+    q = (db.query(castle_models.CastleGameCardInstance)
+         .join(castle_models.CastleCard, castle_models.CastleCard.id == castle_models.CastleGameCardInstance.card_id)
+         .filter(castle_models.CastleGameCardInstance.game_id == game.id,
+                 castle_models.CastleGameCardInstance.played_at.isnot(None)))
+    if natural_id:
+        q = q.filter(castle_models.CastleCard.card_natural_id == natural_id)
+    if name_like:
+        q = q.filter(castle_models.CastleCard.name.ilike(f"%{name_like}%"))
+    return q.first() is not None
+
+
+def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
+    """16.1, 16.6 (castle/games/tm/exploration.py): a player's Naos sailing into an Ocean
+    Zone in the Action Phase: Navigation Checks, Terra Incognita, the limits (warned)."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import exploration as tm_exp
+    from ..games.tm import movecheck as tm_check
+    turn = game.current_turn or 1
+    picks = data.picks or []
+    if not picks or any((p.get("item") or {}).get("kind") != "nao" for p in picks):
+        return None
+    if not tm_exp.is_ocean(data.to) or not (tm_exp.is_ocean(data.from_) or data.from_ == tm_exp.BUILT):
+        return None
+    if not tm_check.action_phase(gv, turn):
+        return None
+    player = tm_exp.controller(gv, picks[0]["item"]["id"])          # a boarded Nao sails for its captor (TM-049)
+    if not player or not _plays_or_acts(db, game, user, player):
+        return None                                   # the moderator by hand (G4)
+    from ..games.tm import impulses as tm_imp
+    power = (tm_exp.nao(picks[0]["item"]["id"]) or {}).get("power")
+    fleet = tm_imp.fleet_of(player, [power] if power else [], turn)
+    _tm_require_cp(db, game, user, player, "naval_move", 1, fleet=fleet, start=data.from_)
+    b = deck_engine._TmBoard(game, turn)
+    flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
+             "overseas": _tm_flag_card_played(db, game, natural_id="TM-028"),
+             "sagres": _tm_flag_card_played(db, game, name_like="Sagres"),
+             "pilot": deck_engine._tm_pilot_for(gv, turn) == player,
+             "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
+             "canaries5": tm_exp.islands_of(gv, turn, player) >= 5,
+             "mapping": int(_tm_imp_grants(gv, turn, player).get("mapping") or 0)}   # Sea Dog: +1 this impulse
+    rng = deck_engine.rng_for(db, game)
+    roll2 = lambda why: [rng.die(why=why), rng.die(why=why)]
+    gv2, left, rep = tm_exp.voyage(gv, turn, player, data.from_, data.to, picks, roll2, flags)
+    deck_engine._tm_save_gv(db, game, gv2)
+    deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_nao_voyage", rep)
+    from ..games.tm import moves as tm_moves
+    deck_engine.tm_spend_cp(db, game, player, "naval_move", user.id, user.display_name, cp=1, auto=True,   # 16.1
+                            note=f"Nao: {tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}",
+                            fleet=fleet, start=data.from_, arrive=data.to)
+    if rep.get("cartography"):
+        deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_cartography", dict(rep["cartography"], how="terra_incognita"))
+    _tm_record_warnings(db, game, user, rep["warnings"], "Nao", data.from_, data.to)
+    return {"picks": left, "report": rep}
+
+
+class _TmPlagueIn(BaseModel):
+    losses: list = []                 # [{cls, n}]: the units lost to the Plague
+
+
+@router.post("/games/{game_id}/tm/plague")
+def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Query(None),
+                     db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """13.1: the moving player chooses the units lost to the Plague; then the move goes on."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import moves as tm_moves
+    from ..games.tm import plague as tm_plague
+    game = _tm_participant(db, game_id, current_user)
+    gv = game.game_variables or {}
+    pend = gv.get("tm_plague")
+    if not pend:
+        raise HTTPException(400, "No move is waiting for Plague losses")
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not mod and not any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed"
+                           for p in game.players):
+        raise HTTPException(403, "Not your move")
+    try:
+        tm_plague.check_losses(pend["picks"], body.losses, pend["hits"])
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    gv2, left = tm_plague.apply(gv, pend["from"], pend["picks"], body.losses, pend.get("leaders_out") or [])
+    gv2 = dict(gv2)
+    gv2.pop("tm_plague", None)
+    deck_engine._tm_save_gv(db, game, gv2)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_plague_losses",
+                     {"place": tm_moves.place_name(pend["from"]), "player": pend["player"],
+                      "lost": tm_eng.describe(gv, pend["from"], body.losses), "leaders": pend.get("leaders_out") or [],
+                      "auto": False})
+    if not tm_plague.units_of(left) and not tm_plague.leaders_of(left):
+        db.commit()
+        return {"text": "nobody left to move: lost to the Plague"}
+    return _tm_move_impl(game_id, _TmMoveIn(**{"from": pend["from"], "to": pend["to"], "picks": left}), db, current_user,
+                         plague_done=True)
+
+
+class _TmCpIn(BaseModel):
+    action: str
+    cp: Optional[int] = None
+    note: str = ""
+
+
+@router.post("/games/{game_id}/tm/cp")
+def tm_cp(game_id: int, body: _TmCpIn, faction: Optional[str] = Query(None),
+          db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """PR 9b: the acting player notes CP spent on an action the server does not do itself
+    (recruit, build, influence, control...). Warn mode: never refused for the budget."""
+    game = _tm_participant(db, game_id, current_user)
+    player = _get_player(db, game_id, current_user.id, faction)
+    _tm_require_cp(db, game, current_user, player.faction, body.action, body.cp)
+    try:
+        entry = deck_engine.tm_spend_cp(db, game, player.faction, body.action, current_user.id, current_user.display_name,
+                                        cp=body.cp, note=body.note)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"spent": entry, "impulse": (game.game_variables or {}).get("tm_impulse")}
+
+
+class _TmEventCpIn(BaseModel):
+    cp: int
+
+
+@router.post("/games/{game_id}/tm/event-cp")
+def tm_event_cp(game_id: int, body: _TmEventCpIn, faction: Optional[str] = Query(None),
+                db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """The CP the event just played gave (6.1), for the impulse's budget."""
+    game = _tm_participant(db, game_id, current_user)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        deck_engine.tm_set_event_cp(db, game, player, body.cp, current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"impulse": (game.game_variables or {}).get("tm_impulse")}
+
+
+class _TmDismountIn(BaseModel):
+    space: str
+    power: str
+    n: int = 1
+
+
+@router.post("/games/{game_id}/tm/dismount")
+def tm_dismount(
+    game_id: int, body: _TmDismountIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Dismount cavalry (5.3): n cavalry of a power of the player become regulars,
+    irreversibly, at any time (for the defender of an assault, before its dice)."""
+    from ..games.tm import dismount as tm_dis
+    from ..games.tm import engagement as tm_eng
+    game = _tm_participant(db, game_id, current_user)
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owner = tm_eng.player_of(body.power)
+    if not mod and not any(p.user_id == current_user.id and p.faction == owner and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "Those are not your units")
+    try:
+        new_gv, res = tm_dis.dismount(game.game_variables or {}, body.space, body.power, body.n)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_dismount", res)
+    db.commit()
+    return res
+
+
+class _TmSiegeBeginIn(BaseModel):
+    space: str
+
+
+@router.post("/games/{game_id}/tm/siege-begin")
+def tm_siege_begin(
+    game_id: int, body: _TmSiegeBeginIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A siege standing on the map but never recorded (a stack that entered before its
+    powers were at war, or placed by hand): its player begins it (sieges.begin)."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import sieges as tm_sieges
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    gv = game.game_variables or {}
+    try:
+        new_gv, res = tm_sieges.begin(gv, game.current_turn or 1, body.space, player.faction)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_start", res)
+    db.commit()
+    return res
+
+
+class _TmActionIn(BaseModel):
+    action: str
+    choice: str
+
+
+def _tm_actor(game, current_user, faction):
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"
+             and p.faction in ("muslim", "portugal", "spain", "france")]
+    player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+    if not player or (player not in owned and not mod):
+        raise HTTPException(403, "Say for which power you act")
+    return player
+
+
+@router.post("/games/{game_id}/tm/papacy-war")
+def tm_papacy_war(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """21.7: a Christian power not allied with the Papacy declares war on it in
+    the Action Phase, on its impulse, by paying one random card from its hand. No
+    Diplomatic Status check for the Papacy follows."""
+    from ..games.tm import diplomacy as tm_dip
+    from ..games.tm import impulses as tm_imp
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    if not deck_engine._tm_in_action_phase(db, game):
+        raise HTTPException(400, "War on the Papacy is declared in the Action Phase (21.7)")
+    gv = game.game_variables or {}
+    st = gv.get("tm_impulse") or {}
+    turn = game.current_turn or 1
+    if tm_imp.budget(st, turn, player) is None and not (st.get("turn") == turn and st.get("current") == player):
+        raise HTTPException(400, "It is not your impulse")
+    why = tm_dip.papacy_dow_problem(gv, player)
+    if why:
+        raise HTTPException(400, why)
+    pl = next((p for p in game.players if p.faction == player), None)
+    if pl is None:
+        raise HTTPException(400, "Nobody plays that power")
+    try:
+        inst = deck_engine.random_discard_from_hand(db, game, pl, "main", current_user.id, current_user.display_name)
+    except ValueError:
+        raise HTTPException(400, "You have no card in hand to pay with (21.7: one random card)")
+    deck_engine._tm_save_gv(db, game, tm_dip.papacy_dow(game.game_variables or {}, player))
+    res = {"faction": player, "card_name": inst.card.name}
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "tm_papacy_war", res, card_instance_id=inst.id)
+    db.commit()
+    return res
+
+
+def _tm_treaty_window(db, game, what: str) -> None:
+    """21.7: France signs a treaty by extending its own impulse in the Action
+    Phase, or announcing it in the Diplomacy Phase (before the Headlines)."""
+    from ..games.tm import impulses as tm_imp
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    st = gv.get("tm_impulse") or {}
+    if gv.get("tm_winter_started_turn") == turn:
+        raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
+    if st.get("turn") == turn:                       # the Action Phase has begun: on France's own impulse
+        if tm_imp.budget(st, turn, "france") is None and st.get("current") != "france":
+            raise HTTPException(400, "In the Action Phase France signs it by extending its own impulse (21.7)")
+    elif db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
+        raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
+
+
+class _BarcelonaIn(BaseModel):
+    mode: str = "a"                     # a: cede Roussillon, give back the home spaces, peace | c: cards to Spain in the Spring
+    cards: List[int] = []               # c: the cards France chooses (two, or one with a random resource)
+    resource: bool = False              # c: one random resource and one chosen card
+
+
+@router.post("/games/{game_id}/tm/barcelona")
+def tm_barcelona(
+    game_id: int, data: _BarcelonaIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """21.7 Treaty of Barcelona signed by France without the card. (a) extending
+    its impulse or in the Diplomacy Phase: Roussillon to Aragon, the home spaces
+    given back with their VP, peace with Spain. (c) in France's Spring Deployment:
+    two chosen cards, or a random resource and a chosen card, to Spain; the war
+    state stays as it is. Either way the Treaty of Barcelona card leaves the game."""
+    from ..games.tm import events as tm_ev
+    from ..games.tm import spring as tm_spring
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if player != "france":
+        raise HTTPException(400, "France signs the Treaty of Barcelona this way")
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    why = tm_ev.barcelona_problem(gv, turn)
+    if why:
+        raise HTTPException(400, why[0].upper() + why[1:])
+    fr = next((p for p in game.players if p.faction == "france"), None)
+    sp = next((p for p in game.players if p.faction == "spain"), None)
+    rep = {"mode": data.mode, "turn": turn}
+    if data.mode == "a":
+        _tm_treaty_window(db, game, "The Treaty of Barcelona")
+        new_gv = tm_ev.barcelona_apply(dict(gv), turn, rep)
+        deck_engine._tm_save_gv(db, game, new_gv)
+    elif data.mode == "c":
+        st = tm_spring.state(game)
+        if not st or st.get("stage") not in ("naval", "troops") or tm_spring._current(st) != "france":
+            raise HTTPException(400, "Way (c) is only during France's Spring Deployment (21.7)")
+        if fr is None or sp is None:
+            raise HTTPException(400, "Nobody plays France or Spain")
+        want = 1 if data.resource else 2
+        ids = list(dict.fromkeys(data.cards or []))
+        if len(ids) != want:
+            raise HTTPException(400, "Give Spain two cards you choose, or a random resource and one card you choose (21.7)")
+        insts = [db.get(castle_models.CastleGameCardInstance, i) for i in ids]
+        if any(i is None or i.game_id != game.id or i.held_by_player_id != fr.id or i.state != "in_hand" or i.deck_type != "main"
+               for i in insts):
+            raise HTTPException(400, "Choose cards from France's hand")
+        given = []
+        try:
+            if data.resource:
+                res = [i for i in db.query(castle_models.CastleGameCardInstance).filter(
+                    castle_models.CastleGameCardInstance.game_id == game.id,
+                    castle_models.CastleGameCardInstance.state == "in_hand",
+                    castle_models.CastleGameCardInstance.held_by_player_id == fr.id,
+                    castle_models.CastleGameCardInstance.deck_type.in_(("naval", "caravan"))).all()
+                    if not deck_engine._is_home(i.card)]
+                if not res:
+                    raise ValueError("France has no resource: give two cards instead")
+                pick = rng_for(db, game).choice(res, key=lambda i: i.id, why="Treaty of Barcelona: a random resource")
+                deck_engine.give_card(db, game, fr, sp, pick, current_user.id, current_user.display_name,
+                                      notes="Treaty of Barcelona", random=True)
+                given.append(pick.card.name)
+            for i in insts:
+                deck_engine.give_card(db, game, fr, sp, i, current_user.id, current_user.display_name,
+                                      notes="Treaty of Barcelona")
+                given.append(i.card.name)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        rep["given"] = given
+    else:
+        raise HTTPException(400, "mode is a or c")
+    deck_engine.tm_activate_toggle(db, game, "treaty_barcelona", "TM-118", current_user.id, current_user.display_name,
+                                   actor_faction="france")
+    deck_engine._tm_save_gv(db, game, dict(game.game_variables or {}))
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_barcelona", rep)
+    db.commit()
+    return rep
+
+
+class _SenlisIn(BaseModel):
+    pay: Optional[str] = None          # "resource" (a random one) | "card" (card_id) once Maximilian was played
+    card_id: Optional[int] = None
+
+
+@router.post("/games/{game_id}/tm/senlis")
+def tm_senlis(
+    game_id: int, data: _SenlisIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """21.7 Treaty of Senlis: France signs it alone, extending its impulse in the
+    Action Phase or announcing it in the Diplomacy Phase (before the Headlines);
+    Turn 3 or later, no Foreign War against Burgundy or Brittany; after the
+    Maximilian event it costs a random resource or a card France chooses."""
+    from ..games.tm import treaties as TR
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if player != "france":
+        raise HTTPException(400, "Only France signs the Treaty of Senlis")
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    why = TR.senlis_problem(gv, turn)
+    if why:
+        raise HTTPException(400, why)
+    _tm_treaty_window(db, game, "The Treaty of Senlis")
+    pl = next((p for p in game.players if p.faction == "france"), None)
+    if pl is None:
+        raise HTTPException(400, "Nobody plays France")
+    paid = None
+    if TR.senlis_cost(gv):
+        try:
+            if data.pay == "resource":
+                inst = deck_engine.random_discard_from_hand(db, game, pl, "resources", current_user.id, current_user.display_name)
+            elif data.pay == "card" and data.card_id:
+                inst = db.get(castle_models.CastleGameCardInstance, data.card_id)
+                if inst is None or inst.game_id != game.id or inst.deck_type != "main":
+                    raise ValueError("Choose a card from France's hand")
+                deck_engine.discard_from_hand(db, game, pl, inst, current_user.id, current_user.display_name,
+                                              notes="Treaty of Senlis")
+            else:
+                raise ValueError("Maximilian was played: pay a random resource or a card you choose (21.7)")
+        except ValueError as e:
+            msg = str(e)
+            if "No eligible" in msg:
+                msg = "France has no resource to pay with (21.7): choose a card instead, or it cannot be signed"
+            raise HTTPException(400, msg)
+        paid = {"how": data.pay, "card_name": inst.card.name}
+    new_gv, rep = TR.senlis_sign(game.game_variables or {}, turn)
+    deck_engine._tm_save_gv(db, game, new_gv)
+    rep.update(paid=paid, removed=[deck_engine._tm_board_def()["spaces"].get(x, {}).get("name", x) for x in rep["removed"]])
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_senlis", rep)
+    db.commit()
+    return rep
+
+
+@router.get("/games/{game_id}/tm/actions")
+def tm_actions_menu(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The actions of this player's impulse (castle/games/tm/actions.py): costs, what may be done, the choices."""
+    from ..games.tm import actions as tm_actions
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    return tm_actions.menu(game.game_variables or {}, game.current_turn or 1, player,
+                           sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
+
+
+class _CosKeepIn(BaseModel):
+    keep: int
+
+
+@router.post("/games/{game_id}/cos/keep-offer")
+def cos_keep_offer(
+    game_id: int, body: _CosKeepIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand, 1110 set-up: keep one of the set's two cards; the other
+    goes back face down to its deck (Scenario Guide 2019, 8.3)."""
+    from ..games.cos import decks as COSD
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        back = COSD.keep_offer(db, game, player.faction, body.keep)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    kept = db.get(castle_models.CastleGameCardInstance, body.keep)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "cos_offer_kept", {"faction": player.faction, "kept": kept.card.name if kept else None,
+                                        "returned": back})
+    db.commit()
+    return {"kept": kept.card.name if kept else None, "returned": back}
+
+
+class _CosBoardIn(BaseModel):
+    ops: List[dict]
+
+
+@router.post("/games/{game_id}/cos/board")
+def cos_board_ops(
+    game_id: int, body: _CosBoardIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: place, move, flip or take off pieces on the boards.
+
+    The operations are applied by the server, one by one, to the board as it is
+    now (games/cos/board.py), so two players moving pieces at the same time do
+    not undo each other. An operation on a piece that is gone is refused alone."""
+    import copy as _copy
+    from ..games.cos import board as COSB
+    from .games import _assert_participant
+    game = db.query(castle_models.CastleGame).filter(
+        castle_models.CastleGame.id == game_id).with_for_update().first()
+    if not game:
+        raise HTTPException(404, "Game not found")
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    _assert_participant(game, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        st, lines, refused = COSB.apply_ops(gv, body.ops)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if st != COSB.state(gv):
+        gv[COSB.KEY] = st
+        game.game_variables = gv
+        if lines:
+            deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                             "cos_board", {"faction": faction, "lines": lines[:12], "more": max(0, len(lines) - 12)})
+        db.commit()
+    return {"board": st, "refused": refused}
+
+
+class _CosRelIn(BaseModel):
+    ops: List[dict]
+
+
+def _cos_locked(db: Session, game_id: int, current_user) -> castle_models.CastleGame:
+    """The CoS game row, locked for the change, and the caller a participant."""
+    from .games import _assert_participant
+    game = db.query(castle_models.CastleGame).filter(
+        castle_models.CastleGame.id == game_id).with_for_update().first()
+    if not game:
+        raise HTTPException(404, "Game not found")
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    _assert_participant(game, current_user)
+    return game
+
+
+@router.post("/games/{game_id}/cos/relations")
+def cos_relations_ops(
+    game_id: int, body: _CosRelIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: change the Relationship Board (set a relation, add or
+    take off a check marker, truces, alliances and vassals). Rivalries and the
+    caps from religions follow by themselves (games/cos/relations.py)."""
+    import copy as _copy
+    from ..games.cos import relations as COSR
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        st, lines, refused = COSR.apply_ops(gv, body.ops)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if st != COSR.state(gv):
+        gv[COSR.KEY] = st
+        game.game_variables = gv
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_relations", {"faction": faction, "lines": lines[:20], "more": max(0, len(lines) - 20)})
+        db.commit()
+    return {"relations": st, "refused": refused}
+
+
+@router.post("/games/{game_id}/cos/relations/year-end")
+def cos_relations_year_end(
+    game_id: int, faction: Optional[str] = Query(None), again: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand, interim of turn 6: the automatic checks are added and
+    every check marker is rolled (2d6) by the server. (Truce timers tick at the
+    end of every interim.)"""
+    import copy as _copy
+    from ..games.cos import relations as COSR
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    cos = gv.setdefault("cos", {})
+    turn = game.current_turn or 1
+    if cos.get("rel_year_end") == turn and not again:
+        raise HTTPException(409, "The relations of this year are already resolved")
+    rng = rng_for(db, game)
+    st, lines, rolls = COSR.year_end(gv, lambda why: rng.dice(2, 6, why=why))
+    gv[COSR.KEY] = st
+    cos["rel_year_end"] = turn
+    game.game_variables = gv
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                     "cos_relations_year_end", {"faction": faction, "lines": lines, "rolls": rolls})
+    db.commit()
+    return {"relations": st, "lines": lines, "rolls": rolls}
+
+
+@router.get("/games/{game_id}/cos/relations/board")
+def cos_relations_board(
+    game_id: int, db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The whole Relationship Board with what the server works out for each
+    row: the cap on every cell and the Political VP count of positive relations."""
+    from ..games.cos import relations as COSR
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    st = COSR.state(game.game_variables or {})
+    caps = {a: {b: COSR.limit(st, a, b)[0] for b in COSR.EVERYONE if b != a} for a in COSR.POWERS}
+    return {"rows": COSR.POWERS, "majors": COSR.MAJORS, "cols": COSR.EVERYONE,
+            "groups": {"major": COSR.MAJORS, "minor": COSR.MINORS, "intervening": COSR.INTERVENING, "religion": COSR.RELIGIONS},
+            "labels": COSR.LABELS, "state": st, "caps": caps,
+            "summary": {a: COSR.summary(st, a) for a in COSR.POWERS},
+            "year_end_done": (game.game_variables or {}).get("cos", {}).get("rel_year_end") == (game.current_turn or 1)}
+
+
+@router.get("/games/{game_id}/cos/relations/effects")
+def cos_relations_effects(
+    game_id: int, a: str = Query(...), b: str = Query(...),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """What a's relation with b means now (friend or foe, aggression, truce,
+    trade, alliance, reactions, limits)."""
+    from ..games.cos import relations as COSR
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    if a not in COSR.EVERYONE or b not in COSR.EVERYONE:
+        raise HTTPException(400, "Unknown power")
+    return COSR.effects(COSR.state(game.game_variables or {}), a, b)
+
+
+class _CosTreasuryIn(BaseModel):
+    power: str
+    value: int = Field(..., ge=0, le=99999)
+
+
+@router.post("/games/{game_id}/cos/treasury")
+def cos_treasury(
+    game_id: int, body: _CosTreasuryIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: set a power's treasury (econ), shown on its faction board."""
+    import copy as _copy
+    from ..games.cos import setup as COS
+    from .games import _assert_participant
+    game = db.query(castle_models.CastleGame).filter(
+        castle_models.CastleGame.id == game_id).with_for_update().first()
+    if not game:
+        raise HTTPException(404, "Game not found")
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    _assert_participant(game, current_user)
+    if body.power not in COS.ORDER:
+        raise HTTPException(400, f"No power {body.power!r}")
+    gv = _copy.deepcopy(game.game_variables or {})
+    cos = gv.setdefault("cos", {})
+    tr = cos.setdefault("treasury", {})
+    before = tr.get(body.power)
+    if before != body.value:
+        tr[body.power] = body.value
+        game.game_variables = gv
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_treasury", {"faction": faction, "power": body.power, "before": before, "after": body.value})
+        db.commit()
+    return {"treasury": tr}
+
+
+class _CosYearIn(BaseModel):
+    action: str        # bid | pick | main | reveal | act | pass | end_interim | refresh | cp | ruling | option | end_pass_time | step | offboard | setup
+    n: Optional[int] = None                      # bid: CP; cp: the change (+/-)
+    ruling: Optional[int] = None                 # bid: CP for the Ruling Player (optional rule)
+    swap_with: Optional[str] = None              # pick
+    to: Optional[int] = None                     # pick: a position (Initiative option 1)
+    key: Optional[str] = None                    # option; neutralize: cp | council | gift
+    councils: Optional[List[str]] = None         # neutralize: two council tokens
+    value: Union[bool, str, None] = None         # option
+    card: Optional[int] = None                   # main: the card instance put face down
+    council: Optional[str] = None                # act, refresh
+    why: Optional[str] = Field(None, max_length=200)   # cp
+
+
+def _cos_seat(game, user_id: int, faction: Optional[str]):
+    """The caller's seat as a major power; or, for the moderator naming it in
+    ?faction=, that power's (he acts for its player: castle/acting.py)."""
+    seats = [p for p in game.players if p.user_id == user_id and p.status == "confirmed" and p.faction != "moderator"]
+    if faction:
+        seats = [p for p in seats if p.faction == faction]
+        if not seats:
+            s = acting.seat_of(game, user_id, faction)
+            seats = [s] if s is not None else []
+    if not seats:
+        raise HTTPException(403, "You do not play this power")
+    if len(seats) > 1:
+        raise HTTPException(400, "You play several powers: say which (?faction=)")
+    return seats[0]
+
+
+def _cos_card_view(inst) -> Optional[dict]:
+    if not inst:
+        return None
+    return {"id": inst.id, "name": inst.card.name, "cp": inst.card.ops_value, "description": inst.card.description}
+
+
+@router.post("/games/{game_id}/cos/year")
+def cos_year(
+    game_id: int, body: _CosYearIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: the year (games/cos/year.py). The bids and the face-down
+    Main Events stay secret until they are revealed; the rest is public."""
+    import copy as _copy
+    from ..games.cos import setup as COS, year as YEAR, decks as COSD
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
+    act = body.action
+    me = None if act in ("end_interim", "end_pass_time", "option", "step", "offboard", "setup") \
+        else _cos_seat(game, current_user.id, faction)
+    f = me.faction if me else faction
+    turn = game.current_turn or 1
+    log = lambda t, d: deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, t, d)
+    card = None
+    try:
+        if act == "bid":
+            lines, bids = YEAR.bid(gv, f, body.n if body.n is not None else -1, seated, body.ruling,
+                                   lambda c, s: rng_for(db, game).dice(c, s, why="CoS pass time"))
+            log("cos_bid", {"faction": f})
+            if bids is not None:
+                c = gv["cos"]
+                log("cos_bids_revealed", {"bids": bids, "queue": (c.get("picks") or {}).get("queue"), "lines": lines[1:],
+                                          "ruling_bids": c.get("ruling_bids"), "pass_time": c.get("pass_time")})
+        elif act == "pick":
+            lines = YEAR.pick(gv, f, body.swap_with, seated, body.to)
+            log("cos_order_pick", {"faction": f, "swap_with": body.swap_with, "to": body.to, "lines": lines,
+                                   "order": gv["cos"]["order"] if gv["cos"]["stage"] != "order" else None})
+        elif act == "main":
+            inst = db.get(castle_models.CastleGameCardInstance, body.card or 0)
+            if not inst or inst.game_id != game.id or inst.state != "in_hand" or inst.held_by_player_id != me.id \
+                    or inst.deck_type != "main":
+                raise ValueError("Choose a Main Event card in your hand")
+            from ..games.cos import vp as COSV
+            printed = int(inst.card.ops_value or 0)
+            cp = COSV.main_cp(f, printed)              # Feudal Economy halves, Bureaucratic Administration doubles
+            lines = YEAR.choose_main(gv, f, inst.id, cp, seated)
+            log("cos_main_chosen", {"faction": f, "cp": cp, "printed": printed,
+                                    "rule": COSV.MAIN_CP_RULE.get(f) if cp != printed else None, "lines": lines})
+        elif act == "reveal" and (gv.get("cos") or {}).get("dominant") not in seated:
+            proxy = YEAR.reveal_proxy(gv, seated)
+            inst = COSD.flip_top(db, game, "main")
+            card = _cos_card_view(inst)
+            name = COS.LABELS.get(proxy, proxy)
+            lines = [f"{name} is a proxy: " + (f"the top Main Event card is {inst.card.name}" if inst
+                                               else "the Main Event deck is empty")]
+            log("cos_main_revealed", {"faction": proxy, "card": card, "proxy": True, "by": f,
+                                      "unique": bool(inst and inst.state == "removed")})
+            lines += _cos_proxies(gv, seated, log)
+        elif act == "reveal":
+            iid = YEAR.reveal(gv, f)
+            inst = db.get(castle_models.CastleGameCardInstance, iid) if iid else None
+            if inst and inst.state == "in_hand" and inst.held_by_player_id == me.id:
+                unique = COSD.rarity(inst.card)["rarity"] == "Unique"
+                inst.state = "removed" if unique else "discarded"
+                inst.held_by_player_id = None
+                card = _cos_card_view(inst)
+                # public once revealed: the neutralize panel offers it as the CP to expend
+                gv["cos"]["revealed_cp"] = int(inst.card.ops_value or 0)
+                lines = [f"{COS.LABELS.get(f, f)} reveals {inst.card.name}"]
+            else:
+                lines = [f"{COS.LABELS.get(f, f)} has no face-down Main Event to reveal"]
+            log("cos_main_revealed", {"faction": f, "card": card, "unique": bool(card and inst.state == "removed")})
+            lines += _cos_proxies(gv, seated, log)
+        elif act == "act":
+            lines, cost = YEAR.act(gv, f, body.council)
+            log("cos_council", {"faction": f, "council": body.council, "cost": cost, "next": gv["cos"]["active"]})
+            lines += _cos_proxies(gv, seated, log)
+        elif act == "pass":
+            lines = YEAR.pass_(gv, f, seated)
+            log("cos_pass", {"faction": f, "lines": lines})
+            lines += _cos_proxies(gv, seated, log)
+        elif act == "neutralize":
+            lines = YEAR.neutralize(gv, f, body.key or "", body.n, body.councils, seated)
+            log("cos_neutralize", {"faction": f, "how": body.key, "n": body.n, "councils": body.councils, "lines": lines})
+        elif act == "ruling":
+            lines = YEAR.pass_ruling(gv, f, seated)
+            log("cos_ruling", {"faction": f, "to": gv["cos"].get("ruling"), "lines": lines})
+        elif act == "option":
+            lines = YEAR.set_option(gv, body.key or "", body.value)
+            log("cos_option", {"faction": faction, "key": body.key, "value": body.value, "lines": lines})
+        elif act == "step":
+            lines, on = YEAR.toggle_step(gv, body.n if body.n is not None else -1)
+            log("cos_interim_step", {"faction": faction, "step": body.n, "done": on, "lines": lines})
+        elif act == "setup":
+            from ..games.cos import board as COSB
+            lines, on = COSB.toggle_setup(gv, body.n if body.n is not None else -1)
+            log("cos_setup_item", {"faction": faction, "item": body.n, "done": on, "lines": lines})
+        elif act == "offboard":
+            lines, res = YEAR.offboard(gv, lambda c, s: rng_for(db, game).dice(c, s, why="CoS off-board support"))
+            log("cos_offboard", {"results": res, "lines": lines})
+        elif act == "end_pass_time":
+            from ..games.cos import relations as COSR
+            long_pass = (gv.get("cos", {}).get("pass_time") or {}).get("kind") == "long"
+            lines = YEAR.end_pass_time(gv)
+            # short: "Advance all timers 6 times"; long: "Remove all alliances and timers"
+            lines += COSR.long_peace(gv) if long_pass else COSR.advance_timers(gv, 6)
+            # "I will add a victory check in the Pass Time section" (Daniel Hartsig, 4 Dec 2026):
+            # the peace ends with the full check, as a Year End does
+            win = _cos_victory(gv, year_end=True)
+            if win and not gv["cos"].get("winner"):
+                gv["cos"]["winner"] = {**win, "year": turn, "turn": "pass_time"}
+                lines.append("Victory: " + (COS.LABELS.get(win["power"], "?") + ", " if win.get("power") else "") + win["how"])
+            log("cos_peace_end", {"lines": lines})
+            if gv["cos"].get("winner", {}).get("turn") == "pass_time":
+                log("cos_victory", gv["cos"]["winner"])
+        elif act == "end_interim":
+            from ..games.cos import relations as COSR
+            t = gv.get("cos", {}).get("turn_in_year")
+            lines = YEAR.end_interim(gv, seated)
+            # Progress Timers, every interim: the truce timers tick down (Daniel Hartsig, 4 Dec 2026)
+            lines += COSR.advance_timers(gv)
+            log("cos_interim_end", {"turn": t, "lines": lines})
+            # A WIN box wins at once; more than 20 VP and the most, only at the
+            # year's end (turn 6, Year End, step 5, after the relations)
+            win = _cos_victory(gv, year_end=int(t or 1) >= 6)
+            if win and not gv["cos"].get("winner"):
+                gv["cos"]["winner"] = {**win, "year": turn, "turn": t}
+                lines.append("Victory: " + (COS.LABELS.get(win["power"], "?") + ", " if win.get("power") else "") + win["how"])
+                log("cos_victory", gv["cos"]["winner"])
+        elif act == "refresh":
+            stage = gv.get("cos", {}).get("stage")
+            lines = YEAR.refresh_council(gv, f, body.council)
+            log("cos_council_refresh", {"faction": f, "council": body.council,
+                                        "cost": YEAR.UPKEEP_REFRESH if stage == "interim" else YEAR.REFRESH_COST})
+        elif act == "cp":
+            d = body.n
+            if not isinstance(d, int) or d == 0 or abs(d) > 999:
+                raise ValueError("Change the CP by a whole number")
+            cos = gv.setdefault("cos", {})
+            before = int(cos.setdefault("cp", {}).get(f, 0))
+            if before + d < 0:
+                raise ValueError(f"{COS.LABELS.get(f, f)} has {before} CP")
+            cos["cp"][f] = before + d
+            lines = [f"{COS.LABELS.get(f, f)}: {before} → {before + d} CP"]
+            log("cos_cp", {"faction": f, "before": before, "after": before + d, "why": (body.why or "").strip() or None})
+        else:
+            raise ValueError(f"Unknown action {act!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return {"cos": YEAR.public_copy(gv), "lines": lines, "card": card,
+            "mine": _cos_mine(db, gv, f) if f else None}
+
+
+def _cos_proxies(gv: dict, seated, log) -> list:
+    """Proxies that come up as the active player pass at once."""
+    from ..games.cos import year as YEAR
+    lines = YEAR.proxies(gv, seated)
+    if lines:
+        log("cos_pass", {"proxy": True, "lines": lines})
+    return lines
+
+
+def _cos_scores(gv: dict) -> dict:
+    from ..games.cos import vp as COSV, relations as COSR
+    st = COSR.state(gv)
+    return COSV.compute(gv, {p: COSR.summary(st, p)["positive"] for p in COSV.TRACKS})
+
+
+def _cos_civil_war_line(name: str, short: int) -> str:
+    return (f"{name} cannot pay {short} econ: the treasury stops at 0 and {name} suffers CIVIL WAR "
+            "(Guidebook, Civil War: resolve it on the board)")
+
+
+def _cos_victory(gv: dict, year_end: bool = True):
+    from ..games.cos import vp as COSV
+    return COSV.victory(_cos_scores(gv), year_end=year_end)
+
+
+class _CosVpIn(BaseModel):
+    power: str
+    field: str                                    # titles | routes | majority | mission | policy
+    value: Union[int, str, None] = None
+
+
+@router.get("/games/{game_id}/cos/vp")
+def cos_vp(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: each power's VP on its own tracks (games/cos/vp.py), the
+    political count taken from the Relationship Board, and who would win now."""
+    from ..games.cos import vp as COSV
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    gv = game.game_variables or {}
+    scores = _cos_scores(gv)
+    return {"scores": scores, "tracks": COSV.TRACKS, "religion": COSV.RELIGION,
+            "policies": {p: [{"name": n, "text": t} for n, t in v] for p, v in COSV.POLICIES.items()},
+            "main_cp": COSV.MAIN_CP_RULE, "leader": COSV.victory(scores), "winner": (gv.get("cos") or {}).get("winner")}
+
+
+@router.post("/games/{game_id}/cos/vp")
+def cos_vp_set(
+    game_id: int, body: _CosVpIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Change one count on a power's VP tracks (titles, route bonuses, majority
+    locations, mission VP) or its policy. Political VP is counted, not set."""
+    import copy as _copy
+    from ..games.cos import vp as COSV
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        before, after = COSV.set_input(gv, body.power, body.field, body.value)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if before != after:
+        game.game_variables = gv
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_vp", {"faction": faction, "power": body.power, "field": body.field,
+                                    "label": COSV.INPUT_LABEL.get(body.field, "Policy"), "before": before, "after": after,
+                                    "total": _cos_scores(gv)[body.power]["total"]})
+        db.commit()
+    return _cos_scores(gv)[body.power]
+
+
+def _cos_mine(db, gv, f) -> dict:
+    from ..games.cos import year as YEAR
+    m = YEAR.mine(gv, f)
+    main = m.get("main")
+    inst = db.get(castle_models.CastleGameCardInstance, main["id"]) if main else None
+    return {"bid": m.get("bid"), "ruling_bid": m.get("ruling_bid"), "main": _cos_card_view(inst)}
+
+
+@router.get("/games/{game_id}/cos/year/mine")
+def cos_year_mine(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """What only this power sees of the year: its bid (until the bids are
+    revealed) and its face-down Main Event."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    me = _cos_seat(game, current_user.id, faction)
+    return _cos_mine(db, game.game_variables or {}, me.faction)
+
+
+class _CosDiceIn(BaseModel):
+    kind: str
+    n: int = 1
+    why: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/games/{game_id}/cos/dice")
+def cos_dice(
+    game_id: int, body: _CosDiceIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: roll the game's own dice (games/cos/battle.py), by the server."""
+    from ..games.cos import battle as COSBT
+    game = _cos_locked(db, game_id, current_user)
+    rng = rng_for(db, game)
+    why = (body.why or "").strip() or None
+    try:
+        r = COSBT.roll(body.kind, body.n, lambda c, s: rng.dice(c, s, why=f"CoS {body.kind}: {why or ''}"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    r["text"] = COSBT.describe(r)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "cos_dice", {"faction": faction, "kind": body.kind, "label": COSBT.KIND_LABEL[body.kind],
+                                  "n": body.n, "text": r["text"], "why": why})
+    db.commit()
+    return r
+
+
+class _CosBattleIn(BaseModel):
+    action: str                                   # open | pair | pick | roll | next | end
+    where: Optional[str] = None
+    attackers: Optional[List[str]] = None
+    defenders: Optional[List[str]] = None
+    fortified: bool = False
+    tactic: Optional[str] = None
+    units: Optional[int] = None
+    noble: Optional[str] = Field(None, max_length=80)
+    note: Optional[str] = Field(None, max_length=200)
+    result: Optional[str] = Field(None, max_length=200)
+    detail: Optional[List[dict]] = None           # pick: the committed units, one row per kind
+    adv: int = 0                                  # pick: advantage dice (noble, fortification, port)
+    gift: int = 0                                 # pick: dice granted to the opponent (a negative noble)
+    shields: str = "shatters"                     # pick: what the shields cancel first
+    foraging: bool = False                        # pick: the stack has a Foraging token
+    pairs: Optional[List[dict]] = None            # pair: [{attackers: [...], defenders: [...]}] (Pair Off)
+
+
+@router.post("/games/{game_id}/cos/battle")
+def cos_battle(
+    game_id: int, body: _CosBattleIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: a battle's engagements, each side's tactic picked in
+    secret and revealed together (games/cos/battle.py)."""
+    import copy as _copy
+    from ..games.cos import setup as COS, battle as COSBT
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
+    log = lambda t, d: deck_engine._log(db, game.id, game.current_turn or 1, current_user.id,
+                                        current_user.display_name, t, d)
+    rec = None
+    try:
+        if body.action == "open":
+            lines = COSBT.open_battle(gv, body.where, body.attackers or [], body.defenders or [], body.fortified)
+            b = gv["cos_battle"]
+            log("cos_battle_open", {"faction": faction, "where": b["where"], "attackers": b["attackers"],
+                                    "defenders": b["defenders"], "fortified": b["fortified"]})
+        elif body.action == "pair":
+            me = _cos_seat(game, current_user.id, faction)
+            lines = COSBT.set_pairs(gv, me.faction, body.pairs)
+            log("cos_battle_pairs", {"faction": me.faction, "where": gv["cos_battle"]["where"],
+                                     "engagement": gv["cos_battle"]["engagement"], "pairs": gv["cos_battle"]["pairs"]})
+        elif body.action == "pick":
+            me = _cos_seat(game, current_user.id, faction)
+            lines, rec = COSBT.pick(gv, me.faction, body.tactic, body.units if body.units is not None else 0,
+                                    body.noble, body.note, seated, body.detail, body.adv, body.gift, body.shields,
+                                    body.foraging)
+            log("cos_tactic_in", {"faction": me.faction, "engagement": gv["cos_battle"]["engagement"]})
+            if rec:
+                log("cos_tactics_revealed", {"where": gv["cos_battle"]["where"], **rec})
+        elif body.action == "roll":
+            rng = rng_for(db, game)
+            lines, res = COSBT.resolve(gv, lambda c, s: rng.dice(c, s, why="CoS engagement"))
+            rec = gv["cos_battle"]["revealed"]
+            log("cos_engagement_rolled", {"where": gv["cos_battle"]["where"], "engagement": gv["cos_battle"]["engagement"],
+                                          "lines": lines, "result": res})
+        elif body.action == "next":
+            lines = COSBT.next_engagement(gv)
+            log("cos_battle_next", {"where": gv["cos_battle"]["where"], "engagement": gv["cos_battle"]["engagement"]})
+        elif body.action == "end":
+            lines = COSBT.end_battle(gv, body.result)
+            log("cos_battle_end", {"where": gv["cos_battle"]["where"], "result": gv["cos_battle"].get("result")})
+        else:
+            raise ValueError(f"Unknown action {body.action!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return {"battle": gv.get("cos_battle"), "lines": lines, "revealed": rec}
+
+
+@router.get("/games/{game_id}/cos/battle/mine")
+def cos_battle_mine(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """This power's tactic for the engagement, until it is revealed."""
+    from ..games.cos import battle as COSBT
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    me = _cos_seat(game, current_user.id, faction)
+    return {"pick": COSBT.my_pick(game.game_variables or {}, me.faction),
+            "tactics": COSBT.TACTICS, "text": COSBT.TACTIC_TEXT}
+
+
+class _CosMoveIn(BaseModel):
+    action: str                                   # roll | step | end | medium | split | merge
+    move: Optional[int] = None
+    stack: Optional[str] = Field(None, max_length=80)
+    kind: Optional[str] = None
+    force_march: bool = False
+    foraging: bool = False
+    mp: Optional[int] = None
+    note: Optional[str] = Field(None, max_length=120)
+    into: Optional[int] = None
+
+
+@router.post("/games/{game_id}/cos/move")
+def cos_move(
+    game_id: int, body: _CosMoveIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: a stack's hidden speed roll, kept by the next player in
+    turn order until the stack has spent its movement (games/cos/move.py)."""
+    import copy as _copy
+    from ..games.cos import setup as COS, move as COSM
+    game = _cos_locked(db, game_id, current_user)
+    me = _cos_seat(game, current_user.id, faction)
+    gv = _copy.deepcopy(game.game_variables or {})
+    # the keeper is another player's seat: not the mover's own other powers
+    keepers = [p.faction for p in game.players
+               if p.faction in COS.ORDER and p.status == "confirmed" and p.user_id != current_user.id]
+    rng = rng_for(db, game)
+    log = lambda t, d: deck_engine._log(db, game.id, game.current_turn or 1, current_user.id,
+                                        current_user.display_name, t, d)
+    m = None
+    taken = None
+    try:
+        if body.action == "roll":
+            lines, m = COSM.roll(gv, me.faction, body.stack, body.kind or "", body.force_march, body.foraging,
+                                 lambda c, s: rng.dice(c, s, why=f"CoS speed {me.faction} {body.stack or ''}"),
+                                 keepers)
+            log("cos_move_roll", {"faction": me.faction, "move": m["id"], "stack": m["stack"], "kind": m["kind"],
+                                  "dice": m["dice"], "keeper": m["keeper"], "lines": lines})
+        elif body.action == "step":
+            lines, taken = COSM.step(gv, me.faction, body.move or 0, body.mp if body.mp is not None else 0, body.note)
+            log("cos_move_step", {"faction": me.faction, "move": body.move, "mp": body.mp, "taken": taken,
+                                  "lines": lines})
+        elif body.action == "end":
+            lines = COSM.end(gv, me.faction, body.move or 0)
+            log("cos_move_end", {"faction": me.faction, "move": body.move, "lines": lines})
+        elif body.action == "medium":
+            lines = COSM.switch_medium(gv, me.faction, body.move or 0)
+            log("cos_move_step", {"faction": me.faction, "move": body.move, "lines": lines})
+        elif body.action == "split":
+            lines, m = COSM.split(gv, me.faction, body.move or 0, body.stack)
+            log("cos_move_split", {"faction": me.faction, "move": m["id"], "from": body.move, "lines": lines})
+        elif body.action == "merge":
+            lines = COSM.merge(gv, me.faction, body.move or 0, body.into or 0)
+            log("cos_move_merge", {"faction": me.faction, "move": body.move, "into": body.into, "lines": lines})
+        else:
+            raise ValueError(f"Unknown action {body.action!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return {"moves": gv.get("cos_move"), "lines": lines, "move": m, "taken": taken}
+
+
+@router.get("/games/{game_id}/cos/move/mine")
+def cos_move_mine(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The speeds this power keeps for the other players' moving stacks."""
+    from ..games.cos import move as COSM
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    me = _cos_seat(game, current_user.id, faction)
+    return {"keeping": COSM.mine(game.game_variables or {}, me.faction),
+            "kinds": {k: {"dice": v[0], "medium": v[1], "label": v[2]} for k, v in COSM.KINDS.items()}}
+
+
+class _CosControlIn(BaseModel):
+    action: str                                   # set | trade | harvest | construction
+    location: Optional[str] = Field(None, max_length=60)
+    what: Optional[str] = None                    # owner | religion | culture
+    value: Optional[str] = Field(None, max_length=40)
+    besieged: List[str] = Field(default_factory=list, max_length=100)
+    developed: List[str] = Field(default_factory=list, max_length=100)
+    repairs: List[str] = Field(default_factory=list, max_length=100)   # construction: breach repairs
+
+
+def _cos_construction_key(gv: dict, year) -> list:
+    """The interim the Construction step belongs to: [year, turn in the year]."""
+    return [year, (gv.get("cos") or {}).get("turn_in_year")]
+
+
+def _cos_control_view(gv: dict, year=None) -> dict:
+    from ..games.cos import control as COSC, construction as COSK
+    ctl = COSC.control(gv)
+    cos = gv.get("cos") or {}
+    return {**COSC.summary(gv),
+            "trade": {p: COSC.local_trade(gv, p, ctl=ctl) for p in COSC.MAJORS},
+            "harvest": COSC.harvest(gv, ctl=ctl),
+            "trade_done": list(cos.get("trade_done") or []), "harvest_done": bool(cos.get("harvest_done")),
+            "construction": COSK.preview(gv), "construction_done": _cos_construction_key(gv, year) == cos.get("construction_done"),
+            "stage": cos.get("stage"),
+            "names": {l["id"]: l["name"] for l in COSC.locations()},
+            "area_names": {a: COSC.area_name(a) for a in COSC.areas()}}
+
+
+@router.get("/games/{game_id}/cos/control")
+def cos_control(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: who controls each location and area, read from the
+    markers on the map and the printed control blocks, with each power's
+    Local Trade and the Harvest as the map stands (games/cos/control.py)."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "cos":
+        raise HTTPException(400, "Only in Castles of Sand")
+    return _cos_control_view(game.game_variables or {}, game.current_turn)
+
+
+@router.post("/games/{game_id}/cos/control")
+def cos_control_do(
+    game_id: int, body: _CosControlIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Change a location's owner, religion or culture (the marker goes on its
+    control block); collect a power's Local Trade; resolve the Harvest."""
+    import copy as _copy
+    from ..games.cos import board as COSB, control as COSC
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    cos = gv.setdefault("cos", {})
+    tr = cos.setdefault("treasury", {})
+    log = lambda t, d: deck_engine._log(db, game.id, game.current_turn or 1, current_user.id,
+                                        current_user.display_name, t, d)
+    try:
+        if body.action == "set":
+            ops, line = COSC.set_ops(gv, body.location or "", body.what or "", body.value)
+            st, _lines, refused = COSB.apply_ops(gv, ops)
+            if refused:
+                raise ValueError("; ".join(refused))
+            gv[COSB.KEY] = st
+            log("cos_control", {"faction": faction, "location": body.location, "what": body.what,
+                                "value": body.value, "lines": [line]})
+        elif body.action == "trade":
+            me = _cos_seat(game, current_user.id, faction)
+            done = list(cos.get("trade_done") or [])
+            if me.faction in done:
+                raise ValueError("Local Trade has been collected this year")
+            t = COSC.local_trade(gv, me.faction, body.besieged, body.developed)
+            before = int(tr.get(me.faction) or 0)
+            # Local Trade may be below 0; a treasury cannot: it stops at 0 and the
+            # power suffers CIVIL WAR (Daniel Hartsig, 4 Dec 2026; Guidebook, Treasury)
+            short = max(0, -(before + t["total"]))
+            tr[me.faction] = max(0, before + t["total"])
+            cos["trade_done"] = done + [me.faction]
+            parts = [f"{r['name']} {'besieged' if r['besieged'] else r['net']}" for r in t["rows"]]
+            lines = [f"{COSC.owner_name(me.faction)} collects Local Trade: {t['total']} econ "
+                     f"({before} → {tr[me.faction]})" + (f": {', '.join(parts)}" if parts else "")]
+            if short:
+                lines.append(_cos_civil_war_line(COSC.owner_name(me.faction), short))
+            log("cos_trade", {"faction": me.faction, "total": t["total"], "before": before,
+                              "after": tr[me.faction], "civil_war": bool(short), "lines": lines})
+        elif body.action == "harvest":
+            if cos.get("harvest_done"):
+                raise ValueError("The Harvest has been resolved this year")
+            h = COSC.harvest(gv, body.besieged)
+            parts = []
+            for p, n in h["income"].items():
+                if n:
+                    before = int(tr.get(p) or 0)
+                    tr[p] = before + n
+                    parts.append(f"{COSC.owner_name(p)} +{n} ({before} → {tr[p]})")
+            off = [t["id"] for t in h["tokens"]] + h["depletion"]
+            if off:
+                st, _l, _r = COSB.apply_ops(gv, [{"op": "remove", "id": i} for i in off])
+                gv[COSB.KEY] = st
+            cos["harvest_done"] = True
+            notes = [f"{r['name']}: {n}" for r in h["areas"] for n in r["notes"]]
+            log("cos_harvest", {"faction": faction, "income": h["income"], "lines": [
+                "Harvest: " + ("; ".join(parts) if parts else "no econ"),
+                f"Removed {len(h['tokens'])} harvest token(s) and {len(h['depletion'])} depletion"] + notes})
+        elif body.action == "construction":
+            from ..games.cos import construction as COSK
+            if cos.get("stage") != "interim":
+                raise ValueError("Construction is a step of the interim")
+            key = _cos_construction_key(gv, game.current_turn)
+            if cos.get("construction_done") == key:
+                raise ValueError("Construction has been done in this interim")
+            r = COSK.run(gv, body.besieged, body.repairs)
+            cos["construction_done"] = key
+            log("cos_construction", {"faction": faction, "rows": r["rows"], "lines": r["lines"]})
+        else:
+            raise ValueError(f"Unknown action {body.action!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return _cos_control_view(gv, game.current_turn)
+
+
+class _CosUpkeepIn(BaseModel):
+    action: str                                   # attrition | wages | foreign
+    stack: Optional[str] = Field(None, max_length=80)          # attrition: which stack
+    units: Optional[int] = None                                 # attrition
+    hostile: List[str] = Field(default_factory=list, max_length=3)   # attrition: upkeep.HOSTILE
+    counts: Optional[Dict[str, int]] = None                     # wages: army, siege, naval, depots, embassies
+    unpaid: Optional[Dict[str, int]] = None                     # wages
+    baggage: int = 0                                            # wages: econ not from the treasury
+    imports: int = 0                                            # foreign
+    exports: int = 0
+    pilgrims: int = 0
+    bonus: int = 0
+
+
+@router.post("/games/{game_id}/cos/upkeep")
+def cos_upkeep(
+    game_id: int, body: _CosUpkeepIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: a stack's attrition rolled, a power's wages and its
+    Foreign Trade worked out and charged or credited to the treasury, each in
+    the journal (games/cos/upkeep.py). Wages and Foreign Trade once a year."""
+    import copy as _copy
+    from ..games.cos import control as COSC, upkeep as COSU
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    cos = gv.setdefault("cos", {})
+    turn = game.current_turn or 1
+    log = lambda t, d: deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, t, d)
+    out: dict = {}
+    try:
+        if body.action == "attrition":
+            stack = (body.stack or "").strip() or "a stack"
+            rng = rng_for(db, game)
+            a = COSU.attrition(body.units, body.hostile,
+                               lambda c, s: rng.dice(c, s, why=f"CoS attrition: {stack}"))
+            line = COSU.attrition_text(stack, a)
+            log("cos_attrition", {"faction": faction, "stack": stack, **a, "lines": [line]})
+            db.commit()
+            return {"attrition": a, "text": line}
+        me = _cos_seat(game, current_user.id, faction)
+        if me.faction not in COSC.MAJORS:
+            raise ValueError("Only a major power has a treasury")
+        if body.action not in ("wages", "foreign"):
+            raise ValueError(f"Unknown action {body.action!r}")
+        done = cos.setdefault("upkeep", {}).setdefault(body.action, {})
+        if done.get(me.faction) == turn:
+            raise ValueError(("Wages have" if body.action == "wages" else "Foreign Trade has") + " been done this year")
+        tr = cos.setdefault("treasury", {})
+        before = int(tr.get(me.faction) or 0)
+        name = COSC.owner_name(me.faction)
+        if body.action == "wages":
+            w = COSU.wages(body.counts or {}, body.unpaid, body.baggage, before)
+            tr[me.faction] = before - w["charge"]
+            lines = COSU.wages_lines(name, w, before, tr[me.faction])
+            log("cos_wages", {"faction": me.faction, **w, "before": before, "after": tr[me.faction], "lines": lines})
+            out = {"wages": w}
+        else:
+            t = COSU.foreign_trade(body.imports, body.exports, body.pilgrims, body.bonus, power=me.faction)
+            tr[me.faction] = before + t["total"]
+            line = COSU.foreign_line(name, t, before, tr[me.faction])
+            log("cos_foreign_trade", {"faction": me.faction, **t, "before": before, "after": tr[me.faction],
+                                      "lines": [line]})
+            out = {"foreign": t}
+        done[me.faction] = turn
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    db.commit()
+    return {**out, "treasury": tr, "upkeep": cos["upkeep"]}
+
+
+@router.post("/games/{game_id}/tm/actions")
+def tm_actions_do(
+    game_id: int, body: _TmActionIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Carry out one action of the impulse and spend its CP; refused if the impulse has not the CP left."""
+    from ..games.tm import actions as tm_actions
+    from ..games.tm import impulses as tm_imp
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if not deck_engine.tm_cp_open_for(db, game, player):
+        raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    bud = tm_imp.budget(gv.get("tm_impulse"), turn, player)
+    if bud is None:
+        raise HTTPException(400, "It is not your impulse")
+    if body.action not in tm_actions.SERVER:
+        raise HTTPException(400, "That action is done on the map, or noted with its cost")
+    cost = tm_actions.cost_for(gv, turn, player, body.action, body.choice)
+    if cost is None or cost > bud["left"]:
+        raise HTTPException(400, f"It costs {cost} CP and your impulse has {bud['left']} left")
+    try:
+        rng = deck_engine.rng_for(db, game)
+        new_gv, rep = tm_actions.execute(gv, turn, player, body.action, body.choice,
+                                         pick=lambda xs: rng.choice(sorted(xs), why="TM 17.4 a Nao drawn from the force pool"))
+    except tm_actions.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine.tm_spend_cp(db, game, player, body.action, current_user.id, current_user.display_name, cp=cost,
+                            note=rep.get("where") or "", auto=True,
+                            **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
+    from .headlines import resume as _hl_resume
+    _hl_resume(db, game)                  # 10: a headline impulse with all its CP spent ends
+    db.commit()
+    return tm_actions.menu(game.game_variables or {}, turn, player, sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
+
+
+class _TmEventIn(BaseModel):
+    action: str = "answer"            # answer | skip (resolve it by hand)
+    answers: dict = {}
+
+
+# ── The moderator's way out of a stuck pending state ─────────────────────────
+# What a game waits on, by key, with what it means. The engagement has its own
+# "close" (/tm/engagement) and a card event its "do it by hand" (/tm/event).
+_PENDING = {
+    "tm_plague": "A move out of a Plague space waits for its losses (13.1)",
+    "tm_siege_retreats": "Broken sieges wait for their besieger's retreat (15.3)",
+    "tm_event_queue": "Card events wait in line behind the current one",
+    "tm_nasrid_evacuation": "The Nasrid evacuation (22.1) waits",
+    "pending_witchcraft": "Witchcraft (TM-062) waits for the other players' answers",
+    "pending_grand_vizier": "Grand Vizier waits for the Ottoman's answer",
+    "pending_conditional_succession": "A conditional succession waits for its answer",
+}
+
+
+def _pending_rows(gv: dict) -> list:
+    rows = []
+    for k, label in _PENDING.items():
+        v = gv.get(k)
+        if not v:
+            continue
+        n = len(v) if isinstance(v, list) else 1
+        rows.append({"key": k, "label": label, "items": n})
+    return rows
+
+
+@router.get("/games/{game_id}/mod/pending")
+def mod_pending(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """What the game waits on that the moderator may clear (his eyes only)."""
+    game = _game_or_404(db, game_id)
+    if not acting.is_moderator(game, current_user.id):
+        raise HTTPException(403, "The moderator only")
+    return {"pending": _pending_rows(game.game_variables or {})}
+
+
+class _ClearPendingIn(BaseModel):
+    key: str
+    reason: Optional[str] = None
+
+
+@router.post("/games/{game_id}/mod/clear-pending")
+def mod_clear_pending(
+    game_id: int, body: _ClearPendingIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The moderator clears a stuck pending state (nothing else is undone: the
+    map, the cards and the dice stay as they are). A snapshot of the game as it
+    was is kept first, and the journal says what was cleared and why."""
+    from .. import commands
+    game = _game_or_404(db, game_id)
+    if not acting.is_moderator(game, current_user.id):
+        raise HTTPException(403, "The moderator only")
+    if body.key not in _PENDING:
+        raise HTTPException(400, f"Not a pending state the moderator may clear: {body.key}")
+    gv = dict(game.game_variables or {})
+    if not gv.get(body.key):
+        raise HTTPException(409, "Nothing is waiting there")
+    snap = commands.take_snapshot(db, game, "mod_clear")   # taken before the clear (reason: 12 chars)
+    was = gv.pop(body.key)
+    if game.game_type_code == "tm":
+        deck_engine._tm_save_gv(db, game, gv)          # and its VP worked out again
+    else:
+        from sqlalchemy.orm.attributes import flag_modified
+        game.game_variables = gv
+        flag_modified(game, "game_variables")
+        db.flush()
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "mod_cleared_pending", {"key": body.key, "label": _PENDING[body.key],
+                                             "items": len(was) if isinstance(was, list) else 1,
+                                             "reason": (body.reason or "").strip()[:300] or None,
+                                             "snapshot_id": snap.id})
+    db.commit()
+    return {"cleared": body.key, "snapshot_id": snap.id, "pending": _pending_rows(gv)}
+
+
+@router.post("/games/{game_id}/tm/event")
+def tm_event_answer(
+    game_id: int, body: _TmEventIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Answer the card event waiting for its player's choices (castle/games/tm/events.py),
+    or leave it to be done by hand. The moderator may answer for the player."""
+    from ..games.tm import events as tm_events
+    from ..games.tm.events_db import EventPort
+    game = _tm_participant(db, game_id, current_user)
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    pend = tm_events.pending(game.game_variables or {})
+    if not pend:
+        raise HTTPException(409, "No event is waiting")
+    if tm_events.asks(pend) not in owned and not mod:
+        raise HTTPException(403, "Its player answers this event")
+    if body.action == "skip" and not mod:
+        # the audit: a player who skips keeps the event's benefit and avoids its cost
+        raise HTTPException(403, "Only the moderator resolves an event by hand")
+    port = EventPort(db, game, current_user.id, current_user.display_name)
+    by = tm_events.asks(pend)
+    try:
+        if body.action == "skip":
+            nxt = tm_events.skip(port, by, moderator=True)
+        else:
+            nxt = tm_events.answer(port, by, body.answers, moderator=True)
+    except tm_events.Refused as e:
+        raise HTTPException(400, str(e))
+    from .headlines import resume as _hl_resume
+    _hl_resume(db, game)                  # 10: a headline whose event is now over, with no CP left, moves on
+    db.commit()
+    return {"event": nxt}
+
+
+class _TmForeignWarIn(BaseModel):
+    box: str                          # war_burgundy | war_brittany | tribal_insurrection | ottoman_venetian_war
+    home: Optional[str] = None        # where the units go if the war is won (Portugal: a home key)
+    two_cp: bool = False              # Ottoman-Venetian War: a Christian spends 2 CP for the Great Captain's 2 dice
+
+
+@router.post("/games/{game_id}/tm/foreign-war")
+def tm_foreign_war(
+    game_id: int, body: _TmForeignWarIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Fight Foreign War (20.9; castle/games/tm/foreign_war.py): 1 CP, a field battle on the card."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import foreign_war as tm_fw
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.windows import public as _public
+    game = _tm_participant(db, game_id, current_user)
+    if body.box == "ottoman_venetian_war":
+        return _tm_ov_war_fight(db, game, current_user, body, faction)
+    mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    w = tm_fw.WARS.get(body.box)
+    player = tm_eng.player_of(w["power"]) if w else None
+    if w and not (mod or player in owned):
+        raise HTTPException(403, "You do not fight that war")
+    _tm_require_cp(db, game, current_user, player, "foreign_war")
+    try:
+        st = tm_fw.start(_EngPort(db, game, current_user.id, current_user.display_name), body.box,
+                         player or (owned[0] if owned else ""), home=body.home)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
+                            note=body.box)
+    db.commit()
+    return {"engagement": _public(st)}
+
+
+def _tm_ov_war_fight(db, game, current_user, body, faction):
+    """The Ottoman-Venetian War (20.9; castle/games/tm/ov_war.py): a round for 1 CP (a Christian
+    may spend 2 for the Great Captain's 2 dice); the losses or the way home asked as the card's form."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import events as tm_events
+    from ..games.tm import ov_war as tm_ov
+    from ..games.tm.events_db import EventPort
+    player = _tm_actor(game, current_user, faction)
+    port = EventPort(db, game, current_user.id, current_user.display_name)
+    if tm_events.pending(port.gv()):
+        raise HTTPException(400, "An event is waiting for an answer; finish it first")
+    two = bool(body.two_cp) and player != "muslim"
+    _tm_require_cp(db, game, current_user, player, "foreign_war", 2 if two else 1)
+    try:
+        form = tm_ov.fight(port, player, cp=2 if two else 1)
+        if form:
+            tm_events.ask_later(port, "TM-129", "Ottoman-Venetian War", player, form)
+    except (tm_eng.Refused, tm_events.Refused) as e:
+        raise HTTPException(400, str(e))
+    deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
+                            cp=2 if two else 1, note="ottoman_venetian_war")
+    db.commit()
+    return {"ov_war": (game.game_variables or {}).get("tm_ov_war"), "event": tm_events.pending(game.game_variables or {})}
 
 
 class _TmWeddingIn(BaseModel):
@@ -1546,6 +3863,8 @@ def tm_weddings(
     (castle/games/tm/weddings.py)."""
     from ..games.tm import weddings as tm_wed
     game = _tm_participant(db, game_id, current_user)
+    if not _acts_for(db, game, current_user, "spain"):
+        raise HTTPException(403, "The Spanish player (or the moderator) resolves the Royal Weddings (19)")
     turn = game.current_turn or 1
     gv = game.game_variables or {}
     why = tm_wed.problem(gv, data.action, data.bride, turn)
@@ -1570,6 +3889,8 @@ def tm_weddings(
 class _TmCartIn(BaseModel):
     zone: str
     player: str
+    nao: Optional[str] = None         # the Nao that rolls (default: the player's best crew in the zone)
+    award: bool = False               # the moderator's correction: the marker without a roll
 
 
 @router.post("/games/{game_id}/tm/cartography")
@@ -1578,20 +3899,60 @@ def tm_cartography(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """TM Cartography (16.6): a player who explored an Ocean Zone and rolled
-    Gain VP takes one of its 1 VP markers (castle/games/tm/weddings.py)."""
+    """TM Cartography (16.6): a Nao of a player who explored the Ocean Zone uses its
+    naval movement to roll on the Cartography table (castle/games/tm/exploration.py),
+    1 CP of a Naval Move in the Action Phase. The moderator may instead award the
+    marker without a roll (award), as a correction."""
+    from ..games.tm import exploration as tm_exp
     from ..games.tm import weddings as tm_wed
     game = _tm_participant(db, game_id, current_user)
+    if not _acts_for(db, game, current_user, data.player):
+        raise HTTPException(403, "Only that player (or the moderator) rolls for its Cartography")
+    mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     gv = game.game_variables or {}
-    why = tm_wed.cartography_problem(gv, data.zone, data.player)
-    if why:
-        raise HTTPException(400, why)
-    new_gv, res = tm_wed.cartography(gv, data.zone, data.player)
+    turn = game.current_turn or 1
+    if data.award:
+        if not mod:
+            raise HTTPException(403, "Only the moderator awards a Cartography marker without the roll")
+        why = tm_wed.cartography_problem(gv, data.zone, data.player)
+        if why:
+            raise HTTPException(400, why)
+        new_gv, res = tm_wed.cartography(gv, data.zone, data.player)
+        deck_engine._tm_save_gv(db, game, new_gv)
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                         "tm_cartography", dict(res, how="moderator"))
+        db.commit()
+        return res
+    from ..games.tm import movecheck as tm_check
+    if not tm_check.action_phase(gv, turn):
+        raise HTTPException(400, "The Cartography roll is a Nao's naval move, in the Action Phase (16.6)")
+    b = deck_engine._TmBoard(game, turn)
+    p = data.player
+    from ..games.tm import impulses as tm_imp
+    _tm_require_cp(db, game, current_user, p, "naval_move", 1, start=data.zone,
+                   fleet=tm_imp.fleet_of(p, [(tm_exp.nao(data.nao) or {}).get("power")] if data.nao else [], turn))
+    flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(p) or {}).get("tech")),
+             "pilot": deck_engine._tm_pilot_for(gv, turn) == p,
+             "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
+             "mapping": int(_tm_imp_grants(gv, turn, p).get("mapping") or 0)}
+    rng = deck_engine.rng_for(db, game)
+    try:
+        new_gv, rep = tm_exp.cartography_roll(gv, p, data.zone, data.nao,
+                                              lambda why: [rng.die(why=why), rng.die(why=why)], flags)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
-    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
-                     "tm_cartography", res)
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_cartography_roll", rep)
+    if rep.get("cartography"):
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_cartography",
+                         dict(rep["cartography"], how="cartography_table"))
+    from ..games.tm import impulses as tm_imp
+    power = (tm_exp.nao(data.nao) or {}).get("power") if data.nao else None
+    deck_engine.tm_spend_cp(db, game, p, "naval_move", current_user.id, current_user.display_name,
+                            cp=1, auto=True, note=f"Cartography roll in {rep['zone_name']}",   # 16.1, 16.6
+                            fleet=tm_imp.fleet_of(p, [power] if power else [], turn), start=data.zone)
     db.commit()
-    return res
+    return rep
 
 
 class _PipMinorIn(BaseModel):
@@ -1613,8 +3974,7 @@ def pip_resolve_minor(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "pip":
         raise HTTPException(400, "PIP only")
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != getattr(his_models.UserRole, "admin", None):
+    if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
     gv = game.game_variables or {}
     adj = {k: v for k, v in (data.adj or {}).items() if v}
@@ -1699,8 +4059,7 @@ def tm_combat(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != getattr(his_models.UserRole, "admin", None):
+    if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
     try:
         res = deck_engine.tm_combat_roll(data.kind, data.attacker, data.defender, data.strategic, data.mod,
@@ -1753,13 +4112,29 @@ def tm_toggle(
     defn = _TM_TOGGLE_DEFS.get(toggle_name)
     if not defn:
         raise HTTPException(404, "Unknown toggle")
+    if not any(p.user_id == current_user.id for p in game.players):
+        raise HTTPException(403, "You are not in this game")
 
     gv = dict(game.game_variables or {})
     current_val = gv.get(toggle_name, False)
     is_mod = any(
         p.user_id == current_user.id and p.faction == "moderator"
         for p in game.players
-    ) or current_user.role == getattr(his_models.UserRole, "admin", None)
+    )
+    # The server applies these by itself (the card, the map, /tm/barcelona); the one
+    # agreement left to the players is the Peace of Alcaçovas signed in the Diplomacy
+    # Phase of Turn 3 or later, by Portugal or Spain (20.4). The moderator may do anything.
+    if not is_mod:
+        if toggle_name != "peace_alcacovas" or not data.value:
+            raise HTTPException(403, "Only the moderator changes this by hand: the server applies it by itself")
+        if faction not in ("portugal", "spain") or not _tm_plays(game, current_user, faction):
+            raise HTTPException(403, "Portugal or Spain signs the Peace of Alcaçovas by agreement")
+        turn = game.current_turn or 1
+        if turn < 3:
+            raise HTTPException(400, "The Peace of Alcaçovas is signed by agreement from Turn 3 (20.4)")
+        if (gv.get("tm_impulse") or {}).get("turn") == turn or gv.get("tm_winter_started_turn") == turn or \
+                db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
+            raise HTTPException(400, "The Peace of Alcaçovas is signed by agreement in the Diplomacy Phase (20.4)")
 
     if data.value:
         # ACTIVATE
@@ -1865,6 +4240,8 @@ def tm_apply_forced_events(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "Forced events only apply to TM games")
+    if not any(p.user_id == current_user.id for p in game.players):
+        raise HTTPException(403, "You are not in this game")
 
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
@@ -1912,6 +4289,8 @@ def tm_boabdil_decision(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "Boabdil check only applies to TM games")
+    if not any(p.user_id == current_user.id for p in game.players):
+        raise HTTPException(403, "You are not in this game")
     if game.current_turn not in deck_engine.TM_BOABDIL_TURNS:
         raise HTTPException(400, "Boabdil check only applies in turns 5–7")
     decision = (data.decision or "").strip().lower()

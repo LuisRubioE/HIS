@@ -16,7 +16,9 @@ from ..schemas import CastleCardOut, CastleImportResult
 
 router = APIRouter(prefix="/api/castle", tags=["castle-cards"])
 
-VALID_DECK_TYPES   = {"main", "treasures", "naval", "caravan", "ng", "gw"}
+VALID_DECK_TYPES   = {"main", "treasures", "naval", "caravan", "ng", "gw",
+                      # Castles of Sand (games/cos/decks.py)
+                      "response", "levant", "eastern", "southern", "western", "title", "faction"}
 VALID_AFTER_EVENT  = {"discard", "remove", "sometimes", "active_discard"}
 VALID_CARD_TYPES   = {"home", "mandatory", "event", "response", "combat",
                       "treasure", "naval", "caravan", "cp", "objective"}
@@ -81,6 +83,42 @@ def list_cards(
         )
         .all()
     )
+
+
+# The columns of the import CSV, in the order the export writes them.
+EXPORT_COLUMNS = ("card_natural_id", "name", "description", "type", "deck_type", "ops_value", "ops_value_headline",
+                  "is_home_card", "home_card_faction", "home_card_condition", "available_from_turn",
+                  "available_condition", "after_event_action", "mandatory_event", "aligned_faction")
+
+
+@router.get("/cards/export")
+def export_cards(game_type: str, format: str = "csv", db: Session = Depends(get_db)):
+    """The card catalogue of a game type as it is loaded, public and read-only (the owner's
+    decision, 1 December 2026): CSV in the import's own columns (it imports back as it is),
+    or JSON with ?format=json."""
+    from fastapi.responses import Response
+    cards = (db.query(castle_models.CastleCard)
+             .filter(castle_models.CastleCard.game_type_code == game_type)
+             .order_by(castle_models.CastleCard.card_natural_id).all())
+    rows = []
+    for c in cards:
+        rows.append({
+            "card_natural_id": c.card_natural_id, "name": c.name, "description": c.description or "",
+            "type": c.card_type or "", "deck_type": c.deck_type, "ops_value": c.ops_value,
+            "ops_value_headline": "" if c.ops_value_headline is None else c.ops_value_headline,
+            "is_home_card": "TRUE" if c.is_home_card else "FALSE", "home_card_faction": c.home_card_faction or "",
+            "home_card_condition": c.home_card_condition or "", "available_from_turn": c.available_from_turn,
+            "available_condition": c.available_condition or "", "after_event_action": c.after_event_action,
+            "mandatory_event": "TRUE" if c.mandatory_event else "FALSE", "aligned_faction": c.aligned_faction or "",
+        })
+    if format == "json":
+        return rows
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=EXPORT_COLUMNS)
+    w.writeheader()
+    w.writerows(rows)
+    return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{game_type}-cards.csv"'})
 
 
 @router.post("/admin/cards/import", response_model=CastleImportResult)

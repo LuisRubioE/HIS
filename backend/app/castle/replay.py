@@ -55,8 +55,11 @@ OK, DIVERGE, SKIP = "OK", "DIVERGE", "NOT REPLAYABLE"
 
 
 # ── 1. the case, read from the source database ──────────────────────────────
-def read_case(conn, game_id: int) -> dict:
-    """The game's history, read on an open connection (read only)."""
+def read_case(conn, game_id: int, start: Optional[str] = None) -> dict:
+    """The game's history, read on an open connection (read only). With
+    ``start`` (a snapshot reason, e.g. "manual") the case begins at the first
+    snapshot of that kind instead of the genesis: a game frozen in the middle,
+    as the code of that day wrote it."""
     from sqlalchemy import select
     from ..database import Base
     from .. import models as _his  # noqa: F401 - registers the tables
@@ -75,7 +78,13 @@ def read_case(conn, game_id: int) -> dict:
         raise ReplayError(f"game {game_id} has no snapshot: nothing has been recorded yet")
     commands = rows(select(t["castle_commands"]).where(t["castle_commands"].c.game_id == game_id)
                     .order_by(t["castle_commands"].c.seq))
-    genesis = start_snapshot(snaps, commands, game_id)
+    if start:
+        chosen = [s for s in snaps if s["reason"] == start]
+        if not chosen:
+            raise ReplayError(f"game {game_id} has no {start!r} snapshot to start from")
+        genesis = chosen[0]
+    else:
+        genesis = start_snapshot(snaps, commands, game_id)
     rng = rows(select(t["castle_game_rng"]).where(t["castle_game_rng"].c.game_id == game_id)
                .order_by(t["castle_game_rng"].c.epoch))
     catalog = rows(select(t["castle_cards"])
@@ -123,12 +132,12 @@ def start_snapshot(snaps: list, commands: list, game_id: int) -> dict:
         "after that: take one (the moderator's 'Take snapshot' button) and it can be replayed from there")
 
 
-def load_case(source_url: str, game_id: int) -> dict:
+def load_case(source_url: str, game_id: int, start: Optional[str] = None) -> dict:
     from sqlalchemy import create_engine
     eng = create_engine(source_url)
     try:
         with eng.connect() as c:
-            return read_case(c, game_id)
+            return read_case(c, game_id, start)
     finally:
         eng.dispose()
 

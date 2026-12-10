@@ -277,6 +277,7 @@ def test_the_routes(new_game, admin_api, player_api, db):
     g = new_game("tm")
     gid = g["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})   # not about enforcement
     picks = E.picks_of(gv, frm, ["portugal"])
     portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
     r = portugal("POST", f"/games/{gid}/tm/move", json={"from": frm, "to": to, "picks": picks},
@@ -365,7 +366,24 @@ def test_an_inactive_minor_is_answered_by_the_server(monkeypatch):
     st = E.start(port, "fuenterrabia", "pamplona", E.picks_of(gv, "fuenterrabia", ["castile"]), by="t")
     st = _walk(port, st, {}, stop=("battle",))
     assert None not in (st.get("waiting") or []) and st["step"] == "done"
-    assert port.logged("tm_battle_result")
+    # 21.1: four units or fewer, an inactive minor always withdraws into its fortification
+    assert port.logged("tm_engage_withdraw")[0]["withdraw"] and not port.logged("tm_battle_result")
+
+
+def test_independents_defend_and_never_retreat_from_an_open_space():
+    """21.8: entering a space with independent units opens the sequence; they hold an
+    unfortified space: not eliminated, the attacker retreats."""
+    from tests.test_rules_tm_engagement import _board as _b
+    frm, to, side, other = _find()
+    gv = _b(castile=[(frm, 3, None)])
+    gv["tm_markers"] += [{"kind": "unit", "space": to, "ctype": "independent.reg.5-1", "v": 5}]
+    gv["tm_rules"] = {"engagement": True}
+    assert E.needs_sequence(gv, 1, frm, to, E.picks_of(gv, frm, ["castile"]))
+    assert "independent" in E.defenders_in(gv, to, ["castile"])
+    port = Fake(gv, dice=[6, 6, 6] + [1] * 30)                      # the attacker wins: 3 hits of 5, none back
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["castile"]), by="t"), {}, stop=("battle",))
+    assert port.logged("tm_battle_independents_hold")
+    assert "castile" not in E.land_at(port._gv, to) and "independent" in E.land_at(port._gv, to)
 
 
 def test_an_allied_minor_is_answered_by_its_ally(monkeypatch):
@@ -384,3 +402,95 @@ def test_an_allied_minor_is_answered_by_its_ally(monkeypatch):
         action, data = v(st) if callable(v) else v
         st = E.answer(port, p, action, data)
     assert asked and all(p == "france" for _k, p in asked)
+
+
+def test_aragon_fights_the_beltranejos_and_castile_the_catalans():
+    """One Spain (the owner's ruling, 24 November 2026): both Spanish powers are at war with both factions."""
+    a, x = None, None
+    gv = _board(aragon=[("zaragoza", 2, "aragon.inf.1")], beltranejos=[("tudela", 1, "beltranejos.inf.2")])
+    assert E.needs_sequence(gv, 1, "zaragoza", "tudela", E.picks_of(gv, "zaragoza", ["aragon"]))
+    assert E.at_war(gv, "castile", "catalonia")
+
+
+def test_a_formation_that_lost_earlier_in_the_impulse_avoids_battle_without_a_roll():
+    """13.3 exception (PR 9c): every unit already lost a field battle in this impulse."""
+    from app.castle.games.tm import impulses as I
+    frm, to, side, other = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 2, None)])
+    st0, _ = I.note(None, 1, "portugal", "ops", set(), card="A", cp=3)
+    gv["tm_impulse"] = I.mark_lost(st0, 1, to, ["castile"], 2)
+    port = Fake(gv, dice=[])                                       # no die may be rolled
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {}, stop=("avoid",))
+    dest = st["pending"]["destinations"][0]
+    st = E.answer(port, "spain", "avoid", {"to": dest})
+    log = port.logged("tm_engage_avoid")[-1]
+    assert log["automatic"] and log["success"]
+    assert E.n_units(E.land_at(port._gv, dest)["castile"]["units"]) == 2
+
+
+def test_a_split_the_counters_cannot_make_is_refused_before_the_sequence_opens():
+    """5.3: 2 off a single 4-counter, with no 1s or 2s left in the pool. Refused to
+    the mover when the move starts; before, it failed when the units entered, and
+    the player declining the interception could not answer (only the moderator)."""
+    frm, to, side, far = _find()
+    gv = _board(castile=[(side, 3, None)])
+    gv["tm_markers"].append({"kind": "unit", "space": frm, "ctype": "portugal.inf.4", "v": 4, "face": "R"})
+    for ct, n in (("portugal.inf.1", 10), ("portugal.inf.2", 4)):
+        gv["tm_markers"] += [{"kind": "unit", "space": "lisbon", "ctype": ct, "v": int(ct[-1]), "face": "R"} for _ in range(n)]
+    picks = [dict(p, n=2) if p.get("cls") else p for p in E.picks_of(gv, frm, ["portugal"])]
+    port = Fake(gv)
+    with pytest.raises(E.Refused) as e:
+        E.start(port, frm, to, picks, by="t")
+    assert "no counters left to split 2 off 4" in str(e.value)
+    assert not E.state(port._gv)                                          # nothing left open
+    whole = E.picks_of(gv, frm, ["portugal"])
+    st = E.start(Fake(gv), frm, to, whole, by="t")                        # the whole stack goes
+    assert st["step"] == "rains"
+
+
+def _castile(gv, sid, ct, n, face="R"):
+    gv["tm_markers"] += [{"kind": "unit", "space": sid, "ctype": ct, "v": int(ct.rsplit(".", 1)[1]), "face": face}
+                         for _ in range(n)]
+
+
+def _totals(gv, cls="castile|inf|R"):
+    from app.castle.games.tm import spring as SP
+    out = {}
+    for m in gv["tm_markers"]:
+        if m.get("kind") == "unit" and SP._cls(m) == cls:
+            out[m["space"]] = out.get(m["space"], 0) + m["v"]
+    return out
+
+
+def test_a_loss_makes_change_with_the_stacks_elsewhere():
+    """5.3: one loss from a single 4-counter, with every 1 and 2 of Castile in
+    other stacks: change is made with them (a 2+1+1 becomes a 4), every other
+    stack keeps its total. Before, the loss was refused and the battle stuck."""
+    gv = _board()
+    _castile(gv, "toledo", "castile.inf.4", 1)
+    _castile(gv, "burgos", "castile.inf.2", 6)
+    _castile(gv, "avila", "castile.inf.1", 14)
+    before = _totals(gv)
+    gv2 = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}])
+    after = _totals(gv2)
+    assert after["toledo"] == 3 and after["burgos"] == before["burgos"] and after["avila"] == before["avila"]
+    from collections import Counter
+    used = Counter(m["ctype"] for m in gv2["tm_markers"] if (m.get("ctype") or "").startswith("castile.inf"))
+    assert all(used[ct] <= n for ct, n in {"castile.inf.1": 14, "castile.inf.2": 6, "castile.inf.4": 3, "castile.inf.6": 2}.items())
+
+
+def test_a_loss_is_made_even_beyond_the_pool():
+    """When no change can be made within the mix (fourteen stacks of 1 hold every
+    1, and an odd total needs one), the loss is still made, with a counter the
+    pool lacks; the Force pool view shows it overdrawn, to tidy by hand."""
+    from app.castle.games.tm import spring as SP
+    gv = _board()
+    _castile(gv, "toledo", "castile.inf.6", 1)
+    ones = [s for s in sorted(D["spaces"]) if s != "toledo"][:14]
+    for sid in ones:
+        _castile(gv, sid, "castile.inf.1", 1)
+    assert SP._remake_anywhere(gv["tm_markers"], "castile|inf|R", "toledo", 5) is None
+    gv2 = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}])
+    assert _totals(gv2)["toledo"] == 5
+    assert all(_totals(gv2)[s] == 1 for s in ones)
+    assert sum(1 for m in gv2["tm_markers"] if m.get("ctype") == "castile.inf.1") == 15     # one beyond the 14

@@ -31,6 +31,7 @@ router = APIRouter(prefix="/api/castle/games/{game_id}/diplomacy", tags=["castle
 from ..games.common import diplomacy as rules
 from ..games.common import diplomacy_db as store
 from ..games.common.phase import RuleError, http
+from ..games.tm import deals as TD
 
 # The rules (castle/games/common/diplomacy.py) hold the impulse orders and each
 # game's variant; these names stay for the code that imports them.
@@ -75,7 +76,9 @@ class DiplomacyPhaseOut(BaseModel):
 class ProposeIn(BaseModel):
     from_faction: str = Field(..., min_length=1, max_length=20)
     to_faction:   str = Field(..., min_length=1, max_length=20)
-    text:         str = Field(..., min_length=1, max_length=1000)
+    text:         str = Field("", max_length=1000)
+    # TM 9.1: the binding agreements (games/tm/deals.py), carried out when confirmed
+    terms:        Optional[List[dict]] = None
 
 
 class RespondIn(BaseModel):
@@ -145,6 +148,10 @@ def _get_or_create_phase(
     )
     if phase:
         return phase
+
+    # Castles of Sand has no Diplomacy phase: its relations move during play.
+    if rules.variant(game.game_type_code).no_phase:
+        return None
 
     # TM skips diplomacy entirely on Turn 1. PIP Turn 1 has only the scripted
     # limited diplomacy (tracked in pip_turn1) — no general proposer phase.
@@ -222,14 +229,17 @@ def _active_phase(db: Session, game_id: int, user: his_models.User):
     return game, phase
 
 
-def _run(db: Session, game, phase, user, fn, *args):
-    """Load the phase, apply the rules, save the state and the journal lines."""
+def _run(db: Session, game, phase, user, fn, *args, after=None):
+    """Load the phase, apply the rules, save the state and the journal lines
+    (and then what `after` does with the state, in the same transaction)."""
     state = store.load(game, phase)
     try:
-        events = fn(state, store.actor(game, user), *args)
+        events = fn(state, store.actor(game, user, db), *args)
     except RuleError as e:
         raise http(e)
     store.save(db, game, phase, state, events, user)
+    if after is not None:
+        after(state)
     db.commit()
     db.refresh(phase)
     return _phase_out(phase, game)
@@ -243,7 +253,62 @@ def propose(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game, phase = _active_phase(db, game_id, current_user)
-    return _run(db, game, phase, current_user, rules.propose, data.from_faction, data.to_faction, data.text)
+    text, after = data.text.strip(), None
+    if data.terms:
+        if game.game_type_code != "tm":
+            raise HTTPException(400, "Binding terms are for Tanto Monta only")
+        frm, to = data.from_faction.strip().lower(), data.to_faction.strip().lower()
+        terms = _tm_check(game, frm, to, data.terms)
+        gv = game.game_variables or {}
+        bind = "Binding: " + "; ".join(TD.describe(gv, t) for t in terms) + "."
+        text = (text + " | " + bind) if text else bind
+        if len(text) > 1000:
+            raise HTTPException(400, "The proposal is too long")
+
+        def after(state):
+            pid = state.proposals[-1].id
+            game.game_variables = TD.store(game.game_variables, game.current_turn or 1, pid, terms)
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
+            db.flush()
+            if frm == to:                      # announced with oneself: accepted at once, so carried out now
+                _carry_out(db, game, current_user, pid, frm, to, terms)
+    if not text:
+        raise HTTPException(400, "Write the proposal text first")
+    return _run(db, game, phase, current_user, rules.propose, data.from_faction, data.to_faction, text, after=after)
+
+
+def _carry_out(db, game, user, pid, frm: str, to: str, terms: list) -> None:
+    from ..games.tm.deals_db import DealPort
+    port = DealPort(db, game, user.id, user.display_name)
+    try:
+        rep = TD.apply(port, frm, to, terms)
+    except TD.Refused as e:
+        raise HTTPException(400, str(e))
+    store.log(db, game, user, "tm_deal_carried_out", dict(rep, proposal_id=pid, from_faction=frm, to_faction=to))
+
+
+def _tm_check(game, frm: str, to: str, terms: list, why: str = "") -> list:
+    try:
+        return TD.check(game.game_variables or {}, game.current_turn or 1, frm, to, terms)
+    except TD.Refused as e:
+        raise HTTPException(400, why + str(e))
+
+
+@router.get("/tm-deal-options")
+def tm_deal_options(
+    game_id: int, to: str,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """What the page offers for a TM deal from the current proposer to `to`."""
+    game, phase = _active_phase(db, game_id, current_user)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "Tanto Monta only")
+    frm = _current_proposer(phase, _faction_order(game))
+    if frm is None or (frm not in _user_factions(game, current_user) and not _is_moderator(game, current_user)):
+        raise HTTPException(403, "Not your round")
+    return TD.options(game.game_variables or {}, game.current_turn or 1, frm, to)
 
 
 @router.post("/proposals/{proposal_id}/respond", response_model=DiplomacyPhaseOut)
@@ -254,7 +319,18 @@ def respond(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game, phase = _active_phase(db, game_id, current_user)
-    return _run(db, game, phase, current_user, rules.respond, proposal_id, data.accept)
+    after = None
+    terms = TD.terms_of(game.game_variables or {}, game.current_turn or 1, proposal_id) \
+        if game.game_type_code == "tm" and data.accept else []
+    row = next((p for p in phase.proposals if p.id == proposal_id), None)
+    if terms and row is not None and row.status == "pending":
+        # 9.1: every agreement must still be possible when it is confirmed
+        _tm_check(game, row.from_faction, row.to_faction, terms,
+                  "This deal can no longer be carried out, so it can only be declined: ")
+
+        def after(state):
+            _carry_out(db, game, current_user, proposal_id, row.from_faction, row.to_faction, terms)
+    return _run(db, game, phase, current_user, rules.respond, proposal_id, data.accept, after=after)
 
 
 @router.post("/end-round", response_model=DiplomacyPhaseOut)

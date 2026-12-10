@@ -53,6 +53,7 @@ WINDOWS: Dict[str, tuple] = {
     "n_after": ("admiralty", ("TM-047",)),
     # piracy (piracy.py)
     "p_rains": ("rains", ("TM-059",)),
+    "x_rains": ("rains", ("TM-059",)),
 }
 GROUPS = {
     "rains": "Torrential Rains, against another player's move",

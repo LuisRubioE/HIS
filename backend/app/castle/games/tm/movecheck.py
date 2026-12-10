@@ -126,7 +126,8 @@ def _naval_powers_at(gv, pid: str) -> Dict[str, int]:
         if m.get("kind") == "unit" and m.get("space") == pid:
             c = _d()["catalog"].get(m.get("ctype")) or {}
             if c.get("unit") == "ns":
-                out[c.get("power")] = out.get(c.get("power"), 0) + int(m.get("v") or 0)
+                q = m.get("lent_to") or c.get("power")              # a lent squadron is the receiver's (9.2)
+                out[q] = out.get(q, 0) + int(m.get("v") or 0)
     return out
 
 
@@ -147,7 +148,7 @@ def strait_open(gv, turn, a: str, b: str, powers) -> bool:
 
 
 def _power_of_unit(m) -> Optional[str]:
-    return (_d()["catalog"].get(m.get("ctype")) or {}).get("power")
+    return de._tm_unit_power(m, _d())
 
 
 # ── 5.1 a single formation ───────────────────────────────────────────────────
@@ -214,6 +215,20 @@ def _canary_move(gv, turn, frm: str, to: str, powers) -> bool:
 
 
 # ── the checks ───────────────────────────────────────────────────────────────
+# Two grades (G3): a warning ("avisa") is noted and the move goes on; a Hard one
+# ("exige") is refused for a player when the game enforces the rules
+# (game_variables.tm_rules.enforce). Hard: what the server judges with no doubt
+# (the map, the formation, the Plague, sieges, the impulse's own record); the rest
+# depends on agreements or permissions the server cannot see (straits, control and
+# who is where, Gibraltar, Moriscos, the Papacy) and stays a warning.
+
+class Hard(str):
+    """A warning the rules leave no doubt about."""
+
+
+def hard(warnings) -> List[str]:
+    return [str(w) for w in warnings or [] if isinstance(w, Hard)]
+
 
 def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str], List[str], Optional[int]]:
     warn, notes, cost = [], [], None
@@ -227,6 +242,24 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if strait and to == "gibraltar" and set(powers) <= set(MUSLIM) and player == "muslim" \
             and _player(bd.controller("gibraltar")) == "muslim":
         link = "road"                                 # 2.4, 20.1: south to north, a normal connection for the Muslim
+    homes = {(de._tm_board_def()["spaces"].get(to) or {}).get(k) for k in ("home", "home2")}
+    if "portugal" in powers and gv.get("peace_alcacovas") \
+            and (de._tm_board_def()["spaces"].get(to) or {}).get("zone") == "Canarias":
+        warn.append("Portugal may no longer enter the Canary Islands after the Peace of Alcaçovas (20.4)")
+    if "morisco" in powers and gv.get("nasrids_surrender") and _morisco_again(gv, turn):
+        warn.append("after the Nasrid surrender the Moriscos act in one impulse a turn, with the CP of a single "
+                    "resource, never a card (20.1, the Morisco Activated marker)")
+    if "morisco" in powers and "nasrid" not in homes:
+        warn.append("Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)")
+    if gv.get("nasrids_surrender") and set(powers) & {"portugal", "france"} and not homes & {"castile", "nasrid"} \
+            and any(E._power(m) == "morisco" for m in E._ms(gv) if m.get("space") == to and E._is_land_unit(m)):
+        warn.append("Portugal and France attack Morisco units only in Castilian or Nasrid home spaces (9.4)")
+    from . import borgia as BG
+    if BG.active(gv) and set(powers) & set(MUSLIM) and (bd.controller(to) == "papacy"
+                                                        or any(E._power(m) == "papacy" for m in E._ms(gv)
+                                                               if m.get("space") == to and E._is_land_unit(m))):
+        warn.append("Muslim units may not attack Papal units nor enter Papal-controlled spaces while the Muslim "
+                    "controls the Papacy through Borgia (21.7)")
     if link:
         cost = 2 if link == "pass" else 1
         if link == "pass":
@@ -239,21 +272,21 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         else:
             path = transport_path(gv, frm, to, player, turn, powers)
             if path is None:
-                warn.append(f"{mv.place_name(to)} is not adjacent, and no Sea Zone between the two ports holds "
-                            f"a naval unit of yours for a naval transport (13.1, 16.3)")
+                warn.append(Hard(f"{mv.place_name(to)} is not adjacent, and no Sea Zone between the two ports holds "
+                                 f"a naval unit of yours for a naval transport (13.1, 16.3)"))
             else:
                 cost = len(path) + 1
                 notes.append(f"naval transport across {', '.join(mv.place_name(z) for z in path)} ({cost} CP, 16.3)")
         if n_all > TRANSPORT_MAX:
-            warn.append(f"naval transport of {n_all} land units; at most {TRANSPORT_MAX}, artillery and cavalry included (16.3)")
+            warn.append(Hard(f"naval transport of {n_all} land units; at most {TRANSPORT_MAX}, artillery and cavalry included (16.3)"))
         if _enemy_ships(gv, to, powers):
-            warn.append(f"a naval transport may not end in a port with enemy naval units ({mv.place_name(to)}, 16.3)")
+            warn.append(Hard(f"a naval transport may not end in a port with enemy naval units ({mv.place_name(to)}, 16.3)"))
     else:
-        warn.append(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (13.1)")
+        warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (13.1)"))
     if units:
         why = formation_problem(units, leaders)
         if why:
-            warn.append(why)
+            warn.append(Hard(why))
     # 20.1: Castile and the Nasrids may fight in Gibraltar without a war
     truce = to == "gibraltar" and not E.at_war(gv, "castile", "nasrid")
     gib = truce and (set(powers) & {"castile", "nasrid"})
@@ -269,7 +302,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     ctrl = bd.controller(to)
     if gib and ctrl in ("castile", "nasrid"):
         ctrl = None                                   # the other side's Gibraltar: open to them (20.1)
-    if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl):
+    from .spring import italy_allied_gv                # TM-010: the Papacy's spaces allied to France this turn
+    if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl) \
+            and not any(italy_allied_gv(gv, turn, q, to, ctrl) for q in powers):
         warn.append(f"{mv.place_name(to)} is held by {mv.power_name(ctrl)}, and you are neither at war nor allied with it (13.1)")
     # the units already there (13.1)
     here = {q: f for q, f in E.land_at(gv, to).items()
@@ -303,17 +338,17 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
                         f"besieges another (13.1)")
     if leaders and not units:
         if _enemy(gv, powers, ctrl) or any(_enemy(gv, powers, q) for q in here):
-            warn.append("army leaders without land units may not enter an enemy space or a space with enemy units (13.1)")
+            warn.append(Hard("army leaders without land units may not enter an enemy space or a space with enemy units (13.1)"))
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
     if (to, "plague") in statuses:
-        warn.append(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1)")
-    if (frm, "plague") in statuses:
-        notes.append("leaving a Plague space: a die for each unit (1-3 eliminated) and each leader "
-                     "(1-2 to the Turn Track), not rolled by the server yet (13.1)")
+        warn.append(Hard(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1)"))
     siege = E.sieges(gv).get(frm)
     if siege and siege.get("besieger") == player and siege.get("turn") == turn \
             and impulse is not None and impulse <= int(siege.get("since_impulse") or 0):
-        warn.append("besiegers may not move in the impulse they laid the siege (13.1)")
+        warn.append(Hard("besiegers may not move in the impulse they laid the siege (13.1)"))
+    from .impulses import lost_here                   # PR 9c
+    if lost_here(gv.get("tm_impulse"), turn, frm, powers):
+        warn.append(Hard("units of a formation that lost a field battle earlier in this impulse may not move (13.1)"))
     return warn, notes, cost
 
 
@@ -323,16 +358,16 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
     ships = [p for p in picks if p.get("cls") and mv.cls_parts(p["cls"])[1] == "ns"]
     lids = [p["item"]["id"] for p in picks if (p.get("item") or {}).get("kind") == "leader"]
     if kf == "space" and kt == "space":
-        warn.append(f"naval units move to an adjacent Sea Zone or port; {mv.place_name(to)} is a port "
-                    f"(16.1)")
+        warn.append(Hard(f"naval units leave a port only for an adjacent Sea Zone, never overland to "
+                         f"{mv.place_name(to)} (16.1)"))
     elif kf == "space" and to not in ports_of(frm) or kt == "space" and frm not in ports_of(to):
-        warn.append(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)")
+        warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)"))
     elif not river_open(gv, turn, frm if kf == "space" else to, powers):
         warn.append("between Seville and the Gulf of Cadiz only if you or an ally control Jerez (16.8)")
     elif kf == "sea" and kt == "sea":
         link = sea_link(frm, to)
         if not link:
-            warn.append(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)")
+            warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)"))
         elif link == "conditional" and not strait_open(gv, turn, frm, to, powers):
             keys = ", ".join(mv.place_name(s) for s in STRAITS[frozenset((frm, to))])
             warn.append(f"between {mv.place_name(frm)} and {mv.place_name(to)} only if you or an ally control "
@@ -343,7 +378,7 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
         if owner and owner != player and not _enemy_ships(gv, to, powers):
             warn.append(f"into another player's port ({mv.place_name(to)}) only to attack enemy naval units there (16.1)")
     if lids and not ships:
-        warn.append("a naval leader moves only with a naval unit of his power (16.1)")
+        warn.append(Hard("a naval leader moves only with a naval unit of his power (16.1)"))
     if ships:
         left = {}
         for q, n in _naval_powers_at(gv, frm).items():
@@ -356,19 +391,45 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
                         any(mv.cls_parts(p["cls"])[0] == lp.get("power") for p in ships):
                     warn.append(f"{lp.get('name', m.get('id'))} would stay alone: a naval leader must go with "
                                 f"the last naval unit of his power (16.1)")
+    if any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == to for m in E._ms(gv)):
+        warn.append(Hard(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1; The Plague)"))
     return warn, [], 1
+
+
+# 20.1 after the Nasrid surrender: "Each turn, the Muslim player may only use CPs from a single
+# resource (never a card) to ... move Morisco units ... Once the Muslim player has used a resource
+# to act with the Morisco, place the Morisco Activated marker" (game_variables.tm_morisco_active:
+# the turn and the impulse in which they acted).
+def _impulse_n(gv, turn) -> Optional[int]:
+    from . import impulses as IMP
+    imp = IMP.impulse_of(gv.get("tm_impulse"), turn)
+    return imp.get("n") if imp else None
+
+
+def morisco_mark(gv: dict, turn: int, picks: list) -> dict:
+    """gv with the Morisco Activated marker when Moriscos move after the surrender (in place)."""
+    if gv.get("nasrids_surrender") and "morisco" in E.mover_powers(picks):
+        act = gv.get("tm_morisco_active")
+        if not (isinstance(act, dict) and act.get("turn") == turn):
+            gv["tm_morisco_active"] = {"turn": turn, "n": _impulse_n(gv, turn)}
+    return gv
+
+
+def _morisco_again(gv, turn) -> bool:
+    act = gv.get("tm_morisco_active")
+    return isinstance(act, dict) and act.get("turn") == turn and act.get("n") != _impulse_n(gv, turn)
 
 
 def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional[int] = None) -> dict:
     """{'warnings': [...], 'notes': [...], 'cost': CP or None} for a move between
     places of the main map; nothing for boxes, settlements and the Exploration Map."""
-    out = {"warnings": [], "notes": [], "cost": None}
+    out = {"warnings": [], "notes": [], "cost": None, "hard": []}
     if not picks or not frm or not to or frm == to or kind(frm) is None or kind(to) is None:
         return out
     if any((p.get("item") or {}).get("kind") == "nao" for p in picks):
         return out
     powers = E.mover_powers(picks)
-    player = _player(powers[0]) if powers else None
+    player = E.mover_player(gv, picks)
     if not player:
         return out
     if mv.pick_cat(picks[0]) == "naval":
@@ -377,7 +438,7 @@ def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional
         if kind(frm) != "space" or kind(to) != "space":
             return out                       # land units never end at sea: refused already (moves.problem)
         w, n, c = _land(gv, turn, frm, to, picks, powers, player, impulse)
-    out.update(warnings=w, notes=n, cost=c)
+    out.update(warnings=[str(x) for x in w], notes=n, cost=c, hard=hard(w))
     return out
 
 

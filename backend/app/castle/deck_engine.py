@@ -323,6 +323,8 @@ def _resolve_home_card_player(
         # TM: Papal Bull goes to whichever major power is currently allied
         # with the Papacy. If no ally, the card is not dealt this turn.
         ally = (game.game_variables or {}).get("papacy_ally")
+        if (game.game_variables or {}).get("tm_papal_muslim"):
+            ally = "muslim"                     # 21.7: the Muslim's Papacy through Borgia
         if not ally or ally == "none":
             return None
         return db.query(models.CastleGamePlayer).filter(
@@ -481,15 +483,24 @@ def _add_new_turn_cards(
         if card.available_condition:
             if not game_variables.get(card.available_condition, False):
                 continue
+        # 21.7: the Treaty of Barcelona card leaves the game once the treaty is
+        # signed (by France without it) or after the Death of Ferrante of Naples
+        gone = (game.game_type_code == "tm" and card.card_natural_id == "TM-118"
+                and (game_variables.get("treaty_barcelona") or game_variables.get("naples_dissolved")))
         inst = models.CastleGameCardInstance(
             game_id=game.id,
             card_id=card.id,
             deck_type=card.deck_type,
-            state="in_deck",
+            state="removed" if gone else "in_deck",
             turn_entered=turn,
         )
         db.add(inst)
         db.flush()
+        if gone:
+            _log(db, game.id, turn, user_id, user_name, "toggle_card_removed", {
+                "toggle": "treaty_barcelona", "card_natural_id": card.card_natural_id, "card_name": card.name,
+                "from_state": "entering the deck"}, card_instance_id=inst.id)
+            continue
         _log(db, game.id, turn, user_id, user_name, "card_entered_deck", {
             "card_name": card.name,
             "card_natural_id": card.card_natural_id,
@@ -562,7 +573,11 @@ class _TmBoard:
 
     def controller(self, sid):
         sp = self.spaces.get(sid)
+        if sid == "algiers" and not (self.gv or {}).get("algiers_regency"):
+            return "independent"                      # 20.2: nobody controls Algiers until the Algiers Regency
         p = self.ctrl.get(sid) or (sp or {}).get("home")
+        if p == "naples" and (self.gv or {}).get("naples_dissolved"):
+            return "independent"                      # 21.7: after Ferrante's death the kingdom's spaces are independent
         if p in _TM_SPANISH and sp:
             hs = (sp.get("home"), sp.get("home2"))
             return "castile" if "castile" in hs else "aragon" if "aragon" in hs else "spain"
@@ -609,11 +624,54 @@ _TM_CAT_PAIR_SPACES = {"perpignan", "ceret", "gerona", "palamos", "tarragona"}
 _TM_SHAPE = {"key": "square", "strategic": "triangle"}
 
 
-def _tm_set_control(gv_markers: list, d: dict, sid: str, power: str) -> None:
+def _tm_nasrid_home(sp: dict) -> bool:
+    """A Nasrid non-key home space of its own (not Zahara or Gibraltar, also
+    Castilian): where 20.1's Reconquista control markers are used."""
+    return sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key"
+
+
+def _tm_set_reconquista_control(gv_markers: list, d: dict, sid: str, power: str) -> None:
+    """20.1 Control Markers in Nasrid Home Spaces (the map's setNasridHomeControl):
+    - Spain takes it from the Nasrid with no marker there: a special Spanish
+      marker (the home property is lost in the Winter, 18.2, unless retaken);
+      with a Nasrid marker, or one of any other power, there: a normal one;
+    - the Nasrid takes it: from a special Spanish marker, or from any power but
+      Spain, no marker (home again); from a normal Spanish one, a Nasrid marker
+      (home property lost);
+    - any other power: its own marker, as usual."""
+    sp = d["spaces"].get(sid) or {}
+    shape = _TM_SHAPE.get(sp.get("type")) or "hex"
+    old = next((m for m in gv_markers if m.get("kind") == "control" and m.get("space") == sid), None)
+    marker = "spain" if power in _TM_SPANISH else ("nasrid" if power == "morisco" else power)
+    new = None
+    if marker == "spain":
+        if old and old.get("power") == "spain":
+            new = old
+        elif not old:
+            new = {"kind": "control", "space": sid, "power": "spain", "shape": shape, "special": True}
+        else:
+            new = {"kind": "control", "space": sid, "power": "spain", "shape": shape}
+    elif marker == "nasrid":
+        if old and old.get("power") == "nasrid":
+            new = old
+        elif old and old.get("power") == "spain" and not old.get("special"):
+            new = {"kind": "control", "space": sid, "power": "nasrid", "shape": shape, "lost": True}
+    elif marker in d["control"]:
+        new = {"kind": "control", "space": sid, "power": marker, "shape": shape}
+    gv_markers[:] = [m for m in gv_markers if not (m.get("kind") == "control" and m.get("space") == sid)]
+    if new is not None:
+        gv_markers.append(new)
+
+
+def _tm_set_control(gv_markers: list, d: dict, sid: str, power: str, reconquista: bool = True) -> None:
     """Hand a space to a power the way the map's setController does: the
     marker takes the space's shape; a home power needs none, except a major
-    power on its own key or strategic space."""
+    power on its own key or strategic space. A Nasrid non-key home space
+    follows 20.1's Reconquista markers (reconquista=False: the Nasrid
+    surrender's normal Spanish markers, 22.1)."""
     sp = d["spaces"].get(sid) or {}
+    if reconquista and _tm_nasrid_home(sp):
+        return _tm_set_reconquista_control(gv_markers, d, sid, power)
     gv_markers[:] = [m for m in gv_markers if not (m.get("kind") == "control" and m.get("space") == sid)]
     marker = "spain" if power in _TM_SPANISH else power
     major = bool((d["powers"].get(power) or {}).get("player"))
@@ -696,9 +754,17 @@ def _tm_save_gv(db: Session, game: models.CastleGame, gv: dict) -> None:
     _tm_vp_refresh(db, game)
 
 
+def _tm_unit_power(m: dict, d: Optional[dict] = None):
+    """The power a unit marker serves: its counter's, or for a squadron on loan
+    (9.2, the "lent_to" mark) the receiving power's."""
+    if m.get("lent_to"):
+        return m["lent_to"]
+    return ((d or _tm_board_def())["catalog"].get(m.get("ctype")) or {}).get("power")
+
+
 def _tm_power_of_marker(d: dict, m: dict):
     if m.get("kind") == "unit":
-        return (d["catalog"].get(m.get("ctype")) or {}).get("power")
+        return _tm_unit_power(m, d)
     if m.get("kind") == "leader":
         return (d["leaders"].get(m.get("id")) or {}).get("power")
     return None
@@ -718,6 +784,47 @@ def _tm_add_vp(gv: dict, player: str, items: list) -> None:
 def _tm_beltranejos_beaten(b: _TmBoard) -> bool:
     homes = [sid for sid, sp in b.spaces.items() if sp.get("home") == "beltranejos" and sp.get("type") in ("key", "strategic")]
     return bool(homes) and not any(b.controller(sid) == "beltranejos" for sid in homes)
+
+
+def tm_tordesillas(db: Session, game: models.CastleGame, turn: int, ended: int,
+                   user_id: Optional[int], user_name: str) -> bool:
+    """TM-031 Treaty of Tordesillas (20.4), playable while the Peace of Alcaçovas is
+    in force: the Beltranejos surrender (22.1), the treaty marked (a war between
+    Spain and Portugal costs 6 CP, piracy between them by Nao 3 CP), the war at
+    sea over, Portugal 2 VP. The settlement limits it sets (Portugal not in zones 7
+    and 8, Spain not in 4 to 6) are kept in the flag for the founding of settlements."""
+    gv = dict(game.game_variables or {})
+    if not gv.get("peace_alcacovas"):
+        _log(db, game.id, turn, user_id, user_name, "tm_event",
+             {"nid": "TM-031", "note": "not playable: the Peace of Alcaçovas is not in force"})
+        return False
+    _tm_beltranejos_surrender(db, game, turn, ended, user_id, user_name, why="tordesillas")
+    gv = dict(game.game_variables or {})
+    gv["treaty_tordesillas"] = True
+    ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+    sea = [m for m in ms if m.get("type") == "war_at_sea"]
+    gv["tm_markers"] = [m for m in ms if m not in sea]
+    tv = (gv.get("tm_vp") or {}).get("store") or {}
+    if not any(isinstance(x, dict) and x.get("type") == "vp_tordesillas" for x in tv.get("portugal") or []):
+        _tm_add_vp(gv, "portugal", [{"type": "vp_tordesillas", "label": "Treaty of Tordesillas (2 VP)", "vp": 2}])
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_event",
+         {"nid": "TM-031", "vp_to": "portugal", "vp": 2,
+          "note": "the Treaty of Tordesillas: war between Spain and Portugal now costs 6 CP, piracy between them 3 CP"
+                  + ("; the war at sea is over" if sea else "")})
+    return True
+
+
+def tm_alcacovas_unmet(b: _TmBoard) -> Optional[str]:
+    """TM-106: playable if Castile controls 1 or more Beltranejos home keys or 2
+    or more Beltranejos strategic home spaces. None when it may be played."""
+    homes = [(sid, sp.get("type")) for sid, sp in b.spaces.items() if "beltranejos" in (sp.get("home"), sp.get("home2"))]
+    castile = ("castile", "spain")          # a plain Spanish control marker is Castile's here
+    keys = sum(1 for sid, t in homes if t == "key" and b.controller(sid) in castile)
+    strat = sum(1 for sid, t in homes if t == "strategic" and b.controller(sid) in castile)
+    if keys >= 1 or strat >= 2:
+        return None
+    return f"Castile controls {keys} Beltranejos home key{'s' if keys != 1 else ''} and {strat} strategic home space{'s' if strat != 1 else ''} (1 key or 2 strategic needed)"
 
 
 def _tm_beltranejos_surrender(db: Session, game: models.CastleGame, turn: int, ended: int,
@@ -817,7 +924,7 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
         if n // 3:
             _tm_add_vp(gv, "muslim", [{"type": "vp_alhambra", "label": f"Alhambra (Nasrid surrender, Turn {ended})", "vp": 1} for _ in range(n // 3)])
         morisco_here = {m.get("space") for m in ms if (m.get("kind") == "piece" and m.get("type") == "moriscos_up")
-                        or (m.get("kind") == "unit" and _tm_power_of_marker(d, m) == "morisco")}
+                        or (m.get("kind") == "unit" and _tm_power_of_marker(d, m) == "morisco" and _tm_face(m) != "M")}
         # Spain's choice with a Nasrid key still standing: Morisco regulars go there
         # (22.1, at least one in that key), so it stays Nasrid
         if case == "declared":
@@ -828,7 +935,7 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
                 continue
             if {sp.get("home"), sp.get("home2")} & {"castile", "aragon", "nasrid"}:
                 if sid not in morisco_here:
-                    _tm_set_control(ms, d, sid, "castile")
+                    _tm_set_control(ms, d, sid, "castile", reconquista=False)   # 22.1: normal Spanish markers
                     to_spain.append(sp.get("name", sid))
             else:
                 _tm_set_control(ms, d, sid, "north_africa")
@@ -1002,19 +1109,74 @@ def tm_watch_treaties(db: Session, game: models.CastleGame, user_id: Optional[in
         tm_force_card_to_removed(db, game, "TM-031", user_id, user_name, reason="peace_alcacovas_broken")
 
 
-def tm_peace_signed_cleanup(db: Session, game: models.CastleGame) -> None:
-    """The Peace of Alcaçovas ends the war between Portugal and Spain: take
-    their war counter off the Diplomatic Status Display (so that a later war
-    counter means the peace is broken)."""
-    gv = dict(game.game_variables or {})
-    ms = gv.get("tm_markers")
-    if not isinstance(ms, list):
+def _tm_marriage_phase(db: Session, game: models.CastleGame, turn: int,
+                       user_id: Optional[int], user_name: str) -> None:
+    """Phase 6, the Marriage Resolution Phase (from Turn 3, 19): every promoted marriage
+    not rolled yet this turn is rolled, France isolated is checked (19.2) and the Death
+    Table rolled (19.3), each once, by the server. The buttons stay for doing them earlier."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "tm" or turn < 3 or gv.get("tm_marriage_phase_turn") == turn:
         return
-    kept = [m for m in ms if not (isinstance(m, dict) and m.get("kind") == "piece" and m.get("type") == "allied"
-                                  and m.get("face") == "back" and m.get("space") in ("dip.portugal.spain", "dip.spain.portugal"))]
-    if len(kept) != len(ms):
-        gv["tm_markers"] = kept
-        _tm_save_gv(db, game, gv)
+    from .games.tm import weddings as _wed
+    rng = rng_for(db, game)
+    rolled = {(r.action_data or {}).get("bride") for r in db.query(models.CastleActionLog).filter_by(
+        game_id=game.id, turn_number=turn, action_type="tm_wedding") if (r.action_data or {}).get("action") == "wedding"}
+    gv = dict(gv)
+    steps = [("wedding", b) for b in _wed.BRIDES if b not in rolled] + [("isolated", None), ("death", None)]
+    for action, bride in steps:
+        if _wed.problem(gv, action, bride, turn):
+            continue
+        w = _wed.wed_state(gv)
+        why = (f"TM 19 royal wedding: {_wed.royal_name(bride)}" if action == "wedding"
+               else f"TM 19 Death Table, Turn {turn}: " + ", ".join(_wed.royal_name(k) for k in _wed.at_risk(w, turn)))
+        gv, res = _wed.apply(gv, action, bride, turn, lambda n, why=why: rng.dice(n, why=why))
+        _log(db, game.id, turn, user_id, user_name, "tm_wedding", dict(res, auto=True))
+    gv["tm_marriage_phase_turn"] = turn
+    _tm_save_gv(db, game, gv)
+
+
+def tm_watch_map(db: Session, game: models.CastleGame, user_id: Optional[int] = None, user_name: str = "CASTLE") -> None:
+    """After every write (castle/derived.py), not only after a map save: who holds
+    Rome (21.7 games/tm/rome.py), the powers' home keys (22.1), the treaties read
+    from the map, and an automatic military victory (22.2)."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "tm" or game.status != "active" or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return
+    from .games.tm import rome as _rome
+    from .games.tm import alcacovas as _alc
+    turn = game.current_turn or 1
+    new, logs = _rome.watch(dict(gv), turn)
+    exp = _alc.expire(new, turn)
+    if exp is not None:
+        new = exp
+        logs = list(logs) + [("tm_war_at_sea_over", {"turn": turn})]
+    if logs:
+        game.game_variables = new
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        for kind, data in logs:
+            _log(db, game.id, turn, user_id, user_name, kind, data)
+    tm_watch_power_status(db, game, user_id, user_name)
+    tm_watch_treaties(db, game, user_id, user_name)
+    tm_watch_autowin(db, game, user_id, user_name)
+
+
+def tm_peace_signed_cleanup(db: Session, game: models.CastleGame,
+                            user_id: Optional[int] = None, user_name: str = "CASTLE") -> None:
+    """The Peace of Alcaçovas signed (by the card or by agreement): its immediate
+    effects (games/tm/alcacovas.py), then Spain's card of war reparations."""
+    gv = dict(game.game_variables or {})
+    if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)) or gv.get("alcacovas_turn") is not None:
+        return
+    from .games.tm import alcacovas as _alc
+    turn = game.current_turn or 1
+    gv, rep = _alc.sign(gv, turn)
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_alcacovas_signed", rep)
+    from .games.tm import events as _tev
+    from .games.tm.events_db import EventPort as _EvPort
+    _tev.alcacovas_reparation(_EvPort(db, game, user_id, user_name))
 
 
 def tm_watch_power_status(db: Session, game: models.CastleGame,
@@ -1276,6 +1438,12 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
     if len(info) > 1:
         gv["tm_markers"] = ms
         _tm_save_gv(db, game, gv)
+        if info.get("caravan"):         # 20.1: Moriscos left after the surrender, a caravan resource
+            muslim = next((p for p in game.players if p.faction == "muslim"), None)
+            if muslim is not None:
+                got, _sk = tm_draw_cp_resource(db, game, muslim, turn, user_id, user_name,
+                                               reason="Moriscos in winter (20.1)", deck_type="caravan")
+                info["caravan_drawn"] = got.card.name if got is not None else None
         _log(db, game.id, turn, user_id, user_name, "tm_winter_upkeep", info)
 
 
@@ -1512,6 +1680,16 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     quarantine = list(gv.get("tm_quarantine") or [])
     keep_q, back = _tmw.quarantine_returns(ms, quarantine, turn, b)
     changes += back
+    # 8.1: the leaders waiting on the Turn Track (after the table: one it replaced does not come back)
+    back_tt = _tmw.turn_track_leaders(ms, b)
+    changes += back_tt
+    # TM-047 / TM-113: Kemal Reis's loan to the Nasrids ends
+    from .games.tm import kemal as _tmk
+    changes += _tmk.kemal_returns(ms, turn, b)
+    if back_tt and len(keep_q) == len(quarantine):
+        gv = dict(game.game_variables or {})
+        gv["tm_markers"] = ms
+        _tm_save_gv(db, game, gv)
     if len(keep_q) != len(quarantine):
         gv = dict(game.game_variables or {})
         gv["tm_quarantine"] = keep_q
@@ -1564,7 +1742,7 @@ def _tm_card_markers(b: _TmBoard, faction: str) -> int:
     if faction == "muslim":
         if b.gv.get("gibraltar_before_zahara") or b.gv.get("gibraltar_controlled_by_nasrids") or b.held_by("muslim", "ceuta"):
             n += 1
-        if lost(_TM_NA_KEYS, "muslim") >= 2:
+        if lost(_TM_NA_KEYS + (("algiers",) if b.gv.get("algiers_regency") else ()), "muslim") >= 2:
             n -= 1
         if b.held_by("muslim", "rome") or b.gv.get("papacy_ally") not in ("spain", "france", "portugal"):
             n += 1
@@ -1684,11 +1862,12 @@ def _auto_draw_for_players(
             if drawn:
                 drawn_counts[player.faction or str(player.id)] = drawn
 
-        # Auto-pass players who end up with 0 cards in hand
+        # Auto-pass players who end up with 0 cards in hand (IE's National Goals are not cards to play)
         total_in_hand = db.query(models.CastleGameCardInstance).filter(
             models.CastleGameCardInstance.game_id == game.id,
             models.CastleGameCardInstance.state == "in_hand",
             models.CastleGameCardInstance.held_by_player_id == player.id,
+            models.CastleGameCardInstance.deck_type != "ng",
         ).count()
         if total_in_hand == 0 and not player.passed_current_turn:
             player.passed_current_turn = True
@@ -1706,8 +1885,10 @@ def _auto_draw_for_players(
 
 def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None:
     """Auto-pass a player the moment they run out of cards in hand — with no card
-    they can't take an impulse, so they'd only have to pass manually. Counts ALL
-    in-hand cards (any deck type), so a held treasure/resource keeps them active."""
+    they can't take an impulse, so they'd only have to pass manually. Counts the
+    in-hand cards of every deck type (a held treasure/resource keeps them active)
+    except IE's National Goals, which sit in the hand but are never played as an
+    impulse (2 December 2026: IE players with no card left were never passed)."""
     if player is None or player.faction == "moderator" or player.passed_current_turn:
         return
     # PIP Turn 1 opening (Civitate, diplomacy, Macedonian): Normandy plays its
@@ -1718,6 +1899,7 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleGameCardInstance.state == "in_hand",
         models.CastleGameCardInstance.held_by_player_id == player.id,
+        models.CastleGameCardInstance.deck_type != "ng",
     ).count()
     if in_hand == 0:
         player.passed_current_turn = True
@@ -1725,6 +1907,7 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         _log(db, game.id, turn, user_id, user_name, "player_passed", {
             "faction": player.faction, "auto": True,
         })
+        _tm_impulse_skip(db, game, player)
         tm_winter_start(db, game, user_id, user_name)
 
 
@@ -2117,6 +2300,13 @@ def _tm_res_snapshot(db: Session, game: models.CastleGame, st: dict) -> None:
 # 18.5 Disbanding Militia: one die per militia that is not in the Canaries, on
 # a Foreign War card, in a formation with a leader or in a home key; each 1
 # disbands one, the owner choosing which.
+def _tm_face(m: dict) -> str:
+    """A land counter's face: its own, else the catalog's (the Morisco militia have only
+    one kind of face), else regular."""
+    c = _tm_board_def()["catalog"].get(m.get("ctype")) or {}
+    return m.get("face") or c.get("default_face") or ("S" if c.get("unit") == "ns" else "R")
+
+
 def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
     d = _tm_board_def()
     led = {}
@@ -2126,7 +2316,7 @@ def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
     out = {}
     for m in b.markers:
         cat = d["catalog"].get(m.get("ctype")) or {}
-        if m.get("kind") != "unit" or m.get("face") != "M" or cat.get("unit") != "inf":
+        if m.get("kind") != "unit" or _tm_face(m) != "M" or cat.get("unit") != "inf":
             continue
         pw = cat.get("power")
         if b.player_of(pw) != pl:
@@ -2387,6 +2577,40 @@ def _tm_res_move(db, game, colony, outcome, owner, uid, uname, to=None):
         _tm_reveal_resource(db, game, inst, to or owner, uid, uname)
 
 
+def tm_fleet_flags(db: Session, game: models.CastleGame, player: str) -> dict:
+    gv = game.game_variables or {}
+    return {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
+            "overseas_turn": _tm_event_played_this_turn(db, game, "TM-028")}
+
+
+def tm_winter_fleet(db: Session, game: models.CastleGame, player: str, plan: dict,
+                    uid: Optional[int], uname: str) -> dict:
+    """18.7 for one player: Naos, escorts, squadrons and naval leaders (ValueError if the plan is incomplete)."""
+    from .games.tm import winter_fleet as _wf
+    from .games.tm.engagement_db import DbPort
+    try:
+        rep = _wf.apply(DbPort(db, game, uid, uname), player, plan, tm_fleet_flags(db, game, player))
+    except _wf.Refused as e:
+        raise ValueError(str(e))
+    if rep["naos"] or rep["escorts"] or rep["fleets"] or rep["leaders"]:
+        _log(db, game.id, game.current_turn or 1, uid, uname, "tm_winter_fleet", {"faction": player, **rep})
+    return rep
+
+
+def tm_winter_home(db: Session, game: models.CastleGame, player: str, plan: dict,
+                   uid: Optional[int], uname: str) -> dict:
+    """18.5 for one player: land units and army leaders home (ValueError if the plan breaks a rule)."""
+    from .games.tm import winter_home as _wh
+    from .games.tm.engagement_db import DbPort
+    try:
+        rep = _wh.apply(DbPort(db, game, uid, uname), player, plan)
+    except _wh.Refused as e:
+        raise ValueError(str(e))
+    if rep["moves"] or rep["eliminated"] or rep["leaders"]:
+        _log(db, game.id, game.current_turn or 1, uid, uname, "tm_winter_home", {"faction": player, **rep})
+    return rep
+
+
 def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict,
                       uid: Optional[int], uname: str, auto: bool = False) -> dict:
     turn = game.current_turn or 1
@@ -2409,6 +2633,10 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     roll2 = lambda: rng_for(db, game).dice(2, why=f"TM 18.8 {key}")
     res = {"key": key, "label": item["label"], "player": item["player"]}
+    if item["kind"] == "home" and "plan" in opts:      # 18.5 on the server (games/tm/winter_home.py);
+        res["home"] = tm_winter_home(db, game, item["player"], opts.get("plan") or {}, uid, uname)   # no plan: by hand
+    if item["kind"] == "fleet" and "plan" in opts:     # 18.7 on the server (games/tm/winter_fleet.py);
+        res["fleet"] = tm_winter_fleet(db, game, item["player"], opts.get("plan") or {}, uid, uname)   # no plan: placed by hand
     if item["kind"] in ("home", "fleet", "algiers"):
         res["confirmed"] = True
         st["done"][key] = res
@@ -3041,16 +3269,16 @@ def _tm_refill_colonies(
 def tm_draw_cp_resource(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
     turn: int, user_id: Optional[int], user_name: str,
-    reason: Optional[str] = None, reshuffle: bool = True,
+    reason: Optional[str] = None, reshuffle: bool = True, deck_type: str = "naval",
 ):
-    """Draw naval resources until one that awards CP comes up (8.4, 18.8).
-    The others are shown in the log and go back to the reserve (the
+    """Draw naval resources (or caravan ones: Morisco Uprising) until one that awards CP
+    comes up (8.4, 18.8). The others are shown in the log and go back to the reserve (the
     bottom of the pool, reshuffled afterwards). The CP one goes to the
     player's Warehouse. Returns (instance or None, skipped names)."""
     from sqlalchemy import func
     pool = lambda: db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
-        models.CastleGameCardInstance.deck_type == "naval",
+        models.CastleGameCardInstance.deck_type == deck_type,
         models.CastleGameCardInstance.state == "in_deck",
     )
     skipped = []
@@ -3084,7 +3312,7 @@ def tm_draw_cp_resource(
     if drawn:
         _log(db, game.id, turn, user_id, user_name, "draw_cp_resource", data, card_instance_id=drawn.id)
         if reshuffle:
-            reshuffle_deck(db, game, user_id, user_name, deck_type="naval")
+            reshuffle_deck(db, game, user_id, user_name, deck_type=deck_type)
     else:
         _log(db, game.id, turn, user_id, user_name, "draw_cp_resource_failed", data)
     return drawn, skipped
@@ -3301,8 +3529,14 @@ def _tm_colony_take_resource(
     extra_data: Optional[dict] = None,
     container: Optional[int] = None,
     acting_faction: Optional[str] = None,
+    secret: Optional[bool] = None,
 ) -> models.CastleGameCardInstance:
     """Generic: move the resource off a colony to a target state/player.
+    secret: the journal does not name the resource. By default, when it goes
+    where it stays hidden from the other players (a hand or a Nao's loot); a
+    discarded resource is set aside face up (6.3), so it may be named. The
+    journal reaches every player's browser even where the page does not show
+    the name (until 29 November 2026 it named them all).
 
     `acting_faction` overrides the log's 'faction' attribution — used when
     the mod triggers the action on behalf of a colony (so the log reads
@@ -3325,6 +3559,8 @@ def _tm_colony_take_resource(
     ).first()
     if not inst:
         raise ValueError("Resource card not found")
+    if secret is None:
+        secret = target_state in ("stored_loot", "in_hand")
     loot_container_value: Optional[int] = None
     if target_state == "stored_loot":
         if not target_player:
@@ -3356,7 +3592,7 @@ def _tm_colony_take_resource(
         "colony": colony_name,
         "faction": actor or col.get("owner", "none"),
         "owner_faction": col.get("owner", "none"),
-        "card_name": inst.card.name,
+        **({} if secret else {"card_name": inst.card.name}),
         "target_state": target_state,
         "target_faction": target_player.faction if target_player else None,
         **(extra_data or {}),
@@ -5436,6 +5672,726 @@ def ie_add_industrialization(
     return new_total
 
 
+def ie_set_auto_industrialization(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    on: bool, user_id: int, user_name: str,
+) -> bool:
+    """The auto industrialization chit (12.13, 20.6): a power that failed its
+    Industrialization roll flips its chit to the auto side; in the next end
+    phase it industrializes with a card of any CP value played into
+    industrialization, and then discards the chit. The players set it (the roll
+    is theirs); it stays from turn to turn until taken off."""
+    if game.game_type_code != "ie":
+        raise ValueError("Industrialization is only available in Imperial Elegy")
+    extra = dict(player.extra_state or {})
+    if bool(extra.get("auto_industrialization")) == bool(on):
+        return bool(on)
+    extra["auto_industrialization"] = bool(on)
+    player.extra_state = extra
+    db.flush()
+    _log(db, game.id, _current_turn(db, game.id), user_id, user_name, "ie_auto_industrialization", {
+        "faction": player.faction, "on": bool(on),
+    })
+    return bool(on)
+
+
+def ie_industrialize(
+    db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
+    reason: str = "button", turn: Optional[int] = None,
+) -> dict:
+    """The End Phase's Industrialization step (20.6; castle/games/ie/industrialize.py):
+    every power with CP in industrialization this turn industrializes (its auto chit)
+    or rolls; the industry marker goes up on a success, the auto chit is taken or
+    discarded, and the turn's Industrialization CP go back to zero. Once per turn."""
+    if game.game_type_code != "ie":
+        raise ValueError("Industrialization is only available in Imperial Elegy")
+    from .games.ie import industrialize as _ind
+    from .games.ie import effects as _eff
+    from . import ie_tracks as _iet
+    turn = turn if turn is not None else _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    if gv.get("ie_industrialized_turn") == turn:
+        raise ValueError("Industrialization has already been resolved this turn")
+    players = {p.faction: p for p in game.players if p.status == "confirmed" and p.faction in _ind.IE_PLAYERS}
+    invested = {f: int((p.extra_state or {}).get("industrialization", 0)) for f, p in players.items()}
+    invested = {f: cp for f, cp in invested.items() if cp > 0}
+    ms = gv.get("ie_markers") if (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)) else None
+    markers = [dict(m) for m in ms if isinstance(m, dict)] if ms is not None else None
+    pp = {p: min(_iet.PP_TOP, _iet.power_projection(markers, p)["value"]) for p in _ind.IE_PLAYERS} if markers else {}
+    dom = _ind.dominating(pp)
+    rng = rng_for(db, game)
+    out = []
+    for f in _ind.order(invested):
+        pl = players[f]
+        extra = dict(pl.extra_state or {})
+        auto = bool(extra.get("auto_industrialization"))
+        bonus = (1 if f in dom else 0) + _eff.industrialization_bonus(gv, turn, f)
+        die = None if auto else rng.die(why=f"IE 20.6 Industrialization: {f}")
+        r = _ind.roll_one(f, invested[f], auto, bonus, die)
+        moved = None
+        if r["success"]:
+            extra["auto_industrialization"] = False
+            if markers is not None:
+                m = next((x for x in markers if x.get("type") == f"{f}_industry"), None)
+                cells = _iet._numbered(f"pd.{f}.industry.")
+                if m and cells:
+                    was = _iet._track_at(markers, f"{f}_industry")
+                    top = int(cells[-1].rsplit(".", 1)[1])
+                    new = min(top, (was or 0) + 1)
+                    m["space"] = f"pd.{f}.industry.{new}"
+                    moved = {"from": was, "to": new, "top": top}
+        else:
+            extra["auto_industrialization"] = True
+        extra["industrialization"] = 0
+        pl.extra_state = extra
+        out.append(dict(r, faction=f, cp=invested[f], bonus=bonus, industry=moved))
+        _log(db, game.id, turn, user_id, user_name, "ie_industrialization_roll",
+             dict(r, faction=f, cp=invested[f], bonus=bonus, industry=moved, reason=reason))
+    gv["ie_industrialized_turn"] = turn
+    if markers is not None:
+        gv["ie_markers"] = markers
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_industrialization_step",
+         {"powers": len(out), "dominating": sorted(dom), "reason": reason})
+    return {"results": out, "dominating": sorted(dom)}
+
+
+def ie_set_militarism(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    choice: Optional[dict], user_id: int, user_name: str,
+) -> Optional[dict]:
+    """20.1 Militarism: the power's choice for this turn's end phase, an army step
+    (placed by hand) or a fort of theirs to maintain; None takes it back."""
+    if game.game_type_code != "ie":
+        raise ValueError("Militarism is only available in Imperial Elegy")
+    from .games.ie import end_phase as _ep
+    turn = _current_turn(db, game.id)
+    gv = game.game_variables or {}
+    if gv.get("ie_end_steps_turn") == turn:
+        raise ValueError("This turn's End Phase steps have already been run")
+    kind = (choice or {}).get("kind") or None
+    choice = {"kind": kind, "space": (choice or {}).get("space") if kind == "fort" else None, "turn": turn} if kind else None
+    if choice:
+        markers = gv.get("ie_markers") if isinstance(gv.get("ie_markers"), list) else []
+        bad = _ep.militarism_problem(markers, player.faction, choice)
+        if bad:
+            raise ValueError(bad)
+    extra = dict(player.extra_state or {})
+    extra["militarism"] = choice
+    player.extra_state = extra
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_militarism", {
+        "faction": player.faction, "kind": kind, "space": (choice or {}).get("space"),
+    })
+    return choice
+
+
+def ie_end_phase_steps(
+    db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
+    reason: str = "button", turn: Optional[int] = None,
+) -> dict:
+    """The End Phase steps the server does (20.2, 20.5, 20.7, 20.8, 20.10;
+    castle/games/ie/end_phase.py), with each power's Militarism choice (20.1).
+    Once a turn, before the Great War, on the map."""
+    if game.game_type_code != "ie":
+        raise ValueError("The End Phase steps are only available in Imperial Elegy")
+    from .games.ie import end_phase as _ep
+    from . import ie_tracks as _iet
+    turn = turn if turn is not None else _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    if gv.get("great_war"):
+        raise ValueError("During the Great War the End Phase follows its own sequence")
+    if gv.get("ie_end_steps_turn") == turn:
+        raise ValueError("This turn's End Phase steps have already been run")
+    if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
+        raise ValueError("The End Phase steps need the map in use")
+    import copy
+    markers = [copy.deepcopy(m) for m in gv["ie_markers"] if isinstance(m, dict)]
+    board = _iet.board()
+    counts = {p: _iet.key_counts(markers, p) for p in _ep.IE_PLAYERS}
+    militarism = {}
+    for p in game.players:
+        c = (p.extra_state or {}).get("militarism")
+        if p.status == "confirmed" and p.faction in _ep.IE_PLAYERS and c and c.get("turn") == turn:
+            militarism[p.faction] = {"kind": c.get("kind"), "space": c.get("space")}
+    bonus = dict(gv.get("ie_manpower_bonus") or {})
+    from .games.ie import effects as _eff
+    rep = _ep.run(markers, board, counts, militarism, bonus, turn, extra=_eff.manpower_bonus(gv))
+    gv["ie_markers"] = markers
+    gv["ie_manpower_bonus"] = bonus
+    gv["ie_end_steps_turn"] = turn
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_end_phase_steps", dict(rep, reason=reason))
+    return rep
+
+
+IE_ALLIANCE_REASONS = {"end_phase": "End Phase (20.9)", "shifting_alliances": "Shifting Alliances",
+                       "alliance_system": "Alliance System"}
+
+
+def _ie_alliance_run(db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
+                     choice: Optional[str] = None, auto: bool = False) -> dict:
+    """Go on with the Alliance Resolution in progress (gv.ie_alliance_res) until a
+    player must choose a tie or every power is resolved. auto: ties by a die."""
+    from .games.ie import alliances as _al
+    import copy
+    gv = dict(game.game_variables or {})
+    st = copy.deepcopy(gv.get("ie_alliance_res"))
+    if not st:
+        raise ValueError("No Alliance Resolution is in progress")
+    markers = [copy.deepcopy(m) for m in gv["ie_markers"] if isinstance(m, dict)]
+    rng = rng_for(db, game)
+    turn = st["turn"]
+    while st["queue"]:
+        p = st["queue"][0]
+        pend = st.get("pending") or {}
+        rolls = pend.get("rolls") if pend.get("power") == p else None
+        pick = choice if pend.get("power") == p else None
+        if rolls and auto and pick is None:
+            pick = rng.choice(pend["ask"], why=f"IE 8.6 Alliance Resolution: {p} tie settled at the turn advance")
+        out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=rolls)
+        if out.get("ask"):
+            if auto:
+                pick = rng.choice(out["ask"], why=f"IE 8.6 Alliance Resolution: {p} tie settled at the turn advance")
+                out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=out["rolls"])
+                out["by_die"] = True
+            else:
+                st["pending"] = {"power": p, "ask": out["ask"], "rolls": out["rolls"]}
+                gv["ie_alliance_res"] = st
+                gv["ie_markers"] = markers
+                game.game_variables = gv
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                db.flush()
+                _log(db, game.id, turn, user_id, user_name, "ie_alliance_tie",
+                     {"power": p, "ask": out["ask"], "rolls": out["rolls"], "influence": out["influence"]})
+                return {"pending": st["pending"]}
+        elif rolls and auto and choice is None:
+            out["by_die"] = True
+        _al.apply(markers, p, out)
+        st["queue"].pop(0)
+        st["pending"] = None
+        st["done"].append(p)
+        _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolved", dict(out, reason=st["reason"]))
+        choice = None
+    gv.pop("ie_alliance_res", None)
+    if st["reason"] == "end_phase":
+        gv["ie_alliance_end_turn"] = turn
+    gv["ie_markers"] = markers
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    wtt = next((m for m in markers if m.get("type") == "wtt"), None)
+    _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolution_done",
+         {"reason": st["reason"], "powers": st["done"], "crisis": (wtt or {}).get("space") == "wtt.5"})
+    return {"pending": None, "done": st["done"]}
+
+
+def ie_alliance_resolution(
+    db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
+    reason: str = "end_phase", auto: bool = False, turn: Optional[int] = None,
+) -> dict:
+    """Start the Alliance Resolution Step (8.6; castle/games/ie/alliances.py): in the
+    End Phase (20.9, once a turn) or for the Shifting Alliances or Alliance System
+    events. It stops where a player must choose a tie (ie_alliance_choose)."""
+    if game.game_type_code != "ie":
+        raise ValueError("The Alliance Resolution is only available in Imperial Elegy")
+    if reason not in IE_ALLIANCE_REASONS:
+        raise ValueError("Unknown reason for an Alliance Resolution")
+    from .games.ie import alliances as _al
+    turn = turn if turn is not None else _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    if gv.get("great_war"):
+        raise ValueError("There is no Alliance Resolution during the Great War")
+    if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
+        raise ValueError("The Alliance Resolution needs the map in use")
+    if gv.get("ie_alliance_res"):
+        raise ValueError("An Alliance Resolution is already in progress")
+    if reason == "end_phase" and gv.get("ie_alliance_end_turn") == turn:
+        raise ValueError("This turn's End Phase Alliance Resolution has already been done")
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    queue = _al.order(markers)
+    gv["ie_alliance_res"] = {"reason": reason, "turn": turn, "queue": queue, "done": [], "pending": None}
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolution_start", {
+        "reason": reason, "order": [{"power": p, "influence": _al.influence(markers, p)} for p in queue],
+        "auto": auto})
+    return _ie_alliance_run(db, game, user_id, user_name, auto=auto)
+
+
+def ie_alliance_choose(
+    db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer], kind: str,
+    user_id: int, user_name: str, is_admin: bool = False,
+) -> dict:
+    """The tied power's player (or the moderator) chooses where it shifts (8.6)."""
+    st = (game.game_variables or {}).get("ie_alliance_res") or {}
+    pend = st.get("pending")
+    if not pend:
+        raise ValueError("No Alliance Resolution is waiting for a choice")
+    if not is_admin and (not player or player.faction != pend["power"]):
+        raise ValueError("Only the tied power's player chooses")
+    if kind not in pend["ask"]:
+        raise ValueError("Choose one of the tied results")
+    return _ie_alliance_run(db, game, user_id, user_name, choice=kind)
+
+
+def _ie_battle_side_player(game: models.CastleGame, markers: list, power: Optional[str]) -> Optional[str]:
+    """Who answers for a side: its player, or the player allied to a minor power;
+    None for an independent minor power or rebels (answered by the server)."""
+    from .hand_sizes import IE_PLAYERS as _P
+    from . import ie_tracks as _iet
+    if power in _P:
+        return power
+    for p in _P:
+        if power and power in _iet.allied_minors(markers, p):
+            return p
+    return None
+
+
+def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
+    """The battle's state, with each side's options worked out from the map now."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    board = _iet.board()
+    markers = [m for m in (game.game_variables or {}).get("ie_markers") or [] if isinstance(m, dict)]
+    att, dfn = st["att"], st["dfn"]
+    hold = set(st.get("hold") or [])               # armies deployed this impulse do not attack (15.2.3)
+    af = [u for u in _b.force(board, markers, att, rebels=False if att == dfn else None) if u["type"] not in hold]
+    df = _b.force(board, markers, dfn, rebels=True if att == dfn else None)
+    mods = _b.modifiers(board, markers, att, dfn, af, df)
+    apow = {u["_power"] for u in af}
+    dpow = {u["_power"] for u in df}
+    from .games.ie import effects as _eff            # Prussian Military Tradition, Dreyfus Affair
+    for side, lst in _eff.battle_modifiers(game.game_variables or {}, st.get("turn"), st["attacker"], apow, dpow).items():
+        mods[side] = list(mods[side]) + lst
+    main_def = st.get("main_defender") or _b.main_defender(board, df)[0]
+    after = st.get("step") not in ("att", "def")
+    return dict(st, modifiers=mods, main_defender=main_def,
+                def_player=_ie_battle_side_player(game, markers, main_def),
+                answering=_ie_battle_who(game, markers, st) if after else None,
+                choices=_ie_battle_choices(markers, st) if after else {},
+                att_force=[{"type": u["type"], "face": u.get("face") or 0} for u in af],
+                def_force=[{"type": u["type"], "face": u.get("face") or 0} for u in df],
+                fort=_b.fort_level(markers, dfn) if att != dfn else 0,
+                support={"att": _b.support_options(board, markers, att, dfn, "att", st["attacker"], dpow - apow),
+                         "def": _b.support_options(board, markers, att, dfn, "def", main_def, apow - dpow)},
+                elites={"att": _b.elites(board, af), "def": _b.elites(board, df)})
+
+
+def ie_land_battle_start(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer, att: str, dfn: str,
+    user_id: int, user_name: str,
+) -> dict:
+    """Start a land battle action (15.2.6, 18.1): the attacking space, the defending one.
+    The attacker then declares support, elite and other modifiers (ie_land_battle_declare)."""
+    if game.game_type_code != "ie":
+        raise ValueError("Land battles are only available in Imperial Elegy")
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    gv = dict(game.game_variables or {})
+    if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
+        raise ValueError("Land battles need the map in use")
+    if gv.get("ie_battle"):
+        raise ValueError("A land battle is already being resolved")
+    board = _iet.board()
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    me = player.faction
+    if att not in board["by_id"] or dfn not in board["by_id"]:
+        raise ValueError("Choose two land spaces")
+    mine = {me} | _iet.allied_minors(markers, me)
+    af = _b.force(board, markers, att, rebels=False if att == dfn else None)
+    if not any(u["_power"] in mine for u in af):
+        raise ValueError("The attacking space must contain a unit of yours (15.2.6)")
+    if att == dfn:
+        if not _b.force(board, markers, dfn, rebels=True):
+            raise ValueError("A battle within one space is only against rebels there (15.2.6)")
+    else:
+        if _b.edge(board, att, dfn) is None:
+            raise ValueError("The defending space must be adjacent to the attacking one (15.2.6)")
+        df = _b.force(board, markers, dfn)
+        if not df and not _b.fort_level(markers, dfn):
+            raise ValueError("There are no units or fort to attack there")
+        if df and all(u["_power"] in mine for u in df):
+            raise ValueError("Those are your own units")
+    turn = _current_turn(db, game.id)
+    df = _b.force(board, markers, dfn, rebels=True if att == dfn else None)
+    main_def, choices = _b.main_defender(board, df)
+    if not main_def and att != dfn:
+        main_def = _ie_control_of_space(markers, dfn)
+    st = {"att": att, "dfn": dfn, "attacker": me, "main_defender": main_def, "def_choices": choices,
+          "step": "att", "turn": turn, "decl": {}}
+    gv["ie_battle"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_land_battle_start",
+         {"attacker": me, "att": att, "dfn": dfn, "defender": main_def})
+    return _ie_battle_view(game, st)
+
+
+def _ie_control_of_space(markers: list, sid: str) -> Optional[str]:
+    from .hand_sizes import _ie_control_of
+    return _ie_control_of(markers, sid)
+
+
+def ie_land_battle_declare(
+    db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer], decl: dict,
+    user_id: int, user_name: str, is_admin: bool = False,
+) -> dict:
+    """A side's declaration (18.1 step 2: support, elite, cards and other modifiers),
+    the attacker first. After the defender's, the dice are rolled and the CRT read."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get("ie_battle") or {})
+    if not st:
+        raise ValueError("No land battle is being resolved")
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    side = st["step"]
+    if side not in ("att", "def"):
+        raise ValueError("The declarations are over: the dice have been rolled")
+    if side == "def" and decl.get("main") and decl["main"] in (st.get("def_choices") or []):
+        st["main_defender"] = decl["main"]
+    if side == "att":
+        st["hold"] = [t for t in (decl.get("hold") or []) if isinstance(t, str)]
+    view = _ie_battle_view(game, st)
+    who = st["attacker"] if side == "att" else _ie_battle_side_player(game, markers, st["main_defender"])
+    if not is_admin and (not player or (player.faction != who and not (side == "def" and player.faction in (st.get("def_choices") or [])))):
+        raise ValueError("It is the " + ("attacker's" if side == "att" else "defender's") + " declaration")
+    main_power = st["attacker"] if side == "att" else st["main_defender"]
+    sup, detail = _b.check_support(view["support"][side], decl.get("support") or {}, main_power)
+    elite = decl.get("elite") or None
+    if elite and elite not in {e["type"] for e in view["elites"][side]}:
+        raise ValueError("Only an EC, an elite colonial EF or the Zouaves in the main force can be committed (18.2.1)")
+    extra = int(decl.get("extra") or 0)
+    if abs(extra) > 6:
+        raise ValueError("Other modifiers: between -6 and +6")
+    st["decl"] = dict(st.get("decl") or {})
+    st["decl"][side] = {"support": detail, "support_fp": sup, "elite": elite, "extra": extra,
+                        "notes": str(decl.get("notes") or "")[:200]}
+    turn = st["turn"]
+    _log(db, game.id, turn, user_id, user_name, "ie_land_battle_declared", dict(st["decl"][side], side=side,
+         power=main_power))
+    if side == "att":
+        st["step"] = "def"
+        if _ie_battle_side_player(game, markers, st["main_defender"]) is None:
+            st["decl"]["def"] = {"support": [], "support_fp": 0, "elite": None, "extra": 0, "notes": "", "auto": True}
+            return _ie_battle_roll(db, game, gv, st, view, user_id, user_name)
+        gv["ie_battle"] = st
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        return _ie_battle_view(game, st)
+    return _ie_battle_roll(db, game, gv, st, view, user_id, user_name)
+
+
+def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
+    from .games.ie import battle as _b
+    total = {}
+    for side in ("att", "def"):
+        d = st["decl"][side]
+        total[side] = sum(v for _, v in view["modifiers"][side]) + d["support_fp"] + (1 if d["elite"] else 0) + d["extra"]
+    rng = rng_for(db, game)
+    ad = rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: attacker")
+    dd = rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: defender")
+    from . import ie_tracks as _iet
+    board, markers = _iet.board(), [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    df = _b.force(board, markers, st["dfn"], rebels=True if st["att"] == st["dfn"] else None)
+    def_rebel = bool(df) and all(u["_rebel"] for u in df)       # the attacker is a player's force
+    r = _b.roll(ad, dd, total["att"], total["def"], bool(gv.get("ie_machine_guns")), False, def_rebel)
+    res = _b.with_recoil(_b.crt(r["diff"]), bool(gv.get("ie_hydraulic_recoil")))
+    out = dict(r, result=res, totals=total, modifiers=view["modifiers"], decl=st["decl"], att=st["att"], dfn=st["dfn"],
+               attacker=st["attacker"], defender=st["main_defender"], machine_guns=bool(gv.get("ie_machine_guns")),
+               hydraulic_recoil=bool(gv.get("ie_hydraulic_recoil")))
+    af = [u for u in _b.force(board, markers, st["att"], rebels=False if st["att"] == st["dfn"] else None)
+          if u["type"] not in set(st.get("hold") or [])]
+    ef_only = lambda f: bool(f) and not any(u["_group"] == "army" for u in f)
+    st = dict(st, result=res, losses={"att": res["att"], "def": res["def"]},
+              ef_only={"att": ef_only(af), "def": ef_only(df)},
+              non_rebel_army={"att": _b.has_non_rebel_army(af), "def": _b.has_non_rebel_army(df)},
+              att_powers=sorted({u["_power"] for u in af if u["_power"]}),
+              def_powers=sorted({u["_power"] for u in df if u["_power"]}),
+              step="recoil" if res.get("victor_may_add") else "loss_att")
+    gv["ie_last_battle"] = out
+    _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle", out)
+    return _ie_battle_next(db, game, gv, st, user_id, user_name)
+
+
+IE_BATTLE_STEPS = ("recoil", "loss_att", "loss_def", "retreat", "advance", "done")
+
+
+def _ie_battle_who(game, markers, st) -> Optional[str]:
+    """Who answers the battle's current step (None: the server, for a side with no player)."""
+    step = st["step"]
+    if step == "recoil":
+        side = st["result"]["victor"]
+    elif step in ("loss_att", "advance"):
+        side = "att"
+    else:
+        side = "def"
+    return st["attacker"] if side == "att" else _ie_battle_side_player(game, markers, st["main_defender"])
+
+
+def _ie_battle_units(board, markers, st, side):
+    from .games.ie import battle as _b
+    if side == "att":
+        return _b.side_units(board, markers, st["att"], (st["decl"].get("att") or {}).get("support"),
+                             False if st["att"] == st["dfn"] else None, set(st.get("hold") or []))
+    return _b.side_units(board, markers, st["dfn"], (st["decl"].get("def") or {}).get("support"),
+                         True if st["att"] == st["dfn"] else None)
+
+
+def _ie_battle_step(db, game, gv, st, answer, user_id, user_name) -> dict:
+    """Resolve the current step with this answer (None: the server's own choice)."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    board = _iet.board()
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    step, turn = st["step"], st["turn"]
+    answer = answer or {}
+    if step == "recoil":
+        add = bool(answer.get("add")) if answer else False
+        if add:
+            st["losses"] = {"att": st["losses"]["att"] + 1, "def": st["losses"]["def"] + 1}
+        _log(db, game.id, turn, user_id, user_name, "ie_battle_recoil", {"add": add})
+        st["step"] = "loss_att"
+        return st
+    if step in ("loss_att", "loss_def"):
+        side = step[-3:]
+        n = st["losses"][side]
+        if n:
+            units = _ie_battle_units(board, markers, st, side)
+            enemy_ef = st["ef_only"]["def" if side == "att" else "att"]
+            if answer.get("plan") is not None:
+                plan, first = {k: int(v) for k, v in (answer.get("plan") or {}).items() if int(v or 0) > 0}, answer.get("first")
+            else:
+                plan, first = _b.auto_plan(units, n, enemy_ef, board, markers)
+            markers, rep = _b.apply_losses(board, markers, units, plan, first, n, enemy_ef)
+            gv["ie_markers"] = markers
+            _log(db, game.id, turn, user_id, user_name, "ie_battle_losses", dict(rep, side=side, n=n, auto=answer.get("plan") is None))
+        st["step"] = "loss_def" if side == "att" else ("retreat" if st["result"]["victor"] == "att" else "done")
+        return st
+    if step == "retreat":
+        units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or u["rebel"])
+                 and _b.power_of(board, markers[u["i"]]) in set(st["def_powers"]) | {None}]
+        if st["att"] == st["dfn"]:
+            opts = []
+        else:
+            opts = _b.retreat_options(board, markers, st["dfn"], set(st["def_powers"]), set(st["att_powers"]))
+        dest = answer.get("dest") or ({u["key"]: opts[0] for u in units} if opts else {})
+        markers, rep = _b.apply_retreat(board, markers, st["dfn"], units, dest, opts)
+        gv["ie_markers"] = markers
+        _log(db, game.id, turn, user_id, user_name, "ie_battle_retreat", dict(rep, dfn=st["dfn"], auto=not answer.get("dest")))
+        st["step"] = "advance" if st["att"] != st["dfn"] else "done"
+        return st
+    if step == "advance":
+        units = [dict(u, main=True) for u in _b.keyed(board, markers, st["att"])
+                 if u["type"] not in set(st.get("hold") or []) and _b.power_of(board, markers[u["i"]]) in set(st["att_powers"])]
+        keys = answer.get("keys") or [u["key"] for u in units if u["group"] == "army"][:1]
+        markers, rep = _b.apply_advance(board, markers, st["att"], st["dfn"], units, keys)
+        gv["ie_markers"] = markers
+        _log(db, game.id, turn, user_id, user_name, "ie_battle_advance", dict(rep, att=st["att"], dfn=st["dfn"],
+             decisive=bool(st["result"].get("decisive"))))
+        st["step"] = "done"
+        return st
+    raise ValueError("Nothing to answer in this battle")
+
+
+def _ie_battle_next(db, game, gv, st, user_id, user_name) -> dict:
+    """Run the steps nobody has to answer; stop at a player's, or finish."""
+    from . import ie_tracks as _iet
+    for _ in range(10):
+        if st["step"] == "done":
+            break
+        markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+        if _ie_battle_who(game, markers, st) is not None:
+            if _ie_battle_trivial(markers, st):
+                pass                                   # nothing to choose: the server does it
+            else:
+                gv["ie_battle"] = st
+                game.game_variables = gv
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                db.flush()
+                return {"battle": _ie_battle_view(game, st)}
+        st = _ie_battle_step(db, game, gv, st, None, user_id, user_name)
+    _ie_battle_finish(db, game, gv, st, user_id, user_name)
+    return {"done": gv.get("ie_last_battle")}
+
+
+def _ie_battle_choices(markers, st) -> dict:
+    """What the current step offers its player (also for the page)."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    board = _iet.board()
+    step = st["step"]
+    if step in ("loss_att", "loss_def"):
+        side = step[-3:]
+        units = _ie_battle_units(board, markers, st, side)
+        enemy_ef = st["ef_only"]["def" if side == "att" else "att"]
+        plan, first = _b.auto_plan(units, st["losses"][side], enemy_ef, board, markers)
+        return {"n": st["losses"][side], "units": [{k: u[k] for k in ("key", "type", "space", "group", "face", "main", "minor")}
+                                                  for u in units], "suggest": plan, "first": first}
+    if step == "retreat":
+        units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or u["rebel"])
+                 and _b.power_of(board, markers[u["i"]]) in set(st["def_powers"]) | {None}]
+        opts = [] if st["att"] == st["dfn"] else _b.retreat_options(board, markers, st["dfn"], set(st["def_powers"]),
+                                                                    set(st["att_powers"]))
+        return {"units": [{k: u[k] for k in ("key", "type", "group", "face", "rebel")} for u in units], "options": opts}
+    if step == "advance":
+        units = [u for u in _b.keyed(board, markers, st["att"])
+                 if u["type"] not in set(st.get("hold") or []) and _b.power_of(board, markers[u["i"]]) in set(st["att_powers"])]
+        return {"units": [{k: u[k] for k in ("key", "type", "group", "face")} for u in units]}
+    return {}
+
+
+def _ie_battle_trivial(markers, st) -> bool:
+    step = st["step"]
+    if step in ("loss_att", "loss_def"):
+        return not st["losses"][step[-3:]] or not _ie_battle_choices(markers, st)["units"]
+    if step == "retreat":
+        c = _ie_battle_choices(markers, st)
+        # within one space (rebels), nobody left, nowhere to go (all eliminated) or one place for all
+        return st["att"] == st["dfn"] or not c["units"] or len(c["options"]) <= 1
+    if step == "advance":
+        return len(_ie_battle_choices(markers, st)["units"]) <= 1
+    return False
+
+
+def _ie_battle_finish(db, game, gv, st, user_id, user_name) -> None:
+    """18.6.2: with Machine Guns or Hydraulic Recoil in effect, an EC whose bonus was
+    used against a non-rebel army is eliminated. Then the battle is over."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    board = _iet.board()
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    lost_ec = []
+    if gv.get("ie_machine_guns") or gv.get("ie_hydraulic_recoil"):
+        for side, other in (("att", "def"), ("def", "att")):
+            e = (st["decl"].get(side) or {}).get("elite")
+            if e and (board["pieces"].get(e) or {}).get("group") == "ec" and st["non_rebel_army"][other]:
+                where = st["dfn"] if side == "def" or st["result"]["victor"] == "att" else st["att"]
+                idx = next((i for i, m in enumerate(markers) if m.get("type") == e and m.get("space") in (where, st["att"], st["dfn"])), None)
+                if idx is not None:
+                    lost_ec.append({"type": e, "space": markers[idx]["space"]})
+                    markers = [m for i, m in enumerate(markers) if i != idx]
+    gv["ie_markers"] = markers
+    gv.pop("ie_battle", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_done", {
+        "att": st["att"], "dfn": st["dfn"], "victor": st["result"]["victor"], "decisive": bool(st["result"].get("decisive")),
+        "ec_lost": lost_ec})
+
+
+def ie_land_battle_answer(
+    db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer], answer: dict,
+    user_id: int, user_name: str, is_admin: bool = False,
+) -> dict:
+    """A player's answer to the battle's step after the dice: Hydraulic Recoil's extra
+    loss (the victor), losses (each side), retreat (the defender), advance (the attacker)."""
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get("ie_battle") or {})
+    if not st or st.get("step") not in IE_BATTLE_STEPS[:-1]:
+        raise ValueError("No battle is waiting for that")
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    who = _ie_battle_who(game, markers, st)
+    if not is_admin and (not player or player.faction != who):
+        raise ValueError(f"It is {who or 'the server'}'s to answer")
+    st = _ie_battle_step(db, game, gv, st, answer or {}, user_id, user_name)
+    return _ie_battle_next(db, game, gv, st, user_id, user_name)
+
+
+def ie_land_battle_cancel(db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer],
+                          user_id: int, user_name: str, is_admin: bool = False) -> None:
+    """The attacker (or the moderator) calls the battle off before the dice."""
+    gv = dict(game.game_variables or {})
+    st = gv.get("ie_battle")
+    if not st:
+        raise ValueError("No land battle is being resolved")
+    if not is_admin and (not player or player.faction != st["attacker"]):
+        raise ValueError("Only the attacker can call the battle off")
+    if st.get("step") not in ("att", "def"):
+        raise ValueError("The dice have been rolled: the battle goes on")
+    gv.pop("ie_battle", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_cancelled", {"att": st["att"], "dfn": st["dfn"]})
+
+
+def ie_effect_from_card(db: Session, game: models.CastleGame, card: models.CastleCard, faction: Optional[str],
+                        turn: int, user_id: Optional[int], user_name: str) -> None:
+    """An event whose effect lasts (castle/games/ie/effects.py), played as the
+    event: its switch goes on from this turn, for the player who played it."""
+    from .games.ie import effects as _eff
+    e = _eff.BY_CARD.get(card.card_natural_id)
+    if not e:
+        return
+    gv = dict(game.game_variables or {})
+    _eff.set_effect(gv, e["key"], True, turn, faction)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
+        "toggle": e["key"], "card_natural_id": card.card_natural_id, "card_name": card.name, "by": faction})
+
+
+def ie_set_effect(db: Session, game: models.CastleGame, key: str, on: bool, power: Optional[str],
+                  user_id: int, user_name: str) -> list:
+    """A lasting event's switch turned on or off by hand (castle/games/ie/effects.py)."""
+    from .games.ie import effects as _eff
+    if key not in _eff.BY_KEY:
+        raise ValueError("Unknown effect")
+    turn = _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    if _eff.active(gv, key, turn) != bool(on) or (on and power and _eff.by(gv, key) != power):
+        _eff.set_effect(gv, key, bool(on), turn, power)
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "ie_effect", {
+            "toggle": key, "card_natural_id": _eff.BY_KEY[key]["card"], "on": bool(on), "by": power})
+    return _eff.view(gv, turn)
+
+
+def ie_set_combat_tech(db: Session, game: models.CastleGame, machine_guns: Optional[bool],
+                       hydraulic_recoil: Optional[bool], user_id: int, user_name: str) -> dict:
+    """18.5: Machine Guns and Hydraulic Recoil in effect (once their events are played)."""
+    gv = dict(game.game_variables or {})
+    ch = {}
+    from .games.ie import effects as _eff
+    for key, k, v in (("machine_guns", "ie_machine_guns", machine_guns),
+                      ("hydraulic_recoil", "ie_hydraulic_recoil", hydraulic_recoil)):
+        if v is not None and bool(gv.get(k)) != bool(v):
+            _eff.set_effect(gv, key, bool(v), _current_turn(db, game.id))
+            ch[k] = bool(v)
+    if ch:
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        _log(db, game.id, _current_turn(db, game.id), user_id, user_name, "ie_combat_tech", ch)
+    return {"machine_guns": bool(gv.get("ie_machine_guns")), "hydraulic_recoil": bool(gv.get("ie_hydraulic_recoil"))}
+
+
 def ie_chain_add(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
     cp: int, user_id: int, user_name: str,
@@ -5527,6 +6483,38 @@ def _ie_clear_all_industrialization(
     db.flush()
 
 
+def _ie_place_turn_markers(
+    db: Session, game: models.CastleGame,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """The Turn marker on the map follows the game's turn (turn.1 to turn.7),
+    and once the Great War has begun its own marker follows the war turn
+    (gwturn.0 to gwturn.5). Only markers already on the map are moved."""
+    if game.game_type_code != "ie":
+        return
+    gv = dict(game.game_variables or {})
+    markers = gv.get("ie_markers")
+    if not (gv.get("ie_board") and isinstance(markers, list)):
+        return
+    want = {"turn": f"turn.{max(1, min(7, int(game.current_turn or 1)))}"}
+    if gv.get("great_war"):
+        want["gw_turn"] = f"gwturn.{max(0, min(IE_WAR_MAX_TURN, int(gv.get('war_turn') or 0)))}"
+    moved, out = {}, []
+    for m in markers:
+        if isinstance(m, dict) and m.get("type") in want and m.get("space") != want[m["type"]]:
+            moved[m["type"]] = {"from": m.get("space"), "to": want[m["type"]]}
+            m = dict(m, space=want[m["type"]])
+        out.append(m)
+    if not moved:
+        return
+    gv["ie_markers"] = out
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, game.current_turn, user_id, user_name, "ie_turn_marker", {"moved": moved})
+
+
 def _ie_reset_turn_tracks(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
@@ -5535,6 +6523,35 @@ def _ie_reset_turn_tracks(
     zero when the turn advances. Called on every advance path — the normal
     turn, the Great War turn track, and the final turn that ends the game."""
     _ie_clear_all_chains(db, game, turn, user_id, user_name)
+    # 20.2, 20.5, 20.7, 20.8, 20.10 not run by their button this turn: run them now
+    gv = game.game_variables or {}
+    if gv.get("ie_end_steps_turn") != turn and not gv.get("great_war") and gv.get("ie_board") \
+            and isinstance(gv.get("ie_markers"), list):
+        try:
+            ie_end_phase_steps(db, game, user_id, user_name, reason="turn_advance", turn=turn)
+        except ValueError:
+            pass
+    # 20.9 not done this turn (or left waiting for a tie): done now, ties by a die,
+    # since nobody can be asked once the turn has moved on
+    gv = game.game_variables or {}
+    if not gv.get("great_war") and gv.get("ie_board") and isinstance(gv.get("ie_markers"), list):
+        try:
+            if gv.get("ie_alliance_res"):
+                _ie_alliance_run(db, game, user_id, user_name, auto=True)
+            gv = game.game_variables or {}
+            if gv.get("ie_alliance_end_turn") != turn:
+                ie_alliance_resolution(db, game, user_id, user_name, reason="end_phase", auto=True, turn=turn)
+        except ValueError:
+            pass
+    # 20.6 not run by its button this turn, and CP were put into it: run it now,
+    # so that no roll is lost (the industry then counts from the next turn's deal)
+    gv = game.game_variables or {}
+    if gv.get("ie_industrialized_turn") != turn and any(
+            int((p.extra_state or {}).get("industrialization", 0)) > 0 for p in game.players if p.status == "confirmed"):
+        try:
+            ie_industrialize(db, game, user_id, user_name, reason="turn_advance", turn=turn)
+        except ValueError:
+            pass
     _ie_clear_all_industrialization(db, game, turn, user_id, user_name)
 
 
@@ -5670,6 +6687,7 @@ def ie_detonate_great_war(
     if state:
         state.active_phase = "great_war"
     db.flush()
+    _ie_place_turn_markers(db, game, user_id, user_name)
     _log(db, game.id, turn, user_id, user_name, "great_war_detonated", {
         "by_turn": turn, "gw_deck_size": seeded,
         "ng_revealed": revealed, "cards_discarded": discarded,
@@ -5708,6 +6726,7 @@ def _advance_war_turn(
         if p.status == "confirmed":
             p.passed_current_turn = False
     db.flush()
+    _ie_place_turn_markers(db, game, user_id, user_name)
     _log(db, game.id, game.current_turn, user_id, user_name, "war_turn_started", {
         "war_turn": new_war,
     })
@@ -6359,6 +7378,34 @@ def discard_from_loot(
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
+def _cos_initial_setup(db: Session, game: models.CastleGame, user_id=None, user_name: str = "") -> None:
+    """Castles of Sand (beta): the calendar, the empty ledgers and the 1110
+    event decks with the first New Year draw, and the markers of the 1110
+    scenario the server can place on the boards (games/cos). The rest of the
+    board is placed by hand, from the list the page shows."""
+    import copy as _copy
+    from .games.cos import setup as COS, decks as COSD, board as COSB
+    gv = _copy.deepcopy(dict(game.game_variables or {}))
+    for k, v in COS.initial_gv().items():
+        gv.setdefault(k, v)
+    from .games.cos import relations as COSR
+    if COSR.KEY not in gv:
+        gv[COSR.KEY] = COSR.initial_1110()
+    from .games.cos import year as COSY, vp as COSV
+    gv["cos"].setdefault("vp_in", _copy.deepcopy(COSV.START_1110))   # the boxes the boards mark for 1110
+    if COSY.SECRET not in gv:
+        COSY.start_year(gv)          # the first New Year's bids (the draw comes below)
+    if COSB.KEY not in gv:
+        board_rep = COSB.set_up_1110(gv)
+        _log(db, game.id, 1, user_id, user_name, "cos_board_1110", board_rep)
+    game.game_variables = gv
+    db.flush()
+    if not any(i.deck_type in COSD.EVENT_DECKS for i in COSD._insts(db, game, state="in_deck")):
+        return                       # no catalogue: nothing to deal
+    rep = COSD.set_up_1110(db, game)
+    _log(db, game.id, 1, user_id, user_name, "cos_setup_1110", rep)
+
+
 def start_game(
     db: Session,
     game: models.CastleGame,
@@ -6376,6 +7423,9 @@ def start_game(
     # is chosen, at which point the rest of the deal (hands + home cards) happens.
     turn = 1
     game_variables = game.game_variables or {}
+    if game.game_type_code == "cos":
+        from .games.cos import decks as _cos_decks
+        _cos_decks.load_catalog(db)
 
     # All non-home cards available from turn 1 with no condition
     initial_cards = db.query(models.CastleCard).filter(
@@ -6437,6 +7487,8 @@ def start_game(
             _ie_initial_setup(db, game, turn, user_id, user_name)
         elif game.game_type_code == "pip":
             _pip_initial_setup(db, game, turn, user_id, user_name)
+        elif game.game_type_code == "cos":
+            _cos_initial_setup(db, game, user_id, user_name)
 
         game.status = "active"
         state = _get_state(db, game.id)
@@ -6474,6 +7526,9 @@ def draw_card(
             raise ValueError("The main deck is closed during the Great War — draw from the Great War deck")
 
     turn = _current_turn(db, game.id)
+    if game.game_type_code == "cos":
+        from .games.cos import decks as COSD
+        COSD.refill(db, game, deck_type)
 
     inst = (
         _lock_deck_rows(
@@ -6535,6 +7590,16 @@ def _pip_events_this_turn(db: Session, game: models.CastleGame) -> list:
     return _pip_events_from_log(db, game.id, turn)
 
 
+def _tm_event_played_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
+    """TM 6.2: a card retrieved from the discard pile (Tanto Monta) is not played as an event again
+    in a turn in which it already was."""
+    turn = _current_turn(db, game.id)
+    rows = db.query(models.CastleActionLog.action_data).filter(
+        models.CastleActionLog.game_id == game.id, models.CastleActionLog.turn_number == turn,
+        models.CastleActionLog.action_type == "play_event").all()
+    return any((r[0] or {}).get("card_natural_id") == natural_id for r in rows)
+
+
 def _pip_event_fired_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
     return natural_id in _pip_events_this_turn(db, game)
 
@@ -6548,6 +7613,168 @@ def _pip_note_event(db: Session, game: models.CastleGame, natural_id: str) -> No
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
+
+
+def _tm_in_action_phase(db: Session, game: models.CastleGame) -> bool:
+    """TM: after the Headlines and the Spring deployment, before the Winter."""
+    if game.game_type_code != "tm" or game.status != "active":
+        return False
+    from .games.tm.movecheck import action_phase
+    turn = game.current_turn or 1
+    if not action_phase(game.game_variables or {}, turn):
+        return False
+    hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first()
+    return not (hp and hp.status not in ("completed", "skipped"))
+
+
+def _tm_headline_player(game: models.CastleGame) -> Optional[str]:
+    """10: the player whose executed Headline Event is being treated as an impulse (its CP
+    spent through the server like an impulse's), or None."""
+    if game.game_type_code != "tm" or game.status != "active":
+        return None
+    from .games.tm import impulses as _imp
+    return _imp.headline_player((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1)
+
+
+def tm_cp_open_for(db: Session, game: models.CastleGame, faction: str) -> bool:
+    """Whether this player may spend CP through the server now: in the Action Phase, or in
+    the open impulse of its own Headline Event (10)."""
+    return _tm_in_action_phase(db, game) or (faction is not None and _tm_headline_player(game) == faction)
+
+
+def tm_headline_open(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, card) -> None:
+    """10: the headline about to be executed opens its impulse; a Mandatory Event gives 3 CP (6.1),
+    an event's own CP are set when it is resolved."""
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    gv["tm_impulse"] = _imp.open_headline(gv.get("tm_impulse"), turn, player.faction, card.name,
+                                          cp=3 if _is_mandatory(card) else 0)
+    _tm_save_gv(db, game, gv)
+
+
+def tm_headline_close(db: Session, game: models.CastleGame) -> Optional[str]:
+    """The open headline impulse closed; who it was (or None)."""
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    who = _imp.headline_player(gv.get("tm_impulse"), turn)
+    if who is None:
+        return None
+    gv["tm_impulse"] = _imp.close_headline(gv.get("tm_impulse"), turn)
+    _tm_save_gv(db, game, gv)
+    return who
+
+
+def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, kind: str,
+                    user_id: Optional[int], user_name: str, card=None, cp: int = 0) -> None:
+    """PR 9a (games/tm/impulses.py): an impulse taken in the Action Phase, or a pass;
+    out of order, a warning in the journal and the Problems list (warn mode)."""
+    if not _tm_in_action_phase(db, game) or not player or player.faction not in ("muslim", "portugal", "spain", "france"):
+        return
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+    out_of_turn = bool(card) and _imp.out_of_turn_card(card.card_natural_id, card.card_type)
+    gv = dict(game.game_variables or {})
+    if card is not None and (card.deck_type or "") in ("naval", "caravan"):
+        # 11.0: a resource extends the impulse in which the player played a card
+        st, warnings = _imp.extend(gv.get("tm_impulse"), turn, player.faction, card.name, cp)
+    else:
+        st, warnings = _imp.note(gv.get("tm_impulse"), turn, player.faction, kind, passed,
+                                 card=card.name if card else None, cp=cp, out_of_turn=out_of_turn)
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    if warnings:
+        from . import client_events
+        for w in warnings:
+            _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": player.faction, "warning": w})
+            client_events.record(db, "rule_warning", f"Impulse: {w}", user_id=user_id, game_id=game.id,
+                                 detail={"turn": turn, "faction": player.faction})
+    # TM-080 Italian Renaissance: France's choice once the new impulse it gave is over
+    if gv.get("tm_renaissance") and not out_of_turn:
+        from .games.tm import events as _tev
+        from .games.tm.events_db import EventPort as _EvPort
+        _tev.renaissance_due(_EvPort(db, game, user_id, user_name))
+    # 20.7 step 2: Maximilian's attack goes on at the start of each impulse of the event's player
+    is_extension = card is not None and (card.deck_type or "") in ("naval", "caravan")
+    if kind in ("ops", "event", "pass") and not is_extension and not out_of_turn \
+            and (gv.get("tm_maximilian") or {}).get("player") == player.faction:
+        from .games.tm import maximilian as _mx
+        from .games.tm.engagement_db import DbPort as _DbPort
+        _mx.on_impulse(_DbPort(db, game, user_id, user_name), player.faction)
+
+
+def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str, user_id: Optional[int], user_name: str,
+                cp: Optional[int] = None, note: str = "", auto: bool = False, fleet: Optional[str] = None,
+                start: Optional[str] = None, arrive: Optional[str] = None) -> Optional[dict]:
+    """PR 9b: CP spent on an action, in the impulse of its player (games/tm/impulses.py):
+    by the server for its own actions (auto), or as the player notes it. Warn mode."""
+    if not tm_cp_open_for(db, game, faction) or faction not in ("muslim", "portugal", "spain", "france"):
+        if not auto:
+            raise ValueError("CP are spent in the Action Phase (or in your own Headline Event)")
+        return None
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    st, entry, warnings = _imp.spend(gv.get("tm_impulse"), turn, faction, action, cp=cp, note=note, auto=auto,
+                                     fleet=fleet, start=start, arrive=arrive)
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "tm_cp_spent", dict(entry, faction=faction,
+         label=_imp.ACTIONS[action][0]))
+    if warnings:
+        from . import client_events
+        for w in warnings:
+            _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": faction, "warning": w})
+            client_events.record(db, "rule_warning", f"CP: {w}", user_id=user_id, game_id=game.id,
+                                 detail={"turn": turn, "faction": faction})
+    return entry
+
+
+def tm_set_event_cp(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, cp: int,
+                    user_id: int, user_name: str) -> None:
+    """The CP an event just played gave (6.1), for its impulse (or its Headline Event's, 10)."""
+    if not tm_cp_open_for(db, game, player.faction):
+        raise ValueError("Only in the Action Phase")
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    if not 0 <= int(cp) <= 10:
+        raise ValueError("Between 0 and 10 CP")
+    gv = dict(game.game_variables or {})
+    st, _w = _imp.set_event_cp(gv.get("tm_impulse"), turn, player.faction, int(cp))
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "tm_event_cp", {"faction": player.faction, "cp": int(cp)})
+
+
+def _tm_impulse_skip(db: Session, game: models.CastleGame, player: models.CastleGamePlayer) -> None:
+    """A player out of the impulses (passed with an empty hand) or back in (un-pass)."""
+    if not _tm_in_action_phase(db, game) or not player:
+        return
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get("tm_impulse") or {}) if (gv.get("tm_impulse") or {}).get("turn") == turn else _imp.fresh(turn, passed)
+    if player.faction in passed and st.get("current") == player.faction:
+        st["current"] = _imp.next_after(player.faction, passed)
+    elif player.faction not in passed:
+        st = _imp.unpass(st, turn, player.faction, passed)
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
 
 
 def play_card(
@@ -6586,6 +7813,12 @@ def play_card(
         from . import tm_espionage
         if tm_espionage.forced_instance(game) == card_instance.id:
             raise ValueError("The Espionage you received can only be played for CP or to support your headline, never as an event")
+        if card.card_natural_id == "TM-097" and not from_headlines:
+            raise ValueError("War Preparations is played as its event from the War Segment (to pay the wars declared) "
+                             "or from the Spring Deployment panel; here, play it for its CP.")
+        if _tm_event_played_this_turn(db, game, card.card_natural_id):
+            raise ValueError(f"'{card.name}' was already played as an event this turn (6.2: a card taken back from the "
+                             f"discard pile is not played as an event twice in a turn): play it for its CP.")
     forced_dual = _pip_forced_dual(game, card, player)
     # PIP aid (Cards): an event never happens twice in the same turn; a card
     # whose event already fired this turn (e.g. retrieved from the discard) is
@@ -6649,6 +7882,14 @@ def play_card(
         "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
 
+    # TM 10: an executed headline is treated as an impulse, its CP spent through the server
+    if game.game_type_code == "tm" and from_headlines and play_type == "event":
+        tm_headline_open(db, game, player, card)
+    # TM (PR 9a): the impulse this card play takes
+    if game.game_type_code == "tm" and not from_headlines:
+        tm_impulse_note(db, game, player, play_type, user_id, user_name, card=card,
+                        cp=(card.ops_value or 0) if play_type == "ops" else (3 if _is_mandatory(card) else 0))
+
     # TM: bump the per-turn HC-play counter and auto-discard the 3rd HC
     # when the 2-HC cap is reached.
     if game.game_type_code == "tm" and _is_home(card):
@@ -6673,6 +7914,7 @@ def play_card(
             gv["dual_monarchy_played"] = True
             game.game_variables = gv
             db.flush()
+        ie_effect_from_card(db, game, card, player.faction, turn, user_id, user_name)
 
     # TM toggle-linked cards: auto-flip the toggle when played as event.
     if play_type == "event":
@@ -6680,7 +7922,13 @@ def play_card(
             db, game, card.card_natural_id, turn, user_id, user_name, card.name,
         )
         if game.game_type_code == "tm" and card.card_natural_id == TM_TORDESILLAS_CARD:
-            _tm_beltranejos_surrender(db, game, turn, turn, user_id, user_name, why="tordesillas")
+            tm_tordesillas(db, game, turn, turn, user_id, user_name)
+        if game.game_type_code == "tm":
+            from .games.tm import events as _tm_events
+            if _tm_events.has_handler(card.card_natural_id):
+                from .games.tm.events_db import EventPort
+                _tm_events.on_play(EventPort(db, game, user_id, user_name), card.card_natural_id, card.name,
+                                   player.faction, headline=from_headlines)
 
     # Mandatory-card ruler succession (VQ): some mandatory events change the
     # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
@@ -7196,6 +8444,10 @@ def validate_end_turn(
     )
 
     def _blocks(card: models.CastleCard) -> bool:
+        # CoS: the home cards are the power's court (Head, Heir, Regent and the
+        # offices), held all game; "Mandatory" is only a note there.
+        if game.game_type_code == "cos":
+            return False
         if _is_home(card) or _is_mandatory(card):
             return True
         # IE-047 The Dual Monarchy: whoever holds it can never pass until it is
@@ -7383,6 +8635,91 @@ def _apply_ruler_succession(
         "reason": reason,
         "source_card": source_card,
     })
+    if game.game_type_code == "tm" and new_ruler in ("ferdinand_ii", "cardinal_cisneros"):
+        tm_ferdinand_sync(db, game, user_id, user_name)
+    if game.game_type_code == "tm" and new_ruler in TM_LEADER_SUCCESSION:
+        _tm_replace_leader(db, game, turn, user_id, user_name, *TM_LEADER_SUCCESSION[new_ruler])
+
+
+# The cards that crown a new king also replace his leader counter (the card
+# texts; 18.x Leaders: "add the new leader to the exact space occupied by the
+# leader being replaced, unless that leader was captured"). TM-020, as printed:
+# Afonso V dies and the Braganza leader takes his place (João II's counter is
+# already on the map from the 1470 set-up, in Lisbon).
+TM_LEADER_SUCCESSION = {
+    "charles_viii": ("louis_xi", "charles_viii"),
+    "joao_ii": ("alfonso_v", "braganza"),
+    "manuel_i": ("joao_ii", "manuel_i"),
+    "louis_xii": ("charles_viii", "louis_xii"),
+}
+
+
+def _tm_replace_leader(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str,
+                       old: str, new: str) -> None:
+    gv = dict(game.game_variables or {})
+    ms = [dict(m) if isinstance(m, dict) else m for m in (gv.get("tm_markers") or [])]
+    if any(isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == new for m in ms):
+        return                                         # already there (placed by hand)
+    om = next((m for m in ms if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == old), None)
+    where = om.get("space") if om else None
+    if om is not None:
+        ms.remove(om)
+    placed = bool(where) and not str(where).startswith(("dungeon.", "turn_track"))
+    if placed:
+        ms.append({"kind": "leader", "space": where, "id": new})
+    gv["tm_markers"] = ms
+    _tm_save_gv(db, game, gv)
+    names = {l["id"]: l.get("name", l["id"]) for l in (_tm_board_def().get("leaders") or {}).values()} \
+        if isinstance(_tm_board_def().get("leaders"), dict) else {}
+    _log(db, game.id, turn, user_id, user_name, "tm_leader_replaced", {
+        "old": names.get(old, old), "new": names.get(new, new),
+        "place": (_tm_board_def()["spaces"].get(where) or {}).get("name", where) if placed else None,
+        "why": None if placed else ("captured" if where and str(where).startswith("dungeon.") else "not on the map"),
+    })
+
+
+# 20.5: Ferdinand's counter is one, two-sided: Aragon and Castile (it commands
+# both, 5.1), and on its red reverse the Crown of Aragon alone. "Isabella Dies,
+# Crown of Castile Split" flips it to the red side, and "Cardinal Cisneros
+# Regent", which cancels Isabella's death's restrictions, back (the owner's
+# ruling, 24 November 2026). So the side follows the Spanish ruler: red while
+# it is Ferdinand II. The map keeps the sides as two leader ids; this puts the
+# right one wherever Ferdinand is, after every write (castle/derived.py), which
+# also corrects games set up with the red side. (20.5's displacements stay with
+# the players.)
+TM_FERDINAND_SIDES = ("ferdinand", "ferdinand_aragon")
+
+
+def tm_ferdinand_side(gv: dict) -> str:
+    return "ferdinand_aragon" if ((gv or {}).get("rulers") or {}).get("spain") == "ferdinand_ii" else "ferdinand"
+
+
+def tm_ferdinand_sync(db: Session, game: models.CastleGame, user_id: Optional[int] = None,
+                      user_name: str = "system") -> Optional[str]:
+    """Ferdinand's counter on the side the Spanish ruler calls for; the side put, or None."""
+    if game.game_type_code != "tm":
+        return None
+    gv = dict(game.game_variables or {})
+    ms = gv.get("tm_markers")
+    if not isinstance(ms, list):
+        return None
+    st = gv.get("tm_engagement")
+    if isinstance(st, dict) and st.get("step") not in (None, "done"):
+        return None                                   # a sequence holds leaders by id: after it
+    want = tm_ferdinand_side(gv)
+    board = _tm_board_def()
+    on_map = lambda sp: sp in board["spaces"] or sp in (board.get("seas") or {})
+    # only on the map: a captive in a dungeon (the Diplomacy captive list holds his id)
+    # or on the Turn Track keeps his side until he is back
+    wrong = [m for m in ms if isinstance(m, dict) and m.get("kind") == "leader"
+             and m.get("id") in TM_FERDINAND_SIDES and m.get("id") != want and on_map(m.get("space"))]
+    if not wrong:
+        return None
+    gv["tm_markers"] = [dict(m, id=want) if any(m is w for w in wrong) else m for m in ms]
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_ferdinand_flipped",
+         {"side": "red" if want == "ferdinand_aragon" else "two_colour", "space": wrong[0].get("space")})
+    return want
 
 
 def kill_ruler(
@@ -7818,6 +9155,11 @@ def end_turn(
     if player.passed_current_turn:
         raise ValueError("You have already passed this round")
 
+    if game.game_type_code == "cos":
+        stage = ((game.game_variables or {}).get("cos") or {}).get("stage")
+        if stage != "year_end":
+            raise ValueError("The year is not over: CASTLE's turn ends after the sixth interim "
+                             f"(the year is at {stage or 'its start'})")
     blocking = validate_end_turn(db, game, player)
     if blocking:
         raise ValueError(f"Must play before passing: {', '.join(blocking)}")
@@ -7850,6 +9192,7 @@ def end_turn(
         _pip_set_court_intrigues_markers(game, player.faction, court_excess)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
+    tm_impulse_note(db, game, player, "pass", user_id, user_name)
     tm_winter_start(db, game, user_id, user_name)
     if court_excess:
         _log(db, game.id, turn, user_id, user_name, "pip_court_intrigues_pass", {
@@ -7873,18 +9216,24 @@ def _tm_maybe_flip_toggle_for_card(
     gv = dict(game.game_variables or {})
     if gv.get(toggle_key):
         return
+    if card_natural_id == "TM-106" and gv.get("tm_board") and isinstance(gv.get("tm_markers"), list):
+        why = tm_alcacovas_unmet(_TmBoard(game, turn))
+        if why:
+            _log(db, game.id, turn, user_id, user_name, "tm_event",
+                 {"nid": "TM-106", "note": f"not playable: {why}; the Peace of Alcaçovas is not signed"})
+            return
     gv[toggle_key] = True
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
-    if toggle_key == "peace_alcacovas":
-        tm_peace_signed_cleanup(db, game)
     _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
         "toggle": toggle_key,
         "card_natural_id": card_natural_id,
         "card_name": card_name,
     })
+    if toggle_key == "peace_alcacovas":
+        tm_peace_signed_cleanup(db, game, user_id, user_name)
 
 
 def _tm_maybe_apply_succession_for_card(
@@ -7963,8 +9312,12 @@ def _tm_process_forced_cards(
             db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
             reason="forced_winter_event",
         )
+        from .games.tm import events as _tm_events
+        if natural_id in _tm_events.FORCED_EVENTS:       # 21.7: a new Pope, Ferrante's death, in the Winter too (no card drawn)
+            from .games.tm.events_db import EventPort
+            _tm_events.forced(EventPort(db, game, user_id, user_name), natural_id, inst.card.name)
         if natural_id == TM_TORDESILLAS_CARD:
-            _tm_beltranejos_surrender(db, game, old_turn, old_turn, user_id, user_name, why="tordesillas")
+            tm_tordesillas(db, game, old_turn, old_turn, user_id, user_name)
         if natural_id == TM_ALGIERS_CARD:
             halted = True
             _log(db, game.id, old_turn, user_id, user_name, "tm_algiers_interrupt", {
@@ -8033,6 +9386,23 @@ def _log_cards_recap(
     })
 
 
+def _tm_borgia_leaves(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str) -> None:
+    """TM-120 Cesare Borgia, Condottiere: "Leader is removed from the map at the end of the turn";
+    21.7: "Borgia is removed from the map during the Card Draw Phase if any Pope other than
+    Alexander VI is in power in Rome. If Alexander VI is the current Pope, Borgia remains in play"."""
+    gv = dict(game.game_variables or {})
+    ms = gv.get("tm_markers")
+    if not isinstance(ms, list) or gv.get("current_pope") == "alexander_vi":
+        return
+    kept = [m for m in ms if not (isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == "borgia")]
+    if len(kept) == len(ms):
+        return
+    gv["tm_markers"] = kept
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_event", {"nid": "TM-120", "name": "Cesare Borgia, Condottiere",
+                                                              "player": None, "note": "Borgia leaves the map at the end of the turn"})
+
+
 def _clear_turn_track(db: Session, game: models.CastleGame, turn: int,
                       user_id: Optional[int], user_name: str) -> None:
     """Empty the Turn Track box of the PIP / TM board state into the pool."""
@@ -8043,7 +9413,9 @@ def _clear_turn_track(db: Session, game: models.CastleGame, turn: int,
     markers = gv.get(key)
     if not isinstance(markers, list):
         return
-    kept = [m for m in markers if not (isinstance(m, dict) and m.get(where) == "turn_track")]
+    # TM's leaders stay there: they re-enter in the Card Draw Phase (8.1; _tm_card_draw_upkeep)
+    kept = [m for m in markers if not (isinstance(m, dict) and m.get(where) == "turn_track"
+                                       and not (game.game_type_code == "tm" and m.get("kind") == "leader"))]
     if len(kept) == len(markers):
         return
     gv[key] = kept
@@ -8071,6 +9443,7 @@ def _advance_turn(
     victory = None
     if game.game_type_code == "tm":
         _tm_winter_upkeep(db, game, old_turn, user_id, user_name)
+        _tm_marriage_phase(db, game, old_turn, user_id, user_name)
         victory = _tm_victory_phase(db, game, old_turn, user_id, user_name)
 
     # End-of-turn VP snapshot for the turn that is closing (all game types).
@@ -8104,6 +9477,11 @@ def _advance_turn(
     # responsible for showing the "Apply Forced Events" button first.
 
     new_turn = old_turn + 1
+    # Castles of Sand: a long Pass Time moves the year marker up 5 years
+    # (Guidebook, Pass Time 12.2.3); a short one, the year itself.
+    if game.game_type_code == "cos":
+        from .games.cos import year as COSY
+        new_turn = old_turn + COSY.years_passed(game.game_variables or {})
 
     if game.max_turns and new_turn > game.max_turns:
         game.status = "completed"
@@ -8122,6 +9500,7 @@ def _advance_turn(
 
     state.current_turn = new_turn
     game.current_turn = new_turn
+    _ie_place_turn_markers(db, game, user_id, user_name)
 
     for p in game.players:
         if p.status == "confirmed":
@@ -8131,6 +9510,8 @@ def _advance_turn(
     # eliminated last turn, naos home from a voyage) goes back to the pool —
     # off the board, ready to be built or brought back in.
     _clear_turn_track(db, game, new_turn, user_id, user_name)
+    if game.game_type_code == "tm":
+        _tm_borgia_leaves(db, game, new_turn, user_id, user_name)
 
     # TM Winter (18.10): the minors resolved this turn go back to their
     # starting influence (game_variables.tm_minors, the Minor Powers tab).
@@ -8267,10 +9648,12 @@ def _advance_turn(
 
     # Start a fresh diplomacy phase for the new turn.
     # TM has no diplomacy on Turn 1 (handled by start_game); from Turn 2
-    # onwards the phase is created here, same as VQ.
-    db.add(models.CastleDiplomacyPhase(
-        game_id=game.id, turn_number=new_turn, status="active", current_proposer_index=0,
-    ))
+    # onwards the phase is created here, same as VQ. Castles of Sand has none.
+    from .games.common.diplomacy import variant as _dip_variant
+    if not _dip_variant(game.game_type_code).no_phase:
+        db.add(models.CastleDiplomacyPhase(
+            game_id=game.id, turn_number=new_turn, status="active", current_proposer_index=0,
+        ))
     db.flush()
     # IE (2.1): the Prep Phase (deal, then the stability discard) comes before
     # Diplomacy, so its start is logged after the deal below.
@@ -8286,7 +9669,9 @@ def _advance_turn(
 
     # Recycle the regular discard pile back into the deck. Exclude home
     # cards — they will be returned to their owner's hand by _deal_home_cards.
-    recycled = (
+    # Castles of Sand keeps its discard piles: a deck is made again from its
+    # own pile only when it runs out (games/cos/decks.refill).
+    recycled = [] if game.game_type_code == "cos" else (
         db.query(models.CastleGameCardInstance)
         .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
         .filter(
@@ -8304,7 +9689,8 @@ def _advance_turn(
         db.flush()
 
     game_variables = game.game_variables or {}
-    _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
+    for t in range(old_turn + 1, new_turn + 1):      # every year passed (CoS's long Pass Time)
+        _add_new_turn_cards(db, game, t, user_id, user_name, game_variables)
     # PIP: when the Pope died, the deal is deferred until the election resolves
     # (handled by _pip_deal_deferred_hands). Otherwise recompute hand sizes here
     # so a Winter succession (e.g. Tughril → Alp Arslan) deals the new size.
@@ -8325,9 +9711,20 @@ def _advance_turn(
         if game.game_type_code == "ie":
             _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
         tm_extra = _tm_card_draw(db, game, new_turn, user_id, user_name) if game.game_type_code == "tm" else None
-        drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name, extra=tm_extra)
+        if game.game_type_code == "cos":
+            from .games.cos import decks as COSD
+            rep = COSD.new_year(db, game, new_turn, since=old_turn)
+            _log(db, game.id, new_turn, user_id, user_name, "cos_new_year", rep)
+            drawn_counts = {f: sum(d.values()) for f, d in rep["drawn"].items()}
+        else:
+            drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name, extra=tm_extra)
         if game.game_type_code == "tm":
             _tm_clear_card_markers(db, game, new_turn, user_id, user_name)
+            if (game.game_variables or {}).get("tm_castile_split"):
+                # TM-038: after the deal, Spain shows three cards to France
+                from .games.tm import events as _tev
+                from .games.tm.events_db import EventPort as _EvPort
+                _tev.castile_split_due(_EvPort(db, game, user_id, user_name))
     # End-of-turn recap: how many regular cards each player was just dealt
     # (mirrors the VP recap; home cards excluded). When the deal is deferred
     # until the Pope election, skip it here — an all-zero recap is misleading;
@@ -8350,7 +9747,8 @@ def _advance_turn(
         })
         _log(db, game.id, new_turn, user_id, user_name, "diplomacy_phase_started", {"turn": new_turn})
 
-    _shuffle_deck(db, game.id)
+    if game.game_type_code != "cos":     # CoS decks keep their order (the unique cards sit in the top 30)
+        _shuffle_deck(db, game.id)
 
     # VQ-only: refill boards after the deck is shuffled.
     if game.game_type_code == "vq":
@@ -9085,7 +10483,35 @@ TM_RESPONSE_EVENTS = (
     "TM-018", "TM-020", "TM-025", "TM-026", "TM-035", "TM-037", "TM-038", "TM-040",  # new rulers
     "TM-022", "TM-106", "TM-118",               # Muley Hacén, Alcaçovas, Barcelona
     "TM-031",                                   # Treaty of Tordesillas
+    # the events of games/tm/events.py (batch 1)
+    "TM-014", "TM-016", "TM-017", "TM-024", "TM-070", "TM-077", "TM-085", "TM-086", "TM-088", "TM-091",
+    "TM-102", "TM-105", "TM-117",
+    # batch 2
+    "TM-073", "TM-078", "TM-082", "TM-089", "TM-109", "TM-122", "TM-124", "TM-128",
+    # batch 3
+    "TM-036", "TM-081", "TM-083", "TM-099", "TM-107", "TM-108", "TM-110", "TM-112", "TM-116", "TM-123", "TM-127",
+    # batch 4
+    "TM-019", "TM-023", "TM-066", "TM-103", "TM-104", "TM-111", "TM-120",
+    # batch 5: the Home cards
+    "TM-001", "TM-002", "TM-003", "TM-004", "TM-005", "TM-007", "TM-008", "TM-009", "TM-010", "TM-011", "TM-012", "TM-130",
+    # batch 6
+    "TM-034", "TM-069", "TM-076", "TM-094", "TM-125",
+    # batch 7
+    "TM-006", "TM-021", "TM-029", "TM-087", "TM-092", "TM-096", "TM-097", "TM-100", "TM-101", "TM-113",
+    # batch 8
+    "TM-093", "TM-098", "TM-115", "TM-119",
+    # batch 9
+    "TM-028", "TM-030", "TM-067", "TM-072", "TM-084", "TM-114", "TM-121", "TM-126",
+    # batch 10 (Treachery! goes through the immediate assault, with its own pause)
+    "TM-058", "TM-060", "TM-095",
+    # batch 11 (Algiers in the Action Phase; the Winter has its own step)
+    "TM-013", "TM-033", "TM-049",
+    # batch 12
+    "TM-068", "TM-071", "TM-079", "TM-080", "TM-129",
+    # Response cards played outside a battle; Espionage in the Action Phase
+    "TM-053", "TM-061", "TM-074",
 )
+TM_RESPONSE_CP = "CP"                 # the setting for any card played for its CP (TM-062)
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 
 
@@ -9107,7 +10533,7 @@ def tm_response_targets(db: Session, game: models.CastleGame) -> list:
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleCard.card_natural_id.in_(TM_RESPONSE_EVENTS),
     ).all()
-    out = []
+    out = [{"id": TM_RESPONSE_CP, "name": "any card played for its CP"}]
     for nid in TM_RESPONSE_EVENTS:
         insts = [r for r in rows if r.card.card_natural_id == nid]
         if not insts or all(r.state == "removed" for r in insts):
@@ -9205,11 +10631,16 @@ def tm_hold_play_for_response(
     if a response-card holder asked to pause for it, hold the whole play and
     ask him (returns True). The card stays in hand until it is decided."""
     nid = inst.card.card_natural_id if inst.card else None
-    if (game.game_type_code != "tm" or play_type != "event" or nid not in TM_RESPONSE_EVENTS
-            or nid == "TM-090"
-            or (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1)):
+    if game.game_type_code != "tm" or (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1):
         return False
-    waiting = _tm_response_waiting(db, game, nid, player.faction)
+    if play_type == "event" and nid in TM_RESPONSE_EVENTS and nid != "TM-090":
+        key = nid
+    elif (play_type == "ops" and (inst.card.deck_type or "main") == "main" and (inst.deck_type or "main") == "main"
+          and _tm_in_action_phase(db, game)):
+        key = TM_RESPONSE_CP          # TM-062 cancels a card played for its CP too
+    else:
+        return False
+    waiting = _tm_response_waiting(db, game, key, player.faction)
     if not waiting:
         return False
     turn = game.current_turn or 1
@@ -9256,6 +10687,65 @@ def tm_open_response_window(
         "faction": triggering_player.faction, "card_natural_id": card_natural_id,
     }, card_instance_id=card_instance_id)
     return True
+
+
+def tm_card_cancelled(db: Session, game: models.CastleGame, inst: models.CastleGameCardInstance) -> None:
+    """A card cancelled before it resolved (Witchcraft, Power of the Crown):
+    to the discard pile; a Home card keeps its owner there (it goes back to him)."""
+    home = _is_home(inst.card)
+    inst.state = "discarded"
+    if not _cards.keeps_holder("discarded", home):
+        inst.held_by_player_id = None
+    inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+
+
+def tm_play_response(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+                     inst: models.CastleGameCardInstance, against: str, user_id: Optional[int], user_name: str) -> None:
+    """A card played as a response outside the combat windows (Power of the Crown
+    against Tanto Monta's retrieval): out of turn, no impulse; a Home card counts
+    among the two a turn."""
+    tm_card_cancelled(db, game, inst)
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "tm_response_played", {
+        "faction": player.faction, "card_natural_id": inst.card.card_natural_id, "card_name": inst.card.name,
+        "against": against}, card_instance_id=inst.id)
+    if _is_home(inst.card):
+        _tm_note_hc_play(db, game, player.faction, turn, user_id, user_name, inst.card)
+
+
+def tm_witchcraft_cancelled_impulse(db: Session, game: models.CastleGame, deferred: dict,
+                                    user_id: Optional[int], user_name: str) -> Optional[str]:
+    """TM-062: "If the cancelled card was played as the event or CP for player's
+    impulse, they cannot replace it with a new selection. Instead that player
+    receives just 2CP of actions and is not able to extend the impulse."
+    The held play's card is discarded (a Home card counts among the two a turn)
+    and the impulse noted with 2 CP and no extension. Returns its player."""
+    if (deferred or {}).get("kind") != "replay_play":
+        return None
+    inst = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.id == deferred.get("instance_id")).first()
+    pl = db.query(models.CastleGamePlayer).filter(models.CastleGamePlayer.id == deferred.get("player_id")).first()
+    if not inst or not pl:
+        return None
+    card = inst.card
+    tm_card_cancelled(db, game, inst)
+    turn = _current_turn(db, game.id)
+    if _is_home(card):
+        _tm_note_hc_play(db, game, pl.faction, turn, user_id, user_name, card)
+    from .games.tm import impulses as _imp
+    if not _tm_in_action_phase(db, game) or _imp.out_of_turn_card(card.card_natural_id, card.card_type):
+        return pl.faction
+    passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+    gv = dict(game.game_variables or {})
+    st, warnings = _imp.note(gv.get("tm_impulse"), turn, pl.faction, "ops", passed,
+                             card=f"{card.name} (cancelled by Witchcraft)", cp=_imp.WITCHCRAFT_CP)
+    st = _imp.no_extension(st, turn, pl.faction, "Witchcraft")
+    gv["tm_impulse"] = st
+    _tm_save_gv(db, game, gv)
+    for w in warnings:
+        _log(db, game.id, turn, user_id, user_name, "tm_impulse_warning", {"faction": pl.faction, "warning": w})
+    return pl.faction
 
 
 def _fire_witchcraft_deferred(
@@ -9376,6 +10866,7 @@ def unpass_turn(
         _pip_set_court_intrigues_markers(game, player.faction, 0)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
+    _tm_impulse_skip(db, game, player)
 
 
 def tm_activate_toggle(
@@ -9461,7 +10952,7 @@ def tm_activate_toggle(
     if toggle_key == "peace_alcacovas":
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")
-        tm_peace_signed_cleanup(db, game)
+        tm_peace_signed_cleanup(db, game, user_id, user_name)
 
 
 def _tm_assert_not_reserved_in_headlines(
@@ -9576,6 +11067,8 @@ def advance_turn_manually(
     confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
     if not all(p.passed_current_turn for p in confirmed):
         raise ValueError("All players must pass before the turn can advance")
+    if game.game_type_code == "cos" and ((game.game_variables or {}).get("cos") or {}).get("stage") != "year_end":
+        raise ValueError("The year is not over: CASTLE's turn ends after the sixth interim")
     turn = _current_turn(db, game.id)
     return _advance_turn(db, game, user_id, user_name, turn)
 
@@ -9589,8 +11082,15 @@ def move_card_admin(
     user_id: int,
     user_name: str,
     container: Optional[int] = None,
+    deck_position: Optional[str] = None,
 ) -> None:
-    """Moderator/admin: forcibly move any card to any state/player."""
+    """The moderator: move any card to any state/player. Back into the deck,
+    `deck_position` "top" makes it the next card drawn (a mistaken draw
+    undone), "bottom" the last."""
+    if deck_position not in (None, "top", "bottom"):
+        raise ValueError("deck_position must be 'top' or 'bottom'")
+    if deck_position and target_state != "in_deck":
+        raise ValueError("deck_position only applies to a card going back into the deck")
     valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "on_colony", "nostradamus_preview", "election_committed", "headlines_committed"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
@@ -9630,6 +11130,20 @@ def move_card_admin(
     card_instance.loot_container = loot_container_value
     if target_state == "in_deck":
         card_instance.draw_order = None
+        card_instance.drawn_at = None
+        if deck_position:
+            from sqlalchemy import func as sa_func
+            agg = sa_func.min if deck_position == "top" else sa_func.max
+            edge = db.query(agg(models.CastleGameCardInstance.draw_order)).filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == card_instance.deck_type,
+                models.CastleGameCardInstance.state == "in_deck",
+                models.CastleGameCardInstance.id != card_instance.id,
+            ).scalar()
+            if edge is None:                       # an unordered deck: nulls are drawn last
+                card_instance.draw_order = 0 if deck_position == "top" else None
+            else:
+                card_instance.draw_order = edge - 1 if deck_position == "top" else edge + 1
     db.flush()
 
     log_data = {
@@ -9641,6 +11155,8 @@ def move_card_admin(
     }
     if loot_container_value is not None:
         log_data["container"] = loot_container_value
+    if target_state == "in_deck" and deck_position:
+        log_data["deck_position"] = deck_position
     _log(db, game.id, turn, user_id, user_name, "admin_move_card", log_data)
 
 

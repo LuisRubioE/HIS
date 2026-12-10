@@ -66,3 +66,113 @@ def test_upkeep_orders_plague_moriscos_and_markers_off():
 def test_upkeep_with_nothing_to_do_says_only_the_turn():
     info, ms = W.upkeep(_board([]), 2, lambda n: [1] * n)
     assert info == {"turn": 2}
+
+
+# ── 8.1: leaders back from the Turn Track ─────────────────────────────────────
+
+def _tt_board(ids, drop=()):
+    import copy
+    from app.castle.deck_engine import _tm_board_def
+    from app.castle.games.tm import engagement as E
+    ms = [copy.deepcopy(m) for m in _tm_board_def()["initial"]
+          if not (m.get("kind") == "leader" and m.get("id") in ids) and m.get("space") not in drop]
+    ms += [{"kind": "leader", "space": "turn_track", "id": i} for i in ids]
+    gv = {"tm_board": True, "tm_markers": ms}
+    return gv, ms, E.board(gv, 2)
+
+
+def test_leaders_on_the_turn_track_come_back_home():
+    """An army leader to a controlled home key; a naval leader to a friendly home port, where its fleet is."""
+    gv, ms, b = _tt_board(["el_zagal", "ferdinand_aragon", "a_leon", "bernat", "kemal_reis"])
+    ch = {c["leader"]: c["space"] for c in W.turn_track_leaders(ms, b)}
+    assert ch == {"El Zagal": "Granada", "Ferdinand": "Zaragoza", "Lion of the Seas": "Lisbon",
+                  "Bernat": "Denia", "Kemal Reis": "Melilla"}
+    assert not any(m.get("space") == "turn_track" for m in ms)
+
+
+def test_a_leader_with_no_home_space_waits_on_the_turn_track():
+    from app.castle.deck_engine import _tm_board_def
+    from app.castle.games.tm import engagement as E
+    gv, ms, _b = _tt_board(["el_zagal"])
+    nasrid = [sid for sid, sp in _tm_board_def()["spaces"].items() if "nasrid" in (sp.get("home"), sp.get("home2"))]
+    for sid in nasrid:                                   # Castile holds every Nasrid home space
+        ms[:] = [m for m in ms if not (m.get("kind") == "control" and m.get("space") == sid)]
+        ms.append({"kind": "control", "space": sid, "power": "castile"})
+    ch = W.turn_track_leaders(ms, E.board(gv, 2))
+    assert ch == [{"leader": "El Zagal", "change": "back from the Turn Track", "space": None}]
+    assert {"kind": "leader", "space": "turn_track", "id": "el_zagal"} in ms
+
+
+def test_a_new_leader_with_nowhere_to_enter_is_not_lost():
+    """8.1: 'leave the leader on the Turn Track and try again next turn' (it used to vanish)."""
+    from app.castle.deck_engine import _TM_LEADER_TABLE
+    turn, row = next((t, r) for t, rows in sorted(_TM_LEADER_TABLE.items()) for r in rows if r[0] == "add")
+    _action, lid, new_id, power = row
+    from app.castle.deck_engine import _tm_board_def
+    from app.castle.games.tm import engagement as E
+    gv, ms, _b = _tt_board([])
+    for sid, sp in _tm_board_def()["spaces"].items():
+        if power in (sp.get("home"), sp.get("home2")):
+            ms[:] = [m for m in ms if not (m.get("kind") == "control" and m.get("space") == sid)]
+            ms.append({"kind": "control", "space": sid, "power": "france" if power != "france" else "castile"})
+    W.table_leaders(ms, turn, False, E.board(gv, turn))
+    assert {"kind": "leader", "space": "turn_track", "id": new_id or lid} in ms
+
+
+def test_the_turn_change_brings_the_turn_track_leaders_back(new_game, db, monkeypatch):
+    """Through the real turn advance: the Turn Track is emptied into the pool except TM's
+    leaders, whom the new turn's Card Draw Phase puts back on the map (8.1)."""
+    import copy
+    from app.castle import deck_engine, models as cm
+    from app.castle.deck_engine import _tm_board_def
+    g = new_game("tm")
+    game = db.get(cm.CastleGame, g["id"])
+    ms = [copy.deepcopy(m) for m in _tm_board_def()["initial"] if not (m.get("kind") == "leader" and m.get("id") == "el_zagal")]
+    ms += [{"kind": "leader", "space": "turn_track", "id": "el_zagal"},
+           {"kind": "unit", "space": "turn_track", "ctype": "spain.ns", "v": 1, "face": "S"}]
+    gv = dict(game.game_variables or {}, tm_board=True, tm_markers=ms)
+    deck_engine._tm_save_gv(db, game, gv)
+    db.commit()
+    monkeypatch.setattr(deck_engine, "_tm_winter_upkeep", lambda *a, **k: None)
+    monkeypatch.setattr(deck_engine, "_tm_victory_phase", lambda *a, **k: None)
+    deck_engine._advance_turn(db, game, None, "test", game.current_turn)
+    db.commit()
+    after = db.get(cm.CastleGame, g["id"]).game_variables["tm_markers"]
+    assert not any(m.get("space") == "turn_track" for m in after)                  # the squadron back to the pool
+    assert {"kind": "leader", "space": "granada", "id": "el_zagal"} in after       # El Zagal home
+
+
+def _nasrid_non_keys():
+    from app.castle.deck_engine import _tm_board_def
+    d = _tm_board_def()
+    taken = {m.get("space") for m in d["initial"] if m.get("kind") == "unit"}
+    return [s for s, sp in sorted(d["spaces"].items())
+            if sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key" and s not in taken]
+
+
+def _militia_in(ms, sid):
+    return sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == sid
+               and m.get("ctype") == "morisco.reg.2-1")
+
+
+def test_moriscos_in_winter_place_their_militia_from_the_pool():
+    a, b = _nasrid_non_keys()[:2]
+    gv = _board([{"kind": "control", "space": a, "power": "nasrid"},
+                 {"kind": "unit", "space": a, "ctype": "morisco.reg.1", "v": 1},
+                 {"kind": "control", "space": b, "power": "nasrid"},
+                 {"kind": "piece", "type": "moriscos_up", "space": b}])
+    info, ms = W.upkeep(gv, 3, lambda n: [5] * n)
+    rows = {r["what"]: r for r in info["morisco"]}
+    assert rows["regular"]["militia"] == 2 and _militia_in(ms, a) == 2
+    assert rows["uprising"]["die"] == 5 and rows["uprising"]["militia"] == 1 and _militia_in(ms, b) == 1
+    assert not any(m.get("kind") == "control" and m.get("space") in (a, b) and m.get("power") == "nasrid" for m in ms)
+    assert not any(m.get("type") == "moriscos_up" for m in ms)
+
+
+def test_moriscos_in_winter_place_no_militia_when_the_pool_is_empty():
+    a, c = _nasrid_non_keys()[0], _nasrid_non_keys()[2]
+    full = [{"kind": "unit", "space": c, "ctype": "morisco.reg.2-1", "v": 2, "face": "M"} for _ in range(4)]
+    gv = _board([{"kind": "control", "space": a, "power": "nasrid"},
+                 {"kind": "unit", "space": a, "ctype": "morisco.reg.1", "v": 1}] + full)
+    info, ms = W.upkeep(gv, 3, lambda n: [5] * n)
+    assert info["morisco"][0]["militia"] == 0 and _militia_in(ms, a) == 0 and _militia_in(ms, c) == 8

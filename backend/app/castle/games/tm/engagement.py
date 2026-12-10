@@ -86,7 +86,7 @@ def _ms(gv) -> list:
 def _power(m) -> Optional[str]:
     d = de._tm_board_def()
     if m.get("kind") == "unit":
-        return (d["catalog"].get(m.get("ctype")) or {}).get("power")
+        return de._tm_unit_power(m, d)
     if m.get("kind") == "leader":
         return (d["leaders"].get(m.get("id")) or {}).get("power")
     return None
@@ -261,7 +261,50 @@ def mover_powers(picks: list) -> List[str]:
     return out
 
 
+INDEPENDENT_POWERS = ("independent", "guanche", "tribal")
+
+
+def uprising_spaces(gv) -> set:
+    return {m.get("space") for m in _ms(gv) if m.get("kind") == "piece" and m.get("type") == "moriscos_up"}
+
+
+def unrest_spaces(gv, powers) -> set:
+    """The spaces in Unrest for these powers: the Unrest markers, and the Morisco Uprising
+    markers, which "act as if they are in Unrest for all powers except the Nasrid" (20.1)."""
+    out = {m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"}
+    if not set(powers or []) <= {"nasrid", "morisco"}:
+        out |= uprising_spaces(gv)
+    return out
+
+
+def power_player(gv, power: Optional[str]) -> Optional[str]:
+    """The player who commands a power's units: a major's own, a minor's ally (21.3), the
+    Papacy's ally or, with the Muslim's Borgia and Alexander VI, the Muslim (21.7)."""
+    pl = player_of(power)
+    if pl or not power:
+        return pl
+    if power == "papacy":
+        from . import borgia as BG
+        return BG.papal_player(gv)
+    return minor_player(gv, [power])
+
+
+def mover_player(gv, picks: list) -> Optional[str]:
+    """The player moving these picks; Borgia (an independent leader) is the player's he serves (TM-120)."""
+    for q in mover_powers(picks):
+        pl = power_player(gv, q)
+        if pl:
+            return pl
+    if any((p.get("item") or {}).get("id") == "borgia" for p in picks):
+        return (gv or {}).get("tm_borgia_by")
+    return None
+
+
 def _enemy_of(gv, powers, q) -> bool:
+    """At war with q; and independent units (21.8) defend against any power that enters
+    their space, as an inactive minor does (21.1)."""
+    if q in INDEPENDENT_POWERS and not all(p in INDEPENDENT_POWERS for p in powers):
+        return True
     return any(at_war(gv, p, q) for p in powers)
 
 
@@ -338,17 +381,19 @@ def state(gv) -> Optional[dict]:
     return st if isinstance(st, dict) and st.get("step") != "done" else None
 
 
-def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
-    """Does this move open the 13.1 sequence? A land move along a connection
-    with an enemy in the destination or next to it able to intercept."""
-    if not enabled(gv) or not picks or any(mv.pick_cat(p) != "land" for p in picks) or not edge(frm, to):
+def needs_sequence(gv, turn, frm: str, to: str, picks: list, transport: bool = False) -> bool:
+    """Does this move open the 13.1 sequence? A land move along a connection (or the
+    landing of a naval transport, 16.3 step 3) with an enemy in the destination or
+    next to it able to intercept."""
+    if not enabled(gv) or not picks or any(mv.pick_cat(p) != "land" for p in picks) or not (edge(frm, to) or transport):
         return False
     powers = mover_powers(picks)
-    mp = player_of(powers[0]) if powers else None
+    mp = mover_player(gv, picks)
     return bool(defenders_in(gv, to, powers) or intercept_candidates(gv, turn, frm, to, powers, mp))
 
 
-def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optional[list] = None) -> dict:
+def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optional[list] = None,
+          cost: Optional[int] = None, transport: bool = False) -> dict:
     """The 13.1 sequence for a move into the enemy. warnings: what the move
     breaks (castle/games/tm/movecheck.py), for the journal; None from callers
     that did not check it (then only the formation size is noted)."""
@@ -358,17 +403,25 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
     why = mv.problem(gv, frm, to, picks, port.turn())
     if why:
         raise Refused(why)
-    powers = mover_powers(picks)
-    mover = player_of(powers[0])
+    relocate(gv, frm, to, picks)        # the counters must allow the split now (5.3), not when it enters:
+    powers = mover_powers(picks)        # refused there, it would stop whoever answers last
+    mover = mover_player(gv, picks)
     units, leaders = picked(gv, frm, picks)
     limit, _bonus = sp.formation_limit(leaders, units)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "turn": port.turn(), "mover": mover,
-          "powers": powers, "from": frm, "to": to, "picks": picks, "cost": 2 if edge(frm, to) == "pass" else 1,
+          "powers": powers, "from": frm, "to": to, "picks": picks,
+          "cost": cost if cost is not None else 2 if edge(frm, to) == "pass" else 1,
           "step": "rains", "waiting": [p for p in port.players() if p != mover], "notes": [],
           "cands": None, "ci": 0, "iwin": None, "tried": [], "avoiders": None, "ai": 0, "pending": None}
     if warnings is None and n_units(units) > limit:
         st["notes"].append(f"formation of {n_units(units)} units over its limit of {limit} (5.1)")
+    if transport:
+        st["transport"] = True          # 16.3: lands from the sea; beaten, it is eliminated
+        st["notes"].append("naval transport: the landing is treated as a move; if it loses the field battle, "
+                           "the transported units are eliminated and their leaders captured (16.3)")
     gv = dict(gv, tm_engagement=st)
+    from .movecheck import morisco_mark
+    morisco_mark(gv, port.turn(), picks)
     port.save_gv(gv)
     port.log("tm_engage_start", {"id": st["id"], "mover": mover, "from": mv.place_name(frm), "to": mv.place_name(to),
                                  "what": describe(gv, frm, picks),
@@ -379,9 +432,26 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
 # 21.1, 21.3, 21.8: a minor power's units answer through the player it is allied
 # to; an inactive minor or an independent has no player, and its units "simply
 # defend": the server answers for it at once with what follows.
-STAND_IN = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("stay", {}),
+def _stand_in_retreat(st):
+    """21.1: an inactive minor (or independents) that lost keeps up to four units inside its
+    fortification and loses the rest; in an open space it retreats where it can."""
+    pend = st.get("pending") or {}
+    room = int(pend.get("inside_max") or 0)
+    if room:
+        inside = []
+        for p in [x for x in pend.get("avail") or [] if x.get("cls")]:
+            k = min(int(p.get("n") or 0), room)
+            if k:
+                inside.append({"cls": p["cls"], "n": k})
+                room -= k
+        return "retreat", {"to": None, "inside": inside}
+    return "retreat", {"to": (pend.get("destinations") or [None])[0], "inside": []}
+
+
+# 21.1: with four units or fewer an inactive minor (or independents) always withdraws inside
+STAND_IN = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("withdraw", {}),
             "charge": ("no_charge", {}), "combat": ("done", {}),
-            "retreat": lambda st: ("retreat", {"to": ((st.get("pending") or {}).get("destinations") or [None])[0], "inside": []}),
+            "retreat": _stand_in_retreat,
             "break": lambda st: ("break", {"to": ((st.get("pending") or {}).get("destinations") or [None])[0]})}
 
 
@@ -390,6 +460,11 @@ def minor_player(gv, powers) -> Optional[str]:
     from . import diplomacy as dip
     mins = dip.minors(gv)
     for q in powers or []:
+        if q == "papacy":
+            from . import borgia as BG
+            if BG.papal_player(gv):
+                return BG.papal_player(gv)
+            continue
         ctrl = (mins.get(q) or {}).get("control")
         if ctrl and player_of(ctrl):
             return player_of(ctrl)
@@ -425,8 +500,10 @@ def busy_text(st: dict) -> str:
     who = lambda p: {"muslim": "Muslim", "portugal": "Portugal", "spain": "Spain", "france": "France"}.get(p, p)
     if st.get("kind") == "assault":
         what = f"{who(st.get('mover'))}'s assault on {mv.place_name(st.get('to'))}"
+    elif st.get("kind") == "ocean_piracy":
+        what = f"{who(st.get('mover'))}'s Nao piracy in {mv.place_name(st.get('to'))} against {who(st.get('target'))}"
     elif st.get("kind") == "piracy":
-        what = f"{who(st.get('mover'))}'s piracy in {mv.place_name(st.get('to'))} against {who(st.get('target'))}"
+        what = f"{who(st.get('mover'))}'s piracy in {mv.place_name(st.get('to'))} against {mv.power_name(st.get('target'))}"
     else:
         what = (f"{who(st.get('mover'))}'s {'naval ' if st.get('kind') == 'naval' else ''}move "
                 f"{mv.place_name(st.get('from'))} → {mv.place_name(st.get('to'))}")
@@ -470,12 +547,20 @@ def _advance(port: Port) -> dict:
             if out is not None:
                 return out
         if not st or st.get("step") == "done" or st.get("waiting"):
+            if (not st or st.get("step") == "done") and (gv.get("tm_maximilian") or {}).get("due"):
+                from . import maximilian as MX      # 20.7 step 2: the round waiting for this to end
+                return MX.round_(port)
             return st
         if st.get("losses"):
             st = _ask_losses(port, gv, st)
             _set(port, st)
             continue
         step = st["step"]
+        if step.startswith("x_"):
+            from . import ocean_piracy as OP        # piracy on the Exploration Map (16.5)
+            st = OP.advance(port, st)
+            _set(port, st)
+            continue
         if step.startswith("p_"):
             from . import piracy as PI              # piracy (16.4)
             st = PI.advance(port, st)
@@ -540,6 +625,9 @@ def _close_unasked(port: Port, st: dict) -> dict:
     """A window nobody wants to be asked in closes at once, as if all had passed."""
     step = st["step"]
     st["waiting"] = []
+    if step.startswith("x_"):
+        from . import ocean_piracy as OP
+        return OP.window_closed(port, st)
     if step.startswith("p_"):
         from . import piracy as PI
         return PI.window_closed(port, st)
@@ -602,10 +690,17 @@ def _enter(port: Port, st: dict) -> None:
 
 
 def capture(gv: dict, leader_ids: list, captor: str) -> dict:
-    """Leaders to the captor's dungeon; 1 VP for a first capture (the Leader captured marker)."""
+    """Leaders to the captor's dungeon; 1 VP for a first capture (the Leader captured marker).
+    With no player to take them (Independents, 14.1 step 9; an inactive minor, the owner's
+    ruling of 4 Dec 2026) they go to the Turn Track and return next turn."""
     if not leader_ids:
         return gv
     gv = copy.deepcopy(gv)
+    if captor not in IMPULSE:
+        for m in gv.get("tm_markers") or []:
+            if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") in leader_ids:
+                m["space"] = "turn_track"
+        return gv
     for m in gv.get("tm_markers") or []:
         if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") in leader_ids:
             m["space"] = f"dungeon.{captor}"
@@ -762,6 +857,14 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
     if player not in (st.get("waiting") or []):
         raise Refused("Nothing for you to answer now")
     step, ctx = st["step"], st.get("pending") or {}
+    if step.startswith("m_"):
+        from . import maximilian as MX              # 20.7 step 2: France's refuge or field
+        return MX.answer(port, st, player, action, data)
+    if step.startswith("x_"):
+        from . import ocean_piracy as OP
+        st = OP.answer(port, st, player, action, data)
+        _set(port, st)
+        return _advance(port)
     if step.startswith("p_"):
         from . import piracy as PI
         st = PI.answer(port, st, player, action, data)
@@ -861,12 +964,19 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             raise Refused("A leader alone in a space may not avoid battle (13.3)")
         mover_units, _ml = picked(gv, st["to"], st["picks"])
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
-        dice = port.roll(2, f"TM 13.3 avoid battle in {mv.place_name(st['to'])}")
-        total = sum(dice) + best_br(leaders) + cav
-        ok = total >= 9
-        port.log("tm_engage_avoid", {"id": st["id"], "player": player, "tried": True, "to": mv.place_name(dest),
-                                     "what": describe(gv, st["to"], picks), "dice": dice, "br": best_br(leaders), "cav": cav,
-                                     "total": total, "success": ok})
+        from .impulses import lost_here
+        if units and n_units(units) <= lost_here(gv.get("tm_impulse"), st["turn"], st["to"], ctx["powers"]):
+            # 13.3: every unit lost a field battle earlier in this impulse: it avoids battle without a roll
+            ok = True
+            port.log("tm_engage_avoid", {"id": st["id"], "player": player, "tried": True, "to": mv.place_name(dest),
+                                         "what": describe(gv, st["to"], picks), "automatic": True, "success": True})
+        else:
+            dice = port.roll(2, f"TM 13.3 avoid battle in {mv.place_name(st['to'])}")
+            total = sum(dice) + best_br(leaders) + cav
+            ok = total >= 9
+            port.log("tm_engage_avoid", {"id": st["id"], "player": player, "tried": True, "to": mv.place_name(dest),
+                                         "what": describe(gv, st["to"], picks), "dice": dice, "br": best_br(leaders), "cav": cav,
+                                         "total": total, "success": ok})
         pend = {"dest": dest, "picks": picks, "player": player, "powers": ctx["powers"]}
         st["waiting"], st["pending"] = [], None
         if ok:
@@ -905,6 +1015,8 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             return _advance(port)                 # the battle opens now (it used to wait for nothing)
         raise Refused("Withdraw or stay")
     if step == "after_withdraw":
+        if action == "back" and st.get("transport"):
+            raise Refused("A naval transport ends in port: it cannot go back by sea (16.3)")
         if action == "back":
             gv2 = relocate(gv, st["to"], st["from"], picks_of(gv, st["to"], st["powers"]))
             st["step"], st["waiting"], st["pending"] = "done", [], None
@@ -975,7 +1087,12 @@ def remove_units(gv: dict, sid: str, picks: list) -> dict:
         if not p.get("cls") or not p.get("n"):
             continue
         t = sum(int(m.get("v") or 0) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and sp._cls(m) == p["cls"])
-        nxt = sp._remake(ms, p["cls"], [(sid, max(0, t - p["n"]))])
+        left = max(0, t - p["n"])
+        nxt = sp._remake(ms, p["cls"], [(sid, left)])
+        if nxt is None:                 # 5.3: change made with the class's stacks elsewhere
+            nxt = sp._remake_anywhere(ms, p["cls"], sid, left)
+        if nxt is None:                 # a loss is always made; the Force pool view shows the counters
+            nxt = sp._remake_anywhere(ms, p["cls"], sid, left, beyond_pool=True)    # overdrawn, to tidy by hand
         if nxt is None:
             raise Refused(f"{mv.cls_label(p['cls'])}: the pool cannot re-make that stack")
         ms = nxt

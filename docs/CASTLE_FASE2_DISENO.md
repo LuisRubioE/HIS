@@ -313,3 +313,533 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **Interpretaciones (para confirmar)**: el objetivo es un jugador (sus potencias juntas: el texto dice «una potencia mayor», pero España, por ejemplo, es Castilla y Aragón con una sola flota); «la piratería de cualquier líder naval presente» se suma; la piratería del musulmán con algún corsario en la pila cuenta en el registro de corsarios, sin él en fichas de PV.
 - **De paso, en la página**: el enlace naval de Sevilla con el golfo de Cádiz sale como «port (only with Jerez, 16.8)» en el desplegable de destinos.
 - Comprobado: 18 pruebas sobre el mapa real con dados fijos (las bajas de los piratas; el reparto justo; lo que se rechaza y lo que avisa; el marcador y el caso por evento; los dados del objetivo: fortalezas sí, llaves no, escuadras sí, corsarios no, la Orden Militar; los piratas hundidos; el reparto aceptado y el rechazado; el registro de corsarios con su tope de 12; Torrential Rains; la ruta). En un navegador real: el jugador español inicia la piratería desde su página, el diálogo, el marcador colocado; con barcos portugueses al lado, sus dados hunden una escuadra; sin ellos, el atacado elige en el diálogo de recompensas y el servidor roba la carta al azar.
+
+**Decisiones del responsable (24 de noviembre, tras el 6b)**:
+- **Una sola España**: Castilla y Aragón tienen una sola política exterior (y una sola ficha de control). Por eso **las dos están en guerra con los Beltranejos y con los catalanes** (corrige lo del PR 5, que solo ponía a los Beltranejos contra Castilla y a los catalanes contra Aragón): un aragonés que entra donde hay Beltranejos combate, y un castellano con catalanes también.
+- **El objetivo de la piratería es una potencia mayor**, con Castilla y Aragón como una sola España: España, Portugal, los Beltranejos, Francia, Cataluña, los nazaríes o el Norte de África. Sus puertos y sus barcos son los de esa potencia; la carta robada y el reparto de recompensas, de su jugador. No se puede piratear a una potencia propia (Portugal a los Beltranejos, por ejemplo).
+- **Una pila musulmana mixta**, con corsarios y escuadras, piratea «con corsarios»: el PV va al registro de corsarios.
+- **La piratería de los líderes**: nunca coinciden dos con valor de piratería en la pila de un pirata (Barbarroja entra al salir Kemal Reis de juego, 20.2; Kemal Reis solo vuelve para la guerra exterior, fuera del mapa; Casanove es francés). Sumar o tomar el mejor da lo mismo.
+
+**6c hecho (24 de noviembre): la piratería en el mapa de exploración (16.5).** `castle/games/tm/ocean_piracy.py`, en la misma ranura, con pasos `x_…`. Con esto el PR 6 queda completo.
+- **El detonante**: el mismo diálogo «☠ Piracy…», en modo «Exploration Map»: una Nao propia en una Zona Oceánica y un jugador con asentamiento en ella (`POST /tm/nao-piracy`). Se rechaza solo lo imposible; **avisan** Francia en guerra con la Alianza Norteafricana y los límites de marcadores, compartidos con el mapa principal. El marcador de piratería va a la zona (salvo por evento); Torrential Rains la prohíbe.
+- **Los dados del objetivo**: 1 por asentamiento suyo con Fortaleza en la zona, 1 por escuadra suya (escolta) en la zona, 2 como defensor. Dos impactos sacan la Nao del juego, con su botín; uno la daña, o la saca si ya estaba dañada.
+- **Los dados de la Nao**: su piratería (P), más 1 si está dañada o el objetivo tiene un solo asentamiento allí, si no 2.
+- **Las recompensas**, que elige el atacado con el mismo reparto justo: una escuadra suya en la zona o en una contigua (al Turn Track); un recurso de uno de sus asentamientos allí, al azar con los dados verificables, o elegido por el atacado si tiró algún dado de fortaleza; 1 PV de piratería (ficha, hasta 6 entre escuadras y Naos).
+- **El botín**: cada Nao del mapa tiene su propia caja de botín (`game_variables.tm_nao_loot = {nao: caja}`, de las que ya tenía cada jugador para el botín), asignada al tomar su primer recurso. Una Nao sana lleva dos, una dañada uno; si se pasa, el pirata elige qué conserva (los nombres los ve solo él: la página los pide en privado). El diario **no nombra el recurso** robado.
+- **La vuelta a casa**: el pirata elige; si vuelve, sus recursos pasan al almacén, revelados como en el Invierno (18.8: PV, carta, unidades), y la Nao al Turn Track.
+- **Interpretación, confirmada por el responsable (29 de noviembre)**: «1 die for each naval squadron in the target Ocean Zone» son las escoltas del objetivo, no cualquier escuadra.
+- **Corregido después (29 de noviembre)**: las rutas manuales que ya existían para mover recursos de asentamientos (a la mano, al botín, al azar de una Zona Oceánica, y las del Invierno) escribían en el diario el nombre del recurso, que llegaba a todos los navegadores aunque la página no lo mostrara. Ahora no se nombra cuando va a una mano o a un botín, donde queda oculto; un recurso descartado sí (se aparta boca arriba, 6.3).
+- Comprobado: 16 pruebas (la Nao bajo el fuego; los dados del objetivo; lo que se rechaza y lo que avisa; hundida con su botín; dañada; el recurso bajo la Nao; con fortaleza, el atacado elige el asentamiento; el reparto rechazado; el exceso de carga; la vuelta a casa; Torrential Rains; y la ruta con la base de datos real: un recurso de Cabo Verde al botín, revelado al volver, +1 PV, sin nombre en el diario). En un navegador real: el diálogo en modo Nao, la Nao hundida a la primera y, con otros dados, ilesa, sin impactos, y de vuelta a casa con el botón.
+
+**La ficha de Fernando (24 de noviembre, decisión del responsable)**: es una sola ficha de dos caras (20.5): la bicolor, Aragón y Castilla, con la que manda tropas de las dos (5.1), y el reverso rojo, solo Corona de Aragón, desde «Isabella Dies, Crown of Castile Split» («Ferdinand can only command Aragonese units»). La aplicación modela las caras como dos líderes (`ferdinand`, `ferdinand_aragon`) y la disposición inicial ponía en Zaragoza la roja. Ahora:
+- las partidas nuevas empiezan con la **bicolor** en Zaragoza (`tm-board.json` y el generador);
+- al aplicarse la sucesión de Fernando II (la carta, por cualquier camino: evento, titular, forzada en Invierno), el servidor **le da la vuelta a la ficha** donde esté, y el diario lo dice; los desplazamientos de 20.5 siguen a mano;
+- la cara roja **solo manda aragoneses** (5.1 en las comprobaciones del PR 5, el asalto y el despliegue de primavera);
+- la página nunca ofrece poner las dos caras a la vez.
+- **Con «Cardinal Cisneros Regent» vuelve a la bicolor** (decisión del responsable: Cisneros anula las restricciones de la muerte de Isabel). Por eso la cara se **deriva del gobernante de España** (roja mientras sea Fernando II) y el servidor la pone bien **después de cada escritura** (`castle/derived.py`), como los PV: así se corrigen solas las **partidas ya empezadas** con la roja, en su próxima jugada. Solo en el mapa: un Fernando cautivo conserva su nombre en la mazmorra (la lista de cautivos de la Diplomacia lo guarda) hasta que vuelve; y nunca con una secuencia abierta, que guarda los líderes por su nombre.
+- **Dos casos congelados cambian, a propósito** (G6): `tm_full_4turns` y `tm_scripted_4turns` empezaron con la roja en Zaragoza; ahora su primera escritura la pone bicolor. Comprobado antes de regenerar: todos los comandos se reproducen (311 y 244), la única parte del estado que cambia es `gv.tm_markers` (el nombre de la ficha), las tiradas idénticas. La primera versión renombraba también al Fernando cautivo y rompía un rescate de la partida guionizada: por eso solo en el mapa.
+
+## 15. PR 7: IE
+
+**La ficha automática de industrialización (29 de noviembre, a petición de un jugador)**: cada potencia marca en su panel de Acciones la ficha «auto industrialization» (12.13, 20.6) cuando falla su tirada; todos la ven («⟳ auto» en la tabla de jugadores), el diario la anota y sobrevive al reinicio de fin de turno.
+
+**7a hecho (30 de noviembre): el paso de Industrialización de la Fase Final (20.6) lo hace el servidor.** `castle/games/ie/industrialize.py` y `deck_engine.ie_industrialize`.
+- **Las respuestas de la mesa de pruebas de IE** (las tres, sí): un paso posterior de la Fase Final usa la industria nueva, así que un **botón** resuelve el paso 6 en su momento («Run Industrialization (20.6) for everyone», en el panel de Acciones, para cualquier jugador o el moderador, una vez por turno), y si nadie lo pulsa se resuelve al avanzar el turno (para que nunca se pierda una tirada); el +1 por dominar la Proyección de Poder lo calcula el servidor con los valores que ya lleva; el Otomano anota sus CP (de Modernización) en el mismo panel y necesita 6.
+- **Por cada potencia con CP en industrialización**: con la ficha automática, industrializa sin tirar; si no, un dado (verificable) + los CP + 1 si domina la Proyección de Poder; 5 o más, 6 para Rusia y el Otomano. Si industrializa, su ficha de industria sube una casilla (nunca más allá de la última de su escala) y descarta la ficha automática; si falla, la toma. Los CP del turno vuelven a cero.
+- **La dominación de la Proyección de Poder (3.3)**: las dos potencias con más; si hay empate por el segundo puesto, ninguna de las empatadas. Decisiones mías donde el texto calla: tres o más empatadas arriba, ninguna (el segundo puesto queda empatado); con 0, nadie domina.
+- **Fuera**: el bloqueo de la Gran Guerra que baja el máximo de industria (29.1) y el resto de la Fase Final.
+- Comprobado: 10 pruebas (quién domina, caso por caso; la tirada y los umbrales; el botón para todos, una sola vez; el tope de la escala; la red al avanzar el turno). En un navegador real: Alemania anota 3 CP, pulsa el botón: «die 4 + 3 CP = 7 (needs 5): success · industry 1 → 2»; en la disposición inicial domina solo el Reino Unido (Francia y Rusia empatan a 3 por el segundo puesto).
+
+**7b-1 hecho (30 de noviembre): los pasos 20.2, 20.5, 20.7, 20.8 y 20.10 de la Fase Final los hace el servidor, con el Militarismo (20.1).** `castle/games/ie/end_phase.py` y `deck_engine.ie_end_phase_steps`.
+- **Militarismo (20.1)**: cada jugador elige en su panel de Acciones «un paso de ejército» (que coloca a mano, como antes) o «mantener el fuerte de X». El servidor comprueba que el fuerte es suyo y no es de nivel 3 (12.12). La elección vale para el turno en que se hace.
+- **El botón «Run End Phase steps»** (cualquier jugador o el moderador, una vez por turno, fuera de la Gran Guerra, con el mapa en uso). Si nadie lo pulsa, se ejecuta al avanzar el turno, antes de la industrialización. Hace:
+  - **20.2**: todos los fuertes bajan un nivel; los de nivel 1 salen; los mantenidos se quedan; el de la India nunca se degrada (33.2.3).
+  - **20.5**: cada marcador de mano de obra, con las tablas de las hojas de jugador (Alemania, Francia, Austria: 0–2, 3–5, 6–8, 9–11, 12+ dan 1 a 5; Rusia, con todas sus llaves y +2 con el Transiberiano: 2 a 6; Reino Unido: 1 a 3 por llaves territoriales y la colonial aparte, 4, 8, 12 y 17 llaves dan 1 a 4; Otomano: 1 a 4 y la árabe aparte, 6 llaves árabes dan 2). Francia +1 con 6 llaves coloniales. Comprobado: la disposición impresa sale idéntica. Los ejércitos de más se listan en el diario y los quita su jugador (a su elección, como dice 20.5).
+  - **Los dos bonos, para siempre** (respuesta de la mesa, con un hilo del foro: «permanent»): Imperial Germany cuando Alemania controla todos los espacios de unificación alemana (sus marcadores de alianza y diplomacia cuentan, 33.1.1); A New Way Forward con 4 nacionalidades con **plena ciudadanía** (no basta con los derechos) de las que Austria controla un espacio; los italianos son los espacios de unificación italiana (decisión del responsable). Se anotan en `game_variables.ie_manpower_bonus` y siguen aunque luego se pierda la condición.
+  - **20.7**: todo marcador de tregua en el tablero es una tregua en vigor (decisión del responsable): las de un turno salen, las de dos pasan a uno.
+  - **20.8**: las guerras de independencia en +1 independizan su espacio: el marcador sale y el diario lo anuncia, con el jugador que pierde 1 de estabilidad; el desplazamiento (5.7) y la estabilidad, a mano. Las de 0 pasan a +1. La mano de obra se calcula antes, como ordena el reglamento.
+  - **20.10**: la Tensión Mundial baja una casilla, nunca por debajo de 0.
+- **Fuera, a mano**: 20.3 (construcción de menores), 20.4 (barcos a puerto). **Pendiente, 7b-2**: la resolución de alianzas (20.9, 8.6), con la pregunta al jugador cuando empata.
+
+**7b-2 hecho (30 de noviembre): la Resolución de Alianzas (8.6) la hace el servidor**, en la Fase Final (20.9) y para los eventos Shifting Alliances y Alliance System. `castle/games/ie/alliances.py`, `deck_engine.ie_alliance_resolution` e `ie_alliance_choose`.
+- **El botón «Resolve alliances»** del panel de Acciones, con el motivo: «End Phase (20.9)», una vez por turno, o uno de los dos eventos, sin límite. Si nadie hace la del 20.9, la hace el avance de turno.
+- **Las reglas**: el orden por influencia total en el MPIT, los empates por orden de turno (4.3); un solo tipo de influencia, desplazamiento sin tirada; dos o tres, un dado por tipo más su influencia, hacia el resultado más alto; 10 o más de ventaja, dos desplazamientos (8.6.1); hacia la otra alianza se pasa antes por la Neutralidad; hacia la Neutralidad se para en ella; nunca a una alianza con tres jugadores (8.4; Italia ni cuenta ni se detiene); una tirada que no puede cambiar nada no se hace (como Rusia en 8.7); Italia, unificada, repite sus empates. Después, el marcador del MPIT de la nueva posición a 1 y los otros dos a 0 (8.5).
+- **El empate de un jugador** detiene la resolución (`game_variables.ie_alliance_res`) hasta que ese jugador elige en su panel; los demás ven a quién se espera. Si el avance de turno la encuentra a medias, o tiene que hacerla él, los empates los decide un dado verificable, porque ya no se puede preguntar a nadie: el diario lo dice.
+- **Decisiones mías**, donde el reglamento calla: Italia resuelve después de los jugadores con su misma influencia; el aviso de crisis (23.0) si la Tensión Mundial está en 5 al terminar, sin tirarla.
+- Comprobado: el ejemplo 8.7 completo con sus dados (Alemania elige la Triple Alianza en el empate, Rusia sin tirada, Austria vuelve a la Neutralidad, Francia se compromete), el doble desplazamiento del ejemplo 8.6.1, el paso por la Neutralidad, el máximo de tres, Italia, la pausa del empate y la elección con la base de datos, la red del avance de turno. En un navegador real: la resolución completa y un empate de Alemania elegido con sus botones.
+
+**7c-1a hecho (30 de noviembre): la batalla terrestre (18.0) la calcula y la tira el servidor.** `castle/games/ie/battle.py`, `deck_engine.ie_land_battle_*`. El primer corte del 7c; en el 7c-1b, las pérdidas, la retirada y el avance.
+- **Desde el mapa**: en el panel de un espacio con unidades propias, «⚔ Land battle» con los espacios adyacentes que tienen unidades o un fuerte de otros (o los rebeldes del propio espacio). Un recuadro sobre el mapa muestra la batalla a los dos lados.
+- **Lo que el servidor saca del mapa**: las fuerzas principales; el atacante principal (el jugador activo) y el defensor principal (el jugador con unidades allí, que puede elegir entre los jugadores presentes; si no, la potencia con más ejércitos); la potencia de fuego (ejército 2, reducido 1; EF 2 solo contra rebeldes y EF, 0 contra ejércitos; el fuerte, su nivel, para el defensor); la estabilidad baja (la peor de las potencias jugadoras de la fuerza principal, con las filas de las hojas: Otomano turco y árabe aparte, los ejércitos indios solo con la India inestable; una menor sola nunca); el ataque por conexión difícil o severa, -1; solo ejércitos reducidos, -1 (no defendiendo en un fuerte).
+- **El apoyo (18.3)** que puede dar cada lado: hasta dos espacios adyacentes, no solo por conexiones rojas (severas); todos los ejércitos si el espacio toca los dos, uno si solo uno; a la mitad una sola vez y redondeando el total arriba, por conexión solo difícil, por espacio ruso (Endless Space) o, ejército por ejército, por no ser de la potencia principal.
+- **Cada lado declara**, el atacante primero: el apoyo, un elite (+1: EC, EF colonial de élite o Zuavos de la fuerza principal) y «otros modificadores» con su nota (cartas, Yihad, LoC rota, desembarco anfibio, mano de obra agotada: lo que el mapa no sabe). El atacante puede dejar fuera los ejércitos recién desplegados de la reserva (15.2.3). Una menor independiente o unos rebeldes defienden sin declarar; una menor aliada la declara su jugador aliado.
+- **La tirada**: dos dados verificables; Machine Guns convierte los 1 y 2 en 3 salvo para rebeldes; la tabla de resultados con los asteriscos de Hydraulic Recoil. Los dos eventos son dos casillas de la partida en el recuadro (no hay marcador en el tablero y el catálogo de cartas no está en el repositorio).
+- Comprobado: la tabla de resultados entera, Machine Guns, Hydraulic Recoil y, con la base de datos real, **el ejemplo de batalla del reglamento** (la guerra austro-prusiana: 4 + 2 de Silesia + 1 de New Rifles contra 2 + 1 de Bohemia + 1 de Hanóver, BDRM +3; con sus dados 5 y 2, diferencia 6, decisiva, 0/2). En dos navegadores reales: Alemania ataca, Austria defiende por Sajonia, 7 contra 4.
+
+**Corregido (30 de noviembre, reporte de staging): un asedio que no se registró.** En una partida, unidades aragonesas estaban en Toledo, de los Beltranejos, sin asedio y por tanto sin botón de asalto: entraron antes de la decisión de «una sola España» (29 de noviembre), cuando el servidor aún no veía a Aragón en guerra con los Beltranejos, y un asedio solo se abre al entrar. Ahora, si una pila del jugador está en un espacio fortificado de otra potencia sin asedio, el recuadro de asedios del mapa le ofrece **«Begin siege»**: el servidor comprueba que es de un enemigo en guerra (o independiente), que la pila supera en número a los de dentro y que no hay nada pendiente allí, y abre el asedio como iniciado en un impulso anterior, de modo que se puede asaltar enseguida. Se probó primero a detectarlos solos en cada recuento, y se descartó: las partidas congeladas mostraron casos (Mazagán, Arcila) en que la detección abría asedios que no lo eran.
+
+**Desmontar caballería (30 de noviembre, a petición del responsable).** `castle/games/tm/dismount.py`. La regla 5.3 permite desmontar caballería «en cualquier momento (incluso justo antes de un combate)», cambiándola por regulares de la misma potencia, de forma irreversible; en el asalto, la caballería no tira dados, y los pasos 3 y 4 de 15.1 recuerdan que puede desmontar. Ahora:
+- **en el diálogo del asalto**, el atacante elige cuántos jinetes de la formación desmonta; el servidor hace el cambio con las fichas del fondo (como una pérdida) y la formación pasa a contarlos como infantería antes de los dados;
+- **el defensor**, en su turno de cartas de combate del asalto (antes de los dados), ve «Dismount them» para su caballería de dentro;
+- **en el mapa**, cada pila de caballería tiene «Dismount», para cualquier otro momento. La pila que se está moviendo o asaltando no puede hacerlo a mitad de su secuencia (su formación se eligió con la caballería): el atacante desmonta en el diálogo, antes de empezar.
+- Comprobado: 5 pruebas (el cambio y el cambio parcial con las fichas del fondo, la formación después, la pila en secuencia, el asalto de Toledo con 2 jinetes desmontados: 4 dados en vez de 2, la ruta y sus permisos) y en un navegador real.
+
+**7c-1b hecho (1 de diciembre): después de los dados, el servidor lleva la batalla terrestre hasta el final.** `castle/games/ie/battle.py` (apply_losses, auto_plan, retreat_options, apply_retreat, apply_advance) y `deck_engine.ie_land_battle_answer`.
+- **Los pasos**, cada uno de quien le toca, en el mismo recuadro: Hydraulic Recoil, el vencedor decide si añade +1 pérdida a cada lado (los resultados con *); las pérdidas del atacante; las del defensor; si gana el atacante, la retirada del defensor y el avance del atacante. Un lado sin jugador (una menor independiente, rebeldes) lo resuelve el servidor; los pasos sin elección (sin pérdidas, nadie que retirar, un solo destino, una sola unidad para avanzar) también.
+- **Las pérdidas (18.6)**: el jugador reparte los pasos por unidad (el servidor sugiere un reparto) y marca cuál toma la primera. El servidor exige: la primera, en la fuerza principal; un ejército 2 pasos, reducido 1, una EF 1, los EC ninguno; las menores (moradas) se eliminan solo con los ejércitos del jugador en su pila ya reducidos; con ejércitos, las EF no toman pérdidas, pero con cada paso de ejército se va una EF; un ejército eliminado se lleva un EC de su pila (las EF coloniales de élite y los Zuavos cuentan como EC); una fuerza solo de EF no puede eliminar ejércitos; no se dejan pérdidas sin asignar mientras quede un paso legal. Con Machine Guns o Hydraulic Recoil, el EC cuyo bonus se usó contra un ejército se elimina al final.
+- **La retirada (18.7)**: a un espacio adyacente controlado u ocupado por el bando (sus potencias, las menores aliadas a sus jugadores y los jugadores aliados a sus menores; los marcadores de ocupación cuentan) y sin unidades enemigas; cada unidad puede ir a uno distinto; sin destino, eliminadas; los rebeldes nunca se retiran (21.2); el fuerte se pierde.
+- **El avance (18.7.1)**: al menos una unidad de la fuerza principal atacante; el apoyo no avanza; un EC que queda sin ejército de su potencia se elimina (5.1.3). Si fue decisiva, el aviso de la acción extra (18.8), sin aplicarla.
+- Comprobado: **el ejemplo del reglamento hasta su imagen 2** (Austria reparte las 2 pérdidas entre los sajones y un ejército en Bohemia, los sajones se retiran a Bohemia, Alemania avanza con sus dos ejércitos y el desplegado se queda en Berlín), las reglas de pérdidas una a una, la retirada imposible con su fuerte, Hydraulic Recoil; y una batalla completa en dos navegadores reales.
+
+**7c-2 hecho (1 de diciembre): las batallas navales de IE (19.0) las lleva el servidor.** `castle/games/ie/naval.py` (las reglas) y `naval_db.py` (la secuencia, en `game_variables.ie_naval`).
+- **El disparador**: el movimiento naval se hace en el mapa, libre; el jugador activo, con sus barcos ya en una caja naval o un puerto, pulsa «⚓ Naval battle» en su panel y dice contra quién (por defecto, quien tenga barcos allí; también vale contra quien solo tiene puertos al lado, para la intercepción) y de dónde vino (a donde se retira si pierde, y a donde el enemigo no puede evitar).
+- **La secuencia**, cada paso a su jugador: intercepción (en una caja: cada jugador enemigo con barcos en puertos de la caja elige desde cuáles; un dado por puerto, 5+, con los modificadores de 19.1.1; los que interceptan entran); evitar la batalla (si nadie interceptó: cada jugador defensor puede intentarlo a un puerto amigo o una caja sin enemigos, no la del atacante, 5+ con los de 19.2; si lo logra se va, y si no quedan defensores no hay batalla; si falla, -1); minas (en un puerto que es llave: tantos dados como el turno, cada 4+ un impacto al atacante; con más de dos, el atacante elige recibir dos y retirarse); las declaraciones (otros modificadores); los dados; Hydraulic Recoil; las pérdidas de cada lado; la retirada del perdedor (el atacante, a su caja, sin elección; el defensor, a un destino legal, o eliminado).
+- **La fuerza (19.5)**: escuadra 2 (reducida 1), acorazado 3 (reducido 2), un acorazado enemigo divide a la mitad las escuadras (el total, redondeado arriba); el fuerte del puerto para el defensor; estabilidad; puertos de la zona (en un puerto, la caja de la que vino el atacante): ninguno -2, dos más que el enemigo +1; solo unidades reducidas -1; no haber evitado -1. Los puertos de las menores aliadas cuentan para su aliado (el ejemplo: Dinamarca para Rusia).
+- **Las pérdidas (19.6)**: solo barcos; la mayoría en acorazados mientras puedan; las menores, al final; las unidades de tierra en el mar se pierden si no queda barco que las lleve (19.61). Decisiva: el perdedor dobla sus pérdidas.
+- **19.9**: si el defensor pierde en su puerto, su fuerte cae y los barcos vencedores vuelven a la caja de la que vinieron, aunque no quede nadie que retirar.
+- **Decisiones mías**: Hydraulic Recoil vale también en la batalla naval (la tabla es la misma); el +1 de intercepción «por barcos ya en la caja» se aplica si hay barcos del interceptor en la caja, sin saber si empezaron allí el impulso; el defensor que se retira lo hace junto a un mismo destino; el apilamiento de 4 en puerto y los estrechos y canales (19.2) no se comprueban; el movimiento tras la batalla (19.8) se hace en el mapa.
+- Comprobado: **el ejemplo del Báltico con sus dados** (intercepción 2+1 fallida, evitar 5-1 fallido, 10 contra 1, decisiva, 4 pérdidas: las dos escuadras alemanas), la mayoría en acorazados, las menores al final, la tropa en el mar sin barcos, el evitar con éxito, y una batalla en el puerto de Bretaña (minas, fuerte, sin retirada posible, el fuerte cae y los británicos vuelven al Atlántico Norte). En dos navegadores reales, el Báltico entero.
+
+## 16. PR 9: impulsos y CP en TM (diseño, 1 de diciembre)
+
+**Decisión del responsable (1 de diciembre)**: tras el 7c-2, la prioridad pasa a TM hasta llegar a hacer cumplir las reglas («rules enforcing o casi»); el 7c-3 de IE queda aparcado. El PR 9 empieza en **«avisa»**: el servidor lleva el impulso y los CP y señala lo que va fuera de orden o de presupuesto, sin bloquear; el paso a estricto lo decide el responsable cuando lo vea funcionar.
+
+**Las reglas (11.0, 11.1, 6.1)**: en la fase de Acción, los jugadores toman impulsos en el orden Musulmán, Portugal, España, Francia, hasta que los cuatro pasan seguidos. Cada impulso es jugar una carta por CP, jugar un evento o pasar (no se puede pasar con una carta de casa, la Bula Papal, un evento obligatorio o más cartas que la Administración del gobernante); después, si no pasó, puede ampliarlo con un recurso (sus CP; repetir una acción ya hecha con la carta cuesta 1 CP más). Los CP se gastan acción a acción y no se guardan para otro impulso. Un evento obligatorio da 3 CP; algunos eventos y cartas de casa dan CP, con las limitaciones de las cartas de casa (6.1). Las cartas de respuesta y de combate se juegan fuera del propio impulso.
+
+**Cómo juega hoy la mesa**: en paralelo; «pasar» es definitivo para el turno salvo que el jugador lo deshaga, y el Invierno empieza cuando todos han pasado. Eso no cambia en «avisa».
+
+**Los cortes**:
+- **9a, el impulso** (`castle/games/tm/impulses.py`, `game_variables.tm_impulse`): desde que termina la Primavera hasta el Invierno, cada carta jugada por CP o como evento y cada pase es un impulso de su jugador; el servidor sabe de quién es el siguiente (el orden, saltando a los que han pasado) y, si juega otro, lo avisa (diario y lista de Problemas). Las cartas de respuesta y de combate jugadas por otro no son impulso. Cada impulso guarda los CP que trae: los de la carta, 3 de un obligatorio, 0 de otro evento (el jugador puede corregirlo con los que el evento dé).
+- **9b, los CP**: las acciones que ya hace el servidor gastan los CP del impulso de su jugador (mover 1, por un paso 2; movimiento naval 1; asalto 1; piratería 2 o lo que diga su evento); las demás (reclutar, construir, influencia, control, quitar disturbios, guerra exterior…) se anotan con un botón «Gastar CP en…» con la lista de acciones y su coste; gastar de más, avisa. La ampliación con un recurso y el +1 por repetir, y las limitaciones de las cartas de casa, también avisan.
+- **9c, las reglas que esperaban al impulso**: el asalto «no en el mismo impulso del asedio» y «uno por impulso», y el evitar batalla automático de 13.3 (la formación que ya perdió una batalla en el impulso) se miden con el impulso real.
+- **9d, estricto**: un interruptor por partida que convierte los avisos en rechazos, con la salida a mano del moderador.
+
+**9a hecho (1 de diciembre): el servidor lleva el impulso de TM, en «avisa».** `castle/games/tm/impulses.py` y `deck_engine.tm_impulse_note`.
+- Desde el fin de las Headlines y del Despliegue de primavera hasta el Invierno, cada carta jugada por CP o como evento y cada pase anota un impulso en `game_variables.tm_impulse` (número, jugador, tipo, carta, CP: los de la carta, 3 de un obligatorio, 0 de otro evento), y el servidor sabe de quién es el siguiente: el orden Musulmán, Portugal, España, Francia, saltando a quien haya pasado (como juega hoy la mesa).
+- Si juega o pasa otro, **avisa**: una línea en el diario («⏱ Out of impulse order») y en la lista de Problemas. No bloquea nada.
+- Las cartas de respuesta y de combate (TM-042 a TM-062) jugadas por quien no tiene el impulso no son impulso. Deshacer un pase devuelve al jugador al orden; quien se queda sin cartas sale de él.
+- Sobre el mapa, una barra: «⏱ Action Phase · N impulses so far · Spain's impulse · last: …», con ⚠ si el último fue fuera de orden.
+- **Dos casos congelados cambian, a propósito**: `tm_full_4turns` y `tm_scripted_4turns`, solo en `gv.tm_impulse` (284 y 237 comandos); las tiradas y el diario idénticos.
+
+**9b hecho (1 de diciembre): los CP de cada impulso, en «avisa».** En `impulses.py` (la tabla de acciones con su coste, sacada del reglamento) y `deck_engine.tm_spend_cp`.
+- **El presupuesto** de un impulso: los CP de la carta (3 de un obligatorio; los de un evento, si da, los dice su jugador en la barra), más los de los **recursos** con los que lo amplía. **Corregido del 9a**: un recurso jugado no es un impulso nuevo, amplía el del jugador (11.0); fuera de su impulso, avisa.
+- **El servidor gasta solo** lo que ya hace: mover una formación (1, por un paso 2, el transporte naval lo que cueste: el PR 5 ya lo calculaba), un asalto (1; no si lo da una carta) y la piratería (2; no por evento).
+- **El jugador anota** lo demás en la barra del impulso, «Spend CP on…», con la lista de acciones de las tarjetas de jugador y su coste (reclutar regulares 2, milicia 1, caballería 3, artillería 3; escuadra 2, corsario 1, escolta 1, Nao 2; fortaleza 2 o 3; control de un espacio sin fortificar 1; quitar disturbios 1; guerra exterior 1; consolidar poder 1; movimiento naval 1); las de coste variable (influencia, la dote, declarar la guerra, «otra») piden la cifra.
+- **Avisa** (diario y Problemas) cuando se gasta más de lo que tiene el impulso, cuando gasta quien no tiene el impulso, y cuando, tras ampliar con un recurso, se repite una acción ya hecha con la carta sin su +1.
+- **Fuera del 9b**: el movimiento naval no se cuenta solo (una acción mueve todos los barcos de la potencia, y el servidor no sabe cuáles van juntos: se anota); las limitaciones de las cartas de casa (6.1), sin comprobar; los costes que cambian por evento (la piratería a 3 entre ciertas potencias), a mano con la cifra.
+- **Un caso congelado cambia, a propósito**: `tm_full_4turns`, solo en `gv.tm_impulse` (los movimientos gastan CP); las tiradas y el diario idénticos.
+
+**9c hecho (1 de diciembre): las reglas que esperaban al impulso.**
+- **La cuenta de impulsos** de un jugador (la que usan el asedio y el asalto: «no en el mismo impulso en que empezó el asedio», «un asalto por impulso», «los sitiadores no se mueven en el impulso en que sitiaron») sale ahora del registro de impulsos; antes se contaban las cartas del diario, y un recurso que ampliaba el impulso contaba como uno nuevo.
+- **La formación que pierde una batalla campal** queda marcada en ese impulso, allí donde acaba (donde se retiró, o dentro de su fortificación). Con la marca: **13.3**, si todas las unidades que intentan evitar la batalla perdieron una en este impulso, la evitan sin tirar (el diario dice «automatic»); **13.1**, si se mueven otra vez en el impulso, avisa. La marca desaparece con el impulso siguiente. Aproximación: el servidor no sigue unidad por unidad; cuenta las unidades de esas potencias que perdieron en ese espacio.
+
+**Huecos de TM, 1: la Peste al salir (1 de diciembre).** `castle/games/tm/plague.py`. 13.1: cada unidad terrestre o naval que sale de un espacio con Peste tira un dado (1-3, eliminada; se tiran todos a la vez y el jugador elige cuáles pierde) y cada líder otro (1-2, al Turn Track). Ahora, cuando un jugador mueve sus piezas desde un espacio con Peste en la fase de Acción, **el servidor tira** (diario «⚕») y: sin nada que elegir (un solo tipo de unidad, o mueren todas) aplica las bajas y sigue con las que quedan; si hay que elegir, el movimiento **espera** (`game_variables.tm_plague`, recuadro en el mapa) a que el jugador diga qué unidades mueren, y después se completa con las supervivientes (hacia una batalla incluida). Los líderes con 1-2 van al Turn Track. El moderador moviendo piezas a mano no tira (G4). Fuera: la Peste del Despliegue de primavera (su propia ruta) y la del Invierno (18.5).
+
+**Huecos de TM, 2: los viajes de las Naos (1 de diciembre).** `castle/games/tm/exploration.py`. Cuando un jugador mueve sus Naos a una Zona Oceánica (desde otra, o desde la caja de Naos construidas) en la fase de Acción, el servidor:
+- **avisa** si no puede ir allí (16.1: en los turnos 1 y 2 solo Portugal y a la zona del turno, o a las tres primeras con School of Sagres; desde el turno 3, las zonas 1, 2 y 3; las demás solo con Overseas Voyages jugado) o si tendría más de dos Naos en el mapa de exploración;
+- **tira el Control de navegación** de cada Nao que cruza un Paso Peligroso (los bordes rojos del mapa: 1-A, 2-B, 3-B, 3-4): 2D6 + tripulación (+1 Maritime Technology), 2-5 hundida (al Turn Track), 6-7 dañada (si ya lo estaba, hundida); entre la zona 1 y la A no, con cinco o más Islas Canarias;
+- **tira Terra Incognita** si el jugador no ha explorado la zona, con la primera Nao que movió (2D6 + tripulación; +1 Maritime Technology; +1 al musulmán hacia 1, 2, 3, A y B con Ceuta o con Gibraltar tomado antes de Muley Hacén): 2-5 hundida (sin efecto y sin avanzar con Experienced Pilot), 6-8 dañada y no avanza, 9-10 explorada (pone el marcador), 11+ también el PV de Cartografía si queda. Las demás Naos la siguen si explora; si no, se quedan.
+- Supuestos: las islas Canarias por sus espacios (Gran Canaria: Gáldar, Telde, Real de Las Palmas; Tenerife: Añaza, Acentejo, La Laguna, Taoro; las otras cinco, un espacio cada una); los bordes rojos del mapa son los Pasos Peligrosos; Overseas Voyages (TM-028) y School of Sagres se reconocen por haberse jugado. El moderador moviendo a mano no tira. Fuera: fundar asentamientos (sigue a mano) y los modificadores del Invierno.
+
+**Huecos de TM, 3: Sack y los independientes (1 de diciembre).**
+- **Sack (56)**: además de tirar los dados, el servidor da ahora el recurso naval del fondo a la mano del atacante, una carta del mazo con 5-6 y, en una llave de otro jugador, una carta al azar de la mano del anterior dueño con 5-6 (sin cartas de casa ni recursos). El diario no nombra lo robado.
+- **Los independientes (21.8)**: sus unidades defienden ahora contra cualquier potencia que entre en su espacio (antes no se las consideraba enemigas y las unidades convivían); como una menor inactiva (21.1), no interceptan ni evitan la batalla. En un espacio sin fortificar nunca se retiran: si no mueren en la batalla, se retira el atacante.
+- **Corregido, las menores inactivas (21.1)**: el servidor respondía siempre «quedarse a luchar»; ahora, con cuatro unidades o menos, se repliegan a su fortificación, y si pierden una batalla en su espacio fortificado conservan hasta cuatro dentro y pierden el resto.
+- Fuera: los guanches activados por un evento (los mueve a mano el jugador que lo jugó) y Maximiliano.
+
+**Huecos de TM, 4: las guerras exteriores (1 de diciembre).** `castle/games/tm/foreign_war.py`. 20.9: la acción «Fight Foreign War» (1 CP) de Francia (Guerra contra Borgoña, Guerra de Bretaña) y de Portugal (Insurrección tribal), con un botón «Fight (1 CP)» junto a la carta en el mapa.
+- Es una **batalla campal** entre todas las unidades de la potencia en la carta y todos los independientes, resuelta por `battle.py` con las mismas ventanas (cartas de respuesta y de combate, carga de caballería) y tres diferencias: **ningún defensor recibe dados extra** (ni el +1 ni el estratégico), **no hay retirada** (ni, por tanto, persecución ni asedio), y los líderes de la potencia **no se capturan** si sus unidades mueren: siguen en la carta (supuesto: 20.9 no dice quién los capturaría).
+- Los insurgentes tribales luchan **como milicia**. En Bretaña, la milicia castellana que apoya a los bretones lucha con ellos y las bajas que inflige Francia **alternan**: primero un bretón, luego una milicia.
+- **Sin independientes en la carta, la guerra acaba**: las unidades de la potencia van a París (Francia) o a la llave portuguesa que el jugador elige (si Portugal no tiene ninguna, se quedan en la carta), y la potencia gana el **PV de vencedor** (una vez por guerra; se apunta en `tm_vp` con el tipo del marcador). Si quedan independientes, la guerra sigue y hará falta otra acción.
+- El servidor gasta el CP de la acción en el impulso (9b).
+- Fuera: la Guerra otomano-veneciana (sus unidades salen de las reservas de varias potencias; sigue a mano), dónde van las milicias castellanas que sobreviven a los bretones (el reglamento no lo dice: las mueve el moderador, y el diario lo señala), construir directamente en la carta y los mínimos de unidades (ya los cubre el reclutamiento a mano).
+
+## 17. Los eventos de las cartas de TM, por tandas (1 de diciembre)
+
+**La marca.** Cada carta cuyo evento (o efecto de respuesta o combate) resuelve el servidor lleva en la página una marca junto a su nombre: **⚙ auto** (verde: todo lo que dice la carta) o **⚙ partial** (ámbar: una parte; el resto, a mano). Al pasar el ratón se lee qué hace CASTLE y qué queda a mano. La fuente es una sola, `castle/games/tm/events.py` (`REGISTRY`), que llega a la página en cada carta (`CastleCardOut.automation`): mano, catálogo, pilas, cartas jugadas. Una carta entra en el registro solo cuando el servidor la resuelve de verdad.
+
+**El mecanismo.** Al jugar una carta como evento (`deck_engine.play_card`), su manejador aplica lo que no pide elección; si la carta pide elegir (espacios, un líder, una opción), deja una pregunta en `game_variables.tm_event` y la página la muestra encima del mapa: el jugador elige y «Apply», o «Do it by hand» y CASTLE no hace nada más. Los eventos jugados mientras otro espera se ponen en cola. Al terminar, los CP que da el evento se apuntan en el impulso (9b), salvo en los Titulares. Los eventos nuevos entran en la pausa de Witchcraft que ya existía (si su poseedor lo pidió).
+
+**El texto de las cartas.** El que está cargado en CASTLE, leído de staging con la exportación pública del catálogo (`GET /api/castle/cards/export?game_type=tm`, CSV en las columnas del importador, o JSON con `&format=json`; decisión del responsable, 1 de diciembre), cotejado con las secciones del reglamento impreso que cada carta cita. La tanda 1 se escribió primero con la hoja «Tanto Monta» de 2024 y se cotejó después con el catálogo: las reglas coinciden; cambian los nombres (Consolidation of Power, French Court Intrigue, The Plague, Catalan Remences, Portugal, Master of the Atlantic), ya puestos.
+
+**Tanda 1 (hecha).**
+- Marcadas, porque ya las resolvía el servidor: las cartas de combate y respuesta en las ventanas de batalla, asalto y combate naval (42 a 62, salvo 49, 58 y 60; parciales 47, 53, 61 y 62), los nuevos gobernantes y Papas (parciales: falta resolver el control del Papado, 21.7), Muley Hacén, Alcáçovas, Barcelona y Tordesillas (parciales), Espionage (parcial: el uso de la fase de Acción), Experienced Pilot y Ruler Falls Ill.
+- **Nuevas**: Portugal, Owner of the Atlantic (14; los siete puertos de 20.3, sin los que están en disturbios); el comienzo de las guerras exteriores (16, 17 y 24: los independientes en la carta; luego «Fight»); Consolidating Royal Power (70) e Intrigues at the French Court (77), con el PV de cada casa la primera vez que llega a 5; Peasant Revolts (85) y Catalan Presses (102, con el PV de Remences); Poisoned Wine (86, parcial: recolocar el líder el turno siguiente sigue a mano); Rise of the Universities (88); School of Sagres (91, parcial: los límites de Naos y asentamientos los comprueban los jugadores); Maritime Technology (105); Black Plague (117, parcial: la prohibición de entrar y reclutar).
+- **Los nuevos reyes cambian también la ficha del líder** en el mapa (Carlos VIII por Luis XI, Bragança por Afonso V al subir João II, Manuel I por João II, Luis XII por Carlos VIII), en el mismo espacio; si el anterior estaba capturado o fuera del mapa, el nuevo se coloca a mano. TM-020, como dice la carta impresa (comprobada por el responsable): muere Afonso V y entra Bragança en su espacio; la ficha de João II ya está en el mapa desde el despliegue de 1470 (Lisboa). (Bragança solo empieza en el mapa en el escenario de 1490.)
+- **Corregido de paso**: con Experienced Pilot jugado para él, un jugador ya no tira el Control de navegación (antes solo se aplicaba a Terra Incognita); el PV de la Insurrección tribal usa su marcador (`vp_tribal`).
+
+**Tanda 2 (hecha): diplomacia, influencia y los nuevos Papas.**
+- **Un nuevo Papa** (15, 27, 32, 39 y 41), jugado o resuelto en el Invierno como evento obligatorio: se desactiva el Papado (sus espacios en manos de su aliado vuelven a él), los marcadores de control cristianos salen de sus espacios natales, se tira el estado diplomático con la afinidad del Papa (todos tiran), el ganador roba una carta (no en el Invierno) y elige dos movimientos de influencia de cualquiera, arriba o abajo, en las menores italianas (el musulmán si controla Roma). **A mano** (parcial): desplazar las unidades cristianas de los espacios papales y reponer cinco regulares y una escuadra; el ganador cristiano aliado de un musulmán que lo mantiene inactivo; César Borgia.
+- **Diplomatic Offensive (73)**, **Genovese Diplomacy (78)**, **Lorenzo the Magnificent (82)**, **Roman Curia (89)**, **Venetian Intrigue (109)**, **Clash of Interests in Navarre (122)** y **Diplomatic Miscue (128)**: completas, con sus dos opciones; la influencia (0 a 6, los vetados por guerra a 0), la comprobación de estado opcional con los dados del servidor (la de un evento: solo tiran los que tienen tanta influencia o más), las desactivaciones (los espacios vuelven a la menor) y las vueltas a las casillas iniciales.
+- **Machiavelli (124)**, parcial: la influencia y los 3 CP; la declaración de guerra gratuita, a mano.
+- El mecanismo admite ahora que la pregunta la conteste otro jugador (el ganador del Papado, no quien jugó la carta) y preguntas en varios pasos; las líneas del diario llevan el nombre de la carta.
+
+**Tanda 3 (hecha): cartas, recursos y PV condicionados.**
+- **Completas**: Spice Trade (36; según quién la juega: Agadir y Tánger; Génova o Venecia controladas o aliadas, con la elección de quién gana el PV; Anfa, Agadir y un asentamiento en la zona 3), Boabdil Captured (112; la carta de la mano musulmana, Boabdil al calabozo español, la elección de España y, si lo libera, su PV y la llave nazarí que elige el musulmán) y Portuguese Commercial Settlements (116; los dados por zona, un recurso por cada 5 y un PV por cada 6).
+- **Parciales**: Kingdom Tribute (81; las cartas, el marcador −1 Card y el recurso; a mano los disturbios que pone cada rival y la carta que se descarta), Missive between Kings (83; a mano la carta que se regala), Aixa (99; a mano mirar la mano), Resistance of the Beltranejos (107; Tui, las dos regulares y el PV; a mano las reglas de la nueva llave), Baza, Guadix and Almería (110; a mano el desplazamiento), Jews Expelled (123; a mano quedarse una de las dos cartas), Bartolomé de las Casas (127; a mano el cambio o la devolución) y Slave Trade (108; a mano poner un recurso en una Nao o un asentamiento).
+- Las cartas robadas o tomadas de una mano nunca se nombran en el diario.
+- Aplazadas: Mediterranean Trade Control (21) y Trade Rivalry with England (29), porque sus tablas de comercio viven dentro de la máquina del Invierno; Natural Disasters (115) y Asian Wako Pirates (119), que necesitan tocar asentamientos y piratería oceánica con cuidado.
+
+**Tanda 4 (hecha): unidades y líderes en el mapa.**
+- **Completas**: Abencerrajes (66; la milicia musulmana que elige el jugador, hasta 6, y si juega el musulmán otras tantas regulares) y Great Drowsiness (103; con unidades de una gran potencia en las Canarias, hasta 3 guanches que elige el jugador; los 3 CP).
+- **Parciales**: Ottomans Seize Otranto (23; las 4 regulares otomanas, el control norteafricano, los 2 PV y la comprobación de Nápoles en la que compiten todos; a mano desplazar lo que había y quitar los PV si se pierde Otranto), Cardinal Cisneros (37; solo con Isabel muerta: 2 unidades de las Órdenes y el control en Orán y Bugía, y la guerra entre España y el Norte de África; a mano el desplazamiento), Guanche Rebellion on La Gomera (104; un dado por unidad, los dos guanches; a mano desplazar a los supervivientes), Bencomo (111; comprueba Acentejo, pone a Bencomo y 3 guanches, 7 CP; a mano reservar 5 para los guanches), Island People's Pride (19; los dos guanches que se tiran por el acantilado; a mano los 5 CP de acciones guanches) y Cesare Borgia (120; Borgia y 4 milicias, y para Francia los espacios italianos independientes sin tropas; a mano retirarlo al final del turno y 21.7 con Alejandro VI).
+- Aplazadas a la tanda 5: la muerte de Ferrante de Nápoles (34) y la Regencia de Argel (33), que ya tiene su interrupción del Invierno; City States Rebel (69), Famine (76), Supply Shortage (94), Unexpected Reinforcements (96), North African Aid (113) y Morisco Uprising (125).
+
+**Tanda 5 (hecha): las cartas de casa.** Un paso común de colocación: una elección por unidad, «tipo en espacio», entre los tipos y espacios que permite la carta (natales, controlados y sin asedio; las escuadras solo en puertos).
+- **Completas**: Queen Joanna (4; los dados por espacio natal beltranejo del grupo que se elige, con la elección del 6, y 4 CP; o el PV por una llave natal) y Council of the Principality (9; la carta y 3 CP si Cataluña tiene Barcelona, o las unidades catalanas).
+- **Parciales**: Alhambra (1; a mano la repetición del asalto), Sultanate of Fez (2; a mano la declaración de guerra), Overseas Kingdom (3; a mano los movimientos navales), Tanto Monta (5; a mano recuperar la carta del descarte), Crown of Aragon (7; con «una de cada tipo salvo regulares» comprobado; a mano el movimiento de despliegue), Power of the Crown (8; también a la carta de guerra exterior; a mano la cancelación como respuesta), The Rise of France (10; a mano el movimiento y el límite de 4 en un espacio sitiado), Portuguese Explorations (11; a mano los movimientos navales y los recursos), Barbary Pirates of Tlemcen (12; a mano reservar los 8 CP y la caravana) y la Bula Papal (130; los 4 CP; a mano la excomunión o la cruzada).
+- Seed of an Empire (6) queda para después: sus reglas de colocación (Naos, Canarias, una de cada tipo) piden más cuidado.
+
+**Tanda 6 (hecha): las aplazadas de más calado.**
+- **Death of Ferrante of Naples (34)**, jugada o en el Invierno obligatorio del turno 4, según 21.7: Nápoles deja de ser menor (sin influencia, sin unidades, sin control fuera de Nápoles y Otranto; sus espacios pasan a independientes con la marca `naples_dissolved`, que leen el servidor y el mapa; ya no se resuelve su estado diplomático); el caso según quién tenga la ciudad de Nápoles (una gran potencia: dos regulares y guerra con España y Francia; el Papado: dos regulares papales; nadie: dos independientes, y dos más en Otranto si nadie lo controla); el reparto (España: Seminara, Taranto y Atella; Francia: L'Aquila, Gaeta y Pescara), la guerra entre España y Francia, sus unidades, y el Tratado de Barcelona fuera del juego (quien lo tenga roba otra). A mano: desplazar las unidades ajenas y que el Norte de África o Portugal rechacen la guerra.
+- **Famine (76)** y **Supply Shortage (94)**, completas: las pilas de 5 o más (con las menores aliadas) pierden 2 (las del jugador, 1) a su elección; la mitad de las unidades de un jugador en un espacio, elegidas por su dueño (los independientes, al momento).
+- **City States Rebel (69)**, parcial: 6 dados (aciertan 5 y 6, supuesto), las bajas que elige el dueño y, si no queda nadie, los líderes capturados por quien la jugó (los navales al Turn Track) y el control a la potencia natal con una regular. A mano: Ragusa, Milán y los espacios nazaríes rendidos.
+- **Morisco Uprising (125)**, parcial: el recurso de caravana y, donde elige el musulmán, los marcadores y las regulares moriscas. A mano: volver a robar si el recurso no da CP, y las reglas de 20.1.
+- **Corregido**: según 21.8, los guanches luchan como milicia salvo con Bencomo; el servidor los contaba siempre como regulares.
+- Siguen aplazadas: la Regencia de Argel (33; ya la resuelve la interrupción del Invierno), las de comercio (21, 29), Natural Disasters (115), Wako (119), Seed of an Empire (6), Unexpected Reinforcements (96) y North African Aid (113).
+
+**Tanda 7 (hecha): comercio, Seed of an Empire y refuerzos con presupuesto de CP.**
+- **Completas**: Mediterranean Trade Control (21; la tirada en la tabla del Mediterráneo para España si Génova es su aliada o la controla, para Portugal si Génova está inactiva, con +1 Génova, +1 Florencia y +2 Venecia controladas; y para el musulmán o Francia el recurso y la carta de la mano del otro), Trade Rivalry with England (29; la tirada de la Mesta de España con sus puertos cantábricos, y para Portugal o Francia el recurso y la carta), Seed of an Empire (6; cinco unidades en espacios natales castellanos, la caja de Naos o un espacio canario válido, hasta 3, una de cada tipo salvo regulares), Unexpected Reinforcements (96; hasta 5 CP de unidades donde controlas o tienes unidades, con el límite de 4 en una pila sitiada), Canary Islands Conquest (101; 6 CP de unidades en tus espacios canarios, y 4 CP más si no eres España) y Ransom (87; los líderes de un calabozo, cada dueño elige su espacio fortificado natal; 3 CP).
+- **Parciales**: North African Aid (113; a mano Kemal Reis), Sea Dog (92; vuelven las unidades navales del Turn Track y 2 CP; a mano los movimientos navales), War Preparations (97; la carta y la regular; a mano pagar las guerras y los privilegios del despliegue) y Andalusian Nobles Seize Alhama (100; control, milicias, la mitad de los nazaríes eliminados a elección de España, el marcador; a mano el desplazamiento).
+- Los costes de las unidades son los de la tabla de acciones (regular 2, milicia 1, caballería 3, artillería 3, escuadra 2, Nao 2).
+
+**Tanda 8 (hecha): los asentamientos.** Con las mismas funciones que usa la página (`tm_set_colony_owner`, `_tm_colony_take_resource`), así que el diario y las cartas de recurso quedan como si lo hiciera el jugador.
+- **Completa**: Natural Disasters (115; dos asentamientos sin fortificar en dos zonas y sus recursos, descartados; tres dados y uno más por cada 5-6; el PV si la juega Francia o el musulmán).
+- **Parciales**: Settlement Surrenders (93; el asentamiento sin fortificar de un rival, en una zona que has explorado, pasa a ser tuyo y su recurso a tu tarjeta; a mano retirarlo si no te quedan asentamientos en la reserva), Without Previous Declaration (98; lo mismo en las zonas 1 a 3 y 3 CP; a mano la declaración de guerra) y Asian Wako Pirates (119; el PV; a mano la piratería de 6 dados).
+
+**Tanda 9 (hecha): los grandes viajes y lo que quedaba.**
+- **Completas**: Overseas Voyages (28, jugada o en el Invierno del turno 4; las Naos de Colón en la zona 1 y de Vasco da Gama en la 3, o en la zona explorada más cercana, o en la caja de Naos), Christopher Columbus (121) y Vasco da Gama (126) según 16.7 (los 2 PV, con el lado de 1 PV volteado; una Nao del jugador a la zona 7 o 5, la exploración con menos de 9 contado como 9, el asentamiento que funda en el espacio que elige, el recurso naval; 4 CP si la juega otro).
+- **Parciales**: Treaty of Etaples (30, también en el Invierno del turno 3; la guarnición contra Inglaterra a París, la escuadra y Casanove a un puerto natal, el marcador de Étaples para el comercio del Mar del Norte), Albuquerque (67; la Nao o la influencia y la comprobación; a mano los movimientos navales), Diplomatic Movements (72; la desactivación y la activación para el jugador si puede ser su aliado; a mano el descarte extra y el momento de juego), Nasrid Raids (84; la carta española y el espacio que toma el musulmán; a mano la condición de la caballería) y Marriage Policy (114; los 2 CP; a mano las bodas en su tabla).
+- Quedan sin tocar: Emperor Maximilian (13, 20.7), Treachery! (95), Ottoman-Venetian War (129), Holy Inquisition (60), Strategic Anticipation (58) y Boarding and Capture (49), además de la Regencia de Argel (33), que resuelve el Invierno.
+
+**Tanda 10 (hecha): las cartas de impulso y Treachery!**
+- **Holy Inquisition (60)**: el jugador cristiano cuyo impulso iba a empezar lo pierde; el registro de impulsos lo anota («lost the impulse») y el turno pasa al siguiente.
+- **Strategic Anticipation (58)**: un impulso extra de 3 CP antes del del rival (se puede ampliar con un recurso); el rival juega después.
+- **Treachery! (95)**: jugada como evento, se elige el asedio y empieza el asalto (o desde la lista de asedios, «Card: immediate assault»), con todos los requisitos dispensados; si tras el asalto los sitiadores siguen superando a los de dentro, los defensores caen todos, sus líderes son capturados y el espacio cambia de manos. Desde la lista de asedios también cuenta como el impulso de quien la juega.
+- Quedan sin tocar: Emperor Maximilian (13; 20.7), la guerra otomano-veneciana (129), Boarding and Capture (49) y la Regencia de Argel (33, que resuelve el Invierno).
+
+**Tanda 11 (hecha): Maximiliano, la Regencia de Argel y Boarding and Capture, las tres parciales.**
+- Emperor Maximilian (13): Milán y Metz vuelven a su guarnición inicial (8 y 4) si son independientes y no están sitiadas; las guerras exteriores de Francia reciben 5 independientes y a Maximiliano (Borgoña primero) si no está sitiando; la marca del evento para el Tratado de Senlis. A mano: el socorro de una ciudad sitiada y el ataque a una francesa (20.7, pasos 1 y 2), que se libran ronda a ronda.
+- Algiers Regency (33) jugada en la fase de Acción: Argel norteafricana, 4 regulares otomanas, 3 corsarios, Barbarroja en lugar de Kemal Reis, 6 CP. Exigida por el Invierno, sigue su paso propio. A mano: reservar los CP para acciones navales.
+- Boarding and Capture (49): la Nao o la escuadra rival que comparte zona con una tuya queda abordada (la escuadra pasa a tu flota). A mano: el uso de una Nao abordada.
+- Solo queda sin tocar la guerra otomano-veneciana (129), una guerra exterior naval con reglas propias.
+
+**Tanda 12 (hecha): las que faltaban, todas parciales.** Armagnac rebels (68; disturbios en Auch y dos espacios vecinos que se eligen, Armagnac −3 y otras dos casas −1; a mano la guerra gratuita de Francia contra España), The Desert (71; la primera opción, 3 unidades de una formación no musulmana en un espacio natal norteafricano sin puerto, y 2 CP; a mano la segunda), Holy War (79; los 6 CP; a mano la guerra y el intercambio de unidades), Italian Renaissance (80; los 2 CP, la carta, y la elección de Francia de bajar tres casas por 1 PV; a mano el impulso nuevo) y la guerra otomano-veneciana (129; los 2 CP; a mano la guerra naval).
+
+**Completando las parciales (2 de diciembre).**
+- **La declaración de guerra gratuita**, con las mismas declaraciones legales que el Segmento de Guerra (`diplomacy.dow_options`, 9.4) y sus mismos efectos (la guerra y la influencia vetada en una menor): Sultanate of Fez (y 4 CP salvo contra España), Without Previous Declaration, Armagnac rebels (la de Francia contra España, que decide Francia), Holy War (la del musulmán) y Machiavelli. A mano: resolver una menor a la que se declara la guerra (9.4, paso 4).
+- **Recuperar una carta del descarte** (Tanto Monta, con Isabel viva): la lista del descarte sin la Bula Papal, The Plague, los eventos obligatorios ni las cartas que el jugador jugó este turno (6.2). A mano: no volver a jugarla como evento si ya lo fue este turno.
+
+- **El desplazamiento (12.5)**, que pedían seis cartas: las unidades terrestres y los líderes de ejército al espacio fortificado (o llave natal) más cercano que controle su potencia, las navales al puerto más cercano, contando las Zonas Marítimas como espacios; quien no tiene adónde ir se queda y el diario lo dice. Supuesto: en un empate, en lugar de elegir el dueño, se toma el primero por nombre. Ahora lo hace el servidor en Ottomans Seize Otranto, Cardinal Cisneros, Baza Guadix and Almería, Guanche Rebellion on La Gomera, Andalusian Nobles Seize Alhama y Death of Ferrante.
+- **Cesare Borgia** sale del mapa al terminar el turno.
+- **Kingdom Tribute** con 3 cartas: cada rival, por turno, pone su marcador de disturbios en un espacio desocupado de quien la jugó (cada uno elige el suyo). A mano: la carta que se descarta.
+
+**Resultado: todas las cartas de TM con evento llevan ya su marca** (59 completas y 68 parciales); solo quedan sin ella las tres que no tienen evento (63 a 65).
+
+**Las tandas siguientes (propuesta).**
+- 3: cartas y recursos (81, 83, 108, 116, 123, 127) y los eventos de PV condicionados (36, 100, 107, 110, 112, 115, 119).
+- 4: unidades y líderes en el mapa (19, 23, 33, 34, 37, 66, 69, 76, 94, 96, 103, 104, 111, 113, 120, 125).
+- 5: las cartas de casa (1 a 12 y 130), con sus opciones, y lo que queda (exploración, Colón y Vasco da Gama, guerra otomano-veneciana).
+
+## 18. El menú de acciones del impulso de TM (2 de diciembre)
+
+Al jugar una carta por CP, la barra del impulso muestra al jugador cuyo impulso es el menú
+de todas las acciones de su Player Card con su coste en ese momento (11.0: +1 si se repite
+tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP que le quedan.
+
+- `games/tm/actions.py`: `menu` (acciones, coste, si se puede y por qué no, lugares legales),
+  `choices` y `execute`. CASTLE ejecuta por sí mismo reclutar (regular, milicia, caballería,
+  artillería), construir (escuadra, corsario, escolta, Nao, fortaleza en el mapa o en un
+  asentamiento), controlar un espacio sin fortificar, quitar disturbios y consolidar el poder
+  (Francia). Reglas: espacios propios controlados sin enemigos, disturbios ni peste (12.2,
+  17); puertos para lo naval; Naos desde el Turno 3 salvo Portugal (dos por turno, tres con
+  Sagres); fortalezas con los marcadores de la Player Card; control con línea de
+  comunicación y presencia (12.4).
+- `impulses.budget` y `impulses.cost_now`. Rutas `GET/POST /api/castle/games/{id}/tm/actions`:
+  la segunda exige la Fase de Acción, que sea su impulso y que el coste quepa en lo que
+  queda; si no, la rechaza. Diario: `tm_action`, con la marca ⚙ auto.
+- El transporte naval cuesta 1 CP por cada Zona Marítima o puerto en que entra, 2 como mínimo (16.3); el menú lo muestra como «2+ CP» y no lo ofrece con menos de 2 CP.
+- Mover, transporte y movimiento naval, asalto, piratería y guerra exterior siguen en sus
+  herramientas del mapa (que ya descuentan sus CP). Lo que no se puede hacer ahora queda plegado en «Not possible now».
+- El orden de impulsos y el gasto anotado a mano siguen en modo aviso.
+- Declarar la guerra no es una acción del impulso (9.4): se paga con cartas en el Segmento de Guerra de la Fase Diplomática, o viene de un evento (Holy War, Sultanate of Fez, Papal Bull...), de la activación de un menor o, contra el Papado, cuesta una carta al azar de la mano (21.7). Por eso no está en el menú ni en la anotación a mano.
+- Influencia diplomática (21.5) y dote (19), también desde el menú. La influencia sube
+  un nivel por acción y cuesta lo impreso en la casilla de destino de la Tabla de
+  Influencia: Papado y Navarra 1 CP en los niveles 1 a 3 y 2 CP en los 4 a 6; Venecia,
+  Génova, Florencia y Nápoles 1 CP siempre (`minors.INFL_COST`). No se compra en el
+  nivel 6, con el menor resuelto este turno, tras declararle la guerra ni en Nápoles
+  disuelto. La dote es de España desde el Turno 3: de 1 a 5 CP en una sola acción para
+  un hijo vivo, soltero y con pretendiente libre (Juan, el heredero, toma su +4 con 1 CP;
+  Isabel y Alfonso con la Paz de Alcaçovas se casan sin dote). La tirada de la boda sigue
+  en la Fase de Bodas. Cada opción lleva su coste; el menú muestra «1+ CP» cuando varía
+  y desactiva lo que no cabe en los CP que quedan.
+
+## 19. Los líderes vuelven del Track de Turnos (8.1; 2 de diciembre)
+
+- Al cambiar de turno, el Track de Turnos se sigue vaciando en la reserva (escuadras,
+  Naos), salvo los líderes de TM, que esperan a la Fase de Robo del turno nuevo.
+- `winter.turn_track_leaders`: un líder de ejército entra en un espacio natal controlado
+  (clave, fortificado, estratégico; entre iguales, donde más unidades tenga su poder); un
+  líder naval en un puerto natal bajo control amigo (donde más escuadras tenga su jugador;
+  luego clave, fortificado, estratégico). Sin sitio, sigue en el Track y lo intenta el turno
+  siguiente. El jugador puede mover después el líder a otra clave de su poder (8.1).
+- Corregido: un líder nuevo de la Tabla de Líderes o uno de vuelta de la cuarentena de la
+  Peste que no tenía dónde entrar desaparecía; ahora espera en el Track de Turnos.
+- Los de la cuarentena del Invierno (18.5) siguen volviendo a los dos turnos (`tm_quarantine`).
+
+## 20. El paso 4 de 9.4 tras una guerra gratuita a un menor (2 de diciembre)
+
+- Holy War (TM-079) y Machiavelli's "The Prince" (TM-124) pueden declarar gratis la guerra a
+  un menor. Ahora, como en el Segmento de Guerra: tiran los jugadores Activate del menor
+  salvo el declarante (d6 + influencia; el empate, al primero de la lista), y el ganador
+  elige en un formulario Intervención (el menor es su aliado, en guerra con el poder que
+  declaró, y sus espacios pasan a él) o Aislamiento. El menor queda resuelto para el turno.
+- `diplomacy.intervention` es ahora el núcleo común del Segmento de Guerra y de los eventos.
+- TM-124 pasa a automática; TM-079 sigue parcial sólo por el intercambio de unidades en sus
+  batallas.
+- El Papado no es objetivo de declaración en el gráfico diplomático (21.7 tiene su propio
+  mecanismo), así que no le alcanza este paso.
+
+## 21. El socorro de Maximiliano a Milán o Metz (20.7 paso 1; 2 de diciembre)
+
+- `games/tm/maximilian.py`. Al jugarse Emperor Maximilian of Austria (TM-013), si Francia
+  sitia Milán y/o Metz, Maximiliano (2-8) llega con 8 regulares independientes a cada una y
+  se libra de inmediato una batalla de socorro: los de dentro se suman al ataque contra los
+  sitiadores franceses. Responde por Maximiliano quien ejecuta el evento (España si lo jugó
+  Francia); las bajas de los independientes las toma el servidor.
+- Desenlace: más impactos de Maximiliano, los franceses se retiran como perdedores, el sitio
+  se rompe y todos los independientes supervivientes quedan de guarnición; empate, hasta
+  cuatro entran y el resto se retira del mapa; menos impactos, el socorro es eliminado (los
+  que estaban dentro vuelven a entrar). Maximiliano sale del mapa tras el combate en todos
+  los casos. Líderes franceses sin unidades frente a independientes, al Track de Turnos.
+- Con las dos ciudades sitiadas, el ejecutor elige el orden y la segunda batalla sigue sola;
+  después, si hay guerra exterior francesa, Maximiliano va a ella (paso 4).
+- Ganchos en `battle.py` (`st["maximilian"]`): sin captura ni persecución, su desenlace en
+  lugar de la retirada, y el cierre del sitio.
+- Paso 2 (reconquista): ver §22.
+
+## 22. Maximiliano ataca una Milán o Metz francesa (20.7 paso 2; 2 de diciembre)
+
+- `maximilian.reconquer_start`: Maximiliano y 8 regulares independientes atacan la ciudad
+  francesa que elige el ejecutor; la campaña vive en `gv["tm_maximilian"]`.
+- Una ronda al jugarse el evento y otra al comienzo de cada impulso posterior del jugador
+  que lo jugó, también si pasa (`deck_engine.tm_impulse_note`; no las respuestas ni las
+  ampliaciones con recurso). Si hay otro combate en curso, la ronda espera a que termine.
+- La ronda: con más de 4 franceses, batalla campal; con 4 o menos, Francia elige refugiarse
+  dentro (asalto inmediato) o combatir en campo; con la ciudad ya sitiada por él, asalto sin
+  requisitos (15 exime a sus fuerzas).
+- Fin: derrotado en campo (o con empate), o sin unidades bastantes para sitiar, se va toda su
+  formación; la ciudad tomada, o sin franceses, queda con su guarnición independiente y él
+  se retira. Los líderes franceses no son capturados por independientes: al Track de Turnos.
+- Si la carta activa a la vez un socorro (paso 1) y la reconquista, ésta espera al socorro;
+  con la reconquista en marcha, Maximiliano no va a la guerra exterior (paso 4).
+- TM-013 pasa a la marca automática completa.
+
+## 23. La guerra otomano-veneciana (TM-129; 20.9; 2 de diciembre)
+
+- `games/tm/ov_war.py`; la guerra vive en `gv["tm_ov_war"]` y en la casilla
+  `ottoman_venetian_war`.
+- Al jugarse: la escuadra veneciana y la española de las espadas cruzadas y tres otomanas a
+  la carta; el Gran Capitán con los cristianos (aunque esté capturado, sitiado o fuera del
+  mapa); Kemal Reis con los musulmanes (sale del mapa, o vuelve sólo para esta guerra si
+  Barbarroja ya lo había sustituido). Venecia aliada del musulmán se desactiva; su escuadra
+  la lleva Portugal (también con Venecia neutral) o el aliado cristiano de Venecia. Quien
+  jugó la carta puede librar gratis la primera ronda. Los 2 CP de la carta, una vez.
+- Ronda (Fight Foreign War, 1 CP; un cristiano puede gastar 2 para los 2 dados del Gran
+  Capitán): 2 dados por unidad naval, Kemal Reis 1, el Gran Capitán 1 (2 en la ronda
+  gratuita de un evento cristiano o por 2 CP), el bando que actúa 1 más. 5 o 6 impacta;
+  cada dos impactos hunden una unidad; sin retirada; los líderes no mueren; lo hundido sale
+  del juego. Las pérdidas cristianas las elige quien gasta los CP.
+- Fin: los supervivientes a casa, un puerto por potencia ganadora (la española a un puerto
+  español de Italia o Sicilia; la veneciana a Venecia; las otomanas, como escuadras o
+  corsarios, a un puerto natal bereber u Otranto si es musulmán), con un regular cada una
+  (aragonés, veneciano, otomanos); Kemal Reis a casa (con la flota si ganan los musulmanes)
+  salvo que Barbarroja lo hubiera sustituido; el Gran Capitán a un espacio natal aragonés o
+  castellano controlado y no sitiado; PV: cristianos, España 1 y quien lleve la escuadra
+  veneciana 1; musulmanes 2; la carta sale del juego.
+- Las decisiones (ronda gratuita, pérdidas, puerto y escuadras o corsarios) usan el
+  formulario de eventos (`events.ask_later` para las que llegan tras un combate, sin CP).
+- Mientras dure la guerra, Venecia no puede aliarse con el musulmán: tira en sus comprobaciones de
+  estado; si gana, Venecia deja a su aliado (21.6 paso 4) pero no pasa a ser suya: queda inactiva; tras una declaración de guerra a Venecia no puede
+  intervenir (queda aislada). `ov_war.venice_barred`, en `minors.apply`, `diplomacy._next_minor` y
+  `events._minor_step4`.
+
+- Revisión (2 de diciembre): una Milán o Metz francesa sin franceses dentro no se toma sola; la
+  ronda es un asalto contra la plaza vacía (15.1 pasos 3 y 9: 1 dado por infantería más su valor,
+  contra el dado de la plaza; con un impacto es suya). Tras ganar en campo, el asalto llega en el
+  impulso siguiente.
+- El socorro (paso 1) vale para toda Milán o Metz sitiada por Francia, sea de quien sea: si la
+  tiene España o Portugal, sus unidades de dentro se suman al ataque y la ciudad sigue siendo suya.
+  Una Milán o Metz española o portuguesa no sitiada por Francia no se ve afectada (los pasos 2 y 3
+  exigen control francés o independiente).
+
+## 24. Los cinco Papas: la sucesión de 21.7 completa (2 de diciembre)
+
+- `events._papal_succession`, en el orden de 21.7, tras desactivar el Papado y quitar el
+  control cristiano de sus espacios: las unidades cristianas que haya en ellos, desplazadas
+  (12.5); la potencia cristiana en guerra con el Papado que tenía Roma o Rávena gana 1 PV por
+  cada una (`vp_papal_return`, una vez por partida y jugador) y su guerra termina con el nuevo
+  Papa; se reponen 5 de fuerza en regulares papales y la escuadra en los espacios natales
+  (en Roma, si no Rávena, si no Ancona, bajo control papal; la escuadra, ficha única, vuelve
+  a casa si estaba fuera).
+- Un ganador cristiano aliado de una potencia musulmana deja el Papado inactivo
+  (`minors.apply`), conservando la carta y los movimientos de influencia.
+- Con Alejandro VI: si Borgia está en el mapa y el Papado queda aliado de otro jugador
+  cristiano que el suyo, Borgia y las unidades papales con él van a Roma y pasan a ese jugador.
+  `gv["tm_borgia_by"]` guarda ahora de quién es Borgia (TM-120).
+- `diplomacy._set_relation(..., None)` quita el marcador (ni guerra ni alianza).
+- Queda a mano sólo el control musulmán del Papado con Borgia (TM-120 con Alejandro VI) y
+  su final cuando muere Alejandro VI.
+
+## 25. Lo que una carta permite durante su impulso: movimientos navales y CP navales (2 de diciembre)
+
+- El movimiento naval (16.1: 1 CP mueve todos los barcos y Naos de una potencia una casilla) se
+  declara ahora en el menú de acciones, por potencia (España una sola armada; el musulmán y
+  Francia eligen cuál; las Naos musulmanas con el Norte de África); después se arrastran los
+  barcos. Antes no se cobraba en ningún sitio.
+- `impulses.grant` / `grants_of`: permisos en la entrada del impulso, que leen el menú, el
+  cobro (`spend`, `cost_now`), la piratería y los viajes de las Naos:
+  - `naval_move`: movimientos navales gratis (Overseas Kingdom y Portuguese Explorations,
+    primera opción; Albuquerque; Sea Dog: 2 cada una). Coste 0 hasta agotarlos.
+  - `only` / `only_label`: los CP del impulso sólo para acciones navales (Barbary Pirates of
+    Tlemcen: corsarios, escuadras, movimientos navales y piratería; Algiers Regency:
+    movimientos navales y piratería). El menú apaga el resto; anotado a mano, avisa.
+  - `piracy_no_markers`: la piratería no pone marcador ni mira los límites por zona (las dos
+    anteriores), pero cuesta sus CP.
+  - `nao_settlement`: una Nao construida va directa a un asentamiento propio sin Nao (Sea Dog);
+    Portuguese Explorations y Albuquerque lo preguntan en su formulario.
+  - `mapping`: +1 en las tiradas de Terra Incognita (Sea Dog; la carta dice «Mapping table»).
+- Fuera del impulso del jugador (titular, Invierno) no hay permisos: el diario dice «a mano».
+- Quedan parciales sólo por otras cosas: Portuguese Explorations (los recursos de la segunda
+  opción) y Barbary Pirates (la caravana de Tlemcen).
+
+## 26. Las cartas que tocan las manos (2 de diciembre)
+
+- Campo de formulario «de tu mano» (`events._hand_pick` / `_hand_chosen`): el formulario no
+  nombra ninguna carta, porque las variables de la partida son visibles para toda la mesa. La
+  página lo rellena con la mano propia de quien contesta (`getHand`), con las exclusiones del
+  campo (cartas de casa, la Bula Papal, o sólo ciertas instancias), y el servidor comprueba la
+  respuesta contra la mano real.
+- Puerto de eventos: `hand_cards`, `random_card`, `discard_card`, `give_card` y `show_hand`
+  (la mano se enseña en privado, como el botón Show hand); `steal_card` devuelve ahora qué
+  carta robó (`events._steal_id`).
+- Kingdom Tribute (con 3): tras los disturbios, la carta que descartas. Missive between Kings:
+  la carta que das (ni de casa ni la Bula) y a quién. Aixa: si España tiene un espacio natal
+  nazarí original y los nazaríes no se han rendido, (a) España mira la mano musulmana o (b) al
+  revés, en privado. Jews Expelled: una carta al azar de España y otra de Portugal (la propia,
+  al azar, si eres uno de ellos); te quedas una y la otra se descarta. Bartolomé de las Casas:
+  la carta robada a España se devuelve o se cambia por una tuya. Diplomatic Movements: el
+  descarte adicional.
+- Diplomatic Movements sigue parcial sólo por su momento de juego (titular o primera carta).
+
+## 27. Cartas con reglas propias (2 de diciembre)
+
+- Muley-Hacen seizes Zahara (TM-022): Zahara nazarí, los 4 regulares nazaríes, las unidades
+  españolas allí eliminadas y las de otras potencias desplazadas (12.5), 1 PV al musulmán; también
+  cuando la exige el Invierno (FORCED_EVENTS). La guerra de la Reconquista ya la ponía el interruptor.
+- Treaty of Barcelona (TM-118; 20.7 b): no en el Turno 1 ni tras la muerte de Ferrante. Fernando a
+  Barcelona aunque esté cautivo (Zaragoza si España no tiene Barcelona; si tampoco, no se mueve); el
+  Rosellón francés a Aragón con desplazamiento; cada uno devuelve los espacios natales del otro que
+  tenga (Francia: sólo la propia potencia francesa, no Cataluña) y quien devuelve más claves,
+  fortificados y estratégicos gana la diferencia en PV de Barcelona; paz entre España y Francia.
+- Papal Bull (TM-130), sólo para el aliado del Papado: Excomunión (una carta al azar de un jugador
+  cristiano aliado del musulmán o en guerra con el Papado, descartada) o Cruzada (guerra gratuita a
+  una potencia musulmana y/o una carta al azar del musulmán si está aliado con un cristiano); 4 CP.
+- Resistance of the Beltranejos (TM-107; 20.4): Tui y Sanabria vuelven a los Beltranejos con
+  desplazamiento; `gv["tui_key"]`: Tui vale 1 PV a Portugal mientras la tengan (`tm_vp.compute` y
+  `computeVP`); en cuanto la controla otro, el marcador se va para siempre (`tm_vp.refresh`).
+- Morisco Uprising (TM-125): la caravana se roba hasta dar con una que dé CP
+  (`tm_draw_cp_resource(deck_type="caravan")`).
+- Pendiente: el canje de unidades de Holy War (TM-079) dentro de sus batallas.
+
+## 28. Grupo 1 de cartas parciales (2 de diciembre)
+
+- Poisoned Wine (TM-086): el regreso del líder lo hace ya el Track de Turnos (8.1): completa.
+- Marriage Policy (TM-114): España elige hasta dos hijas casaderas; +3 de dote a cada una (máximo 5)
+  en la tabla de bodas; la tirada, en la fase de Bodas. 2 CP.
+- Ottomans Seize Otranto (TM-023): los 2 PV ya no son un marcador fijo: `gv["otranto_seized"]` y
+  `tm_vp.compute` / `computeVP` los dan mientras el musulmán tenga Otranto.
+- The Plague (TM-117): entrar en sus espacios ya avisaba por tierra (13.1); ahora también por mar;
+  el menú no construye en ellos (12.2).
+- Island People's Pride (TM-019) y Bencomo (TM-111): permiso `guanche_ok` y acción del menú «Build a
+  Guanche unit» (1 CP, en un espacio guanche independiente sin unidades de otros); Pride: 5 CP sólo
+  para guanches (construir, mover, asaltar) y la carta fuera si no queda espacio canario
+  independiente; Bencomo: 5 de sus 7 CP para guanches y la carta fuera si Bencomo ya estaba.
+- Segundas opciones: Portuguese Explorations (un recurso elegido de un asentamiento y otro al azar de
+  los asentamientos en dos zonas, a la mano, y ambos rellenados) y Barbary Pirates (la caravana de
+  Tlemcen a la mano y rellenada). Puerto de eventos: `colony_refill`.
+- Prueba que fija las marcas de las cartas automatizadas: ya ha cazado dos registros tardíos que
+  las devolvían a «parcial».
+
+## 29. Movimiento Naval de una sola acción y primera fase de «exige» (7 de diciembre)
+
+**Movimiento Naval (16.1).** Una acción de 1 CP mueve todas las unidades navales y Naos de una
+potencia mayor. El primer movimiento naval (o el botón de la Player Card) abre la acción; los
+siguientes de la misma armada se suman sin coste hasta que el jugador hace otra acción, mueve otra
+vez un barco que ya se movió (sale de un lugar al que esta acción llevó barcos) o mueve la otra
+potencia del musulmán o de Francia (Francia y Cataluña, una sola en el Turno 1). Los viajes de Naos
+y la tirada de Cartografía forman parte de ella (antes las Naos no costaban nada). Un Movimiento
+Naval gratuito de una carta cubre toda la armada. `impulses.spend(..., fleet, start, arrive)`.
+
+**«Exige», fase 1** (G3; `tm_rules.enforce`, encendido por omisión, solo el moderador lo cambia).
+Para un jugador, nunca para el moderador, el servidor rechaza:
+- los avisos inequívocos del movimiento (`movecheck.Hard`): destino no adyacente (tierra y mar), sin
+  camino de transporte naval, transporte de más de cinco o a un puerto con barcos enemigos, la
+  formación (5.1), líderes solos hacia el enemigo, la Peste, el sitiador en su impulso, la
+  formación que perdió en el impulso, barcos a un espacio que no es puerto, líder naval sin barco;
+- actuar fuera de su impulso, salvo justo después de jugar una carta de respuesta (11.0);
+- gastar más CP de los que tiene el impulso (11.1): movimientos, asalto, piratería, guerra
+  extranjera, Naos, Cartografía y el gasto anotado a mano.
+
+Siguen en «avisa» lo que depende de pactos o permisos que el servidor no ve: los estrechos, el
+control del destino y quién está en él, Gibraltar, los moriscos, el Papado con Borgia, Canarias tras
+Alcaçovas, el puerto de otro jugador y el líder naval que se queda solo. Riesgo conocido: un evento
+no automatizado que mueve unidades sin dar CP será rechazado; lo hace el moderador o apaga la casilla.
+
+## 30. Auditoría empírica de TM: partidas enteras por las vías del jugador (10 de diciembre)
+
+`backend/tests/tm_audit.py` juega partidas de TM completas con cuatro jugadores sintéticos que solo
+usan lo que la interfaz del jugador usa (cartas, menú de acciones, movimientos, respuestas a combates
+y eventos, pasos de invierno). El moderador solo interviene cuando ningún jugador puede seguir, y cada
+intervención queda anotada. El catálogo de cartas sale de la hoja «Tanto Monta» del dueño
+(`tests/data_tm_catalog.json`: nombre, tipo, CP, turno de entrada y retirada; sin texto).
+
+    cd backend && python -m tests.tm_audit --seed 1 --games 3 --turns 2 --impulses 40 --out informe.md
+
+Cada partida corre en su propio subproceso con una base SQLite temporal. El informe agrupa:
+- **CRASH**: un 5xx del servidor o una excepción del motor.
+- **MENU**: una opción que el menú ofrece y que la acción luego rechaza (se prueban todas las que caben
+  en los CP que quedan, sobre una copia del estado), o una marcada sin fichas que sí construye.
+- **STUCK**: un paso que ningún jugador puede dar (evento, combate, invierno).
+- **MODERATOR**: lo que tuvo que hacer el moderador.
+- **REFUSED**: los rechazos a los jugadores, por ruta y motivo; en su mayoría jugadas al azar ilegales.
+
+Hallazgos (8 partidas, hasta el turno 6) y lo hecho:
+- 379 opciones de construcción ofrecidas sin ficha en la reserva (el caso de la escuadra de Marsella).
+  El menú marca ahora cada una con `full` y el motivo; la interfaz las muestra en gris («no counter
+  left, 17.1»), y la acción entera lo dice si no queda ninguna.
+- El rechazo de una unidad de tierra nombra las fichas que quedan cuando no sirven para la pila nueva
+  (un 4 libre no hace una pila de 1). CASTLE rehace solo la pila donde se construye; no hace cambio con
+  pilas de otros espacios. Pendiente de confirmar con 5.3 del reglamento impreso.
+- Un mensaje de movimiento naval llamaba puerto a un espacio de tierra; corregido.
+- **Las pérdidas siempre se aplican** (`engagement.remove_units`). Antes solo se rehacía la pila que
+  perdía: una ficha de 4 que debía quedar en 3 sin 1 ni 2 libres se rechazaba, y el rechazo caía en
+  quien respondía entonces (una ventana de cartas, el titular de otro jugador); en una partida auditada
+  se paró el turno 4 entero. Ahora: la pila sola; si no, se hace cambio con todas las pilas de la clase
+  (`spring._remake_anywhere`, cada una con su total); y si ni así cabe en la mezcla, la pérdida se hace
+  con fichas de más y la vista de la reserva dice cuántas sobran, para ordenarlas a mano.
+- **Una división que las fichas no permiten se rechaza al principio**: al abrir la secuencia de un
+  movimiento hacia el enemigo (antes fallaba al entrar y bloqueaba al que rechazaba la intercepción)
+  y en el paso de unidades de los movimientos por evento (Crown of Aragon), igual que la selección
+  vacía.
+- Falsos positivos del guion, corregidos en el guion: las ventanas de cartas ocultan a quién esperan
+  (`hidden_wait`, se pregunta en privado a `/tm/engagement/mine`), los pasos de invierno que espera
+  CASTLE y las elecciones pendientes (`/tm/resources/assign`).
+
+- Una prueba de CoS fallaba una de cada seis veces: la carta devuelta al mazo se puede volver a robar
+  al completar la mano (el motor es correcto; la prueba no lo admitía).
+
+Tras los arreglos de pérdidas y divisiones, dos partidas de cinco turnos (semillas 11 y 12) terminaron
+sin caídas y sin opciones falsas en el menú; la única intervención del moderador que quedó (la división
+de Crown of Aragon) se arregló después, y la semilla 12 repetida llegó al turno 6 sin caídas, sin
+opciones falsas, sin pasos atorados y sin el moderador.

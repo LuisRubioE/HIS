@@ -442,6 +442,11 @@ textarea { resize: vertical; min-height: 4rem; }
 .badge-completed { background: var(--leaf-wash);   color: var(--leaf-ink); border-color: #dcc48f; }
 .badge-home      { background: var(--steel-wash);  color: var(--steel);    border-color: #b7cbe0; }
 .badge-mandatory { background: var(--rubric-wash); color: var(--rubric);   border-color: #e2b4ad; }
+/* TM: a card whose event the server resolves (games/tm/events.py) */
+.auto-badge { display: inline-block; margin-left: .3em; padding: .08em .45em; border-radius: 999px; font-size: .62rem;
+  font-weight: 700; letter-spacing: .04em; white-space: nowrap; cursor: help; vertical-align: middle; border: 1px solid transparent; }
+.auto-full    { background: var(--ok-wash);   color: var(--ok);       border-color: #bcd3b5; }
+.auto-partial { background: var(--warn-wash); color: var(--warn-ink); border-color: #e6cfa3; }
 .badge-event     { background: var(--ok-wash);     color: var(--ok); }
 .badge-response  { background: #ebe8f6;            color: #4a3f8a; }
 .badge-combat    { background: var(--warn-wash);   color: var(--warn-ink); }
@@ -498,6 +503,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .game-row.gtype-tm  { --gt: #b8860b; }
 .game-row.gtype-ie  { --gt: #3b6ea5; }
 .game-row.gtype-pip { --gt: #2a9d8f; }
+.game-row.gtype-cos { --gt: #a4462c; }
 .game-name {
   order: -1;
   flex: 1 1 100%;
@@ -522,6 +528,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .gtype-badge-tm  { background: #b8860b; }
 .gtype-badge-ie  { background: #3b6ea5; }
 .gtype-badge-pip { background: #2a9d8f; }
+.gtype-badge-cos { background: #a4462c; }
 
 .games-group-title {
   display: flex; align-items: center; gap: .6rem;
@@ -750,12 +757,21 @@ tr:hover td { background: rgba(184,138,46,.06); }
 .faction-normandy   { color: var(--fi-blue);   --fdot: #0090cf; }
 .faction-papacy     { color: var(--fi-purple); --fdot: #7b4d96; }
 .gtype-pip .faction-hre { color: var(--fi-red); --fdot: #e54640; }
+/* Castles of Sand: the colours of the powers' control markers (TTS, 02 Factions) */
+.faction-jerusalem, .faction-antioch, .faction-artoquids, .gtype-cos .faction-fatimids { font-weight: 700; }
+.faction-jerusalem  { color: #0b4fd8; --fdot: #0066ff; }
+.faction-antioch    { color: #a67c00; --fdot: #fdc82a; }
+.faction-artoquids  { color: #7e1801; --fdot: #7e1801; }
+.gtype-cos .faction-fatimids { color: #006401; --fdot: #006401; }
+.gtype-cos .faction-byzantium { color: #800001; --fdot: #800001; }
+.gtype-cos .faction-seljuk    { color: #2d74b6; --fdot: #2d74b6; }
 /* The dot, on faction names set as plain text (tables, labels, the journal) */
 td > .faction-ottoman::before, td > .faction-spain::before, td > .faction-england::before, td > .faction-france::before,
 td > .faction-protestant::before, td > .faction-muslim::before, td > .faction-portugal::before, td > .faction-germany::before,
 td > .faction-uk::before, td > .faction-austria::before, td > .faction-russia::before, td > .faction-seljuk::before,
 td > .faction-byzantium::before, td > .faction-normandy::before, td > .faction-papacy::before,
-td > .faction-hre::before {
+td > .faction-hre::before, td > .faction-jerusalem::before, td > .faction-antioch::before,
+td > .faction-artoquids::before, td > .faction-fatimids::before {
   content: '';
   display: inline-block;
   width: 9px; height: 9px;
@@ -1961,6 +1977,14 @@ body.map-max-on { overflow: hidden; }
 .tm-cb-side select, .tm-cb-row select { width: auto; padding: .1rem .3rem; }
 .tm-cb-f { display: inline-flex; align-items: center; gap: .2rem; margin: .15rem .5rem .15rem 0; font-size: .8rem; }
 .tm-cb-f input { width: 3.4rem; padding: .1rem .25rem; }
+.tm-stepper input { width: 2.8rem; text-align: center; -moz-appearance: textfield; }
+.tm-stepper input::-webkit-inner-spin-button, .tm-stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.tm-step { min-width: 1.9rem; min-height: 1.9rem; padding: 0 .4rem; border: 1px solid var(--line-strong, #bbb); border-radius: 6px;
+  background: var(--paper, #fff); color: inherit; font-size: 1rem; font-weight: 700; line-height: 1; cursor: pointer; touch-action: manipulation; }
+@media (pointer: coarse) {
+  .tm-step { min-width: 2.4rem; min-height: 2.4rem; font-size: 1.15rem; }
+  .tm-stepper input { font-size: 16px; }          /* no zoom on focus in iOS Safari */
+}
 .tm-cb-row { display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center; margin: .2rem 0; font-size: .82rem; }
 .tm-cb-note { flex: 1; min-width: 9rem; padding: .1rem .3rem; }
 .tm-wi .tm-wi-h { font-weight: 700; font-size: .85rem; margin: .5rem 0 .15rem; }
@@ -2006,3 +2030,204 @@ body.map-max-on { overflow: hidden; }
 .tms-wpbox { margin: .3rem 0; padding: .3rem .45rem; border: 1px dashed var(--border); border-radius: 4px; }
 .tms-wpbox select.tms-wpkey { width: auto; min-width: 0; display: inline-block; font-size: .8rem; padding: .1rem .3rem; }
 .tm-resp-row select.tme-target { width: auto; min-width: 0; flex: 0 0 auto; }
+
+/* TM action menu (tm-map.js menuHtml) */
+.tm-menu { margin: .3rem 0; padding: .25rem .4rem; border: 1px solid var(--line, #ccc); border-radius: 6px; }
+.tm-menu summary { cursor: pointer; }
+.tm-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .15rem .8rem; font-size: .78rem; }
+.tm-act { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .1rem 0; }
+.tm-act .tm-act-l { min-width: 9.5rem; }
+.tm-act select { max-width: 11rem; font-size: .78rem; }
+.tm-act.off { opacity: .55; }
+.tm-act.map .tm-act-l { font-style: italic; }
+
+/* ── Castles of Sand (beta): the calendar header ─────────────────────────── */
+.cos-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .4rem 1.5rem; margin-top: .5rem; }
+.cos-order, .cos-seasons { margin: .25rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .82rem; }
+.cos-order .cos-dominant { text-decoration: underline; text-underline-offset: 3px; }
+.cos-seasons li { color: var(--ink-faint); }
+.cos-seasons .cos-now { color: var(--ink); font-weight: 700; }
+.cos-offer { margin-top: .8rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-offer-card { margin: .5rem 0; padding-top: .4rem; border-top: 1px dashed var(--border); }
+.cos-offer-card .hand-card-desc { font-size: .9rem; margin: .3rem 0 .4rem; }
+
+/* Castles of Sand boards (cos-map.js): the board, the piece palette beside it */
+.cos-board-head { flex-wrap: wrap; gap: .5rem; }
+.cos-board-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: .6rem; align-items: start; }
+.cos-board-wrap.cos-ro { grid-template-columns: minmax(0, 1fr); }
+.cos-board-canvas { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.cos-board-svg { max-height: 82vh; touch-action: none; }
+.cos-palette { display: flex; flex-direction: column; gap: .35rem; max-height: 82vh; }
+.cos-palette select, .cos-palette input { width: 100%; }
+.cos-pal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr)); gap: .25rem; overflow-y: auto;
+  padding: .25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-pal-item { padding: 2px; border: 2px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; line-height: 0; }
+.cos-pal-item img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; }
+.cos-pal-item:hover { border-color: var(--border); }
+.cos-pal-item.active { border-color: #a4462c; background: rgba(164, 70, 44, .15); }
+.cos-drawn { display: inline-flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; border-radius: 4px;
+  font: 700 .85rem/1 sans-serif; }
+.cos-loc { fill: transparent; stroke: none; cursor: pointer; }
+.cos-loc:hover { stroke: #a4462c; stroke-width: 3; stroke-dasharray: 6 4; }
+.cos-piece { cursor: grab; }
+.cos-ro .cos-piece { cursor: default; }
+.cos-piece.cos-dragging { opacity: .8; cursor: grabbing; }
+.cos-sel { fill: none; stroke: #ffd400; stroke-width: 3; }
+.cos-flash { fill: none; stroke: #ffd400; stroke-width: 6; animation: cos-flash 1.2s ease-in-out 2; }
+@keyframes cos-flash { 50% { stroke-opacity: .2; } }
+.cos-selbar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .4rem; padding: .4rem .6rem;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-selbar select { width: auto; }
+.cos-extra { margin-top: .5rem; }
+.cos-extra details { margin-top: .4rem; }
+.cos-extra summary { cursor: pointer; font-weight: 600; }
+.cos-todo ul { margin: .4rem 0 0 1.2rem; font-size: .9rem; }
+.cos-todo ul { list-style: none; margin-left: .2rem; }
+.cos-todo li { margin: .25rem 0; }
+.cos-todo li.cos-todo-done { color: var(--text-muted); text-decoration: line-through; }
+.cos-situation img { display: block; max-width: 100%; margin-top: .4rem; border: 1px solid var(--border); }
+.cos-treasury { display: flex; gap: .5rem; align-items: end; }
+.cos-treasury input { width: 7rem; margin-left: .4rem; }
+@media (max-width: 760px) {
+  .cos-board-wrap { grid-template-columns: minmax(0, 1fr); }
+  .cos-palette { max-height: 14rem; }
+}
+/* Castles of Sand: the Relationship Board */
+.cos-rel > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.cos-rel-body { margin-top: .5rem; }
+.cos-rel-top { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; margin-bottom: .4rem; }
+.cos-rel-legend { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; color: var(--ink-faint); }
+.cos-rel-v { display: inline-block; min-width: 1.8rem; text-align: center; border-radius: 3px; padding: 0 .2rem; color: #222; }
+.cos-rel-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.cos-rel-table { border-collapse: collapse; font-size: .78rem; white-space: nowrap; }
+.cos-rel-table th, .cos-rel-table td { border: 1px solid rgba(0, 0, 0, .12); padding: .15rem .25rem; text-align: center; }
+.cos-rel-table thead th { background: var(--paper-deep); }
+.cos-rel-g { font-weight: 600; font-size: .72rem; }
+.cos-rel-ch { vertical-align: bottom; height: 6.5rem; padding: .2rem 0 !important; }
+.cos-rel-ch span { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 600; }
+.cos-rel-rh { position: sticky; left: 0; z-index: 1; background: var(--paper-deep); text-align: left !important; }
+.cos-rel-rh.me { text-decoration: underline; text-underline-offset: 3px; }
+.cos-rel-sep > * { border-top: 3px solid var(--line-strong, #555) !important; }
+.cos-rel-c { cursor: pointer; min-width: 2rem; color: #222; font-variant-numeric: tabular-nums; }
+.cos-rel-c sup { font-size: .62rem; margin-left: 1px; }
+.cos-rel-c:hover { outline: 2px solid #333; outline-offset: -2px; }
+.cos-rel-c.sel { outline: 3px solid #1f4fbf; outline-offset: -3px; }
+.cos-rel-c.over, .cos-rel-vp.over { box-shadow: inset 0 0 0 2px #c0141b; }
+.cos-rel-self { background: #444; }
+.cos-rel .v2 { background: #3f9b4a; color: #fff !important; }
+.cos-rel .v1 { background: #a9d9a0; }
+.cos-rel .v0 { background: #eee8d8; }
+.cos-rel .vm1 { background: #f2b3a6; }
+.cos-rel .vm2 { background: #c8402c; color: #fff !important; }
+.cos-rel-c.none { background: repeating-linear-gradient(45deg, #f6f3ea, #f6f3ea 4px, #e3ddcc 4px, #e3ddcc 6px); }
+.cos-rel-vp { font-weight: 700; }
+.cos-rel-cell { margin-top: .6rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-rel-cell-head { display: flex; justify-content: space-between; align-items: center; }
+.cos-rel-eff { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; margin: .4rem 0; font-size: .9rem; }
+.cos-rel-eff dt { font-weight: 600; }
+.cos-rel-eff dd { margin: 0; }
+.cos-rel-notes { margin: .2rem 0 .4rem 1.2rem; font-size: .88rem; }
+.cos-rel-ctl { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; font-size: .88rem; }
+.cos-rel-ctl .active { outline: 2px solid #1f4fbf; }
+.cos-rel-ctl input[type=number] { width: 3.5rem; }
+.cos-rel-last ul { margin: .3rem 0 0 1.2rem; font-size: .88rem; }
+/* Castles of Sand: the year */
+.cos-year { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: .5rem 1.2rem; align-items: start; margin-top: .4rem; }
+.cos-year-table { border-collapse: collapse; font-size: .85rem; }
+.cos-year-table th, .cos-year-table td { padding: .15rem .45rem; text-align: left; border-bottom: 1px solid var(--border); }
+.cos-year-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cos-year-table tr.me td { font-weight: 700; }
+.cos-tok { display: inline-block; width: 1.25rem; text-align: center; margin-right: 2px; border: 1px solid var(--line-strong); border-radius: 3px; font-size: .72rem; }
+.cos-tok.spent { opacity: .3; text-decoration: line-through; }
+.cos-year-act { display: flex; flex-direction: column; gap: .45rem; font-size: .9rem; }
+.cos-year-win { margin: 0 0 .5rem; padding: .5rem .7rem; border: 2px solid var(--gold, #b8860b); border-radius: 6px; background: rgba(184,134,11,.12); }
+.cos-year-warn { margin: 0; padding: .35rem .55rem; border-left: 3px solid var(--warning, #c98a1b); background: rgba(201,138,27,.1); font-size: .85rem; }
+.cos-year-act input[type=number] { width: 4.5rem; margin: 0 .3rem; }
+.cos-year-cards { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+.cos-year-cp summary { cursor: pointer; }
+.cos-year-opts summary { cursor: pointer; }
+.cos-year-steps summary { cursor: pointer; font-weight: 600; }
+.cos-year-neut summary { cursor: pointer; font-size: .85rem; }
+.cos-year-neut > div { margin-top: .3rem; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.cos-year-neut button { width: auto; }
+.cos-year-steps ol { margin: .3rem 0 .4rem 1.3rem; font-size: .85rem; }
+.cos-year-steps li { margin: .15rem 0; }
+.cos-year-steps li.done { color: var(--text-muted, #777); text-decoration: line-through; }
+.cos-year-steps input[type=checkbox] { margin-right: .3rem; }
+.cos-year-steps button { width: auto; }
+.cos-year-opts label { display: block; margin-top: .25rem; }
+.cos-year-opts select { width: auto; max-width: 100%; margin-left: .3rem; }
+.cos-year-peace { padding: .5rem .7rem; border: 1px solid #b48a46; border-radius: var(--radius); background: #fff4d6; }
+.cos-year-peace ol { margin: .3rem 0 .4rem 1.2rem; }
+.cos-year-peace button { width: auto; }
+.cos-year-cp input[type=text] { width: 14rem; }
+@media (max-width: 760px) { .cos-year { grid-template-columns: minmax(0, 1fr); } }
+/* Castles of Sand: dice and battles */
+.cos-battle > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.cos-battle-body { display: flex; flex-direction: column; gap: .6rem; margin-top: .5rem; font-size: .9rem; }
+.cos-dice { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.cos-dice input[type=number] { width: 4rem; }
+.cos-dice input[type=text] { width: 16rem; }
+.cos-dice-out { font-weight: 700; }
+.cos-battle-new, .cos-bt-pick { display: flex; flex-direction: column; gap: .35rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-bt-sides { display: flex; flex-wrap: wrap; gap: .2rem .8rem; }
+.cos-bt-tactics { display: flex; flex-direction: column; gap: .25rem; }
+.cos-bt-tactic { display: block; }
+.cos-bt-pick input[type=number] { width: 4rem; }
+.cos-bt-pick input[type=text], .cos-battle-new input[type=text] { width: 18rem; margin-left: .3rem; }
+.cos-battle-picks { border-collapse: collapse; margin: .3rem 0; }
+.cos-battle-picks th, .cos-battle-picks td { padding: .15rem .5rem; border-bottom: 1px solid var(--border); text-align: left; }
+.cos-battle-warn { margin: .2rem 0 0 1.2rem; color: #9a3412; }
+.cos-bt-ctl { display: flex; gap: .4rem; }
+.cos-dice select { width: auto; max-width: 16rem; }
+.cos-battle-new > button, .cos-bt-pick > button { align-self: flex-start; width: auto; }
+.cos-battle-picks { width: auto; min-width: 32rem; }
+.cos-bt-rows { border-collapse: collapse; width: auto; margin: .2rem 0; font-size: .85rem; }
+.cos-bt-rows th, .cos-bt-rows td { padding: .1rem .35rem; text-align: left; }
+.cos-bt-rows input[type=number] { width: 3.6rem; }
+.cos-bt-rows select { width: auto; }
+.cos-bt-rows button, #cos-bt-addrow, #cos-ft-add { width: auto; }
+.cos-bt-pick input#cos-bt-adv, .cos-bt-pick input#cos-bt-gift, .cos-bt-fort input[type=number] { width: 4rem; }
+.cos-bt-pick select#cos-bt-shields { width: auto; }
+.cos-bt-fort { font-size: .85rem; }
+.cos-bt-fort summary { cursor: pointer; }
+.cos-bt-fort select { width: auto; max-width: 100%; }
+.cos-bt-result { margin: .4rem 0; padding: .5rem .7rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); font-size: .88rem; }
+.cos-bt-result ul { margin: .2rem 0 .3rem 1.2rem; }
+/* Castles of Sand: the hidden speed roll */
+.cos-ctl > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.cos-ctl-body { display: flex; flex-direction: column; gap: .6rem; margin-top: .5rem; font-size: .9rem; }
+.cos-ctl-table { border-collapse: collapse; font-size: .85rem; }
+.cos-ctl-table th, .cos-ctl-table td { padding: .2rem .5rem; border-bottom: 1px solid var(--border); text-align: left; }
+.cos-ctl-box { display: flex; flex-direction: column; gap: .35rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-ctl-list { margin: .2rem 0 0 1.2rem; }
+.cos-ctl-list label { margin-left: .4rem; }
+.cos-ctl-set { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.cos-ctl-set select { width: auto; max-width: 16rem; }
+.cos-ctl-box > button { align-self: flex-start; }
+.cos-up-checks { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.cos-up-last { padding: .4rem .7rem; border-left: 3px solid var(--accent); background: var(--paper-deep); font-size: .88rem; }
+.cos-move > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.cos-move-body { display: flex; flex-direction: column; gap: .6rem; margin-top: .5rem; font-size: .9rem; }
+.cos-move-new, .cos-move-mine, .cos-move-keep { display: flex; flex-direction: column; gap: .35rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
+.cos-move-keep { border-color: #b48a46; background: #fff4d6; }
+.cos-move-keep ul, .cos-move-list { margin: .2rem 0 0 1.2rem; }
+.cos-move-new input[type=text] { width: 18rem; margin-left: .3rem; }
+.cos-move-new select { width: auto; max-width: 26rem; margin-left: .3rem; }
+.cos-move-new > button { align-self: flex-start; width: auto; }
+.cos-move-ctl { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.cos-move-ctl select { width: auto; }
+.cos-move-ctl input[type=text] { width: 12rem; }
+.cos-move-ctl button { width: auto; }
+/* Castles of Sand: victory points */
+.cos-vp > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.cos-vp-banner { margin: .4rem 0; padding: .4rem .7rem; border: 1px solid #b48a46; border-radius: var(--radius); background: #fff4d6; font-weight: 600; }
+.cos-vp-scroll { overflow-x: auto; }
+.cos-vp-table { border-collapse: collapse; font-size: .85rem; margin-top: .3rem; }
+.cos-vp-table th, .cos-vp-table td { padding: .2rem .45rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; white-space: nowrap; }
+.cos-vp-table input[type=number] { width: 3.6rem; }
+.cos-vp-table tr.me td:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.cos-vp-total { font-weight: 700; text-align: right !important; }
+.cos-vp-win { color: #9a3412; }
+.cos-vp-pol { white-space: normal !important; min-width: 18rem; max-width: 26rem; }
+.cos-vp-pol select { width: auto; }

@@ -24,8 +24,14 @@ def test_what_may_go_in_each_slot_checked_in_order():
 
 
 def test_the_rank_2_die_and_its_tradeoff():
-    assert [R.rank2_outcome(r)[0] for r in range(1, 7)] == ["none", "none", "admin_tradeoff", "admin_tradeoff", "vp", "vp"]
-    assert [R.tradeoff_cost(r) for r in (2, 3, 4, 5)] == [None, 2, 1, None]
+    # 10: below 5, one Admin point a pip to reach the 5; the VP is always one
+    assert [R.rank2_outcome(r)[0] for r in range(1, 7)] == ["admin_tradeoff"] * 4 + ["vp", "vp"]
+    assert [R.tradeoff_cost(r) for r in (1, 2, 3, 4, 5)] == [4, 3, 2, 1, None]
+
+
+def test_the_rank_4_influence_move():
+    assert R.influence_move(0, 1) == 1 and R.influence_move(3, -1) == 2
+    assert R.influence_move(6, 1) is None and R.influence_move(0, -1) is None and R.influence_move(2, 2) is None
 
 
 def test_after_each_turn_and_a_double_click():

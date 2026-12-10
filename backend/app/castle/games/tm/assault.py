@@ -69,7 +69,7 @@ def squadrons(gv, where: str, power: str) -> int:
     d = de._tm_board_def()
     return sum(int(m.get("v") or 0) for m in E._ms(gv) if m.get("kind") == "unit" and m.get("space") == where
                and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns" and (m.get("face") or "S") == "S"
-               and _navy((d["catalog"].get(m.get("ctype")) or {}).get("power")) == _navy(power))
+               and _navy(de._tm_unit_power(m, d)) == _navy(power))
 
 
 # ── the requirements (15.1), one by one ──────────────────────────────────────
@@ -83,7 +83,7 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     d = de._tm_board_def()
     b = E.board(gv, turn)
     ms = E._ms(gv)
-    blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") == "plague"} | E.unrest_spaces(gv, powers)
     mine = lambda c: any(c == p or E.friendly(gv, p, c) for p in powers)
     enemy_here = {m.get("space") for m in ms if m.get("kind") in ("unit", "leader", "nao")
                   and any(E.at_war(gv, p, E._power(m)) for p in powers if E._power(m))}
@@ -153,7 +153,9 @@ def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: 
     spc = de._tm_board_def()["spaces"].get(sid) or {}
     zones = spc.get("ports") or []
     gibraltar = sid == "gibraltar" and set(powers) <= {"castile", "nasrid"} and not E.at_war(gv, "castile", "nasrid")
-    if ctrl and zones and not gibraltar:
+    from . import borgia as BG
+    papal = BG.active(gv) and set(powers) <= {"papacy", "independent"}   # 21.7: no naval requirement for them
+    if ctrl and zones and not gibraltar and not papal:
         near = sum(squadrons(gv, z, ctrl) for z in zones)
         out.append({"code": "blockade", "ok": near == 0, "refuse": False,
                     "text": "the controller has no naval unit in an adjacent Sea Zone (15.1)"})
@@ -229,7 +231,15 @@ def defender_dice(f: dict, cards: list) -> Tuple[int, int]:
 #     may take place regardless of the presence of defending naval squadrons in
 #     the port or adjacent sea zones, if the port was just placed under siege
 #     this impulse, and even if the assaulting power is not the active power."
-IMMEDIATE = {"TM-052": ("previous",), "TM-055": ("previous", "blockade", "blockade_port")}
+#   TM-095 Treachery! (an event): "Play against any fortified space that is currently
+#     under siege, even a space where a besieging power does not meet the requirements
+#     for assault (either because of a lack of a LOC or because of the presence of naval
+#     units). Immediately initiate an assault by a besieging power ... If after the
+#     assault, the besieging units still outnumber the units within: all defending units
+#     are eliminated; defending leaders are captured; space becomes controlled by
+#     besieging power." Every requirement is waived but the siege itself.
+IMMEDIATE = {"TM-052": ("previous",), "TM-055": ("previous", "blockade", "blockade_port"),
+             "TM-095": ("previous", "blockade", "blockade_port", "loc", "once", "river", "units", "formation")}
 
 
 def immediate_problem(gv, turn, sid: str, card: str, impulse: int) -> Optional[dict]:
@@ -246,7 +256,8 @@ def immediate_problem(gv, turn, sid: str, card: str, impulse: int) -> Optional[d
     return None
 
 
-def start(port, sid: str, picks: list, player: str, card: Optional[str] = None) -> dict:
+def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, played: bool = False,
+          waived: Optional[str] = None, extra: Optional[dict] = None) -> dict:
     """An assault by player's formation (picks); or, with card (IMMEDIATE),
     played by player for the besieging power: then the besieger assaults, with
     the picks if player is the besieger, else with every besieging unit there."""
@@ -260,7 +271,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None) 
         siege = SG.sieges(gv).get(sid)
         if not siege:
             raise E.Refused("the space must be under siege (15.1)")
-        if not port.holds(by, card):
+        if not played and not port.holds(by, card):          # played: already played as an event (Treachery!)
             raise E.Refused("You do not hold that card")
         player = siege["besieger"]
         if by != player or not picks:
@@ -278,11 +289,15 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None) 
         extra = immediate_problem(gv, turn, sid, card, impulse)
         if extra:
             reqs.append(extra)
+    if waived:                                          # an assault the rules exempt (Maximilian's forces, 15)
+        for r in reqs:
+            if not r["ok"]:
+                r["ok"], r["waived"] = True, waived
     hard = [r for r in reqs if not r["ok"] and r["refuse"]]
     if hard:
         raise E.Refused("; ".join(r["text"] for r in hard))
     warn = [r["text"] for r in reqs if not r["ok"]]
-    card_name = port.play_out(by, card) if card else None
+    card_name = (port.play_out(by, card) if not played else card) if card else None
     inside = SG.inside_powers(gv, sid, powers)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
           "mover": player, "powers": powers, "from": sid, "to": sid, "picks": picks, "warnings": warn,
@@ -290,7 +305,8 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None) 
                      "def": {"players": B._players_of(inside), "powers": inside},
                      "cards": {"att": [], "def": []}, "di": 0, "roll": None, "notes": [],
                      **({"immediate": card, "immediate_by": by} if card else {})},
-          "step": "a_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]}}
+          "step": "a_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]},
+          **(extra or {})}
     s = dict(SG.sieges(gv))
     if sid in s:
         s[sid] = dict(s[sid], assaults=list(s[sid].get("assaults") or []) + [impulse], assault_turn=turn)
@@ -385,7 +401,8 @@ def _roll(port, st: dict) -> dict:
                                  "defender": {"dice": r["def"]["dice"], "hits": r["def"]["hits"]},
                                  "cards": {"att": [B.COMBAT[c] for c in ca], "def": [B.COMBAT[c] for c in cd]},
                                  "defended": defended})
-    st["step"], st["waiting"], st["pending"] = "a_after", list(port.players()), {"cards": ["TM-051", "TM-052"]}
+    cards = ["TM-051", "TM-052"] + (["TM-001"] if "nasrid" in b["def"]["powers"] and not surprise else [])
+    st["step"], st["waiting"], st["pending"] = "a_after", list(port.players()), {"cards": cards}
     return st
 
 
@@ -413,10 +430,23 @@ def _result(port, st: dict) -> dict:
     left_def = B.forces(gv, sid, b["def"]["powers"])["total"] if b["def"]["powers"] else 0
     left_att = B.forces(gv, sid, b["att"]["powers"])
     success = r["att"]["hits"] >= 1 and left_def == 0 and left_att["total"] >= 1
+    if not success and b.get("immediate") == "TM-095" and left_att["total"] > left_def:
+        # Treachery!: the besiegers still outnumber those inside: the defenders are all eliminated
+        gone = [m for m in E._ms(gv) if m.get("kind") == "unit" and m.get("space") == sid and E._power(m) in b["def"]["powers"]]
+        gv = dict(gv, tm_markers=[m for m in E._ms(gv) if m not in gone])
+        port.save_gv(dict(gv, tm_engagement=st))
+        port.log("tm_assault_treachery", {"id": st["id"], "place": mv.place_name(sid), "eliminated": sum(int(m.get("v") or 1) for m in gone)})
+        success = True
     if success:
         gv, info = _take(gv, st)
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_assault_result", dict({"id": st["id"], "place": mv.place_name(sid), "success": True}, **info))
+        if st.get("maximilian"):
+            from .maximilian import after_assault       # 20.7 step 2: the city is his independents'
+            after_assault(port, st, True)
+            st["step"], st["waiting"], st["pending"] = "done", [], None
+            port.log("tm_engage_end", {"id": st["id"], "result": "Maximilian's assault took the space"})
+            return st
         st["step"], st["waiting"], st["pending"] = "a_sack", [b["att"]["player"]], {"cards": ["TM-056"]}
         return st
     info = {"id": st["id"], "place": mv.place_name(sid), "success": False}
@@ -425,6 +455,9 @@ def _result(port, st: dict) -> dict:
         info["displaced"] = where
         port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_assault_result", info)
+    if st.get("maximilian"):
+        from .maximilian import after_assault
+        after_assault(port, st, False)
     st["step"], st["waiting"], st["pending"] = "done", [], None
     port.log("tm_engage_end", {"id": st["id"], "result": "the assault failed"})
     return st
@@ -443,6 +476,8 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
         by_power[E._power(m)] = by_power.get(E._power(m), 0) + int(m.get("v") or 0)
     power = max(sorted(by_power), key=lambda p: by_power[p]) if by_power else b["att"]["powers"][0]
     b["prev_owner"] = E.player_of(E.board(gv, st["turn"]).controller(sid))     # for Sack
+    if power == "morisco":
+        power = "nasrid"                                  # 20.1: a Nasrid control marker
     de._tm_set_control(ms, d, sid, power)
     caught, removed, away = [], [], []
     inside = SG.inside_powers(gv, sid, b["att"]["powers"])
@@ -465,7 +500,12 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
             m["space"] = "turn_track"
             away.append(mv.cls_short(sp._cls(m), int(m.get("v") or 1)))
     gv["tm_markers"] = ms
-    if caught:
+    if caught and st.get("maximilian"):
+        # independents take no prisoners: the leaders go to the Turn Track (14 step 9)
+        gv["tm_markers"] = [dict(m, space="turn_track") if m.get("kind") == "leader" and m.get("id") in caught and m.get("space") == sid
+                            else m for m in gv["tm_markers"]]
+        caught = []
+    elif caught:
         gv = E.capture(gv, caught, b["att"]["player"])
     return gv, {"control": mv.power_name(power), "captured": [d["leaders"].get(i, {}).get("name", i) for i in caught],
                 "removed": removed, "turn_track": away}
@@ -540,6 +580,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         nid = data.get("nid") or (ctx.get("cards") or [None])[0]
         if nid not in (ctx.get("cards") or []):
             raise E.Refused("That card does not answer this")
+        if nid == "TM-001" and player not in b["def"]["players"]:
+            raise E.Refused("The Alhambra of Granada is played by the Nasrid defender")
         if nid == "TM-051" and player != b["att"]["player"] and player not in b["def"]["players"]:
             raise E.Refused("Leadership is played by a side in the assault")
         if step == "a_cancel" and ctx.get("by") == player:
@@ -613,7 +655,13 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
         return st
     if step == "a_after":
         r = b["roll"]
-        if nid == "TM-052":                            # Master of Siege Artillery: 3 more attacking dice, hitting on 3-6
+        if nid == "TM-001":                            # the Alhambra: the attacker rerolls with three fewer dice
+            n = max(0, len(r["att"]["dice"]) - 3)
+            dice = port.roll(n, "TM The Alhambra of Granada: the attacker rerolls with three fewer dice")
+            before = r["att"]["hits"]
+            r["att"] = {"dice": dice, "hits": de._tm_hits(dice, 0, 0)}
+            port.log("tm_assault_alhambra", {"id": st["id"], "player": player, "dice": dice, "hits": r["att"]["hits"], "before": before})
+        elif nid == "TM-052":                            # Master of Siege Artillery: 3 more attacking dice, hitting on 3-6
             dice = port.roll(3, "TM Master of Siege Artillery")
             add = sum(1 for x in dice if x >= 3)
             r["att"]["hits"] += add
@@ -642,15 +690,23 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
         if not st["waiting"]:
             st = window_closed(port, st)
         return st
-    if step == "a_sack":                               # Sack: the dice; the cards and the resource by hand
+    if step == "a_sack":                               # Sack: the dice, the resource and the cards
         sid = st["to"]
         key = (de._tm_board_def()["spaces"].get(sid) or {}).get("type") == "key"
+        draw = getattr(port, "draw_to_hand", None)
         d1 = port.roll(1, "TM Sack: a card from the deck on 5-6")
         out = {"id": st["id"], "player": player, "naval_resource": True, "deck": d1, "deck_card": d1[0] >= 5}
+        if draw:
+            out["resource_given"] = bool(draw(player, "naval"))
+            if out["deck_card"]:
+                out["deck_card_given"] = bool(draw(player, "main"))
         prev = b.get("prev_owner")
         if key and prev and prev != player and prev in E.IMPULSE:
             d2 = port.roll(1, "TM Sack: a card from the previous owner's hand on 5-6")
             out.update(hand=d2, hand_card=d2[0] >= 5, from_player=prev)
+            steal = getattr(port, "steal_card", None)
+            if out["hand_card"] and steal:
+                out["hand_card_given"] = bool(steal(prev, player))
         port.log("tm_assault_sack", out)
         st = window_closed(port, st)
         return st

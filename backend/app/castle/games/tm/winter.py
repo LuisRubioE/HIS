@@ -20,7 +20,7 @@ Steps here so far:
     the Leader Table, leaders back from the Plague quarantine, the Turn 4
     Berbers (the advance keeps its intermediate saves and journal lines).
 """
-from typing import List, Tuple
+from typing import Optional, List, Tuple
 
 MAJORS = {"nasrid", "north_africa", "portugal", "spain", "france"}
 
@@ -124,14 +124,27 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
         info["back_turn"] = turn + 2
     # 20.1 Morisco effects in winter
     morisco = []
+    from . import actions as _act
+
+    def _militia(sid: str, n: int) -> int:
+        """20.1: n Morisco militia into the space, as many as the force pool still has."""
+        put, holder = 0, {"tm_markers": ms}
+        for _ in range(n):
+            try:
+                _act._build(holder, "morisco", "mil", sid)
+            except _act.Refused:
+                break
+            put += 1
+        return put
     nasrid_marker = lambda s: next((m for m in ms if m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid"), None)
     for sid, sp in d["spaces"].items():
         if sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key" \
-                and any(m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco" for m in ms):
+                and any(m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"
+                        and de._tm_face(m) != "M" for m in ms):          # a Morisco regular (20.1), not militia
             mk = nasrid_marker(sid)
             if mk is not None:
                 ms.remove(mk)
-                morisco.append({"space": sname(sid), "what": "regular", "militia": 2})
+                morisco.append({"space": sname(sid), "what": "regular", "militia": _militia(sid, 2)})
     for up in [m for m in ms if m.get("kind") == "piece" and m.get("type") == "moriscos_up"]:
         x = roll(1)[0]
         sid = up.get("space")
@@ -140,14 +153,38 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
             mk = nasrid_marker(sid)
             if mk is not None:
                 ms.remove(mk)
-            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 1})
+            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": _militia(sid, 1)})
         else:
             morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 0})
+    # 20.1: "In winter, Moriscos units remain in place and never return home, except if they are
+    # part of a besieging formation. In such a case, they are moved to the nearest fortified space
+    # they control (or non-fortified if they do not control any)."
+    from .events import _nearest
+    from . import engagement as E
+    sieges = gv.get("tm_sieges") if isinstance(gv.get("tm_sieges"), dict) else {}
+    g2 = dict(gv, tm_markers=ms)
+    for sid, sg in sorted(sieges.items()):
+        if "morisco" not in (sg.get("powers") or []):
+            continue
+        movers = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"]
+        if not movers:
+            continue
+        ours = lambda x: x != sid and b.controller(x) == "nasrid"
+        to = _nearest(g2, turn, sid, lambda x: ours(x) and E.fortified(g2, x)) or _nearest(g2, turn, sid, ours)
+        if to:
+            for m in movers:
+                m["space"] = to
+        morisco.append({"space": sname(sid), "what": "besiegers", "to": sname(to) if to else None,
+                        "n": sum(int(m.get("v") or 1) for m in movers)})
     if morisco:
         info["morisco"] = morisco
         info["caravan"] = bool(gv.get("nasrids_surrender")) and any(m.get("kind") == "unit" and upower(m) == "morisco" for m in ms)
     # 18.4 Loaned markers, 18.9 piracy markers, 18.10 Admin markers
     gone = {}
+    from . import deals as TD
+    back = TD.end_loans(ms)                         # 18.4: the lent squadrons are their owners' again
+    if back:
+        info["loans_back"] = back
     for kind, pre in (("loans", "loan_"), ("piracy", "pirate_"), ("admin", "admin_")):
         n = sum(1 for m in ms if m.get("kind") == "piece" and str(m.get("type") or "").startswith(pre))
         if n:
@@ -155,6 +192,10 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
             ms = [m for m in ms if not (m.get("kind") == "piece" and str(m.get("type") or "").startswith(pre))]
     if gone:
         info["removed"] = gone
+    from . import borgia as BG                      # 21.7: the Muslim's Papacy, Winter of Turn 4
+    papal = BG.winter_reinforcement(gv, turn, ms)
+    if papal:
+        info["papal"] = papal
     return info, ms
 
 
@@ -209,8 +250,8 @@ def table_leaders(ms: list, turn: int, nasrids_surrender: bool, board) -> list:
             continue
         captive = old is not None and str(old.get("space") or "").startswith("dungeon.")
         where = old.get("space") if (action == "replace" and old is not None and not captive) else de._tm_leader_home(board, power)
-        if where:
-            ms.append({"kind": "leader", "space": where, "id": nid})
+        # 8.1: with no controlled home space to enter, it waits on the Turn Track and tries again next turn
+        ms.append({"kind": "leader", "space": where or TURN_TRACK, "id": nid})
         changes.append({"leader": lname(nid), "change": "replaces " + lname(lid) if action == "replace" else "enters",
                         "space": sname(where)})
     return changes
@@ -234,7 +275,48 @@ def quarantine_returns(ms: list, quarantine: list, turn: int, board) -> Tuple[li
         if lid in gone_by_table or on_map(lid) is not None:
             continue
         where = de._tm_leader_home(board, q.get("power"))
-        if where:
-            ms.append({"kind": "leader", "space": where, "id": lid})
+        ms.append({"kind": "leader", "space": where or TURN_TRACK, "id": lid})       # 8.1: or it waits on the Turn Track
         changes.append({"leader": lname(lid), "change": "back from the Plague", "space": sname(where)})
     return keep_q, changes
+
+
+TURN_TRACK = "turn_track"
+
+
+def naval_leader_home(board, power: str) -> Optional[str]:
+    """8.1: a naval leader comes back to a home port of its power under friendly
+    control: where most of its player's squadrons are, then a key, a fortified, a strategic port."""
+    from ... import deck_engine as de
+    d = de._tm_board_def()
+    me = board.player_of(power)
+    ships = {}                                  # the player's squadrons in each port (Aragon's are Spain's)
+    for m in board.markers:
+        c = d["catalog"].get(m.get("ctype")) or {}
+        if m.get("kind") == "unit" and c.get("unit") == "ns" and me and board.player_of(c.get("power")) == me:
+            ships[m.get("space")] = ships.get(m.get("space"), 0) + 1
+    rank = {"key": 0, "fortified": 1, "strategic": 2}
+    spots = [(-ships.get(sid, 0), rank.get(sp.get("type"), 3), sid) for sid, sp in board.spaces.items()
+             if sp.get("ports") and power in (sp.get("home"), sp.get("home2")) and board.in_play(sid)
+             and (board.controller(sid) == power or (me and board.player_of(board.controller(sid)) == me))]
+    return min(spots)[2] if spots else None
+
+
+def turn_track_leaders(ms: list, board) -> list:
+    """8.1, in place: the leaders on the Turn Track (fallen in battle or an assault,
+    out of a Plague space, Poisoned Wine...) re-enter: an army leader in a controlled
+    home space (key, then fortified, then strategic), a naval leader in a friendly
+    home port. With none, it stays there and tries again next turn."""
+    from ... import deck_engine as de
+    d = de._tm_board_def()
+    lname, sname = _names()
+    changes = []
+    for m in ms:
+        if m.get("kind") != "leader" or m.get("space") != TURN_TRACK:
+            continue
+        ld = d["leaders"].get(m.get("id")) or {}
+        power = m.get("loaned") or ld.get("power")          # Kemal Reis lent to the Nasrids (kemal.py)
+        where = (naval_leader_home(board, power) if ld.get("naval") else de._tm_leader_home(board, power)) if power else None
+        if where:
+            m["space"] = where
+        changes.append({"leader": lname(m.get("id")), "change": "back from the Turn Track", "space": sname(where)})
+    return changes

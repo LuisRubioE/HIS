@@ -184,6 +184,9 @@
           const a = artOf(def, m); if (!a) return;
           const sx = p.kind === 'space' ? p.x - p.r * 0.9 : p.x - 40, sy = p.kind === 'space' ? p.y + p.r * 0.6 : p.y + 70;
           art({ href: a.src, x: sx - i * 12 - a.w / 2, y: sy + i * 10 - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+          // 9.2: a squadron on loan keeps its counter and carries the receiver's small Loaned marker
+          const loan = m.lent_to && (def.pieces || {})['loan_' + m.lent_to];
+          if (loan) art({ href: ART + loan.img, x: sx - i * 12 - 22, y: sy + i * 10 - a.h / 2 - 24, width: 44, height: 44, class: 'tm-ctr tm-loan' }, g);
         });
         const n = land.length + ships.length;
         svg('title', {}, g).textContent = `${p.name}: ${n} counter${n === 1 ? '' : 's'}`;
