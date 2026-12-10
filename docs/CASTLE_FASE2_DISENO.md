@@ -795,3 +795,33 @@ Siguen en «avisa» lo que depende de pactos o permisos que el servidor no ve: l
 control del destino y quién está en él, Gibraltar, los moriscos, el Papado con Borgia, Canarias tras
 Alcaçovas, el puerto de otro jugador y el líder naval que se queda solo. Riesgo conocido: un evento
 no automatizado que mueve unidades sin dar CP será rechazado; lo hace el moderador o apaga la casilla.
+
+## 30. Auditoría empírica de TM: partidas enteras por las vías del jugador (10 de diciembre)
+
+`backend/tests/tm_audit.py` juega partidas de TM completas con cuatro jugadores sintéticos que solo
+usan lo que la interfaz del jugador usa (cartas, menú de acciones, movimientos, respuestas a combates
+y eventos, pasos de invierno). El moderador solo interviene cuando ningún jugador puede seguir, y cada
+intervención queda anotada. El catálogo de cartas sale de la hoja «Tanto Monta» del dueño
+(`tests/data_tm_catalog.json`: nombre, tipo, CP, turno de entrada y retirada; sin texto).
+
+    cd backend && python -m tests.tm_audit --seed 1 --games 3 --turns 2 --impulses 40 --out informe.md
+
+Cada partida corre en su propio subproceso con una base SQLite temporal. El informe agrupa:
+- **CRASH**: un 5xx del servidor o una excepción del motor.
+- **MENU**: una opción que el menú ofrece y que la acción luego rechaza (se prueban todas las que caben
+  en los CP que quedan, sobre una copia del estado), o una marcada sin fichas que sí construye.
+- **STUCK**: un paso que ningún jugador puede dar (evento, combate, invierno).
+- **MODERATOR**: lo que tuvo que hacer el moderador.
+- **REFUSED**: los rechazos a los jugadores, por ruta y motivo; en su mayoría jugadas al azar ilegales.
+
+Primeros hallazgos y lo hecho:
+- 379 opciones de construcción ofrecidas sin ficha en la reserva (el caso de la escuadra de Marsella).
+  El menú marca ahora cada una con `full` y el motivo; la interfaz las muestra en gris («no counter
+  left, 17.1»), y la acción entera lo dice si no queda ninguna.
+- El rechazo de una unidad de tierra nombra las fichas que quedan cuando no sirven para la pila nueva
+  (un 4 libre no hace una pila de 1). CASTLE rehace solo la pila donde se construye; no hace cambio con
+  pilas de otros espacios. Pendiente de confirmar con 5.3 del reglamento impreso.
+- Un mensaje de movimiento naval llamaba puerto a un espacio de tierra; corregido.
+- Falsos positivos del guion, corregidos en el guion: las ventanas de cartas ocultan a quién esperan
+  (`hidden_wait`, se pregunta en privado a `/tm/engagement/mine`), los pasos de invierno que espera
+  CASTLE y las elecciones pendientes (`/tm/resources/assign`).

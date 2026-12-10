@@ -146,8 +146,10 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 by = EV.asks(pend)
                 form = pend.get("form") or {}
                 done = False
-                for _try in range(6):
+                why = ""
+                for _try in range(14):
                     ans = {}
+                    style = ("least" if _try == 0 else "first" if _try == 1 else "random")   # as a person might: none, the same, any
                     for fld in form.get("fields") or []:
                         lo, hi = int(fld.get("min", 1)), int(fld.get("max", 1))
                         if fld.get("hand"):
@@ -160,8 +162,10 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                             ids = [c["id"] for c in cards]
                         else:
                             ids = [o["value"] for o in fld.get("options") or []]
-                        k = min(len(ids), rnd.randint(lo, max(lo, hi)))
-                        ans[fld["key"]] = rnd.sample(ids, k) if k else []
+                        k = min(len(ids), lo if style == "least" else rnd.randint(lo, max(lo, hi)))
+                        if style == "first" and k < 1 and ids:
+                            k = 1
+                        ans[fld["key"]] = (ids[:k] if style != "random" else rnd.sample(ids, k)) if k else []
                         if hi == 1 and ans[fld["key"]]:
                             ans[fld["key"]] = ans[fld["key"]][0]
                     if by not in seat:
@@ -170,9 +174,11 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     if res.status_code < 300:
                         done = True
                         break
+                    why = res.text[:200]
                 if not done:
                     finding("STUCK", f"event {pend.get('nid')} waiting for {by}", (form.get("title") or "") + " / " +
-                            "; ".join(f"{x.get('key')}[{x.get('min')}-{x.get('max')}]" for x in form.get("fields") or []))
+                            "; ".join(f"{x.get('key')}[{x.get('min')}-{x.get('max')}] {len(x.get('options') or [])} options"
+                                      for x in form.get("fields") or []) + " / last refusal: " + why)
                     moderator(f"/games/{gid}/tm/event", f"event {pend.get('nid')} done by hand", json={"action": "skip"})
 
         def last_logs(n):
@@ -191,6 +197,9 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if not st or st.get("step") in (None, "done"):
                     return
                 waiting = [p for p in st.get("waiting") or [] if p in seat]
+                if st.get("hidden_wait"):       # a card window: each player asks, in private, whether he is asked
+                    waiting = [p for p in FACTIONS
+                               if (api(seat[p], "GET", f"/games/{gid}/tm/engagement/mine", params={"faction": p}).json() or {}).get("asked")]
                 if not waiting:
                     if st.get("waiting"):
                         finding("STUCK", f"engagement step {st.get('step')} waits for {st.get('waiting')}", "")
@@ -362,7 +371,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if left <= 0:
                     break
                 doable = [(x["key"], o["value"]) for x in menu.get("actions") or [] if x.get("server") and not x.get("why_not")
-                          for o in x.get("choices") or [] if (o.get("cp") is None or o["cp"] <= left)
+                          for o in x.get("choices") or [] if not o.get("full") and (o.get("cp") is None or o["cp"] <= left)
                           and (x.get("cost") is None or (x.get("cost_min") or x["cost"]) <= left or x.get("free"))]
                 roll = rnd.random()
                 if doable and roll < 0.45:
