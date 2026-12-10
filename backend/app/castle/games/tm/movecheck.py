@@ -358,8 +358,8 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
     ships = [p for p in picks if p.get("cls") and mv.cls_parts(p["cls"])[1] == "ns"]
     lids = [p["item"]["id"] for p in picks if (p.get("item") or {}).get("kind") == "leader"]
     if kf == "space" and kt == "space":
-        warn.append(Hard(f"naval units move to an adjacent Sea Zone or port; {mv.place_name(to)} is a port "
-                         f"(16.1)"))
+        warn.append(Hard(f"naval units leave a port only for an adjacent Sea Zone, never overland to "
+                         f"{mv.place_name(to)} (16.1)"))
     elif kf == "space" and to not in ports_of(frm) or kt == "space" and frm not in ports_of(to):
         warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)"))
     elif not river_open(gv, turn, frm if kf == "space" else to, powers):

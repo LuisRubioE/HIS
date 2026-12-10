@@ -145,3 +145,36 @@ def test_a_refused_squadron_says_where_the_counters_are():
         A.execute(gv, 3, "france", "squadron", "marseille")
     msg = str(e.value)
     assert "4 of its 4 counters are in use" in msg and "Garrison against England" in msg and "Marseille" in msg
+
+
+def test_the_menu_marks_a_build_with_no_counter_left():
+    """17.1: the menu offers a squadron only where the pool has a counter; with
+    all four in use each choice says why, and so does the action."""
+    gv = _gv()
+    gv["tm_impulse"] = {"turn": 3, "n": 1, "current": "france"}
+    assert not any(o.get("full") for o in A.choices(gv, 3, "france", "squadron"))
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("ctype") != "france.ns"]
+    for sid in ("england_garrison", "turn_track", "marseille", "bordeaux"):
+        gv["tm_markers"].append({"kind": "unit", "space": sid, "ctype": "france.ns", "v": 1, "face": "S"})
+    row = next(a for a in A.menu(gv, 3, "france")["actions"] if a["key"] == "squadron")
+    fr = [o for o in row["choices"] if o["label"].endswith("(France)")]
+    assert fr and all("4 of its 4 counters are in use" in o["full"] for o in fr)
+    assert not any(o.get("full") for o in row["choices"] if o not in fr)     # Catalonia's own counter is free
+    assert not row["why_not"]
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("ctype") != "catalonia.ns"]
+    gv["tm_markers"].append({"kind": "unit", "space": "gulf_of_lion", "ctype": "catalonia.ns", "v": 1, "face": "S"})
+    row = next(a for a in A.menu(gv, 3, "france")["actions"] if a["key"] == "squadron")
+    assert "counter is left in the force pool" in row["why_not"]
+
+
+def test_a_refused_land_build_names_the_counters_left():
+    """5.3: a stack is re-made from its own counters and the pool; a 6 left does
+    not make a new stack of 1, and the refusal says so."""
+    gv = _gv()
+    ms = [m for m in gv["tm_markers"] if not (m.get("ctype") or "").startswith("aragon.inf.")]
+    ms += [{"kind": "unit", "space": "zaragoza", "ctype": "aragon.inf.1", "v": 1, "face": "R"} for _ in range(8)]
+    gv["tm_markers"] = ms
+    pl = A._build_plan(ms, "aragon", "reg", "valencia")
+    assert pl[0] is None
+    msg = A._no_counter(ms, "aragon", "reg", pl[1], pl[2])
+    assert "8 of its 16 counters are in use" in msg and "cannot make a stack of 1" in msg

@@ -566,6 +566,10 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             ch = choices(gv, turn, player, key)
             for o in ch:                    # each choice with its own cost (Nasrid cavalry, influence, dowry)
                 o["cp"] = cost_for(gv, turn, player, key, o["value"])
+                if key in _BUILDS:          # 17.1: offered only where the pool has a counter for it
+                    full = pool_refusal(gv, turn, player, key, o["value"])
+                    if full:
+                        o["full"] = full
             costs = [o["cp"] for o in ch if o["cp"] is not None]
             if costs:
                 row["cost"] = min(costs)
@@ -575,6 +579,8 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             why = None
             if not ch:
                 why = "nowhere legal to do it now"
+            elif all(o.get("full") for o in ch):
+                why = ch[0]["full"]
             if key == "nao":
                 built = _naos_built_this_turn(st, turn, player)
                 if turn < 3 and player != "portugal":
@@ -634,10 +640,12 @@ def _minor_reg(power: str) -> bool:
         and not any(c.get("power") == power and c.get("unit") == "inf" for c in cat.values())
 
 
-def _build(gv: dict, power: str, kind: str, sid: str, face: Optional[str] = None) -> None:
-    """Add one unit to the stack at `sid` the way the counters allow (17.1):
-    the stack is re-made from the force pool (a 1 and a 1 may become a 2, 5.3),
-    and nothing is built when the pool has no counter left for it."""
+_BUILDS = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "escort")
+_KIND_WORD = {'reg': 'regular', 'mil': 'militia', 'cav': 'cavalry', 'art': 'artillery'}
+
+
+def _build_plan(ms: list, power: str, kind: str, sid: str, face: Optional[str] = None):
+    """(the markers with one more unit at `sid`, or None when the pool can't, the class)."""
     from . import spring as SP
     if kind in _UNIT and not _minor_reg(power):
         unit, f = _UNIT[kind]
@@ -646,22 +654,61 @@ def _build(gv: dict, power: str, kind: str, sid: str, face: Optional[str] = None
     else:
         unit, f = "ns", face or "S"
     cls = f"{power}|{unit}|{f}"
-    ms = _ms(gv)
     have = sum(int(m.get("v") or 1) for m in ms
                if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
-    nxt = SP._remake(ms, cls, [(sid, have + 1)])
+    return SP._remake(ms, cls, [(sid, have + 1)]), cls, have
+
+
+def _build(gv: dict, power: str, kind: str, sid: str, face: Optional[str] = None) -> None:
+    """Add one unit to the stack at `sid` the way the counters allow (17.1):
+    the stack is re-made from the force pool (a 1 and a 1 may become a 2, 5.3),
+    and nothing is built when the pool has no counter left for it."""
+    ms = _ms(gv)
+    nxt, cls, have = _build_plan(ms, power, kind, sid, face)
     if nxt is None:
-        raise Refused(f"No {mv.power_name(power)} {({'reg': 'regular', 'mil': 'militia', 'cav': 'cavalry', 'art': 'artillery'}).get(kind, 'naval')} "
-                      f"counter is left in the force pool (17.1){_in_use(ms, cls)}")
+        raise Refused(_no_counter(ms, power, kind, cls, have))
     ms[:] = nxt
 
 
-def _in_use(ms: list, cls: str) -> str:
+def _no_counter(ms: list, power: str, kind: str, cls: str, have: int) -> str:
+    return (f"No {mv.power_name(power)} {_KIND_WORD.get(kind, 'naval')} counter is left in the force pool (17.1)"
+            + _in_use(ms, cls, have))
+
+
+def _build_power(gv, turn: int, player: str, action: str, choice: str):
+    """(the power whose counter a build takes, its kind, its face), as execute builds it."""
+    if action in ("regular", "militia", "cavalry", "artillery"):
+        kind = {"regular": "reg", "militia": "mil", "cavalry": "cav", "artillery": "art"}[action]
+        return _target_power(gv, turn, player, action, choice), kind, None
+    if action == "squadron":
+        pw = _target_power(gv, turn, player, action, choice)
+        return ("spain" if pw in ("castile", "aragon") else pw), "ns", None
+    if action == "corsair":
+        return "north_africa", "ns", "C"
+    if action == "escort":
+        return {"spain": "spain", "muslim": "north_africa"}.get(player, player), "ns", None
+    return None
+
+
+def pool_refusal(gv, turn: int, player: str, action: str, choice: str) -> Optional[str]:
+    """Why a build there would find no counter in the force pool (17.1), or None."""
+    b = _build_power(gv, turn, player, action, choice)
+    if not b or not b[0]:
+        return None
+    pw, kind, face = b
+    ms = list(gv.get("tm_markers") or [])
+    nxt, cls, have = _build_plan(ms, pw, kind, choice, face)
+    return None if nxt is not None else _no_counter(ms, pw, kind, cls, have)
+
+
+def _in_use(ms: list, cls: str, have: int = 0) -> str:
     """Where the counters of a class are, for the refusal: the squadrons one by
-    one (a counter is one squadron), the land counters by value."""
+    one (a counter is one squadron), the land counters by value, and those left
+    when they cannot make the new stack (a 4 left does not make a stack of 1)."""
     from . import spring as SP
     cat = _d()["catalog"]
-    cts = [k["ct"] for k in SP._kinds(cls)]
+    kinds = SP._kinds(cls)
+    cts = [k["ct"] for k in kinds]
     total = sum(int((cat.get(ct) or {}).get("count") or 0) for ct in cts)
     used = [m for m in ms if m.get("kind") == "unit" and m.get("ctype") in cts]
     if not total:
@@ -672,7 +719,15 @@ def _in_use(ms: list, cls: str) -> str:
             n = mv.place_name(m.get("space") or "?") + (f" (lent to {mv.power_name(m['lent_to'])})" if m.get("lent_to") else "")
             where[n] = where.get(n, 0) + 1
         return f": {len(used)} of its {total} counters are in use ({', '.join(f'{k} {v}' if v > 1 else k for k, v in sorted(where.items()))})"
-    return f": {len(used)} of its {total} counters are in use"
+    out = f": {len(used)} of its {total} counters are in use"
+    left = []
+    for k in kinds:
+        n = int((cat.get(k["ct"]) or {}).get("count") or 0) - sum(1 for m in used if m.get("ctype") == k["ct"])
+        left += [str(max(k["values"] or [1]))] * max(0, n)
+    if left:
+        out += (f"; those left ({', '.join(sorted(left, key=int))}) cannot make a stack of {have + 1} there"
+                " (5.3: a stack is made of its own counters and those in the pool)")
+    return out
 
 
 def _unit(power: str, kind: str, sid: str, face: Optional[str] = None) -> dict:
