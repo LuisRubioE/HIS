@@ -98,12 +98,14 @@ def test_keeping_one_of_the_two_cards(new_game, db, player_api):
     assert r.json()["returned"]
     db.expire_all()
     assert db.get(cm.CastleGameCardInstance, keep).state == "in_hand"
-    assert db.get(cm.CastleGameCardInstance, other).state == "in_deck"
-    # face down into the top 30 of its deck
+    # face down into the top 30 of its deck; the hand is then made up again, and
+    # the returned card may be drawn straight back (it was shuffled into the top)
     db.expire_all()
     game = db.get(cm.CastleGame, g["id"])
     back = db.get(cm.CastleGameCardInstance, other)
-    assert [i.id for i in COSD._deck(db, game, back.deck_type)].index(other) < 30 + 12
+    assert back.state in ("in_deck", "in_hand")
+    if back.state == "in_deck":
+        assert [i.id for i in COSD._deck(db, game, back.deck_type)].index(other) < 30 + 12
     assert "seljuk" not in db.get(cm.CastleGame, g["id"]).game_variables["cos"]["offers"]
     r = api("POST", f"/games/{g['id']}/cos/keep-offer", params={"faction": "seljuk"}, json={"keep": keep}, ok=False)
     assert r.status_code == 400
