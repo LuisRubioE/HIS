@@ -222,3 +222,43 @@ def test_a_waiting_list_player_who_never_played_is_removed_not_disqualified(clie
     assert r.status_code == 204, r.text
     db.expire_all()
     assert not db.query(models.TournamentPlayer).filter_by(tournament_id=t.id, user_id=w.id).first()
+
+
+def test_a_planned_table_with_every_player_confirmed_starts_as_the_game(client, users, db):
+    """C058, Cup Season 2: the six players are known, and Start turns the plan into
+    the game itself, in progress, with its code, stage and moderator."""
+    admin = users["admin"]["id"]
+    series = db.query(models.TournamentSeries).filter_by(code="IHISC").first() or models.TournamentSeries(
+        code="IHISC", name="IHIS Cup", game_type="his")
+    db.add(series)
+    db.flush()
+    t = models.Tournament(series_id=series.id, name="Start test", season=97, game_type="his", created_by_id=admin,
+                          format="cup", status=models.TournamentStatus.in_progress)
+    db.add(t)
+    db.flush()
+    ps = [_user(db, "Start", f"P{i}") for i in range(6)]
+    F = models.GAME_FACTIONS["his"]
+    seats = [{"faction": f, "user_id": u.id, "candidates": [], "label": None} for f, u in zip(F, ps)]
+    half = [dict(s, user_id=None, label="Winner of X") if i == 5 else s for i, s in enumerate(seats)]
+    pt = models.TournamentPlannedTable(tournament_id=t.id, code="Z058", stage="Round 2b", game_type="his",
+                                       moderator_id=admin, note="Good luck", seats=half)
+    db.add(pt)
+    db.commit()
+    h = _h(users["admin"]["token"])
+    pid, tid = pt.id, t.id
+    url = f"/api/tournaments/{tid}/planned/{pid}/start"
+    r = client.post(url, headers=h)
+    assert r.status_code == 422 and "protestant" in r.json()["detail"]        # a power still open
+    pt.seats = seats
+    db.commit()
+    assert client.post(url, headers=_h(users["p1"]["token"])).status_code == 403
+    r = client.post(url, headers=h)
+    assert r.status_code == 201, r.text
+    g = r.json()
+    assert g["status"] == "in_progress" and g["external_id"] == "Z058"
+    assert {(p["faction"], p["user_id"]) for p in g["players"]} == {(f, u.id) for f, u in zip(F, ps)}
+    row = next(x for x in client.get(f"/api/tournaments/{tid}").json()["schedule"] if x["code"] == "Z058")
+    assert row["status"] == "in_progress" and row["stage"] == "Round 2b"
+    db.expire_all()
+    assert db.query(models.TournamentPlannedTable).filter_by(id=pid).first() is None
+    assert client.post(url, headers=h).status_code == 404                   # nothing left to start
