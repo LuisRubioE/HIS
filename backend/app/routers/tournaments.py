@@ -879,6 +879,44 @@ def update_planned_table(
     return {"id": pt.id}
 
 
+@router.post("/{tournament_id}/planned/{planned_id}/start", response_model=schemas.GameOut, status_code=201)
+def start_planned_table(
+    tournament_id: int,
+    planned_id: int,
+    db: Session = Depends(get_db),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Turn a planned table whose powers all have a confirmed player into the game
+    itself, in progress: same code, stage, moderator and note. It is created the
+    way any game is (games.create_game: codes, emails, an active tournament), and
+    the planned table goes."""
+    from pydantic import ValidationError
+    from .games import create_game
+    t, pt = _planned_or_404(db, tournament_id, planned_id)
+    seats = pt.seats or []
+    missing = [s.get("faction") for s in seats if not s.get("user_id")]
+    if missing or not seats:
+        raise HTTPException(status_code=422, detail="Every power needs its confirmed player first"
+                            + (f" (still open: {', '.join(missing)})" if missing else ""))
+    # The game of the table: its own, or for a multigame tournament the one its powers belong to
+    gt = pt.game_type if pt.game_type in GAME_FACTIONS else next(
+        (k for k, fs in GAME_FACTIONS.items() if set(fs) == {s.get("faction") for s in seats}), None)
+    if not gt:
+        raise HTTPException(status_code=422, detail="Which game this table is could not be told from its powers")
+    try:
+        data = schemas.GameCreate(
+            game_type=gt, tournament_id=t.id, external_id=pt.code, stage=pt.stage, notes=pt.note,
+            table_moderator_id=pt.moderator_id,
+            players=[{"user_id": s["user_id"], "faction": s["faction"]} for s in seats])
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail="; ".join(x["msg"].removeprefix("Value error, ") for x in e.errors()))
+    out = create_game(data, db, actor)
+    db.delete(pt)
+    log_action(db, actor, f"Started planned table {pt.code} of tournament '{t.name}' as a game", "tournament", t.id)
+    db.commit()
+    return out
+
+
 @router.delete("/{tournament_id}/planned/{planned_id}", status_code=204)
 def delete_planned_table(
     tournament_id: int,

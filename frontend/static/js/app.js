@@ -3499,6 +3499,7 @@ async function _openPlannedEditor(plannedId) {
     <label class="form-group">Note<input id="pt-note" maxlength="1000" value="${escHtml(pt?.note || "")}" placeholder="Anything players should know"></label>
     <div class="pt-actions">
       <button class="btn btn-primary" type="button" id="pt-save">Save</button>
+      ${pt ? `<button class="btn btn-primary pt-start" type="button" id="pt-start" title="Save, then create the game, in progress, with these players">▶ Start the game</button>` : ""}
       <button class="btn btn-ghost" type="button" data-close>Cancel</button>
       ${pt ? `<button class="btn btn-ghost pt-del" type="button" id="pt-delete">Delete</button>` : ""}
     </div>
@@ -3506,8 +3507,7 @@ async function _openPlannedEditor(plannedId) {
   ov.style.display = "flex";
   const alertBox = el("pt-alert");
   const fail = msg => { alertBox.textContent = msg; alertBox.hidden = false; };
-  el("pt-save").addEventListener("click", async () => {
-    const body = {
+  const collect = () => ({
       code: el("pt-code").value.trim(), stage: el("pt-stage").value.trim() || null,
       moderator_id: +el("pt-mod").value || null, note: el("pt-note").value.trim() || null,
       seats: factions.map((f, i) => {
@@ -3515,7 +3515,21 @@ async function _openPlannedEditor(plannedId) {
         return { faction: f, user_id: +get("player").value || null,
                  candidates: [...get("cands").selectedOptions].map(o => +o.value), label: get("label").value.trim() || null };
       }),
-    };
+  });
+  el("pt-start")?.addEventListener("click", async () => {
+    const body = collect();
+    const open = body.seats.filter(s => !s.user_id).map(s => s.faction);
+    if (open.length) return fail(`Every power needs its confirmed player first (still open: ${open.join(", ")}).`);
+    if (!confirm(`Start ${body.code} now? The game is created, in progress, with these six players, and the planned table goes.`)) return;
+    try {
+      await API.tournaments.updatePlanned(t.id, pt.planned_id, body);
+      const g = await API.tournaments.startPlanned(t.id, pt.planned_id);
+      ov.style.display = "none";
+      showGameDetail(g.id);
+    } catch (err) { fail(err.message); }
+  });
+  el("pt-save").addEventListener("click", async () => {
+    const body = collect();
     if (!body.code) return fail("The table needs a code, such as L044.");
     try {
       if (pt) await API.tournaments.updatePlanned(t.id, pt.planned_id, body);
