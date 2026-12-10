@@ -841,4 +841,5 @@ Hallazgos (8 partidas, hasta el turno 6) y lo hecho:
 
 Tras los arreglos de pérdidas y divisiones, dos partidas de cinco turnos (semillas 11 y 12) terminaron
 sin caídas y sin opciones falsas en el menú; la única intervención del moderador que quedó (la división
-de Crown of Aragon) se arregló después.
+de Crown of Aragon) se arregló después, y la semilla 12 repetida llegó al turno 6 sin caídas, sin
+opciones falsas, sin pasos atorados y sin el moderador.
