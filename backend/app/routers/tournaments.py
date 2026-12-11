@@ -5,8 +5,8 @@ import re
 from typing import List, Optional
 
 from ..database import get_db
-from .. import models, schemas, auth as auth_utils
-from ..models import GAME_FACTIONS, GAME_ELO_ATTR
+from .. import models, schemas, skill, auth as auth_utils
+from ..models import GAME_FACTIONS
 from ..audit import log_action
 
 router = APIRouter(prefix="/api/tournaments", tags=["tournaments"])
@@ -129,6 +129,9 @@ def _replaces(tp) -> list[int]:
 
 def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingRow]:
     """Compute live standings: points, VP, avg, Buchholtz — sub-aware."""
+    # Each player's current OpenSkill in the tournament's game, beside the standings
+    db = object_session(t)
+    shown_skill = skill.shown_by_user(db, t.game_type or "his") if db is not None else {}
     completed = [g for g in t.games if g.status == models.GameStatus.completed]
     tp_map    = {tp.user_id: tp for tp in t.players}
     stages    = _ordered_stages(t)
@@ -189,8 +192,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
             cells=_player_cells(t, uid, stages, tp, faults),
             cell_seats=_player_cell_seats(t, uid),
             notes=(tp.notes if tp and tp.notes else None) or _auto_notes(t, uid, faults),
-            rating=(getattr(user, GAME_ELO_ATTR.get(t.game_type, "elo_rating"), None) if user else None)
-                   if t.game_type in GAME_ELO_ATTR else (user.elo_rating if user else None),
+            rating=shown_skill.get(uid),
             user_id=uid,
             user_name=user.display_name if user else str(uid),
             country=user.country if user else None,
@@ -656,6 +658,9 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
             if gp.faction == g.winning_faction:
                 s["wins"] += 1
 
+    _db = object_session(t)
+    tp_skill = skill.shown_by_user(_db, t.game_type or "his") if _db is not None else {}
+
     def _tp(p: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
         st = stats.get(p.user_id, {"games": 0, "wins": 0})
         return schemas.TournamentPlayerOut(
@@ -673,7 +678,7 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
             joined_at=p.joined_at,
             games_count=st["games"],
             wins_count=st["wins"],
-            elo=(getattr(p.user, GAME_ELO_ATTR.get(t.game_type or "his", "elo_rating"), None) if p.user else None),
+            elo=tp_skill.get(p.user_id),
         )
 
     return schemas.TournamentDetailOut(
@@ -877,6 +882,44 @@ def update_planned_table(
     log_action(db, actor, f"Edited planned table {code} in tournament '{t.name}'", "tournament", t.id)
     db.commit()
     return {"id": pt.id}
+
+
+@router.post("/{tournament_id}/planned/{planned_id}/start", response_model=schemas.GameOut, status_code=201)
+def start_planned_table(
+    tournament_id: int,
+    planned_id: int,
+    db: Session = Depends(get_db),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Turn a planned table whose powers all have a confirmed player into the game
+    itself, in progress: same code, stage, moderator and note. It is created the
+    way any game is (games.create_game: codes, emails, an active tournament), and
+    the planned table goes."""
+    from pydantic import ValidationError
+    from .games import create_game
+    t, pt = _planned_or_404(db, tournament_id, planned_id)
+    seats = pt.seats or []
+    missing = [s.get("faction") for s in seats if not s.get("user_id")]
+    if missing or not seats:
+        raise HTTPException(status_code=422, detail="Every power needs its confirmed player first"
+                            + (f" (still open: {', '.join(missing)})" if missing else ""))
+    # The game of the table: its own, or for a multigame tournament the one its powers belong to
+    gt = pt.game_type if pt.game_type in GAME_FACTIONS else next(
+        (k for k, fs in GAME_FACTIONS.items() if set(fs) == {s.get("faction") for s in seats}), None)
+    if not gt:
+        raise HTTPException(status_code=422, detail="Which game this table is could not be told from its powers")
+    try:
+        data = schemas.GameCreate(
+            game_type=gt, tournament_id=t.id, external_id=pt.code, stage=pt.stage, notes=pt.note,
+            table_moderator_id=pt.moderator_id,
+            players=[{"user_id": s["user_id"], "faction": s["faction"]} for s in seats])
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail="; ".join(x["msg"].removeprefix("Value error, ") for x in e.errors()))
+    out = create_game(data, db, actor)
+    db.delete(pt)
+    log_action(db, actor, f"Started planned table {pt.code} of tournament '{t.name}' as a game", "tournament", t.id)
+    db.commit()
+    return out
 
 
 @router.delete("/{tournament_id}/planned/{planned_id}", status_code=204)

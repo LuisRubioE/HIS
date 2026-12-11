@@ -130,6 +130,10 @@ class UserPublic(BaseModel):
     elo_rating: float
     elo_rating_vq: float = 5000.0
     elo_rating_tm: float = 5000.0
+    # OpenSkill (mu - 3 sigma) by game type, for the games a player is rated in
+    skills: dict = {}
+    # {game type: {"rank", "of"}} among the active rated players (filled by /me)
+    skill_ranks: dict = {}
     # Per-game stats
     games_played: int
     games_won: int
@@ -174,6 +178,8 @@ class UserSummary(BaseModel):
     elo_rating: float
     elo_rating_vq: float = 5000.0
     elo_rating_tm: float = 5000.0
+    # OpenSkill (mu - 3 sigma) by game type, for the games a player is rated in
+    skills: dict = {}
     # Per-game stats
     games_played: int
     games_won: int
@@ -189,6 +195,10 @@ class UserSummary(BaseModel):
     tournaments_count: int = 0
     # Podiums in completed tournaments (ranking page medals): [{position, name}]
     honours: List[dict] = []
+    # OpenSkill in the game asked for (injected by the ranking endpoint)
+    skill: Optional[float] = None
+    skill_mu: Optional[float] = None
+    skill_sigma: Optional[float] = None
 
     @computed_field
     @property
@@ -419,6 +429,11 @@ class GamePlayerOut(BaseModel):
     victory_points: Optional[int]
     elo_before: Optional[float]
     elo_after: Optional[float]
+    # OpenSkill (mu - 3 sigma) of whoever received this seat's result
+    skill_before: Optional[float] = None
+    skill_after: Optional[float] = None
+    # Current OpenSkill of the seat's player (shown while the game is not completed)
+    skill_now: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
@@ -658,6 +673,8 @@ class PlayerGameEntry(BaseModel):
     victory_points: Optional[int]
     elo_before: Optional[float]
     elo_after: Optional[float]
+    skill_before: Optional[float] = None
+    skill_after: Optional[float] = None
     won: bool
     played_at: datetime
     tournament_name: Optional[str]
@@ -673,6 +690,8 @@ class PlayerProfile(BaseModel):
     avg_victory_points: Optional[float]
     tournaments: List[PlayerTournamentEntry] = []
     bio: Optional[str] = None
+    # OpenSkill in this game: {shown, mu, sigma, games, rank, of}; None if never rated
+    skill: Optional[dict] = None
 
 
 # --- Karma ---

@@ -1052,11 +1052,35 @@ def _alembic_upgrade():
     logger.info("Alembic: database at head.")
 
 
+def _backfill_skill():
+    """The OpenSkill (app/skill.py) is rebuilt, with the hidden Elo, whenever a result
+    changes. A database that has games but no OpenSkill yet (the first start
+    after it was added) gets it here, once, by recalculating every game type."""
+    from .routers.games import _recalculate_ratings_for_game
+    db = SessionLocal()
+    try:
+        if db.query(models.SkillRating.id).first() is not None:
+            return
+        types = [t for (t,) in db.query(models.Game.game_type).filter(
+            models.Game.status == models.GameStatus.completed).distinct()]
+        for gt in types:
+            _recalculate_ratings_for_game(db, gt or "his")
+        db.commit()
+        if types:
+            logger.info("OpenSkill computed for %s.", ", ".join(sorted(t or "his" for t in types)))
+    except Exception as e:
+        db.rollback()
+        logger.error("OpenSkill backfill failed: %s", e)
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _migrate_schema()
     _alembic_upgrade()
     _bootstrap_admin()
+    _backfill_skill()
     yield
 
 

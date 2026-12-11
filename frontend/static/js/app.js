@@ -274,7 +274,7 @@ let gamesTurnFilter = "";
 let gamesSortOrder = "newest";
 let gamesPlayerFilter = [];   // array of {id, name}
 let gamesSkilledFilter = false;       // only show "skilled tables"
-let gamesSkilledMinRating = 5000;     // min CURRENT rating every player must exceed
+let gamesSkilledMinRating = 0;        // min CURRENT OpenSkill every player must exceed
 const _ratingsByGame = {};            // { his: {userId: currentRating}, vq:{...}, tm:{...} }
 let gamesPage = 1;
 const GAMES_PAGE_SIZE = 20;
@@ -383,11 +383,59 @@ function statusBadge(status) {
   return `<span class="badge ${cls}">${label}</span>`;
 }
 
-function eloChange(before, after) {
+// ---- OpenSkill (backend app/skill.py): mu - 3 sigma, one decimal ----
+function skillFmt(v) { return v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1); }
+function skillChange(before, after) {
   if (before == null || after == null) return "";
-  const delta = Math.round(after - before);
-  const cls = delta >= 0 ? "up" : "down";
-  return `<span class="elo-delta ${cls}">${delta >= 0 ? "+" : ""}${delta}</span>`;
+  const d = Math.round((after - before) * 10) / 10;
+  return `<span class="elo-delta ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${d.toFixed(1)}</span>`;
+}
+function skillTitle(mu, sigma) {
+  return mu == null ? "" : `μ ${mu.toFixed(1)} · σ ${sigma.toFixed(2)}`;
+}
+function openSkillHelpLink() {
+  return `<a href="#" class="openskill-help" onclick="openSkillHelp();return false">How is OpenSkill calculated?</a>`;
+}
+function openSkillHelp() {
+  let ov = el("openskill-help-overlay");
+  if (!ov) {
+    ov = document.createElement("div");
+    ov.id = "openskill-help-overlay"; ov.className = "modal-overlay";
+    document.body.appendChild(ov);
+    ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-close]")) ov.style.display = "none"; });
+  }
+  const f = [
+    "σ ← √(σ² + τ²)",
+    "c = √(Σ<sub>seats</sub> (σ² + σ<sub>power</sub>² + β²))",
+    "x = (μ + μ<sub>power</sub>) / c",
+    "E = Σ<sub>k</sub> P(place k) · K<sub>k</sub>",
+    "g = ∂E/∂μ  ·  V = variance of the points scored",
+    "μ ← μ + σ² · g · (K<sub>place</sub> − E) / (g² (σ² + σ<sub>power</sub>²) + V/w)",
+    "σ² ← σ² − (σ² · g)² / (g² (σ² + σ<sub>power</sub>²) + V/w)",
+    "OpenSkill = μ − 3σ",
+  ];
+  ov.innerHTML = `<div class="modal-box openskill-explain" role="dialog" aria-modal="true" aria-labelledby="os-h">
+    <div class="modal-header"><h3 id="os-h">How is OpenSkill calculated?</h3>
+      <button class="btn btn-ghost" type="button" data-close aria-label="Close">✕</button></div>
+    <p>OpenSkill is the federation's rating. It rates the completed games of each game separately (HIS, VQ and TM) with the Bayesian method of Weng and Lin, the model of Plackett and Luce used by the open source openskill libraries, adapted to games of 4, 5 or 6 players in which the federation's points table says what each place is worth.</p>
+    <p>Each player has two numbers: μ (mu), the estimated skill, and σ (sigma), how uncertain that estimate is. A new player starts at μ = 25 and σ = 25/3 ≈ 8.33.</p>
+    <p>The OpenSkill shown is μ − 3σ, to one decimal place: a cautious estimate, a level the player is almost certainly above. A new player shows 0.0, and it can be negative.</p>
+    <p>Each seat is a team of two: the player and the power. The powers are rated too, so the results themselves say how hard each one is. Winning with a power that seldom wins is worth more, and losing with one that often wins costs more. A power's difficulty does not change over time, so it is estimated again from the whole history every time a result is recorded, and every rating is then recalculated game by game with it. That is why a new result can move, very slightly, the rating of players who did not play it.</p>
+    <p>Before a game, the model works out from everyone's μ and power how many table points each seat should score. After it, each player's μ moves by what the seat scored minus what it should have scored, and moves more while σ is large. σ shrinks with every game. Among equal players with average powers, the changes keep the proportions of the points table exactly.</p>
+    <p>For each seat, the first line before the game and the rest after it:</p>
+    <div class="openskill-formula">${f.map(l => `<p>${l}</p>`).join("")}</div>
+    <p>P(place k) is the chance of finishing k-th that the model gives each seat, with weights e<sup>x</sup>; K is the points table:</p>
+    <ul class="openskill-table">
+      <li>6 players: 400 · 0 · −65 · −100 · −115 · −120</li>
+      <li>4 players: 250 · 0 · −100 · −150</li>
+      <li>5 players, for the games that will have them: 325 · 0 · −80 · −110 · −135</li>
+    </ul>
+    <p>Parameters: μ₀ = 25 · σ₀ = 25/3 · β = 25/6 · τ = 0.3 · w = 3 (each game counts as three observations, because these games are long and few) · powers start at μ = 0, σ = 4.</p>
+    <p>Substitutions: the result goes to whoever finished the game if the power won, and to the player who started it if it lost. A change in turn 0 is not a substitution.</p>
+    <p>The ranking orders players by μ − 3σ. There is no provisional mark: σ already says how uncertain an OpenSkill is.</p>
+    <p><a href="https://jmlr.org/papers/v12/weng11a.html" target="_blank" rel="noopener">The original paper (Weng and Lin, 2011)</a> · <a href="https://openskill.me" target="_blank" rel="noopener">openskill.me</a></p>
+  </div>`;
+  ov.style.display = "flex";
 }
 
 function karmaDisplay(score) {
@@ -702,7 +750,7 @@ function toggleMobileNav() {
 // ---- Extra global state ----
 let _statsGame    = "his";
 let _statsSkilled = false;     // restrict stats to "skilled tables"
-let _statsMinRating = 5000;    // min CURRENT rating every player must exceed
+let _statsMinRating = 0;       // min CURRENT OpenSkill every player must exceed
 let _helpGame     = "his";
 let _helpMode     = { his: "chooser", vq: "chooser", tm: "chooser" };
 let _citiesCache  = null;
@@ -1109,27 +1157,18 @@ async function loadDashboard() {
     const activeGames = [...activeAsPlayer, ...activeAsMod.filter(g => !seenActive.has(g.id))];
     activeGames.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
-    const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
     const me = ranking.find(u => u.id === currentUser.id);
     el("dash-stats").innerHTML = `
       <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating)}</div>
-          <div class="stat-label">HIS Rating</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_vq || 5000)}</div>
-          <div class="stat-label">VQ Rating</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_tm || 5000)}</div>
-          <div class="stat-label">TM Rating</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value">${myRank > 0 ? "#" + myRank : "—"}</div>
-          <div class="stat-label">HIS Ranking</div>
-        </div>
-        <div class="stat-card">
+        ${["his", "vq", "tm"].map(gt => {
+          const rk = currentUser.skill_ranks?.[gt];
+          return `<div class="stat-card">
+          <div class="stat-value elo-badge">${skillFmt(currentUser.skills?.[gt] ?? 0)}</div>
+          <div class="stat-label">${GAME_CONFIG[gt].shortName} OpenSkill</div>
+          <div class="stat-label stat-sub">${rk ? `#${rk.rank} of ${rk.of}` : "unrated"}</div>
+        </div>`;
+        }).join("")}
+        <div class="stat-card" title="HIS + VQ + TM">
           <div class="stat-value">${(currentUser.games_played||0) + (currentUser.games_played_vq||0) + (currentUser.games_played_tm||0)}</div>
           <div class="stat-label">Games played</div>
         </div>
@@ -1537,7 +1576,7 @@ async function loadRanking() {
   const cont = el("ranking-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    fullRanking = await API.users.ranking(currentGame);
+    fullRanking = await API.users.ranking(currentGame);   // strongest OpenSkill first
     if (fullRanking.length === 0) {
       cont.innerHTML = `<div class="game-tabs">${gameTabs("setCurrentGame")}</div><div class="loader">No players yet.</div>`; return;
     }
@@ -1565,13 +1604,14 @@ async function loadRanking() {
           <option value="24">Active last 2 years</option>
         </select>
       </div>
+      <p class="rank-skill-note">${openSkillHelpLink()}</p>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th class="col-rank">#</th>
               <th>Player</th>
-              <th>Rating</th>
+              <th>OpenSkill</th>
               <th>Games</th>
               <th>Wins</th>
               <th>Win %</th>
@@ -1630,7 +1670,6 @@ function renderRankingRows(players) {
     const rank    = fullRanking.indexOf(u) + 1;
     const played  = u[cfg.playedField] || 0;
     const won     = u[cfg.wonField] || 0;
-    const elo     = u[cfg.eloField] || 0;
     const winRate = played > 0 ? Math.round(won / played * 100) : 0;
     const isMe    = currentUser && u.id === currentUser.id;
     const lastGame = u.last_game_at ? formatDate(u.last_game_at) : `<span style="color:var(--text-muted)">—</span>`;
@@ -1642,7 +1681,7 @@ function renderRankingRows(players) {
           <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}${honourMedals(u.honours)}</span>
         </div>
       </td>
-      <td style="white-space:nowrap"><span class="elo-badge">${Math.round(elo)}</span></td>
+      <td style="white-space:nowrap"><span class="elo-badge" title="${skillTitle(u.skill_mu, u.skill_sigma)}">${skillFmt(u.skill)}</span></td>
       <td style="white-space:nowrap">${played}</td>
       <td style="white-space:nowrap">${won}</td>
       <td style="white-space:nowrap">${winRate}%</td>
@@ -1664,7 +1703,6 @@ async function showPlayerProfile(userId, opts = {}) {
     const cfg     = GAME_CONFIG[currentGame];
     const played  = u[cfg.playedField] || 0;
     const won     = u[cfg.wonField] || 0;
-    const elo     = u[cfg.eloField] || 0;
     const winRate = played > 0 ? Math.round(won / played * 100) : 0;
 
     const factionWinsHtml = cfg.factions.map(f => {
@@ -1681,7 +1719,7 @@ async function showPlayerProfile(userId, opts = {}) {
     const gamesHtml = p.recent_games.length === 0
       ? `<div class="loader">No completed ${cfg.shortName} games yet.</div>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Rating</th></tr></thead>
+          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>OpenSkill</th></tr></thead>
           <tbody>
             ${p.recent_games.map(g => {
               const pos1 = g.final_position === 1;
@@ -1695,7 +1733,7 @@ async function showPlayerProfile(userId, opts = {}) {
                 <td>${factionBadge(g.faction, g.game_type)}</td>
                 <td style="text-align:center">${posCell}</td>
                 <td>${g.victory_points != null ? g.victory_points : "—"}</td>
-                <td>${g.elo_after != null ? Math.round(g.elo_after) + eloChange(g.elo_before, g.elo_after) : "—"}</td>
+                <td>${g.skill_after != null ? skillFmt(g.skill_after) + skillChange(g.skill_before, g.skill_after) : "—"}</td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -1752,13 +1790,16 @@ async function showPlayerProfile(userId, opts = {}) {
       ${currentUser && p.bio ? `<blockquote class="player-bio">${escHtml(p.bio)}</blockquote>` : ""}
       <div class="game-tabs" style="margin-bottom:0.8rem">${profileGameTabs(userId)}</div>
       <div class="stats-grid" style="margin-bottom:1rem">
-        <div class="stat-card"><div class="stat-value elo-badge">${Math.round(elo)}</div><div class="stat-label">${cfg.shortName} Rating</div></div>
+        ${p.skill
+          ? `<div class="stat-card"><div class="stat-value elo-badge" title="${skillTitle(p.skill.mu, p.skill.sigma)}">${skillFmt(p.skill.shown)}</div><div class="stat-label">${cfg.shortName} OpenSkill · #${p.skill.rank} of ${p.skill.of}</div></div>`
+          : `<div class="stat-card"><div class="stat-value elo-badge">${skillFmt(0)}</div><div class="stat-label">${cfg.shortName} OpenSkill · unrated</div></div>`}
         <div class="stat-card"><div class="stat-value">${played}</div><div class="stat-label">Games</div></div>
         <div class="stat-card"><div class="stat-value">${won}</div><div class="stat-label">Wins</div></div>
         <div class="stat-card"><div class="stat-value">${winRate}%</div><div class="stat-label">Win rate</div></div>
         ${p.avg_victory_points != null ? `<div class="stat-card"><div class="stat-value">${p.avg_victory_points}</div><div class="stat-label">Avg VP</div></div>` : ""}
         ${u.karma_score != null ? `<div class="stat-card"><div class="stat-value">${karmaDisplay(u.karma_score)}</div><div class="stat-label">Karma</div></div>` : ""}
       </div>
+      <p class="rank-skill-note">${openSkillHelpLink()}</p>
       ${(() => {
         const honours = (p.tournaments || []).filter(t => t.final_position && t.final_position <= 3 && !t.disqualified);
         if (!honours.length) return "";
@@ -2230,27 +2271,26 @@ async function loadGames() {
   }
 }
 
-// Fetch and cache the CURRENT rating of every ranked player for a game type.
+// Fetch and cache the CURRENT OpenSkill of every ranked player for a game type.
 // Used by the "skilled tables" filter — players with no completed games of that
-// type are absent from the ranking and treated as the default 5000 rating.
+// type are absent from the ranking and stand at 0, where every newcomer starts.
 async function _ensureRatings(gt) {
   if (_ratingsByGame[gt]) return;
-  const field = GAME_CONFIG[gt]?.eloField || "elo_rating";
   try {
     const users = await API.users.ranking(gt);
     const map = {};
-    for (const u of users) map[u.id] = u[field];
+    for (const u of users) map[u.id] = u.skill ?? 0;
     _ratingsByGame[gt] = map;
   } catch {
     _ratingsByGame[gt] = {};
   }
 }
 
-// A game is a "skilled table" when every player's CURRENT rating exceeds the threshold.
+// A game is a "skilled table" when every player's CURRENT OpenSkill exceeds the threshold.
 function _isSkilledGame(g) {
   if (!g.players || g.players.length === 0) return false;
   const map = _ratingsByGame[g.game_type] || {};
-  return g.players.every(p => (map[p.user_id] ?? 5000) > gamesSkilledMinRating);
+  return g.players.every(p => (map[p.user_id] ?? 0) > gamesSkilledMinRating);
 }
 
 // Collect unique players from current allGames for the player filter dropdown
@@ -2378,13 +2418,13 @@ function renderGamesPage() {
         <option value="newest" ${gamesSortOrder==="newest" ? "selected" : ""}>Newest first</option>
         <option value="oldest" ${gamesSortOrder==="oldest" ? "selected" : ""}>Oldest first</option>
       </select>
-      <label class="skilled-filter" title="Only show games where every player's current rating is above the threshold">
+      <label class="skilled-filter" title="Only show games where every player's current OpenSkill is above the threshold">
         <input type="checkbox" ${gamesSkilledFilter ? "checked" : ""} onchange="toggleSkilledFilter(this.checked)">
         Skilled tables
-        <input type="number" step="100" value="${gamesSkilledMinRating}"
+        <input type="number" step="1" value="${gamesSkilledMinRating}"
           ${gamesSkilledFilter ? "" : "disabled"}
           onchange="setSkilledMinRating(this.value)"
-          title="Minimum current rating every player must exceed">
+          title="Minimum current OpenSkill every player must exceed">
       </label>
     </div>
     <div class="games-player-filter">
@@ -2404,8 +2444,8 @@ function toggleSkilledFilter(on) {
 }
 
 function setSkilledMinRating(v) {
-  const n = parseInt(v, 10);
-  gamesSkilledMinRating = Number.isNaN(n) ? 5000 : n;
+  const n = parseFloat(v);
+  gamesSkilledMinRating = Number.isNaN(n) ? 0 : n;
   gamesPage = 1;
   renderGamesPage();
 }
@@ -2446,8 +2486,7 @@ function renderNewGameForm() {
   const userOptions = allUsers
     .sort((a, b) => a.display_name.localeCompare(b.display_name))
     .map(u => {
-      const elo = Math.round(u[cfg.eloField] || 5000);
-      return `<option value="${u.id}">${escHtml(u.display_name)} (${cfg.shortName} rating: ${elo})</option>`;
+      return `<option value="${u.id}">${escHtml(u.display_name)} (${cfg.shortName} OpenSkill: ${skillFmt(u.skills?.[newGameType] ?? 0)})</option>`;
     }).join("");
 
   // Filter tournaments compatible with this game type
@@ -2845,20 +2884,22 @@ async function showGameDetail(gameId, opts = {}) {
       ${g.table_moderator_name ? `<div style="margin-bottom:0.5rem;font-size:0.9rem;display:flex;align-items:center;gap:0.4rem"><span title="Table moderator" style="font-size:1rem">🛡</span><span>Table moderator: <strong>${escHtml(g.table_moderator_name)}</strong></span></div>` : ""}
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
-        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>
+        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th>${g.status === "completed"
+          ? "<th>OpenSkill before</th><th>OpenSkill after</th>"
+          : `<th title="Each player's current OpenSkill">OpenSkill</th>`}</tr></thead>
         <tbody>
           ${g.players.map(p => {
             const pos1 = p.final_position === 1;
             const posCell = p.final_position != null
               ? (pos1 ? `<strong style="color:var(--gold-light)">🥇</strong>` : `<strong>#${p.final_position}</strong>`)
               : "—";
-            // If player was subbed IN and their faction didn't win, ELO belongs to original player
+            // If player was subbed IN and their faction didn't win, the rating belongs to the original player
             const isNonWinningSub = (g.substitutions || []).some(
               s => s.in_user_id === p.user_id && s.faction === p.faction && p.faction !== g.winning_faction && s.turn !== 0
             );
-            const eloBefore = isNonWinningSub ? "—" : (p.elo_before != null ? Math.round(p.elo_before) : "—");
-            const eloAfterStr = isNonWinningSub ? `<span style="color:var(--text-muted);font-size:0.8rem" title="ELO credited to original player">—</span>`
-              : (p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—");
+            const skillBefore = isNonWinningSub ? "—" : (p.skill_before != null ? skillFmt(p.skill_before) : "—");
+            const skillStr = isNonWinningSub ? `<span style="color:var(--text-muted);font-size:0.8rem" title="OpenSkill credited to original player">—</span>`
+              : (p.skill_after != null ? skillFmt(p.skill_after) + skillChange(p.skill_before, p.skill_after) : "—");
             return `<tr>
               <td style="text-align:center">${posCell}</td>
               <td>
@@ -2868,8 +2909,9 @@ async function showGameDetail(gameId, opts = {}) {
               </td>
               <td>${factionBadge(p.faction, g.game_type)}</td>
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>
-              <td>${eloBefore}</td>
-              <td>${eloAfterStr}</td>
+              ${g.status === "completed"
+                ? `<td>${skillBefore}</td><td>${skillStr}</td>`
+                : `<td${p.skill_now == null ? ' title="Unrated: every player starts at 0"' : ""}>${skillFmt(p.skill_now ?? 0)}</td>`}
             </tr>`;
           }).join("")}
         </tbody>
@@ -2976,8 +3018,7 @@ async function openPatchGame(gameId) {
     const playerSlots = cfg.factions.map(faction => {
       const cur = factionToUser[faction] || "";
       const opts = eligible.map(u => {
-        const elo = Math.round(u[cfg.eloField] || 5000);
-        return `<option value="${u.id}" ${u.id == cur ? "selected" : ""}>${escHtml(u.display_name)} (${elo})</option>`;
+        return `<option value="${u.id}" ${u.id == cur ? "selected" : ""}>${escHtml(u.display_name)} (${skillFmt(u.skills?.[_patchGameType] ?? 0)})</option>`;
       }).join("");
       return `<div class="player-slot">
         <div class="player-slot-title">${factionBadge(faction, _patchGameType)}</div>
@@ -3499,6 +3540,7 @@ async function _openPlannedEditor(plannedId) {
     <label class="form-group">Note<input id="pt-note" maxlength="1000" value="${escHtml(pt?.note || "")}" placeholder="Anything players should know"></label>
     <div class="pt-actions">
       <button class="btn btn-primary" type="button" id="pt-save">Save</button>
+      ${pt ? `<button class="btn btn-primary pt-start" type="button" id="pt-start" title="Save, then create the game, in progress, with these players">▶ Start the game</button>` : ""}
       <button class="btn btn-ghost" type="button" data-close>Cancel</button>
       ${pt ? `<button class="btn btn-ghost pt-del" type="button" id="pt-delete">Delete</button>` : ""}
     </div>
@@ -3506,8 +3548,7 @@ async function _openPlannedEditor(plannedId) {
   ov.style.display = "flex";
   const alertBox = el("pt-alert");
   const fail = msg => { alertBox.textContent = msg; alertBox.hidden = false; };
-  el("pt-save").addEventListener("click", async () => {
-    const body = {
+  const collect = () => ({
       code: el("pt-code").value.trim(), stage: el("pt-stage").value.trim() || null,
       moderator_id: +el("pt-mod").value || null, note: el("pt-note").value.trim() || null,
       seats: factions.map((f, i) => {
@@ -3515,7 +3556,21 @@ async function _openPlannedEditor(plannedId) {
         return { faction: f, user_id: +get("player").value || null,
                  candidates: [...get("cands").selectedOptions].map(o => +o.value), label: get("label").value.trim() || null };
       }),
-    };
+  });
+  el("pt-start")?.addEventListener("click", async () => {
+    const body = collect();
+    const open = body.seats.filter(s => !s.user_id).map(s => s.faction);
+    if (open.length) return fail(`Every power needs its confirmed player first (still open: ${open.join(", ")}).`);
+    if (!confirm(`Start ${body.code} now? The game is created, in progress, with these six players, and the planned table goes.`)) return;
+    try {
+      await API.tournaments.updatePlanned(t.id, pt.planned_id, body);
+      const g = await API.tournaments.startPlanned(t.id, pt.planned_id);
+      ov.style.display = "none";
+      showGameDetail(g.id);
+    } catch (err) { fail(err.message); }
+  });
+  el("pt-save").addEventListener("click", async () => {
+    const body = collect();
     if (!body.code) return fail("The table needs a code, such as L044.");
     try {
       if (pt) await API.tournaments.updatePlanned(t.id, pt.planned_id, body);
@@ -3545,7 +3600,7 @@ function _tournPlayersHtml(t, canEdit) {
   const row = (p, i) => `<tr>
     <td class="pos">${i + 1}</td>
     <td onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})" style="cursor:pointer"><span class="clickable-link">${p.country ? flagImg(p.country) : ""}${escHtml(p.user_name)}</span>${p.disqualified ? ` <span class="tourn-cell-disq">DQ</span>` : ""}</td>
-    <td class="num">${p.elo != null ? Math.round(p.elo) : "—"}</td>
+    <td class="num">${p.elo != null ? skillFmt(p.elo) : "—"}</td>
     ${showLic ? `<td>${isStaff ? `<input class="tourn-inp" value="${escHtml(p.license || "")}" onchange="_patchTournPlayer(${t.id},${p.user_id},{license:this.value})">` : escHtml(p.license || "")}</td>` : ""}
     ${showCards ? `<td class="num">${isStaff ? `<input class="tourn-inp" type="number" min="0" style="width:48px" value="${p.yellow_cards || 0}" onchange="_patchTournPlayer(${t.id},${p.user_id},{yellow_cards:parseInt(this.value)||0})">` : (p.yellow_cards ? "🟨".repeat(Math.min(p.yellow_cards, 5)) : "")}</td>` : ""}
     ${showNotes ? `<td>${isStaff
@@ -3561,7 +3616,7 @@ function _tournPlayersHtml(t, canEdit) {
   const table = (list, title) => list.length ? `
     <h4 style="margin:1rem 0 0.4rem">${title} <span style="color:var(--text-muted);font-weight:normal;font-size:0.8rem">(${list.length})</span></h4>
     <div class="table-wrap"><table class="standings-table">
-      <thead><tr><th class="pos">#</th><th>Player</th><th class="num">Rating</th>${showLic ? "<th>License</th>" : ""}${showCards ? `<th class="num">Cards</th>` : ""}${showNotes ? "<th>Notes</th>" : ""}${isStaff ? "<th>Status</th>" : ""}</tr></thead>
+      <thead><tr><th class="pos">#</th><th>Player</th><th class="num" title="Current OpenSkill">OpenSkill</th>${showLic ? "<th>License</th>" : ""}${showCards ? `<th class="num">Cards</th>` : ""}${showNotes ? "<th>Notes</th>" : ""}${isStaff ? "<th>Status</th>" : ""}</tr></thead>
       <tbody>${list.map(row).join("")}</tbody>
     </table></div>` : "";
   const html = table(by.active, "Registered players") + table(by.waiting, "Waiting list") + table(by.withdrawn, "Withdrawn");
@@ -3676,10 +3731,10 @@ async function _renderTournamentDetail(id) {
     const stageCols = showStandingCols && (fmt === "cup" || fmt === "swiss") ? (t.stages || []) : [];
     const showNotes = showStandingCols && (t.standings || []).some(s => s.notes);
     const showRating = showStandingCols && fmt === "swiss";
-    const extraHeaders = (showRating ? `<th class="num">Rating</th>` : "")
+    const extraHeaders = (showRating ? `<th class="num" title="Current OpenSkill">OpenSkill</th>` : "")
       + stageCols.map(st => `<th class="num tourn-stage-col">${escHtml(_stageShort(st))}</th>`).join("")
       + (showNotes ? `<th>Notes</th>` : "");
-    const extraCells = (st) => (showRating ? `<td class="num">${st?.rating != null ? Math.round(st.rating) : "—"}</td>` : "")
+    const extraCells = (st) => (showRating ? `<td class="num">${st?.rating != null ? skillFmt(st.rating) : "—"}</td>` : "")
       + stageCols.map(sn => {
           const v = st?.cells?.[sn] || "";
           const seats = st?.cell_seats?.[sn] || [];
@@ -4113,7 +4168,7 @@ async function loadAdmin() {
               <th data-col="country"><button type="button">Flag</button></th>
               <th data-col="email"><button type="button">Email</button></th>
               <th data-col="status"><button type="button">Status</button></th>
-              <th data-col="rating" class="adm-num"><button type="button">HIS rating</button></th>
+              <th data-col="rating" class="adm-num"><button type="button">HIS OpenSkill</button></th>
               <th data-col="games" class="adm-num"><button type="button">Games</button></th>
               <th data-col="seen"><button type="button">Last active</button></th>
               <th data-col="created"><button type="button">Registered</button></th>
@@ -4256,7 +4311,7 @@ function _admRenderRows() {
     country: (a, b) => (!a.country === !b.country ? cn(a).localeCompare(cn(b)) : a.country ? -dir : dir),
     email: (a, b) => (a.email || "").localeCompare(b.email || ""),
     status: (a, b) => (a.is_active === b.is_active ? 0 : a.is_active ? -1 : 1),
-    rating: (a, b) => a.ratings.his - b.ratings.his,
+    rating: (a, b) => (a.ratings.his ?? 0) - (b.ratings.his ?? 0),
     games: (a, b) => a.games_total - b.games_total,
     seen: (a, b) => (a.online === b.online ? t(a.last_seen_at) - t(b.last_seen_at) : a.online ? 1 : -1),
     created: (a, b) => t(a.created_at) - t(b.created_at),
@@ -4273,7 +4328,7 @@ function _admRenderRows() {
       <td class="adm-flag">${u.country ? flagImg(u.country) + escHtml(countryName(u.country)) : "–"}${u.city ? `<small>${escHtml(u.city)}</small>` : ""}</td>
       <td class="adm-email">${escHtml(u.email)}</td>
       <td>${_admStatus(u.is_active)}</td>
-      <td class="adm-num">${u.games.his ? u.ratings.his : "–"}</td>
+      <td class="adm-num">${u.ratings.his != null ? skillFmt(u.ratings.his) : "–"}</td>
       <td class="adm-num" title="HIS ${u.games.his} · VQ ${u.games.vq} · TM ${u.games.tm}">${u.games_total}</td>
       <td>${_admSeen(u)}</td>
       <td class="adm-date">${escHtml(_day(u.created_at))}</td>
@@ -4335,7 +4390,7 @@ async function openAccountEditor(id) {
         <div><b class="adm-editor-name">${escHtml(u.name)}</b>${_admRole(u.role)}
           <span class="adm-editor-meta">${_admStatus(u.is_active)} · Registered ${escHtml(_day(u.created_at))} ·
             ${u.online ? "online now" : u.last_seen_at ? "last active " + escHtml(_ago(u.last_seen_at)) : "never active"}</span>
-          <span class="adm-editor-meta">Ratings HIS <b>${u.ratings.his}</b> · VQ <b>${u.ratings.vq}</b> · TM <b>${u.ratings.tm}</b> ·
+          <span class="adm-editor-meta">OpenSkill HIS <b>${skillFmt(u.ratings.his)}</b> · VQ <b>${skillFmt(u.ratings.vq)}</b> · TM <b>${skillFmt(u.ratings.tm)}</b> ·
             games ${u.games.his + u.games.vq + u.games.tm} · tournaments ${u.tournaments}</span>
           <span class="adm-editor-meta"><a href="/players/${u.id}" data-nav data-close>View profile</a> ·
             <a href="/log?user=${u.id}" data-nav data-close>Activity log</a>${u.registration?.ip ? ` · registration sent from ${escHtml(u.registration.ip)}` : ""}${u.theme_pref !== "auto" ? ` · ${u.theme_pref} pages` : ""}</span>
@@ -4440,10 +4495,11 @@ async function loadAdminTools() {
   try {
     const r = (await API.adminDashboard.overview()).ratings;
     const row = (k, label) => {
-      const ok = r[k] == null || Math.abs(r[k] - 5000) <= 1;
-      return `<li class="${ok ? "adm-ok" : "adm-warn"}"><b>${label}</b> ${r[k] ?? "—"} <span>${ok ? "✓" : "⚠ off balance"}</span></li>`;
+      const c = r[k] || { expected: 0, rated: 0 };
+      const ok = c.rated === c.expected;
+      return `<li class="${ok ? "adm-ok" : "adm-warn"}"><b>${label}</b> ${c.rated} of ${c.expected} <span>${ok ? "✓" : "⚠ recalculate"}</span></li>`;
     };
-    el("adm-ratings-check").innerHTML = `<p class="adm-note">The ratings are zero-sum: the average over all ${r.users} accounts must stay at 5000.</p>
+    el("adm-ratings-check").innerHTML = `<p class="adm-note">Every finished game with a full table (4 to 6 seats, every place given) must be rated by the OpenSkill.</p>
       <ul class="adm-checks">${row("his", "HIS")}${row("vq", "VQ")}${row("tm", "TM")}</ul>`;
   } catch (err) { el("adm-ratings-check").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; }
 }
@@ -5145,7 +5201,7 @@ function renderLobbyTable(t, showActions, joinable = true) {
 
   const reqs = [];
   if (t.min_karma  != null) reqs.push(`Karma ≥ ${t.min_karma}%`);
-  if (t.min_rating != null) reqs.push(`Rating ≥ ${t.min_rating}`);
+  if (t.min_rating != null) reqs.push(`OpenSkill ≥ ${t.min_rating}`);
 
   const seatedIds = new Set(t.seats.filter(s => s.status !== "declined").map(s => s.user_id));
   const invitableUsers = _lobbyUsers.filter(u => !seatedIds.has(u.id));
@@ -5163,8 +5219,8 @@ function renderLobbyTable(t, showActions, joinable = true) {
           <label style="font-size:0.85rem">Min karma %
             <input id="lobby-edit-karma-${t.id}" type="number" class="input" style="width:80px;font-size:0.85rem;margin-top:0.2rem;display:block" value="${t.min_karma ?? ''}" placeholder="—" min="0" max="100">
           </label>
-          <label style="font-size:0.85rem">Min rating
-            <input id="lobby-edit-rating-${t.id}" type="number" class="input" style="width:90px;font-size:0.85rem;margin-top:0.2rem;display:block" value="${t.min_rating ?? ''}" placeholder="—" min="0">
+          <label style="font-size:0.85rem">Min OpenSkill
+            <input id="lobby-edit-rating-${t.id}" type="number" class="input" style="width:90px;font-size:0.85rem;margin-top:0.2rem;display:block" value="${t.min_rating ?? ''}" placeholder="—" min="0" step="0.1">
           </label>
         </div>
         <div style="display:flex;gap:0.5rem;margin-top:0.1rem">
@@ -5279,8 +5335,8 @@ function renderCreateTableForm(eligibleUsers) {
         <input id="lobby-create-min-karma" type="number" min="0" max="100" placeholder="e.g. 70" style="width:100%">
       </div>
       <div class="form-group" style="margin:0">
-        <label>Min rating</label>
-        <input id="lobby-create-min-rating" type="number" min="0" placeholder="e.g. 4800" style="width:100%">
+        <label>Min OpenSkill</label>
+        <input id="lobby-create-min-rating" type="number" min="0" step="0.1" placeholder="e.g. 10" style="width:100%">
       </div>
     </div>
     <div class="form-group" style="margin-top:0.8rem">
@@ -5486,13 +5542,13 @@ function setStatsGame(gt) {
 }
 
 function _statsSkilledControls() {
-  return `<div class="skilled-filter stats-skilled-filter" title="Only count games where every player's current rating is above the threshold">
+  return `<div class="skilled-filter stats-skilled-filter" title="Only count games where every player's current OpenSkill is above the threshold">
     <input type="checkbox" ${_statsSkilled ? "checked" : ""} onchange="toggleStatsSkilled(this.checked)">
     Skilled tables only
-    <input type="number" step="100" value="${_statsMinRating}"
+    <input type="number" step="1" value="${_statsMinRating}"
       ${_statsSkilled ? "" : "disabled"}
       onchange="setStatsMinRating(this.value)"
-      title="Minimum current rating every player must exceed">
+      title="Minimum current OpenSkill every player must exceed">
   </div>`;
 }
 
@@ -5502,8 +5558,8 @@ function toggleStatsSkilled(on) {
 }
 
 function setStatsMinRating(v) {
-  const n = parseInt(v, 10);
-  _statsMinRating = Number.isNaN(n) ? 5000 : n;
+  const n = parseFloat(v);
+  _statsMinRating = Number.isNaN(n) ? 0 : n;
   if (_statsSkilled) loadStats();
 }
 
@@ -5524,7 +5580,7 @@ async function loadStats() {
 
     if (data.total_games === 0) {
       cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>${_statsSkilledControls()}
-        <p style="color:var(--text-muted);margin-top:1rem">${_statsSkilled ? `No ${cfg.name} games match the skilled-tables filter (rating > ${_statsMinRating}).` : `No completed ${cfg.name} games yet.`}</p></div>`;
+        <p style="color:var(--text-muted);margin-top:1rem">${_statsSkilled ? `No ${cfg.name} games match the skilled-tables filter (OpenSkill > ${_statsMinRating}).` : `No completed ${cfg.name} games yet.`}</p></div>`;
       return;
     }
 
@@ -5543,7 +5599,7 @@ async function loadStats() {
         <div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
         ${_statsSkilledControls()}
         <p style="color:var(--text-muted);margin:0.5rem 0 1.2rem;font-size:0.9rem">
-          Based on <strong>${data.total_games}</strong> completed ${cfg.name} games${_statsSkilled ? ` on skilled tables (all players rated > ${_statsMinRating})` : ""}.
+          Based on <strong>${data.total_games}</strong> completed ${cfg.name} games${_statsSkilled ? ` on skilled tables (every player's OpenSkill > ${_statsMinRating})` : ""}.
           <span style="font-size:0.8rem;margin-left:0.5rem;color:var(--gold-light)">Click any bar or segment to drill down.</span>
         </p>
         <div class="stats-charts-grid">

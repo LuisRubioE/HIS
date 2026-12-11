@@ -6,8 +6,7 @@ from sqlalchemy import desc
 from typing import Any, List
 
 from ..database import get_db
-from .. import models
-from ..models import GAME_ELO_ATTR
+from .. import models, skill
 
 
 router = APIRouter(prefix="/api/activity", tags=["activity"])
@@ -20,18 +19,6 @@ _LOBBY_STARTED_RE  = re.compile(r"^Lobby table .* started —")
 _REPORTED_RE       = re.compile(r"^Reported result for game\s")
 
 
-_ELO_COL = {
-    "his": models.User.elo_rating,
-    "vq":  models.User.elo_rating_vq,
-    "tm":  models.User.elo_rating_tm,
-}
-_PLAYED_COL = {
-    "his": models.User.games_played,
-    "vq":  models.User.games_played_vq,
-    "tm":  models.User.games_played_tm,
-}
-
-
 # In-memory response cache. Single-worker Uvicorn deployment, so a plain dict
 # is fine — no cross-process invalidation needed. TTL keeps it fresh enough
 # for the home page without hammering the DB on every anonymous hit.
@@ -39,22 +26,17 @@ _CACHE: dict[int, tuple[float, list[dict[str, Any]]]] = {}
 _CACHE_TTL_SEC = 60.0
 
 
-def _rating_and_rank(db: Session, user: "models.User", game_type: str) -> tuple[int | None, int | None]:
-    """Current rating for game_type + live rank (active + games_played>0 pool)."""
+def _rating_and_rank(db: Session, user: "models.User", game_type: str) -> tuple[float | None, int | None]:
+    """Current OpenSkill for game_type + live rank among the active players rated in it."""
     if user is None:
         return None, None
-    attr = GAME_ELO_ATTR.get(game_type, "elo_rating")
-    rating = getattr(user, attr, None)
+    active = {uid for (uid,) in db.query(models.User.id).filter(models.User.is_active.is_(True))}
+    shown = {uid: v for uid, v in skill.shown_by_user(db, game_type).items() if uid in active}
+    rating = shown.get(user.id)
     if rating is None:
         return None, None
-    played_col = _PLAYED_COL.get(game_type, models.User.games_played)
-    elo_col    = _ELO_COL.get(game_type, models.User.elo_rating)
-    ahead = (
-        db.query(models.User)
-        .filter(models.User.is_active.is_(True), played_col > 0, elo_col > rating)
-        .count()
-    )
-    return int(round(rating)), ahead + 1
+    ahead = sum(1 for v in shown.values() if v > rating)
+    return round(rating, 1), ahead + 1
 
 
 def _build_recent(db: Session, limit: int) -> list[dict[str, Any]]:
