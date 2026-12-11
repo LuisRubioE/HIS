@@ -16,11 +16,28 @@ public game state does not say who it waits for (schemas._scrub_game_variables
 hides it); each player learns only whether they themselves are asked
 (GET .../tm/engagement/mine). The decisions that are a player's own (whether
 to intercept, avoid battle, charge, the losses, the retreat) are always asked.
+
+The owner's decision of 11 December 2026: every group starts at never, and a
+group may carry finer conditions ("when"): a list of rules, any of which is
+enough; each rule asks all of its parts at once:
+
+  movers     the players whose move it is (Portugal moves);
+  to         the spaces or Sea Zones it goes into (someone moves to Gibraltar);
+  mine       it goes into a space of mine or my ally's (controlled by us, or
+             with our units in it);
+  min_units  its formation has more than N units.
+
+With "held" the window then asks when I hold a fitting card and a rule holds;
+with "ask", whenever a rule holds. A player who holds a fitting card in a group
+set to never is warned (alerts), in private.
 """
 from typing import Callable, Dict, List, Optional
 
 PRIVATE_KEY = "tm_window_cfg"
 MODES = ("held", "ask", "never")
+DEFAULT = "never"
+PLAYERS = ("muslim", "portugal", "spain", "france")
+MAX_RULES = 12
 COMBAT = ("TM-042", "TM-043", "TM-044", "TM-045", "TM-046")
 # window step -> (group, the cards that fit)
 WINDOWS: Dict[str, tuple] = {
@@ -75,9 +92,94 @@ def is_window(st: Optional[dict]) -> bool:
     return bool(st) and st.get("step") in WINDOWS
 
 
+def _raw(gv: dict, player: str) -> dict:
+    raw = ((gv or {}).get(PRIVATE_KEY) or {}).get(player)
+    return raw if isinstance(raw, dict) else {}
+
+
+def _entry(raw) -> tuple:
+    """A stored group: a bare mode (before 11 December 2026) or {"mode", "when"}."""
+    if isinstance(raw, dict):
+        mode = raw.get("mode")
+        return (mode if mode in MODES else DEFAULT), clean_rules(raw.get("when"))
+    return (raw if raw in MODES else DEFAULT), []
+
+
 def config(gv: dict, player: str) -> Dict[str, str]:
-    raw = ((gv or {}).get(PRIVATE_KEY) or {}).get(player) or {}
-    return {g: (raw.get(g) if raw.get(g) in MODES else "held") for g in GROUPS}
+    raw = _raw(gv, player)
+    return {g: _entry(raw.get(g))[0] for g in GROUPS}
+
+
+def conditions(gv: dict, player: str) -> Dict[str, list]:
+    raw = _raw(gv, player)
+    return {g: _entry(raw.get(g))[1] for g in GROUPS}
+
+
+def clean_rule(r) -> Optional[dict]:
+    """One rule as stored: only the parts it sets; None when it sets nothing."""
+    if not isinstance(r, dict):
+        return None
+    out: dict = {}
+    movers = sorted({p for p in (r.get("movers") or []) if p in PLAYERS})
+    if movers:
+        out["movers"] = movers
+    to = sorted({s for s in (r.get("to") or []) if isinstance(s, str) and 0 < len(s) <= 64})[:40]
+    if to:
+        out["to"] = to
+    if r.get("mine") is True:
+        out["mine"] = True
+    try:
+        n = int(r.get("min_units") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if 0 < n < 100:
+        out["min_units"] = n
+    return out or None
+
+
+def clean_rules(rules) -> List[dict]:
+    out = [c for c in (clean_rule(r) for r in (rules if isinstance(rules, list) else [])) if c]
+    return out[:MAX_RULES]
+
+
+def stored(mode: str, when) -> object:
+    """What is saved for a group: the bare mode when it has no conditions."""
+    rules = clean_rules(when)
+    return {"mode": mode, "when": rules} if rules else mode
+
+
+def _formation(st: dict) -> int:
+    return sum(int(p.get("n") or 0) for p in (st.get("picks") or []) if isinstance(p, dict) and p.get("cls"))
+
+
+def _ours(gv: dict, st: dict, player: str) -> bool:
+    """The move goes into a space of this player's or an ally's: controlled by
+    them, or with their units in it (a Sea Zone, a besieged space)."""
+    from . import engagement as E
+    from .actions import powers_of
+    to = st.get("to")
+    if not to:
+        return False
+    mine = powers_of(gv, player)
+    side = lambda q: bool(q) and (E.player_of(q) == player or q in mine or any(E.friendly(gv, p, q) for p in mine))
+    try:
+        if side(E.board(gv, int(st.get("turn") or 1)).controller(to)):
+            return True
+    except Exception:                       # a Sea Zone or an ocean: no control there
+        pass
+    return any(m.get("space") == to and m.get("kind") == "unit" and side(m.get("lent_to") or E._power(m)) for m in E._ms(gv))
+
+
+def matches(gv: dict, st: dict, player: str, rule: dict) -> bool:
+    if rule.get("movers") and st.get("mover") not in rule["movers"]:
+        return False
+    if rule.get("to") and st.get("to") not in rule["to"]:
+        return False
+    if rule.get("min_units") and _formation(st) <= int(rule["min_units"]):
+        return False
+    if rule.get("mine") and not _ours(gv, st, player):
+        return False
+    return True
 
 
 def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
@@ -89,18 +191,39 @@ def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
     return cards
 
 
-def wants(gv: dict, step: str, player: str, holds: Callable[[str, str], bool]) -> bool:
-    mode = config(gv, player)[WINDOWS[step][0]]
-    if mode == "ask":
-        return True
+def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool]) -> bool:
+    step = st["step"]
+    mode, when = _entry(_raw(gv, player).get(WINDOWS[step][0]))
     if mode == "never":
         return False
+    if when and not any(matches(gv, st, player, r) for r in when):
+        return False
+    if mode == "ask":
+        return True
     return any(holds(player, c) for c in fits(step, player))
 
 
 def screen(gv: dict, st: dict, holds: Callable[[str, str], bool]) -> List[str]:
     """Of those a window is open to, the ones who want to be asked."""
-    return [p for p in (st.get("waiting") or []) if wants(gv, st["step"], p, holds)]
+    return [p for p in (st.get("waiting") or []) if wants(gv, st, p, holds)]
+
+
+def group_cards() -> Dict[str, List[str]]:
+    out: Dict[str, List[str]] = {g: [] for g in GROUPS}
+    for g, cards in WINDOWS.values():
+        out[g] += [c for c in cards if c not in out[g]]
+    return out
+
+
+def alerts(gv: dict, player: str, hand: List[str]) -> List[dict]:
+    """The response cards this player holds whose window is set to never:
+    the game would not stop for them."""
+    cfg, out = config(gv, player), []
+    for g, cards in group_cards().items():
+        held = [c for c in cards if c in hand and (c != "TM-045" or player != "muslim")]
+        if held and cfg[g] == "never":
+            out.append({"group": g, "label": GROUPS[g], "cards": held})
+    return out
 
 
 def public(st: Optional[dict]) -> Optional[dict]:

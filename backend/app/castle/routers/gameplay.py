@@ -1977,7 +1977,16 @@ def tm_holy_war_post(game_id: int, body: _TmHolyWarIn, db: Session = Depends(get
 
 
 class _TmWindowCfgIn(BaseModel):
-    settings: dict
+    settings: dict = {}
+    conditions: Optional[dict] = None     # {group: [rule, ...]} (windows.clean_rule); None leaves them as they are
+
+
+def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
+    from ..games.tm import windows as W
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    names = {i.card.card_natural_id: i.card.name for i in _EngPort(db, game, None, None)._hand(faction) if i.card is not None}
+    alerts = [dict(a, names=[names.get(c, c) for c in a["cards"]]) for a in W.alerts(gv, faction, list(names))]
+    return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts}
 
 
 @router.get("/games/{game_id}/tm/window-config")
@@ -1986,12 +1995,14 @@ def tm_window_config_get(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """A player's private card-window settings (games/tm/windows.py)."""
+    """A player's private card-window settings (games/tm/windows.py), and the
+    response cards they hold whose window is set to never (alerts)."""
     from ..games.tm import windows as W
     game = _tm_participant(db, game_id, current_user)
     if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
-    return {"settings": W.config(game.game_variables or {}, faction), "groups": W.GROUPS, "modes": list(W.MODES)}
+    return {**_tm_window_cfg_out(db, game, game.game_variables or {}, faction),
+            "groups": W.GROUPS, "modes": list(W.MODES), "players": list(W.PLAYERS)}
 
 
 @router.post("/games/{game_id}/tm/window-config")
@@ -2004,14 +2015,17 @@ def tm_window_config_set(
     game = _tm_participant(db, game_id, current_user)
     if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
-    clean = {g: m for g, m in (body.settings or {}).items() if g in W.GROUPS and m in W.MODES}
     gv = dict(game.game_variables or {})
+    modes, rules = W.config(gv, faction), W.conditions(gv, faction)
+    modes.update({g: m for g, m in (body.settings or {}).items() if g in W.GROUPS and m in W.MODES})
+    if body.conditions is not None:
+        rules.update({g: W.clean_rules(r) for g, r in body.conditions.items() if g in W.GROUPS})
     allcfg = dict(gv.get(W.PRIVATE_KEY) or {})
-    allcfg[faction] = dict(W.config(gv, faction), **clean)
+    allcfg[faction] = {g: W.stored(modes[g], rules[g]) for g in W.GROUPS}
     gv[W.PRIVATE_KEY] = allcfg
     deck_engine._tm_save_gv(db, game, gv)
     db.commit()
-    return {"settings": W.config(gv, faction)}
+    return _tm_window_cfg_out(db, game, gv, faction)
 
 
 class _TmAssaultIn(BaseModel):

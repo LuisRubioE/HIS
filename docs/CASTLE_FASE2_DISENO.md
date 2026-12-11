@@ -867,3 +867,23 @@ hace lo mismo (`remakeAnywhere` en tm-map.js, 593 de 593 casos iguales). El caso
 `tests/data_tm_moves_page.json` cambió por eso: la división que antes se rechazaba ahora se hace.
 El campo del North Sea (mejoras de Francia) está en la barra de la Action Phase en cualquier momento,
 no solo en invierno, para Francia y el moderador.
+
+## 32. Ventanas de cartas: condiciones finas, never por defecto y aviso (11 de diciembre)
+
+Decisión del dueño. Cada grupo de ventanas (`games/tm/windows.py`) empieza en `never`. Además del
+modo, un grupo puede llevar condiciones (`when`): una lista de reglas, basta con que se cumpla una; las
+partes de una regla se cumplen todas a la vez: quién mueve (`movers`), a qué espacios o Sea Zones
+entra (`to`), si entra en un espacio mío o de mi aliado (`mine`: controlado por nosotros o con
+unidades nuestras dentro) y si la formación tiene más de N unidades (`min_units`). Con `held` la
+ventana pregunta si tengo una carta que encaja y se cumple una regla; con `ask`, si se cumple una
+regla; `never` no pregunta nunca. Se guarda como `{"mode", "when"}`, o el modo pelado si no hay
+condiciones (lo guardado antes sigue valiendo). La piratería no tiene formación: `min_units` no se
+cumple ahí.
+
+`GET /tm/window-config` devuelve también `alerts`: las cartas de respuesta que el jugador tiene en
+la mano cuyo grupo está en `never`. La página pinta una línea de aviso sobre el mapa mientras dure,
+y un aviso emergente una sola vez por carta y grupo (recordado en el navegador), con «Change it…»
+que abre el panel en ese grupo.
+
+Ojo al desplegar: en las partidas en curso, quien nunca tocó su panel pasa de «held» a «never». El
+aviso existe precisamente para eso.

@@ -293,6 +293,13 @@ def test_the_routes(new_game, admin_api, player_api, db):
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
     spain("POST", f"/games/{gid}/tm/window-config", json={"settings": {"before_battle": "ask"}}, params={"faction": "spain"})
     assert spain("GET", f"/games/{gid}/tm/window-config", params={"faction": "spain"}).json()["settings"]["before_battle"] == "ask"
+    # the finer conditions go and come back, cleaned; the modes stay
+    out = spain("POST", f"/games/{gid}/tm/window-config", params={"faction": "spain"},
+                json={"conditions": {"rains": [{"movers": ["portugal"], "min_units": 3, "junk": 1}, {}]}}).json()
+    assert out["conditions"]["rains"] == [{"movers": ["portugal"], "min_units": 3}] and out["settings"]["before_battle"] == "ask"
+    got = spain("GET", f"/games/{gid}/tm/window-config", params={"faction": "spain"}).json()
+    assert got["conditions"]["rains"] == [{"movers": ["portugal"], "min_units": 3}] and isinstance(got["alerts"], list)
+    spain("POST", f"/games/{gid}/tm/window-config", params={"faction": "spain"}, json={"conditions": {"rains": []}})
     r = spain("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "spain"}).json()
     assert r["engagement"]["step"] == "b_resp" and r["engagement"]["waiting"] == [] and r["engagement"]["hidden_wait"]
     game = admin_api("GET", f"/games/{gid}").json()
@@ -320,15 +327,77 @@ def test_staying_to_fight_opens_the_battle_at_once():
 
 # ── the private settings (windows.py) ────────────────────────────────────────
 
-def test_by_default_a_window_asks_only_those_who_hold_a_card_that_fits():
+def test_by_default_a_window_asks_nobody():
+    """The owner's decision of 11 December 2026: every group starts at never."""
     frm, to, side, _x = _find()
     gv = _board(portugal=[(frm, 2, None)], castile=[(side, 3, None)])
     gv.pop("tm_window_cfg")
+    port = Fake(gv, dice=[1, 2], hands={"france": ["TM-048"], "spain": ["TM-059"]})
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    assert st["step"] == "intercept"                                       # Spain holds Torrential Rains, but never
+    st = E.answer(port, "spain", "intercept", {})
+    assert st["step"] != "ambush" and "france" not in (st.get("waiting") or [])
+
+
+def test_held_asks_only_those_who_hold_a_card_that_fits():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(side, 3, None)])
+    gv["tm_window_cfg"] = {p: {g: "held" for g in GROUPS} for p in ("muslim", "portugal", "spain", "france")}
     port = Fake(gv, dice=[1, 2], hands={"france": ["TM-048"]})
     st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
     assert st["step"] == "intercept"                                       # nobody holds Torrential Rains: no pause
     st = E.answer(port, "spain", "intercept", {})
     assert st["step"] == "ambush" and st["waiting"] == ["france"]          # only the holder of Ambush
+
+
+def _rains_for(gv, frm, to, **cfg):
+    gv = copy.deepcopy(gv)
+    gv["tm_window_cfg"] = cfg
+    port = Fake(gv, hands={"spain": ["TM-059"], "muslim": ["TM-059"], "france": ["TM-059"]})
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    return st["waiting"] if st["step"] == "rains" else []
+
+
+def test_finer_conditions_on_a_window():
+    """The owner's examples: only when it goes into a space of mine or my ally's,
+    only when Portugal moves, only into Gibraltar, only a formation of more than N."""
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 1, None)])
+    ask = lambda *rules: {"rains": {"mode": "ask", "when": list(rules)}}
+    held = lambda *rules: {"rains": {"mode": "held", "when": list(rules)}}
+    assert _rains_for(gv, frm, to, muslim=ask({"movers": ["portugal"]})) == ["muslim"]
+    assert _rains_for(gv, frm, to, muslim=ask({"movers": ["france"]})) == []
+    assert _rains_for(gv, frm, to, muslim=ask({"to": [to]})) == ["muslim"]
+    assert _rains_for(gv, frm, to, muslim=ask({"to": ["gibraltar"]})) == []
+    # into a space of mine: Castile's space is Spain's, not the Muslim's (nor France's, not allied here)
+    assert _rains_for(gv, frm, to, spain=held({"mine": True}), muslim=held({"mine": True})) == ["spain"]
+    # more than N units: the formation has 2
+    assert _rains_for(gv, frm, to, france=ask({"min_units": 1})) == ["france"]
+    assert _rains_for(gv, frm, to, france=ask({"min_units": 2})) == []
+    # the parts of one rule hold together; any rule of the list is enough
+    assert _rains_for(gv, frm, to, france=ask({"movers": ["portugal"], "min_units": 5})) == []
+    assert _rains_for(gv, frm, to, france=ask({"movers": ["portugal"], "min_units": 5}, {"to": [to]})) == ["france"]
+    # never stays never, whatever the conditions
+    assert _rains_for(gv, frm, to, spain={"rains": {"mode": "never", "when": [{"mine": True}]}}) == []
+    # held still needs the card
+    gv2 = copy.deepcopy(gv)
+    gv2["tm_window_cfg"] = {"portugal": held({"movers": ["portugal"]})}
+    port = Fake(gv2, hands={})
+    assert E.start(port, frm, to, E.picks_of(gv2, frm, ["portugal"]), by="t")["step"] != "rains"
+
+
+def test_the_conditions_are_cleaned_and_alerts_name_the_cards_held_at_never():
+    from app.castle.games.tm import windows as W
+    assert W.clean_rules([{"movers": ["portugal", "x"], "to": ["gibraltar", 3], "mine": "yes", "min_units": "4"}, {}, "x"]) \
+        == [{"movers": ["portugal"], "to": ["gibraltar"], "min_units": 4}]
+    assert W.stored("ask", []) == "ask" and W.stored("held", [{"mine": True}]) == {"mode": "held", "when": [{"mine": True}]}
+    gv = {"tm_window_cfg": {"spain": {"rains": "held", "ambush": {"mode": "never", "when": [{"mine": True}]}}}}
+    assert W.config(gv, "spain")["rains"] == "held" and W.config(gv, "spain")["sack"] == "never"
+    assert W.conditions(gv, "spain")["ambush"] == [{"mine": True}]
+    al = W.alerts(gv, "spain", ["TM-059", "TM-048", "TM-001"])
+    assert {a["group"] for a in al} == {"ambush", "cancel"}                 # Rains is held; Ambush fits two groups at never
+    assert all("TM-048" in a["cards"] for a in al)
+    assert W.alerts(gv, "spain", ["TM-001"]) == []
 
 
 def test_always_ask_me_and_never():

@@ -1218,21 +1218,142 @@ function readPicks(box, avail, name) {
   return out;
 }
 let _engMine = null;   // whether I am asked in the card window now open (private answer)
-// My card windows: when the windows stop for me (private; backend games/tm/windows.py)
-async function openWindowConfig() {
+// My card windows: when the windows stop for me (private; backend games/tm/windows.py).
+// Each group has a mode and, if wanted, finer conditions: a list of rules, any of
+// which is enough; each rule asks all its parts at once (who moves, into which
+// spaces, into a space of mine or my ally's, a formation of more than N units).
+const WIN_LBL = { never: 'never', held: 'only when I hold a card that fits', ask: 'always (bluff: a pause says nothing about my hand)' };
+function winRuleText(r) {
+  const parts = [];
+  if ((r.movers || []).length) parts.push(`${r.movers.map(p => PLAYER_LABEL[p] || p).join(' or ')} moves`);
+  if ((r.to || []).length) parts.push(`into ${r.to.map(placeName).join(' or ')}`);
+  if (r.mine) parts.push('into a space of mine or my ally\'s');
+  if (r.min_units) parts.push(`more than ${r.min_units} units`);
+  return parts.join(', ') || 'any move';
+}
+async function openWindowConfig(focus) {
   const me = S.ctx.faction();
   let cfg;
   try { cfg = await S.ctx.api.tmWindowConfig(S.game.id, me); } catch (e) { alert('Not available: ' + e.message); return; }
-  const LBL = { held: 'only when I hold a card that fits', ask: 'always (bluff: a pause says nothing about my hand)', never: 'never' };
+  const modes = Object.assign({}, cfg.settings), rules = JSON.parse(JSON.stringify(cfg.conditions || {}));
+  const open = new Set(focus ? [focus] : []);
+  const places = [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name }))]
+    .sort((x, y) => x.name.localeCompare(y.name));
+  const byName = Object.fromEntries(places.map(p => [p.name.toLowerCase(), p.id]));
+  const ruleHtml = (g, r, i) => `<div class="tm-win-rule" style="border:1px solid var(--border,#ccc);border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
+      <div class="tm-row"><strong style="flex:1">Condition ${i + 1}</strong><button class="btn-ghost btn-sm" data-rdel="${g}:${i}" title="Remove this condition">✕</button></div>
+      <div>Who moves: ${cfg.players.map(p => `<label style="margin-right:.5rem"><input type="checkbox" data-rmov="${g}:${i}:${p}" ${(r.movers || []).includes(p) ? 'checked' : ''}> ${ESC(PLAYER_LABEL[p] || p)}</label>`).join('')}<span class="text-muted">(none ticked: anyone)</span></div>
+      <div>Into: ${(r.to || []).map((sid, k) => `<span class="tm-chip" style="display:inline-block;border:1px solid var(--border,#ccc);border-radius:9px;padding:0 .4rem;margin:.1rem">${ESC(placeName(sid))} <a href="#" data-rto-del="${g}:${i}:${k}" title="Remove">✕</a></span>`).join('')}
+        <input list="tm-win-places" data-rto-in="${g}:${i}" placeholder="a space or Sea Zone" style="width:12rem"> <button class="btn-ghost btn-sm" data-rto-add="${g}:${i}">Add</button> <span class="text-muted">(none: anywhere)</span></div>
+      <div><label><input type="checkbox" data-rmine="${g}:${i}" ${r.mine ? 'checked' : ''}> into a space of mine or my ally's (controlled by us, or with our units in it)</label></div>
+      <div>A formation of more than <input type="number" min="0" max="99" data-rmin="${g}:${i}" value="${r.min_units || ''}" style="width:4rem"> units <span class="text-muted">(empty: any size)</span></div>
+    </div>`;
+  const groupHtml = (g, label) => {
+    const rs = rules[g] || [], on = open.has(g);
+    return `<div class="tm-win-group" data-group="${g}" style="border-bottom:1px solid var(--border,#ddd);padding:.25rem 0">
+      <div class="tm-row text-xs"><span style="flex:1">${ESC(label)}${rs.length ? `<br><span class="text-muted">only when: ${rs.map(winRuleText).map(ESC).join(' · or · ')}</span>` : ''}</span>
+        <select data-g="${g}">${cfg.modes.map(m => `<option value="${m}" ${modes[g] === m ? 'selected' : ''}>${ESC(WIN_LBL[m] || m)}</option>`).join('')}</select>
+        <button class="btn-ghost btn-sm" data-gopen="${g}" title="Ask only in some moves: who moves, where, how big">Conditions${rs.length ? ` (${rs.length})` : ''} ${on ? '▴' : '▾'}</button></div>
+      ${on ? `<div class="text-xs" style="margin:.2rem 0 .3rem 1rem">
+        ${modes[g] === 'never' ? '<div class="text-muted">This group is set to never: its conditions count only once you choose another mode.</div>' : ''}
+        ${rs.length ? '<div class="text-muted">Any one condition is enough; the parts of a condition must all hold.</div>' : '<div class="text-muted">No conditions: the mode applies to every move.</div>'}
+        ${rs.map((r, i) => ruleHtml(g, r, i)).join('')}
+        <button class="btn-ghost btn-sm" data-radd="${g}">+ Add a condition</button></div>` : ''}
+    </div>`;
+  };
+  const alertsHtml = () => (cfg.alerts || []).length ? `<div class="tm-win-warn text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.4rem .5rem;margin-bottom:.5rem">
+      ⚠ You hold ${winAlertsByCard(cfg.alerts).map(a => `<strong>${ESC(a.name)}</strong> (${a.labels.map(ESC).join('; ')})`).join(', ')}, set to never: the game will not stop for you. Choose another mode below.</div>` : '';
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">My card windows (${ESC(PLAYER_LABEL[me])})</div>
-    <div class="text-muted text-xs" style="margin-bottom:.5rem">When a move into the enemy or a battle reaches a card window, it waits only for the players who want to be asked. Nobody else sees these settings, nor who a window waits for.</div>
-    ${Object.entries(cfg.groups).map(([g, label]) => `<div class="tm-row text-xs"><span style="flex:1">${ESC(label)}</span>
-      <select data-g="${g}">${cfg.modes.map(m => `<option value="${m}" ${cfg.settings[g] === m ? 'selected' : ''}>${ESC(LBL[m] || m)}</option>`).join('')}</select></div>`).join('')}
-    <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-win-save">Save</button></div>`);
-  box.querySelector('#tm-win-save').addEventListener('click', async () => {
-    const settings = {}; box.querySelectorAll('select[data-g]').forEach(sel => { settings[sel.dataset.g] = sel.value; });
-    try { await S.ctx.api.tmWindowConfigSet(S.game.id, me, settings); close(); } catch (e) { alert('Not saved: ' + e.message); }
+    <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:52rem">When a move into the enemy or a battle reaches a card window, it waits only for the players who want to be asked. Everything starts at never. Nobody else sees these settings, nor who a window waits for.</div>
+    <div id="tm-win-alerts">${alertsHtml()}</div>
+    <datalist id="tm-win-places">${places.map(p => `<option value="${ESC(p.name)}"></option>`).join('')}</datalist>
+    <div id="tm-win-groups" style="max-width:52rem"></div>
+    <div style="margin-top:.6rem;text-align:right"><span class="text-xs" id="tm-win-err" style="color:#b00;margin-right:.5rem"></span><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-win-save">Save</button></div>`);
+  const list = box.querySelector('#tm-win-groups');
+  const draw = () => {
+    list.innerHTML = Object.entries(cfg.groups).map(([g, label]) => groupHtml(g, label)).join('');
+    if (focus) { list.querySelector(`[data-group="${focus}"]`)?.scrollIntoView({ block: 'center' }); focus = null; }
+  };
+  const at = (k) => { const [g, i, x] = k.split(':'); return [g, +i, x]; };
+  list.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.g) { modes[t.dataset.g] = t.value; draw(); return; }
+    if (t.dataset.rmov) { const [g, i, p] = at(t.dataset.rmov); const r = rules[g][i]; const s = new Set(r.movers || []); t.checked ? s.add(p) : s.delete(p); r.movers = [...s]; draw(); return; }
+    if (t.dataset.rmine) { const [g, i] = at(t.dataset.rmine); rules[g][i].mine = t.checked; draw(); return; }
+    if (t.dataset.rmin) { const [g, i] = at(t.dataset.rmin); rules[g][i].min_units = Math.max(0, parseInt(t.value, 10) || 0); draw(); }
   });
+  const addPlace = (k) => {
+    const [g, i] = at(k), inp = list.querySelector(`[data-rto-in="${k}"]`), v = (inp?.value || '').trim();
+    const sid = byName[v.toLowerCase()] || places.find(p => p.id === v)?.id;
+    if (!sid) { box.querySelector('#tm-win-err').textContent = v ? `No space called "${v}"` : ''; return; }
+    box.querySelector('#tm-win-err').textContent = '';
+    const r = rules[g][i]; r.to = [...new Set([...(r.to || []), sid])]; draw();
+  };
+  list.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.rtoIn) { e.preventDefault(); addPlace(e.target.dataset.rtoIn); } });
+  list.addEventListener('click', (e) => {
+    const t = e.target.closest('button, a'); if (!t) return;
+    if (t.dataset.gopen) { const g = t.dataset.gopen; open.has(g) ? open.delete(g) : open.add(g); draw(); }
+    else if (t.dataset.radd) { const g = t.dataset.radd; (rules[g] = rules[g] || []).push({}); draw(); }
+    else if (t.dataset.rdel) { const [g, i] = at(t.dataset.rdel); rules[g].splice(i, 1); draw(); }
+    else if (t.dataset.rtoAdd) addPlace(t.dataset.rtoAdd);
+    else if (t.dataset.rtoDel) { e.preventDefault(); const [g, i, k] = at(t.dataset.rtoDel); rules[g][i].to.splice(+k, 1); draw(); }
+  });
+  draw();
+  box.querySelector('#tm-win-save').addEventListener('click', async () => {
+    try {
+      const out = await S.ctx.api.tmWindowConfigSet(S.game.id, me, modes, rules);
+      _winAlert = { key: _winAlert.key, alerts: out.alerts || [] }; renderWinAlert(); close();
+    } catch (e) { box.querySelector('#tm-win-err').textContent = 'Not saved: ' + e.message; }
+  });
+}
+// A response card in my hand whose window is set to never: the game would not stop
+// for me. A line above the map says so while it lasts, and a pop-up asks once per
+// card and group whether to change it (backend windows.alerts).
+let _winAlert = { key: null, alerts: [] };
+function winAlertsByCard(alerts) {      // [{name, labels, groups}]: a card may fit two groups
+  const out = new Map();
+  (alerts || []).forEach(a => a.cards.forEach((c, i) => {
+    const e = out.get(c) || { card: c, name: a.names[i] || c, labels: [], groups: [] };
+    e.labels.push(a.label); e.groups.push(a.group); out.set(c, e);
+  }));
+  return [...out.values()];
+}
+function refreshWinAlert() {
+  const me = S.ctx.faction();
+  if (S.ctx.readOnly() || !PLAYERS.includes(me)) { _winAlert = { key: null, alerts: [] }; renderWinAlert(); return; }
+  const key = `${S.game.id}:${me}`;
+  S.ctx.api.tmWindowConfig(S.game.id, me).then(r => {
+    if (S.ctx.faction() !== me) return;
+    _winAlert = { key, alerts: r.alerts || [] }; renderWinAlert(); popWinAlert(me);
+  }).catch(() => {});
+}
+function renderWinAlert() {
+  const sec = document.getElementById('tm-board-section');
+  let el = document.getElementById('tm-win-alert');
+  if (!el && sec) { el = document.createElement('div'); el.id = 'tm-win-alert'; sec.insertBefore(el, document.getElementById('tm-engage') || document.getElementById('tm-board-body')); }
+  if (!el) return;
+  const al = winAlertsByCard(_winAlert.alerts);
+  el.innerHTML = al.length ? `<div class="tm-row text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
+    <span style="flex:1">⚠ You hold ${al.map(a => `<strong>${ESC(a.name)}</strong>`).join(', ')}, but ${al.length === 1 ? 'its card window is' : 'their card windows are'} set to <strong>never</strong>: the game will not stop for you.</span>
+    <button class="btn-secondary btn-sm" data-win-fix="${ESC(al[0].groups[0])}">Change…</button></div>` : '';
+  el.querySelector('[data-win-fix]')?.addEventListener('click', (e) => openWindowConfig(e.currentTarget.dataset.winFix));
+}
+function popWinAlert(me) {
+  const seenKey = `tm-win-alert:${S.game.id}:${me}`;
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch (_) { seen = []; }
+  const fresh = (_winAlert.alerts || []).filter(a => a.cards.some(c => !seen.includes(`${a.group}:${c}`)));
+  if (!fresh.length || document.getElementById('tm-win-pop')) return;
+  const mark = () => {
+    const all = new Set(seen); (_winAlert.alerts || []).forEach(a => a.cards.forEach(c => all.add(`${a.group}:${c}`)));
+    try { localStorage.setItem(seenKey, JSON.stringify([...all])); } catch (_) { /* private mode */ }
+  };
+  const [box, close] = modal(`<div id="tm-win-pop"><div class="section-title" style="margin-bottom:.4rem">⚠ A response card set to never</div>
+    <div class="text-xs" style="max-width:34rem">${winAlertsByCard(fresh).map(a => `You hold <strong>${ESC(a.name)}</strong>. Its card window${a.labels.length > 1 ? 's' : ''} (<em>${a.labels.map(ESC).join('</em>; <em>')}</em>) ${a.labels.length > 1 ? 'are' : 'is'} set to <strong>never</strong>, so the game will not stop for you to play it.`).join('<br>')}
+    <br><br>Do you want to change it? You can ask to be asked only when you hold it, always, or only in some moves (who moves, where, how big).</div>
+    <div style="margin-top:.7rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel id="tm-win-keep">Keep never</button> <button class="btn-primary btn-sm" id="tm-win-change">Change it…</button></div></div>`);
+  mark();                          // asked once; the line above the map stays while it lasts
+  box.querySelector('#tm-win-change').addEventListener('click', () => { close(); openWindowConfig(fresh[0].group); });
 }
 // Sieges (backend castle/games/tm/sieges.py): who besieges what, and a
 // broken siege's retreat for its besieger to choose (15.3).
@@ -1437,7 +1558,7 @@ function renderEngage() {
     box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>
       <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label>` : ''}
       <span class="tm-acts">${!ro && (PLAYERS.includes(meP) || mod) ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy (16.4, 2 CP): the server rolls and applies it">☠ Piracy…</button> ' : ''}${cfgBtn}</span></div>` : '';
-    box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
+    box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
     renderHolyWar(box);
@@ -1562,7 +1683,7 @@ function renderEngage() {
     }
   }
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
-  box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
+  box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
   renderSieges(box);
   box.querySelectorAll('[data-dismount]').forEach(b => b.addEventListener('click', async () => {
     const pw = b.dataset.dismount, n = parseInt(b.dataset.n, 10) || 0;
@@ -3008,6 +3129,7 @@ export async function renderTmMap(game, ctx) {
   showTab(_tab);
   draw();
   renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPool(); renderPlague(); renderEvent();
+  refreshWinAlert();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
