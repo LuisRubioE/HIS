@@ -278,6 +278,17 @@ def _migrate_schema():
             conn.commit()
             logger.info("Added the admin area's columns (last_seen_at, audit_logs.event/details).")
 
+    # Web release of Dec 2026: the OpenSkill. Its two tables (skill_ratings,
+    # skill_game_changes; Alembic 0009 on develop) come from create_all below.
+    # A lobby table's minimum rating is now on the OpenSkill's scale, so any
+    # threshold left on the Elo's (above 100) is cleared (Alembic 0010).
+    if inspector.has_table("lobby_tables"):
+        with engine.connect() as conn:
+            cleared = conn.execute(text("UPDATE lobby_tables SET min_rating = NULL WHERE min_rating > 100")).rowcount
+            conn.commit()
+        if cleared:
+            logger.info("Cleared %s lobby minimum rating(s) left on the Elo scale.", cleared)
+
     # Add final_position to game_players if missing
     if inspector.has_table("game_players"):
         gp_cols = {c["name"] for c in inspector.get_columns("game_players")}
@@ -1044,10 +1055,34 @@ def _bootstrap_admin():
         db.close()
 
 
+def _backfill_skill():
+    """The OpenSkill (app/skill.py) is rebuilt, with the hidden Elo, whenever a result
+    changes. A database that has games but no OpenSkill yet (the first start
+    after it was added) gets it here, once, by recalculating every game type."""
+    from .routers.games import _recalculate_ratings_for_game
+    db = SessionLocal()
+    try:
+        if db.query(models.SkillRating.id).first() is not None:
+            return
+        types = [t for (t,) in db.query(models.Game.game_type).filter(
+            models.Game.status == models.GameStatus.completed).distinct()]
+        for gt in types:
+            _recalculate_ratings_for_game(db, gt or "his")
+        db.commit()
+        if types:
+            logger.info("OpenSkill computed for %s.", ", ".join(sorted(t or "his" for t in types)))
+    except Exception as e:
+        db.rollback()
+        logger.error("OpenSkill backfill failed: %s", e)
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _migrate_schema()
     _bootstrap_admin()
+    _backfill_skill()
     yield
 
 

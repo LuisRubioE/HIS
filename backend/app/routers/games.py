@@ -6,7 +6,7 @@ from typing import List, Optional
 import math
 
 from ..database import get_db
-from .. import models, schemas, auth as auth_utils
+from .. import models, schemas, skill, auth as auth_utils
 from ..models import GAME_FACTIONS, GAME_PLAYER_COUNT, GAME_BASE_ELO, GAME_ELO_ATTR, GAME_STATS_ATTRS
 from ..audit import log_action
 
@@ -99,6 +99,7 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
         setattr(u, won_attr, 0)
 
     if total == 0:
+        skill.recompute(db, game_type, [])
         return
 
     # Faction win counts across completed games of this type
@@ -130,6 +131,7 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
     for gp in all_gps:
         gps_by_game_id.setdefault(gp.game_id, []).append(gp)
 
+    skill_entries: list = []   # the same games, for the OpenSkill (app/skill.py)
     for game in ordered:
         if not game.winning_faction:
             continue
@@ -144,6 +146,7 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
 
         sbf = subs_by_game_id.get(game.id, {})
         recipients = {gp.id: _elo_recipient(gp.faction, wf, sbf, gp.user_id) for gp in gps}
+        skill_entries.append([(gp, recipients[gp.id], gp.faction, gp.final_position) for gp in gps])
         before = {gp.id: ratings.get(recipients[gp.id], base_elo) for gp in gps}
         avg    = sum(before.values()) / n_players
 
@@ -163,6 +166,8 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
                 setattr(u, played_attr, getattr(u, played_attr) + 1)
                 if gp.faction == wf:
                     setattr(u, won_attr, getattr(u, won_attr) + 1)
+
+    skill.recompute(db, game_type, skill_entries)
 
 
 def _recompute_karma_scores(db: Session, target_ids) -> None:
@@ -218,9 +223,15 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
         all_uids.add(game.edited_by_id)
     users_map = {u.id: u for u in db.query(models.User).filter(models.User.id.in_(all_uids)).all()} if all_uids else {}
 
+    skill_by_gp = {c.game_player_id: c for c in db.query(models.SkillGameChange).filter(
+        models.SkillGameChange.game_player_id.in_([gp.id for gp in game_players]))} if game_players else {}
+    # While a game is not completed its table shows everyone's current OpenSkill
+    now_skill = (skill.shown_by_user(db, game.game_type or "his")
+                 if game.status != models.GameStatus.completed else {})
     players_out = []
     for gp in game_players_sorted:
         u = users_map.get(gp.user_id)
+        sk = skill_by_gp.get(gp.id)
         players_out.append(schemas.GamePlayerOut(
             user_id=gp.user_id,
             name=u.display_name if u else "?",
@@ -230,6 +241,9 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
             victory_points=gp.victory_points,
             elo_before=gp.elo_before,
             elo_after=gp.elo_after,
+            skill_before=sk.before if sk else None,
+            skill_after=sk.after if sk else None,
+            skill_now=now_skill.get(gp.user_id) if game.status != models.GameStatus.completed else None,
         ))
 
     substitutions_out = [

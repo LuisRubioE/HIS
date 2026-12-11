@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from .. import models, schemas, auth as auth_utils
+from .. import models, schemas, skill, auth as auth_utils
 from ..email_utils import send_password_reset_email, smtp_config_summary
 from ..rate_limit import limiter
 from ..audit import log_action
@@ -86,7 +86,10 @@ def me(
 ):
     current_user.last_login_at = datetime.now(timezone.utc)
     db.commit()
-    return current_user
+    out = schemas.UserPublic.model_validate(current_user)
+    out.skills = skill.by_user_all(db, [current_user.id]).get(current_user.id, {})
+    out.skill_ranks = skill.ranks_for(db, current_user.id)
+    return out
 
 
 @router.post("/forgot-password")

@@ -680,6 +680,8 @@ BACKUP_TABLES = [
     "games",
     "game_players",
     "game_substitutions",
+    "skill_ratings",          # OpenSkill (app/skill.py): rebuilt from the games, kept for a faithful snapshot
+    "skill_game_changes",
     "lobby_tables",
     "lobby_table_seats",
     "karma_votes",

@@ -1,11 +1,11 @@
 import random
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from typing import List
 
 from ..database import get_db
-from .. import models, schemas, auth as auth_utils
+from .. import models, schemas, skill, auth as auth_utils
 from ..models import GAME_FACTIONS, GAME_PLAYER_COUNT, GAME_ELO_ATTR
 from ..audit import log_action
 
@@ -126,8 +126,10 @@ def _player_meets_criteria(table: models.LobbyTable, user: models.User) -> bool:
         if user.karma_score is None or user.karma_score < table.min_karma:
             return False
     if table.min_rating is not None:
-        elo_attr = GAME_ELO_ATTR.get(table.game_type, "elo_rating")
-        if getattr(user, elo_attr, 0) < table.min_rating:
+        # The threshold is on the OpenSkill (mu - 3 sigma); the unrated stand at 0.
+        db = object_session(user)
+        mine = (skill.shown_for(db, user.id, table.game_type) if db is not None else None) or 0.0
+        if mine < table.min_rating:
             return False
     return True
 
