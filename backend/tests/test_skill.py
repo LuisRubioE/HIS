@@ -139,6 +139,7 @@ def test_every_rating_on_the_site_is_the_openskill(client, users, db):
     token = create_access_token({"sub": players[0].email, "tv": 0})
     me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).json()
     assert me["skills"] == {"tm": shown[players[0].id]}
+    assert me["skill_ranks"]["tm"]["rank"] == 1 + sum(1 for v in shown.values() if v > shown[players[0].id])
 
     listed = {u["id"]: u for u in client.get("/api/users/", headers={"Authorization": f"Bearer {token}"}).json()}
     assert listed[players[-1].id]["skills"]["tm"] == shown[players[-1].id]
@@ -162,3 +163,26 @@ def test_every_rating_on_the_site_is_the_openskill(client, users, db):
     assert check["rated"] == check["expected"] >= 1
     row = next(u for u in client.get("/api/admin/dashboard/users", headers=admin_h).json() if u["id"] == players[0].id)
     assert row["ratings"] == {"tm": round(shown[players[0].id], 1)}
+
+
+def test_a_game_in_progress_shows_each_players_current_openskill(client, users, db):
+    veteran = models.User(first_name="Old", last_name="Hand", email="old.hand@skill.example",
+                          hashed_password=hash_password("x"))
+    db.add(veteran)
+    db.flush()
+    rated = models.SkillRating(user_id=veteran.id, game_type="tm", mu=30.0, sigma=4.0, games=7)
+    db.add(rated)
+    newcomer = models.User(first_name="New", last_name="Comer", email="new.comer@skill.example",
+                           hashed_password=hash_password("x"))
+    db.add(newcomer)
+    db.flush()
+    g = models.Game(game_type="tm", status=models.GameStatus.in_progress, created_by_id=users["admin"]["id"])
+    db.add(g)
+    db.flush()
+    f = models.GAME_FACTIONS["tm"]
+    db.add(models.GamePlayer(game_id=g.id, user_id=rated.user_id, faction=f[0]))
+    db.add(models.GamePlayer(game_id=g.id, user_id=newcomer.id, faction=f[1]))
+    db.commit()
+    by_user = {p["user_id"]: p for p in client.get(f"/api/games/{g.id}").json()["players"]}
+    assert math.isclose(by_user[rated.user_id]["skill_now"], skill.shown(rated.mu, rated.sigma))
+    assert by_user[newcomer.id]["skill_now"] is None

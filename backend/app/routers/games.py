@@ -225,6 +225,9 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
 
     skill_by_gp = {c.game_player_id: c for c in db.query(models.SkillGameChange).filter(
         models.SkillGameChange.game_player_id.in_([gp.id for gp in game_players]))} if game_players else {}
+    # While a game is not completed its table shows everyone's current OpenSkill
+    now_skill = (skill.shown_by_user(db, game.game_type or "his")
+                 if game.status != models.GameStatus.completed else {})
     players_out = []
     for gp in game_players_sorted:
         u = users_map.get(gp.user_id)
@@ -240,6 +243,7 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
             elo_after=gp.elo_after,
             skill_before=sk.before if sk else None,
             skill_after=sk.after if sk else None,
+            skill_now=now_skill.get(gp.user_id) if game.status != models.GameStatus.completed else None,
         ))
 
     substitutions_out = [

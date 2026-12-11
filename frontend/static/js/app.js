@@ -1157,27 +1157,18 @@ async function loadDashboard() {
     const activeGames = [...activeAsPlayer, ...activeAsMod.filter(g => !seenActive.has(g.id))];
     activeGames.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
-    const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
     const me = ranking.find(u => u.id === currentUser.id);
     el("dash-stats").innerHTML = `
       <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-value elo-badge">${skillFmt(currentUser.skills?.his ?? 0)}</div>
-          <div class="stat-label">HIS OpenSkill</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value elo-badge">${skillFmt(currentUser.skills?.vq ?? 0)}</div>
-          <div class="stat-label">VQ OpenSkill</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value elo-badge">${skillFmt(currentUser.skills?.tm ?? 0)}</div>
-          <div class="stat-label">TM OpenSkill</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value">${myRank > 0 ? "#" + myRank : "—"}</div>
-          <div class="stat-label">HIS Ranking</div>
-        </div>
-        <div class="stat-card">
+        ${["his", "vq", "tm"].map(gt => {
+          const rk = currentUser.skill_ranks?.[gt];
+          return `<div class="stat-card">
+          <div class="stat-value elo-badge">${skillFmt(currentUser.skills?.[gt] ?? 0)}</div>
+          <div class="stat-label">${GAME_CONFIG[gt].shortName} OpenSkill</div>
+          <div class="stat-label stat-sub">${rk ? `#${rk.rank} of ${rk.of}` : "unrated"}</div>
+        </div>`;
+        }).join("")}
+        <div class="stat-card" title="HIS + VQ + TM">
           <div class="stat-value">${(currentUser.games_played||0) + (currentUser.games_played_vq||0) + (currentUser.games_played_tm||0)}</div>
           <div class="stat-label">Games played</div>
         </div>
@@ -2893,7 +2884,9 @@ async function showGameDetail(gameId, opts = {}) {
       ${g.table_moderator_name ? `<div style="margin-bottom:0.5rem;font-size:0.9rem;display:flex;align-items:center;gap:0.4rem"><span title="Table moderator" style="font-size:1rem">🛡</span><span>Table moderator: <strong>${escHtml(g.table_moderator_name)}</strong></span></div>` : ""}
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
-        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>OpenSkill before</th><th>OpenSkill after</th></tr></thead>
+        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th>${g.status === "completed"
+          ? "<th>OpenSkill before</th><th>OpenSkill after</th>"
+          : `<th title="Each player's current OpenSkill">OpenSkill</th>`}</tr></thead>
         <tbody>
           ${g.players.map(p => {
             const pos1 = p.final_position === 1;
@@ -2916,8 +2909,9 @@ async function showGameDetail(gameId, opts = {}) {
               </td>
               <td>${factionBadge(p.faction, g.game_type)}</td>
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>
-              <td>${skillBefore}</td>
-              <td>${skillStr}</td>
+              ${g.status === "completed"
+                ? `<td>${skillBefore}</td><td>${skillStr}</td>`
+                : `<td${p.skill_now == null ? ' title="Unrated: every player starts at 0"' : ""}>${skillFmt(p.skill_now ?? 0)}</td>`}
             </tr>`;
           }).join("")}
         </tbody>

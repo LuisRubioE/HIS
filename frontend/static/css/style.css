@@ -2962,3 +2962,6 @@ a.tourn-seat-chip:hover, a.tourn-seat-chip:focus-visible { box-shadow: 0 0 0 2px
 }
 .openskill-formula p { margin: 0.2rem 0; }
 .openskill-table { margin: 0 0 0.8rem 1.2rem; line-height: 1.6; }
+
+/* My stats: the place in the ranking, under the OpenSkill's label */
+.stat-label.stat-sub { margin-top: 0.15rem; opacity: 0.8; }

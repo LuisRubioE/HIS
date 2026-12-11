@@ -132,6 +132,8 @@ class UserPublic(BaseModel):
     elo_rating_tm: float = 5000.0
     # OpenSkill (mu - 3 sigma) by game type, for the games a player is rated in
     skills: dict = {}
+    # {game type: {"rank", "of"}} among the active rated players (filled by /me)
+    skill_ranks: dict = {}
     # Per-game stats
     games_played: int
     games_won: int
@@ -430,6 +432,8 @@ class GamePlayerOut(BaseModel):
     # OpenSkill (mu - 3 sigma) of whoever received this seat's result
     skill_before: Optional[float] = None
     skill_after: Optional[float] = None
+    # Current OpenSkill of the seat's player (shown while the game is not completed)
+    skill_now: Optional[float] = None
 
     model_config = {"from_attributes": True}
 

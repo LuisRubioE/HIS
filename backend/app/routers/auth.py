@@ -88,6 +88,7 @@ def me(
     db.commit()
     out = schemas.UserPublic.model_validate(current_user)
     out.skills = skill.by_user_all(db, [current_user.id]).get(current_user.id, {})
+    out.skill_ranks = skill.ranks_for(db, current_user.id)
     return out
 
 

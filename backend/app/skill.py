@@ -207,3 +207,22 @@ def shown_for(db: Session, user_id: int, game_type: str) -> Optional[float]:
           .filter(models.SkillRating.user_id == user_id, models.SkillRating.game_type == game_type)
           .first())
     return shown(sr.mu, sr.sigma) if sr else None
+
+
+def ranks_for(db: Session, user_id: int) -> dict[str, dict]:
+    """{game type: {"rank", "of"}}: a player's place among the active players
+    rated in each game type they are rated in (as on the profile)."""
+    rows = (db.query(models.SkillRating.user_id, models.SkillRating.game_type,
+                     models.SkillRating.mu, models.SkillRating.sigma)
+            .join(models.User, models.User.id == models.SkillRating.user_id)
+            .filter(models.User.is_active == True)  # noqa: E712
+            .all())
+    by_type: dict[str, dict[int, float]] = {}
+    for uid, gt, mu, sigma in rows:
+        by_type.setdefault(gt, {})[uid] = shown(mu, sigma)
+    out = {}
+    for gt, values in by_type.items():
+        if user_id in values:
+            mine = values[user_id]
+            out[gt] = {"rank": 1 + sum(1 for v in values.values() if v > mine), "of": len(values)}
+    return out
