@@ -859,3 +859,11 @@ y su anulación (`tm_action_undone`). El menú trae `undo` y la interfaz muestra
 
 Además (regla del dueño, 11 de diciembre): al construir también se hace cambio con las pilas de la
 misma clase en otros espacios (5.3), como en las pérdidas.
+
+Ampliación (mismo día, regla del dueño): el cambio de 5.3 vale en todo rehacer de pilas, también al
+dividir una pila para moverla. `spring._remake` prueba primero el rehacer local y, si no cabe, rehace
+todas las pilas de la clase conservando el total de cada una (`_remake_plan_anywhere`); la página
+hace lo mismo (`remakeAnywhere` en tm-map.js, 593 de 593 casos iguales). El caso 160 de
+`tests/data_tm_moves_page.json` cambió por eso: la división que antes se rechazaba ahora se hace.
+El campo del North Sea (mejoras de Francia) está en la barra de la Action Phase en cualquier momento,
+no solo en invierno, para Francia y el moderador.
