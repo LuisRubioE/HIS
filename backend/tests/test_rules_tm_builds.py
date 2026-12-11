@@ -167,14 +167,31 @@ def test_the_menu_marks_a_build_with_no_counter_left():
     assert "counter is left in the force pool" in row["why_not"]
 
 
-def test_a_refused_land_build_names_the_counters_left():
-    """5.3: a stack is re-made from its own counters and the pool; a 6 left does
-    not make a new stack of 1, and the refusal says so."""
+def test_a_build_makes_change_with_the_stacks_elsewhere():
+    """5.3 (the owner, 11 Dec 2026): change may be made at a build too. Every
+    Aragonese 1 is in Zaragoza: a new regular in Valencia re-makes Zaragoza's 8
+    with bigger counters and takes a freed 1; every other total is kept."""
     gv = _gv()
     ms = [m for m in gv["tm_markers"] if not (m.get("ctype") or "").startswith("aragon.inf.")]
     ms += [{"kind": "unit", "space": "zaragoza", "ctype": "aragon.inf.1", "v": 1, "face": "R"} for _ in range(8)]
     gv["tm_markers"] = ms
+    A._build(gv, "aragon", "reg", "valencia")
+    tot = {}
+    for m in gv["tm_markers"]:
+        if (m.get("ctype") or "").startswith("aragon.inf.") and m.get("face") == "R":
+            tot[m["space"]] = tot.get(m["space"], 0) + m["v"]
+    assert tot["zaragoza"] == 8 and tot["valencia"] == 1
+
+
+def test_a_refused_land_build_names_the_counters_left():
+    """When not even making change works (every 1 in a stack of 1 of its own,
+    an odd new stack needs one), the refusal says which counters are left."""
+    gv = _gv()
+    ms = [m for m in gv["tm_markers"] if not (m.get("ctype") or "").startswith("aragon.inf.")]
+    spaces = ["zaragoza", "huesca", "jaca", "teruel", "lleida", "tortosa", "calatayud", "tarazona"]
+    ms += [{"kind": "unit", "space": sid, "ctype": "aragon.inf.1", "v": 1, "face": "R"} for sid in spaces]
+    gv["tm_markers"] = ms
     pl = A._build_plan(ms, "aragon", "reg", "valencia")
     assert pl[0] is None
     msg = A._no_counter(ms, "aragon", "reg", pl[1], pl[2])
-    assert "8 of its 16 counters are in use" in msg and "cannot make a stack of 1" in msg
+    assert "8 of its 16 counters are in use" in msg and "cannot make a stack of 1" in msg and "making change" in msg

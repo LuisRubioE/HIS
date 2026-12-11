@@ -656,7 +656,10 @@ def _build_plan(ms: list, power: str, kind: str, sid: str, face: Optional[str] =
     cls = f"{power}|{unit}|{f}"
     have = sum(int(m.get("v") or 1) for m in ms
                if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
-    return SP._remake(ms, cls, [(sid, have + 1)]), cls, have
+    nxt = SP._remake(ms, cls, [(sid, have + 1)])
+    if nxt is None:                 # 5.3: change made with the class's stacks elsewhere (owner, 11 Dec 2026)
+        nxt = SP._remake_anywhere(ms, cls, sid, have + 1)
+    return nxt, cls, have
 
 
 def _build(gv: dict, power: str, kind: str, sid: str, face: Optional[str] = None) -> None:
@@ -725,8 +728,8 @@ def _in_use(ms: list, cls: str, have: int = 0) -> str:
         n = int((cat.get(k["ct"]) or {}).get("count") or 0) - sum(1 for m in used if m.get("ctype") == k["ct"])
         left += [str(max(k["values"] or [1]))] * max(0, n)
     if left:
-        out += (f"; those left ({', '.join(sorted(left, key=int))}) cannot make a stack of {have + 1} there"
-                " (5.3: a stack is made of its own counters and those in the pool)")
+        out += (f"; those left ({', '.join(sorted(left, key=int))}) cannot make a stack of {have + 1} there,"
+                " even making change with the other stacks (5.3)")
     return out
 
 
