@@ -656,10 +656,7 @@ def _build_plan(ms: list, power: str, kind: str, sid: str, face: Optional[str] =
     cls = f"{power}|{unit}|{f}"
     have = sum(int(m.get("v") or 1) for m in ms
                if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
-    nxt = SP._remake(ms, cls, [(sid, have + 1)])
-    if nxt is None:                 # 5.3: change made with the class's stacks elsewhere (owner, 11 Dec 2026)
-        nxt = SP._remake_anywhere(ms, cls, sid, have + 1)
-    return nxt, cls, have
+    return SP._remake(ms, cls, [(sid, have + 1)]), cls, have     # change made elsewhere if need be (5.3)
 
 
 def _build(gv: dict, power: str, kind: str, sid: str, face: Optional[str] = None) -> None:

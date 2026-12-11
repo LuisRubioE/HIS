@@ -124,7 +124,7 @@ function remake(cls, plan) {
   // lent squadrons only rearrange themselves: none comes from the lender's pool
   const avail = kinds.map(k => (lentCt ? 0 : poolLeft(k.ct)) + current.filter(m => m.ctype === k.ct).length);
   const sets = solve(kinds, avail, plan.map(p => p.total));
-  if (!sets) return null;
+  if (!sets) return remakeAnywhere(cls, plan);
   const next = S.markers.filter(m => !current.includes(m));
   plan.forEach((p, i) => sets[i].forEach(({ ct, v }) => {
     const m = { kind: 'unit', space: p.place, ctype: ct, v };
@@ -132,6 +132,35 @@ function remake(cls, plan) {
     if (lentCt) m.lent_to = power;
     next.push(m);
   }));
+  return next;
+}
+// 5.3: when the stacks of the plan and the pool cannot do it, change is made
+// with the class's stacks everywhere (at builds, losses and moves alike): every
+// other stack keeps its total, its counters may change; the largest stacks are
+// made first, each with the fewest counters. The server's spring._remake_plan_anywhere.
+function remakeAnywhere(cls, plan) {
+  const kinds = kindsFor(cls);
+  const { face, ct: lentCt } = clsParts(cls);
+  if (lentCt) return null;
+  const mine = S.markers.filter(m => m.kind === 'unit' && clsOf(m) === cls);
+  const totals = new Map();
+  mine.forEach(m => totals.set(m.space, (totals.get(m.space) || 0) + (m.v || 1)));
+  plan.forEach(p => totals.set(p.place, p.total));
+  const other = (ct) => S.markers.filter(m => m.kind === 'unit' && m.ctype === ct && clsOf(m) !== cls).length;
+  const avail = kinds.map(k => Math.max(0, (cat(k.ct)?.count || 0) - other(k.ct)));
+  const next = S.markers.filter(m => !mine.includes(m));
+  const order = [...totals.entries()].sort((a, b) => (b[1] - a[1]) || (String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : 0));
+  for (const [place, t] of order) {
+    if (t <= 0) continue;
+    const sets = solve(kinds, avail, [t]);
+    if (!sets) return null;
+    for (const { ct, v } of sets[0]) {
+      avail[kinds.findIndex(k => k.ct === ct)] -= 1;
+      const m = { kind: 'unit', space: place, ctype: ct, v };
+      if (face) m.face = face;
+      next.push(m);
+    }
+  }
   return next;
 }
 // ── places, adjacency ─────────────────────────────────────────────────────
@@ -3152,6 +3181,13 @@ function renderImpulse() {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
       <span class="error-msg" id="tm-papwar-err"></span></div>`;
   }
+  // France's North Sea trade improvements (0-4), correctable by hand at any time by France or the
+  // moderator (as in the Winter panel); buying one in an impulse is the menu action, which spends the CP
+  if (!ro && (me === 'france' || S.ctx.canEnable())) {
+    h += `<div class="tm-row text-xs"><span class="tm-lbl" title="A correction by hand, noted in the journal. To buy one in your impulse use the action menu (it spends its CP).">🚢 North Sea trade</span>
+      improvements <input id="tm-ns-n" type="number" min="0" max="4" value="${+(gv.tm_ns_improvements || 0)}" style="width:3rem"> of 4
+      <button class="btn-ghost btn-sm" data-ns="save">Save</button><span class="error-msg" id="tm-ns-err"></span></div>`;
+  }
   // 21.7 Treaty of Senlis: France may sign it by extending its impulse
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
   if (!ro && me === 'france' && S.ctx.senlis && (st.current === me || (last && last.kind !== 'pass' && last.player === me))
@@ -3193,6 +3229,12 @@ function renderImpulse() {
     try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice: sel.value }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { _menu.err = e.message; renderImpulse(); }
   }));
+  bar.querySelector('[data-ns="save"]')?.addEventListener('click', async (ev) => {
+    const n = Math.max(0, Math.min(4, parseInt(bar.querySelector('#tm-ns-n').value, 10) || 0));
+    ev.currentTarget.disabled = true;
+    try { await S.ctx.api.tmNsImprovements(S.game.id, n); S.ctx.reload(); }
+    catch (e) { ev.currentTarget.disabled = false; bar.querySelector('#tm-ns-err').textContent = e.message; }
+  });
   bar.querySelector('[data-undo]')?.addEventListener('click', async (ev) => {
     if (!confirm(`${ev.currentTarget.textContent.trim()}?\n\nThe journal keeps both the action and its undoing.`)) return;
     ev.currentTarget.disabled = true;

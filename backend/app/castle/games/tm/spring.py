@@ -343,7 +343,18 @@ def _solve(kinds: list, avail: list, targets: list):
 
 def _remake(ms: list, cls: str, plan: list):
     """plan = [(place, total)]: the class stacks at those places re-made to
-    those totals. Returns the new marker list, or None if the pool can't."""
+    those totals: from their own counters and the pool, and if that cannot be
+    done, by making change with the class's stacks elsewhere (5.3: at builds,
+    losses and moves alike, the owner's rulings of 11 Dec 2026). Returns the
+    new marker list, or None if not even that can."""
+    nxt = _remake_local(ms, cls, plan)
+    if nxt is None:
+        nxt = _remake_plan_anywhere(ms, cls, dict(plan))
+    return nxt
+
+
+def _remake_local(ms: list, cls: str, plan: list):
+    """_remake from the stacks of the plan and the pool only."""
     kinds = _kinds(cls)
     places = {p for p, _t in plan}
     current = [m for m in ms if m.get("kind") == "unit" and _cls(m) == cls and m.get("space") in places]
@@ -370,12 +381,17 @@ def _remake(ms: list, cls: str, plan: list):
 
 
 def _remake_anywhere(ms: list, cls: str, place: str, total: int, beyond_pool: bool = False):
-    """The stack of a class at place re-made to total by making change with the
-    class's stacks everywhere (5.3), as players do at the table: every stack of
-    the class keeps its total, its counters may change. The largest stacks are
-    made first, each with the fewest counters. beyond_pool: if even that fails,
-    the counters the pool lacks are taken anyway (a loss must always be made;
-    the journal says the mix needs tidying). Returns the new markers, or None."""
+    return _remake_plan_anywhere(ms, cls, {place: total}, beyond_pool)
+
+
+def _remake_plan_anywhere(ms: list, cls: str, plan: dict, beyond_pool: bool = False):
+    """The class stacks at the places of plan re-made to its totals by making
+    change with the class's stacks everywhere (5.3), as players do at the table:
+    every other stack of the class keeps its total, its counters may change.
+    The largest stacks are made first, each with the fewest counters.
+    beyond_pool: if even that fails, the counters the pool lacks are taken
+    anyway (a loss must always be made; the Force pool view shows them
+    overdrawn). Returns the new markers, or None."""
     kinds = _kinds(cls)
     cat = _d()["catalog"]
     mine = [m for m in ms if m.get("kind") == "unit" and _cls(m) == cls]
@@ -384,7 +400,7 @@ def _remake_anywhere(ms: list, cls: str, place: str, total: int, beyond_pool: bo
     totals = {}
     for m in mine:
         totals[m.get("space")] = totals.get(m.get("space"), 0) + int(m.get("v") or 1)
-    totals[place] = total
+    totals.update(plan)
     other = lambda ct: sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ct and _cls(m) != cls)
     avail = [99 if beyond_pool else max(0, int((cat.get(k["ct"]) or {}).get("count") or 0) - other(k["ct"])) for k in kinds]
     face = cls.split("|")[2]
