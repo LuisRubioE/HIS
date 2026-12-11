@@ -36,8 +36,13 @@ def test_a_player_cannot_edit_the_map_or_the_vp_by_hand(new_game, admin_api, pla
     stored = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
     spain("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": stored}, "base": {"tm_markers": stored}},
           params={"faction": "spain"})
-    # other variables stay open (the papacy ally, for one)
-    spain("PATCH", f"/games/{gid}/variables", json={"game_variables": {"papacy_ally": "spain"}}, params={"faction": "spain"})
+    # the Papacy's ally too (owner, 11 December 2026: the server sets it in play)
+    r = spain("PATCH", f"/games/{gid}/variables", json={"game_variables": {"papacy_ally": "spain"}}, params={"faction": "spain"}, ok=False)
+    assert r.status_code == 403 and "moderator" in r.json()["detail"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"papacy_ally": "spain"}})   # the moderator corrects it
+    assert admin_api("GET", f"/games/{gid}").json()["game_variables"]["papacy_ally"] == "spain"
+    # other variables stay open
+    spain("PATCH", f"/games/{gid}/variables", json={"game_variables": {"table_note": "x"}}, params={"faction": "spain"})
     assert admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"] == stored
 
 

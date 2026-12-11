@@ -1993,7 +1993,10 @@ def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
     from ..games.tm.engagement_db import DbPort as _EngPort
     names = {i.card.card_natural_id: i.card.name for i in _EngPort(db, game, None, None)._hand(faction) if i.card is not None}
     alerts = [dict(a, names=[names.get(c, c) for c in a["cards"]]) for a in W.alerts(gv, faction, list(names))]
-    return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts}
+    # the immediate-assault cards held (assault.IMMEDIATE and Treachery!): the page shows the
+    # "Card: immediate assault" button only to their holder
+    held = [c for c in ("TM-052", "TM-055", "TM-095") if c in names]
+    return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts, "assault_cards": held}
 
 
 @router.get("/games/{game_id}/tm/window-config")

@@ -544,7 +544,9 @@ SERVER = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "
           "guanche", "north_sea")
 ON_THE_MAP = {"move_clear": "drag the formation on the map", "move_pass": "drag the formation on the map (over a pass)",
               "naval_transport": "drag the formation by sea on the map",
-              "assault": "the siege list (Assault)", "piracy": "the Piracy button", "foreign_war": "the war card (Fight)"}
+              "assault": "Do… opens the assault of one of your sieges", "piracy": "Do… opens the piracy dialog",
+              "foreign_war": "Do… fights one of your foreign wars"}
+DIALOG = ("assault", "piracy", "foreign_war")   # the page does these from the menu, through their dialogs
 
 
 def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:

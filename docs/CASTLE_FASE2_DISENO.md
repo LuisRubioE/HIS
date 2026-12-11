@@ -892,3 +892,27 @@ que abre el panel en ese grupo.
 
 Ojo al desplegar: en las partidas en curso, quien nunca tocó su panel pasa de «held» a «never». El
 aviso existe precisamente para eso.
+
+## 33. Limpieza de la interfaz del jugador de TM (11 de diciembre)
+
+Petición del dueño: lo que el servidor ya hace no debe ser un botón del jugador. El moderador lo
+conserva todo.
+
+- Menú de acciones: la piratería, el asalto y la guerra extranjera se hacen desde el menú («Do…»), que
+  abre su diálogo (`DIALOG_ACTIONS` en tm-map.js; `actions.DIALOG`). El asalto ofrece los asedios del
+  jugador; la guerra, las cartas de guerra con sus unidades e independientes (y la Ottoman-Venetian War,
+  con la opción del Gran Capitán). Los botones «☠ Piracy…», «Assault (1 CP)» y «Fight (1 CP)» quedan
+  solo para el moderador; las filas de asedio y de guerra siguen informando a todos.
+- «Card: immediate assault» solo lo ve quien tiene Master of Siege Artillery, Sabotaged Port Entrance
+  o Treachery! (`assault_cards` en `GET /tm/window-config`, privado).
+- Los interruptores del moderador, plegados en «⚙ Moderator switches», sin «beta».
+- Fuera para el jugador en TM: Draw y End Turn de la cabecera de la mano (el reparto es del servidor y el
+  turno se cierra en el panel de invierno), Give de una carta, Discard/Give random card, Discard/Give
+  random resource, Draw a CP resource, Draw naval to loot, «→ My hand / → Deck» de las pilas, el editor
+  de VP y de cartas a repartir (el servidor los ignoraba), el selector del aliado del Papado, el selector
+  de dueño de asentamientos (el servidor ya lo rechazaba), «Resolve» de las potencias menores y «Change
+  Player» (el servidor solo deja al creador, a un admin o al moderador).
+- Servidor: `papacy_ally` ya no lo cambia un jugador de TM (403); el moderador sí.
+- Se quedan: Pass, Play as Ops/Event, Show, Discard (el límite de mano al pasar), Show hand to…,
+  mensajes, dado, diario, pilas (ver), «Ready for the Headlines», «Note it» (lo que el menú no hace).
+- Pendiente de decidir: las acciones a mano del panel de asentamientos (→ Hand, Discard, loot, Refill).

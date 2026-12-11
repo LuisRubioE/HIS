@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=104';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=112';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=114';
 import { renderIeMap, ieBusy } from './ie-map.js?v=21';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -2695,6 +2695,9 @@ function renderHand(cards, game) {
 
   // CoS: CASTLE's turn is the year; it is ended only once the sixth interim is over.
   const isCoS = game.game_type_code === 'cos';
+  // TM: the server deals and draws every card, and the turn ends from the Winter panel;
+  // a player has no manual Draw nor End Turn here (the moderator keeps End Turn)
+  const _isTMHand = game.game_type_code === 'tm';
   const _cosYearOpen = isCoS && (_gv.cos || {}).stage !== 'year_end';
   let endTurnEnabled = allPassed && !_forcedPending && !_cosYearOpen;
   if (_ieNgTurn) endTurnEnabled = endTurnEnabled && _ieAllNgDone;
@@ -2717,17 +2720,17 @@ function renderHand(cards, game) {
   header.innerHTML = `<span>My Hand</span>
     <div class="flex gap-sm" style="flex-wrap:wrap;justify-content:flex-end">
       ${!isModerator ? `
-      <span style="display:inline-flex;align-items:center;gap:.25rem;border:1px solid var(--border);border-radius:var(--radius);padding:.15rem .35rem">
+      ${_isTMHand ? '' : `<span style="display:inline-flex;align-items:center;gap:.25rem;border:1px solid var(--border);border-radius:var(--radius);padding:.15rem .35rem">
         <select id="draw-deck-select" style="width:auto;font-size:.75rem;border:none;padding:.1rem .2rem">${deckOptions}</select>
         <button class="btn-secondary btn-sm" id="draw-card-btn" style="padding:.2rem .5rem">Draw</button>
-      </span>
+      </span>`}
       ${alreadyPassed
         ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : _cosYearOpen
           ? `<button class="btn-ghost btn-sm" id="pass-btn" disabled title="CASTLE's turn ends when the year is over, after the sixth interim">End the year</button>`
           : `<button class="btn-primary btn-sm" id="pass-btn">${isCoS ? 'End the year' : 'Pass'}</button>`}
-      ${actionBtnHtml}
+      ${_isTMHand ? '' : actionBtnHtml}
       ` : `<em class="text-muted text-xs" style="align-self:center">Moderator view</em>${_ieNgMustDraw ? '' : actionBtnHtml}`}
     </div>`;
   sec.appendChild(header);
@@ -6405,7 +6408,7 @@ function buildHandCard(inst, game) {
       ${!isMandatory && !isForcedDual && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : ''}>${esc(playLabel)}</button>` : ''}
       ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
-      ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
+      ${!isHome && !(game.game_type_code === 'tm' && activeFaction !== 'moderator') ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
       ${c.card_natural_id === 'VQ-006' ? '' : `<button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>`}
       ${isHome && (game.game_type_code === 'vq' || game.game_type_code === 'ie') ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
@@ -6953,7 +6956,7 @@ function renderInfoPanel(game, deckState) {
   // are skipped entirely for PIP games.
   if (game.game_type_code !== 'pip') {
   const vpDiv = el('div', 'panel mb');
-  const canEditVP = game.game_type_code !== 'pip' && (
+  const canEditVP = game.game_type_code !== 'pip' && game.game_type_code !== 'tm' && (   // TM: VP from the map (tm_vp)
     game.players.some(p => p.user_id === currentUser.id));
 
   if (canEditVP) {
@@ -7006,9 +7009,9 @@ function renderInfoPanel(game, deckState) {
   }
 
   // Cards to Deal — PIP computes this automatically (keys + ruler + card markers)
-  const handAuto = game.game_type_code === 'pip';
+  const handAuto = game.game_type_code === 'pip' || game.game_type_code === 'tm';   // TM: castle/hand_sizes.py
   const handDiv = el('div', 'panel mb');
-  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)${handAuto ? ' · auto for PIP — see the VP centre' : ''}</span></div>
+  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)${handAuto ? (game.game_type_code === 'tm' ? ' · worked out by CASTLE' : ' · auto for PIP — see the VP centre') : ''}</span></div>
     <table>
       <thead><tr><th>Faction</th><th title="New cards to deal next turn">New</th><th title="Held + new = total regular cards">→ Total</th></tr></thead>
       <tbody id="hs-tbody"></tbody>
@@ -7119,6 +7122,7 @@ function renderInfoPanel(game, deckState) {
     const tmDiv = el('div', 'panel mb');
     const ally = game.game_variables?.papacy_ally || 'none';
     const canEditTmVars = !isObserver;
+    const canSetPapacyAlly = activeFaction === 'moderator';   // the server sets it in play (minors, Rome, events, deals)
     const allyLabels = {
       muslim:   'MUSLIM (Alexander VI only)',
       portugal: 'PORTUGAL',
@@ -7131,7 +7135,7 @@ function renderInfoPanel(game, deckState) {
       ${_renderPopeBlock(game)}
       <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
         <span class="text-sm">Papacy ally</span>
-        ${canEditTmVars
+        ${canSetPapacyAlly
           ? `<select id="papacy-ally-select" class="hs-input" style="width:auto">
               ${allyOptions.map(o => `<option value="${o}"${o === ally ? ' selected' : ''}>${allyLabels[o]}</option>`).join('')}
             </select>`
@@ -7207,7 +7211,7 @@ function renderInfoPanel(game, deckState) {
       ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
     ] : [];
 
-    const _playerRetrieve = (!isObserver && activeFaction && !_isModerating)
+    const _playerRetrieve = (!isObserver && activeFaction && !_isModerating && game.game_type_code !== 'tm')
       ? [
           { label: '→ My hand', type: 'retrieve' },
           { label: '→ Deck',    type: 'return-deck' },
@@ -7243,7 +7247,7 @@ function renderInfoPanel(game, deckState) {
         { label: '→ Remove', state: 'removed' },
         ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()} hand`, state: 'in_hand', faction: f })),
       ] : [];
-      const _hcPlayerRetrieve = (!isObserver && activeFaction && !_isModerating)
+      const _hcPlayerRetrieve = (!isObserver && activeFaction && !_isModerating && game.game_type_code !== 'tm')
         ? [{ label: '→ My hand', type: 'retrieve' }]
         : [];
       openPileModal('HC Discard', cards, hcModActions, _hcPlayerRetrieve);
@@ -7374,14 +7378,13 @@ function renderInfoPanel(game, deckState) {
            <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>`;
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
-        <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
+        ${isTM ? '' : `<button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>`}
         ${isIEgame ? `<button class="btn-ghost btn-sm" id="rand-discard-nonmand" title="Discard a random card, keeping mandatory cards (and HCs)">Discard random (keep mandatory)</button>` : ''}
-        <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
-        ${_resourceBtns}
+        ${isTM ? '' : `<button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>`}
+        ${isTM ? '' : _resourceBtns}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
         ${isPIPgame ? `<button class="btn-ghost btn-sm" id="show-hand-public-btn" title="Reveal your whole hand to every power at once. The journal records every card revealed (code, name and CP).">Show hand publicly</button>` : ''}
-        ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
-        ${isTM ? `<button class="btn-ghost btn-sm" id="draw-naval-to-loot-btn" title="Draw a random naval resource from the deck and stash it in your loot (nao) — card identity stays secret">Draw naval to loot</button>` : ''}
+        <!-- TM: no Draw a CP resource nor Draw naval to loot by hand: the server draws them (8.4, 18.8, events, ocean piracy) -->
       </div>
       ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.5rem">
         <span class="text-sm" title="CP you have spent on Industrialization this turn. In the end phase they are added to your Industrialization die roll; they go back to 0 at the end of the turn. This is not your Industrialization level.">Industrialization CP this turn: <strong id="ind-current">${(_iePlayer?.extra_state || {}).industrialization ?? 0}</strong></span>
@@ -7473,7 +7476,7 @@ function renderInfoPanel(game, deckState) {
     });
     qs('#ind-remove-btn', actDiv)?.addEventListener('click', () => _indChange(-1));
 
-    qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
+    qs('#rand-discard-main', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Discard a random card (non-HC) from your main hand?')) return;
       try {
         const r = await runRiskyAction(`rand-discard:main:${activeFaction}`,
@@ -7562,7 +7565,7 @@ function renderInfoPanel(game, deckState) {
     const _giveRandomFactions = game.players
       .filter(p => p.faction && p.faction !== activeFaction && p.faction !== 'moderator')
       .map(p => p.faction);
-    qs('#give-random-main-btn', actDiv).addEventListener('click', async () => {
+    qs('#give-random-main-btn', actDiv)?.addEventListener('click', async () => {
       const target = await pickFactionModal('Give random card to…', _giveRandomFactions, game);
       if (!target) return;
       try {
@@ -8163,12 +8166,19 @@ function _orphanStewardUserId(game) {
 function renderPlayerMgmt(game, sec) {
   const isAdmin = currentUser.role === 'admin';
   const isCreator = game.created_by_id === currentUser.id;
+  // the server lets only the creator, an admin or the moderator change a seat (games.py):
+  // a plain player sees no Change Player buttons, only the + Add moderator a steward may use
+  const isModSeat = game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
+  const canChange = isAdmin || isCreator || isModSeat;
+  const _hasMod = game.players.some(p => p.faction === 'moderator');
+  const _steward = !isObserver && _orphanStewardUserId(game) === currentUser.id;
+  if (!canChange && !(!_hasMod && _steward)) return;
   const playerDiv = el('div', 'panel');
   playerDiv.innerHTML = `<div class="section-title">Change Player</div>
     <div id="player-mgmt" class="flex flex-wrap gap-sm"></div>`;
   sec.appendChild(playerDiv);
   const mgmt = qs('#player-mgmt', playerDiv);
-  for (const p of game.players) {
+  for (const p of (canChange ? game.players : [])) {
     const btn = el('button', 'btn-ghost btn-sm admin-ctl');
     btn.innerHTML = `<span class="faction-${esc(p.faction || '')}">${esc((p.faction || '?').toUpperCase())}</span>`;
     btn.addEventListener('click', () => openReplaceModal(p, game));
@@ -10858,7 +10868,8 @@ async function renderSettlementsPanel(game, parentEl) {
 
       groupHTML += `<div style="display:flex;align-items:center;gap:.4rem;padding:.15rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
         <span style="min-width:100px;font-size:.78rem"><strong class="${c.owner && c.owner !== 'none' ? `faction-${esc(c.owner)}` : ''}"${c.owner && c.owner !== 'none' ? '' : ' style="color:#9a9a9a"'} title="${c.owner && c.owner !== 'none' ? `Controlled by ${esc(c.owner)}` : 'Uncontrolled'}">${esc(c.display_name)}</strong></span>
-        <select class="col-owner-select" data-col="${c.name}" style="width:auto;font-size:.72rem;padding:.15rem .3rem" ${caravanLocked ? 'disabled' : ''}>${ownerOpts}</select>
+        ${isMod ? `<select class="col-owner-select" data-col="${c.name}" style="width:auto;font-size:.72rem;padding:.15rem .3rem" ${caravanLocked ? 'disabled' : ''}>${ownerOpts}</select>`
+          : `<span class="text-xs">${esc((c.owner && c.owner !== 'none' ? c.owner : 'nobody').toUpperCase())}</span>`}
         <span style="font-size:.75rem">${resLabel}</span>
         <span style="font-size:.72rem">${actions}</span>
       </div>`;

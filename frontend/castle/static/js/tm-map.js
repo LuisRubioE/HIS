@@ -1302,7 +1302,7 @@ async function openWindowConfig(focus) {
   box.querySelector('#tm-win-save').addEventListener('click', async () => {
     try {
       const out = await S.ctx.api.tmWindowConfigSet(S.game.id, me, modes, rules);
-      _winAlert = { key: _winAlert.key, alerts: out.alerts || [] }; renderWinAlert(); close();
+      _winAlert = Object.assign({}, _winAlert, { alerts: out.alerts || [] }); renderWinAlert(); close();
     } catch (e) { box.querySelector('#tm-win-err').textContent = 'Not saved: ' + e.message; }
   });
 }
@@ -1324,7 +1324,9 @@ function refreshWinAlert() {
   const key = `${S.game.id}:${me}`;
   S.ctx.api.tmWindowConfig(S.game.id, me).then(r => {
     if (S.ctx.faction() !== me) return;
-    _winAlert = { key, alerts: r.alerts || [] }; renderWinAlert(); popWinAlert(me);
+    const had = (_winAlert.assault_cards || []).join();
+    _winAlert = { key, alerts: r.alerts || [], assault_cards: r.assault_cards || [] }; renderWinAlert(); popWinAlert(me);
+    if (had !== _winAlert.assault_cards.join()) renderEngage();
   }).catch(() => {});
 }
 function renderWinAlert() {
@@ -1471,7 +1473,8 @@ function renderSieges(box) {
     && (not ? !(powers || []).includes(cat(m.ctype)?.power) : (powers || []).includes(cat(m.ctype)?.power)))
     .reduce((t, m) => t + (Number(m.v) || 0), 0);
   const busy = !!engState();
-  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy ? `<span class="tm-acts" style="order:2">${x.besieger === me || mod ? `<button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1): the requirements are checked by the server">Assault (1 CP)</button> ` : ''}<button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
+  const immCards = _winAlert.assault_cards || [];   // shown only to who holds one (private, windows-config)
+  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && (mod || immCards.length) ? `<span class="tm-acts" style="order:2">${mod ? `<button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1) for the besieger. The players assault from the action menu.">Assault (1 CP)</button> ` : ''}<button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option), Sabotaged Port Entrance or Treachery!: an immediate assault by the besieger">Card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
     ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside`}</div>`);
   // a stack of mine in another power's fortified space with no siege recorded (it got
   // there before the war, or by hand): its player may begin the siege (sieges.begin)
@@ -1485,13 +1488,13 @@ function renderSieges(box) {
   if (!ro && !busy) {
     const WARS = { war_burgundy: 'france', war_brittany: 'france', tribal_insurrection: 'portugal' };
     Object.entries(WARS).forEach(([box, pw]) => {
-      if (!(pw === me || mod)) return;
+      if (!(pw === me || mod)) return;            // the player fights from the action menu; the row says where things stand
       const here = S.markers.filter(m => m.kind === 'unit' && m.space === box);
       const ind = here.filter(m => ['independent', 'tribal', 'guanche'].includes(cat(m.ctype)?.power)).reduce((a, m) => a + (m.v || 1), 0);
       const own = here.filter(m => playerOf(cat(m.ctype)?.power) === pw).reduce((a, m) => a + (m.v || 1), 0);
       if (!ind || !own) return;
       const homes = pw === 'portugal' ? ['lisbon', 'oporto', 'coimbra', 'ceuta'].filter(k => controllerOf(k) === 'portugal') : [];
-      rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2">${homes.length > 1 ? `<select data-fwhome="${box}" title="Where the units go if the war is won (20.9)">${homes.map(k => `<option value="${k}">${ESC(placeName(k))}</option>`).join('')}</select> ` : ''}<button class="btn-primary btn-sm" data-fw="${box}" title="Fight Foreign War (20.9): a field battle between all your units on the card and all the independents there; no extra dice for them and no retreat. Combat and response cards are allowed. Won when no independent is left: your units go home and you take the War Winner VP.">Fight (1 CP)</button></span>⚔ <strong>${ESC(placeName(box))}</strong>: ${own} of yours against ${ind} independent${ind === 1 ? '' : 's'}</div>`);
+      rows.push(`<div class="tm-row text-xs">${!mod ? '' : `<span class="tm-acts" style="order:2">${homes.length > 1 ? `<select data-fwhome="${box}" title="Where the units go if the war is won (20.9)">${homes.map(k => `<option value="${k}">${ESC(placeName(k))}</option>`).join('')}</select> ` : ''}<button class="btn-primary btn-sm" data-fw="${box}" title="Fight Foreign War (20.9): a field battle between all your units on the card and all the independents there; no extra dice for them and no retreat. Combat and response cards are allowed. Won when no independent is left: your units go home and you take the War Winner VP.">Fight (1 CP)</button></span>`}⚔ <strong>${ESC(placeName(box))}</strong>: ${own} of yours against ${ind} independent${ind === 1 ? '' : 's'}</div>`);
     });
   }
   // The Ottoman-Venetian War (20.9; castle/games/tm/ov_war.py): a naval round on its card, 1 CP (2 for the Great Captain's 2 dice)
@@ -1505,7 +1508,7 @@ function renderSieges(box) {
     const gc = on.some(m => m.kind === 'leader' && m.id === 'gran_capitan');
     if (fighters.includes(me) || mod) {
       const christian = me !== 'muslim';
-      rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2"><button class="btn-primary btn-sm" data-ov="1" title="Fight Foreign War (20.9): every naval unit rolls 2 dice for its side, Kemal Reis 1, the Great Captain 1, your side 1 more; a 5 or 6 hits and two hits sink a unit; no retreat. You choose the Christian losses.">Fight (1 CP)</button>${christian && gc ? ` <button class="btn-secondary btn-sm" data-ov="2" title="The Great Captain rolls 2 dice instead of 1 (20.9)">Fight, Great Captain 2 dice (2 CP)</button>` : ''}</span>⚓ <strong>Ottoman-Venetian War</strong>: ${n('spain.nsw') + n('venice.nsw')} Christian squadron${n('spain.nsw') + n('venice.nsw') === 1 ? '' : 's'}${gc ? ' and the Great Captain' : ''} against ${n('ottoman.ns')} Ottoman${on.some(m => m.kind === 'leader' && m.id === 'kemal_reis') ? ' and Kemal Reis' : ''}</div>`);
+      rows.push(`<div class="tm-row text-xs">${!mod ? '' : `<span class="tm-acts" style="order:2"><button class="btn-primary btn-sm" data-ov="1" title="Fight Foreign War (20.9): every naval unit rolls 2 dice for its side, Kemal Reis 1, the Great Captain 1, your side 1 more; a 5 or 6 hits and two hits sink a unit; no retreat. You choose the Christian losses.">Fight (1 CP)</button>${christian && gc ? ` <button class="btn-secondary btn-sm" data-ov="2" title="The Great Captain rolls 2 dice instead of 1 (20.9)">Fight, Great Captain 2 dice (2 CP)</button>` : ''}</span>`}⚓ <strong>Ottoman-Venetian War</strong>: ${n('spain.nsw') + n('venice.nsw')} Christian squadron${n('spain.nsw') + n('venice.nsw') === 1 ? '' : 's'}${gc ? ' and the Great Captain' : ''} against ${n('ottoman.ns')} Ottoman${on.some(m => m.kind === 'leader' && m.id === 'kemal_reis') ? ' and Kemal Reis' : ''}</div>`);
     }
   }
   pend.forEach(p => {
@@ -1555,9 +1558,11 @@ function renderEngage() {
   const meP = S.ctx.faction();
   const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="When the card windows of a move into the enemy and of a battle stop for you (private)">My card windows ⚙</button>` : '';
   if (!st) {
-    box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>
-      <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label>` : ''}
-      <span class="tm-acts">${!ro && (PLAYERS.includes(meP) || mod) ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy (16.4, 2 CP): the server rolls and applies it">☠ Piracy…</button> ' : ''}${cfgBtn}</span></div>` : '';
+    // the players do piracy, assaults and foreign wars from the action menu; the moderator keeps the buttons
+    box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<details class="tm-mod-sw"><summary class="text-muted">⚙ Moderator switches${on && enf ? '' : ' <strong>(something is off)</strong>'}</summary>
+      <label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14)</label><br>
+      <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label></details>` : ''}
+      <span class="tm-acts">${mod && !ro ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy for a player (16.4, 2 CP): the server rolls and applies it. The players do it from the action menu.">☠ Piracy…</button> ' : ''}${cfgBtn}</span></div>` : '';
     box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
@@ -2052,7 +2057,7 @@ function renderMinors() {
         <select class="pip-minor-control-sel" data-m="${m}" ${!freeEdit() ? 'disabled title="Set by the game\'s actions (alliances, activation, the Papal election); the moderator corrects it"' : ''}>${opts}</select>
       </div>
       <div class="pip-minor-majs">${rows}</div>
-      <button class="pip-minor-resolve" data-m="${m}" ${st.resolved || ro ? 'disabled' : ''}>Resolve</button>
+      ${freeEdit() ? `<button class="pip-minor-resolve" data-m="${m}" ${st.resolved || ro ? 'disabled' : ''} title="The server resolves a minor when a card, a new Pope or a declaration of war calls for it; this is the moderator's correction">Resolve</button>` : ''}
     </div>`;
   }).join('') + '</div>' + minorTieNote();
   wrap.querySelectorAll('.pip-minor-inf').forEach(b => b.addEventListener('click', () => { if (!b.disabled) minorInfl(b.dataset.m, b.dataset.p, +b.dataset.d); }));
@@ -3189,6 +3194,55 @@ const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 
 // The action menu (backend castle/games/tm/actions.py): every action of the Player
 // Card with its cost now; those CASTLE carries out have their legal places and a
 // Do button, refused past the CP left; the others say where they are done.
+// The actions done through a dialog (backend actions.DIALOG): their choices, worked out here
+// from the map, and what "Do…" opens. The server checks every requirement and rolls.
+function myWars() {
+  const me = S.ctx.faction(), out = [];
+  const WARS = { war_burgundy: 'france', war_brittany: 'france', tribal_insurrection: 'portugal' };
+  Object.entries(WARS).forEach(([box, pw]) => {
+    if (pw !== me) return;
+    const here = S.markers.filter(m => m.kind === 'unit' && m.space === box);
+    const ind = here.filter(m => ['independent', 'tribal', 'guanche'].includes(cat(m.ctype)?.power)).reduce((a, m) => a + (m.v || 1), 0);
+    const own = here.filter(m => playerOf(cat(m.ctype)?.power) === pw).reduce((a, m) => a + (m.v || 1), 0);
+    if (!ind || !own) return;
+    const homes = pw === 'portugal' ? ['lisbon', 'oporto', 'coimbra', 'ceuta'].filter(k => controllerOf(k) === 'portugal') : [];
+    if (homes.length > 1) homes.forEach(h => out.push({ value: `${box}|${h}`, label: `${placeName(box)}: ${own} against ${ind}, home to ${placeName(h)} if won` }));
+    else out.push({ value: box, label: `${placeName(box)}: ${own} against ${ind}` });
+  });
+  const ov = (S.game.game_variables || {}).tm_ov_war;
+  if (ov && ov.active) {
+    const on = S.markers.filter(m => m.space === 'ottoman_venetian_war');
+    const n = (ct) => on.filter(m => m.kind === 'unit' && m.ctype === ct).length;
+    const vctl = playerOf(((S.game.game_variables || {}).tm_minors || {}).venice?.control);
+    const vby = ['spain', 'france', 'portugal'].includes(vctl) ? vctl : 'portugal';
+    const fighters = [n('spain.nsw') ? 'spain' : null, n('venice.nsw') ? vby : null, n('ottoman.ns') ? 'muslim' : null];
+    if (fighters.includes(me)) {
+      out.push({ value: 'ottoman_venetian_war', label: 'Ottoman-Venetian War (1 CP)' });
+      if (me !== 'muslim' && on.some(m => m.kind === 'leader' && m.id === 'gran_capitan')) out.push({ value: 'ottoman_venetian_war|gc2', label: 'Ottoman-Venetian War, Great Captain 2 dice (2 CP)' });
+    }
+  }
+  return out;
+}
+const DIALOG_ACTIONS = {
+  piracy: { none: '', choices: () => [{ value: '-', label: '' }], open: () => openPiracy() },
+  assault: {
+    none: 'no siege of yours',
+    choices: () => Object.entries((S.game.game_variables || {}).tm_sieges || {}).filter(([, x]) => x.besieger === S.ctx.faction())
+      .map(([sid]) => ({ value: sid, label: placeName(sid) })),
+    open: (sid) => { const sg = (S.game.game_variables || {}).tm_sieges || {}; if (sg[sid]) openAssault(sid, sg[sid]); },
+  },
+  foreign_war: {
+    none: 'no war card with your units and independents on it',
+    choices: () => myWars(),
+    open: async (v) => {
+      const [box, x] = String(v).split('|');
+      if (!confirm(`Fight: ${placeName(box)}? The server rolls the battle now.`)) return;
+      const body = box === 'ottoman_venetian_war' ? { box, two_cp: x === 'gc2' } : { box, home: x || null };
+      try { await S.ctx.api.tmForeignWar(S.game.id, body, S.ctx.faction()); S.ctx.reload(); }
+      catch (e) { alert('No battle: ' + e.message); }
+    },
+  },
+};
 let _menu = { key: null, data: null, loading: false };
 const _menuSel = {};   // what is chosen in each select, kept across redraws
 function menuHtml(last, used, total) {
@@ -3202,6 +3256,13 @@ function menuHtml(last, used, total) {
   const m = _menu.data;
   if (!m || !m.budget) return `<div class="tm-row text-xs text-muted">Loading the actions…</div>`;
   const left = m.budget.left;
+  // piracy, assault and foreign war: done from here too, through their dialogs (the server checks and rolls)
+  m.actions.forEach(a => {
+    if (!DIALOG_ACTIONS[a.key] || a.server) return;
+    a.dialog = true;
+    a.choices = DIALOG_ACTIONS[a.key].choices();
+    if (!a.why_not && !a.choices.length) a.why_not = DIALOG_ACTIONS[a.key].none;
+  });
   const row = (a) => {
     const cost = a.free ? `free (${a.free} left)` : a.cost != null ? `${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
     const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
@@ -3212,12 +3273,19 @@ function menuHtml(last, used, total) {
           : `<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${o.full ? ` disabled title="${ESC(o.full)}"` : o.cp != null && o.cp > left ? ' disabled' : _menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}${o.full ? ' (no counter left, 17.1)' : ''}</option>`).join('')}</select>
              <button class="btn-primary btn-sm" data-act="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do</button>`}</div>`;
     }
+    if (a.dialog) {
+      const off = a.why_not || tooDear;
+      return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
+        ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
+          : `${a.choices.length > 1 || a.choices[0]?.value !== '-' ? `<select data-dlgc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select>` : ''}
+             <button class="btn-primary btn-sm" data-dlg="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do…</button>`}</div>`;
+    }
     return `<div class="tm-act map${tooDear ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
       <span class="text-muted">${ESC(a.how || '')}</span></div>`;
   };
   // what can be done now first; what cannot (no legal place, not this power, not enough CP) folded away
   const can = (a) => a.free || a.cost == null || (a.cost_min ?? a.cost) <= left;
-  const now = m.actions.filter(a => a.server && !a.why_not && can(a)), map = m.actions.filter(a => !a.server && can(a));
+  const now = m.actions.filter(a => (a.server || a.dialog) && !a.why_not && can(a)), map = m.actions.filter(a => !a.server && !a.dialog && can(a));
   const off = m.actions.filter(a => !now.includes(a) && !map.includes(a));
   return `<details class="tm-menu" data-fold="menu" ${_menuSel._closed ? '' : 'open'}><summary><strong>📋 Actions: ${left} CP left</strong> <span class="text-muted">of ${m.budget.total}</span>
       <span class="auto-badge auto-full" title="CASTLE carries these out and counts their CP">⚙ auto</span></summary>
@@ -3361,6 +3429,10 @@ function renderImpulse() {
     _menu.err = '';
     try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice: sel.value }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { _menu.err = e.message; renderImpulse(); }
+  }));
+  bar.querySelectorAll('[data-dlg]').forEach(b => b.addEventListener('click', () => {
+    const key = b.dataset.dlg, sel = bar.querySelector(`[data-dlgc="${key}"]`);
+    DIALOG_ACTIONS[key].open(sel ? sel.value : '-');
   }));
   bar.querySelector('[data-undo]')?.addEventListener('click', async (ev) => {
     if (!confirm(`${ev.currentTarget.textContent.trim()}?\n\nThe journal keeps both the action and its undoing.`)) return;

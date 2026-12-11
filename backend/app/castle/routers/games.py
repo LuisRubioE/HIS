@@ -904,7 +904,12 @@ def update_variables(
             for k in TM_LOCKED_VARS:
                 data.game_variables.pop(k, None)
 
-        # TM: any player can change the papacy ally (not mod-restricted).
+        # TM: the server sets the Papacy's ally in play (minors 21.6, Rome, events, deals) and it
+        # decides who takes the Papal Bull: only the moderator corrects it by hand (owner, 11 December 2026)
+        if ("papacy_ally" in data.game_variables and game.game_type_code == "tm" and not _tm_free_edit(game, current_user.id)
+                and data.game_variables["papacy_ally"] != (game.game_variables or {}).get("papacy_ally")):
+            raise HTTPException(403, "In Tanto Monta the Papacy's ally changes through the game's actions; "
+                                     "ask the moderator for a correction")
         if "papacy_ally" in data.game_variables:
             allowed = {"muslim", "portugal", "spain", "france", "none"}
             if data.game_variables["papacy_ally"] not in allowed:
