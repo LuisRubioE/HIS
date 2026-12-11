@@ -10,7 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from .. import models, auth as auth_utils
+from .. import models, skill, auth as auth_utils
 from ..castle import models as castle_models
 
 router = APIRouter(prefix="/api/admin/dashboard", tags=["admin-dashboard"])
@@ -37,6 +37,25 @@ def _person(u, now):
             "last_seen_at": _iso(u.last_seen_at), "online": _online(u.last_seen_at, now)}
 
 
+def _ratings_check(db: Session) -> dict:
+    """For each title, the finished games the OpenSkill should rate (a full table
+    of 4 to 6 seats with every place 1..n) against the games it has rated."""
+    gp = models.GamePlayer
+    seats: dict = {}
+    for gid, gt, pos in (db.query(models.Game.id, models.Game.game_type, gp.final_position)
+                         .join(gp, gp.game_id == models.Game.id)
+                         .filter(models.Game.status == models.GameStatus.completed)):
+        seats.setdefault((gt, gid), []).append((0, "", pos))
+    rated = {gid for (gid,) in db.query(gp.game_id).join(models.SkillGameChange,
+                                                          models.SkillGameChange.game_player_id == gp.id).distinct()}
+    out = {gt: {"expected": 0, "rated": 0} for gt in ("his", "vq", "tm")}
+    for (gt, gid), s in seats.items():
+        if gt in out and skill.valid_seats(s):
+            out[gt]["expected"] += 1
+            out[gt]["rated"] += gid in rated
+    return out
+
+
 @router.get("/overview")
 def overview(db: Session = Depends(get_db), _admin: models.User = Depends(auth_utils.require_admin)):
     now = datetime.now(timezone.utc)
@@ -45,9 +64,6 @@ def overview(db: Session = Depends(get_db), _admin: models.User = Depends(auth_u
     seen = sorted((u for u in active if u.last_seen_at), key=lambda u: _iso(u.last_seen_at), reverse=True)
     online = [u for u in seen if _online(u.last_seen_at, now)]
     month_ago = now - timedelta(days=30)
-
-    def avg(attr):
-        return round(sum(getattr(u, attr) for u in users) / len(users), 2) if users else None
 
     pending = (db.query(models.PendingRegistration)
                .filter(models.PendingRegistration.status == "pending")
@@ -87,7 +103,7 @@ def overview(db: Session = Depends(get_db), _admin: models.User = Depends(auth_u
         },
         "pending": [{"id": r.id, "name": f"{r.first_name} {r.last_name}".strip(), "country": r.country,
                      "city": r.city, "created_at": _iso(r.created_at)} for r in pending],
-        "ratings": {"his": avg("elo_rating"), "vq": avg("elo_rating_vq"), "tm": avg("elo_rating_tm"), "users": len(users)},
+        "ratings": _ratings_check(db),
         "games": {"running": games_running, "completed_30d": games_month},
         "castle": {"active": len(castle_active), "moved_7d": sum(1 for g in castle_active if recent_move(g))},
     }
@@ -99,6 +115,7 @@ def users_table(db: Session = Depends(get_db), _admin: models.User = Depends(aut
     now = datetime.now(timezone.utc)
     tourn = dict(db.query(models.TournamentPlayer.user_id, func.count(models.TournamentPlayer.id))
                  .group_by(models.TournamentPlayer.user_id).all())
+    skills = skill.by_user_all(db)
     out = []
     for u in db.query(models.User).all():
         out.append({
@@ -110,7 +127,7 @@ def users_table(db: Session = Depends(get_db), _admin: models.User = Depends(aut
             "tournaments": tourn.get(u.id, 0),
             "last_seen_at": _iso(u.last_seen_at), "last_login_at": _iso(u.last_login_at),
             "online": _online(u.last_seen_at, now), "created_at": _iso(u.created_at),
-            "ratings": {"his": round(u.elo_rating), "vq": round(u.elo_rating_vq), "tm": round(u.elo_rating_tm)},
+            "ratings": {gt: round(v, 1) for gt, v in skills.get(u.id, {}).items()},
             "theme_pref": u.theme_pref or "auto",
         })
     return out
@@ -145,7 +162,7 @@ def user_detail(user_id: int, db: Session = Depends(get_db), _admin: models.User
             "created_at": _iso(u.created_at), "last_seen_at": _iso(u.last_seen_at), "last_login_at": _iso(u.last_login_at),
             "online": _online(u.last_seen_at, now),
             "games": {"his": u.games_played, "vq": u.games_played_vq, "tm": u.games_played_tm},
-            "ratings": {"his": round(u.elo_rating), "vq": round(u.elo_rating_vq), "tm": round(u.elo_rating_tm)},
+            "ratings": {gt: round(v, 1) for gt, v in skill.by_user_all(db, [u.id]).get(u.id, {}).items()},
             "tournaments": tourn,
             "registration": {"ip": reg.ip_address, "asked_at": _iso(reg.created_at)} if reg else None,
         },

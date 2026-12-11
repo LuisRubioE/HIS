@@ -42,6 +42,11 @@ def list_users(
         row = schemas.UserSummary.model_validate(u)
         row.tournaments_count = tourn_counts.get(u.id, 0)
         result.append(row)
+    skills = skill.by_user_all(db)
+    for row in result:
+        row.skills = skills.get(row.id, {})
+    # Strongest first, by the HIS OpenSkill (the unrated, at 0, after the rated)
+    result.sort(key=lambda r: -r.skills.get("his", 0.0))
     return result
 
 
@@ -152,6 +157,8 @@ def ranking(
         sr = skills.get(r.id)
         if sr:
             r.skill, r.skill_mu, r.skill_sigma = skill.shown(sr.mu, sr.sigma), sr.mu, sr.sigma
+    # The ranking is the OpenSkill's; the Elo order above only breaks ties.
+    result.sort(key=lambda r: -(r.skill if r.skill is not None else 0.0))
     # Contact details (email) are visible only to authenticated viewers.
     if viewer is None:
         for r in result:

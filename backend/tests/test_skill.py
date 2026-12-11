@@ -1,8 +1,9 @@
-"""OpenSkill (app/skill.py): the second rating, beside the Elo."""
+"""OpenSkill (app/skill.py): the rating the site shows."""
 import math
 
 from app import models, skill
-from app.auth import hash_password
+from app.auth import create_access_token, hash_password
+from app.routers.lobby import _player_meets_criteria
 from app.routers.games import _recalculate_ratings_for_game
 
 
@@ -103,3 +104,61 @@ def test_the_site_shows_openskill_in_ranking_profile_and_game(client, users, db)
         models.SkillGameChange.user_id.in_([u.id for u in players])).count() == 0
     rows = {r["id"]: r for r in client.get("/api/users/ranking", params={"game": "vq"}).json()}
     assert players[0].id not in rows or rows[players[0].id]["skill"] is None
+
+
+def test_every_rating_on_the_site_is_the_openskill(client, users, db):
+    """Ranking order, /me, the members list, the skilled filter, the lobby
+    threshold and the admin check all read the OpenSkill, not the Elo."""
+    players = []
+    for i in range(len(models.GAME_FACTIONS["tm"])):
+        u = models.User(first_name="Only", last_name=f"OS{i}", email=f"only.os{i}@skill.example",
+                        hashed_password=hash_password("x"))
+        db.add(u)
+        players.append(u)
+    db.flush()
+    g = models.Game(game_type="tm", status=models.GameStatus.completed, created_by_id=users["admin"]["id"],
+                    winning_faction=models.GAME_FACTIONS["tm"][0], turn_ended=5)
+    db.add(g)
+    db.flush()
+    for i, (u, f) in enumerate(zip(players, models.GAME_FACTIONS["tm"])):
+        db.add(models.GamePlayer(game_id=g.id, user_id=u.id, faction=f, final_position=i + 1))
+    db.flush()
+    _recalculate_ratings_for_game(db, "tm")
+    # Turn the Elo upside down: the OpenSkill alone must decide the order.
+    for i, u in enumerate(players):
+        u.elo_rating_tm = 4000 + 100 * i
+    db.commit()
+    shown = skill.shown_by_user(db, "tm")
+
+    ranking = client.get("/api/users/ranking", params={"game": "tm"}).json()
+    values = [r["skill"] if r["skill"] is not None else 0 for r in ranking]
+    assert values == sorted(values, reverse=True)
+    ids = [r["id"] for r in ranking]
+    assert ids.index(players[0].id) < ids.index(players[-1].id)
+
+    token = create_access_token({"sub": players[0].email, "tv": 0})
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).json()
+    assert me["skills"] == {"tm": shown[players[0].id]}
+
+    listed = {u["id"]: u for u in client.get("/api/users/", headers={"Authorization": f"Bearer {token}"}).json()}
+    assert listed[players[-1].id]["skills"]["tm"] == shown[players[-1].id]
+
+    # Skilled tables: this game counts only while the threshold is below its weakest player
+    weakest = min(shown[u.id] for u in players)
+    def total(r):
+        return r.json()["total_games"]
+    assert total(client.get("/api/stats/tm", params={"skilled": True, "min_rating": weakest - 0.1})) >= 1
+    below = total(client.get("/api/stats/tm", params={"skilled": True, "min_rating": weakest + 0.1}))
+    allg = total(client.get("/api/stats/tm", params={"skilled": True, "min_rating": weakest - 0.1}))
+    assert below == allg - 1
+
+    # A lobby table's minimum is on the OpenSkill scale
+    table = models.LobbyTable(game_type="tm", min_rating=1.0)
+    assert _player_meets_criteria(table, players[0]) is True
+    assert _player_meets_criteria(table, players[-1]) is False
+
+    admin_h = {"Authorization": f"Bearer {users['admin']['token']}"}
+    check = client.get("/api/admin/dashboard/overview", headers=admin_h).json()["ratings"]["tm"]
+    assert check["rated"] == check["expected"] >= 1
+    row = next(u for u in client.get("/api/admin/dashboard/users", headers=admin_h).json() if u["id"] == players[0].id)
+    assert row["ratings"] == {"tm": round(shown[players[0].id], 1)}

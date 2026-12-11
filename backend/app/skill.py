@@ -1,4 +1,6 @@
-"""OpenSkill: the federation's second rating, beside the Elo.
+"""OpenSkill: the federation's rating, the only one the site shows.
+
+(The Elo is still computed beside it, out of sight, so it could come back.)
 
 The Bayesian method of Weng and Lin (2011) with the Plackett-Luce model of the
 openskill libraries, adapted to multiplayer games where the federation's place
@@ -7,7 +9,7 @@ table is the result that counts:
 * Each player has mu (estimated skill) and sigma (how uncertain it is). A new
   player starts at mu 25, sigma 25/3. What is shown is mu - 3 sigma: 0 for a
   new player, and it can be negative.
-* Each seat is a team of two: the player and the power he plays. The powers are
+* Each seat is a team of two: the player and the power they play. The powers are
   rated too (mu 0, sigma 4 at first), so how hard each one is is learnt from the
   results. A power's difficulty does not change over time, so it is estimated
   from the whole history every time the ratings are recalculated, and the
@@ -176,3 +178,32 @@ def recompute(db: Session, game_type: str, entries: list[list[tuple]]) -> None:
     for uid, (mu, var) in final.players.items():
         db.add(models.SkillRating(user_id=uid, game_type=game_type, mu=mu,
                                   sigma=math.sqrt(var), games=games_count.get(uid, 0)))
+
+
+# ---- Reading the ratings (the site shows only the OpenSkill) ----
+
+def shown_by_user(db: Session, game_type: str) -> dict[int, float]:
+    """Every rated player's OpenSkill (mu - 3 sigma) in one game type."""
+    return {uid: shown(mu, sigma) for uid, mu, sigma in db.query(
+        models.SkillRating.user_id, models.SkillRating.mu, models.SkillRating.sigma
+    ).filter(models.SkillRating.game_type == game_type)}
+
+
+def by_user_all(db: Session, user_ids: Optional[list[int]] = None) -> dict[int, dict[str, float]]:
+    """{user id: {game type: OpenSkill}} for every game type a player is rated in."""
+    q = db.query(models.SkillRating.user_id, models.SkillRating.game_type,
+                 models.SkillRating.mu, models.SkillRating.sigma)
+    if user_ids is not None:
+        q = q.filter(models.SkillRating.user_id.in_(user_ids))
+    out: dict[int, dict[str, float]] = {}
+    for uid, gt, mu, sigma in q:
+        out.setdefault(uid, {})[gt] = shown(mu, sigma)
+    return out
+
+
+def shown_for(db: Session, user_id: int, game_type: str) -> Optional[float]:
+    """One player's OpenSkill in one game type, None while unrated."""
+    sr = (db.query(models.SkillRating)
+          .filter(models.SkillRating.user_id == user_id, models.SkillRating.game_type == game_type)
+          .first())
+    return shown(sr.mu, sr.sigma) if sr else None

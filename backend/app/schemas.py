@@ -130,6 +130,8 @@ class UserPublic(BaseModel):
     elo_rating: float
     elo_rating_vq: float = 5000.0
     elo_rating_tm: float = 5000.0
+    # OpenSkill (mu - 3 sigma) by game type, for the games a player is rated in
+    skills: dict = {}
     # Per-game stats
     games_played: int
     games_won: int
@@ -174,6 +176,8 @@ class UserSummary(BaseModel):
     elo_rating: float
     elo_rating_vq: float = 5000.0
     elo_rating_tm: float = 5000.0
+    # OpenSkill (mu - 3 sigma) by game type, for the games a player is rated in
+    skills: dict = {}
     # Per-game stats
     games_played: int
     games_won: int

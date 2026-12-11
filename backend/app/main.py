@@ -1053,7 +1053,7 @@ def _alembic_upgrade():
 
 
 def _backfill_skill():
-    """The OpenSkill (app/skill.py) is rebuilt with the Elo whenever a result
+    """The OpenSkill (app/skill.py) is rebuilt, with the hidden Elo, whenever a result
     changes. A database that has games but no OpenSkill yet (the first start
     after it was added) gets it here, once, by recalculating every game type."""
     from .routers.games import _recalculate_ratings_for_game
