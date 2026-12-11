@@ -5,8 +5,8 @@ import re
 from typing import List, Optional
 
 from ..database import get_db
-from .. import models, schemas, auth as auth_utils
-from ..models import GAME_FACTIONS, GAME_ELO_ATTR
+from .. import models, schemas, skill, auth as auth_utils
+from ..models import GAME_FACTIONS
 from ..audit import log_action
 
 router = APIRouter(prefix="/api/tournaments", tags=["tournaments"])
@@ -129,6 +129,9 @@ def _replaces(tp) -> list[int]:
 
 def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingRow]:
     """Compute live standings: points, VP, avg, Buchholtz — sub-aware."""
+    # Each player's current OpenSkill in the tournament's game, beside the standings
+    db = object_session(t)
+    shown_skill = skill.shown_by_user(db, t.game_type or "his") if db is not None else {}
     completed = [g for g in t.games if g.status == models.GameStatus.completed]
     tp_map    = {tp.user_id: tp for tp in t.players}
     stages    = _ordered_stages(t)
@@ -189,8 +192,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
             cells=_player_cells(t, uid, stages, tp, faults),
             cell_seats=_player_cell_seats(t, uid),
             notes=(tp.notes if tp and tp.notes else None) or _auto_notes(t, uid, faults),
-            rating=(getattr(user, GAME_ELO_ATTR.get(t.game_type, "elo_rating"), None) if user else None)
-                   if t.game_type in GAME_ELO_ATTR else (user.elo_rating if user else None),
+            rating=shown_skill.get(uid),
             user_id=uid,
             user_name=user.display_name if user else str(uid),
             country=user.country if user else None,
@@ -656,6 +658,9 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
             if gp.faction == g.winning_faction:
                 s["wins"] += 1
 
+    _db = object_session(t)
+    tp_skill = skill.shown_by_user(_db, t.game_type or "his") if _db is not None else {}
+
     def _tp(p: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
         st = stats.get(p.user_id, {"games": 0, "wins": 0})
         return schemas.TournamentPlayerOut(
@@ -673,7 +678,7 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
             joined_at=p.joined_at,
             games_count=st["games"],
             wins_count=st["wins"],
-            elo=(getattr(p.user, GAME_ELO_ATTR.get(t.game_type or "his", "elo_rating"), None) if p.user else None),
+            elo=tp_skill.get(p.user_id),
         )
 
     return schemas.TournamentDetailOut(

@@ -4,8 +4,8 @@ from sqlalchemy import func as sa_func
 from typing import Any
 
 from ..database import get_db
-from .. import models
-from ..models import GAME_FACTIONS, GAME_ELO_ATTR
+from .. import models, skill
+from ..models import GAME_FACTIONS
 
 router = APIRouter(prefix="/api/stats", tags=["stats"])
 
@@ -15,8 +15,8 @@ _VALID_GAME_TYPES = {"his", "vq", "tm"}
 @router.get("/{game_type}")
 def get_stats(
     game_type: str,
-    skilled: bool = Query(False, description="Only count games where every player's current rating exceeds min_rating"),
-    min_rating: float = Query(5000.0),
+    skilled: bool = Query(False, description="Only count games where every player's current OpenSkill exceeds min_rating"),
+    min_rating: float = Query(0.0),
     db: Session = Depends(get_db),
 ) -> Any:
     if game_type not in _VALID_GAME_TYPES:
@@ -38,11 +38,12 @@ def get_stats(
     if skilled:
         # "Skilled table" = every player's CURRENT rating (not their rating at
         # the time the game was played) is above the threshold.
-        elo_attr = GAME_ELO_ATTR.get(game_type, "elo_rating")
+        # The unrated count as 0, where every newcomer starts.
+        shown = skill.shown_by_user(db, game_type)
         games = [
             g for g in games
             if g.players and all(
-                getattr(p.user, elo_attr, 5000.0) > min_rating
+                shown.get(p.user_id, 0.0) > min_rating
                 for p in g.players
             )
         ]
