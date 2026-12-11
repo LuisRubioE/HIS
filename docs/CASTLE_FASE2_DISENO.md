@@ -865,8 +865,10 @@ dividir una pila para moverla. `spring._remake` prueba primero el rehacer local 
 todas las pilas de la clase conservando el total de cada una (`_remake_plan_anywhere`); la página
 hace lo mismo (`remakeAnywhere` en tm-map.js, 593 de 593 casos iguales). El caso 160 de
 `tests/data_tm_moves_page.json` cambió por eso: la división que antes se rechazaba ahora se hace.
-El campo del North Sea (mejoras de Francia) está en la barra de la Action Phase en cualquier momento,
-no solo en invierno, pero solo para el moderador (corrección del dueño, mismo día): Francia compra las
+El contador del North Sea (mejoras de Francia) está en el tablero de Francia de la pestaña «Power
+Boards & VP» («North Sea Trade box», con un marcador dibujado por mejora y − / ＋ para el moderador),
+no en la barra de la Action Phase; la casilla sí/no «North Sea trade» que había ahí, que nada leía, se
+quitó. Solo el moderador lo corrige a mano (corrección del dueño, mismo día): Francia compra las
 mejoras con 2 CP en su impulso, en el menú de acciones, y nada más. El servidor rechaza a Francia en
 `POST /tm/ns-improvements`, ignora el número que mande en la tirada de comercio de invierno, y la página
 le muestra el número sin campo para cambiarlo.

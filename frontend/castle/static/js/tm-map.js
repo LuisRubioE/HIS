@@ -2464,10 +2464,21 @@ function wireBoardSide(box) {
 // Base VP from the map; the VP markers each player holds, the corsair track
 // for the Muslim player. Card markers, fortresses and the card boxes are kept
 // here too: they are what the power cards held.
+// France's North Sea Trade box: the trade improvement markers (0-4), +1 each on the Winter North Sea
+// trade roll once the Treaty of Étaples is signed. France buys them with 2 CP in its impulse (the action
+// menu); only the moderator corrects the count by hand (owner, 11 December 2026; backend /tm/ns-improvements).
+function nsTradeRow(gv, ed) {
+  const n = Math.max(0, Math.min(4, +(gv.tm_ns_improvements || 0)));
+  const etaples = !!(((gv.tm_vp || {}).flags || {}).france || {}).etaples;
+  const marks = n ? Array.from({ length: n }, () => boardImg({ kind: 'piece', type: 'north_sea' }, 22)).join('') : '<span class="text-muted text-xs">empty</span>';
+  return `<div class="pip-vp-cardsrow tm-ns-row" title="Bought with 2 CP in France's impulse (action menu), four a game. Only the moderator corrects the count by hand.">
+    <span>🚢 North Sea Trade box <span class="text-muted text-xs">(${etaples ? `+${n} on the Winter trade roll` : 'they count once the Treaty of Étaples is signed'})</span><br>${marks}</span>
+    <span style="white-space:nowrap">${!ed ? '' : `<button class="pip-vp-ex" data-ns="-1" ${n <= 0 ? 'disabled' : ''} title="Moderator: remove a marker">−</button> `}<strong id="tm-ns-count">${n}</strong> / 4${!ed ? '' : ` <button class="pip-vp-ex" data-ns="1" ${n >= 4 ? 'disabled' : ''} title="Moderator: add a marker (France buys them with 2 CP in the action menu)">＋</button>`}</span></div>`;
+}
 const CARD_FLAGS = {
   muslim: [['university', 'University']],
   spain: [['university', 'University'], ['tech', 'Maritime technology']],
-  france: [['university', 'University'], ['north_sea', 'North Sea trade'], ['etaples', 'Treaty of Étaples'], ['senlis', 'Treaty of Senlis']],
+  france: [['university', 'University'], ['etaples', 'Treaty of Étaples'], ['senlis', 'Treaty of Senlis']],   // the North Sea Trade box has its own row (nsTradeRow)
   portugal: [['university', 'University'], ['tech', 'Maritime technology']],
 };
 const VP_START = {
@@ -2914,6 +2925,7 @@ function renderVp() {
       <div class="pip-vp-cardsrow"><span>Fortresses still to place</span>
         <span>${!ed ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${!ed ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
       <div class="tm-vp-flags">${flags}</div>
+      ${p === 'france' ? nsTradeRow(gv, ed) : ''}
       ${surrenderBlock(p, gv, ro)}
       ${handBlock(p)}
       <div class="tm-hc" data-hc="${p}">${hcBlock(p)}</div>
@@ -2925,6 +2937,12 @@ function renderVp() {
   if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
   wireSurrenders(wrap);
   if (!ed) return;
+  wrap.querySelectorAll('[data-ns]').forEach(b => b.addEventListener('click', async () => {
+    const n = Math.max(0, Math.min(4, +((S.game.game_variables || {}).tm_ns_improvements || 0) + +b.dataset.ns));
+    wrap.querySelectorAll('[data-ns]').forEach(x => { x.disabled = true; });
+    try { await S.ctx.api.tmNsImprovements(S.game.id, n); S.ctx.reload(); }
+    catch (e) { alert('Not saved: ' + e.message); renderVp(); }
+  }));
   const redo = (label) => { persistVar('vp', label ? vpLog(label) : null); renderVp(); draw(); };
   wrap.querySelectorAll('[data-cors]').forEach(b => b.addEventListener('click', () => {
     const was = V.corsairs; V.corsairs = Math.max(0, Math.min(12, was + +b.dataset.cors));
@@ -3303,13 +3321,6 @@ function renderImpulse() {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
       <span class="error-msg" id="tm-papwar-err"></span></div>`;
   }
-  // France's North Sea trade improvements (0-4): France buys them with 2 CP in its impulse (the
-  // action menu); only the moderator corrects the count by hand, at any time (owner, 11 December 2026)
-  if (!ro && S.ctx.canEnable()) {
-    h += `<div class="tm-row text-xs"><span class="tm-lbl" title="A correction by hand, moderator only, noted in the journal. France buys them with 2 CP in its impulse (action menu).">🚢 North Sea trade</span>
-      France's improvements <input id="tm-ns-n" type="number" min="0" max="4" value="${+(gv.tm_ns_improvements || 0)}" style="width:3rem"> of 4
-      <button class="btn-ghost btn-sm" data-ns="save">Save (moderator)</button><span class="error-msg" id="tm-ns-err"></span></div>`;
-  }
   // 21.7 Treaty of Senlis: France may sign it by extending its impulse
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
   if (!ro && me === 'france' && S.ctx.senlis && (st.current === me || (last && last.kind !== 'pass' && last.player === me))
@@ -3351,12 +3362,6 @@ function renderImpulse() {
     try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice: sel.value }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { _menu.err = e.message; renderImpulse(); }
   }));
-  bar.querySelector('[data-ns="save"]')?.addEventListener('click', async (ev) => {
-    const n = Math.max(0, Math.min(4, parseInt(bar.querySelector('#tm-ns-n').value, 10) || 0));
-    ev.currentTarget.disabled = true;
-    try { await S.ctx.api.tmNsImprovements(S.game.id, n); S.ctx.reload(); }
-    catch (e) { ev.currentTarget.disabled = false; bar.querySelector('#tm-ns-err').textContent = e.message; }
-  });
   bar.querySelector('[data-undo]')?.addEventListener('click', async (ev) => {
     if (!confirm(`${ev.currentTarget.textContent.trim()}?\n\nThe journal keeps both the action and its undoing.`)) return;
     ev.currentTarget.disabled = true;
