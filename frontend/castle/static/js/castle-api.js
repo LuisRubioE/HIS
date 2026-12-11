@@ -590,6 +590,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/actions${q}`, body);
   },
+  async tmActionUndo(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/actions/undo${q}`, {});
+  },
   async tmBarcelona(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/barcelona${q}`, body || {});

@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=102';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=107';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=103';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=108';
 import { renderIeMap, ieBusy } from './ie-map.js?v=21';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -10090,6 +10090,8 @@ function _formatLogEntryText(e) {
       return `🏰 ${f(d.faction)} keeps ${esc(d.kept || '?')}; ${esc(d.returned || 'the other card')} goes back face down to its deck`;
     case 'tm_action':
       return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
+    case 'tm_action_undone':
+      return `↶ ${f(d.faction)} undoes: ${esc(d.label || '')}${d.where ? `, ${esc(d.where)}` : ''} (${d.cp ? `${d.cp} CP given back` : 'free'})`;
     case 'tm_impulse_warning':
       return `⏱ Out of impulse order: ${esc(d.warning || '')}`;
     case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}${d.detected ? ' — begun by its player: the stack was already there, so it may be assaulted at once' : ''}`;

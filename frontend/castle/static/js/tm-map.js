@@ -3053,6 +3053,8 @@ function menuHtml(last, used, total) {
   return `<details class="tm-menu" data-fold="menu" ${_menuSel._closed ? '' : 'open'}><summary><strong>📋 Actions: ${left} CP left</strong> <span class="text-muted">of ${m.budget.total}</span>
       <span class="auto-badge auto-full" title="CASTLE carries these out and counts their CP">⚙ auto</span></summary>
     ${(m.grants || []).length ? `<div class="text-xs" style="margin:.15rem 0">🃏 ${ESC((m.from || []).join(', '))}: ${(m.grants || []).map(ESC).join(' · ')}</div>` : ''}
+    ${m.undo ? `<div class="tm-row text-xs" style="margin:.2rem 0"><button class="btn-ghost btn-sm" data-undo="1"
+        title="Undo your last action: allowed only while nothing has happened since, and never for a move or anything rolled or drawn at random">↶ Undo: ${ESC(m.undo.label)}${m.undo.where ? `, ${ESC(m.undo.where)}` : ''} (${m.undo.cp ? `${m.undo.cp} CP back` : 'free'})</button></div>` : ''}
     ${left <= 0 ? '<div class="text-xs text-muted">No CP left in this impulse.</div>' : ''}
     ${now.length ? `<div class="tm-acts">${now.map(row).join('')}</div>` : ''}
     ${map.length ? `<div class="text-xs text-muted" style="margin-top:.2rem">On the map (CASTLE counts their CP when you do them):</div>
@@ -3191,6 +3193,12 @@ function renderImpulse() {
     try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice: sel.value }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { _menu.err = e.message; renderImpulse(); }
   }));
+  bar.querySelector('[data-undo]')?.addEventListener('click', async (ev) => {
+    if (!confirm(`${ev.currentTarget.textContent.trim()}?\n\nThe journal keeps both the action and its undoing.`)) return;
+    ev.currentTarget.disabled = true;
+    try { _menu.err = ''; _menu.data = await S.ctx.api.tmActionUndo(S.game.id, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { _menu.err = e.message; _menu.key = null; renderImpulse(); }
+  });
   bar.querySelector('[data-cp="event"]')?.addEventListener('click', () =>
     S.ctx.api.tmEventCp(S.game.id, { cp: parseInt(bar.querySelector('#tm-cp-ev').value, 10) || 0 }, S.ctx.faction())
       .then(() => S.ctx.reload()).catch(err));

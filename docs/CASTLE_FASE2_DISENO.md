@@ -843,3 +843,19 @@ Tras los arreglos de pérdidas y divisiones, dos partidas de cinco turnos (semil
 sin caídas y sin opciones falsas en el menú; la única intervención del moderador que quedó (la división
 de Crown of Aragon) se arregló después, y la semilla 12 repetida llegó al turno 6 sin caídas, sin
 opciones falsas, sin pasos atorados y sin el moderador.
+
+## 31. Deshacer la última acción del menú de TM (11 de diciembre)
+
+Regla del dueño: se deshace solo lo que no regala información. Nunca un movimiento (que nadie jugara
+una respuesta ya es información), nunca algo con tirada o sorteo (la Nao sacada al azar de la reserva).
+Las acciones del menú no tienen ninguna de las dos cosas, salvo la Nao, y no piden nada a nadie.
+
+`games/tm/undo.py`: al hacer una acción del menú, el estado guarda en `tm_undo` las operaciones que
+lo devuelven al de antes (`effect.diff_variables`, unos cientos de bytes) y la huella del estado de
+después. `POST /tm/actions/undo` las aplica solo si lo pide el mismo jugador, en el mismo turno, y la
+huella coincide: cualquier otra cosa ocurrida en la partida la invalida y el botón desaparece. No se
+guarda nada si hubo sorteo o si la acción cerró el impulso de un titular. El diario conserva la acción
+y su anulación (`tm_action_undone`). El menú trae `undo` y la interfaz muestra «↶ Undo: …».
+
+Además (regla del dueño, 11 de diciembre): al construir también se hace cambio con las pilas de la
+misma clase en otros espacios (5.3), como en las pérdidas.

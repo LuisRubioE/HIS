@@ -2715,11 +2715,19 @@ def tm_actions_menu(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """The actions of this player's impulse (castle/games/tm/actions.py): costs, what may be done, the choices."""
-    from ..games.tm import actions as tm_actions
     game = _tm_participant(db, game_id, current_user)
     player = _tm_actor(game, current_user, faction)
-    return tm_actions.menu(game.game_variables or {}, game.current_turn or 1, player,
-                           sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
+    return _tm_menu(db, game, player)
+
+
+def _tm_menu(db: Session, game, player: str) -> dict:
+    """The action menu, with the last action this player may still undo (games/tm/undo.py)."""
+    from ..games.tm import actions as tm_actions
+    from ..games.tm import undo as tm_undo
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    out = tm_actions.menu(gv, turn, player, sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
+    out["undo"] = tm_undo.offer(gv, turn, player)
+    return out
 
 
 class _CosKeepIn(BaseModel):
@@ -3645,10 +3653,13 @@ def tm_actions_do(
     cost = tm_actions.cost_for(gv, turn, player, body.action, body.choice)
     if cost is None or cost > bud["left"]:
         raise HTTPException(400, f"It costs {cost} CP and your impulse has {bud['left']} left")
+    from ..games.tm import undo as tm_undo
+    before = copy.deepcopy(gv)
+    drew = []                             # a draw at random may not be undone (the owner, 11 Dec 2026)
     try:
         rng = deck_engine.rng_for(db, game)
         new_gv, rep = tm_actions.execute(gv, turn, player, body.action, body.choice,
-                                         pick=lambda xs: rng.choice(sorted(xs), why="TM 17.4 a Nao drawn from the force pool"))
+                                         pick=lambda xs: drew.append(1) or rng.choice(sorted(xs), why="TM 17.4 a Nao drawn from the force pool"))
     except tm_actions.Refused as e:
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
@@ -3657,9 +3668,38 @@ def tm_actions_do(
                             **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
     from .headlines import resume as _hl_resume
-    _hl_resume(db, game)                  # 10: a headline impulse with all its CP spent ends
+    moved_on = _hl_resume(db, game)       # 10: a headline impulse with all its CP spent ends
+    after = game.game_variables or {}
+    from sqlalchemy.orm.attributes import flag_modified
+    game.game_variables = (tm_undo.clear(after) if drew or moved_on else
+                           tm_undo.record(before, after, player=player, turn=turn, label=rep.get("label") or body.action,
+                                          where=rep.get("where") or "", cp=cost))
+    flag_modified(game, "game_variables")
     db.commit()
-    return tm_actions.menu(game.game_variables or {}, turn, player, sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
+    return _tm_menu(db, game, player)
+
+
+@router.post("/games/{game_id}/tm/actions/undo")
+def tm_actions_undo(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Undo this player's last action from the menu, while nothing has happened
+    since and it rolled or drew nothing (games/tm/undo.py). Moves are never undone."""
+    from ..games.tm import undo as tm_undo
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    turn = game.current_turn or 1
+    try:
+        back, what = tm_undo.undo(game.game_variables or {}, turn, player)
+    except tm_undo.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, back)
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action_undone",
+                     dict(what, faction=player))
+    db.commit()
+    return _tm_menu(db, game, player)
 
 
 class _TmEventIn(BaseModel):
