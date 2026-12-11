@@ -237,3 +237,20 @@ def test_control_from_next_door_goes_to_the_power_next_door():
         pytest.skip("no such space without other requirements")
     gv2, _r = A.execute(gv, 3, "muslim", "control", target)
     assert E.board(gv2, 3).controller(target) == "nasrid"
+
+
+def test_only_the_moderator_sets_the_north_sea_improvements_by_hand(new_game, admin_api, player_api, db):
+    """The owner, 11 December 2026: France buys them with 2 CP in its impulse
+    (the action menu); only the moderator corrects the count by hand."""
+    from app.castle import models as cm
+    from tests.conftest import FACTIONS
+    g = new_game("tm")
+    gid = g["id"]
+    france = player_api(f"p{FACTIONS['tm'].index('france') + 1}")
+    r = france("POST", f"/games/{gid}/tm/ns-improvements", json={"n": 3}, ok=False)
+    assert r.status_code == 403 and "2 CP" in r.json()["detail"]
+    db.expire_all()
+    assert not db.query(cm.CastleGame).get(gid).game_variables.get("tm_ns_improvements")
+    assert admin_api("POST", f"/games/{gid}/tm/ns-improvements", json={"n": 2}).json()["n"] == 2   # the moderator
+    db.expire_all()
+    assert db.query(cm.CastleGame).get(gid).game_variables["tm_ns_improvements"] == 2

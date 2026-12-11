@@ -3303,12 +3303,12 @@ function renderImpulse() {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
       <span class="error-msg" id="tm-papwar-err"></span></div>`;
   }
-  // France's North Sea trade improvements (0-4), correctable by hand at any time by France or the
-  // moderator (as in the Winter panel); buying one in an impulse is the menu action, which spends the CP
-  if (!ro && (me === 'france' || S.ctx.canEnable())) {
-    h += `<div class="tm-row text-xs"><span class="tm-lbl" title="A correction by hand, noted in the journal. To buy one in your impulse use the action menu (it spends its CP).">🚢 North Sea trade</span>
-      improvements <input id="tm-ns-n" type="number" min="0" max="4" value="${+(gv.tm_ns_improvements || 0)}" style="width:3rem"> of 4
-      <button class="btn-ghost btn-sm" data-ns="save">Save</button><span class="error-msg" id="tm-ns-err"></span></div>`;
+  // France's North Sea trade improvements (0-4): France buys them with 2 CP in its impulse (the
+  // action menu); only the moderator corrects the count by hand, at any time (owner, 11 December 2026)
+  if (!ro && S.ctx.canEnable()) {
+    h += `<div class="tm-row text-xs"><span class="tm-lbl" title="A correction by hand, moderator only, noted in the journal. France buys them with 2 CP in its impulse (action menu).">🚢 North Sea trade</span>
+      France's improvements <input id="tm-ns-n" type="number" min="0" max="4" value="${+(gv.tm_ns_improvements || 0)}" style="width:3rem"> of 4
+      <button class="btn-ghost btn-sm" data-ns="save">Save (moderator)</button><span class="error-msg" id="tm-ns-err"></span></div>`;
   }
   // 21.7 Treaty of Senlis: France may sign it by extending its impulse
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};

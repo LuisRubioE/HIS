@@ -1436,12 +1436,14 @@ def tm_ns_improvements(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """France's North Sea trade improvement markers (0-4), read by the Winter trade roll."""
+    """France's North Sea trade improvement markers (0-4), read by the Winter trade roll.
+    A correction by hand, the moderator's only: France buys them with 2 CP in an
+    impulse, in the action menu (owner, 11 December 2026)."""
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    if not _tm_plays(game, current_user, "france"):
-        raise HTTPException(403, "Only France or the moderator")
+    if not _tm_plays(game, current_user, "moderator"):
+        raise HTTPException(403, "Only the moderator corrects the North Sea trade improvements; France buys them with 2 CP in its impulse (action menu)")
     gv = dict(game.game_variables or {})
     gv["tm_ns_improvements"] = max(0, min(4, int(data.n)))
     deck_engine._tm_save_gv(db, game, gv)
@@ -1491,8 +1493,13 @@ def tm_resources_roll(
     it = _tm_res_item(game, data.key)
     if not _tm_res_may(game, current_user, it):
         raise HTTPException(403, "That roll is not yours")
+    opts = dict(data.opts or {})
+    if "improvements" in opts and not _tm_plays(game, current_user, "moderator"):
+        # France's trade improvements are bought with 2 CP in an impulse (the action
+        # menu); only the moderator corrects the count by hand (owner, 11 December 2026)
+        opts.pop("improvements")
     try:
-        res = deck_engine.tm_resources_roll(db, game, data.key, data.opts, current_user.id, current_user.display_name)
+        res = deck_engine.tm_resources_roll(db, game, data.key, opts, current_user.id, current_user.display_name)
     except ValueError as e:
         raise HTTPException(400, str(e))
     db.commit()

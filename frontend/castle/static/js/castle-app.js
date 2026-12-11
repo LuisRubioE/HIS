@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=104';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=110';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=111';
 import { renderIeMap, ieBusy } from './ie-map.js?v=21';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1215,7 +1215,9 @@ function _tmResKit(r, game) {
     let what = mods || 'no modifier from the map', ctl = '';
     if (it.key === 'trade:france_ns') {
       what = `+1 per trade improvement (max 4)${it.etaples ? '' : ', but only after the Treaty of Étaples (not marked on the VP card)'}`;
-      ctl = `<label class="text-xs">Improvements <input type="number" min="0" max="4" value="${it.improvements || 0}" data-impr="${i}" style="width:3.2rem"></label> `;
+      // bought with 2 CP in France's impulse; only the moderator corrects the count by hand
+      ctl = isMod ? `<label class="text-xs" title="A correction by hand (moderator)">Improvements <input type="number" min="0" max="4" value="${it.improvements || 0}" data-impr="${i}" style="width:3.2rem"></label> `
+        : `<span class="text-xs">Improvements: <strong>${it.improvements || 0}</strong> of 4</span> `;
     }
     if (it.key === 'trade:mesta') {
       const paths = Object.entries(it.mesta_paths || {});
@@ -1332,8 +1334,9 @@ async function _tmRenderWinter(box, game) {
   you({ id: 'fleet', rule: '18.7', title: 'Naos and naval squadrons', kinds: ['fleet'], who: 'Every player, on the map' });
   mixed({ id: 'res', rule: '18.8', title: 'Resources and trade', when: 'when every player has finished step 10', kinds: ['naval', 'caravan_send', 'caravan', 'trade'],
     who: 'CASTLE rolls everything; a player chooses only with a fortress in the zone, two caravans needing the same port, or 9+ on a blocked caravan',
-    extra: () => kit.pilotBox + ((isMod || me === 'france') && !r.auto_res && players.includes('france')
-      ? `<div class="text-xs" style="margin-top:.3rem">France, North Sea trade improvements (counted after the Treaty of Étaples): <input type="number" min="0" max="4" value="${r.ns_improvements || 0}" id="tm-ns-impr" style="width:3.2rem"> <button class="btn-ghost btn-sm" id="tm-ns-save">Save</button></div>` : '') });
+    extra: () => kit.pilotBox + (isMod && !r.auto_res && players.includes('france')
+      ? `<div class="text-xs" style="margin-top:.3rem">France, North Sea trade improvements (counted after the Treaty of Étaples; a correction by hand, moderator only): <input type="number" min="0" max="4" value="${r.ns_improvements || 0}" id="tm-ns-impr" style="width:3.2rem"> <button class="btn-ghost btn-sm" id="tm-ns-save">Save</button></div>`
+      : me === 'france' && players.includes('france') ? `<div class="text-xs" style="margin-top:.3rem">France, North Sea trade improvements: <strong>${r.ns_improvements || 0}</strong> of 4 (bought with 2 CP in your impulse, in the action menu).</div>` : '') });
   auto({ id: 'reveal', rule: '18.8', title: 'Reveal what arrived', when: 'as each resource arrives', desc: 'VP onto the player card, a card draw as a +1 Card marker, units to a controlled home space (key, fortified, strategic, unfortified); CP stay in the hand for next turn.' });
   auto({ id: 'alliances', rule: '18.9, 18.10', title: 'End of alliances; diplomacy reset', desc: 'Alliances between major powers end; piracy and Admin markers come off; the minor powers resolved this turn are reset.' });
   if (turn >= 3) S.push({ id: 'weddings', type: 'info', rule: '19', title: 'Royal weddings (Marriage phase)', who: 'The players concerned, Weddings tab', body: () => '<span class="text-xs">Resolve the weddings and the deaths of the children and suitors, and check whether France is isolated, in the Weddings tab.</span>' });
