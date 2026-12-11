@@ -225,8 +225,10 @@ async function checkStaleGuard(page, ctx, code, who) {
 const SERVER_VP = async (who, gid) => Object.fromEntries((await api(who, 'GET', `/games/${gid}`)).players
   .filter(p => p.faction !== 'moderator').map(p => [p.faction, p.current_vp]));
 const sameVp = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { return false; } };
-const PAGE_VP = page => page.evaluate(() => Object.fromEntries(
-  [...document.querySelectorAll('#vp-tbody .vp-input')].map(i => [i.dataset.faction, Number(i.value)])));
+// the VP table: inputs where VP are kept by hand, read-only figures where the server keeps them (TM)
+const PAGE_VP = page => page.evaluate(() => Object.fromEntries([
+  ...[...document.querySelectorAll('#vp-tbody .vp-input')].map(i => [i.dataset.faction, Number(i.value)]),
+  ...[...document.querySelectorAll('.vp-ro')].map(i => [i.dataset.faction, Number(i.textContent)])]));
 
 // TM: the VP the page shows are the ones the server stores; then the moderator
 // changes who controls a key through the map's own panel (the page saves tm_markers), and

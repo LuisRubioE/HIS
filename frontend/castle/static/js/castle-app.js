@@ -7003,7 +7003,7 @@ function renderInfoPanel(game, deckState) {
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
-        <td><strong>${p.current_vp}</strong></td>`;
+        <td><strong class="vp-ro" data-faction="${esc(p.faction)}">${p.current_vp}</strong></td>`;
       vtbody.appendChild(tr);
     }
   }

@@ -187,7 +187,7 @@ def test_improve_north_sea_trade_is_france_s_four_times_a_game():
     for n in range(1, 5):
         gv, rep = A.execute(gv, 3, "france", "north_sea", "north_sea")
         assert gv["tm_ns_improvements"] == n and rep["improvements"] == n
-    assert "Etaples" in rep["note"]
+    assert "Étaples" in rep["note"]
     assert A.choices(gv, 3, "france", "north_sea") == []
     assert "4 times" in _row(A.menu(gv, 3, "france"), "north_sea")["why_not"]
     with pytest.raises(A.Refused):
