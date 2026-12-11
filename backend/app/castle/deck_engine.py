@@ -7710,9 +7710,11 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
 
 def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str, user_id: Optional[int], user_name: str,
                 cp: Optional[int] = None, note: str = "", auto: bool = False, fleet: Optional[str] = None,
-                start: Optional[str] = None, arrive: Optional[str] = None) -> Optional[dict]:
+                start: Optional[str] = None, arrive: Optional[str] = None, log: bool = True) -> Optional[dict]:
     """PR 9b: CP spent on an action, in the impulse of its player (games/tm/impulses.py):
-    by the server for its own actions (auto), or as the player notes it. Warn mode."""
+    by the server for its own actions (auto), or as the player notes it. Warn mode.
+    log=False when the caller writes its own fuller journal entry with the CP (the action
+    menu's tm_action): one line per action, not two (owner, 11 December 2026)."""
     if not tm_cp_open_for(db, game, faction) or faction not in ("muslim", "portugal", "spain", "france"):
         if not auto:
             raise ValueError("CP are spent in the Action Phase (or in your own Headline Event)")
@@ -7727,8 +7729,9 @@ def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str,
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
-    _log(db, game.id, turn, user_id, user_name, "tm_cp_spent", dict(entry, faction=faction,
-         label=_imp.ACTIONS[action][0]))
+    if log:
+        _log(db, game.id, turn, user_id, user_name, "tm_cp_spent", dict(entry, faction=faction,
+             label=_imp.ACTIONS[action][0]))
     if warnings:
         from . import client_events
         for w in warnings:

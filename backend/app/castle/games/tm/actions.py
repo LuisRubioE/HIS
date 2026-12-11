@@ -811,8 +811,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         gv["tm_ns_improvements"] = n
         etaples = bool((((gv.get("tm_vp") or {}).get("flags") or {}).get("france") or {}).get("etaples"))
         rep["improvements"] = n
-        rep["note"] = (f"{n} of {NS_MAX} trade improvements: +{n} on the North Sea trade roll"
-                       + ("" if etaples else ", counted once the Treaty of Etaples is signed"))
+        rep["note"] = (f"+{n} on the Winter North Sea trade roll" if etaples
+                       else "they count once the Treaty of Étaples is signed")
     elif action == "marriage":
         from . import weddings as W
         b, n = _dowry_choice(choice)

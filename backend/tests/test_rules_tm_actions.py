@@ -195,7 +195,7 @@ def test_improve_north_sea_trade_is_france_s_four_times_a_game():
     g2 = _gv()
     g2["tm_vp"]["flags"] = {"france": {"etaples": True}}
     _g, rep = A.execute(g2, 3, "france", "north_sea", "north_sea")
-    assert rep["note"] == "1 of 4 trade improvements: +1 on the North Sea trade roll"
+    assert rep["note"] == "+1 on the Winter North Sea trade roll"
 
 
 def test_the_route_improves_north_sea_trade(new_game, admin_api, db):
@@ -216,7 +216,9 @@ def test_the_route_improves_north_sea_trade(new_game, admin_api, db):
     db.expire_all()
     assert db.query(cm.CastleGame).get(gid).game_variables["tm_ns_improvements"] == 1
     log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_action").all()
-    assert log and "1 of 4 trade improvements" in log[-1].action_data.get("note", "")
+    assert log and "Étaples" in log[-1].action_data.get("note", "")
+    # one journal line for the action, not a second one for its CP (owner, 11 December 2026)
+    assert not db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cp_spent").all()
 
 
 def test_control_from_next_door_goes_to_the_power_next_door():

@@ -1218,7 +1218,7 @@ function readPicks(box, avail, name) {
   return out;
 }
 let _engMine = null;   // whether I am asked in the card window now open (private answer)
-// My card windows: when the windows stop for me (private; backend games/tm/windows.py).
+// Response cards management (was "My card windows"): when the windows stop for me (private; backend games/tm/windows.py).
 // Each group has a mode and, if wanted, finer conditions: a list of rules, any of
 // which is enough; each rule asks all its parts at once (who moves, into which
 // spaces, into a space of mine or my ally's, a formation of more than N units).
@@ -1263,7 +1263,7 @@ async function openWindowConfig(focus) {
   };
   const alertsHtml = () => (cfg.alerts || []).length ? `<div class="tm-win-warn text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.4rem .5rem;margin-bottom:.5rem">
       ⚠ You hold ${winAlertsByCard(cfg.alerts).map(a => `<strong>${ESC(a.name)}</strong> (${a.labels.map(ESC).join('; ')})`).join(', ')}, set to never: the game will not stop for you. Choose another mode below.</div>` : '';
-  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">My card windows (${ESC(PLAYER_LABEL[me])})</div>
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Response cards management (${ESC(PLAYER_LABEL[me])})</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:52rem">When a move into the enemy or a battle reaches a card window, it waits only for the players who want to be asked. Everything starts at never. Nobody else sees these settings, nor who a window waits for.</div>
     <div id="tm-win-alerts">${alertsHtml()}</div>
     <datalist id="tm-win-places">${places.map(p => `<option value="${ESC(p.name)}"></option>`).join('')}</datalist>
@@ -1336,7 +1336,7 @@ function renderWinAlert() {
   if (!el) return;
   const al = winAlertsByCard(_winAlert.alerts);
   el.innerHTML = al.length ? `<div class="tm-row text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
-    <span style="flex:1">⚠ You hold ${al.map(a => `<strong>${ESC(a.name)}</strong>`).join(', ')}, but ${al.length === 1 ? 'its card window is' : 'their card windows are'} set to <strong>never</strong>: the game will not stop for you.</span>
+    <span style="flex:1">⚠ You hold ${al.map(a => `<strong>${ESC(a.name)}</strong>`).join(', ')}, but ${al.length === 1 ? 'it is' : 'they are'} set to <strong>never</strong> in Response cards management: the game will not stop for you.</span>
     <button class="btn-secondary btn-sm" data-win-fix="${ESC(al[0].groups[0])}">Change…</button></div>` : '';
   el.querySelector('[data-win-fix]')?.addEventListener('click', (e) => openWindowConfig(e.currentTarget.dataset.winFix));
 }
@@ -1556,7 +1556,7 @@ function renderEngage() {
   const on = (gv.tm_rules || {}).engagement !== false;   // on unless the moderator switched it off
   const enf = (gv.tm_rules || {}).enforce !== false;     // the rules enforced for the players (G3 "exige")
   const meP = S.ctx.faction();
-  const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="When the card windows of a move into the enemy and of a battle stop for you (private)">My card windows ⚙</button>` : '';
+  const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="Response cards management: when the response card windows of a move into the enemy and of a battle stop for you (private)">Response cards management ⚙</button>` : '';
   if (!st) {
     // the players do piracy, assaults and foreign wars from the action menu; the moderator keeps the buttons
     box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<details class="tm-mod-sw"><summary class="text-muted">⚙ Moderator switches${on && enf ? '' : ' <strong>(something is off)</strong>'}</summary>

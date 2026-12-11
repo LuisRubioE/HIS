@@ -3688,7 +3688,7 @@ def tm_actions_do(
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine.tm_spend_cp(db, game, player, body.action, current_user.id, current_user.display_name, cp=cost,
-                            note=rep.get("where") or "", auto=True,
+                            note=rep.get("where") or "", auto=True, log=False,   # the tm_action line below says it
                             **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
     from .headlines import resume as _hl_resume
