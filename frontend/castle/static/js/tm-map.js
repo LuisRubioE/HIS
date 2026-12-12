@@ -1265,6 +1265,7 @@ async function openWindowConfig(focus) {
       ⚠ You hold ${winAlertsByCard(cfg.alerts).map(a => `<strong>${ESC(a.name)}</strong> (${a.labels.map(ESC).join('; ')})`).join(', ')}, set to never: the game will not stop for you. Choose another mode below.</div>` : '';
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Response cards management (${ESC(PLAYER_LABEL[me])})</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:52rem">When a move into the enemy or a battle reaches a card window, it waits only for the players who want to be asked. Everything starts at never. Nobody else sees these settings, nor who a window waits for.</div>
+    ${Object.keys(cfg.always || {}).length ? `<div class="text-xs" style="margin-bottom:.5rem;max-width:52rem">⚔ The Combat cards are not response cards: in every battle of yours CASTLE always asks you for them, whatever you hold.</div>` : ''}
     <div id="tm-win-alerts">${alertsHtml()}</div>
     <datalist id="tm-win-places">${places.map(p => `<option value="${ESC(p.name)}"></option>`).join('')}</datalist>
     <div id="tm-win-groups" style="max-width:52rem"></div>

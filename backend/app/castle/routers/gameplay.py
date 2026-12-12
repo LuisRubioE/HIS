@@ -2012,7 +2012,7 @@ def tm_window_config_get(
     if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
     return {**_tm_window_cfg_out(db, game, game.game_variables or {}, faction),
-            "groups": W.GROUPS, "modes": list(W.MODES), "players": list(W.PLAYERS)}
+            "groups": W.GROUPS, "always": W.ALWAYS, "modes": list(W.MODES), "players": list(W.PLAYERS)}
 
 
 @router.post("/games/{game_id}/tm/window-config")

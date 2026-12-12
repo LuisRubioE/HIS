@@ -892,6 +892,10 @@ que abre el panel en ese grupo.
 
 Ojo al desplegar: en las partidas en curso, quien nunca tocó su panel pasa de «held» a «never». El
 aviso existe precisamente para eso.
+- Corrección del 12 de diciembre: las cartas de combate (Arquebusiers, Favorable Terrain, Fierce Defense,
+  Heavy Cavalry, Surprise Attack) no son de respuesta: tienen su propio paso en cada batalla y ahí se
+  pregunta siempre a los dos bandos, tengan o no carta (`windows.ALWAYS`). Ya no son un ajuste de
+  «Response cards management» ni generan la alerta de «never»; un ajuste viejo de «combat» no cuenta.
 
 ## 33. Limpieza de la interfaz del jugador de TM (11 de diciembre)
 

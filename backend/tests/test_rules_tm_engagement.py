@@ -565,3 +565,16 @@ def test_a_loss_is_made_even_beyond_the_pool():
     assert _totals(gv2)["toledo"] == 5
     assert all(_totals(gv2)[s] == 1 for s in ones)
     assert sum(1 for m in gv2["tm_markers"] if m.get("ctype") == "castile.inf.1") == 15     # one beyond the 14
+
+
+def test_the_combat_cards_are_always_asked_and_never_a_setting():
+    """The owner's decision of 12 December 2026: Combat cards are not response
+    cards; both sides of a battle are always asked for them, whatever they hold."""
+    from app.castle.games.tm import windows as W
+    assert "combat" not in W.GROUPS and "combat" in W.ALWAYS
+    gv = {"tm_window_cfg": {"spain": {"combat": "never"}}}               # an old setting counts for nothing
+    assert "combat" not in W.config(gv, "spain")
+    for step in ("b_catt", "b_cdef", "a_catt", "a_cdef", "n_catt", "n_cdef"):
+        assert W.wants(gv, {"step": step}, "spain", lambda p, c: False)
+        assert W.wants({}, {"step": step}, "france", lambda p, c: False)
+    assert W.alerts({}, "spain", ["TM-042", "TM-043", "TM-044", "TM-045", "TM-046"]) == []

@@ -78,7 +78,6 @@ GROUPS = {
     "organized": "Organized Retreat, after a failed avoid battle",
     "pursuit": "Cavalry Pursuit, after avoid battle or a battle won",
     "before_battle": "Nobles Return Home or Mercenary Militias, before a battle",
-    "combat": "my Combat cards, in a battle of mine",
     "cancel": "Ambush or Witchcraft, against a Combat card just played",
     "leadership": "Leadership, after the roll of a battle of mine",
     "after_assault": "Leadership or Master of Siege Artillery, after an assault roll",
@@ -86,6 +85,10 @@ GROUPS = {
     "sea_fog": "Sea Fog, after a naval interception or a failed naval avoid battle",
     "admiralty": "Admiralty, before (for the Nasrid) or after the roll of a naval combat",
 }
+# The owner's decision of 12 December 2026: the Combat cards are not response
+# cards; they have their own step in every battle, and both sides are always
+# asked there, whatever they hold. Not a setting, so no alert either.
+ALWAYS = {"combat": "Combat cards, in a battle of mine (always asked)"}
 
 
 def is_window(st: Optional[dict]) -> bool:
@@ -193,6 +196,8 @@ def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
 
 def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool]) -> bool:
     step = st["step"]
+    if WINDOWS[step][0] in ALWAYS:
+        return True
     mode, when = _entry(_raw(gv, player).get(WINDOWS[step][0]))
     if mode == "never":
         return False
@@ -211,7 +216,8 @@ def screen(gv: dict, st: dict, holds: Callable[[str, str], bool]) -> List[str]:
 def group_cards() -> Dict[str, List[str]]:
     out: Dict[str, List[str]] = {g: [] for g in GROUPS}
     for g, cards in WINDOWS.values():
-        out[g] += [c for c in cards if c not in out[g]]
+        if g in out:
+            out[g] += [c for c in cards if c not in out[g]]
     return out
 
 
