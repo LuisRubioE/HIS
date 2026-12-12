@@ -896,6 +896,8 @@ aviso existe precisamente para eso.
   Heavy Cavalry, Surprise Attack) no son de respuesta: tienen su propio paso en cada batalla y ahí se
   pregunta siempre a los dos bandos, tengan o no carta (`windows.ALWAYS`). Ya no son un ajuste de
   «Response cards management» ni generan la alerta de «never»; un ajuste viejo de «combat» no cuenta.
+  Excepción (misma fecha): no hay pausa para quien no tiene cartas o sólo su Home Card
+  (`DbPort.has_cards`); quien tenga cualquier otra carta, sea o no de combate, es preguntado.
 
 ## 33. Limpieza de la interfaz del jugador de TM (11 de diciembre)
 

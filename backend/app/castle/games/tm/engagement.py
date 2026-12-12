@@ -536,7 +536,7 @@ def _advance(port: Port) -> dict:
         st = copy.deepcopy(gv.get("tm_engagement"))
         if st and W.is_window(st) and st.get("waiting") and not (st.get("pending") or {}).get("screened"):
             # a card window waits only for those who want to be asked (windows.py)
-            st["waiting"] = W.screen(gv, st, port.holds)
+            st["waiting"] = W.screen(gv, st, port.holds, getattr(port, "has_cards", None))
             st["pending"] = dict(st.get("pending") or {}, screened=True)
             if not st["waiting"]:
                 st = _close_unasked(port, st)

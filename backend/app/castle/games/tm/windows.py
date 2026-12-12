@@ -87,7 +87,8 @@ GROUPS = {
 }
 # The owner's decision of 12 December 2026: the Combat cards are not response
 # cards; they have their own step in every battle, and both sides are always
-# asked there, whatever they hold. Not a setting, so no alert either.
+# asked there, whatever they hold. Not a setting, so no alert either. Except a
+# player whose hand is empty or holds only their Home Card: no pause for them.
 ALWAYS = {"combat": "Combat cards, in a battle of mine (always asked)"}
 
 
@@ -194,10 +195,12 @@ def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
     return cards
 
 
-def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool]) -> bool:
+def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool],
+          has_cards: Optional[Callable[[str], bool]] = None) -> bool:
     step = st["step"]
     if WINDOWS[step][0] in ALWAYS:
-        return True
+        # 12 Dec 2026: no pause for a player with no card in hand, or only their Home Card
+        return has_cards is None or has_cards(player)
     mode, when = _entry(_raw(gv, player).get(WINDOWS[step][0]))
     if mode == "never":
         return False
@@ -208,9 +211,10 @@ def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool]) ->
     return any(holds(player, c) for c in fits(step, player))
 
 
-def screen(gv: dict, st: dict, holds: Callable[[str, str], bool]) -> List[str]:
+def screen(gv: dict, st: dict, holds: Callable[[str, str], bool],
+           has_cards: Optional[Callable[[str], bool]] = None) -> List[str]:
     """Of those a window is open to, the ones who want to be asked."""
-    return [p for p in (st.get("waiting") or []) if wants(gv, st, p, holds)]
+    return [p for p in (st.get("waiting") or []) if wants(gv, st, p, holds, has_cards)]
 
 
 def group_cards() -> Dict[str, List[str]]:

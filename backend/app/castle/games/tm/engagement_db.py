@@ -77,6 +77,10 @@ class DbPort:
                         ~m.CastleGameCardInstance.deck_type.in_(("naval", "caravan")))
                 .order_by(m.CastleGameCardInstance.id).all())
 
+    def has_cards(self, faction: str) -> bool:
+        """A card in hand other than the Home Card (the Combat card window, windows.ALWAYS)."""
+        return any(i.card is not None and not i.card.is_home_card and (i.card.card_type or "") != "home" for i in self._hand(faction))
+
     def hand_size(self, faction: str) -> int:
         return len(self._hand(faction))
 

@@ -578,3 +578,30 @@ def test_the_combat_cards_are_always_asked_and_never_a_setting():
         assert W.wants(gv, {"step": step}, "spain", lambda p, c: False)
         assert W.wants({}, {"step": step}, "france", lambda p, c: False)
     assert W.alerts({}, "spain", ["TM-042", "TM-043", "TM-044", "TM-045", "TM-046"]) == []
+
+
+def test_no_combat_card_pause_for_an_empty_hand_or_only_the_home_card():
+    """12 Dec 2026: the Combat card window skips a player with no card, or only their Home Card."""
+    from app.castle.games.tm import windows as W
+    hands = {"spain": [], "france": ["TM-903"], "portugal": ["TM-510"]}
+    has = lambda p: any(c != "TM-903" for c in hands[p])
+    st = {"step": "b_cdef", "waiting": ["spain", "france", "portugal"]}
+    assert W.screen({}, st, lambda p, c: False, has) == ["portugal"]       # any other card: asked, combat or not
+    assert W.screen({}, st, lambda p, c: False) == ["spain", "france", "portugal"]
+
+
+def test_the_db_port_tells_an_empty_or_home_only_hand(new_game, db):
+    from app.castle import models as cm
+    from app.castle.games.tm.engagement_db import DbPort
+    g = new_game("tm")
+    game = db.query(cm.CastleGame).get(g["id"])
+    port = DbPort(db, game, None, "t")
+    held = [i for i in port._hand("spain")]
+    if not any(not i.card.is_home_card for i in held):
+        pytest.skip("no card dealt in this set-up")
+    assert port.has_cards("spain")
+    for i in held:
+        if not i.card.is_home_card:
+            i.state, i.held_by_player_id = "discarded", None
+    db.flush()
+    assert not port.has_cards("spain")
