@@ -3279,6 +3279,21 @@ const DIALOG_ACTIONS = {
     },
   },
 };
+// the moderator may undo, for its player, the last action of the impulse menu (games/tm/undo.py)
+let _modUndo = { key: null, undo: null, loading: false };
+function modUndoHtml(last, used, total) {
+  const gv = S.game.game_variables || {};
+  const key = `${S.game.id}:${last.player}:${gv.tm_impulse.turn}:${gv.tm_impulse.n}:${used}:${total}:${S.game.sync_token || ''}`;   // any change refetches it
+  if (_modUndo.key !== key && !_modUndo.loading) {
+    _modUndo.loading = true;
+    S.ctx.api.tmActions(S.game.id, last.player).then(d => { _modUndo = { key, undo: d.undo || null, loading: false, player: last.player }; renderImpulse(); })
+      .catch(() => { _modUndo = { key, undo: null, loading: false }; });
+  }
+  const u = _modUndo.key === key ? _modUndo.undo : null;
+  if (!u) return '';
+  return `<div class="tm-row text-xs" style="margin:.2rem 0"><button class="btn-ghost btn-sm" data-modundo="${ESC(last.player)}"
+      title="Moderator: undo the last action ${ESC(PLAYER_LABEL[last.player] || last.player)} took from the menu, while nothing has happened since">↶ Undo for ${ESC(PLAYER_LABEL[last.player] || last.player)}: ${ESC(u.label)}${u.where ? `, ${ESC(u.where)}` : ''} (${u.cp ? `${u.cp} CP back` : 'free'})</button></div>`;
+}
 let _menu = { key: null, data: null, loading: false };
 const _menuSel = {};   // what is chosen in each select, kept across redraws
 function menuHtml(last, used, total) {
@@ -3409,6 +3424,7 @@ function renderImpulse() {
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
       · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
     if (!ro && last.player === me) h += menuHtml(last, used, total);
+    else if (!ro && S.ctx.canEnable() && PLAYERS.includes(last.player)) h += modUndoHtml(last, used, total);
     if (!ro && last.player === me) {
       h += `<div class="tm-row text-xs"><span class="tm-lbl" title="For what the menu does not carry out, or what was done by hand">Or note by hand</span>
         <select id="tm-cp-act">${TM_ACTIONS.filter(a => !['move_clear', 'move_pass', 'assault', 'piracy'].includes(a[0])).map(a => `<option value="${a[0]}" data-cost="${a[2] ?? ''}">${ESC(a[1])}${a[2] != null ? ` (${a[2]} CP)` : ''}</option>`).join('')}</select>
@@ -3471,6 +3487,13 @@ function renderImpulse() {
     const key = b.dataset.dlg, sel = bar.querySelector(`[data-dlgc="${key}"]`);
     DIALOG_ACTIONS[key].open(sel ? sel.value : '-');
   }));
+  bar.querySelector('[data-modundo]')?.addEventListener('click', async (ev) => {
+    const who = ev.currentTarget.dataset.modundo;
+    if (!confirm(`${ev.currentTarget.textContent.trim()}?\n\nThe journal keeps both the action and its undoing.`)) return;
+    ev.currentTarget.disabled = true;
+    try { await S.ctx.api.tmActionUndo(S.game.id, who); _modUndo.key = null; S.ctx.reload(); }
+    catch (e) { _modUndo.key = null; alert('No undo: ' + e.message); renderImpulse(); }
+  });
   bar.querySelector('[data-undo]')?.addEventListener('click', async (ev) => {
     if (!confirm(`${ev.currentTarget.textContent.trim()}?\n\nThe journal keeps both the action and its undoing.`)) return;
     ev.currentTarget.disabled = true;

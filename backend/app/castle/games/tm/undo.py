@@ -5,8 +5,9 @@ gives away nothing. Not one that rolled or drew at random (a Nao is drawn
 from the force pool), nor one that let anybody answer (a move may draw a
 response card, and seeing that nobody played one is information): moves are
 never undone. What the menu carries out is none of those, so its last action
-may be undone by the player who took it, while nothing at all has happened
-in the game since.
+may be undone by the player who took it (or by the moderator for them), while
+nothing at all has happened in the game since; a player's private settings do
+not count.
 
 When an action is taken, the state keeps under KEY the operations that turn
 the state after it back into the state before it (effect.diff_variables, a
@@ -28,12 +29,17 @@ class Refused(Exception):
     pass
 
 
+# a player's private settings (the response card windows) change nothing in the
+# game: saving them must not make the last action stale (12 Dec 2026)
+SETTINGS = ("tm_window_cfg", "tm_resp_cfg")
+
+
 def _bare(gv: dict) -> dict:
     return {k: v for k, v in (gv or {}).items() if k != KEY}
 
 
 def _hash(gv: dict) -> str:
-    return hashlib.sha256(canonical(_bare(gv)).encode()).hexdigest()
+    return hashlib.sha256(canonical({k: v for k, v in _bare(gv).items() if k not in SETTINGS}).encode()).hexdigest()
 
 
 def record(before: dict, after: dict, *, player: str, turn: int, label: str, where: str, cp: int) -> dict:

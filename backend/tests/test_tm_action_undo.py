@@ -91,3 +91,17 @@ def test_the_record_is_small_and_exact():
     assert back == before and what["where"] == "Toledo"
     with pytest.raises(U.Refused):
         U.undo(dict(rec, x=3), 2, "spain")
+
+
+def test_saving_the_response_card_settings_does_not_make_it_stale(new_game, admin_api, db):
+    """12 Dec 2026: a player's private settings change nothing in the game."""
+    gid = _setup(new_game, admin_api, db)
+    m = admin_api("GET", f"/games/{gid}/tm/actions", params={"faction": "spain"}).json()
+    sid = _row(m, "regular")["choices"][0]["value"]
+    admin_api("POST", f"/games/{gid}/tm/actions", params={"faction": "spain"}, json={"action": "regular", "choice": sid})
+    admin_api("POST", f"/games/{gid}/tm/window-config", params={"faction": "france"}, json={"settings": {"rains": "ask"}})
+    assert admin_api("GET", f"/games/{gid}/tm/actions", params={"faction": "spain"}).json()["undo"]
+    m = admin_api("POST", f"/games/{gid}/tm/actions/undo", params={"faction": "spain"}).json()
+    assert m["budget"]["left"] == 5
+    gv = _gvars(db, gid)
+    assert gv["tm_window_cfg"]["france"]["rains"] == "ask"                 # the setting stays

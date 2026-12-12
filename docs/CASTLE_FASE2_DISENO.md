@@ -910,6 +910,10 @@ conserva todo.
   («· Treachery!»), que contesta el formulario del evento. Fuera de la iniciativa propia (o en un asedio
   ajeno), quien tenga una carta de respuesta de asalto ve «Response card: immediate assault» en la fila
   del asedio; Treachery! ya no aparece ahí para el jugador. El moderador conserva todo.
+- Undo (12 de diciembre): guardar los ajustes privados de las cartas de respuesta (`tm_window_cfg`,
+  `tm_resp_cfg`) ya no invalida el undo de la última acción (no cambian nada de la partida). El
+  moderador ve en la barra del impulso «↶ Undo for <jugador>» y deshace por él la última acción del menú,
+  con las mismas condiciones.
 - «Response cards management ⚙» va en su propia fila («Your response cards…»), no entre los
   interruptores del moderador.
 - Los interruptores del moderador, plegados en «⚙ Moderator switches», sin «beta».
