@@ -903,8 +903,15 @@ conserva todo.
   jugador; la guerra, las cartas de guerra con sus unidades e independientes (y la Ottoman-Venetian War,
   con la opción del Gran Capitán). Los botones «☠ Piracy…», «Assault (1 CP)» y «Fight (1 CP)» quedan
   solo para el moderador; las filas de asedio y de guerra siguen informando a todos.
-- «Card: immediate assault» solo lo ve quien tiene Master of Siege Artillery, Sabotaged Port Entrance
-  o Treachery! (`assault_cards` en `GET /tm/window-config`, privado).
+- Asaltos, todos desde el menú (12 de diciembre): la fila «Assault fortified space» ofrece, por cada asedio
+  propio, el asalto por 1 CP y, si se tiene en la mano, el inmediato con Master of Siege Artillery o con
+  Sabotaged Port Entrance (cartas de respuesta, sin CP; se puede aunque queden 0 CP). Treachery! es un
+  evento: se juega desde la mano como evento de la iniciativa y entonces la misma fila ofrece sus asedios
+  («· Treachery!»), que contesta el formulario del evento. Fuera de la iniciativa propia (o en un asedio
+  ajeno), quien tenga una carta de respuesta de asalto ve «Response card: immediate assault» en la fila
+  del asedio; Treachery! ya no aparece ahí para el jugador. El moderador conserva todo.
+- «Response cards management ⚙» va en su propia fila («Your response cards…»), no entre los
+  interruptores del moderador.
 - Los interruptores del moderador, plegados en «⚙ Moderator switches», sin «beta».
 - Fuera para el jugador en TM: Draw y End Turn de la cabecera de la mano (el reparto es del servidor y el
   turno se cierra en el panel de invierno), Give de una carta, Discard/Give random card, Discard/Give

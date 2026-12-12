@@ -1326,7 +1326,7 @@ function refreshWinAlert() {
     if (S.ctx.faction() !== me) return;
     const had = (_winAlert.assault_cards || []).join();
     _winAlert = { key, alerts: r.alerts || [], assault_cards: r.assault_cards || [] }; renderWinAlert(); popWinAlert(me);
-    if (had !== _winAlert.assault_cards.join()) renderEngage();
+    if (had !== _winAlert.assault_cards.join()) { renderEngage(); renderImpulse(); }   // the siege rows and the menu offer the cards held
   }).catch(() => {});
 }
 function renderWinAlert() {
@@ -1384,16 +1384,20 @@ function openAssault(sid, siege) {
 }
 // Immediate assaults (backend assault.IMMEDIATE): a Response card played by
 // anyone who holds it, for the besieger. The server checks the hand.
-function openImmediateAssault(sid, siege) {
+function openImmediateAssault(sid, siege, pick) {
   const me = S.ctx.faction(), mod = S.ctx.canEnable();
+  const held = _winAlert.assault_cards || [];
+  // a player sees only the response cards held; Treachery! is an event, played from the hand (or the menu once played)
+  const offer = (nid) => mod || held.includes(nid);
+  const first = pick || ['TM-052', 'TM-055', 'TM-095'].find(offer);
   const port = !!(spaceOf(sid)?.ports || []).length;
   const mine = siege.besieger === me;
   const players = Object.keys(PLAYER_LABEL).filter(p => p !== 'moderator');
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Immediate assault on ${ESC(placeName(sid))}</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem">${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults${mine ? ' with the formation below' : ' with every besieging unit there'}. The server refuses a card you do not hold.</div>
-    <label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" checked> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>
-    <label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>
-    <label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-095"> <strong>Treachery!</strong> (an event, in your impulse): every requirement waived; if the besiegers still outnumber those inside after it, the defenders are all eliminated and the space is taken</label>
+    ${offer('TM-052') ? `<label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" ${first === 'TM-052' ? 'checked' : ''}> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>` : ''}
+    ${offer('TM-055') ? `<label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'} ${first === 'TM-055' && port ? 'checked' : ''}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>` : ''}
+    ${mod ? `<label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-095" ${first === 'TM-095' ? 'checked' : ''}> <strong>Treachery!</strong> (an event, in its player's impulse): every requirement waived; if the besiegers still outnumber those inside after it, the defenders are all eliminated and the space is taken</label>` : ''}
     ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
     <div id="tm-imm-picks" class="text-xs" style="margin-top:.4rem"></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
@@ -1473,8 +1477,14 @@ function renderSieges(box) {
     && (not ? !(powers || []).includes(cat(m.ctype)?.power) : (powers || []).includes(cat(m.ctype)?.power)))
     .reduce((t, m) => t + (Number(m.v) || 0), 0);
   const busy = !!engState();
-  const immCards = _winAlert.assault_cards || [];   // shown only to who holds one (private, windows-config)
-  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && (mod || immCards.length) ? `<span class="tm-acts" style="order:2">${mod ? `<button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1) for the besieger. The players assault from the action menu.">Assault (1 CP)</button> ` : ''}<button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option), Sabotaged Port Entrance or Treachery!: an immediate assault by the besieger">Card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
+  // the response cards held (private, windows-config): Treachery! is an event, played from the hand, so not here.
+  // In the player's own impulse their own sieges are assaulted from the action menu; the row button stays only
+  // for a response played out of it (Sabotaged Port Entrance works whatever the impulse)
+  const immCards = (_winAlert.assault_cards || []).filter(c => c !== 'TM-095');
+  const imp = gv.tm_impulse, lastImp = ((imp && imp.log) || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const myImpulse = !!(lastImp && lastImp.player === me && imp.turn === (S.game.current_turn || 1));
+  const respBtn = (sid, x) => mod || (immCards.length && !(myImpulse && x.besieger === me));
+  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && respBtn(sid, x) ? `<span class="tm-acts" style="order:2">${mod ? `<button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1) for the besieger. The players assault from the action menu.">Assault (1 CP)</button> ` : ''}<button class="btn-secondary btn-sm" data-imm="${sid}" title="${mod ? 'Master of Siege Artillery (second option), Sabotaged Port Entrance or Treachery!' : 'Master of Siege Artillery (second option) or Sabotaged Port Entrance'}: an immediate assault by the besieger">${mod ? 'Card: immediate assault' : 'Response card: immediate assault'}</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
     ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside`}</div>`);
   // a stack of mine in another power's fortified space with no siege recorded (it got
   // there before the war, or by hand): its player may begin the siege (sieges.begin)
@@ -1559,10 +1569,11 @@ function renderEngage() {
   const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="Response cards management: when the response card windows of a move into the enemy and of a battle stop for you (private)">Response cards management ⚙</button>` : '';
   if (!st) {
     // the players do piracy, assaults and foreign wars from the action menu; the moderator keeps the buttons
-    box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<details class="tm-mod-sw"><summary class="text-muted">⚙ Moderator switches${on && enf ? '' : ' <strong>(something is off)</strong>'}</summary>
+    box.innerHTML = (cfgBtn ? `<div class="tm-row text-xs tm-my-cards"><span class="text-muted">🃏 Your response cards: when CASTLE stops to ask you (private)</span><span class="tm-acts">${cfgBtn}</span></div>` : '')
+      + (mod && !ro ? `<div class="tm-row text-xs">${mod && !ro ? `<details class="tm-mod-sw"><summary class="text-muted">⚙ Moderator switches${on && enf ? '' : ' <strong>(something is off)</strong>'}</summary>
       <label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14)</label><br>
       <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label></details>` : ''}
-      <span class="tm-acts">${mod && !ro ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy for a player (16.4, 2 CP): the server rolls and applies it. The players do it from the action menu.">☠ Piracy…</button> ' : ''}${cfgBtn}</span></div>` : '';
+      <span class="tm-acts">${mod && !ro ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy for a player (16.4, 2 CP): the server rolls and applies it. The players do it from the action menu.">☠ Piracy…</button> ' : ''}</span></div>` : '');
     box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
@@ -3225,11 +3236,36 @@ function myWars() {
 }
 const DIALOG_ACTIONS = {
   piracy: { none: '', choices: () => [{ value: '-', label: '' }], open: () => openPiracy() },
+  // an assault from the menu: for 1 CP; with a response card held (Master of Siege Artillery, Sabotaged
+  // Port Entrance: no CP); or, when Treachery! is the event just played, the card's own assault
   assault: {
     none: 'no siege of yours',
-    choices: () => Object.entries((S.game.game_variables || {}).tm_sieges || {}).filter(([, x]) => x.besieger === S.ctx.faction())
-      .map(([sid]) => ({ value: sid, label: placeName(sid) })),
-    open: (sid) => { const sg = (S.game.game_variables || {}).tm_sieges || {}; if (sg[sid]) openAssault(sid, sg[sid]); },
+    choices: () => {
+      const gv = S.game.game_variables || {}, me = S.ctx.faction(), held = _winAlert.assault_cards || [];
+      const ev = gv.tm_event;
+      if (ev && ev.nid === 'TM-095' && (ev.asks || ev.player) === me && ev.form) {
+        const f = (ev.form.fields || []).find(x => x.key === 'space');
+        return (f ? f.options : []).map(o => ({ value: `${o.value}|TM-095`, label: `${o.label} · Treachery! (every requirement waived)`, cp: 0 }));
+      }
+      const out = [];
+      Object.entries(gv.tm_sieges || {}).filter(([, x]) => x.besieger === me).forEach(([sid]) => {
+        out.push({ value: sid, label: `${placeName(sid)} (1 CP)`, cp: 1 });
+        if (held.includes('TM-052')) out.push({ value: `${sid}|TM-052`, label: `${placeName(sid)} · Master of Siege Artillery, no CP`, cp: 0 });
+        if (held.includes('TM-055') && (spaceOf(sid)?.ports || []).length) out.push({ value: `${sid}|TM-055`, label: `${placeName(sid)} · Sabotaged Port Entrance, no CP`, cp: 0 });
+      });
+      return out;
+    },
+    open: async (v) => {
+      const [sid, card] = String(v).split('|'), gv = S.game.game_variables || {}, sg = (gv.tm_sieges || {})[sid];
+      if (card === 'TM-095') {
+        if (!confirm(`Treachery! on ${placeName(sid)}: the server rolls the assault now.`)) return;
+        try { await S.ctx.api.tmEvent(S.game.id, { action: 'answer', answers: { space: [sid] } }); S.ctx.reload(); }
+        catch (e) { alert('No assault: ' + e.message); }
+        return;
+      }
+      if (!sg) return;
+      if (card) openImmediateAssault(sid, sg, card); else openAssault(sid, sg);
+    },
   },
   foreign_war: {
     none: 'no war card with your units and independents on it',
@@ -3261,10 +3297,11 @@ function menuHtml(last, used, total) {
     if (!DIALOG_ACTIONS[a.key] || a.server) return;
     a.dialog = true;
     a.choices = DIALOG_ACTIONS[a.key].choices();
+    if (a.choices.some(o => o.cp === 0)) { a.cost_min = 0; a.why_not = null; }
     if (!a.why_not && !a.choices.length) a.why_not = DIALOG_ACTIONS[a.key].none;
   });
   const row = (a) => {
-    const cost = a.free ? `free (${a.free} left)` : a.cost != null ? `${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
+    const cost = a.free ? `free (${a.free} left)` : a.cost != null ? `${a.cost_min === 0 && a.cost ? '0 or ' : ''}${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
     const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
     if (a.server) {
       const off = a.why_not || tooDear;
@@ -3277,7 +3314,7 @@ function menuHtml(last, used, total) {
       const off = a.why_not || tooDear;
       return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
         ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
-          : `${a.choices.length > 1 || a.choices[0]?.value !== '-' ? `<select data-dlgc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select>` : ''}
+          : `${a.choices.length > 1 || a.choices[0]?.value !== '-' ? `<select data-dlgc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.map(o => `<option value="${ESC(o.value)}"${o.cp != null && o.cp > left ? ' disabled' : ''}>${ESC(o.label)}</option>`).join('')}</select>` : ''}
              <button class="btn-primary btn-sm" data-dlg="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do…</button>`}</div>`;
     }
     return `<div class="tm-act map${tooDear ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
