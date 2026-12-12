@@ -932,4 +932,8 @@ conserva todo.
 - Servidor: `papacy_ally` ya no lo cambia un jugador de TM (403); el moderador sí.
 - Se quedan: Pass, Play as Ops/Event, Show, Discard (el límite de mano al pasar), Show hand to…,
   mensajes, dado, diario, pilas (ver), «Ready for the Headlines», «Note it» (lo que el menú no hace).
+- El lanzador de dados libre del diario (12 de diciembre): oculto para los jugadores de TM, porque el
+  servidor tira todos los dados de las reglas (verificables). Lo conserva el moderador como salida a mano
+  (lo que queda a mano en los eventos parciales, una errata, un caso no previsto). Sólo la página: la ruta
+  `/dice` sigue abierta.
 - Pendiente de decidir: las acciones a mano del panel de asentamientos (→ Hand, Discard, loot, Refill).

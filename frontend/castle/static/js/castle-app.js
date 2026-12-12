@@ -9049,7 +9049,11 @@ function renderLog(entries) {
   const sec = qs('#log-section');
   sec.innerHTML = '';
 
-  // Message + dice section at top
+  // Message + dice section at top. In TM the server rolls every die of the rules
+  // (verifiable, in the journal): the free dice roller stays only for the
+  // moderator, as the way out by hand (12 Dec 2026)
+  const _diceOff = currentGame?.game_type_code === 'tm'
+    && !(currentGame.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
   const toolsDiv = el('div', 'panel mb');
   toolsDiv.innerHTML = `
     <div class="section-title">Journal</div>
@@ -9059,7 +9063,7 @@ function renderLog(entries) {
     <div class="flex gap-sm" style="margin-bottom:.75rem">
       <button class="btn-primary btn-sm" id="msg-send-btn">Send message</button>
     </div>
-    <div class="section-title" style="margin-top:.5rem">Dice Roller</div>
+    <div${_diceOff ? ' hidden' : ''}><div class="section-title" style="margin-top:.5rem">Dice Roller</div>
     <div class="dice-form">
       <select id="dice-sides">
         ${[2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===6?' selected':''}>${n}-sided</option>`).join('')}
@@ -9068,7 +9072,7 @@ function renderLog(entries) {
       <button class="btn-secondary btn-sm" id="dice-roll-btn">Roll!</button>
       <textarea id="dice-comment" placeholder="Comment…" rows="2" style="flex-basis:100%;font-size:.9rem;padding:.5rem .7rem;resize:vertical;min-height:3rem"></textarea>
     </div>
-    <div id="dice-result" class="dice-result"></div>`;
+    <div id="dice-result" class="dice-result"></div></div>`;
   sec.appendChild(toolsDiv);
 
   qs('#msg-send-btn', toolsDiv).addEventListener('click', async () => {
