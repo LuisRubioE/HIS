@@ -510,9 +510,8 @@ function renderPanel() {
   let h = `<div class="tm-panel-head"><strong>${ESC(placeName(place))}</strong>`;
   if (sp) h += ` <span class="text-muted text-xs">${TYPE_LABEL[sp.type] || ''} · ${ESC(powerName(sp.home))}${sp.home2 ? ' / ' + ESC(powerName(sp.home2)) : ''} home</span>`;
   if (sp?.ports?.length) h += ` <span class="text-muted text-xs">⚓ ${sp.ports.map(z => ESC(placeName(z))).join(' · ')}${sp.riverPort ? ' (while you hold Jerez)' : ''}</span>`;
-  // the free combat form: with the moves into the enemy resolved by the server, only the moderator's (a correction by hand)
-  const freeCombat = !ro && sp && (S.ctx.canEnable() || ((S.game.game_variables || {}).tm_rules || {}).engagement === false);
-  h += `${freeCombat ? '<button class="btn-secondary btn-sm" data-act="combat" title="Moderator: a battle, assault, interception or avoid battle by hand; the server rolls" style="margin-left:auto">⚔ Combat</button>' : ''}<button class="btn-ghost btn-sm" data-act="close" style="margin-left:${freeCombat ? '.3rem' : 'auto'}">✕</button></div>`;
+  // (13 Dec 2026) no free combat form any more: moves into the enemy, sieges and assaults are the server's
+  h += `<button class="btn-ghost btn-sm" data-act="close" style="margin-left:auto">✕</button></div>`;
 
   // control: who holds it, and a picker that sets the right marker
   if (sp) {
@@ -840,7 +839,6 @@ function wirePanel(box) {
     if (act === 'addnao' && b.dataset.nao !== 'random') return;   // Columbus / Vasco da Gama: wired below
     if (act === 'go' && b.disabled) return;
     ev.preventDefault();
-    if (act === 'combat') { openCombat(place); return; }
     if (act === 'go') {
       const to = dest.value;
       finishMove(to).then(err => { if (!err) S.place = to; renderPanel(); renderBoxes(); if (err) msg(err); });
@@ -1473,6 +1471,15 @@ function openPiracy() {
     catch (e) { alert('No piracy: ' + e.message); }
   });
 }
+// a stack of this player's in another power's fortified space with no siege recorded
+// (it got there before the war, or by hand): the siege may be begun (sieges.begin)
+function unrecordedSieges(me) {
+  const sg = (S.game.game_variables || {}).tm_sieges || {};
+  return [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit !== 'ns' && playerOf(cat(m.ctype)?.power) === me)
+    .map(m => m.space))].filter(sid => !sg[sid] && ['key', 'fortified'].includes(spaceOf(sid)?.type)
+      && controllerOf(sid) && playerOf(controllerOf(sid)) !== me
+      && playerOf(((S.game.game_variables || {}).tm_minors || {})[controllerOf(sid)]?.control) !== me);   // not my allied minor's
+}
 function renderSieges(box) {
   const gv = S.game.game_variables || {}, sg = gv.tm_sieges || {}, pend = gv.tm_siege_retreats || [];
   const me = S.ctx.faction(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
@@ -1492,9 +1499,7 @@ function renderSieges(box) {
   // a stack of mine in another power's fortified space with no siege recorded (it got
   // there before the war, or by hand): its player may begin the siege (sieges.begin)
   if (!ro && !busy && me) {
-    const cand = [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit !== 'ns' && playerOf(cat(m.ctype)?.power) === me)
-      .map(m => m.space))].filter(sid => !sg[sid] && ['key', 'fortified'].includes(spaceOf(sid)?.type)
-        && controllerOf(sid) && playerOf(controllerOf(sid)) !== me);
+    const cand = unrecordedSieges(me);
     cand.forEach(sid => rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-begin="${sid}" title="Your units are in a fortified space of another power but no siege is recorded (they got there before the war, or by hand). If that power is your enemy and you outnumber those inside, the siege begins now and counts from an earlier impulse: you may assault at once.">Begin siege</button></span>🏰 <strong>${ESC(placeName(sid))}</strong>: your units are there, no siege recorded</div>`));
   }
   // Fight Foreign War (20.9): a field battle on the war card, 1 CP (castle/games/tm/foreign_war.py)
@@ -1776,102 +1781,6 @@ function renderHolyWar(box) {
       catch (err) { row.querySelector('#tm-hw-msg').textContent = 'Not done: ' + err.message; e.target.disabled = false; }
     });
   }).catch(() => {});
-}
-
-// ── Combat (13.2, 13.3, 14, 15.1) ──────────────────────────────────────────
-// A form prefilled from the units and leaders in the space, by side; the
-// players adjust it (formations, Combat cards: extra dice, extra hits) and the
-// server rolls and applies the rules. Casualties and moves stay with them.
-function forcesHere(place) {
-  const sides = {};
-  const side = (k) => (sides[k] = sides[k] || { reg: 0, mil: 0, cav: 0, art: 0, br: 0, leaders: [] });
-  // a minor power fights on the side of the player it is allied to (21.3): Venice with the Muslim, say
-  const mins = (S.game.game_variables || {}).tm_minors || {};
-  const sideOf = (pw) => playerOf(pw) || playerOf(mins[pw]?.control) || pw;
-  S.markers.filter(m => m.space === place).forEach(m => {
-    if (m.kind === 'unit') {
-      const c = S.def.catalog[m.ctype]; if (!c || c.unit === 'ns') return;
-      const s = side(sideOf(c.power)), v = Number(m.v) || 1;
-      if (c.unit === 'cav') s.cav += v; else if (c.unit === 'art') s.art += v;
-      else if (m.face === 'M') s.mil += v; else s.reg += v;
-    } else if (m.kind === 'leader') {
-      const l = leaderOf(m.id); if (!l || l.naval) return;
-      const s = side(sideOf(l.power));
-      s.leaders.push(l.name); s.br = Math.max(s.br, Number(l.battle) || 0);
-    }
-  });
-  return sides;
-}
-function openCombat(place) {
-  const sides = forcesHere(place), keys = Object.keys(sides);
-  const label = (k) => PLAYER_LABEL[k] || powerName(k);
-  const me = S.ctx.faction();
-  const attK = keys.includes(me) ? me : keys[0], defK = keys.find(k => k !== attK);
-  const sp = spaceOf(place);
-  const sideForm = (who, k) => {
-    const s = sides[k] || { reg: 0, mil: 0, cav: 0, art: 0, br: 0, leaders: [] };
-    const num = (f, v, t) => `<label class="tm-cb-f" title="${t}">${f} <input type="number" min="0" data-s="${who}" data-f="${f}" value="${v}"></label>`;
-    return `<fieldset class="tm-cb-side"><legend>${who === 'a' ? 'Attacker' : 'Defender'}:
-        <select data-s="${who}" data-f="side">${keys.map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${ESC(label(x))}</option>`).join('')}<option value="" ${k ? '' : 'selected'}>other (type the forces)</option></select></legend>
-      ${num('reg', s.reg, 'regular infantry (Military Orders and Morisco regulars too)')}${num('mil', s.mil, 'militia')}${num('cav', s.cav, 'cavalry')}${num('art', s.art, 'siege artillery')}
-      <label class="tm-cb-f" title="the best Battle Rating among its leaders">leader <input type="number" min="0" data-s="${who}" data-f="br" value="${s.br}"></label>
-      <span class="text-muted text-xs">${s.leaders.length ? ESC(s.leaders.join(', ')) : 'no leader'}</span>
-      <div class="tm-cb-row"><label class="tm-cb-charge"><input type="checkbox" data-s="${who}" data-f="charge"> cavalry charge</label>
-        <label class="tm-cb-f" title="Combat cards: dice added or taken away">± dice <input type="number" data-s="${who}" data-f="dice_adj" value="0"></label>
-        <label class="tm-cb-f" title="Combat cards: hits added or taken away">± hits <input type="number" data-s="${who}" data-f="hits_adj" value="0"></label>
-        <input type="text" data-s="${who}" data-f="note" placeholder="cards played…" class="tm-cb-note"></div></fieldset>`;
-  };
-  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">⚔ Combat in ${ESC(placeName(place))}</div>
-    <div class="tm-cb-row"><label>Kind <select id="tm-cb-kind">
-      <option value="field">Field battle (14)</option><option value="assault">Assault (15.1)</option>
-      <option value="intercept">Interception (13.2): attacker = the intercepting formation</option>
-      <option value="avoid">Avoid battle (13.3): attacker = the formation avoiding</option></select></label>
-      <label id="tm-cb-strat-l"><input type="checkbox" id="tm-cb-strat" ${sp?.type === 'strategic' && defK && playerOf(controllerOf(place)) === defK ? 'checked' : ''}> strategic space held by the defender</label>
-      <label id="tm-cb-mod-l" class="tm-cb-f" hidden>other modifier <input type="number" id="tm-cb-mod" value="0"></label></div>
-    ${sideForm('a', attK)}${sideForm('d', defK)}
-    <div class="text-muted text-xs" style="margin:.3rem 0">Prefilled from the map; change it to the formations that actually fight. The server rolls; take the casualties and make the moves on the map.</div>
-    <div id="tm-cb-out"></div>
-    <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Close</button> <button class="btn-primary btn-sm" id="tm-cb-roll">🎲 Roll</button></div>`);
-  const kindSel = box.querySelector('#tm-cb-kind');
-  const sync = () => {
-    const k = kindSel.value;
-    box.querySelector('#tm-cb-strat-l').style.display = k === 'field' ? '' : 'none';
-    box.querySelector('#tm-cb-mod-l').style.display = (k === 'intercept' || k === 'avoid') ? '' : 'none';
-    // the cavalry charge is a field battle's (14): never in an assault, an interception or avoid battle
-    box.querySelectorAll('.tm-cb-charge').forEach(l => { l.style.display = k === 'field' ? '' : 'none'; if (k !== 'field') l.querySelector('input').checked = false; });
-  };
-  kindSel.addEventListener('change', sync); sync();
-  box.querySelectorAll('select[data-f="side"]').forEach(sel => sel.addEventListener('change', () => {
-    const s = sides[sel.value] || { reg: 0, mil: 0, cav: 0, art: 0, br: 0, leaders: [] };
-    ['reg', 'mil', 'cav', 'art', 'br'].forEach(f => { box.querySelector(`input[data-s="${sel.dataset.s}"][data-f="${f}"]`).value = s[f]; });
-  }));
-  const read = (who) => {
-    const o = {}; box.querySelectorAll(`[data-s="${who}"]`).forEach(i => {
-      const f = i.dataset.f;
-      o[f] = i.type === 'checkbox' ? i.checked : f === 'note' ? i.value : f === 'side' ? i.value : Number(i.value) || 0;
-    });
-    o.label = o.side ? label(o.side) : (who === 'a' ? 'Attacker' : 'Defender');
-    return o;
-  };
-  box.querySelector('#tm-cb-roll').addEventListener('click', async (ev) => {
-    const b = ev.currentTarget; b.disabled = true;
-    try {
-      const r = await S.ctx.api.tmCombat(S.game.id, { kind: kindSel.value, space: place, attacker: read('a'), defender: read('d'),
-        strategic: box.querySelector('#tm-cb-strat').checked, mod: Number(box.querySelector('#tm-cb-mod').value) || 0 });
-      box.querySelector('#tm-cb-out').innerHTML = `<div class="tm-surrender done">${combatText(r)}</div>`;
-      S.ctx.reload();   // the journal shows the roll
-    } catch (e) { alert(e.message); }
-    b.disabled = false;
-  });
-}
-function combatText(r) {
-  const A = ESC(r.attacker.label), D = ESC(r.defender.label);
-  if (r.kind === 'intercept' || r.kind === 'avoid')
-    return `${r.kind === 'intercept' ? 'Interception' : 'Avoid battle'} by ${A}: ${r.dice.join(' + ')} + leader ${r.attacker.br}${r.cav_mod ? ` ${r.cav_mod > 0 ? '+' : '−'}1 cavalry` : ''}${r.mod ? ` ${r.mod > 0 ? '+' : ''}${r.mod}` : ''} = <strong>${r.total}</strong>: ${r.success ? '<strong>succeeds</strong> (9+)' : 'fails (needs 9)'}`;
-  const row = (n, dice, hits) => `${n}: ${dice.length} dice [${dice.join(' ')}] → <strong>${hits} hit${hits === 1 ? '' : 's'}</strong>`;
-  return `${r.kind === 'field' ? 'Field battle' : 'Assault'}: ${row(A, r.a_dice, r.a_hits)}; ${row(D, r.d_dice, r.d_hits)}. ${r.kind === 'field'
-    ? `<strong>${r.winner === 'attacker' ? A : D} wins</strong>${r.a_hits === r.d_hits ? ' (a tie goes to the defender)' : ''}.`
-    : r.success ? `<strong>The assault succeeds</strong>: ${A} takes the space.` : '<strong>The assault fails.</strong>'} Each side loses one unit per hit taken (the owner chooses).`;
 }
 
 function modal(html) {
@@ -3261,6 +3170,8 @@ const DIALOG_ACTIONS = {
         if (held.includes('TM-052')) out.push({ value: `${sid}|TM-052`, label: `${placeName(sid)} · Master of Siege Artillery, no CP`, cp: 0 });
         if (held.includes('TM-055') && (spaceOf(sid)?.ports || []).length) out.push({ value: `${sid}|TM-055`, label: `${placeName(sid)} · Sabotaged Port Entrance, no CP`, cp: 0 });
       });
+      // your units already in an enemy fortification with no siege recorded: begin it, then assault
+      unrecordedSieges(me).forEach(sid => out.push({ value: `${sid}|begin`, label: `${placeName(sid)} (begins the siege, 1 CP)`, cp: 1 }));
       return out;
     },
     open: async (v) => {
@@ -3269,6 +3180,15 @@ const DIALOG_ACTIONS = {
         if (!confirm(`Treachery! on ${placeName(sid)}: the server rolls the assault now.`)) return;
         try { await S.ctx.api.tmEvent(S.game.id, { action: 'answer', answers: { space: [sid] } }); S.ctx.reload(); }
         catch (e) { alert('No assault: ' + e.message); }
+        return;
+      }
+      if (card === 'begin') {
+        try {
+          await S.ctx.api.tmSiegeBegin(S.game.id, { space: sid }, S.ctx.faction());
+          const g = await S.ctx.api.getGame(S.game.id);
+          const now = ((g && g.game_variables) || {}).tm_sieges || {};
+          if (now[sid]) { S.game.game_variables = g.game_variables; openAssault(sid, now[sid]); } else S.ctx.reload();
+        } catch (e) { alert('No siege: ' + e.message); }
         return;
       }
       if (!sg) return;

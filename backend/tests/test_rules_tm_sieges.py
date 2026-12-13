@@ -144,3 +144,40 @@ def test_an_allied_minor_s_units_there_besiege_with_their_ally_never_inside():
     gv["tm_minors"] = {"venice": {"control": None}}                         # not allied: no help
     new, ev = SG.check(gv, 1)
     assert ev and ev[0]["result"] == "broken"
+
+
+def _ragusa(with_independents=True):
+    gv = _board(north_africa=[("ragusa", 3, None)])
+    gv["tm_markers"] += [{"kind": "unit", "space": "ragusa", "ctype": "north_africa.inf.1", "v": 1, "face": "M"},
+                         {"kind": "unit", "space": "ragusa", "ctype": "venice.reg.1w", "v": 1, "face": "R"}]
+    if with_independents:
+        gv["tm_markers"].append({"kind": "unit", "space": "ragusa", "ctype": "independent.reg.2-1", "v": 2})
+    gv["tm_minors"] = {"venice": {"control": "north_africa"}}
+    return gv
+
+
+def test_ragusa_is_independent_and_its_siege_begins_with_the_allied_venetians():
+    """The staging report of 13 Dec 2026: the Muslim and the Venetians in Ragusa with its
+    garrison and no siege; Begin siege refused it (Ragusa's home was not read as independent)."""
+    from app.castle.games.tm import assault as A
+    gv = _ragusa()
+    assert SG.besiegeable(gv, 1, "ragusa", ["north_africa"])
+    new, res = SG.begin(gv, 1, "ragusa", "muslim")
+    sg = new["tm_sieges"]["ragusa"]
+    assert sg["powers"] == ["north_africa", "venice"] and sg["def_powers"] == ["independent"] and res["inside"] == 2
+    new2, ev = SG.check(new, 1)
+    assert ev == [] and new2["tm_sieges"]["ragusa"]["powers"] == ["north_africa", "venice"]   # not "taken" by a minor's friendship
+    port = Fake(new2, dice=[6] * 40)
+    port.impulses = lambda p: 3
+    st = A.start(port, "ragusa", E.picks_of(new2, "ragusa", sg["powers"]), "muslim")
+    assert st["battle"]["att"]["powers"] == ["north_africa", "venice"] and st["battle"]["def"]["powers"] == ["independent"]
+
+
+def test_a_move_into_ragusa_lays_its_siege():
+    nb = E.neighbours("ragusa")[0]
+    gv = _board(north_africa=[(nb, 4, None)])
+    gv["tm_markers"].append({"kind": "unit", "space": "ragusa", "ctype": "independent.reg.2-1", "v": 2})
+    port = Fake(gv, dice=[1] * 40)
+    port.impulses = lambda p: 3
+    _walk(port, E.start(port, nb, "ragusa", E.picks_of(gv, nb, ["north_africa"]), by="t"), {})
+    assert port._gv["tm_sieges"]["ragusa"]["besieger"] == "muslim"

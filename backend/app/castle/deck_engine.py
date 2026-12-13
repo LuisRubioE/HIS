@@ -5789,6 +5789,21 @@ def ie_set_militarism(
     return choice
 
 
+def _ie_militarism_missing(db: Session, game: models.CastleGame) -> List[str]:
+    """The powers that have not chosen their Militarism (20.1) for this turn's End
+    Phase, while it is still to run (the map in use, before the Great War)."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "ie" or gv.get("great_war") or not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
+        return []
+    turn = _current_turn(db, game.id)
+    if gv.get("ie_end_steps_turn") == turn:
+        return []
+    from .games.ie import end_phase as _ep
+    return [p.faction for p in game.players
+            if p.status == "confirmed" and p.faction in _ep.IE_PLAYERS
+            and ((p.extra_state or {}).get("militarism") or {}).get("turn") != turn]
+
+
 def ie_end_phase_steps(
     db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
     reason: str = "button", turn: Optional[int] = None,
@@ -5808,6 +5823,11 @@ def ie_end_phase_steps(
         raise ValueError("This turn's End Phase steps have already been run")
     if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
         raise ValueError("The End Phase steps need the map in use")
+    if reason == "button":
+        missing = _ie_militarism_missing(db, game)
+        if missing:
+            raise ValueError("Every power chooses its Militarism (20.1) first; still to choose: "
+                             + ", ".join(m.replace("_", " ").title() if m != "uk" else "UK" for m in missing))
     import copy
     markers = [copy.deepcopy(m) for m in gv["ie_markers"] if isinstance(m, dict)]
     board = _iet.board()
@@ -9166,6 +9186,11 @@ def end_turn(
     blocking = validate_end_turn(db, game, player)
     if blocking:
         raise ValueError(f"Must play before passing: {', '.join(blocking)}")
+    if game.game_type_code == "ie" and player.faction in _ie_militarism_missing(db, game):
+        # the staging report of 13 Dec 2026: the turn advance runs the End Phase (forts
+        # degrade, 20.2) with the choices made by then; nobody may pass without one
+        raise ValueError("Choose your Militarism (20.1) in the Actions panel before you pass: "
+                         "an army step, or one of your forts kept from degrading")
 
     # Admin-rating cap: the ruler's admin number is the maximum number of
     # regular cards the player may keep in hand when passing. Treasures and

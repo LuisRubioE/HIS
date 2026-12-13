@@ -44,12 +44,23 @@ def _units(gv, sid: str, powers) -> int:
     return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if q in (powers or []))
 
 
+def _same_side(gv, q: str, b: str) -> bool:
+    """q fights on b's side: the same power, or friendly either way (a minor is
+    friendly to its ally, not by itself). Two powers with no player (a minor and
+    the independents) are not on one side for that alone."""
+    if q == b:
+        return True
+    if E.player_of(q) is None and E.player_of(b) is None:
+        return False
+    return E.friendly(gv, q, b) or E.friendly(gv, b, q)
+
+
 def besieging_allies(gv, sid: str, besiegers) -> List[str]:
     """The powers with land units in the space, not yet among the besiegers but
     friendly to them (an allied minor's units that came with the besieger, or
     joined it later): they are outside with the besiegers, never inside."""
     return sorted(q for q, f in E.land_at(gv, sid).items()
-                  if q not in besiegers and f["units"] and any(E.friendly(gv, q, b) or E.friendly(gv, b, q) for b in besiegers))
+                  if q not in besiegers and f["units"] and any(_same_side(gv, q, b) for b in besiegers))
 
 
 def inside_powers(gv, sid: str, besiegers) -> List[str]:
@@ -57,7 +68,7 @@ def inside_powers(gv, sid: str, besiegers) -> List[str]:
     out each time, not kept from the start: an empty fortification may be
     garrisoned later (an event, a relief force)."""
     return [q for q, f in E.land_at(gv, sid).items()
-            if q not in besiegers and not any(E.friendly(gv, q, b) or E.friendly(gv, b, q) for b in besiegers)
+            if q not in besiegers and not any(_same_side(gv, q, b) for b in besiegers)
             and (f["units"] or f["leaders"])]   # both ways: a minor is friendly to its ally, not by itself (12 Dec 2026)
 
 
@@ -66,9 +77,9 @@ def besiegeable(gv, turn, sid: str, powers) -> bool:
     if not E.fortified(gv, sid):
         return False
     ctrl = E.board(gv, turn).controller(sid)
-    if any(ctrl == p or E.friendly(gv, p, ctrl) for p in powers):
+    if any(ctrl and _same_side(gv, p, ctrl) for p in powers):
         return False
-    return ctrl in (None, "independent") or any(E.at_war(gv, p, ctrl) for p in powers)
+    return ctrl is None or ctrl in E.INDEPENDENT_CONTROL or any(E.at_war(gv, p, ctrl) for p in powers)
 
 
 def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], def_powers, turn: int,
@@ -88,9 +99,9 @@ def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
         if s in blocked or not b.in_play(s):
             continue
         c = b.controller(s)
-        if not any(c == q or E.friendly(gv, q, c) for q in powers):
+        if not any(c and _same_side(gv, q, c) for q in powers):
             continue
-        if any(not (r in powers or any(E.friendly(gv, q, r) for q in powers))
+        if any(not (r in powers or any(_same_side(gv, r, q) for q in powers))
                for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
             continue
         out.append(s)
@@ -132,6 +143,7 @@ def begin(gv: dict, turn: int, sid: str, player: str) -> Tuple[dict, dict]:
         raise E.Refused("You have no units there")
     if not besiegeable(gv, turn, sid, powers):
         raise E.Refused("The space is not held by an enemy at war with you, nor independent")
+    powers = powers + besieging_allies(gv, sid, powers)      # an allied minor's units there besiege too
     outside = _units(gv, sid, powers)
     inside_p = inside_powers(gv, sid, powers)
     inside = _units(gv, sid, inside_p)
@@ -163,7 +175,7 @@ def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
         inside = _units(gv, sid, inside_powers(gv, sid, siege["powers"]))
         ctrl = b.controller(sid)
         name = mv.place_name(sid)
-        if ctrl in siege["powers"] or any(E.friendly(gv, q, ctrl) for q in siege["powers"]):
+        if ctrl and any(_same_side(gv, ctrl, q) for q in siege["powers"]):
             s.pop(sid)
             events.append({"space": name, "result": "taken", "besieger": siege["besieger"]})
             continue

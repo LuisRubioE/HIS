@@ -4125,6 +4125,9 @@ def tm_combat(
         raise HTTPException(400, "TM only")
     if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
+    if not any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
+        # 13 Dec 2026: the free combat form is gone; battles, sieges and assaults are the server's
+        raise HTTPException(403, "Battles and assaults are resolved by the server: move into the enemy, or assault from the action menu")
     try:
         res = deck_engine.tm_combat_roll(data.kind, data.attacker, data.defender, data.strategic, data.mod,
                                          rng=rng_for(db, game))

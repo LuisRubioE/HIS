@@ -936,11 +936,24 @@ conserva todo.
   servidor tira todos los dados de las reglas (verificables). Lo conserva el moderador como salida a mano
   (lo que queda a mano en los eventos parciales, una errata, un caso no previsto). Sólo la página: la ruta
   `/dice` sigue abierta.
-- El formulario libre «⚔ Combat» del panel de un espacio (13 de diciembre): sólo para el moderador mientras
-  el servidor resuelve los movimientos hacia el enemigo (si el moderador lo apaga, vuelve para todos). Ya
-  no ofrece la carga de caballería fuera de la batalla campal, y una menor cuenta en el bando del jugador
-  al que está aliada (Venecia con el musulmán en Ragusa).
+- El formulario libre «⚔ Combat» del panel de un espacio: retirado (13 de diciembre, decisión del dueño).
+  La ruta `/tm/combat` sólo la acepta el moderador. Las batallas, los asedios y los asaltos son del servidor.
+- Ragusa (13 de diciembre): su casa es un espacio independiente (21.8) para el asedio, el movimiento y el
+  control (`E.INDEPENDENT_CONTROL`); «Begin siege» la rechazaba, y por eso los jugadores no tenían camino
+  y usaban el formulario libre. La fila «Assault fortified space» del menú ofrece también las plazas con
+  tropas propias y sin asedio registrado («begins the siege»): lo inicia y abre el asalto.
+- Asedios: dos potencias sin jugador (una menor y los independientes) no son del mismo bando por eso
+  solo (`sieges._same_side`).
 - Asedios (13 de diciembre): las unidades de una menor aliada que estén en el espacio sitiado sitian con su
   aliado (`sieges.besieging_allies`, en cada recuento), aunque llegaran después; y nunca se cuentan dentro
   como defensores: la amistad de una menor con su aliado se mira en los dos sentidos.
 - Pendiente de decidir: las acciones a mano del panel de asentamientos (→ Hand, Discard, loot, Refill).
+
+
+## 34. IE: Militarism antes de pasar (13 de diciembre)
+
+Informe de staging: al avanzar el turno el servidor corrió el End Phase (los fuertes degradados, 20.2) con
+las elecciones de Militarism (20.1) que hubiera, y nadie había elegido. Ahora nadie pasa sin haber elegido
+su Militarism del turno (un paso de ejército o un fuerte que no degrade), y el botón «Run End Phase steps»
+no corre hasta que todas las potencias hayan elegido. El panel lo avisa. El caso guionizado de IE se
+regeneró (`--seed 1 --turns 3`: el guion elige «army» antes de pasar; 204 acciones aceptadas).

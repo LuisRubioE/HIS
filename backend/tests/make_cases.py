@@ -586,6 +586,8 @@ def main(argv=None) -> int:
                 cards = hand(f)
                 roll = rnd.random()
                 if not cards or roll < 0.08:
+                    if a.code == "ie":      # 20.1: nobody passes without a Militarism choice (13 Dec 2026)
+                        act(f, "POST", f"/games/{gid}/ie/militarism", json={"kind": "army"})
                     act(f, "POST", f"/games/{gid}/end-turn")
                     passed.add(f)
                 elif roll < 0.50:
@@ -623,6 +625,9 @@ def main(argv=None) -> int:
                                 for c in hand(f):
                                     if c.get("card", {}).get("name") == part:
                                         play(c)
+                            continue
+                        if "Choose your Militarism" in r.text:     # IE 20.1
+                            act(f, "POST", f"/games/{gid}/ie/militarism", json={"kind": "army"})
                             continue
                         m = re.search(r"Play (\d+) more before passing", r.text)
                         if m:   # PIP: over the admin limit, play down to it

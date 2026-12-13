@@ -48,7 +48,7 @@ from . import spring as sp
 # 21.8, 9.4: independent spaces may be entered at any time, and "the Guanches
 # can be attacked without a declaration of war like the Independents"; tribal
 # units are independents too (21.8).
-INDEPENDENT = (None, "independent", "guanche", "tribal")
+INDEPENDENT = (None, "independent", "guanche", "tribal", "ragusa")   # Ragusa's home: 21.8
 STRAITS = {frozenset(("alboran", "cadiz")): ("tangier", "ceuta", "gibraltar"),
            frozenset(("tyrrhenian", "central_med")): ("messina",)}
 CANARY_SEA = "canaries"

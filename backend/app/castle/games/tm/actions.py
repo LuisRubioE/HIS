@@ -484,7 +484,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             owner = b.player_of(c)
             if owner == player:
                 continue
-            if not (c in ("independent", None) or c in E.INDEPENDENT_POWERS or any(E.at_war(gv, p, c) for p in pw)
+            if not (c in ("independent", None) or c in E.INDEPENDENT_CONTROL or any(E.at_war(gv, p, c) for p in pw)
                     or (player == "portugal" and c == "beltranejos") or (player == "france" and c == "catalonia")):
                 continue
             if any(E.player_of(q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):

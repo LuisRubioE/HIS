@@ -262,6 +262,9 @@ def mover_powers(picks: list) -> List[str]:
 
 
 INDEPENDENT_POWERS = ("independent", "guanche", "tribal")
+# the controllers of independent spaces: Ragusa's home is independent too (21.8; its
+# garrison and squadron are independent units), the staging report of 13 Dec 2026
+INDEPENDENT_CONTROL = INDEPENDENT_POWERS + ("ragusa",)
 
 
 def uprising_spaces(gv) -> set:

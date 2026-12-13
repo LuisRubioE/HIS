@@ -171,10 +171,16 @@ def test_the_button_with_a_militarism_choice(new_game, admin_api, player_api, db
     r = france("POST", f"/games/{gid}/ie/militarism", json={"kind": "fort", "space": "champagne"},
                params={"faction": "france"}).json()
     assert r["militarism"]["space"] == "champagne"
+    # 13 Dec 2026: not before every power has chosen (the forts would degrade without their choice)
+    early = france("POST", f"/games/{gid}/ie/end-phase-steps", ok=False)
+    assert early.status_code == 400 and "still to choose" in early.json()["detail"] and "France" not in early.json()["detail"]
+    for f in FACTIONS["ie"]:
+        if f != "france":
+            player_api(f"p{FACTIONS['ie'].index(f) + 1}")("POST", f"/games/{gid}/ie/militarism", json={"kind": "army"}, params={"faction": f})
     rep = france("POST", f"/games/{gid}/ie/end-phase-steps").json()
     ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["ie_markers"]
     assert [m["space"] for m in ms if m["type"] == "fort"] == ["champagne"]
-    assert rep["militarism"] == {"france": {"kind": "fort", "space": "champagne"}}
+    assert rep["militarism"]["france"] == {"kind": "fort", "space": "champagne"}
     again = france("POST", f"/games/{gid}/ie/end-phase-steps", ok=False)
     assert again.status_code == 400 and "already" in again.json()["detail"]
     late = france("POST", f"/games/{gid}/ie/militarism", json={"kind": "army"}, params={"faction": "france"}, ok=False)
@@ -198,3 +204,18 @@ def test_not_in_the_great_war(new_game, admin_api, player_api):
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"great_war": True}})
     r = admin_api("POST", f"/games/{gid}/ie/end-phase-steps", ok=False)
     assert r.status_code == 400 and "Great War" in r.json()["detail"]
+
+
+def test_nobody_passes_without_a_militarism_choice(new_game, admin_api, player_api, db):
+    """The staging report of 13 Dec 2026: the turn advance ran the End Phase (the forts
+    degraded) before the players had chosen; now each chooses before passing."""
+    gid = _setup(new_game, admin_api)
+    pl = db.query(cm.CastleGamePlayer).filter_by(game_id=gid, faction="germany").one()
+    for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, held_by_player_id=pl.id, state="in_hand"):
+        i.state, i.held_by_player_id = "discarded", None          # nothing left to play first
+    db.commit()
+    who = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
+    r = who("POST", f"/games/{gid}/end-turn", params={"faction": "germany"}, ok=False)
+    assert r.status_code == 400 and "Militarism" in r.json()["detail"]
+    who("POST", f"/games/{gid}/ie/militarism", json={"kind": "army"}, params={"faction": "germany"})
+    assert who("POST", f"/games/{gid}/end-turn", params={"faction": "germany"}).status_code == 200

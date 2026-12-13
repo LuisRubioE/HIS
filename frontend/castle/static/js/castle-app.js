@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=104';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=120';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=121';
 import { renderIeMap, ieBusy } from './ie-map.js?v=21';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -13316,7 +13316,8 @@ function _ieEndPhaseRow(game, me) {
   return `<div style="margin-top:.4rem">
       <label class="text-sm" style="display:block" title="20.1 Militarism: in the end phase gain one army step (reserve or standing, like a 1 CP recruitment; you place it by hand) or keep one of your forts from degrading. Level 3 forts always degrade.">Militarism (20.1):
         <select id="mil-choice" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem">${opts.join('')}</select></label>
-      <button class="btn-ghost btn-sm" id="end-steps-btn" style="margin-top:.3rem" title="CASTLE degrades the forts (20.2) except those maintained, sets every manpower marker from the keys with the tables of the player displays (20.5; armies over the limit are listed, you remove them), returns 1 turn truces and flips 2 turn ones (20.7), flips WoIs from 0 to +1 and announces the independences, done by hand (20.8), and lowers World Tension (20.10). Once per turn; if nobody presses it, it runs when the turn advances.">Run End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10)</button>
+      ${cur ? '' : '<div class="text-xs" style="color:#8a5a00;margin-top:.2rem">⚠ Choose it before you pass: the End Phase runs when the turn advances (or with the button below, once every power has chosen).</div>'}
+      <button class="btn-ghost btn-sm" id="end-steps-btn" style="margin-top:.3rem" title="CASTLE degrades the forts (20.2) except those maintained, sets every manpower marker from the keys with the tables of the player displays (20.5; armies over the limit are listed, you remove them), returns 1 turn truces and flips 2 turn ones (20.7), flips WoIs from 0 to +1 and announces the independences, done by hand (20.8), and lowers World Tension (20.10). Once per turn, when every power has chosen its Militarism; if nobody presses it, it runs when the turn advances.">Run End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10)</button>
     </div>`;
 }
 
