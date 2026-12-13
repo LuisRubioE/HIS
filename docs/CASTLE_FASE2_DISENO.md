@@ -936,4 +936,11 @@ conserva todo.
   servidor tira todos los dados de las reglas (verificables). Lo conserva el moderador como salida a mano
   (lo que queda a mano en los eventos parciales, una errata, un caso no previsto). Sólo la página: la ruta
   `/dice` sigue abierta.
+- El formulario libre «⚔ Combat» del panel de un espacio (13 de diciembre): sólo para el moderador mientras
+  el servidor resuelve los movimientos hacia el enemigo (si el moderador lo apaga, vuelve para todos). Ya
+  no ofrece la carga de caballería fuera de la batalla campal, y una menor cuenta en el bando del jugador
+  al que está aliada (Venecia con el musulmán en Ragusa).
+- Asedios (13 de diciembre): las unidades de una menor aliada que estén en el espacio sitiado sitian con su
+  aliado (`sieges.besieging_allies`, en cada recuento), aunque llegaran después; y nunca se cuentan dentro
+  como defensores: la amistad de una menor con su aliado se mira en los dos sentidos.
 - Pendiente de decidir: las acciones a mano del panel de asentamientos (→ Hand, Discard, loot, Refill).

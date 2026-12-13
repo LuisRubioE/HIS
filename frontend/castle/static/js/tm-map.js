@@ -510,7 +510,9 @@ function renderPanel() {
   let h = `<div class="tm-panel-head"><strong>${ESC(placeName(place))}</strong>`;
   if (sp) h += ` <span class="text-muted text-xs">${TYPE_LABEL[sp.type] || ''} · ${ESC(powerName(sp.home))}${sp.home2 ? ' / ' + ESC(powerName(sp.home2)) : ''} home</span>`;
   if (sp?.ports?.length) h += ` <span class="text-muted text-xs">⚓ ${sp.ports.map(z => ESC(placeName(z))).join(' · ')}${sp.riverPort ? ' (while you hold Jerez)' : ''}</span>`;
-  h += `${!ro && sp ? '<button class="btn-secondary btn-sm" data-act="combat" title="Battle, assault, interception or avoid battle: the server rolls" style="margin-left:auto">⚔ Combat</button>' : ''}<button class="btn-ghost btn-sm" data-act="close" style="margin-left:${!ro && sp ? '.3rem' : 'auto'}">✕</button></div>`;
+  // the free combat form: with the moves into the enemy resolved by the server, only the moderator's (a correction by hand)
+  const freeCombat = !ro && sp && (S.ctx.canEnable() || ((S.game.game_variables || {}).tm_rules || {}).engagement === false);
+  h += `${freeCombat ? '<button class="btn-secondary btn-sm" data-act="combat" title="Moderator: a battle, assault, interception or avoid battle by hand; the server rolls" style="margin-left:auto">⚔ Combat</button>' : ''}<button class="btn-ghost btn-sm" data-act="close" style="margin-left:${freeCombat ? '.3rem' : 'auto'}">✕</button></div>`;
 
   // control: who holds it, and a picker that sets the right marker
   if (sp) {
@@ -1783,15 +1785,18 @@ function renderHolyWar(box) {
 function forcesHere(place) {
   const sides = {};
   const side = (k) => (sides[k] = sides[k] || { reg: 0, mil: 0, cav: 0, art: 0, br: 0, leaders: [] });
+  // a minor power fights on the side of the player it is allied to (21.3): Venice with the Muslim, say
+  const mins = (S.game.game_variables || {}).tm_minors || {};
+  const sideOf = (pw) => playerOf(pw) || playerOf(mins[pw]?.control) || pw;
   S.markers.filter(m => m.space === place).forEach(m => {
     if (m.kind === 'unit') {
       const c = S.def.catalog[m.ctype]; if (!c || c.unit === 'ns') return;
-      const s = side(playerOf(c.power) || c.power), v = Number(m.v) || 1;
+      const s = side(sideOf(c.power)), v = Number(m.v) || 1;
       if (c.unit === 'cav') s.cav += v; else if (c.unit === 'art') s.art += v;
       else if (m.face === 'M') s.mil += v; else s.reg += v;
     } else if (m.kind === 'leader') {
       const l = leaderOf(m.id); if (!l || l.naval) return;
-      const s = side(playerOf(l.power) || l.power);
+      const s = side(sideOf(l.power));
       s.leaders.push(l.name); s.br = Math.max(s.br, Number(l.battle) || 0);
     }
   });
@@ -1811,7 +1816,7 @@ function openCombat(place) {
       ${num('reg', s.reg, 'regular infantry (Military Orders and Morisco regulars too)')}${num('mil', s.mil, 'militia')}${num('cav', s.cav, 'cavalry')}${num('art', s.art, 'siege artillery')}
       <label class="tm-cb-f" title="the best Battle Rating among its leaders">leader <input type="number" min="0" data-s="${who}" data-f="br" value="${s.br}"></label>
       <span class="text-muted text-xs">${s.leaders.length ? ESC(s.leaders.join(', ')) : 'no leader'}</span>
-      <div class="tm-cb-row"><label><input type="checkbox" data-s="${who}" data-f="charge"> cavalry charge</label>
+      <div class="tm-cb-row"><label class="tm-cb-charge"><input type="checkbox" data-s="${who}" data-f="charge"> cavalry charge</label>
         <label class="tm-cb-f" title="Combat cards: dice added or taken away">± dice <input type="number" data-s="${who}" data-f="dice_adj" value="0"></label>
         <label class="tm-cb-f" title="Combat cards: hits added or taken away">± hits <input type="number" data-s="${who}" data-f="hits_adj" value="0"></label>
         <input type="text" data-s="${who}" data-f="note" placeholder="cards played…" class="tm-cb-note"></div></fieldset>`;
@@ -1832,6 +1837,8 @@ function openCombat(place) {
     const k = kindSel.value;
     box.querySelector('#tm-cb-strat-l').style.display = k === 'field' ? '' : 'none';
     box.querySelector('#tm-cb-mod-l').style.display = (k === 'intercept' || k === 'avoid') ? '' : 'none';
+    // the cavalry charge is a field battle's (14): never in an assault, an interception or avoid battle
+    box.querySelectorAll('.tm-cb-charge').forEach(l => { l.style.display = k === 'field' ? '' : 'none'; if (k !== 'field') l.querySelector('input').checked = false; });
   };
   kindSel.addEventListener('change', sync); sync();
   box.querySelectorAll('select[data-f="side"]').forEach(sel => sel.addEventListener('change', () => {

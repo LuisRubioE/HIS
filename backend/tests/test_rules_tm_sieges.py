@@ -128,3 +128,19 @@ def test_an_empty_siege_garrisoned_later_counts_those_who_came_in():
     gv["tm_markers"] += [{"kind": "unit", "space": to, "ctype": "castile.inf.1", "v": 1, "face": "M"} for _ in range(3)]
     new, ev = SG.check(gv, 1)
     assert ev and ev[0]["result"] == "broken" and ev[0]["inside"] == 3
+
+
+def test_an_allied_minor_s_units_there_besiege_with_their_ally_never_inside():
+    """12 Dec 2026 (Ragusa: the Venetians who came with the Muslim): an allied
+    minor's units in the besieged space count with the besiegers, never as defenders."""
+    frm, to, side, other = _find("fortified")
+    gv = _siege(_board(portugal=[(to, 2, None)], castile=[(to, 3, None)]), to, 2, 3)
+    gv["tm_markers"] += [{"kind": "unit", "space": to, "ctype": "venice.reg.1w", "v": 1, "face": "R"} for _ in range(2)]
+    gv["tm_minors"] = {"venice": {"control": "portugal"}}
+    assert SG.inside_powers(gv, to, ["portugal"]) == ["castile"]           # not inside, whichever way it is asked
+    assert SG.besieging_allies(gv, to, ["portugal"]) == ["venice"]
+    new, ev = SG.check(gv, 1)
+    assert ev == [] and new["tm_sieges"][to]["powers"] == ["portugal", "venice"]   # 4 outside against 3: it holds
+    gv["tm_minors"] = {"venice": {"control": None}}                         # not allied: no help
+    new, ev = SG.check(gv, 1)
+    assert ev and ev[0]["result"] == "broken"

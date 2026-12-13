@@ -44,12 +44,21 @@ def _units(gv, sid: str, powers) -> int:
     return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if q in (powers or []))
 
 
+def besieging_allies(gv, sid: str, besiegers) -> List[str]:
+    """The powers with land units in the space, not yet among the besiegers but
+    friendly to them (an allied minor's units that came with the besieger, or
+    joined it later): they are outside with the besiegers, never inside."""
+    return sorted(q for q, f in E.land_at(gv, sid).items()
+                  if q not in besiegers and f["units"] and any(E.friendly(gv, q, b) or E.friendly(gv, b, q) for b in besiegers))
+
+
 def inside_powers(gv, sid: str, besiegers) -> List[str]:
     """Who is inside: every power in the space not on the besiegers' side. Worked
     out each time, not kept from the start: an empty fortification may be
     garrisoned later (an event, a relief force)."""
     return [q for q, f in E.land_at(gv, sid).items()
-            if q not in besiegers and not any(E.friendly(gv, q, b) for b in besiegers) and (f["units"] or f["leaders"])]
+            if q not in besiegers and not any(E.friendly(gv, q, b) or E.friendly(gv, b, q) for b in besiegers)
+            and (f["units"] or f["leaders"])]   # both ways: a minor is friendly to its ally, not by itself (12 Dec 2026)
 
 
 def besiegeable(gv, turn, sid: str, powers) -> bool:
@@ -147,6 +156,9 @@ def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
     for sid, siege in sorted(s.items()):
         if sid == busy:
             continue                                  # a move or battle there is still being resolved
+        joined = besieging_allies(gv, sid, siege["powers"])
+        if joined:                                    # 12 Dec 2026: an allied minor's units there besiege too
+            siege = s[sid] = dict(siege, powers=list(siege["powers"]) + joined)
         outside = _units(gv, sid, siege["powers"])
         inside = _units(gv, sid, inside_powers(gv, sid, siege["powers"]))
         ctrl = b.controller(sid)
@@ -223,7 +235,7 @@ def refresh(db, game, user_id=None, user_name="system") -> List[dict]:
     if getattr(game, "game_type_code", None) != "tm" or not (gv.get("tm_sieges") or gv.get("tm_siege_retreats")):
         return []
     new, events = check(copy.deepcopy(gv), game.current_turn or 1)
-    if not events:
+    if not events and new == gv:
         return []
     game.game_variables = new
     from sqlalchemy.orm.attributes import flag_modified
