@@ -473,8 +473,14 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         if len(cs) < 2:
                             finding("STUCK", f"headlines: {f} has fewer than two cards", len(cs))
                             continue
+                        heads = [c for c in cs if (c.get("card") or {}).get("card_type") in ("home", "mandatory", "event")]
+                        if not heads:
+                            finding("STUCK", f"headlines: {f} has no card that may be a Headline",
+                                    [(c.get("card") or {}).get("card_type") for c in main])
+                            continue
                         for _try in range(4):
-                            h, sp = rnd.sample(cs, 2)
+                            h = rnd.choice(heads)
+                            sp = rnd.choice([c for c in cs if c is not h] or [c for c in main if c is not h])
                             rs = act(f, "POST", f"/games/{gid}/tm/headlines/submit",
                                      json={"headline_card_instance_id": h["id"], "support_card_instance_id": sp["id"]})
                             if rs.status_code < 300:
