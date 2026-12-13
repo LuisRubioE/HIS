@@ -475,10 +475,12 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                             continue
                         for _try in range(4):
                             h, sp = rnd.sample(cs, 2)
-                            if act(f, "POST", f"/games/{gid}/tm/headlines/submit",
-                                   json={"headline_card_instance_id": h["id"], "support_card_instance_id": sp["id"]}).status_code < 300:
+                            rs = act(f, "POST", f"/games/{gid}/tm/headlines/submit",
+                                     json={"headline_card_instance_id": h["id"], "support_card_instance_id": sp["id"]})
+                            if rs.status_code < 300:
                                 moved = True
                                 break
+                            last_head["why"] = f"{f} submit: {rs.text[:300]}"
                     if not moved:
                         return
                     continue

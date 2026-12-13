@@ -63,3 +63,25 @@ def test_the_route_moves_and_refuses(new_game, admin_api, db):
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_move").count() == 1
     bad = admin_api("POST", f"/games/{gid}/tm/move", json={"from": "santarem", "to": "portuguese", "picks": [{"cls": cls, "n": 1}]}, ok=False)
     assert bad.status_code == 400
+
+
+def test_an_overdrawn_class_still_moves_its_own_counters():
+    """Losses beyond the pool leave a class overdrawn: no change can be made, yet
+    the very counters of a stack still move (audit: a Portuguese battle could not
+    close, every answer was refused for the pool split)."""
+    from app.castle.games.tm import moves as mv, spring as sp
+    cat = sp._d()["catalog"]
+    ms = [{"kind": "unit", "space": "lisboa", "ctype": "portugal.inf.1", "v": 1, "face": "R"},
+          {"kind": "unit", "space": "lisboa", "ctype": "portugal.inf.2", "v": 2, "face": "R"},
+          {"kind": "unit", "space": "evora", "ctype": "portugal.inf.1", "v": 1, "face": "R"}]
+    for ct, c in cat.items():
+        if ct.startswith("portugal.inf."):
+            ms += [{"kind": "unit", "space": "porto", "ctype": ct, "v": int(ct.rsplit(".", 1)[1]), "face": "R"}
+                   for _ in range(int(c["count"]))]
+    nxt, err = mv._shift(ms, "lisboa", "portugal|inf|R", 3, "evora")
+    assert err is None
+    assert sum(m["v"] for m in nxt if m["space"] == "evora" and m["ctype"].startswith("portugal")) == 4
+    assert not [m for m in nxt if m["space"] == "lisboa"]
+    nxt, err = mv._shift(ms, "lisboa", "portugal|inf|R", 2, "evora")
+    assert err is None and [m["v"] for m in nxt if m["space"] == "lisboa"] == [1]
+    assert mv._split_options(ms, "lisboa", "portugal|inf|R") == [1, 2, 3]

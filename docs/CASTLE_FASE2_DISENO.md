@@ -1015,3 +1015,20 @@ puede (`acting.tm_manual_only_moderator`, 403 para los demás):
 Lo hace el servidor por las reglas (eventos, 8.4, 18.8, fundar asentamientos). Siguen abiertos: descartar
 una carta de la propia mano (límite de administración al pasar) y mostrar la mano. Los demás juegos, sin
 cambio. Pruebas: `tests/test_tm_manual_locks.py`.
+
+
+## 37. TM: lo que encontró la auditoría de partidas completas (13 de diciembre)
+
+Tres partidas simuladas hasta el turno 7 (semillas 21 a 23, unas 1 100 acciones aceptadas cada una)
+con los jugadores contestando como lo haría una persona. Errores reales corregidos:
+- **Mover con una clase sobregirada.** Si una pérdida se tomó más allá de la reserva (5.3, `beyond_pool`),
+  ya no se podía «dar cambio» y ni siquiera mover la misma ficha: una batalla de Portugal no podía cerrarse.
+  Ahora, si no hay cambio posible, se mueven las fichas mismas que suman lo pedido (`moves._subset`,
+  `subsetOf` en la página); las cantidades que pueden moverse las incluyen.
+- **Crown of Aragon (TM-007) y Rise of France (TM-010).** El límite de la formación (5.0) se comprobaba al
+  elegir el destino, cuando ya no se podían cambiar las unidades; ahora se rechaza en el paso de las unidades.
+- **Isabella Dies (TM-038).** El formulario pedía 3 cartas al repartir; si España daba antes dos a sus
+  Headlines, ya no tenía 3 y la respuesta era imposible. Ahora muestra las que tenga, hasta 3.
+
+Artefactos de la propia auditoría, no del juego: French Court Intrigue (el número de casas depende del modo
+elegido) y The Plague (las dos casillas dependen de la primera) se validan al responder, como en la mesa.

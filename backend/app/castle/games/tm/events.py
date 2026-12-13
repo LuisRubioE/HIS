@@ -1114,17 +1114,26 @@ def _split_begin(port, player):
 
 def _split_finish(port, player, p, answers):
     if p["data"].get("step") == "show":
+        # the hand may have shrunk since the form was set (a headline given, a card played):
+        # Spain shows what it can, up to 3
+        have = len([c for c in getattr(port, "hand_cards", lambda f: [])("spain") if not c.get("home")])
+        f = _field(p, "show")
+        if have < f["min"]:
+            if not have:
+                port.log("tm_event", {"nid": "TM-038", "player": "spain", "note": "Spain has no card left to show to France"})
+                return None
+            f["min"] = f["max"] = have
         ids = _hand_chosen(port, p, answers, "show")
         getattr(port, "show_cards", lambda a, b, i: None)("spain", "france", ids)
         opts = [{"value": str(i), "label": f"The {('first', 'second', 'third')[k]} card Spain showed you"} for k, i in enumerate(ids)]
         return _form("Isabella Dies, Crown of Castile Split", [_pick("keep", "Keep for yourself", opts)],
-                     text="Spain shows you three cards (in your shown cards, in this order): keep one.") \
+                     text="Spain shows you its cards (in your shown cards, in this order): keep one.") \
             | {"who": "france", "data": {"step": "keep", "ids": ids}}
     cid = int(_chosen(answers, _field(p, "keep"))[0])
     if cid not in [int(x) for x in p["data"].get("ids") or []]:
         raise Refused("One of the cards Spain showed")
     getattr(port, "give_card", lambda a, b, i: None)("spain", "france", cid)
-    port.log("tm_event", {"nid": "TM-038", "player": "france", "note": "France keeps one of the three cards Spain showed it"})
+    port.log("tm_event", {"nid": "TM-038", "player": "france", "note": "France keeps one of the cards Spain showed it"})
     return None
 
 
@@ -2369,6 +2378,10 @@ def _evmove_step(port, player, p, answers):
                 can = ", ".join(str(x) for x in opts[c]["options"]) or "none"
                 raise Refused(f"{mv.cls_label(c)}: the counters cannot split {k} off that stack; amounts that can move: {can}")
         n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
+        lim, bonus = SPR.formation_limit([{"id": l} for l in lids], [])
+        if n > lim + (bonus if any(c.split("|")[1] == "cav" for c in amounts) else 0):
+            # refused here, while the units can still be picked again (5.0)
+            raise Refused(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
         dests = SPR.event_destinations(_shim(port), d["power"], d["origin"], n, **(d.get("priv") or {}))
         if not dests:
             raise Refused("No space can be reached with that formation")

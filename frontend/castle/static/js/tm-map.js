@@ -268,11 +268,27 @@ function persist(label) {
 // counters on both sides are re-made from those stacks plus the pool, so a 6
 // can leave a 4 behind and send a 2. Returns an error text, or null with
 // S.markers updated; the caller saves.
+// Counters of the stack whose values add up to n exactly (fewest first), or null.
+function subsetOf(stack, n) {
+  const best = new Map([[0, []]]);
+  for (const m of [...stack].sort((a, b) => (b.v || 0) - (a.v || 0))) {
+    for (const [s, picked] of [...best]) {
+      const k = s + (m.v || 0);
+      if (k <= n && !best.has(k)) best.set(k, picked.concat([m]));
+    }
+  }
+  return best.get(n) || null;
+}
 function shiftUnits(from, cls, n, to) {
   const T = sum(stackAt(from, cls));
   if (n < 1 || n > T) return 'Nothing to move.';
   const D = sum(stackAt(to, cls));
-  const next = remake(cls, [{ place: from, total: T - n }, { place: to, total: D + n }]);
+  let next = remake(cls, [{ place: from, total: T - n }, { place: to, total: D + n }]);
+  if (!next) {
+    // no change can be made (the class may be overdrawn): the very counters that add up to n still move
+    const moving = subsetOf(stackAt(from, cls), n);
+    if (moving) next = S.markers.map(m => moving.includes(m) ? { ...m, space: to } : m);
+  }
   if (!next) {
     return `${clsLabel(cls)}: the pool has no counters left to split ${n} off ${T}. `
       + `Amounts that can move: ${splitOptions(from, cls).join(', ') || 'none'}.`;
@@ -283,7 +299,11 @@ function shiftUnits(from, cls, n, to) {
 // How the stack at `from` would be re-made to send n away: [stay values, go values], or null.
 function splitPreview(from, cls, n) {
   const T = sum(stackAt(from, cls));
-  const next = remake(cls, [{ place: from, total: T - n }, { place: '__away__', total: n }]);
+  let next = remake(cls, [{ place: from, total: T - n }, { place: '__away__', total: n }]);
+  if (!next) {
+    const moving = subsetOf(stackAt(from, cls), n);
+    if (moving) next = S.markers.map(m => moving.includes(m) ? { ...m, space: '__away__' } : m);
+  }
   if (!next) return null;
   const vals = (p) => next.filter(m => m.kind === 'unit' && m.space === p && clsOf(m) === cls).map(m => m.v).sort((a, b) => b - a);
   return [vals(from), vals('__away__')];

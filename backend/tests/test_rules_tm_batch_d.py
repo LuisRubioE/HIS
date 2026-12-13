@@ -380,6 +380,41 @@ def test_castile_split_shows_three_cards_to_france(new_game, db):
     db.rollback()
 
 
+def test_castile_split_shows_what_is_left_once_the_hand_shrinks(new_game, db):
+    """The form asks for 3, then Spain gives two cards to its headline: it shows the 2
+    it holds (audit: 'choose 3' could never be answered, the turn stuck)."""
+    from app.castle import models as cm
+    from app.castle.games.tm.events_db import EventPort
+    g = new_game("tm")
+    game = db.get(cm.CastleGame, g["id"])
+    ps = {p.faction: p for p in game.players}
+    for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="in_hand", held_by_player_id=ps["spain"].id):
+        i.state, i.held_by_player_id = "discarded", None
+    ins = []
+    for k in range(4):
+        i = cm.CastleGameCardInstance(game_id=game.id, card_id=_card(db, f"TM-08{k}", f"C{k}").id, deck_type="main",
+                                      state="in_hand", held_by_player_id=ps["spain"].id)
+        db.add(i)
+        db.flush()
+        ins.append(i)
+    gv = dict(game.game_variables or {})
+    gv["tm_castile_split"] = {"turn": (game.current_turn or 1) - 1}
+    gv["rulers"] = dict(gv.get("rulers") or {}, spain="ferdinand_ii")
+    de._tm_save_gv(db, game, gv)
+    port = EventPort(db, game, None, "t")
+    p = EV.castile_split_due(port)
+    assert _field_of(p, "show")["min"] == 3
+    for i in ins[:2]:
+        i.state = "discarded"
+        i.held_by_player_id = None
+    db.flush()
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"show": [str(ins[2].id)]})
+    p = EV.answer(port, "spain", {"show": [str(ins[2].id), str(ins[3].id)]})
+    assert p["asks"] == "france" and len(_field_of(p, "keep")["options"]) == 2
+    db.rollback()
+
+
 # ── TM-049: a boarded Nao serves its captor, and may be recaptured ─────────
 
 def test_boarded_nao_serves_its_captor_and_is_recaptured():
@@ -638,3 +673,20 @@ def test_after_the_surrender_the_moriscos_act_in_one_impulse_a_turn():
     assert not any("one impulse a turn" in w for w in MC.check(gv2, 1, "setenil", "zahara", picks)["warnings"])
     gv2["tm_impulse"]["log"].append({"n": 2, "player": "muslim", "kind": "ops", "cp": 2})
     assert any("one impulse a turn" in w for w in MC.check(gv2, 1, "setenil", "zahara", picks)["warnings"])
+
+
+def test_an_event_move_too_big_for_its_leader_is_refused_at_the_units_step():
+    """5.0: more units than the leader commands is refused while the units can be
+    picked again (before, the destination step refused it, with no way back: audit)."""
+    from tests.test_rules_tm_events import FakeHands
+    gv = _gv(castile=[("seville", 8, None)])
+    port = FakeHands(gv)
+    _play(port, "TM-007", "spain")
+    EV.answer(port, "spain", {"option": "move"})
+    p = EV.answer(port, "spain", {"from": "castile|seville"})
+    boxes = [o["value"] for o in _field_of(p, "units")["options"] if o["value"].startswith("castile|inf|R|")]
+    with pytest.raises(EV.Refused, match="Too many units, 6"):
+        EV.answer(port, "spain", {"units": boxes[:6], "leader": []})
+    assert port._gv["tm_event"]["data"]["step"] == "mv_units"
+    p = EV.answer(port, "spain", {"units": boxes[:4], "leader": []})
+    assert _field_of(p, "dest")["options"]

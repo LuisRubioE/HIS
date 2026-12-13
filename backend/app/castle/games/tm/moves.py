@@ -181,10 +181,23 @@ def _nao_settlement_block(gv: dict, ms: list, to: str, picks: list) -> Optional[
     return None
 
 
+def _subset(stack: list, n: int) -> Optional[list]:
+    """Counters of the stack whose values add up to n exactly (fewest first), or None."""
+    best = {0: []}
+    for m in sorted(stack, key=lambda x: -int(x.get("v") or 0)):
+        for s, picked in list(best.items()):
+            k = s + int(m.get("v") or 0)
+            if k <= n and k not in best:
+                best[k] = picked + [m]
+    return best.get(n)
+
+
 def _split_options(ms: list, frm: str, cls: str) -> List[int]:
     from .spring import _remake
-    t = _sum(_stack(ms, frm, cls))
-    return [k for k in range(1, t + 1) if _remake(ms, cls, [(frm, t - k), ("__away__", k)]) is not None]
+    st = _stack(ms, frm, cls)
+    t = _sum(st)
+    return [k for k in range(1, t + 1)
+            if _subset(st, k) is not None or _remake(ms, cls, [(frm, t - k), ("__away__", k)]) is not None]
 
 
 def _shift(ms: list, frm: str, cls: str, n: int, to: str):
@@ -195,6 +208,13 @@ def _shift(ms: list, frm: str, cls: str, n: int, to: str):
         return None, "Nothing to move."
     d = _sum(_stack(ms, to, cls))
     nxt = _remake(ms, cls, [(frm, t - n), (to, d + n)])
+    if nxt is None:
+        # no change can be made (the class may be overdrawn): the very counters
+        # that add up to n still move, as they would at the table
+        moving = _subset(_stack(ms, frm, cls), n)
+        if moving is not None:
+            ids = {id(m) for m in moving}
+            nxt = [dict(m, space=to) if id(m) in ids else m for m in ms]
     if nxt is None:
         opts = ", ".join(str(k) for k in _split_options(ms, frm, cls)) or "none"
         return None, (f"{cls_label(cls)}: the pool has no counters left to split {n} off {t}. "
