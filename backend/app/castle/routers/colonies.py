@@ -226,6 +226,8 @@ def set_colony_owner(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     # Any player in this game (a seat) may reassign colony ownership.
     if not any(
         p.user_id == current_user.id for p in game.players
@@ -260,6 +262,8 @@ def refill_colony(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     gv = game.game_variables or {}
     colonies = gv.get("colonies", {})
     col = colonies.get(colony)
@@ -291,6 +295,8 @@ def take_colony_to_hand(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     gv = game.game_variables or {}
     col = gv.get("colonies", {}).get(colony)
     if not col:
@@ -321,6 +327,8 @@ def discard_colony_resource(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     gv = game.game_variables or {}
     col = gv.get("colonies", {}).get(colony)
     if not col:
@@ -348,6 +356,8 @@ def send_colony_to_loot(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     gv = game.game_variables or {}
     col = gv.get("colonies", {}).get(colony)
     if not col:
@@ -382,6 +392,8 @@ def send_colony_to_player_hand(
 ):
     """Caravan-only: send the resource to any player's hand."""
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     gv = game.game_variables or {}
     col = gv.get("colonies", {}).get(colony)
     if not col:
@@ -415,6 +427,8 @@ def ocean_random_to_hand(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     fac = _acting_faction(db, game, current_user, faction)
     player = _player_for_faction(db, game, fac) if fac else None
     if not player:
@@ -439,6 +453,8 @@ def ocean_random_discard(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     fac = _acting_faction(db, game, current_user, faction)
     if not fac:
         raise HTTPException(403, "Player not found")
@@ -463,6 +479,8 @@ def ocean_random_to_loot(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "change the settlements")
     fac = _acting_faction(db, game, current_user, faction)
     if not fac:
         raise HTTPException(403, "Player not found")

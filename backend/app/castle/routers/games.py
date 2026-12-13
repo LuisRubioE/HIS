@@ -1846,6 +1846,8 @@ def give_card(
 ):
     from sqlalchemy.orm import joinedload
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "give cards")
 
     # Resolve the requesting player — use from_faction if provided
     if data.from_faction:
@@ -2003,6 +2005,8 @@ def retrieve_from_discard(
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "take a card out of the discard")
 
     q = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
@@ -2049,6 +2053,8 @@ def return_card_to_deck(
     from sqlalchemy.orm import joinedload as _jl
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "return a card to the deck")
     _get_player(db, game_id, current_user.id, faction)  # validates player exists
 
     inst = (
@@ -2193,6 +2199,8 @@ def random_discard(
 ):
     from ..routers.gameplay import _get_player
     game   = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "discard at random")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         inst = deck_engine.random_discard_from_hand(
@@ -2604,6 +2612,8 @@ def take_board_treasure_to_hand(
 ):
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "take a card to the hand")
     player = _get_player(db, game_id, current_user.id, faction)
     inst = (
         db.query(castle_models.CastleGameCardInstance)
@@ -3016,6 +3026,8 @@ def steal_from_portuguese_board_to_loot(
 ):
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "move cards to the loot")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         inst = deck_engine.steal_from_portuguese_board_to_loot(
@@ -3039,6 +3051,8 @@ def take_loot_to_hand(
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "take loot to the hand")
     owned = [
         p for p in game.players
         if p.user_id == current_user.id and p.faction not in (None, "moderator")
@@ -3089,6 +3103,8 @@ def move_loot_to_faction(
     current holder."""
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "move loot")
     is_mod = any(
         p.user_id == current_user.id and p.faction == "moderator"
         for p in game.players
@@ -3141,6 +3157,8 @@ def discard_from_loot(
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "discard loot")
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if is_mod and not faction:
         my_player = None

@@ -7969,7 +7969,7 @@ function renderInfoPanel(game, deckState) {
                   <div class="pile-card-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
                   ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
                 </div>
-                <div class="flex gap-sm" style="flex-shrink:0">
+                <div class="flex gap-sm" style="flex-shrink:0" ${currentGame?.game_type_code === 'tm' && !(currentGame.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator') ? 'hidden title="In Tanto Monta CASTLE moves the loot by the rules (18.8)"' : ''}>
                   <button class="btn-secondary btn-sm loot-hand-btn" data-id="${inst.id}">→ Hand</button>
                   <button class="btn-ghost btn-sm loot-move-btn" data-id="${inst.id}" title="Send this loot card to another faction's nao (e.g. after their card lets them steal one of yours)">→ Other loot…</button>
                   <button class="btn-ghost btn-sm loot-discard-btn" data-id="${inst.id}">Discard</button>

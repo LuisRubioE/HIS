@@ -36,6 +36,17 @@ def is_moderator(game: cm.CastleGame, user_id: int) -> bool:
     return any(p.user_id == user_id and p.faction == "moderator" for p in game.players)
 
 
+def tm_manual_only_moderator(game: cm.CastleGame, user_id: int, what: str) -> None:
+    """Tanto Monta: the server does by the rules what these hand tools did (draws,
+    gifts, random discards, cards out of the discard, settlements and loot); a
+    player may not use them, only the moderator's seat (a site admin is no
+    exception). Raises HTTPException 403."""
+    if game is not None and game.game_type_code == "tm" and not is_moderator(game, user_id):
+        from fastapi import HTTPException
+        raise HTTPException(403, f"In Tanto Monta only the moderator may {what} by hand: "
+                                 "CASTLE does it by the rules")
+
+
 def seat_for(db: Session, game: cm.CastleGame, user_id: int,
              faction: Optional[str]) -> Optional[cm.CastleGamePlayer]:
     """The confirmed seat of `faction` that this user may act for: his own,

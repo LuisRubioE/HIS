@@ -212,6 +212,8 @@ def draw_card(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game   = _game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "draw cards")
     player = _get_player(db, game_id, current_user.id, faction)
 
     try:
@@ -1114,6 +1116,8 @@ def tm_draw_cp_resource(
     the deck. The qualifying card goes to the player's hand. Reshuffles
     the naval deck afterwards."""
     game = _game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "draw a resource")
     if game.game_type_code != "tm":
         raise HTTPException(400, "This action is only available in TM games")
     player = _get_player(db, game_id, current_user.id, faction)
@@ -1140,6 +1144,8 @@ def tm_draw_naval_to_loot(
     the player's stored loot (one of their naos). Card identity stays
     hidden from other players (standard loot visibility)."""
     game = _game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "draw a resource")
     if game.game_type_code != "tm":
         raise HTTPException(400, "This action is only available in TM games")
     player = _get_player(db, game_id, current_user.id, faction)

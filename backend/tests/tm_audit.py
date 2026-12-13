@@ -154,7 +154,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         lo, hi = int(fld.get("min", 1)), int(fld.get("max", 1))
                         if fld.get("hand"):
                             h = fld["hand"]
-                            cards = [c for c in hand(h["of"]) if h.get("of") in seat]
+                            cards = [c for c in hand(h["of"]) if h.get("of") in seat
+                                     and (h.get("resources") or c.get("deck_type", "main") == "main")]   # the resources only when asked
                             ex = set(h.get("exclude") or [])
                             cards = [c for c in cards if not ("home" in ex and c.get("card", {}).get("is_home_card"))
                                      and not ("mandatory" in ex and c.get("card", {}).get("mandatory_event"))

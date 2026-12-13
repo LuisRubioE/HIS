@@ -998,3 +998,20 @@ Informes de Georgios en staging:
 - La tabla «📦 Force pool» muestra las imágenes de cada contador (sus dos caras) junto a su valor, y
   bajo «Left to build» cuántos vuelven más tarde y cuándo (primer paso de la petición visual de Georgios;
   los tableros de potencia en imagen quedan pendientes de decisión).
+
+
+## 36. TM: las herramientas a mano, solo del moderador en el servidor (13 de diciembre)
+
+Decisión del dueño. La página ya no ofrecía a los jugadores de TM las herramientas a mano, pero el servidor
+las seguía aceptando. Ahora, en TM, solo el asiento del moderador (no un administrador del sitio sin él)
+puede (`acting.tm_manual_only_moderator`, 403 para los demás):
+- robar del mazo (`/draw`), regalar cartas (`/cards/give`), descartar al azar (`/cards/random-discard`),
+  sacar una carta del descarte (`/retrieve`) o devolverla al mazo (`/return-to-deck`);
+- robar un recurso por CP o al botín (`/tm/draw-cp-resource`, `/tm/draw-naval-to-loot`);
+- todas las acciones del panel de asentamientos (`/tm/colonies/...`: dueño, rellenar, a la mano, descartar,
+  al botín, al azar de una Zona Oceánica);
+- mover el botín de las Naos (a la mano, a otro, descartar); la página oculta esos botones al jugador.
+
+Lo hace el servidor por las reglas (eventos, 8.4, 18.8, fundar asentamientos). Siguen abiertos: descartar
+una carta de la propia mano (límite de administración al pasar) y mostrar la mano. Los demás juegos, sin
+cambio. Pruebas: `tests/test_tm_manual_locks.py`.
