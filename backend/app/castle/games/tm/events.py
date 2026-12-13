@@ -4226,6 +4226,8 @@ def _algiers(port, player):
     rep = {"nid": "TM-033", "player": player, "units": []}
     gv["algiers_regency"] = True              # 20.2: Algiers a Berber home space from now on
     de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "algiers", "north_africa")
+    from . import set_aside as SA
+    SA.release(_ms(gv), "algiers")           # the 3 corsairs set aside at the start are these (Scenario Book)
     _add_units(gv, "algiers", "ottoman.reg.1", 4)
     for _ in range(3):
         _ms(gv).append({"kind": "unit", "space": "algiers", "ctype": "north_africa.ns", "v": 1, "face": "C"})
@@ -4877,8 +4879,17 @@ def _zahara(port, player):
     if others:
         rep["displaced"] = displace(gv, turn, "zahara", others)
     de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "zahara", "nasrid")
-    _add_units(gv, "zahara", "nasrid.inf.1", 4)
+    from . import set_aside as SA
+    back = SA.release(_ms(gv), "zahara")      # the Nasrid 4 set aside at the start (Scenario Book)
+    # the 4 regulars from the counters the pool has (that 4, 17.1), not four 1s it may lack
+    from . import spring as SP
+    cls = "nasrid|inf|R"
+    have = sum(int(m.get("v") or 1) for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") == "zahara" and SP._cls(m) == cls)
+    nxt = SP._remake(_ms(gv), cls, [("zahara", have + 4)]) or SP._remake_anywhere(_ms(gv), cls, "zahara", have + 4, beyond_pool=True)
+    _ms(gv)[:] = nxt
     rep["units"].append("the 4 Nasrid regulars in Zahara")
+    if back:
+        rep["units"].append(f"back to the force pool: {SA.note(back)}")
     if _vp(gv, "muslim", "vp_zahara", "Muley Hacén seizes Zahara (1 VP)", 1):
         rep["vp"] = 1
     port.save_gv(gv)

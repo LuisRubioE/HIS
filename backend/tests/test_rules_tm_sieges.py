@@ -181,3 +181,21 @@ def test_a_move_into_ragusa_lays_its_siege():
     port.impulses = lambda p: 3
     _walk(port, E.start(port, nb, "ragusa", E.picks_of(gv, nb, ["north_africa"]), by="t"), {})
     assert port._gv["tm_sieges"]["ragusa"]["besieger"] == "muslim"
+
+
+def test_the_muslim_chooses_the_losses_among_his_and_the_venetians():
+    """Georgios's report of 13 Dec 2026: the Venetian regular was taken by itself; the
+    powers of one player (an allied minor's with its ally's) are one pool he chooses from."""
+    from app.castle.games.tm import assault as A
+    from app.castle.games.tm import battle as B
+    gv = _ragusa()
+    assert B.player_groups(gv, ["north_africa", "venice", "independent"]) == {"muslim": ["north_africa", "venice"], "independent": ["independent"]}
+    new, _res = SG.begin(gv, 1, "ragusa", "muslim")
+    port = Fake(new, dice=[6] * 6 + [4, 4, 1] + [1] * 20)       # the independents hit once
+    port.impulses = lambda p: 3
+    st = A.start(port, "ragusa", E.picks_of(new, "ragusa", new["tm_sieges"]["ragusa"]["powers"]), "muslim")
+    _walk(port, E.state(port._gv), {"losses": lambda st: ("losses", {"picks": []})}, stop=("a_losses",))
+    st = E.state(port._gv)
+    assert st and st["step"] == "a_losses" and st["waiting"] == ["muslim"]
+    avail = {p["cls"].split("|")[0] for p in st["pending"]["avail"] if p.get("cls")}
+    assert avail == {"north_africa", "venice"}                         # he chooses among both

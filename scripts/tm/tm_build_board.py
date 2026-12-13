@@ -405,7 +405,10 @@ virtual_boxes = [
     {'id': 'tribal_insurrection', 'name': 'Tribal Insurrection', 'power': 'portugal'},
     {'id': 'ottoman_venetian_war', 'name': 'Ottoman-Venetian War', 'power': None},
 ] + [{'id': f'dungeon.{pl}', 'name': f'Dungeon ({nm})', 'power': None} for pl, nm in
-      (('muslim', 'Muslim'), ('portugal', 'Portugal'), ('spain', 'Spain'), ('france', 'France'))]
+      (('muslim', 'Muslim'), ('portugal', 'Portugal'), ('spain', 'Spain'), ('france', 'France'))] + [
+    # the scenario's counters out of the force pool until later (backend games/tm/set_aside.py)
+    {'id': 'set_aside', 'name': 'Not yet available (set aside)', 'power': None},
+]
 # Exploration map: ocean zones (from the module's region points)
 ocean_points = {}
 for z in vassal['zones']:
@@ -804,6 +807,14 @@ for row, col, face in (('north_africa', 'portugal', 'atwar'), ('portugal', 'spai
 for h, lvl, vp in (('bourbon', 'start', True), ('orleans', 1, True), ('navarre', 'start', False), ('alencon', 'start', True), ('anjou', 1, True), ('armagnac', 2, True)):
     markers0.append({'kind': 'piece', 'type': 'noble_' + h, 'space': f'noble.{h}.{lvl}'})
     if vp: markers0.append({'kind': 'piece', 'type': 'noble_vp_' + h, 'space': f'noble.{h}.5'})
+# Scenario Book, 1470, Muslim player: the counters separated from the force pool
+# until Turn 4, Muley Hacen Seizes Zahara and the Algiers Regency (set_aside.py)
+for ct, v, face, until in (('north_africa.inf.2', 2, 'R', 'turn4'), ('north_africa.inf.1', 1, 'R', 'turn4'),
+                           ('north_africa.inf.1', 1, 'M', 'turn4'), ('north_africa.inf.1', 1, 'M', 'turn4'),
+                           ('north_africa.ns', 1, 'S', 'turn4'), ('nasrid.inf.4', 4, 'R', 'zahara'),
+                           ('north_africa.ns', 1, 'S', 'algiers'), ('north_africa.ns', 1, 'S', 'algiers'),
+                           ('north_africa.ns', 1, 'S', 'algiers')):
+    markers0.append({'kind': 'unit', 'space': 'set_aside', 'ctype': ct, 'v': v, 'face': face, 'until': until})
 # What sat on the power cards (VP markers, card markers, fortresses, corsairs)
 # lives in game_variables.tm_vp: the Victory Points tab.
 

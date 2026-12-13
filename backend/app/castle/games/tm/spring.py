@@ -394,17 +394,19 @@ def _remake_plan_anywhere(ms: list, cls: str, plan: dict, beyond_pool: bool = Fa
     overdrawn). Returns the new markers, or None."""
     kinds = _kinds(cls)
     cat = _d()["catalog"]
-    mine = [m for m in ms if m.get("kind") == "unit" and _cls(m) == cls]
+    from .set_aside import BOX                    # the counters set aside are those counters, never change
+    fixed = BOX not in plan
+    mine = [m for m in ms if m.get("kind") == "unit" and _cls(m) == cls and not (fixed and m.get("space") == BOX)]
     if _lent_ct(cls):
         return None
     totals = {}
     for m in mine:
         totals[m.get("space")] = totals.get(m.get("space"), 0) + int(m.get("v") or 1)
     totals.update(plan)
-    other = lambda ct: sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ct and _cls(m) != cls)
+    ids = {id(m) for m in mine}
+    other = lambda ct: sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ct and id(m) not in ids)
     avail = [99 if beyond_pool else max(0, int((cat.get(k["ct"]) or {}).get("count") or 0) - other(k["ct"])) for k in kinds]
     face = cls.split("|")[2]
-    ids = {id(m) for m in mine}
     nxt = [m for m in ms if id(m) not in ids]
     for sid, t in sorted(totals.items(), key=lambda x: (-x[1], str(x[0]))):
         if t <= 0:

@@ -172,9 +172,19 @@ def legal_loss(gv, sid, powers, n: int, first_cav: bool, picks: list, half_regul
     return rc - first >= min((n - first) // 2, rc_have - first)
 
 
-def split_losses(gv, sid, powers, n: int, roll) -> Dict[str, int]:
-    """9.2: between allied powers as evenly as possible; an odd loss by a die."""
-    have = {q: sum(h for _c, h, _k in _classes(gv, sid, [q])) for q in powers}
+def player_groups(gv, powers) -> Dict[str, List[str]]:
+    """The powers of a side by the player who answers for them: a major power's own,
+    and an allied minor's with its ally's; a power nobody answers for alone."""
+    out: Dict[str, List[str]] = {}
+    for q in powers:
+        who = E.player_of(q) or E.minor_player(gv, [q]) or q
+        out.setdefault(who, []).append(q)
+    return out
+
+
+def split_losses(gv, sid, powers, n: int, roll, groups: Optional[Dict[str, List[str]]] = None) -> Dict[str, int]:
+    """9.2: between allied powers (or players: groups) as evenly as possible; an odd loss by a die."""
+    have = {q: sum(h for _c, h, _k in _classes(gv, sid, (groups or {}).get(q) or [q])) for q in powers}
     have = {q: h for q, h in have.items() if h > 0}
     if not have:
         return {}
@@ -434,10 +444,16 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
     if st.get("foreign_war") and side == "def" and len(powers) > 1:
         from .foreign_war import alternate_split
         split = alternate_split(gv, st["to"], powers, n)          # 20.9: a Breton, then a Castilian militia
+        queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": first_cav, "side": side,
+                  "half": half} for q, k in split.items() if k > 0]
     else:
-        split = split_losses(gv, st["to"], powers, n, port.roll)
-    queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": first_cav, "side": side,
-              "half": half} for q, k in split.items() if k > 0]
+        # 9.2 splits the losses between allied players; the powers of one player (an allied
+        # minor's units with its ally's, say) are one pool its player chooses from (the
+        # staging report of 13 Dec 2026: Venetians and North Africans assaulting Ragusa)
+        groups = player_groups(gv, powers)
+        split = split_losses(gv, st["to"], list(groups), n, port.roll, groups=groups)
+        queue = [{"player": E.player_of(groups[g][0]) or E.minor_player(gv, groups[g]) or None, "space": st["to"], "powers": groups[g],
+                  "n": k, "first_cav": first_cav, "side": side, "half": half} for g, k in split.items() if k > 0]
     st.setdefault("loss_queue", [])
     st["loss_queue"] = queue + st["loss_queue"]
     st["after_losses"] = then

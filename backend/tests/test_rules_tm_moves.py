@@ -13,7 +13,8 @@ from app.castle.deck_engine import _tm_board_def
 from app.castle.games.tm import moves as M
 
 HERE = pathlib.Path(__file__).resolve().parent
-INITIAL = _tm_board_def()["initial"]
+# the cases were recorded on the page before the box of counters set aside (set_aside.py)
+INITIAL = [m for m in _tm_board_def()["initial"] if m.get("space") != "set_aside"]
 key = lambda m: json.dumps(m, sort_keys=True)
 
 

@@ -64,6 +64,8 @@ function kindsFor(cls) {   // counter kinds a class can be made of
   if (plain.length) ks = plain;
   return ks.map(([ct, c]) => ({ ct, values: [...new Set(c.faces.filter(f => !face || !f.face || f.face === face).map(f => f.v))] }));
 }
+const SET_ASIDE = 'set_aside';   // the scenario's counters not yet available (games/tm/set_aside.py)
+const SET_ASIDE_WHEN = { turn4: 'at the start of Turn 4', zahara: 'with Muley Hacén Seizes Zahara', algiers: 'with the Algiers Regency' };
 function onBoard(ct, list = S.markers) { return list.filter(m => m.kind === 'unit' && m.ctype === ct).length; }
 function poolLeft(ct, list = S.markers) { return (cat(ct)?.count || 0) - onBoard(ct, list); }
 function stackAt(place, cls, list = S.markers) { return list.filter(m => m.kind === 'unit' && m.space === place && clsOf(m) === cls); }
@@ -142,11 +144,13 @@ function remakeAnywhere(cls, plan) {
   const kinds = kindsFor(cls);
   const { face, ct: lentCt } = clsParts(cls);
   if (lentCt) return null;
-  const mine = S.markers.filter(m => m.kind === 'unit' && clsOf(m) === cls);
+  // the counters set aside (not yet available) are those counters: they never make change
+  const fixed = !plan.some(p => p.place === SET_ASIDE);
+  const mine = S.markers.filter(m => m.kind === 'unit' && clsOf(m) === cls && !(fixed && m.space === SET_ASIDE));
   const totals = new Map();
   mine.forEach(m => totals.set(m.space, (totals.get(m.space) || 0) + (m.v || 1)));
   plan.forEach(p => totals.set(p.place, p.total));
-  const other = (ct) => S.markers.filter(m => m.kind === 'unit' && m.ctype === ct && clsOf(m) !== cls).length;
+  const other = (ct) => S.markers.filter(m => m.kind === 'unit' && m.ctype === ct && !mine.includes(m)).length;
   const avail = kinds.map(k => Math.max(0, (cat(k.ct)?.count || 0) - other(k.ct)));
   const next = S.markers.filter(m => !mine.includes(m));
   const order = [...totals.entries()].sort((a, b) => (b[1] - a[1]) || (String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : 0));
@@ -3086,7 +3090,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=25');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=26');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
@@ -3306,20 +3310,25 @@ function renderPool() {
       .sort(([a, x], [b, y]) => ORDER.indexOf(x.unit) - ORDER.indexOf(y.unit) || Math.max(...x.faces.map(f => f.v)) - Math.max(...y.faces.map(f => f.v)) || a.localeCompare(b));
     const rows = cts.map(([ct, c]) => {
       const used = S.markers.filter(m => m.kind === 'unit' && m.ctype === ct);
+      const aside = used.filter(m => m.space === SET_ASIDE);
+      const byWhen = {};
+      aside.forEach(m => { const w = SET_ASIDE_WHEN[m.until] || 'when the moderator releases them'; byWhen[w] = (byWhen[w] || 0) + 1; });
+      const later = Object.entries(byWhen).map(([w, n]) => `+${n} ${w}`).join(', ');
       const places = {};
-      used.forEach(m => { const n = placeName(m.space) + (m.lent_to ? ` (lent to ${powerName(m.lent_to)})` : ''); places[n] = (places[n] || 0) + 1; });
+      used.filter(m => m.space !== SET_ASIDE).forEach(m => { const n = placeName(m.space) + (m.lent_to ? ` (lent to ${powerName(m.lent_to)})` : ''); places[n] = (places[n] || 0) + 1; });
       const list = Object.entries(places).sort().map(([k, n]) => n > 1 ? `${ESC(k)} ×${n}` : ESC(k)).join(', ');
       const faces = [...new Set(c.faces.map(f => f.face ? `${f.v}${FACE_SHORT[f.face] || f.face}` : `${f.v}`))].join(' / ');
+      const pics = c.faces.map(f => ctrImg({ kind: 'unit', ctype: ct, v: f.v, face: f.face }, 30)).join(' ');
       const left = (c.count || 0) - used.length;
-      return `<tr><td>${ESC(UNIT_LABEL[c.unit] || c.unit)}${c.special ? ' <span class="text-muted">(special)</span>' : ''}</td><td>${ESC(faces)}</td>
-        <td style="text-align:center"><strong${left <= 0 ? ' class="tm-warn"' : ''}>${left}</strong> of ${c.count || 0}${left < 0 ? `<div class="tm-warn" title="A loss was made with counters the pool lacks (5.3): re-make the stacks of this unit with fewer counters">${-left} too many: tidy the stacks</div>` : ''}</td>
+      return `<tr><td>${ESC(UNIT_LABEL[c.unit] || c.unit)}${c.special ? ' <span class="text-muted">(special)</span>' : ''}</td><td style="white-space:nowrap">${pics} <span class="text-muted">${ESC(faces)}</span></td>
+        <td style="text-align:center"><strong${left <= 0 ? ' class="tm-warn"' : ''}>${left}</strong> of ${c.count || 0}${aside.length ? `<div class="text-muted" title="The Scenario Book keeps these out of the force pool until then">${ESC(later)}</div>` : ''}${left < 0 ? `<div class="tm-warn" title="A loss was made with counters the pool lacks (5.3): re-make the stacks of this unit with fewer counters">${-left} too many: tidy the stacks</div>` : ''}</td>
         <td class="text-muted text-xs">${list || '—'}</td></tr>`;
     }).join('');
     const naos = S.def.naos.filter(n => n.power === _poolPower);
     h += rows ? `<table class="text-xs" style="border-collapse:collapse;width:100%"><thead><tr class="text-muted"><th style="text-align:left">Unit</th><th style="text-align:left">Counter</th><th>Left to build</th><th style="text-align:left">In use</th></tr></thead><tbody>${rows}</tbody></table>`
       : '<div class="text-muted text-xs">No counters of its own.</div>';
     if (naos.length) h += `<div class="text-xs" style="margin-top:.2rem">⚓ Naos: <strong>${naosOffMap(_poolPower).length}</strong> of ${naos.length} off the map</div>`;
-    h += `<div class="text-muted text-xs" style="margin-top:.2rem">A counter on the Turn Track is still in use until it comes back at the start of the next turn. An infantry counter is a regular (R) on one face and militia (M) on the other; NS is a naval squadron.</div>`;
+    h += `<div class="text-muted text-xs" style="margin-top:.2rem">A counter on the Turn Track is still in use until it comes back at the start of the next turn. An infantry counter is a regular (R) on one face and militia (M) on the other; NS is a naval squadron. The counters the Scenario Book sets aside wait in the box "Not yet available" and come back to the pool when their event happens.</div>`;
   }
   box.open = _poolOpen;
   box.innerHTML = h;

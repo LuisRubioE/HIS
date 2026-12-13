@@ -957,3 +957,35 @@ las elecciones de Militarism (20.1) que hubiera, y nadie había elegido. Ahora n
 su Militarism del turno (un paso de ejército o un fuerte que no degrade), y el botón «Run End Phase steps»
 no corre hasta que todas las potencias hayan elegido. El panel lo avisa. El caso guionizado de IE se
 regeneró (`--seed 1 --turns 3`: el guion elige «army» antes de pasar; 204 acciones aceptadas).
+
+
+## 35. TM: bajas por jugador y contadores apartados del force pool (13 de diciembre)
+
+Informes de Georgios en staging:
+
+- **Bajas (9.2).** Al asaltar Ragusa con norteafricanos y venecianos aliados, CASTLE eligió solo la baja
+  veneciana: repartía las pérdidas a partes iguales entre las potencias, y una menor aliada contaba como
+  potencia aparte. Ahora las potencias de un mismo jugador (sus menores aliadas incluidas) son una sola
+  reserva para las bajas, y ese jugador elige entre todas sus unidades (`battle.player_groups`). El
+  reparto a partes iguales de 9.2 queda solo entre jugadores distintos. Es mi lectura de 9.2: no tengo
+  aquí el texto exacto de esa regla para citarlo.
+- **Force pool (Scenario Book, 1470, jugador musulmán).** El libro de escenarios aparta del force pool
+  unidades que entran más tarde. Están en la caja fuera del mapa «Not yet available (set aside)»
+  (`games/tm/set_aside.py`); el pool las cuenta en uso, y vuelven a él:
+  al empezar el Turno 4 (una regular norteafricana de 2, tres de 1 y una escuadra: las tres de 1 son las
+  de Tlemcén, Orán y Bugía); con Muley Hacén Seizes Zahara (la nazarí de 4); con la Regencia de Argel (tres
+  corsarios, que son los que el evento coloca). Los otomanos de esa lista no se modelan: nadie los
+  construye y los eventos los colocan directamente. Los españoles (Órdenes Militares, espadas cruzadas)
+  ya eran contadores especiales del catálogo.
+- La caja no entra nunca en el «dar cambio» de 5.3 (`spring._remake_plan_anywhere`, y `remakeAnywhere`
+  en el navegador): son esos contadores, no una fuerza.
+- Zahara colocaba cuatro contadores nazaríes de 1 aunque el pool solo tenía tres libres: ahora rehace la
+  pila con los contadores disponibles (el de 4).
+- Solo para partidas nuevas: el tablero inicial incluye la caja. En una partida en curso, el moderador
+  puede mover a la caja los contadores que correspondan (sin etiqueta: se liberan por tipo).
+- Límite: los totales del catálogo salen del módulo Vassal no oficial (borrador por validar con las
+  planchas impresas). Con 7 galeras norteafricanas, antes del Turno 4 el musulmán no puede construir
+  ninguna escuadra ni corsario norteafricano.
+- La tabla «📦 Force pool» muestra las imágenes de cada contador (sus dos caras) junto a su valor, y
+  bajo «Left to build» cuántos vuelven más tarde y cuándo (primer paso de la petición visual de Georgios;
+  los tableros de potencia en imagen quedan pendientes de decisión).

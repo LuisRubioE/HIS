@@ -7,6 +7,7 @@ from app.castle.games.tm import actions as A
 from app.castle.games.tm import events as EV
 from app.castle.games.tm import exploration as X
 from app.castle.games.tm import impulses as IMP
+from app.castle.games.tm import set_aside as SA
 from tests.test_rules_tm_engagement import D, _board
 from tests.test_rules_tm_events import FakeHands
 
@@ -40,6 +41,7 @@ def test_free_naval_moves_cost_nothing_until_used_up():
 
 def test_the_menu_offers_the_free_naval_move_and_holds_back_the_rest_with_reserved_cp():
     gv = _gv("muslim", cp=8)
+    SA.release(gv["tm_markers"], "turn4")          # the Berber Home card comes at Turn 4, with its squadron (Scenario Book)
     gv["tm_impulse"] = IMP.grant(gv["tm_impulse"], 1, "muslim", "Barbary Pirates of Tlemcen",
                                  only=list(IMP.NAVAL_ONLY), only_label="Barbary Pirates of Tlemcen", piracy_no_markers=True)
     m = A.menu(gv, 1, "muslim")

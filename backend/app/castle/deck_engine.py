@@ -1698,6 +1698,8 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     # 20.2: the Tlemcen Berbers enter on Turn 4
     berbers = False
     if turn == 4 and not gv.get("tm_berbers_entered"):
+        from .games.tm import set_aside as _tmsa
+        _tmsa.release(ms, "turn4")              # the Scenario Book's counters back to the pool first
         ms += [dict(m) for m in _tmw.BERBERS_TURN_4]
         gv = dict(game.game_variables or {})
         gv["tm_berbers_entered"] = True

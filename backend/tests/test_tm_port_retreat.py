@@ -8,7 +8,9 @@ D = de._tm_board_def()
 
 
 def _gv(*extra):
-    return {"tm_board": True, "tm_markers": copy.deepcopy(D["initial"]) + list(extra)}
+    # without the box of counters set aside (set_aside.py): these cases add a corsair of their own
+    ms = [m for m in D["initial"] if m.get("space") != "set_aside"]
+    return {"tm_board": True, "tm_markers": copy.deepcopy(ms) + list(extra)}
 
 
 def _at(gv, sid, ctype):
