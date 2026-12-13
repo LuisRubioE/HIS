@@ -139,6 +139,14 @@ def _setup(new_game, admin_api, ms):
     return gid
 
 
+def _all_pass(db, gid):
+    """The End Phase (20.9) comes once every power has passed (13 Dec 2026)."""
+    for p in db.query(cm.CastleGamePlayer).filter_by(game_id=gid, status="confirmed"):
+        if p.faction != "moderator":
+            p.passed_current_turn = True
+    db.commit()
+
+
 def _rigged(db, gid, monkeypatch, dice):
     from app.castle import deck_engine as de
     seq = iter(dice)
@@ -155,6 +163,7 @@ def _rigged(db, gid, monkeypatch, dice):
 def test_a_tie_waits_for_its_player(new_game, admin_api, player_api, db, monkeypatch):
     ms = _ms(inf={"germany": {"neutral": 1, "ta": 3}, "uk": {"neutral": 1, "te": 2}})
     gid = _setup(new_game, admin_api, ms)
+    _all_pass(db, gid)
     _rigged(db, gid, monkeypatch, [2, 4, 4, 2])
     ge = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
     uk = player_api(f"p{FACTIONS['ie'].index('uk') + 1}")
@@ -179,6 +188,7 @@ def test_the_turn_advance_does_it_ties_by_a_die(new_game, admin_api, player_api,
     from app.castle import deck_engine as de
     ms = _ms(inf={"germany": {"neutral": 1, "ta": 3}})
     gid = _setup(new_game, admin_api, ms)
+    _all_pass(db, gid)
     _rigged(db, gid, monkeypatch, [2, 4])
     ge = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
     ge("POST", f"/games/{gid}/ie/alliance-resolution", json={"reason": "end_phase"})      # left waiting

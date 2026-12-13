@@ -5775,6 +5775,10 @@ def ie_set_militarism(
     if gv.get("ie_end_steps_turn") == turn:
         raise ValueError("This turn's End Phase steps have already been run")
     kind = (choice or {}).get("kind") or None
+    if kind and not _ie_all_players_passed(game):
+        # Georgios, 13 Dec 2026: chosen early, a later attack may make the choice invalid;
+        # every power chooses once all have passed, before the turn ends
+        raise ValueError("Militarism (20.1) is chosen once every power has passed, before the turn ends")
     choice = {"kind": kind, "space": (choice or {}).get("space") if kind == "fort" else None, "turn": turn} if kind else None
     if choice:
         markers = gv.get("ie_markers") if isinstance(gv.get("ie_markers"), list) else []
@@ -5826,6 +5830,8 @@ def ie_end_phase_steps(
     if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
         raise ValueError("The End Phase steps need the map in use")
     if reason == "button":
+        if not _ie_all_players_passed(game):
+            raise ValueError("The End Phase steps run once every power has passed")
         missing = _ie_militarism_missing(db, game)
         if missing:
             raise ValueError("Every power chooses its Militarism (20.1) first; still to choose: "
@@ -5938,6 +5944,9 @@ def ie_alliance_resolution(
         raise ValueError("An Alliance Resolution is already in progress")
     if reason == "end_phase" and gv.get("ie_alliance_end_turn") == turn:
         raise ValueError("This turn's End Phase Alliance Resolution has already been done")
+    if reason == "end_phase" and not auto and not _ie_all_players_passed(game):
+        # the End Phase comes after every power has passed: the MPIT may still change till then
+        raise ValueError("The End Phase Alliance Resolution (20.9) comes once every power has passed")
     markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
     queue = _al.order(markers)
     gv["ie_alliance_res"] = {"reason": reason, "turn": turn, "queue": queue, "done": [], "pending": None}
@@ -9188,11 +9197,6 @@ def end_turn(
     blocking = validate_end_turn(db, game, player)
     if blocking:
         raise ValueError(f"Must play before passing: {', '.join(blocking)}")
-    if game.game_type_code == "ie" and player.faction in _ie_militarism_missing(db, game):
-        # the staging report of 13 Dec 2026: the turn advance runs the End Phase (forts
-        # degrade, 20.2) with the choices made by then; nobody may pass without one
-        raise ValueError("Choose your Militarism (20.1) in the Actions panel before you pass: "
-                         "an army step, or one of your forts kept from degrading")
 
     # Admin-rating cap: the ruler's admin number is the maximum number of
     # regular cards the player may keep in hand when passing. Treasures and
@@ -11099,6 +11103,12 @@ def advance_turn_manually(
         raise ValueError("All players must pass before the turn can advance")
     if game.game_type_code == "cos" and ((game.game_variables or {}).get("cos") or {}).get("stage") != "year_end":
         raise ValueError("The year is not over: CASTLE's turn ends after the sixth interim")
+    missing = _ie_militarism_missing(db, game)
+    if missing:
+        # the End Phase runs with the turn advance: every power chooses its Militarism first
+        # (after all have passed: Georgios, 13 Dec 2026)
+        raise ValueError("Every power chooses its Militarism (20.1) before the turn ends; still to choose: "
+                         + ", ".join(m.replace("_", " ").title() if m != "uk" else "UK" for m in missing))
     turn = _current_turn(db, game.id)
     return _advance_turn(db, game, user_id, user_name, turn)
 

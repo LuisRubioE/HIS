@@ -162,9 +162,22 @@ def _setup(new_game, admin_api, extra=()):
     return gid
 
 
+def _all_pass(db, gid):
+    for p in db.query(cm.CastleGamePlayer).filter_by(game_id=gid, status="confirmed"):
+        if p.faction != "moderator":
+            p.passed_current_turn = True
+    db.commit()
+
+
 def test_the_button_with_a_militarism_choice(new_game, admin_api, player_api, db):
     gid = _setup(new_game, admin_api)
     france = player_api(f"p{FACTIONS['ie'].index('france') + 1}")
+    # Georgios, 13 Dec 2026: chosen once every power has passed (a later attack could spoil it)
+    soon = france("POST", f"/games/{gid}/ie/militarism", json={"kind": "army"}, params={"faction": "france"}, ok=False)
+    assert soon.status_code == 400 and "every power has passed" in soon.json()["detail"]
+    early = france("POST", f"/games/{gid}/ie/end-phase-steps", ok=False)
+    assert early.status_code == 400 and "every power has passed" in early.json()["detail"]
+    _all_pass(db, gid)
     bad = france("POST", f"/games/{gid}/ie/militarism", json={"kind": "fort", "space": "lombardy"},
                  params={"faction": "france"}, ok=False)
     assert bad.status_code == 400 and "not yours" in bad.json()["detail"]
@@ -206,16 +219,33 @@ def test_not_in_the_great_war(new_game, admin_api, player_api):
     assert r.status_code == 400 and "Great War" in r.json()["detail"]
 
 
-def test_nobody_passes_without_a_militarism_choice(new_game, admin_api, player_api, db):
-    """The staging report of 13 Dec 2026: the turn advance ran the End Phase (the forts
-    degraded) before the players had chosen; now each chooses before passing."""
+def test_the_militarism_comes_after_every_pass_and_before_the_turn_ends(new_game, admin_api, player_api, db):
+    """Staging, 13 Dec 2026: the turn advance ran the End Phase (the forts degraded) before
+    anybody had chosen; and, Georgios, a choice made before passing may be spoilt by a
+    later attack. Now: pass freely; once every power has passed each chooses; the turn
+    does not end before."""
     gid = _setup(new_game, admin_api)
     pl = db.query(cm.CastleGamePlayer).filter_by(game_id=gid, faction="germany").one()
     for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, held_by_player_id=pl.id, state="in_hand"):
         i.state, i.held_by_player_id = "discarded", None          # nothing left to play first
     db.commit()
     who = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
-    r = who("POST", f"/games/{gid}/end-turn", params={"faction": "germany"}, ok=False)
-    assert r.status_code == 400 and "Militarism" in r.json()["detail"]
-    who("POST", f"/games/{gid}/ie/militarism", json={"kind": "army"}, params={"faction": "germany"})
     assert who("POST", f"/games/{gid}/end-turn", params={"faction": "germany"}).status_code == 200
+    _all_pass(db, gid)
+    from app.castle import deck_engine as de
+    db.expire_all()
+    with pytest.raises(ValueError, match="still to choose: .*Germany"):
+        de.advance_turn_manually(db, db.query(cm.CastleGame).get(gid), 1, "test")
+    for f in FACTIONS["ie"]:
+        player_api(f"p{FACTIONS['ie'].index(f) + 1}")("POST", f"/games/{gid}/ie/militarism", json={"kind": "army"}, params={"faction": f})
+    db.expire_all()
+    assert not de._ie_militarism_missing(db, db.query(cm.CastleGame).get(gid))
+
+
+def test_the_end_phase_alliance_resolution_waits_for_every_pass(new_game, admin_api, db):
+    from app.castle import deck_engine as de
+    gid = _setup(new_game, admin_api)
+    game = db.query(cm.CastleGame).get(gid)
+    with pytest.raises(ValueError, match="every power has passed"):
+        de.ie_alliance_resolution(db, game, None, "test", reason="end_phase")
+    de.ie_alliance_resolution(db, game, None, "test", reason="shifting_alliances")     # an event: any time

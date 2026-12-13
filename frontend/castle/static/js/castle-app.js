@@ -13299,6 +13299,10 @@ async function _handleDiplomacyAction(btn, game) {
 
 // IE End Phase (20.1 Militarism; 20.2, 20.5, 20.7, 20.8, 20.10 run by the server).
 // The forts listed are those of levels 1 and 2 on the map; the server checks they are the player's.
+function _ieAllPassed(game) {
+  const ps = (game.players || []).filter(p => p.status === 'confirmed' && p.faction !== 'moderator');
+  return ps.length > 0 && ps.every(p => p.passed_current_turn);
+}
 function _ieEndPhaseRow(game, me) {
   const gv = game.game_variables || {};
   if (gv.great_war || !gv.ie_board || !me || me.faction === 'moderator') return '';
@@ -13308,6 +13312,7 @@ function _ieEndPhaseRow(game, me) {
   }
   const mine = (me.extra_state || {}).militarism;
   const cur = mine && mine.turn === turn ? (mine.kind === 'fort' ? `fort:${mine.space}` : mine.kind) : '';
+  const allPassed = _ieAllPassed(game);
   const nice = (s) => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   const forts = (gv.ie_markers || []).filter(m => m && m.type === 'fort' && (m.face || 0) < 2 && !String(m.space || '').startsWith('pd.'));
   const opts = ['<option value="">— not chosen —</option>',
@@ -13315,9 +13320,10 @@ function _ieEndPhaseRow(game, me) {
     ...forts.map(m => `<option value="fort:${esc(m.space)}" ${cur === `fort:${m.space}` ? 'selected' : ''}>Maintain the fort in ${esc(nice(m.space))} (level ${(m.face || 0) + 1})</option>`)];
   return `<div style="margin-top:.4rem">
       <label class="text-sm" style="display:block" title="20.1 Militarism: in the end phase gain one army step (reserve or standing, like a 1 CP recruitment; you place it by hand) or keep one of your forts from degrading. Level 3 forts always degrade.">Militarism (20.1):
-        <select id="mil-choice" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem">${opts.join('')}</select></label>
-      ${cur ? '' : '<div class="text-xs" style="color:#8a5a00;margin-top:.2rem">⚠ Choose it before you pass: the End Phase runs when the turn advances (or with the button below, once every power has chosen).</div>'}
-      <button class="btn-ghost btn-sm" id="end-steps-btn" style="margin-top:.3rem" title="CASTLE degrades the forts (20.2) except those maintained, sets every manpower marker from the keys with the tables of the player displays (20.5; armies over the limit are listed, you remove them), returns 1 turn truces and flips 2 turn ones (20.7), flips WoIs from 0 to +1 and announces the independences, done by hand (20.8), and lowers World Tension (20.10). Once per turn, when every power has chosen its Militarism; if nobody presses it, it runs when the turn advances.">Run End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10)</button>
+        <select id="mil-choice" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem" ${allPassed ? '' : 'disabled'}>${opts.join('')}</select></label>
+      ${!allPassed ? '<div class="text-xs text-muted" style="margin-top:.2rem">You choose it once every power has passed (an attack before then could spoil the choice). The turn cannot end until every power has chosen; until then the Influence Track (MPIT) may still change before the Alliance Resolution (20.9).</div>'
+        : cur ? '' : '<div class="text-xs" style="color:#8a5a00;margin-top:.2rem">⚠ Every power has passed: choose your Militarism now. The turn cannot end until every power has chosen.</div>'}
+      <button class="btn-ghost btn-sm" id="end-steps-btn" style="margin-top:.3rem" ${allPassed ? '' : 'disabled'} title="CASTLE degrades the forts (20.2) except those maintained, sets every manpower marker from the keys with the tables of the player displays (20.5; armies over the limit are listed, you remove them), returns 1 turn truces and flips 2 turn ones (20.7), flips WoIs from 0 to +1 and announces the independences, done by hand (20.8), and lowers World Tension (20.10). Once per turn, after every power has passed and chosen its Militarism; if nobody presses it, it runs when the turn advances.">Run End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10)</button>
     </div>`;
 }
 
@@ -13339,7 +13345,7 @@ function _ieAllianceRow(game, me) {
       ${mine ? `<div class="flex flex-wrap gap-sm" style="margin-top:.2rem">${(p.ask || []).map(k => `<button class="btn-ghost btn-sm" data-ally-kind="${esc(k)}">${esc(_IE_ALLY[k])}</button>`).join('')}</div>` : ''}</div>`;
   }
   const turn = game.current_turn || 1;
-  const done = gv.ie_alliance_end_turn === turn;
+  const done = gv.ie_alliance_end_turn === turn || !_ieAllPassed(game);   // the End Phase's comes after every pass
   return `<div style="margin-top:.4rem">
       <label class="text-sm" style="display:block" title="8.6: every power (and a unified Italy) resolves its alliance from its MPIT influence: one kind of influence, it shifts that way; two or three, a die each plus the influence, towards the highest (10 or more ahead: two shifts; a tie: its player chooses). Never into an alliance with three players. Then its MPIT is reset. In the End Phase (20.9) once a turn, if nobody does it the turn advance does (ties by a die); also for the Shifting Alliances and Alliance System events.">Alliance Resolution (8.6):
         <select id="ally-reason" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem">
@@ -13347,7 +13353,8 @@ function _ieAllianceRow(game, me) {
           <option value="shifting_alliances">Event: Shifting Alliances</option>
           <option value="alliance_system">Event: Alliance System</option>
         </select></label>
-      ${done ? '<div class="text-xs text-muted">The End Phase resolution (20.9) is done this turn.</div>' : ''}
+      ${gv.ie_alliance_end_turn === turn ? '<div class="text-xs text-muted">The End Phase resolution (20.9) is done this turn.</div>'
+        : done ? '<div class="text-xs text-muted">The End Phase resolution (20.9) comes once every power has passed.</div>' : ''}
       <button class="btn-ghost btn-sm" id="ally-btn" style="margin-top:.3rem">Resolve alliances</button>
     </div>`;
 }

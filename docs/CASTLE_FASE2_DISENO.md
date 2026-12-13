@@ -958,6 +958,15 @@ su Militarism del turno (un paso de ejército o un fuerte que no degrade), y el 
 no corre hasta que todas las potencias hayan elegido. El panel lo avisa. El caso guionizado de IE se
 regeneró (`--seed 1 --turns 3`: el guion elige «army» antes de pasar; 204 acciones aceptadas).
 
+**Corregido el mismo día (Georgios):** elegir antes de pasar tampoco sirve, porque un ataque posterior
+puede invalidar la elección. Ahora se pasa libremente; la Militarism se elige solo cuando todas las
+potencias han pasado, y el turno no avanza hasta que todas hayan elegido (`advance_turn_manually`). El
+botón «Run End Phase steps» y la Alliance Resolution del End Phase (20.9) también esperan a que todas
+hayan pasado: hasta entonces el MPIT puede cambiar (por ejemplo, la inversión gratuita de Francia con
+su Segunda República, que CASTLE no modela: se hace a mano en el Influence Track). Las resoluciones de
+los eventos (Shifting Alliances, Alliance System) siguen en cualquier momento. El caso guionizado se
+regeneró otra vez: el guion elige «army» después de que todos pasan, antes de avanzar (204 aceptadas).
+
 
 ## 35. TM: bajas por jugador y contadores apartados del force pool (13 de diciembre)
 
