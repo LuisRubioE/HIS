@@ -67,9 +67,16 @@ def send_push_to_user(
     title: str,
     body: str,
     url: Optional[str] = None,
+    commit: bool = True,
 ) -> int:
     """Send a push to every active subscription of a user.
     Auto-purges subscriptions that return 404/410. Returns the count delivered.
+
+    commit=False (CASTLE's journal, castle/push_dispatcher.py): the housekeeping
+    rides on the caller's transaction. A commit here, in the middle of a game
+    command, closed the command half way: the values worked out at commit
+    (castle/derived.py: VP, an automatic victory) ran before the rest of the
+    command, which the journal then showed out of order (14 Dec 2026).
     """
     if not is_configured():
         logger.warning("Push not configured (VAPID env vars missing). Skipping.")
@@ -101,6 +108,8 @@ def send_push_to_user(
             models.PushSubscription.id.in_(to_delete)
         ).delete(synchronize_session=False)
 
+    if not commit:
+        return delivered
     try:
         db.commit()
     except Exception as e:

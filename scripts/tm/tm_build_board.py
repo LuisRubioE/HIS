@@ -868,6 +868,8 @@ board = {
     'initialMarkers': markers0,
 }
 json.dump(board, open(OUT_JSON, 'w'), ensure_ascii=False, separators=(',', ':'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tm_power_boards; tm_power_boards.build(REPO)   # the Power Boards (pictures cut by that script from the photo)
 print('spaces', len(spaces), 'edges', len(edges), 'seas', len(sea_list), 'counter kinds', len(catalog),
       'leaders', len(leaders), 'setup markers', len(markers0))
 print('json', os.path.getsize(OUT_JSON) // 1024, 'KB; art files', len(os.listdir(OUT_CTR)))

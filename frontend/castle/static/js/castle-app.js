@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=108';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=132';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=133';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1522,6 +1522,17 @@ async function _tmRenderWaiting(game) {
   if (mine && panel) {
     bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-goto>Show me ↓</button>');
     bar.querySelector('[data-goto]').addEventListener('click', () => tmGoTo(panel));
+    // the question comes to the front once (the table, 14 Dec 2026: the form above the map went unseen)
+    const key = `castle-tm-ask-${game.id}-${game.current_turn || 0}-${activeFaction}-${w.phase}-${w.what || ''}`;
+    let seen = false;
+    try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (_) { /* private mode */ }
+    if (!seen) {
+      _choiceDialog({
+        title: w.phase === 'Battle' ? '⚔️ The battle waits for you' : '📜 Your answer is needed',
+        html: `<p><strong>${esc(w.what || '')}</strong></p><p>The question is on the Map tab, just above the map.</p>`,
+        options: [{ label: 'Later', value: 'later' }, { label: 'Take me there', value: 'go', primary: true }],
+      }).then(v => { if (v === 'go') tmGoTo(panel); });
+    }
   }
   if (w.gate && _tmCtx(game).canEnable() && !['muslim', 'portugal', 'spain', 'france'].includes(activeFaction)) {
     bar.insertAdjacentHTML('beforeend', ` <button type="button" class="btn-ghost btn-sm" data-gate-close title="The moderator ends the moment for everyone">${/last action/.test(w.what || '') ? 'Let it go on' : 'Let it begin'}</button>`);
@@ -1534,6 +1545,70 @@ async function _tmRenderWaiting(game) {
     try { await CastleAPI.tmCancelPassPlan(game.id, activeFaction); } catch (err) { showErr('hand-error', err.message); }
     await loadGameDetail(game.id);
   });
+}
+
+// TM: the game is won. Its winner gets the news once, with confetti (the table, 14 Dec 2026).
+const _TM_VICTORY = { standard: 'Standard Victory', domination: 'Domination Victory', time_limit: 'Time Limit Victory', automatic: 'Automatic Military Victory' };
+function _tmCelebrate(game) {
+  const v = (game && game.game_type_code === 'tm' && (game.game_variables || {}).tm_victory) || null;
+  if (!v || !currentUser) return;
+  const mine = (game.players || []).filter(p => p.user_id === currentUser.id).map(p => p.faction);
+  const won = (v.winners || []).filter(f => mine.includes(f));
+  if (!won.length) return;
+  const key = `castle-won-${game.id}-${v.turn}-${won.join(',')}`;
+  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (_) { /* private mode: show it */ }
+  const back = document.createElement('div');
+  back.className = 'castle-win-back';
+  const shared = (v.winners || []).length > 1;
+  back.innerHTML = `<div class="castle-win-box" role="dialog" aria-modal="true">
+      <div class="castle-win-crown">🏆</div>
+      <div class="castle-win-title">CONGRATULATIONS!</div>
+      <div class="castle-win-sub">${shared ? 'YOU SHARE THE VICTORY' : 'YOU ARE THE WINNER'}</div>
+      <div class="castle-win-how">${esc(_TM_VICTORY[v.type] || v.type || '')}, Turn ${esc(String(v.turn || '?'))} · ${esc(won.map(f => _TM_WHO[f] || f).join(', '))}</div>
+      <button type="button" class="btn-primary">Thank you!</button></div>`;
+  document.body.appendChild(back);
+  const stop = _confetti();
+  const close = () => { stop(); back.remove(); };
+  back.querySelector('button').addEventListener('click', close);
+  back.addEventListener('click', (e) => { if (e.target === back) close(); });
+  back.querySelector('button').focus();
+}
+function _confetti() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  const cv = document.createElement('canvas');
+  cv.className = 'castle-confetti';
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
+  const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+  size(); addEventListener('resize', size);
+  // a little generator of its own: the confetti decide nothing, and no game randomness lives in the page
+  let seed = (Date.now() % 2147483646) + 1;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const colors = ['#c9a24a', '#b5544a', '#2e7d32', '#1565c0', '#8e24aa', '#f9a825', '#ffffff'];
+  const bits = [];
+  const burst = (n) => { for (let i = 0; i < n; i++) bits.push({
+    x: rnd() * cv.width, y: -20 * dpr - rnd() * cv.height * 0.5,
+    vx: (rnd() - 0.5) * 3 * dpr, vy: (2 + rnd() * 3) * dpr,
+    w: (6 + rnd() * 6) * dpr, h: (8 + rnd() * 10) * dpr,
+    r: rnd() * Math.PI, vr: (rnd() - 0.5) * 0.3, c: colors[i % colors.length], ph: rnd() * 6 }); };
+  burst(220);
+  const t0 = performance.now();
+  let raf = 0, more = 2;
+  const tick = (t) => {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (more && t - t0 > (3 - more) * 1600) { burst(140); more--; }
+    bits.forEach(b => {
+      b.ph += 0.05; b.x += b.vx + Math.sin(b.ph) * dpr; b.y += b.vy; b.r += b.vr;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c;
+      ctx.fillRect(-b.w / 2, -b.h / 2 * Math.abs(Math.cos(b.ph)), b.w, b.h * Math.abs(Math.cos(b.ph)) + 1); ctx.restore();
+    });
+    for (let i = bits.length - 1; i >= 0; i--) if (bits[i].y > cv.height + 40 * dpr) bits.splice(i, 1);
+    if (bits.length || more) raf = requestAnimationFrame(tick); else stop();
+  };
+  raf = requestAnimationFrame(tick);
+  let done = false;
+  function stop() { if (done) return; done = true; cancelAnimationFrame(raf); removeEventListener('resize', size); cv.remove(); }
+  return stop;
 }
 
 // TM: the player ends his impulse (11.0). With a resource in hand it asks first whether
@@ -1731,6 +1806,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // not wait for the board data and its counters to come down the wire.
     renderTmMap(game, _tmCtx(game)).catch(e => { console.warn('TM map:', e); reportClientEvent('load_failed', `TM map: ${e && e.message || e}`, game.id); });
     _tmRenderWaiting(game);
+    _tmCelebrate(game);
     renderIeMap(game, _tmCtx(game)).catch(e => { console.warn('IE map:', e); reportClientEvent('load_failed', `IE map: ${e && e.message || e}`, game.id); });
     renderPipTurn1(game);
     _pipLeaderRotation(game);

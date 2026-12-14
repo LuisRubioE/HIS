@@ -2710,6 +2710,94 @@ function keysBeyondHome(pl) {
   });
   return n;
 }
+// The automatic victory (22.2) as the server checks it: every home key held
+// (Spain has none to hold) and every square marker on the map, no key with
+// Unrest or Plague counting. `missing` is how many keys stand between the
+// player and it.
+function autowinStatus(pl) {
+  const blocked = new Set(S.markers.filter(m => m.kind === 'status' && (m.type === 'unrest' || m.type === 'plague')).map(m => m.space));
+  const req = requiredHomeKeys(pl), main = MAIN_POWER[pl];
+  const homeOut = req.filter(k => controllerOf(k) !== main || blocked.has(k));
+  let beyond = 0;
+  const stopped = [];
+  S.def.spaces.forEach(sp => {
+    if (sp.type !== 'key' || !inPlay(sp) || MAIN_HOME_KEYS[pl].includes(sp.id)) return;
+    if (playerOf(controllerOf(sp.id)) !== pl) return;
+    if (blocked.has(sp.id)) stopped.push(sp.name); else beyond++;
+  });
+  const need = SQ_BOXES[pl];
+  return { missing: homeOut.length + Math.max(0, need - beyond), homeOut: homeOut.map(k => spaceOf(k).name), beyond, need, stopped };
+}
+// Under the map: whoever is one or two keys from the automatic victory.
+function renderAutowinAlert() {
+  const el = document.getElementById('tm-autowin-alert');
+  if (!el) return;
+  const gv = S.game.game_variables || {};
+  const close = gv.tm_victory ? [] : PLAYERS.map(p => [p, autowinStatus(p)]).filter(([, a]) => a.missing >= 1 && a.missing <= 2);
+  el.hidden = !close.length;
+  el.innerHTML = close.map(([p, a]) => {
+    const why = [];
+    if (a.need > a.beyond) why.push(`${a.beyond} of ${a.need} square markers on the map`);
+    if (a.homeOut.length) why.push(`home key${a.homeOut.length > 1 ? 's' : ''} still to hold: ${a.homeOut.join(', ')}`);
+    if (a.stopped.length) why.push(`not counting, Unrest or Plague: ${a.stopped.join(', ')}`);
+    return `<div class="tm-autowin-row">⚠️ ${pswatch(p)} <strong>${PLAYER_LABEL[p]}</strong> is <strong>${a.missing} key${a.missing > 1 ? 's' : ''}</strong> from the automatic victory (22.2) <span class="text-muted text-xs">· ${ESC(why.join(' · '))}</span></div>`;
+  }).join('');
+}
+// ── The printed Power Boards (the Player Cards), drawn from the game state,
+// read only: everything they show is also in the tables below them.
+const HC_WORD = { in_hand: ['In hand', 'tm-lbl-hand'], hc_discarded: ['Played', 'tm-lbl-played'], discarded: ['Played', 'tm-lbl-played'],
+  in_play: ['On the table', 'tm-lbl-played'], removed: ['Removed', 'tm-lbl-gone'] };
+function powerBoardPieces(p) {
+  const out = [], V = S.vars.vp.cur, gv = S.game.game_variables || {}, sid = (s) => `pb.${p}.${s}`;
+  const add = (m, s) => out.push(Object.assign({}, m, { derived: true, solid: true, space: sid(s) }));
+  // square markers still on the card: one leaves for each key held beyond home
+  const N = SQ_BOXES[p], kb = Math.min(N, keysBeyondHome(p));
+  for (let k = kb + 1; k <= N; k++) add({ kind: 'control', power: MAIN_POWER[p], shape: 'square', title: `Square marker still on the card (${kb} on the map: ${kb} VP)` }, `sq.${k}`);
+  // a home key held by another power
+  MAIN_HOME_KEYS[p].forEach(k => {
+    const c = controllerOf(k);
+    if (c && c !== MAIN_POWER[p] && inPlay(spaceOf(k))) add({ kind: 'control', power: c, shape: 'square', title: `${spaceOf(k).name} is held by ${powerName(c)}: needed for the autowin` }, `home.${k}`);
+  });
+  if (p === 'muslim') add({ kind: 'piece', type: 'corsairs', title: `Corsairs: ${V.corsairs} VP` }, `cors.${V.corsairs || 0}`);
+  if (p === 'spain') (gv.tm_nasrid_resistance || []).forEach(t => add({ kind: 'piece', type: 'vp_nasrid_res', title: `Nasrid Resistance, Turn ${t}: −1 VP` }, `nasrid.${t}`));
+  for (let i = 1; i <= Math.min(2, V.forts[p] || 0); i++) add({ kind: 'status', type: 'fortress', title: 'Fortress still to place' }, `fort.${i}`);
+  const fl = V.flags[p] || {}, ch = { muslim: 'm', spain: 's', france: 'f', portugal: 'p' }[p];
+  if (fl.university) add({ kind: 'piece', type: 'univ_rise_' + ch, title: 'University' }, 'univ');
+  if (fl.tech && S.def.pieces['mtech_' + ch]) add({ kind: 'piece', type: 'mtech_' + ch, title: 'Maritime technology' }, 'tech');
+  if (p === 'france') {
+    if (fl.etaples) add({ kind: 'piece', type: 'etaples', title: 'Treaty of Étaples' }, 'treaty.etaples');
+    if (gv.treaty_barcelona) add({ kind: 'piece', type: 'barcelona', title: 'Treaty of Barcelona' }, 'treaty.barcelona');
+    if (fl.senlis) add({ kind: 'piece', type: 'senlis', title: 'Treaty of Senlis' }, 'treaty.senlis');
+    const ns = +gv.tm_ns_improvements || 0;
+    for (let i = 0; i < ns; i++) add({ kind: 'piece', type: 'north_sea', title: `North Sea Commerce: ${ns} improvement${ns > 1 ? 's' : ''}` }, 'northsea');
+    S.markers.filter(m => m.space === 'england_garrison').forEach(m => add(Object.assign({}, m, { title: 'Garrison against England' }), 'garrison'));
+  }
+  S.markers.filter(m => m.space === 'dungeon.' + p && m.kind === 'leader').forEach(m => add({ kind: 'leader', id: m.id, title: `In the dungeon: ${leaderOf(m.id)?.name || m.id}` }, 'dungeon'));
+  // the card markers sit on the ruler's card; the VP markers in their box
+  (V.cards[p] || []).concat(derivedCardMarkers(p)).forEach(m => add({ kind: 'piece', type: m.sign < 0 ? 'card_minus' : 'card_plus', title: `${m.sign < 0 ? '−1' : '+1'} Card${m.note ? ': ' + m.note : ''}` }, 'ruler'));
+  condVP(p).concat((V.store[p] || []).filter(it => !CONDITIONAL_VP.has(it.type)))
+    .forEach(it => { if (it.type && S.def.pieces[it.type]) add({ kind: 'piece', type: it.type, title: `${it.label}: ${it.vp > 0 ? '+' : ''}${it.vp} VP` }, 'vp'); });
+  // its Home Cards, in the order printed (by number)
+  (S.homeCards || []).filter(c => c.home_card_faction === p).sort((a, b) => String(a.card_natural_id).localeCompare(String(b.card_natural_id)))
+    .forEach((c, i) => {
+      const [w, cls] = HC_WORD[c.state] || [c.state, ''];
+      const away = c.state === 'in_hand' && c.holder && c.holder !== p ? ` (${PLAYER_LABEL[c.holder] || c.holder})` : '';
+      out.push({ kind: 'label', space: sid(`hc.${i}`), text: w + away, cls, size: 26, dy: -40, title: `${c.name}: ${w}${away}` });
+    });
+  return out;
+}
+function renderPowerBoards() {
+  const host = document.getElementById('tm-pb-host');
+  const boards = S.def.powerBoards || [];
+  if (!host || !boards.length) return;
+  if (!S.pbctrl || !host.querySelector('.tm-pb-canvas')?.firstChild) {
+    S.pbctrl = {};
+    host.innerHTML = `<details class="tm-pb" open><summary>The printed Power Boards <span class="text-muted text-xs">· drawn from the game, read only · the tables below hold the same and more</span></summary>
+      <div class="tm-pb-grid">${boards.map(b => `<div class="tm-pb-one"><div class="tm-pb-name">${pswatch(b.id)} ${ESC(b.name)}</div><div class="tm-pb-canvas tm-panel-canvas" data-pb="${b.id}"></div></div>`).join('')}</div></details>`;
+    boards.forEach(b => { S.pbctrl[b.id] = window.TmBoard.renderPanel(host.querySelector(`[data-pb="${b.id}"]`), b, S.def, { markers: [] }); });
+  }
+  boards.forEach(b => S.pbctrl[b.id]?.setMarkers(powerBoardPieces(b.id)));
+}
 // ── Cards next turn (8.3): the ruler's Charisma, Aragon's kingdoms (20.6),
 // France's noble houses and Perpignan (20.7), then the +1/−1 Card markers.
 // Markers drawn from the game state are listed with the ones on the card.
@@ -3000,6 +3088,7 @@ function renderVp() {
   const sum = document.getElementById('tm-vp-sum');
   if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
   wireSurrenders(wrap);
+  renderPowerBoards();
   if (!ed) return;
   wrap.querySelectorAll('[data-ns]').forEach(b => b.addEventListener('click', async () => {
     const n = Math.max(0, Math.min(4, +((S.game.game_variables || {}).tm_ns_improvements || 0) + +b.dataset.ns));
@@ -3076,6 +3165,7 @@ function loadHomeCards() {
     if (!S || S._hcFor !== g) return;
     S.homeCards = Array.isArray(list) ? list : [];
     document.querySelectorAll('#tm-vp-body .tm-hc').forEach(el => { el.innerHTML = hcBlock(el.dataset.hc); });
+    if (S.pbctrl) renderPowerBoards();
   }).catch(() => {});
 }
 function openVpPicker(p) {
@@ -3105,6 +3195,8 @@ function drawBoards() {
   pushHand();
   if (S.pctrl && _tab === 'diplo') S.pctrl.setMarkers(S.markers.concat(diploPieces(vp)));
   if (S.mctrl && _tab === 'minors') S.mctrl.setMarkers(minorPieces());
+  if (S.pbctrl && _tab === 'vp') renderPowerBoards();
+  renderAutowinAlert();
   const sum = document.getElementById('tm-vp-sum');
   if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
 }
@@ -3218,7 +3310,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=26');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=28');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
@@ -3498,7 +3590,7 @@ function renderImpulse() {
     h += `<div class="tm-row text-xs" style="margin-top:.2rem"><span class="tm-lbl">${ESC(PLAYER_LABEL[last.player] || last.player)}</span>
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
       · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
-    if (!ro && last.player === me && !last.done && ['ops', 'event', 'anticipation'].includes(last.kind)) {
+    if (!ro && S.game.status === 'active' && last.player === me && !last.done && ['ops', 'event', 'anticipation'].includes(last.kind)) {
       h += `<div class="tm-row text-xs"><button class="btn-primary btn-sm" data-endimp="1" title="11.0: the journal tells everybody who is up next. With a resource in hand you are asked first whether to extend the impulse with it.">✔ End my impulse</button>
         <span class="text-muted">${ESC(PLAYER_LABEL[st.current] || st.current || 'nobody')} is up next</span></div>`;
     }

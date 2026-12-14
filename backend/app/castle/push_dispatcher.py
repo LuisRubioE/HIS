@@ -575,7 +575,7 @@ def dispatch_castle_push(
 
         for uid in target_user_ids:
             try:
-                delivered = send_push_to_user(db, uid, title=title, body=body, url=url)
+                delivered = send_push_to_user(db, uid, title=title, body=body, url=url, commit=False)   # never commit a game command half way
                 logger.info("  → user_id=%s delivered=%s", uid, delivered)
             except Exception as e:
                 logger.warning("CASTLE push to user_id=%s failed: %s", uid, e)

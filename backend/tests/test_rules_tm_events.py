@@ -1428,3 +1428,20 @@ def test_no_nao_for_castile_before_turn_3():
     p = _play(FakeEv(_gv()), "TM-096", "spain")
     if p and p.get("form"):
         assert "nao|built_naos" not in {o["value"] for f in p["form"]["fields"] for o in f["options"]}
+
+
+def test_joanna_each_six_offers_only_its_own_space():
+    """The audit (14 Dec 2026): with several 6s every field listed every space, and
+    a unit chosen for another space was refused: the event waited for ever."""
+    gv = _gv(beltranejos=[("toro", 1, "beltranejos.inf.1"), ("burgos", 1, "beltranejos.inf.1"), ("toledo", 1, "beltranejos.inf.1")])
+    port = FakeHands(gv, dice=[6] * 20)
+    _play(port, "TM-004", "portugal")
+    EV.answer(port, "portugal", {"option": "a"})
+    p = EV.answer(port, "portugal", {"group": "a"})
+    six = p["data"]["six"]
+    assert len(six) >= 2
+    for i, s in enumerate(six):
+        vals = [o["value"] for o in _field_of(p, f"u{i}")["options"]]
+        assert vals == [f"reg|{s}", f"cav|{s}"], vals
+    EV.answer(port, "portugal", {f"u{i}": [f"cav|{s}"] for i, s in enumerate(six)})
+    assert not EV.pending(port._gv)

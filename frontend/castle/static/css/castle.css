@@ -2239,3 +2239,30 @@ body.map-max-on { overflow: hidden; }
 .tm-waiting-bar.tm-waiting-mine { border-left-color: #2e7d32; background: #eef8ee; }
 /* the panel the top bar's "Show me" leads to (tm-map.js tmGoTo) */
 .tm-flash { outline: 3px solid #2e7d32; outline-offset: 2px; transition: outline-color 2s; }
+
+/* TM: someone one or two keys from the automatic victory (under the map) */
+.tm-autowin-alert { margin: .45rem 0; padding: .45rem .7rem; border: 2px solid #b3261e; border-radius: 6px; background: #fdecea; color: #5f1410; }
+.tm-autowin-row + .tm-autowin-row { margin-top: .25rem; }
+/* TM: the printed Power Boards, drawn from the game */
+.tm-pb { margin: .3rem 0 .8rem; }
+.tm-pb > summary { cursor: pointer; font-weight: 700; margin-bottom: .35rem; }
+.tm-pb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: .7rem; }
+.tm-pb-name { font-weight: 700; font-size: .85rem; margin-bottom: .1rem; }
+.tm-label rect { fill: #fff8e6; stroke: #6b5a33; stroke-width: 2; opacity: .93; }
+.tm-label text { fill: #3b2f14; font-weight: 700; font-family: Georgia, serif; }
+.tm-label.tm-lbl-hand rect { fill: #e3f2e1; stroke: #2e7d32; }
+.tm-label.tm-lbl-played rect { fill: #fdf0d5; stroke: #a86b00; }
+.tm-label.tm-lbl-gone rect { fill: #eee; stroke: #777; }
+@media (max-width: 520px) { .tm-pb-grid { grid-template-columns: 1fr; } }
+
+/* The winner's news (TM victory), with confetti */
+.castle-win-back { position: fixed; inset: 0; z-index: 2000; background: rgba(20, 12, 4, .55); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.castle-win-box { background: linear-gradient(#fffaf0, #f3e3bd); border: 3px solid #c9a24a; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.45);
+  padding: 1.6rem 2rem 1.3rem; text-align: center; max-width: 30rem; animation: castle-win-pop .5s cubic-bezier(.2,1.4,.4,1); }
+.castle-win-crown { font-size: 3.2rem; line-height: 1; }
+.castle-win-title { font-family: Georgia, serif; font-weight: 800; font-size: clamp(1.6rem, 6vw, 2.4rem); letter-spacing: .06em; color: #7a1f14; margin-top: .3rem; }
+.castle-win-sub { font-family: Georgia, serif; font-weight: 700; font-size: clamp(1rem, 4vw, 1.35rem); letter-spacing: .12em; color: #3b2f14; margin: .2rem 0 .6rem; }
+.castle-win-how { color: #5a4a26; font-size: .9rem; margin-bottom: 1rem; }
+.castle-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2001; }
+@keyframes castle-win-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .castle-win-box { animation: none; } }

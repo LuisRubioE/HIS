@@ -98,6 +98,10 @@ def test_ending_an_impulse_says_who_is_next(new_game, player_api, db):
     assert row.action_data == {"faction": "muslim", "next": "portugal", "cp_left": 2}
     w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
     assert w["who"] == ["portugal"]
+    # its CP are gone: no action with them until its next impulse (the audit, 14 Dec 2026)
+    late = _api(player_api, "muslim")("POST", f"/games/{gid}/tm/actions", params={"faction": "muslim"}, ok=False,
+                                      json={"action": "militia", "choice": "agadir"})
+    assert late.status_code == 400 and "11.1" in late.text, late.text
 
 
 # ── the order of the impulses enforced, and a pass decided ahead (14 Dec 2026) ──

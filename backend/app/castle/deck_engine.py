@@ -10957,8 +10957,14 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
                    user_id: Optional[int], user_name: str) -> dict:
     """The player ends his impulse (the table's request, 14 Dec 2026): the journal, and
     so the push, says who is up next. Raises ValueError."""
+    v = (game.game_variables or {}).get("tm_victory") if game.game_type_code == "tm" else None
+    if v or (game.game_type_code == "tm" and game.status != "active"):
+        names = {"muslim": "the Muslim player", "portugal": "Portugal", "spain": "Spain", "france": "France"}
+        won = " and ".join(names.get(w, w) for w in (v or {}).get("winners") or [])
+        who = f": {won} won in Turn {v.get('turn')}" if won else ""
+        raise ValueError(f"The game is over{who}. There are no more impulses to end.")
     if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
-        raise ValueError("Impulses are ended in the Action Phase")
+        raise ValueError("There is no impulse to end now: impulses run only in the Action Phase")
     from .games.tm import impulses as _imp, events as _tev, engagement as _eng
     gv = dict(game.game_variables or {})
     pend = _tev.pending(gv)

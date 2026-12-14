@@ -1774,6 +1774,36 @@ def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Non
         _tm_require_cp(db, game, user, player, what, chk["cost"], **naval)
 
 
+def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
+    """18.5 by hand: once the Winter has begun a player's land units move only to go
+    home, to the places the rule leaves them (games/tm/winter_home.py: a home key of
+    their power, or the nearest fortified space it holds). The audit of 14 Dec 2026
+    moved units from Agadir to Zaragoza, or out of the set-aside box, in the Winter.
+    Naval units (18.7) and the moderator are not checked here."""
+    turn = game.current_turn or 1
+    if gv.get("tm_winter_started_turn") != turn or not _tm_enforced(game, user):
+        return
+    from ..games.tm import engagement as tm_eng, moves as tm_moves, winter_home as tm_wh
+    picks = data.picks or []
+    if not any("|" in (p.get("cls") or "") and (p.get("cls") or "").split("|")[1] in ("inf", "cav", "art") for p in picks):
+        return
+    player = tm_eng.mover_player(gv, picks)
+    if not player:
+        return
+    st = (gv.get("tm_resources") or {}) if isinstance(gv.get("tm_resources"), dict) else {}
+    if st.get("turn") == turn and (st.get("done") or {}).get(f"home:{player}"):
+        raise HTTPException(400, "Your land units are already home for this Winter (18.5): ask the moderator for a correction")
+    here = [x for x in tm_wh.stacks(gv, turn, player) if x["space"] == data.from_]
+    if not here:
+        raise HTTPException(400, f"In the Winter land units move only to go home (18.5): those in "
+                                 f"{tm_moves.place_name(data.from_)} stay where they are")
+    ok = {d for x in here for d in (x["nearest"] or []) + (x["home"] or [])}
+    if data.to not in ok:
+        names = ", ".join(sorted(tm_moves.place_name(d) for d in ok)) or "nowhere"
+        raise HTTPException(400, f"In the Winter units from {tm_moves.place_name(data.from_)} go to a home key of their "
+                                 f"power or the nearest fortified space it holds (18.5): {names}")
+
+
 def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Optional[dict]:
     """PR 9b: the move's CP, from the impulse of its player; also when the move opens an
     interception, a battle or a naval combat (the audit: those moves cost nothing)."""
@@ -1855,6 +1885,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     if not plague_done:
         _tm_enforce_move(db, game, current_user, gv, chk, data)
+        _tm_enforce_winter_move(game, current_user, gv, data)
     from ..games.tm import plague as tm_plague
     if not plague_done and chk is not None and tm_plague.here(gv, data.from_) \
             and (tm_plague.units_of(data.picks) or tm_plague.leaders_of(data.picks)):
@@ -3895,6 +3926,10 @@ def tm_actions_do(
     cost = tm_actions.cost_for(gv, turn, player, body.action, body.choice)
     if cost is None or cost > bud["left"]:
         raise HTTPException(400, f"It costs {cost} CP and your impulse has {bud['left']} left")
+    # only in one's own impulse, still open (the audit, 14 Dec 2026: after "End my impulse"
+    # the CP left were still spent, until the next player played a card)
+    _tm_require_cp(db, game, current_user, player, body.action, cost,
+                   **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
     # what the Player Card refuses (a Nao before Turn 3 but Portugal's, a corsair but the
     # Muslim's, the naval-only CP of an event...) is refused here too, not only in the menu
     # (audit, 14 Dec 2026)

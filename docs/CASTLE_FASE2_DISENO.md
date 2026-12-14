@@ -1249,3 +1249,33 @@ español en Lérida o Puigcerdà, que no tienen forma impresa, sobra y se quita 
 conservan el cuadrado o el triángulo de España, como cualquier clave o casilla estratégica de origen español.
 
 Pruebas: `tests/test_tm_catalan_markers.py`.
+
+## 46. TM: los Power Boards impresos, la alerta de autowin, el orden del diario y la victoria (14 de diciembre)
+
+**Power Boards.** La pestaña *Power Boards & VP* muestra arriba los cuatro tableros impresos (la foto que dio el dueño,
+cortada en `img/tm-boards/<jugador>.webp` por `scripts/tm/tm_power_boards.py`, que escribe sus casillas en
+`tm-board.json`, clave `powerBoards`). Son de solo lectura y se dibujan del estado (`powerBoardPieces` en `tm-map.js`):
+los marcadores cuadrados que quedan en la carta, una llave natal en manos de otro, los corsarios, la Resistencia nazarí,
+las fortalezas por poner, Universidad y Tecnología, los tratados de Francia y el comercio del Mar del Norte, la guarnición
+contra Inglaterra, la mazmorra, los marcadores ±1 carta, los marcadores de PV y el estado de cada Home Card. Las tablas
+de debajo siguen igual: todo lo que había se queda.
+
+**Alerta de autowin.** Bajo el mapa, quien esté a una o dos llaves de la victoria automática (22.2), contado como el
+servidor (`tm_autowin_players`: todas las llaves natales y todos los cuadrados fuera, sin Revuelta ni Peste).
+
+**El diario en orden.** El aviso push de cada línea del diario hacía `commit` de la sesión a mitad de la orden
+(`push_utils.send_push_to_user`), y lo que se calcula al cerrar la orden (PV, victoria automática, revelar la semilla)
+se adelantaba a lo que faltaba de ella: la resolución de Génova quedó anotada tras la victoria que ella misma dio.
+Ahora el despachador de CASTLE no hace `commit` (`commit=False`): la limpieza de suscripciones va con la orden.
+
+**Tras la victoria.** Terminar un impulso dice que la partida ha terminado y quién ganó; el botón ya no aparece. El
+ganador ve una vez «CONGRATULATIONS! YOU ARE THE WINNER» con confeti (sin `Math.random`: un generador propio que no
+decide nada). Una pregunta de evento o de batalla que espera al jugador sale al frente una vez, con «Take me there».
+
+**Auditoría de 10 partidas (semillas 31 a 40, hasta el turno 7).** Sin caídas del servidor. Dos agujeros cerrados:
+en el Invierno un jugador podía mover unidades terrestres a cualquier parte (y sacar las de la caja *set aside*): ahora
+solo a donde 18.5 las manda (`_tm_enforce_winter_move`, con `winter_home.stacks`); y el formulario de Juana la
+Beltraneja (TM-004) ofrecía en cada 6 las casillas de los demás 6, que luego rechazaba, y el evento quedaba esperando.
+
+Pruebas: `tests/test_tm_victory_log_order.py`, `tests/test_tm_winter_moves.py`,
+`test_rules_tm_events.py::test_joanna_each_six_offers_only_its_own_space`.

@@ -254,11 +254,33 @@
     function draw(list) {
       layer.innerHTML = ''; sel.innerHTML = '';
       const by = {};
-      (list || []).forEach(m => { if (slots[m.space]) (by[m.space] = by[m.space] || []).push(m); });
+      (list || []).forEach(m => { if (slots[m.space] && m.kind !== 'label') (by[m.space] = by[m.space] || []).push(m); });
+      // a word on a box (the Power Boards: a Home Card in hand or played)
+      (list || []).forEach(m => {
+        const b = slots[m.space]; if (!b || m.kind !== 'label') return;
+        const fs = m.size || 24, tw = Math.min(b.w - 6, String(m.text).length * fs * 0.58 + fs), y = b.y + (m.dy || 0);
+        const g = svg('g', { class: 'tm-label ' + (m.cls || '') }, layer);
+        svg('rect', { x: b.x - tw / 2, y: y - fs * 0.85, width: tw, height: fs * 1.7, rx: 6 }, g);
+        svg('text', { x: b.x, y: y + fs * 0.35, 'text-anchor': 'middle', 'font-size': fs }, g).textContent = m.text;
+        if (m.title) svg('title', {}, g).textContent = m.title;
+      });
       Object.entries(by).forEach(([sid, ms]) => {
         const b = slots[sid];
-        const size = Math.max(54, Math.min(108, Math.min(b.w, b.h) * 0.84));
+        const size = b.piece || Math.max(54, Math.min(108, Math.min(b.w, b.h) * 0.84));   // b.piece: a fixed counter size (Power Boards)
         const n = ms.length;
+        if (b.piece) {             // a box that holds counters side by side, in rows (the Power Boards)
+          const gap = size * 1.08, cols = Math.max(1, Math.floor((b.w - 8) / gap)), rws = Math.ceil(n / cols);
+          const rstep = rws > 1 ? Math.min(gap, (b.h - size) / (rws - 1)) : 0;
+          ms.forEach((m, i) => {
+            const a = artOf(def, m); if (!a) return;
+            const r = Math.floor(i / cols), c = i % cols, inRow = Math.min(cols, n - r * cols);
+            const w = a.w / Math.max(a.w, a.h) * size, h = a.h / Math.max(a.w, a.h) * size;
+            const x = b.x - (inRow - 1) * gap / 2 + c * gap - w / 2, y = b.y - (rws - 1) * rstep / 2 + r * rstep - h / 2;
+            const im = art({ href: a.src, x, y, width: w, height: h, class: 'tm-ctr' + (m.derived && !m.solid ? ' tm-derived' : '') }, layer);
+            if (m.title) svg('title', {}, im).textContent = m.title;
+          });
+          return;
+        }
         const step = n > 1 ? Math.min(size * 1.04, (b.w - size) / (n - 1)) : 0;
         const rows = step < size * 0.34 && n > 2 ? 2 : 1;          // crowded: two rows
         const perRow = Math.ceil(n / rows);
@@ -277,7 +299,7 @@
       });
     }
     let last = opts.markers || [], lastKey = null;
-    const keyOf = (list) => JSON.stringify((list || []).map(m => [m.kind, m.type, m.space, m.face, m.power, m.shape, m.title]));
+    const keyOf = (list) => JSON.stringify((list || []).map(m => [m.kind, m.type, m.id, m.space, m.face, m.power, m.shape, m.title, m.text, m.cls]));
     draw(last);
     const ctrl = window.PipBoard.enablePanZoom(root, vb);
     container._tmCleanup = ctrl.cleanup;

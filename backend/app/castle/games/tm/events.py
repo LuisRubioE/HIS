@@ -2230,7 +2230,10 @@ def _joanna_finish(port, player, p, answers):
         port.log("tm_event", {"nid": "TM-004", "player": player, "units": rolls, "note": "5: a regular; 4: a militia; 6: a regular or a cavalry"})
         if not six:
             return None
-        return _form("Queen Joanna the Beltraneja", _slots([(f"On a 6 in {mv.place_name(s)}", ["reg", "cav"]) for s in six], six)) \
+        # each 6 places its unit in its own space: only that space's options (the audit, 14 Dec 2026:
+        # every field listed every space, and a unit chosen for another space was refused)
+        return _form("Queen Joanna the Beltraneja", [dict(_slots([(f"On a 6 in {mv.place_name(s)}", ["reg", "cav"])], [s])[0], key=f"u{i}")
+                                                     for i, s in enumerate(six)]) \
             | {"data": {"step": "six", "six": six, "cp": 4}}
     six = p["data"]["six"]
     units = []
