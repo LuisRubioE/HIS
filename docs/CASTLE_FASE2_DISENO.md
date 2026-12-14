@@ -1113,3 +1113,32 @@ Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_tm_set_aside_backfill.py`,
 - **Naos antes del Turno 3** (aviso de Franck): 16.1, «On Turns 1 and 2, only Portugal can possess Naos». La
   acción Construct a Nao ya lo exigía; los eventos no: Seed of an Empire y Unexpected Reinforcements ofrecían
   una Nao a Castilla en el Turno 1. Ahora no la ofrecen, y la rechazan, antes del Turno 3 salvo a Portugal.
+
+## 40. TM: todas las cartas de respuesta en «Response cards management» (14 de diciembre)
+
+Revisión del dueño de la lista de cartas de respuesta:
+- **El diálogo muestra solo lo que ya está en juego**: Holy Inquisition desde el Turno 2, Witchcraft y
+  Mercenary Militias desde el Turno 3 (`windows.ENTERS`, por si el catálogo cargado no trae el turno de
+  entrada; las etiquetas de los grupos cambian con el turno, `windows.labels`). Lo que llega más tarde se
+  nombra en una línea aparte.
+- **Una sección nueva, «Played from your hand, at their moment»** (`windows.FROM_HAND`): Boarding and
+  Capture, la segunda opción de Master of Siege Artillery y Sabotaged Port Entrance (botón de asalto
+  inmediato de la lista de asedios, en cualquier momento), Mercenary Militias (en la ventana de batalla o
+  desde la mano en cualquier otro momento), Witchcraft (su propio ajuste), y solo para su dueño la tercera
+  opción de The Alhambra of Granada (musulmán) y la segunda de The Power of the Crown (francés).
+- **The Alhambra of Granada** entra en el grupo de la ventana tras la tirada del asalto (solo el musulmán,
+  contra un defensor nazarí; ya estaba programada, faltaba en el grupo). No avisa de «never»: es una carta
+  Home, se tiene desde el principio.
+- **Strategic Foresight y Holy Inquisition**: grupo nuevo, `impulse_start`. Cuando termina un impulso,
+  CASTLE abre «un momento» antes del siguiente (`deck_engine.tm_open_gate`, `tm_impulse_gate`, privado)
+  solo si alguien quiere que le pregunten (never / solo si tengo una que sirva / siempre). Holy Inquisition
+  sirve solo contra un jugador cristiano y desde el Turno 2. Mientras tanto el siguiente jugador no puede
+  jugar carta (su pase se guarda como decidido); la barra superior dice que hay un momento para cartas de
+  respuesta, sin decir para quién. Quien es preguntado ve un aviso con «Let it begin»; el moderador puede
+  cerrarlo para todos. Jugar una de las dos cartas lo cierra (tras la Inquisición, el siguiente impulso
+  tiene su propio momento).
+- **Torrential Rains** ante un transporte naval sin enemigo que responda: si alguien quiere que le
+  pregunten (grupo rains), el transporte abre la secuencia en su ventana de lluvias, antes de toda tirada.
+  Asalto, piratería, movimiento naval y movimiento hacia el enemigo ya la tenían.
+
+Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_tm_naval_transport_landing.py`.

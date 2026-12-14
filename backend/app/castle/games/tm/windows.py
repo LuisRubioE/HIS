@@ -55,7 +55,7 @@ WINDOWS: Dict[str, tuple] = {
     "a_rains": ("rains", ("TM-059",)),
     "a_resp": ("before_battle", ("TM-053", "TM-061")),
     "a_cancel": ("cancel", ("TM-048", "TM-062")),
-    "a_after": ("after_assault", ("TM-051", "TM-052")),
+    "a_after": ("after_assault", ("TM-051", "TM-052", "TM-001")),
     "a_sack": ("sack", ("TM-056",)),
     "a_catt": ("combat", ("TM-042", "TM-046")),
     "a_cdef": ("combat", ("TM-042", "TM-044", "TM-046")),
@@ -71,20 +71,83 @@ WINDOWS: Dict[str, tuple] = {
     # piracy (piracy.py)
     "p_rains": ("rains", ("TM-059",)),
     "x_rains": ("rains", ("TM-059",)),
+    # before an impulse begins (deck_engine.tm_open_gate; the owner's request of 14 Dec 2026)
+    "i_gate": ("impulse_start", ("TM-058", "TM-060")),
 }
 GROUPS = {
-    "rains": "Torrential Rains, against another player's move",
+    "rains": "Torrential Rains, before any roll: another player's move into the enemy, naval move, naval transport, assault or piracy",
     "ambush": "Ambush, after a failed interception",
     "organized": "Organized Retreat, after a failed avoid battle",
     "pursuit": "Cavalry Pursuit, after avoid battle or a battle won",
-    "before_battle": "Nobles Return Home or Mercenary Militias, before a battle",
+    "before_battle": "Nobles Return Home or Mercenary Militias, before a battle (Mercenary Militias also from your hand at any other time)",
     "cancel": "Ambush or Witchcraft, against a Combat card just played",
     "leadership": "Leadership, after the roll of a battle of mine",
-    "after_assault": "Leadership or Master of Siege Artillery, after an assault roll",
+    "after_assault": "Leadership, Master of Siege Artillery or (the Muslim, against a Nasrid defender) The Alhambra of Granada, after an assault roll",
     "sack": "Sack, after taking a space by assault",
     "sea_fog": "Sea Fog, after a naval interception or a failed naval avoid battle",
     "admiralty": "Admiralty, before (for the Nasrid) or after the roll of a naval combat",
+    "impulse_start": "Strategic Foresight or Holy Inquisition, before another player's impulse begins",
 }
+
+# The response cards played from the hand, not in a window: where and when (the
+# Response cards management dialog lists them; the owner's request of 14 Dec 2026).
+# only: the one player who may hold it (a Home card).
+FROM_HAND = [
+    {"nid": "TM-049", "name": "Boarding and Capture",
+     "when": "From your hand, when an opponent's Nao or naval squadron shares a zone with yours."},
+    {"nid": "TM-052", "name": "Master of Siege Artillery (second option)",
+     "when": "At any moment: the immediate assault button of the siege list (a space besieged this impulse)."},
+    {"nid": "TM-055", "name": "Sabotaged Port Entrance",
+     "when": "At any moment, whoever's impulse it is: the immediate assault button of the siege list (a port)."},
+    {"nid": "TM-061", "name": "Mercenary Militias",
+     "when": "In a battle's window (group above), or from your hand at any other time."},
+    {"nid": "TM-062", "name": "Witchcraft",
+     "when": "Against a card another player plays: its own setting (Witchcraft ⚙), when CASTLE pauses for you; and in the battle windows (group above)."},
+    {"nid": "TM-001", "name": "The Alhambra of Granada (third option)", "only": "muslim",
+     "when": "In an assault on a Nasrid defender, after both sides roll: the window after the assault roll (group above)."},
+    {"nid": "TM-008", "name": "The Power of the Crown (second option)", "only": "france",
+     "when": "Against Tanto Monta, Monta Tanto played to retrieve a card: CASTLE always asks you then."},
+]
+
+
+# The turn each response card enters (the owner's card list): a catalogue loaded
+# without it must not show them from Turn 1 (the owner's report of 14 Dec 2026).
+ENTERS = {"TM-060": 2, "TM-061": 3, "TM-062": 3}
+# A group's label while one of its cards is not yet in play
+EARLY_LABEL = {"cancel": ("TM-062", "Ambush, against a Combat card just played"),
+               "before_battle": ("TM-061", "Nobles Return Home, before a battle"),
+               "impulse_start": ("TM-060", "Strategic Foresight, before another player's impulse begins")}
+
+
+def entering(from_turn: Dict[str, int]) -> Dict[str, int]:
+    out = dict(from_turn or {})
+    for c, t in ENTERS.items():
+        out[c] = max(int(out.get(c) or 1), t)
+    return out
+
+
+def labels(turn: int, from_turn: Dict[str, int]) -> Dict[str, str]:
+    ft = entering(from_turn)
+    return {g: (EARLY_LABEL[g][1] if g in EARLY_LABEL and turn < ft.get(EARLY_LABEL[g][0], 1) else lbl)
+            for g, lbl in GROUPS.items()}
+
+
+def from_hand(player: str, turn: int, from_turn: Dict[str, int]) -> List[dict]:
+    """FROM_HAND for this player, with the turn each card comes into play."""
+    out = []
+    from_turn = entering(from_turn)
+    for c in FROM_HAND:
+        if c.get("only") and c["only"] != player:
+            continue
+        out.append(dict(c, from_turn=int(from_turn.get(c["nid"]) or 1), now=turn >= int(from_turn.get(c["nid"]) or 1)))
+    return out
+
+
+def group_from_turn(from_turn: Dict[str, int]) -> Dict[str, int]:
+    """The first turn any card of each group is in play."""
+    gc = group_cards()
+    from_turn = entering(from_turn)
+    return {g: min([int(from_turn.get(c) or 1) for c in cards] or [1]) for g, cards in gc.items()}
 # The owner's decision of 12 December 2026: the Combat cards are not response
 # cards; they have their own step in every battle, and both sides are always
 # asked there, whatever they hold. Not a setting, so no alert either. Except a
@@ -192,6 +255,8 @@ def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
     if step in ("b_catt", "b_cdef", "a_catt", "a_cdef"):
         out = [c for c in cards if not (c == "TM-044" and step in ("b_catt", "a_catt")) and not (c == "TM-045" and player == "muslim")]
         return tuple(out)
+    if step == "a_after":
+        return tuple(c for c in cards if c != "TM-001" or player == "muslim")
     return cards
 
 
@@ -230,7 +295,8 @@ def alerts(gv: dict, player: str, hand: List[str]) -> List[dict]:
     the game would not stop for them."""
     cfg, out = config(gv, player), []
     for g, cards in group_cards().items():
-        held = [c for c in cards if c in hand and (c != "TM-045" or player != "muslim")]
+        # not the Alhambra: a Home card, held from the start, would warn all game long
+        held = [c for c in cards if c in hand and (c != "TM-045" or player != "muslim") and c != "TM-001"]
         if held and cfg[g] == "never":
             out.append({"group": g, "label": GROUPS[g], "cards": held})
     return out

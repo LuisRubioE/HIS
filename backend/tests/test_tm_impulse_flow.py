@@ -205,3 +205,59 @@ def test_passing_in_ones_own_open_impulse_ends_it_and_plans_the_pass(new_game, p
     game = db.get(cm.CastleGame, gid)
     assert next(p for p in game.players if p.faction == "muslim").passed_current_turn
     assert not game.game_variables.get("tm_pass_plan")
+
+
+# ── a moment before an impulse for Strategic Foresight / Holy Inquisition (14 Dec 2026) ──
+
+def test_a_moment_before_the_impulse_for_whoever_wants_it(new_game, player_api, db):
+    game, ps = _game(new_game, db)
+    gid = game.id
+    _api(player_api, "france")("POST", f"/games/{gid}/tm/window-config", params={"faction": "france"},
+                               json={"settings": {"impulse_start": "ask"}})
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    ps = {p.faction: p for p in game.players}
+    de.tm_impulse_note(db, game, ps["muslim"], "ops", None, "t", cp=1)
+    db.commit()
+    _api(player_api, "muslim")("POST", f"/games/{gid}/tm/impulse/done", params={"faction": "muslim"})
+    w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
+    assert w.get("gate") and w["who"] == [] and "Portugal's impulse" in w["what"]
+    seen = _api(player_api, "spain")("GET", f"/games/{gid}").json()
+    assert "tm_impulse_gate" not in (seen.get("game_variables") or {})          # whom it waits for is private
+    cfg = _api(player_api, "france")("GET", f"/games/{gid}/tm/window-config", params={"faction": "france"}).json()
+    assert cfg["gate"]["next"] == "portugal"
+    assert _api(player_api, "spain")("GET", f"/games/{gid}/tm/window-config", params={"faction": "spain"}).json()["gate"] is None
+    card = _hand(db, game, ps["portugal"])[0]
+    bad = _api(player_api, "portugal")("POST", f"/games/{gid}/cards/{card.id}/play", params={"faction": "portugal"},
+                                       json={"play_type": "ops"}, ok=False)
+    assert bad.status_code == 400 and "A moment before your impulse" in bad.json()["detail"]
+    # Portugal decides its pass meanwhile: made once France lets the impulse begin
+    assert _api(player_api, "portugal")("POST", f"/games/{gid}/end-turn",
+                                        params={"faction": "portugal", "once": True}).json()["planned"] == "once"
+    _api(player_api, "france")("POST", f"/games/{gid}/tm/impulse-gate", params={"faction": "france"}, json={"action": "pass"})
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert game.game_variables["tm_impulse"]["current"] in ("spain", "portugal")
+    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed")]
+    assert rows and rows[-1]["faction"] == "portugal" and rows[-1].get("planned")
+
+
+def test_nobody_asked_no_moment(new_game, player_api, db):
+    game, ps = _game(new_game, db)
+    gid = game.id
+    de.tm_impulse_note(db, game, ps["muslim"], "ops", None, "t", cp=1)
+    db.commit()
+    _api(player_api, "muslim")("POST", f"/games/{gid}/tm/impulse/done", params={"faction": "muslim"})
+    w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
+    assert not w.get("gate") and w["who"] == ["portugal"]
+
+
+def test_the_alhambra_fits_only_the_muslim_and_never_warns():
+    from app.castle.games.tm import windows as W
+    assert "TM-001" in W.fits("a_after", "muslim") and "TM-001" not in W.fits("a_after", "spain")
+    assert not W.alerts({}, "muslim", ["TM-001"])
+    ft = W.group_from_turn({"TM-058": 1, "TM-060": 2, "TM-062": 3, "TM-048": 1})
+    assert ft["impulse_start"] == 1 and ft["cancel"] == 1
+    fh = W.from_hand("spain", 2, {"TM-061": 3, "TM-062": 3})
+    assert not any(c["nid"] in ("TM-001", "TM-008") for c in fh)
+    assert not next(c for c in fh if c["nid"] == "TM-061")["now"]

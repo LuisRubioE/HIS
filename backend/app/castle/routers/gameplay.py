@@ -288,6 +288,8 @@ def play_card(
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    if game.game_type_code == "tm" and inst.card and inst.card.card_natural_id in ("TM-058", "TM-060"):
+        deck_engine.tm_gate_after_card(db, game)      # the moment before the impulse is over
 
     db.commit()
     db.refresh(inst)
@@ -363,6 +365,41 @@ def end_turn(
         "game_status": game.status,
         "current_turn": game.current_turn,
     }
+
+
+def _tm_rains_wanted(db, game, gv: dict, frm: str, to: str, picks: list) -> bool:
+    """A naval transport with no enemy to answer it still opens the Torrential Rains
+    window when another player wants to be asked there (the owner's request of 14 Dec
+    2026: Torrential Rains before a naval transport too, before any roll)."""
+    from ..games.tm import windows as W, engagement as tm_eng
+    from ..games.tm.engagement_db import DbPort as _EP
+    mover = tm_eng.mover_player(gv, picks)
+    st = {"step": "rains", "mover": mover, "to": to, "picks": picks, "turn": game.current_turn or 1}
+    port = _EP(db, game, None, None)
+    return any(W.wants(gv, st, p.faction, port.holds) for p in game.players
+               if p.status == "confirmed" and p.faction in W.PLAYERS and p.faction != mover)
+
+
+class _TmGateIn(BaseModel):
+    action: str = "pass"              # pass (let the impulse begin) | close (the moderator, for everyone)
+
+
+@router.post("/games/{game_id}/tm/impulse-gate")
+def tm_impulse_gate(game_id: int, body: _TmGateIn, faction: Optional[str] = Query(None),
+                    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """The moment before an impulse begins (deck_engine.tm_open_gate): a player asked
+    lets it begin; the moderator may end it for everyone."""
+    game = _tm_participant(db, game_id, current_user)
+    mod = acting.is_moderator(game, current_user.id)
+    if body.action == "close":
+        if not mod:
+            raise HTTPException(403, "Only the moderator ends the moment for everyone")
+        done = deck_engine.tm_gate_answer(db, game, None, moderator=True)
+    else:
+        player = _get_player(db, game_id, current_user.id, faction)
+        done = deck_engine.tm_gate_answer(db, game, player.faction)
+    db.commit()
+    return {"ok": True, "begins": done}
 
 
 @router.delete("/games/{game_id}/tm/pass-plan")
@@ -1855,7 +1892,8 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         from ..games.tm.windows import public as _public
         return {"engagement": _public(st), "text": None}
     transport = _tm_move_action(chk, data.picks) == "naval_transport"
-    if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks, transport=transport):
+    if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks, transport=transport) \
+            or (transport and tm_eng.enabled(gv) and _tm_rains_wanted(db, game, gv, data.from_, data.to, data.picks)):
         # 13.1: the enemy may answer this move (interception, avoid battle...); 16.3 step 3: a naval
         # transport into the enemy lands as a move
         if tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1):
@@ -2031,8 +2069,20 @@ def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
     # the immediate-assault cards held (assault.IMMEDIATE and Treachery!): the page shows the
     # "Card: immediate assault" button only to their holder
     held = [c for c in ("TM-052", "TM-055", "TM-095") if c in names]
+    turn = game.current_turn or 1
+    from_turn = {nid: (t or 1) for nid, t in db.query(castle_models.CastleCard.card_natural_id,
+                                                      castle_models.CastleCard.available_from_turn)
+                 .filter(castle_models.CastleCard.game_type_code == "tm")}
+    g = deck_engine.tm_gate(gv, turn)
+    gate = None
+    if g and faction in (g.get("waiting") or []):
+        fit = [c for c in ("TM-058", "TM-060") if c in names
+               and (c != "TM-060" or (turn >= 2 and g["next"] in ("portugal", "spain", "france")))]
+        gate = {"next": g["next"], "cards": [{"nid": c, "name": names[c]} for c in fit]}
     return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts, "assault_cards": held,
-            "pass_plan": (gv.get("tm_pass_plan") or {}).get(faction)}     # a pass decided ahead (deck_engine.tm_pass)
+            "pass_plan": (gv.get("tm_pass_plan") or {}).get(faction),    # a pass decided ahead (deck_engine.tm_pass)
+            "turn": turn, "group_from_turn": W.group_from_turn(from_turn), "group_labels": W.labels(turn, from_turn),
+            "from_hand": W.from_hand(faction, turn, from_turn), "gate": gate}
 
 
 @router.get("/games/{game_id}/tm/window-config")

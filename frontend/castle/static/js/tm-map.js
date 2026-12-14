@@ -1328,7 +1328,15 @@ async function openWindowConfig(focus) {
     <div style="margin-top:.6rem;text-align:right"><span class="text-xs" id="tm-win-err" style="color:#b00;margin-right:.5rem"></span><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-win-save">Save</button></div>`);
   const list = box.querySelector('#tm-win-groups');
   const draw = () => {
-    list.innerHTML = Object.entries(cfg.groups).map(([g, label]) => groupHtml(g, label)).join('');
+    // only the groups with a card already in play (Holy Inquisition from Turn 2, Witchcraft and Mercenary Militias from Turn 3)
+    const ft = cfg.group_from_turn || {}, now = cfg.turn || 1;
+    const later = Object.entries(cfg.groups).filter(([g]) => (ft[g] || 1) > now);
+    const hand = (cfg.from_hand || []).filter(c => c.now);
+    const lbl = (g, l) => (cfg.group_labels || {})[g] || l;
+    list.innerHTML = Object.entries(cfg.groups).filter(([g]) => (ft[g] || 1) <= now).map(([g, label]) => groupHtml(g, lbl(g, label))).join('')
+      + (later.length ? `<div class="text-muted text-xs" style="margin-top:.3rem">Later in the game: ${later.map(([g, l]) => `${ESC(l)} (from Turn ${ft[g]})`).join('; ')}.</div>` : '')
+      + (hand.length ? `<div class="section-title" style="margin:.7rem 0 .2rem;font-size:.85rem">Played from your hand, at their moment (no setting)</div>
+        ${hand.map(c => `<div class="tm-row text-xs" style="padding:.15rem 0"><span style="flex:1"><strong>${ESC(c.name)}</strong>: ${ESC(c.when)}</span></div>`).join('')}` : '');
     if (focus) { list.querySelector(`[data-group="${focus}"]`)?.scrollIntoView({ block: 'center' }); focus = null; }
   };
   const at = (k) => { const [g, i, x] = k.split(':'); return [g, +i, x]; };
@@ -1382,7 +1390,7 @@ function refreshWinAlert() {
   S.ctx.api.tmWindowConfig(S.game.id, me).then(r => {
     if (S.ctx.faction() !== me) return;
     const had = (_winAlert.assault_cards || []).join();
-    _winAlert = { key, alerts: r.alerts || [], assault_cards: r.assault_cards || [] }; renderWinAlert(); popWinAlert(me);
+    _winAlert = { key, alerts: r.alerts || [], assault_cards: r.assault_cards || [], gate: r.gate || null }; renderWinAlert(); popWinAlert(me);
     if (had !== _winAlert.assault_cards.join()) { renderEngage(); renderImpulse(); }   // the siege rows and the menu offer the cards held
   }).catch(() => {});
 }
@@ -1391,11 +1399,23 @@ function renderWinAlert() {
   let el = document.getElementById('tm-win-alert');
   if (!el && sec) { el = document.createElement('div'); el.id = 'tm-win-alert'; sec.insertBefore(el, document.getElementById('tm-engage') || document.getElementById('tm-board-body')); }
   if (!el) return;
+  const gt = _winAlert.gate;
+  const gateHtml = gt ? `<div class="tm-row text-xs" style="background:#e8f4ff;color:#123;border:1px solid #8bb8e8;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
+    <span style="flex:1">⏳ <strong>${ESC(PLAYER_LABEL[gt.next] || gt.next)}'s impulse is about to begin.</strong> ${(gt.cards || []).length
+      ? `You may play ${gt.cards.map(c => `<strong>${ESC(c.name)}</strong>`).join(' or ')} now, from your hand.`
+      : 'You asked to be asked here (Response cards management).'} Nobody else sees that CASTLE waits for you.</span>
+    <span class="tm-acts"><button class="btn-primary btn-sm" id="tm-gate-go">Let it begin</button></span></div>` : '';
   const al = winAlertsByCard(_winAlert.alerts);
   el.innerHTML = al.length ? `<div class="tm-row text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
     <span style="flex:1">⚠ You hold ${al.map(a => `<strong>${ESC(a.name)}</strong>`).join(', ')}, but ${al.length === 1 ? 'it is' : 'they are'} set to <strong>never</strong> in Response cards management: the game will not stop for you.</span>
     <button class="btn-secondary btn-sm" data-win-fix="${ESC(al[0].groups[0])}">Change…</button></div>` : '';
+  el.innerHTML = gateHtml + el.innerHTML;
   el.querySelector('[data-win-fix]')?.addEventListener('click', (e) => openWindowConfig(e.currentTarget.dataset.winFix));
+  el.querySelector('#tm-gate-go')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try { await S.ctx.api.tmImpulseGate(S.game.id, { action: 'pass' }, S.ctx.faction()); } catch (err) { alert(err.message); }
+    S.ctx.reload();
+  });
 }
 function popWinAlert(me) {
   const seenKey = `tm-win-alert:${S.game.id}:${me}`;

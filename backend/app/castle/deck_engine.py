@@ -9235,6 +9235,8 @@ def end_turn(
     tm_impulse_note(db, game, player, "pass", user_id, user_name)
     _tm_phase_over_if_all_passed(db, game, user_id, user_name)
     tm_winter_start(db, game, user_id, user_name)
+    if game.game_type_code == "tm":
+        tm_open_gate(db, game)
     if game.game_type_code == "tm" and not _planned:
         tm_run_pass_plans(db, game)
     if court_excess:
@@ -10937,6 +10939,7 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, user_id, user_name, "tm_impulse_done",
          {"faction": player.faction, "next": st.get("current"), "cp_left": left})
+    tm_open_gate(db, game)
     tm_run_pass_plans(db, game)
     return (game.game_variables or {}).get("tm_impulse") or st
 
@@ -10955,6 +10958,8 @@ def _tm_pass_turn_free(game: models.CastleGame, gv: dict, turn: int, faction: st
     if st.get("turn") != turn:           # nothing yet this Action Phase: the order starts
         passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
         return _imp.next_after(None, passed) == faction
+    if tm_gate(gv, turn):
+        return False                     # a moment for Strategic Foresight / Holy Inquisition first
     return not _imp.open_impulse(st, turn) and st.get("current") == faction
 
 
@@ -11030,9 +11035,94 @@ def tm_run_pass_plans(db: Session, game: models.CastleGame) -> None:
             return
         try:
             end_turn(db, game, p, p.user_id, f"{cur} (planned)", once=(how == "once"), _planned=True)
+            tm_open_gate(db, game)
         except ValueError as exc:
             _log(db, game.id, turn, p.user_id, cur, "tm_pass_plan_failed", {"faction": cur, "why": str(exc)})
             return
+
+
+# ── a moment before an impulse begins (the owner's request of 14 Dec 2026) ────
+# Strategic Foresight (TM-058) and Holy Inquisition (TM-060, from Turn 2, against a
+# Christian player) are played just before another player's impulse begins. When an
+# impulse ends, CASTLE waits for the players who want to be asked (Response cards
+# management, group impulse_start: never / only holding one / always), privately, as
+# the card windows do; the next player may not begin until they let it begin.
+# game_variables.tm_impulse_gate {turn, n, next, waiting} (private; tm_waiting says
+# only that there is a moment, not for whom).
+
+GATE = "tm_impulse_gate"
+
+
+def tm_gate(gv: dict, turn: int) -> Optional[dict]:
+    """The open moment before an impulse, if it is still the current one."""
+    from .games.tm import impulses as _imp
+    g = (gv or {}).get(GATE)
+    st = (gv or {}).get("tm_impulse") or {}
+    if not isinstance(g, dict) or g.get("turn") != turn or st.get("turn") != turn:
+        return None
+    if g.get("n") != st.get("n") or g.get("next") != st.get("current") or _imp.open_impulse(st, turn):
+        return None
+    return g if g.get("waiting") else None
+
+
+def tm_open_gate(db: Session, game: models.CastleGame) -> None:
+    if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
+        return
+    from .games.tm import impulses as _imp, windows as _W
+    from .games.tm.engagement_db import DbPort as _EP
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    st = gv.get("tm_impulse") or {}
+    if st.get("turn") != turn or _imp.open_impulse(st, turn) or not st.get("current"):
+        return
+    nxt = st["current"]
+    old = gv.get(GATE) or {}
+    if old.get("turn") == turn and old.get("n") == st.get("n") and old.get("next") == nxt:
+        return                                   # this moment has been had
+    port = _EP(db, game, None, None)
+    christian = nxt in ("portugal", "spain", "france")
+
+    def holds(f, c):
+        if c == "TM-060" and (not christian or turn < 2):
+            return False
+        return port.holds(f, c)
+    pseudo = {"step": "i_gate", "mover": nxt, "to": None, "picks": [], "turn": turn}
+    others = [p.faction for p in game.players if p.status == "confirmed" and p.faction in _imp.ORDER and p.faction != nxt]
+    waiting = [f for f in others if _W.wants(gv, pseudo, f, holds)]
+    if not waiting:
+        return                                   # nobody wants to be asked: the impulse begins at once
+    gv[GATE] = {"turn": turn, "n": st.get("n"), "next": nxt, "waiting": waiting}
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, None, "CASTLE", "tm_impulse_gate", {"next": nxt})
+
+
+def tm_gate_answer(db: Session, game: models.CastleGame, faction: Optional[str], moderator: bool = False) -> bool:
+    """A player lets the impulse begin (moderator: for everyone). True once it may."""
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    g = tm_gate(gv, turn)
+    if not g:
+        return True
+    left = [] if moderator else [f for f in g["waiting"] if f != faction]
+    gv[GATE] = dict(g, waiting=left)
+    _tm_save_gv(db, game, gv)
+    if not left:
+        tm_run_pass_plans(db, game)
+        return True
+    return False
+
+
+def tm_gate_after_card(db: Session, game: models.CastleGame) -> None:
+    """Strategic Foresight or Holy Inquisition played: the moment is over; after the
+    Inquisition the next player's impulse has a moment of its own."""
+    gv = dict(game.game_variables or {})
+    if GATE in gv:
+        g = dict(gv[GATE])
+        g["waiting"] = []
+        gv[GATE] = g
+        _tm_save_gv(db, game, gv)
+    tm_open_gate(db, game)
+    tm_run_pass_plans(db, game)
 
 
 def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
@@ -11049,6 +11139,10 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     if not _tm_in_action_phase(db, game):
         return ("Cards are played in the Action Phase (11.0); a Headline is played from the Headlines panel"
                 if not resource else "A resource extends an impulse of the Action Phase (11.0)")
+    g = tm_gate(game.game_variables or {}, game.current_turn or 1)
+    if g and g.get("next") == player.faction and not resource:
+        return ("A moment before your impulse begins: other players may still answer it "
+                "(Strategic Foresight, Holy Inquisition). It begins as soon as they let it")
     for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     return _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
                          player.faction, for_good, resource=resource)
@@ -11104,6 +11198,10 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
     if not _tm_in_action_phase(db, game):
         return None
     st = gv.get("tm_impulse") or {}
+    g = tm_gate(gv, turn)
+    if g:                                        # whom it waits for is private (windows.public)
+        return dict(out("Action Phase", [], f"response cards before {_imp.label(g['next'])}'s impulse begins "
+                                            "(Strategic Foresight, Holy Inquisition)"), gate=True)
     e = _imp.open_impulse(st, turn)
     if e:
         return out("Action Phase", [e.get("player")],

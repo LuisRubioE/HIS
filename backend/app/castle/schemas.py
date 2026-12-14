@@ -14,10 +14,10 @@ def _scrub_game_variables(gv: Dict[str, Any]) -> Dict[str, Any]:
         # Castles of Sand: the initiative bids and the face-down Main Events
         # (games/cos/year.py); each power reads its own at /cos/year/mine
         gv = {k: v for k, v in gv.items() if k != "cos_secret"}
-    if "tm_resp_cfg" in gv or "tm_esp_private" in gv or "tm_window_cfg" in gv or "tm_pass_plan" in gv:
+    if "tm_resp_cfg" in gv or "tm_esp_private" in gv or "tm_window_cfg" in gv or "tm_pass_plan" in gv or "tm_impulse_gate" in gv:
         # TM response-card settings, the Espionage decision and the card-window
         # settings, a pass decided ahead: private to their holder (own endpoints)
-        gv = {k: v for k, v in gv.items() if k not in ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan")}
+        gv = {k: v for k, v in gv.items() if k not in ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_impulse_gate")}
     if isinstance(gv.get("tm_engagement"), dict):
         # an open card window does not say who it waits for (games/tm/windows.py)
         from .games.tm.windows import public

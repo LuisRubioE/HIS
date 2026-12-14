@@ -60,3 +60,25 @@ def test_the_route_opens_the_landing_and_charges_its_cp(new_game, admin_api, pla
     assert r.get("engagement"), r
     st = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_engagement"]
     assert st["transport"] and st["to"] == "lisbon" and st["cost"] >= 2
+
+
+def test_torrential_rains_before_a_transport_with_no_enemy(new_game, admin_api, player_api):
+    """The owner's request of 14 Dec 2026: a naval transport opens the Torrential Rains
+    window for whoever wants to be asked there, even with no enemy to answer it."""
+    gv = {"tm_board": True, "tm_markers": copy.deepcopy(D["initial"]), "tm_rules": {"engagement": True}}
+    from app.castle import deck_engine as de
+    de._tm_set_control(gv["tm_markers"], D, "jerez", "castile")
+    gv["tm_markers"] += [{"kind": "unit", "space": "seville", "ctype": "castile.inf.1", "v": 1, "face": "R"},
+                         {"kind": "unit", "space": "cadiz", "ctype": "spain.ns", "v": 1, "face": "S"}]
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("kind") == "unit" and m.get("space") == "lisbon")]
+    g = new_game("tm")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})
+    picks = [{"cls": "castile|inf|R", "n": 1}]
+    spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
+    muslim = player_api(f"p{FACTIONS['tm'].index('muslim') + 1}")
+    muslim("POST", f"/games/{gid}/tm/window-config", params={"faction": "muslim"}, json={"settings": {"rains": "ask"}})
+    r = spain("POST", f"/games/{gid}/tm/move", json={"from": "seville", "to": "lisbon", "picks": picks},
+              params={"faction": "spain"}).json()
+    assert (r.get("engagement") or {}).get("step") == "rains", r
