@@ -341,6 +341,36 @@ def _settlements(gv) -> int:
 
 
 # TM-070 Consolidation of Power / TM-077 French Court Intrigue (20.7)
+# Two steps (the owner's request of 14 Dec 2026, only valid options): the way
+# first, then exactly as many houses as it takes. An answer with both at once
+# (an older page, the tests) is still taken in one go.
+
+def _houses_two_steps(title, nid, ways: dict, shift: dict):
+    """ways {mode: (label, houses)}; shift {mode: levels} (+ toward France)."""
+    def begin(port, player):
+        return _form(title, [_pick("mode", "Loyalty", [{"value": k, "label": v[0]} for k, v in ways.items()])])
+
+    def finish(port, player, p, answers):
+        keys = {f["key"] for f in p["form"]["fields"]}
+        if "mode" in keys:
+            mode = _chosen(answers, _field(p, "mode"))[0]
+            opts = _house_opts()
+            n = min(ways[mode][1], len(opts))
+            hf = _pick("houses", f"Houses: {n} ({ways[mode][0]})", opts, n, n)
+            if (answers or {}).get("houses") in (None, "", []):
+                return dict(_form(title, [hf]), data={"mode": mode})
+            hs = _chosen(answers, hf)
+        else:
+            mode = (p.get("data") or {}).get("mode")
+            hs = _chosen(answers, _field(p, "houses"))
+        gv = port.gv()
+        moved = [shift_noble(gv, h, shift[mode]) for h in hs]
+        port.save_gv(gv)
+        port.log("tm_event", {"nid": nid, "player": player, "nobles": moved})
+        return None
+    return begin, finish
+
+
 def _consolidate_begin(port, player):
     gv = port.gv()
     if all(noble_level(gv, h) >= 5 for h, _n in HOUSES if h != "navarre"):
@@ -348,43 +378,16 @@ def _consolidate_begin(port, player):
         port.save_gv(gv)
         port.log("tm_event", {"nid": "TM-070", "player": player, "all_loyal": True, "vp": 2})
         return None
-    return _form("Consolidation of Power", [
-        _pick("mode", "Loyalty", [{"value": "three", "label": "3 houses, 1 level each"},
-                                  {"value": "one", "label": "1 house, 2 levels"}]),
-        _pick("houses", "Houses", _house_opts(), 1, 3)])
+    return _consolidate_steps[0](port, player)
 
 
-def _consolidate_finish(port, player, p, answers):
-    mode = _chosen(answers, _field(p, "mode"))[0]
-    hs = _chosen(answers, _field(p, "houses"))
-    if mode == "one" and len(hs) != 1:
-        raise Refused("Two levels go to a single house")
-    if mode == "three" and len(hs) != min(3, len(_field(p, "houses")["options"])):
-        raise Refused("Choose three houses")
-    gv = port.gv()
-    moved = [shift_noble(gv, h, 2 if mode == "one" else 1) for h in hs]
-    port.save_gv(gv)
-    port.log("tm_event", {"nid": "TM-070", "player": player, "nobles": moved})
-    return None
-
-
-def _intrigues_begin(port, player):
-    return _form("French Court Intrigue", [
-        _pick("mode", "Loyalty", [{"value": "two", "label": "2 houses, 2 levels each"},
-                                  {"value": "five", "label": "5 houses, 1 level each"}]),
-        _pick("houses", "Houses", _house_opts(), 1, 5)])
-
-
-def _intrigues_finish(port, player, p, answers):
-    mode = _chosen(answers, _field(p, "mode"))[0]
-    hs = _chosen(answers, _field(p, "houses"))
-    if len(hs) != (2 if mode == "two" else 5):
-        raise Refused("Choose two houses" if mode == "two" else "Choose five houses")
-    gv = port.gv()
-    moved = [shift_noble(gv, h, -2 if mode == "two" else -1) for h in hs]
-    port.save_gv(gv)
-    port.log("tm_event", {"nid": "TM-077", "player": player, "nobles": moved})
-    return None
+_consolidate_steps = _houses_two_steps("Consolidation of Power", "TM-070",
+                                       {"three": ("3 houses, 1 level each", 3), "one": ("1 house, 2 levels", 1)},
+                                       {"three": 1, "one": 2})
+_consolidate_finish = _consolidate_steps[1]
+_intrigues_begin, _intrigues_finish = _houses_two_steps(
+    "French Court Intrigue", "TM-077",
+    {"two": ("2 houses, 2 levels each", 2), "five": ("5 houses, 1 level each", 5)}, {"two": -2, "five": -1})
 
 
 # TM-085 Peasant Revolts / TM-102 Catalan Presses (unrest)
@@ -524,17 +527,26 @@ def _tech_finish(port, player, p, answers):
 def _plague_begin(port, player):
     gv = port.gv()
     opts = [s for s in _main_spaces() if not _status(gv, s, "plague")]
-    return _form("The Plague", [_pick("first", "The first Plague marker", _space_opts(opts)),
-                                  _pick("next", "Two more, next to it (not by sea or passes)", _space_opts(opts), 2, 2)])
+    return _form("The Plague", [_pick("first", "The first Plague marker", _space_opts(opts))])
 
 
 def _plague_finish(port, player, p, answers):
-    first = _chosen(answers, _field(p, "first"))[0]
-    nxt = _chosen(answers, _field(p, "next"))
-    near = set(E.neighbours(first, passes=False))
-    if first in nxt or any(s not in near for s in nxt):
-        raise Refused(f"The other two must be next to {mv.place_name(first)} by a road (not by sea or passes)")
+    # two steps (only valid options): the first space, then two of its road neighbours
+    keys = {f["key"] for f in p["form"]["fields"]}
     gv = port.gv()
+    if "first" in keys:
+        first = _chosen(answers, _field(p, "first"))[0]
+        near = sorted(s for s in set(E.neighbours(first, passes=False)) if s != first and not _status(gv, s, "plague")
+                      and s in set(_main_spaces()))
+        n = min(2, len(near))
+        nf = _pick("next", f"Two more, next to {mv.place_name(first)} by a road (not by sea or passes)",
+                   _space_opts(near), n, n)
+        if n and (answers or {}).get("next") in (None, "", []):
+            return dict(_form("The Plague", [nf]), data={"first": first})
+        nxt = _chosen(answers, nf) if n else []
+    else:
+        first = (p.get("data") or {}).get("first")
+        nxt = _chosen(answers, _field(p, "next"))
     for s in [first] + nxt:
         _ms(gv).append({"kind": "status", "type": "plague", "space": s})
     port.save_gv(gv)
@@ -3144,6 +3156,14 @@ def _naval_power(player: str) -> str:
     return {"spain": "spain", "muslim": "north_africa"}.get(player, MN.MAIN_POWER[player])
 
 
+# 16.1: "On Turns 1 and 2, only Portugal can possess Naos" (Franck, 14 Dec 2026: Seed of an Empire gave Castile one)
+NAO_EARLY = "On Turns 1 and 2 only Portugal may have Naos (16.1)"
+
+
+def _nao_ok(port, player: str) -> bool:
+    return player == "portugal" or (port.turn() or 1) >= 3
+
+
 def _budget_fields(spaces: List[str], kinds: List[str], n: int) -> list:
     fields = []
     for i in range(n):
@@ -3163,6 +3183,8 @@ def _budget_place(port, gv, player: str, p: dict, answers: dict, budget: int, fi
     if cost > budget:
         raise Refused(f"Those units cost {cost} CP: {budget} at most")
     out = []
+    if any(v.split("|")[0] == "nao" for v in picks) and not _nao_ok(port, player):
+        raise Refused(NAO_EARLY)
     for v in picks:
         k, s = v.split("|")
         if k == "nao":
@@ -3191,7 +3213,7 @@ def _reinf_begin(port, player):
     sp = sorted({s for s in de._tm_board_def()["spaces"] if b.player_of(b.controller(s)) == player}
                 | {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") in de._tm_board_def()["spaces"]
                    and E.player_of((de._tm_board_def()["catalog"].get(m.get("ctype")) or {}).get("power")) == player})
-    kinds = ["reg", "mil", "cav"] + (["art"] if player in ("spain", "france") else []) + ["ns", "nao"]
+    kinds = ["reg", "mil", "cav"] + (["art"] if player in ("spain", "france") else []) + ["ns"] + (["nao"] if _nao_ok(port, player) else [])
     return _form("Unexpected Reinforcements", _budget_fields(sp, kinds, 5),
                  text="5 CP of units, in spaces you control or where you have units; besieged stacks up to 4 land units.")
 
@@ -3251,7 +3273,8 @@ def _seed_begin(port, player):
     for i in range(5):
         opts = [{"value": f"{k}|{s}", "label": f"{KIND[k]} in {mv.place_name(s)}"} for k in ("reg", "mil", "cav", "ns") for s in home + can
                 if k != "ns" or is_port(s)]
-        opts.append({"value": "nao|built_naos", "label": "Nao in the Built Naos box"})
+        if _nao_ok(port, player):
+            opts.append({"value": "nao|built_naos", "label": "Nao in the Built Naos box"})
         fields.append(_pick(f"u{i}", f"Unit {i + 1}", opts))
     return _form("Seed of an Empire", fields,
                  text="More than one regular may be added, but no more than one unit of each other type; up to 3 in one Canary space.")
@@ -3266,6 +3289,8 @@ def _seed_finish(port, player, p, answers):
     if len(canary) > 3 or len(set(canary)) > 1:
         raise Refused("Up to 3 of the units may go to a single Canary space")
     out = []
+    if "nao" in kinds and not _nao_ok(port, player):
+        raise Refused(NAO_EARLY)
     for v in picks:
         k, s = v.split("|")
         if k == "nao":

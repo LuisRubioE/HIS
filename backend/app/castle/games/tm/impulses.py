@@ -417,6 +417,8 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
             return None
         who = label(imp.get("player")) + "'s" if imp else "nobody's"
         return f"It is {who} impulse, not yours: you act in your own impulse, or with a response card (11.0)"
+    if imp.get("done"):
+        return "You have ended this impulse: its CP are gone (11.1)"
     import copy
     _st, entry, _w = spend(copy.deepcopy(state), turn, player, action, cp=cp, fleet=fleet, start=start)
     need = int(entry.get("cp") or 0)
@@ -490,3 +492,33 @@ def everyone_passed(state: Optional[dict], turn: int, players, for_good: set) ->
             break
         seen.add(e.get("player"))
     return bool(seen) and set(players) <= seen | set(for_good)
+
+
+def _cap(s: str) -> str:
+    return s[:1].upper() + s[1:]
+
+
+def may_play(state: Optional[dict], turn: int, player: str, for_good, resource: bool = False) -> Optional[str]:
+    """Why the player may not play a card now in the Action Phase, the rules enforced
+    (11.0), or None. A card (for CP or as an event) only in his own impulse, once the
+    one before has ended; a resource only to extend his own impulse, after its card.
+    Response and Combat cards are not asked here: they are played out of turn."""
+    st = state if state and state.get("turn") == turn else fresh(turn, set(for_good))
+    mine = impulse_of(st, turn)
+    if resource:
+        if mine and mine.get("player") == player and mine.get("kind") in ("ops", "event") and not mine.get("done"):
+            return None
+        return "A resource extends only your own impulse, after the card you played in it (11.0)"
+    if player in set(for_good):
+        return "You have passed for the rest of the Action Phase: take it back (Resume) to play again"
+    o = open_impulse(st, turn)
+    if o and o.get("player") != player:
+        return f"{_cap(label(o.get('player')))}'s impulse is still under way: wait for it to end (11.0)"
+    if o:
+        if (o.get("grants") or {}).get("new_impulse") and not o.get("bonus_taken"):
+            return None                       # Italian Renaissance (TM-080): a brand new impulse
+        return "Your impulse is under way: one card an impulse (11.0). End it, or extend it with a resource"
+    cur = st.get("current")
+    if cur and cur != player:
+        return f"It is {label(cur)}'s impulse, not yours (11.0: impulses in the order Muslim, Portugal, Spain, France)"
+    return None

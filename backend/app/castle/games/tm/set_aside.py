@@ -89,3 +89,39 @@ def note(released: List[dict]) -> str:
         k = f"{mv.power_name(c.get('power') or '')} {kind} ({int(m.get('v') or 1)})"
         parts[k] = parts.get(k, 0) + 1
     return ", ".join(f"{n} {k}" for k, n in sorted(parts.items()))
+
+
+# ── games begun before the box existed (the owner's request, 14 Dec 2026) ──────
+# The staging games of TM began before 5371793: no counter in the box. `missing`
+# says which the scenario still keeps apart at this point of the game, and
+# whether the force pool still has each free (17.1: catalogue count minus the
+# counters in use); a counter the pool lacks is reported, never forced.
+
+def released(gv: dict, turn: int, until: str) -> bool:
+    if until == "turn4":
+        return turn >= 4 or bool(gv.get("tm_berbers_entered"))
+    if until == "zahara":
+        return bool(gv.get("muley_hacen_zahara"))
+    if until == "algiers":
+        return bool(gv.get("algiers_regency"))
+    return True
+
+
+def missing(ms: list, gv: dict, turn: int, catalog: dict):
+    """([counters to put in the box], [notes]) for a game under way."""
+    add, notes = [], []
+    in_box = [m for m in ms if isinstance(m, dict) and m.get("space") == BOX]
+    for ct, v, f, u in AT_START:
+        if released(gv, turn, u):
+            continue
+        same = next((m for m in in_box if m.get("ctype") == ct and m.get("until") in (u, None)), None)
+        if same is not None:
+            in_box.remove(same)               # already there (or a moderator's untagged one)
+            continue
+        used = sum(1 for m in ms if isinstance(m, dict) and m.get("ctype") == ct) + sum(1 for m in add if m["ctype"] == ct)
+        total = int((catalog.get(ct) or {}).get("count") or 0)
+        if used >= total:
+            notes.append(f"{ct} ({WHEN[u]}): every counter of that type is in use, none put aside")
+            continue
+        add.append({"kind": "unit", "space": BOX, "ctype": ct, "v": v, "face": f, "until": u})
+    return add, notes

@@ -262,6 +262,12 @@ def play_card(
     if game.game_type_code == "tm" and _tms.active(game):
         raise HTTPException(400, "The Spring deployments are not over yet: the Action Phase has not started")
 
+    # TM 11.0 enforced: a card only in the Action Phase and in its player's own impulse
+    if game.game_type_code == "tm" and inst.state == "in_hand" and _tm_enforced(game, current_user):
+        why = deck_engine.tm_play_problem(db, game, player, inst.card, inst.deck_type, data.play_type)
+        if why:
+            raise HTTPException(400, why)
+
     # TM response cards: a holder may have asked to pause for this event.
     if (inst.state == "in_hand" and inst.held_by_player_id == player.id
             and deck_engine.tm_hold_play_for_response(
@@ -338,18 +344,40 @@ def end_turn(
     if game.game_type_code == "tm" and _tms.active(game):
         raise HTTPException(400, "The Spring deployments are not over yet: you cannot pass until they are.")
 
+    planned = None
     try:
-        deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name, once=once)
+        if game.game_type_code == "tm" and _tm_enforced(game, current_user):
+            # 11.0 in order: a pass out of the player's impulse is kept, unannounced, and made when it comes
+            r = deck_engine.tm_pass(db, game, player, once, current_user.id, current_user.display_name)
+            planned = r.get("plan") if r.get("result") == "planned" else None
+        else:
+            deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name, once=once)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
     db.refresh(game)
     return {
-        "message": "Passed",
+        "message": "Planned: you pass when your impulse comes" if planned else "Passed",
+        "planned": planned,
         "passed": player.passed_current_turn,
         "game_status": game.status,
         "current_turn": game.current_turn,
     }
+
+
+@router.delete("/games/{game_id}/tm/pass-plan")
+def tm_pass_plan_cancel(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Take back a pass decided ahead (deck_engine.tm_pass), before the impulse comes."""
+    game   = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    gone = deck_engine.tm_cancel_pass_plan(db, game, player.faction)
+    db.commit()
+    return {"ok": True, "cancelled": gone}
 
 
 @router.post("/games/{game_id}/unpass")
@@ -2003,7 +2031,8 @@ def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
     # the immediate-assault cards held (assault.IMMEDIATE and Treachery!): the page shows the
     # "Card: immediate assault" button only to their holder
     held = [c for c in ("TM-052", "TM-055", "TM-095") if c in names]
-    return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts, "assault_cards": held}
+    return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts, "assault_cards": held,
+            "pass_plan": (gv.get("tm_pass_plan") or {}).get(faction)}     # a pass decided ahead (deck_engine.tm_pass)
 
 
 @router.get("/games/{game_id}/tm/window-config")
@@ -2474,12 +2503,17 @@ def tm_impulse_done(
 @router.get("/games/{game_id}/tm/waiting")
 def tm_waiting(
     game_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Whom the table waits for, and for what (the top of the page)."""
+    """Whom the table waits for, and for what (the top of the page); with faction, that
+    power's own pass decided ahead (private: only for who acts for it)."""
     game = _game_or_404(db, game_id)
-    return deck_engine.tm_waiting(db, game) or {}
+    out = dict(deck_engine.tm_waiting(db, game) or {})
+    if faction and _acts_for(db, game, current_user, faction):
+        out["my_pass_plan"] = ((game.game_variables or {}).get("tm_pass_plan") or {}).get(faction)
+    return out
 
 
 @router.post("/games/{game_id}/tm/event-cp")
@@ -2683,7 +2717,7 @@ def tm_barcelona(
             if data.resource:
                 res = [i for i in db.query(castle_models.CastleGameCardInstance).filter(
                     castle_models.CastleGameCardInstance.game_id == game.id,
-                    castle_models.CastleGameCardInstance.state == "in_hand",
+                    castle_castle_models.CastleGameCardInstance.state == "in_hand",
                     castle_models.CastleGameCardInstance.held_by_player_id == fr.id,
                     castle_models.CastleGameCardInstance.deck_type.in_(("naval", "caravan"))).all()
                     if not deck_engine._is_home(i.card)]
@@ -3760,6 +3794,48 @@ def tm_actions_undo(
                      dict(what, faction=player))
     db.commit()
     return _tm_menu(db, game, player)
+
+
+class _TmPassageIn(BaseModel):
+    action: str = "ask"               # ask | answer | withdraw
+    passage: Optional[str] = None     # gibraltar | messina | jerez (games/tm/passage.py)
+    id: Optional[int] = None
+    yes: bool = False
+
+
+@router.post("/games/{game_id}/tm/passage")
+def tm_passage(game_id: int, body: _TmPassageIn, faction: Optional[str] = Query(None),
+               db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """Passage through a strait or the Guadalquivir asked of the players who may grant
+    it, and their yes or no (2.4, 16.8; games/tm/passage.py)."""
+    from ..games.tm import passage as PS
+    game = _tm_participant(db, game_id, current_user)
+    player = _get_player(db, game_id, current_user.id, faction)
+    turn = game.current_turn or 1
+    gv = copy.deepcopy(dict(game.game_variables or {}))
+    try:
+        if body.action == "ask":
+            r = PS.ask(gv, turn, player.faction, body.passage or "")
+            what, data = "tm_passage_asked", {"asker": r["asker"], "passage": r["passage"], "holders": r["holders"]}
+        elif body.action == "answer":
+            r = PS.answer(gv, turn, int(body.id or 0), player.faction, body.yes)
+            what, data = "tm_passage_answered", {"by": player.faction, "asker": r["asker"], "passage": r["passage"],
+                                                 "yes": bool(body.yes), "status": r["status"]}
+        elif body.action == "withdraw":
+            PS.withdraw(gv, turn, int(body.id or 0), player.faction)
+            r, what, data = None, None, None
+        else:
+            raise HTTPException(400, "ask, answer or withdraw")
+    except PS.Refused as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    if what:
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, what,
+                         dict(data, name=PS.PASSAGES[data["passage"]]["name"]))
+    db.commit()
+    return {"ok": True, "request": r}
 
 
 class _TmEventIn(BaseModel):

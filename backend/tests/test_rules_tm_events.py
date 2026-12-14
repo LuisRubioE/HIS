@@ -845,6 +845,7 @@ def test_north_african_aid_and_seed_of_an_empire():
     EV.answer(port, "muslim", {"u0": [opt] if opt else []})
     assert port.cps == [("spain", 2)]
     port = FakeHands(_gv())
+    port.turn = lambda: 3                       # a Nao only from Turn 3 (16.1)
     p = _play(port, "TM-006", "spain")
     opts = [o["value"] for o in _field_of(p, "u0")["options"]]
     reg = next(v for v in opts if v.startswith("reg|"))
@@ -1389,3 +1390,41 @@ def test_the_winter_forces_algiers_cisneros_and_isabellas_death():
     EV.forced(port, "TM-037", "Cardinal Cisneros Regent")
     assert port._gv.get("cisneros_regent")
     assert sum(1 for m in port._gv["tm_markers"] if m.get("space") == "oran" and m.get("ctype") == "castile.order.1")
+
+
+def test_court_intrigue_in_two_steps_shows_only_what_fits():
+    port = FakeEv(_gv())
+    p = _play(port, "TM-077", "spain")
+    assert [f["key"] for f in p["form"]["fields"]] == ["mode"]
+    p = EV.answer(port, "spain", {"mode": "five"})
+    f = p["form"]["fields"][0]
+    assert f["key"] == "houses" and f["min"] == f["max"] == 5
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"houses": ["bourbon", "orleans"]})
+    lv = _level(port, "orleans")
+    assert EV.answer(port, "spain", {"houses": [o["value"] for o in f["options"][:5]]}) is None
+    assert port.cps == [("spain", 2)]
+
+
+def test_the_plague_offers_only_the_road_neighbours_of_the_first():
+    port = FakeEv(_gv())
+    p = _play(port, "TM-117")
+    assert [f["key"] for f in p["form"]["fields"]] == ["first"]
+    p = EV.answer(port, "france", {"first": "toledo"})
+    f = p["form"]["fields"][0]
+    road = set(E.neighbours("toledo", passes=False))
+    assert f["min"] == f["max"] == 2 and {o["value"] for o in f["options"]} <= road
+    EV.answer(port, "france", {"next": [o["value"] for o in f["options"][:2]]})
+    assert len([m for m in port._gv["tm_markers"] if m.get("type") == "plague"]) == 3
+
+
+def test_no_nao_for_castile_before_turn_3():
+    # 16.1, Franck's report of 14 Dec 2026: Seed of an Empire offered Castile a Nao on Turn 1
+    port = FakeEv(_gv())
+    p = _play(port, "TM-006", "spain")
+    if p and p.get("form"):
+        vals = {o["value"] for f in p["form"]["fields"] for o in f["options"]}
+        assert "nao|built_naos" not in vals
+    p = _play(FakeEv(_gv()), "TM-096", "spain")
+    if p and p.get("form"):
+        assert "nao|built_naos" not in {o["value"] for f in p["form"]["fields"] for o in f["options"]}

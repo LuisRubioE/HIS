@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=105';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=125';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=106';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=126';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1494,7 +1494,7 @@ async function _tmRenderWaiting(game) {
   if (!bar) return;
   if (!game || game.game_type_code !== 'tm' || game.status !== 'active') { bar.hidden = true; return; }
   let w = null;
-  try { w = await CastleAPI.tmWaiting(game.id); } catch (_) { w = null; }
+  try { w = await CastleAPI.tmWaiting(game.id, activeFaction); } catch (_) { w = null; }
   if (game.id !== currentGameId) return;
   if (!w || !w.phase) { bar.hidden = true; return; }
   const who = w.who || [];
@@ -1503,7 +1503,14 @@ async function _tmRenderWaiting(game) {
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.slice(-1)}` : (names[0] || '');
   bar.hidden = false;
   bar.classList.toggle('tm-waiting-mine', mine);
-  bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}`;
+  // a pass decided ahead (only its player sees it): made when his impulse comes, cancellable until then
+  const plan = w.my_pass_plan ? `<span class="tm-pass-plan"> · 🕒 Planned, only you see it: you pass ${w.my_pass_plan === 'good' ? 'for the rest of the phase from your next impulse' : 'your next impulse'}
+    <button type="button" class="btn-ghost btn-sm" data-cancel-plan>Cancel</button></span>` : '';
+  bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}${plan}`;
+  bar.querySelector('[data-cancel-plan]')?.addEventListener('click', async () => {
+    try { await CastleAPI.tmCancelPassPlan(game.id, activeFaction); } catch (err) { showErr('hand-error', err.message); }
+    await loadGameDetail(game.id);
+  });
 }
 
 // TM: the player ends his impulse (11.0). With a resource in hand it asks first whether
@@ -2976,7 +2983,9 @@ function renderHand(cards, game) {
         title: 'Pass',
         html: `<p>A pass is for this impulse (11.0): holding cards, you may still play one when your impulse comes round again.
           The Action Phase ends when all four players have passed one after the other.</p>
-          <p>Or pass for the rest of the Action Phase: CASTLE then skips you (you can still take it back with ↩ Resume).</p>`,
+          <p>Or pass for the rest of the Action Phase: CASTLE then skips you (you can still take it back with ↩ Resume).</p>
+          <p>Not your impulse yet? CASTLE keeps your decision, tells nobody, and passes for you when your impulse comes.
+          Until then you can cancel it (top of the page).</p>`,
         options: [{ label: 'Pass this impulse only', value: 'once', primary: true },
                   { label: 'Pass for the rest of the phase (auto-pass)', value: 'good' }],
       });
@@ -2984,7 +2993,7 @@ function renderHand(cards, game) {
       once = v === 'once';
     } else if (!confirm(_cosEnd ? 'End the year? When all six have ended it, the turn advances to the New Year.' : 'Pass your turn?')) return;
     try {
-      await CastleAPI.endTurn(currentGameId, activeFaction, { once });
+      await CastleAPI.endTurn(currentGameId, activeFaction, { once });   // not his impulse: planned, shown in the top bar
       // Small delay to let the backend commit before reloading.
       await new Promise(r => setTimeout(r, 300));
       await loadGameDetail(currentGameId);
@@ -9265,7 +9274,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','loot_moved_to_faction','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
-    'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_action_phase_over','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
+    'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_action_phase_over','tm_passage_asked','tm_passage_answered','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
@@ -10026,7 +10035,9 @@ function _formatLogEntryText(e) {
     }
     case 'player_passed':    return d.auto
       ? `[AUTO] passed ${f(d.faction)}'s turn (empty hand)`
-      : d.once ? `${f(d.faction)} passes this impulse (11.0)` : `${f(d.faction)} passed their turn`;
+      : (d.once ? `${f(d.faction)} passes this impulse (11.0)` : `${f(d.faction)} passed their turn`) + (d.planned ? ' (decided ahead)' : '');
+    case 'tm_passage_asked': return `⚓ ${f(d.asker)} asks ${(d.holders || []).map(f).join(' or ')} for passage through ${esc(d.name || d.passage || '')}`;
+    case 'tm_passage_answered': return `⚓ ${f(d.by)} ${d.yes ? '<strong>grants</strong>' : 'refuses'} ${f(d.asker)} passage through ${esc(d.name || d.passage || '')}${d.yes ? ' (for this turn)' : ''}`;
     case 'tm_impulse_done':  return `✔ ${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
     case 'tm_action_phase_over': return `⏹ Every player has passed in a row: the Action Phase is over (11.0)`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;

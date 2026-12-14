@@ -324,8 +324,17 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/impulse/done${q}`, {});
   },
-  async tmWaiting(gameId) {
-    return _request('GET', `/games/${gameId}/tm/waiting`);
+  async tmWaiting(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/tm/waiting${q}`);
+  },
+  async tmPassage(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/passage${q}`, body);
+  },
+  async tmCancelPassPlan(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('DELETE', `/games/${gameId}/tm/pass-plan${q}`);
   },
   async unpass(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

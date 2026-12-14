@@ -488,6 +488,18 @@ def _replay_one(client, cmd: dict, gid: int, tokens: dict, creator: int, ids: _I
             finally:
                 db.close()
             return OK, ""
+        if verb == "system.tm_set_aside":            # setup_repair.backfill_tm_set_aside, at start-up
+            from . import commands
+            from .setup_repair import _tm_set_aside
+            db = SessionLocal()
+            try:
+                game = db.get(cm.CastleGame, gid)
+                commands.begin_system_command(db, game, verb, args)
+                _tm_set_aside(db, game, None, "CASTLE", True, [], [])
+                db.commit()
+            finally:
+                db.close()
+            return OK, ""
         return SKIP, f"system command {verb} has no replay"
     if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
         return SKIP, f"recorded by {method}, not by a request"

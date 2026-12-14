@@ -575,6 +575,22 @@ def main(argv=None) -> int:
                 if r.status_code < 300 and isinstance(r.json(), list) and r.json():
                     act(f, "POST", f"/games/{gid}/ie/ng/select", json={"keep_instance_id": r.json()[0]["id"]})
 
+        def tm_turn_of():
+            """TM, 11.0 enforced: whose impulse it is in the Action Phase (None outside it)."""
+            if a.code != "tm":
+                return None
+            w = api("admin", "GET", f"/games/{gid}/tm/waiting").json() or {}
+            who = w.get("who") or []
+            return who[0] if w.get("phase") == "Action Phase" and who and who[0] in seat else None
+
+        def tm_end_impulse(f):
+            """TM: the impulse ends after its card; an event still waiting is done by hand first."""
+            if a.code != "tm":
+                return
+            if act(f, "POST", f"/games/{gid}/tm/impulse/done").status_code >= 300:
+                act("moderator", "POST", f"/games/{gid}/tm/event", json={"action": "skip"})
+                act(f, "POST", f"/games/{gid}/tm/impulse/done")
+
         for turn in range(a.turns):
             preludes()
             passed = set()
@@ -583,6 +599,9 @@ def main(argv=None) -> int:
                 if not live:
                     break
                 f = rnd.choice(live)
+                cur = tm_turn_of()
+                if cur:
+                    f = cur
                 cards = hand(f)
                 roll = rnd.random()
                 if not cards or roll < 0.08:
@@ -592,6 +611,7 @@ def main(argv=None) -> int:
                     c = rnd.choice(cards)
                     act(f, "POST", f"/games/{gid}/cards/{c['id']}/play",
                         json={"play_type": "event" if rnd.random() < 0.3 else "ops", "notes": "scripted"})
+                    tm_end_impulse(f)
                 elif roll < 0.62:
                     c = rnd.choice(cards)
                     act(f, "POST", f"/games/{gid}/cards/{c['id']}/discard-hand")
@@ -602,8 +622,30 @@ def main(argv=None) -> int:
                 else:
                     act(f, "POST", f"/games/{gid}/message", json={"message": f"step {rnd.randint(1, 999)}", "faction": f})
             def pass_all():
-                import re
+                if a.code == "tm":
+                    # 11.0: in impulse order; a pass out of it is only planned
+                    for _ in range(80):
+                        f = tm_turn_of()
+                        if not f:
+                            break
+                        before = accepted["n"]
+                        pass_one(f)
+                        if tm_turn_of() == f:           # could not pass: a card for its impulse, or a discard
+                            cs = hand(f)
+                            if cs and act(f, "POST", f"/games/{gid}/cards/{cs[0]['id']}/play",
+                                          json={"play_type": "ops", "notes": "scripted"}).status_code < 300:
+                                tm_end_impulse(f)
+                            elif cs:
+                                act(f, "POST", f"/games/{gid}/cards/{cs[-1]['id']}/discard-hand")
+                            elif accepted["n"] == before:
+                                break
+                    return
                 for f in FACTIONS[a.code]:
+                    pass_one(f)
+
+            def pass_one(f):
+                import re
+                if True:
                     for _ in range(4):
                         r = act(f, "POST", f"/games/{gid}/end-turn")
                         if r.status_code < 300 or "already passed" in r.text:
@@ -613,6 +655,9 @@ def main(argv=None) -> int:
                             def play(c):
                                 if act(f, "POST", f"/games/{gid}/cards/{c['id']}/play", json={"play_type": "ops", "notes": "scripted"}).status_code >= 300:
                                     act(f, "POST", f"/games/{gid}/cards/{c['id']}/play", json={"play_type": "event", "notes": "scripted"})
+                                tm_end_impulse(f)
+                                if a.code == "tm":
+                                    return True
                             for part in [x.strip() for x in m.group(1).split(",")]:
                                 lim = re.match(r"admin limit: play down to (\d+) card", part)
                                 if lim:

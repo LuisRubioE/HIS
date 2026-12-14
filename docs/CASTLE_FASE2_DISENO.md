@@ -1066,3 +1066,50 @@ Pruebas: `tests/test_tm_impulse_flow.py`.
   «not in play, only with …» el evento que las coloca. Nadie las construye; los eventos ya las ponían.
   Pendiente de verificar contra la hoja impresa: el Scenario Book aparta 11 regulares otomanos (4 + 4 + 3)
   y el catálogo, sacado del módulo de Vassal, tiene 9.
+
+## 39. TM: el orden de impulsos exigido, el pase decidido de antemano, el permiso de paso (14 de diciembre)
+
+Decisiones del dueño tras la partida de staging (Portugal pasó fuera de turno y el diario lo avisó):
+- **Cartas solo en tu impulso, y solo en la Fase de Acción** (11.0). `impulses.may_play` y
+  `deck_engine.tm_play_problem`, llamados desde `play_card` cuando la partida exige las reglas: fuera de la
+  Fase de Acción no se juega carta (el Headline va por su panel); en ella, solo el jugador cuyo impulso es,
+  una carta por impulso (salvo la nueva de Italian Renaissance); un recurso solo extiende el impulso propio
+  y abierto. Las cartas de Respuesta y de Combate conservan su momento. El moderador, exento. Un impulso
+  terminado ya no gasta CP (`may_spend`).
+- **El pase decidido de antemano.** Quien pasa cuando no es su impulso no recibe un error: CASTLE guarda la
+  decisión (`game_variables.tm_pass_plan`, privada como las ventanas de respuesta: ni la API pública ni el
+  deshacer la ven), sin línea en el diario, y pasa por él en cuanto le toca (`tm_run_pass_plans`, tras
+  cada fin de impulso y cada pase; el diario dice entonces «passes … (decided ahead)»). Se valida al
+  decidirla (Home, Mandatory, límite de administración). Pasar con el impulso propio abierto lo termina y
+  deja el pase decidido. La barra superior se lo muestra solo a él, con «Cancel» (`DELETE /tm/pass-plan`);
+  Resume también la anula. El autopase («para el resto de la fase») ya existía y se cancela con ↩ Resume.
+- **Asalto inmediato con carta.** El botón de la lista de asedios ya no sale en el asiento del moderador:
+  actuando por un jugador ve las cartas de esa mano y las juega como él.
+- **Reglas de movimiento que dejan de ser aviso** (`movecheck.Hard`): el Estrecho por tierra (2.4), Canarias
+  tras Alcaçovas, los Moriscos (una activación por turno, solo en casillas nazaríes; Portugal y Francia solo
+  los atacan en casillas castellanas o nazaríes), Borgia, Gibraltar en tregua (nazaríes desde Sohail,
+  Castilla desde Jerez, ni aragoneses ni norteafricanos), los puertos de otro jugador sin naves enemigas, el
+  líder naval que quedaría solo. Siguen como aviso, en discusión, los estados diplomáticos de 13.1 (entrar
+  donde hay o manda alguien con quien no se está en guerra ni aliado).
+- **Permiso de paso** (`games/tm/passage.py`, `POST /tm/passage`). El Estrecho de Gibraltar (Tánger, Ceuta,
+  Gibraltar), el de Mesina y el Guadalquivir (Jerez, 16.8: solo un aliado que lo controle, y diciendo que
+  sí). Un jugador pide; los que pueden conceder (quien controla esas casillas, en el Guadalquivir solo un
+  aliado) contestan sí o no en el panel bajo el mapa; un sí abre el paso hasta el fin del turno (2.4). Con
+  esto los dos avisos navales pasan a exigirse: el servidor ya sabe si hubo permiso.
+- **Formularios de dos pasos** (solo opciones válidas): French Court Intrigue y Consolidation of Power
+  (primero el modo, luego exactamente las casas que pide); The Plague (primero el espacio, luego solo sus
+  vecinos por carretera). Una respuesta con todo a la vez sigue valiendo.
+- **Las fichas apartadas en partidas ya empezadas.** Al arrancar el servidor (`main._castle_tm_set_aside`,
+  `setup_repair.backfill_tm_set_aside`) las partidas de TM activas que nunca tuvieron la caja de fichas
+  apartadas la reciben, una vez, como orden de sistema reproducible: solo lo que aún no ha llegado (el
+  Turno 4, Zahara, Argel) y solo si el force pool tiene la ficha libre (si no, se anota y no se fuerza).
+  También lo hace `POST /admin/repair-setup`.
+
+Los casos de reproducción de TM se regeneraron: el guion juega ahora en el orden de impulsos y termina cada
+impulso (`tests/make_cases.py`).
+
+Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_tm_set_aside_backfill.py`, `tests/test_rules_tm_events.py`,
+`tests/test_rules_tm_movecheck.py`.
+- **Naos antes del Turno 3** (aviso de Franck): 16.1, «On Turns 1 and 2, only Portugal can possess Naos». La
+  acción Construct a Nao ya lo exigía; los eventos no: Seed of an Empire y Unexpected Reinforcements ofrecían
+  una Nao a Castilla en el Turno 1. Ahora no la ofrecen, y la rechazan, antes del Turno 3 salvo a Portugal.

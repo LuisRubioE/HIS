@@ -98,3 +98,110 @@ def test_ending_an_impulse_says_who_is_next(new_game, player_api, db):
     assert row.action_data == {"faction": "muslim", "next": "portugal", "cp_left": 2}
     w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
     assert w["who"] == ["portugal"]
+
+
+# ── the order of the impulses enforced, and a pass decided ahead (14 Dec 2026) ──
+
+def _hand(db, game, p):
+    return [i for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="in_hand", held_by_player_id=p.id)]
+
+
+def test_a_card_is_played_only_in_its_players_impulse(new_game, player_api, db):
+    game, ps = _game(new_game, db)
+    gid = game.id
+    card = _hand(db, game, ps["spain"])[0]
+    bad = _api(player_api, "spain")("POST", f"/games/{gid}/cards/{card.id}/play", params={"faction": "spain"},
+                                    json={"play_type": "ops"}, ok=False)
+    assert bad.status_code == 400 and "Muslim" in bad.json()["detail"] and "11.0" in bad.json()["detail"]
+    # the moderator may still do anything
+    assert de.tm_play_problem(db, game, ps["spain"], card.card, card.deck_type, "ops")
+    # a Response card keeps its own timing
+    resp = cm.CastleCard(game_type_code="tm", card_natural_id="TM-055", name="Sabotaged Port Entrance", card_type="response")
+    assert de.tm_play_problem(db, game, ps["spain"], resp, "main", "event") is None
+
+
+def test_one_card_an_impulse_and_a_resource_only_in_ones_own(new_game, db):
+    game, ps = _game(new_game, db)
+    st, _ = I.note(I.fresh(1, set()), 1, "muslim", "ops", set(), card="C", cp=2)
+    assert "one card an impulse" in I.may_play(st, 1, "muslim", set())
+    assert "The Muslim player's impulse is still under way" in I.may_play(st, 1, "portugal", set())
+    assert I.may_play(st, 1, "muslim", set(), resource=True) is None
+    assert I.may_play(st, 1, "portugal", set(), resource=True)
+    assert "passed for the rest" in I.may_play(I.fresh(1, {"spain"}), 1, "spain", {"spain"})
+    st = I.close(st, 1, "muslim")
+    assert I.may_play(st, 1, "portugal", set()) is None
+    assert "It is Portugal's impulse" in I.may_play(st, 1, "spain", set())
+    assert I.may_play(st, 1, "muslim", set(), resource=True)                # ended: nothing left to extend
+    assert "its CP are gone" in (I.may_spend(st, 1, "muslim", "move", 1) or "")
+
+
+def test_no_card_outside_the_action_phase(new_game, db):
+    game, ps = _game(new_game, db)
+    card = _hand(db, game, ps["muslim"])[0]
+    assert de.tm_play_problem(db, game, ps["muslim"], card.card, card.deck_type, "ops") is None
+    gv = dict(game.game_variables or {})
+    gv["tm_winter_started_turn"] = game.current_turn or 1
+    game.game_variables = gv
+    db.flush()
+    import app.castle.deck_engine as d
+    orig = d._tm_in_action_phase
+    d._tm_in_action_phase = lambda db, g: False
+    try:
+        assert "Action Phase" in de.tm_play_problem(db, game, ps["muslim"], card.card, card.deck_type, "ops")
+    finally:
+        d._tm_in_action_phase = orig
+
+
+def test_a_pass_decided_ahead_is_made_unannounced_when_the_impulse_comes(new_game, player_api, db):
+    game, ps = _game(new_game, db)
+    gid = game.id
+    r = _api(player_api, "spain")("POST", f"/games/{gid}/end-turn", params={"faction": "spain", "once": True}).json()
+    assert r["planned"] == "once"
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert game.game_variables["tm_pass_plan"] == {"spain": "once"}
+    assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed").count() == 0
+    # nobody else sees it
+    seen = _api(player_api, "france")("GET", f"/games/{gid}").json()
+    assert "tm_pass_plan" not in (seen.get("game_variables") or {})
+    assert _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting", params={"faction": "spain"}).json()["my_pass_plan"] == "once"
+    assert "my_pass_plan" not in _api(player_api, "france")("GET", f"/games/{gid}/tm/waiting", params={"faction": "spain"}, ok=False).json() \
+        or _api(player_api, "france")("GET", f"/games/{gid}/tm/waiting", params={"faction": "spain"}, ok=False).json().get("my_pass_plan") is None
+    # France plans for good, then cancels
+    _api(player_api, "france")("POST", f"/games/{gid}/end-turn", params={"faction": "france"})
+    _api(player_api, "france")("DELETE", f"/games/{gid}/tm/pass-plan", params={"faction": "france"})
+    # the Muslim passes, Portugal plays and ends its impulse: Spain's planned pass is made at once
+    _api(player_api, "muslim")("POST", f"/games/{gid}/end-turn", params={"faction": "muslim", "once": True})
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    ps = {p.faction: p for p in game.players}
+    de.tm_impulse_note(db, game, ps["portugal"], "ops", None, "t", cp=1)
+    db.commit()
+    _api(player_api, "portugal")("POST", f"/games/{gid}/tm/impulse/done", params={"faction": "portugal"})
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert game.game_variables["tm_impulse"]["current"] == "france"
+    assert not game.game_variables.get("tm_pass_plan")
+    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed")]
+    assert rows[-1] == {"faction": "spain", "once": True, "planned": True}
+    assert not next(p for p in game.players if p.faction == "spain").passed_current_turn
+
+
+def test_passing_in_ones_own_open_impulse_ends_it_and_plans_the_pass(new_game, player_api, db):
+    game, ps = _game(new_game, db)
+    gid = game.id
+    de.tm_impulse_note(db, game, ps["muslim"], "ops", None, "t", cp=2)
+    db.commit()
+    r = _api(player_api, "muslim")("POST", f"/games/{gid}/end-turn", params={"faction": "muslim"}).json()
+    assert r["planned"] == "good"
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert game.game_variables["tm_impulse"]["current"] == "portugal"
+    assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_impulse_done").count() == 1
+    # Portugal, Spain and France pass for one impulse: the Muslim's planned pass closes the phase
+    for f in ("portugal", "spain", "france"):
+        _api(player_api, f)("POST", f"/games/{gid}/end-turn", params={"faction": f, "once": True})
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert next(p for p in game.players if p.faction == "muslim").passed_current_turn
+    assert not game.game_variables.get("tm_pass_plan")

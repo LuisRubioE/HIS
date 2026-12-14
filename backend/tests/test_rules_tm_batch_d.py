@@ -113,6 +113,9 @@ def test_witchcraft_cancels_a_card_played_for_its_cp(new_game, admin_api, player
     played = cm.CastleGameCardInstance(game_id=gid, card_id=_card(db, "TM-085", "Peasant Revolts", 4).id,
                                        deck_type="main", state="in_hand", held_by_player_id=ps["spain"].id)
     db.add_all([wc, played])
+    gv = dict(game.game_variables or {})          # Spain's impulse (11.0, the order enforced)
+    gv["tm_impulse"] = {"turn": game.current_turn or 1, "n": 2, "current": "spain", "log": [], "passes": 0}
+    game.game_variables = gv
     db.commit()
     fr, sp = player_api("p4"), player_api("p3")
     cfg = fr("GET", f"/games/{gid}/tm/response-config").json()

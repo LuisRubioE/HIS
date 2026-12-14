@@ -1075,12 +1075,29 @@ def _backfill_skill():
         db.close()
 
 
+def _castle_tm_set_aside():
+    """TM games begun before the set-aside box get its counters (castle/setup_repair.py)."""
+    try:
+        from .database import SessionLocal
+        from .castle.setup_repair import backfill_tm_set_aside
+        db = SessionLocal()
+        try:
+            ids = backfill_tm_set_aside(db)
+            if ids:
+                logger.info("TM: set-aside counters added to games %s", ids)
+        finally:
+            db.close()
+    except Exception as e:
+        logger.error("TM set-aside backfill failed: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _migrate_schema()
     _alembic_upgrade()
     _bootstrap_admin()
     _backfill_skill()
+    _castle_tm_set_aside()
     yield
 
 

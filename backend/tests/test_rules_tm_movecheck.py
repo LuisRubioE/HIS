@@ -365,10 +365,79 @@ def test_the_beltranejos_and_catalonia_are_locked_in_their_wars():
 
 def test_seville_and_jerez():
     gv = _gv(_unit("seville", "spain.ns", face="S"))
-    assert _warned(_chk(gv, "seville", "cadiz", NS), "control Jerez (16.8)")         # the Beltranejos hold Jerez
+    assert _warned(_chk(gv, "seville", "cadiz", NS), "control Jerez, or an ally")    # the Beltranejos hold Jerez
     _set(gv, "jerez", "castile")
     assert not _chk(gv, "seville", "cadiz", NS)["warnings"]
     gv = _gv(_unit("seville"), _unit("cadiz", "spain.ns", face="S"))
     assert _warned(_chk(gv, "seville", "lisbon", INF), "no Sea Zone between the two ports")   # no transport without Jerez
     _set(gv, "jerez", "castile")
     assert not _chk(gv, "seville", "lisbon", INF)["warnings"]
+
+
+# ── passage asked and granted (2.4, 16.8; the owner's request of 14 Dec 2026) ──
+
+def test_passage_through_the_strait_is_asked_and_granted():
+    from app.castle.games.tm import passage as PS
+    gv = _gv(_unit("cadiz", "spain.ns", face="S"))
+    _set(gv, "gibraltar", "portugal")
+    assert _warned(_chk(gv, "cadiz", "alboran", NS), "ask for passage")
+    who = PS.holders(gv, 1, "spain", "gibraltar")
+    assert "portugal" in who and "spain" not in who
+    r = PS.ask(gv, 1, "spain", "gibraltar")
+    try:
+        PS.answer(gv, 1, r["id"], "france", True)
+        raise AssertionError("France holds none of the three")
+    except PS.Refused:
+        pass
+    others = [h for h in who if h != "portugal"]
+    PS.answer(gv, 1, r["id"], "portugal", False)
+    assert PS.state(gv, 1)["requests"][0]["status"] == ("open" if others else "refused")
+    r2 = PS.ask(gv, 1, "spain", "gibraltar") if not others else r
+    if not others:
+        PS.answer(gv, 1, r2["id"], "portugal", True)
+    else:
+        PS.answer(gv, 1, r["id"], others[0], True)
+    assert PS.granted(gv, 1, "spain", "gibraltar")
+    assert not _chk(gv, "cadiz", "alboran", NS)["warnings"]
+    assert not PS.granted(gv, 2, "spain", "gibraltar")                  # for the turn only
+
+
+def test_the_guadalquivir_needs_an_ally_that_says_yes():
+    from app.castle.games.tm import passage as PS
+    gv = _gv(_unit("seville", "spain.ns", face="S"))
+    try:
+        PS.ask(gv, 1, "spain", "jerez")                                  # the Beltranejos: no ally of Spain
+        raise AssertionError("only an ally that controls Jerez may grant it")
+    except PS.Refused as e:
+        assert "16.8" in str(e)
+
+
+def test_passage_route(new_game, player_api, db):
+    from app.castle import models as cm
+    gid = new_game("tm")["id"]
+    game = db.get(cm.CastleGame, gid)
+    gv = copy.deepcopy(dict(game.game_variables))
+    for k in ("gibraltar", "ceuta", "tangier"):
+        _set(gv, k, "portugal")
+    game.game_variables = gv
+    db.commit()
+    sp, pt = player_api("p3"), player_api("p2")
+    r = sp("POST", f"/games/{gid}/tm/passage", params={"faction": "spain"}, json={"action": "ask", "passage": "gibraltar"}).json()
+    rid = r["request"]["id"]
+    assert sp("POST", f"/games/{gid}/tm/passage", params={"faction": "spain"},
+              json={"action": "answer", "id": rid, "yes": True}, ok=False).status_code == 400
+    r = pt("POST", f"/games/{gid}/tm/passage", params={"faction": "portugal"}, json={"action": "answer", "id": rid, "yes": True}).json()
+    assert r["request"]["status"] == "granted"
+    rows = [x.action_type for x in db.query(cm.CastleActionLog).filter_by(game_id=gid) if x.action_type.startswith("tm_passage")]
+    assert rows == ["tm_passage_asked", "tm_passage_answered"]
+
+
+def test_no_passage_asked_by_who_holds_it():
+    from app.castle.games.tm import passage as PS
+    gv = _gv()
+    _set(gv, "gibraltar", "castile")
+    try:
+        PS.ask(gv, 1, "spain", "gibraltar")
+        raise AssertionError("Castile holds Gibraltar")
+    except PS.Refused as e:
+        assert "need no passage" in str(e)

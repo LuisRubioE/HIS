@@ -62,6 +62,8 @@ def repair_setup(db: Session, game: m.CastleGame, user_id: Optional[int], user_n
     if game.status != "active":
         notes.append(f"The game is {game.status}: nothing to repair.")
         return out
+    if code == "tm":
+        _tm_set_aside(db, game, user_id, user_name, apply, actions, notes)
     if (game.current_turn or 1) != 1:
         if code in ("vq", "tm", "ie") and "cards_dealt" not in journal:
             notes.append("The game is past Turn 1: its starting hands were never dealt, but later turns "
@@ -181,3 +183,47 @@ def repair_setup(db: Session, game: m.CastleGame, user_id: Optional[int], user_n
     if not actions and not notes:
         notes.append("The set-up is complete: nothing to repair.")
     return out
+
+
+def _tm_set_aside(db: Session, game: m.CastleGame, user_id, user_name: str, apply: bool,
+                  actions: List[str], notes: List[str]) -> None:
+    """TM games begun before the set-aside box (games/tm/set_aside.py): put in it the
+    counters the scenario still keeps apart, from the free ones of the force pool."""
+    from .games.tm import set_aside as SA
+    gv = dict(game.game_variables or {})
+    ms = list(gv.get("tm_markers") or [])
+    add, why = SA.missing(ms, gv, game.current_turn or 1, de._tm_board_def()["catalog"])
+    notes.extend(f"Set aside: {w}." for w in why)
+    if not add:
+        return
+    actions.append(f"Set aside, as the Scenario Book does: {SA.note(add)} "
+                   f"({', '.join(sorted({SA.WHEN[a['until']] for a in add}))}).")
+    if apply:
+        gv["tm_markers"] = ms + add
+        de._tm_save_gv(db, game, gv)
+        de._log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_set_aside_repaired",
+                {"counters": [{k: a[k] for k in ("ctype", "v", "face", "until")} for a in add]})
+
+
+def backfill_tm_set_aside(db: Session) -> List[int]:
+    """At start-up: the active TM games begun before the set-aside box get its
+    counters, once (journal tm_set_aside_repaired). A game that has had the box
+    (a counter tagged "until") is left alone, whatever its moderator did with it."""
+    done = []
+    for game in db.query(m.CastleGame).filter(m.CastleGame.game_type_code == "tm", m.CastleGame.status == "active"):
+        ms = (game.game_variables or {}).get("tm_markers") or []
+        if any(isinstance(x, dict) and "until" in x for x in ms):
+            continue
+        if db.query(m.CastleActionLog.id).filter(m.CastleActionLog.game_id == game.id,
+                                                 m.CastleActionLog.action_type == "tm_set_aside_repaired").first():
+            continue
+        from .games.tm import set_aside as SA
+        add, _ = SA.missing(list(ms), game.game_variables or {}, game.current_turn or 1, de._tm_board_def()["catalog"])
+        if not add:
+            continue
+        from . import commands
+        commands.begin_system_command(db, game, "system.tm_set_aside", {})    # recorded, replayable
+        _tm_set_aside(db, game, None, "CASTLE", True, [], [])
+        db.commit()
+        done.append(game.id)
+    return done

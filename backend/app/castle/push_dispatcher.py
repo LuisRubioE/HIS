@@ -262,6 +262,11 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "tm_impulse_done":
         nxt = _fac(d.get("next"))
         return f"{fac} ends its impulse · {nxt + ' is up next' if nxt else 'everybody has passed'}"
+    if action_type == "tm_passage_asked":
+        return f"{_fac(d.get('asker'))} asks {', '.join(_fac(h) for h in d.get('holders') or [])} for passage through {d.get('name', '?')}"
+    if action_type == "tm_passage_answered":
+        return (f"{_fac(d.get('by'))} {'grants' if d.get('yes') else 'refuses'} {_fac(d.get('asker'))} "
+                f"passage through {d.get('name', '?')}")
     if action_type == "tm_action_phase_over":
         return "Every player has passed in a row: the Action Phase is over"
     if action_type == "player_unpass":

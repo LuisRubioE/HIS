@@ -1445,7 +1445,8 @@ function openImmediateAssault(sid, siege, pick) {
   const me = S.ctx.faction(), mod = S.ctx.canEnable();
   const held = _winAlert.assault_cards || [];
   // a player sees only the response cards held; Treachery! is an event, played from the hand (or the menu once played)
-  const offer = (nid) => mod || held.includes(nid);
+  // only the cards in the hand of the power played (the moderator too: he plays them acting for that power)
+  const offer = (nid) => held.includes(nid);
   const first = pick || ['TM-052', 'TM-055', 'TM-095'].find(offer);
   const port = !!(spaceOf(sid)?.ports || []).length;
   const mine = siege.besieger === me;
@@ -1454,7 +1455,6 @@ function openImmediateAssault(sid, siege, pick) {
     <div class="text-muted text-xs" style="margin-bottom:.5rem">${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults${mine ? ' with the formation below' : ' with every besieging unit there'}. The server refuses a card you do not hold.</div>
     ${offer('TM-052') ? `<label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" ${first === 'TM-052' ? 'checked' : ''}> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>` : ''}
     ${offer('TM-055') ? `<label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'} ${first === 'TM-055' && port ? 'checked' : ''}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>` : ''}
-    ${mod ? `<label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-095" ${first === 'TM-095' ? 'checked' : ''}> <strong>Treachery!</strong> (an event, in its player's impulse): every requirement waived; if the besiegers still outnumber those inside after it, the defenders are all eliminated and the space is taken</label>` : ''}
     ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
     <div id="tm-imm-picks" class="text-xs" style="margin-top:.4rem"></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
@@ -1536,6 +1536,43 @@ function unrecordedSieges(me) {
       && controllerOf(sid) && playerOf(controllerOf(sid)) !== me
       && playerOf(((S.game.game_variables || {}).tm_minors || {})[controllerOf(sid)]?.control) !== me);   // not my allied minor's
 }
+// Passage through a strait or the Guadalquivir (2.4, 16.8; backend games/tm/passage.py): a player
+// asks, those who may grant it answer yes or no; one yes opens it for the rest of the turn
+const PASSAGE_NAME = { gibraltar: 'the Strait of Gibraltar (Alboran Sea and Gulf of Cadiz)',
+  messina: 'the Strait of Messina (Tyrrhenian Sea and Central Mediterranean)', jerez: 'the Guadalquivir (Seville and the Gulf of Cadiz, through Jerez)' };
+function renderPassage(box) {
+  const gv = S.game.game_variables || {}, turn = S.game.current_turn || 1, me = S.ctx.faction(), ro = S.ctx.readOnly();
+  const st = gv.tm_passage && gv.tm_passage.turn === turn ? gv.tm_passage : { requests: [] };
+  const reqs = st.requests || [];
+  const mine = PLAYERS.includes(me) && !ro;
+  if (!mine && !reqs.length) return;
+  const nm = (p) => ESC(PLAYER_LABEL[p] || p);
+  const rows = reqs.map(r => {
+    const where = ESC(PASSAGE_NAME[r.passage] || r.passage);
+    const ans = r.answers || {};
+    const state = r.status === 'granted' ? `granted by ${Object.entries(ans).filter(([, y]) => y).map(([p]) => nm(p)).join(', ')} for this turn`
+      : r.status === 'refused' ? 'refused' : `waiting for ${(r.holders || []).filter(h => !(h in ans)).map(nm).join(' or ')}`;
+    if (mine && r.status === 'open' && (r.holders || []).includes(me) && !(me in ans))
+      return `<div class="tm-row text-xs tm-waiting-mine" style="padding:.2rem .4rem">⚓ <strong>${nm(r.asker)}</strong> asks you for passage through ${where}
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-pass-yes="${r.id}">Yes, let them through</button> <button class="btn-secondary btn-sm" data-pass-no="${r.id}">No</button></span></div>`;
+    return `<div class="tm-row text-xs">⚓ ${nm(r.asker)}: passage through ${where}, ${state}${mine && r.asker === me && r.status === 'open' ? ` <button class="btn-ghost btn-sm" data-pass-drop="${r.id}">Withdraw</button>` : ''}</div>`;
+  });
+  const ask = mine ? `<details class="tm-row text-xs"><summary class="text-muted">⚓ Ask for passage (a strait or the Guadalquivir held by another player, 2.4, 16.8)</summary>
+      <select id="tm-pass-which">${Object.entries(PASSAGE_NAME).map(([k, v]) => `<option value="${k}">${ESC(v)}</option>`).join('')}</select>
+      <button class="btn-secondary btn-sm" id="tm-pass-ask">Ask</button>
+      <div class="text-muted">The players who may grant it are asked; one yes opens it for you until the end of the turn.</div></details>` : '';
+  const div = document.createElement('div');
+  div.className = 'tm-passage';
+  div.innerHTML = rows.join('') + ask;
+  box.appendChild(div);
+  const send = async (body) => {
+    try { await S.ctx.api.tmPassage(S.game.id, body, me); S.ctx.reload(); } catch (e) { alert('Passage: ' + e.message); }
+  };
+  div.querySelector('#tm-pass-ask')?.addEventListener('click', () => send({ action: 'ask', passage: div.querySelector('#tm-pass-which').value }));
+  div.querySelectorAll('[data-pass-yes]').forEach(b => b.addEventListener('click', () => send({ action: 'answer', id: +b.dataset.passYes, yes: true })));
+  div.querySelectorAll('[data-pass-no]').forEach(b => b.addEventListener('click', () => send({ action: 'answer', id: +b.dataset.passNo, yes: false })));
+  div.querySelectorAll('[data-pass-drop]').forEach(b => b.addEventListener('click', () => send({ action: 'withdraw', id: +b.dataset.passDrop })));
+}
 function renderSieges(box) {
   const gv = S.game.game_variables || {}, sg = gv.tm_sieges || {}, pend = gv.tm_siege_retreats || [];
   const me = S.ctx.faction(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
@@ -1549,8 +1586,9 @@ function renderSieges(box) {
   const immCards = (_winAlert.assault_cards || []).filter(c => c !== 'TM-095');
   const imp = gv.tm_impulse, lastImp = ((imp && imp.log) || []).filter(e => e.kind !== 'response').slice(-1)[0];
   const myImpulse = !!(lastImp && lastImp.player === me && imp.turn === (S.game.current_turn || 1));
-  const respBtn = (sid, x) => mod || (immCards.length && !(myImpulse && x.besieger === me));
-  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && respBtn(sid, x) ? `<span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-imm="${sid}" title="${mod ? 'Master of Siege Artillery (second option), Sabotaged Port Entrance or Treachery!' : 'Master of Siege Artillery (second option) or Sabotaged Port Entrance'}: an immediate assault by the besieger">${mod ? 'Card: immediate assault' : 'Response card: immediate assault'}</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
+  // the owner's ruling (14 Dec 2026): no button on the moderator's own seat; acting for a power he sees that power's cards
+  const respBtn = (sid, x) => PLAYERS.includes(me) && immCards.length && !(myImpulse && x.besieger === me);
+  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && respBtn(sid, x) ? `<span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Response card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
     ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside`}</div>`);
   // a stack of mine in another power's fortified space with no siege recorded (it got
   // there before the war, or by hand): its player may begin the siege (sieges.begin)
@@ -1641,6 +1679,7 @@ function renderEngage() {
     box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
+    renderPassage(box);
     renderHolyWar(box);
     const setRule = (key) => async (e) => {
       try {
@@ -1765,6 +1804,7 @@ function renderEngage() {
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
   box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
   renderSieges(box);
+  renderPassage(box);
   box.querySelectorAll('[data-dismount]').forEach(b => b.addEventListener('click', async () => {
     const pw = b.dataset.dismount, n = parseInt(b.dataset.n, 10) || 0;
     if (!n || !confirm(`Dismount your ${n} ${powerName(pw)} cavalry in ${placeName(st.to)}? They become regulars for good (15.1 step 4).`)) return;

@@ -9181,6 +9181,7 @@ def end_turn(
     user_id: int,
     user_name: str,
     once: bool = False,
+    _planned: bool = False,
 ) -> None:
     """Mark a player as having passed their turn (provisional — reversible).
     TM, once: a pass for this impulse only (11.0): the player is not skipped later."""
@@ -9229,10 +9230,13 @@ def end_turn(
     if court_excess:
         _pip_set_court_intrigues_markers(game, player.faction, court_excess)
     db.flush()
-    _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction, **({"once": True} if once else {})})
+    _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction, **({"once": True} if once else {}),
+                                                                   **({"planned": True} if _planned else {})})
     tm_impulse_note(db, game, player, "pass", user_id, user_name)
     _tm_phase_over_if_all_passed(db, game, user_id, user_name)
     tm_winter_start(db, game, user_id, user_name)
+    if game.game_type_code == "tm" and not _planned:
+        tm_run_pass_plans(db, game)
     if court_excess:
         _log(db, game.id, turn, user_id, user_name, "pip_court_intrigues_pass", {
             "faction": player.faction, "excess": court_excess, "admin": admin,
@@ -10933,7 +10937,121 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, user_id, user_name, "tm_impulse_done",
          {"faction": player.faction, "next": st.get("current"), "cp_left": left})
-    return st
+    tm_run_pass_plans(db, game)
+    return (game.game_variables or {}).get("tm_impulse") or st
+
+
+# ── a pass decided ahead (the owner's request, 14 Dec 2026) ───────────────────
+# A player whose impulse it is not may decide his pass ahead: for his next impulse
+# only, or for the rest of the Action Phase. CASTLE keeps it unannounced (no journal
+# line) in game_variables.tm_pass_plan {faction: "once" | "good"} and makes the pass,
+# with its journal line, the moment his impulse comes; until then he may cancel it.
+# Passing while his own impulse is under way ends that impulse and plans the pass.
+
+def _tm_pass_turn_free(game: models.CastleGame, gv: dict, turn: int, faction: str) -> bool:
+    """Is it the player's impulse, with none under way?"""
+    from .games.tm import impulses as _imp
+    st = gv.get("tm_impulse") or {}
+    if st.get("turn") != turn:           # nothing yet this Action Phase: the order starts
+        passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+        return _imp.next_after(None, passed) == faction
+    return not _imp.open_impulse(st, turn) and st.get("current") == faction
+
+
+def tm_pass(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, once: bool,
+            user_id, user_name: str) -> dict:
+    """A player's pass, the rules enforced: in the Action Phase made now in his impulse,
+    planned otherwise. Raises ValueError. {"result": "passed" | "planned", "plan": ...}"""
+    from .games.tm import impulses as _imp
+    if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
+        end_turn(db, game, player, user_id, user_name, once=once)
+        return {"result": "passed"}
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    st = gv.get("tm_impulse") or {}
+    o = _imp.open_impulse(st, turn) if st.get("turn") == turn else None
+    if o and o.get("player") == player.faction:
+        tm_end_impulse(db, game, player, user_id, user_name)       # the impulse he played ends
+        gv = dict(game.game_variables or {})
+    elif _tm_pass_turn_free(game, gv, turn, player.faction):
+        end_turn(db, game, player, user_id, user_name, once=once)
+        return {"result": "passed"}
+    # not his impulse: a pass he could not make now is refused now, not when it comes
+    blocking = validate_end_turn(db, game, player)
+    if blocking:
+        raise ValueError(f"Must play before passing: {', '.join(blocking)}")
+    admin = _admin_limit(game, player.faction)
+    if admin is not None and _admin_passable_count(db, game, player) > admin:
+        kept = _admin_passable_count(db, game, player)
+        raise ValueError(f"Your admin limit is {admin} card(s) in hand to pass, but you have "
+                         f"{kept}. Discard {kept - admin} before passing.")
+    plan = dict(gv.get("tm_pass_plan") or {})
+    plan[player.faction] = "once" if once else "good"
+    gv["tm_pass_plan"] = plan
+    _tm_save_gv(db, game, gv)
+    tm_run_pass_plans(db, game)
+    gv = game.game_variables or {}
+    return {"result": "planned" if (gv.get("tm_pass_plan") or {}).get(player.faction) else "passed",
+            "plan": "once" if once else "good"}
+
+
+def tm_cancel_pass_plan(db: Session, game: models.CastleGame, faction: str) -> bool:
+    gv = dict(game.game_variables or {})
+    plan = dict(gv.get("tm_pass_plan") or {})
+    if faction not in plan:
+        return False
+    plan.pop(faction)
+    gv["tm_pass_plan"] = plan
+    _tm_save_gv(db, game, gv)
+    return True
+
+
+def tm_run_pass_plans(db: Session, game: models.CastleGame) -> None:
+    """Make the planned passes whose impulse has come, one after the other."""
+    if game.game_type_code != "tm":
+        return
+    turn = game.current_turn or 1
+    for _ in range(8):
+        gv = dict(game.game_variables or {})
+        plan = dict(gv.get("tm_pass_plan") or {})
+        if not plan or not _tm_in_action_phase(db, game):
+            return
+        st = gv.get("tm_impulse") or {}
+        from .games.tm import impulses as _imp
+        cur = st.get("current") if st.get("turn") == turn else _imp.next_after(
+            None, {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn})
+        if not cur or cur not in plan or not _tm_pass_turn_free(game, gv, turn, cur):
+            return
+        how = plan.pop(cur)
+        gv["tm_pass_plan"] = plan
+        _tm_save_gv(db, game, gv)
+        p = next((x for x in game.players if x.faction == cur and x.status == "confirmed"), None)
+        if p is None:
+            return
+        try:
+            end_turn(db, game, p, p.user_id, f"{cur} (planned)", once=(how == "once"), _planned=True)
+        except ValueError as exc:
+            _log(db, game.id, turn, p.user_id, cur, "tm_pass_plan_failed", {"faction": cur, "why": str(exc)})
+            return
+
+
+def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+                    card: models.CastleCard, deck_type: Optional[str], play_type: str) -> Optional[str]:
+    """Why a player may not play this card now (11.0, the owner's ruling of 14 Dec 2026):
+    a card for CP or as an event only in the Action Phase and in his own impulse; a
+    resource only to extend it. Response and Combat cards keep their own timing. None if he may."""
+    if game.game_type_code != "tm" or play_type not in ("ops", "event"):
+        return None
+    from .games.tm import impulses as _imp
+    if _imp.out_of_turn_card(card.card_natural_id, card.card_type):
+        return None
+    resource = (deck_type or "") in ("naval", "caravan")
+    if not _tm_in_action_phase(db, game):
+        return ("Cards are played in the Action Phase (11.0); a Headline is played from the Headlines panel"
+                if not resource else "A resource extends an impulse of the Action Phase (11.0)")
+    for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+    return _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
+                         player.faction, for_good, resource=resource)
 
 
 def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
@@ -11018,6 +11136,8 @@ def unpass_turn(
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
     _tm_impulse_skip(db, game, player)
+    if game.game_type_code == "tm":
+        tm_cancel_pass_plan(db, game, player.faction)
 
 
 def tm_activate_toggle(
