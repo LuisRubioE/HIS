@@ -3227,6 +3227,16 @@ async function loadDef() {
 // The auto-refresh waits while a move is half-made or a save is out.
 // For the end-of-turn panel: does Spain have the Nasrid surrender to decide
 // (Granada and one other Nasrid key)? null when this game's map is not loaded.
+// The top bar's "Show me" (castle-app.js): the Map tab and the panel that asks (14 Dec 2026:
+// on a phone the event's form sat far below the banner that said "Your move").
+export function tmGoTo(panelId) {
+  showTab('map');
+  const el = document.getElementById(panelId);
+  if (el && !el.hidden) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.classList.add('tm-flash'); setTimeout(() => el.classList.remove('tm-flash'), 2200);
+  }
+}
 export function tmNasridOptional(gameId) {
   if (!S || S.game.id !== gameId) return null;
   return !(S.game.game_variables || {}).nasrids_surrender && nasridDeclarable();

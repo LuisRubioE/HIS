@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=108';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=131';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=132';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1517,6 +1517,12 @@ async function _tmRenderWaiting(game) {
   const plan = w.my_pass_plan ? `<span class="tm-pass-plan"> · 🕒 Planned, only you see it: you pass ${w.my_pass_plan === 'good' ? 'for the rest of the phase from your next impulse' : 'your next impulse'}
     <button type="button" class="btn-ghost btn-sm" data-cancel-plan>Cancel</button></span>` : '';
   bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}${plan}`;
+  // the panel that asks is on the Map tab, above the map: take the player there
+  const panel = { Event: 'tm-event', Battle: 'tm-engage' }[w.phase];
+  if (mine && panel) {
+    bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-goto>Show me ↓</button>');
+    bar.querySelector('[data-goto]').addEventListener('click', () => tmGoTo(panel));
+  }
   if (w.gate && _tmCtx(game).canEnable() && !['muslim', 'portugal', 'spain', 'france'].includes(activeFaction)) {
     bar.insertAdjacentHTML('beforeend', ` <button type="button" class="btn-ghost btn-sm" data-gate-close title="The moderator ends the moment for everyone">${/last action/.test(w.what || '') ? 'Let it go on' : 'Let it begin'}</button>`);
     bar.querySelector('[data-gate-close]').addEventListener('click', async () => {

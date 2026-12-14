@@ -2237,3 +2237,5 @@ body.map-max-on { overflow: hidden; }
   border: 1px solid var(--line, #ccc); border-left: 4px solid var(--accent, #8a6d3b); border-radius: 6px;
   background: var(--panel, #fffaf0); font-size: .9rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .tm-waiting-bar.tm-waiting-mine { border-left-color: #2e7d32; background: #eef8ee; }
+/* the panel the top bar's "Show me" leads to (tm-map.js tmGoTo) */
+.tm-flash { outline: 3px solid #2e7d32; outline-offset: 2px; transition: outline-color 2s; }
