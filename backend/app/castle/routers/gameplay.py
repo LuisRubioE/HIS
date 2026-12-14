@@ -2223,7 +2223,7 @@ def tm_assault(
                                  "tm_dismount", dict(res, why="assault"))
     try:
         st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, picks,
-                                    player, card=body.card)
+                                    player, card=body.card, enforce=_tm_enforced(game, current_user))
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
@@ -3895,6 +3895,12 @@ def tm_actions_do(
     cost = tm_actions.cost_for(gv, turn, player, body.action, body.choice)
     if cost is None or cost > bud["left"]:
         raise HTTPException(400, f"It costs {cost} CP and your impulse has {bud['left']} left")
+    # what the Player Card refuses (a Nao before Turn 3 but Portugal's, a corsair but the
+    # Muslim's, the naval-only CP of an event...) is refused here too, not only in the menu
+    # (audit, 14 Dec 2026)
+    row = next((a for a in _tm_menu(db, game, player).get("actions") or [] if a.get("key") == body.action), None)
+    if row and row.get("why_not"):
+        raise HTTPException(400, f"{row.get('label') or body.action}: {row['why_not']}")
     from ..games.tm import undo as tm_undo
     before = copy.deepcopy(gv)
     drew = []                             # a draw at random may not be undone (the owner, 11 Dec 2026)

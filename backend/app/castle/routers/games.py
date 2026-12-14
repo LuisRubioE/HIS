@@ -901,6 +901,15 @@ def update_variables(
             if locked:
                 raise HTTPException(403, "In Tanto Monta the map, the VP, the minor powers and the weddings change "
                                          "through the game's actions; ask the moderator for a correction")
+            # Every other value of the game too (the impulse, the sieges, a battle under way, the
+            # VP record, the flags of the surrenders...): a player's PATCH could rewrite whose
+            # impulse it is or the score (audit, 14 Dec 2026). Unchanged values still pass.
+            other = sorted(k for k in data.game_variables if k not in TM_LOCKED_VARS and k != "papacy_ally"
+                           and data.game_variables[k] != stored.get(k)
+                           and not (k in base and data.game_variables[k] == base[k]))
+            if other:
+                raise HTTPException(403, "In Tanto Monta the game's state changes through the game's actions; "
+                                         f"ask the moderator for a correction ({', '.join(other[:4])})")
             for k in TM_LOCKED_VARS:
                 data.game_variables.pop(k, None)
 

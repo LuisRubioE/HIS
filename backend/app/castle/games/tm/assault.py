@@ -139,13 +139,14 @@ def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: 
     ok = bool(siege) and siege.get("besieger") == player
     out.append({"code": "siege", "ok": ok or alcacovas, "refuse": True,
                 "text": "the space must be under siege by this power (15.1)"})
+    guanche = set(powers) <= {"guanche"}           # 15.1, 21.8: the Guanches assault without a siege first
     if siege:
         new_turn = siege.get("turn") != turn
         later = new_turn or impulse > int(siege.get("since_impulse") or 0)
-        out.append({"code": "previous", "ok": later or alcacovas or morisco, "refuse": False,
+        out.append({"code": "previous", "ok": later or alcacovas or morisco or guanche, "refuse": False, "hard": True,
                     "text": "not in the same impulse in which the siege began (15.1)"})
         done = impulse in (siege.get("assaults") or []) and siege.get("assault_turn") == turn
-        out.append({"code": "once", "ok": not done or alcacovas, "refuse": False,
+        out.append({"code": "once", "ok": not done or alcacovas, "refuse": False, "hard": True,
                     "text": "one assault per space per impulse (15.1)"})
     out.append({"code": "loc", "ok": has_loc(gv, turn, powers, sid), "refuse": False,
                 "text": "a line of communication to the space (12.1)"})
@@ -157,23 +158,24 @@ def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: 
     papal = BG.active(gv) and set(powers) <= {"papacy", "independent"}   # 21.7: no naval requirement for them
     if ctrl and zones and not gibraltar and not papal:
         near = sum(squadrons(gv, z, ctrl) for z in zones)
-        out.append({"code": "blockade", "ok": near == 0, "refuse": False,
+        out.append({"code": "blockade", "ok": near == 0, "refuse": False, "hard": True,
                     "text": "the controller has no naval unit in an adjacent Sea Zone (15.1)"})
         inport = squadrons(gv, sid, ctrl)
         if inport:
             mine = sum(squadrons(gv, z, p) for z in zones for p in set(_navy(p) for p in powers))
-            out.append({"code": "blockade_port", "ok": mine > inport, "refuse": False,
+            out.append({"code": "blockade_port", "ok": mine > inport, "refuse": False, "hard": True,
                         "text": "more squadrons than the defender's in the port, in adjacent Sea Zones (15.1)"})
     river = (spc.get("riverPort"))
     if river and siege:
         held = E.board(gv, turn).controller(river)
         inside = SG.inside_powers(gv, sid, powers)
         out.append({"code": "river", "ok": not any(held == q or E.friendly(gv, q, held) for q in inside if held), "refuse": False,
+                    "hard": True,
                     "text": "no assault on Seville while the besieged power controls Jerez, unless with Treachery (16.8)"})
     units, leaders = E.picked(gv, sid, picks)
     from .movecheck import formation_problem           # the same 5.1 as a move (PR 5)
     why = formation_problem(units, leaders) if units else None
-    out.append({"code": "formation", "ok": why is None, "refuse": False,
+    out.append({"code": "formation", "ok": why is None, "refuse": False, "hard": True,
                 "text": f"a single formation: {why}" if why else "a single formation (5.1)"})
     out.append({"code": "units", "ok": bool(units), "refuse": True, "text": "land units to assault with"})
     return out
@@ -257,10 +259,14 @@ def immediate_problem(gv, turn, sid: str, card: str, impulse: int) -> Optional[d
 
 
 def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, played: bool = False,
-          waived: Optional[str] = None, extra: Optional[dict] = None) -> dict:
+          waived: Optional[str] = None, extra: Optional[dict] = None, enforce: bool = False) -> dict:
     """An assault by player's formation (picks); or, with card (IMMEDIATE),
     played by player for the besieging power: then the besieger assaults, with
-    the picks if player is the besieger, else with every besieging unit there."""
+    the picks if player is the besieger, else with every besieging unit there.
+    enforce (a player, the rules enforced; never the moderator): the requirements
+    the rulebook leaves no doubt about ("hard": the previous impulse, once an impulse,
+    a single formation, the naval blockade, Seville's river port) are refused too;
+    the line of communication stays a warning (audit, 14 Dec 2026)."""
     gv = port.gv()
     if E.state(gv):
         raise E.Refused("A move or an assault is being resolved; finish it first")
@@ -293,7 +299,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
         for r in reqs:
             if not r["ok"]:
                 r["ok"], r["waived"] = True, waived
-    hard = [r for r in reqs if not r["ok"] and r["refuse"]]
+    hard = [r for r in reqs if not r["ok"] and (r["refuse"] or (enforce and r.get("hard")))]
     if hard:
         raise E.Refused("; ".join(r["text"] for r in hard))
     warn = [r["text"] for r in reqs if not r["ok"]]

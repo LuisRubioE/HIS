@@ -58,8 +58,11 @@ def _play_a_bit(code, g, admin_api, player_api, db):
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"test_board": markers}},
               params={"faction": "moderator"})
     markers[7]["space"] = "moved"
-    player_api("p1")("PATCH", f"/games/{gid}/variables", json={"game_variables": {"test_board": markers}},
-                     params={"faction": FACTIONS[code][0]})
+    # a player's own edit; in TM only the moderator edits the game's values by hand (14 Dec 2026),
+    # acting there for the power
+    (admin_api if code == "tm" else player_api("p1"))("PATCH", f"/games/{gid}/variables",
+                                                      json={"game_variables": {"test_board": markers}},
+                                                      params={"faction": FACTIONS[code][0]})
     admin_api("POST", f"/games/{gid}/admin/reshuffle", params={"faction": "moderator"})
     hand = player_api("p2")("GET", f"/games/{gid}/hand", params={"faction": FACTIONS[code][1]}).json()
     if hand:

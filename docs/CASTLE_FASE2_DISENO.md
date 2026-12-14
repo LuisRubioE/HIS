@@ -1213,3 +1213,29 @@ Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_tm_naval_transport_landing
   se podían jugar siempre.
 
 Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_rules_tm_engagement.py`.
+
+## 44. TM: lo que la auditoría encontró que el servidor dejaba hacer (14 de diciembre)
+
+La auditoría de partidas completas (`tests/tm_audit.py`) prueba ahora a propósito lo que las reglas prohíben
+(sondas: fuera de turno, unidades o cartas de otro, una Nao antes del turno 3, sin CP, el estado editado a mano...)
+y anota como ILLEGAL lo que el servidor acepta. Lo que encontró, y se cerró:
+
+- **El estado de la partida por PATCH de variables.** Un jugador podía reescribir `tm_impulse` (quedarse el
+  impulso), `tm_vp_record` (su puntuación), `tm_sieges`, un combate en curso o banderas como `otranto_seized`:
+  solo estaban cerrados el mapa, los PV, los menores, las bodas y el aliado del Papado. Ahora, en TM, un jugador no
+  cambia **ninguna** variable a mano (reenviar lo que el servidor ya tiene sigue pasando); el moderador, todo.
+- **Las prohibiciones de la tarjeta de acciones solo estaban en el menú.** El POST de una acción construía una
+  Nao antes del turno 3 con cualquier potencia (17.4), un corsario sin ser el musulmán, artillería, Consolidate o
+  North Sea Trade de quien no puede, o gastaba en otra cosa los CP solo navales de un evento. Ahora la acción
+  rechaza lo que el menú marca como no posible.
+- **Una carta de respuesta jugada «por CP» fuera de turno** se aceptaba, se anotaba como respuesta y sus CP se
+  perdían. Fuera de su impulso se juega por su evento; por CP, en el propio impulso.
+- **El asalto (15.1)**: no en el impulso en que empezó el asedio, uno por impulso, una sola formación, el bloqueo
+  naval y el puerto fluvial de Sevilla eran solo avisos. Son ahora «exige» para un jugador con las reglas
+  aplicadas (como los movimientos, 14 de diciembre); el moderador asalta igual, con el aviso. La línea de
+  comunicación sigue siendo aviso. Los guanches asaltan sin asedio previo (15.1, 21.8).
+
+Sigue permitido a propósito: quien acaba de jugar una carta de respuesta actúa fuera de turno
+(`impulses.may_spend`), sin comprobar que haga solo lo que dice la carta.
+
+Pruebas: `tests/test_tm_step3_closed.py`, `tests/test_tm_impulse_flow.py`, `tests/test_rules_tm_assault.py`.

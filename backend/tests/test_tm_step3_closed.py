@@ -41,9 +41,16 @@ def test_a_player_cannot_edit_the_map_or_the_vp_by_hand(new_game, admin_api, pla
     assert r.status_code == 403 and "moderator" in r.json()["detail"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"papacy_ally": "spain"}})   # the moderator corrects it
     assert admin_api("GET", f"/games/{gid}").json()["game_variables"]["papacy_ally"] == "spain"
-    # other variables stay open
-    spain("PATCH", f"/games/{gid}/variables", json={"game_variables": {"table_note": "x"}}, params={"faction": "spain"})
-    assert admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"] == stored
+    # nor any other value of the game: whose impulse it is, the VP record, a surrender's flag
+    # (audit, 14 Dec 2026: a player's PATCH took the impulse and wrote his own score)
+    for key, val in (("tm_impulse", {"turn": 1, "current": "spain"}), ("tm_vp_record", {"1": {"spain": 99}}),
+                     ("otranto_seized", True), ("table_note", "x")):
+        r = spain("PATCH", f"/games/{gid}/variables", json={"game_variables": {key: val}}, params={"faction": "spain"}, ok=False)
+        assert r.status_code == 403 and "moderator" in r.json()["detail"], key
+    got = admin_api("GET", f"/games/{gid}").json()["game_variables"]
+    assert got["tm_markers"] == stored and "tm_vp_record" not in got and "otranto_seized" not in got
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"table_note": "x"}})   # the moderator may
+    assert admin_api("GET", f"/games/{gid}").json()["game_variables"]["table_note"] == "x"
 
 
 def test_the_moderator_still_corrects_everything(new_game, admin_api):
@@ -79,3 +86,26 @@ def test_a_player_cannot_reassign_a_settlement(new_game, admin_api, player_api):
     spain = _seat(player_api, "spain")
     r = spain("POST", f"/games/{gid}/tm/colonies/{name}/owner", json={"owner": "spain"}, params={"faction": "spain"}, ok=False)
     assert r.status_code == 403
+
+
+def test_the_player_card_refusals_hold_on_the_action_itself(new_game, admin_api, player_api):
+    """What the menu marks as not possible (a Nao before Turn 3 but Portugal's, 17.4; a corsair
+    but the Muslim's) is refused by the action too (audit, 14 Dec 2026: the POST built it)."""
+    from app.castle.games.tm import impulses as IMP
+    gid, gv = _game(new_game, admin_api)
+    for f in ("spain", "portugal"):
+        st = {"turn": 1, "n": 1, "current": f, "log": [{"n": 1, "player": f, "kind": "ops", "card": "x", "cp": 5, "spent": []}]}
+        admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_impulse": st}})
+        assert IMP.budget(st, 1, f)["left"] == 5
+        seat = _seat(player_api, f)
+        menu = seat("GET", f"/games/{gid}/tm/actions", params={"faction": f}).json()
+        nao = next(a for a in menu["actions"] if a["key"] == "nao")
+        r = seat("POST", f"/games/{gid}/tm/actions", json={"action": "nao", "choice": "built_naos"},
+                 params={"faction": f}, ok=False)
+        if f == "spain":
+            assert nao["why_not"] and r.status_code == 400 and "17.4" in r.json()["detail"]
+        else:
+            assert not nao["why_not"] and r.status_code < 300, r.text
+    r = _seat(player_api, "spain")("POST", f"/games/{gid}/tm/actions", json={"action": "corsair", "choice": "algiers"},
+                                   params={"faction": "spain"}, ok=False)
+    assert r.status_code == 400

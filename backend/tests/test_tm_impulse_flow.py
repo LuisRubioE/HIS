@@ -118,6 +118,10 @@ def test_a_card_is_played_only_in_its_players_impulse(new_game, player_api, db):
     # a Response card keeps its own timing
     resp = cm.CastleCard(game_type_code="tm", card_natural_id="TM-055", name="Sabotaged Port Entrance", card_type="response")
     assert de.tm_play_problem(db, game, ps["spain"], resp, "main", "event") is None
+    # ...for its event: out of his impulse, not for CP (audit, 14 Dec 2026)
+    why = de.tm_play_problem(db, game, ps["spain"], resp, "main", "ops")
+    assert why and "not for CP" in why
+    assert de.tm_play_problem(db, game, ps["muslim"], resp, "main", "ops") is None     # in his own impulse he may
 
 
 def test_one_card_an_impulse_and_a_resource_only_in_ones_own(new_game, db):

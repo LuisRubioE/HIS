@@ -58,12 +58,15 @@ def test_free_edit_records_its_effect_and_chains(new_game, admin_api, db, code):
 
 
 def test_player_edit_is_a_free_edit_with_its_faction(new_game, player_api, db):
-    g = new_game("tm")
+    # IE: in TM a player no longer edits the game's values by hand (14 Dec 2026)
+    from tests.conftest import FACTIONS
+    g = new_game("ie")
+    f = FACTIONS["ie"][1]
     player_api("p2")("PATCH", f"/games/{g['id']}/variables",
-                     json={"game_variables": {"table_note": "portugal"}}, params={"faction": "portugal"})
+                     json={"game_variables": {"table_note": f}}, params={"faction": f})
     c = _cmds(db, g["id"])[-1]
-    assert (c.kind, c.actor_role) == ("free_edit", "portugal")
-    assert c.args["query"] == {"faction": "portugal"}
+    assert (c.kind, c.actor_role) == ("free_edit", f)
+    assert c.args["query"] == {"faction": f}
 
 
 def test_failed_request_leaves_no_command(new_game, admin_api, db):

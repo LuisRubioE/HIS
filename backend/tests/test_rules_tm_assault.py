@@ -392,3 +392,21 @@ def test_treachery_waives_everything_and_takes_the_space_if_still_outnumbered():
     assert port.logged("tm_assault_treachery") and port.logged("tm_assault_result")[0]["success"]
     from app.castle.games.tm import engagement as E2
     assert E2.player_of(E2.board(port._gv, 1).controller(to)) == "portugal"
+
+
+def test_a_player_with_the_rules_enforced_is_refused_what_the_rulebook_leaves_no_doubt_about():
+    """15.1 (audit, 14 Dec 2026): the previous impulse, once an impulse, a single formation and
+    the naval blockade refuse a player's assault when the rules are enforced; the moderator
+    (enforce False) still assaults, with the warning; the line of communication only warns."""
+    gv, to = _besieged(n_out=3, n_in=0, impulse=1)
+    port = Fake(gv, dice=[6, 6, 6], hands={})
+    port.impulses = lambda p: 1                      # the impulse the siege was laid
+    with pytest.raises(E.Refused) as e:
+        A.start(port, to, E.picks_of(gv, to, ["portugal"]), "portugal", enforce=True)
+    assert "same impulse" in str(e.value)
+    st = A.start(port, to, E.picks_of(gv, to, ["portugal"]), "portugal")
+    assert any("same impulse" in w for w in st.get("warnings") or port.logged("tm_assault_start")[0]["warnings"])
+    reqs = {r["code"]: r for r in A.requirements(gv, 1, to, "portugal", ["portugal"], E.picks_of(gv, to, ["portugal"]), 1)}
+    assert reqs["previous"]["hard"] and reqs["formation"]["hard"] and not reqs["loc"].get("hard")
+    # the Guanches assault without a siege laid in an earlier impulse (15.1, 21.8)
+    assert {r["code"]: r for r in A.requirements(gv, 1, to, "portugal", ["guanche"], [], 1)}["previous"]["ok"]

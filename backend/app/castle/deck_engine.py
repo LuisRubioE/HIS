@@ -11276,6 +11276,14 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
         return None
     from .games.tm import impulses as _imp
     if _imp.out_of_turn_card(card.card_natural_id, card.card_type):
+        # out of his impulse a Response or Combat card is played for its event, never for CP
+        # (audit, 14 Dec 2026: the play was taken, logged as a response, and its CP lost)
+        if play_type == "ops" and _tm_in_action_phase(db, game):
+            for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+            why = _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
+                                player.faction, for_good)
+            if why:
+                return "Out of your own impulse this card is played for its event, not for CP (11.0): " + why
         return None
     resource = (deck_type or "") in ("naval", "caravan")
     if not _tm_in_action_phase(db, game):
