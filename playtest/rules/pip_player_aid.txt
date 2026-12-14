@@ -561,7 +561,7 @@ Henry IV | From T2 |  | 0 | 2 | 1 | 10 | When excommunicated, the Papacy takes o
 
 Rulers · Normandy
 RULER | ENTERS | DEATH | CB | ADMIN | BR | CR | SPECIAL
-William II | Start |  | 3 | 1 | 2 | 12 | 
+William II | Start | 1-3 T4W or T5W | 3 | 1 | 2 | 12 | Successor Robert II
 Robert II | From T2 |  | 2 | 1 | 1 | 8 | 
 
 Rulers · Byzantium (ERE)

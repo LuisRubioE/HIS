@@ -4470,6 +4470,9 @@ PIP_RULER_MORTALITY = {
     "tughril": [(1, 4), (2, 6)],
     "alp_arslan": [(2, 2), (3, 6)],
     "malik_shah": [(4, 1), (5, 5)],
+    # William II of Normandy: dies on 1-3 in Turn 4's Winter, surely in Turn 5's
+    # (PIP Draft, Power Leaders: "T4W 3/6, T5W 6/6, maximum death Turn 5").
+    "william_ii": [(4, 3), (5, 6)],
 }
 # Deterministic natural successors (non-Papacy). Papacy deaths open a Conclave.
 PIP_NATURAL_SUCCESSOR = {
@@ -4477,6 +4480,7 @@ PIP_NATURAL_SUCCESSOR = {
     "michael_vi": "romanos_iv", "isaac_i": "romanos_iv", "constantine_x": "romanos_iv",
     "romanos_iv": "michael_vii", "michael_vii": "alexios_i",
     "tughril": "alp_arslan", "alp_arslan": "malik_shah", "malik_shah": "kilij_arslan_i",
+    "william_ii": "robert_ii",
 }
 # Popes and the turn window in which each may be elected.
 PIP_POPE_AVAIL = {

@@ -7783,10 +7783,10 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "da2ca6f7effbdfbee921c433be65ced48fa2bffd5afc4ae52acfd9233a65fe87",
+   "hash_after": "6134dca2e1cd7a1029177613e6fc61681e4e150b01f2c01c373beccedebfebda",
    "hash_before": "b166a3ac6751a146075a39b776f5a44c04a2538aa195bf3acb2bf47ab2d9c5a3",
    "hash_parts": {
-    "cards": "8b4f672f9796",
+    "cards": "f8d71cdb06ac",
     "diplomacy": "3eb0d90c9db7",
     "edict_picks": "28b5c815ceaf",
     "edicts": "87587eea2ac4",
@@ -7805,7 +7805,7 @@
     "headlines": "4f53cda18c2b",
     "players": "8f5293d964a5",
     "proposals": "933e3ab870a0",
-    "rng": "79eb7ea6f3e5",
+    "rng": "49245e495125",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "a8794c6db3d3"

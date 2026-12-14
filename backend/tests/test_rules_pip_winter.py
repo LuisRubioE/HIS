@@ -36,3 +36,12 @@ def test_mortality_and_succession():
         assert W.mortality_roll(auto[0], auto[1], Dice()) == (True, True, None, auto[2])  # no die rolled
     assert W.successor("papacy", "anyone") == "conclave"
     assert W.successor("hre", "no-such-ruler") == "regency"
+
+
+def test_william_ii_dies_naturally_and_robert_ii_follows():
+    """William II: 1-3 in Turn 4's Winter, automatic in Turn 5's; Robert II next."""
+    assert W.mortality_roll("william_ii", 3, Dice()) == (False, False, None, None)
+    assert W.mortality_roll("william_ii", 4, Dice(3)) == (True, True, 3, 3)
+    assert W.mortality_roll("william_ii", 4, Dice(4)) == (True, False, 4, 3)
+    assert W.mortality_roll("william_ii", 5, Dice()) == (True, True, None, 6)
+    assert W.successor("normandy", "william_ii") == "robert_ii"

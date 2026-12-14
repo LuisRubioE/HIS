@@ -40,8 +40,8 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 |---|---|---|---|
 | `tm_scripted_4turns.json` | TM | 1 → 5 | 336 (regenerado el 14 de diciembre, sin tiradas libres de jugadores (en TM solo el moderador); `--seed 1 --turns 4`: el guion juega en el orden de impulsos, 11.0, y termina cada impulso) |
 | `ie_scripted_3turns.json` | IE | 1 → 4 | 204 (regenerado el 13 de diciembre, `--seed 1 --turns 3`: cada potencia elige su Militarism, 20.1, cuando todas han pasado y antes de avanzar el turno) |
-| `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 |
-| `pip_full_4turns.json` | PIP | 1 → 5 | 163 (los Edictos de cada turno con Oración Santa y Brujería, que se anulan y deshacen; el Cónclave de invierno resuelto, y con él el reparto) |
+| `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 (rebasado el 14 de diciembre: Guillermo II tira su muerte natural en el Invierno del Turno 4) |
+| `pip_full_4turns.json` | PIP | 1 → 5 | 163 (regenerado el 14 de diciembre por la muerte natural de Guillermo II, 1-3 en el Invierno del T4 y segura en el del T5; los Edictos de cada turno con Oración Santa y Brujería, que se anulan y deshacen; el Cónclave de invierno resuelto, y con él el reparto) |
 | `tm_full_4turns.json` | TM | 1 → 5 | 363 (regenerado el 14 de diciembre, en el orden de impulsos, sin tiradas libres de jugadores y con las lluvias en todo movimiento; antes el 7 de diciembre, `MAKE_CASES_TM_MIX=1 --seed 1 --turns 4 --tm-full`: las correcciones del mapa a mano las hace el moderador (Paso 3), la Fase de Matrimonios es automática y el Titular ejecutado es un impulso con sus CP; además el Espionaje jugado, las Headlines, la Primavera: escolta naval, despliegue, Preparativos de Guerra; y el Invierno con sus tiradas de verdad: comercio, caravanas, recursos que vuelven, colonias que se rellenan) |
 
 ## Una partida congelada a mitad (Castles of Sand)
