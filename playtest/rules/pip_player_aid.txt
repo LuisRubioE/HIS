@@ -39,7 +39,6 @@ Raise regular | 2 |
 Build naval unit | 2 | 
 Assault or fight foreign war | 1 | 
 Control a space or remove unrest | 1 | One or the other, exactly as in Here I Stand (removing unrest needs no LoC)
-Buy diplomatic influence | 1 | 
 Trade · add goods to a route | 2-5 | PIP. 2/3/4/5 CP for 1/2/3/4 goods
 Trade · remove goods from a route | 1-5 | PIP. 1 CP per good removed
 Reform the Church | 1 | PIP. Papacy. Advance one reform step
@@ -65,7 +64,7 @@ If the Pope is captured or killed, the papal legates go to Byzantium to demand a
 2. First limited diplomacy (after the deal)
 • If the Pope was captured or killed: the Papacy and Normandy hold secret negotiations.
 • If the Pope is safe: the Pope negotiates with Byzantium.
-• Optional Duchy of Apulia: only Nicholas II or Leo IX may appoint a duke, in Turn 1, and may announce in the negotiation that the other party keeps it. It may go only to Normandy, or to Byzantium if it is Catholic (that is, only if there has been no Schism), or to no one. Granting it to Normandy makes the yellow-blue spaces Norman home; granting it to a Catholic Byzantium makes them Byzantine home. The named party also takes control of every yellow-blue space that is then empty or holds only its own troops. If no duke is appointed, those spaces stay independent.
+• Optional Duchy of Apulia: only Leo IX or Nicholas II may appoint a Duke, and only in Turn 1; the Pope may promise the Duchy to the other party as part of this negotiation. It may go only to Normandy, or to Byzantium if it is Catholic (that is, only if there has been no Schism), or to no one. Granting it to Normandy makes the yellow-blue spaces Norman home; granting it to a Catholic Byzantium makes them Byzantine home. The named party also takes control of every yellow-blue space that is then empty or holds only its own troops. If no duke is appointed, those spaces stay independent.
 
 3. Macedonian Dynasty: Clash of Emperors
 The death of Empress Theodora ends the Macedonian Dynasty. Three candidates contend: Michael VI Bringas (supported by Normandy), Isaac I Komnenos (supported by the HRE), Constantine X Doukas (supported by the Seljuks).
@@ -137,7 +136,7 @@ Diplomacy Notes [PIP]
 • The Papacy may never ally with the Seljuks.
 • Suing for peace does not exist. A war ends only by mutual agreement, or by surrender where the rules allow it (the German Civil War or minor powers).
 • Two powers may transfer minor-power influence between them, or transfer a captured leader (even to a third power; transferring to the controlling power frees that leader).
-• Ransom and captivity: after Diplomacy, for each leader still captive (that is, not freed or ransomed), the captor may roll one die plus the leader's Battle Rating. On 5 or more, draw a card or place unrest on up to three of the leader's home spaces. The captor who holds the leader may then choose whether to roll a second die (no modifier): on 5 or 6 the leader dies in captivity and the captor gains 1 VP.
+• Ransom and captivity: after Diplomacy, for each leader still captive (that is, not freed or ransomed), the captor may roll one die plus the leader's Battle Rating. On 5 or more, draw a card or place unrest on up to three of the leader's home spaces. The captor may then choose to roll a second die (no modifier): on 5 or 6 the leader dies in captivity and the captor gains 1 VP.
 • Any death in the dungeon gives the captor 1 VP, whatever its cause: captivity roll, ruler mortality (even automatic) or a scripted event. This includes Leo IX, so a Norman player holding him at Civitate gains 1 VP when the initial event kills him, unless he is released first.
 • Lifting excommunication: paid with 1 card to the Papacy at the end of Diplomacy (only for major-power leaders).
 • Declaring war on a minor triggers its resolution, unless a card says otherwise (see Minor Powers).
@@ -150,7 +149,7 @@ All powers act simultaneously, in this order:
 3. Remove Harald Hardrada if in play.
 4. Roll to disband mercenaries (see below).
 5. Return naval units to the nearest controlled port.
-6. Return leaders and units to fortified spaces (attrition if there is no clear path; a Plague space is never a destination, and leaving one costs a roll). The Crusade ends here if it was not defeated earlier: its units winter like any others, and the French units and leaders return to France.
+6. Return leaders and units to fortified spaces (attrition if there is no clear path; a Plague space is never a destination, and leaving one costs a roll). The Crusade ends here if it was not defeated earlier: its units winter like any others, and the French units and leaders return to France. Fatimid troops may only winter in a fortified Fatimid home space.
 7. Add 1 regular to each friendly controlled capital free of Plague.
 8. Reset inactive minor powers: a masterless minor below its original strength is restored to full, but only in spaces it controls that are free of Plague.
 9. Remove major-power alliance markers.
@@ -168,7 +167,7 @@ Disbanding mercenaries
 Exempt mercenaries: on a Foreign War card, in a formation with a leader, in France, or in a controlled capital not in unrest. Roll one die for each non-exempt mercenary; on a 6 remove one eligible mercenary of your choice to the force pool.
 
 Ruler mortality and succession
-Certain rulers may die on a die roll. The successor enters just after the turn advances, in the capital, or if not controlled then any key, then any fortified space, then the previous ruler's space, even a dungeon, skipping any space with Plague. Some military leaders also leave play in set winters per the rotation table. Fatimid troops may only winter in a fortified Fatimid home space.
+Certain rulers may die on a die roll. The successor enters just after the turn advances, in the capital, or if not controlled then any key, then any fortified space, then the previous ruler's space, even a dungeon, skipping any space with Plague. Some military leaders also leave play in set winters per the rotation table.
 
 Plague and the Turn Track [ALL POWERS]
 The Disease event places Plague markers. Plague never kills a leader: it sends him to the Turn Track, ill but alive.
@@ -189,7 +188,7 @@ The Turn Track
 • Return. The leader comes back in Winter step 6: the same Winter if he was sent there in the Action Phase, the next Winter if he was sent there in Winter (so he misses the whole next turn).
 • Where. To his capital or, if it has Plague, is enemy controlled or is besieged, to the nearest fortified space his power controls free of Plague; failing that, to the nearest fortified space of an ally; failing that, to the nearest space his power controls. Only if there is none does he stay on the Turn Track. The same order applies to any leader returning in Winter step 6.
 • While away he cannot command, move, intercept or be committed, cannot be moved by an event, and cannot be captured or killed in battle. A Pope there cannot be committed either.
-• A ruler there still rules, still rolls for mortality (step 16) and may be excommunicated. While he is away his power suffers the effects of Ruler Falls Ill: Admin rating 0, and a −1 card marker for the next deal if he is still there when hand sizes are calculated (step 18). They are not cumulative with the card.
+• A ruler there still rules, still rolls for mortality (step 16) and may be excommunicated. While he is away his power suffers the effects of Ruler Falls Ill: Admin rating 0, and a −1 card marker for the next deal if he is still there when hand sizes are calculated (step 18). These effects do not add to those of the Ruler Falls Ill card if it is also played.
 
 The card and other events
 • Disease may be retrieved from the discard pile, but never by the power that played it, and its event happens only once per turn.
@@ -262,7 +261,7 @@ Unless it is defeated earlier, the Crusade ends in Winter, at the step where lea
 
 Excommunication [PAPACY]
 The Schism itself is not an excommunication for the purposes of these rules: the mutual excommunication it consists of grants no VP to anyone and applies none of the penalties below. It has its own rules (see Schism). The Papal Bull can still cause it, by excommunicating a Catholic Byzantine ruler, which does grant the Papacy its VP as usual.
-When the Schism becomes impossible. Any of these seals it off for the rest of the game: the election of Theophilus I or John XX, the Council of Constantinople (via the Papal Bull), or the Abbey of Amalfi (Amalfion). From then on the Schism can never occur, not even if the Pope excommunicates the Byzantine ruler, southern Italy cannot be latinized, and the Patriarch of Constantinople cannot be committed to start it.
+When the Schism becomes impossible. Any of these seals it off for the rest of the game: the election of Theophilus I or John XX, the Council of Constantinople (via the Papal Bull), or the Abbey of Amalfion. From then on the Schism can never occur, not even if the Pope excommunicates the Byzantine ruler, southern Italy cannot be latinized, and the Patriarch of Constantinople cannot be committed to start it.
 With the Papal Bull the Papacy excommunicates a military leader (never a naval or religious leader) who is Catholic and not already excommunicated. Each excommunication needs a cause, grants the Papacy 1 VP, halves the leader's command rating (flip the marker), lets the Papacy place unrest in the leader's space if his power controls it, and may be lifted by paying 1 card to the Papacy at the end of the Diplomacy phase. There is no per-leader limit.
 
 Valid causes
@@ -272,7 +271,7 @@ If the leader is also the ruler of a major power
 In addition: that power suffers -1 card per turn and a temporary -1 VP; every Catholic power may immediately declare war on it for free, even if allied to it, and only at that moment, not later in Diplomacy (and a Crusade under way goes to war with it); and the Papacy may place unrest in 1 more of its spaces.
 
 Lifting
-Only a major power can pay the 1 card to lift an excommunication, during the Diplomacy phase. So Philip and Harold, whose powers are not major, can never lift theirs, and neither can a minor-power leader such as Boleslaw. Their excommunication lasts until they die.
+Only a major power can pay the 1 card to lift an excommunication, at the end of the Diplomacy phase. So Philip and Harold, whose powers are not major, can never lift theirs, and neither can a minor-power leader such as Boleslaw. Their excommunication lasts until they die.
 
 Death and absence
 An excommunication is personal: it ends when the leader dies. His power loses the -1 card per turn and the temporary -1 VP, the successor is not excommunicated, and the Papacy keeps the VP it gained (unlike Here I Stand, where the marker outlives the ruler). A ruler on the Turn Track may be excommunicated; the unrest in the leader's own space does not apply, since he has none.
@@ -281,7 +280,7 @@ Never excommunicable
 Papal leaders, present or future, who serve the Papacy or will later become papal: the anti-kings Matilda, Rudolf, Otto and Hermann. And independent leaders who never belong to a major power, such as Harald Hardrada, can never meet a cause, even while a major controls them for a time.
 
 Special effects
-Some are listed on the Rulers and Leaders table: William, Philip and Harold affect the Domesday roll; Robert Guiscard loses the Duchy of Apulia effect and takes -1 card per turn while excommunicated; and a Byzantine ruler, excommunicable only while Catholic, brings on the Schism if it can still happen. The Papacy gains its 1 VP for the Bull as always, but the ordinary ruler penalties do not apply: the Schism replaces them.
+A few excommunications have effects of their own. William, Philip and Harold modify the Submission of the Earls roll (see Normandy). While Robert Guiscard is excommunicated, Normandy loses the Duchy of Apulia effects and takes -1 card per turn. A Byzantine ruler can be excommunicated only while Byzantium is Catholic, and doing so brings on the Schism if it can still happen: the Papacy gains its 1 VP for the Bull as usual, but the ordinary ruler penalties do not apply, since the Schism replaces them.
 
 Gregorian Reform [PAPACY]
 Spend 1 CP to advance one step. Each of the six lines completes after 4 steps and pays its prize.
@@ -309,7 +308,7 @@ Before the Conclave reform. The Pope and the HRE each roll one die; the higher c
 After the Conclave reform (the sixth Gregorian line), each power rolls dice:
 • Papacy: 1 die per completed reform (minimum 1). He casts the votes of the late Pope's loyal electors, not his own.
 • The Papacy and the HRE: 1 more die each per 2 archbishops aligned to them (round up).
-• +3 dice per Patriarch controlled by a Catholic power. The Papacy gets no dice for the Patriarch of Rome, since during a Conclave that see is vacant.
+• +3 dice to a Catholic power for each Patriarch it controls. The Papacy gets no dice for the Patriarch of Rome, since during a Conclave that see is vacant.
 • Whoever controls Rome: +3 dice, even while it has Plague.
 • +1 die for Salerno and +1 for Bari, to whoever controls them (sees outside the Empire, never arrested or converted).
 • +1 die for Normandy if it controls Canterbury and the Lanfranc event has occurred.
@@ -329,7 +328,7 @@ How it can start
 • Filioque event: a card that can also provoke the Schism.
 
 Effects
-• Going Orthodox gives Byzantium its Orthodox Home Card options and immunity to the Abbey of Amalfi (no forced tribute). Byzantium also leaves the Conclave, cannot become the Guardian of a Crusade, and pays more to buy influence in Catholic minor powers.
+• Going Orthodox gives Byzantium its Orthodox Home Card options and immunity to the Abbey of Amalfion (no forced tribute). Byzantium also leaves the Conclave, cannot become the Guardian of a Crusade, and pays more to buy influence in Catholic minor powers.
 • When the Schism happens, the Papacy cannot excommunicate anyone for the rest of that turn.
 • If Byzantium held the Duchy of Apulia, it loses it at once, and its yellow-blue spaces stop being Byzantine home. This is the mirror of Normandy losing the Duchy while Robert Guiscard is excommunicated, except that the Schism is permanent, so the loss is never reversed.
 
@@ -348,7 +347,7 @@ The Kingdom of Italy (red-purple spaces, two keys) leans Papal during HRE and Pa
 The Kingdom of Burgundy and the Kingdom of Bohemia always stay loyal to the Emperor during the conflict between the HRE and the Papacy.
 
 Stem and Pentarchy VP
-Both are permanent and rechecked every Winter. All five stems fully Imperial gives the HRE a +1 card marker and 1 VP. All five stems fully loyal to the HRE gives 1 VP. Controlling 3 Pentarchy sees gives 1 VP; controlling 4 gives 2 VP.
+Both are checked every Winter (step 14) and the VP gained are permanent. Stems: if all five stems are fully Imperial, the HRE gains 1 VP and a +1 card marker; it is a single bonus, not two. Pentarchy: controlling 3 sees gives 1 VP; controlling 4 gives 2 VP.
 
 Cathedrals and Madrasas [SELJUK / HRE]
 Madrasa (Seljuk, 2 CP, max 1 per turn, 3 on board). There are 3 fixed madrasa spaces, Baghdad, Nishapur and Isfahan, which are not on the map itself and sit beside Mesopotamia. Cathedral (HRE, 4 CP, in any space the HRE controls that has no cathedral, max 1 per turn, 3 on board).
@@ -357,7 +356,7 @@ In Winter the controller rolls 2 dice for each Madrasa and each Cathedral on the
 2-4 | Fire: the building is destroyed
 5-7 | No effect
 8-12 | Gain 1 extra card next turn
-Each Cathedral gives 1 VP to whoever controls its space and protects leaders from arrest (see Combat).
+Each Cathedral gives 1 VP to whoever controls its space and protects the archbishop of its see from arrest (see Changing sides) and a lone leader from capture by enemies passing through (see Combat).
 
 Normandy [NORMANDY]
 Normandy advances the Norman Conquests marker through its Home Card (The Conqueror), one step at a time, resolved by the procedure below. William must be in Rouen, Caen or England to advance it.
@@ -386,7 +385,7 @@ Conquest marker steps
 6 | Building the Castles | No effect; closer to Domesday Book
 7 | The Great Survey | No effect; closer to Domesday Book
 8 | Domesday Book | 3 permanent VP; London becomes a 2nd capital; all England spaces count as Norman home
-Fortifications. 3 CP to fortify a controlled normal space (max 1 per turn). Normandy gains 1 VP per fortress it controls (Melfi, Siracuse and Malta included), up to 9 VP.
+Fortifications. 3 CP to fortify a controlled normal space (max 1 per turn). Normandy gains 1 VP per fortress it controls (Melfi, Syracuse and Malta included), up to 9 VP.
 Normandy may spring deploy from Normandy (or from London once it is a 2nd capital) to any friendly controlled space in Italy, the formation limited only by leaders' command ratings. It may winter up to 6 units in home spaces if at least 2 are mercenaries.
 
 Special Spaces [FRANCE / MESOPOTAMIA]
@@ -447,7 +446,7 @@ No permission is needed to join a route.
 • You may not import the same good from two sources: do not join a route whose good is already coming to you in another route with a different power.
 
 Winter execution
-A route fires only if it holds goods from 2 powers (Silk Road excepted) who are not at war with each other. Distance is not a condition: a land or maritime route always rolls and simply takes its distance penalty. The Silk Road is the exception, the trader must control Ani, Amida or Mardin to place there and to roll. Routes that do not qualify are not rolled, but their goods stay in place. Active minors may count their allied major's spaces.
+A route fires only if it holds goods from 2 powers (Silk Road excepted) who are not at war with each other. Distance is not a condition: a land or maritime route always rolls and simply takes its distance penalty. The Silk Road is the exception: the trader must control Ani, Amida or Mardin to place there and to roll. Routes that do not qualify are not rolled, but their goods stay in place. Active minors may count their allied major's spaces.
 
 Rolling
 Roll 2 dice, always 2, then add the goods bonus and the route modifier to the total. Both are modifiers to the result, never extra dice. If a good is Gold, reroll the lowest die. If a route could be traded more than one way, use the most beneficial.
@@ -464,7 +463,7 @@ TOTAL | RESULT
 Game caps: 4 awards of 2 VP and 9 of 1 VP. If no 2 VP award remains, take a 1 VP award if any. The goods on the left of the route are awarded first.
 
 Minor powers in trade
-A major may place an allied minor's goods. The alliance is required only when placing them: if it later ends, the route still rolls and may still earn VP, provided the minor is not at war with the trading power and the minor's major is not either. A major trading with its own allied minor gains only 1 award, with fortresses not double-counted. When a minor trades with another power, both may earn an award, and the minor's major's fortresses that sit on the minor's home spaces count as the minor's. Tie-break for the last award: the good further to the left takes it.
+A major may place an allied minor's goods. The alliance is required only when placing them: if it later ends, the route still rolls and may still earn VP, provided the minor is not at war with the trading power and the minor's major is not either. A major trading with its own allied minor gains only 1 award, with fortresses not double-counted. When a minor trades with another power, both may earn an award, and the minor's major's fortresses that sit on the minor's home spaces count as the minor's.
 
 Silk Road bonuses
 Each bonus costs 1 VP (you forgo a VP to take it) and is permanent: Paper (+1 card every turn), Arabic Numerals (a permanent +1 modifier on future trade rolls), Chinese Astronomy (+1 to interception and avoid-battle rolls), Medicine (reduce 1 enemy hit when winning or tying a field battle), Porcelain (a new good), Mosaic (1 Conclave die in future, even for a non-Catholic).
@@ -514,7 +513,7 @@ When it triggers
 • Unfortified dual yellow-green spaces with no Byzantine garrison come under Seljuk control.
 • Any yellow-green space holding Seljuk troops comes under Seljuk control, even if it is under siege.
 • For each hit in the triggering battle or assault, the Seljuks may take one additional fortress (5 in all). This is a right, not an obligation.
-• All Byzantine armies in the fortresses and the dual- colored keys are displaced to Constantinople, with no attrition.
+• All Byzantine armies in the fortresses and the dual-colored keys are displaced to Constantinople, with no attrition.
 • The Seljuks gain 3 VP and draw 2 cards, and Nicaea becomes a 2nd Seljuk capital while they control it (+1 regular in Winter, usable for Spring Deployment).
 • The Seljuk and Byzantine war becomes permanent.
 
@@ -522,7 +521,7 @@ Notes
 Taking fortresses for hits is optional, so the Seljuks may leave fortresses in Byzantine hands. An empty fortified city is still plunderable, since fortification does not block plunder, only control.
 
 VICTORY
-Checked in Winter. There are six ways to win:
+There are six ways to win. Standard and Domination victories are checked in Winter; an autowin ends the game at once, whenever it happens.
 TYPE | CONDITION
 Standard | 25 VP or more at end of turn; most VP wins (tie broken by the previous turn)
 Domination | Turn 4 or later, under 25 VP but at least 5 VP ahead of everyone
@@ -543,7 +542,7 @@ Benedict X | Available T1-2 | T1W or T2W | 0 | 0 | Reveal his hand, draw 1 extra
 Stephan X | Available T1-3 | 1-5 T2W or T3W | 1 | 1 | +2 in Monastic Reform, +1 in Clerical Celibacy | 
 Honorius II | Available T1-3 | 1-5 T2W or T3W | 0 | 0 | HRE gains 1 permanent VP | Papacy cannot use CP or archbishops to move stem loyalty, nor advance the Conclave reform
 Alexander II | Available T1-3 | 1-4 T2W or T3W | 1 | 1 | Gain 2 loyalty in Saxony, +2 in Fighting Simony | Normandy gets 3 extra dice in each battle or assault in England until Alexander dies
-Gregory VII | Available T1-4 | 1 T2W, or 1-2 in T3W or T4W | 3 | 1 | 1st time: name the anti-king and start the German Civil War. Later: gain 2 loyalty in Swabia, +2 in Papal Authority | By acclamation in Turn 4 if never Pope
+Gregory VII | Available T1-4 | 1 T2W, 1-2 T3W, or T4W | 3 | 1 | 1st time: name the anti-king and start the German Civil War. Later: gain 2 loyalty in Swabia, +2 in Papal Authority | By acclamation in Turn 4 if never Pope
 Matthew I | Available T3-5 | T3W, T4W or T5W | 1 | 1 | End the Monastic Reform and activate Le Bec | 
 Victor III | Available T4-5 | T5W | 1 | 1 | +1 in Monastic Reform, +1 in Clerical Celibacy | 
 Clement III | Available T4-6 | 1 T4W or 1-5 T5W | 2 | 0 | Give 1 random Papal card to the HRE | If the HRE controls Rome, after the Pope declares the card to play, roll 1d6; on a hit the HRE spends those CP instead and may commit a Papal religious leader for its own benefit
@@ -569,7 +568,7 @@ RULER | ENTERS | DEATH | CB | ADMIN | BR | CR | SPECIAL
 Theodora Porphyrogenita | Start | Initial Event | 0 |  |  |  | Successor is one of the three Clash of Emperors candidates
 Michael VI Bringas | Initial Event (Normandy) | 1-5 T1W or T2W | 0 | 0 | 0 | 6 | Successor Romanos IV. DoW Seljuks, unrest in Nicomedia, limited diplomacy with Normandy, starts under Court Intrigues
 Isaac I Komnenos | Initial Event (HRE) | 1-4 T1W or T2W | 1 | 1 | 0 | 8 | Successor Romanos IV. Draw 1 card, DoW Hungary, peace with Normandy, commit the Patriarch, limited diplomacy with HRE, starts under Court Intrigues
-Constantine X Doukas | Initial Event (Seljuks) | 1-3 T1W or T2W | 0 | 0 | 0 | 6 | Successor Romanos IV. +1 CP per Byzantine unit, limited diplomacy with Seljuks, gives Court Intrigues to the Seljuks
+Constantine X Doukas | Initial Event (Seljuks) | 1-3 T1W or T2W | 0 | 0 | 0 | 6 | Successor Romanos IV. Each Byzantine unit costs 1 extra CP to build, limited diplomacy with Seljuks, gives Court Intrigues to the Seljuks
 Romanos IV Diogenes | From T1 | 1-5 T2W or T3W | 0 | 1 | 1 | 8 | Successor Michael VII. Unrest in 3 keys (chosen by Seljuks, Normandy and HRE), even in occupied keys
 Michael VII Doukas | From T2 | 1-5 T3W or T4W | 0 | 0 | 0 | 6 | Successor Alexios I. Unrest in Iconium if Byzantine
 Alexios I Komnenos | From T3 |  | 2 | 2 | 1 | 8 | 
@@ -655,7 +654,7 @@ Abbeys | Papacy | Le Bec 1, Westminster 1; a forced tribute of 1 VP from Canterb
 Holy Prayer | Papacy | 1 if a 6 is rolled in the Prayer
 Camino de Santiago | Papacy | 1 if allied with all Catholic majors
 Crusade, key captured | Papacy | 1 permanent each, 3 for Jerusalem
-All stems HRE-loyal | HRE | 1 per turn
+All five stems fully Imperial | HRE | 1 permanent each Winter, plus a +1 card marker
 Honorius II committed (the Pope) | HRE | 1 permanent
 Coronation of Henry | HRE | 3
 Consolidation of Power | HRE | 1, only if all Stem Duchies were already at maximum level
