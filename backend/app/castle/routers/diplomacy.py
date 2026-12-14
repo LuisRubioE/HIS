@@ -32,6 +32,7 @@ from ..games.common import diplomacy as rules
 from ..games.common import diplomacy_db as store
 from ..games.common.phase import RuleError, http
 from ..games.tm import deals as TD
+from ..games.ie import deals as IED
 
 # The rules (castle/games/common/diplomacy.py) hold the impulse orders and each
 # game's variant; these names stay for the code that imports them.
@@ -254,6 +255,22 @@ def propose(
 ):
     game, phase = _active_phase(db, game_id, current_user)
     text, after = data.text.strip(), None
+    if game.game_type_code == "ie" and data.terms:
+        # 11.1: the binding announcement is a card draw, given and/or received (a plain text stays a note)
+        frm, to = data.from_faction.strip().lower(), data.to_faction.strip().lower()
+        terms = _ie_check(db, game, frm, to, data.terms)
+        bind = "; ".join(IED.describe(t) for t in terms) + " (11.1)"
+        text = (bind + " | " + text) if text else bind
+        if len(text) > 1000:
+            raise HTTPException(400, "The announcement is too long")
+
+        def after(state):
+            pid = state.proposals[-1].id
+            game.game_variables = IED.store(game.game_variables, game.current_turn or 1, pid, terms)
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
+            db.flush()
+        return _run(db, game, phase, current_user, rules.propose, data.from_faction, data.to_faction, text, after=after)
     if data.terms:
         if game.game_type_code != "tm":
             raise HTTPException(400, "Binding terms are for Tanto Monta only")
@@ -276,6 +293,22 @@ def propose(
     if not text:
         raise HTTPException(400, "Write the proposal text first")
     return _run(db, game, phase, current_user, rules.propose, data.from_faction, data.to_faction, text, after=after)
+
+
+def _ie_check(db, game, frm: str, to: str, terms: list, why: str = "") -> list:
+    from ..games.ie.deals_db import DealPort
+    try:
+        terms = IED.clean(frm, to, terms)
+        IED.check(DealPort(db, game).eligible, terms, why)
+    except IED.Refused as e:
+        raise HTTPException(400, str(e))
+    return terms
+
+
+def _ie_carry_out(db, game, user, pid, frm: str, to: str, terms: list) -> None:
+    from ..games.ie.deals_db import DealPort
+    rep = IED.apply(DealPort(db, game), terms)
+    store.log(db, game, user, "ie_cards_drawn", dict(rep, proposal_id=pid, from_faction=frm, to_faction=to))
 
 
 def _carry_out(db, game, user, pid, frm: str, to: str, terms: list) -> None:
@@ -320,6 +353,17 @@ def respond(
 ):
     game, phase = _active_phase(db, game_id, current_user)
     after = None
+    if game.game_type_code == "ie" and data.accept:
+        row = next((p for p in phase.proposals if p.id == proposal_id), None)
+        terms = IED.terms_of(game.game_variables or {}, game.current_turn or 1, proposal_id)
+        if terms and row is not None and row.status == "pending":
+            # 11.1: the draw takes place once confirmed; each hand must still hold the cards
+            _ie_check(db, game, row.from_faction, row.to_faction, terms,
+                      "This card draw can no longer take place, so it can only be declined: ")
+
+            def after(state):
+                _ie_carry_out(db, game, current_user, proposal_id, row.from_faction, row.to_faction, terms)
+        return _run(db, game, phase, current_user, rules.respond, proposal_id, data.accept, after=after)
     terms = TD.terms_of(game.game_variables or {}, game.current_turn or 1, proposal_id) \
         if game.game_type_code == "tm" and data.accept else []
     row = next((p for p in phase.proposals if p.id == proposal_id), None)

@@ -1317,3 +1317,24 @@ Pruebas: `tests/test_tm_victory_log_order.py`, `tests/test_tm_winter_moves.py`,
   (407×568, unos 5 MB en total), guardadas todas para mostrarlas más adelante. Por ahora solo se usan las que
   se colocan sobre el tablero: los gobernantes (`RULER_CARD`: 18, 20, 25, 26, 35, 37, 38, 40, 131) y los Papas
   (la carta de `TM_POPES[..].source`: 15, 27, 32, 39, 41). La carta dibujada queda solo si falta la imagen.
+
+## 47. IE: la Diplomacia anuncia robos de cartas y CASTLE los ejecuta (11.1, 14 de diciembre)
+
+Sugerencia de la mesa de IE, con el reglamento ya en mano (`rulebook_Prod_10mmBleed`, 11.0 y 11.1): en IE los
+pactos no son vinculantes, salvo dar cartas. Se dan al azar (nunca una carta concreta), nunca una Home Card,
+se anuncian en orden de turno y el otro jugador debe confirmarlo. La regla no pone límite de número.
+
+- **Al proponer** en el panel común, IE muestra "I give N card(s) · I receive N card(s)" y el texto queda como
+  nota opcional. Los términos son `{kind: cards, from, to, n}`, uno por sentido como máximo
+  (`castle/games/ie/deals.py`, puro; `deals_db.py`, la base y los dados). Se comprueban al anunciar y otra vez
+  al confirmar: si una mano ya no da para el robo, solo se puede rechazar.
+- **Al confirmar**, CASTLE roba en el acto con los dados verificables de la partida. Toma solo cartas de acción
+  del mazo principal (nunca la Home Card ni los Objetivos Nacionales, que van en el mazo `ng`). En un
+  intercambio elige todas las cartas antes de mover ninguna, así que una carta recién recibida nunca vuelve en
+  el mismo pacto. Diario: `ie_cards_drawn`, sin nombrar las cartas.
+- **Momento.** El reglamento dice que se hace al final de la fase. En CASTLE el panel ya es ese momento de
+  anunciar en orden de turno, así que la confirmación lo ejecuta.
+- Una propuesta de solo texto sigue admitida, como nota: así se repiten igual las partidas y casos grabados
+  que ya la usaban.
+
+Pruebas: `tests/test_ie_card_deals.py`.

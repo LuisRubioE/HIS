@@ -9957,6 +9957,7 @@ function _formatLogEntryText(e) {
     case 'tm_war_preparations': return `⚔️ ${f(d.faction)} plays <strong>War Preparations</strong> for ${esc(d.power)}'s Spring deployment${d.regular ? `: +1 regular in ${esc(d.regular)}` : ' (no regular left in the pool)'}; ${d.drew === false ? 'no card left to draw' : 'draws 1 card'}`;
     case 'tm_spring_deploy': return d.skip ? `${f(d.faction)}: no Spring deployment for ${esc(d.power)}` : d.by_hand ? `${f(d.faction)}: ${esc(d.power)} deployed by hand (a card allows it)`
       : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${(d.detail || []).length ? esc(d.detail.join(', ')) : `${d.units} unit${d.units === 1 ? '' : 's'}`}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
+    case 'ie_cards_drawn': return `🎴 Card draw confirmed (11.1): ${(d.draws || []).map(x => `${f(x.from)} → ${f(x.to)}: ${x.drawn} card${x.drawn === 1 ? '' : 's'} drawn at random${x.drawn < x.n ? ` (of ${x.n} announced: the hand ran out)` : ''}`).join('; ')}`;
     case 'tm_deal_carried_out': return `⚖️ Deal carried out (9.1): ${(d.terms || []).map(esc).join('; ')}${(d.notes || []).length ? ` · ${(d.notes || []).map(esc).join('; ')}` : ''}`;
     case 'tm_dipl_started': return `⚖️ Diplomacy Phase, Turn ${d.turn}: the negotiations are over; now the Ransom Segment${d.captives ? ` (${d.captives} leader${d.captives === 1 ? '' : 's'} captive)` : ''}, then the declarations of war`;
     case 'tm_dipl_war_started': return `⚔️ War Segment (9.4): declarations of war, in impulse order`;
@@ -13297,9 +13298,14 @@ async function renderDiplomacyPanel(game) {
           <div class="diplo-compose">
             <div class="diplo-compose-row">
               <select id="diplo-target" title="Target faction">${opts}</select>
-              <input id="diplo-text" type="text" maxlength="500" placeholder="Write your proposal…" style="flex:1;min-width:120px"/>
+              <input id="diplo-text" type="text" maxlength="500" placeholder="${game.game_type_code === 'ie' ? 'Note (optional)…' : 'Write your proposal…'}" style="flex:1;min-width:120px"/>
               <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
             </div>
+            ${game.game_type_code === 'ie' ? `<div class="diplo-compose-row diplo-ie-cards" style="margin-top:.4rem;flex-wrap:wrap;gap:.4rem;align-items:center">
+              <span class="text-sm">🎴 I give <input id="diplo-ie-give" type="number" min="0" max="20" value="0" style="width:3.5rem"> card(s)</span>
+              <span class="text-sm">· I receive <input id="diplo-ie-take" type="number" min="0" max="20" value="0" style="width:3.5rem"> card(s)</span>
+              <span class="text-muted text-xs" style="flex-basis:100%">11.1: drawn at random by CASTLE as soon as the other player confirms; Home cards and National Goals never. The text above is an optional note.</span>
+            </div>` : ''}
             ${isTM ? `<details class="diplo-terms" style="margin-top:.4rem"><summary class="text-sm">Binding agreements (9.1): CASTLE carries them out when the deal is confirmed</summary>
               <div id="diplo-terms-box" class="text-sm" style="margin-top:.3rem"></div></details>` : ''}
             <div class="diplo-compose-row diplo-end-round-row" style="margin-top:.6rem">
@@ -13565,10 +13571,14 @@ async function _handleDiplomacyAction(btn, game) {
     } else if (action === 'send') {
       const to = qs('#diplo-target').value;
       const text = qs('#diplo-text').value.trim();
-      const terms = game.game_type_code === 'tm' ? _diploTerms.map(({ name, names, ...t }) => t) : [];
-      if (!text && !terms.length) { alert('Write the proposal text first'); btn.disabled = false; return; }
       const phase = await CastleAPI.getDiplomacy(game.id);
       const fromF = phase.current_proposer_faction;
+      let terms = game.game_type_code === 'tm' ? _diploTerms.map(({ name, names, ...t }) => t) : [];
+      if (game.game_type_code === 'ie') {     // 11.1: card draws given and/or received
+        const give = parseInt(qs('#diplo-ie-give')?.value, 10) || 0, take = parseInt(qs('#diplo-ie-take')?.value, 10) || 0;
+        terms = [give > 0 && { kind: 'cards', from: fromF, to, n: give }, take > 0 && { kind: 'cards', from: to, to: fromF, n: take }].filter(Boolean);
+      }
+      if (!text && !terms.length) { alert(game.game_type_code === 'ie' ? 'Set the cards to give or receive (or write a note)' : 'Write the proposal text first'); btn.disabled = false; return; }
       await CastleAPI.diplomacyPropose(game.id, { from_faction: fromF, to_faction: to, text, ...(terms.length ? { terms } : {}) }, activeFaction);
       _diploTerms = [];
     } else if (action === 'end-round') {
