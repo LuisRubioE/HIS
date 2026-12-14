@@ -103,6 +103,11 @@
   // m.lines: [{ t, s (size, a share of the width), b (bold), i (italic) }]
   function drawCard(def, parent, r, m) {
     const g = svg('g', { class: 'tm-card-over' }, parent);
+    if (m.card) {                      // the card itself (img/tm-cards), over the printed one
+      art({ href: IMG + 'tm-cards/' + m.card + '.webp', x: r.x, y: r.y, width: r.w, height: r.h, preserveAspectRatio: 'xMidYMid meet' }, g);
+      if (m.title) svg('title', {}, g).textContent = m.title;
+      return g;
+    }
     svg('rect', { x: r.x, y: r.y, width: r.w, height: r.h, rx: r.w * 0.03, fill: '#f4ecd8', stroke: '#5b4a2e', 'stroke-width': Math.max(2, r.w / 110) }, g);
     svg('rect', { x: r.x + r.w * 0.035, y: r.y + r.w * 0.035, width: r.w * 0.93, height: r.h - r.w * 0.07, rx: r.w * 0.02, fill: 'none', stroke: '#8a744c', 'stroke-width': Math.max(1, r.w / 260) }, g);
     let y = r.y + r.h * 0.07;

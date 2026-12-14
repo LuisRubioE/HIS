@@ -2097,14 +2097,14 @@ function papalMarker() {
   const p = papalAlly();
   return (p ? [{ kind: 'control', space: 'pope', power: p, shape: 'hex', derived: true }] : []).concat(popeCard());
 }
-// The map prints Paul II. A later Pope is laid over him as a card drawn from his
-// data until there is a picture of the Pope cards (the table, 14 Dec 2026).
+// The map prints Paul II. A later Pope is laid over him: his card (img/tm-cards),
+// or one drawn from his data if the picture is missing (the table, 14 Dec 2026).
 const POPE_CARD = { x: 5112, y: 488, w: 376, h: 532 };
 function popeCard() {
   const pope = currentPope();
   if (pope.key === 'paul_ii') return [];
   const aff = (pope.affinities || []).map(a => ({ t: `${typeof a.value === 'number' ? a.value + ' ' : ''}${PLAYER_LABEL[a.faction] || a.faction}${a.neutral ? ' (neutral)' : ''}${typeof a.value === 'number' ? '' : ': ' + a.value}`, s: 0.06, gap: 0.15 }));
-  return [{ kind: 'card', rect: POPE_CARD, derived: true, glyph: '✠', title: `Pope ${pope.name}${pope.source ? ` (${pope.source})` : ''}`,
+  return [{ kind: 'card', rect: POPE_CARD, derived: true, card: /^TM-\d{3}$/.test(pope.source || '') ? pope.source : null, glyph: '✠', title: `Pope ${pope.name}${pope.source ? ` (${pope.source})` : ''}`,
     lines: [{ t: `Pope ${pope.name}`, s: 0.085, b: true, gap: 0.9 }, { t: 'Affinity:', s: 0.06, b: true, gap: 0.15 }, ...aff,
       ...(pope.source && pope.source !== 'ORIGINAL' ? [{ t: `(came with ${pope.source})`, s: 0.045, i: true }] : [])] }];
 }
@@ -2812,13 +2812,16 @@ function renderAutowinAlert() {
 const HC_WORD = { in_hand: ['In hand', 'tm-lbl-hand'], hc_discarded: ['Played', 'tm-lbl-played'], discarded: ['Played', 'tm-lbl-played'],
   in_play: ['On the table', 'tm-lbl-played'], removed: ['Removed', 'tm-lbl-gone'] };
 const RULER_START = { muslim: 'muley_hacen', portugal: 'afonso_v', spain: 'catholic_monarchs', france: 'louis_xi' };
+// The card that makes each ruler (img/tm-cards): laid on the Power Board as printed (the table, 14 Dec 2026)
+const RULER_CARD = { charles_viii: 'TM-018', joao_ii: 'TM-020', boabdil: 'TM-025', el_zagal: 'TM-026', manuel_i: 'TM-035',
+  cardinal_cisneros: 'TM-037', ferdinand_ii: 'TM-038', louis_xii: 'TM-040', sultans_of_fez: 'TM-131' };
 const RULER_PORTRAIT = { boabdil: 'boabdil', el_zagal: 'el_zagal', joao_ii: 'joao_ii', manuel_i: 'manuel_i',
   charles_viii: 'charles_viii', louis_xii: 'louis_xii', ferdinand_ii: 'ferdinand' };   // a counter of the same person
 function rulerCard(p) {
   const eff = S.ctx.ruler ? S.ctx.ruler(p) : null;
   if (!eff || eff.key === RULER_START[p]) return null;
   const lid = RULER_PORTRAIT[eff.key], has = lid && (S.def.leaders || []).some(l => l.id === lid);
-  return { kind: 'card', derived: true, portrait: has ? { kind: 'leader', id: lid } : null, glyph: has ? null : '♛',
+  return { kind: 'card', derived: true, card: RULER_CARD[eff.key] || null, portrait: has ? { kind: 'leader', id: lid } : null, glyph: has ? null : '♛',
     title: `${eff.name}: Charisma ${eff.bonus_cards} cards, Admin rating ${eff.admin ?? '–'}${eff.extra ? ' · ' + eff.extra : ''}${(eff.modifiers || []).length ? ' · ' + eff.modifiers.join('; ') : ''}`,
     lines: [{ t: eff.name, s: 0.085, b: true, gap: 0.6 }, { t: `Charisma: ${eff.bonus_cards} Cards`, s: 0.065 },
       { t: `Admin rating: ${eff.admin ?? '–'}`, s: 0.065 }, ...(eff.extra ? [{ t: eff.extra, s: 0.05, i: true }] : []),

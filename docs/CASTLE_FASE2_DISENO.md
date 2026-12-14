@@ -1312,3 +1312,8 @@ Pruebas: `tests/test_tm_victory_log_order.py`, `tests/test_tm_winter_moves.py`,
   sus afinidades (`POPE_CARD`, x 5112, y 488, 376×532 en unidades del mapa).
 - No hay imágenes de las cartas de gobernante ni de las de Papa: con una foto se recortan como los Power Boards
   y sustituyen a las cartas dibujadas.
+- **Actualización, las cartas reales.** El responsable pasó las 131 cartas de TM (sin huecos, de la 1 a la 131;
+  127 a 129 vienen como 127a, 128a y 129a). Están en `frontend/castle/static/img/tm-cards/TM-NNN.webp`
+  (407×568, unos 5 MB en total), guardadas todas para mostrarlas más adelante. Por ahora solo se usan las que
+  se colocan sobre el tablero: los gobernantes (`RULER_CARD`: 18, 20, 25, 26, 35, 37, 38, 40, 131) y los Papas
+  (la carta de `TM_POPES[..].source`: 15, 27, 32, 39, 41). La carta dibujada queda solo si falta la imagen.
