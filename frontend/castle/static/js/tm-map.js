@@ -1406,10 +1406,10 @@ function renderWinAlert() {
   if (!el) return;
   const gt = _winAlert.gate;
   const gateHtml = gt ? `<div class="tm-row text-xs" style="background:#e8f4ff;color:#123;border:1px solid #8bb8e8;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
-    <span style="flex:1">⏳ <strong>${ESC(PLAYER_LABEL[gt.next] || gt.next)}'s impulse is about to begin.</strong> ${(gt.cards || []).length
+    <span style="flex:1">⏳ <strong>${ESC(PLAYER_LABEL[gt.next] || gt.next)}${gt.kind === 'action' ? ' has just taken an action; the impulse waits.' : "'s impulse is about to begin."}</strong> ${(gt.cards || []).length
       ? `You may play ${gt.cards.map(c => `<strong>${ESC(c.name)}</strong>`).join(' or ')} now${gt.cards.some(c => ['TM-052', 'TM-055'].includes(c.nid)) ? ' (an immediate assault: its button in the siege list; the rest from your hand)' : ', from your hand'}.`
       : 'You asked to be asked here (Response cards management).'} Nobody else sees that CASTLE waits for you.</span>
-    <span class="tm-acts"><button class="btn-primary btn-sm" id="tm-gate-go">Let it begin</button></span></div>` : '';
+    <span class="tm-acts"><button class="btn-primary btn-sm" id="tm-gate-go">${gt.kind === 'action' ? 'Let it go on' : 'Let it begin'}</button></span></div>` : '';
   const al = winAlertsByCard(_winAlert.alerts);
   el.innerHTML = al.length ? `<div class="tm-row text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
     <span style="flex:1">⚠ You hold ${al.map(a => `<strong>${ESC(a.name)}</strong>`).join(', ')}, but ${al.length === 1 ? 'it is' : 'they are'} set to <strong>never</strong> in Response cards management: the game will not stop for you.</span>
@@ -1730,7 +1730,9 @@ function renderEngage() {
     }
   }
   const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
-  const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
+  // not asked (set to never, say) but watching: he may still play his card into the open window
+  const onlyCard = !waiting.includes(me) && !!(st.hidden_wait && _engMine && _engMine.may_play) && PLAYERS.includes(me);
+  const answerFor = waiting.includes(me) || onlyCard ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
   const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? ((st.maximilian || {}).mode === 'reconquer' ? `for Maximilian, attacking French-held ${ESC(placeName(st.to))} (20.7)` : `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)`) : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
@@ -1743,7 +1745,8 @@ function renderEngage() {
     const cards = pend.cards || ENG_WINDOW_CARD[st.step];
     if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
          'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains', 'x_rains'].includes(st.step)) {
-      ctl = `${who}<span class="tm-acts"><button class="btn-secondary btn-sm" data-eng="pass">Pass</button>
+      if (onlyCard) who += ` <span class="text-xs">You are not asked in this window (Response cards management), but you may still play your card while it is open:</span>`;
+      ctl = `${who}<span class="tm-acts">${onlyCard ? '' : '<button class="btn-secondary btn-sm" data-eng="pass">Pass</button>'}
         ${(cards || []).map(c => `<button class="btn-primary btn-sm" data-eng="card" data-nid="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`).join(' ')}</span>`;
       if (st.step === 'n_after') ctl += `<div class="text-xs">Admiralty: 5 more dice for <label><input type="radio" name="tm-adm" value="att" checked> the attacker</label> <label><input type="radio" name="tm-adm" value="def"> the defender</label></div>`;
       if (st.step === 'b_after' || st.step === 'a_after') ctl += `<div class="text-xs">Leadership: <label><input type="radio" name="tm-lead" value="reroll" checked> reroll the dice that missed (hit on 5-6)</label>

@@ -1194,3 +1194,22 @@ Pruebas: `tests/test_tm_spain_extension.py`.
   acción, pararía la mesa a cada paso. Si una carta concreta lo necesita, se añade su propio disparador.
 
 Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_tm_naval_transport_landing.py`, `tests/test_tm_dice_roller.py`.
+
+## 43. TM: la pausa tras cada acción y la carta de quien está en «nunca» (14 de diciembre)
+
+- **«En cualquier momento» de verdad** (Mercenary Militias, asalto inmediato, Boarding and Capture): además del
+  momento antes de cada impulso, CASTLE se detiene **tras cada acción** del jugador cuyo impulso es, para quien lo
+  pidió (`deck_engine.tm_open_action_moment`; el mismo grupo y modo; «solo si tengo una que sirva»: solo si la
+  carta se puede jugar entonces; la condición «de quién es el impulso»). Una acción: cada gasto de CP y cada
+  secuencia que termina (batalla, asalto, piratería). Mientras dura, el jugador activo espera (409 en mover,
+  asaltar, piratear, gastar CP, el menú de acciones, fundar, guerra exterior, terminar o extender el impulso, jugar
+  otra carta o recurso); los demás pueden jugar sus cartas (el asalto inmediato incluido); el moderador actúa
+  libremente y puede cerrarlo. Se guarda en el mismo `tm_impulse_gate` con `kind: "action"`; si nadie lo quiere,
+  no se guarda nada. Sin filtros para muchas pausas: cada jugador decide.
+- **Quien está en «nunca» y está atento** puede jugar igualmente su carta en una ventana abierta que espera a
+  otro: la ventana guarda a quién deja responder la regla (`pending.eligible`) y acepta su carta (no su «pass»,
+  nadie le espera); la página le muestra el botón de la carta. Si nadie quería la ventana, no se abre: eso no
+  cambia (sería pausar para todos). Las cartas que se juegan desde la mano fuera de turno (Response y Combat) ya
+  se podían jugar siempre.
+
+Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_rules_tm_engagement.py`.

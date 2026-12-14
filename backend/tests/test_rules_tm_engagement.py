@@ -605,3 +605,21 @@ def test_the_db_port_tells_an_empty_or_home_only_hand(new_game, db):
             i.state, i.held_by_player_id = "discarded", None
     db.flush()
     assert not port.has_cards("spain")
+
+
+def test_a_player_set_to_never_may_still_play_into_an_open_window():
+    """The owner's ruling of 14 Dec 2026: never means CASTLE does not wait for him; if he is
+    watching while the window waits for someone else, he may still play his card. He may
+    not pass in it (nobody waits for him), and a window nobody else wanted is not opened."""
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 2, None)])
+    gv["tm_window_cfg"] = {"muslim": {"rains": "ask"}, "spain": {"rains": "never"}}
+    port = Fake(gv, hands={"spain": ["TM-059"]})
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    assert st["step"] == "rains" and st["waiting"] == ["muslim"]
+    with pytest.raises(E.Refused):
+        E.answer(port, "spain", "pass", {})
+    st = E.answer(port, "spain", "card", {})
+    assert port.logged("tm_engage_card")[0]["player"] == "spain" and st["step"] != "rains"
+    with pytest.raises(E.Refused):
+        E.answer(port, "portugal", "card", {})                             # the mover: not his window

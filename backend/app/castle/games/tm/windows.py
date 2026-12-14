@@ -82,6 +82,9 @@ WINDOWS: Dict[str, tuple] = {
 }
 # The steps of the moment before an impulse, one per group (deck_engine.tm_open_gate)
 GATE_STEPS = ("i_gate", "i_merc", "i_assault", "i_board")
+# The cards played "at any moment": also after every action of the impulse under way
+# (deck_engine.tm_open_action_moment; the owner's ruling of 14 Dec 2026)
+ANY_MOMENT_STEPS = ("i_merc", "i_assault", "i_board")
 # A group only one player can ever use (a Home card)
 ONLY = {"crown": "france"}
 # A group's mode before the player chooses: never (11 Dec 2026), but France was always
@@ -103,9 +106,9 @@ GROUPS = {
     "sea_fog": "Sea Fog, after a naval interception or a failed naval avoid battle",
     "admiralty": "Admiralty, before (for the Nasrid) or after the roll of a naval combat",
     "impulse_start": "Strategic Foresight or Holy Inquisition, before another player's impulse begins",
-    "mercenary": "Mercenary Militias at any other moment: before each impulse begins (in a battle: the group of Nobles Return Home)",
-    "immediate_assault": "Master of Siege Artillery (second option) or Sabotaged Port Entrance, an immediate assault: before each impulse begins, while a siege allows one",
-    "boarding": "Boarding and Capture: before each impulse begins, while an opponent's Nao or squadron shares a zone with yours",
+    "mercenary": "Mercenary Militias at any other moment: before each impulse begins and after every action of another player (in a battle: the group of Nobles Return Home)",
+    "immediate_assault": "Master of Siege Artillery (second option) or Sabotaged Port Entrance, an immediate assault: before each impulse and after every action of another player, while a siege allows one",
+    "boarding": "Boarding and Capture: before each impulse and after every action of another player, while an opponent's Nao or squadron shares a zone with yours",
     "crown": "The Power of the Crown (second option): when Spain plays Tanto Monta, Monta Tanto to retrieve a card",
 }
 

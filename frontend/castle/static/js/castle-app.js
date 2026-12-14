@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=108';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=129';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=130';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1518,7 +1518,7 @@ async function _tmRenderWaiting(game) {
     <button type="button" class="btn-ghost btn-sm" data-cancel-plan>Cancel</button></span>` : '';
   bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}${plan}`;
   if (w.gate && _tmCtx(game).canEnable() && !['muslim', 'portugal', 'spain', 'france'].includes(activeFaction)) {
-    bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-ghost btn-sm" data-gate-close title="The moderator ends the moment for everyone">Let it begin</button>');
+    bar.insertAdjacentHTML('beforeend', ` <button type="button" class="btn-ghost btn-sm" data-gate-close title="The moderator ends the moment for everyone">${/last action/.test(w.what || '') ? 'Let it go on' : 'Let it begin'}</button>`);
     bar.querySelector('[data-gate-close]').addEventListener('click', async () => {
       try { await CastleAPI.tmImpulseGate(game.id, { action: 'close' }); } catch (err) { showErr('hand-error', err.message); }
       await loadGameDetail(game.id);
@@ -10079,7 +10079,9 @@ function _formatLogEntryText(e) {
     case 'player_passed':    return d.auto
       ? `[AUTO] passed ${f(d.faction)}'s turn (empty hand)`
       : (d.once ? `${f(d.faction)} passes this impulse (11.0)` : `${f(d.faction)} passed their turn`) + (d.planned ? ' (decided ahead)' : '');
-    case 'tm_impulse_gate': return `⏳ A moment for response cards before ${f(d.next)}'s impulse begins (Strategic Foresight, Holy Inquisition)`;
+    case 'tm_impulse_gate': return d.after_action
+      ? `⏸ A moment for response cards after ${f(d.next)}'s last action (Mercenary Militias, an immediate assault, Boarding and Capture)`
+      : `⏳ A moment for response cards before ${f(d.next)}'s impulse begins`;
     case 'tm_passage_asked': return `⚓ ${f(d.asker)} asks ${(d.holders || []).map(f).join(' or ')} for passage through ${esc(d.name || d.passage || '')}`;
     case 'tm_passage_answered': return `⚓ ${f(d.by)} ${d.yes ? '<strong>grants</strong>' : 'refuses'} ${f(d.asker)} passage through ${esc(d.name || d.passage || '')}${d.yes ? ' (for this turn)' : ''}`;
     case 'tm_impulse_extended': return d.kind === 'mesta'

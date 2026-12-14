@@ -539,8 +539,11 @@ def _advance(port: Port) -> dict:
         st = copy.deepcopy(gv.get("tm_engagement"))
         if st and W.is_window(st) and st.get("waiting") and not (st.get("pending") or {}).get("screened"):
             # a card window waits only for those who want to be asked (windows.py)
+            # who the rule lets answer, kept: a player set to never who is watching may still
+            # play a card into the window while it waits for someone else (14 Dec 2026)
+            eligible = list(st["waiting"])
             st["waiting"] = W.screen(gv, st, port.holds, getattr(port, "has_cards", None))
-            st["pending"] = dict(st.get("pending") or {}, screened=True)
+            st["pending"] = dict(st.get("pending") or {}, screened=True, eligible=eligible)
             if not st["waiting"]:
                 st = _close_unasked(port, st)
             _set(port, st)
@@ -858,7 +861,12 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         port.log("tm_engage_end", {"id": st["id"], "result": "closed by the moderator"})
         return st
     if player not in (st.get("waiting") or []):
-        raise Refused("Nothing for you to answer now")
+        # not asked (set to never, or holding nothing that fits), but the rule lets him answer
+        # and he is watching: he may still play his card while the window is open
+        if W.is_window(st) and action != "pass" and player in ((st.get("pending") or {}).get("eligible") or []):
+            st["waiting"] = list(st.get("waiting") or []) + [player]
+        else:
+            raise Refused("Nothing for you to answer now")
     step, ctx = st["step"], st.get("pending") or {}
     if step.startswith("m_"):
         from . import maximilian as MX              # 20.7 step 2: France's refuge or field

@@ -291,3 +291,40 @@ def test_the_moment_before_an_impulse_for_mercenary_militias_and_boarding(new_ga
     db.refresh(game)
     g = de.tm_gate(game.game_variables, game.current_turn or 1)
     assert g and g["waiting"] == ["france"]              # ask: always; Spain (held) has no card nor ship to board
+
+
+def test_a_moment_after_each_action_for_the_any_moment_cards(new_game, player_api, db):
+    """The owner's ruling of 14 Dec 2026: with no filter, Mercenary Militias (any moment) pauses
+    after every single action of the player whose impulse it is; that player waits until the
+    others let it go on; one moment per action."""
+    from app.castle.games.tm import windows as W
+    game, ps = _game(new_game, db)
+    gid, turn = game.id, game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    gv[W.PRIVATE_KEY] = {"france": {"mercenary": "ask"}}
+    st, _ = I.note(I.fresh(turn, set()), turn, "muslim", "ops", set(), card="C", cp=3)
+    st, _, _ = I.spend(st, turn, "muslim", "militia", note="x")
+    gv["tm_impulse"] = st
+    game.game_variables = gv
+    db.commit()
+    de.tm_open_action_moment(db, game)
+    db.commit()
+    db.refresh(game)
+    g = de.tm_gate(game.game_variables, turn)
+    assert g and g["kind"] == "action" and g["next"] == "muslim" and g["waiting"] == ["france"]
+    mus, fr = _api(player_api, "muslim"), _api(player_api, "france")
+    r = mus("POST", f"/games/{gid}/tm/cp", params={"faction": "muslim"}, json={"action": "militia"}, ok=False)
+    assert r.status_code == 409 and "moment" in r.json()["detail"]
+    w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
+    assert w["gate"] and "last action" in w["what"]
+    fr("POST", f"/games/{gid}/tm/impulse-gate", params={"faction": "france"}, json={"action": "pass"})
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert de.tm_gate(game.game_variables, turn) is None
+    de.tm_open_action_moment(db, game)                       # the same action: no second moment
+    db.commit()
+    assert de.tm_gate(db.get(cm.CastleGame, gid).game_variables, turn) is None
+    assert mus("POST", f"/games/{gid}/tm/cp", params={"faction": "muslim"}, json={"action": "militia"}).status_code == 200
+    db.expire_all()
+    g = de.tm_gate(db.get(cm.CastleGame, gid).game_variables, turn)
+    assert g and g["kind"] == "action"                       # the next action: a new moment

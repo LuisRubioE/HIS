@@ -10933,6 +10933,9 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
     if _eng.state(gv):
         raise ValueError("A battle, assault or piracy is still to be resolved")
     turn = game.current_turn or 1
+    why = tm_moment_problem(gv, turn)
+    if why:
+        raise ValueError(why)
     left = _imp.cp_left(gv.get("tm_impulse"), turn, player.faction)
     st = _imp.close(gv.get("tm_impulse"), turn, player.faction)
     gv["tm_impulse"] = st
@@ -10961,7 +10964,7 @@ def tm_spain_extend(db: Session, game: models.CastleGame, player: models.CastleG
         raise ValueError("An event is still to be resolved")
     if _eng.state(gv):
         raise ValueError("A battle, assault or piracy is still to be resolved")
-    why = _ext.problem(gv, turn, player.faction)
+    why = _ext.problem(gv, turn, player.faction) or tm_moment_problem(gv, turn)
     if why:
         raise ValueError(why)
     if kind == "canary_leader":
@@ -11105,9 +11108,66 @@ def tm_gate(gv: dict, turn: int) -> Optional[dict]:
     st = (gv or {}).get("tm_impulse") or {}
     if not isinstance(g, dict) or g.get("turn") != turn or st.get("turn") != turn:
         return None
+    if g.get("kind") == "action":                # after an action, inside the impulse still under way
+        e = _imp.open_impulse(st, turn)
+        if g.get("n") != st.get("n") or not e or e.get("player") != g.get("next"):
+            return None
+        return g if g.get("waiting") else None
     if g.get("n") != st.get("n") or g.get("next") != st.get("current") or _imp.open_impulse(st, turn):
         return None
     return g if g.get("waiting") else None
+
+
+MOMENT_SEEN = "tm_action_moment_seen"
+
+
+def tm_open_action_moment(db: Session, game: models.CastleGame) -> None:
+    """The cards played "at any moment" (Mercenary Militias, an immediate assault, Boarding
+    and Capture), the owner's ruling of 14 Dec 2026: with no filter set, CASTLE pauses after
+    every single action of the player whose impulse it is, for whoever asked (windows.py,
+    the same groups as before an impulse; held: only when the card could be played then).
+    The impulse waits (tm_moment_problem) until they let it go on. One moment per action:
+    the CP spent so far and the last sequence (a battle, an assault) mark it."""
+    if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
+        return
+    from .games.tm import impulses as _imp, windows as _W, events as _tev, engagement as _eng
+    from .games.tm.engagement_db import DbPort as _EP
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    if tm_gate(gv, turn) or _eng.state(gv) or _tev.pending(gv):
+        return
+    st = gv.get("tm_impulse") or {}
+    e = _imp.open_impulse(st, turn)
+    if not e or e.get("kind") not in ("ops", "event"):
+        return
+    key = [turn, st.get("n"), len(e.get("spent") or []), (gv.get("tm_engagement") or {}).get("id")]
+    if gv.get(MOMENT_SEEN) == key or not (e.get("spent") or gv.get("tm_engagement")):
+        return
+    active = e["player"]
+    port = _EP(db, game, None, None)
+    playable = tm_gate_playable(db, game, gv, active)
+
+    def holds(f, c):
+        return port.holds(f, c) and playable(f, c)
+    others = [p.faction for p in game.players if p.status == "confirmed" and p.faction in _imp.ORDER and p.faction != active]
+    waiting = [f for f in others
+               if any(_W.wants(gv, {"step": step, "mover": active, "to": None, "picks": [], "turn": turn}, f, holds)
+                      for step in _W.ANY_MOMENT_STEPS)]
+    if not waiting:
+        return                                   # nobody wants it: nothing stored, the impulse goes on
+    gv[MOMENT_SEEN] = key                        # this action has had its moment
+    gv[GATE] = {"turn": turn, "n": st.get("n"), "next": active, "kind": "action", "waiting": waiting}
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, None, "CASTLE", "tm_impulse_gate", {"next": active, "after_action": True})
+
+
+def tm_moment_problem(gv: dict, turn: int) -> Optional[str]:
+    """Why the impulse may not go on now: a moment after an action is open."""
+    g = tm_gate(gv, turn)
+    if g and g.get("kind") == "action":
+        return ("A moment for response cards after your last action: other players may still play one "
+                "(Mercenary Militias, an immediate assault, Boarding and Capture). Your impulse goes on as soon as they let it")
+    return None
 
 
 def tm_gate_playable(db: Session, game: models.CastleGame, gv: dict, nxt: str):
@@ -11160,7 +11220,7 @@ def tm_open_gate(db: Session, game: models.CastleGame) -> None:
         return
     nxt = st["current"]
     old = gv.get(GATE) or {}
-    if old.get("turn") == turn and old.get("n") == st.get("n") and old.get("next") == nxt:
+    if old.get("turn") == turn and old.get("n") == st.get("n") and old.get("next") == nxt and old.get("kind") != "action":
         return                                   # this moment has been had
     port = _EP(db, game, None, None)
     playable = tm_gate_playable(db, game, gv, nxt)
@@ -11222,6 +11282,8 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
         return ("Cards are played in the Action Phase (11.0); a Headline is played from the Headlines panel"
                 if not resource else "A resource extends an impulse of the Action Phase (11.0)")
     g = tm_gate(game.game_variables or {}, game.current_turn or 1)
+    if g and g.get("next") == player.faction and g.get("kind") == "action":
+        return tm_moment_problem(game.game_variables or {}, game.current_turn or 1)
     if g and g.get("next") == player.faction and not resource:
         return ("A moment before your impulse begins: other players may still answer it "
                 "(Strategic Foresight, Holy Inquisition). It begins as soon as they let it")
@@ -11281,6 +11343,9 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
         return None
     st = gv.get("tm_impulse") or {}
     g = tm_gate(gv, turn)
+    if g and g.get("kind") == "action":
+        return dict(out("Action Phase", [], f"response cards after {_imp.label(g['next'])}'s last action "
+                                            "(Mercenary Militias, an immediate assault, Boarding and Capture)"), gate=True)
     if g:                                        # whom it waits for is private (windows.public)
         return dict(out("Action Phase", [], f"response cards before {_imp.label(g['next'])}'s impulse begins "
                                             "(Strategic Foresight, Holy Inquisition)"), gate=True)

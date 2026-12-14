@@ -367,6 +367,19 @@ def end_turn(
     }
 
 
+def _tm_moment_guard(db, game, user, faction: Optional[str] = None) -> None:
+    """The player whose impulse it is waits while a moment after his last action is open
+    (deck_engine.tm_open_action_moment); the others may act (they play their cards), and the
+    moderator acts freely."""
+    g = deck_engine.tm_gate(game.game_variables or {}, game.current_turn or 1)
+    if not g or g.get("kind") != "action" or acting.is_moderator(game, user.id):
+        return
+    owned = [p.faction for p in game.players if p.user_id == user.id and p.status == "confirmed"]
+    f = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else (g["next"] if g["next"] in owned else None))
+    if f == g["next"]:
+        raise HTTPException(409, deck_engine.tm_moment_problem(game.game_variables or {}, game.current_turn or 1))
+
+
 def _tm_rains_wanted(db, game, gv: dict, frm: str, to: str, picks: list) -> bool:
     """A land move or naval transport with no enemy to answer it still opens the
     Torrential Rains window when another player wants to be asked there (the owner's
@@ -1826,8 +1839,10 @@ def tm_move(
 
 def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plague_done: bool = False):
     from ..games.tm import moves as tm_moves
+    from ..games.tm import engagement as _te
     game = _tm_participant(db, game_id, current_user)
     gv = game.game_variables or {}
+    _tm_moment_guard(db, game, current_user, _te.mover_player(gv, data.picks or []) if data.picks else None)
     if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
         raise HTTPException(400, "The map is not in use in this game")
     from ..games.tm import engagement as tm_eng
@@ -1891,6 +1906,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
             raise HTTPException(400, str(e))
         _tm_charge_move(db, game, current_user, gv, chk, data)       # the move's CP, battle or not (11.1)
         _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
+        deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
         db.commit()
         from ..games.tm.windows import public as _public
         return {"engagement": _public(st), "text": None}
@@ -1914,6 +1930,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
             raise HTTPException(400, str(e))
         _tm_charge_move(db, game, current_user, gv, chk, data)       # the move's CP, battle or not (11.1)
         _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
+        deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
         db.commit()
         from ..games.tm.windows import public as _public
         return {"engagement": _public(st), "text": None}
@@ -1956,6 +1973,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     if res.get("siege"):
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_siege_start",
                          {"place": tm_moves.place_name(data.to), "besieger": player, "inside": 0})
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return res
 
@@ -1993,6 +2011,7 @@ def tm_engagement(
                            body.data or {}, by_moderator=mod)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     from ..games.tm.windows import public as _public
     return {"engagement": _public(st)}
@@ -2017,7 +2036,10 @@ def tm_engagement_mine(
     if f and f not in owned and not mod:
         raise HTTPException(403, "Not your power")
     waiting = st.get("waiting") or []
-    out = {"window": W.is_window(st), "asked": bool(f and f in waiting)}
+    eligible = (st.get("pending") or {}).get("eligible") or []
+    out = {"window": W.is_window(st), "asked": bool(f and f in waiting),
+           # not asked, but may still play a card into the open window (14 Dec 2026)
+           "may_play": bool(f and W.is_window(st) and f not in waiting and f in eligible)}
     if mod:
         out["waiting"] = waiting
     return out
@@ -2085,9 +2107,10 @@ def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
     gate = None
     if g and faction in (g.get("waiting") or []):
         playable = deck_engine.tm_gate_playable(db, game, gv, g["next"])
-        cards = [c for step in W.GATE_STEPS for c in W.WINDOWS[step][1]]
+        steps = W.ANY_MOMENT_STEPS if g.get("kind") == "action" else W.GATE_STEPS
+        cards = [c for step in steps for c in W.WINDOWS[step][1]]
         fit = [c for c in dict.fromkeys(cards) if c in names and playable(faction, c)]
-        gate = {"next": g["next"], "cards": [{"nid": c, "name": names[c]} for c in fit]}
+        gate = {"next": g["next"], "kind": g.get("kind") or "impulse", "cards": [{"nid": c, "name": names[c]} for c in fit]}
     return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts, "assault_cards": held,
             "pass_plan": (gv.get("tm_pass_plan") or {}).get(faction),    # a pass decided ahead (deck_engine.tm_pass)
             "turn": turn, "group_from_turn": W.group_from_turn(from_turn), "group_labels": W.labels(turn, from_turn),
@@ -2155,6 +2178,8 @@ def tm_assault(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
+    if not body.card:                     # an immediate assault is one of the cards the moment is for
+        _tm_moment_guard(db, game, current_user, faction)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -2213,6 +2238,7 @@ def tm_assault(
         card = db.query(castle_models.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-095").first()
         if by_pl is not None and card is not None:
             deck_engine.tm_impulse_note(db, game, by_pl, "event", current_user.id, current_user.display_name, card=card, cp=0)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
 
@@ -2235,6 +2261,7 @@ def tm_piracy(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
+    _tm_moment_guard(db, game, current_user, faction)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -2257,6 +2284,7 @@ def tm_piracy(
     if not body.event:
         deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
                                 note=body.zone)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
 
@@ -2279,6 +2307,7 @@ def tm_found_settlement(
     from ..games.tm import founding as tm_found
     from ..games.tm import moves as tm_mv
     game = _tm_participant(db, game_id, current_user)
+    _tm_moment_guard(db, game, current_user, faction)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -2305,6 +2334,7 @@ def tm_found_settlement(
         "zone_name": tm_mv.place_name(rep["zone"]), "nao": body.nao,
         "nao_name": tm_mv.item_name({"kind": "nao", "id": body.nao}),
         "warnings": rep["warnings"], **({"vp": vp["vp"], "vp_to": vp["player"]} if vp else {})})
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"ok": True, "warnings": rep["warnings"], "vp": rep.get("vp")}
 
@@ -2360,6 +2390,7 @@ def tm_nao_piracy(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
+    _tm_moment_guard(db, game, current_user, faction)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -2377,6 +2408,7 @@ def tm_nao_piracy(
     if not body.event:
         deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
                                 cp=tm_op.piracy_cp(game.game_variables or {}, player, body.target), note=body.nao)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
 
@@ -2528,6 +2560,7 @@ def tm_cp(game_id: int, body: _TmCpIn, faction: Optional[str] = Query(None),
     """PR 9b: the acting player notes CP spent on an action the server does not do itself
     (recruit, build, influence, control...). Warn mode: never refused for the budget."""
     game = _tm_participant(db, game_id, current_user)
+    _tm_moment_guard(db, game, current_user, faction)
     player = _get_player(db, game_id, current_user.id, faction)
     _tm_require_cp(db, game, current_user, player.faction, body.action, body.cp)
     try:
@@ -2535,6 +2568,7 @@ def tm_cp(game_id: int, body: _TmCpIn, faction: Optional[str] = Query(None),
                                         cp=body.cp, note=body.note)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"spent": entry, "impulse": (game.game_variables or {}).get("tm_impulse")}
 
@@ -2638,6 +2672,7 @@ def tm_siege_begin(
     from ..games.tm import engagement as tm_eng
     from ..games.tm import sieges as tm_sieges
     game = _game_or_404(db, game_id)
+    _tm_moment_guard(db, game, current_user, faction)
     player = _get_player(db, game_id, current_user.id, faction)
     gv = game.game_variables or {}
     try:
@@ -2646,6 +2681,7 @@ def tm_siege_begin(
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_start", res)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return res
 
@@ -3845,6 +3881,7 @@ def tm_actions_do(
     from ..games.tm import actions as tm_actions
     from ..games.tm import impulses as tm_imp
     game = _tm_participant(db, game_id, current_user)
+    _tm_moment_guard(db, game, current_user, faction)
     player = _tm_actor(game, current_user, faction)
     if not deck_engine.tm_cp_open_for(db, game, player):
         raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
@@ -3880,6 +3917,7 @@ def tm_actions_do(
                            tm_undo.record(before, after, player=player, turn=turn, label=rep.get("label") or body.action,
                                           where=rep.get("where") or "", cp=cost))
     flag_modified(game, "game_variables")
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return _tm_menu(db, game, player)
 
@@ -4066,6 +4104,7 @@ def tm_event_answer(
         raise HTTPException(400, str(e))
     from .headlines import resume as _hl_resume
     _hl_resume(db, game)                  # 10: a headline whose event is now over, with no CP left, moves on
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"event": nxt}
 
@@ -4088,6 +4127,7 @@ def tm_foreign_war(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
+    _tm_moment_guard(db, game, current_user, faction)
     if body.box == "ottoman_venetian_war":
         return _tm_ov_war_fight(db, game, current_user, body, faction)
     mod = any(
@@ -4105,6 +4145,7 @@ def tm_foreign_war(
         raise HTTPException(400, str(e))
     deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
                             note=body.box)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
 
@@ -4359,6 +4400,7 @@ def tm_combat(
     d = deck_engine._tm_board_def()
     res["space"] = (d["spaces"].get(data.space or "") or {}).get("name", data.space)
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_combat", res)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return res
 
