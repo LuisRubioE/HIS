@@ -575,7 +575,7 @@ class _TmBoard:
         sp = self.spaces.get(sid)
         if sid == "algiers" and not (self.gv or {}).get("algiers_regency"):
             return "independent"                      # 20.2: nobody controls Algiers until the Algiers Regency
-        p = self.ctrl.get(sid) or (sp or {}).get("home")
+        p = self.ctrl.get(sid) or _tm_home_now(sp, self.gv)
         if p == "naples" and (self.gv or {}).get("naples_dissolved"):
             return "independent"                      # 21.7: after Ferrante's death the kingdom's spaces are independent
         if p in _TM_SPANISH and sp:
@@ -661,6 +661,40 @@ def _tm_set_reconquista_control(gv_markers: list, d: dict, sid: str, power: str)
     gv_markers[:] = [m for m in gv_markers if not (m.get("kind") == "control" and m.get("space") == sid)]
     if new is not None:
         gv_markers.append(new)
+
+
+def _tm_home_now(sp: Optional[dict], gv: Optional[dict]) -> Optional[str]:
+    """Whose a space is with no control marker on it: its home power; after the Catalan
+    surrender (22.1) a Catalan home space is Aragon's (all five are Aragonese homes too):
+    no marker says so (the owner, 14 Dec 2026)."""
+    home = (sp or {}).get("home")
+    if home == "catalonia" and (gv or {}).get("catalans_surrender") and (sp or {}).get("home2") == "aragon":
+        return "aragon"
+    return home
+
+
+def tm_catalan_tidy(game: models.CastleGame) -> int:
+    """After the Catalan surrender: a Spanish control marker on a Catalan home space
+    without a printed shape (Lérida, Puigcerdà) says nothing the map does not, so it goes
+    (the shaped key and strategic spaces keep Spain's square or triangle, like every Spanish
+    home key). Run after every write (castle/derived.py). The markers taken off."""
+    gv = game.game_variables or {}
+    ms = gv.get("tm_markers")
+    if not gv.get("catalans_surrender") or not isinstance(ms, list):
+        return 0
+    spaces = _tm_board_def()["spaces"]
+
+    def idle(m):
+        sp = spaces.get(m.get("space")) or {}
+        return (isinstance(m, dict) and m.get("kind") == "control" and m.get("power") in _TM_SPANISH
+                and _tm_home_now(sp, gv) == "aragon" and not _TM_SHAPE.get(sp.get("type")))
+    keep = [m for m in ms if not idle(m)]
+    if len(keep) == len(ms):
+        return 0
+    game.game_variables = dict(gv, tm_markers=keep)
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    return len(ms) - len(keep)
 
 
 def _tm_set_control(gv_markers: list, d: dict, sid: str, power: str, reconquista: bool = True) -> None:

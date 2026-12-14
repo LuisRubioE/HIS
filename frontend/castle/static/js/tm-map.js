@@ -412,10 +412,16 @@ function spanishSide(sp) {
   const hs = [sp.home, sp.home2];
   return hs.includes('castile') ? 'castile' : hs.includes('aragon') ? 'aragon' : 'spain';
 }
+// After the Catalan surrender (22.1) a Catalan home space is Aragon's with no marker
+// (all five are Aragonese homes too; the owner, 14 Dec 2026).
+function homeNow(sp) {
+  if (sp?.home === 'catalonia' && sp.home2 === 'aragon' && S.game?.game_variables?.catalans_surrender) return 'aragon';
+  return sp?.home || null;
+}
 function controllerOf(place) {
   const sp = spaceOf(place);
   if (place === 'algiers' && !S.game?.game_variables?.algiers_regency) return 'independent';   // 20.2: nobody's until the Regency
-  let p = controlMarker(place)?.power || sp?.home || null;
+  let p = controlMarker(place)?.power || homeNow(sp) || null;
   if (p === 'naples' && S.game?.game_variables?.naples_dissolved) p = 'independent';   // 21.7: after Ferrante's death
   return p && sp && SPANISH.has(p) ? spanishSide(sp) : p;
 }
@@ -426,7 +432,8 @@ function controlChoices(sp) {
 }
 function isHomeOf(sp, power) {
   if (power === 'nasrid' && nasridHomeSpace(sp)) return !nasridHomeLost(sp);
-  return power === sp.home || (SPANISH.has(power) && SPANISH.has(sp.home));
+  const home = homeNow(sp);
+  return power === home || (SPANISH.has(power) && SPANISH.has(home));
 }
 // Reconquista (Control Markers in Nasrid Home Spaces): a Nasrid non-key home
 // space keeps its home property under no marker or another power's marker

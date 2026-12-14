@@ -60,7 +60,8 @@ class _Map:
         sp = self.spaces.get(sid)
         if sid == "algiers" and not self.gv.get("algiers_regency"):
             return "independent"                       # 20.2
-        p = self.ctrl.get(sid) or (sp or {}).get("home") or None
+        from .deck_engine import _tm_home_now
+        p = self.ctrl.get(sid) or _tm_home_now(sp, self.gv) or None
         if p and sp and p in SPANISH:
             hs = (sp.get("home"), sp.get("home2"))
             return "castile" if "castile" in hs else "aragon" if "aragon" in hs else "spain"

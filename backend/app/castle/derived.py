@@ -24,6 +24,9 @@ def refresh(db, game) -> dict:
         # Ferdinand's counter on the side the Spanish ruler calls for (20.5)
         from .deck_engine import tm_ferdinand_sync
         out["ferdinand"] = tm_ferdinand_sync(db, game)
+        # after the Catalan surrender, a Spanish hex marker on a Catalan home space is idle
+        from .deck_engine import tm_catalan_tidy
+        out["catalan_markers"] = tm_catalan_tidy(game)
         # Rome, the home keys, the treaties read from the map, the automatic victory
         from .deck_engine import tm_watch_map
         tm_watch_map(db, game)
