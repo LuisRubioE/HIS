@@ -1933,9 +1933,9 @@ async function serverRoll(sides, count, comment) {
 // ── tabs ──────────────────────────────────────────────────────────────────
 const TABS = [
   { id: 'map', label: '🗺 Map', sections: ['tm-board-section'] },
+  { id: 'vp', label: '👑 Power Boards & VP', sections: ['tm-vp-section'] },   // right after the map (the table, 14 Dec 2026)
   { id: 'minors', label: 'Minor Powers', sections: ['tm-minors-section'] },
   { id: 'diplo', label: 'Weddings · Diplomacy', sections: ['tm-diplo-section'] },
-  { id: 'vp', label: 'Power Boards & VP', sections: ['tm-vp-section'] },
   { id: 'aids', label: 'Player Aids', sections: ['tm-aids-section'] },
 ];
 let _tab = 'map';
