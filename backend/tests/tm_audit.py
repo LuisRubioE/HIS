@@ -737,7 +737,14 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                             continue
                         for _try in range(4):
                             h = rnd.choice(heads)
-                            sp = rnd.choice([c for c in cs if c is not h] or [c for c in main if c is not h])
+                            # the support may not be a Mandatory Event (10); a Home card may
+                            sup = [c for c in main if c is not h and (c.get("card") or {}).get("card_type") != "mandatory"]
+                            if not sup:
+                                finding("STUCK", f"headlines: {f} has no card that may support a Headline",
+                                        [(c.get("card") or {}).get("card_type") for c in main])
+                                break
+                            pref = [c for c in sup if c in cs]
+                            sp = rnd.choice(pref or sup)
                             rs = act(f, "POST", f"/games/{gid}/tm/headlines/submit",
                                      json={"headline_card_instance_id": h["id"], "support_card_instance_id": sp["id"]})
                             if rs.status_code < 300:
