@@ -1058,3 +1058,11 @@ Peticiones de la mesa (Gerry, Georgios) y decisión del dueño:
   la partida. Las marcas de control y los tableros quedan.
 
 Pruebas: `tests/test_tm_impulse_flow.py`.
+- **Asalto y piratería, solo desde el menú de CP** (decisión del dueño, 14 de diciembre). Se quitaron los
+  botones sueltos del moderador («Assault (1 CP)» en la lista de asedios, «☠ Piracy…» en la barra de
+  batallas): ambos se juegan solo desde el menú de acciones, con los CP de un impulso.
+- **Fichas que solo traen los eventos.** La tabla del force pool ya no las da por construibles: las
+  Órdenes Militares (Cardinal Cisneros Regent), las fichas de espadas cruzadas y las otomanas dicen
+  «not in play, only with …» el evento que las coloca. Nadie las construye; los eventos ya las ponían.
+  Pendiente de verificar contra la hoja impresa: el Scenario Book aparta 11 regulares otomanos (4 + 4 + 3)
+  y el catálogo, sacado del módulo de Vassal, tiene 9.

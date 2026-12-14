@@ -66,6 +66,15 @@ function kindsFor(cls) {   // counter kinds a class can be made of
 }
 const SET_ASIDE = 'set_aside';   // the scenario's counters not yet available (games/tm/set_aside.py)
 const SET_ASIDE_WHEN = { turn4: 'at the start of Turn 4', zahara: 'with Muley Hacén Seizes Zahara', algiers: 'with the Algiers Regency' };
+// Counters no power builds: only events bring them (Scenario Book, 1470 setup; the
+// events place them, games/tm/events.py and ov_war.py). The Force pool says so.
+const EVENT_ONLY = {
+  'castile.order.1': 'Cardinal Cisneros Regent',
+  'spain.nsw': 'the Ottoman-Venetian War', 'aragon.reg.1w': 'the Ottoman-Venetian War',
+  'venice.nsw': 'the Ottoman-Venetian War', 'venice.reg.1w': 'the Ottoman-Venetian War',
+  'ottoman.reg.1': 'Ottomans Seize Otranto, the Algiers Regency, the Ottoman-Venetian War',
+  'ottoman.reg.1w': 'the Ottoman-Venetian War', 'ottoman.ns': 'the Ottoman-Venetian War',
+};
 function onBoard(ct, list = S.markers) { return list.filter(m => m.kind === 'unit' && m.ctype === ct).length; }
 function poolLeft(ct, list = S.markers) { return (cat(ct)?.count || 0) - onBoard(ct, list); }
 function stackAt(place, cls, list = S.markers) { return list.filter(m => m.kind === 'unit' && m.space === place && clsOf(m) === cls); }
@@ -1541,7 +1550,7 @@ function renderSieges(box) {
   const imp = gv.tm_impulse, lastImp = ((imp && imp.log) || []).filter(e => e.kind !== 'response').slice(-1)[0];
   const myImpulse = !!(lastImp && lastImp.player === me && imp.turn === (S.game.current_turn || 1));
   const respBtn = (sid, x) => mod || (immCards.length && !(myImpulse && x.besieger === me));
-  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && respBtn(sid, x) ? `<span class="tm-acts" style="order:2">${mod ? `<button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1) for the besieger. The players assault from the action menu.">Assault (1 CP)</button> ` : ''}<button class="btn-secondary btn-sm" data-imm="${sid}" title="${mod ? 'Master of Siege Artillery (second option), Sabotaged Port Entrance or Treachery!' : 'Master of Siege Artillery (second option) or Sabotaged Port Entrance'}: an immediate assault by the besieger">${mod ? 'Card: immediate assault' : 'Response card: immediate assault'}</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
+  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && respBtn(sid, x) ? `<span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-imm="${sid}" title="${mod ? 'Master of Siege Artillery (second option), Sabotaged Port Entrance or Treachery!' : 'Master of Siege Artillery (second option) or Sabotaged Port Entrance'}: an immediate assault by the besieger">${mod ? 'Card: immediate assault' : 'Response card: immediate assault'}</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
     ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside`}</div>`);
   // a stack of mine in another power's fortified space with no siege recorded (it got
   // there before the war, or by hand): its player may begin the siege (sieges.begin)
@@ -1623,12 +1632,12 @@ function renderEngage() {
   const meP = S.ctx.faction();
   const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="Response cards management: when the response card windows of a move into the enemy and of a battle stop for you (private)">Response cards management ⚙</button>` : '';
   if (!st) {
-    // the players do piracy, assaults and foreign wars from the action menu; the moderator keeps the buttons
+    // piracy and assaults are played only from the action menu, with an impulse's CP (owner, 14 Dec)
     box.innerHTML = (cfgBtn ? `<div class="tm-row text-xs tm-my-cards"><span class="text-muted">🃏 Your response cards: when CASTLE stops to ask you (private)</span><span class="tm-acts">${cfgBtn}</span></div>` : '')
       + (mod && !ro ? `<div class="tm-row text-xs">${mod && !ro ? `<details class="tm-mod-sw"><summary class="text-muted">⚙ Moderator switches${on && enf ? '' : ' <strong>(something is off)</strong>'}</summary>
       <label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14)</label><br>
       <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label></details>` : ''}
-      <span class="tm-acts">${mod && !ro ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy for a player (16.4, 2 CP): the server rolls and applies it. The players do it from the action menu.">☠ Piracy…</button> ' : ''}</span></div>` : '');
+      </div>` : '');
     box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
@@ -3365,7 +3374,7 @@ function renderPool() {
       const pics = c.faces.map(f => ctrImg({ kind: 'unit', ctype: ct, v: f.v, face: f.face }, 30)).join(' ');
       const left = (c.count || 0) - used.length;
       return `<tr><td>${ESC(UNIT_LABEL[c.unit] || c.unit)}${c.special ? ' <span class="text-muted">(special)</span>' : ''}</td><td style="white-space:nowrap">${pics} <span class="text-muted">${ESC(faces)}</span></td>
-        <td style="text-align:center"><strong${left <= 0 ? ' class="tm-warn"' : ''}>${left}</strong> of ${c.count || 0}${aside.length ? `<div class="text-muted" title="The Scenario Book keeps these out of the force pool until then">${ESC(later)}</div>` : ''}${left < 0 ? `<div class="tm-warn" title="A loss was made with counters the pool lacks (5.3): re-make the stacks of this unit with fewer counters">${-left} too many: tidy the stacks</div>` : ''}</td>
+        <td style="text-align:center">${EVENT_ONLY[ct] ? `<span class="text-muted" title="No power builds these: the event places them">${left} of ${c.count || 0} not in play<div>only with ${ESC(EVENT_ONLY[ct])}</div></span>` : `<strong${left <= 0 ? ' class="tm-warn"' : ''}>${left}</strong> of ${c.count || 0}`}${aside.length ? `<div class="text-muted" title="The Scenario Book keeps these out of the force pool until then">${ESC(later)}</div>` : ''}${left < 0 ? `<div class="tm-warn" title="A loss was made with counters the pool lacks (5.3): re-make the stacks of this unit with fewer counters">${-left} too many: tidy the stacks</div>` : ''}</td>
         <td class="text-muted text-xs">${list || '—'}</td></tr>`;
     }).join('');
     const naos = S.def.naos.filter(n => n.power === _poolPower);
