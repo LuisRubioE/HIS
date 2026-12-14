@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=107';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=127';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=108';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=128';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1451,6 +1451,7 @@ function _tmCtx(game) {
     popes: () => TM_POPES,
     ruler: (f) => _effectiveRuler(currentGame || game, f),
     senlis: () => openSenlisModal(currentGame || game),
+    spainExtend: () => openSpainExtendModal(currentGame || game),
     barcelona: () => openBarcelonaModal(currentGame || game, 'a'),
     barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
     endImpulse: () => _tmEndImpulse(currentGame || game),
@@ -1540,9 +1541,11 @@ async function _tmEndImpulse(game) {
       html: `<p>You hold ${res.length} resource${res.length > 1 ? 's' : ''} (${res.map(c => esc((c.card || {}).name || 'resource')).join(', ')}).
         You may extend this impulse by playing one (11.0); an action repeated with its CP may cost 1 CP more.</p>${lost}`,
       options: [{ label: 'Extend: play a resource', value: 'extend' },
+                ...(activeFaction === 'spain' && !last.special_ext ? [{ label: 'Extend without a resource (Canaries, Mesta)', value: 'special' }] : []),
                 { label: 'No, end my impulse', value: 'end', primary: true }],
     });
     if (v === 'extend') { qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (v === 'special') { openSpainExtendModal(game || currentGame); return; }
     if (v !== 'end') return;
   } else if (left && !confirm(`End your impulse? ${left} CP are still unspent: they are lost (11.1).`)) {
     return;
@@ -9281,7 +9284,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','loot_moved_to_faction','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
-    'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_action_phase_over','tm_passage_asked','tm_passage_answered','tm_impulse_gate','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
+    'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_impulse_extended','tm_action_phase_over','tm_passage_asked','tm_passage_answered','tm_impulse_gate','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
@@ -10046,6 +10049,9 @@ function _formatLogEntryText(e) {
     case 'tm_impulse_gate': return `⏳ A moment for response cards before ${f(d.next)}'s impulse begins (Strategic Foresight, Holy Inquisition)`;
     case 'tm_passage_asked': return `⚓ ${f(d.asker)} asks ${(d.holders || []).map(f).join(' or ')} for passage through ${esc(d.name || d.passage || '')}`;
     case 'tm_passage_answered': return `⚓ ${f(d.by)} ${d.yes ? '<strong>grants</strong>' : 'refuses'} ${f(d.asker)} passage through ${esc(d.name || d.passage || '')}${d.yes ? ' (for this turn)' : ''}`;
+    case 'tm_impulse_extended': return d.kind === 'mesta'
+      ? `🐑 ${f(d.faction)} extends its impulse with the extra Mesta roll (20.9; ${d.militia} militia in Brittany): ${(d.trade || {}).dice ? `${(d.trade.dice || []).join('+')}${(d.trade.mods || []).length ? ` +${d.trade.mods.reduce((t, x) => t + x[1], 0)}` : ''} = ${d.trade.total}, ` : ''}${(d.trade || {}).won ? `${d.trade.won} resource${d.trade.won > 1 ? 's' : ''}` : 'no resource'}`
+      : `🏝 ${f(d.faction)} extends its impulse by moving ${esc(d.leader_name || d.leader)} from ${esc(d.from_name || d.from || '')} to ${esc(d.to_name || d.to)}, at no cost (16.3)`;
     case 'tm_impulse_done':  return `✔ ${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
     case 'tm_action_phase_over': return `⏹ Every player has passed in a row: the Action Phase is over (11.0)`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
@@ -12417,6 +12423,60 @@ async function doPlayHeadline(section) {
 
 // 21.7 Treaty of Senlis: France signs it alone (Diplomacy Phase, or extending its
 // impulse); after the Maximilian event it costs a random resource or a chosen card.
+// 11.0, 16.3, 20.9: Spain extends its impulse without a resource: a Castilian leader
+// to a Canary port at no cost, or the extra Mesta roll (Brittany). Either ends it.
+async function openSpainExtendModal(game) {
+  let o;
+  try { o = await CastleAPI.tmSpainExtendOptions(game.id, 'spain'); }
+  catch (e) { alert(e.message); return; }
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '520px';
+  const can = o.canary || [];
+  const canHtml = !o.ok ? '' : can.length
+    ? `<div class="flex gap" style="flex-wrap:wrap;align-items:center;margin:.3rem 0">
+        <select id="spx-leader">${can.map((x, i) => `<option value="${i}">${esc(x.leader_name)} (in ${esc(x.from_name)})</option>`).join('')}</select>
+        to <select id="spx-to"></select>
+        <button class="btn-primary btn-sm" id="spx-canary">Move the leader and end my impulse</button></div>`
+    : '<p class="text-muted text-sm">No Castilian leader can go now: one must stand in a Castilian home space that Spain controls, and Spain must control a Canary port (Lanzarote, Fuerteventura, El Hierro).</p>';
+  const m = o.mesta || {};
+  const mestaHtml = !o.ok ? '' : m.ok
+    ? `<button class="btn-primary btn-sm" id="spx-mesta">Roll on the Mesta Table and end my impulse</button>`
+    : `<p class="text-muted text-sm">${esc(m.why || 'Not now')}</p>`;
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Extend the impulse without a resource</h3></div>
+    ${o.ok ? `<p class="text-sm" style="margin:.4rem 0">Instead of playing a resource (11.0), Spain may do <strong>one</strong> of these. Either ends the impulse; unspent CP are lost.</p>
+    <h4 style="margin:.6rem 0 .2rem">🏝 A leader to the Canaries (16.3)</h4>
+    <p class="text-xs text-muted">One Castilian leader, alone, at no CP cost, from a Castilian home space to a Canary port Castile controls.</p>
+    ${canHtml}
+    <h4 style="margin:.8rem 0 .2rem">🐑 Extra Mesta roll (20.9)</h4>
+    <p class="text-xs text-muted">With at least two Castilian militias supporting the War in Brittany; once a turn; the modifiers that apply now.</p>
+    ${mestaHtml}` : `<p class="text-sm">${esc(o.why || 'Not now')}</p>`}
+    <div class="flex gap" style="justify-content:flex-end;margin-top:.8rem"><button class="btn-ghost" id="spx-cancel">Close</button></div>
+    <p class="error-msg" id="spx-error" style="margin-top:.4rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#spx-cancel', box).addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  const fillTo = () => {
+    const x = can[+(qs('#spx-leader', box) || {}).value || 0];
+    const sel = qs('#spx-to', box);
+    if (x && sel) sel.innerHTML = x.to.map(t => `<option value="${esc(t)}">${esc((x.to_names || {})[t] || t)}</option>`).join('');
+  };
+  qs('#spx-leader', box)?.addEventListener('change', fillTo);
+  fillTo();
+  const go = async (ev, body) => {
+    ev.currentTarget.disabled = true;
+    try { await CastleAPI.tmSpainExtend(game.id, body, 'spain'); close(); await loadGameDetail(game.id); }
+    catch (e) { ev.currentTarget.disabled = false; qs('#spx-error', box).textContent = e.message; }
+  };
+  qs('#spx-canary', box)?.addEventListener('click', (ev) => {
+    const x = can[+qs('#spx-leader', box).value];
+    go(ev, { kind: 'canary_leader', leader: x.leader, to: qs('#spx-to', box).value });
+  });
+  qs('#spx-mesta', box)?.addEventListener('click', (ev) => go(ev, { kind: 'mesta' }));
+}
 async function openSenlisModal(game) {
   const gv = game.game_variables || {};
   const cost = !!gv.maximilian_played || (gv.tm_markers || []).some(m => m.kind === 'piece' && m.type === 'maximilian_played');

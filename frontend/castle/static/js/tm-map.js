@@ -3490,6 +3490,11 @@ function renderImpulse() {
         <span class="error-msg" id="tm-cp-err"></span></div>`;
     }
   }
+  // 11.0, 16.3, 20.9: Spain may extend its impulse without a resource (a leader to the Canaries, the extra Mesta roll)
+  if (!ro && me === 'spain' && S.ctx.spainExtend && last && last.player === me && !last.done && ['ops', 'event'].includes(last.kind)
+      && !(last.extensions || []).length && !last.no_extend && !last.special_ext) {
+    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-spext="1" title="11.0: instead of a resource, Spain may extend its impulse by moving a Castilian leader to a Canary port at no cost (16.3), or by the extra Mesta roll while two Castilian militias support the War in Brittany (20.9). Either ends the impulse.">🏝 Extend without a resource…</button></div>`;
+  }
   // 21.7: a Christian power not allied with the Papacy may declare war on it, on its impulse, for one random card
   const mainOf = { spain: 'spain', france: 'france', portugal: 'portugal' };
   if (!ro && mainOf[me] && (st.current === me || (last && last.kind !== 'pass' && last.player === me)) && gv.papacy_ally !== me
@@ -3510,6 +3515,7 @@ function renderImpulse() {
   bar.hidden = false;
   bar.innerHTML = h;
   bar.querySelector('[data-senlis]')?.addEventListener('click', () => S.ctx.senlis());
+  bar.querySelector('[data-spext]')?.addEventListener('click', () => S.ctx.spainExtend());
   bar.querySelector('[data-endimp]')?.addEventListener('click', () => S.ctx.endImpulse && S.ctx.endImpulse());
   bar.querySelector('[data-barcelona]')?.addEventListener('click', () => S.ctx.barcelona());
   bar.querySelector('[data-papwar]')?.addEventListener('click', async (ev) => {

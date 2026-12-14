@@ -10944,6 +10944,51 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
     return (game.game_variables or {}).get("tm_impulse") or st
 
 
+def tm_spain_extend(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, kind: str,
+                    user_id: Optional[int], user_name: str, leader: Optional[str] = None,
+                    to: Optional[str] = None) -> dict:
+    """11.0, 16.3, 20.9: Spain extends its impulse without a resource, by moving a
+    Castilian leader to a Canary port or by the extra Mesta roll (games/tm/extensions.py),
+    and the impulse ends. Raises ValueError."""
+    if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
+        raise ValueError("Impulses are extended in the Action Phase (11.0)")
+    from .games.tm import extensions as _ext, events as _tev, engagement as _eng
+    gv = dict(game.game_variables or {})
+    turn = game.current_turn or 1
+    if kind not in _ext.KINDS:
+        raise ValueError("Move a leader to the Canaries, or the extra Mesta roll")
+    if _tev.pending(gv):
+        raise ValueError("An event is still to be resolved")
+    if _eng.state(gv):
+        raise ValueError("A battle, assault or piracy is still to be resolved")
+    why = _ext.problem(gv, turn, player.faction)
+    if why:
+        raise ValueError(why)
+    if kind == "canary_leader":
+        frm = next((x["from"] for x in _ext.canary_moves(gv, turn) if x["leader"] == leader), None)
+        gv = _ext.move_leader(gv, turn, leader or "", to or "")
+        nm = lambda sid: (_tm_board_def()["spaces"].get(sid) or {}).get("name", sid)
+        rep = {"faction": player.faction, "kind": kind, "leader": leader,
+               "leader_name": (_tm_board_def()["leaders"].get(leader) or {}).get("name", leader),
+               "from": frm, "from_name": nm(frm), "to": to, "to_name": nm(to)}
+    else:
+        why = _ext.mesta_problem(gv, turn)
+        if why:
+            raise ValueError(why)
+        from .games.tm.events_db import EventPort as _EvPort
+        b = _TmBoard(game, turn)
+        loc = _tm_mesta_ports(b)
+        mods = [[f"LoC to {(_tm_board_def()['spaces'].get(p) or {}).get('name', p)}", 1] for p in loc["ports"]]
+        trade = _tev._trade_roll(_EvPort(db, game, user_id, user_name), "spain", "mesta", mods)
+        gv = dict(game.game_variables or {})      # the roll drew resources: read it again
+        rep = {"faction": player.faction, "kind": kind, "militia": _ext.brittany_militia(gv), "trade": trade}
+    gv = _ext.mark(gv, turn, player.faction, kind, {k: v for k, v in rep.items() if k in ("leader", "to", "militia")})
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_impulse_extended", rep)
+    tm_end_impulse(db, game, player, user_id, user_name)
+    return rep
+
+
 # ── a pass decided ahead (the owner's request, 14 Dec 2026) ───────────────────
 # A player whose impulse it is not may decide his pass ahead: for his next impulse
 # only, or for the rest of the Action Phase. CASTLE keeps it unannounced (no journal

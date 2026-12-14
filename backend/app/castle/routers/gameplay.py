@@ -2852,6 +2852,56 @@ def tm_senlis(
     return rep
 
 
+class _SpainExtendIn(BaseModel):
+    kind: str                           # canary_leader | mesta
+    leader: Optional[str] = None
+    to: Optional[str] = None
+
+
+@router.get("/games/{game_id}/tm/spain-extend")
+def tm_spain_extend_options(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """11.0: how Spain may extend this impulse without a resource (games/tm/extensions.py)."""
+    from ..games.tm import extensions as tm_ext
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    gv = game.game_variables or {}
+    out = tm_ext.options(gv, game.current_turn or 1, player)
+    nm = lambda sid: (deck_engine._tm_board_def()["spaces"].get(sid) or {}).get("name", sid)
+    ld = deck_engine._tm_board_def()["leaders"]
+    out["canary"] = [dict(x, leader_name=(ld.get(x["leader"]) or {}).get("name", x["leader"]), from_name=nm(x["from"]),
+                          to_names={t: nm(t) for t in x["to"]}) for x in out["canary"]]
+    return out
+
+
+@router.post("/games/{game_id}/tm/spain-extend")
+def tm_spain_extend(
+    game_id: int, data: _SpainExtendIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """11.0, 16.3, 20.9: Spain extends its impulse by moving a Castilian leader to a
+    Canary port at no cost, or by the extra Mesta roll; either ends the impulse."""
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    pl = next((p for p in game.players if p.faction == player), None)
+    if pl is None or player != "spain":
+        raise HTTPException(400, "Only Spain extends its impulse this way (11.0)")
+    try:
+        rep = deck_engine.tm_spain_extend(db, game, pl, data.kind, current_user.id, current_user.display_name,
+                                          leader=data.leader, to=data.to)
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    db.commit()
+    return rep
+
+
 @router.get("/games/{game_id}/tm/actions")
 def tm_actions_menu(
     game_id: int, faction: Optional[str] = Query(None),

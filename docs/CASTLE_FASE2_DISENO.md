@@ -1142,3 +1142,26 @@ Revisión del dueño de la lista de cartas de respuesta:
   Asalto, piratería, movimiento naval y movimiento hacia el enemigo ya la tenían.
 
 Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_tm_naval_transport_landing.py`.
+
+## 41. TM: España extiende su impulso sin recurso (14 de diciembre)
+
+Pregunta de la mesa: «¿cómo extiendo el impulso para mover un líder a Canarias?». No estaba. El 11.0 enumera
+las extensiones: un recurso (cualquiera que no haya pasado y haya jugado carta); España además puede
+«mover un líder a Canarias» (16.3) o tirar en la tabla de la Mesta «en el caso de la guerra de Bretaña»
+(20.5, 20.9); Francia puede firmar los tratados de Barcelona y de Senlis (ya estaban: su propio panel).
+- `games/tm/extensions.py` (puro) y `deck_engine.tm_spain_extend`; rutas `GET/POST /tm/spain-extend`.
+- **Líder a Canarias (16.3)**: un solo líder castellano, sin coste, desde un espacio natal castellano que
+  España controla hasta un puerto canario (Lanzarote, Fuerteventura, El Hierro: los que tocan la zona de mar
+  de Canarias) que controla Castilla. Se mueve solo, sin tropas.
+- **Tirada extra en la Mesta (20.9)**: con al menos dos milicias castellanas en la carta de la guerra de
+  Bretaña, una vez por turno (`tm_mesta_extra_turn`), con los modificadores de ese momento (las líneas de
+  comunicación a los puertos cantábricos, como la tirada del Invierno y Trade Rivalry with England).
+- Las dos sustituyen al recurso («instead of extending that impulse with a resource»): solo en el impulso
+  propio de España, tras su carta, no en el Headline («never extended»), no si ya se extendió con un recurso,
+  no bajo Witchcraft. Las dos terminan el impulso (los CP sin gastar se pierden) y quedan en el diario.
+- En la página: el botón «🏝 Extend without a resource…» en la barra del impulso de España, y la opción en el
+  diálogo de «End my impulse» cuando tiene recursos en la mano.
+- Supuesto: el texto dice «controlled from any Castilian home space»; lo leemos como «desde cualquier espacio
+  natal castellano» (controlado por España). Si el diseñador quiso otra cosa, se ajusta.
+
+Pruebas: `tests/test_tm_spain_extension.py`.
