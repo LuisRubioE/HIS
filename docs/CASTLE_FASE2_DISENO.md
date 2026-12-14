@@ -1293,3 +1293,22 @@ Pruebas: `tests/test_tm_victory_log_order.py`, `tests/test_tm_winter_moves.py`,
   partida y potencia (`localStorage` `tm-win-mute:{juego}:{potencia}`); Response cards management lista
   aparte las cartas silenciadas con un botón "Warn me again". No cambia nada en el servidor: la carta
   sigue en never y la ventana no espera a ese jugador.
+
+### 46.2 Lo que ya está en los Power Boards no se repite como texto (14 de diciembre)
+
+- Bajo los tableros solo quedan los PV contados uno a uno (para recontarlos y ver de dónde vienen), las
+  rendiciones, las cartas del turno siguiente (la Carisma del gobernante, sin su nombre) y el autowin.
+- Salen del texto: los Dungeons, la Garrison against England, los card markers, las fortalezas por colocar,
+  University, Maritime Technology, los tratados, el North Sea Trade y las Home Cards propias (queda solo la de
+  otro que se tenga, como la Bula Papal). El moderador conserva esos controles en un desplegable "✎ Moderator:
+  correct what the Power Board shows" por potencia.
+- La tira de cajas bajo el mapa ya no muestra los Dungeons ni la Garrison against England. Un clic en esas
+  casillas del Power Board abre la caja en el mapa; la lista de destinos de un movimiento las sigue ofreciendo.
+- Gobernante nuevo: el tablero imprime al primero. Si `rulers[p]` es otro, se dibuja encima una carta
+  (`kind: 'card'` en `TmBoard`, `drawCard`) con su nombre, Carisma, Admin rating y nota, y el retrato de su
+  ficha de líder cuando existe (Boabdil, El Zagal, João II, Manuel I, Carlos VIII, Luis XII, Fernando). Cisneros y
+  los Sultanes de Fez llevan una corona en su lugar.
+- Papa nuevo: el mapa imprime a Paulo II. Si `current_pope` es otro, se dibuja encima una carta con su nombre y
+  sus afinidades (`POPE_CARD`, x 5112, y 488, 376×532 en unidades del mapa).
+- No hay imágenes de las cartas de gobernante ni de las de Papa: con una foto se recortan como los Power Boards
+  y sustituyen a las cartas dibujadas.

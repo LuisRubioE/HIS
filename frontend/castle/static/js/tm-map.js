@@ -1154,12 +1154,15 @@ function onPlaceClick(id) {
   renderPanel();
 }
 
-// ── off-board boxes (foreign wars, the English garrison…) ─────────────────
+// ── off-board boxes (foreign wars, the tribal insurrection…) ──────────────
+// The dungeons and the Garrison against England are drawn on the Power Boards
+// (a click there opens the box here); the move list still offers them.
+const ON_POWER_BOARD = (id) => /^dungeon\./.test(id) || id === 'england_garrison';
 function renderBoxes() {
   if (_poolOpen) renderPool();
   const host = document.getElementById('tm-boxes');
   if (!host) return;
-  host.innerHTML = S.def.virtualBoxes.map(b => {
+  host.innerHTML = S.def.virtualBoxes.filter(b => !ON_POWER_BOARD(b.id)).map(b => {
     const ms = S.markers.filter(m => m.space === b.id);
     return `<button class="tm-vbox ${S.place === b.id ? 'active' : ''}" data-box="${b.id}">
       <span class="tm-vbox-name">${ESC(b.name)}</span>
@@ -2092,7 +2095,18 @@ function papacyAllyPlayer() { const a = (S.game.game_variables || {}).papacy_all
 function papalAlly() { const p = papacyAllyPlayer(); return p ? MAIN_POWER[p] : null; }
 function papalMarker() {
   const p = papalAlly();
-  return p ? [{ kind: 'control', space: 'pope', power: p, shape: 'hex', derived: true }] : [];
+  return (p ? [{ kind: 'control', space: 'pope', power: p, shape: 'hex', derived: true }] : []).concat(popeCard());
+}
+// The map prints Paul II. A later Pope is laid over him as a card drawn from his
+// data until there is a picture of the Pope cards (the table, 14 Dec 2026).
+const POPE_CARD = { x: 5112, y: 488, w: 376, h: 532 };
+function popeCard() {
+  const pope = currentPope();
+  if (pope.key === 'paul_ii') return [];
+  const aff = (pope.affinities || []).map(a => ({ t: `${typeof a.value === 'number' ? a.value + ' ' : ''}${PLAYER_LABEL[a.faction] || a.faction}${a.neutral ? ' (neutral)' : ''}${typeof a.value === 'number' ? '' : ': ' + a.value}`, s: 0.06, gap: 0.15 }));
+  return [{ kind: 'card', rect: POPE_CARD, derived: true, glyph: '✠', title: `Pope ${pope.name}${pope.source ? ` (${pope.source})` : ''}`,
+    lines: [{ t: `Pope ${pope.name}`, s: 0.085, b: true, gap: 0.9 }, { t: 'Affinity:', s: 0.06, b: true, gap: 0.15 }, ...aff,
+      ...(pope.source && pope.source !== 'ORIGINAL' ? [{ t: `(came with ${pope.source})`, s: 0.045, i: true }] : [])] }];
 }
 function minorControl(m) { return m === 'papacy' ? papalAlly() : S.vars.minors.cur[m].control; }
 function ctrlPowerOf(m, pl) { return pl === 'muslim' ? (MINOR_LINES[m].muslim || 'north_africa') : MAIN_POWER[pl]; }
@@ -2797,8 +2811,23 @@ function renderAutowinAlert() {
 // read only: everything they show is also in the tables below them.
 const HC_WORD = { in_hand: ['In hand', 'tm-lbl-hand'], hc_discarded: ['Played', 'tm-lbl-played'], discarded: ['Played', 'tm-lbl-played'],
   in_play: ['On the table', 'tm-lbl-played'], removed: ['Removed', 'tm-lbl-gone'] };
+const RULER_START = { muslim: 'muley_hacen', portugal: 'afonso_v', spain: 'catholic_monarchs', france: 'louis_xi' };
+const RULER_PORTRAIT = { boabdil: 'boabdil', el_zagal: 'el_zagal', joao_ii: 'joao_ii', manuel_i: 'manuel_i',
+  charles_viii: 'charles_viii', louis_xii: 'louis_xii', ferdinand_ii: 'ferdinand' };   // a counter of the same person
+function rulerCard(p) {
+  const eff = S.ctx.ruler ? S.ctx.ruler(p) : null;
+  if (!eff || eff.key === RULER_START[p]) return null;
+  const lid = RULER_PORTRAIT[eff.key], has = lid && (S.def.leaders || []).some(l => l.id === lid);
+  return { kind: 'card', derived: true, portrait: has ? { kind: 'leader', id: lid } : null, glyph: has ? null : '♛',
+    title: `${eff.name}: Charisma ${eff.bonus_cards} cards, Admin rating ${eff.admin ?? '–'}${eff.extra ? ' · ' + eff.extra : ''}${(eff.modifiers || []).length ? ' · ' + eff.modifiers.join('; ') : ''}`,
+    lines: [{ t: eff.name, s: 0.085, b: true, gap: 0.6 }, { t: `Charisma: ${eff.bonus_cards} Cards`, s: 0.065 },
+      { t: `Admin rating: ${eff.admin ?? '–'}`, s: 0.065 }, ...(eff.extra ? [{ t: eff.extra, s: 0.05, i: true }] : []),
+      ...(eff.modifiers || []).map(t => ({ t, s: 0.045, i: true }))] };
+}
 function powerBoardPieces(p) {
   const out = [], V = S.vars.vp.cur, gv = S.game.game_variables || {}, sid = (s) => `pb.${p}.${s}`;
+  const rc = rulerCard(p);
+  if (rc) out.push(Object.assign(rc, { space: sid('ruler') }));
   const add = (m, s) => out.push(Object.assign({}, m, { derived: true, solid: true, space: sid(s) }));
   // square markers still on the card: one leaves for each key held beyond home
   const N = SQ_BOXES[p], kb = Math.min(N, keysBeyondHome(p));
@@ -2842,9 +2871,14 @@ function renderPowerBoards() {
   if (!host || !boards.length) return;
   if (!S.pbctrl || !host.querySelector('.tm-pb-canvas')?.firstChild) {
     S.pbctrl = {};
-    host.innerHTML = `<details class="tm-pb" open><summary>The printed Power Boards <span class="text-muted text-xs">· drawn from the game, read only · the tables below hold the same and more</span></summary>
+    host.innerHTML = `<details class="tm-pb" open><summary>The printed Power Boards <span class="text-muted text-xs">· drawn from the game · a Dungeon or the Garrison against England opens its box · the VP are counted one by one below</span></summary>
       <div class="tm-pb-grid">${boards.map(b => `<div class="tm-pb-one"><div class="tm-pb-name">${pswatch(b.id)} ${ESC(b.name)}</div><div class="tm-pb-canvas tm-panel-canvas" data-pb="${b.id}"></div></div>`).join('')}</div></details>`;
-    boards.forEach(b => { S.pbctrl[b.id] = window.TmBoard.renderPanel(host.querySelector(`[data-pb="${b.id}"]`), b, S.def, { markers: [] }); });
+    const onSlotClick = (id) => {
+      const k = /^pb\.(\w+)\.(dungeon|garrison)$/.exec(id); if (!k) return;
+      showTab('map'); onPlaceClick(k[2] === 'dungeon' ? 'dungeon.' + k[1] : 'england_garrison');
+      document.getElementById('tm-place-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    boards.forEach(b => { S.pbctrl[b.id] = window.TmBoard.renderPanel(host.querySelector(`[data-pb="${b.id}"]`), b, S.def, { markers: [], onSlotClick }); });
   }
   boards.forEach(b => S.pbctrl[b.id]?.setMarkers(powerBoardPieces(b.id)));
 }
@@ -2918,7 +2952,7 @@ function derivedCardMarkers(pl) {
 // Cards dealt from the deck to pl in the Card Draw Phase of turn t.
 function handFor(pl, t) {
   const lines = [], eff = S.ctx.ruler ? S.ctx.ruler(pl) : null;
-  lines.push([`Charisma: ${eff?.name || 'ruler'}`, eff?.bonus_cards ?? 0]);
+  lines.push(["Ruler's Charisma (Power Board)", eff?.bonus_cards ?? 0]);
   let pending = false;
   if (pl === 'spain') lines.push(['Kingdom of Aragon', t === 1 ? 2 : 1]);
   const checks = drawChecks(pl, t);
@@ -3110,29 +3144,26 @@ function renderVp() {
       + dm.map(m => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><span class="text-xs text-muted" style="font-style:italic">${ESC(m.note)}</span></div>`).join('');
     const kb = keysBeyondHome(p), N = SQ_BOXES[p];
     const notHeld = req.filter(k => controllerOf(k) !== MAIN_POWER[p]).map(k => spaceOf(k).name);
-    const inBox = (id) => S.markers.filter(m => m.space === id);
-    const dungeon = inBox('dungeon.' + p).filter(m => m.kind === 'leader').map(m => leaderOf(m.id)?.name || m.id);
-    const garrison = p === 'france' ? inBox('england_garrison') : [];
     const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${!ed ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
       + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>` : '');
     return `<div class="pip-vp-card">
       <div class="pip-vp-head">${pswatch(p)}<strong>${PLAYER_LABEL[p]}</strong><span class="pip-vp-total">${v.total} VP</span></div>
       <div class="pip-vp-lines">${lines}</div>
       ${!ed ? '' : `<button class="pip-vp-add" data-p="${p}">＋ Add VP</button>`}
+      ${!ed ? '' : `<details class="tm-vp-mod" data-mod="${p}" ${S._vpModOpen?.has(p) ? 'open' : ''}><summary class="text-xs">✎ Moderator: correct what the Power Board shows</summary>
       <div class="pip-vp-cardsrow">
         <span>Card markers <span class="text-muted text-xs">(net ${fmt(net)})</span></span>
-        ${!ed ? '' : `<span><button class="pip-vp-cm" data-p="${p}" data-d="1">＋1</button> <button class="pip-vp-cm" data-p="${p}" data-d="-1">−1</button></span>`}
+        <span><button class="pip-vp-cm" data-p="${p}" data-d="1">＋1</button> <button class="pip-vp-cm" data-p="${p}" data-d="-1">−1</button></span>
       </div>
       <div class="pip-cm-list">${cmRows || '<span class="text-muted text-xs">no card markers</span>'}</div>
       <div class="pip-vp-cardsrow"><span>Fortresses still to place</span>
-        <span>${!ed ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${!ed ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
+        <span><button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> <strong>${V.forts[p]}</strong> <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button></span></div>
       <div class="tm-vp-flags">${flags}</div>
-      ${p === 'france' ? nsTradeRow(gv, ed) : ''}
+      ${p === 'france' ? nsTradeRow(gv, ed) : ''}</details>`}
       ${surrenderBlock(p, gv, ro)}
       ${handBlock(p)}
       <div class="tm-hc" data-hc="${p}">${hcBlock(p)}</div>
       <div class="pip-vp-hand text-xs text-muted"><strong>Automatic victory (22.2):</strong> ${kb + (p === 'spain' ? 0 : heldHome.length)} of ${N + (p === 'spain' ? 0 : req.length)} keys${p === 'spain' ? '' : `, every home key among them`}.${notHeld.length ? ` Home keys not held: ${ESC(notHeld.join(', '))}.` : ''}</div>
-      <div class="pip-vp-hand text-xs text-muted">Dungeon: ${dungeon.length ? ESC(dungeon.join(', ')) : 'empty'}${p === 'france' ? ` · Garrison against England: ${garrison.length ? `${garrison.length} counter${garrison.length === 1 ? '' : 's'}` : 'empty'}` : ''} <span class="text-muted">(off-board boxes, Map tab)</span></div>
     </div>`;
   }).join('') + '</div>';
   const sum = document.getElementById('tm-vp-sum');
@@ -3140,6 +3171,10 @@ function renderVp() {
   wireSurrenders(wrap);
   renderPowerBoards();
   if (!ed) return;
+  wrap.querySelectorAll('details.tm-vp-mod').forEach(d => d.addEventListener('toggle', () => {
+    S._vpModOpen = S._vpModOpen || new Set();
+    if (d.open) S._vpModOpen.add(d.dataset.mod); else S._vpModOpen.delete(d.dataset.mod);
+  }));
   wrap.querySelectorAll('[data-ns]').forEach(b => b.addEventListener('click', async () => {
     const n = Math.max(0, Math.min(4, +((S.game.game_variables || {}).tm_ns_improvements || 0) + +b.dataset.ns));
     wrap.querySelectorAll('[data-ns]').forEach(x => { x.disabled = true; });
@@ -3195,9 +3230,10 @@ const HC_STATE = { in_hand: ['In hand', 'tm-hc-hand'], hc_discarded: ['Played th
   in_play: ['On the table', 'tm-hc-played'], removed: ['Removed from the game', 'tm-hc-gone'], discarded: ['Played this turn', 'tm-hc-played'] };   // TM: played HCs sit in the discard pile until the deal
 function hcBlock(p) {
   const all = S.homeCards;
-  if (!all) return '<div class="tm-draw-head text-xs">Home cards</div><div class="text-muted text-xs">loading…</div>';
+  if (!all) return '';
   // its own cards, plus another's it holds (the Papal Bull goes to the Papacy's ally)
-  const mine = all.filter(c => c.home_card_faction === p || (c.holder === p && !PLAYERS.includes(c.home_card_faction)));
+  // its own are on its Power Board; here only another's it holds (the Papal Bull goes to the Papacy's ally)
+  const mine = all.filter(c => c.home_card_faction !== p && c.holder === p && !PLAYERS.includes(c.home_card_faction));
   if (!mine.length) return '';
   const rows = mine.map(c => {
     const [lbl, cls] = HC_STATE[c.state] || [c.state, ''];
@@ -3206,7 +3242,7 @@ function hcBlock(p) {
     return `<div class="pip-vp-line item"><span>${ESC(c.name)} <span class="text-muted text-xs">${ESC(c.card_natural_id + whose)}</span></span><span class="tm-hc-st ${cls}">${ESC(lbl + away)}</span></div>`;
   }).join('');
   const inHand = mine.filter(c => c.state === 'in_hand').length;
-  return `<div class="tm-draw-head text-xs">Home cards: ${inHand} of ${mine.length} in hand</div><div class="pip-vp-lines">${rows}</div>`;
+  return `<div class="tm-draw-head text-xs">Another's Home Card held: ${inHand} in hand</div><div class="pip-vp-lines">${rows}</div>`;
 }
 function loadHomeCards() {
   if (!S || S._hcFor === S.game) return;

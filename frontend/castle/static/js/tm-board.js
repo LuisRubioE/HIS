@@ -97,6 +97,40 @@
     return null;
   }
 
+  // A card laid over a printed one (a new ruler on a Power Board, a new Pope on the
+  // map) while there is no picture of it: parchment, an optional portrait (a counter
+  // of the same person) and lines of text. r: the printed card's rectangle.
+  // m.lines: [{ t, s (size, a share of the width), b (bold), i (italic) }]
+  function drawCard(def, parent, r, m) {
+    const g = svg('g', { class: 'tm-card-over' }, parent);
+    svg('rect', { x: r.x, y: r.y, width: r.w, height: r.h, rx: r.w * 0.03, fill: '#f4ecd8', stroke: '#5b4a2e', 'stroke-width': Math.max(2, r.w / 110) }, g);
+    svg('rect', { x: r.x + r.w * 0.035, y: r.y + r.w * 0.035, width: r.w * 0.93, height: r.h - r.w * 0.07, rx: r.w * 0.02, fill: 'none', stroke: '#8a744c', 'stroke-width': Math.max(1, r.w / 260) }, g);
+    let y = r.y + r.h * 0.07;
+    const a = m.portrait ? artOf(def, m.portrait) : null;
+    if (a) {
+      const side = Math.min(r.w * 0.5, r.h * 0.36);
+      art({ href: a.src, x: r.x + (r.w - side) / 2, y, width: side, height: side }, g);
+      y += side + r.w * 0.1;
+    } else if (m.glyph) {
+      const fs = r.w * 0.26;
+      svg('text', { x: r.x + r.w / 2, y: y + fs * 0.9, 'text-anchor': 'middle', 'font-size': fs, fill: '#8b1a1a' }, g).textContent = m.glyph;
+      y += fs * 1.25;
+    }
+    (m.lines || []).forEach(l => {
+      const fs = r.w * (l.s || 0.065), per = Math.max(8, Math.floor(r.w * 0.86 / (fs * 0.5)));
+      const words = String(l.t).split(/\s+/), rows = [];
+      words.forEach(w => { const last = rows[rows.length - 1]; if (last && (last + ' ' + w).length <= per) rows[rows.length - 1] = last + ' ' + w; else rows.push(w); });
+      rows.forEach(t => {
+        y += fs * 1.15;
+        svg('text', { x: r.x + r.w / 2, y, 'text-anchor': 'middle', 'font-size': fs, 'font-family': 'Georgia, serif', fill: '#2a1f12',
+          'font-weight': l.b ? 'bold' : 'normal', 'font-style': l.i ? 'italic' : 'normal' }, g).textContent = t;
+      });
+      y += fs * (l.gap || 0.35);
+    });
+    if (m.title) svg('title', {}, g).textContent = m.title;
+    return g;
+  }
+
   // Draw order inside a stack: control under everything, then units by owner,
   // leaders on top; ships fan from the other side.
   const ORDER = { control: 0, status: 1, mesta: 1, unit: 2, nao: 3, leader: 4 };
@@ -156,7 +190,8 @@
     function drawMarkers(list) {
       layer.innerHTML = '';
       const by = {};
-      (list || []).forEach(m => { if (P[m.space]) (by[m.space] = by[m.space] || []).push(m); });
+      (list || []).forEach(m => { if (m.kind === 'card' && m.rect) drawCard(def, layer, m.rect, m); });
+      (list || []).forEach(m => { if (m.kind !== 'card' && P[m.space]) (by[m.space] = by[m.space] || []).push(m); });
       Object.entries(by).forEach(([pid, ms]) => {
         const p = P[pid];
         const isShip = m => m.kind === 'nao' || (m.kind === 'unit' && def.catalog[m.ctype]?.unit === 'ns');
@@ -255,7 +290,11 @@
     function draw(list) {
       layer.innerHTML = ''; sel.innerHTML = '';
       const by = {};
-      (list || []).forEach(m => { if (slots[m.space] && m.kind !== 'label') (by[m.space] = by[m.space] || []).push(m); });
+      (list || []).forEach(m => { if (slots[m.space] && m.kind !== 'label' && m.kind !== 'card') (by[m.space] = by[m.space] || []).push(m); });
+      (list || []).forEach(m => {         // a new ruler over the printed one
+        const b = slots[m.space]; if (!b || m.kind !== 'card') return;
+        drawCard(def, layer, { x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h }, m);
+      });
       // a word on a box (the Power Boards: a Home Card in hand or played)
       (list || []).forEach(m => {
         const b = slots[m.space]; if (!b || m.kind !== 'label') return;
@@ -300,7 +339,7 @@
       });
     }
     let last = opts.markers || [], lastKey = null;
-    const keyOf = (list) => JSON.stringify((list || []).map(m => [m.kind, m.type, m.id, m.space, m.face, m.power, m.shape, m.title, m.text, m.cls]));
+    const keyOf = (list) => JSON.stringify((list || []).map(m => [m.kind, m.type, m.id, m.space, m.face, m.power, m.shape, m.title, m.text, m.cls, m.lines]));
     draw(last);
     const ctrl = window.PipBoard.enablePanZoom(root, vb);
     container._tmCleanup = ctrl.cleanup;
