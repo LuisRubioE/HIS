@@ -438,3 +438,55 @@ def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: O
     if imp.get("extensions") and imp.get("kind") == "ops" and any(s["action"] == action and not s.get("ext") for s in spent):
         return base + 1
     return base
+
+
+# ── ending an impulse, and passing (11.0; the table's requests of 14 Dec 2026) ──
+# A player ends his impulse with a button: the journal (and the push) says who is
+# up next. A pass is for one impulse in the rulebook ("A power holding one or more
+# cards that passes during an impulse does not have to continue to pass"); the
+# player may also pass for good, for the rest of the Action Phase (CASTLE's pass
+# before, the players who passed so being skipped). The phase is over once every
+# player has passed in consecutive impulses, those passed for good counted in.
+
+def open_impulse(state: Optional[dict], turn: int) -> Optional[dict]:
+    """The impulse still under way (a card played, not ended, not a pass), or None."""
+    e = impulse_of(state, turn)
+    return e if e and e.get("kind") in ("ops", "event", "anticipation") and not e.get("done") else None
+
+
+def close(state: Optional[dict], turn: int, player: str) -> dict:
+    """The player ends his impulse. Raises ValueError when no impulse of his is open."""
+    st = dict(state or {})
+    st["log"] = [dict(e) for e in (st.get("log") or [])]
+    e = impulse_of(st, turn)
+    if e is not None and e.get("kind") == "headline":
+        raise ValueError("A Headline Event is ended in the Headlines panel")
+    if e is None or e.get("player") != player or e.get("kind") not in ("ops", "event", "anticipation"):
+        raise ValueError(f"{label(player)} has no impulse under way to end")
+    if e.get("done"):
+        raise ValueError(f"{label(player)} has already ended this impulse")
+    st["log"][_last(st, turn)] = dict(e, done=True)
+    return st
+
+
+def cp_left(state: Optional[dict], turn: int, player: str) -> int:
+    e = impulse_of(state, turn)
+    if not e or e.get("player") != player:
+        return 0
+    total = int(e.get("cp") or 0) + sum(int(x.get("cp") or 0) for x in e.get("extensions") or [])
+    return max(0, total - sum(int(x.get("cp") or 0) for x in e.get("spent") or []))
+
+
+def everyone_passed(state: Optional[dict], turn: int, players, for_good: set) -> bool:
+    """11.0: every player has passed in consecutive impulses (since the last card
+    played); a player passed for good counts as passing."""
+    if not state or state.get("turn") != turn:
+        return False
+    seen = set()
+    for e in reversed(state.get("log") or []):
+        if e.get("kind") == "response":
+            continue
+        if e.get("kind") != "pass":
+            break
+        seen.add(e.get("player"))
+    return bool(seen) and set(players) <= seen | set(for_good)

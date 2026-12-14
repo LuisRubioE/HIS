@@ -1,6 +1,6 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=104';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=123';
-import { renderIeMap, ieBusy } from './ie-map.js?v=21';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=105';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=124';
+import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
@@ -1453,8 +1453,92 @@ function _tmCtx(game) {
     senlis: () => openSenlisModal(currentGame || game),
     barcelona: () => openBarcelonaModal(currentGame || game, 'a'),
     barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
+    endImpulse: () => _tmEndImpulse(currentGame || game),
   };
 }
+// A choice among a few buttons, in a small dialog: resolves with the value of the
+// button pressed, or null (Cancel, Escape, a click outside).
+function _choiceDialog({ title, html, options }) {
+  return new Promise((resolve) => {
+    const back = document.createElement('div');
+    back.className = 'castle-choice-back';
+    back.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:1000;display:flex;align-items:center;justify-content:center';
+    const box = document.createElement('div');
+    box.className = 'panel';
+    box.setAttribute('role', 'dialog');
+    box.style.cssText = 'max-width:30rem;width:calc(100% - 2rem);padding:1rem;background:var(--bg, #fff)';
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">${esc(title)}</div>
+      <div class="text-sm" style="margin-bottom:.8rem">${html || ''}</div>
+      <div class="flex gap-sm" style="flex-wrap:wrap;justify-content:flex-end">
+        ${options.map((o, k) => `<button class="${o.primary ? 'btn-primary' : 'btn-secondary'} btn-sm" data-k="${k}" ${o.title ? `title="${esc(o.title)}"` : ''}>${esc(o.label)}</button>`).join('')}
+        <button class="btn-ghost btn-sm" data-k="-1">Cancel</button>
+      </div>`;
+    back.appendChild(box);
+    const done = (v) => { document.removeEventListener('keydown', onKey); back.remove(); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') done(null); };
+    document.addEventListener('keydown', onKey);
+    back.addEventListener('click', (e) => { if (e.target === back) done(null); });
+    box.querySelectorAll('button[data-k]').forEach(b => b.addEventListener('click', () => {
+      const k = +b.dataset.k; done(k < 0 ? null : options[k].value);
+    }));
+    document.body.appendChild(back);
+    box.querySelector('button')?.focus();
+  });
+}
+
+const _TM_WHO = { muslim: 'the Muslim player', portugal: 'Portugal', spain: 'Spain', france: 'France', moderator: 'the moderator' };
+
+// TM, the top of the page: whom the table waits for, and for what (the table's request, 14 Dec 2026).
+async function _tmRenderWaiting(game) {
+  const bar = qs('#tm-waiting-bar');
+  if (!bar) return;
+  if (!game || game.game_type_code !== 'tm' || game.status !== 'active') { bar.hidden = true; return; }
+  let w = null;
+  try { w = await CastleAPI.tmWaiting(game.id); } catch (_) { w = null; }
+  if (game.id !== currentGameId) return;
+  if (!w || !w.phase) { bar.hidden = true; return; }
+  const who = w.who || [];
+  const mine = who.includes(activeFaction) || (who.includes('moderator') && _tmCtx(game).canEnable());
+  const names = who.map(f => _TM_WHO[f] || f);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.slice(-1)}` : (names[0] || '');
+  bar.hidden = false;
+  bar.classList.toggle('tm-waiting-mine', mine);
+  bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}`;
+}
+
+// TM: the player ends his impulse (11.0). With a resource in hand it asks first whether
+// to extend the impulse with it; unspent CP are lost (11.1), it says so.
+async function _tmEndImpulse(game) {
+  const gv = (game || currentGame || {}).game_variables || {};
+  const st = gv.tm_impulse || {};
+  const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0] || {};
+  const total = (last.cp || 0) + (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
+  const left = Math.max(0, total - (last.spent || []).reduce((t, x) => t + (x.cp || 0), 0));
+  let res = [];
+  try {
+    res = (await CastleAPI.getHand(currentGameId, activeFaction))
+      .filter(c => c.state === 'in_hand' && ['naval', 'caravan'].includes(c.deck_type));
+  } catch (_) { res = []; }
+  const lost = left ? `<p>${left} CP of this impulse are still unspent: they are lost when it ends (11.1).</p>` : '';
+  if (res.length && !last.no_extend) {
+    const v = await _choiceDialog({
+      title: 'End your impulse?',
+      html: `<p>You hold ${res.length} resource${res.length > 1 ? 's' : ''} (${res.map(c => esc((c.card || {}).name || 'resource')).join(', ')}).
+        You may extend this impulse by playing one (11.0); an action repeated with its CP may cost 1 CP more.</p>${lost}`,
+      options: [{ label: 'Extend: play a resource', value: 'extend' },
+                { label: 'No, end my impulse', value: 'end', primary: true }],
+    });
+    if (v === 'extend') { qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (v !== 'end') return;
+  } else if (left && !confirm(`End your impulse? ${left} CP are still unspent: they are lost (11.1).`)) {
+    return;
+  }
+  try {
+    await CastleAPI.tmImpulseDone(currentGameId, activeFaction);
+    await loadGameDetail(currentGameId);
+  } catch (err) { alert('Not ended: ' + err.message); }
+}
+
 let _quietReloadTimer = null;
 function _quietReloadWhenIdle(delay) {
   clearTimeout(_quietReloadTimer);
@@ -1590,6 +1674,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // The TM map loads on its own: the hand, the journal and the panels must
     // not wait for the board data and its counters to come down the wire.
     renderTmMap(game, _tmCtx(game)).catch(e => { console.warn('TM map:', e); reportClientEvent('load_failed', `TM map: ${e && e.message || e}`, game.id); });
+    _tmRenderWaiting(game);
     renderIeMap(game, _tmCtx(game)).catch(e => { console.warn('IE map:', e); reportClientEvent('load_failed', `IE map: ${e && e.message || e}`, game.id); });
     renderPipTurn1(game);
     _pipLeaderRotation(game);
@@ -2883,9 +2968,23 @@ function renderHand(cards, game) {
   qs('#pass-btn')?.addEventListener('click', async () => {
     clearErr('hand-error');
     const _cosEnd = (currentGame || {}).game_type_code === 'cos';
-    if (!confirm(_cosEnd ? 'End the year? When all six have ended it, the turn advances to the New Year.' : 'Pass your turn?')) return;
+    let once = false;
+    if ((currentGame || {}).game_type_code === 'tm') {
+      // 11.0: a pass is for one impulse; holding cards, the player may play again when
+      // his impulse comes round. He may also pass for the rest of the Action Phase.
+      const v = await _choiceDialog({
+        title: 'Pass',
+        html: `<p>A pass is for this impulse (11.0): holding cards, you may still play one when your impulse comes round again.
+          The Action Phase ends when all four players have passed one after the other.</p>
+          <p>Or pass for the rest of the Action Phase: CASTLE then skips you (you can still take it back with ↩ Resume).</p>`,
+        options: [{ label: 'Pass this impulse only', value: 'once', primary: true },
+                  { label: 'Pass for the rest of the phase (auto-pass)', value: 'good' }],
+      });
+      if (!v) return;
+      once = v === 'once';
+    } else if (!confirm(_cosEnd ? 'End the year? When all six have ended it, the turn advances to the New Year.' : 'Pass your turn?')) return;
     try {
-      await CastleAPI.endTurn(currentGameId, activeFaction);
+      await CastleAPI.endTurn(currentGameId, activeFaction, { once });
       // Small delay to let the backend commit before reloading.
       await new Promise(r => setTimeout(r, 300));
       await loadGameDetail(currentGameId);
@@ -9166,7 +9265,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','loot_moved_to_faction','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
-    'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
+    'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_action_phase_over','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
@@ -9253,6 +9352,8 @@ const ACTION_EMOJI = {
   random_discard: '🗑️',
   secret_discard_hc: '🗑️',
   player_passed: '⏭️',
+  tm_impulse_done: '✔',
+  tm_action_phase_over: '⏹',
   player_unpass: '↩️',
   draw_card: '📥',
   card_returned_to_deck: '📤',
@@ -9925,7 +10026,9 @@ function _formatLogEntryText(e) {
     }
     case 'player_passed':    return d.auto
       ? `[AUTO] passed ${f(d.faction)}'s turn (empty hand)`
-      : `${f(d.faction)} passed their turn`;
+      : d.once ? `${f(d.faction)} passes this impulse (11.0)` : `${f(d.faction)} passed their turn`;
+    case 'tm_impulse_done':  return `✔ ${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
+    case 'tm_action_phase_over': return `⏹ Every player has passed in a row: the Action Phase is over (11.0)`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
     case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;

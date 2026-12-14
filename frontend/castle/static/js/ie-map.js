@@ -329,9 +329,32 @@ async function prepDiscard(kind) {
   } catch (e) { alert('Not done: ' + e.message); }
 }
 
+// The map without its units (Georgios, 14 Dec): armies, fleets and expeditionary forces
+// hidden from the map only, a choice of this browser's; the displays keep them.
+const HIDE_KEY = 'castle.ie.hideUnits';
+const UNIT_GROUPS = new Set(['army', 'naval', 'ec', 'ef']);
+function unitsHidden() { try { return localStorage.getItem(HIDE_KEY) === '1'; } catch (_) { return false; } }
+function unitsToggle() {
+  const head = document.querySelector('#ie-board-section .pip-board-head');
+  if (!head || head.querySelector('#ie-units-toggle')) return;
+  const lab = document.createElement('label');
+  lab.className = 'text-xs'; lab.style.marginLeft = 'auto'; lab.style.cursor = 'pointer';
+  lab.title = 'Hide the armies, fleets and expeditionary forces to see the map beneath (only on this screen; nothing changes in the game)';
+  lab.innerHTML = '<input type="checkbox" id="ie-units-toggle"> Show units';
+  head.style.display = 'flex'; head.style.alignItems = 'baseline'; head.style.gap = '.4rem';
+  head.appendChild(lab);
+  const box = lab.querySelector('input');
+  box.checked = !unitsHidden();
+  box.addEventListener('change', () => {
+    try { localStorage.setItem(HIDE_KEY, box.checked ? '0' : '1'); } catch (_) { /* private mode */ }
+    draw();
+  });
+}
 function draw() {
   if (!S) return;
-  S.ctrl?.setMarkers(S.markers);
+  unitsToggle();
+  const hide = unitsHidden();
+  S.ctrl?.setMarkers(hide ? S.markers.filter(m => !UNIT_GROUPS.has((S.def.pieces[m.type] || {}).group)) : S.markers);
   if (S.pctrl) S.pctrl.setMarkers(S.markers);
   renderPanel();
   renderSummary();

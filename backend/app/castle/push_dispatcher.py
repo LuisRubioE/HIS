@@ -256,7 +256,14 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "player_passed":
         if d.get("auto"):
             return f"[AUTO] passed {fac}'s turn (empty hand)"
+        if d.get("once"):
+            return f"{fac} passes this impulse"
         return f"{fac} passed their turn"
+    if action_type == "tm_impulse_done":
+        nxt = _fac(d.get("next"))
+        return f"{fac} ends its impulse · {nxt + ' is up next' if nxt else 'everybody has passed'}"
+    if action_type == "tm_action_phase_over":
+        return "Every player has passed in a row: the Action Phase is over"
     if action_type == "player_unpass":
         return f"{fac} resumed their turn"
     if action_type == "resolve_active_event":

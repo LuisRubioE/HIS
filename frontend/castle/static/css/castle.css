@@ -2231,3 +2231,9 @@ body.map-max-on { overflow: hidden; }
 .cos-vp-win { color: #9a3412; }
 .cos-vp-pol { white-space: normal !important; min-width: 18rem; max-width: 26rem; }
 .cos-vp-pol select { width: auto; }
+
+/* TM: whom the table waits for, at the top of the game (castle-app.js _tmRenderWaiting) */
+.tm-waiting-bar { position: sticky; top: 0; z-index: 50; margin: 0 0 .8rem; padding: .45rem .7rem;
+  border: 1px solid var(--line, #ccc); border-left: 4px solid var(--accent, #8a6d3b); border-radius: 6px;
+  background: var(--panel, #fffaf0); font-size: .9rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.tm-waiting-bar.tm-waiting-mine { border-left-color: #2e7d32; background: #eef8ee; }

@@ -9180,8 +9180,10 @@ def end_turn(
     player: models.CastleGamePlayer,
     user_id: int,
     user_name: str,
+    once: bool = False,
 ) -> None:
-    """Mark a player as having passed their turn (provisional — reversible)."""
+    """Mark a player as having passed their turn (provisional — reversible).
+    TM, once: a pass for this impulse only (11.0): the player is not skipped later."""
     if game.status != "active":
         raise ValueError("Game is not active")
     if _pip_opening_active(game):
@@ -9221,12 +9223,15 @@ def end_turn(
                 raise ValueError(why)
 
     turn = _current_turn(db, game.id)
-    player.passed_current_turn = True
+    once = bool(once) and game.game_type_code == "tm" and _tm_in_action_phase(db, game) and _tm_hand_count(db, game, player) > 0
+    if not once:
+        player.passed_current_turn = True
     if court_excess:
         _pip_set_court_intrigues_markers(game, player.faction, court_excess)
     db.flush()
-    _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
+    _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction, **({"once": True} if once else {})})
     tm_impulse_note(db, game, player, "pass", user_id, user_name)
+    _tm_phase_over_if_all_passed(db, game, user_id, user_name)
     tm_winter_start(db, game, user_id, user_name)
     if court_excess:
         _log(db, game.id, turn, user_id, user_name, "pip_court_intrigues_pass", {
@@ -10878,6 +10883,118 @@ def _trigger_vq049_philippines(
             "old_game_variables": old,
             "reason": "vq049_played",
         })
+
+
+def _tm_hand_count(db: Session, game: models.CastleGame, player: models.CastleGamePlayer) -> int:
+    """The cards in the player's hand (11.0: with none, a power must pass, for good)."""
+    return (db.query(models.CastleGameCardInstance)
+            .filter(models.CastleGameCardInstance.game_id == game.id, models.CastleGameCardInstance.state == "in_hand",
+                    models.CastleGameCardInstance.held_by_player_id == player.id,
+                    ~models.CastleGameCardInstance.deck_type.in_(("naval", "caravan")))
+            .count())
+
+
+def _tm_phase_over_if_all_passed(db: Session, game: models.CastleGame, user_id, user_name: str) -> None:
+    """11.0: once every player has passed in consecutive impulses (some for this impulse
+    only, some for good), the Action Phase is over: all are passed, the Winter may start."""
+    if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
+        return
+    from .games.tm import impulses as _imp
+    turn = game.current_turn or 1
+    confirmed = [p for p in game.players if p.status == "confirmed" and p.faction in _imp.ORDER]
+    if not confirmed or all(p.passed_current_turn for p in confirmed):
+        return
+    for_good = {p.faction for p in confirmed if p.passed_current_turn}
+    if not _imp.everyone_passed((game.game_variables or {}).get("tm_impulse"), turn, [p.faction for p in confirmed], for_good):
+        return
+    for p in confirmed:
+        p.passed_current_turn = True
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "tm_action_phase_over", {"turn": turn})
+
+
+def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+                   user_id: Optional[int], user_name: str) -> dict:
+    """The player ends his impulse (the table's request, 14 Dec 2026): the journal, and
+    so the push, says who is up next. Raises ValueError."""
+    if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
+        raise ValueError("Impulses are ended in the Action Phase")
+    from .games.tm import impulses as _imp, events as _tev, engagement as _eng
+    gv = dict(game.game_variables or {})
+    pend = _tev.pending(gv)
+    if pend:
+        raise ValueError(f"The event “{pend.get('name') or pend.get('nid')}” is still to be resolved")
+    if _eng.state(gv):
+        raise ValueError("A battle, assault or piracy is still to be resolved")
+    turn = game.current_turn or 1
+    left = _imp.cp_left(gv.get("tm_impulse"), turn, player.faction)
+    st = _imp.close(gv.get("tm_impulse"), turn, player.faction)
+    gv["tm_impulse"] = st
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_impulse_done",
+         {"faction": player.faction, "next": st.get("current"), "cp_left": left})
+    return st
+
+
+def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
+    """Whom the table waits for, and for what (the top of the page; the table's request
+    of 14 Dec 2026): {"phase", "who": [factions], "what"}. Read only; None when nothing."""
+    if game.game_type_code != "tm" or game.status != "active":
+        return None
+    from .games.tm import impulses as _imp, events as _tev, engagement as _eng
+    turn = game.current_turn or 1
+    gv = game.game_variables or {}
+    out = lambda phase, who, what: {"phase": phase, "who": [w for w in who if w], "what": what}
+    if gv.get("tm_winter_started_turn") == turn:
+        return out("Winter", [], "the Winter steps (Winter panel), then the end of the turn")
+    pend = _tev.pending(gv)
+    if pend:
+        return out("Event", [_tev.asks(pend)],
+                   f"an answer to “{pend.get('name') or pend.get('nid')}”")
+    eng = _eng.state(gv)
+    if eng:
+        return out("Battle", list(eng.get("waiting") or []), "an answer in the battle panel")
+    try:
+        from . import tm_diplomacy as _dip
+        dv = _dip.view(db, game, None)
+    except Exception:   # noqa: BLE001
+        dv = None
+    if dv and dv.get("stage") not in (None, "done"):
+        if dv.get("stage") == "war":
+            return out("Diplomacy", [(dv.get("war") or {}).get("current")], "a declaration of war, or none (9.4)")
+        return out("Diplomacy", sorted({c.get("owner") for c in dv.get("captives") or [] if c.get("status") == "open"}),
+                   "the ransom of captured leaders (9.2)")
+    hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first()
+    if hp and hp.status == "pending":
+        done = {sub.player.faction for sub in hp.submissions if sub.player}
+        return out("Headlines", [p.faction for p in game.players if p.status == "confirmed"
+                                 and p.faction in _imp.ORDER and p.faction not in done], "their Headline and Support cards")
+    if hp and hp.status == "revealed":
+        es = hp.extra_state or {}
+        who = es.get("waiting") or es.get("current_rank_faction")
+        if not who:
+            sub = next((x for x in hp.submissions if x.rank == hp.current_rank), None)
+            who = sub.player.faction if sub and sub.player else None
+        return out("Headlines", [who], "the Headline Event of rank %s" % hp.current_rank)
+    try:
+        from . import tm_spring as _tms
+        if _tms.active(game):
+            sv = _tms.view(db, game, None) or {}
+            return out("Spring", [sv.get("current")], "a Spring deployment")
+    except Exception:   # noqa: BLE001
+        pass
+    if not _tm_in_action_phase(db, game):
+        return None
+    st = gv.get("tm_impulse") or {}
+    e = _imp.open_impulse(st, turn)
+    if e:
+        return out("Action Phase", [e.get("player")],
+                   f"the end of the impulse ({_imp.cp_left(st, turn, e['player'])} CP left)")
+    if st.get("turn") == turn and st.get("current"):
+        return out("Action Phase", [st["current"]], "an impulse: a card, or a pass")
+    if all(p.passed_current_turn for p in game.players if p.status == "confirmed" and p.faction in _imp.ORDER):
+        return out("Action Phase", ["moderator"], "everybody has passed: the Winter")
+    return out("Action Phase", [_imp.next_after(None, set())], "an impulse: a card, or a pass")
 
 
 def unpass_turn(

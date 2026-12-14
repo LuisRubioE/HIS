@@ -313,9 +313,19 @@ const CastleAPI = {
     if (pipTarget) body.pip_target = pipTarget;
     return _request('POST', `/games/${gameId}/cards/${instanceId}/play${q}`, body);
   },
-  async endTurn(gameId, faction = null) {
-    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+  async endTurn(gameId, faction = null, { once = false } = {}) {
+    const ps = new URLSearchParams();
+    if (faction) ps.set('faction', faction);
+    if (once) ps.set('once', 'true');
+    const q = ps.toString() ? `?${ps}` : '';
     return _request('POST', `/games/${gameId}/end-turn${q}`);
+  },
+  async tmImpulseDone(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/impulse/done${q}`, {});
+  },
+  async tmWaiting(gameId) {
+    return _request('GET', `/games/${gameId}/tm/waiting`);
   },
   async unpass(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

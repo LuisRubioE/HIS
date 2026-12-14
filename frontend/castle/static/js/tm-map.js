@@ -358,8 +358,31 @@ function naoSettlementBlock(to, picks) {
   if (picks.length > 1 || S.markers.some(m => m.kind === 'nao' && m.space === to)) return `A settlement holds at most one Nao (18.7).`;
   return null;
 }
+// The map without its units (Georgios, 14 Dec): units, leaders and Naos hidden from the
+// map only, a choice of this browser's; control markers and the boards stay.
+const HIDE_KEY = 'castle.tm.hideUnits';
+const UNIT_KINDS = new Set(['unit', 'leader', 'nao']);
+function unitsHidden() { try { return localStorage.getItem(HIDE_KEY) === '1'; } catch (_) { return false; } }
+function unitsToggle() {
+  const head = document.querySelector('#tm-board-section .pip-board-head');
+  if (!head || head.querySelector('#tm-units-toggle')) return;
+  const lab = document.createElement('label');
+  lab.className = 'text-xs'; lab.style.marginLeft = 'auto'; lab.style.cursor = 'pointer';
+  lab.title = 'Hide the units, leaders and Naos to see the map beneath (only on this screen; nothing changes in the game)';
+  lab.innerHTML = '<input type="checkbox" id="tm-units-toggle"> Show units';
+  head.style.display = 'flex'; head.style.alignItems = 'baseline'; head.style.gap = '.4rem';
+  head.appendChild(lab);
+  const box = lab.querySelector('input');
+  box.checked = !unitsHidden();
+  box.addEventListener('change', () => {
+    try { localStorage.setItem(HIDE_KEY, box.checked ? '0' : '1'); } catch (_) { /* private mode */ }
+    if (S) draw();
+  });
+}
 function draw() {
-  S.ctrl && S.ctrl.setMarkers(S.markers.filter(m => !(m.space === 'pope' && m.kind === 'control')).concat(derivedMarkers(), papalMarker(), cartMarkers()));
+  const hide = unitsHidden();
+  S.ctrl && S.ctrl.setMarkers(S.markers.filter(m => !(m.space === 'pope' && m.kind === 'control') && !(hide && UNIT_KINDS.has(m.kind)))
+    .concat(derivedMarkers(), papalMarker(), cartMarkers()));
   drawBoards();
 }
 
@@ -3102,6 +3125,7 @@ export async function renderTmMap(game, ctx) {
   syncVars();
   ensureBoardPieces();
   showTab(_tab);
+  unitsToggle();
   draw();
   renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPool(); renderPlague(); renderEvent();
   refreshWinAlert();
@@ -3380,6 +3404,11 @@ function renderImpulse() {
     h += `<div class="tm-row text-xs" style="margin-top:.2rem"><span class="tm-lbl">${ESC(PLAYER_LABEL[last.player] || last.player)}</span>
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
       · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
+    if (!ro && last.player === me && !last.done && ['ops', 'event', 'anticipation'].includes(last.kind)) {
+      h += `<div class="tm-row text-xs"><button class="btn-primary btn-sm" data-endimp="1" title="11.0: the journal tells everybody who is up next. With a resource in hand you are asked first whether to extend the impulse with it.">✔ End my impulse</button>
+        <span class="text-muted">${ESC(PLAYER_LABEL[st.current] || st.current || 'nobody')} is up next</span></div>`;
+    }
+    if (last.done) h += `<div class="tm-row text-xs text-muted">${ESC(PLAYER_LABEL[last.player] || last.player)} has ended its impulse.</div>`;
     if (!ro && last.player === me) h += menuHtml(last, used, total);
     else if (!ro && S.ctx.canEnable() && PLAYERS.includes(last.player)) h += modUndoHtml(last, used, total);
     if (!ro && last.player === me) {
@@ -3412,6 +3441,7 @@ function renderImpulse() {
   bar.hidden = false;
   bar.innerHTML = h;
   bar.querySelector('[data-senlis]')?.addEventListener('click', () => S.ctx.senlis());
+  bar.querySelector('[data-endimp]')?.addEventListener('click', () => S.ctx.endImpulse && S.ctx.endImpulse());
   bar.querySelector('[data-barcelona]')?.addEventListener('click', () => S.ctx.barcelona());
   bar.querySelector('[data-papwar]')?.addEventListener('click', async (ev) => {
     if (!confirm('Declare war on the Papacy? One random card from your hand is discarded (21.7).')) return;

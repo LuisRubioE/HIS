@@ -1032,3 +1032,29 @@ con los jugadores contestando como lo haría una persona. Errores reales corregi
 
 Artefactos de la propia auditoría, no del juego: French Court Intrigue (el número de casas depende del modo
 elegido) y The Plague (las dos casillas dependen de la primera) se validan al responder, como en la mesa.
+
+
+## 38. TM: fin de impulso, pase por impulso, a quién se espera; mapa sin unidades (14 de diciembre)
+
+Peticiones de la mesa (Gerry, Georgios) y decisión del dueño:
+- **A quién se espera.** Una barra fija arriba de la partida (`GET /tm/waiting`, `deck_engine.tm_waiting`) dice
+  la fase y a quién esperamos: el evento por contestar, la batalla, la Diplomacia, los Headlines, el Spring,
+  el impulso en curso (con los CP que le quedan) o el siguiente, el Invierno. En verde si es uno mismo.
+- **Terminar el impulso.** Botón «✔ End my impulse» en la barra del impulso (`POST /tm/impulse/done`,
+  `impulses.close`). El diario, y con él la notificación push, dice «X ends its impulse · Y is up next».
+  Antes, si el jugador tiene recursos en la mano, CASTLE pregunta si quiere extender el impulso con uno
+  (11.0), y avisa de los CP sin gastar, que se pierden (11.1). No se puede terminar con un evento o una
+  batalla pendientes. Las cartas de Respuesta no extienden un impulso (11.0: solo los recursos, y en
+  España y Francia las extensiones de su sección); se juegan fuera de turno.
+- **Pasar.** 11.0: «A power holding one or more cards that passes during an impulse does not have to
+  continue to pass». El botón Pass de TM pregunta: solo este impulso (`/end-turn?once=true`: el jugador no
+  queda marcado y vuelve a tener impulso) o el resto de la fase (el pase de siempre, que CASTLE salta). Sin
+  cartas en la mano el pase es siempre para el resto de la fase. La Fase de Acción termina cuando todos han
+  pasado en impulsos seguidos, contando a los que pasaron para el resto (`impulses.everyone_passed`,
+  `deck_engine._tm_phase_over_if_all_passed`, diario `tm_action_phase_over`); entonces empieza el Invierno.
+  Las condiciones para pasar (cartas Home, Mandatory, la Bula, límite de administración) valen para ambos.
+- **Mapa sin unidades.** Casilla «Show units» en la cabecera del mapa de TM (unidades, líderes y Naos) y
+  de IE (ejércitos, flotas, fuerzas expedicionarias): solo en esa pantalla (localStorage), nada cambia en
+  la partida. Las marcas de control y los tableros quedan.
+
+Pruebas: `tests/test_tm_impulse_flow.py`.

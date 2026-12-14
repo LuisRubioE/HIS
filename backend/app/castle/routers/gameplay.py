@@ -292,6 +292,7 @@ def play_card(
 def end_turn(
     game_id: int,
     faction: Optional[str] = Query(None),
+    once: bool = Query(False, description="TM: pass for this impulse only (11.0), not for the rest of the Action Phase"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -338,7 +339,7 @@ def end_turn(
         raise HTTPException(400, "The Spring deployments are not over yet: you cannot pass until they are.")
 
     try:
-        deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name)
+        deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name, once=once)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -2450,6 +2451,35 @@ def tm_cp(game_id: int, body: _TmCpIn, faction: Optional[str] = Query(None),
 
 class _TmEventCpIn(BaseModel):
     cp: int
+
+
+@router.post("/games/{game_id}/tm/impulse/done")
+def tm_impulse_done(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The player ends his impulse (11.0): the journal, and the push, says who is up next."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        st = deck_engine.tm_end_impulse(db, game, player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"impulse": st, "next": st.get("current")}
+
+
+@router.get("/games/{game_id}/tm/waiting")
+def tm_waiting(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Whom the table waits for, and for what (the top of the page)."""
+    game = _game_or_404(db, game_id)
+    return deck_engine.tm_waiting(db, game) or {}
 
 
 @router.post("/games/{game_id}/tm/event-cp")
