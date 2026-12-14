@@ -259,5 +259,35 @@ def test_the_alhambra_fits_only_the_muslim_and_never_warns():
     ft = W.group_from_turn({"TM-058": 1, "TM-060": 2, "TM-062": 3, "TM-048": 1})
     assert ft["impulse_start"] == 1 and ft["cancel"] == 1
     fh = W.from_hand("spain", 2, {"TM-061": 3, "TM-062": 3})
-    assert not any(c["nid"] in ("TM-001", "TM-008") for c in fh)
-    assert not next(c for c in fh if c["nid"] == "TM-061")["now"]
+    assert [c["nid"] for c in fh] == ["TM-062"] and not fh[0]["now"]       # Witchcraft: its own setting
+    assert W.group_from_turn({})["mercenary"] == 3
+    assert "crown" in W.groups_for("france") and "crown" not in W.groups_for("spain")
+    assert not W.alerts({}, "france", ["TM-008"])                            # a Home card: no warning
+
+
+def test_the_power_of_the_crown_is_asked_by_default_and_may_be_turned_off():
+    from app.castle.games.tm import windows as W
+    st = {"step": "t_crown", "mover": "spain", "to": None, "picks": [], "turn": 2}
+    assert W.wants({}, st, "france", lambda f, c: True)                     # held by default
+    assert not W.wants({}, st, "spain", lambda f, c: True)                  # France's only
+    gv = {W.PRIVATE_KEY: {"france": {"crown": "never"}}}
+    assert not W.wants(gv, st, "france", lambda f, c: True)
+
+
+def test_the_moment_before_an_impulse_for_mercenary_militias_and_boarding(new_game, db):
+    """The owner's request of 14 Dec 2026: the cards played "at any moment" pause, for whoever
+    wants it, before each impulse begins; held: only when the card could be played now."""
+    from app.castle.games.tm import windows as W
+    game, ps = _game(new_game, db)
+    gv = dict(game.game_variables or {})
+    gv[W.PRIVATE_KEY] = {"france": {"mercenary": "ask"}, "spain": {"boarding": "held"}}
+    gv["tm_impulse"] = {"turn": game.current_turn or 1, "n": 1, "current": "portugal", "passes": 0,
+                        "log": [{"n": 1, "player": "muslim", "kind": "ops", "card": "C", "cp": 2, "done": True}]}
+    game.game_variables = gv
+    db.commit()
+    play = de.tm_gate_playable(db, game, gv, "portugal")
+    assert not play("france", "TM-061")                  # Turn 1: Mercenary Militias not yet in play
+    de.tm_open_gate(db, game)
+    db.refresh(game)
+    g = de.tm_gate(game.game_variables, game.current_turn or 1)
+    assert g and g["waiting"] == ["france"]              # ask: always; Spain (held) has no card nor ship to board

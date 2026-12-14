@@ -615,7 +615,7 @@ def main(argv=None) -> int:
                 elif roll < 0.62:
                     c = rnd.choice(cards)
                     act(f, "POST", f"/games/{gid}/cards/{c['id']}/discard-hand")
-                elif roll < 0.72:
+                elif roll < 0.72 and a.code != "tm":    # TM: the free roller is the moderator's only
                     act(f, "POST", f"/games/{gid}/dice", json={"sides": 6, "count": rnd.randint(1, 4), "comment": "scripted"})
                 elif roll < 0.90:
                     board_edit(f)

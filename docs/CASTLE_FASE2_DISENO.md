@@ -1165,3 +1165,32 @@ las extensiones: un recurso (cualquiera que no haya pasado y haya jugado carta);
   natal castellano» (controlado por España). Si el diseñador quiso otra cosa, se ajusta.
 
 Pruebas: `tests/test_tm_spain_extension.py`.
+
+## 42. TM: preguntar al terminar el impulso, dados solo del moderador, lluvias en todo movimiento y las cartas «en cualquier momento» con su pausa (14 de diciembre)
+
+- **Terminar el impulso**: el diálogo de «End my impulse» aparece también sin recursos en la mano cuando España
+  puede extender de otra manera (líder a Canarias, tirada extra de la Mesta) o Francia puede firmar Senlis o
+  Barcelona; cada opción abre su panel.
+- **El lanzador libre de dados**: en TM solo el moderador (por si hubiera algo raro); el servidor rechaza
+  (`POST /dice`, 403) a los demás, no solo la página. El guion de los casos de repetición ya no tira con jugadores
+  en TM; los dos casos TM, regenerados.
+- **Torrential Rains en todo movimiento (13.1 paso 4, 16.1)**: un movimiento terrestre, haya enemigo o no, y un
+  movimiento naval sin enemigo abren la secuencia solo en su ventana de lluvias si alguien quiere que le
+  pregunten; si nadie, el movimiento ocurre sin pausa. Cada jugador la acota con sus condiciones: quién mueve, a qué
+  espacios («a Granada»), «a un espacio mío o de mi aliado», tamaño de la formación (`naval.may_sequence`).
+- **Las cartas que se juegan «en cualquier momento»** dejan de ser una lista sin ajuste. El momento antes de cada
+  impulso (`tm_open_gate`) pasa a tener cuatro grupos, cada uno con nunca / solo si tengo una que sirva / siempre
+  y la condición «de quién es el impulso que empieza»:
+  Strategic Foresight y Holy Inquisition; **Mercenary Militias** (desde el Turno 3; en batalla, su grupo de
+  siempre); **asalto inmediato** (Master of Siege Artillery, segunda opción, y Sabotaged Port Entrance);
+  **Boarding and Capture**. «Solo si tengo una que sirva» pregunta solo si la carta se puede jugar entonces
+  (`deck_engine.tm_gate_playable`): un asedio que lo permita (`assault.immediate_problem`), un barco del rival
+  en una zona con uno tuyo (`events.boarding_targets`), el turno de entrada, la Inquisición contra un cristiano.
+- **The Power of the Crown** (segunda opción, solo Francia): grupo propio; por defecto «solo si la tengo», como
+  antes; Francia puede ponerlo en nunca.
+- **Witchcraft** conserva su propio ajuste (contra qué cartas y de quién); el diálogo lo enlaza.
+- **The Alhambra** (tercera opción) ya estaba en la ventana tras la tirada del asalto.
+- Supuesto: «en cualquier momento» se ofrece entre impulsos; una pausa a mitad de impulso ajeno, tras cada
+  acción, pararía la mesa a cada paso. Si una carta concreta lo necesita, se añade su propio disparador.
+
+Pruebas: `tests/test_tm_impulse_flow.py`, `tests/test_tm_naval_transport_landing.py`, `tests/test_tm_dice_roller.py`.

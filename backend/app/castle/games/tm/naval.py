@@ -191,10 +191,10 @@ def intercept_candidates(gv, turn, to: str, powers, mover_player: str) -> List[d
     return sorted(out, key=lambda c: (order.get(c["player"], 9), c["space"]))
 
 
-def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
-    """Does this naval move open the 16.1 sequence? Ships (not a leader alone, not
-    a Nao) to an adjacent place with enemy ships, or into a Sea Zone where enemy
-    ships next to it may intercept."""
+def may_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
+    """A naval move the 16.1 sequence can carry: ships (not a leader alone, not a
+    Nao) of one player to an adjacent place, the engagement on. With no enemy to
+    answer it, it still opens for Torrential Rains when someone wants to be asked."""
     if not E.enabled(gv) or not picks:
         return False
     if any(mv.pick_cat(p) != "naval" or (p.get("item") or {}).get("kind") == "nao" for p in picks):
@@ -203,8 +203,17 @@ def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
         return False
     powers = _mover(picks)
     player = _player(powers[0]) if powers else None
-    if not player or to not in adjacent(gv, turn, frm, powers):
+    return bool(player) and to in adjacent(gv, turn, frm, powers)
+
+
+def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
+    """Does this naval move open the 16.1 sequence? Ships (not a leader alone, not
+    a Nao) to an adjacent place with enemy ships, or into a Sea Zone where enemy
+    ships next to it may intercept."""
+    if not may_sequence(gv, turn, frm, to, picks):
         return False
+    powers = _mover(picks)
+    player = _player(powers[0])
     if enemies_at(gv, to, powers, player):
         return True
     vertical = not any(_player(q) == player for q in ships(gv, to))

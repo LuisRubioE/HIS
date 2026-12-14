@@ -71,11 +71,27 @@ WINDOWS: Dict[str, tuple] = {
     # piracy (piracy.py)
     "p_rains": ("rains", ("TM-059",)),
     "x_rains": ("rains", ("TM-059",)),
-    # before an impulse begins (deck_engine.tm_open_gate; the owner's request of 14 Dec 2026)
+    # before an impulse begins (deck_engine.tm_open_gate; the owner's request of 14 Dec 2026):
+    # the moment between two impulses, which stands for "at any moment" too
     "i_gate": ("impulse_start", ("TM-058", "TM-060")),
+    "i_merc": ("mercenary", ("TM-061",)),
+    "i_assault": ("immediate_assault", ("TM-052", "TM-055")),
+    "i_board": ("boarding", ("TM-049",)),
+    # Tanto Monta, Monta Tanto played to retrieve a card (events._tanto_retrieve)
+    "t_crown": ("crown", ("TM-008",)),
 }
+# The steps of the moment before an impulse, one per group (deck_engine.tm_open_gate)
+GATE_STEPS = ("i_gate", "i_merc", "i_assault", "i_board")
+# A group only one player can ever use (a Home card)
+ONLY = {"crown": "france"}
+# A group's mode before the player chooses: never (11 Dec 2026), but France was always
+# asked for The Power of the Crown before it had a setting, and it is a Home card
+GROUP_DEFAULT = {"crown": "held"}
+# The parts of a condition that mean something for each group (the others: all four)
+COND_PARTS = {"impulse_start": ("movers",), "mercenary": ("movers",), "immediate_assault": ("movers",),
+              "boarding": ("movers",), "crown": ()}
 GROUPS = {
-    "rains": "Torrential Rains, before any roll: another player's move into the enemy, naval move, naval transport, assault or piracy",
+    "rains": "Torrential Rains, before any roll: another player's land move (any, into the enemy or not), naval move, naval transport, assault or piracy",
     "ambush": "Ambush, after a failed interception",
     "organized": "Organized Retreat, after a failed avoid battle",
     "pursuit": "Cavalry Pursuit, after avoid battle or a battle won",
@@ -87,26 +103,18 @@ GROUPS = {
     "sea_fog": "Sea Fog, after a naval interception or a failed naval avoid battle",
     "admiralty": "Admiralty, before (for the Nasrid) or after the roll of a naval combat",
     "impulse_start": "Strategic Foresight or Holy Inquisition, before another player's impulse begins",
+    "mercenary": "Mercenary Militias at any other moment: before each impulse begins (in a battle: the group of Nobles Return Home)",
+    "immediate_assault": "Master of Siege Artillery (second option) or Sabotaged Port Entrance, an immediate assault: before each impulse begins, while a siege allows one",
+    "boarding": "Boarding and Capture: before each impulse begins, while an opponent's Nao or squadron shares a zone with yours",
+    "crown": "The Power of the Crown (second option): when Spain plays Tanto Monta, Monta Tanto to retrieve a card",
 }
 
-# The response cards played from the hand, not in a window: where and when (the
-# Response cards management dialog lists them; the owner's request of 14 Dec 2026).
-# only: the one player who may hold it (a Home card).
+# The response cards whose pause is set elsewhere: Witchcraft has its own setting
+# (against which cards, played by whom), offered while it is in the hand.
 FROM_HAND = [
-    {"nid": "TM-049", "name": "Boarding and Capture",
-     "when": "From your hand, when an opponent's Nao or naval squadron shares a zone with yours."},
-    {"nid": "TM-052", "name": "Master of Siege Artillery (second option)",
-     "when": "At any moment: the immediate assault button of the siege list (a space besieged this impulse)."},
-    {"nid": "TM-055", "name": "Sabotaged Port Entrance",
-     "when": "At any moment, whoever's impulse it is: the immediate assault button of the siege list (a port)."},
-    {"nid": "TM-061", "name": "Mercenary Militias",
-     "when": "In a battle's window (group above), or from your hand at any other time."},
-    {"nid": "TM-062", "name": "Witchcraft",
-     "when": "Against a card another player plays: its own setting (Witchcraft ⚙), when CASTLE pauses for you; and in the battle windows (group above)."},
-    {"nid": "TM-001", "name": "The Alhambra of Granada (third option)", "only": "muslim",
-     "when": "In an assault on a Nasrid defender, after both sides roll: the window after the assault roll (group above)."},
-    {"nid": "TM-008", "name": "The Power of the Crown (second option)", "only": "france",
-     "when": "Against Tanto Monta, Monta Tanto played to retrieve a card: CASTLE always asks you then."},
+    {"nid": "TM-062", "name": "Witchcraft", "own_setting": True,
+     "when": "Against a card another player plays: its own setting (which cards, played by whom), offered while you hold it; "
+             "in the battle windows, the group of Ambush."},
 ]
 
 
@@ -164,22 +172,28 @@ def _raw(gv: dict, player: str) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
-def _entry(raw) -> tuple:
+def _entry(raw, group: Optional[str] = None) -> tuple:
     """A stored group: a bare mode (before 11 December 2026) or {"mode", "when"}."""
+    dflt = GROUP_DEFAULT.get(group or "", DEFAULT)
     if isinstance(raw, dict):
         mode = raw.get("mode")
-        return (mode if mode in MODES else DEFAULT), clean_rules(raw.get("when"))
-    return (raw if raw in MODES else DEFAULT), []
+        return (mode if mode in MODES else dflt), clean_rules(raw.get("when"))
+    return (raw if raw in MODES else dflt), []
+
+
+def groups_for(player: str) -> Dict[str, str]:
+    """The groups this player can use (not another player's Home card)."""
+    return {g: lbl for g, lbl in GROUPS.items() if ONLY.get(g, player) == player}
 
 
 def config(gv: dict, player: str) -> Dict[str, str]:
     raw = _raw(gv, player)
-    return {g: _entry(raw.get(g))[0] for g in GROUPS}
+    return {g: _entry(raw.get(g), g)[0] for g in GROUPS}
 
 
 def conditions(gv: dict, player: str) -> Dict[str, list]:
     raw = _raw(gv, player)
-    return {g: _entry(raw.get(g))[1] for g in GROUPS}
+    return {g: _entry(raw.get(g), g)[1] for g in GROUPS}
 
 
 def clean_rule(r) -> Optional[dict]:
@@ -266,7 +280,10 @@ def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool],
     if WINDOWS[step][0] in ALWAYS:
         # 12 Dec 2026: no pause for a player with no card in hand, or only their Home Card
         return has_cards is None or has_cards(player)
-    mode, when = _entry(_raw(gv, player).get(WINDOWS[step][0]))
+    g = WINDOWS[step][0]
+    if ONLY.get(g, player) != player:
+        return False
+    mode, when = _entry(_raw(gv, player).get(g), g)
     if mode == "never":
         return False
     if when and not any(matches(gv, st, player, r) for r in when):
@@ -295,8 +312,8 @@ def alerts(gv: dict, player: str, hand: List[str]) -> List[dict]:
     the game would not stop for them."""
     cfg, out = config(gv, player), []
     for g, cards in group_cards().items():
-        # not the Alhambra: a Home card, held from the start, would warn all game long
-        held = [c for c in cards if c in hand and (c != "TM-045" or player != "muslim") and c != "TM-001"]
+        # not the Alhambra nor the Power of the Crown: Home cards, held from the start, would warn all game long
+        held = [c for c in cards if c in hand and (c != "TM-045" or player != "muslim") and c not in ("TM-001", "TM-008")]
         if held and cfg[g] == "never":
             out.append({"group": g, "label": GROUPS[g], "cards": held})
     return out

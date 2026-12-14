@@ -11110,6 +11110,44 @@ def tm_gate(gv: dict, turn: int) -> Optional[dict]:
     return g if g.get("waiting") else None
 
 
+def tm_gate_playable(db: Session, game: models.CastleGame, gv: dict, nxt: str):
+    """Whether a card of the moment before nxt's impulse could be played now by its holder:
+    Holy Inquisition against a Christian power from Turn 2; Mercenary Militias from Turn 3;
+    an immediate assault while a siege allows one (assault.immediate_problem: a port for
+    Sabotaged Port Entrance, laid in the besieger's current impulse for Master of Siege
+    Artillery); Boarding and Capture while an opponent's ship shares a zone with yours."""
+    from .games.tm import sieges as _SG, assault as _AS, events as _tev
+    from .games.tm.engagement_db import impulses_of
+    turn = game.current_turn or 1
+    christian = nxt in ("portugal", "spain", "france")
+    memo: dict = {}
+
+    def assault_ok(card: str) -> bool:
+        if card not in memo:
+            ok = False
+            for sid, sg in _SG.sieges(gv).items():
+                imp = impulses_of(db, game, sg.get("besieger")) if sg.get("besieger") else 0
+                why = _AS.immediate_problem(gv, turn, sid, card, imp)
+                if why is None or why.get("ok"):
+                    ok = True
+                    break
+            memo[card] = ok
+        return memo[card]
+
+    def ok(f: str, c: str) -> bool:
+        if c == "TM-060":
+            return christian and turn >= 2
+        if c == "TM-061":
+            return turn >= 3
+        if c in ("TM-052", "TM-055"):
+            return assault_ok(c)
+        if c == "TM-049":
+            naos, sqs = _tev.boarding_targets(gv, f)
+            return bool(naos or sqs)
+        return True
+    return ok
+
+
 def tm_open_gate(db: Session, game: models.CastleGame) -> None:
     if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
         return
@@ -11125,15 +11163,14 @@ def tm_open_gate(db: Session, game: models.CastleGame) -> None:
     if old.get("turn") == turn and old.get("n") == st.get("n") and old.get("next") == nxt:
         return                                   # this moment has been had
     port = _EP(db, game, None, None)
-    christian = nxt in ("portugal", "spain", "france")
+    playable = tm_gate_playable(db, game, gv, nxt)
 
     def holds(f, c):
-        if c == "TM-060" and (not christian or turn < 2):
-            return False
-        return port.holds(f, c)
-    pseudo = {"step": "i_gate", "mover": nxt, "to": None, "picks": [], "turn": turn}
+        return port.holds(f, c) and playable(f, c)
     others = [p.faction for p in game.players if p.status == "confirmed" and p.faction in _imp.ORDER and p.faction != nxt]
-    waiting = [f for f in others if _W.wants(gv, pseudo, f, holds)]
+    waiting = [f for f in others
+               if any(_W.wants(gv, {"step": step, "mover": nxt, "to": None, "picks": [], "turn": turn}, f, holds)
+                      for step in _W.GATE_STEPS)]
     if not waiting:
         return                                   # nobody wants to be asked: the impulse begins at once
     gv[GATE] = {"turn": turn, "n": st.get("n"), "next": nxt, "waiting": waiting}

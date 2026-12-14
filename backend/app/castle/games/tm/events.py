@@ -4288,8 +4288,8 @@ def _algiers(port, player):
 
 
 # TM-049 Boarding and Capture (partial)
-def _boarding_begin(port, player):
-    gv = port.gv()
+def boarding_targets(gv, player) -> tuple:
+    """(Naos, squadron indexes) this player could board now: an opponent's, sharing a zone with his."""
     cat = de._tm_board_def()["catalog"]
     mine_zones = {m.get("space") for m in _ms(gv) if m.get("kind") == "nao" and XP.controller(gv, m.get("id")) == player} | \
                  {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns"
@@ -4300,6 +4300,13 @@ def _boarding_begin(port, player):
     sqs = [i for i, m in enumerate(_ms(gv)) if m.get("kind") == "unit" and m.get("space") in mine_zones
            and (cat.get(m.get("ctype")) or {}).get("unit") == "ns" and m.get("face") != "C"
            and E.player_of(E._power(m)) not in (player, None)]
+    return naos, sqs
+
+
+def _boarding_begin(port, player):
+    gv = port.gv()
+    naos, sqs = boarding_targets(gv, player)
+
     def _whose(n):
         b = _nao_on(gv, n).get("boarded")
         return PNAME.get(XP._owner(n)) + (f", boarded by {PNAME.get(b)}" if b else "")
@@ -4802,6 +4809,13 @@ def _crown_card(port, player):
 def _tanto_retrieve(port, player, p, answers):
     cid = int(_chosen(answers, _field(p, "card"))[0])
     crown = _crown_card(port, player)
+    if crown:
+        # France says whether CASTLE asks it here (Response cards management, group crown;
+        # held by default: asked while it holds the card)
+        from . import windows as W
+        st = {"step": "t_crown", "mover": player, "to": None, "picks": [], "turn": port.turn()}
+        if not W.wants(port.gv(), st, "france", lambda f, c: True):
+            crown = None
     if crown:
         # TM-008, second option: "Play as a response to cancel play of the Home Card
         # Tanto Monta, Monta Tanto if it was played to retrieve a card from the discard pile."

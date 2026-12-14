@@ -82,3 +82,59 @@ def test_torrential_rains_before_a_transport_with_no_enemy(new_game, admin_api, 
     r = spain("POST", f"/games/{gid}/tm/move", json={"from": "seville", "to": "lisbon", "picks": picks},
               params={"faction": "spain"}).json()
     assert (r.get("engagement") or {}).get("step") == "rains", r
+
+
+def _plain_move_game(new_game, admin_api, player_api, rains):
+    gv = {"tm_board": True, "tm_markers": copy.deepcopy(D["initial"]), "tm_rules": {"engagement": True}}
+    gv["tm_markers"] += [{"kind": "unit", "space": "seville", "ctype": "castile.inf.1", "v": 1, "face": "R"}]
+    g = new_game("tm")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})
+    muslim = player_api(f"p{FACTIONS['tm'].index('muslim') + 1}")
+    muslim("POST", f"/games/{gid}/tm/window-config", params={"faction": "muslim"}, json={"settings": {"rains": rains}})
+    return gid, player_api(f"p{FACTIONS['tm'].index('spain') + 1}"), muslim
+
+
+def test_torrential_rains_before_a_plain_land_move(new_game, admin_api, player_api):
+    """The owner's ruling of 14 Dec 2026 (13.1 step 4): any land move, into the enemy
+    or not, for whoever wants to be asked; nobody wanting it, the move just happens."""
+    picks = [{"cls": "castile|inf|R", "n": 1}]
+    gid, spain, muslim = _plain_move_game(new_game, admin_api, player_api, "ask")
+    r = spain("POST", f"/games/{gid}/tm/move", json={"from": "seville", "to": "cordoba", "picks": picks},
+              params={"faction": "spain"}).json()
+    assert (r.get("engagement") or {}).get("step") == "rains", r
+    gid, spain, _ = _plain_move_game(new_game, admin_api, player_api, "never")
+    r = spain("POST", f"/games/{gid}/tm/move", json={"from": "seville", "to": "cordoba", "picks": picks},
+              params={"faction": "spain"}).json()
+    assert not r.get("engagement") and r.get("text"), r
+
+
+def test_torrential_rains_only_where_the_player_says(new_game, admin_api, player_api):
+    """Asked only for moves to Granada: a move to Cordoba goes on without a pause."""
+    picks = [{"cls": "castile|inf|R", "n": 1}]
+    gid, spain, muslim = _plain_move_game(new_game, admin_api, player_api, "never")
+    muslim("POST", f"/games/{gid}/tm/window-config", params={"faction": "muslim"},
+           json={"settings": {"rains": {"mode": "ask", "when": [{"to": ["granada"]}]}}})
+    r = spain("POST", f"/games/{gid}/tm/move", json={"from": "seville", "to": "cordoba", "picks": picks},
+              params={"faction": "spain"}).json()
+    assert not r.get("engagement") and r.get("text"), r
+
+
+def test_torrential_rains_before_a_naval_move_with_no_enemy(new_game, admin_api, player_api):
+    """16.1 step: Torrential Rains may disrupt any naval move, enemy or not."""
+    gv = {"tm_board": True, "tm_markers": copy.deepcopy(D["initial"]), "tm_rules": {"engagement": True}}
+    gv["tm_markers"] += [{"kind": "unit", "space": "cadiz", "ctype": "spain.ns", "v": 1, "face": "S"}]
+    for ask, paused in (("ask", True), ("never", False)):
+        g = new_game("tm")
+        gid = g["id"]
+        admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": copy.deepcopy(gv)})
+        admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_rules": {"engagement": True, "enforce": False}}})
+        muslim = player_api(f"p{FACTIONS['tm'].index('muslim') + 1}")
+        muslim("POST", f"/games/{gid}/tm/window-config", params={"faction": "muslim"}, json={"settings": {"rains": ask}})
+        spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
+        r = spain("POST", f"/games/{gid}/tm/move", json={"from": "cadiz", "to": "palos", "picks": [{"cls": "spain|ns|S", "n": 1}]},
+                  params={"faction": "spain"}).json()
+        assert bool(r.get("engagement")) is paused, r
+        if paused:
+            assert r["engagement"]["step"] == "n_rains"

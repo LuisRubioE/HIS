@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=108';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=128';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=129';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1452,6 +1452,15 @@ function _tmCtx(game) {
     ruler: (f) => _effectiveRuler(currentGame || game, f),
     senlis: () => openSenlisModal(currentGame || game),
     spainExtend: () => openSpainExtendModal(currentGame || game),
+    witchcraftConfig: async () => {
+      const g = currentGame || game;
+      let c;
+      try { c = await CastleAPI.tmResponseConfig(g.id, activeFaction); } catch (e) { alert(e.message); return; }
+      if (!c.holds) { alert('Witchcraft is not in your hand: its setting is offered while you hold it.'); return; }
+      const names = {};
+      (c.options || []).forEach(o => { names[o.id] = o.name; });
+      _tmOpenResponseConfig(g, c, (nid) => nid === 'CP' ? 'any card played for its CP' : (names[nid] ? `${nid} ${names[nid]}` : nid));
+    },
     barcelona: () => openBarcelonaModal(currentGame || game, 'a'),
     barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
     endImpulse: () => _tmEndImpulse(currentGame || game),
@@ -1524,7 +1533,8 @@ async function _tmRenderWaiting(game) {
 // TM: the player ends his impulse (11.0). With a resource in hand it asks first whether
 // to extend the impulse with it; unspent CP are lost (11.1), it says so.
 async function _tmEndImpulse(game) {
-  const gv = (game || currentGame || {}).game_variables || {};
+  const g0 = game || currentGame || {};
+  const gv = g0.game_variables || {};
   const st = gv.tm_impulse || {};
   const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0] || {};
   const total = (last.cp || 0) + (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
@@ -1534,18 +1544,41 @@ async function _tmEndImpulse(game) {
     res = (await CastleAPI.getHand(currentGameId, activeFaction))
       .filter(c => c.state === 'in_hand' && ['naval', 'caravan'].includes(c.deck_type));
   } catch (_) { res = []; }
+  if (last.no_extend) res = [];
+  // 11.0: Spain may also extend by a leader to the Canaries (16.3) or the extra Mesta
+  // roll (20.9); France by signing the Treaty of Barcelona or of Senlis (21.7)
+  const other = [];
+  if (activeFaction === 'spain' && !last.no_extend && !(last.extensions || []).length) {
+    try {
+      const o = await CastleAPI.tmSpainExtendOptions(currentGameId, 'spain');
+      if (o.ok && (o.canary || []).length) other.push({ label: 'Extend: move a leader to the Canaries (free)', value: 'special', why: 'move a Castilian leader to a Canary port at no cost (16.3)' });
+      if (o.ok && (o.mesta || {}).ok) other.push({ label: 'Extend: the extra Mesta roll', value: 'special', why: 'take the extra Mesta roll, with your militias in Brittany (20.9)' });
+    } catch (_) { /* nothing offered */ }
+  }
+  if (activeFaction === 'france' && !last.no_extend) {
+    if (_tmSenlisOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Senlis', value: 'senlis', why: 'sign the Treaty of Senlis (21.7)' });
+    if (_tmBarcelonaOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Barcelona', value: 'barcelona', why: 'sign the Treaty of Barcelona (21.7)' });
+  }
   const lost = left ? `<p>${left} CP of this impulse are still unspent: they are lost when it ends (11.1).</p>` : '';
-  if (res.length && !last.no_extend) {
+  if (res.length || other.length) {
+    const lines = [];
+    if (res.length) lines.push(`You hold ${res.length} resource${res.length > 1 ? 's' : ''} (${res.map(c => esc((c.card || {}).name || 'resource')).join(', ')}).
+        You may extend this impulse by playing one (11.0); an action repeated with its CP may cost 1 CP more.`);
+    if (other.length) lines.push(`${res.length ? 'Or, instead, you may extend it' : 'You may extend it'} to ${other.map(o => o.why).join(', or ')}.`);
+    const sp = other.filter(o => o.value === 'special');     // Spain: one button opens both ways
+    const opts = [...(sp.length === 1 ? sp : sp.length ? [{ label: 'Extend without a resource (Canaries, Mesta)', value: 'special' }] : []),
+                  ...other.filter(o => o.value !== 'special')];
     const v = await _choiceDialog({
       title: 'End your impulse?',
-      html: `<p>You hold ${res.length} resource${res.length > 1 ? 's' : ''} (${res.map(c => esc((c.card || {}).name || 'resource')).join(', ')}).
-        You may extend this impulse by playing one (11.0); an action repeated with its CP may cost 1 CP more.</p>${lost}`,
-      options: [{ label: 'Extend: play a resource', value: 'extend' },
-                ...(activeFaction === 'spain' && !last.special_ext ? [{ label: 'Extend without a resource (Canaries, Mesta)', value: 'special' }] : []),
+      html: `${lines.map(l => `<p>${l}</p>`).join('')}${lost}`,
+      options: [...(res.length ? [{ label: 'Extend: play a resource', value: 'extend' }] : []),
+                ...opts.map(o => ({ label: o.label, value: o.value })),
                 { label: 'No, end my impulse', value: 'end', primary: true }],
     });
     if (v === 'extend') { qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    if (v === 'special') { openSpainExtendModal(game || currentGame); return; }
+    if (v === 'special') { openSpainExtendModal(g0); return; }
+    if (v === 'senlis') { openSenlisModal(g0); return; }
+    if (v === 'barcelona') { openBarcelonaModal(g0, 'a'); return; }
     if (v !== 'end') return;
   } else if (left && !confirm(`End your impulse? ${left} CP are still unspent: they are lost (11.1).`)) {
     return;

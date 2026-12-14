@@ -1472,6 +1472,10 @@ def roll_dice(
 ):
     game = _get_game_or_404(db, game_id)
     _assert_participant(game, current_user)
+    # TM: the server rolls every die of the rules (verifiable, in the journal); the free
+    # roller is only the moderator's way out by hand (12 and 14 Dec 2026)
+    if game.game_type_code == "tm" and not any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
+        raise HTTPException(403, "In Tanto Monta the server rolls the dice of the rules; the free dice roller is only the moderator's")
     sides = max(2, min(20, data.sides))
     count = max(1, min(20, data.count))
 

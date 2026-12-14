@@ -368,9 +368,10 @@ def end_turn(
 
 
 def _tm_rains_wanted(db, game, gv: dict, frm: str, to: str, picks: list) -> bool:
-    """A naval transport with no enemy to answer it still opens the Torrential Rains
-    window when another player wants to be asked there (the owner's request of 14 Dec
-    2026: Torrential Rains before a naval transport too, before any roll)."""
+    """A land move or naval transport with no enemy to answer it still opens the
+    Torrential Rains window when another player wants to be asked there (the owner's
+    requests of 14 Dec 2026: before a naval transport too, and any land move, 13.1
+    step 4; each player narrows it with his conditions: into my spaces, to a city...)."""
     from ..games.tm import windows as W, engagement as tm_eng
     from ..games.tm.engagement_db import DbPort as _EP
     mover = tm_eng.mover_player(gv, picks)
@@ -1877,7 +1878,9 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         data = data.model_copy(update={"picks": voyage["picks"]})
         gv = game.game_variables or {}
     from ..games.tm import naval as tm_naval
-    if tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
+    if tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks) \
+            or (chk is not None and tm_naval.may_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks)
+                and _tm_rains_wanted(db, game, gv, data.from_, data.to, data.picks)):
         # 16.1: a naval move the enemy may answer (interception, avoid battle, naval combat)
         if tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1):
             chk = None
@@ -1892,8 +1895,13 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         from ..games.tm.windows import public as _public
         return {"engagement": _public(st), "text": None}
     transport = _tm_move_action(chk, data.picks) == "naval_transport"
+    # 13.1 step 4: Torrential Rains may answer any Move action, into the enemy or not (the
+    # owner's ruling of 14 Dec 2026); each player says when it pauses for him (windows.py)
+    sp_def = deck_engine._tm_board_def()["spaces"]
+    land_move = chk is not None and data.from_ in sp_def and data.to in sp_def \
+        and any(tm_moves.pick_cat(p) == "land" for p in data.picks)
     if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks, transport=transport) \
-            or (transport and tm_eng.enabled(gv) and _tm_rains_wanted(db, game, gv, data.from_, data.to, data.picks)):
+            or ((transport or land_move) and tm_eng.enabled(gv) and _tm_rains_wanted(db, game, gv, data.from_, data.to, data.picks)):
         # 13.1: the enemy may answer this move (interception, avoid battle...); 16.3 step 3: a naval
         # transport into the enemy lands as a move
         if tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1):
@@ -2076,8 +2084,9 @@ def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
     g = deck_engine.tm_gate(gv, turn)
     gate = None
     if g and faction in (g.get("waiting") or []):
-        fit = [c for c in ("TM-058", "TM-060") if c in names
-               and (c != "TM-060" or (turn >= 2 and g["next"] in ("portugal", "spain", "france")))]
+        playable = deck_engine.tm_gate_playable(db, game, gv, g["next"])
+        cards = [c for step in W.GATE_STEPS for c in W.WINDOWS[step][1]]
+        fit = [c for c in dict.fromkeys(cards) if c in names and playable(faction, c)]
         gate = {"next": g["next"], "cards": [{"nid": c, "name": names[c]} for c in fit]}
     return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts, "assault_cards": held,
             "pass_plan": (gv.get("tm_pass_plan") or {}).get(faction),    # a pass decided ahead (deck_engine.tm_pass)
@@ -2098,7 +2107,9 @@ def tm_window_config_get(
     if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
     return {**_tm_window_cfg_out(db, game, game.game_variables or {}, faction),
-            "groups": W.GROUPS, "always": W.ALWAYS, "modes": list(W.MODES), "players": list(W.PLAYERS)}
+            "groups": W.groups_for(faction), "always": W.ALWAYS, "modes": list(W.MODES), "players": list(W.PLAYERS),
+            "cond_parts": {g: list(p) for g, p in W.COND_PARTS.items()},
+            "gate_groups": sorted({W.WINDOWS[s][0] for s in W.GATE_STEPS})}
 
 
 @router.post("/games/{game_id}/tm/window-config")

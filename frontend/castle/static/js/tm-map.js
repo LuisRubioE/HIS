@@ -1296,20 +1296,23 @@ async function openWindowConfig(focus) {
   const places = [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name }))]
     .sort((x, y) => x.name.localeCompare(y.name));
   const byName = Object.fromEntries(places.map(p => [p.name.toLowerCase(), p.id]));
+  // the parts of a condition that mean something for a group (cond_parts; none listed: all four)
+  const parts = (g) => (cfg.cond_parts || {})[g] || ['movers', 'to', 'mine', 'min_units'];
+  const gateG = new Set(cfg.gate_groups || []);
   const ruleHtml = (g, r, i) => `<div class="tm-win-rule" style="border:1px solid var(--border,#ccc);border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
       <div class="tm-row"><strong style="flex:1">Condition ${i + 1}</strong><button class="btn-ghost btn-sm" data-rdel="${g}:${i}" title="Remove this condition">✕</button></div>
-      <div>Who moves: ${cfg.players.map(p => `<label style="margin-right:.5rem"><input type="checkbox" data-rmov="${g}:${i}:${p}" ${(r.movers || []).includes(p) ? 'checked' : ''}> ${ESC(PLAYER_LABEL[p] || p)}</label>`).join('')}<span class="text-muted">(none ticked: anyone)</span></div>
-      <div>Into: ${(r.to || []).map((sid, k) => `<span class="tm-chip" style="display:inline-block;border:1px solid var(--border,#ccc);border-radius:9px;padding:0 .4rem;margin:.1rem">${ESC(placeName(sid))} <a href="#" data-rto-del="${g}:${i}:${k}" title="Remove">✕</a></span>`).join('')}
+      <div>${gateG.has(g) ? 'Whose impulse begins' : 'Who moves'}: ${cfg.players.map(p => `<label style="margin-right:.5rem"><input type="checkbox" data-rmov="${g}:${i}:${p}" ${(r.movers || []).includes(p) ? 'checked' : ''}> ${ESC(PLAYER_LABEL[p] || p)}</label>`).join('')}<span class="text-muted">(none ticked: anyone)</span></div>
+      ${parts(g).includes('to') ? `<div>Into: ${(r.to || []).map((sid, k) => `<span class="tm-chip" style="display:inline-block;border:1px solid var(--border,#ccc);border-radius:9px;padding:0 .4rem;margin:.1rem">${ESC(placeName(sid))} <a href="#" data-rto-del="${g}:${i}:${k}" title="Remove">✕</a></span>`).join('')}
         <input list="tm-win-places" data-rto-in="${g}:${i}" placeholder="a space or Sea Zone" style="width:12rem"> <button class="btn-ghost btn-sm" data-rto-add="${g}:${i}">Add</button> <span class="text-muted">(none: anywhere)</span></div>
       <div><label><input type="checkbox" data-rmine="${g}:${i}" ${r.mine ? 'checked' : ''}> into a space of mine or my ally's (controlled by us, or with our units in it)</label></div>
-      <div>A formation of more than <input type="number" min="0" max="99" data-rmin="${g}:${i}" value="${r.min_units || ''}" style="width:4rem"> units <span class="text-muted">(empty: any size)</span></div>
+      <div>A formation of more than <input type="number" min="0" max="99" data-rmin="${g}:${i}" value="${r.min_units || ''}" style="width:4rem"> units <span class="text-muted">(empty: any size)</span></div>` : ''}
     </div>`;
   const groupHtml = (g, label) => {
     const rs = rules[g] || [], on = open.has(g);
     return `<div class="tm-win-group" data-group="${g}" style="border-bottom:1px solid var(--border,#ddd);padding:.25rem 0">
       <div class="tm-row text-xs"><span style="flex:1">${ESC(label)}${rs.length ? `<br><span class="text-muted">only when: ${rs.map(winRuleText).map(ESC).join(' · or · ')}</span>` : ''}</span>
         <select data-g="${g}">${cfg.modes.map(m => `<option value="${m}" ${modes[g] === m ? 'selected' : ''}>${ESC(WIN_LBL[m] || m)}</option>`).join('')}</select>
-        <button class="btn-ghost btn-sm" data-gopen="${g}" title="Ask only in some moves: who moves, where, how big">Conditions${rs.length ? ` (${rs.length})` : ''} ${on ? '▴' : '▾'}</button></div>
+        ${parts(g).length ? `<button class="btn-ghost btn-sm" data-gopen="${g}" title="${gateG.has(g) ? 'Ask only before the impulses of some players' : 'Ask only in some moves: who moves, where, how big'}">Conditions${rs.length ? ` (${rs.length})` : ''} ${on ? '▴' : '▾'}</button>` : ''}</div>
       ${on ? `<div class="text-xs" style="margin:.2rem 0 .3rem 1rem">
         ${modes[g] === 'never' ? '<div class="text-muted">This group is set to never: its conditions count only once you choose another mode.</div>' : ''}
         ${rs.length ? '<div class="text-muted">Any one condition is enough; the parts of a condition must all hold.</div>' : '<div class="text-muted">No conditions: the mode applies to every move.</div>'}
@@ -1320,7 +1323,7 @@ async function openWindowConfig(focus) {
   const alertsHtml = () => (cfg.alerts || []).length ? `<div class="tm-win-warn text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.4rem .5rem;margin-bottom:.5rem">
       ⚠ You hold ${winAlertsByCard(cfg.alerts).map(a => `<strong>${ESC(a.name)}</strong> (${a.labels.map(ESC).join('; ')})`).join(', ')}, set to never: the game will not stop for you. Choose another mode below.</div>` : '';
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Response cards management (${ESC(PLAYER_LABEL[me])})</div>
-    <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:52rem">When a move into the enemy or a battle reaches a card window, it waits only for the players who want to be asked. Everything starts at never. Nobody else sees these settings, nor who a window waits for.</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:52rem">When a move, a battle, an assault or the moment before an impulse reaches a card window, it waits only for the players who want to be asked. <strong>Only when I hold a card that fits</strong> asks you only when one of your cards could be played right then. Everything starts at never (The Power of the Crown: only when held). Nobody else sees these settings, nor who a window waits for.</div>
     ${Object.keys(cfg.always || {}).length ? `<div class="text-xs" style="margin-bottom:.5rem;max-width:52rem">⚔ The Combat cards are not response cards: in every battle of yours CASTLE asks you for them, unless your hand is empty or holds only your Home Card.</div>` : ''}
     <div id="tm-win-alerts">${alertsHtml()}</div>
     <datalist id="tm-win-places">${places.map(p => `<option value="${ESC(p.name)}"></option>`).join('')}</datalist>
@@ -1335,8 +1338,9 @@ async function openWindowConfig(focus) {
     const lbl = (g, l) => (cfg.group_labels || {})[g] || l;
     list.innerHTML = Object.entries(cfg.groups).filter(([g]) => (ft[g] || 1) <= now).map(([g, label]) => groupHtml(g, lbl(g, label))).join('')
       + (later.length ? `<div class="text-muted text-xs" style="margin-top:.3rem">Later in the game: ${later.map(([g, l]) => `${ESC(l)} (from Turn ${ft[g]})`).join('; ')}.</div>` : '')
-      + (hand.length ? `<div class="section-title" style="margin:.7rem 0 .2rem;font-size:.85rem">Played from your hand, at their moment (no setting)</div>
-        ${hand.map(c => `<div class="tm-row text-xs" style="padding:.15rem 0"><span style="flex:1"><strong>${ESC(c.name)}</strong>: ${ESC(c.when)}</span></div>`).join('')}` : '');
+      + (hand.length ? `<div class="section-title" style="margin:.7rem 0 .2rem;font-size:.85rem">With a setting of its own</div>
+        ${hand.map(c => `<div class="tm-row text-xs" style="padding:.15rem 0"><span style="flex:1"><strong>${ESC(c.name)}</strong>: ${ESC(c.when)}</span>
+          ${c.own_setting && S.ctx.witchcraftConfig ? `<button class="btn-ghost btn-sm" data-own="${ESC(c.nid)}">Set up ${ESC(c.name)}…</button>` : ''}</div>`).join('')}` : '');
     if (focus) { list.querySelector(`[data-group="${focus}"]`)?.scrollIntoView({ block: 'center' }); focus = null; }
   };
   const at = (k) => { const [g, i, x] = k.split(':'); return [g, +i, x]; };
@@ -1360,6 +1364,7 @@ async function openWindowConfig(focus) {
     if (t.dataset.gopen) { const g = t.dataset.gopen; open.has(g) ? open.delete(g) : open.add(g); draw(); }
     else if (t.dataset.radd) { const g = t.dataset.radd; (rules[g] = rules[g] || []).push({}); draw(); }
     else if (t.dataset.rdel) { const [g, i] = at(t.dataset.rdel); rules[g].splice(i, 1); draw(); }
+    else if (t.dataset.own) S.ctx.witchcraftConfig();
     else if (t.dataset.rtoAdd) addPlace(t.dataset.rtoAdd);
     else if (t.dataset.rtoDel) { e.preventDefault(); const [g, i, k] = at(t.dataset.rtoDel); rules[g][i].to.splice(+k, 1); draw(); }
   });
@@ -1402,7 +1407,7 @@ function renderWinAlert() {
   const gt = _winAlert.gate;
   const gateHtml = gt ? `<div class="tm-row text-xs" style="background:#e8f4ff;color:#123;border:1px solid #8bb8e8;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
     <span style="flex:1">⏳ <strong>${ESC(PLAYER_LABEL[gt.next] || gt.next)}'s impulse is about to begin.</strong> ${(gt.cards || []).length
-      ? `You may play ${gt.cards.map(c => `<strong>${ESC(c.name)}</strong>`).join(' or ')} now, from your hand.`
+      ? `You may play ${gt.cards.map(c => `<strong>${ESC(c.name)}</strong>`).join(' or ')} now${gt.cards.some(c => ['TM-052', 'TM-055'].includes(c.nid)) ? ' (an immediate assault: its button in the siege list; the rest from your hand)' : ', from your hand'}.`
       : 'You asked to be asked here (Response cards management).'} Nobody else sees that CASTLE waits for you.</span>
     <span class="tm-acts"><button class="btn-primary btn-sm" id="tm-gate-go">Let it begin</button></span></div>` : '';
   const al = winAlertsByCard(_winAlert.alerts);
