@@ -128,6 +128,7 @@
       p.addEventListener('click', () => click(z.id));
     }));
     def.boxes.forEach(b => {
+      if (b.kind === 'turn') return;          // the Turn marker's places: drawn from the game, nothing to click
       const r = svg('rect', { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: 8, class: 'tm-hit tm-hit-box' }, hits);
       r.dataset.place = b.id;
       r.dataset.place = b.id;

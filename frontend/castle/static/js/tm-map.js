@@ -346,6 +346,9 @@ function colonyAt(place) {
 }
 function derivedMarkers() {
   const out = [];
+  // the Turn marker on the Turn Track, from the game's turn (it stays once the game is over)
+  const t = Math.max(1, Math.min(7, S.game.current_turn || 1));
+  if (S.def.pieces.turn && S.def.boxes.some(b => b.id === `turn.${t}`)) out.push({ kind: 'piece', type: 'turn', space: `turn.${t}`, derived: true, title: `Turn ${t}` });
   Object.entries(colonies()).forEach(([name, c]) => {
     const where = c.type === 'caravan' ? CARAVAN_BOX[name] : name;
     if (!where) return;
@@ -1084,7 +1087,7 @@ function wirePanel(box) {
 // VP depot and the Papal Curia (the Pope's box follows the Papacy's ally)
 function holdsUnits(id) {
   const box = S.def.boxes.find(b => b.id === id);
-  return !box || (box.kind !== 'noble' && box.kind !== 'depot' && box.kind !== 'cart' && id !== 'pope');
+  return !box || (box.kind !== 'noble' && box.kind !== 'depot' && box.kind !== 'cart' && box.kind !== 'turn' && id !== 'pope');
 }
 
 // 20.9: when a foreign war is over, France's units on the card go back to
@@ -2384,7 +2387,7 @@ function allDestinations(exclude, m) {
   if (house) return `<optgroup label="${ESC(trackBoxes(house)[0]?.name.split(':')[0] || 'Loyalty track')}">${trackBoxes(house).filter(b => b.id !== exclude)
     .map(b => `<option value="${b.id}"${b.id === want ? ' selected' : ''}>${ESC(b.name.split(': ').slice(1).join(': ') || b.name)}</option>`).join('')}</optgroup>`;
   const groups = S.def.panels.filter(p => p.id !== 'minors').map(p => [p.name, p.slots.filter(b => b.id !== exclude && b.accept === 'treaty').map(b => [b.id, b.name])]);
-  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope' && b.kind !== 'cart' && b.kind !== 'noble').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
+  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope' && b.kind !== 'cart' && b.kind !== 'noble' && b.kind !== 'turn').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
   groups.push(['Off-board boxes', S.def.virtualBoxes.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
   groups.push(['Main map: spaces', S.def.spaces.map(s => [s.id, s.name]).sort((a, b) => a[1].localeCompare(b[1]))]);
   return groups.map(([g, os]) => `<optgroup label="${ESC(g)}">${os.map(([v, n]) => `<option value="${v}"${v === want ? ' selected' : ''}>${ESC(n)}</option>`).join('')}</optgroup>`).join('');
@@ -3310,7 +3313,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=28');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=29');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

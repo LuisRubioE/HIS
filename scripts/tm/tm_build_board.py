@@ -386,8 +386,11 @@ adjacency = seas['adjacency']
 # Holding boxes painted on the board (positions from the module's regions)
 reg = {r['name'].strip(): (r['x'], r['y']) for r in vassal['regions']}
 boxes = [
-    # the turn numbers and the Returning Units box under them (read off the art)
-    {'id': 'turn_track', 'name': 'Turn Track · Returning Units', 'x': 886, 'y': 287, 'w': 735, 'h': 313},
+    # the Returning Units box, and over it the turn numbers, where the Turn marker
+    # is drawn from the game's turn (read off the art)
+    {'id': 'turn_track', 'name': 'Turn Track · Returning Units', 'x': 888, 'y': 345, 'w': 722, 'h': 201},
+    *[{'id': f'turn.{n}', 'name': f'Turn Track: Turn {n}', 'x': x, 'y': 178, 'w': 104, 'h': 97, 'kind': 'turn'}
+      for n, x in zip(range(1, 8), (570, 675, 781, 886, 992, 1096, 1199))],
     {'id': 'fez_caravan', 'name': 'Fez Caravan', 'x': reg['Fez CARAVAN'][0], 'y': reg['Fez CARAVAN'][1], 'w': 130, 'h': 130},
     {'id': 'marrakech_caravan', 'name': 'Marrakech Caravan', 'x': reg['Marrakesh CARAVAN'][0], 'y': reg['Marrakesh CARAVAN'][1], 'w': 130, 'h': 130},
     {'id': 'tlemcen_caravan', 'name': 'Tlemcen Caravan', 'x': reg['TLEMCEN CARAVAN'][0], 'y': reg['TLEMCEN CARAVAN'][1], 'w': 130, 'h': 130},
