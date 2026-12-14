@@ -1239,3 +1239,13 @@ Sigue permitido a propósito: quien acaba de jugar una carta de respuesta actúa
 (`impulses.may_spend`), sin comprobar que haga solo lo que dice la carta.
 
 Pruebas: `tests/test_tm_step3_closed.py`, `tests/test_tm_impulse_flow.py`, `tests/test_rules_tm_assault.py`.
+
+## 45. TM: tras la rendición catalana, sin marcador hexagonal en las casillas catalanas (14 de diciembre)
+
+Tras la rendición de Cataluña (22.1), una casilla de origen catalán sin marcador es de Aragón: las cinco son
+también de origen aragonés (`deck_engine._tm_home_now`, en el servidor, en los PV y en el mapa). Un marcador
+español en Lérida o Puigcerdà, que no tienen forma impresa, sobra y se quita solo tras cada escritura
+(`deck_engine.tm_catalan_tidy`, `castle/derived.py`), también en partidas ya en curso. Barcelona, Vic y Ampurias
+conservan el cuadrado o el triángulo de España, como cualquier clave o casilla estratégica de origen español.
+
+Pruebas: `tests/test_tm_catalan_markers.py`.
