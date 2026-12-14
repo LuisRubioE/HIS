@@ -1349,8 +1349,13 @@ async function openWindowConfig(focus) {
         <button class="btn-ghost btn-sm" data-radd="${g}">+ Add a condition</button></div>` : ''}
     </div>`;
   };
-  const alertsHtml = () => (cfg.alerts || []).length ? `<div class="tm-win-warn text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.4rem .5rem;margin-bottom:.5rem">
-      ⚠ You hold ${winAlertsByCard(cfg.alerts).map(a => `<strong>${ESC(a.name)}</strong> (${a.labels.map(ESC).join('; ')})`).join(', ')}, set to never: the game will not stop for you. Choose another mode below.</div>` : '';
+  const alertsHtml = () => {
+    const all = winAlertsByCard(cfg.alerts), muted = winMuted();
+    const live = all.filter(a => !muted.includes(a.card)), quiet = all.filter(a => muted.includes(a.card));
+    return (live.length ? `<div class="tm-win-warn text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.4rem .5rem;margin-bottom:.5rem">
+      ⚠ You hold ${live.map(a => `<strong>${ESC(a.name)}</strong> (${a.labels.map(ESC).join('; ')})`).join(', ')}, set to never: the game will not stop for you. Choose another mode below.</div>` : '')
+      + (quiet.length ? `<div class="text-xs text-muted" style="margin-bottom:.5rem">🔕 Set to never, and you asked not to be warned: ${quiet.map(a => `<strong>${ESC(a.name)}</strong> <button class="btn-ghost btn-sm" data-win-unmute="${ESC(a.card)}">Warn me again</button>`).join(' · ')}</div>` : '');
+  };
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Response cards management (${ESC(PLAYER_LABEL[me])})</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:52rem">When a move, a battle, an assault or the moment before an impulse reaches a card window, it waits only for the players who want to be asked. <strong>Only when I hold a card that fits</strong> asks you only when one of your cards could be played right then. Everything starts at never (The Power of the Crown: only when held). Nobody else sees these settings, nor who a window waits for.</div>
     ${Object.keys(cfg.always || {}).length ? `<div class="text-xs" style="margin-bottom:.5rem;max-width:52rem">⚔ The Combat cards are not response cards: in every battle of yours CASTLE asks you for them, unless your hand is empty or holds only your Home Card.</div>` : ''}
@@ -1398,6 +1403,10 @@ async function openWindowConfig(focus) {
     else if (t.dataset.rtoDel) { e.preventDefault(); const [g, i, k] = at(t.dataset.rtoDel); rules[g][i].to.splice(+k, 1); draw(); }
   });
   draw();
+  box.querySelector('#tm-win-alerts').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-win-unmute]'); if (!b) return;
+    setWinMuted(b.dataset.winUnmute, false); box.querySelector('#tm-win-alerts').innerHTML = alertsHtml(); renderWinAlert();
+  });
   box.querySelector('#tm-win-save').addEventListener('click', async () => {
     try {
       const out = await S.ctx.api.tmWindowConfigSet(S.game.id, me, modes, rules);
@@ -1409,6 +1418,17 @@ async function openWindowConfig(focus) {
 // for me. A line above the map says so while it lasts, and a pop-up asks once per
 // card and group whether to change it (backend windows.alerts).
 let _winAlert = { key: null, alerts: [] };
+// A card the player chose to keep at never without being warned again: per game and
+// power, in this browser only (the table, 14 Dec 2026). Response cards management
+// lists them and can bring the warning back.
+const winMuteKey = () => `tm-win-mute:${S.game.id}:${S.ctx.faction()}`;
+function winMuted() {
+  try { const v = JSON.parse(localStorage.getItem(winMuteKey()) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+}
+function setWinMuted(card, on) {
+  const s = new Set(winMuted()); if (on) s.add(card); else s.delete(card);
+  try { localStorage.setItem(winMuteKey(), JSON.stringify([...s])); } catch (_) { /* private mode */ }
+}
 function winAlertsByCard(alerts) {      // [{name, labels, groups}]: a card may fit two groups
   const out = new Map();
   (alerts || []).forEach(a => a.cards.forEach((c, i) => {
@@ -1439,12 +1459,14 @@ function renderWinAlert() {
       ? `You may play ${gt.cards.map(c => `<strong>${ESC(c.name)}</strong>`).join(' or ')} now${gt.cards.some(c => ['TM-052', 'TM-055'].includes(c.nid)) ? ' (an immediate assault: its button in the siege list; the rest from your hand)' : ', from your hand'}.`
       : 'You asked to be asked here (Response cards management).'} Nobody else sees that CASTLE waits for you.</span>
     <span class="tm-acts"><button class="btn-primary btn-sm" id="tm-gate-go">${gt.kind === 'action' ? 'Let it go on' : 'Let it begin'}</button></span></div>` : '';
-  const al = winAlertsByCard(_winAlert.alerts);
+  const muted = winMuted();
+  const al = winAlertsByCard(_winAlert.alerts).filter(a => !muted.includes(a.card));
   el.innerHTML = al.length ? `<div class="tm-row text-xs" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36a;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
-    <span style="flex:1">⚠ You hold ${al.map(a => `<strong>${ESC(a.name)}</strong>`).join(', ')}, but ${al.length === 1 ? 'it is' : 'they are'} set to <strong>never</strong> in Response cards management: the game will not stop for you.</span>
+    <span style="flex:1">⚠ You hold ${al.map(a => `<strong>${ESC(a.name)}</strong><button class="btn-ghost btn-sm" data-win-mute="${ESC(a.card)}" title="Keep it at never and stop warning me about this card" aria-label="Stop warning me about ${ESC(a.name)}" style="padding:0 .25rem;margin-left:.1rem">✕</button>`).join(', ')}, but ${al.length === 1 ? 'it is' : 'they are'} set to <strong>never</strong> in Response cards management: the game will not stop for you.</span>
     <button class="btn-secondary btn-sm" data-win-fix="${ESC(al[0].groups[0])}">Change…</button></div>` : '';
   el.innerHTML = gateHtml + el.innerHTML;
   el.querySelector('[data-win-fix]')?.addEventListener('click', (e) => openWindowConfig(e.currentTarget.dataset.winFix));
+  el.querySelectorAll('[data-win-mute]').forEach(b => b.addEventListener('click', (e) => { setWinMuted(e.currentTarget.dataset.winMute, true); renderWinAlert(); }));
   el.querySelector('#tm-gate-go')?.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
     try { await S.ctx.api.tmImpulseGate(S.game.id, { action: 'pass' }, S.ctx.faction()); } catch (err) { alert(err.message); }
@@ -1455,17 +1477,23 @@ function popWinAlert(me) {
   const seenKey = `tm-win-alert:${S.game.id}:${me}`;
   let seen = [];
   try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch (_) { seen = []; }
-  const fresh = (_winAlert.alerts || []).filter(a => a.cards.some(c => !seen.includes(`${a.group}:${c}`)));
+  const muted = winMuted();
+  const fresh = (_winAlert.alerts || []).filter(a => a.cards.some(c => !muted.includes(c) && !seen.includes(`${a.group}:${c}`)));
   if (!fresh.length || document.getElementById('tm-win-pop')) return;
   const mark = () => {
     const all = new Set(seen); (_winAlert.alerts || []).forEach(a => a.cards.forEach(c => all.add(`${a.group}:${c}`)));
     try { localStorage.setItem(seenKey, JSON.stringify([...all])); } catch (_) { /* private mode */ }
   };
   const [box, close] = modal(`<div id="tm-win-pop"><div class="section-title" style="margin-bottom:.4rem">⚠ A response card set to never</div>
-    <div class="text-xs" style="max-width:34rem">${winAlertsByCard(fresh).map(a => `You hold <strong>${ESC(a.name)}</strong>. Its card window${a.labels.length > 1 ? 's' : ''} (<em>${a.labels.map(ESC).join('</em>; <em>')}</em>) ${a.labels.length > 1 ? 'are' : 'is'} set to <strong>never</strong>, so the game will not stop for you to play it.`).join('<br>')}
+    <div class="text-xs" style="max-width:34rem">${winAlertsByCard(fresh).filter(a => !muted.includes(a.card)).map(a => `You hold <strong>${ESC(a.name)}</strong>. Its card window${a.labels.length > 1 ? 's' : ''} (<em>${a.labels.map(ESC).join('</em>; <em>')}</em>) ${a.labels.length > 1 ? 'are' : 'is'} set to <strong>never</strong>, so the game will not stop for you to play it.
+      <br><label class="text-muted"><input type="checkbox" data-win-mute-pop="${ESC(a.card)}"> Keep it at never and don't warn me about this card again</label>`).join('<br>')}
     <br><br>Do you want to change it? You can ask to be asked only when you hold it, always, or only in some moves (who moves, where, how big).</div>
     <div style="margin-top:.7rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel id="tm-win-keep">Keep never</button> <button class="btn-primary btn-sm" id="tm-win-change">Change it…</button></div></div>`);
   mark();                          // asked once; the line above the map stays while it lasts
+  box.querySelector('#tm-win-keep').addEventListener('click', () => {
+    box.querySelectorAll('[data-win-mute-pop]:checked').forEach(c => setWinMuted(c.dataset.winMutePop, true));
+    renderWinAlert();
+  });
   box.querySelector('#tm-win-change').addEventListener('click', () => { close(); openWindowConfig(fresh[0].group); });
 }
 // Sieges (backend castle/games/tm/sieges.py): who besieges what, and a

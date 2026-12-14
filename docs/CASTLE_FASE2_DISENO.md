@@ -1279,3 +1279,17 @@ Beltraneja (TM-004) ofrecía en cada 6 las casillas de los demás 6, que luego r
 
 Pruebas: `tests/test_tm_victory_log_order.py`, `tests/test_tm_winter_moves.py`,
 `test_rules_tm_events.py::test_joanna_each_six_offers_only_its_own_space`.
+
+### 46.1 El marcador de turno, el depósito de PV y el aviso de "never" descartable
+
+- **Marcador de turno.** Nunca se había dibujado. `tm-board.json` trae ahora las casillas `turn.1..7`
+  (tipo `turn`, sin zona de clic ni destino de movimiento) y `derivedMarkers()` pone el marcador en
+  `turn.{current_turn}`; sigue ahí cuando la partida acaba.
+- **Depósito de PV (3×7).** Tampoco se dibujaba. Las casillas `depot.1..21` reciben todo marcador de PV
+  que no esté ya en un Power Board (ni en un almacén, ni en un PV condicional; el de la resistencia nazarí
+  solo mientras no esté en juego), repartidos a partes iguales.
+- **Aviso de "never" por carta.** La línea sobre el mapa tiene una ✕ por carta y el aviso emergente una
+  casilla "Keep it at never and don't warn me about this card again". Se guarda en este navegador, por
+  partida y potencia (`localStorage` `tm-win-mute:{juego}:{potencia}`); Response cards management lista
+  aparte las cartas silenciadas con un botón "Warn me again". No cambia nada en el servidor: la carta
+  sigue en never y la ventana no espera a ese jugador.
