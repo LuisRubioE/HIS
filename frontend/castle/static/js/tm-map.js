@@ -349,6 +349,7 @@ function derivedMarkers() {
   // the Turn marker on the Turn Track, from the game's turn (it stays once the game is over)
   const t = Math.max(1, Math.min(7, S.game.current_turn || 1));
   if (S.def.pieces.turn && S.def.boxes.some(b => b.id === `turn.${t}`)) out.push({ kind: 'piece', type: 'turn', space: `turn.${t}`, derived: true, title: `Turn ${t}` });
+  out.push(...depotPieces());
   Object.entries(colonies()).forEach(([name, c]) => {
     const where = c.type === 'caravan' ? CARAVAN_BOX[name] : name;
     if (!where) return;
@@ -356,6 +357,24 @@ function derivedMarkers() {
     if (c.resource_id != null) out.push({ kind: 'status', space: where, type: c.type === 'caravan' ? 'resource_caravan' : 'resource_naval' });
   });
   return out;
+}
+// The VP depot (the 3 × 7 boxes under the crown): every VP marker nobody holds yet,
+// that is, not on a Power Board (VP markers box, a conditional VP in force, the
+// Nasrid Resistance). The noble houses' VP live on their loyalty tracks.
+function depotPieces() {
+  const depot = S.def.boxes.filter(b => b.kind === 'depot');
+  const V = S.vars?.vp?.cur;
+  if (!depot.length || !V) return [];
+  const held = new Set();
+  PLAYERS.forEach(p => {
+    (V.store[p] || []).forEach(it => it.type && held.add(it.type));
+    condVP(p).forEach(x => x.type && held.add(x.type));
+  });
+  if (((S.game.game_variables || {}).tm_nasrid_resistance || []).length) held.add('vp_nasrid_res');
+  const free = Object.entries(S.def.pieces).filter(([t, pc]) => pc.group === 'vp' && !t.startsWith('noble_vp_') && !held.has(t)).map(([t]) => t);
+  const per = Math.max(1, Math.ceil(free.length / depot.length));
+  return free.map((t, i) => ({ kind: 'piece', type: t, space: depot[Math.min(depot.length - 1, Math.floor(i / per))].id, derived: true,
+    title: `${S.def.pieces[t].name}: still in the VP depot` }));
 }
 function colonyAtId(place) { return S.def.settlements.some(t => t.id === place) || Object.values(CARAVAN_BOX).includes(place); }
 // 18.7 and events such as Lion of the Seas: a settlement holds at most one Nao,
