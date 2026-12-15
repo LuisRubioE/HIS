@@ -1287,7 +1287,10 @@ Pruebas: `tests/test_tm_victory_log_order.py`, `tests/test_tm_winter_moves.py`,
   `turn.{current_turn}`; sigue ahí cuando la partida acaba.
 - **Depósito de PV (3×7).** Tampoco se dibujaba. Las casillas `depot.1..21` reciben todo marcador de PV
   que no esté ya en un Power Board (ni en un almacén, ni en un PV condicional; el de la resistencia nazarí
-  solo mientras no esté en juego), repartidos a partes iguales.
+  solo mientras no esté en juego), repartidos a partes iguales. Desde el 15 de diciembre se reparten por
+  turnos (uno a cada casilla, y vuelta a empezar), así ninguna queda vacía, y dentro de cada casilla se
+  colocan en cuadrícula (2 × 2 con los 84 marcadores del juego) en lugar de en abanico, que los sacaba de
+  la casilla.
 - **Aviso de "never" por carta.** La línea sobre el mapa tiene una ✕ por carta y el aviso emergente una
   casilla "Keep it at never and don't warn me about this card again". Se guarda en este navegador, por
   partida y potencia (`localStorage` `tm-win-mute:{juego}:{potencia}`); Response cards management lista

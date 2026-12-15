@@ -372,8 +372,8 @@ function depotPieces() {
   });
   if (((S.game.game_variables || {}).tm_nasrid_resistance || []).length) held.add('vp_nasrid_res');
   const free = Object.entries(S.def.pieces).filter(([t, pc]) => pc.group === 'vp' && !t.startsWith('noble_vp_') && !held.has(t)).map(([t]) => t);
-  const per = Math.max(1, Math.ceil(free.length / depot.length));
-  return free.map((t, i) => ({ kind: 'piece', type: t, space: depot[Math.min(depot.length - 1, Math.floor(i / per))].id, derived: true,
+  // dealt round the boxes in turn, so every box holds about the same and none is left empty
+  return free.map((t, i) => ({ kind: 'piece', type: t, space: depot[i % depot.length].id, derived: true,
     title: `${S.def.pieces[t].name}: still in the VP depot` }));
 }
 function colonyAtId(place) { return S.def.settlements.some(t => t.id === place) || Object.values(CARAVAN_BOX).includes(place); }
