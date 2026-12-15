@@ -1452,6 +1452,11 @@
   },
   {
    "a": "Braga",
+   "b": "Braganza",
+   "kind": "road"
+  },
+  {
+   "a": "Braga",
    "b": "Oporto",
    "kind": "road"
   },
@@ -2017,11 +2022,6 @@
   },
   {
    "a": "Lleida",
-   "b": "Tarragona",
-   "kind": "road"
-  },
-  {
-   "a": "Lleida",
    "b": "Vic",
    "kind": "road"
   },
@@ -2198,6 +2198,11 @@
   {
    "a": "Otranto",
    "b": "Taranto",
+   "kind": "road"
+  },
+  {
+   "a": "Palos",
+   "b": "Sevilla",
    "kind": "road"
   },
   {
