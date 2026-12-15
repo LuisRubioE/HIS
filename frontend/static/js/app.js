@@ -4155,8 +4155,10 @@ async function loadAdmin() {
             <button class="btn btn-ghost btn-sm" onclick="openUserModal(null)">+ Create account</button>
           </div>
           <div class="adm-tools-row">
+            <!-- Searches, not logins: read-only until focused (and flagged for password
+                 managers) so the browser does not autofill the admin's own email here -->
             <label class="adm-search"><span class="sr-only">Search players</span>
-              <input type="search" id="adm-q" placeholder="Search by name, email, phone, flag or city" autocomplete="off"></label>
+              <input type="text" inputmode="search" id="adm-q" name="adm-q" placeholder="Search by name, email, phone, flag or city" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-form-type="other" data-1p-ignore="true" onfocus="this.removeAttribute('readonly')" readonly></label>
             <label><span class="sr-only">Status</span><select id="adm-status">
               <option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option>
               <option value="staff">Admins and moderators</option></select></label>
@@ -4646,8 +4648,8 @@ async function loadLog() {
               <optgroup label="Accounts">${LOG_TYPES.slice(0, 13).map(([k, i, l]) => `<option value="${k}">${i} ${l}</option>`).join("")}</optgroup>
               <optgroup label="The rest">${LOG_TYPES.slice(13).map(([k, i, l]) => `<option value="${k}">${i} ${l}</option>`).join("")}</optgroup>
             </select></label>
-          <label class="log-field"><span>Account</span><input type="search" name="user" placeholder="Name, email or number" autocomplete="off"></label>
-          <label class="log-field"><span>Done by</span><input type="search" name="actor" placeholder="Name, email, or “system”" autocomplete="off"></label>
+          <label class="log-field"><span>Account</span><input type="text" inputmode="search" name="user" placeholder="Name, email or number" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-form-type="other" data-1p-ignore="true" onfocus="this.removeAttribute('readonly')" readonly></label>
+          <label class="log-field"><span>Done by</span><input type="text" inputmode="search" name="actor" placeholder="Name, email, or “system”" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-form-type="other" data-1p-ignore="true" onfocus="this.removeAttribute('readonly')" readonly></label>
           <label class="log-field log-field-date"><span>From</span><input type="date" name="from"></label>
           <label class="log-field log-field-date"><span>To</span><input type="date" name="to"></label>
           <div class="log-buttons">
