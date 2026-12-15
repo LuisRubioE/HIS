@@ -1387,6 +1387,9 @@ td > .faction-artoquids::before, td > .faction-fatimids::before {
 /* Reading the history is not touching the game: the "Show full log" button
    stays for observers (its modal mounts on <body>, outside this rule). */
 #screen-game.observer-ro .log-expand-btn { display: block !important; }
+/* The off-board boxes under the TM and PIP maps are <button>s only so that a
+   click opens their panel, like a space on the map: the observer sees them. */
+#screen-game.observer-ro .tm-vbox { display: flex !important; }
 /* A site admin who is not seated at the table still enters as an observer,
    but keeps the table-management controls: delete, rename, change player,
    add moderator. The server authorises these for admins independently. */
