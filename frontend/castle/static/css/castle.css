@@ -1422,7 +1422,16 @@ td > .faction-artoquids::before, td > .faction-fatimids::before {
 /* Selectors that only choose what to look at stay usable: the power whose
    force pool is shown, and the log filters. */
 #screen-game.observer-ro #tm-pool-power,
-#screen-game.observer-ro select[id^="log-filter-"] { pointer-events: auto; opacity: 1; }
+#screen-game.observer-ro select[id^="log-filter-"],
+#screen-game.observer-ro #tm-units-toggle,
+#screen-game.observer-ro #ie-units-toggle,
+#screen-game.observer-ro #pip-city-search,
+#screen-game.observer-ro #cos-loc-search { pointer-events: auto; opacity: 1; }
+/* Buttons that carry what the board says: PIP's diplomatic status cells (shown,
+   still not clickable: the grid is look-only) and the keys per power (a click
+   only explains what one key more or less would mean). */
+#screen-game.observer-ro .pip-dip-cell { display: inline-block !important; cursor: default; }
+#screen-game.observer-ro .pip-keys-item { display: inline-flex !important; pointer-events: auto; }
 
 /* ── Rejected-change notice (first change wins) ──────────────────────────── */
 /* NB: .castle-notice is the site footer (legal notice) — never reuse it. */
