@@ -60,7 +60,7 @@
         : { id: s.id, name: s.name, x: s.x, y: s.y, r: s.r, kind: 'space' };
     });
     def.seas.forEach(z => { if (z.label) out[z.id] = { id: z.id, name: z.name, x: z.label[0], y: z.label[1] - 90, r: 60, kind: 'sea' }; });
-    def.boxes.forEach(b => { out[b.id] = { id: b.id, name: b.name, x: b.x, y: b.y, r: 50, kind: 'box', w: b.w, h: b.h, grid: b.kind === 'depot' }; });
+    def.boxes.forEach(b => { out[b.id] = { id: b.id, name: b.name, x: b.x, y: b.y, r: 50, kind: 'box', w: b.w, h: b.h }; });
     (def.settlements || []).forEach(t => { out[t.id] = { id: t.id, name: t.name, x: t.x, y: t.y, r: t.r, kind: 'settlement' }; });
     return out;
   }
@@ -207,17 +207,6 @@
         const ships = sorted.filter(isShip);
         const g = svg('g', { class: 'tm-stack' }, layer);
         g.addEventListener('click', () => click(pid));
-        if (p.grid) {   // the VP depot: its counters side by side inside the box, never spilling out
-          const cols = Math.ceil(Math.sqrt(ms.length)), rows = Math.ceil(ms.length / cols);
-          const cell = Math.min((p.w - 8) / cols, (p.h - 8) / rows), size = cell * 0.94;
-          ms.forEach((m, i) => {
-            const a = artOf(def, m); if (!a) return;
-            const cx = p.x + ((i % cols) - (cols - 1) / 2) * cell, cy = p.y + (Math.floor(i / cols) - (rows - 1) / 2) * cell;
-            art({ href: a.src, x: cx - size / 2, y: cy - size / 2, width: size, height: size, class: 'tm-ctr' }, g);
-          });
-          svg('title', {}, g).textContent = `${p.name}: ${ms.map(m => (def.pieces[m.type] || {}).name || m.type).join(', ')}`;
-          return;
-        }
         // control and status markers sit on the space, side by side
         flat.forEach((m, i) => {
           const a = artOf(def, m); if (!a) return;

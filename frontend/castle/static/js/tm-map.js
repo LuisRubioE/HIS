@@ -358,23 +358,34 @@ function derivedMarkers() {
   });
   return out;
 }
-// The VP depot (the 3 × 7 boxes under the crown): every VP marker nobody holds yet,
-// that is, not on a Power Board (VP markers box, a conditional VP in force, the
-// Nasrid Resistance). The noble houses' VP live on their loyalty tracks.
+// The VP depot (the 3 × 7 boxes under the crown) holds the 21 one-time VP markers of
+// the map's spaces. Each has its own box for the whole game, so a box is empty only
+// while its marker is held (on a Power Board, or a conditional VP in force), and
+// comes back to the same box if it is lost. A space's markers (one per power that
+// can take it) sit side by side in one row; Ragusa's four take a row and a half.
+// Read row by row: depot.1 is the top left box. Within a space, impulse order.
+const DEPOT_LAYOUT = [
+  'vp_ragusa_m', 'vp_ragusa_p', 'vp_ragusa_s',
+  'vp_ragusa_f', 'vp_naples_s', 'vp_naples_f',
+  'vp_roussillon_s', 'vp_roussillon_f', 'vp_milan_f',
+  'vp_oran_m', 'vp_oran_s', 'vp_metz_f',
+  'vp_bejaia_m', 'vp_bejaia_s', 'vp_tunis',
+  'vp_anfa_m', 'vp_anfa_p', 'vp_gibraltar',
+  'vp_granada', 'vp_zahara', 'vp_otranto',
+];
 function depotPieces() {
-  const depot = S.def.boxes.filter(b => b.kind === 'depot');
   const V = S.vars?.vp?.cur;
-  if (!depot.length || !V) return [];
+  if (!V || !S.def.boxes.some(b => b.id === 'depot.1')) return [];
   const held = new Set();
   PLAYERS.forEach(p => {
     (V.store[p] || []).forEach(it => it.type && held.add(it.type));
     condVP(p).forEach(x => x.type && held.add(x.type));
   });
-  if (((S.game.game_variables || {}).tm_nasrid_resistance || []).length) held.add('vp_nasrid_res');
-  const free = Object.entries(S.def.pieces).filter(([t, pc]) => pc.group === 'vp' && !t.startsWith('noble_vp_') && !held.has(t)).map(([t]) => t);
-  // dealt round the boxes in turn, so every box holds about the same and none is left empty
-  return free.map((t, i) => ({ kind: 'piece', type: t, space: depot[i % depot.length].id, derived: true,
-    title: `${S.def.pieces[t].name}: still in the VP depot` }));
+  const rous = roussillonHolder();   // worked out from Perpignan and Céret, not kept in a store
+  if (rous) held.add(rous === 'spain' ? 'vp_roussillon_s' : 'vp_roussillon_f');
+  return DEPOT_LAYOUT.map((t, i) => [t, `depot.${i + 1}`])
+    .filter(([t]) => S.def.pieces[t] && !held.has(t))
+    .map(([t, box]) => ({ kind: 'piece', type: t, space: box, derived: true, title: `${S.def.pieces[t].name}: still in the VP depot` }));
 }
 function colonyAtId(place) { return S.def.settlements.some(t => t.id === place) || Object.values(CARAVAN_BOX).includes(place); }
 // 18.7 and events such as Lion of the Seas: a settlement holds at most one Nao,

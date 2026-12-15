@@ -1285,12 +1285,14 @@ Pruebas: `tests/test_tm_victory_log_order.py`, `tests/test_tm_winter_moves.py`,
 - **Marcador de turno.** Nunca se había dibujado. `tm-board.json` trae ahora las casillas `turn.1..7`
   (tipo `turn`, sin zona de clic ni destino de movimiento) y `derivedMarkers()` pone el marcador en
   `turn.{current_turn}`; sigue ahí cuando la partida acaba.
-- **Depósito de PV (3×7).** Tampoco se dibujaba. Las casillas `depot.1..21` reciben todo marcador de PV
-  que no esté ya en un Power Board (ni en un almacén, ni en un PV condicional; el de la resistencia nazarí
-  solo mientras no esté en juego), repartidos a partes iguales. Desde el 15 de diciembre se reparten por
-  turnos (uno a cada casilla, y vuelta a empezar), así ninguna queda vacía, y dentro de cada casilla se
-  colocan en cuadrícula (2 × 2 con los 84 marcadores del juego) en lugar de en abanico, que los sacaba de
-  la casilla.
+- **Depósito de PV (3×7).** Tampoco se dibujaba. Corregido el 15 de diciembre (el primer intento
+  metía los 84 marcadores de PV sin dueño, en abanico, y se salían de las casillas): el depósito guarda
+  solo los 21 marcadores de PV de espacios, los que se ganan una sola vez (Granada, Anfa, Gibraltar,
+  Otranto, Zahara, Túnez, Orán, Béjaïa, Nápoles, Milán, Metz, Rosellón, Ragusa), uno por casilla, a su
+  tamaño normal. Cada uno tiene su casilla fija para toda la partida (`DEPOT_LAYOUT` en `tm-map.js`),
+  así que el hueco que queda es el del marcador que alguien tiene, y vuelve a la misma casilla si lo
+  pierde. Los de un mismo espacio van seguidos en una fila (Ragusa, con cuatro, ocupa fila y media).
+  Los demás PV no se dibujan en el mapa: se ven en los Power Boards y en la lista de PV.
 - **Aviso de "never" por carta.** La línea sobre el mapa tiene una ✕ por carta y el aviso emergente una
   casilla "Keep it at never and don't warn me about this card again". Se guarda en este navegador, por
   partida y potencia (`localStorage` `tm-win-mute:{juego}:{potencia}`); Response cards management lista
