@@ -234,8 +234,10 @@ def _canary_move(gv, turn, frm: str, to: str, powers) -> bool:
 # (game_variables.tm_rules.enforce). Hard: what the server judges with no doubt
 # (the map, the formation, the Plague, sieges, the impulse's own record, the land
 # Strait, Gibraltar under the truce, the Moriscos, Borgia, Alcaçovas, other players'
-# ports; the owner's ruling of 14 Dec 2026). Still warnings: the diplomatic states
-# of 13.1 (neither at war nor allied), under discussion.
+# ports; the owner's ruling of 14 Dec 2026), and the diplomatic states of 13.1
+# (neither at war nor allied: the owner's ruling of 15 Dec 2026, once the special
+# cases were checked: Gibraltar under the truce, one Spain, the locked wars of the
+# Beltranejos and Catalonia, the Papacy's spaces allied to France by TM-010).
 
 class Hard(str):
     """A warning the rules leave no doubt about."""
@@ -320,11 +322,12 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     from .spring import italy_allied_gv                # TM-010: the Papacy's spaces allied to France this turn
     if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl) \
             and not any(italy_allied_gv(gv, turn, q, to, ctrl) for q in powers):
-        warn.append(f"{mv.place_name(to)} is held by {mv.power_name(ctrl)}, and you are neither at war nor allied with it (13.1)")
+        warn.append(Hard(f"{mv.place_name(to)} is held by {mv.power_name(ctrl)}, and you are neither at war nor allied with it (13.1)"))
     # the units already there (13.1)
     here = {q: f for q, f in E.land_at(gv, to).items()
             if q not in powers and q not in INDEPENDENT and (f["units"] or f["leaders"])
-            and not (gib and q in ("castile", "nasrid"))}
+            and not (gib and q in ("castile", "nasrid"))
+            and not (q == "papacy" and any(italy_allied_gv(gv, turn, p, to, ctrl) for p in powers))}   # TM-010: an allied space
     if here:
         allies = [q for q in here if _on_side(gv, powers, q)]
         enemies = [q for q in here if _enemy(gv, powers, q)]
@@ -344,13 +347,13 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         if sides_ok or enemy_side:
             pass
         elif others:
-            warn.append(f"{mv.place_name(to)} holds units of {', '.join(mv.power_name(q) for q in others)}, "
-                        f"with whom you are neither at war nor allied (13.1)")
+            warn.append(Hard(f"{mv.place_name(to)} holds units of {', '.join(mv.power_name(q) for q in others)}, "
+                             f"with whom you are neither at war nor allied (13.1)"))
         elif allies and enemies:
-            warn.append(f"{mv.place_name(to)} holds both allied and enemy units, and not as besieged and besiegers (13.1)")
+            warn.append(Hard(f"{mv.place_name(to)} holds both allied and enemy units, and not as besieged and besiegers (13.1)"))
         elif between:
-            warn.append(f"{mv.place_name(to)} is a fortified space where one {'ally' if allies else 'enemy'} "
-                        f"besieges another (13.1)")
+            warn.append(Hard(f"{mv.place_name(to)} is a fortified space where one {'ally' if allies else 'enemy'} "
+                             f"besieges another (13.1)"))
     if leaders and not units:
         if _enemy(gv, powers, ctrl) or any(_enemy(gv, powers, q) for q in here):
             warn.append(Hard("army leaders without land units may not enter an enemy space or a space with enemy units (13.1)"))

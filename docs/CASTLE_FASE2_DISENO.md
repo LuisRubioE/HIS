@@ -1089,8 +1089,12 @@ Decisiones del dueño tras la partida de staging (Portugal pasó fuera de turno 
   tras Alcaçovas, los Moriscos (una activación por turno, solo en casillas nazaríes; Portugal y Francia solo
   los atacan en casillas castellanas o nazaríes), Borgia, Gibraltar en tregua (nazaríes desde Sohail,
   Castilla desde Jerez, ni aragoneses ni norteafricanos), los puertos de otro jugador sin naves enemigas, el
-  líder naval que quedaría solo. Siguen como aviso, en discusión, los estados diplomáticos de 13.1 (entrar
-  donde hay o manda alguien con quien no se está en guerra ni aliado).
+  líder naval que quedaría solo. **Desde el 15 de diciembre también los estados diplomáticos de 13.1**
+  (entrar donde manda o hay tropas de alguien con quien no se está en guerra ni aliado, o en una plaza donde
+  un aliado sitia a otro aliado, o un enemigo a otro), por decisión del responsable una vez comprobados los
+  casos especiales: Gibraltar en tregua, «una sola España», las guerras bloqueadas de los Beltranejos y
+  Cataluña, y The Rise of France (TM-010), cuyas casillas papales cuentan como aliadas también para las
+  tropas papales que hay dentro (antes solo para el control). Pruebas en `tests/test_rules_tm_movecheck.py`.
 - **Permiso de paso** (`games/tm/passage.py`, `POST /tm/passage`). El Estrecho de Gibraltar (Tánger, Ceuta,
   Gibraltar), el de Mesina y el Guadalquivir (Jerez, 16.8: solo un aliado que lo controle, y diciendo que
   sí). Un jugador pide; los que pueden conceder (quien controla esas casillas, en el Guadalquivir solo un

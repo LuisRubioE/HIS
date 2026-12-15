@@ -1,6 +1,7 @@
 """TM move checks (castle/games/tm/movecheck.py; Phase 2, PR 5): each rule of 13,
 13.1, 5.1, 16.1 and 16.3 where it holds and where it is broken, on the real map.
-They only warn: the move itself is made by castle/games/tm/moves.py."""
+What the rules leave no doubt about is Hard (refused to a player when the game
+enforces the rules); the move itself is made by castle/games/tm/moves.py."""
 import copy
 
 from app.castle import deck_engine as de
@@ -441,3 +442,37 @@ def test_no_passage_asked_by_who_holds_it():
         raise AssertionError("Castile holds Gibraltar")
     except PS.Refused as e:
         assert "need no passage" in str(e)
+
+
+# ── 13.1 is preceptive (the owner's ruling of 15 Dec 2026), with its special cases ──
+
+def test_the_diplomatic_states_of_13_1_refuse_the_move():
+    a, x = _road()
+    gv = _gv(_unit(a))
+    _set(gv, x, "nasrid")                                             # neither at war nor allied: refused
+    assert any("neither at war nor allied" in w for w in _chk(gv, a, x, INF)["hard"])
+    gv = _gv(_unit(a), _unit(x, "north_africa.inf.1"))                # their units inside: refused
+    assert any("neither at war nor allied" in w for w in _chk(gv, a, x, INF)["hard"])
+
+
+def test_one_spain_and_the_locked_wars_are_open():
+    a, x = _road()
+    gv = _gv(_unit(a), _unit(x, "aragon.inf.1"))
+    _set(gv, x, "aragon")                                             # one Spain: Aragon is the same player
+    assert not _chk(gv, a, x, INF)["hard"]
+    for locked in ("beltranejos", "catalonia"):                       # locked into their wars with Castile (20.4, 20.8)
+        gv = _gv(_unit(a), _unit(x, f"{locked}.inf.1"))
+        _set(gv, x, locked)
+        assert not _chk(gv, a, x, INF)["hard"], locked
+
+
+def test_the_rise_of_france_makes_the_papal_spaces_allied():
+    from app.castle.games.tm import spring as SP
+    a, x = _road()
+    gv = _gv(_unit(a, "france.inf.1"), _unit(x, "papacy.reg.2-1", face=None))
+    _set(gv, a, "france")
+    _set(gv, x, "papacy")
+    fr = [{"cls": "france|inf|R", "n": 1}]
+    assert _chk(gv, a, x, fr)["hard"]                     # without the card: neither at war nor allied
+    gv[SP.RISE] = {"turn": 1}                                         # TM-010 this turn
+    assert not _chk(gv, a, x, fr)["hard"]
