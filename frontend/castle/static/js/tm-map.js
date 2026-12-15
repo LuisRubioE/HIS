@@ -2144,7 +2144,7 @@ function minorPieces() {
   const out = [], M = S.vars.minors.cur;
   MINORS.forEach(m => {
     const st = M[m];
-    PLAYERS.forEach(p => out.push({ kind: 'piece', type: `infl_${m}_${p}`, space: st.resolved ? `mp.${m}.res` : `mp.${m}.${st.infl[p]}`,
+    PLAYERS.filter(p => !(st.banned || []).includes(p)).forEach(p => out.push({ kind: 'piece', type: `infl_${m}_${p}`, space: st.resolved ? `mp.${m}.res` : `mp.${m}.${st.infl[p]}`,
       derived: true, solid: true, title: `${PLAYER_LABEL[p]}: ${st.resolved ? 'resolved this turn' : 'influence ' + st.infl[p]}` }));
     const c = minorControl(m);
     if (c && S.def.pieces['hex_' + c]) out.push({ kind: 'piece', type: 'hex_' + c, space: `mp.${m}.ctl`, derived: true, solid: true, title: `Allied to ${powerName(c)}` });
@@ -2160,7 +2160,15 @@ function renderMinors() {
   const wrap = document.getElementById('tm-minors-body');
   if (!wrap || !S) return;
   const M = S.vars.minors.cur, ro = S.ctx.readOnly(), pope = currentPope();
-  wrap.innerHTML = '<div class="pip-minors-grid">' + MINORS.map(m => {
+  // The printed board above shows influence, control, the resolved minors and
+  // the activation lines. Only the markers removed by a declaration of war
+  // (9.4) need words; the columns are the moderator's corrections.
+  const out = MINORS.flatMap(m => (M[m].banned || []).map(p => `${PLAYER_LABEL[p]} on ${powerName(m)}`));
+  const outNote = out.length ? `<p class="text-xs text-muted" style="margin:.4rem 0 0">⚔ No influence marker for the rest of the game (declared war, 9.4): ${ESC(out.join(' · '))}.</p>` : '';
+  drawMinorsBoard();
+  if (!freeEdit()) { wrap.innerHTML = outNote; return; }
+  const open = wrap.querySelector('details')?.open ? ' open' : '';
+  wrap.innerHTML = outNote + `<details class="tm-minors-mod"${open}><summary class="text-xs text-muted">Moderator corrections: influence, control, Resolve</summary><div class="pip-minors-grid">` + MINORS.map(m => {
     const st = M[m], L = MINOR_LINES[m], color = S.def.powers[m]?.color || '#888';
     const rows = PLAYERS.map(p => {
       const canAct = L.act.includes(p), inf = st.infl[p];
@@ -2193,15 +2201,17 @@ function renderMinors() {
       <div class="pip-minor-majs">${rows}</div>
       ${freeEdit() ? `<button class="pip-minor-resolve" data-m="${m}" ${st.resolved || ro ? 'disabled' : ''} title="The server resolves a minor when a card, a new Pope or a declaration of war calls for it; this is the moderator's correction">Resolve</button>` : ''}
     </div>`;
-  }).join('') + '</div>' + minorTieNote();
+  }).join('') + '</div>' + minorTieNote() + '</details>';
   wrap.querySelectorAll('.pip-minor-inf').forEach(b => b.addEventListener('click', () => { if (!b.disabled) minorInfl(b.dataset.m, b.dataset.p, +b.dataset.d); }));
   wrap.querySelectorAll('.pip-minor-resolve').forEach(b => b.addEventListener('click', () => { if (!b.disabled) openResolve(b.dataset.m); }));
   wrap.querySelectorAll('.pip-minor-control-sel').forEach(s => s.addEventListener('change', () => {
     const m = s.dataset.m;
     if (setMinorControl(m, s.value)) S.ctx.log(`🤝 ${powerName(m)} control set to ${ctrlLabel(minorControl(m))} (manual)`);
   }));
-  // the printed board, drawn from the same state (read only); the control
-  // hexes are fetched up front so a change of ally never waits on a download
+}
+// The printed board, drawn from the same state (read only); the control hexes
+// are fetched up front so a change of ally never waits on a download.
+function drawMinorsBoard() {
   Object.keys(S.def.pieces).filter(t => t.startsWith('hex_')).forEach(t => { const a = S.ctrl.artOf({ kind: 'piece', type: t }); if (a && !S._pre?.[t]) { (S._pre = S._pre || {})[t] = new Image(); S._pre[t].src = a.src; } });
   const cv = document.getElementById('tm-minors-canvas');
   if (cv && (!S.mctrl || !cv.firstChild)) S.mctrl = window.TmBoard.renderPanel(cv, panelOf('minors'), S.def, { markers: [] });

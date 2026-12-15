@@ -1419,6 +1419,10 @@ td > .faction-artoquids::before, td > .faction-fatimids::before {
 #screen-game.observer-ro #pip-turn1-section { pointer-events: none; }
 #screen-game.observer-ro input,
 #screen-game.observer-ro select { pointer-events: none; opacity: .55; }
+/* Selectors that only choose what to look at stay usable: the power whose
+   force pool is shown, and the log filters. */
+#screen-game.observer-ro #tm-pool-power,
+#screen-game.observer-ro select[id^="log-filter-"] { pointer-events: auto; opacity: 1; }
 
 /* ── Rejected-change notice (first change wins) ──────────────────────────── */
 /* NB: .castle-notice is the site footer (legal notice) — never reuse it. */

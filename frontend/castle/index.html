@@ -8,7 +8,7 @@
   <link rel="preload" href="/static/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/source-sans-3-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <script src="/static/js/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=106" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=107" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#120f0c" />
 </head>
@@ -242,11 +242,10 @@
         <div id="tm-minors-section" hidden>
           <div class="pip-board-head">
             <strong>Minor powers</strong>
-            <span class="text-muted text-xs">— ACT can activate · DE can only deactivate · Resolve to settle a minor</span>
+            <span class="text-muted text-xs">— set by the game's actions: alliances, activation, the Papal election</span>
           </div>
-          <div id="tm-minors-body"></div>
-          <div class="tm-boxes-head text-xs text-muted">The Diplomatic Influence Table (drawn from the columns above)</div>
           <div id="tm-minors-canvas" class="tm-panel-canvas"></div>
+          <div id="tm-minors-body"></div>
         </div>
         <div id="tm-diplo-section" hidden>
           <div class="pip-board-head">
@@ -617,7 +616,7 @@
 <script src="/castle/static/js/pip-board.js?v=36"></script>
 <script src="/castle/static/js/tm-board.js?v=16"></script>
 <script src="/castle/static/js/ie-board.js?v=2"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=584"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=585"></script>
 <script>
   // Non-production: loud maroon header plus a striped ribbon, so it's obvious
   // this is the testing environment (mirrors the main app).
