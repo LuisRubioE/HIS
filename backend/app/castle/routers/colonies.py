@@ -205,6 +205,12 @@ def get_colonies(
             )
             db.commit()
             db.refresh(game)
+    # ?faction= names whose resources to show: only a faction the caller plays
+    # (or any, for the moderator's seat); else the caller's own seat. A player
+    # could name a rival's faction and read its hidden resources before (15 Dec 2026).
+    from .. import acting
+    if faction and faction != "moderator" and acting.seat_of(game, current_user.id, faction) is None:
+        faction = None
     viewer_faction = faction or next(
         (p.faction for p in game.players
          if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
@@ -215,6 +221,45 @@ def get_colonies(
         viewer_faction == "moderator" or viewer_faction is None
     )
     return _colonies_out(game, db, viewer_faction, acting_as_mod)
+
+
+@router.get("/faces")
+def get_resource_faces(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The resources as the map and the Power Boards draw them (the moderator,
+    15 Dec 2026): each player sees face up only his own, those on his
+    settlements and caravans and those in his Warehouse; the others face down.
+    The moderator and the observers see them all face down (his correction
+    tools, in the Settlements & Caravans panel, still name them).
+    settlements: {colony: {deck_type, name, natural_id}}, the caller's only.
+    warehouses: {faction: [{deck_type, hidden, name?, natural_id?}]}, every player's."""
+    game = _get_game(db, game_id)
+    mine = {p.faction for p in game.players
+            if p.user_id == current_user.id and p.status == "confirmed"
+            and p.faction in deck_engine._TM_PLAYERS}
+    gv = game.game_variables or {}
+    cols = gv.get("colonies") or {}
+    ids = {c.get("resource_id"): name for name, c in cols.items()
+           if isinstance(c, dict) and c.get("resource_id") and c.get("owner") in mine}
+    settlements = {}
+    if ids:
+        insts = (db.query(castle_models.CastleGameCardInstance)
+                 .options(joinedload(castle_models.CastleGameCardInstance.card))
+                 .filter(castle_models.CastleGameCardInstance.id.in_(list(ids))).all())
+        for i in insts:
+            if i.state == "on_colony":
+                settlements[ids[i.id]] = {"deck_type": i.deck_type, "name": i.card.name,
+                                          "natural_id": i.card.card_natural_id}
+    warehouses = {}
+    for fac, rows in deck_engine._tm_hand_resources(db, game).items():
+        warehouses[fac] = [({"deck_type": r.deck_type, "hidden": False, "name": r.card.name,
+                             "natural_id": r.card.card_natural_id} if fac in mine
+                            else {"deck_type": r.deck_type, "hidden": True})
+                           for r in sorted(rows, key=lambda r: (r.deck_type, r.id if fac in mine else 0))]
+    return {"settlements": settlements, "warehouses": warehouses}
 
 
 @router.post("/{colony}/owner")
