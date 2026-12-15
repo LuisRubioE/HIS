@@ -9957,7 +9957,7 @@ function _formatLogEntryText(e) {
     case 'tm_war_preparations': return `⚔️ ${f(d.faction)} plays <strong>War Preparations</strong> for ${esc(d.power)}'s Spring deployment${d.regular ? `: +1 regular in ${esc(d.regular)}` : ' (no regular left in the pool)'}; ${d.drew === false ? 'no card left to draw' : 'draws 1 card'}`;
     case 'tm_spring_deploy': return d.skip ? `${f(d.faction)}: no Spring deployment for ${esc(d.power)}` : d.by_hand ? `${f(d.faction)}: ${esc(d.power)} deployed by hand (a card allows it)`
       : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${(d.detail || []).length ? esc(d.detail.join(', ')) : `${d.units} unit${d.units === 1 ? '' : 's'}`}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
-    case 'ie_cards_drawn': return `🎴 Card draw confirmed (11.1): ${(d.draws || []).map(x => `${f(x.from)} → ${f(x.to)}: ${x.drawn} card${x.drawn === 1 ? '' : 's'} drawn at random${x.drawn < x.n ? ` (of ${x.n} announced: the hand ran out)` : ''}`).join('; ')}`;
+    case 'ie_cards_drawn': return `🎴 End of Diplomacy, card draw (11.1): ${(d.draws || []).map(x => `${f(x.from)} → ${f(x.to)}: ${x.drawn} card${x.drawn === 1 ? '' : 's'} drawn at random${x.drawn < x.n ? ` (of ${x.n} announced: the hand ran out)` : ''}`).join('; ')}`;
     case 'tm_deal_carried_out': return `⚖️ Deal carried out (9.1): ${(d.terms || []).map(esc).join('; ')}${(d.notes || []).length ? ` · ${(d.notes || []).map(esc).join('; ')}` : ''}`;
     case 'tm_dipl_started': return `⚖️ Diplomacy Phase, Turn ${d.turn}: the negotiations are over; now the Ransom Segment${d.captives ? ` (${d.captives} leader${d.captives === 1 ? '' : 's'} captive)` : ''}, then the declarations of war`;
     case 'tm_dipl_war_started': return `⚔️ War Segment (9.4): declarations of war, in impulse order`;
@@ -13304,7 +13304,7 @@ async function renderDiplomacyPanel(game) {
             ${game.game_type_code === 'ie' ? `<div class="diplo-compose-row diplo-ie-cards" style="margin-top:.4rem;flex-wrap:wrap;gap:.4rem;align-items:center">
               <span class="text-sm">🎴 I give <input id="diplo-ie-give" type="number" min="0" max="20" value="0" style="width:3.5rem"> card(s)</span>
               <span class="text-sm">· I receive <input id="diplo-ie-take" type="number" min="0" max="20" value="0" style="width:3.5rem"> card(s)</span>
-              <span class="text-muted text-xs" style="flex-basis:100%">11.1: drawn at random by CASTLE as soon as the other player confirms; Home cards and National Goals never. The text above is an optional note.</span>
+              <span class="text-muted text-xs" style="flex-basis:100%">11.1: once the other player confirms, the draw is binding; CASTLE makes every confirmed draw at random when the Diplomacy phase ends, in the order announced. Home cards and National Goals never. The text above is an optional note.</span>
             </div>` : ''}
             ${isTM ? `<details class="diplo-terms" style="margin-top:.4rem"><summary class="text-sm">Binding agreements (9.1): CASTLE carries them out when the deal is confirmed</summary>
               <div id="diplo-terms-box" class="text-sm" style="margin-top:.3rem"></div></details>` : ''}

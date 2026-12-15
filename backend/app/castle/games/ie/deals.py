@@ -12,8 +12,10 @@ On the common Diplomacy panel an announcement carries terms
   cards  {from, to, n}   n cards drawn at random from `from`'s hand for `to`
 one each way at most (a player gives, receives, or both). The rule names no
 limit: each is checked against the cards that can be drawn when it is announced,
-and again when it is confirmed (a confirmation earlier in the round may have
-emptied a hand). Confirmed, the draws are made at once, with the game's dice.
+and again when it is confirmed. A confirmed draw is binding but waits: "it is
+done at the end of the diplomacy phase", so when the phase closes every
+confirmed draw is made, in the order announced (turn order), with the game's
+dice. A hand that has run out by then gives what it holds, and the journal says so.
 
 Pure: game_variables in, game_variables out; the draws go through a port with
 eligible(faction) -> int, draw(frm, to, n) -> cards and give(cards, to) (deals_db.py).
@@ -77,7 +79,22 @@ def _book(gv: dict, turn: int) -> dict:
 def store(gv: dict, turn: int, pid, terms: list) -> dict:
     gv = dict(gv or {})
     b = _book(gv, turn)
-    gv[KEY] = {"turn": turn, "terms": dict(b["terms"], **{str(pid): terms})}
+    gv[KEY] = dict(b, terms=dict(b["terms"], **{str(pid): terms}))
+    return gv
+
+
+def due(gv: dict, turn: int, accepted: list) -> list:
+    """The draws to make as the phase closes: [(proposal id, terms)] of the
+    confirmed announcements, in the order announced; none once settled."""
+    b = _book(gv, turn)
+    if b.get("settled"):
+        return []
+    return [(pid, list(b["terms"][str(pid)])) for pid in sorted(accepted) if b["terms"].get(str(pid))]
+
+
+def settled(gv: dict, turn: int) -> dict:
+    gv = dict(gv or {})
+    gv[KEY] = dict(_book(gv, turn), settled=True)
     return gv
 
 
@@ -87,7 +104,8 @@ def terms_of(gv: dict, turn: int, pid) -> list:
 
 def apply(port, terms: list) -> dict:
     """The draws of a confirmed announcement. Every card is drawn from the hands
-    as they were before it: in an exchange a card just received never goes back."""
+    as they were before it: in an exchange a card just received never goes back.
+    A hand short of cards gives what it holds (drawn < n)."""
     picks = [(t, port.draw(t["from"], t["to"], t["n"])) for t in terms]
     for t, cards in picks:
         port.give(cards, t["to"])

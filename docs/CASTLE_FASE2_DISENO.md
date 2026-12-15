@@ -1337,8 +1337,13 @@ se anuncian en orden de turno y el otro jugador debe confirmarlo. La regla no po
   del mazo principal (nunca la Home Card ni los Objetivos Nacionales, que van en el mazo `ng`). En un
   intercambio elige todas las cartas antes de mover ninguna, así que una carta recién recibida nunca vuelve en
   el mismo pacto. Diario: `ie_cards_drawn`, sin nombrar las cartas.
-- **Momento.** El reglamento dice que se hace al final de la fase. En CASTLE el panel ya es ese momento de
-  anunciar en orden de turno, así que la confirmación lo ejecuta.
+- **Momento (corregido el 15 de diciembre, a petición del moderador).** Como dice la 11.1, "it is done at the end of the
+  diplomacy phase". Confirmar deja el robo comprometido y no mueve ninguna carta. Cuando la fase se cierra (la
+  última respuesta o el fin de la última ronda; sin cerrarla no se puede pasar ni avanzar el turno), CASTLE hace
+  todos los robos confirmados en el orden en que se anunciaron, que es el orden de turno (`deals.due`, y
+  `_ie_settle` en el router). Cada robo se hace con las manos tal como están en ese momento, así que una carta
+  recibida en un robo anterior puede salir en otro posterior. Una mano que ya no alcanza da lo que tiene, y el
+  diario lo dice. El libro queda marcado como `settled`, de modo que nada se roba dos veces.
 - Una propuesta de solo texto sigue admitida, como nota: así se repiten igual las partidas y casos grabados
   que ya la usaban.
 

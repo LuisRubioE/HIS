@@ -241,6 +241,8 @@ def _run(db: Session, game, phase, user, fn, *args, after=None):
     store.save(db, game, phase, state, events, user)
     if after is not None:
         after(state)
+    if game.game_type_code == "ie" and state.status == "completed":
+        _ie_settle(db, game, user, state)
     db.commit()
     db.refresh(phase)
     return _phase_out(phase, game)
@@ -305,10 +307,24 @@ def _ie_check(db, game, frm: str, to: str, terms: list, why: str = "") -> list:
     return terms
 
 
-def _ie_carry_out(db, game, user, pid, frm: str, to: str, terms: list) -> None:
+def _ie_settle(db, game, user, state) -> None:
+    """11.1: "it is done at the end of the diplomacy phase". As the phase
+    closes, every confirmed card draw is made, in the order announced."""
+    from sqlalchemy.orm.attributes import flag_modified
     from ..games.ie.deals_db import DealPort
-    rep = IED.apply(DealPort(db, game), terms)
-    store.log(db, game, user, "ie_cards_drawn", dict(rep, proposal_id=pid, from_faction=frm, to_faction=to))
+    turn = game.current_turn or 1
+    rows = {p.id: p for p in state.proposals if p.status == "accepted" and p.id is not None}
+    draws = IED.due(game.game_variables or {}, turn, list(rows))
+    if not draws:
+        return
+    port = DealPort(db, game)
+    for pid, terms in draws:
+        rep = IED.apply(port, terms)
+        store.log(db, game, user, "ie_cards_drawn",
+                  dict(rep, proposal_id=pid, from_faction=rows[pid].from_faction, to_faction=rows[pid].to_faction))
+    game.game_variables = IED.settled(game.game_variables, turn)
+    flag_modified(game, "game_variables")
+    db.flush()
 
 
 def _carry_out(db, game, user, pid, frm: str, to: str, terms: list) -> None:
@@ -357,12 +373,9 @@ def respond(
         row = next((p for p in phase.proposals if p.id == proposal_id), None)
         terms = IED.terms_of(game.game_variables or {}, game.current_turn or 1, proposal_id)
         if terms and row is not None and row.status == "pending":
-            # 11.1: the draw takes place once confirmed; each hand must still hold the cards
+            # 11.1: confirmed, the draw is binding; it is made when the phase ends (_ie_settle)
             _ie_check(db, game, row.from_faction, row.to_faction, terms,
                       "This card draw can no longer take place, so it can only be declined: ")
-
-            def after(state):
-                _ie_carry_out(db, game, current_user, proposal_id, row.from_faction, row.to_faction, terms)
         return _run(db, game, phase, current_user, rules.respond, proposal_id, data.accept, after=after)
     terms = TD.terms_of(game.game_variables or {}, game.current_turn or 1, proposal_id) \
         if game.game_type_code == "tm" and data.accept else []

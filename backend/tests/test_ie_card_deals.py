@@ -1,4 +1,4 @@
-"""IE 11.1: card draws announced on the Diplomacy panel and carried out when confirmed."""
+"""IE 11.1: card draws announced on the Diplomacy panel, confirmed, and made when the phase ends."""
 import pytest
 
 from app.castle.games.ie import deals as IED
@@ -35,6 +35,22 @@ def test_check_counts_only_cards_that_can_be_drawn():
 def test_store_is_per_turn():
     gv = IED.store({}, 2, 7, [{"kind": "cards", "from": "a", "to": "b", "n": 1}])
     assert IED.terms_of(gv, 2, 7) and not IED.terms_of(gv, 3, 7)
+
+
+def test_due_lists_the_confirmed_draws_in_order_once():
+    t1 = [{"kind": "cards", "from": "a", "to": "b", "n": 1}]
+    t2 = [{"kind": "cards", "from": "b", "to": "c", "n": 2}]
+    gv = IED.store(IED.store({}, 3, 9, t2), 3, 4, t1)
+    assert IED.due(gv, 3, [9, 4, 7]) == [(4, t1), (9, t2)]          # 7: a note without draws
+    assert IED.due(gv, 3, [9]) == [(9, t2)]                          # 4 was declined
+    assert IED.due(IED.settled(gv, 3), 3, [4, 9]) == []
+    assert IED.terms_of(IED.settled(gv, 3), 3, 4) == t1
+
+
+def _close(call, base, seats=("p2", "p3", "p4", "p5")):
+    """Germany's round is over: the others end theirs, and the phase closes."""
+    for u in seats:
+        call[u]("POST", f"{base}/end-round")
 
 
 def _hand(db, game, faction, specs):
@@ -84,6 +100,12 @@ def test_a_card_draw_announced_and_confirmed_through_the_api(new_game, player_ap
     db.expire_all()
     seats = {p.faction: p.id for p in db.get(cm.CastleGame, gid).players}
     held = lambda i: db.get(cm.CastleGameCardInstance, i).held_by_player_id
+    # confirmed, but "it is done at the end of the diplomacy phase": nothing moves yet
+    assert held(ger[f"IE-A{gid}"]) == held(ger[f"IE-B{gid}"]) == seats["germany"]
+    assert not db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_cards_drawn").count()
+    _close({u: player_api(u) for u in ("p2", "p3", "p4", "p5")}, base)
+    db.expire_all()
+    assert db.get(cm.CastleDiplomacyPhase, ph["id"]).status == "completed"
     assert held(ger[f"IE-A{gid}"]) == held(ger[f"IE-B{gid}"]) == seats["uk"]
     assert held(ger[f"IE-H{gid}"]) == held(ger[f"IE-G{gid}"]) == seats["germany"]
     assert held(uk[f"IE-C{gid}"]) == seats["germany"]
@@ -114,3 +136,42 @@ def test_a_plain_note_is_still_allowed(new_game, player_api):
     ph = player_api("p1")("POST", f"/games/{g['id']}/diplomacy/propose",
                           json={"from_faction": "germany", "to_faction": "uk", "text": "no war in Belgium"}).json()
     assert ph["proposals"][-1]["text"] == "no war in Belgium"
+
+
+def test_at_the_end_of_the_phase_the_draws_follow_the_order_announced(new_game, player_api, db):
+    """Germany gives the UK 2 cards, then the UK gives France 3: the UK's third card
+    is one of Germany's. A hand that ran out gives what it holds, once."""
+    from app.castle import models as cm
+    g = new_game("ie")
+    gid = g["id"]
+    game = db.get(cm.CastleGame, gid)
+    _hand(db, game, "germany", [(f"IE-E{gid}", "main", False), (f"IE-F{gid}", "main", False)])
+    uk = _hand(db, game, "uk", [(f"IE-K{gid}", "main", False)])
+    _hand(db, game, "france", [])
+    call = {u: player_api(u) for u in ("p1", "p2", "p3", "p4", "p5")}
+    base = f"/games/{gid}/diplomacy"
+    a = call["p1"]("POST", f"{base}/propose", json={"from_faction": "germany", "to_faction": "uk",
+                                                   "terms": [{"kind": "cards", "from": "germany", "to": "uk", "n": 2}]}).json()
+    call["p1"]("POST", f"{base}/end-round")
+    call["p2"]("POST", f"{base}/proposals/{a['proposals'][-1]['id']}/respond", json={"accept": True})
+    bad = call["p2"]("POST", f"{base}/propose", ok=False, json={"from_faction": "uk", "to_faction": "france",
+                                                               "terms": [{"kind": "cards", "from": "uk", "to": "france", "n": 2}]})
+    assert bad.status_code == 400 and "UK holds only 1 card" in bad.text   # checked against the hand as it is now
+    b = call["p2"]("POST", f"{base}/propose", json={"from_faction": "uk", "to_faction": "france",
+                                                   "terms": [{"kind": "cards", "from": "uk", "to": "france", "n": 1}]}).json()
+    call["p2"]("POST", f"{base}/end-round")
+    call["p3"]("POST", f"{base}/proposals/{b['proposals'][-1]['id']}/respond", json={"accept": True})
+    ger2 = _hand(db, game, "germany", [(f"IE-L{gid}", "main", False)])      # meanwhile Germany's hand fell to one card
+    _close(call, base, ("p3", "p4", "p5"))
+    db.expire_all()
+    seats = {p.faction: p.id for p in db.get(cm.CastleGame, gid).players}
+    held = lambda i: db.get(cm.CastleGameCardInstance, i).held_by_player_id
+    lines = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_cards_drawn").order_by(cm.CastleActionLog.sequence_number).all()
+    assert [(l.action_data["from_faction"], [(d["n"], d["drawn"]) for d in l.action_data["draws"]]) for l in lines] == \
+        [("germany", [(2, 1)]), ("uk", [(1, 1)])]
+    # Germany gave its one card to the UK first; the UK then gave France one of its two
+    assert held(ger2[f"IE-L{gid}"]) in (seats["uk"], seats["france"])
+    assert sorted([held(ger2[f"IE-L{gid}"]), held(uk[f"IE-K{gid}"])]) == sorted([seats["uk"], seats["france"]])
+    # closing again changes nothing
+    from app.castle.games.ie import deals as D
+    assert D.due(db.get(cm.CastleGame, gid).game_variables, db.get(cm.CastleGame, gid).current_turn or 1, [1, 2, 3]) == []
