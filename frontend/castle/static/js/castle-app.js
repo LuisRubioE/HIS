@@ -6,7 +6,7 @@ import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=5';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
-import { renderCosMove, cosMoveBusy } from './cos-move.js?v=1';
+import { renderCosMove, cosMoveBusy } from './cos-move.js?v=2';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=5';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=3';
 

@@ -3,7 +3,10 @@
 // (GET /cos/move/mine); the mover spends MP crossing by crossing until it runs
 // out, and only then is the roll revealed (POST /cos/move, castle/games/cos/move.py).
 
-let S = null;   // { gid, saving, keeping, keepKey, open }
+let S = null;   // { gid, saving, keeping, keepKey, open, form, rows }
+// What the player is typing survives a re-render (any reload of the page, a
+// die rolled elsewhere): the new-move form and each moving stack's crossing.
+const FORM0 = () => ({ stack: '', kind: 'land', fm: false, forage: false });
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LABEL = { jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids', fatimids: 'Fatimids', byzantium: 'Byzantium', seljuk: 'Seljuks' };
@@ -21,7 +24,7 @@ export async function renderCosMove(game, ctx) {
   const host = document.getElementById('cos-move-section');
   if (!host) return;
   if (!game || game.game_type_code !== 'cos') { host.hidden = true; host.innerHTML = ''; S = null; return; }
-  if (!S || S.gid !== game.id) S = { gid: game.id, saving: 0, keeping: [], keepKey: null, open: false };
+  if (!S || S.gid !== game.id) S = { gid: game.id, saving: 0, keeping: [], keepKey: null, open: false, form: FORM0(), rows: {} };
   host.hidden = false;
   const st = (game.game_variables || {}).cos_move || { moves: [] };
   const moves = st.moves || [];
@@ -57,21 +60,21 @@ function html(moves, me, ro) {
   const others = open.filter(m => !(m.power === me && !ro));
   const ended = moves.filter(m => !m.open && m.reveal).slice(-6).reverse();
   const form = ro || !me ? '' : `<div class="cos-move-new"><strong>Move a stack</strong>
-      <label>Stack <input type="text" id="cos-mv-stack" maxlength="80" placeholder="Its noble, or where it is"></label>
-      <label>Speed <select id="cos-mv-kind">${KINDS.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label>
-      <label title="Only after the strategy check succeeds: one die more"><input type="checkbox" id="cos-mv-fm"> Force march (check passed)</label>
-      <label title="A stack with a Foraging token moves at half its MP"><input type="checkbox" id="cos-mv-forage"> Foraging</label>
+      <label>Stack <input type="text" id="cos-mv-stack" maxlength="80" placeholder="Its noble, or where it is" value="${esc(S.form.stack)}"></label>
+      <label>Speed <select id="cos-mv-kind">${KINDS.map(([k, t]) => `<option value="${k}"${S.form.kind === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <label title="Only after the strategy check succeeds: one die more"><input type="checkbox" id="cos-mv-fm"${S.form.fm ? ' checked' : ''}> Force march (check passed)</label>
+      <label title="A stack with a Foraging token moves at half its MP"><input type="checkbox" id="cos-mv-forage"${S.form.forage ? ' checked' : ''}> Foraging</label>
       <button class="btn-primary btn-sm" id="cos-mv-roll">Roll the speed, hidden</button></div>`;
   const keeping = S.keeping.length ? `<div class="cos-move-keep"><strong>You keep these speeds</strong> <span class="text-muted text-xs">(the next player in turn order keeps the roll; do not tell the mover)</span>
       <ul>${S.keeping.map(k => `<li>${esc(L(k.power))}, ${esc(k.stack)} (#${k.id}): ${esc(speed(k))}, <strong>${k.left} MP left</strong></li>`).join('')}</ul></div>` : '';
   const myRows = mine.map(m => {
-    const merge = mine.filter(x => x.id !== m.id);
+    const merge = mine.filter(x => x.id !== m.id), typed = S.rows[m.id] || {};
     return `<div class="cos-move-mine" data-id="${m.id}">
       <div><strong>${esc(m.stack)}</strong> <span class="text-muted text-xs">#${m.id} · ${esc(KIND[m.kind] || m.kind)} · on ${esc(m.medium)} · kept by ${m.keeper ? esc(L(m.keeper)) : 'the server'}</span></div>
       <div class="text-xs">${m.spent} MP spent${m.steps.length ? `: ${steps(m)}` : ''}</div>
       <div class="cos-move-ctl">
-        <select class="cos-mv-mp" title="The crossing's cost">${[1, 2, 3, 6].map(n => `<option value="${n}">${n} MP</option>`).join('')}</select>
-        <input type="text" class="cos-mv-note" maxlength="120" placeholder="Where to (journal)">
+        <select class="cos-mv-mp" title="The crossing's cost">${[1, 2, 3, 6].map(n => `<option value="${n}"${Number(typed.mp) === n ? ' selected' : ''}>${n} MP</option>`).join('')}</select>
+        <input type="text" class="cos-mv-note" maxlength="120" placeholder="Where to (journal)" value="${esc(typed.note || '')}">
         <button class="btn-primary btn-sm" data-act="step">Cross</button>
         <button class="btn-ghost btn-sm" data-act="medium" title="At a neutral or friendly port: half of what is left, then ${m.medium === 'water' ? 'a third' : 'three times'}">${m.medium === 'water' ? 'Debark' : 'Embark'}</button>
         <button class="btn-ghost btn-sm" data-act="split" title="The new stack keeps the MP left">Split</button>
@@ -99,21 +102,33 @@ function wire(host, game, ctx) {
     ctx.reload();
     return r;
   };
+  const f = (sel, ev, fn) => { const el = host.querySelector(sel); if (el) el.addEventListener(ev, () => fn(el)); };
+  f('#cos-mv-stack', 'input', el => { S.form.stack = el.value; });
+  f('#cos-mv-kind', 'change', el => { S.form.kind = el.value; });
+  f('#cos-mv-fm', 'change', el => { S.form.fm = el.checked; });
+  f('#cos-mv-forage', 'change', el => { S.form.forage = el.checked; });
   const roll = host.querySelector('#cos-mv-roll');
-  if (roll) roll.onclick = () => {
+  if (roll) roll.onclick = async () => {
     const stack = host.querySelector('#cos-mv-stack').value.trim();
     if (!stack) { alert('Name the stack (its noble or where it is).'); return; }
-    send({ action: 'roll', stack, kind: host.querySelector('#cos-mv-kind').value,
+    const form = S.form;
+    S.form = FORM0();             // rolled: the form starts afresh (given back if the roll failed)
+    const r = await send({ action: 'roll', stack, kind: host.querySelector('#cos-mv-kind').value,
       force_march: host.querySelector('#cos-mv-fm').checked, foraging: host.querySelector('#cos-mv-forage').checked }, roll);
+    if (!r) S.form = form;
   };
   host.querySelectorAll('.cos-move-mine').forEach(row => {
     const id = Number(row.dataset.id);
+    const typed = () => (S.rows[id] = S.rows[id] || {});
+    row.querySelector('.cos-mv-mp')?.addEventListener('change', e => { typed().mp = e.target.value; });
+    row.querySelector('.cos-mv-note')?.addEventListener('input', e => { typed().note = e.target.value; });
     row.querySelectorAll('button[data-act]').forEach(b => b.addEventListener('click', async () => {
       const act = b.dataset.act;
       if (act === 'step') {
         const r = await send({ action: 'step', move: id, mp: Number(row.querySelector('.cos-mv-mp').value),
           note: row.querySelector('.cos-mv-note').value.trim() || null }, b);
         if (r && r.taken === false) alert(r.lines.join('\n'));
+        else if (r) delete S.rows[id];    // crossed: the next crossing starts afresh
       } else if (act === 'split') {
         const stack = prompt('Name the new stack:', '');
         if (stack && stack.trim()) send({ action: 'split', move: id, stack: stack.trim() }, b);
