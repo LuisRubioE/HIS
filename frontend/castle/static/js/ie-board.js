@@ -207,7 +207,12 @@
       (list || []).forEach(m => { if (slots[m.space]) (by[m.space] = by[m.space] || []).push(m); });
       Object.entries(by).forEach(([sid, ms]) => {
         const b = slots[sid];
-        const size = Math.max(54, Math.min(120, Math.min(b.w, b.h) * 0.84));
+        // A player display's track box prints a line under its number (MP=3 under the keys,
+        // "-1 card" under stability, "4 cards" under industry...): the counter sits in the
+        // top of the box so that line stays readable (Georgios, 15 Dec).
+        const band = b.accept === 'track' && /^pd\./.test(sid) ? b.h * 0.68 : 0;
+        const size = band ? Math.min(b.w * 0.84, band * 0.94) : Math.max(54, Math.min(120, Math.min(b.w, b.h) * 0.84));
+        const cy = band ? b.y - b.h / 2 + band / 2 + 2 : b.y;
         const n = ms.length;
         const perRow = Math.max(1, Math.min(n, Math.floor(b.w / (size * 0.5))));
         const rows = Math.ceil(n / perRow);
@@ -217,7 +222,7 @@
           const r = Math.floor(i / perRow), c = i % perRow;
           const w = a.w / Math.max(a.w, a.h) * size, h = a.h / Math.max(a.w, a.h) * size;
           const x = b.x - (perRow - 1) * st / 2 + c * st - w / 2;
-          const y = b.y - (rows - 1) * size * 0.3 + r * size * 0.6 - h / 2;
+          const y = cy - (rows - 1) * size * 0.3 + r * size * 0.6 - h / 2;
           const im = art({ href: a.src, x, y, width: w, height: h, class: 'tm-ctr' }, layer);
           svg('title', {}, im).textContent = def.pieces[m.type]?.name || m.type;
           im.addEventListener('click', (ev) => { ev.stopPropagation(); if (!moved && opts.onPieceClick) opts.onPieceClick(m); else if (!moved && opts.onSlotClick) opts.onSlotClick(sid); });
