@@ -362,7 +362,7 @@ function derivedMarkers() {
 // ── the resources' faces (the moderator, 15 Dec 2026): a player sees his own face
 // up, on his settlements and caravans and in his Warehouse; the others face down.
 // The moderator and the observers see them all face down. The server decides
-// (GET tm/colonies/faces); the pictures are the printed ones (img/tm-res).
+// (GET tm/colonies/faces); the pictures are the printed counters (img/tm-res).
 function resFace(r) {
   const n = String(r.name || '');
   let m;
@@ -371,7 +371,7 @@ function resFace(r) {
   if (/regular/i.test(n)) return 'regular';
   if (/militia/i.test(n)) return 'militias';
   if (/cavalry/i.test(n)) return 'cavalry';
-  if (/draw\s*card/i.test(n)) return r.deck_type === 'caravan' ? 'card_caravan' : 'card_naval';
+  if (/draw\s*card/i.test(n)) return 'card';
   return null;
 }
 function resourcePiece(type, face, space, where, solid) {
@@ -379,7 +379,7 @@ function resourcePiece(type, face, space, where, solid) {
   const kind = type === 'caravan' ? 'caravan resource' : 'naval resource';
   const f = face && resFace(face);
   return f
-    ? { kind: 'status', img: `tm-res/${f}.png`, space, derived: true, solid, title: `${where || ''}${face.name} (${kind}; only you see it)` }
+    ? { kind: 'status', img: `tm-res/${f}.png?v=2`, space, derived: true, solid, title: `${where || ''}${face.name} (${kind}; only you see it)` }
     : { kind: 'status', type: back, space, derived: true, solid, title: `${where || ''}a ${kind}, face down${face ? ': ' + face.name : ''}` };
 }
 function loadFaces() {
