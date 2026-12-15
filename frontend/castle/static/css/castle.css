@@ -2282,3 +2282,10 @@ body.map-max-on { overflow: hidden; }
 .castle-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2001; }
 @keyframes castle-win-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .castle-win-box { animation: none; } }
+
+/* TM: the printed card on hover (castle-app.js _tmCardHover) */
+.tm-card-tip { position: fixed; z-index: 10000; width: 260px; pointer-events: none;
+  border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.45); background: #111; overflow: hidden; }
+.tm-card-tip[hidden] { display: none; }
+.tm-card-tip img { display: block; width: 100%; height: auto; }
+.tm-cref { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }

@@ -354,9 +354,44 @@ function derivedMarkers() {
     const where = c.type === 'caravan' ? CARAVAN_BOX[name] : name;
     if (!where) return;
     if (c.type !== 'caravan' && FACTIONS.includes(c.owner)) out.push({ kind: 'status', space: where, type: 'settlement_' + c.owner });
-    if (c.resource_id != null) out.push({ kind: 'status', space: where, type: c.type === 'caravan' ? 'resource_caravan' : 'resource_naval' });
+    if (c.resource_id != null) out.push(resourcePiece(c.type, ((S.faces || {}).settlements || {})[name], where,
+      `${placeName(where)}: `));
   });
   return out;
+}
+// ── the resources' faces (the moderator, 15 Dec 2026): a player sees his own face
+// up, on his settlements and caravans and in his Warehouse; the others face down.
+// The moderator and the observers see them all face down. The server decides
+// (GET tm/colonies/faces); the pictures are the printed ones (img/tm-res).
+function resFace(r) {
+  const n = String(r.name || '');
+  let m;
+  if ((m = /^\+?\s*(\d)\s*VP$/i.exec(n)) && (m[1] === '1' || m[1] === '2')) return 'vp' + m[1];
+  if ((m = /^(\d)\s*CP$/i.exec(n)) && +m[1] >= 2 && +m[1] <= 5) return 'cp' + m[1];
+  if (/regular/i.test(n)) return 'regular';
+  if (/militia/i.test(n)) return 'militias';
+  if (/cavalry/i.test(n)) return 'cavalry';
+  if (/draw\s*card/i.test(n)) return r.deck_type === 'caravan' ? 'card_caravan' : 'card_naval';
+  return null;
+}
+function resourcePiece(type, face, space, where, solid) {
+  const back = type === 'caravan' ? 'resource_caravan' : 'resource_naval';
+  const kind = type === 'caravan' ? 'caravan resource' : 'naval resource';
+  const f = face && resFace(face);
+  return f
+    ? { kind: 'status', img: `tm-res/${f}.png`, space, derived: true, solid, title: `${where || ''}${face.name} (${kind}; only you see it)` }
+    : { kind: 'status', type: back, space, derived: true, solid, title: `${where || ''}a ${kind}, face down${face ? ': ' + face.name : ''}` };
+}
+function loadFaces() {
+  if (!S || S._facesFor === S.game) return;
+  const g = S._facesFor = S.game;
+  if (!S.ctx.api.tmColonyFaces) return;
+  S.ctx.api.tmColonyFaces(g.id).then(f => {
+    if (!S || S._facesFor !== g) return;
+    const was = JSON.stringify(S.faces || null);
+    S.faces = f || null;
+    if (JSON.stringify(S.faces) !== was) draw();
+  }).catch(() => {});
 }
 // The VP depot (the 3 × 7 boxes under the crown) holds the 21 one-time VP markers of
 // the map's spaces. Each has its own box for the whole game, so a box is empty only
@@ -814,9 +849,10 @@ function renderColonyPanel(box, place) {
            <button class="btn-primary btn-sm" data-act="found" style="margin-left:auto">Found settlement</button>`
         : `<span class="text-muted text-xs">a Nao of yours in Ocean Zone ${st.ocean} founds it (16.6)</span>`}`;
     }
+    const face = ((S.faces || {}).settlements || {})[name], up = face && resFace(face);
     h += `</div><div class="tm-row"><span class="tm-lbl">${caravan ? 'Caravan resource' : 'Naval resource'}</span>${c.resource_id != null
-      ? ctrImg({ kind: 'status', type: caravan ? 'resource_caravan' : 'resource_naval' }, 30) + ' waiting to be collected'
-      : '<span class="text-muted">none</span>'}<span class="text-muted text-xs" style="margin-left:auto">collected from Settlements &amp; Caravans</span></div>`;
+      ? ctrImg(resourcePiece(c.type, face, place), 30) + (up ? ` <strong>${ESC(face.name)}</strong> <span class="text-muted text-xs">only you see it</span>` : ' face down, waiting to be collected')
+      : '<span class="text-muted">none</span>'}</div>`;
     // A fortress may be built in a settlement (TM 17.5, Build Fortress (Settlement), 2 CP).
     if (!caravan) {
       const fort = S.markers.find(m => m.kind === 'status' && m.type === 'fortress' && m.space === place);
@@ -2880,6 +2916,17 @@ function powerBoardPieces(p) {
   (V.cards[p] || []).concat(derivedCardMarkers(p)).forEach(m => add({ kind: 'piece', type: m.sign < 0 ? 'card_minus' : 'card_plus', title: `${m.sign < 0 ? '−1' : '+1'} Card${m.note ? ': ' + m.note : ''}` }, 'ruler'));
   condVP(p).concat((V.store[p] || []).filter(it => !CONDITIONAL_VP.has(it.type)))
     .forEach(it => { if (it.type && S.def.pieces[it.type]) add({ kind: 'piece', type: it.type, title: `${it.label}: ${it.vp > 0 ? '+' : ''}${it.vp} VP` }, 'vp'); });
+  // the resources in its Warehouse: face up to their owner only (see resFace)
+  (((S.faces || {}).warehouses || {})[p] || []).forEach(r => add(resourcePiece(r.deck_type, r.hidden ? null : r, null, 'Warehouse: '), 'warehouse'));
+  // School of Sagres played as an event: the card is laid on its printed box,
+  // as at the table (the moderator, 15 Dec 2026); its Naos rule lasts Turns 1 and 2 (20.3)
+  if (p === 'portugal' && gv.tm_sagres_played) {
+    const on = (+S.game.current_turn || 1) <= 2;
+    out.push({ kind: 'card', space: sid('sagres'), card: 'TM-091', derived: true,
+      title: `School of Sagres, Henry the Navigator (TM-091): played as an event${on ? ', in force this turn' : '; its Naos rule ended with Turn 2'}` });
+    out.push({ kind: 'label', space: sid('sagres'), text: on ? 'Played · in force' : 'Played', cls: on ? 'tm-lbl-hand' : 'tm-lbl-played', size: 26, dy: -40,
+      title: on ? 'Played as an event: in force during Turns 1 and 2' : 'Played as an event: its Naos rule ended with Turn 2' });
+  }
   // its Home Cards, in the order printed (by number)
   (S.homeCards || []).filter(c => c.home_card_faction === p).sort((a, b) => String(a.card_natural_id).localeCompare(String(b.card_natural_id)))
     .forEach((c, i) => {
@@ -3415,12 +3462,13 @@ export async function renderTmMap(game, ctx) {
   draw();
   renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPool(); renderPlague(); renderEvent();
   refreshWinAlert();
+  loadFaces();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=29');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=30');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

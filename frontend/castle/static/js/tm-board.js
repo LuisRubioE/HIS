@@ -67,6 +67,7 @@
 
   // How one marker looks: its art file and drawn size (board units).
   function artOf(def, m) {
+    if (m.img) return { src: IMG + m.img, w: m.w || 76, h: m.h || 76 };   // a picture named by the marker (a resource face)
     if (m.kind === 'unit') {
       const c = def.catalog[m.ctype]; if (!c) return null;
       const f = c.faces.find(f => (m.face ? f.face === m.face : f.v === m.v)) || c.faces.find(f => f.v === m.v) || c.faces[0];

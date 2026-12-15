@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=108';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=140';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=109';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=142';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -7399,8 +7399,10 @@ function renderInfoPanel(game, deckState) {
     _renderIeEffects(ieDiv, game, !isObserver);
   }
 
-  // TM Settlements & Caravans panel
-  if (game.game_type_code === 'tm' && !isObserver) {
+  // TM Settlements & Caravans panel: the moderator's corrections only. The players
+  // see their resources on the map and on the Power Boards (the moderator, 15 Dec 2026)
+  if (game.game_type_code === 'tm' && !isObserver
+      && (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator')) {
     renderSettlementsPanel(game, sec);
   }
 
@@ -9686,7 +9688,7 @@ const ACTION_EMOJI = {
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
 
-function formatLogEntry(e) { return _pipTagCardsInLog(e, _formatLogEntryText(e)); }
+function formatLogEntry(e) { return _tmTagCardsInLog(e, _pipTagCardsInLog(e, _formatLogEntryText(e))); }
 function _formatLogEntryText(e) {
   const d = e.action_data || {};
   const f  = factionTag;
@@ -11050,6 +11052,7 @@ function _winterInstructionsTM(turn) {
 const _TM_FACTIONS_FOR_OWNER = ['muslim', 'portugal', 'spain', 'france', 'none'];
 const _TM_CARAVAN_OWNERS = ['muslim', 'none'];
 
+let _tmSettleOpen = false;
 async function renderSettlementsPanel(game, parentEl) {
   let colonies;
   try { colonies = await CastleAPI.tmGetColonies(game.id, activeFaction); }
@@ -11070,7 +11073,10 @@ async function renderSettlementsPanel(game, parentEl) {
   });
 
   const div = el('div', 'panel mb');
-  div.innerHTML = '<div class="section-title">Settlements & Caravans</div>';
+  // collapsed: the map shows the settlements; these are the hand corrections
+  div.innerHTML = `<details id="tm-settle-panel"${_tmSettleOpen ? ' open' : ''}><summary class="section-title" style="cursor:pointer">Settlements &amp; Caravans <span class="text-xs text-muted">· moderator corrections</span></summary><div class="tm-settle-body"></div></details>`;
+  const body = div.querySelector('.tm-settle-body');
+  div.querySelector('details').addEventListener('toggle', (e) => { _tmSettleOpen = e.target.open; });
   const fac = activeFaction;
   const isMod = fac === 'moderator';
   const opponents = ['muslim','portugal','spain','france'].filter(f => f !== fac);
@@ -11128,9 +11134,10 @@ async function renderSettlementsPanel(game, parentEl) {
     }
 
     groupDiv.innerHTML = groupHTML;
-    div.appendChild(groupDiv);
+    body.appendChild(groupDiv);
   }
 
+  document.getElementById('tm-settle-panel')?.closest('.panel')?.remove();
   parentEl.appendChild(div);
 
   // Wire events
@@ -12002,6 +12009,92 @@ function _pipTagCardsInLog(e, html) {
   });
   return html;
 }
+// ── TM: the printed card on hover (the table, 15 Dec 2026, option B) ──
+// The name or number of a TM card in the hand, the piles, the active events,
+// the journal and the response windows shows its picture (img/tm-cards) while
+// the pointer is over it. The page looks the same; only the hover is new.
+const TM_CARD_RE = /\bTM-(\d{3})\b/;
+const TM_CARD_PICS = 131;        // img/tm-cards holds TM-001 … TM-131
+const _tmPic = (n) => +n >= 1 && +n <= TM_CARD_PICS;
+let _tmCardCat = null;          // { byName: { name: 'TM-NNN' } }, loaded once per page
+function _tmCardCatalog() {
+  if (_tmCardCat || !currentGame || currentGame.game_type_code !== 'tm') return _tmCardCat;
+  _tmCardCat = { byName: {} };
+  CastleAPI.listCards('tm').then(cs => (cs || []).forEach(c => {
+    if (c && c.name && TM_CARD_RE.test(c.card_natural_id || '')) _tmCardCat.byName[c.name] = c.card_natural_id;
+  })).catch(() => { _tmCardCat = null; });
+  return _tmCardCat;
+}
+// Wraps `find` (already escaped) in the text of `html`, never inside a tag,
+// an <option>, a <select> or a <textarea>; `all` wraps every one, else the first.
+function _tmWrapInText(html, find, nid, all) {
+  if (!find) return html;
+  const parts = html.split(/(<[^>]*>)/);
+  let skip = 0, done = false;
+  for (let i = 0; i < parts.length && !done; i++) {
+    const p = parts[i];
+    if (i % 2) {
+      if (/^<(option|select|textarea)\b/i.test(p)) skip++;
+      else if (/^<\/(option|select|textarea)\s*>/i.test(p)) skip = Math.max(0, skip - 1);
+      continue;
+    }
+    if (skip || !p.includes(find)) continue;
+    const wrap = `<span class="tm-cref" data-tmcard="${nid}">${find}</span>`;
+    parts[i] = all ? p.split(find).join(wrap) : p.replace(find, wrap);
+    if (!all) done = true;
+  }
+  return parts.join('');
+}
+function _tmTagCardsInLog(e, html) {
+  if (!html || !currentGame || currentGame.game_type_code !== 'tm') return html;
+  const d = e.action_data || {}, cat = _tmCardCatalog();
+  const codes = new Set((html.replace(/<[^>]*>/g, ' ').match(/\bTM-\d{3}\b/g) || []));
+  codes.forEach(c => { if (_tmPic(c.slice(3))) html = _tmWrapInText(html, c, c, true); });
+  const names = [[d.card_name, d.card_natural_id || d.nid], ...(Array.isArray(d.card_names) ? d.card_names.map(n => [n, null]) : [])];
+  names.forEach(([nm, nid]) => {
+    if (!nm || typeof nm !== 'string') return;
+    nid = (nid && TM_CARD_RE.test(nid)) ? nid : (cat && cat.byName[nm]);
+    if (nid && _tmPic(nid.slice(3))) html = _tmWrapInText(html, esc(nm), nid, false);
+  });
+  return html;
+}
+(function _tmCardHover() {
+  let tip = null, cur = null;
+  const ROWS = '.hand-card-header, .pile-card-name, .active-event-name, .tm-resp-row, .cos-offer-card';
+  const idOf = (t) => {
+    if (!(t instanceof Element) || !currentGame || currentGame.game_type_code !== 'tm') return null;
+    const a = t.closest('[data-tmcard]');
+    if (a) return _tmPic(a.dataset.tmcard.slice(3)) ? a.dataset.tmcard : null;
+    const row = t.closest(ROWS);
+    const own = row || (/^(STRONG|B|SPAN|LABEL)$/.test(t.tagName) && (t.textContent || '').length < 90 ? t : null);
+    const m = own && (own.textContent || '').match(TM_CARD_RE);
+    return m && _tmPic(m[1]) ? `TM-${m[1]}` : null;
+  };
+  const place = (ev) => {
+    const W = tip.offsetWidth || 260, H = tip.offsetHeight || 364, vw = window.innerWidth, vh = window.innerHeight;
+    let x = ev.clientX + 18, y = ev.clientY - H / 2;
+    if (x + W > vw - 8) x = ev.clientX - W - 18;
+    tip.style.left = Math.max(8, x) + 'px';
+    tip.style.top = Math.max(8, Math.min(y, vh - H - 8)) + 'px';
+  };
+  const hide = () => { if (tip) tip.hidden = true; cur = null; };
+  document.addEventListener('mouseover', (ev) => {
+    const nid = idOf(ev.target);
+    if (!nid) { if (cur) hide(); return; }
+    if (!tip) {
+      tip = document.createElement('div'); tip.className = 'tm-card-tip'; tip.hidden = true;
+      tip.innerHTML = '<img alt="">'; document.body.appendChild(tip);
+      tip.firstChild.addEventListener('error', () => { tip.hidden = true; });
+      tip.firstChild.addEventListener('load', () => { if (cur) tip.hidden = false; });
+    }
+    if (cur !== nid) { cur = nid; tip.firstChild.alt = nid; tip.firstChild.src = `/castle/static/img/tm-cards/${nid}.webp`; }
+    if (tip.firstChild.complete && tip.firstChild.naturalWidth) tip.hidden = false;
+    place(ev);
+  });
+  document.addEventListener('mousemove', (ev) => { if (cur && tip && !tip.hidden) place(ev); }, { passive: true });
+  window.addEventListener('scroll', hide, { passive: true, capture: true });
+  document.addEventListener('mouseleave', hide);
+})();
 function _pipEdictCardTag(s) {
   if (!s.card_name) return '<span class="text-muted">— hidden —</span>';
   const cp = s.is_cancel ? 'cancel' : `${s.cp != null ? s.cp : (s.card_ops_value ?? '?')} CP`;

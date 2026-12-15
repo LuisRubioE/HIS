@@ -792,6 +792,8 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/colonies${q}`);
   },
+  // The resources as this user may see them: his own face up, the rest face down
+  async tmColonyFaces(gameId) { return _request('GET', `/games/${gameId}/tm/colonies/faces`); },
   async tmSetColonyOwner(gameId, colony, owner, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/colonies/${colony}/owner${q}`, { owner });
