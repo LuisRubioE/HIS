@@ -11084,7 +11084,9 @@ async function renderSettlementsPanel(game, parentEl) {
     let groupHTML = `<div class="text-xs text-muted" style="font-weight:700;margin-bottom:.25rem">${esc(label)}</div>`;
 
     for (const c of cols) {
-      const isOwner = c.owner === fac || (isMod && fac === 'moderator');
+      // In Tanto Monta CASTLE moves the resources by the rules; these hand tools are
+      // the moderator's corrections (the server refuses them to the players, 13 Dec).
+      const isOwner = isMod;
       // Caravans: Marrakech/Fez always locked to Muslim; Tlemcen locked
       // to none in T1-T3, then Muslim from T4+.
       const turn = game.current_turn || 1;
@@ -11123,18 +11125,6 @@ async function renderSettlementsPanel(game, parentEl) {
         <span style="font-size:.75rem">${resLabel}</span>
         <span style="font-size:.72rem">${actions}</span>
       </div>`;
-    }
-
-    // Ocean-level random actions
-    if (!isCaravan && fac && fac !== 'moderator') {
-      const myColsInOcean = cols.filter(c => c.owner === fac && c.has_resource);
-      if (myColsInOcean.length >= 2) {
-        groupHTML += `<div style="display:flex;gap:.3rem;margin-top:.25rem;flex-wrap:wrap">
-          <button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-hand">Random → Hand</button>
-          <button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-discard">Random Discard</button>
-          ${opponents.map(o => `<button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-loot" data-target="${o}">Random → ${o.toUpperCase()} loot</button>`).join(' ')}
-        </div>`;
-      }
     }
 
     groupDiv.innerHTML = groupHTML;
@@ -11180,23 +11170,6 @@ async function renderSettlementsPanel(game, parentEl) {
           await CastleAPI.tmColonySendToLoot(currentGameId, col, tgt, container, activeFaction);
         }
         else if (act === 'send-hand') await CastleAPI.tmColonySendToHand(currentGameId, col, tgt, activeFaction);
-        await reload();
-      } catch (e) { alert(e.message); }
-    });
-  });
-  div.querySelectorAll('.ocean-act').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const ocean = btn.dataset.ocean, act = btn.dataset.act, tgt = btn.dataset.target;
-      try {
-        if (act === 'random-hand')     await CastleAPI.tmOceanRandomToHand(currentGameId, ocean, activeFaction);
-        else if (act === 'random-discard') await CastleAPI.tmOceanRandomDiscard(currentGameId, ocean, activeFaction);
-        else if (act === 'random-loot') {
-          const container = await promptLootContainer(currentGame, tgt, {
-            title: `Send to ${tgt.toUpperCase()} loot`,
-          });
-          if (container == null) return;
-          await CastleAPI.tmOceanRandomToLoot(currentGameId, ocean, tgt, activeFaction, container);
-        }
         await reload();
       } catch (e) { alert(e.message); }
     });
