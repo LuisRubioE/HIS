@@ -857,6 +857,13 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
         def turn_now():
             return game().get("current_turn") or 1
 
+        def war_with(g, f, power):
+            """Whether player f is at war with this power, power by power: "muslim" is on no
+            Diplomacy Chart, so asked by player Spain never saw Granada as an enemy (r100c)."""
+            from app.castle.games.tm import engagement as E
+            mine = {"muslim": ("nasrid", "north_africa"), "spain": ("castile", "aragon")}.get(f, (f,))
+            return bool(power) and any(E.at_war(g, x, power) for x in mine)
+
         def front(f, g, turn):
             """The spaces worth taking from powers f is at war with (keys most, the Nasrid keys
             for Spain above all) and each space's distance to the nearest of them."""
@@ -872,7 +879,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 pl = mp.player_of(who)
                 if pl == f:
                     continue
-                if pl and E.at_war(g, f, pl):
+                if pl and war_with(g, f, who):
                     v = value.get(sp.get("type"), 2)
                     if f == "spain" and who == "nasrid":
                         v *= 1.6
@@ -906,7 +913,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if not cls or cls.split("|")[1] == "ns":
                     continue
                 pl = player_of(cls.split("|")[0])
-                if pl and pl != f and E.at_war(g, f, pl):
+                if pl and pl != f and war_with(g, f, cls.split("|")[0]):
                     out[m.get("space")] += int(m.get("v") or 1)
             return out
 
@@ -956,7 +963,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                             continue
                         w = 1.0 + targets.get(y, 0)
                         pl = mp.player_of(mp.controller(y))
-                        if pl and pl != f and not E.at_war(g, f, pl):
+                        if pl and pl != f and not war_with(g, f, mp.controller(y)):
                             w = 0.2            # a power at peace: rarely (the server refuses it)
                         if size < 3:
                             w *= 0.5
@@ -1225,7 +1232,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     continue
                 if doable and roll < 0.5:
                     wt = {"control": 6, "unrest": 5, "regular": 2, "militia": 2, "cavalry": 1.5, "marriage": 2,
-                          "fortress_main": 1, "squadron": 1, "naval_move": 0.5, "nao": 2.5 if turn_now() >= 3 or f == "portugal" else 0.2,
+                          "fortress_main": 1, "squadron": 1, "naval_move": 0.15, "nao": 2.5 if turn_now() >= 3 or f == "portugal" else 0.2,
                           "influence": 2, "artillery": 1}
                     _tg, dist_ = front(f, gv(), turn_now())
                     recruit = ("regular", "militia", "cavalry", "artillery")
@@ -1418,16 +1425,22 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
             from app.castle.tm_vp import _Map
             opts = [o for o in war.get("options") or [] if o.get("cost") is not None]
             cards = sorted(war.get("pay_cards") or [], key=lambda c: (c.get("cp") or 0))
-            if not opts or not cards or rnd.random() > 0.45:
+            granada = f == "spain" and any(o.get("target") == "nasrid" for o in opts)
+            if not opts or not cards or rnd.random() > (0.85 if granada else 0.45):
                 return None
             g = gv()
             mp = _Map(g, turn_now())
             mine = {sid for sid in mp.spaces if mp.player_of(mp.controller(sid)) == f}
+            # the r100c strategy: the VP within reach (keys and strategic spaces next to ours), Granada first for Spain
+            worth = {"key": 8, "strategic": 6}
             border = collections.Counter()
             for sid in mine:
                 for y in neighbours(sid):
-                    border[mp.controller(y)] += 1
-            scored = sorted(opts, key=lambda o: (-(border.get(o.get("target"), 0) + rnd.random()), o["cost"]))
+                    if y in mp.spaces and y not in mine:
+                        border[mp.controller(y)] += worth.get(mp.spaces[y].get("type"), 1)
+            if f == "spain":
+                border["nasrid"] *= 2
+            scored = sorted(opts, key=lambda o: (-(border.get(o.get("target"), 0) + rnd.random()) / (1 + 0.3 * o["cost"]), o["cost"]))
             o = scored[0] if rnd.random() < 0.75 else rnd.choice(opts)
             wp = next((c for c in cards if c.get("war_prep")), None)
             if wp:
