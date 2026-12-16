@@ -237,3 +237,22 @@ def test_attrition_losses_taken_where_the_counters_can_show_them():
     assert regs("albox") == 0 and regs("almeria") == 2
     for ct in ("nasrid.inf.1", "nasrid.inf.2", "nasrid.inf.4"):
         assert sum(1 for m in out if m.get("ctype") == ct) <= cat[ct]["count"]
+
+
+def test_no_home_key_and_the_nearest_space_full_the_rest_is_eliminated():
+    """The audit of 17 Dec 2026: Beltranejos in Atienza, Villena full and no home key of theirs;
+    the default plan said eliminated and the server refused it, so the Winter stuck."""
+    keys = [s for s, sp in D["spaces"].items() if sp.get("type") == "key" and "castile" in (sp.get("home"), sp.get("home2"))]
+    lost = [{"kind": "control", "space": k, "power": "portugal"} for k in keys]
+    gv = _gv(*lost, castile=[("cartagena", 6, None)])
+    assert _stack(gv, "cartagena|castile")["home"] == []
+    # a stack in an unfortified space whose nearest fortified space is Cartagena (already over four)
+    from app.castle.games.tm import engagement as E
+    out = next(y for y in E.neighbours("cartagena") if (D["spaces"].get(y) or {}).get("type") == "simple")
+    gv["tm_markers"].append({"kind": "unit", "space": out, "ctype": "castile.inf.2", "v": 2, "face": "R"})
+    gv["tm_markers"].append({"kind": "control", "space": out, "power": "castile"})
+    s = next(x for x in WH.options(gv, 1, "spain")["stacks"] if x["space"] == out)
+    assert not s["home"]
+    port = OFake(gv)
+    rep = WH.apply(port, "spain", {})
+    assert any(e["from"] == s["space_name"] for e in rep["eliminated"]) or _at(port, out) == 0

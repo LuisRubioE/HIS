@@ -639,7 +639,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         mine_ = api(seat[p], "GET", f"/games/{gid}/tm/engagement/mine", params={"faction": p}).json() or {}
                         if mine_.get("asked") or not mine_.get("may_play"):
                             continue
-                        fit_ = [c for c in _W.fits(st["step"], p) if c in nids(p)]
+                        offered = ((rg_.get("tm_engagement") or {}).get("pending") or {}).get("cards")
+                        fit_ = [c for c in _W.fits(st["step"], p) if c in nids(p) and (offered is None or c in offered)]
                         if not fit_ or rnd.random() > 0.5:
                             continue
                         res_ = api(seat[p], "POST", f"/games/{gid}/tm/engagement", params={"faction": p},

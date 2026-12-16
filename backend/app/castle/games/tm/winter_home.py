@@ -548,7 +548,10 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
     for s in opt["stacks"]:
         want = pu.get(s["ref"]) or s["default"]
         legal = set(s["nearest"]) | set(s["home"]) | ({"stay"} if s["stay"] else set())
-        if not s["nearest"] and not s["home"]:
+        if not s["home"]:
+            # no controlled home key for the units the nearest spaces cannot hold (four at most):
+            # eliminated, as the default plan says (the audit of 17 Dec 2026: Beltranejos in
+            # Atienza, Villena full, refused both ways and the Winter stuck)
             legal.add("eliminated")
         tot_stay = 0
         for c, n in s["classes"].items():
