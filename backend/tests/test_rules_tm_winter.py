@@ -176,3 +176,32 @@ def test_moriscos_in_winter_place_no_militia_when_the_pool_is_empty():
                  {"kind": "unit", "space": a, "ctype": "morisco.reg.1", "v": 1}] + full)
     info, ms = W.upkeep(gv, 3, lambda n: [5] * n)
     assert info["morisco"][0]["militia"] == 0 and _militia_in(ms, a) == 0 and _militia_in(ms, c) == 8
+
+
+def test_militia_rolled_to_disband_that_left_before_the_choice_are_not_owed(new_game, admin_api, db):
+    """18.5: the audit of 16 Dec 2026 rolled four French militia to disband among five, two of
+    them left (a siege ended in the Winter) before the player chose, and no answer could reach
+    four. The number owed is what is still there."""
+    import copy as _copy
+    from app.castle import deck_engine as de, models as cm
+    g = new_game("tm")
+    gid = g["id"]
+    cat = de._tm_board_def()["catalog"]
+    ms = [m for m in _copy.deepcopy(de._tm_board_def()["initial"])            # no French or Catalan militia but these
+          if not (m.get("kind") == "unit" and m.get("face") == "M" and (cat.get(m.get("ctype")) or {}).get("power") in ("france", "catalonia"))]
+    ms += [{"kind": "unit", "space": s, "ctype": "france.inf.1", "v": 1, "face": "M"} for s in ("lerida", "lerida", "bourges")]
+    pend = {"key": "disband:france", "label": "Disbanding militia (18.5)", "player": "france", "dice": [1, 1, 5, 1, 1],
+            "lost": 4, "eligible": {"lerida": 2, "bayonne": 2, "bourges": 1}, "left": [], "colonies": []}
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {
+        "tm_board": True, "tm_markers": ms, "tm_resources": {"turn": 1, "done": {}, "pending": {"disband:france": pend}}}})
+    game = db.query(cm.CastleGame).get(gid)
+    it = next(i for i in de.tm_resources_items(game) if i["key"] == "disband:france")
+    assert it["pending"]["lost"] == 3 and it["pending"]["rolled_lost"] == 4
+    import pytest
+    with pytest.raises(ValueError):
+        de.tm_resources_assign(db, game, "disband:france", {"lerida": 2, "bourges": 2}, 1, "t")
+    de.tm_resources_assign(db, game, "disband:france", {"lerida": 2, "bourges": 1}, 1, "t")
+    db.commit()
+    left = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
+    assert not [m for m in left if m.get("kind") == "unit" and m.get("face") == "M" and m.get("space") in ("lerida", "bourges")
+                and m.get("ctype", "").startswith("france.")]

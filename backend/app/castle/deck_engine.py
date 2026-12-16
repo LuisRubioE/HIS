@@ -2476,9 +2476,14 @@ def tm_resources_items(game: models.CastleGame) -> list:
         elig = _tm_militia_eligible(b, pl)
         if not elig and key not in st["done"] and key not in st["pending"]:
             continue
+        pend = st["pending"].get(key)
+        if pend and int(pend.get("lost") or 0) > sum(elig.values()):
+            # the audit of 16 Dec 2026: militia rolled for left before the choice (a siege ended in
+            # the Winter), and no answer could reach the number rolled; those left cannot disband
+            pend = dict(pend, lost=sum(elig.values()), rolled_lost=pend.get("lost"))
         items.append({"key": key, "kind": "disband", "player": pl, "label": "Disbanding militia (18.5)",
                       "eligible": elig, "count": sum(elig.values()),
-                      "done": st["done"].get(key), "pending": st["pending"].get(key)})
+                      "done": st["done"].get(key), "pending": pend})
     # Naval resources, by player and Ocean Zone
     zones = {}
     for name, col in colonies.items():
@@ -2891,9 +2896,10 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
         pl = key.split(":", 1)[1]
         b = _TmBoard(game, turn)
         elig = _tm_militia_eligible(b, pl)
+        need = min(int(p["lost"]), sum(elig.values()))     # some may have left since the roll (a siege's end)
         want = {k: int(v or 0) for k, v in (assign or {}).items() if int(v or 0) > 0}
-        if sum(want.values()) != p["lost"] or any(k not in elig or v > elig[k] for k, v in want.items()):
-            raise ValueError(f"Choose {p['lost']} militia among the ones that could disband")
+        if sum(want.values()) != need or any(k not in elig or v > elig[k] for k, v in want.items()):
+            raise ValueError(f"Choose {need} militia among the ones that could disband")
         g2 = dict(game.game_variables or {})
         ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
         removed = {sid: _tm_remove_militia(ms, pl, sid, n, b) for sid, n in want.items()}

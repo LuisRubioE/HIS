@@ -458,6 +458,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 seen[sig] = again + 1
                 done = False
                 why = ""
+                hint = None                         # "amounts that can move: 4" in a refusal: then that many
                 for _try in range(14):
                     ans = {}
                     style = ("least" if _try == 0 and not again else "first" if _try <= 1 else "random")   # as a person might: none, the same, any
@@ -480,6 +481,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                                 else rnd.randint(lo, max(lo, min(hi, lo + 2))))   # after refusals, fewer
                         if (style == "first" or (again and again < 3)) and k < 1 and ids:
                             k = 1
+                        if hint and fld.get("key") == "units":
+                            k, style = min(len(ids), hint), "first"
                         ans[fld["key"]] = (ids[:k] if style != "random" else rnd.sample(ids, k)) if k else []
                         if hi == 1 and ans[fld["key"]]:
                             ans[fld["key"]] = ans[fld["key"]][0]
@@ -489,6 +492,9 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     if res.status_code < 300:
                         done = True
                         break
+                    mh = re.search(r"amounts that can move: ([\d, ]+)", res.text)
+                    if mh:
+                        hint = max(int(x) for x in re.findall(r"\d+", mh.group(1)))
                     if res.text[:200] not in why:         # every distinct refusal, for the report
                         why = (why + " || " + res.text[:200])[-900:]
                 if not done:
@@ -1289,7 +1295,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         continue
                     p = it.get("pending")
                     if p:
-                        r = act(who, "POST", f"/games/{gid}/tm/resources/assign", json={"key": it["key"], "assign": res_choice(it, p)})
+                        sent = res_choice(it, p)
+                        r = act(who, "POST", f"/games/{gid}/tm/resources/assign", json={"key": it["key"], "assign": sent})
                     elif it.get("auto_wait"):
                         continue
                     else:
@@ -1301,7 +1308,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         progressed = True
                         settle()
                         break
-                    why[it["key"]] = r.text[:300]
+                    why[it["key"]] = r.text[:300] + (f" | sent {json.dumps(sent)[:200]} for {json.dumps(it.get('eligible'))[:200]}"
+                                                     if p else "")
                 if progressed:
                     continue
                 # the item that blocks: the first a player was refused, else the first left
@@ -1309,7 +1317,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 finding("STUCK", f"winter item {it.get('kind')} no player can do"
                         + (" (waits for CASTLE)" if it.get("auto_wait") else " (a choice pending)" if it.get("pending") else ""),
                         json.dumps({k: it.get(k) for k in ("key", "label", "pending")}, default=str)[:300]
-                        + (" | refused: " + why[it["key"]] if it["key"] in why else ""))
+                        + (" | refused: " + why[it["key"]] if it["key"] in why else "")
+                        + (" | last: " + json.dumps(last_logs(25), default=str)[-2500:] if it.get("pending") else ""))
                 r = moderator(f"/games/{gid}/tm/resources/roll", f"winter roll {it.get('kind')}", json={"key": it["key"]})
                 if r.status_code >= 300:
                     moderator(f"/games/{gid}/tm/resources/by-hand", f"winter item {it.get('kind')} by hand", json={"key": it["key"]})
