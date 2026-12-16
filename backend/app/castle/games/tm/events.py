@@ -4940,8 +4940,11 @@ def _zahara(port, player):
     from . import spring as SP
     cls = "nasrid|inf|R"
     have = sum(int(m.get("v") or 1) for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") == "zahara" and SP._cls(m) == cls)
-    nxt = SP._remake(_ms(gv), cls, [("zahara", have + 4)]) or SP._remake_anywhere(_ms(gv), cls, "zahara", have + 4, beyond_pool=True)
-    _ms(gv)[:] = nxt
+    nxt = SP.remake_in_pool(_ms(gv), cls, "zahara", have + 4)
+    if nxt is not None:
+        _ms(gv)[:] = nxt
+    else:                       # what the pool lacks is not received (5.3; EventPort.save_gv)
+        _add_units(gv, "zahara", "nasrid.inf.1", 4, "R")
     rep["units"].append("the 4 Nasrid regulars in Zahara")
     if back:
         rep["units"].append(f"back to the force pool: {SA.note(back)}")

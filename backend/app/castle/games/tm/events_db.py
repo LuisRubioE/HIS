@@ -4,6 +4,33 @@ from .engagement_db import DbPort
 
 
 class EventPort(DbPort):
+    def __init__(self, db, game, uid, uname):
+        super().__init__(db, game, uid, uname)
+        from .spring import class_totals
+        ms = (game.game_variables or {}).get("tm_markers")
+        self._units_before = class_totals(ms if isinstance(ms, list) else [])   # what the event adds, for fit_pool
+
+    def save_gv(self, gv: dict) -> None:
+        """The event's markers saved, within the force pool (5.3): the counters it
+        placed one by one re-made with the class's other values, and the units the
+        pool cannot give not received (spring.fit_pool)."""
+        from . import moves as mv
+        from .spring import fit_pool
+        ms = gv.get("tm_markers")
+        dropped = []
+        if isinstance(ms, list):
+            tidy, dropped = fit_pool(ms, self._units_before)
+            if tidy is not ms:
+                gv = dict(gv, tm_markers=tidy)
+        super().save_gv(gv)
+        if dropped:
+            n: dict = {}
+            for sid, cls in dropped:
+                k = f"{mv.cls_label(cls)} in {mv.place_name(sid)}"
+                n[k] = n.get(k, 0) + 1
+            self.log("tm_event", {"note": "not in the force pool, so not received (5.3): "
+                                          + ", ".join(f"{v} {k}" for k, v in n.items())})
+
     def event_cp(self, faction: str, cp: int) -> None:
         """The event's CP on the impulse (9b); nothing outside the Action Phase."""
         pl = self._player(faction)

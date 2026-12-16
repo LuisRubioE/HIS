@@ -20,6 +20,7 @@ Findings:
   ILLEGAL    a probe the rules forbid (out of turn, another power's units, a Nao
              before Turn 3, over the CP, a hand edit of the game's state...)
              that the server accepted
+  INVARIANT  the game's state breaks something that must always hold
   REFUSED    the refusals the players met, counted (to read, not all are faults)
 
 The players follow a basic strategy (14 Dec 2026): the higher card for CP, the
@@ -27,6 +28,22 @@ actions that score (control, unrest, recruits) before the others, moves toward
 spaces worth VP held by an enemy they are at war with, sieges begun and
 assaulted. After every turn the VP of each player and where they come from
 (castle/tm_vp.py) go to the report.
+
+A smarter player (16 Dec 2026): each player asks to be paused in every card
+window while holding a card that fits, and plays it there (Combat cards, Ambush,
+Witchcraft, Leadership, Pursuit...); intercepts, avoids battle and charges at
+times; declares wars in the War Segment (on a power whose spaces border its own,
+paid with its cheapest cards); plays a card as its event when it is a Home card,
+a low-CP event or a card the server automates, and keeps Combat and Response
+cards for the windows; marches its larger stacks, with their leaders, along the
+shortest road toward the nearest key, strategic or fortified space of a power it
+is at war with; builds and sails Naos to explore and found settlements.
+
+After every impulse and every turn the state is checked against what must hold
+(INVARIANT): no counter class beyond its force pool, a leader in one place only,
+no units of two powers at war together in a space without a siege or a battle
+under way, no units of two powers at peace together, the private settings of one
+player never shown to another.
 
 The random player is simple: a STUCK may be the script's own limit (it did not
 find the answer a person would). Each finding names the route, the step and the
@@ -48,7 +65,7 @@ FACTIONS = ["muslim", "portugal", "spain", "france"]
 
 
 def run_game(seed: int, turns: int, impulses: int, findings: list, refused: collections.Counter, log,
-             extra: dict = None) -> dict:
+             extra: dict = None, menu_rate: float = 0.15) -> dict:
     url = f"sqlite:///{tempfile.mkdtemp(prefix='castle-tm-audit-')}/audit.db"
     os.environ["DATABASE_URL"] = url
     os.environ.setdefault("SECRET_KEY", "castle-audit-secret")
@@ -96,7 +113,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
     extra = extra if extra is not None else {}
     extra.setdefault("vp", [])
     extra.setdefault("probes", {})
-    with TestClient(_main.app) as client:
+    with TestClient(_main.app, raise_server_exceptions=False) as client:     # a 5xx is a finding, not the end
         def api(who, method, path, **kw):
             h = {"Authorization": f"Bearer {users[who]['token']}"}
             return client.request(method, f"/api/castle{path}", headers=h, **kw)
@@ -108,6 +125,19 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
         r.raise_for_status()
         gid = r.json()["id"]
         where = {"turn": 1, "phase": "setup"}
+
+        def raw_gv():
+            """The game's variables as the server holds them (not scrubbed for a player)."""
+            s = SessionLocal()
+            try:
+                g = s.get(cm.CastleGame, gid)
+                return copy.deepcopy(g.game_variables or {}), (g.current_turn or 1)
+            finally:
+                s.close()
+
+        def nids(f):
+            """The natural ids of the main-deck cards in f's hand."""
+            return {c.get("card", {}).get("card_natural_id"): c for c in hand(f)}
 
         def finding(kind, what, detail=""):
             key = (kind, what, str(detail)[:1200])
@@ -122,7 +152,10 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
             res = api(who, method, path, params=p, **kw)
             route = re.sub(r"/\d+", "/{id}", path.split(f"/games/{gid}", 1)[-1]) or "/"
             if res.status_code >= 500:
-                finding("CRASH", f"{method} {route}", res.text[:300])
+                rg, _t = raw_gv()
+                finding("CRASH", f"{method} {route}", res.text[:200] + " | body: " + json.dumps(kw.get("json"), default=str)[:300]
+                        + " | engagement: " + json.dumps(rg.get("tm_engagement"), default=str)[:800]
+                        + " | last: " + json.dumps(last_logs(4), default=str)[:600])
             elif res.status_code >= 400:
                 try:
                     why = str(res.json().get("detail"))
@@ -146,6 +179,84 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
         def hand(f):
             res = api(seat[f], "GET", f"/games/{gid}/hand", params={"faction": f})
             return [c for c in (res.json() if res.status_code == 200 else []) if c.get("state") == "in_hand"]
+
+        # every player asks to be paused in each card window while holding a card that fits
+        from app.castle.games.tm import windows as _W
+        for _f in FACTIONS:
+            act(_f, "POST", f"/games/{gid}/tm/window-config", json={"settings": {g: "held" for g in _W.groups_for(_f)}})
+
+        # ── what must always hold ───────────────────────────────────────────
+        seen_inv = set()
+
+        def invariant(what, detail):
+            k = (what, "")                 # once per game and kind of breach
+            if k in seen_inv:              # once per game: a state that stays wrong is one finding
+                return
+            seen_inv.add(k)
+            if os.environ.get("AUDIT_DUMP"):              # the state and the journal, to replay a breach
+                with open(os.path.join(os.environ["AUDIT_DUMP"], f"inv-{seed}-{len(seen_inv)}.json"), "w") as fh:
+                    json.dump({"what": what, "gv": raw_gv()[0], "log": last_logs(60)}, fh, default=str)
+            detail = f"{detail} | last: " + json.dumps(last_logs(6), default=str)[:900]    # what just happened
+            finding("INVARIANT", what, detail)
+
+        def check_invariants(label):
+            from app.castle.deck_engine import _tm_board_def
+            from app.castle.games.tm import engagement as E
+            from app.castle.games.tm import spring as SP
+            from app.castle.games.tm.diplomacy import player_of
+            g, turn = raw_gv()
+            d = _tm_board_def()
+            ms = g.get("tm_markers") or []
+            # 1. no counter type beyond its force pool
+            n_ct = collections.Counter(m.get("ctype") for m in ms if m.get("kind") == "unit")
+            for ct, n in n_ct.items():
+                cap = int((d["catalog"].get(ct) or {}).get("count") or 0)
+                if cap and n > cap:
+                    if os.environ.get("AUDIT_DUMP"):          # the markers, to replay a breach
+                        with open(os.path.join(os.environ["AUDIT_DUMP"], f"pool-{seed}-{ct}.json"), "w") as fh:
+                            json.dump(ms, fh)
+                    invariant(f"more {ct} counters on the board than the force pool has", f"{label}: {n} of {cap}")
+            # 2. a leader in one place only
+            for lid, n in collections.Counter(m.get("id") for m in ms if m.get("kind") == "leader").items():
+                if n > 1:
+                    invariant(f"leader {lid} in {n} places", label + ": " + ", ".join(
+                        str(m.get("space")) for m in ms if m.get("kind") == "leader" and m.get("id") == lid))
+            # 3. units of two powers at war together only in a siege or a battle under way;
+            #    of two powers at peace, never (13.1)
+            eng = g.get("tm_engagement") or {}
+            busy = {eng.get("to"), eng.get("from")} if eng.get("step") not in (None, "done") else set()
+            sieges = g.get("tm_sieges") or {}
+            at = collections.defaultdict(set)
+            for m in ms:
+                if m.get("kind") != "unit" or m.get("lent_to"):
+                    continue
+                sid = m.get("space")
+                if sid not in d["spaces"]:
+                    continue
+                cls = SP._cls(m)
+                pl = player_of(cls.split("|")[0]) if cls else None
+                pw = cls.split("|")[0] if cls else None
+                if pl and pw:
+                    at[sid].add((pl, pw))
+            for sid, who in at.items():
+                pls = sorted({p for p, _ in who})
+                if len(pls) < 2 or sid in busy:
+                    continue
+                for i, a in enumerate(pls):
+                    for b in pls[i + 1:]:
+                        if E.at_war(g, a, b):
+                            if sid not in sieges:
+                                invariant("units of two players at war together, with no siege", f"{label}: {sid} {a}/{b}")
+                        elif not E.friendly(g, a, b):
+                            invariant("units of two players not at war (nor allied) together", f"{label}: {sid} {a}/{b} "
+                                      + str(sorted(who)))
+            # 4. the private settings: no player reads another's
+            for f in FACTIONS:
+                pg = api(seat[f], "GET", f"/games/{gid}").json().get("game_variables") or {}
+                for k in ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_impulse_gate"):
+                    v = pg.get(k)
+                    if isinstance(v, dict) and any(o in v for o in FACTIONS if o != f):
+                        invariant(f"{f} reads another player's {k}", label)
 
         # ── probes: what the rules forbid must be refused ───────────────────
         def probe(name, who, method, path, expect="", **kw):
@@ -332,7 +443,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                             ids = [c["id"] for c in cards]
                         else:
                             ids = [o["value"] for o in fld.get("options") or []]
-                        k = min(len(ids), lo if style == "least" else rnd.randint(lo, max(lo, hi)))
+                        k = min(len(ids), lo if style == "least" else rnd.randint(lo, max(lo, hi)) if _try < 8
+                                else rnd.randint(lo, max(lo, min(hi, lo + 2))))   # after refusals, fewer
                         if style == "first" and k < 1 and ids:
                             k = 1
                         ans[fld["key"]] = (ids[:k] if style != "random" else rnd.sample(ids, k)) if k else []
@@ -417,7 +529,24 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if ctx.get("leaders"):
                     cands.append(("leader", {"leader": ctx["leaders"][0]}))
                 if step.startswith("m_"):
-                    cands += [("field", {}), ("refuge", {})]
+                    cands += [("field", {}), ("refuge", {})] if rnd.random() < 0.5 else [("refuge", {}), ("field", {})]
+                # a smarter player: the card that fits, played when held; at times the active choice
+                held = nids(p)
+                fit = list(ctx.get("cards") or [])
+                if step in ("b_catt", "b_cdef", "a_catt", "a_cdef", "n_catt", "n_cdef") or not fit:
+                    fit = fit or list(_W.COMBAT)
+                if step in _W.WINDOWS or step.startswith(("b_", "a_", "n_")):
+                    for nid in fit:
+                        if nid in held and rnd.random() < 0.7:
+                            cands.insert(0, ("card", {"nid": nid}))
+                            stats["window_cards_tried"] += 1
+                            break
+                if step == "intercept" and rnd.random() < 0.35:
+                    cands.insert(0, ("intercept", {}))
+                if step == "avoid" and ctx.get("destinations") and rnd.random() < 0.35:
+                    cands.insert(0, ("avoid", {"to": rnd.choice(ctx["destinations"])}))
+                if "charge" in step and rnd.random() < 0.5:
+                    cands.insert(0, ("charge", {}))
                 moved = False
                 why = []
                 for action, data in cands:
@@ -426,10 +555,15 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     res = api(seat[p], "POST", f"/games/{gid}/tm/engagement", params={"faction": p},
                               json={"action": action, "data": data})
                     if res.status_code >= 500:
-                        finding("CRASH", f"POST /tm/engagement {action} at {step}", res.text[:300])
+                        rg, _t = raw_gv()
+                        finding("CRASH", f"POST /tm/engagement {action} at {step}", res.text[:200] + " | data: "
+                                + json.dumps(data, default=str)[:200] + " | engagement: "
+                                + json.dumps(rg.get("tm_engagement"), default=str)[:1500])
                     if res.status_code < 300:
                         moved = True
                         stats["engagement_answers"] += 1
+                        if action in ("card", "intercept", "avoid", "charge"):
+                            stats[f"engagement_{action}"] += 1
                         break
                     why.append(f"{action}: {res.text[:90]}")
                 if not moved:
@@ -450,12 +584,22 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if st and st.get("step") not in (None, "done"):
                     answer_engagement()
                     busy = True
-                gate = g.get("tm_impulse_gate")
+                gate = raw_gv()[0].get("tm_impulse_gate")     # private: the public state hides it
                 if isinstance(gate, dict) and gate.get("waiting"):
                     for p in list(gate["waiting"]):
-                        if p in seat:
-                            act(p, "POST", f"/games/{gid}/tm/impulse-gate", json={"action": "pass"})
-                            stats["gate_answers"] += 1
+                        if p not in seat:
+                            continue
+                        held = nids(p)
+                        gc = next((held[n] for n in ("TM-058", "TM-060", "TM-061", "TM-049") if n in held), None)
+                        if gc and rnd.random() < 0.4:
+                            r = act(p, "POST", f"/games/{gid}/cards/{gc['id']}/play", json={"play_type": "event", "notes": "audit: at the gate"})
+                            if r.status_code < 300:
+                                stats["gate_cards_played"] += 1
+                                answer_event()
+                                answer_engagement()
+                                continue
+                        act(p, "POST", f"/games/{gid}/tm/impulse-gate", json={"action": "pass"})
+                        stats["gate_answers"] += 1
                     busy = True
                 if g.get("tm_plague"):
                     finding("STUCK", "a Plague move waits for its losses", "")
@@ -490,55 +634,105 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     except Exception as e:     # noqa: BLE001
                         finding("CRASH", f"actions.execute {a['key']} at {o.get('label')}", f"{f}: {type(e).__name__}: {e}")
 
+        adj = {}
+
+        def neighbours(sid):
+            from app.castle.games.tm import engagement as E
+            if sid not in adj:
+                adj[sid] = E.neighbours(sid)
+            return adj[sid]
+
+        def turn_now():
+            return game().get("current_turn") or 1
+
         def a_move(f):
-            """A land move of one of this player's stacks to a neighbouring place: most often
-            toward what scores (a key or strategic space, or one held by an enemy at war)."""
+            """A land move of one of this player's stacks. Most often a march: the larger
+            stack, with its leaders, one step along the shortest road toward the nearest
+            key, strategic or fortified space of a power it is at war with (or an
+            independent one); otherwise a step to any neighbour, as before."""
             from app.castle.games.tm import engagement as E
             from app.castle.tm_vp import _Map
             g = gv()
-            turn = game().get("current_turn") or 1
+            turn = turn_now()
             mine = stacks_of(g, f)
             if not mine:
                 return None
             mp = _Map(g, turn)
             ms = g.get("tm_markers") or []
-            cands = []
-            for frm, units in mine.items():
-                size = sum(units.values())
-                try:
-                    nbr = E.neighbours(frm, passes=rnd.random() < 0.3)
-                except Exception as e:             # noqa: BLE001
-                    finding("CRASH", "engagement.neighbours", f"{frm}: {e}")
+            value = {"key": 6, "strategic": 5, "fortified": 4}
+            targets = {}
+            for sid, sp in mp.spaces.items():
+                if not mp.in_play(sp):
                     continue
-                for to in nbr:
-                    sp = mp.spaces.get(to)
-                    if not sp or not mp.in_play(sp):
+                who = mp.controller(sid)
+                pl = mp.player_of(who)
+                if pl == f:
+                    continue
+                if pl and E.at_war(g, f, pl):
+                    targets[sid] = value.get(sp.get("type"), 2)
+                elif who in (None, "independent") and sp.get("type") in value:
+                    targets[sid] = 1.5
+            frm = to = None
+            if targets and rnd.random() < 0.7:
+                dist = {t: 0 for t in targets}            # multi-source BFS from the targets
+                q = collections.deque(targets)
+                while q:
+                    x = q.popleft()
+                    if dist[x] >= 6:
                         continue
-                    who = mp.controller(to)
-                    pl = mp.player_of(who)
-                    w = 1.0
-                    if pl != f:
-                        war = E.at_war(g, f, pl) if pl else False
-                        if sp.get("type") in ("key", "strategic"):
-                            w += 6 if war else 0.3
-                        elif sp.get("type") == "fortified":
-                            w += 3 if war else 0.3
-                        elif war or who in (None, "independent"):
-                            w += 2
-                        if pl and not war:
-                            w = 0.2            # a power at peace: rarely (the server refuses most)
+                    for y in neighbours(x):
+                        if y not in dist:
+                            dist[y] = dist[x] + 1
+                            q.append(y)
+                best = []
+                for s0, units in mine.items():
+                    size = sum(units.values())
+                    if s0 not in dist:
+                        continue
+                    steps = [y for y in neighbours(s0) if dist.get(y, 99) < dist[s0]]
+                    if not steps:
+                        continue
+                    y = rnd.choice(steps)
+                    best.append((size * (1.5 if any(m.get("kind") == "leader" and m.get("space") == s0 for m in ms) else 1)
+                                 / (1 + dist[s0]), s0, y))
+                if best:
+                    best.sort(reverse=True)
+                    _w, frm, to = best[0] if rnd.random() < 0.6 else rnd.choice(best[:4])
+                    stats["marches"] += 1
+            if frm is None:
+                cands = []
+                for s0, units in mine.items():
+                    size = sum(units.values())
+                    for y in E.neighbours(s0, passes=rnd.random() < 0.3):
+                        sp = mp.spaces.get(y)
+                        if not sp or not mp.in_play(sp):
+                            continue
+                        w = 1.0 + targets.get(y, 0)
+                        pl = mp.player_of(mp.controller(y))
+                        if pl and pl != f and not E.at_war(g, f, pl):
+                            w = 0.2            # a power at peace: rarely (the server refuses it)
                         if size < 3:
                             w *= 0.5
-                    cands.append((w, frm, to))
-            if not cands:
-                return None
-            tot = sum(w for w, _, _ in cands)
-            x = rnd.random() * tot
-            for w, frm, to in cands:
-                x -= w
-                if x <= 0:
-                    break
-            picks = [{"cls": c, "n": n if rnd.random() < 0.85 else max(1, n // 2)} for c, n in mine[frm].items()]
+                        cands.append((w, s0, y))
+                if not cands:
+                    return None
+                tot = sum(w for w, _, _ in cands)
+                x = rnd.random() * tot
+                for w, frm, to in cands:
+                    x -= w
+                    if x <= 0:
+                        break
+            units = mine[frm]
+            garrison = frm in mp.spaces and mp.spaces[frm].get("type") in ("key", "fortified") and sum(units.values()) > 2
+            picks = []
+            for c, n in units.items():
+                if garrison and "|inf|M" in c and n >= 1:      # a militia stays to hold the fortress
+                    n -= 1
+                    garrison = False
+                if n > 0:
+                    picks.append({"cls": c, "n": n})
+            if not picks:
+                picks = [{"cls": c, "n": n} for c, n in units.items()]
             picks += [{"item": {"kind": "leader", "id": m["id"]}} for m in ms
                       if m.get("kind") == "leader" and m.get("space") == frm and rnd.random() < 0.9]
             stats["moves_tried"] += 1
@@ -546,6 +740,44 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
             if res.status_code < 300:
                 stats["moves_done"] += 1
             return res
+
+        def voyage(f):
+            """A Nao of this player: founds a settlement where it may, else sails on (or
+            out of the Built Naos box) to an Ocean Zone next to it."""
+            from app.castle.deck_engine import _tm_board_def
+            from app.castle.games.tm import ocean_piracy as OP
+            g, turn = raw_gv()
+            d = _tm_board_def()
+            naos = [m for m in g.get("tm_markers") or [] if m.get("kind") == "nao" and OP.nao_player(m.get("id"), g) == f
+                    and m.get("space") not in (None, "turn_track")]
+            if not naos:
+                return False
+            from app.castle.games.tm import founding as FD
+            opts = FD.options(g, turn, f)
+            if opts and rnd.random() < 0.7:
+                o = rnd.choice(opts)
+                r = act(f, "POST", f"/games/{gid}/tm/found-settlement", json={"nao": o["nao"], "colony": o["colony"]})
+                stats["settlements_tried"] += 1
+                if r.status_code < 300:
+                    stats["settlements_founded"] += 1
+                    return True
+            m = rnd.choice(naos)
+            here = m.get("space")
+            if here == "built_naos":
+                nxt = ["ocean_1", "ocean_2", "ocean_3"]
+            else:
+                nxt = [e["b"] if e["a"] == here else e["a"] for e in d.get("seaAdjacency") or []
+                       if here in (e["a"], e["b"]) and str(e["b" if e["a"] == here else "a"]).startswith("ocean_")]
+            if not nxt:
+                return False
+            r = act(f, "POST", f"/games/{gid}/tm/move", json={"from": here, "to": rnd.choice(nxt),
+                                                              "picks": [{"item": {"kind": "nao", "id": m["id"]}}]})
+            stats["voyages_tried"] += 1
+            if r.status_code < 300:
+                stats["voyages"] += 1
+                settle()
+                return True
+            return False
 
         def siege_or_assault(f):
             """A siege of f's standing on the map: begun if not recorded, assaulted if it may be."""
@@ -587,13 +819,29 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 return act(f, "POST", f"/games/{gid}/end-turn")
             if rnd.random() < 0.15:
                 probes_out_of_turn(f)
+            from app.castle.games.tm import events as _EV
+            keep = ("combat", "response")            # kept for the windows while there is another card
+            main = [c for c in cards if (c.get("deck_type") or "main") == "main"] or cards
+            playable = [c for c in main if (c.get("card") or {}).get("card_type") not in keep] or main
             if forced is not None:
                 c = forced
-            elif rnd.random() < 0.7:          # the higher card for CP, as most players would
-                c = max(cards, key=lambda c: (c.get("card", {}).get("ops_value") or 0, rnd.random()))
+            elif rnd.random() < 0.15:
+                c = rnd.choice(playable)
             else:
-                c = rnd.choice(cards)
-            kind = "event" if rnd.random() < 0.3 else "ops"
+                def worth(c):
+                    cd = c.get("card") or {}
+                    ops = cd.get("ops_value") or 0
+                    ev = cd.get("card_type") in ("home", "mandatory") or (
+                        cd.get("card_type") == "event" and cd.get("card_natural_id") in _EV.REGISTRY and ops <= 3)
+                    return (ops + (2.5 if ev else 0), rnd.random())
+                c = max(playable, key=worth)
+            cd = c.get("card") or {}
+            if cd.get("card_type") in ("home", "mandatory"):
+                kind = "event" if rnd.random() < 0.8 else "ops"
+            elif cd.get("card_type") == "event" and cd.get("card_natural_id") in _EV.REGISTRY:
+                kind = "event" if rnd.random() < (0.7 if (cd.get("ops_value") or 0) <= 3 else 0.35) else "ops"
+            else:
+                kind = "event" if rnd.random() < 0.1 else "ops"
             res = act(f, "POST", f"/games/{gid}/cards/{c['id']}/play", json={"play_type": kind, "notes": "audit"})
             if res.status_code >= 300 and kind == "event":
                 res = act(f, "POST", f"/games/{gid}/cards/{c['id']}/play", json={"play_type": "ops", "notes": "audit"})
@@ -601,13 +849,19 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 return act(f, "POST", f"/games/{gid}/end-turn")
             stats["cards_played"] += 1
             settle()
+            work(f)
+            return res
+
+        def work(f):
+            """The actions of f's impulse under way while its CP last, then the impulse ended."""
             probed = False
             for _ in range(8):
                 m = act(f, "GET", f"/games/{gid}/tm/actions")
                 if m.status_code >= 300:
                     break
                 menu = m.json()
-                check_menu(f, menu)
+                if rnd.random() < menu_rate:
+                    check_menu(f, menu)
                 if not probed and rnd.random() < 0.25:
                     probes_in_impulse(f, menu)
                     probed = True
@@ -622,9 +876,13 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                           for o in x.get("choices") or [] if not o.get("full") and (o.get("cp") is None or o["cp"] <= left)
                           and (x.get("cost") is None or (x.get("cost_min") or x["cost"]) <= left or x.get("free"))]
                 roll = rnd.random()
-                if doable and roll < 0.45:
+                if roll < 0.12 and voyage(f):
+                    settle()
+                    continue
+                if doable and roll < 0.5:
                     wt = {"control": 6, "unrest": 5, "regular": 2, "militia": 2, "cavalry": 1.5, "marriage": 2,
-                          "fortress_main": 1, "squadron": 1, "naval_move": 0.5}
+                          "fortress_main": 1, "squadron": 1, "naval_move": 0.5, "nao": 2.5 if turn_now() >= 3 or f == "portugal" else 0.2,
+                          "influence": 2, "artillery": 1}
                     ws = [wt.get(k, 1) for k, _ in doable]
                     k, v = rnd.choices(doable, weights=ws)[0]
                     r2 = act(f, "POST", f"/games/{gid}/tm/actions", json={"action": k, "choice": v})
@@ -644,7 +902,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if r.status_code < 300:
                     stats["impulses_ended"] += 1
                 settle()
-            return res
+            check_invariants(f"after an impulse of {f}")
 
         def current_player():
             g = game()
@@ -672,6 +930,36 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
             r = api(seat[f] if f else "admin", "GET", f"/games/{gid}/tm/diplomacy", params={"faction": f} if f else {})
             return r.json() if r.status_code == 200 and isinstance(r.json(), dict) else None
 
+        def war_to_declare(f, war):
+            """A declaration this player would make, or None: one target whose spaces border
+            its own (a major power or a minor), paid with its cheapest cards."""
+            from app.castle.tm_vp import _Map
+            opts = [o for o in war.get("options") or [] if o.get("cost") is not None]
+            cards = sorted(war.get("pay_cards") or [], key=lambda c: (c.get("cp") or 0))
+            if not opts or not cards or rnd.random() > 0.45:
+                return None
+            g = gv()
+            mp = _Map(g, turn_now())
+            mine = {sid for sid in mp.spaces if mp.player_of(mp.controller(sid)) == f}
+            border = collections.Counter()
+            for sid in mine:
+                for y in neighbours(sid):
+                    border[mp.controller(y)] += 1
+            scored = sorted(opts, key=lambda o: (-(border.get(o.get("target"), 0) + rnd.random()), o["cost"]))
+            o = scored[0] if rnd.random() < 0.75 else rnd.choice(opts)
+            wp = next((c for c in cards if c.get("war_prep")), None)
+            if wp:
+                return {"decls": [{"by": o["by"], "target": o["target"]}], "pay_ids": [wp["id"]]}
+            pay, tot = [], 0
+            for c in cards:
+                if tot >= o["cost"]:
+                    break
+                pay.append(c["id"])
+                tot += c.get("cp") or 0
+            if tot < o["cost"]:
+                return None
+            return {"decls": [{"by": o["by"], "target": o["target"]}], "pay_ids": pay}
+
         def ransom_and_war():
             for _ in range(60):
                 v = tm_view()
@@ -693,18 +981,27 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 w = v.get("war") or {}
                 step, cur = w.get("step"), w.get("current")
                 if step == "muslim_join":
-                    act("muslim", "POST", f"/games/{gid}/tm/diplomacy/muslim-join", json={"yes": rnd.random() < 0.3})
+                    act("muslim", "POST", f"/games/{gid}/tm/diplomacy/muslim-join", json={"yes": rnd.random() < 0.5})
                     continue
                 if step == "intervene":
                     winner = (w.get("cur") or {}).get("winner")
                     if winner in seat:
-                        act(winner, "POST", f"/games/{gid}/tm/diplomacy/intervene", json={"yes": False})
+                        act(winner, "POST", f"/games/{gid}/tm/diplomacy/intervene", json={"yes": rnd.random() < 0.4})
                         continue
                     return
                 if step == "declare" and cur in seat:
+                    mine = tm_view(cur) or {}
                     body = {"decls": [], "pay_ids": []}
-                    if (tm_view(cur) or {}).get("war", {}).get("espionage"):
+                    if mine.get("war", {}).get("espionage"):
                         body["espionage"] = {"use": False}
+                    pick = war_to_declare(cur, mine.get("war") or {})
+                    if pick:
+                        body.update(pick)
+                        r = act(cur, "POST", f"/games/{gid}/tm/diplomacy/declare", json=body)
+                        if r.status_code < 300:
+                            stats["wars_declared"] += len(pick["decls"])
+                            continue
+                        body.update({"decls": [], "pay_ids": []})
                     act(cur, "POST", f"/games/{gid}/tm/diplomacy/declare", json=body)
                     continue
                 return
@@ -868,6 +1165,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
             return False
 
         def action_phase():
+            from app.castle.games.tm import impulses as IMP
             where["phase"] = "action"
             done = set()
             for k in range(impulses + 40):
@@ -889,10 +1187,19 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     if r == "played":
                         continue
                     break
+                rg, _t = raw_gv()
+                op = IMP.open_impulse(rg.get("tm_impulse"), _t)
+                if op and op.get("player") in seat:
+                    stats["impulses_resumed"] += 1
+                    work(op["player"])           # an impulse under way (Strategic Anticipation...): its player acts in it
+                    continue
                 impulse(f)
             for f in FACTIONS:
                 if f not in done and pass_out(f) is not True:
-                    finding("STUCK", f"{f} cannot pass at the end of the Action Phase", last_pass.get(f, ""))
+                    rg, _t = raw_gv()
+                    finding("STUCK", f"{f} cannot pass at the end of the Action Phase", last_pass.get(f, "") + " | state: " + json.dumps(
+                        {k: rg.get(k) for k in ("tm_impulse", "tm_impulse_gate", "tm_event", "pending_witchcraft", "tm_plague")}
+                        | {"engagement": (rg.get("tm_engagement") or {}).get("step")}, default=str)[:900])
 
         def res_choice(it, p):
             """A legal answer to a winter choice: the militia that disband, each resource's result."""
@@ -967,11 +1274,13 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     return
             moderator(f"/games/{gid}/advance-turn", "advance the turn")
 
+        check_invariants("game start")
         for t in range(turns):
             where["turn"] = game().get("current_turn") or t + 1
             preludes()
             action_phase()
             winter()
+            check_invariants(f"end of turn {where['turn']}")
             g = game()
             try:
                 from app.castle import tm_vp as TV
@@ -1008,7 +1317,7 @@ def report(findings: list, refused: collections.Counter, stats: list, args, extr
         tot.update(s)
     out.append("Played: " + ", ".join(f"{k} {v}" for k, v in sorted(tot.items())))
     out.append("")
-    for kind in ("CRASH", "ILLEGAL", "MENU", "STUCK", "MODERATOR"):
+    for kind in ("CRASH", "ILLEGAL", "INVARIANT", "MENU", "STUCK", "MODERATOR"):
         rows = collections.Counter((f["what"], f["detail"]) for f in findings if f["kind"] == kind)
         out.append(f"## {kind} ({sum(rows.values())})")
         out.append("")

@@ -4685,7 +4685,7 @@ function _tmEngageLine(t, d) {
     case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? `; captured, alone there: ${d.captured.join(', ')}` : ''}`;
     case 'tm_engage_avoid': return d.tried ? `${P(d.player)} tries to avoid battle with ${d.what} to ${d.to}: ${roll(d)}` : `${P(d.player)} does not avoid battle`;
     case 'tm_engage_pursuit': return `Cavalry Pursuit in ${d.place}: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
-    case 'tm_engage_losses': return `${d.player ? `${P(d.player)} loses` : 'The independents lose'} ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}`;
+    case 'tm_engage_losses': return `${d.player ? `${P(d.player)} loses` : 'The independents lose'} ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_engage_withdraw': return `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
     case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
     case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}`;

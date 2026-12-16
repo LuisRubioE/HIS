@@ -18,7 +18,7 @@ def test_winter_land_moves_go_home_only(new_game, admin_api, player_api):
     assert r.status_code == 400 and "18.5" in r.text and "Anfa" in r.text, r.text
     r = p1("POST", f"/games/{gid}/tm/move", params={"faction": "muslim"}, ok=False,
            json={"from": "set_aside", "to": "marrakech", "picks": pick})
-    assert r.status_code == 400 and "18.5" in r.text, r.text
+    assert r.status_code == 400 and "not by a player" in r.text, r.text      # the box is the server's (test_tm_box_moves)
     # to the nearest fortified space its power holds, or a home key: allowed
     r = p1("POST", f"/games/{gid}/tm/move", params={"faction": "muslim"}, ok=False,
            json={"from": "agadir", "to": "anfa", "picks": pick})

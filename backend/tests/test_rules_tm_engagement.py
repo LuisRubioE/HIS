@@ -550,10 +550,14 @@ def test_a_loss_makes_change_with_the_stacks_elsewhere():
     assert all(used[ct] <= n for ct, n in {"castile.inf.1": 14, "castile.inf.2": 6, "castile.inf.4": 3, "castile.inf.6": 2}.items())
 
 
-def test_a_loss_is_made_even_beyond_the_pool():
-    """When no change can be made within the mix (fourteen stacks of 1 hold every
-    1, and an odd total needs one), the loss is still made, with a counter the
-    pool lacks; the Force pool view shows it overdrawn, to tidy by hand."""
+def test_a_loss_the_counters_cannot_show_costs_more_units():
+    """5.3: "If, after freeing up small denomination units wherever possible across
+    the board, a power still has an insufficient number of small denomination units
+    to properly 'make change' to satisfy a Combat or Event card result, that power
+    loses additional units from the space where the combat or event is occurring
+    until a number is reached that can be represented with the available counters."
+    Fourteen stacks of 1 hold every 1, so a 6 that loses one cannot be a 5: it is a 4.
+    (Until 16 Dec 2026 the loss was made with a counter beyond the pool.)"""
     from app.castle.games.tm import spring as SP
     gv = _board()
     _castile(gv, "toledo", "castile.inf.6", 1)
@@ -561,10 +565,11 @@ def test_a_loss_is_made_even_beyond_the_pool():
     for sid in ones:
         _castile(gv, sid, "castile.inf.1", 1)
     assert SP._remake_anywhere(gv["tm_markers"], "castile|inf|R", "toledo", 5) is None
-    gv2 = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}])
-    assert _totals(gv2)["toledo"] == 5
+    short = []
+    gv2 = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}], short)
+    assert _totals(gv2)["toledo"] == 4 and short == [{"cls": "castile|inf|R", "n": 1}]
     assert all(_totals(gv2)[s] == 1 for s in ones)
-    assert sum(1 for m in gv2["tm_markers"] if m.get("ctype") == "castile.inf.1") == 15     # one beyond the 14
+    assert not SP.overdrawn(gv2["tm_markers"])
 
 
 def test_the_combat_cards_are_always_asked_and_never_a_setting():

@@ -167,6 +167,18 @@ def test_surprise_attack_rolls_first_and_the_losses_come_before_the_other_side_c
     assert len(port.logged("tm_battle_roll")[0]["defender"]["dice"]) == 1 + 1    # one unit left, and the defender's die
 
 
+def test_a_surprise_attack_that_misses_goes_on_to_the_other_side_s_roll():
+    """The audit of 16 Dec 2026: a Surprise Attack with no hit left an empty loss queue
+    and the server answered 500 at the defender's "done"."""
+    where = lambda f, t, s: {"portugal": [(f, 3, None)], "castile": [(t, 3, None)]}
+    port, st, frm, to, side = _start(where, dice=[1, 1, 1] + [1, 1, 1, 1], hands={"portugal": ["TM-046"]})
+    st = _walk(port, st, {"combat": lambda s: ("card", {"nid": "TM-046"}) if not s["battle"]["cards"]["att"] else ("done", {})},
+               stop=("battle",))
+    assert port.logged("tm_battle_surprise")[0]["hits"] == 0
+    assert len(port.logged("tm_battle_roll")[0]["defender"]["dice"]) == 3 + 1    # nothing lost before it rolled
+    assert st["step"] == "done"
+
+
 def test_favorable_terrain_for_the_defender_the_attacker_hits_only_on_six():
     where = lambda f, t, s: {"portugal": [(f, 3, None)], "castile": [(t, 3, None)]}
     port, st, frm, to, side = _start(where, dice=[5, 5, 6] + [1, 1, 1, 1], hands={"spain": ["TM-043"]})

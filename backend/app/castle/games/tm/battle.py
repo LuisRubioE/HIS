@@ -456,6 +456,9 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
                   "n": k, "first_cav": first_cav, "side": side, "half": half} for g, k in split.items() if k > 0]
     st.setdefault("loss_queue", [])
     st["loss_queue"] = queue + st["loss_queue"]
+    if not st["loss_queue"]:
+        st["step"] = then            # no hits (a Surprise Attack that missed): nothing to take
+        return
     st["after_losses"] = then
     st["step"] = step
 
@@ -806,10 +809,11 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
 
 
 def _take(port, st, lo, picks, auto: bool) -> None:
-    gv = E.remove_units(port.gv(), lo["space"], picks)
+    short: list = []
+    gv = E.remove_units(port.gv(), lo["space"], picks, short)
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_engage_losses", {"id": st["id"], "player": lo["player"], "place": mv.place_name(lo["space"]),
-                                  "lost": E.describe(gv, lo["space"], picks), "auto": auto})
+                                  "lost": E.describe(gv, lo["space"], picks), "auto": auto, "extra": E.short_note(short)})
     st["loss_queue"] = st["loss_queue"][1:]
     st["waiting"], st["pending"] = [], None
     if not st["loss_queue"]:
@@ -819,6 +823,9 @@ def _take(port, st, lo, picks, auto: bool) -> None:
 def ask_losses(port, st: dict) -> dict:
     """The next loss in the queue: at once when there is one way, else ask its player."""
     gv = port.gv()
+    if not st.get("loss_queue"):
+        st["step"] = st.pop("after_losses", "b_capture")
+        return st
     lo = st["loss_queue"][0]
     opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True))
     if lo["player"] not in port.players():

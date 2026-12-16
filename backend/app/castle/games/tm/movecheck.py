@@ -457,6 +457,11 @@ def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional
         if kind(frm) != "space" or kind(to) != "space":
             return out                       # land units never end at sea: refused already (moves.problem)
         w, n, c = _land(gv, turn, frm, to, picks, powers, player, impulse)
+    if len({mv.pick_cat(p) for p in picks}) > 1:
+        # the audit of 16 Dec 2026: a squadron went overland from Seville with a land formation,
+        # and the move into the enemy opened no battle (engagement.needs_sequence: land picks only)
+        w = list(w) + [Hard("naval and land units move apart: squadrons between a port and its Sea Zones (16.1), "
+                            "land units overland or carried by a naval transport (16.3)")]
     out.update(warnings=[str(x) for x in w], notes=n, cost=c, hard=hard(w))
     return out
 

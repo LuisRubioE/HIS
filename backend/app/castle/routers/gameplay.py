@@ -1774,6 +1774,24 @@ def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Non
         _tm_require_cp(db, game, user, player, what, chk["cost"], **naval)
 
 
+# Off-map boxes whose counters only the server (an event, the Winter, a ransom) or the
+# moderator moves: the units not yet available, the Garrison against England (it
+# leaves with the Treaty of Etaples), the captives and the Turn Track
+_TM_SERVER_BOXES = ("set_aside", "england_garrison", "turn_track")
+
+
+def _tm_enforce_box_move(game, user, data) -> None:
+    """The audits of 14 and 16 Dec 2026: a player moved the Garrison against England,
+    or the units not yet available, straight onto the map (Braga, Perpignan...)."""
+    if not _tm_enforced(game, user):
+        return
+    from ..games.tm import moves as tm_moves
+    for place in (data.from_, data.to):
+        if place in _TM_SERVER_BOXES or str(place or "").startswith("dungeon."):
+            raise HTTPException(400, f"{tm_moves.place_name(place)}: its counters are moved by the server "
+                                     f"or by the moderator, not by a player's move")
+
+
 def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
     """18.5 by hand: once the Winter has begun a player's land units move only to go
     home, to the places the rule leaves them (games/tm/winter_home.py: a home key of
@@ -1884,6 +1902,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     _tm_own_pieces(game, current_user, gv, data.picks)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     if not plague_done:
+        _tm_enforce_box_move(game, current_user, data)
         _tm_enforce_move(db, game, current_user, gv, chk, data)
         _tm_enforce_winter_move(game, current_user, gv, data)
     from ..games.tm import plague as tm_plague

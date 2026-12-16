@@ -1005,9 +1005,10 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         avail = picks_of(gv, lo["space"], lo["powers"])
         if not _within([p for p in avail if p.get("cls")], picks) or sum(p["n"] for p in picks) != lo["n"]:
             raise Refused(f"Choose exactly {lo['n']} unit(s) there")
-        gv = remove_units(gv, lo["space"], picks)
+        short: list = []
+        gv = remove_units(gv, lo["space"], picks, short)
         port.log("tm_engage_losses", {"id": st["id"], "player": player, "place": mv.place_name(lo["space"]),
-                                      "lost": describe(gv, lo["space"], picks), "auto": False})
+                                      "lost": describe(gv, lo["space"], picks), "auto": False, "extra": short_note(short)})
         st["losses"] = None
         st["step"], st["waiting"], st["pending"] = lo["then"], [], None
         port.save_gv(dict(gv, tm_engagement=st))
@@ -1090,8 +1091,13 @@ def loss_choices(gv, sid: str, powers, n: int) -> List[list]:
     return out
 
 
-def remove_units(gv: dict, sid: str, picks: list) -> dict:
-    """Units eliminated: the class stacks re-made with fewer (the counters go back to the pool)."""
+def remove_units(gv: dict, sid: str, picks: list, short: Optional[list] = None) -> dict:
+    """Units eliminated: the class stacks re-made with fewer (the counters go back to the pool).
+    5.3: if even making change across the board the counters cannot show what is
+    left, "that power loses additional units from the space ... until a number is
+    reached that can be represented with the available counters" ({cls, n} of
+    those added to short). A board already beyond the pool keeps the old way:
+    the loss made, the counters overdrawn, to tidy by hand."""
     gv = copy.deepcopy(gv)
     ms = _ms(gv)
     for p in picks:
@@ -1099,7 +1105,14 @@ def remove_units(gv: dict, sid: str, picks: list) -> dict:
             continue
         t = sum(int(m.get("v") or 0) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and sp._cls(m) == p["cls"])
         left = max(0, t - p["n"])
-        nxt = sp._remake(ms, p["cls"], [(sid, left)])     # change made elsewhere if need be (5.3)
+        nxt = sp.remake_in_pool(ms, p["cls"], sid, left)      # change made elsewhere if need be (5.3)
+        if nxt is None and sp.fits_pool(ms, p["cls"]):
+            for k in range(left - 1, -1, -1):
+                nxt = sp.remake_in_pool(ms, p["cls"], sid, k)
+                if nxt is not None:
+                    if short is not None:
+                        short.append({"cls": p["cls"], "n": left - k})
+                    break
         if nxt is None:                 # a loss is always made; the Force pool view shows the counters
             nxt = sp._remake_anywhere(ms, p["cls"], sid, left, beyond_pool=True)    # overdrawn, to tidy by hand
         if nxt is None:
@@ -1107,6 +1120,14 @@ def remove_units(gv: dict, sid: str, picks: list) -> dict:
         ms = nxt
     gv["tm_markers"] = ms
     return gv
+
+
+def short_note(short: list) -> Optional[str]:
+    """The journal's words for the units lost beyond the hits (5.3), or None."""
+    if not short:
+        return None
+    return ("and " + ", ".join(f"{x['n']} more {mv.cls_label(x['cls'])}" for x in short)
+            + ": the counters left could not show the rest (5.3)")
 
 
 def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
@@ -1117,10 +1138,11 @@ def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
     if ally:
         lo = st["losses"] = dict(lo, player=ally)
     if len(choices) == 1 or (choices and lo["player"] not in port.players()):
-        gv2 = remove_units(gv, lo["space"], choices[0])
+        short: list = []
+        gv2 = remove_units(gv, lo["space"], choices[0], short)
         port.save_gv(dict(gv2, tm_engagement=st))
         port.log("tm_engage_losses", {"id": st["id"], "player": lo["player"], "place": mv.place_name(lo["space"]),
-                                      "lost": describe(gv, lo["space"], choices[0]), "auto": True})
+                                      "lost": describe(gv, lo["space"], choices[0]), "auto": True, "extra": short_note(short)})
         st["losses"] = None
         st["step"], st["waiting"], st["pending"] = lo["then"], [], None
         return st

@@ -24,7 +24,7 @@ order the effects always happened, so the journal stays line by line the same.
 A refused action raises ValueError, with the message players have always seen.
 """
 from collections import deque
-from typing import Optional, Protocol
+from typing import Dict, Optional, Protocol
 
 from ... import deck_engine as de
 from . import diplomacy as dip
@@ -416,6 +416,138 @@ def _remake_plan_anywhere(ms: list, cls: str, plan: dict, beyond_pool: bool = Fa
             return None
         for ct, v in sets[0]:
             avail[[k["ct"] for k in kinds].index(ct)] -= 1
+            m = {"kind": "unit", "space": sid, "ctype": ct, "v": v}
+            if face:
+                m["face"] = face
+            nxt.append(m)
+    return nxt
+
+
+def tidy_pool(ms: list) -> list:
+    """5.3: when a counter type is on the board more times than its force pool holds
+    (an event places its units one 1-value counter at a time), every stack of the
+    classes that use it (regulars and militia share their counters) is re-made with
+    the other values where the pool allows, each stack's total kept (four 1-value
+    regulars become one 4). What the pool cannot give stays as it is. The same
+    list when nothing is overdrawn."""
+    over = overdrawn(ms)
+    if not over:
+        return ms
+    groups: Dict[tuple, set] = {}
+    for m in ms:
+        c = _cls(m) if m.get("kind") == "unit" and m.get("ctype") in over else None
+        if c and not _lent_ct(c):
+            groups.setdefault(tuple(k["ct"] for k in _kinds(c)), set()).add(c)
+    for cts, classes in sorted(groups.items()):
+        nxt = _remake_shared(ms, sorted(classes), list(cts))
+        if nxt is not None:
+            ms = nxt
+    return ms
+
+
+def overdrawn(ms: list) -> set:
+    """The counter types on the board more times than the force pool holds."""
+    cat = _d()["catalog"]
+    n: Dict[str, int] = {}
+    for m in ms:
+        if m.get("kind") == "unit":
+            n[m.get("ctype")] = n.get(m.get("ctype"), 0) + 1
+    return {ct for ct, k in n.items() if (cat.get(ct) or {}).get("count") is not None and k > int(cat[ct]["count"])}
+
+
+def fits_pool(ms: list, cls: str) -> bool:
+    """No counter type of the class beyond the force pool."""
+    over = overdrawn(ms)
+    return not any(k["ct"] in over for k in _kinds(cls))
+
+
+def remake_in_pool(ms: list, cls: str, place: str, total: int):
+    """The class stack at place re-made to total within the force pool (5.3):
+    from its own counters and the pool, else making change with the class's
+    stacks elsewhere, else with the stacks of the other face that share the
+    counters (regulars and militia). The new markers, or None."""
+    nxt = _remake(ms, cls, [(place, total)])
+    if nxt is not None or _lent_ct(cls):
+        return nxt
+    ms2 = [m for m in ms if not (m.get("kind") == "unit" and m.get("space") == place and _cls(m) == cls)]
+    face = cls.split("|")[2]
+    kinds = _kinds(cls)
+    one = next((k["ct"] for k in kinds if 1 in k["values"]), None)
+    if one is None:
+        return None
+    ms2 += [dict({"kind": "unit", "space": place, "ctype": one, "v": 1}, **({"face": face} if face else {}))
+            for _ in range(total)]
+    tidy = tidy_pool(ms2)
+    return tidy if fits_pool(tidy, cls) else None
+
+
+def class_totals(ms: list) -> Dict[tuple, int]:
+    """{(space, class): units}; {(None, class): units on the whole board}."""
+    out: Dict[tuple, int] = {}
+    for m in ms:
+        c = _cls(m) if m.get("kind") == "unit" else None
+        if c:
+            v = int(m.get("v") or 1)
+            out[(m.get("space"), c)] = out.get((m.get("space"), c), 0) + v
+            out[(None, c)] = out.get((None, c), 0) + v
+    return out
+
+
+def fit_pool(ms: list, before: Dict[tuple, int]):
+    """5.3: "If through an Event or resource you should receive units and you do
+    not have enough units in your force pool, you only receive the ones you
+    have." The stacks re-made first (tidy_pool); if the pool still cannot hold
+    them, the units the event added (stacks and classes grown since before,
+    class_totals) are taken off one at a time, the last placed first, until it
+    can. (new markers, [(space, class)] of the units not received)."""
+    dropped = []
+    while True:
+        tidy = tidy_pool(ms)
+        over = overdrawn(tidy)
+        if not over:
+            return tidy, dropped
+        now = class_totals(ms)
+        grown = {c for (s, c), n in now.items() if s is None and n > before.get((None, c), 0)}
+        hit = {c for c in grown if any(k["ct"] in over for k in _kinds(c))}
+        pick = None
+        for i in range(len(ms) - 1, -1, -1):
+            m = ms[i]
+            c = _cls(m) if m.get("kind") == "unit" else None
+            if c in hit and int(m.get("v") or 1) == 1 and now.get((m.get("space"), c), 0) > before.get((m.get("space"), c), 0):
+                pick = i
+                break
+        if pick is None:
+            return tidy, dropped
+        dropped.append((ms[pick].get("space"), _cls(ms[pick])))
+        ms = ms[:pick] + ms[pick + 1:]
+
+
+def _remake_shared(ms: list, classes: list, cts: list):
+    """The stacks of classes that share the counters cts (the faces of one counter
+    type) re-made together, each stack's total kept, the largest first with the
+    fewest counters; the counters set aside stay as they are. None if the pool
+    cannot hold them."""
+    from .set_aside import BOX
+    cat = _d()["catalog"]
+    mine = [m for m in ms if m.get("kind") == "unit" and _cls(m) in classes and m.get("space") != BOX]
+    ids = {id(m) for m in mine}
+    totals: Dict[tuple, int] = {}
+    for m in mine:
+        k = (str(m.get("space")), _cls(m))
+        totals[k] = totals.get(k, 0) + int(m.get("v") or 1)
+    avail = [max(0, int((cat.get(ct) or {}).get("count") or 0)
+                 - sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ct and id(m) not in ids)) for ct in cts]
+    nxt = [m for m in ms if id(m) not in ids]
+    for (sid, cls), t in sorted(totals.items(), key=lambda x: (-x[1], x[0])):
+        if t <= 0:
+            continue
+        kinds = _kinds(cls)
+        sets = _solve(kinds, [avail[cts.index(k["ct"])] for k in kinds], [t])
+        if sets is None:
+            return None
+        face = cls.split("|")[2]
+        for ct, v in sets[0]:
+            avail[cts.index(ct)] -= 1
             m = {"kind": "unit", "space": sid, "ctype": ct, "v": v}
             if face:
                 m["face"] = face

@@ -476,3 +476,13 @@ def test_the_rise_of_france_makes_the_papal_spaces_allied():
     assert _chk(gv, a, x, fr)["hard"]                     # without the card: neither at war nor allied
     gv[SP.RISE] = {"turn": 1}                                         # TM-010 this turn
     assert not _chk(gv, a, x, fr)["hard"]
+
+
+def test_a_squadron_never_goes_overland_with_a_land_formation():
+    """The audit of 16 Dec 2026: a Spanish squadron in Seville went to Trujillo with
+    the land units beside it, and the move into the enemy opened no battle."""
+    gv = _gv(_unit("seville"), _unit("seville", "spain.ns", 1, "S"))
+    picks = INF + [{"cls": "spain|ns|S", "n": 1}]
+    res = _chk(gv, "seville", "trujillo", picks)
+    assert _warned(res, "naval and land units move apart") and res["hard"]
+    assert not _warned(_chk(gv, "seville", "trujillo", INF), "move apart")

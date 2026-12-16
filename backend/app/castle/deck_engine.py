@@ -779,6 +779,14 @@ def _tm_catalan_surrender(db: Session, game: models.CastleGame, turn: int, ended
 
 
 def _tm_save_gv(db: Session, game: models.CastleGame, gv: dict) -> None:
+    ms = gv.get("tm_markers")
+    if isinstance(ms, list):
+        # 17.1: "Players may exchange different denominations of counters at any
+        # time": a stack of counters beyond the force pool is re-made with the others
+        from .games.tm.spring import tidy_pool
+        tidy = tidy_pool(ms)
+        if tidy is not ms:
+            gv = dict(gv, tm_markers=tidy)
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
