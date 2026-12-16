@@ -458,7 +458,8 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             return []
         return [{"value": s, "label": mv.place_name(s)} for s, sp in sorted(_d()["spaces"].items())
                 if sp.get("home") == "guanche" and b.controller(s) in ("guanche", "independent", None)
-                and all(q == "guanche" for q in E.land_at(gv, s))]
+                and all(q == "guanche" for q in E.land_at(gv, s))
+                and _build_plan(_ms(gv), "guanche", "reg", s)[0] is not None]      # a counter left (17.1)
     if action == "fortress_main":
         if _forts_left(gv, player) < 1:
             return []
@@ -780,7 +781,7 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         rep["note"] = ("move its ships and Naos on the map now, each one space: every move of this navy "
                        "until your next action is part of this Naval Move, at no further CP (16.1)")
     elif action == "guanche":
-        _ms(gv).append({"kind": "unit", "space": choice, "ctype": "guanche.reg.1", "v": 1})
+        _build(gv, "guanche", "reg", choice)        # within the force pool (17.1; the audit of 16 Dec 2026)
     elif action in ("fortress_main", "fortress_settlement"):
         _ms(gv).append({"kind": "status", "type": "fortress", "space": choice})
         tv = dict(gv.get("tm_vp") or {})

@@ -1,3 +1,4 @@
+import pytest
 """TM cards with rules of their own (games/tm/events.py): Muley-Hacen seizes Zahara,
 Treaty of Barcelona, Papal Bull, Resistance of the Beltranejos (Tui), Morisco Uprising."""
 from app.castle import deck_engine as de
@@ -182,6 +183,31 @@ def test_island_peoples_pride_reserves_5_cp_for_guanches_and_builds_them_from_th
     assert not row["why_not"] and row["cost"] == 1 and row["choices"]
     gv2, _r = A.execute(port._gv, 1, "france", "guanche", row["choices"][0]["value"])
     assert any(x.get("ctype") == "guanche.reg.1" and x.get("space") == row["choices"][0]["value"] for x in gv2["tm_markers"])
+
+
+def test_guanche_builds_stay_within_the_force_pool():
+    """The audit of 17 Dec 2026: a seventh 1-value Guanche counter went on the map (6 in the pool, 17.1)."""
+    from app.castle.games.tm import actions as A
+    from app.castle.games.tm import impulses as IMP
+    gv = _gv()
+    gv["tm_impulse"] = {"turn": 1, "n": 1, "current": "spain", "passes": 0,
+                        "log": [{"n": 1, "player": "france", "kind": "event", "card": "x", "cp": 0}]}
+    port = FakeCols(gv)
+    EV.on_play(port, "TM-019", "TM-019", "france")
+    g = dict(port._gv, tm_impulse=dict(port._gv["tm_impulse"], log=[dict(port._gv["tm_impulse"]["log"][0], cp=5)]))
+    row = next(r for r in A.menu(g, 1, "france")["actions"] if r["key"] == "guanche")
+    free = [c["value"] for c in row["choices"]]
+    ms = [m for m in g["tm_markers"] if not (m.get("kind") == "unit" and str(m.get("ctype", "")).startswith("guanche."))]
+    used = ["la_gomera", "el_hierro", "fuerteventura", "lanzarote", "benahoare", "telde"]
+    ms += [{"kind": "unit", "space": s, "ctype": "guanche.reg.1", "v": 1} for s in used]
+    ms += [{"kind": "unit", "space": s, "ctype": "guanche.reg.2", "v": 2} for s in ("galdar", "anaza", "taoro", "acentejo", "la_laguna", "real_de_las_palmas")]
+    g = dict(g, tm_markers=ms)
+    row = next(r for r in A.menu(g, 1, "france")["actions"] if r["key"] == "guanche")
+    assert not row["choices"]
+    with pytest.raises(A.Refused):
+        A.execute(g, 1, "france", "guanche", free[0])
+    g2, _r = A.execute(dict(g, tm_markers=[m for m in ms if m.get("space") != "telde"]), 1, "france", "guanche", "galdar")
+    assert sum(1 for m in g2["tm_markers"] if m.get("ctype") == "guanche.reg.1") <= 6   # a 2 and a 1 in Galdar
 
 
 def test_island_peoples_pride_leaves_the_game_with_no_independent_canary_space():

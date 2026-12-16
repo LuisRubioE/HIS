@@ -325,10 +325,7 @@ def _war(box: str, n_fn, ctype: str):
     def begin(port, player):
         gv = port.gv()
         n = n_fn(gv)
-        for _ in range(n // 2):
-            _ms(gv).append({"kind": "unit", "space": box, "ctype": ctype, "v": 2})
-        if n % 2:
-            _ms(gv).append({"kind": "unit", "space": box, "ctype": ctype, "v": 1})
+        _add_units(gv, box, ctype, n)       # one at a time: save_gv re-makes them, within the pool (5.3)
         port.save_gv(gv)
         port.log("tm_event", {"nid": {"war_burgundy": "TM-016", "war_brittany": "TM-017"}.get(box, "TM-024"),
                               "player": player, "war": mv.place_name(box), "independents": n})
@@ -2397,8 +2394,12 @@ def _evmove_step(port, player, p, answers):
         fields = [_pick("units", "The units that move (one box per unit; none: back to the origins)", units, 0, len(units))]
         if leaders:
             fields.append(_pick("leader", "Its leader (one at most)", leaders, 0, 1))
+        odd = [f"{r['label']} {', '.join(map(str, r['options']))}" for r in f["classes"]
+               if r["options"] != list(range(1, r["avail"] + 1))]      # 5.3: what the counters allow
         return _form(title, fields, text="A single-leader formation (5.0): the leader's command rating, one more "
-                                         "if cavalry goes; without a leader, 4 units.") | {"data": {"step": "mv_units", "power": power, "origin": origin}}
+                                         "if cavalry goes; without a leader, 4 units."
+                                         + (f" The counters split only as: {'; '.join(odd)}." if odd else "")) \
+            | {"data": {"step": "mv_units", "power": power, "origin": origin}}
     if step == "mv_units":
         amounts: Dict[str, int] = {}
         for v in _chosen(answers, _field(p, "units")):
