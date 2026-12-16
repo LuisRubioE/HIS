@@ -167,3 +167,18 @@ def test_a_christian_conquest_of_rome_ends_the_muslim_s_papacy():
     gv, j = R._christian_conquest(gv, 3, "spain")
     rep = j[0][1]
     assert "muslim_papacy_ended" in rep and not BG.active(gv) and gv["papacy_ally"] == "spain"
+
+
+def test_an_allied_minor_s_units_enter_and_winter_in_paris():
+    """The moderator's ruling of 17 Dec 2026: Navarre's units, France's allies, may winter in
+    Paris; the audit found them refused entry into French spaces (friendliness one way only)."""
+    from app.castle.games.tm import engagement as E
+    gv = _gv()
+    gv["tm_minors"] = {"navarre": {"control": "france"}}
+    assert E.friendly(gv, "navarre", "france") and E.friendly(gv, "france", "navarre")
+    assert not E.friendly(gv, "navarre", "spain") and not E.friendly(gv, "venice", "navarre")
+    gv["tm_markers"] += [{"kind": "unit", "space": "orleans", "ctype": "navarre.reg.2-1", "v": 2}]
+    assert not C.check(gv, 2, "orleans", "paris", [{"cls": "navarre|reg|", "n": 2}])["hard"]
+    gv["tm_markers"] += [{"kind": "unit", "space": "paris", "ctype": "navarre.reg.2-1", "v": 2}]
+    sts = {s["space"]: s for s in WH.stacks(gv, 1, "france") if s["power"] == "navarre"}
+    assert sts["paris"]["status"] == "may" and "paris" in WH.home_keys(gv, 1, "navarre")

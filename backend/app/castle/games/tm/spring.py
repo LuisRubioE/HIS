@@ -110,13 +110,18 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
         me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
     if {me_power, other} == {"portugal", "beltranejos"} and (game.game_variables or {}).get("peace_alcacovas"):
         return False                     # 20.4: no longer allies after the Peace of Alcaçovas
-    me = _player_of(me_power)
-    if _player_of(other) == me:
+    # a minor stands with the player that controls it (21.3), both ways: the audit of 17 Dec
+    # 2026 found Navarre's units, under France, refused entry into the French spaces
+    side = lambda q: _player_of(q) or (_player_of(dip.minors(game.game_variables)[q].get("control"))
+                                       if q in dip.MINORS else None)
+    me = side(_DIP.get(me_power, me_power))
+    if me and side(_DIP.get(other, other)) == me:
         return True
     a, b = _DIP.get(me_power, me_power), _DIP.get(other, other)
-    if b in dip.MINORS:
-        ctrl = dip.minors(game.game_variables)[b].get("control")
-        return bool(ctrl) and _player_of(ctrl) == me
+    if a in dip.MINORS or b in dip.MINORS:
+        return False
+    if me is None and side(b) is None:
+        return True                      # two powers of no player (the independents), as before
     if a in dip.MAJORS and b in dip.MAJORS:
         return dip.relation(game.game_variables, a, b) == "allied"
     return False
