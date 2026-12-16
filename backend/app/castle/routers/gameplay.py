@@ -1584,6 +1584,17 @@ def tm_resources_roll(
         # France's trade improvements are bought with 2 CP in an impulse (the action
         # menu); only the moderator corrects the count by hand (owner, 11 December 2026)
         opts.pop("improvements")
+    if it.get("kind") == "home" and "plan" not in opts and _tm_enforced(game, current_user):
+        # 18.5 confirmed by hand only once nothing is left where it may not winter (the audit
+        # of 16 Dec 2026: Portuguese units stayed in Seville and Valladolid after their sieges
+        # ended, and the Castilian replacement joined them there)
+        from ..games.tm import moves as tm_moves, winter_home as tm_wh
+        left = [x for x in tm_wh.stacks(game.game_variables or {}, game.current_turn or 1, it["player"])
+                if x["status"] == "must" and x["n"] > x["stay"]]
+        if left:
+            raise HTTPException(400, "18.5: these units must go home first: " + ", ".join(
+                f"{x['n'] - x['stay']} in {tm_moves.place_name(x['space'])}" for x in left)
+                + " (send them with the panel, or move them by hand)")
     try:
         res = deck_engine.tm_resources_roll(db, game, data.key, opts, current_user.id, current_user.display_name)
     except ValueError as e:
@@ -1790,6 +1801,31 @@ def _tm_enforce_box_move(game, user, data) -> None:
         if place in _TM_SERVER_BOXES or str(place or "").startswith("dungeon."):
             raise HTTPException(400, f"{tm_moves.place_name(place)}: its counters are moved by the server "
                                      f"or by the moderator, not by a player's move")
+    # 16.1: "Only Naos can move between Ocean Zones", and Ocean Zone 1 is adjacent to the
+    # Built Naos box; squadrons reach an Ocean Zone only as escorts (the Send Naval Escort
+    # action, the Spring's Naval Escort Segment), never by a move (the audit of 16 Dec 2026
+    # sailed a squadron from Ocean Zone 3 to Meknes, and from Ocean Zone 2 to Orleans)
+    expl = lambda pid: str(pid or "").startswith("ocean_") or pid == "built_naos"
+    naos = [p for p in data.picks if isinstance(p, dict) and (p.get("item") or {}).get("kind") == "nao"]
+    if (expl(data.from_) or expl(data.to)) and len(naos) < len(data.picks):
+        raise HTTPException(400, "Only Naos move on the Exploration Map (16.1); squadrons go to an Ocean Zone and "
+                                 "back as escorts (the Send Naval Escort action, the Spring's Naval Escort Segment)")
+    if naos and not all(expl(x) or tm_moves._colony_at(x) for x in (data.from_, data.to)):
+        raise HTTPException(400, "Naos move between the Built Naos box, the Ocean Zones and the settlements (16.1)")
+
+
+def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
+    """A player's move is made in the Action Phase (or the impulse of his own Headline
+    Event, 10) and, by hand, in the Winter (18.5, _tm_enforce_winter_move); the Spring's
+    deployment and Naval Escort have their own panels. The audit of 16 Dec 2026 moved
+    units, for no CP, while the Headlines were still being chosen."""
+    if not _tm_enforced(game, user) or gv.get("tm_winter_started_turn") == (game.current_turn or 1):
+        return
+    from ..games.tm import engagement as tm_eng
+    player = tm_eng.mover_player(gv, data.picks or [])
+    if player and not deck_engine.tm_cp_open_for(db, game, player):
+        raise HTTPException(400, "Moves are made in the Action Phase, or in the impulse of your own Headline "
+                                 "Event (10); the Spring deployment and the Naval Escort have their own panels")
 
 
 def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
@@ -1903,6 +1939,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     if not plague_done:
         _tm_enforce_box_move(game, current_user, data)
+        _tm_enforce_move_phase(db, game, current_user, gv, data)
         _tm_enforce_move(db, game, current_user, gv, chk, data)
         _tm_enforce_winter_move(game, current_user, gv, data)
     from ..games.tm import plague as tm_plague

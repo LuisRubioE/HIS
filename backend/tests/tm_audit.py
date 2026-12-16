@@ -113,7 +113,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
     extra = extra if extra is not None else {}
     extra.setdefault("vp", [])
     extra.setdefault("probes", {})
-    with TestClient(_main.app, raise_server_exceptions=False) as client:     # a 5xx is a finding, not the end
+    with TestClient(_main.app, raise_server_exceptions=bool(os.environ.get("AUDIT_RAISE"))) as client:     # a 5xx is a finding, not the end
         def api(who, method, path, **kw):
             h = {"Authorization": f"Bearer {users[who]['token']}"}
             return client.request(method, f"/api/castle{path}", headers=h, **kw)
@@ -198,6 +198,22 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     json.dump({"what": what, "gv": raw_gv()[0], "log": last_logs(60)}, fh, default=str)
             detail = f"{detail} | last: " + json.dumps(last_logs(6), default=str)[:900]    # what just happened
             finding("INVARIANT", what, detail)
+
+        if os.environ.get("AUDIT_TRACE"):                 # where a counter type first goes beyond the pool
+            import traceback
+            from app.castle import deck_engine as _de
+            from app.castle.games.tm import spring as _SP
+            _orig_save, _over_seen = _de._tm_save_gv, set()
+
+            def _traced_save(db_, game_, gv_):
+                _orig_save(db_, game_, gv_)
+                over = _SP.overdrawn([m for m in (game_.game_variables or {}).get("tm_markers") or [] if isinstance(m, dict)])
+                for ct in sorted(over - _over_seen):
+                    stack = [ln.strip() for ln in traceback.format_stack()[:-1] if "/app/" in ln][-8:]
+                    finding("TRACE", f"{ct} beyond the pool", " <- ".join(reversed(stack)))
+                _over_seen.clear()
+                _over_seen.update(over)
+            _de._tm_save_gv = _traced_save
 
         def check_invariants(label):
             from app.castle.deck_engine import _tm_board_def
@@ -456,7 +472,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     if res.status_code < 300:
                         done = True
                         break
-                    why = res.text[:200]
+                    if res.text[:200] not in why:         # every distinct refusal, for the report
+                        why = (why + " || " + res.text[:200])[-900:]
                 if not done:
                     finding("STUCK", f"event {pend.get('nid')} waiting for {by}", (form.get("title") or "") + " / " +
                             "; ".join(f"{x.get('key')}[{x.get('min')}-{x.get('max')}] {len(x.get('options') or [])} options"
@@ -1027,7 +1044,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         if len(cs) < 2:
                             finding("STUCK", f"headlines: {f} has fewer than two cards", len(cs))
                             continue
-                        heads = [c for c in cs if (c.get("card") or {}).get("card_type") in ("home", "mandatory", "event")]
+                        heads = [c for c in cs if (c.get("card") or {}).get("card_type") in ("home", "mandatory", "event")] \
+                            or [c for c in main if (c.get("card") or {}).get("card_type") in ("home", "mandatory", "event")]   # 10: a Home card may
                         if not heads:
                             finding("STUCK", f"headlines: {f} has no card that may be a Headline",
                                     [(c.get("card") or {}).get("card_type") for c in main])
@@ -1195,7 +1213,12 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     continue
                 impulse(f)
             for f in FACTIONS:
-                if f not in done and pass_out(f) is not True:
+                r = pass_out(f) if f not in done else True
+                for _again in range(6):           # a card it had to play first (a Mandatory Event): then pass
+                    if r != "played":
+                        break
+                    r = pass_out(f)
+                if r is not True:
                     rg, _t = raw_gv()
                     finding("STUCK", f"{f} cannot pass at the end of the Action Phase", last_pass.get(f, "") + " | state: " + json.dumps(
                         {k: rg.get(k) for k in ("tm_impulse", "tm_impulse_gate", "tm_event", "pending_witchcraft", "tm_plague")}
@@ -1244,6 +1267,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         continue
                     else:
                         r = act(who, "POST", f"/games/{gid}/tm/resources/roll", json={"key": it["key"]})
+                        if r.status_code >= 300 and "go home first" in r.text:      # 18.5: the server's own plan
+                            r = act(who, "POST", f"/games/{gid}/tm/resources/roll", json={"key": it["key"], "opts": {"plan": {}}})
                     if r.status_code < 300:
                         stats["winter_steps"] += 1
                         progressed = True

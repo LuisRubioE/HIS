@@ -193,3 +193,18 @@ def test_cavalry_pursuit_after_winning():
     st = _walk(port, st, {"b_pursuit": ("card", {"nid": "TM-050"})}, stop=("battle",))
     assert port.logged("tm_engage_pursuit")[0]["hits"] == 2
     assert _units(port, to, "castile") == 0 and not port.logged("tm_battle_retreat")      # 2 in battle + 1 in pursuit: none left
+
+
+def test_a_battle_won_in_an_enemy_fortress_puts_it_under_siege_even_empty():
+    """14 step 11: "If the battle occurred in a fortified space and the active player won,
+    check to see if the active formation has more units than the losing player has inside
+    the fortifications. If so, this space is now under siege." The audit of 16 Dec 2026:
+    four Portuguese regulars won in Gibraltar's field and stayed there with no siege."""
+    port, st, frm, to, side = _start(lambda f, t, s: {"portugal": [(f, 3, None)], "castile": [(t, 1, None)]},
+                                     dice=[6, 6, 1, 1, 1], kind="fortified")
+    st = _walk(port, st, {}, stop=("battle",))
+    assert port.logged("tm_battle_result")[0]["winner"] == "att" and st["step"] == "done"
+    assert _units(port, to, "castile") == 0 and _units(port, to, "portugal") == 3
+    s = E.sieges(port._gv).get(to)
+    assert s and s["besieger"] == "portugal"
+    assert port.logged("tm_siege_start")

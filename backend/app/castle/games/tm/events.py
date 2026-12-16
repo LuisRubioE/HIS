@@ -2392,6 +2392,10 @@ def _evmove_step(port, player, p, answers):
             if c in opts and k not in opts[c]["options"]:
                 can = ", ".join(str(x) for x in opts[c]["options"]) or "none"
                 raise Refused(f"{mv.cls_label(c)}: the counters cannot split {k} off that stack; amounts that can move: {can}")
+        comp = SPR.COMPANION.get(d["power"])     # refused here, not at the destination (the audit of 16 Dec 2026)
+        if any((opts.get(c) or {}).get("needs_multi") for c in amounts) \
+                and not any({d["power"], comp} <= SPR.MULTI.get(l, set()) for l in lids):
+            raise Refused(f"{mv.power_name(comp)} units go only with a leader who commands both powers")
         n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
         lim, bonus = SPR.formation_limit([{"id": l} for l in lids], [])
         if n > lim + (bonus if any(c.split("|")[1] == "cav" for c in amounts) else 0):

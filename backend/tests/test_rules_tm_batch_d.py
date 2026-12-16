@@ -693,3 +693,25 @@ def test_an_event_move_too_big_for_its_leader_is_refused_at_the_units_step():
     assert port._gv["tm_event"]["data"]["step"] == "mv_units"
     p = EV.answer(port, "spain", {"units": boxes[:4], "leader": []})
     assert _field_of(p, "dest")["options"]
+
+
+def test_an_event_move_of_both_powers_without_their_leader_is_refused_at_the_units_step():
+    """The audit of 16 Dec 2026: Aragonese units picked with a Castilian leader (Ferdinand,
+    who commands both, stays behind) were refused only at the destination, with no way
+    back; now at the units step, which stays open."""
+    from tests.test_rules_tm_events import FakeHands
+    gv = _gv(castile=[("seville", 3, None)])
+    gv["tm_markers"] += [{"kind": "unit", "space": "seville", "ctype": "aragon.inf.1", "v": 1, "face": "R"} for _ in range(2)]
+    gv["tm_markers"] += [{"kind": "leader", "id": "mendoza", "space": "seville"},
+                         {"kind": "leader", "id": "ferdinand", "space": "seville"}]
+    port = FakeHands(gv)
+    _play(port, "TM-007", "spain")
+    EV.answer(port, "spain", {"option": "move"})
+    p = EV.answer(port, "spain", {"from": "castile|seville"})
+    arag = [o["value"] for o in _field_of(p, "units")["options"] if o["value"].startswith("aragon|")][:1]
+    assert arag
+    with pytest.raises(EV.Refused, match="commands both"):
+        EV.answer(port, "spain", {"units": arag, "leader": ["mendoza"]})
+    assert port._gv["tm_event"]["data"]["step"] == "mv_units"
+    p = EV.answer(port, "spain", {"units": arag, "leader": ["ferdinand"]})
+    assert _field_of(p, "dest")["options"]

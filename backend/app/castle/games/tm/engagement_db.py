@@ -77,6 +77,16 @@ class DbPort:
                         ~m.CastleGameCardInstance.deck_type.in_(("naval", "caravan")))
                 .order_by(m.CastleGameCardInstance.id).all())
 
+    def _drawable(self, inst) -> bool:
+        c = inst.card
+        if c is None or c.is_home_card or (c.card_type or "") == "home" or c.home_card_faction:
+            return False
+        try:
+            de._tm_assert_not_reserved_in_headlines(self.db, self.game, inst)
+        except ValueError:
+            return False
+        return True
+
     def has_cards(self, faction: str) -> bool:
         """A card in hand other than the Home Card (the Combat card window, windows.ALWAYS)."""
         return any(i.card is not None and not i.card.is_home_card and (i.card.card_type or "") != "home" for i in self._hand(faction))
@@ -103,8 +113,13 @@ class DbPort:
         return True
 
     def steal_card(self, from_faction: str, to_faction: str) -> bool:
-        """A card of from_faction's hand, drawn at random (the verifiable dice), to to_faction's."""
-        cards = self._hand(from_faction)
+        """A card of from_faction's hand, drawn at random (the verifiable dice), to to_faction's.
+        6.1: "Home Cards can never be taken from a power's hand when a random draw is
+        required (either by Event card play, diplomatic agreement, or piracy)", nor the
+        Papal Bull ("This card may never be drawn by another player"); nor a card set
+        down for the Headlines (the audit of 16 Dec 2026: TM-127 took a Home card, and
+        giving it back then failed with a server error)."""
+        cards = [i for i in self._hand(from_faction) if self._drawable(i)]
         to = self._player(to_faction)
         if not cards or to is None:
             return False

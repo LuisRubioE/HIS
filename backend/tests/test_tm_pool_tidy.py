@@ -88,3 +88,17 @@ def test_a_loss_makes_change_with_the_militia_first():
     assert not SP.overdrawn(out) and not short
     assert sum(m["v"] for m in out if m["space"] == "granada") == 1
     assert sum(m["v"] for m in out if m["space"] == "m1") == 2
+
+
+def test_militia_disbanded_in_the_winter_never_overdraw_the_pool():
+    # the audit of 16 Dec 2026: a militia 2 that lost one became a 1 the pool no longer had
+    from types import SimpleNamespace as NS
+    from app.castle import deck_engine as de
+    others = [_u(s, "nasrid.inf.1") for s in ("a1", "a2", "a3", "a4", "a5", "a6")] \
+        + [_u(s, "nasrid.inf.2") for s in ("b1", "b2", "b3")]
+    ms = others + [_u("granada", "nasrid.inf.2", "M")]
+    b = NS(player_of=lambda pw: "muslim")
+    took = de._tm_remove_militia(ms, "muslim", "granada", 1, b)
+    assert took == 1 and not SP.overdrawn(ms)
+    assert sum(m["v"] for m in ms if m["space"] == "granada") == 0      # 5.3: the 1 left cannot be shown
+    assert all(sum(m["v"] for m in ms if m["space"] == s) == 1 for s in ("a1", "a6"))

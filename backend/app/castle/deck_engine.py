@@ -2403,31 +2403,28 @@ def _tm_plague_exposure(b: "_TmBoard", pl: str) -> dict:
 
 
 def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", face: str = "M") -> int:
-    """Take n infantry points (militia unless face says otherwise) off a space,
-    breaking a counter into smaller ones."""
+    """Take n infantry points (militia unless face says otherwise) off a space, the
+    stacks re-made within the force pool (5.3, engagement.remove_units: change made
+    with the other stacks; if the counters left still cannot show the rest, more
+    are lost there). Before 16 Dec 2026 the rest was made of 1-value counters the
+    pool might not have (found by the audit). Returns the points asked that were taken."""
+    from .games.tm import engagement as _eng
     d = _tm_board_def()
-    mine = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and m.get("face") == face
-            and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "inf"
-            and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == pl]
-    mine.sort(key=lambda m: int(m.get("v") or 1))
-    done = 0
-    for m in mine:
-        if done >= n:
-            break
-        v = int(m.get("v") or 1)
-        take = min(v, n - done)
-        ms.remove(m)
-        done += take
-        rest, pw = v - take, (d["catalog"].get(m.get("ctype")) or {}).get("power")
-        for den in (6, 4, 2, 1):
-            while rest >= den:
-                ct = f"{pw}.inf.{den}"
-                cat = d["catalog"].get(ct)
-                used = sum(1 for x in ms if x.get("kind") == "unit" and x.get("ctype") == ct)
-                if not cat or (den > 1 and used >= int(cat.get("count") or 0)):
-                    break
-                ms.append({"kind": "unit", "space": sid, "ctype": ct, "v": den, "face": face})
-                rest -= den
+    have: dict = {}
+    for m in ms:
+        c = d["catalog"].get(m.get("ctype")) or {}
+        if m.get("kind") == "unit" and m.get("space") == sid and m.get("face") == face and c.get("unit") == "inf" \
+                and b.player_of(c.get("power")) == pl:
+            k = f"{c.get('power')}|inf|{face}"
+            have[k] = have.get(k, 0) + int(m.get("v") or 1)
+    picks, done = [], 0
+    for cls, t in sorted(have.items(), key=lambda x: (x[1], x[0])):
+        take = min(t, n - done)
+        if take > 0:
+            picks.append({"cls": cls, "n": take})
+            done += take
+    if picks:
+        ms[:] = _eng.remove_units({"tm_markers": ms}, sid, picks)["tm_markers"]
     return done
 
 

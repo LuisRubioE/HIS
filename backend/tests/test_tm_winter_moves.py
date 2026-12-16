@@ -27,3 +27,22 @@ def test_winter_land_moves_go_home_only(new_game, admin_api, player_api):
     r = admin_api("POST", f"/games/{gid}/tm/move", params={"faction": "muslim"}, ok=False,
                   json={"from": "agadir", "to": "zaragoza", "picks": [{"cls": "north_africa|cav|", "n": 1}]})
     assert r.status_code < 300, r.text
+
+
+def test_land_units_home_is_confirmed_only_once_nothing_is_left_abroad(new_game, admin_api, player_api):
+    """18.5 by hand: the audit of 16 Dec 2026 confirmed "Land units back home" with
+    Portuguese units still in Seville; the server now refuses it until they have gone."""
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(D["initial"])
+    m = next(x for x in ms if x.get("space") == "agadir" and "north_africa" in str(x.get("ctype", "")))
+    m["space"] = "zaragoza"
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {
+        "tm_board": True, "tm_markers": ms, "tm_winter_started_turn": 1}})
+    p1 = player_api("p1")          # the Muslim player
+    r = p1("POST", f"/games/{gid}/tm/resources/roll", params={"faction": "muslim"}, ok=False,
+           json={"key": "home:muslim"})
+    assert r.status_code == 400 and "18.5" in r.text and "Zaragoza" in r.text, r.text
+    # the moderator may confirm it all the same
+    r = admin_api("POST", f"/games/{gid}/tm/resources/roll", ok=False, json={"key": "home:muslim"})
+    assert r.status_code != 400 or "go home first" not in r.text, r.text

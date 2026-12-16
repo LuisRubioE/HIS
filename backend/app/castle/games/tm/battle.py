@@ -690,6 +690,22 @@ def _siege(port, st: dict) -> dict:
             st["pending"] = {"ask": "break", "destinations": dests}
             port.log("tm_battle_break", {"id": st["id"], "inside": inside, "outside": outside})
             return st
+        elif sid not in s and outside > inside:
+            # 14 step 11: "check to see if the active formation has more units than the losing
+            # player has inside the fortifications. If so, this space is now under siege" (an
+            # empty fortress too: the audit of 16 Dec 2026 left four Portuguese regulars in
+            # Gibraltar, won in the field, with no siege, and the Castilian replacement joined them)
+            from . import sieges as SG
+            if SG.besiegeable(gv, st["turn"], sid, b["att"]["powers"]):
+                d_pl = b["def"].get("players") or []
+                gv = SG.record(gv, sid, b["att"]["player"], b["att"]["powers"], d_pl[0] if d_pl else None,
+                               b["def"].get("powers") or [], st["turn"], E._impulses(port, b["att"]["player"]), since=st["id"])
+                st["step"], st["waiting"], st["pending"] = "done", [], None
+                port.save_gv(dict(gv, tm_engagement=st))
+                port.log("tm_siege_start", {"place": mv.place_name(sid), "besieger": b["att"]["player"], "inside": inside})
+                port.log("tm_engage_end", {"id": st["id"], "result": "siege", "inside": inside, "outside": outside,
+                                           "place": mv.place_name(sid)})
+                return st
     st["step"], st["waiting"], st["pending"] = "done", [], None
     port.log("tm_engage_end", {"id": st["id"], "result": f"battle won by the {'attacker' if b['winner'] == 'att' else 'defender'}"})
     return st

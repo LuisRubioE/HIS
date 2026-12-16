@@ -169,8 +169,14 @@ class EventPort(DbPort):
         return inst.card.name
 
     def give_card(self, frm: str, to: str, inst_id: int) -> str:
+        from .events import Refused
         inst = self._inst(inst_id)
-        de.give_card(self.db, self.game, self._player(frm), self._player(to), inst, self.uid, self.uname, notes="card event")
+        if inst is None or self._player(frm) is None or self._player(to) is None:
+            raise Refused("That card is not there any more")
+        try:
+            de.give_card(self.db, self.game, self._player(frm), self._player(to), inst, self.uid, self.uname, notes="card event")
+        except ValueError as e:          # a refusal for the player, never a server error
+            raise Refused(str(e))
         return inst.card.name
 
     def show_hand(self, frm: str, to: str) -> int:
