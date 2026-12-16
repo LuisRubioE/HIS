@@ -1218,7 +1218,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         extended = True
                         continue
                     break
-                if rnd.random() < (0.3 if f == "muslim" else 0.15) and piracy(f):
+                if rnd.random() < (0.5 if f == "muslim" else 0.15) and piracy(f):      # corsairs: the Muslim's VP track
                     settle()
                     continue
                 if rnd.random() < 0.7 and siege_or_assault(f):
@@ -1227,12 +1227,12 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                           for o in x.get("choices") or [] if not o.get("full") and (o.get("cp") is None or o["cp"] <= left)
                           and (x.get("cost") is None or (x.get("cost_min") or x["cost"]) <= left or x.get("free"))]
                 roll = rnd.random()
-                if roll < {"portugal": 0.3, "spain": 0.2}.get(f, 0.1) and voyage(f):
+                if roll < {"portugal": 0.45, "spain": 0.3}.get(f, 0.1) and voyage(f):    # settlements and discoveries score
                     settle()
                     continue
                 if doable and roll < 0.5:
                     wt = {"control": 6, "unrest": 5, "regular": 2, "militia": 2, "cavalry": 1.5, "marriage": 2,
-                          "fortress_main": 1, "squadron": 1, "naval_move": 0.15, "nao": 2.5 if turn_now() >= 3 or f == "portugal" else 0.2,
+                          "fortress_main": 1, "squadron": 1, "naval_move": 0.15, "corsair": 3 if f == "muslim" else 1, "nao": 2.5 if turn_now() >= 3 or f == "portugal" else 0.2,
                           "influence": 2, "artillery": 1}
                     _tg, dist_ = front(f, gv(), turn_now())
                     recruit = ("regular", "militia", "cavalry", "artillery")
