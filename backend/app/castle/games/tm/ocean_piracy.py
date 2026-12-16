@@ -98,7 +98,7 @@ def requirements(gv, turn, zone: str, nid: str, player: str, target: str, event:
            {"code": "target", "ok": target != player and bool(settlements(gv, zone, target)), "refuse": True,
             "text": "a settlement of another player in that Ocean Zone (16.5)"}]
     if player == "france":
-        out.append({"code": "france", "ok": not E.at_war(gv, "france", "north_africa"), "refuse": False,
+        out.append({"code": "france", "ok": not E.at_war(gv, "france", "north_africa"), "refuse": True,
                     "text": "France may not pirate on the Exploration Map while at war with the North African Alliance (16.5)"})
     if not event:
         for r in P.requirements(gv, turn, zone, player, target, event):

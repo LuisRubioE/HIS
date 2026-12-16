@@ -9716,6 +9716,7 @@ function _formatLogEntryText(e) {
       if (d.berbers) ls.push('the Tlemcen Berbers enter (a regular in Tlemcen, militia in Oran and Bejaía)');
       return `👑 Card Draw Phase, Turn ${d.turn} (8.1): ${ls.join('; ')}.${(d.leaders || []).some(l => l.space && (l.change === 'enters' || /^back from/.test(l.change))) ? ' A leader placed now may be moved to any other key its power controls (8.1).' : ''}`;
     }
+    case 'tm_loans_ended': return `⚓ Winter (18.4): ${d.squadrons} lent squadron${d.squadrons === 1 ? '' : 's'} their owners' again; they go to their owners' ports in 18.7`;
     case 'tm_winter_upkeep': {
       const P = (s) => esc((s || '?').charAt(0).toUpperCase() + (s || '?').slice(1));
       const out = [];

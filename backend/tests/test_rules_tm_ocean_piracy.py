@@ -95,7 +95,7 @@ def test_what_is_refused_and_what_warns(monkeypatch):
     real = E.at_war
     monkeypatch.setattr(E, "at_war", lambda g, a, b: {a, b} == {"france", "north_africa"} or real(g, a, b))
     france = next(r for r in O.requirements(_gv(), 1, "ocean_1", "nao_f01", "france", "spain", False) if r["code"] == "france")
-    assert not france["ok"] and not france["refuse"]                       # only a warning (G3)
+    assert not france["ok"] and france["refuse"]                           # refused since the r100b audit (was G3's warning)
     monkeypatch.setattr(E, "at_war", lambda g, a, b: False)
     assert next(r for r in O.requirements(_gv(), 1, "ocean_1", "nao_f01", "france", "spain", False) if r["code"] == "france")["ok"]
 

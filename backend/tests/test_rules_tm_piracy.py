@@ -84,19 +84,26 @@ def test_ships_and_a_port_of_the_target_are_needed():
         P.start(PFake(_gv(_ship("portuguese"))), "portuguese", "france", "spain")
 
 
-def test_the_limits_only_warn_and_the_marker_is_placed():
+def test_the_limits_are_refused_and_the_marker_is_placed():
+    """16.4: "Each player may only initiate piracy in a given Sea Zone once per turn", two
+    players a zone, three actions a player: refused since the r100b audit (17 Dec 2026),
+    which found them only warned about (G3). The events that waive the markers still pass."""
     gv = _gv(_ship("portuguese"), {"kind": "piece", "type": "pirate_s", "space": "portuguese"})
-    port, st = _go(gv, "portuguese", "portugal", "spain", dice=[1, 1])
-    start = port.logged("tm_piracy_start")[0]
-    assert any("once per turn" in w for w in start["warnings"])
-    assert len([m for m in port._gv["tm_markers"] if m.get("type") == "pirate_s"]) == 2
-    port, st = _go(_gv(_ship("portuguese")), "portuguese", "portugal", "spain", dice=[1, 1], event=True)
-    assert not [m for m in port._gv["tm_markers"] if m.get("type") == "pirate_s"]        # by event: no marker
+    with pytest.raises(E.Refused, match="once per turn"):
+        _go(gv, "portuguese", "portugal", "spain", dice=[1, 1])
+    port, st = _go(_gv(_ship("portuguese")), "portuguese", "portugal", "spain", dice=[1, 1])
+    assert len([m for m in port._gv["tm_markers"] if m.get("type") == "pirate_s"]) == 1
+    gv = _gv(_ship("portuguese"), *[{"kind": "piece", "type": "pirate_s", "space": z} for z in ("cadiz", "alboran", "lion")])
+    with pytest.raises(E.Refused, match="three piracy actions"):
+        _go(gv, "portuguese", "portugal", "spain", dice=[1, 1])
+    port, st = _go(_gv(_ship("portuguese"), {"kind": "piece", "type": "pirate_s", "space": "portuguese"}),
+                   "portuguese", "portugal", "spain", dice=[1, 1], event=True)
+    assert len([m for m in port._gv["tm_markers"] if m.get("type") == "pirate_s"]) == 1   # by event: no marker, no limit
 
 
-def test_not_at_war_warns_except_corsairs():
-    port, st = _go(_gv(_ship("alboran", "north_africa", "S")), "alboran", "spain", "muslim", dice=[1] * 8)
-    assert any("at war" in w for w in port.logged("tm_piracy_start")[0]["warnings"])
+def test_not_at_war_is_refused_except_corsairs():
+    with pytest.raises(E.Refused, match="at war"):
+        _go(_gv(_ship("alboran", "north_africa", "S")), "alboran", "spain", "muslim", dice=[1] * 8)
     port, st = _go(_gv(_ship("alboran", "north_africa", "C")), "alboran", "spain", "muslim", dice=[1] * 8)
     assert not any("at war" in w for w in port.logged("tm_piracy_start")[0]["warnings"])
 

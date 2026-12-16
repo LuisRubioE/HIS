@@ -102,20 +102,20 @@ def requirements(gv, turn, zone: str, player: str, target: str, event: bool) -> 
     corsairs = player == "muslim" and any(e["C"] for e in mine.values())
     casanove = player == "france" and any(e["S"] for e in mine.values()) and any(
         m.get("kind") == "leader" and m.get("id") == CASANOVE and m.get("space") == zone for m in E._ms(gv))
-    out.append({"code": "war", "ok": war or corsairs or casanove, "refuse": False,
+    out.append({"code": "war", "ok": war or corsairs or casanove, "refuse": True,
                 "text": "at war with the target, unless the Muslim's corsairs or France with Casanove (16.4)"})
     if "seville" in ports and not C.river_open(gv, turn, "seville", powers):
         out.append({"code": "seville", "ok": len(ports) > 1, "refuse": False,
                     "text": "Seville only with Jerez held by you or a power that lets you through (16.8)"})
     if not event:
         here = _markers(gv, zone)
-        out.append({"code": "once", "ok": not any(m.get("type") == MARKER.get(player) for m in here), "refuse": False,
+        out.append({"code": "once", "ok": not any(m.get("type") == MARKER.get(player) for m in here), "refuse": True,
                     "text": "once per turn in a Sea Zone (16.4)"})
         others = {m.get("type") for m in here} - {MARKER.get(player)}
-        out.append({"code": "two", "ok": len(others) < 2, "refuse": False,
+        out.append({"code": "two", "ok": len(others) < 2, "refuse": True,
                     "text": "no more than two players' piracy in a Sea Zone per turn (16.4)"})
         mine_all = [m for m in _markers(gv) if m.get("type") == MARKER.get(player)]
-        out.append({"code": "three", "ok": len(mine_all) < 3, "refuse": False,
+        out.append({"code": "three", "ok": len(mine_all) < 3, "refuse": True,
                     "text": "no more than three piracy actions per turn (16.4)"})
     return out
 

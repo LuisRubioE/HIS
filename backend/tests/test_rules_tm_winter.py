@@ -252,3 +252,28 @@ def test_militia_dice_wait_for_the_winters_required_events(new_game, admin_api, 
         r = p4("POST", f"/games/{gid}/tm/move", params={"faction": "france"}, ok=False,
                json={"from": "bourges", "to": "orleans", "picks": [{"cls": "france|inf|M", "n": 1}]})
         assert r.status_code == 400 and "Disbanding" in r.text, r.text
+
+
+def test_lent_squadrons_go_back_to_their_owners_ports_in_the_winter(new_game, admin_api, db):
+    """18.4 then 18.7: "These fleets will return to a port controlled by their owning power in
+    the following 18.7 step, not to a port controlled by the power to which they have been
+    on loan." The audit of 17 Dec 2026 left a Spanish squadron lent to France in Bayonne: the
+    loans ended only at the Winter's close, after the fleets had gone home."""
+    import copy as _copy
+    from app.castle import deck_engine as de, models as cm
+    from app.castle.games.tm import winter_fleet as WF
+    g = new_game("tm")
+    gid = g["id"]
+    ms = _copy.deepcopy(de._tm_board_def()["initial"])
+    ms.append({"kind": "unit", "space": "bayonne", "ctype": "spain.ns", "v": 1, "face": "S", "lent_to": "france"})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_board": True, "tm_markers": ms}})
+    game = db.get(cm.CastleGame, gid)
+    for p in game.players:
+        p.passed_current_turn = True
+    db.flush()
+    assert de._tm_winter_start(db, game, None, "test")
+    db.flush()
+    gv = game.game_variables
+    assert not any(m.get("lent_to") for m in gv["tm_markers"])             # 18.4, before 18.7
+    fl = [f for f in WF.options(gv, 1, "spain")["fleets"] if f["space"] == "bayonne"]
+    assert fl and not fl[0]["stay"] and "bayonne" not in fl[0]["options"]   # to a Spanish port

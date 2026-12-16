@@ -3023,6 +3023,17 @@ def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], u
                                      "player": f, "discarded": len(cards), "kept": 0, "auto": True}
         _log(db, game.id, turn, uid, uname, "tm_resources_discarded", {"faction": f, "discarded": len(cards), "auto": True})
     _tm_res_save(db, game, st)
+    # 18.4 the Loaned markers off now, so that 18.7 sends the squadrons to their owners' ports
+    # ("not to a port controlled by the power to which they have been on loan"); the audit of
+    # 17 Dec 2026 found them left in the borrower's port, the loans ended only at the Winter's close
+    from .games.tm import deals as _TD
+    gv4 = dict(game.game_variables or {})
+    ms4 = [dict(m) for m in gv4.get("tm_markers") or [] if isinstance(m, dict)]
+    back = _TD.end_loans(ms4)
+    if back:
+        gv4["tm_markers"] = ms4
+        _tm_save_gv(db, game, gv4)
+        _log(db, game.id, turn, uid, uname, "tm_loans_ended", {"turn": turn, "squadrons": back})
     # 18.5 the Plague dice, then the militia dice (after a Plague choice, when it is made);
     # not while a required event of 18.1 waits for a player's answer (tm_winter_resume)
     if _tm_winter_event_open(game.game_variables or {}):

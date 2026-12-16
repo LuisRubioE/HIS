@@ -910,6 +910,8 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         if action == "card":
             key = st["step"]
             nid = CARD[key]
+            if data.get("nid") and data["nid"] != nid:      # another card named: refused, not swapped for this one
+                raise Refused(f"Only {CARD_NAME[key]} answers this window")
             if not port.holds(player, nid):
                 raise Refused(f"{CARD_NAME[key]} is not in your hand")
             name = port.play_out(player, nid)
