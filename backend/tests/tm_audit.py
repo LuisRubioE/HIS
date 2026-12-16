@@ -1720,9 +1720,10 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         left_.remove(f)
                 if not left_:
                     break
+            ended_ = (game().get("status") or "active") != "active"      # a domination ended the game meanwhile
             for f in FACTIONS:
                 r = res_.get(f, True)
-                if r is not True:
+                if r is not True and not ended_:
                     rg, _t = raw_gv()
                     finding("STUCK", f"{f} cannot pass at the end of the Action Phase", last_pass.get(f, "") + " | state: " + json.dumps(
                         {k: rg.get(k) for k in ("tm_impulse", "tm_impulse_gate", "tm_event", "pending_witchcraft", "tm_plague")}
@@ -1781,6 +1782,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                                 naos[n["id"]] = (f"settlement:{free[0]}" if free
                                                  else "built" if n.get("loot") or rnd.random() < 0.6 else "stay")
                             body["opts"] = {"plan": {"naos": naos}}
+                        if it.get("kind") == "caravan_send" and len(it.get("options") or []) > 1:
+                            body["opts"] = {"choice": rnd.randrange(len(it["options"]))}     # which caravans arrive
                         r = act(who, "POST", f"/games/{gid}/tm/resources/roll", json=body)
                         if r.status_code >= 300 and "go home first" in r.text:      # 18.5: the server's own plan
                             r = act(who, "POST", f"/games/{gid}/tm/resources/roll", json={"key": it["key"], "opts": {"plan": {}}})
