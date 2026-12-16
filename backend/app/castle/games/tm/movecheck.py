@@ -127,8 +127,10 @@ def _on_side(gv, powers, other: Optional[str]) -> bool:
     return bool(other) and any(other == p or E.friendly(gv, p, other) for p in powers)
 
 
-def _enemy(gv, powers, other: Optional[str]) -> bool:
-    return bool(other) and any(E.at_war(gv, p, other) for p in powers)
+def _enemy(gv, powers, other: Optional[str], sid: Optional[str] = None) -> bool:
+    """At war with other; in a Papal home space (sid), also the Papacy addendum's war there only."""
+    from . import papal_front as PF
+    return bool(other) and any(E.at_war(gv, p, other) or PF.front(gv, p, other, sid) for p in powers)
 
 
 def _naval_powers_at(gv, pid: str) -> Dict[str, int]:
@@ -326,7 +328,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if gib and ctrl in ("castile", "nasrid"):
         ctrl = None                                   # the other side's Gibraltar: open to them (20.1)
     from .spring import italy_allied_gv                # TM-010: the Papacy's spaces allied to France this turn
-    if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl) \
+    if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl, to) \
             and not any(italy_allied_gv(gv, turn, q, to, ctrl) for q in powers):
         warn.append(Hard(f"{mv.place_name(to)} is held by {mv.power_name(ctrl)}, and you are neither at war nor allied with it (13.1)"))
     # the units already there (13.1)
@@ -336,7 +338,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             and not (q == "papacy" and any(italy_allied_gv(gv, turn, p, to, ctrl) for p in powers))}   # TM-010: an allied space
     if here:
         allies = [q for q in here if _on_side(gv, powers, q)]
-        enemies = [q for q in here if _enemy(gv, powers, q)]
+        enemies = [q for q in here if _enemy(gv, powers, q, to)]
         others = [q for q in here if q not in allies and q not in enemies]
         siege = E.sieges(gv).get(to) or {}
         sides_ok = False
@@ -344,12 +346,12 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             besiegers = siege.get("powers") or []
             inside = [q for q in here if q not in besiegers and not any(E.friendly(gv, q, b) for b in besiegers)]
             outside = [q for q in here if q not in inside]
-            sides_ok = (all(_on_side(gv, powers, q) for q in inside) and all(_enemy(gv, powers, q) for q in outside)) or \
-                       (all(_enemy(gv, powers, q) for q in inside) and all(_on_side(gv, powers, q) for q in outside))
+            sides_ok = (all(_on_side(gv, powers, q) for q in inside) and all(_enemy(gv, powers, q, to) for q in outside)) or \
+                       (all(_enemy(gv, powers, q, to) for q in inside) and all(_on_side(gv, powers, q) for q in outside))
             between = (inside and outside and ((all(q in allies for q in here)) or all(q in enemies for q in here)))
         else:
             between = False
-        enemy_side = _enemy(gv, powers, ctrl) and all(q == ctrl or E.friendly(gv, q, ctrl) for q in here)
+        enemy_side = _enemy(gv, powers, ctrl, to) and all(q == ctrl or E.friendly(gv, q, ctrl) for q in here)
         if sides_ok or enemy_side:
             pass
         elif others:
@@ -361,7 +363,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard(f"{mv.place_name(to)} is a fortified space where one {'ally' if allies else 'enemy'} "
                              f"besieges another (13.1)"))
     if leaders and not units:
-        if _enemy(gv, powers, ctrl) or any(_enemy(gv, powers, q) for q in here):
+        if _enemy(gv, powers, ctrl, to) or any(_enemy(gv, powers, q, to) for q in here):
             warn.append(Hard("army leaders without land units may not enter an enemy space or a space with enemy units (13.1)"))
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
     if (to, "plague") in statuses:

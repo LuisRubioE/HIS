@@ -49,7 +49,11 @@ def _christian_conquest(gv: dict, turn: int, pl: str):
     b = _board(gv, turn)
     held = {s: b.player_of(b.controller(s)) for s in ("rome", "ravenna")}
     at_war = [q for q in CHRISTIAN if DIP.relation(gv, q, "papacy") == "war"]
-    rep = {"by": pl, "deactivated": EV.deactivate(gv, "papacy", turn), "returned": []}
+    from . import borgia as BG
+    rep = {"by": pl, "returned": []}
+    if BG.active(gv):                                     # the addendum, 11: taken back from the Muslim's Papacy too
+        rep["muslim_papacy_ended"] = BG.end(gv, turn, "rome")
+    rep["deactivated"] = EV.deactivate(gv, "papacy", turn)
     for s in EV._papal_spaces():                          # Christian control markers off the Papal home spaces
         if b.player_of(b.controller(s)) in CHRISTIAN:
             de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "papacy")

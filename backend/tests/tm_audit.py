@@ -260,7 +260,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
             bd = E.board(g, turn)
             for (sid, naval), who in at.items():
                 c = bd.controller(sid)
-                if naval and c and sid not in sieges and sid not in busy:
+                waiting = {x.get("space") for x in (g.get("tm_port_retreats") or [])}   # the owner still to choose
+                if naval and c and sid not in sieges and sid not in busy and sid not in waiting:
                     for p_, _pw in who:
                         if player_of(c) and player_of(c) != p_ and E.at_war(g, p_, player_of(c)):
                             invariant("naval units in a port their enemy holds (12.2)", f"{label}: {sid} {p_}/{c}")

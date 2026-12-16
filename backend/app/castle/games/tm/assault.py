@@ -65,11 +65,15 @@ def _navy(p: Optional[str]) -> Optional[str]:
 
 
 def squadrons(gv, where: str, power: str) -> int:
-    """Naval squadrons of a power in a space or Sea Zone (corsairs are ignored)."""
+    """Naval squadrons of a power in a space or Sea Zone (corsairs are ignored); in the
+    Tyrrhenian Sea and the Central Mediterranean the Papacy's and its ally's are joint
+    (the Papacy addendum, 10)."""
+    from . import papal_front as PF
     d = de._tm_board_def()
+    navies = {_navy(x) for x in PF.joint_navy(gv, power, where)}
     return sum(int(m.get("v") or 0) for m in E._ms(gv) if m.get("kind") == "unit" and m.get("space") == where
                and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns" and (m.get("face") or "S") == "S"
-               and _navy(de._tm_unit_power(m, d)) == _navy(power))
+               and _navy(de._tm_unit_power(m, d)) in navies)
 
 
 # ── the requirements (15.1), one by one ──────────────────────────────────────
@@ -484,7 +488,11 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
     b["prev_owner"] = E.player_of(E.board(gv, st["turn"]).controller(sid))     # for Sack
     if power == "morisco":
         power = "nasrid"                                  # 20.1: a Nasrid control marker
-    de._tm_set_control(ms, d, sid, power)
+    from . import papal_front as PF
+    if PF.may_control(gv, st.get("mover") or E.player_of(power), sid):
+        de._tm_set_control(ms, d, sid, power)
+    else:                                                 # the Papacy addendum, 9: the units inside eliminated, Rome not taken
+        b["no_control"] = "not at war with the Papacy before the assault (the Papacy addendum)"
     caught, removed, away = [], [], []
     inside = SG.inside_powers(gv, sid, b["att"]["powers"])
     for m in list(ms):
@@ -513,8 +521,9 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
         caught = []
     elif caught:
         gv = E.capture(gv, caught, b["att"]["player"])
-    return gv, {"control": mv.power_name(power), "captured": [d["leaders"].get(i, {}).get("name", i) for i in caught],
-                "removed": removed, "turn_track": away}
+    return gv, {"control": None if b.get("no_control") else mv.power_name(power),
+                "captured": [d["leaders"].get(i, {}).get("name", i) for i in caught],
+                "removed": removed, "turn_track": away, **({"no_control": b["no_control"]} if b.get("no_control") else {})}
 
 
 def displace(gv: dict, turn: int, leader_ids: list, powers) -> Tuple[dict, dict]:

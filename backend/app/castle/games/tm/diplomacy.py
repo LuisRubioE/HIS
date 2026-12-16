@@ -510,7 +510,8 @@ def unrest_options(gv: dict, turn: int, power: str) -> list:
     b = _board(gv, turn)
     have = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "unrest"}
     return [sid for sid, sp in d["spaces"].items()
-            if power in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and sid not in have]
+            if power in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and sid not in have
+            and sid != "paris"]                         # 21.7: Paris never has Unrest
 
 
 # ── War Segment ─────────────────────────────────────────────────────────────

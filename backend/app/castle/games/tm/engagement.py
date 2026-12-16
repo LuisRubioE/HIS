@@ -314,8 +314,11 @@ def _enemy_of(gv, powers, q) -> bool:
 def defenders_in(gv, to: str, powers) -> Dict[str, dict]:
     """Land forces in the destination that fight the mover: enemies, and the
     powers allied with an enemy there (9.2: they combine their defence)."""
+    from . import papal_front as PF
     here = land_at(gv, to)
-    enemies = {q for q in here if _enemy_of(gv, powers, q)}
+    enemies = {q for q in here if _enemy_of(gv, powers, q) or any(PF.front(gv, p, q, to) for p in powers)}
+    if "papacy" in here and PF.defends(gv, powers, to, board(gv, 1).controller(to)):
+        enemies.add("papacy")                       # the addendum, 8: they defend as the ally's allies
     out = {}
     for q, f in here.items():
         if q in enemies or any(friendly(gv, q, e) for e in enemies):

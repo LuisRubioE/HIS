@@ -133,10 +133,11 @@ def test_winter_home_on_the_database(new_game, admin_api, db):
     game = db.query(cm.CastleGame).get(gid)
     rep = de.tm_winter_home(db, game, "france", {}, 1, "t")              # the defaults
     db.commit()
-    assert rep["moves"] and not rep["eliminated"]
+    assert not rep["eliminated"]
     ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
     paris = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == "paris")
-    assert paris == 0                                                     # Paris is not fortified
+    before = sum(int(m.get("v") or 1) for m in D["initial"] if m.get("kind") == "unit" and m.get("space") == "paris")
+    assert paris == before                         # Paris is a French home key (the ruling of 17 Dec 2026): they stay
     logs = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_winter_home").all()
     assert logs and logs[-1].action_data["faction"] == "france"
 

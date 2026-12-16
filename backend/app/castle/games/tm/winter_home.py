@@ -96,6 +96,12 @@ def _ctrl(b, sid):
     return b.controller(sid)
 
 
+def _is_key(sid) -> bool:
+    """A key; and Paris, "the same characteristics as a French home key" (21.7 Paris and
+    French Keys; the moderator's ruling of 17 Dec 2026), though the map draws it as a box."""
+    return _sp(sid).get("type") == "key" or sid == "paris"
+
+
 def _home(sid, power) -> bool:
     sp = _sp(sid)
     return power in (sp.get("home"), sp.get("home2"))
@@ -124,7 +130,7 @@ def home_keys(gv, turn, power: str) -> List[str]:
     minor's units also their ally's (and that ally's companion crown's), but the
     Papacy's, which never leave the Papal home spaces (21.7, the Papacy addendum)."""
     b = E.board(gv, turn)
-    out = {s for s, sp in _d()["spaces"].items() if sp.get("type") == "key" and b.in_play(s)
+    out = {s for s, sp in _d()["spaces"].items() if _is_key(s) and b.in_play(s)
            and _home(s, power) and _holds(gv, b, s, power)}
     if power == "papacy":
         if _rome_lost(gv, b):
@@ -134,7 +140,7 @@ def home_keys(gv, turn, power: str) -> List[str]:
         ally = E.power_player(gv, power)
         if ally:
             for q in _player_powers(ally):
-                out |= {s for s, sp in _d()["spaces"].items() if sp.get("type") == "key" and b.in_play(s)
+                out |= {s for s, sp in _d()["spaces"].items() if _is_key(s) and b.in_play(s)
                         and _home(s, q) and _ctrl(b, s) == q}
     return sorted(out)
 
@@ -185,10 +191,10 @@ def own_space(gv, turn, power: str, sid: str, leaders: Tuple[str, ...] = ()) -> 
 def _cap(gv, sid: str, power: str, leaders: List[dict]) -> int:
     """The most land units the space may hold this winter (a key of one's own: no limit)."""
     sp = _sp(sid)
-    if sp.get("type") == "key" and _home(sid, power):
+    if _is_key(sid) and _home(sid, power):
         return 10 ** 6
     one_formation = (power == "france" and sid == "barcelona") or \
-                    (power == "portugal" and sp.get("type") == "key" and _home(sid, "beltranejos"))
+                    (power == "portugal" and _is_key(sid) and _home(sid, "beltranejos"))
     if one_formation and leaders:
         return max(SP.formation_limit([l], [])[0] for l in leaders)
     return LIMIT
@@ -334,14 +340,19 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
         n = E.n_units(units)
         own, _need = own_space(gv, turn, q, sid, lids)
         home = sorted(set(home_keys(gv, turn, q)) - {sid})
-        if sp.get("type") == "key" and _home(sid, q) and own:
+        if _is_key(sid) and _home(sid, q) and own:
             continue                                    # in a home key: they never move
         if q == "papacy" and sid == "ravenna" and _rome_lost(gv, b):
             continue                                    # 21.7: Rome the Muslim's, Ravenna takes them all
-        fort = E.fortified(gv, sid)
+        fort = E.fortified(gv, sid) or _is_key(sid)
         status, stay = "must", 0
         if fort and own:
             status, stay = "may", _cap(gv, sid, q, lds)
+        elif E.player_of(q) is None and sid in home_keys(gv, turn, q):
+            # a minor's units in a home key of their ally: they may stay there, without limit,
+            # or go to a key of their minor (the moderator's ruling of 17 Dec 2026: Navarre
+            # in Lyon may stay or go to Pamplona; in Pamplona they never move)
+            status, stay = "may", 10 ** 6
         extra = special_stay(gv, q, sid, lds)
         if extra:
             status, stay = ("may", max(stay, extra))
@@ -387,7 +398,7 @@ def _leaders(gv, turn, player: str, sts: List[dict]) -> List[dict]:
         here = by_space.get(sid, [])
         units_here = _player_land_at(gv, sid, player)
         own_fort = E.fortified(gv, sid) and any(own_space(gv, turn, q, sid)[0] for q in powers)
-        home_key = _sp(sid).get("type") == "key" and any(_home(sid, q) and own_space(gv, turn, q, sid)[0] for q in powers)
+        home_key = _is_key(sid) and any(_home(sid, q) and own_space(gv, turn, q, sid)[0] for q in powers)
         out.append({"id": m["id"], "space": sid, "home": home, "stacks": [s["ref"] for s in here],
                     "alone": units_here == 0, "may_stay_alone": own_fort or home_key})
     return sorted(out, key=lambda x: x["id"])

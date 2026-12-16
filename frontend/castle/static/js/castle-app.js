@@ -10354,7 +10354,7 @@ function _formatLogEntryText(e) {
     case 'cos_offer_kept':
       return `🏰 ${f(d.faction)} keeps ${esc(d.kept || '?')}; ${esc(d.returned || 'the other card')} goes back face down to its deck`;
     case 'tm_action':
-      return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
+      return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : r.choose ? `must retreat; their owner chooses: ${esc(r.choose.join(', '))}` : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
     case 'tm_action_undone':
       return `↶ ${f(d.faction)} undoes: ${esc(d.label || '')}${d.where ? `, ${esc(d.where)}` : ''} (${d.cp ? `${d.cp} CP given back` : 'free'})`;
     case 'tm_impulse_warning':
@@ -10486,7 +10486,7 @@ function _formatLogEntryText(e) {
       return `Assault on ${d.place}: attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
     }
     case 'tm_assault_result': return d.success
-      ? `${d.place} is taken: ${d.control} gains control${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${(d.removed || []).length ? `; removed: ${d.removed.join(', ')}` : ''}${(d.turn_track || []).length ? `; to the Turn Track: ${d.turn_track.join(', ')}` : ''}`
+      ? `${d.no_control ? `${d.place}: the defenders are eliminated, but nobody takes control (${d.no_control})` : `${d.place} is taken: ${d.control} gains control`}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${(d.removed || []).length ? `; removed: ${d.removed.join(', ')}` : ''}${(d.turn_track || []).length ? `; to the Turn Track: ${d.turn_track.join(', ')}` : ''}`
       : `The assault on ${d.place} fails${d.displaced && Object.keys(d.displaced).length ? `; leaders displaced: ${Object.entries(d.displaced).map(([l, p]) => `${l} → ${p}`).join(', ')}` : ''}`;
     case 'tm_assault_alhambra': return `The Alhambra of Granada: the attacker rerolls with three fewer dice: ${(d.dice || []).join(' ') || 'no dice'} → ${d.hits} hit${d.hits === 1 ? '' : 's'} (was ${d.before})`;
     case 'tm_assault_siege_master': return `Master of Siege Artillery: ${(d.dice || []).join(' ')} → +${d.added} hits (3-6)`;
@@ -10500,6 +10500,7 @@ function _formatLogEntryText(e) {
         + (auto ? '' : ' (the draws by hand)');
     }
     case 'tm_siege_retreat': return `The besiegers of ${d.space} retreat to ${d.to} (15.3)`;
+    case 'tm_port_retreat': return `${d.what || 'Naval units'} leave ${d.port}: ${d.eliminated ? 'eliminated, no free Sea Zone' : `to ${d.to}`} (12.2)`;
     case 'tm_sieges_winter': return `Winter: the units go home, the sieges end (${(d.ended || []).join(', ')})`;
     case 'ie_prep_discard':
       return d.kind === 'india' ? `Prep Phase: the UK discards a random card (${d.card_name}) and flips India to stable (10.4)`

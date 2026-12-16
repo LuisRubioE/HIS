@@ -2568,6 +2568,42 @@ def tm_siege_retreat(
     return res
 
 
+class _TmPortRetreatIn(BaseModel):
+    space: str
+    to: str
+    power: Optional[str] = None
+
+
+@router.post("/games/{game_id}/tm/port-retreat")
+def tm_port_retreat(
+    game_id: int, body: _TmPortRetreatIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """12.2: a port taken with the Control action: the owner of the naval units there
+    chooses the Sea Zone they retreat to (the moderator's ruling of 17 Dec 2026)."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import naval as tm_nv
+    game = _tm_participant(db, game_id, current_user)
+    gv = game.game_variables or {}
+    pend = next((p for p in (gv.get(tm_nv.PORT_RETREATS) or []) if p.get("space") == body.space
+                 and (not body.power or p.get("power") == body.power)), None)
+    if not pend:
+        raise HTTPException(400, "No naval units wait to leave that port")
+    mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owns = any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed" for p in game.players)
+    if not (owns or mod):
+        raise HTTPException(403, "Not your naval units")
+    try:
+        new_gv, res = tm_nv.port_retreat(gv, game.current_turn or 1, body.space, pend["power"], pend["player"], body.to)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_port_retreat", res)
+    db.commit()
+    return res
+
+
 def _tm_flag_card_played(db, game, natural_id: Optional[str] = None, name_like: Optional[str] = None) -> bool:
     q = (db.query(castle_models.CastleGameCardInstance)
          .join(castle_models.CastleCard, castle_models.CastleCard.id == castle_models.CastleGameCardInstance.card_id)
@@ -4124,6 +4160,7 @@ class _TmEventIn(BaseModel):
 _PENDING = {
     "tm_plague": "A move out of a Plague space waits for its losses (13.1)",
     "tm_siege_retreats": "Broken sieges wait for their besieger's retreat (15.3)",
+    "tm_port_retreats": "Naval units in a port taken from their power wait for its Sea Zone (12.2)",
     "tm_event_queue": "Card events wait in line behind the current one",
     "tm_nasrid_evacuation": "The Nasrid evacuation (22.1) waits",
     "pending_witchcraft": "Witchcraft (TM-062) waits for the other players' answers",

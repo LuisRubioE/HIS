@@ -481,13 +481,17 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         out = []
         pw = powers_of(gv, player)
         for s, sp in _d()["spaces"].items():
-            if sp.get("type") not in ("simple", "strategic"):
-                continue
+            if sp.get("type") not in ("simple", "strategic") or s == "paris":
+                continue                                # 21.7: Paris is France's, unconquerable
             c = b.controller(s)
             owner = b.player_of(c)
             if owner == player:
                 continue
-            if not (c in ("independent", None) or c in E.INDEPENDENT_CONTROL or any(E.at_war(gv, p, c) for p in pw)
+            from . import papal_front as PF
+            if not PF.may_control(gv, player, s):
+                continue                                # the Papacy addendum, 4: at war with the Papacy itself
+            if not (c in ("independent", None) or c in E.INDEPENDENT_CONTROL
+                    or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) for p in pw)
                     or (player == "portugal" and c == "beltranejos") or (player == "france" and c == "catalonia")):
                 continue
             if any(E.player_of(q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):

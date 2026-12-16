@@ -1706,7 +1706,7 @@ function renderPassage(box) {
   div.querySelectorAll('[data-pass-drop]').forEach(b => b.addEventListener('click', () => send({ action: 'withdraw', id: +b.dataset.passDrop })));
 }
 function renderSieges(box) {
-  const gv = S.game.game_variables || {}, sg = gv.tm_sieges || {}, pend = gv.tm_siege_retreats || [];
+  const gv = S.game.game_variables || {}, sg = gv.tm_sieges || {}, pend = gv.tm_siege_retreats || [], ports = gv.tm_port_retreats || [];
   const me = S.ctx.faction(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
   const count = (sid, powers, not) => S.markers.filter(m => m.kind === 'unit' && m.space === sid && cat(m.ctype)?.unit !== 'ns'
     && (not ? !(powers || []).includes(cat(m.ctype)?.power) : (powers || []).includes(cat(m.ctype)?.power)))
@@ -1761,11 +1761,24 @@ function renderSieges(box) {
       ${mine && !ro ? `<span class="tm-acts"><select data-sr="${p.space}">${p.destinations.map(d => `<option value="${d}">${ESC(placeName(d))}</option>`).join('')}</select>
       <button class="btn-primary btn-sm" data-srgo="${p.space}">Retreat</button></span>` : ''}</div>`);
   });
+  // 12.2: a port taken with the Control action; the ships' owner chooses the free Sea Zone (ruling of 17 Dec 2026)
+  ports.forEach((p, i) => {
+    const mine = p.player === me || mod;
+    rows.push(`<div class="tm-row text-xs">⚓ <strong>${ESC(placeName(p.space))}</strong> was taken: the naval units of ${ESC(PLAYER_LABEL[p.player] || p.player)} there must leave for a Sea Zone free of enemy ships (12.2)
+      ${mine && !ro ? `<span class="tm-acts"><select data-pr="${i}">${p.destinations.map(d => `<option value="${d}">${ESC(placeName(d))}</option>`).join('')}</select>
+      <button class="btn-primary btn-sm" data-prgo="${i}">Retreat</button></span>` : ''}</div>`);
+  });
   if (!rows.length) return;
   const div = document.createElement('div');
   div.className = 'tm-tool';
   div.innerHTML = rows.join('');
   box.appendChild(div);
+  div.querySelectorAll('[data-prgo]').forEach(b => b.addEventListener('click', async () => {
+    const p = ports[+b.dataset.prgo], to = div.querySelector(`[data-pr="${b.dataset.prgo}"]`).value;
+    b.disabled = true;
+    try { await S.ctx.api.tmPortRetreat(S.game.id, { space: p.space, power: p.power, to }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('Not done: ' + e.message); b.disabled = false; }
+  }));
   div.querySelectorAll('[data-assault]').forEach(b => b.addEventListener('click', () => openAssault(b.dataset.assault, sg[b.dataset.assault])));
   div.querySelectorAll('[data-imm]').forEach(b => b.addEventListener('click', () => openImmediateAssault(b.dataset.imm, sg[b.dataset.imm])));
   div.querySelectorAll('[data-begin]').forEach(b => b.addEventListener('click', async () => {

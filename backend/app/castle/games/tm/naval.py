@@ -742,22 +742,59 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
     return st
 
 
+PORT_RETREATS = "tm_port_retreats"
+
+
+def _port_dests(gv: dict, turn: int, sid: str, q: str) -> List[str]:
+    return sorted(z for z in adjacent(gv, turn, sid, [q]) if C.kind(z) != "space"
+                  and not any(_hostile(gv, x, [q]) for x in ships(gv, z)))
+
+
 def port_changed_hands(gv: dict, turn: int, sid: str, new_power: str) -> Tuple[dict, List[dict]]:
     """12.2: a port taken with the Control Unfortified Space action: the naval units there
     not friendly to its new controller retreat at once to a Sea Zone next to it free of
-    their enemies' ships (16.2 step 9; the first by name when there are several), or are
-    eliminated when there is none. (gv, the retreats)."""
+    their enemies' ships (16.2 step 9), or are eliminated when there is none. With one
+    such Sea Zone they go there; with several their owner chooses (the moderator's ruling
+    of 17 Dec 2026), and they wait in tm_port_retreats. (gv, the retreats)."""
     out = []
+    pend = [p for p in (gv.get(PORT_RETREATS) or []) if p.get("space") != sid]
     for q in sorted(ships(gv, sid)):
         if q == new_power or E.friendly(gv, q, new_power) or _player(q) == _player(new_power):
             continue
         pl = _player(q) or q
-        dests = sorted(z for z in adjacent(gv, turn, sid, [q]) if C.kind(z) != "space"
-                       and not any(_hostile(gv, x, [q]) for x in ships(gv, z)))
-        dest = dests[0] if dests else None
+        dests = _port_dests(gv, turn, sid, q)
         picks = picks_at(gv, sid, [q], pl)
         what = E.describe(gv, sid, picks)
+        if len(dests) > 1:
+            pend.append({"space": sid, "power": q, "player": pl, "destinations": dests})
+            out.append({"power": q, "player": pl, "what": what, "to": None, "eliminated": False,
+                        "port": mv.place_name(sid), "choose": [mv.place_name(z) for z in dests]})
+            continue
+        dest = dests[0] if dests else None
         gv = E.relocate(gv, sid, dest or TURN_TRACK, picks)
         out.append({"power": q, "player": pl, "what": what, "to": mv.place_name(dest) if dest else None,
                     "eliminated": not dest, "port": mv.place_name(sid)})
+    gv = dict(gv, **{PORT_RETREATS: pend}) if pend or gv.get(PORT_RETREATS) else gv
     return gv, out
+
+
+def port_retreat(gv: dict, turn: int, sid: str, power: str, player: str, dest: str) -> Tuple[dict, dict]:
+    """12.2: the owner of the naval units in a port taken from him chooses their Sea Zone.
+    A Sea Zone that has since filled with enemy ships is no longer open; with none left
+    open they are eliminated (16.2 step 9)."""
+    pend = [p for p in (gv.get(PORT_RETREATS) or []) if p.get("space") == sid and (not power or p.get("power") == power)]
+    if not pend:
+        raise E.Refused("No naval units wait to leave that port")
+    p = pend[0]
+    if p["player"] != player:
+        raise E.Refused("Not your naval units")
+    dests = [z for z in p["destinations"] if z in _port_dests(gv, turn, sid, p["power"])]
+    if dests and dest not in dests:
+        raise E.Refused("Not a Sea Zone next to the port free of enemy naval units (12.2, 16.2 step 9)")
+    to = dest if dests else None
+    picks = picks_at(gv, sid, [p["power"]], player)
+    what = E.describe(gv, sid, picks)
+    gv = E.relocate(gv, sid, to or TURN_TRACK, picks)
+    gv = dict(gv, **{PORT_RETREATS: [x for x in (gv.get(PORT_RETREATS) or []) if x is not p and x != p]})
+    return gv, {"power": p["power"], "player": player, "what": what, "port": mv.place_name(sid),
+                "to": mv.place_name(to) if to else None, "eliminated": not to}

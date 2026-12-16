@@ -227,7 +227,8 @@ def _set_flag(gv, player: str, key: str, val=True) -> None:
 
 
 def _main_spaces() -> List[str]:
-    return [s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("type")]
+    # Paris is a special zone, never an event's target (2.3), never under Plague or Unrest (21.7)
+    return [s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("type") and s != "paris"]
 
 
 # ── the noble houses (20.7) ──────────────────────────────────────────────────
