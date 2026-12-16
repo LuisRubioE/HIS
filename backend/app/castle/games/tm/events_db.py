@@ -9,6 +9,15 @@ class EventPort(DbPort):
         from .spring import class_totals
         ms = (game.game_variables or {}).get("tm_markers")
         self._units_before = class_totals(ms if isinstance(ms, list) else [])   # what the event adds, for fit_pool
+        self._ports_before = self._port_control(game.game_variables or {})
+
+    def _port_control(self, gv: dict) -> dict:
+        """{port space: controller} (12.2 when an event changes it)."""
+        if not isinstance(gv.get("tm_markers"), list):
+            return {}
+        from . import engagement as E
+        b = E.board(gv, self.turn())
+        return {sid: b.controller(sid) for sid, sp in de._tm_board_def()["spaces"].items() if sp.get("ports")}
 
     def save_gv(self, gv: dict) -> None:
         """The event's markers saved, within the force pool (5.3): the counters it
@@ -22,7 +31,10 @@ class EventPort(DbPort):
             tidy, dropped = fit_pool(ms, self._units_before)
             if tidy is not ms:
                 gv = dict(gv, tm_markers=tidy)
+        gv, gone = self._ports_taken(gv)
         super().save_gv(gv)
+        if gone:
+            self.log("tm_event", {"note": "12.2: naval units leave a port that changed hands", "naval_retreats": gone})
         if dropped:
             n: dict = {}
             for sid, cls in dropped:
@@ -30,6 +42,20 @@ class EventPort(DbPort):
                 n[k] = n.get(k, 0) + 1
             self.log("tm_event", {"note": "not in the force pool, so not received (5.3): "
                                           + ", ".join(f"{v} {k}" for k, v in n.items())})
+
+    def _ports_taken(self, gv: dict):
+        """12.2 for a port an event hands to another power (TM-037 took Béjaïa from North
+        Africa with its squadron still inside, the audit of 17 Dec 2026): its naval units
+        not friendly to the new controller retreat, as with the Control action."""
+        from . import naval as NV
+        gone = []
+        now = self._port_control(gv)
+        for sid, c in now.items():
+            if c and c != self._ports_before.get(sid):
+                gv, out = NV.port_changed_hands(gv, self.turn(), sid, c)
+                gone += out
+        self._ports_before = now
+        return gv, gone
 
     def event_cp(self, faction: str, cp: int) -> None:
         """The event's CP on the impulse (9b); nothing outside the Action Phase."""

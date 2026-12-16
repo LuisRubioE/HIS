@@ -85,3 +85,11 @@ def test_an_overdrawn_class_still_moves_its_own_counters():
     nxt, err = mv._shift(ms, "lisboa", "portugal|inf|R", 2, "evora")
     assert err is None and [m["v"] for m in nxt if m["space"] == "lisboa"] == [1]
     assert mv._split_options(ms, "lisboa", "portugal|inf|R") == [1, 2, 3]
+
+
+def test_a_squadron_never_ends_in_an_inland_space():
+    """The audit of 17 Dec 2026: a Spanish squadron back from a war box went to Villena."""
+    from app.castle.games.tm import movecheck as MC
+    pk = [{"cls": "spain|ns|S", "n": 1}]
+    assert any("no port" in h for h in MC.check({"tm_markers": []}, 7, "ottoman_venetian_war", "villena", pk)["hard"])
+    assert not MC.check({"tm_markers": []}, 7, "ottoman_venetian_war", "cartagena", pk)["hard"]

@@ -451,6 +451,15 @@ def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional
     """{'warnings': [...], 'notes': [...], 'cost': CP or None} for a move between
     places of the main map; nothing for boxes, settlements and the Exploration Map."""
     out = {"warnings": [], "notes": [], "cost": None, "hard": []}
+    if picks and to and frm != to and kind(to) == "space" and not ports_of(to) \
+            and any(p.get("cls") and mv.pick_cat(p) == "naval" for p in picks):
+        # the audit of 17 Dec 2026: a squadron back from a war box went to Villena, inland
+        inland = [Hard(f"naval units go to a port or a Sea Zone; {mv.place_name(to)} has no port (16.1)")]
+        if kind(frm) is None:                 # from a box: nothing else to check
+            out.update(warnings=[str(x) for x in inland], hard=hard(inland))
+            return out
+    else:
+        inland = []
     if not picks or not frm or not to or frm == to or kind(frm) is None or kind(to) is None:
         return out
     if any((p.get("item") or {}).get("kind") == "nao" for p in picks):
@@ -470,6 +479,7 @@ def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional
         # and the move into the enemy opened no battle (engagement.needs_sequence: land picks only)
         w = list(w) + [Hard("naval and land units move apart: squadrons between a port and its Sea Zones (16.1), "
                             "land units overland or carried by a naval transport (16.3)")]
+    w = list(w) + inland
     out.update(warnings=[str(x) for x in w], notes=n, cost=c, hard=hard(w))
     return out
 

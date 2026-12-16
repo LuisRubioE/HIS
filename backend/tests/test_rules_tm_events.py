@@ -1445,3 +1445,25 @@ def test_joanna_each_six_offers_only_its_own_space():
         assert vals == [f"reg|{s}", f"cav|{s}"], vals
     EV.answer(port, "portugal", {f"u{i}": [f"cav|{s}"] for i, s in enumerate(six)})
     assert not EV.pending(port._gv)
+
+
+def test_an_event_that_takes_a_port_sends_out_the_ships_inside():
+    """12.2 for events: TM-037 took Béjaïa from North Africa with its squadron still in
+    the port (the audit of 17 Dec 2026). The event's save sends it to a Sea Zone."""
+    from types import SimpleNamespace
+    from app.castle.games.tm.events_db import EventPort
+    gv = _board()
+    gv["tm_markers"].append({"kind": "unit", "space": "bejaia", "ctype": "north_africa.ns", "v": 1, "face": "S"})
+    gv["rulers"] = {"spain": "ferdinand_ii"}
+    port = EventPort.__new__(EventPort)
+    port.game = SimpleNamespace(game_variables=gv, current_turn=3)
+    port._ports_before = port._port_control(gv)
+    assert port._ports_before["bejaia"] == "north_africa"
+    g2 = copy.deepcopy(gv)
+    de._tm_set_control(g2["tm_markers"], de._tm_board_def(), "bejaia", "castile")
+    from app.castle.games.tm import diplomacy as DIP
+    DIP._set_relation(g2, "spain", "north_africa", "war")
+    g3, gone = port._ports_taken(g2)
+    assert gone and gone[0]["power"] == "north_africa"
+    left = [m for m in g3["tm_markers"] if m.get("kind") == "unit" and m.get("space") == "bejaia" and m.get("ctype") == "north_africa.ns"]
+    assert not left or g3.get("tm_port_retreats")       # out to a Sea Zone, or its owner chooses which

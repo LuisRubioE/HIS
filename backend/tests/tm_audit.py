@@ -329,7 +329,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                             if sid not in sieges:
                                 invariant("units of two players at war together, with no siege", f"{label}: {sid} {a}/{b} "
                                           + str(sorted(who)))
-                        elif not all(E.friendly(g, x, y) for x, y in pairs):
+                        elif not all(E.friendly(g, x, y) or (sid == "gibraltar" and {x, y} == {"castile", "nasrid"})
+                                     for x, y in pairs):           # 20.1: the two share Gibraltar in the truce
                             invariant("units of two players not at war (nor allied) together", f"{label}: {sid} {a}/{b} "
                                       + str(sorted(who)))
             # 5. 9.2 and 18.4: a loan only to an ally (or another power of the same player);
@@ -640,7 +641,10 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         if mine_.get("asked") or not mine_.get("may_play"):
                             continue
                         offered = ((rg_.get("tm_engagement") or {}).get("pending") or {}).get("cards")
-                        fit_ = [c for c in _W.fits(st["step"], p) if c in nids(p) and (offered is None or c in offered)]
+                        bt_ = (rg_.get("tm_engagement") or {}).get("battle") or {}
+                        sides_ = {(bt_.get("att") or {}).get("player")} | set((bt_.get("def") or {}).get("players") or [])
+                        fit_ = [c for c in _W.fits(st["step"], p) if c in nids(p) and (offered is None or c in offered)
+                                and not (c == "TM-051" and bt_ and p not in sides_)]     # Leadership: a side only
                         if not fit_ or rnd.random() > 0.5:
                             continue
                         res_ = api(seat[p], "POST", f"/games/{gid}/tm/engagement", params={"faction": p},
