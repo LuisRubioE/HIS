@@ -182,3 +182,38 @@ def test_a_strategic_space_keeps_one_unit_of_the_player_not_one_per_power():
     port = OFake(gv)
     WH.apply(port, "spain", {})                                       # the defaults are legal
     assert _at(port, "cagliari") + _at(port, "cagliari", "aragon") == 1
+
+
+def test_the_default_plan_counts_the_units_that_never_move_in_a_fortified_space():
+    """The audit of 16 Dec 2026: French units wintering in Barcelona (exception 4) kept
+    the whole limit by default beside the Catalans of their home key, and the server
+    refused its own plan ("Barcelona would hold 11 land units: at most 7")."""
+    gv = _gv()
+    gv["tm_markers"] += [{"kind": "unit", "space": "barcelona", "ctype": ct, "v": 1, "face": "R"}
+                         for ct in ["france.inf.1"] * 4 + ["catalonia.inf.1"] * 3]
+    s = _stack(gv, "barcelona|france", "france")
+    assert s["status"] == "may" and s["stay"] == 4
+    assert sum(r.get("stay", 0) for r in s["default"].values()) == 1
+    port = OFake(gv)
+    WH.apply(port, "france", {})                                      # the defaults are legal
+    assert _at(port, "barcelona", "france") + _at(port, "barcelona", "catalonia") == 4
+
+
+def test_a_default_the_server_would_refuse_falls_back_to_the_home_keys_then_to_whole_stacks(monkeypatch):
+    """The audit of 16 Dec 2026: a default that splits counters the pool cannot make, or
+    fills a space beyond its limit, was refused by the server itself; the default is
+    now checked as it would be carried out, and simpler ones are tried."""
+    gv = _gv(castile=[("calatrava", 3, None)])
+    tried = []
+
+    def dry(gv_, turn, player, opt):
+        s = next(x for x in opt["stacks"] if x["ref"] == "calatrava|castile")
+        tried.append(s["default"][R])
+        return "refused"
+    monkeypatch.setattr(WH, "_dry_run", dry)
+    s = _stack(gv, "calatrava|castile")
+    near, home = tried                                                  # the last, unchecked: whole stacks
+    whole = s["default"][R]
+    assert near == {"stay": 1, "cordoba": 2}
+    assert home.get("stay") == 1 and "cordoba" not in home              # straight to a home key
+    assert "stay" not in whole and sum(whole.values()) == 3 and len(whole) == 1   # nothing split

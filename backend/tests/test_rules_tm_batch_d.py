@@ -589,6 +589,20 @@ def test_the_papal_winter_reinforcement_and_spring_deployment():
     assert "papacy" not in SPR.deploy_powers(SimpleNamespace(game_variables=gv, current_turn=4), "muslim")
 
 
+def test_papal_regulars_never_beyond_their_six_counters():
+    """5.3: the audit of 16 Dec 2026 found seven Papal regular counters on the map (a
+    reinforcement, a top-up after the succession, with counters elsewhere)."""
+    from app.castle.games.tm import borgia as BG
+    gv = _papal_gv()
+    BG.take(gv, 3)                                            # 2, 2, 2, 1 in Rome
+    ms = list(gv["tm_markers"]) + [{"kind": "unit", "space": s, "ctype": "papacy.reg.2-1", "v": 2} for s in ("florence", "naples")]
+    assert BG.winter_reinforcement(gv, 4, ms)                 # the 1 in Rome turned to its 2 face
+    assert sum(1 for m in ms if m.get("ctype") == "papacy.reg.2-1") == 6 and _regs(dict(gv, tm_markers=ms), "rome") == 8
+    ms2 = list(ms)
+    assert "5.3" in BG.winter_reinforcement(gv, 4, ms2) and len(ms2) == len(ms)
+    assert BG.add_regulars(ms2, "ravenna", 3) == 0
+
+
 def test_borgia_stays_while_alexander_vi_is_pope(new_game, admin_api, db):
     from app.castle import models as cm
     g = new_game("tm")

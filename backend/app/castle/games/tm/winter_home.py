@@ -374,19 +374,75 @@ def options(gv, turn: int, player: str) -> dict:
         s["class_names"] = {c: _label(c) for c in s["classes"]}
         s["dest_names"] = {x: nm(x) for x in s["nearest"] + s["home"]}
         s["safe"] = {x: safe_path(gv, turn, s["power"], s["space"], x) for x in s["nearest"] + s["home"]}
-    room = _room(gv, player, sts)
-    one_left: Dict[str, int] = {}     # a strategic space keeps one land unit of the player's, whichever power
+    lds = _leaders(gv, turn, player, sts)
+    for x in lds:
+        x["name"] = (_d()["leaders"].get(x["id"]) or {}).get("name", x["id"])
+        x["home_names"] = {k: nm(k) for k in x["home"]}
+    opt = {"player": player, "stacks": sts, "leaders": lds}
+    # the default plan, checked as apply would carry it out: the nearest spaces while
+    # they have room; else straight to a home key; else no counter split at all (the
+    # audit of 16 Dec 2026 found the server refusing its own plan: two powers of a player
+    # in one space, a split the counters could not make)
+    for mode in ("near", "home", "whole"):
+        _defaults(gv, player, sts, mode)
+        if mode == "whole" or _dry_run(gv, turn, player, opt) is None:
+            break
+    return opt
+
+
+def _keeps(gv, player: str, sts: List[dict]) -> List[int]:
+    """How many of each stack stay by default: a strategic space keeps one land unit of
+    the player's, whichever power; a fortified space no more than its limit with the
+    units that never move (in a home key) counted."""
+    one_left: Dict[str, int] = {}
+    cap_left: Dict[str, int] = {}
+    out = []
     for s in sts:
         keep = s["stay"]
         if s["status"] == "must" and s["stay"] == 1:
             keep = one_left.get(s["space"], 1)
             one_left[s["space"]] = 0
-        s["default"] = _default(s, room, keep)
-    lds = _leaders(gv, turn, player, sts)
-    for x in lds:
-        x["name"] = (_d()["leaders"].get(x["id"]) or {}).get("name", x["id"])
-        x["home_names"] = {k: nm(k) for k in x["home"]}
-    return {"player": player, "stacks": sts, "leaders": lds}
+        elif s["status"] == "may":
+            sid = s["space"]
+            if sid not in cap_left:
+                here = [st for st in sts if st["space"] == sid]
+                cap = max(st["stay"] for st in here if st["status"] == "may")
+                cap_left[sid] = cap - (_player_land_at(gv, sid, player) - sum(st["n"] for st in here))
+            keep = max(0, min(keep, s["n"], cap_left[sid]))
+            cap_left[sid] -= keep
+        out.append(keep)
+    return out
+
+
+def _defaults(gv, player: str, sts: List[dict], mode: str) -> None:
+    room = _room(gv, player, sts)
+    for s, keep in zip(sts, _keeps(gv, player, sts)):
+        if mode == "whole" and keep < s["n"]:
+            keep = 0                       # the whole stack goes: no counter is split
+        s["default"] = _default(s, room if mode == "near" else {x: 0 for x in s["nearest"]}, keep)
+
+
+class _DryPort:
+    def __init__(self, gv, turn):
+        self._gv, self._turn = gv, turn
+
+    def gv(self):
+        return self._gv
+
+    def turn(self):
+        return self._turn
+
+    def save_gv(self, gv):
+        self._gv = gv
+
+
+def _dry_run(gv, turn: int, player: str, opt: dict) -> Optional[str]:
+    """Why the default plan would be refused (None: it would not)."""
+    try:
+        apply(_DryPort(gv, turn), player, {}, _opt=copy.deepcopy(opt))
+    except Refused as e:
+        return str(e)
+    return None
 
 
 # ── carrying it out ──────────────────────────────────────────────────────────
@@ -433,12 +489,12 @@ def _loss_key(cls: str) -> int:
     return LOSS_ORDER.index(k) if k in LOSS_ORDER else len(LOSS_ORDER)
 
 
-def apply(port, player: str, plan: dict) -> dict:
+def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
     """Carry out the player's 18.5. plan: units {ref: {cls: {dest|'stay': n}}} (a stack not
     given: the default), lose {'ref>dest': {cls: n}}, leaders {id: 'stay'|<space>}."""
     gv = copy.deepcopy(port.gv())
     turn = port.turn()
-    opt = options(gv, turn, player)
+    opt = _opt if _opt is not None else options(gv, turn, player)
     plan = plan or {}
     pu, plose, pl = plan.get("units") or {}, plan.get("lose") or {}, plan.get("leaders") or {}
     moves = []          # (ref, cls, dest, n)

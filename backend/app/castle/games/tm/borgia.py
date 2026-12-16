@@ -156,6 +156,29 @@ def end(gv, turn: int, why: str) -> Dict:
     return rep
 
 
+def add_regulars(ms: list, where: str, n: int) -> int:
+    """n strength of Papal regulars at where, within the six two-faced counters (5.3: what
+    the pool has, no more; 17.1: a 1-face counter there turned to its 2 face first).
+    The strength added. The audit of 16 Dec 2026 found seven of them on the map."""
+    added = 0
+    for m in ms:
+        if n <= 0:
+            break
+        if isinstance(m, dict) and m.get("ctype") == REG and m.get("space") == where and int(m.get("v") or 1) == 1:
+            m["v"] = 2
+            n -= 1
+            added += 1
+    left = int((de._tm_board_def()["catalog"].get(REG) or {}).get("count") or 0) \
+        - sum(1 for m in ms if isinstance(m, dict) and m.get("ctype") == REG)
+    while n > 0 and left > 0:
+        v = 2 if n >= 2 else 1
+        ms.append({"kind": "unit", "space": where, "ctype": REG, "v": v})
+        n -= v
+        added += v
+        left -= 1
+    return added
+
+
 def winter_reinforcement(gv, turn: int, ms: list) -> Optional[str]:
     """Winter of Turn 4 (only): a Papal regular in Rome, in place on ms. What the journal says, or None."""
     if not active(gv) or turn != 4:
@@ -163,5 +186,6 @@ def winter_reinforcement(gv, turn: int, ms: list) -> Optional[str]:
     b = E.board(dict(gv, tm_markers=ms), turn)
     if b.controller("rome") != "papacy":
         return "no Papal reinforcement: Rome is not the Papacy's"
-    ms.append({"kind": "unit", "space": "rome", "ctype": REG, "v": 1})
+    if not add_regulars(ms, "rome", 1):
+        return "no Papal reinforcement: every Papal regular counter is on the map (5.3)"
     return "a Papal regular in Rome (21.7, Winter of Turn 4); the Papal units go back to fortified spaces as a major power's"

@@ -989,12 +989,12 @@ def _papal_succession(gv, turn: int, held: dict, at_war: list) -> dict:
     where = next((s for s in ("rome", "ravenna", "ancona") if b.controller(s) == "papacy"), None)
     if where:
         regs = sum(int(m.get("v") or 1) for m in _ms(gv) if m.get("space") in homes and m.get("ctype") == "papacy.reg.2-1")
-        need = 5 - regs
-        while need > 0:
-            v = 2 if need >= 2 else 1
-            _ms(gv).append({"kind": "unit", "space": where, "ctype": "papacy.reg.2-1", "v": v})
-            rep["restored"].append(f"a {v}-strength Papal regular in {mv.place_name(where)}")
-            need -= v
+        from . import borgia as BG
+        got = BG.add_regulars(_ms(gv), where, 5 - regs) if regs < 5 else 0
+        if got:
+            rep["restored"].append(f"Papal regulars of strength {got} in {mv.place_name(where)}")
+        if regs + got < 5:
+            rep["restored"].append("no more: every Papal regular counter is on the map (5.3)")
         ship = next((m for m in _ms(gv) if m.get("ctype") == "papacy.ns"), None)
         if ship is None:
             _ms(gv).append({"kind": "unit", "space": where, "ctype": "papacy.ns", "v": 1, "face": "S"})
