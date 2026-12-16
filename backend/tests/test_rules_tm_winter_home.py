@@ -217,3 +217,22 @@ def test_a_default_the_server_would_refuse_falls_back_to_the_home_keys_then_to_w
     assert near == {"stay": 1, "cordoba": 2}
     assert home.get("stay") == 1 and "cordoba" not in home              # straight to a home key
     assert "stay" not in whole and sum(whole.values()) == 3 and len(whole) == 1   # nothing split
+
+
+def test_attrition_losses_taken_where_the_counters_can_show_them():
+    """17.1: the audit of 16 Dec 2026 lost 3 of 4 Nasrid regulars on the way to Almería with
+    every 1-counter on the map: the one left could not be shown at the start; it joins the
+    1 already in Almería as a 2."""
+    from app.castle.games.tm import winter_home as WH
+    from app.castle import deck_engine as de
+    cat = de._tm_board_def()["catalog"]
+    ms = [{"kind": "unit", "space": "albox", "ctype": "nasrid.inf.4", "v": 4, "face": "R"},
+          {"kind": "unit", "space": "almeria", "ctype": "nasrid.inf.1", "v": 1, "face": "R"}]
+    ms += [{"kind": "unit", "space": s, "ctype": "nasrid.inf.1", "v": 1, "face": "R"}
+           for s in ("guadix", "malaga", "zahara", "setenil", "alhama")]
+    ms += [{"kind": "unit", "space": "granada", "ctype": "nasrid.inf.2", "v": 2, "face": "R"}]
+    out = WH._lose_and_move(ms, "albox", "nasrid|inf|R", 4, 3, "almeria")
+    regs = lambda sid: sum(int(m["v"]) for m in out if m.get("space") == sid and m.get("ctype", "").startswith("nasrid.inf"))
+    assert regs("albox") == 0 and regs("almeria") == 2
+    for ct in ("nasrid.inf.1", "nasrid.inf.2", "nasrid.inf.4"):
+        assert sum(1 for m in out if m.get("ctype") == ct) <= cat[ct]["count"]

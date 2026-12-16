@@ -180,8 +180,9 @@ def test_moriscos_in_winter_place_no_militia_when_the_pool_is_empty():
 
 def test_militia_rolled_to_disband_that_left_before_the_choice_are_not_owed(new_game, admin_api, db):
     """18.5: the audit of 16 Dec 2026 rolled four French militia to disband among five, two of
-    them left (a siege ended in the Winter) before the player chose, and no answer could reach
-    four. The number owed is what is still there."""
+    them became ineligible (an 18.1 event answered late put a leader with them) before the
+    player chose, and no answer could reach four. The order is kept now; as a safety net for
+    a moderator's correction, the number owed is what is still there."""
     import copy as _copy
     from app.castle import deck_engine as de, models as cm
     g = new_game("tm")
@@ -205,3 +206,49 @@ def test_militia_rolled_to_disband_that_left_before_the_choice_are_not_owed(new_
     left = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
     assert not [m for m in left if m.get("kind") == "unit" and m.get("face") == "M" and m.get("space") in ("lerida", "bourges")
                 and m.get("ctype", "").startswith("france.")]
+
+
+def test_militia_dice_wait_for_the_winters_required_events(new_game, admin_api, player_api, db):
+    """18.1 before 18.5: the audit of 16 Dec 2026 rolled the French militia to disband while
+    the Treaty of Etaples still waited for France's answer; the event then put Casanove in
+    Bayonne, and two militia rolled for could no longer disband. The Plague and militia dice,
+    and the moves home, now wait for the required events."""
+    import copy as _copy
+    from app.castle import deck_engine as de, models as cm
+    g = new_game("tm")
+    gid = g["id"]
+    cat = de._tm_board_def()["catalog"]
+    ms = [m for m in _copy.deepcopy(de._tm_board_def()["initial"])
+          if not (m.get("kind") == "unit" and m.get("face") == "M" and (cat.get(m.get("ctype")) or {}).get("power") in ("france", "catalonia"))]
+    ms += [{"kind": "unit", "space": "bourges", "ctype": "france.inf.1", "v": 1, "face": "M"} for _ in range(2)]
+    ev = {"nid": "TM-030", "name": "Treaty of Etaples 1492", "player": "france", "step": "ask"}
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_board": True, "tm_markers": ms, "tm_event": ev}})
+    game = db.get(cm.CastleGame, gid)
+    for p in game.players:
+        p.passed_current_turn = True
+    db.flush()
+    assert de._tm_winter_start(db, game, None, "test")
+    db.flush()
+    it = next(i for i in de.tm_resources_items(game) if i["key"] == "disband:france")
+    assert not it.get("done") and not it.get("pending")                    # no dice yet
+    with __import__("pytest").raises(ValueError, match="18.1"):
+        de.tm_resources_roll(db, game, "disband:france", {}, None, "t")
+    assert not de.tm_winter_resume(db, game)                                # the event still open
+    db.commit()
+    p4 = player_api("p4")                                                   # France: no move home before the event
+    r = p4("POST", f"/games/{gid}/tm/move", params={"faction": "france"}, ok=False,
+           json={"from": "bourges", "to": "orleans", "picks": [{"cls": "france|inf|M", "n": 1}]})
+    assert r.status_code == 400 and "18.1" in r.text, r.text
+    game = db.get(cm.CastleGame, gid)
+    gv = dict(game.game_variables)
+    gv.pop("tm_event")
+    de._tm_save_gv(db, game, gv)
+    assert de.tm_winter_resume(db, game)                                    # answered: the dice now
+    it = next(i for i in de.tm_resources_items(game) if i["key"] == "disband:france")
+    assert it.get("done") or it.get("pending")
+    assert not de.tm_winter_resume(db, game)                                # once
+    db.commit()
+    if it.get("pending"):                                                   # a choice owed: no move home before it
+        r = p4("POST", f"/games/{gid}/tm/move", params={"faction": "france"}, ok=False,
+               json={"from": "bourges", "to": "orleans", "picks": [{"cls": "france|inf|M", "n": 1}]})
+        assert r.status_code == 400 and "Disbanding" in r.text, r.text

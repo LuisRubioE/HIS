@@ -45,7 +45,10 @@ CASTLE's readings, where the rules are silent:
   * a full nearest space (more than four with the newcomers) is not replaced by
     the next one: the units go to a home key;
   * minor power units may go to a home key of their ally or to a key of their
-    minor; their "nearest fortified" is the minor's own;
+    minor; their "nearest fortified" is the minor's own; a minor's home space under
+    its ally's control marker is the minor's; the Papal units never leave the Papal
+    home spaces (21.7): Rome, Ravenna's one unit, and Ravenna without limit while the
+    Muslim holds Rome;
   * the four land units are counted over all the player's land units in the space;
   * the strategic space's one unit, and exceptions 4 and 5's "winter in strategic
     spaces controlled by the other", allow units to stay, not to move there;
@@ -98,12 +101,35 @@ def _home(sid, power) -> bool:
     return power in (sp.get("home"), sp.get("home2"))
 
 
+def _holds(gv, b, sid: str, power: str) -> bool:
+    """The power controls sid. A minor's home space under its ally's control marker is
+    still the minor's (an activated minor's spaces carry its ally's markers: minors.apply);
+    the Papacy review of 16 Dec 2026 found the Papal units in Rome sent to the ally's keys."""
+    c = _ctrl(b, sid)
+    if c == power:
+        return True
+    if c and E.player_of(power) is None and _home(sid, power):
+        ally = E.power_player(gv, power)
+        return bool(ally) and b.player_of(c) == ally
+    return False
+
+
+def _rome_lost(gv, b) -> bool:
+    """21.7: Rome held by the Muslim player in the Winter: Papal units winter in Ravenna without limit."""
+    return b.player_of(_ctrl(b, "rome")) == "muslim" and _holds(gv, b, "ravenna", "papacy")
+
+
 def home_keys(gv, turn, power: str) -> List[str]:
     """1: the keys a power's units may return to: its own controlled home keys; a
-    minor's units also their ally's (and that ally's companion crown's)."""
+    minor's units also their ally's (and that ally's companion crown's), but the
+    Papacy's, which never leave the Papal home spaces (21.7, the Papacy addendum)."""
     b = E.board(gv, turn)
     out = {s for s, sp in _d()["spaces"].items() if sp.get("type") == "key" and b.in_play(s)
-           and _home(s, power) and _ctrl(b, s) == power}
+           and _home(s, power) and _holds(gv, b, s, power)}
+    if power == "papacy":
+        if _rome_lost(gv, b):
+            out.add("ravenna")
+        return sorted(out)
     if E.player_of(power) is None:                  # a minor: its ally's keys too
         ally = E.power_player(gv, power)
         if ally:
@@ -126,7 +152,7 @@ def own_space(gv, turn, power: str, sid: str, leaders: Tuple[str, ...] = ()) -> 
     sp = _sp(sid)
     if not c or not b.in_play(sid):
         return False, None
-    if c == power:
+    if _holds(gv, b, sid, power):
         if power == "catalonia" and _home(sid, "france") and sp.get("zone") != "Ros":
             return False, None
         return True, None
@@ -310,6 +336,8 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
         home = sorted(set(home_keys(gv, turn, q)) - {sid})
         if sp.get("type") == "key" and _home(sid, q) and own:
             continue                                    # in a home key: they never move
+        if q == "papacy" and sid == "ravenna" and _rome_lost(gv, b):
+            continue                                    # 21.7: Rome the Muslim's, Ravenna takes them all
         fort = E.fortified(gv, sid)
         status, stay = "must", 0
         if fort and own:
@@ -625,13 +653,7 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
             gone = lost.get(c, 0)
             if dest == "eliminated":
                 gone = k
-            if gone:
-                ms = _remove(ms, frm, c, gone)
-            if k - gone:
-                nxt, err = mv._shift(ms, frm, c, k - gone, dest)
-                if err:
-                    raise Refused(err)
-                ms = nxt
+            ms = _lose_and_move(ms, frm, c, k, gone, dest)
         if dest == "eliminated":
             rep["eliminated"].append({"from": s["space_name"], "power": s["power_name"], "n": n})
         else:
@@ -647,6 +669,29 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
     gv["tm_markers"] = ms
     port.save_gv(gv)
     return rep
+
+
+def _lose_and_move(ms: list, frm: str, cls: str, k: int, gone: int, dest: str) -> list:
+    """k units of a class leave frm for dest, gone of them lost on the way (attrition, or
+    all when dest is "eliminated"). The losses are taken at the start, or else, when the
+    counters cannot show what is left there, at the end, among the units already in dest
+    (17.1: the audit of 16 Dec 2026 lost 3 of 4 Nasrid regulars on the way to Almería with
+    every 1-counter on the map; the one left joins the 1 already there as a 2)."""
+    try:
+        out = _remove(ms, frm, cls, gone) if gone else ms
+        if k - gone:
+            nxt, err = mv._shift(out, frm, cls, k - gone, dest)
+            if err:
+                raise Refused(err)
+            out = nxt
+        return out
+    except Refused:
+        if dest == "eliminated" or not gone or gone >= k:
+            raise
+    nxt, err = mv._shift(ms, frm, cls, k, dest)
+    if err:
+        raise Refused(err)
+    return _remove(nxt, dest, cls, gone)
 
 
 def _remove(ms: list, sid: str, cls: str, n: int) -> list:

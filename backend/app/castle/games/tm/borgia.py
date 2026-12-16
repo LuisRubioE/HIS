@@ -159,7 +159,9 @@ def end(gv, turn: int, why: str) -> Dict:
 def add_regulars(ms: list, where: str, n: int) -> int:
     """n strength of Papal regulars at where, within the six two-faced counters (5.3: what
     the pool has, no more; 17.1: a 1-face counter there turned to its 2 face first).
-    The strength added. The audit of 16 Dec 2026 found seven of them on the map."""
+    When every counter is on the map, two 1-face counters sharing a space become one 2-face
+    and the freed counter serves. The strength added. The audit of 16 Dec 2026 found seven
+    of them on the map."""
     added = 0
     for m in ms:
         if n <= 0:
@@ -170,7 +172,21 @@ def add_regulars(ms: list, where: str, n: int) -> int:
             added += 1
     left = int((de._tm_board_def()["catalog"].get(REG) or {}).get("count") or 0) \
         - sum(1 for m in ms if isinstance(m, dict) and m.get("ctype") == REG)
-    while n > 0 and left > 0:
+    while n > 0:
+        if left <= 0:
+            # 17.1: two 1-face counters in one space become one 2-face, which frees the other
+            # (the moderator's ruling of 16 Dec 2026); none to merge: no more strength
+            ones = {}
+            for m in ms:
+                if isinstance(m, dict) and m.get("ctype") == REG and int(m.get("v") or 1) == 1:
+                    ones.setdefault(m.get("space"), []).append(m)
+            pair = next((v for k, v in sorted(ones.items(), key=lambda kv: str(kv[0])) if len(v) >= 2), None)
+            if not pair:
+                break
+            pair[0]["v"] = 2
+            ms.remove(pair[1])
+            left += 1
+            continue
         v = 2 if n >= 2 else 1
         ms.append({"kind": "unit", "space": where, "ctype": REG, "v": v})
         n -= v

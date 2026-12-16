@@ -253,8 +253,18 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 pl = player_of(cls.split("|")[0]) if cls else None
                 pw = cls.split("|")[0] if cls else None
                 if pl and pw:
-                    at[sid].add((pl, pw))
-            for sid, who in at.items():
+                    at[(sid, cls.split("|")[1] == "ns" or "corsair" in cls)].add((pl, pw))
+            # land and naval apart: ships in a port may share it with enemy land units that
+            # entered by land (the moderator's ruling of 16 Dec 2026); taking control of the
+            # port sends the ships out (12.2), so ships in an enemy-held port are a fault
+            bd = E.board(g, turn)
+            for (sid, naval), who in at.items():
+                c = bd.controller(sid)
+                if naval and c and sid not in sieges and sid not in busy:
+                    for p_, _pw in who:
+                        if player_of(c) and player_of(c) != p_ and E.at_war(g, p_, player_of(c)):
+                            invariant("naval units in a port their enemy holds (12.2)", f"{label}: {sid} {p_}/{c}")
+            for (sid, _naval), who in at.items():
                 pls = sorted({p for p, _ in who})
                 if len(pls) < 2 or sid in busy:
                     continue
@@ -494,7 +504,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         break
                     mh = re.search(r"amounts that can move: ([\d, ]+)", res.text)
                     if mh:
-                        hint = max(int(x) for x in re.findall(r"\d+", mh.group(1)))
+                        hint = min(int(x) for x in re.findall(r"\d+", mh.group(1)))   # the smallest fits any leader
                     if res.text[:200] not in why:         # every distinct refusal, for the report
                         why = (why + " || " + res.text[:200])[-900:]
                 if not done:

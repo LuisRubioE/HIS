@@ -252,11 +252,14 @@ def _minor_homes(gv, turn: int, player: str, ports: bool = False) -> List[tuple]
     return out
 
 
-def _minor_spaces(gv, turn: int, player: str, m: str, ports: bool) -> List[tuple]:
+def _minor_spaces(gv, turn: int, player: str, m: str, ports: bool, allied: bool = True) -> List[tuple]:
     b = E.board(gv, turn)
     out = []
     for s, sp in _d()["spaces"].items():
-        if sp.get("home") != m or b.controller(s) != m:
+        c = b.controller(s)
+        # the minor's own marker, or its ally's: an activated minor's spaces carry the ally's
+        # control markers (minors.transfer_spaces), and stay its home spaces for 21.3
+        if sp.get("home") != m or not (c == m or (allied and b.player_of(c) == player)):
             continue
         if ports and not sp.get("ports"):
             continue
@@ -290,7 +293,7 @@ def _papal_threat(gv, turn: int, player: str) -> List[tuple]:
     """21.7 Threat to Rome: a Christian player recruits Papal regulars in the Papal home spaces."""
     if player not in ("spain", "france", "portugal") or not threat_to_rome(gv, turn):
         return []
-    return _minor_spaces(gv, turn, player, "papacy", False)
+    return _minor_spaces(gv, turn, player, "papacy", False, allied=False)
 
 
 def _targets(gv, turn: int, player: str, action: str) -> List[tuple]:

@@ -601,6 +601,20 @@ def _retreat(port, st: dict) -> dict:
     return st
 
 
+def _papal_stay_home(gv, dest: str, picks: list) -> bool:
+    """21.7: Papal land units in these picks may not go to dest (not a Papal home space),
+    unless the Muslim holds the Papacy through Borgia, or Borgia leads them for the
+    Papacy's ally."""
+    from . import borgia as BG, minors as MN
+    if BG.active(gv) or not any((p.get("cls") or "").split("|")[0] == "papacy" for p in picks):
+        return False
+    sp = de._tm_board_def()["spaces"].get(dest) or {}
+    if "papacy" in (sp.get("home"), sp.get("home2")):
+        return False
+    by = (gv or {}).get("tm_borgia_by")
+    return not (any((p.get("item") or {}).get("id") == "borgia" for p in picks) and by and by == MN.papacy_ally(gv))
+
+
 def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, keep_leaders=None) -> dict:
     gv = port.gv()
     b = st["battle"]
@@ -620,6 +634,13 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
         elif not inside:
             outside.append(p)
     captured = []
+    papal_lost = 0
+    if outside and dest and _papal_stay_home(gv, dest, outside):
+        # 21.7: Papal land units forced to retreat out of the Papal home spaces are eliminated
+        pap = [p for p in outside if (p.get("cls") or "").split("|")[0] == "papacy"]
+        gv = E.remove_units(gv, sid, pap)
+        papal_lost = sum(int(p.get("n") or 0) for p in pap)
+        outside = [p for p in outside if p not in pap]
     if outside:
         if dest:
             gv = E.relocate(gv, sid, dest, outside)
@@ -652,7 +673,8 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
     if outside or inside:                             # nobody left (a relief force wiped out): nothing retreats
         port.log("tm_battle_retreat", {"id": st["id"], "player": player, "to": mv.place_name(dest) if dest else None,
                                        "inside": E.describe(gv, sid, inside) if inside else None,
-                                       "eliminated": not dest and bool(outside), "captured": captured})
+                                       "eliminated": not dest and bool(outside), "captured": captured,
+                                       **({"papal_eliminated": papal_lost} if papal_lost else {})})
     st["step"] = "b_siege"
     st["waiting"], st["pending"] = [], None
     return st

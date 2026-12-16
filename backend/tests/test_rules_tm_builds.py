@@ -104,6 +104,17 @@ def test_an_allied_minor_raises_regulars_and_squadrons_from_its_counter_mix():
         A.execute(gv, 3, "france", "regular", "verona")
 
 
+def test_an_allied_minor_raises_in_its_spaces_under_its_ally_s_markers():
+    """21.3: an activated minor's spaces carry its ally's control markers (minors.apply,
+    transfer_spaces); they are still the minor's home spaces where it raises regulars. The
+    Papacy review of 16 Dec 2026 found them filtered out, with no space left to raise in."""
+    from app.castle.games.tm import minors as MN
+    gv, _j = MN.apply(_gv(), "venice", "event", "france", None, {}, lambda n: [6] * n, 3)
+    assert MN.minor_state(gv, "venice", {}).get("control") == "france" or gv["tm_minors"]["venice"]["control"] == "france"
+    assert {"venice", "verona"} <= set(_vals(gv, "france", "regular"))
+    assert "venice" not in _vals(gv, "spain", "regular")
+
+
 def test_threat_to_rome_lets_a_christian_raise_papal_regulars():
     gv = _gv()
     _no_control(gv, "rome", "ravenna", "ancona")

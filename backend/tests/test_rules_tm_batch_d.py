@@ -739,3 +739,21 @@ def test_an_event_move_of_both_powers_without_their_leader_is_refused_at_the_uni
     assert port._gv["tm_event"]["data"]["step"] == "mv_units"
     p = EV.answer(port, "spain", {"units": arag, "leader": ["ferdinand"]})
     assert _field_of(p, "dest")["options"]
+
+
+def test_papal_reinforcement_merges_two_one_face_counters_to_free_one():
+    """17.1 (the moderator's ruling of 16 Dec 2026): with all six Papal regular counters on
+    the map, two 1-face counters in one space become one 2-face counter, and the freed one
+    brings the reinforcement; with no pair to merge, there is no reinforcement."""
+    from app.castle.games.tm import borgia as BG
+    REG = "papacy.reg.2-1"
+    ms = [{"kind": "unit", "space": "rome", "ctype": REG, "v": 2} for _ in range(4)] + \
+         [{"kind": "unit", "space": "ancona", "ctype": REG, "v": 1} for _ in range(2)]
+    assert BG.add_regulars(ms, "rome", 1) == 1
+    assert sum(1 for m in ms if m.get("ctype") == REG) == 6
+    assert sorted(int(m["v"]) for m in ms if m.get("space") == "ancona") == [2]
+    assert sum(int(m["v"]) for m in ms if m.get("space") == "rome") == 9
+    # 1-face counters in different spaces cannot be merged
+    ms = [{"kind": "unit", "space": "rome", "ctype": REG, "v": 2} for _ in range(4)] + \
+         [{"kind": "unit", "space": s, "ctype": REG, "v": 1} for s in ("ancona", "ravenna")]
+    assert BG.add_regulars(ms, "rome", 1) == 0 and len(ms) == 6

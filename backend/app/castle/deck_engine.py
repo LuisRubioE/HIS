@@ -2478,8 +2478,9 @@ def tm_resources_items(game: models.CastleGame) -> list:
             continue
         pend = st["pending"].get(key)
         if pend and int(pend.get("lost") or 0) > sum(elig.values()):
-            # the audit of 16 Dec 2026: militia rolled for left before the choice (a siege ended in
-            # the Winter), and no answer could reach the number rolled; those left cannot disband
+            # a safety net: the audit of 16 Dec 2026 rolled militia that an 18.1 event (Etaples) then
+            # made ineligible; the order is kept now (tm_winter_resume), but a moderator's correction
+            # between the roll and the choice must not leave a choice no answer can meet
             pend = dict(pend, lost=sum(elig.values()), rolled_lost=pend.get("lost"))
         items.append({"key": key, "kind": "disband", "player": pl, "label": "Disbanding militia (18.5)",
                       "eligible": elig, "count": sum(elig.values()),
@@ -2665,6 +2666,9 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         raise ValueError("Nothing to roll there")
     if item.get("done") or item.get("pending"):
         raise ValueError("Already rolled this winter")
+    ev = _tm_winter_event_open(game.game_variables or {})
+    if ev and item["kind"] in ("plague", "disband", "home", "fleet"):
+        raise ValueError(f"First: the Winter's required event {ev} (18.1)")
     # Rule 18 order, for each player: forced events, discard, Plague, militia,
     # units home, Naos and squadrons, resources, reveal.
     if not auto:
@@ -2896,7 +2900,7 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
         pl = key.split(":", 1)[1]
         b = _TmBoard(game, turn)
         elig = _tm_militia_eligible(b, pl)
-        need = min(int(p["lost"]), sum(elig.values()))     # some may have left since the roll (a siege's end)
+        need = min(int(p["lost"]), sum(elig.values()))     # a moderator's correction since the roll (see above)
         want = {k: int(v or 0) for k, v in (assign or {}).items() if int(v or 0) > 0}
         if sum(want.values()) != need or any(k not in elig or v > elig[k] for k, v in want.items()):
             raise ValueError(f"Choose {need} militia among the ones that could disband")
@@ -3019,16 +3023,56 @@ def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], u
                                      "player": f, "discarded": len(cards), "kept": 0, "auto": True}
         _log(db, game.id, turn, uid, uname, "tm_resources_discarded", {"faction": f, "discarded": len(cards), "auto": True})
     _tm_res_save(db, game, st)
-    # 18.5 the Plague dice, then the militia dice (after a Plague choice, when it is made)
+    # 18.5 the Plague dice, then the militia dice (after a Plague choice, when it is made);
+    # not while a required event of 18.1 waits for a player's answer (tm_winter_resume)
+    if _tm_winter_event_open(game.game_variables or {}):
+        st = dict(_tm_res_state(game.game_variables or {}, turn), turn=turn, await_events=True)
+        _tm_res_save(db, game, st)
+        return True
+    _tm_winter_dice(db, game, uid, uname)
+    return True
+
+
+def _tm_winter_event_open(gv: dict) -> Optional[str]:
+    """18.1 comes first: the name of a required event still waiting for an answer, if any."""
+    from .games.tm import events as _tm_events
+    p = _tm_events.pending(gv)
+    if p:
+        return p.get("name") or p.get("nid")
+    q = [x for x in (gv.get("tm_event_queue") or []) if isinstance(x, dict)]
+    return (q[0].get("name") or q[0].get("nid")) if q else None
+
+
+def _tm_winter_dice(db: Session, game: models.CastleGame, uid: Optional[int], uname: str) -> None:
     for it in tm_resources_items(game):
         if it["kind"] == "plague" and not it.get("done") and not it.get("pending"):
             tm_resources_roll(db, game, it["key"], {}, uid, uname, auto=True)
     for f in _TM_PLAYERS:
         _tm_auto_disband(db, game, f, uid, uname)
+
+
+def tm_winter_resume(db: Session, game: models.CastleGame) -> bool:
+    """After every write (castle/derived.py): once the Winter's required events (18.1) are
+    answered, the Plague and militia dice it held back. The audit of 16 Dec 2026 rolled the
+    French militia before the Treaty of Etaples was answered; the event then put Casanove
+    in Bayonne, and two militia rolled for could no longer disband."""
+    if game.game_type_code != "tm":
+        return False
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    st = _tm_res_state(gv, turn)
+    if gv.get("tm_winter_started_turn") != turn or not st.get("await_events") or _tm_winter_event_open(gv):
+        return False
+    st = dict(st, turn=turn)
+    st.pop("await_events", None)
+    _tm_res_save(db, game, st)
+    _tm_winter_dice(db, game, None, "system")
     return True
 
 
 def _tm_auto_disband(db: Session, game: models.CastleGame, faction: str, uid: Optional[int], uname: str) -> None:
+    if _tm_winter_event_open(game.game_variables or {}):
+        return            # 18.1's required events first (tm_winter_resume rolls them after)
     items = {it["key"]: it for it in tm_resources_items(game)}
     pl = items.get(f"plague:{faction}")
     if pl and not pl.get("done"):

@@ -277,6 +277,12 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
                                                                if m.get("space") == to and E._is_land_unit(m))):
         warn.append(Hard("Muslim units may not attack Papal units nor enter Papal-controlled spaces while the Muslim "
                     "controls the Papacy through Borgia (21.7)"))
+    if not BG.active(gv) and "papacy" not in homes and any(_power_of_unit(m) == "papacy" for m in units):
+        from . import minors as MN
+        by = (gv or {}).get("tm_borgia_by")
+        if not (any(l.get("id") == "borgia" for l in leaders) and by and by == MN.papacy_ally(gv)):
+            warn.append(Hard("Papal land units may not leave the Papal home spaces (21.7 and the Papacy addendum), "
+                             "but in Cesare Borgia's formation when he serves the Papacy's ally"))
     if link:
         cost = 2 if link == "pass" else 1
         if link == "pass":

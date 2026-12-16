@@ -1865,6 +1865,14 @@ def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
     player = tm_eng.mover_player(gv, picks)
     if not player:
         return
+    from ..deck_engine import _tm_winter_event_open, tm_resources_items
+    ev = _tm_winter_event_open(gv)
+    if ev:
+        raise HTTPException(400, f"First: the Winter's required event {ev} (18.1)")
+    first = next((it for it in tm_resources_items(game) if it.get("player") == player
+                  and it.get("kind") in ("plague", "disband") and not it.get("done")), None)
+    if first:                                   # 18.5: Plague and militia before the units go home
+        raise HTTPException(400, f"First: {first['label']}")
     st = (gv.get("tm_resources") or {}) if isinstance(gv.get("tm_resources"), dict) else {}
     if st.get("turn") == turn and (st.get("done") or {}).get(f"home:{player}"):
         raise HTTPException(400, "Your land units are already home for this Winter (18.5): ask the moderator for a correction")

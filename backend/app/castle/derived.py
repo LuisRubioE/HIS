@@ -30,6 +30,9 @@ def refresh(db, game) -> dict:
         # Rome, the home keys, the treaties read from the map, the automatic victory
         from .deck_engine import tm_watch_map
         tm_watch_map(db, game)
+        # the Winter's Plague and militia dice, held back while an 18.1 event waited for an answer
+        from .deck_engine import tm_winter_resume
+        out["winter_dice"] = tm_winter_resume(db, game)
         from .tm_vp import refresh as tm
         out["vp"] = tm(db, game)
     if code == "pip":
