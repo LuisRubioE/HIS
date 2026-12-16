@@ -1841,12 +1841,25 @@ def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
     home, to the places the rule leaves them (games/tm/winter_home.py: a home key of
     their power, or the nearest fortified space it holds). The audit of 14 Dec 2026
     moved units from Agadir to Zaragoza, or out of the set-aside box, in the Winter.
-    Naval units (18.7) and the moderator are not checked here."""
+    Naval units by hand go to the nearest port their power controls (18.7; the audit of
+    16 Dec 2026 sailed a squadron from Corunna to Metz in the Winter). The moderator is
+    not checked here."""
     turn = game.current_turn or 1
     if gv.get("tm_winter_started_turn") != turn or not _tm_enforced(game, user):
         return
     from ..games.tm import engagement as tm_eng, moves as tm_moves, winter_home as tm_wh
     picks = data.picks or []
+    if any("|" in (p.get("cls") or "") and (p.get("cls") or "").split("|")[1] == "ns" for p in picks):
+        from ..games.tm import winter_fleet as tm_wf
+        player = tm_eng.mover_player(gv, picks)
+        st = (gv.get("tm_resources") or {}) if isinstance(gv.get("tm_resources"), dict) else {}
+        if player and st.get("turn") == turn and (st.get("done") or {}).get(f"fleet:{player}"):
+            raise HTTPException(400, "Your naval units are already in port for this Winter (18.7): ask the moderator for a correction")
+        here = [x for x in tm_wf._fleets(gv, turn, player) if x["space"] == data.from_] if player else []
+        ok = {d for x in here for d in x["options"]}
+        if data.to not in ok:
+            names = ", ".join(sorted(tm_moves.place_name(d) for d in ok)) or "none: they are eliminated (the panel does it)"
+            raise HTTPException(400, f"In the Winter naval units go to the nearest port their power controls (18.7): {names}")
     if not any("|" in (p.get("cls") or "") and (p.get("cls") or "").split("|")[1] in ("inf", "cav", "art") for p in picks):
         return
     player = tm_eng.mover_player(gv, picks)

@@ -287,8 +287,15 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 finding("CRASH", f"probe {name}: {method} {path.split(f'/games/{gid}', 1)[-1]}", res.text[:300])
             elif res.status_code < 300:
                 rec["accepted"] += 1
+                g_ = gv()
+                hl = api("admin", "GET", f"/games/{gid}/tm/headlines")
+                state = {"spring": g_.get("tm_spring"), "winter": g_.get("tm_winter_started_turn"),
+                         "headlines": (hl.json() or {}).get("status") if hl.status_code == 200 else hl.status_code,
+                         "impulse": {k: (g_.get("tm_impulse") or {}).get(k) for k in ("turn", "n", "current")},
+                         "last": ((g_.get("tm_impulse") or {}).get("log") or [])[-2:]}
                 finding("ILLEGAL", name, f"{who}: {method} {path.split(f'/games/{gid}', 1)[-1]} "
-                        f"{json.dumps(kw.get('json'), default=str)[:200]} -> {res.text[:200]}")
+                        f"{json.dumps(kw.get('json'), default=str)[:200]} -> {res.text[:200]} | state: "
+                        + json.dumps(state, default=str)[:600])
             else:
                 rec["refused"] += 1
                 try:
@@ -323,6 +330,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
             from app.castle.games.tm import impulses as IMP
             g = gv()
             turn = game().get("current_turn") or 1
+            if g.get("tm_winter_started_turn") == turn:
+                return                      # no impulses in the Winter: the Winter's own checks hold
             op = IMP.open_impulse(g.get("tm_impulse"), turn)
             # the player whose impulse is still open may still act in it (a resource, a move)
             others = [x for x in FACTIONS if x != f and not (op and op.get("player") == x)

@@ -46,3 +46,25 @@ def test_land_units_home_is_confirmed_only_once_nothing_is_left_abroad(new_game,
     # the moderator may confirm it all the same
     r = admin_api("POST", f"/games/{gid}/tm/resources/roll", ok=False, json={"key": "home:muslim"})
     assert r.status_code != 400 or "go home first" not in r.text, r.text
+
+
+def test_winter_naval_moves_by_hand_go_to_the_nearest_controlled_port(new_game, admin_api, player_api):
+    """18.7 by hand: the audit of 16 Dec 2026 sailed a Spanish squadron from Corunna to
+    Metz once the Winter had begun (the move checks of 16.1 rest in the Winter)."""
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(D["initial"]) + [{"kind": "unit", "space": "cantabrian", "ctype": "spain.ns", "v": 1, "face": "S"}]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {
+        "tm_board": True, "tm_markers": ms, "tm_winter_started_turn": 1}})
+    p3 = player_api("p3")          # Spain
+    sq = [{"cls": "spain|ns|S", "n": 1}]
+    for frm, to in (("corunna", "metz"), ("cantabrian", "metz"), ("corunna", "cantabrian")):
+        r = p3("POST", f"/games/{gid}/tm/move", params={"faction": "spain"}, ok=False, json={"from": frm, "to": to, "picks": sq})
+        assert r.status_code == 400 and "18.7" in r.text, (frm, to, r.text)
+    from app.castle.games.tm import winter_fleet as WF
+    near = next(x for x in WF._fleets({"tm_board": True, "tm_markers": ms}, 1, "spain") if x["space"] == "cantabrian")["options"]
+    r = p3("POST", f"/games/{gid}/tm/move", params={"faction": "spain"}, ok=False, json={"from": "cantabrian", "to": near[0], "picks": sq})
+    assert r.status_code < 300, r.text
+    r = admin_api("POST", f"/games/{gid}/tm/move", params={"faction": "spain"}, ok=False,
+                  json={"from": "corunna", "to": "cantabrian", "picks": sq})
+    assert r.status_code < 300, r.text                                  # the moderator may
