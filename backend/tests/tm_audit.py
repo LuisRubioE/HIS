@@ -432,7 +432,10 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
 
         # ── answering what the server asks ──────────────────────────────────
         def answer_event():
-            """A card event waiting for its player's choices: a random legal answer."""
+            """A card event waiting for its player's choices: a random legal answer. A form
+            seen again (the player went back) is answered with something picked, and the
+            way back or out (the value "none") only as a last resort, as a person would."""
+            seen = {}
             for _ in range(12):
                 g = gv()
                 pend = g.get("tm_event") if isinstance(g.get("tm_event"), dict) and g["tm_event"].get("nid") else None
@@ -441,11 +444,14 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 from app.castle.games.tm import events as EV
                 by = EV.asks(pend)
                 form = pend.get("form") or {}
+                sig = (pend.get("nid"), (pend.get("data") or {}).get("step"), tuple(x.get("key") for x in form.get("fields") or []))
+                again = seen.get(sig, 0)
+                seen[sig] = again + 1
                 done = False
                 why = ""
                 for _try in range(14):
                     ans = {}
-                    style = ("least" if _try == 0 else "first" if _try == 1 else "random")   # as a person might: none, the same, any
+                    style = ("least" if _try == 0 and not again else "first" if _try <= 1 else "random")   # as a person might: none, the same, any
                     for fld in form.get("fields") or []:
                         lo, hi = int(fld.get("min", 1)), int(fld.get("max", 1))
                         if fld.get("hand"):
@@ -459,9 +465,11 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                             ids = [c["id"] for c in cards]
                         else:
                             ids = [o["value"] for o in fld.get("options") or []]
+                            if "none" in ids and len(ids) > 1 and _try < 10 and again < 3:
+                                ids = [v for v in ids if v != "none"]           # back, or no move: a last resort
                         k = min(len(ids), lo if style == "least" else rnd.randint(lo, max(lo, hi)) if _try < 8
                                 else rnd.randint(lo, max(lo, min(hi, lo + 2))))   # after refusals, fewer
-                        if style == "first" and k < 1 and ids:
+                        if (style == "first" or (again and again < 3)) and k < 1 and ids:
                             k = 1
                         ans[fld["key"]] = (ids[:k] if style != "random" else rnd.sample(ids, k)) if k else []
                         if hi == 1 and ans[fld["key"]]:
@@ -1090,9 +1098,18 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                                           json={"accept": rnd.random() < 0.5}).status_code < 300:
                         continue
                 if ph["current_rank"] == 4:
-                    mp = ph.get("minor_powers") or []
-                    if not mp or act(f, "POST", f"/games/{gid}/tm/headlines/pick-minor-power",
-                                     json={"minor_power": rnd.choice(mp)}).status_code >= 300:
+                    # a marker one space up or down, as a person tries; a marker at its end is
+                    # refused, so others; at worst "you may": no move at all
+                    mp = list(ph.get("minor_powers") or [])
+                    rnd.shuffle(mp)
+                    tries = [{"minor_power": m, "delta": dl} for m in mp[:3] for dl in rnd.sample([1, -1], 2)] + [{"skip": True}]
+                    r = None
+                    for body in tries:
+                        r = act(f, "POST", f"/games/{gid}/tm/headlines/pick-minor-power", json=body)
+                        if r.status_code < 300:
+                            break
+                    if r is None or r.status_code >= 300:
+                        last_head["why"] = f"{f} pick-minor-power: {(r.text if r is not None else '')[:300]}"
                         return
                     continue
                 r = act(f, "POST", f"/games/{gid}/tm/headlines/play-current", json={"notes": "audit"})
@@ -1255,6 +1272,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if not todo:
                     break
                 progressed = False
+                why = {}
                 # rule 18's order: each item by its player; those CASTLE rolls itself after the fleets wait
                 for it in sorted(todo, key=lambda it: (bool(it.get("auto_wait")), bool(it.get("pending")))):
                     who = it.get("player") or it.get("faction")
@@ -1274,12 +1292,15 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         progressed = True
                         settle()
                         break
+                    why[it["key"]] = r.text[:300]
                 if progressed:
                     continue
-                it = todo[0]
+                # the item that blocks: the first a player was refused, else the first left
+                it = next((x for x in todo if x["key"] in why), todo[0])
                 finding("STUCK", f"winter item {it.get('kind')} no player can do"
                         + (" (waits for CASTLE)" if it.get("auto_wait") else " (a choice pending)" if it.get("pending") else ""),
-                        json.dumps({k: it.get(k) for k in ("key", "label", "pending")}, default=str)[:300])
+                        json.dumps({k: it.get(k) for k in ("key", "label", "pending")}, default=str)[:300]
+                        + (" | refused: " + why[it["key"]] if it["key"] in why else ""))
                 r = moderator(f"/games/{gid}/tm/resources/roll", f"winter roll {it.get('kind')}", json={"key": it["key"]})
                 if r.status_code >= 300:
                     moderator(f"/games/{gid}/tm/resources/by-hand", f"winter item {it.get('kind')} by hand", json={"key": it["key"]})

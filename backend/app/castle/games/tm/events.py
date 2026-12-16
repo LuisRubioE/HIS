@@ -2358,8 +2358,24 @@ def _evmove_start(port, player, p, title: str, powers, privileges: dict):
     if not forms:
         port.log("tm_event", {"nid": p["nid"], "player": player, "note": "no formation at a home key to move; 2 CP"})
         return None
+    return _evmove_origins(forms, title) | {"data": {"step": "mv_from", "priv": privileges, "title": title, "powers": list(powers)}}
+
+
+NO_MOVE = "none"
+
+
+def _evmove_origins(forms, title: str) -> dict:
+    """The origins of the move, and no move at all: a formation may find every way shut
+    (the audit of 16 Dec 2026 left TM-007 waiting with no answer the server took)."""
     opts = [{"value": f"{f['power']}|{f['origin']}", "label": f"{mv.power_name(f['power'])} from {mv.place_name(f['origin'])}"} for f in forms]
-    return _form(title, [_pick("from", "The formation moves from", opts)]) | {"data": {"step": "mv_from", "priv": privileges, "title": title}}
+    opts.append({"value": NO_MOVE, "label": "No move (only the 2 CP)"})
+    return _form(title, [_pick("from", "The formation moves from", opts)])
+
+
+def _evmove_back(port, p, title: str) -> dict:
+    from . import spring as SPR
+    forms = [f for f in SPR.event_formations(_shim(port), p["data"].get("powers") or [p["data"]["power"]]) if f["classes"] or f["leaders"]]
+    return _evmove_origins(forms, title) | {"data": {"step": "mv_from"}}
 
 
 def _evmove_step(port, player, p, answers):
@@ -2367,13 +2383,17 @@ def _evmove_step(port, player, p, answers):
     from . import spring as SPR
     d, step, title = p["data"], p["data"]["step"], p["data"].get("title") or p.get("name")
     if step == "mv_from":
-        power, origin = _chosen(answers, _field(p, "from"))[0].split("|")
+        pick = _chosen(answers, _field(p, "from"))[0]
+        if pick == NO_MOVE:
+            port.log("tm_event", {"nid": p["nid"], "player": player, "note": "no formation moved; 2 CP"})
+            return None
+        power, origin = pick.split("|")
         f = next((x for x in SPR.event_formations(_shim(port), [power]) if x["origin"] == origin), None)
         if not f:
             raise Refused("That formation is not there any more")
         units = [{"value": f"{r['cls']}|{k}", "label": f"{r['label']} {k}"} for r in f["classes"] for k in range(1, r["avail"] + 1)]
         leaders = [{"value": l, "label": (de._tm_board_def()["leaders"].get(l) or {}).get("name", l)} for l in f["leaders"]]
-        fields = [_pick("units", "The units that move (one box per unit)", units, 0, len(units))]
+        fields = [_pick("units", "The units that move (one box per unit; none: back to the origins)", units, 0, len(units))]
         if leaders:
             fields.append(_pick("leader", "Its leader (one at most)", leaders, 0, 1))
         return _form(title, fields, text="A single-leader formation (5.0): the leader's command rating, one more "
@@ -2384,8 +2404,8 @@ def _evmove_step(port, player, p, answers):
             cls = v.rsplit("|", 1)[0]
             amounts[cls] = amounts.get(cls, 0) + 1
         lids = _chosen(answers, _field(p, "leader")) if any(f["key"] == "leader" for f in p["form"]["fields"]) else []
-        if not amounts and not lids:        # refused here, while the units can still be picked again
-            raise Refused("Pick the units and the leader that move")
+        if not amounts and not lids:        # nothing picked: back to the origins (or no move)
+            return _evmove_back(port, p, title)
         f = next((x for x in SPR.event_formations(_shim(port), [d["power"]]) if x["origin"] == d["origin"]), None)
         opts = {r["cls"]: r for r in (f or {}).get("classes") or []}
         for c, k in amounts.items():        # 5.3: only the splits the counters allow
@@ -2405,9 +2425,12 @@ def _evmove_step(port, player, p, answers):
         if not dests:
             raise Refused("No space can be reached with that formation")
         opts = [{"value": s, "label": mv.place_name(s) + (" (by sea)" if how == "sea" else "")} for s, how in sorted(dests.items(), key=lambda x: mv.place_name(x[0]))]
+        opts.append({"value": NO_MOVE, "label": "Back: another formation, or no move"})
         return _form(title, [_pick("dest", "To", opts)]) | {"data": {"step": "mv_dest", "units": amounts, "leaders": lids}}
     gv = port.gv()
     dest = _chosen(answers, _field(p, "dest"))[0]
+    if dest == NO_MOVE:
+        return _evmove_back(port, p, title)
     try:
         rep = SPR.event_move(_shim(port, gv), d["power"], d["origin"], d.get("units") or {}, d.get("leaders") or [], dest, **(d.get("priv") or {}))
     except ValueError as e:

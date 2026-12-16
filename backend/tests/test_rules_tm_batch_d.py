@@ -288,9 +288,10 @@ def test_crown_of_aragon_moves_a_formation_by_the_spring_rules():
 
 
 
-def test_an_event_move_with_nothing_picked_is_refused_before_the_destination():
-    """Nothing picked is refused at the units step, which stays open to pick again
-    (before, the destination step came and then nothing could finish it)."""
+def test_an_event_move_with_nothing_picked_goes_back_to_the_origins_and_may_end_with_no_move():
+    """Nothing picked at the units step goes back to the origins, never to the destination
+    step; and the move may be given up for the 2 CP alone (the audit of 16 Dec 2026 left
+    TM-007 waiting when no formation could reach any space, or the pool could not split it)."""
     from tests.test_rules_tm_events import FakeHands
     gv = _gv(castile=[("seville", 3, None)])
     gv["tm_markers"].append({"kind": "leader", "id": "gran_capitan", "space": "seville"})
@@ -298,21 +299,30 @@ def test_an_event_move_with_nothing_picked_is_refused_before_the_destination():
     _play(port, "TM-007", "spain")
     EV.answer(port, "spain", {"option": "move"})
     p = EV.answer(port, "spain", {"from": "castile|seville"})
-    with pytest.raises(EV.Refused):
-        EV.answer(port, "spain", {"units": [], "leader": []})
-    assert port._gv["tm_event"]["data"]["step"] == "mv_units"
+    p = EV.answer(port, "spain", {"units": [], "leader": []})
+    assert port._gv["tm_event"]["data"]["step"] == "mv_from"
+    assert "none" in [o["value"] for o in _field_of(p, "from")["options"]]
+    p = EV.answer(port, "spain", {"from": "castile|seville"})
     p = EV.answer(port, "spain", {"units": [], "leader": ["gran_capitan"]})
-    assert _field_of(p, "dest")["options"]
+    assert "none" in [o["value"] for o in _field_of(p, "dest")["options"]]
+    p = EV.answer(port, "spain", {"dest": "none"})                      # back from the destinations
+    assert port._gv["tm_event"]["data"]["step"] == "mv_from"
+    EV.answer(port, "spain", {"from": "none"})
+    assert not port._gv.get("tm_event") and port.cps == [("spain", 2)]
+    assert any(m.get("id") == "gran_capitan" and m.get("space") == "seville" for m in port._gv["tm_markers"])
 
 
 def test_an_event_move_the_counters_cannot_split_is_refused_at_the_units_step():
-    """5.3: 2 off a single 4-counter with no 1s or 2s left: refused while the units
-    can be picked again (before, the destination step refused it, with no way back)."""
+    """5.3: 2 off a single 4-counter with every Castilian counter on the board, each its
+    own stack (no change can be made, not even with the militia's counters, 17.1):
+    refused while the units can be picked again (before, the destination step refused
+    it, with no way back)."""
     from tests.test_rules_tm_events import FakeHands
     gv = _gv()
     gv["tm_markers"].append({"kind": "unit", "space": "seville", "ctype": "castile.inf.4", "v": 4, "face": "R"})
-    for ct, n in (("castile.inf.1", 14), ("castile.inf.2", 6)):
-        gv["tm_markers"] += [{"kind": "unit", "space": "toledo", "ctype": ct, "v": int(ct[-1]), "face": "M"} for _ in range(n)]
+    spaces = iter(s for s in sorted(D["spaces"]) if s != "seville" and D["spaces"][s].get("type") in ("simple", "fortified", "key"))
+    for ct, n in (("castile.inf.1", 14), ("castile.inf.2", 6), ("castile.inf.4", 2), ("castile.inf.6", 2)):
+        gv["tm_markers"] += [{"kind": "unit", "space": next(spaces), "ctype": ct, "v": int(ct[-1]), "face": "M"} for _ in range(n)]
     port = FakeHands(gv)
     _play(port, "TM-007", "spain")
     EV.answer(port, "spain", {"option": "move"})

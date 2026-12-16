@@ -375,8 +375,13 @@ def options(gv, turn: int, player: str) -> dict:
         s["dest_names"] = {x: nm(x) for x in s["nearest"] + s["home"]}
         s["safe"] = {x: safe_path(gv, turn, s["power"], s["space"], x) for x in s["nearest"] + s["home"]}
     room = _room(gv, player, sts)
+    one_left: Dict[str, int] = {}     # a strategic space keeps one land unit of the player's, whichever power
     for s in sts:
-        s["default"] = _default(s, room)
+        keep = s["stay"]
+        if s["status"] == "must" and s["stay"] == 1:
+            keep = one_left.get(s["space"], 1)
+            one_left[s["space"]] = 0
+        s["default"] = _default(s, room, keep)
     lds = _leaders(gv, turn, player, sts)
     for x in lds:
         x["name"] = (_d()["leaders"].get(x["id"]) or {}).get("name", x["id"])
@@ -386,10 +391,11 @@ def options(gv, turn: int, player: str) -> dict:
 
 # ── carrying it out ──────────────────────────────────────────────────────────
 
-def _default(s: dict, room: Dict[str, int]) -> Dict[str, Dict[str, int]]:
-    """Stay where allowed; the rest to the nearest spaces while they have room, then the
-    first home key (none: eliminated). room is spent as it goes."""
-    plan, left = {}, s["stay"]
+def _default(s: dict, room: Dict[str, int], keep: Optional[int] = None) -> Dict[str, Dict[str, int]]:
+    """Stay where allowed (keep: fewer, when another power of the player's already keeps the
+    one unit of a strategic space); the rest to the nearest spaces while they have room,
+    then the first home key (none: eliminated). room is spent as it goes."""
+    plan, left = {}, s["stay"] if keep is None else min(keep, s["stay"])
     near = [x for x in s["nearest"] if x not in s["needs_leader"]]
     home = (s["home"] or ["eliminated"])[0]
     for c, n in sorted(s["classes"].items(), key=lambda kv: _loss_key(kv[0]), reverse=True):
@@ -592,7 +598,7 @@ def _remove(ms: list, sid: str, cls: str, n: int) -> list:
     t = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
     if n >= t:
         return [m for m in ms if not (m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)]
-    nxt = SP._remake(ms, cls, [(sid, t - n)])
+    nxt = SP.remake_in_pool(ms, cls, sid, t - n)
     if nxt is None:
         raise Refused(f"{_label(cls)}: the pool has no counters to make {t - n} at {mv.place_name(sid)}")
     return nxt

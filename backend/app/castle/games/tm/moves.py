@@ -193,11 +193,12 @@ def _subset(stack: list, n: int) -> Optional[list]:
 
 
 def _split_options(ms: list, frm: str, cls: str) -> List[int]:
-    from .spring import _remake
+    from .spring import _remake, remake_plan_in_pool
     st = _stack(ms, frm, cls)
     t = _sum(st)
     return [k for k in range(1, t + 1)
-            if _subset(st, k) is not None or _remake(ms, cls, [(frm, t - k), ("__away__", k)]) is not None]
+            if _subset(st, k) is not None or _remake(ms, cls, [(frm, t - k), ("__away__", k)]) is not None
+            or remake_plan_in_pool(ms, cls, [(frm, t - k), ("__away__", k)]) is not None]
 
 
 def _shift(ms: list, frm: str, cls: str, n: int, to: str):
@@ -215,6 +216,10 @@ def _shift(ms: list, frm: str, cls: str, n: int, to: str):
         if moving is not None:
             ids = {id(m) for m in moving}
             nxt = [dict(m, space=to) if id(m) in ids else m for m in ms]
+    if nxt is None:
+        # 17.1: change made with the stacks of the other face that share the counters
+        from .spring import remake_plan_in_pool
+        nxt = remake_plan_in_pool(ms, cls, [(frm, t - n), (to, d + n)])
     if nxt is None:
         opts = ", ".join(str(k) for k in _split_options(ms, frm, cls)) or "none"
         return None, (f"{cls_label(cls)}: the pool has no counters left to split {n} off {t}. "

@@ -102,3 +102,20 @@ def test_militia_disbanded_in_the_winter_never_overdraw_the_pool():
     assert took == 1 and not SP.overdrawn(ms)
     assert sum(m["v"] for m in ms if m["space"] == "granada") == 0      # 5.3: the 1 left cannot be shown
     assert all(sum(m["v"] for m in ms if m["space"] == s) == 1 for s in ("a1", "a6"))
+
+
+def test_a_militia_counter_splits_when_the_regulars_hold_every_1_counter():
+    """17.1: the audit of 16 Dec 2026 could not move one Aragonese militia off a 2-counter
+    (the 18.5 plan, a TM-007 move) while Aragonese regulars held all eight 1-counters
+    in pairs that a 2-counter could stand for."""
+    from app.castle.games.tm import moves as MV
+    ms = [_u(sid, "aragon.inf.1") for sid in ("valencia", "zaragoza", "barcelona", "gerona") for _ in range(2)] \
+        + [_u("teruel", "aragon.inf.2", "M")]
+    assert MV._split_options(ms, "teruel", "aragon|inf|M") == [1, 2]
+    out, err = MV._shift(ms, "teruel", "aragon|inf|M", 1, "calatayud")
+    assert err is None and not SP.overdrawn(out)
+    total = collections.Counter()
+    for m in out:
+        total[(m["space"], m["face"])] += m["v"]
+    assert total[("teruel", "M")] == 1 and total[("calatayud", "M")] == 1
+    assert all(total[(s, "R")] == 2 for s in ("valencia", "zaragoza", "barcelona", "gerona"))

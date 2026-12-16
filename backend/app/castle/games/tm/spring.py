@@ -461,22 +461,52 @@ def fits_pool(ms: list, cls: str) -> bool:
     return not any(k["ct"] in over for k in _kinds(cls))
 
 
+def _can_split(ms: list, cls: str, origin: str, tot: int, k: int) -> bool:
+    """Whether k of the tot units of the class at origin can split off (5.3, 17.1)."""
+    away = [(origin, tot - k), ("__away__", k)]
+    return _remake(ms, cls, away) is not None or remake_plan_in_pool(ms, cls, away) is not None
+
+
+def _split_to(ms: list, cls: str, origin: str, tot: int, k: int, dest: str, here: int):
+    """The markers with k of the class moved from origin (tot there) to dest (here
+    there already), the counters remade as the pool allows; None if it cannot."""
+    nxt = _remake(ms, cls, [(origin, tot - k), (dest, here + k)])
+    if nxt is None:
+        nxt = _remake(ms, cls, [(origin, tot - k), ("__away__", k)])
+        if nxt is not None:
+            for m in nxt:
+                if m.get("space") == "__away__":
+                    m["space"] = dest
+    if nxt is None:
+        nxt = remake_plan_in_pool(ms, cls, [(origin, tot - k), (dest, here + k)])
+    return nxt
+
+
 def remake_in_pool(ms: list, cls: str, place: str, total: int):
     """The class stack at place re-made to total within the force pool (5.3):
     from its own counters and the pool, else making change with the class's
     stacks elsewhere, else with the stacks of the other face that share the
     counters (regulars and militia). The new markers, or None."""
-    nxt = _remake(ms, cls, [(place, total)])
+    return remake_plan_in_pool(ms, cls, [(place, total)])
+
+
+def remake_plan_in_pool(ms: list, cls: str, plan: list):
+    """remake_in_pool for several places at once: plan = [(place, total)] (a move
+    splits a stack in two; the audit of 16 Dec 2026 found Aragonese militia that
+    could not split 1 off 2 while the regulars held the 1-counters, 17.1)."""
+    nxt = _remake(ms, cls, plan)
     if nxt is not None or _lent_ct(cls):
         return nxt
-    ms2 = [m for m in ms if not (m.get("kind") == "unit" and m.get("space") == place and _cls(m) == cls)]
+    places = {p for p, _t in plan}
+    ms2 = [m for m in ms if not (m.get("kind") == "unit" and m.get("space") in places and _cls(m) == cls)]
     face = cls.split("|")[2]
     kinds = _kinds(cls)
     one = next((k["ct"] for k in kinds if 1 in k["values"]), None)
     if one is None:
         return None
-    ms2 += [dict({"kind": "unit", "space": place, "ctype": one, "v": 1}, **({"face": face} if face else {}))
-            for _ in range(total)]
+    for place, total in plan:
+        ms2 += [dict({"kind": "unit", "space": place, "ctype": one, "v": 1}, **({"face": face} if face else {}))
+                for _ in range(total)]
     tidy = tidy_pool(ms2)
     return tidy if fits_pool(tidy, cls) else None
 
@@ -585,8 +615,7 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
             continue
         pw, unit, face = c.split("|")[:3]
         kind = {"inf": "militia" if face == "M" else "regulars", "cav": "cavalry", "art": "artillery"}.get(unit, unit)
-        opts = [k for k in range(1, avail + 1)
-                if k == tot or _remake(ms, c, [(origin, tot - k), ("__away__", k)]) is not None]
+        opts = [k for k in range(1, avail + 1) if k == tot or _can_split(ms, c, origin, tot, k)]
         rows.append({"cls": c, "total": tot, "avail": avail, "unit": unit, "options": opts,
                      "needs_multi": pw == comp,
                      "label": f"{NAMES.get(pw, (d['powers'].get(pw) or {}).get('name', pw))} {kind}"})
@@ -810,14 +839,9 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
     for cls, k in amounts.items():
         tot = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == origin and _cls(m) == cls)
         here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == dest and _cls(m) == cls)
-        nxt = _remake(ms, cls, [(origin, tot - k), (dest, here + k)])
+        nxt = _split_to(ms, cls, origin, tot, k, dest, here)
         if nxt is None:
-            nxt = _remake(ms, cls, [(origin, tot - k), ("__away__", k)])
-            if nxt is None:
-                raise ValueError(f"{classes[cls]['label']}: the pool has no counters for that split")
-            for m in nxt:
-                if m.get("space") == "__away__":
-                    m["space"] = dest
+            raise ValueError(f"{classes[cls]['label']}: the pool has no counters for that split")
         ms = nxt
     for m in ms:
         if m.get("kind") == "leader" and m.get("id") in lids and m.get("space") == origin:
@@ -1088,14 +1112,9 @@ def deploy_all(port: Port, player: str, plans: list, uid=None, uname="") -> dict
         for cls, k in c["amounts"].items():
             tot = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == c["origin"] and _cls(m) == cls)
             here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == c["dest"] and _cls(m) == cls)
-            nxt = _remake(ms, cls, [(c["origin"], tot - k), (c["dest"], here + k)])
+            nxt = _split_to(ms, cls, c["origin"], tot, k, c["dest"], here)
             if nxt is None:
-                nxt = _remake(ms, cls, [(c["origin"], tot - k), ("__away__", k)])
-                if nxt is None:
-                    raise ValueError(f"{c['classes'][cls]['label']}: the pool has no counters for that split")
-                for m in nxt:
-                    if m.get("space") == "__away__":
-                        m["space"] = c["dest"]
+                raise ValueError(f"{c['classes'][cls]['label']}: the pool has no counters for that split")
             ms = nxt
         for m in ms:
             if m.get("kind") == "leader" and m.get("id") in c["lids"] and m.get("space") == c["origin"]:

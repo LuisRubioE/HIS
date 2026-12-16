@@ -167,3 +167,18 @@ def test_the_two_faced_morisco_counters_are_militia():
     assert de._tm_face({"ctype": "morisco.reg.2-1", "v": 2}) == "M"
     assert SP._cls({"ctype": "morisco.reg.2-1", "v": 1}) == "morisco|inf|M"
     assert SP._cls({"ctype": "morisco.reg.1", "v": 1}) == "morisco|reg|"
+
+
+def test_a_strategic_space_keeps_one_unit_of_the_player_not_one_per_power():
+    """The audit of 16 Dec 2026: Castilian and Aragonese units in one strategic space each
+    kept one by default, and the server then refused its own plan ("One land unit may
+    remain in Cagliari")."""
+    gv = _gv(castile=[("cagliari", 2, None)])
+    gv["tm_markers"] += [{"kind": "unit", "space": "cagliari", "ctype": "aragon.inf.1", "v": 1, "face": "R"}
+                         for _ in range(2)]
+    sts = [s for s in WH.options(gv, 1, "spain")["stacks"] if s["space"] == "cagliari"]
+    assert len(sts) == 2 and all(s["status"] == "must" and s["stay"] == 1 for s in sts), sts
+    assert sum(sum(r.get("stay", 0) for r in s["default"].values()) for s in sts) == 1
+    port = OFake(gv)
+    WH.apply(port, "spain", {})                                       # the defaults are legal
+    assert _at(port, "cagliari") + _at(port, "cagliari", "aragon") == 1
