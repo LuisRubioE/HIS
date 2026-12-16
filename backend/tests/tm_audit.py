@@ -1702,12 +1702,26 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     work(op["player"])           # an impulse under way (Strategic Anticipation...): its player acts in it
                     continue
                 impulse(f)
-            for f in FACTIONS:
-                r = pass_out(f) if f not in done else True
-                for _again in range(6):           # a card it had to play first (a Mandatory Event): then pass
-                    if r != "played":
-                        break
+            left_, res_ = [f for f in FACTIONS if f not in done], {}
+            for _round in range(3):              # in the gate's order: a card to play first waits for its turn (r100d)
+                gate_ = raw_gv()[0].get("tm_impulse_gate") or {}
+                nxt_ = gate_.get("next") if isinstance(gate_, dict) else None
+                if nxt_ in left_:
+                    i_ = left_.index(nxt_)
+                    left_ = left_[i_:] + left_[:i_]
+                for f in list(left_):
                     r = pass_out(f)
+                    for _again in range(6):       # a card it had to play first (a Mandatory Event): then pass
+                        if r != "played":
+                            break
+                        r = pass_out(f)
+                    res_[f] = r
+                    if r is True:
+                        left_.remove(f)
+                if not left_:
+                    break
+            for f in FACTIONS:
+                r = res_.get(f, True)
                 if r is not True:
                     rg, _t = raw_gv()
                     finding("STUCK", f"{f} cannot pass at the end of the Action Phase", last_pass.get(f, "") + " | state: " + json.dumps(
