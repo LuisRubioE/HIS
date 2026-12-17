@@ -6557,13 +6557,13 @@ function buildHandCard(inst, game) {
   // with no action buttons.
   if (inst.state && _PIP_COMMITTED_LABEL[inst.state]) {
     const div = el('div', 'hand-card'); div.dataset.instId = inst.id; div.style.opacity = '.7';
-    div.innerHTML = `<div class="hand-card-header">
+    div.innerHTML = `<div class="hand-card-header"${_hlCard(c.card_natural_id)}>
         <strong class="hand-card-title">${esc(c.name)}</strong>${_pipAlignFor(c)}
         <span class="badge badge-${esc(cardType)}">${esc(cardType)}</span>
         <span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.6rem">committed · ${_PIP_COMMITTED_LABEL[inst.state]}</span>
         <span class="hand-card-ops">${c.ops_value} ops</span>
         <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
-      </div>${c.description ? `<p class="hand-card-desc" style="display:none">${esc(c.description)}</p>` : ''}`;
+      </div>${c.description ? `<p class="hand-card-desc" style="display:none"${_hlCard(c.card_natural_id)}>${esc(c.description)}</p>` : ''}`;
     const h = div.querySelector('.hand-card-header'), d = div.querySelector('.hand-card-desc');
     if (d) { h.style.cursor = 'pointer'; h.addEventListener('click', () => { d.style.display = d.style.display === 'none' ? '' : 'none'; }); }
     return div;
@@ -6630,14 +6630,14 @@ function buildHandCard(inst, game) {
   div.dataset.instId = inst.id;
 
   div.innerHTML = `
-    <div class="hand-card-header">
+    <div class="hand-card-header"${_hlCard(c.card_natural_id)}>
       <strong class="hand-card-title">${esc(c.name)}</strong>${_autoBadge(c)}
       <span class="badge badge-${cardType}">${cardType}</span>
       ${alignedFaction ? `<span class="faction-${esc(alignedFaction)} text-xs" style="font-weight:700" title="Aligned to ${esc(alignedFaction)}${isForcedDual ? ' — must be played as Event & CP' : ''}">⚑ ${esc(alignedFaction.toUpperCase())}</span>` : ''}
       <span class="hand-card-ops">${_cardValueLabel(c, game)}</span>
       <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
     </div>
-    ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
+    ${c.description ? `<p class="hand-card-desc"${_hlCard(c.card_natural_id)}>${esc(c.description)}</p>` : ''}
     <div class="hand-card-actions">
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
       ${!isMandatory && !isForcedDual && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
@@ -11961,9 +11961,11 @@ function _tmTagCardsInLog(e, html) {
     tip.style.left = Math.max(8, x) + 'px';
     tip.style.top = Math.max(8, Math.min(y, vh - H - 8)) + 'px';
   };
+  let el = null;            // the element hovered, to tell a scroll that moves it from one elsewhere
   const hide = () => { if (tip) tip.hidden = true; cur = null; };
-  document.addEventListener('mouseover', (ev) => {
+  const show = (ev) => {
     const nid = idOf(ev.target);
+    el = nid ? ev.target : null;
     if (!nid) { if (cur) hide(); return; }
     if (!tip) {
       tip = document.createElement('div'); tip.className = 'tm-card-tip'; tip.hidden = true;
@@ -11974,9 +11976,19 @@ function _tmTagCardsInLog(e, html) {
     if (cur !== nid) { cur = nid; tip.firstChild.alt = nid; tip.firstChild.src = `/castle/static/img/tm-cards/${nid}.webp`; }
     if (tip.firstChild.complete && tip.firstChild.naturalWidth) tip.hidden = false;
     place(ev);
-  });
-  document.addEventListener('mousemove', (ev) => { if (cur && tip && !tip.hidden) place(ev); }, { passive: true });
-  window.addEventListener('scroll', hide, { passive: true, capture: true });
+  };
+  document.addEventListener('mouseover', show);
+  // the moderator's report of 17 Dec 2026: a scroll anywhere (the journal refreshing) hid the
+  // card for good while the mouse stayed on it. Now a move brings it back, and only a scroll of
+  // what holds the hovered card (the page, the hand) hides it.
+  document.addEventListener('mousemove', (ev) => {
+    if (cur && tip && !tip.hidden) place(ev);
+    else if (ev.target !== el || !cur) show(ev);
+  }, { passive: true });
+  window.addEventListener('scroll', (ev) => {
+    const t = ev.target;
+    if (!el || t === document || t === window || (t instanceof Node && t.contains(el))) hide();
+  }, { passive: true, capture: true });
   document.addEventListener('mouseleave', hide);
 })();
 function _pipEdictCardTag(s) {
