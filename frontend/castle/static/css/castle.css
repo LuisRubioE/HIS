@@ -1915,6 +1915,7 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
   display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; background: rgba(20,14,6,.45); }
 .tm-vbox-card .tm-vbox-ctrs:empty { display: none; }
 .tm-vbox-card.active { outline: 2px solid var(--rubric); outline-offset: -2px; }
+.tm-vbox-wrap { display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; }
 
 /* PIP: the place panel and the off-board boxes share the TM map's look */
 .pip-find { position: relative; flex: 0 1 190px; min-width: 120px; }

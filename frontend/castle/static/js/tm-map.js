@@ -1271,16 +1271,35 @@ function renderBoxes() {
     const ctrs = ms.length ? ms.map(m => ctrImg(m, 30)).join('') : '<span class="text-muted text-xs">empty</span>';
     const nid = WAR_CARD[b.id];
     if (nid && onTable.has(nid)) {
-      return `<button class="tm-vbox tm-vbox-card ${S.place === b.id ? 'active' : ''}" data-box="${b.id}"
+      return `<div class="tm-vbox-wrap"><button class="tm-vbox tm-vbox-card ${S.place === b.id ? 'active' : ''}" data-box="${b.id}"
         title="${ESC(b.name)} (${nid}): on the table">
         <img class="tm-vbox-face" data-tmcard="${nid}" src="/castle/static/img/tm-cards/${nid}.webp" alt="${ESC(b.name)}" loading="lazy">
-        <span class="tm-vbox-ctrs">${ms.length ? ms.map(m => ctrImg(m, 30)).join('') : ''}</span></button>`;
+        <span class="tm-vbox-ctrs">${ms.length ? ms.map(m => ctrImg(m, 30)).join('') : ''}</span></button>${fwDeployBtn(b.id)}</div>`;
     }
     return `<button class="tm-vbox ${S.place === b.id ? 'active' : ''}" data-box="${b.id}">
       <span class="tm-vbox-name">${ESC(b.name)}</span>
       <span class="tm-vbox-ctrs">${ctrs}</span></button>`;
   }).join('');
   host.querySelectorAll('[data-box]').forEach(b => b.addEventListener('click', () => onPlaceClick(b.dataset.box)));
+  host.querySelectorAll('[data-fw-deploy]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await S.ctx.api.tmForeignWarDeploy(S.game.id, b.dataset.fwDeploy); S.ctx.reload(); }
+    catch (e) { b.disabled = false; alert('Not possible: ' + e.message); }
+  }));
+}
+// 20.9: a war begun before CASTLE asked its power for the units off the map (the French
+// player's report of 17 Dec 2026): a button under its card, once, while the power has
+// nothing on the card (the server decides: events.fw_deploy_due).
+const FW_POWER = { war_burgundy: 'france', war_brittany: 'france', tribal_insurrection: 'portugal' };
+function fwDeployBtn(box) {
+  const power = FW_POWER[box], me = S.ctx.faction();
+  if (!power || S.ctx.readOnly() || !(me === power || me === 'moderator')) return '';
+  const gv = S.game.game_variables || {};
+  if ((gv.tm_fw_deployed || {})[box] !== undefined) return '';
+  const here = S.markers.filter(m => m.space === box && m.kind === 'unit');
+  if (!here.some(m => /^(independent|tribal)\./.test(m.ctype || '')) || here.some(m => (m.ctype || '').startsWith(power + '.'))) return '';
+  return `<button class="btn-primary btn-sm tm-fw-deploy" data-fw-deploy="${box}" title="20.9: the units (and a leader, if you wish) taken off the map onto this card">
+    Send ${PLAYER_LABEL[power]}'s units onto the card${me === 'moderator' ? ' (for the player)' : ''}</button>`;
 }
 
 // ── the other boards, in tabs like PIP's ─────────────────────────────────
@@ -3887,15 +3906,7 @@ function renderImpulse() {
     if (last.done) h += `<div class="tm-row text-xs text-muted">${ESC(PLAYER_LABEL[last.player] || last.player)} has ended its impulse.</div>`;
     if (!ro && last.player === me) h += menuHtml(last, used, total);
     else if (!ro && S.ctx.canEnable() && PLAYERS.includes(last.player)) h += modUndoHtml(last, used, total);
-    if (!ro && last.player === me) {
-      h += `<div class="tm-row text-xs"><span class="tm-lbl" title="For what the menu does not carry out, or what was done by hand">Or note by hand</span>
-        <select id="tm-cp-act">${TM_ACTIONS.filter(a => !['move_clear', 'move_pass', 'assault', 'piracy'].includes(a[0])).map(a => `<option value="${a[0]}" data-cost="${a[2] ?? ''}">${ESC(a[1])}${a[2] != null ? ` (${a[2]} CP)` : ''}</option>`).join('')}</select>
-        <input id="tm-cp-n" type="number" min="0" max="10" placeholder="CP" style="width:3.2rem" title="Leave empty for the action's cost; required when it varies">
-        <input id="tm-cp-note" placeholder="where / what" style="width:9rem">
-        <button class="btn-secondary btn-sm" data-cp="spend" title="Moves, assaults and piracy are counted by the server itself">Note it</button>
-        ${last.kind === 'event' ? `<span style="margin-left:.6rem">the event gave <input id="tm-cp-ev" type="number" min="0" max="10" value="${last.cp || 0}" style="width:3rem"> CP <button class="btn-ghost btn-sm" data-cp="event">Set</button></span>` : ''}
-        <span class="error-msg" id="tm-cp-err"></span></div>`;
-    }
+    // "Or note by hand" is gone (the moderator, 17 Dec 2026): the action menu and the server count the CP
   }
   // 11.0, 16.3, 20.9: Spain may extend its impulse without a resource (a leader to the Canaries, the extra Mesta roll)
   if (!ro && me === 'spain' && S.ctx.spainExtend && last && last.player === me && !last.done && ['ops', 'event'].includes(last.kind)
@@ -3931,14 +3942,6 @@ function renderImpulse() {
     try { await S.ctx.api.tmPapacyWar(S.game.id, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { ev.currentTarget.disabled = false; const x = bar.querySelector('#tm-papwar-err'); if (x) x.textContent = e.message; }
   });
-  const err = (e) => { const x = bar.querySelector('#tm-cp-err'); if (x) x.textContent = e.message; };
-  bar.querySelector('[data-cp="spend"]')?.addEventListener('click', (ev) => {
-    const n = bar.querySelector('#tm-cp-n').value;
-    ev.currentTarget.disabled = true;
-    S.ctx.api.tmCp(S.game.id, { action: bar.querySelector('#tm-cp-act').value, cp: n === '' ? null : parseInt(n, 10),
-      note: bar.querySelector('#tm-cp-note').value || '' }, S.ctx.faction()).then(() => S.ctx.reload())
-      .catch(e => { ev.currentTarget.disabled = false; err(e); });
-  });
   bar.querySelector('[data-fold="menu"]')?.addEventListener('toggle', (e) => { _menuSel._closed = !e.currentTarget.open; });
   bar.querySelector('[data-fold="off"]')?.addEventListener('toggle', (e) => { _menuSel._offOpen = e.currentTarget.open; });
   bar.querySelectorAll('[data-actc]').forEach(x => x.addEventListener('change', () => { _menuSel[x.dataset.actc] = x.value; }));
@@ -3969,9 +3972,6 @@ function renderImpulse() {
     try { _menu.err = ''; _menu.data = await S.ctx.api.tmActionUndo(S.game.id, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { _menu.err = e.message; _menu.key = null; renderImpulse(); }
   });
-  bar.querySelector('[data-cp="event"]')?.addEventListener('click', () =>
-    S.ctx.api.tmEventCp(S.game.id, { cp: parseInt(bar.querySelector('#tm-cp-ev').value, 10) || 0 }, S.ctx.faction())
-      .then(() => S.ctx.reload()).catch(err));
 }
 
 // A move out of a Plague space waiting for its losses (13.1; backend castle/games/tm/plague.py).

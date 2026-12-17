@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=149';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=150';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -6889,8 +6889,17 @@ async function openGiveModal(inst, game, notes = '') {
 }
 
 // ── Active events ─────────────────────────────────────────────────────────────
+// TM: the war cards are drawn under the map with their troops (tm-map.js renderBoxes), so the
+// players' list leaves them out (the moderator, 17 Dec 2026); the moderator on his own seat
+// keeps them here, where the corrections are. Any other card on the table stays listed.
+const _TM_ON_MAP = new Set(['TM-016', 'TM-017', 'TM-024', 'TM-129']);
 function renderActiveEvents(events) {
   const bar = qs('#active-events-bar');
+  if (currentGame?.game_type_code === 'tm' && !(!isObserver && activeFaction === 'moderator')) {
+    events = (events || []).filter(i => !_TM_ON_MAP.has(i.card?.card_natural_id));
+  }
+  if (!events || !events.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
   bar.innerHTML = '<div class="section-title" style="margin-bottom:.5rem">Active Events</div>';
   // The Polish Royal Election resolves itself once every eligible power has
   // submitted, so forcing it to the discard/removed pile is a moderator-only
@@ -6952,19 +6961,11 @@ function renderActiveEvents(events) {
           ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}"${tmMod ? ' title="Moderator correction: CASTLE moves it to its pile when its event is over"' : ''}>→ Discard${tmMod ? ' (moderator)' : ''}</button>` : ''}
           ${showRemove ? `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}"${tmMod ? ' title="Moderator correction"' : ''}>→ Remove${tmMod ? ' (moderator)' : ''}</button>` : ''}
         </div>` : ''}
-        ${currentGame?.game_type_code === 'tm' && !canModerate ? '<div class="text-xs text-muted" style="margin-top:.2rem">On the table until its event is over; CASTLE then moves it to its pile.</div>' : ''}
-        ${_tmFwDeployBtn(c.card_natural_id, canModerate)}`;
+        ${currentGame?.game_type_code === 'tm' && !canModerate ? '<div class="text-xs text-muted" style="margin-top:.2rem">On the table until its event is over; CASTLE then moves it to its pile.</div>' : ''}`;
     }
     bar.appendChild(div);
   }
 
-  bar.querySelectorAll('.tm-fw-deploy').forEach(btn =>
-    btn.addEventListener('click', async () => {
-      try { await CastleAPI.tmForeignWarDeploy(currentGameId, btn.dataset.box); }
-      catch (e) { alert('Not possible: ' + e.message); }
-      await loadGameDetail(currentGameId);
-    })
-  );
   bar.querySelectorAll('.resolve-discard').forEach(btn =>
     btn.addEventListener('click', async () => {
       await CastleAPI.resolveActiveEvent(currentGameId, +btn.dataset.id, 'discard');
@@ -6992,25 +6993,6 @@ function renderActiveEvents(events) {
       } catch (err) { alert(err.message); }
     })
   );
-}
-
-// TM 20.9: a Foreign War begun before CASTLE asked its power for the units off the map
-// (the French player's report of 17 Dec 2026): a button on its card, once, while the
-// power has nothing on the card (the server decides: events.fw_deploy_due).
-const _TM_FW = { 'TM-016': ['war_burgundy', 'france'], 'TM-017': ['war_brittany', 'france'], 'TM-024': ['tribal_insurrection', 'portugal'] };
-function _tmFwDeployBtn(nid, canModerate) {
-  const fw = _TM_FW[nid];
-  if (!fw || isObserver || currentGame?.game_type_code !== 'tm') return '';
-  const [box, power] = fw;
-  if (!(canModerate || activeFaction === power)) return '';
-  const gv = currentGame.game_variables || {};
-  if ((gv.tm_fw_deployed || {})[box] !== undefined) return '';
-  const here = (gv.tm_markers || []).filter(m => m.space === box && m.kind === 'unit');
-  const enemy = here.some(m => /^(independent|tribal)\./.test(m.ctype || ''));
-  const mine = here.some(m => (m.ctype || '').startsWith(power + '.'));
-  if (!enemy || mine) return '';
-  return `<div class="active-event-actions" style="margin-top:.3rem"><button class="btn-primary btn-sm tm-fw-deploy" data-box="${box}"
-    title="20.9: the units (and a leader, if you wish) taken off the map onto this card">Send ${power === 'france' ? 'France' : 'Portugal'}'s units onto the card${canModerate && activeFaction !== power ? ' (for the player)' : ''}</button></div>`;
 }
 
 async function reloadActiveEvents() {
