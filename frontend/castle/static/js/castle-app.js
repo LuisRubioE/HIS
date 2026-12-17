@@ -6890,12 +6890,12 @@ async function openGiveModal(inst, game, notes = '') {
 
 // ── Active events ─────────────────────────────────────────────────────────────
 // TM: the war cards are drawn under the map with their troops (tm-map.js renderBoxes), so the
-// players' list leaves them out (the moderator, 17 Dec 2026); the moderator on his own seat
-// keeps them here, where the corrections are. Any other card on the table stays listed.
+// list leaves them out for everyone, the moderator too (the moderator, 17 Dec 2026). Any other
+// card on the table stays listed.
 const _TM_ON_MAP = new Set(['TM-016', 'TM-017', 'TM-024', 'TM-129']);
 function renderActiveEvents(events) {
   const bar = qs('#active-events-bar');
-  if (currentGame?.game_type_code === 'tm' && !(!isObserver && activeFaction === 'moderator')) {
+  if (currentGame?.game_type_code === 'tm') {
     events = (events || []).filter(i => !_TM_ON_MAP.has(i.card?.card_natural_id));
   }
   if (!events || !events.length) { bar.hidden = true; bar.innerHTML = ''; return; }
