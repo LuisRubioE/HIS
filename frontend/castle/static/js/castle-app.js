@@ -2704,23 +2704,6 @@ const TM_POPES = {
   leo_x:         { name: 'Leo X',         source: 'TM-041',
                    affinities: [{ value: 2, faction: 'portugal' }, { value: 1, faction: 'muslim', neutral: true }, { value: 1, faction: 'spain' }] },
 };
-function _renderPopeBlock(game) {
-  const popeKey = game.game_variables?.current_pope || 'paul_ii';
-  const p = TM_POPES[popeKey];
-  if (!p) return '';
-  const affinity = p.affinities.map(a => {
-    const fac = `<span class="faction-${esc(a.faction)}">${esc(a.faction.toUpperCase())}</span>`;
-    const tag = a.neutral ? ` <span class="text-muted text-xs">(neutral)</span>` : '';
-    return `${esc(String(a.value))} ${fac}${tag}`;
-  }).join(' · ');
-  return `<div style="margin-bottom:.4rem">
-    <span class="text-sm">Pope:</span>
-    <strong>${esc(p.name)}</strong>
-    ${p.source !== 'ORIGINAL' ? `<span class="text-muted text-xs">(${esc(p.source)})</span>` : ''}
-    <div class="text-xs text-muted" style="margin-top:.15rem">Affinity: ${affinity}</div>
-  </div>`;
-}
-
 function _effectiveRuler(game, faction) {
   const tables = _rulerTablesFor(game);
   if (!tables) return null;
@@ -7367,46 +7350,9 @@ function renderInfoPanel(game, deckState) {
     }
   }
 
-  // TM-specific variables: the moderator's corrections only (the Pope, the Papacy ally and the
-  // Alcaçovas toggle are on the Power Boards and the map; the moderator's request of 17 Dec 2026)
-  if (game.game_type_code === 'tm' && activeFaction === 'moderator') {
-    const tmDiv = el('div', 'panel mb');
-    const ally = game.game_variables?.papacy_ally || 'none';
-    const canEditTmVars = !isObserver;
-    const canSetPapacyAlly = activeFaction === 'moderator';   // the server sets it in play (minors, Rome, events, deals)
-    const allyLabels = {
-      muslim:   'MUSLIM (Alexander VI only)',
-      portugal: 'PORTUGAL',
-      spain:    'SPAIN',
-      france:   'FRANCE',
-      none:     'NONE',
-    };
-    const allyOptions = ['muslim', 'portugal', 'spain', 'france', 'none'];
-    tmDiv.innerHTML = `<div class="section-title">TM Variables</div>
-      ${_renderPopeBlock(game)}
-      <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
-        <span class="text-sm">Papacy ally</span>
-        ${canSetPapacyAlly
-          ? `<select id="papacy-ally-select" class="hs-input" style="width:auto">
-              ${allyOptions.map(o => `<option value="${o}"${o === ally ? ' selected' : ''}>${allyLabels[o]}</option>`).join('')}
-            </select>`
-          : `<strong class="faction-${esc(ally)}">${esc(allyLabels[ally] || ally.toUpperCase())}</strong>`
-        }
-      </div>
-      <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>
-      ${_tmTogglesHTML(game, canEditTmVars)}`;
-    sec.appendChild(tmDiv);
-    if (canEditTmVars) {
-      qs('#papacy-ally-select', tmDiv)?.addEventListener('change', async (e) => {
-        try {
-          await CastleAPI.updateVariables(currentGameId, { game_variables: { papacy_ally: e.target.value } }, activeFaction);
-          const log = await CastleAPI.getLog(currentGameId);
-          renderLog(log);
-        } catch (err) { alert(err.message); }
-      });
-    }
-    _wireTmToggles(tmDiv, game);
-  }
+  // (TM: no TM Variables panel. The Pope is drawn on the map, the Papacy's ally is set from
+  // its window on the map, and the Peace of Alcaçovas is signed with its card or a Diplomacy
+  // deal; the moderator, 15 and 17 Dec 2026.)
 
   // IE: the events whose effect lasts (castle/games/ie/effects.py)
   if (game.game_type_code === 'ie') {
@@ -10888,73 +10834,6 @@ async function _renderIeEffects(box, game, canEdit) {
       renderLog(log);
     } catch (err) { alert(err.message); input.checked = !val; }
   }));
-}
-
-// ── TM Toggles ──────────────────────────────────────────────────────────────
-// The server applies the treaties by itself: Muley Hacén Seizes Zahara and
-// Gibraltar are read from the card and the map; the Peace of Alcaçovas comes
-// from its card or, signed by agreement, from the peace term between Portugal
-// and Spain in a deal of the Diplomacy Phase from Turn 3 (20.4), and is broken
-// by a new war between them. What is left here is the moderator's correction.
-const _TM_TOGGLES = [
-  {
-    key: 'peace_alcacovas',
-    label: 'Peace of Alcaçovas (moderator correction)',
-    confirmOn: 'Moderator correction: the players sign the Peace of Alcaçovas with the card or with a deal (the term "Portugal and Spain: the Peace of Alcaçovas", Diplomacy Phase, Turn 3 or later). Turning it on here applies every immediate effect of 20.4 and takes the card out of the deck. It cannot be undone. Sign it?',
-    confirmOff: 'Moderator correction: CASTLE already breaks the peace by itself when Portugal and Spain are at war again on the Diplomatic Status Display. This is IRREVERSIBLE: the Treaty of Tordesillas (TM-031) leaves the game. Are you sure?',
-  },
-];
-
-function _tmTogglesHTML(game, canEdit) {
-  if (activeFaction !== 'moderator') return '';
-  const gv = game.game_variables || {};
-  return _TM_TOGGLES.map(t => {
-    const val = !!gv[t.key];
-    const locked = !!gv[`${t.key}_locked`];
-    const disabled = !canEdit ? 'disabled' : '';
-    return `<div class="toggle-wrap" style="margin-top:.5rem">
-      <label class="toggle">
-        <input type="checkbox" class="tm-toggle-input" data-toggle="${t.key}" ${val ? 'checked' : ''} ${disabled}>
-        <span class="toggle-slider"></span>
-      </label>
-      <span class="text-sm">${esc(t.label)}${locked ? ' <span class="text-xs text-muted">(locked)</span>' : ''}</span>
-    </div>`;
-  }).join('');
-}
-
-function _wireTmToggles(container, game) {
-  container.querySelectorAll('.tm-toggle-input').forEach(input => {
-    input.addEventListener('change', async () => {
-      const key = input.dataset.toggle;
-      const newVal = input.checked;
-      const defn = _TM_TOGGLES.find(t => t.key === key);
-      if (newVal && defn?.confirmOn) {
-        if (!confirm(defn.confirmOn)) {
-          input.checked = !newVal;
-          return;
-        }
-      }
-      if (!newVal && defn?.confirmOff) {
-        if (!confirm(defn.confirmOff)) {
-          input.checked = !newVal;
-          return;
-        }
-      }
-      try {
-        await CastleAPI.tmToggle(currentGameId, key, newVal, activeFaction);
-        const [g2, log] = await Promise.all([
-          CastleAPI.getGame(currentGameId),
-          CastleAPI.getLog(currentGameId),
-        ]);
-        currentGame = g2;
-        renderInfoPanel(currentGame, []);
-        renderLog(log);
-      } catch (err) {
-        alert(err.message);
-        input.checked = !newVal;
-      }
-    });
-  });
 }
 
 // ── Winter Instructions ──────────────────────────────────────────────────────
