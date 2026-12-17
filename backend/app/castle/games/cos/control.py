@@ -60,8 +60,8 @@ NAMES = {"byzantium": "Byzantium", "seljuk": "Seljuks", "antioch": "Antioch", "a
          None: "Uncontrolled"}
 REL_NAMES = {"latin": "Latin", "orthodox": "Orthodox", "armenian": "Armenian", "sunni": "Sunni", "shia": "Shia",
              "minor": "Minor religions"}
-CUL_NAMES = {"arab": "Arab", "armenian": "Armenian", "byzantine": "Byzantine", "frank": "Frank",
-             "persian": "Persian", "turk": "Turk", "E": "Egyptian",
+CUL_NAMES = {"arab": "Arab", "armenian": "Armenian", "byzantine": "Byzantine", "frank": "Frankish",
+             "persian": "Persian", "turk": "Turkic", "E": "Egyptian",
              None: "none printed"}   # E = Egyptian; Kahta is R (Armenian), Buissera A (Arab) (Daniel Hartsig, 4 Dec 2026)
 POWER_RELIGION = {"jerusalem": "latin", "antioch": "latin", "artoquids": "sunni", "fatimids": "shia",
                   "byzantium": "orthodox", "seljuk": "sunni"}

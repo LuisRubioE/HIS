@@ -15,7 +15,7 @@ const NAME = { jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids
   hospitallers: 'Hospitallers', templars: 'Templars', nizari: 'Nizari', venice: 'Venice', genoa: 'Genoa', pisa: 'Pisa' };
 const owner = (o) => o ? (NAME[o] || o) : 'Uncontrolled';
 const REL = { latin: 'Latin', orthodox: 'Orthodox', armenian: 'Armenian', sunni: 'Sunni', shia: 'Shia', minor: 'Minor religions' };
-const CUL = { arab: 'Arab', armenian: 'Armenian', byzantine: 'Byzantine', frank: 'Frank', persian: 'Persian', turk: 'Turk', E: 'Egyptian' };
+const CUL = { arab: 'Arab', armenian: 'Armenian', byzantine: 'Byzantine', frank: 'Frankish', persian: 'Persian', turk: 'Turkic', E: 'Egyptian' };
 const cul = (c) => c ? (CUL[c] || c) : 'none printed';
 // who can be given a location with a marker (the NPPs only by going back to the printed block)
 const OWNERS = [...POWERS, 'danishmends', 'hospitallers', 'templars', 'nizari', 'venice', 'genoa', 'pisa', 'independent'];

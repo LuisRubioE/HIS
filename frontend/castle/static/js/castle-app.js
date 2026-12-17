@@ -1,13 +1,13 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=151';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=7';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=5';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=6';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=2';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=5';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=6';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=3';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -6937,8 +6937,13 @@ function renderActiveEvents(events) {
       const tgt = (tmeta && tmeta.target) || (c.card_natural_id === 'PIP-103' ? 'byzantium' : null);
       const targetBadge = tgt
         ? `<span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.62rem;margin-left:.4rem">▶ ${esc(tgt.toUpperCase())}</span>` : '';
+      // CoS 1110: the Holy Lance with Antioch's Marshal, the True Cross with Jerusalem's
+      // Faction Head (Scenarios guide v20261201; castle/games/cos/decks.py ASSIGNED)
+      const cosHeld = currentGame?.game_type_code === 'cos' ? currentGame?.game_variables?.cos?.assigned?.[String(inst.id)] : null;
+      const heldBadge = cosHeld
+        ? `<span class="badge" style="background:var(--accent);color:#fff;font-size:.62rem;margin-left:.4rem">assigned to ${cosHeld === 'Head' ? "Jerusalem's Faction Head" : "Antioch's Marshal"}</span>` : '';
       div.innerHTML = `
-        <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}</div>
+        <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}${heldBadge}</div>
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
         ${!isObserver && (currentGame?.game_type_code !== 'tm' || canModerate) ? `<div class="active-event-actions">
           ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}"${tmMod ? ' title="Moderator correction: CASTLE moves it to its pile when its event is over"' : ''}>→ Discard${tmMod ? ' (moderator)' : ''}</button>` : ''}

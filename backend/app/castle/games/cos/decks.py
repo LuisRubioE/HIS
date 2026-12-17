@@ -58,6 +58,7 @@ def load_catalog(db) -> int:
     """Insert the bundled catalogue when CASTLE has no Castles of Sand card yet.
     A catalogue already there (imported or edited by an admin) is left alone."""
     if db.query(models.CastleCard.id).filter(models.CastleCard.game_type_code == "cos").first():
+        fix_texts(db)
         return 0
     n = 0
     with open(CSV_PATH, newline="", encoding="utf-8") as f:
@@ -71,6 +72,21 @@ def load_catalog(db) -> int:
             ))
             n += 1
     db.flush()
+    return n
+
+
+def fix_texts(db) -> int:
+    """TEXT_FIXES on a catalogue already loaded; a card edited since (the old fragment
+    gone) is left alone."""
+    n = 0
+    for nid, (old, new) in TEXT_FIXES.items():
+        for card in db.query(models.CastleCard).filter(models.CastleCard.game_type_code == "cos",
+                                                       models.CastleCard.card_natural_id == nid):
+            if card.description and old in card.description:
+                card.description = card.description.replace(old, new)
+                n += 1
+    if n:
+        db.flush()
     return n
 
 
@@ -159,21 +175,36 @@ def held(db, game, player, deck: str) -> int:
     return sum(1 for i in _insts(db, game, held_by_player_id=player.id, state="in_hand") if i.deck_type == deck)
 
 
-# ── the 1110 scenario (Scenario Guide 2019, 8. Event Decks) ─────────────────
+# ── the 1110 scenario (Scenarios guide v20261201, 10. Event Decks) ─────────
 
 # 1095 cards kept in play; every other 1095 card is out of play.
 KEEP_1095 = ("Holy Lance", "True Cross", "Treaty of Devol", "Genoese Assistance Available")
 # In play in front of these powers (Tripoli is not a player: in play, unheld).
-IN_PLAY = {"byzantium": "Treaty of Devol", "antioch": "Holy Lance",     # the guide's "Holy Spear"
+IN_PLAY = {"byzantium": "Treaty of Devol", "antioch": "Holy Lance",
            "jerusalem": "True Cross", "tripoli": "Genoese Assistance Available"}
-# Each set's two cards: keep one, the other goes back face down to its deck.
+# "Antioch: "Holy Lance" assigned to their Marshal. Jerusalem: "True Cross" assigned to
+# their Faction Head." (v20261201). Noted on the card in play and in the journal.
+ASSIGNED = {"Holy Lance": "Marshall", "True Cross": "Head"}
+# Each set's two cards: keep one, the other goes back face down to its deck. A name with
+# copies of several decades is offered as the 1110 copy (_find, prefer_decade=1110): Set A's
+# Genoese Assistance is COS-078, while Tripoli keeps the 1095 copy in play (COS-069).
+# Set G (Damascus, Mosul, Aleppo, Vasilids, Rubenids: "Nizari Seize Power" or "Exodus")
+# replaces Set F or B when those are not in play; CASTLE seats the six majors.
 OFFERS = {
-    "byzantium": ("Byzantines Debase Coinage", "Audience with the Emperor"),        # Set A
-    "seljuk": ("Riots in Baghdad", "Danishmends Support Coup"),                     # Set B
-    "antioch": ("Pontiff Supports the See of Antioch", "Banquet at Arms"),          # Set C
-    "artoquids": ("Exodus", "Athanasius Quarrels with Bar-Sabuni"),                 # Set D
-    "jerusalem": ("Fear of Reprisal", "Holy Sepulcher Keys Returned"),              # Set E ("Sack" renamed)
-    "fatimids": ("Nizari Seize Power", "Rubenid Sneak Attack"),                     # Set F
+    "byzantium": ("Venetian Assistance Available", "Genoese Assistance Available"),           # Set A
+    "seljuk": ("Turkoman Migration", "Marash Earthquake"),                                    # Set B
+    "antioch": ("Pontiff Supports the See of Antioch", "Marriage to the Sicilian Countess Dowager"),  # Set C
+    "artoquids": ("Athanasius Quarrels with Bar-Sabuni", "Riots in Baghdad"),                 # Set D
+    "jerusalem": ("Holy Sepulcher Keys Returned", "Fear of Reprisal"),                        # Set E
+    "fatimids": ("Danishmends Support Coup", "Rubenid Sneak Attack"),                         # Set F
+}
+# Card texts corrected after the catalogue was loaded (load_catalog leaves a loaded
+# catalogue alone): (old fragment, new), applied once where the old one is still there.
+TEXT_FIXES = {
+    "COS-031": ("If that power sacks a city or metropolis, they may discard this card to force the surrender "
+                "and full annexation of any non-capital, non- regional center settlement",
+                "If that power sacks a city or metropolis, at any point they may discard this card to force the "
+                "surrender and full annexation of any non-capital, non-regional center settlement"),
 }
 TOP = 30          # the decade's unique cards are shuffled into the top 30 cards
 
@@ -237,7 +268,9 @@ def set_up_1110(db, game) -> dict:
             inst.state = "removed"
             out["out_of_play"].append(inst.card.name)
     live = [i for i in cards if i.state == "in_deck"]
-    # 2. in play in front of their powers
+    # 2. in play in front of their powers (the Holy Lance with Antioch's Marshal, the True
+    #    Cross with Jerusalem's Faction Head)
+    assigned: Dict[str, str] = {}
     for who, name in IN_PLAY.items():
         inst = _find(live, name, prefer_decade=1095)
         if inst is None:
@@ -245,12 +278,15 @@ def set_up_1110(db, game) -> dict:
             continue
         inst.state = "in_play"
         inst.held_by_player_id = seated[who].id if who in seated else None
-        out["in_play"][who] = name
+        out["in_play"][who] = name + (f", assigned to the {ASSIGNED[name]}" if name in ASSIGNED else "")
+        if name in ASSIGNED:
+            assigned[str(inst.id)] = ASSIGNED[name]
         live.remove(inst)
     # 3. each set's two cards, to choose from (the later decade when a name repeats)
     gv = dict(game.game_variables or {})
     cos = dict(gv.get("cos") or {})
     cos["offers"] = {}
+    cos["assigned"] = assigned
     for f in _order(game):
         ids = []
         for name in OFFERS.get(f, ()):

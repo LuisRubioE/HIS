@@ -130,7 +130,7 @@ COS-030,Religious Leader Shows Favor,"Target a religious leader. The power that 
 - B07
 
 Rarity: Rare, Mandatory",event,main,10,,1
-COS-031,Fear of Reprisal,"Place this card with a 6 turn timer in Ongoing Events, with a Major Power's flag. If that power sacks a city or metropolis, they may discard this card to force the surrender and full annexation of any non-capital, non- regional center settlement they have under siege. The settlements personalities, units, and econ make a MOVE that cannot be intercepted.
+COS-031,Fear of Reprisal,"Place this card with a 6 turn timer in Ongoing Events, with a Major Power's flag. If that power sacks a city or metropolis, at any point they may discard this card to force the surrender and full annexation of any non-capital, non-regional center settlement they have under siege. The settlements personalities, units, and econ make a MOVE that cannot be intercepted.
 - D80
 
 Rarity: Rare",event,main,4,,1

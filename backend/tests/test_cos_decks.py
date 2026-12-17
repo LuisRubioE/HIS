@@ -77,13 +77,14 @@ def test_the_1110_set_up(new_game, db):
     # Daniel Hartsig, 4 Dec 2026: no unique card dealt to each player; the 1110 cards not
     # offered are shuffled into the top 30 of the draw deck, and the hands drawn from it
     log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_setup_1110").one()
-    assert log.action_data["top30"] == {"main": 12} and not log.action_data.get("uniques_dealt")
+    # the 20 main 1110 uniques less the 11 the sets offer (guide v20261201): 9
+    assert log.action_data["top30"] == {"main": 9} and not log.action_data.get("uniques_dealt")
     deck = COSD._deck(db, game, "main")
     uniq = [k for k, i in enumerate(deck) if COSD.rarity(i.card)["rarity"] == "Unique"]
     drawn = sum(1 for i in insts if i.state == "in_hand" and i.deck_type == "main"
                 and COSD.rarity(i.card)["rarity"] == "Unique" and not any(i.id in v for v in
                 game.game_variables["cos"]["offers"].values()))
-    assert len(uniq) + drawn == 12 and (not uniq or max(uniq) < 30 + 12)
+    assert len(uniq) + drawn == 9 and (not uniq or max(uniq) < 30 + 9)
     # "Sack" is now "Fear of Reprisal": every set has its two cards
     assert log.action_data["missing"] == []
 
@@ -164,3 +165,34 @@ def test_the_moderator_advances_to_1111(new_game, admin_api, db):
     for f in COS.ORDER:
         assert len(_held(db, game, f, "main")) >= 3 and len(_held(db, game, f, "response")) >= 3
     assert db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_new_year").count() == 1
+
+
+def test_the_1110_sets_of_the_v20261201_guide(new_game, db):
+    """Scenarios guide v20261201, 10. Event Decks: the new pairs, the Holy Lance with
+    Antioch's Marshal and the True Cross with Jerusalem's Faction Head."""
+    g, game = _game(new_game, db)
+    offers = game.game_variables["cos"]["offers"]
+    names = {f: sorted(db.get(cm.CastleGameCardInstance, i).card.name for i in ids) for f, ids in offers.items()}
+    assert names == {f: sorted(pair) for f, pair in COSD.OFFERS.items()}
+    # Set A's Genoese Assistance is the 1110 copy; Tripoli keeps the 1095 one in play
+    gen = [db.get(cm.CastleGameCardInstance, i) for i in offers["byzantium"]]
+    gen = next(i for i in gen if i.card.name == "Genoese Assistance Available")
+    assert gen.card.card_natural_id == "COS-078"
+    trip = db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="in_play").all()
+    assert {i.card.card_natural_id for i in trip if i.card.name == "Genoese Assistance Available"} == {"COS-069"}
+    held = {db.get(cm.CastleGameCardInstance, int(k)).card.name: v for k, v in game.game_variables["cos"]["assigned"].items()}
+    assert held == {"Holy Lance": "Marshall", "True Cross": "Head"}
+    log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_setup_1110").one()
+    assert log.action_data["in_play"]["antioch"] == "Holy Lance, assigned to the Marshall"
+
+
+def test_a_loaded_catalogue_gets_the_fear_of_reprisal_text_once(new_game, db):
+    g, game = _game(new_game, db)
+    card = db.query(cm.CastleCard).filter_by(game_type_code="cos", card_natural_id="COS-031").one()
+    assert "at any point they may discard" in card.description                  # from the CSV
+    old, new = COSD.TEXT_FIXES["COS-031"]
+    card.description = card.description.replace(new, old)                        # a catalogue loaded before
+    db.flush()
+    assert COSD.load_catalog(db) == 0 and "at any point they may discard" in card.description
+    card.description = "edited by an admin"
+    assert COSD.fix_texts(db) == 0 and card.description == "edited by an admin"
