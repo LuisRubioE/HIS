@@ -10394,12 +10394,16 @@ function _formatLogEntryText(e) {
     case 'tm_event': {
       const who = f(d.player);
       const vp = d.vp ? ` · +${d.vp} VP` : '';
+      // a Foreign War: its enemy placed, or (20.9) its power's units sent onto the card
+      const fwLine = (war, kind) => d.deployed
+        ? `⚔ ${war}: ${who} sends ${d.units ?? (d.deployed || []).length} unit${d.units === 1 ? '' : 's'} onto the card${(d.deployed || []).length ? ` (${d.deployed.map(esc).join(', ')})` : ''}${d.leader ? `, with ${esc(d.leader)}` : ''}`
+        : `⚔ ${war}: ${d.independents ?? '?'} ${kind} units on the card`;
       const nob = (d.nobles || []).map(n => `${esc(n.house)} ${n.from < 0 ? 'start' : n.from}→${n.to < 0 ? 'start' : n.to}${n.vp ? ' (+1 VP)' : ''}`).join(', ');
       const T = {
         'TM-014': () => `⚓ Portugal, Master of the Atlantic: ${d.n} port${d.n === 1 ? '' : 's'}${(d.ports || []).length ? ` (${d.ports.map(esc).join(', ')})` : ''}${d.die != null ? ` · die ${d.die}` : ''}${d.vp ? ` → ${d.vp} VP` : d.card ? ' → a card for Portugal' : ' → no VP'}`,
-        'TM-016': () => `⚔ War against Burgundy: ${d.independents} independent units on the card`,
-        'TM-017': () => `⚔ War in Brittany: ${d.independents} independent units on the card`,
-        'TM-024': () => `⚔ Tribal Insurrection: ${d.independents} tribal units on the card`,
+        'TM-016': () => fwLine('War against Burgundy', 'independent'),
+        'TM-017': () => fwLine('War in Brittany', 'independent'),
+        'TM-024': () => fwLine('Tribal Insurrection', 'tribal'),
         'TM-070': () => d.all_loyal ? `👑 Consolidation of Power: every house already loyal → 2 VP for France` : `👑 Consolidation of Power (${who}): ${nob}`,
         'TM-077': () => `👑 French Court Intrigue (${who}): ${nob}`,
         'TM-085': () => `🔥 Peasant Revolts (${who}): unrest in ${(d.unrest || []).map(esc).join(', ')}`,
