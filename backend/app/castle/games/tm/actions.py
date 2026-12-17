@@ -398,9 +398,10 @@ def nao_settlements(gv, player: str) -> List[tuple]:
             if isinstance(c, dict) and c.get("owner") == player and n in names and n not in full]
 
 
-def naval_move_powers(gv, player: str) -> List[dict]:
+def naval_move_powers(gv, player: str, turn: int = 0) -> List[dict]:
     """16.1: a Naval Move moves every naval unit and Nao of one major power (Spain's navy is one;
-    the Muslim and France name the power; Muslim Naos move with North Africa)."""
+    the Muslim and France name the power; Muslim Naos move with North Africa). "Exception: On
+    Turn 1 the Catalan and French navies are considered to be a single force": one choice then."""
     navy = {"spain": ["spain"], "portugal": ["portugal"], "muslim": ["north_africa", "nasrid"], "france": ["france", "catalonia"]}
     has = {de._tm_unit_power(m, _d()) for m in _ms(gv)                  # lent squadrons: the receiver's (9.2)
            if m.get("kind") == "unit" and (_d()["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"}
@@ -410,6 +411,9 @@ def naval_move_powers(gv, player: str) -> List[dict]:
     for pw in navy.get(player, []):
         if pw in has or (naos and pw in ("portugal", "spain", "france", "north_africa")):
             out.append({"value": pw, "label": f"Navy of {mv.power_name(pw)}" + (" and its Naos" if naos and pw in ("portugal", "spain", "france", "north_africa") else "")})
+    if player == "france" and turn == 1 and len(out) > 1:
+        out = [{"value": "france", "label": "Navies of France and Catalonia, one force on Turn 1"
+                + (" (and the Naos)" if naos else "")}]
     return out
 
 
@@ -452,7 +456,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             out += [{"value": s, "label": f"{n} (your settlement)"} for s, n in nao_settlements(gv, player)]
         return out
     if action == "naval_move":
-        return naval_move_powers(gv, player)
+        return naval_move_powers(gv, player, turn)
     if action == "guanche":
         if not IMP.grants_of(gv.get("tm_impulse"), turn, player).get("guanche_ok"):
             return []

@@ -114,3 +114,21 @@ def test_moving_two_stacks_costs_one_cp(new_game, admin_api, player_api, db):
     rows = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cp_spent")
             if x.action_data.get("action") == "naval_move"]
     assert [x["cp"] for x in rows] == [1, 0] and rows[1]["joins"]
+
+
+
+def test_on_turn_1_the_menu_offers_france_and_catalonia_as_one_navy():
+    """16.1 "Exception: On Turn 1 the Catalan and French navies are considered to be a
+    single force": the menu asked France to pick one of them (the moderator, 17 Dec 2026)."""
+    from app.castle.games.tm import actions as A
+    gv = {"tm_markers": [{"kind": "unit", "id": "u1", "ctype": A.NAVAL_CTYPE["france"], "space": "marseille", "v": 1},
+                         {"kind": "unit", "id": "u2", "ctype": A.NAVAL_CTYPE["catalonia"], "space": "barcelona", "v": 1}]}
+    one = A.naval_move_powers(gv, "france", 1)
+    two = A.naval_move_powers(gv, "france", 2)
+    assert [o["value"] for o in one] == ["france"] and "Catalonia" in one[0]["label"]
+    assert [o["value"] for o in two] == ["france", "catalonia"]
+    st, _ = I.note(None, 1, "france", "ops", set(), card="A", cp=3)
+    st, _e, _w = I.spend(st, 1, "france", "naval_move", cp=1, fleet=I.fleet_of("france", ["france"], 1))
+    st, e, _w = I.spend(st, 1, "france", "naval_move", fleet=I.fleet_of("france", ["catalonia"], 1),
+                        start="barcelona", arrive="gulf_of_lion")
+    assert e["cp"] == 0                                                     # the Catalan ships join it
