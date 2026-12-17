@@ -700,12 +700,29 @@ def _lose_and_move(ms: list, frm: str, cls: str, k: int, gone: int, dest: str) -
             out = nxt
         return out
     except Refused:
-        if dest == "eliminated" or not gone or gone >= k:
+        if not gone:
             raise
+        if dest == "eliminated" or gone >= k:
+            return _remove_at_least(ms, frm, cls, gone)
     nxt, err = mv._shift(ms, frm, cls, k, dest)
     if err:
         raise Refused(err)
-    return _remove(nxt, dest, cls, gone)
+    return _remove_at_least(nxt, dest, cls, gone)
+
+
+def _remove_at_least(ms: list, sid: str, cls: str, n: int) -> list:
+    """n units off at sid or, when the counters cannot show what is left, the fewest more that
+    they can (5.3: "that power loses additional units from the space ... until a number is
+    reached that can be represented with the available counters"; the audit of 17 Dec 2026
+    stuck the Winter on 1 Nasrid regular that no counter could show at Almería)."""
+    t = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
+    err = None
+    for more in range(n, max(n, t) + 1):
+        try:
+            return _remove(ms, sid, cls, more)
+        except Refused as e:
+            err = err or e
+    raise err
 
 
 def _remove(ms: list, sid: str, cls: str, n: int) -> list:

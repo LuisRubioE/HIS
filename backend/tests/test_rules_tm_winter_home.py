@@ -256,3 +256,24 @@ def test_no_home_key_and_the_nearest_space_full_the_rest_is_eliminated():
     port = OFake(gv)
     rep = WH.apply(port, "spain", {})
     assert any(e["from"] == s["space_name"] for e in rep["eliminated"]) or _at(port, out) == 0
+
+
+def test_attrition_change_that_no_counter_can_show_costs_one_more_unit():
+    """5.3: the audit of 17 Dec 2026 (seed 6049) stuck the Winter on "Nasrids regulars: the pool
+    has no counters to make 1 at Almería". With every 1-counter on the map and nothing to break,
+    the power loses additional units until the counters can show what is left."""
+    from app.castle.games.tm import winter_home as WH
+    from app.castle import deck_engine as de
+    cat = de._tm_board_def()["catalog"]
+    n1 = cat["nasrid.inf.1"]["count"]
+    others = ["guadix", "malaga", "zahara", "setenil", "alhama", "ronda", "loja", "baza", "antequera", "marbella"]
+    ms = [{"kind": "unit", "space": "albox", "ctype": "nasrid.inf.2", "v": 2, "face": "R"},
+          {"kind": "unit", "space": "almeria", "ctype": "nasrid.inf.2", "v": 2, "face": "R"}]
+    ms += [{"kind": "unit", "space": others[i % len(others)], "ctype": "nasrid.inf.1", "v": 1, "face": "R"}
+           for i in range(n1)]
+    out = WH._lose_and_move(ms, "albox", "nasrid|inf|R", 2, 1, "almeria")
+    regs = lambda sid: sum(int(m["v"]) for m in out if m.get("space") == sid and m.get("ctype", "").startswith("nasrid.inf"))
+    assert regs("albox") == 0
+    assert regs("almeria") == 2  # 1 more lost: 3 cannot be shown without a 1
+    for ct in ("nasrid.inf.1", "nasrid.inf.2", "nasrid.inf.4"):
+        assert sum(1 for m in out if m.get("ctype") == ct) <= cat[ct]["count"]
