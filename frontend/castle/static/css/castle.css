@@ -2298,3 +2298,7 @@ body.map-max-on { overflow: hidden; }
 .tm-card-tip[hidden] { display: none; }
 .tm-card-tip img { display: block; width: 100%; height: auto; }
 .tm-cref { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+
+/* TM: the casualty rules of a battle, listed over the choice (14 step 8) */
+.tm-loss-rules { margin: .25rem 0 .4rem 1.1rem; padding: 0; list-style: disc; }
+.tm-loss-rules li { margin: .1rem 0; }

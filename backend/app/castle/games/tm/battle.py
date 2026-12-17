@@ -122,29 +122,116 @@ def _classes(gv, sid, powers) -> List[Tuple[str, int, str]]:
     return [(c, n, k) for c, (n, k) in sorted(out.items())]
 
 
-def loss_options(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = True) -> List[list]:
+# 5.3: the major powers a formation may mix (Anjou, Ferdinand and the Great Captain, the
+# Nasrid leaders, Afonso V); Morisco units are Nasrid. Any other power on a side is an
+# allied minor (or independent), whose units "are considered to be units of their
+# controlling major power" (9.2), so their losses count for whichever major the owner says.
+MAJORS = {"castile", "aragon", "france", "catalonia", "north_africa", "nasrid", "portugal", "beltranejos"}
+
+
+def _major(cls: str) -> Optional[str]:
+    p = (cls or "").split("|")[0]
+    p = "nasrid" if p == "morisco" else p
+    return p if p in MAJORS else None
+
+
+def _even_ok(have: Dict[str, int], minors_have: int, lost: Dict[str, int], minors_lost: int) -> bool:
+    """14 step 8: "the number of casualties must be split between them as evenly as
+    possible, regardless of type": no major power loses 2 more than another that could
+    still have lost one (allied minors' losses go to whichever major makes it even)."""
+    majors = sorted(m for m, h in have.items() if h > 0)
+    if len(majors) < 2:
+        return True
+
+    def spread(k, i):
+        if i == len(majors) - 1:
+            yield [k]
+            return
+        for x in range(k, -1, -1):
+            for rest in spread(k - x, i + 1):
+                yield [x] + rest
+    for f in spread(minors_lost, 0):
+        x = {m: lost.get(m, 0) + f[i] for i, m in enumerate(majors)}
+        full = {m: lost.get(m, 0) >= have[m] and minors_lost >= minors_have for m in majors}
+        if all(x[a_] <= x[b_] + 1 or full[b_] for a_ in majors for b_ in majors):
+            return True
+    return False
+
+
+def loss_problem(classes: List[Tuple[str, int, str]], n: int, first_cav: bool, counts: Dict[str, int],
+                 half_regular: bool = True, split: bool = False) -> Optional[str]:
+    """Why these losses (counts by class) break 14 step 8 (or 15.1 step 8), or None."""
+    kinds = {c: k for c, _h, k in classes}
+    have_by = {c: h for c, h, _k in classes}
+    cav = sum(k for c, k in counts.items() if kinds.get(c) == "cav")
+    rc = sum(k for c, k in counts.items() if kinds.get(c) in ("reg", "cav"))
+    cav_have = sum(h for c, h, k in classes if k == "cav")
+    rc_have = sum(h for c, h, k in classes if k in ("reg", "cav"))
+    first = 1 if (first_cav and cav_have) else 0
+    if first and cav < 1:
+        return "the first loss must be a cavalry unit: your side charged (14 step 8)"
+    if half_regular:
+        need = min((n - first) // 2, rc_have - first)
+        if rc - first < need:
+            return (f"at least {need} of the {n - first} other losses must be regulars or cavalry "
+                    f"(half, rounded down; 14 step 8)")
+    if split:
+        have = {}
+        lost = {}
+        mh = ml = 0
+        for c, h in have_by.items():
+            mj = _major(c)
+            if mj:
+                have[mj] = have.get(mj, 0) + h
+                lost[mj] = lost.get(mj, 0) + counts.get(c, 0)
+            else:
+                mh += h
+                ml += counts.get(c, 0)
+        if not _even_ok(have, mh, lost, ml):
+            names = " and ".join(mv.power_name(m) for m in sorted(have) if have[m] > 0)
+            return f"the losses must be split as evenly as possible between {names}, whatever the type (14 step 8)"
+    return None
+
+
+def loss_rules(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = True, split: bool = False) -> List[str]:
+    """What this player must respect, in words, for the form."""
+    classes = _classes(gv, sid, powers)
+    n = min(n, sum(c[1] for c in classes))
+    cav_have = sum(h for _c, h, k in classes if k == "cav")
+    rc_have = sum(h for _c, h, k in classes if k in ("reg", "cav"))
+    first = 1 if (first_cav and cav_have) else 0
+    out = []
+    if first:
+        out.append("The first loss is a cavalry unit: your side charged.")
+    if half_regular:
+        need = min((n - first) // 2, rc_have - first)
+        if need > 0:
+            out.append(f"Of the {'other ' if first else ''}{n - first} loss{'es' if n - first != 1 else ''}, "
+                       f"at least {need} must be regulars or cavalry (half, rounded down).")
+    if split:
+        majors = sorted({m for c, h, _k in classes if h > 0 for m in [_major(c)] if m})
+        if len(majors) > 1:
+            minors = any(not _major(c) for c, h, _k in classes if h > 0)
+            out.append("Split them as evenly as possible between " + " and ".join(mv.power_name(m) for m in majors)
+                       + ", whatever the type" + (" (allied minor units count for either)" if minors else "") + ".")
+    if not half_regular and not split and not first:
+        out.append("Any units you like.")
+    return out
+
+
+def loss_options(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = True, split: bool = False) -> List[list]:
     """Every distinct legal way to take n losses there (picks by class); stops at two."""
     classes = _classes(gv, sid, powers)
     total = sum(c[1] for c in classes)
     n = min(n, total)
-    rc_have = sum(c[1] for c in classes if c[2] in ("reg", "cav"))
-    cav_have = sum(c[1] for c in classes if c[2] == "cav")
     out: List[list] = []
-
-    def ok(vec) -> bool:
-        cav = sum(k for (c, _h, kd), k in zip(classes, vec) if kd == "cav")
-        rc = sum(k for (c, _h, kd), k in zip(classes, vec) if kd in ("reg", "cav"))
-        if first_cav and cav_have and cav < 1:
-            return False
-        rest = n - (1 if (first_cav and cav_have) else 0)
-        need = min(rest // 2, rc_have - (1 if (first_cav and cav_have) else 0)) if half_regular else 0
-        return rc - (1 if (first_cav and cav_have) else 0) >= need
 
     def rec(i, left, vec):
         if len(out) > 1:
             return
         if i == len(classes):
-            if left == 0 and ok(vec):
+            if left == 0 and loss_problem(classes, n, first_cav, {classes[j][0]: k for j, k in enumerate(vec)},
+                                          half_regular, split) is None:
                 out.append([{"cls": classes[j][0], "n": k} for j, k in enumerate(vec) if k])
             return
         for k in range(min(classes[i][1], left), -1, -1):
@@ -153,23 +240,26 @@ def loss_options(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = 
     return out
 
 
-def legal_loss(gv, sid, powers, n: int, first_cav: bool, picks: list, half_regular: bool = True) -> bool:
-    classes = {c: (h, k) for c, h, k in _classes(gv, sid, powers)}
-    total = sum(h for h, _k in classes.values())
+def why_illegal(gv, sid, powers, n: int, first_cav: bool, picks: list, half_regular: bool = True,
+                split: bool = False) -> Optional[str]:
+    """None when the picks are a legal choice of the n losses, else the reason in words."""
+    classes = _classes(gv, sid, powers)
+    have = {c: h for c, h, _k in classes}
+    total = sum(have.values())
     n = min(n, total)
-    if sum(p.get("n", 0) for p in picks) != n or any(p.get("cls") not in classes or p["n"] < 1 or p["n"] > classes[p["cls"]][0]
-                                                       for p in picks):
-        return False
-    cav = sum(p["n"] for p in picks if classes[p["cls"]][1] == "cav")
-    rc = sum(p["n"] for p in picks if classes[p["cls"]][1] in ("reg", "cav"))
-    cav_have = sum(h for h, k in classes.values() if k == "cav")
-    rc_have = sum(h for h, k in classes.values() if k in ("reg", "cav"))
-    first = 1 if (first_cav and cav_have) else 0
-    if first and cav < 1:
-        return False
-    if not half_regular:
-        return True
-    return rc - first >= min((n - first) // 2, rc_have - first)
+    if any(p.get("cls") not in have or int(p.get("n") or 0) < 1 or int(p["n"]) > have[p["cls"]] for p in picks):
+        return "choose among the units there"
+    if sum(int(p.get("n") or 0) for p in picks) != n:
+        return f"choose exactly {n} unit{'s' if n != 1 else ''}"
+    counts: Dict[str, int] = {}
+    for p in picks:
+        counts[p["cls"]] = counts.get(p["cls"], 0) + int(p["n"])
+    return loss_problem(classes, n, first_cav, counts, half_regular, split)
+
+
+def legal_loss(gv, sid, powers, n: int, first_cav: bool, picks: list, half_regular: bool = True,
+               split: bool = False) -> bool:
+    return why_illegal(gv, sid, powers, n, first_cav, picks, half_regular, split) is None
 
 
 def player_groups(gv, powers) -> Dict[str, List[str]]:
@@ -445,15 +535,20 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
         from .foreign_war import alternate_split
         split = alternate_split(gv, st["to"], powers, n)          # 20.9: a Breton, then a Castilian militia
         queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": first_cav, "side": side,
-                  "half": half} for q, k in split.items() if k > 0]
+                  "half": half, "split": False} for q, k in split.items() if k > 0]
     else:
         # 9.2 splits the losses between allied players; the powers of one player (an allied
         # minor's units with its ally's, say) are one pool its player chooses from (the
         # staging report of 13 Dec 2026: Venetians and North Africans assaulting Ragusa)
         groups = player_groups(gv, powers)
         split = split_losses(gv, st["to"], list(groups), n, port.roll, groups=groups)
+        # within one player's group, its major powers still split them evenly (14 step 8; 9.2:
+        # French and Catalans under Anjou, Castilians and Aragonese under Ferdinand...), checked
+        # on the player's choice: not in an assault's attacking formation (15.1 step 8) nor with
+        # a relief force (15.2)
+        even = half if step == "b_losses" else side == "def"
         queue = [{"player": E.player_of(groups[g][0]) or E.minor_player(gv, groups[g]) or None, "space": st["to"], "powers": groups[g],
-                  "n": k, "first_cav": first_cav, "side": side, "half": half} for g, k in split.items() if k > 0]
+                  "n": k, "first_cav": first_cav, "side": side, "half": half, "split": even} for g, k in split.items() if k > 0]
     st.setdefault("loss_queue", [])
     st["loss_queue"] = queue + st["loss_queue"]
     if not st["loss_queue"]:
@@ -803,8 +898,9 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if action != "losses":
             raise E.Refused("Choose the units lost")
         picks = data.get("picks") or []
-        if not legal_loss(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], picks, lo.get("half", True)):
-            raise E.Refused(f"Not a legal choice of {lo['n']} loss(es) (14 step 8)")
+        why = why_illegal(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], picks, lo.get("half", True), lo.get("split", False))
+        if why:
+            raise E.Refused("Not these losses: " + why)
         _take(port, st, lo, picks, auto=False)
         return st
     if step == "b_relief_ask":
@@ -865,7 +961,7 @@ def ask_losses(port, st: dict) -> dict:
         st["step"] = st.pop("after_losses", "b_capture")
         return st
     lo = st["loss_queue"][0]
-    opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True))
+    opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True), lo.get("split", False))
     if lo["player"] not in port.players():
         ally = E.minor_player(gv, lo["powers"])
         if ally:
@@ -874,7 +970,9 @@ def ask_losses(port, st: dict) -> dict:
         _take(port, st, lo, opts[0] if opts else [], auto=True)
         return st
     st["waiting"] = [lo["player"]]
-    st["pending"] = {"ask": "losses", "n": lo["n"], "first_cav": lo["first_cav"], "avail": E.picks_of(gv, lo["space"], lo["powers"])}
+    st["pending"] = {"ask": "losses", "n": lo["n"], "first_cav": lo["first_cav"], "avail": E.picks_of(gv, lo["space"], lo["powers"]),
+                     "rules": loss_rules(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True),
+                                         lo.get("split", False))}
     return st
 
 

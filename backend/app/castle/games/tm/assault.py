@@ -639,8 +639,9 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if action != "losses":
             raise E.Refused("Choose the units lost")
         picks = data.get("picks") or []
-        if not B.legal_loss(gv, lo["space"], lo["powers"], lo["n"], False, picks, False):
-            raise E.Refused(f"Choose exactly {lo['n']} unit(s) there")
+        why = B.why_illegal(gv, lo["space"], lo["powers"], lo["n"], False, picks, False, lo.get("split", False))
+        if why:
+            raise E.Refused("Not these losses: " + why)
         B._take(port, st, lo, picks, auto=False)
         return st
     raise E.Refused("Nothing to answer at this step")

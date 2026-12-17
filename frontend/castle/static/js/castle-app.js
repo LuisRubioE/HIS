@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=150';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=151';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';

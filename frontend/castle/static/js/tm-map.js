@@ -2035,7 +2035,11 @@ function renderEngage() {
       ctl = `${who}<span class="tm-acts"><select id="tm-eng-cc">${(pend.cards || []).map(c => `<option value="${c}">${ESC(ENG_CARD[c] || c)}</option>`).join('')}</select>
         <button class="btn-primary btn-sm" data-eng="combat">Play it</button> <button class="btn-secondary btn-sm" data-eng="done">No more Combat cards</button></span>`;
     } else if (ask === 'losses') {
-      ctl = `${who}<div class="text-xs">Choose ${pend.n} unit${pend.n === 1 ? '' : 's'} lost${pend.first_cav ? ' (the first a cavalry unit: it charged)' : ''}: ${picksEditor((pend.avail || []).filter(p => p.cls), 'eng', false)}</div>
+      // 14 step 8 / 15.1 step 8, in words, from the server (which refuses any other choice)
+      const rules = (pend.rules || []).length
+        ? `<ul class="tm-loss-rules">${pend.rules.map(r => `<li>${ESC(r)}</li>`).join('')}</ul>`
+        : (pend.first_cav ? '<div>The first loss is a cavalry unit: your side charged.</div>' : '');
+      ctl = `${who}<div class="text-xs"><strong>Choose ${pend.n} unit${pend.n === 1 ? '' : 's'} lost.</strong>${rules}${picksEditor((pend.avail || []).filter(p => p.cls), 'eng', false)}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="losses">Take these losses</button></span>`;
     } else if (ask === 'retreat') {
       ctl = `${who}<div class="text-xs">${pend.relief ? 'The relief force lost on equal hits (15.2): choose who goes inside; ' : ''}${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}

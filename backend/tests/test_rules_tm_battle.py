@@ -208,3 +208,60 @@ def test_a_battle_won_in_an_enemy_fortress_puts_it_under_siege_even_empty():
     s = E.sieges(port._gv).get(to)
     assert s and s["besieger"] == "portugal"
     assert port.logged("tm_siege_start")
+
+
+# ── 14 step 8: the three casualty rules, enforced and said (the players' request, 17 Dec 2026) ──
+
+def test_the_three_casualty_rules_each_refused_with_its_reason():
+    cls = [("castile|cav|", 2, "cav"), ("castile|inf|M", 3, "mil"), ("castile|inf|R", 3, "reg")]
+    p = lambda counts, **k: B.loss_problem(cls, 5, True, counts, **k)
+    assert "cavalry" in p({"castile|inf|R": 3, "castile|inf|M": 2})                  # charged: a cavalry first
+    # 5 losses, 1 cavalry first: of the other 4, at least 2 regulars or cavalry
+    assert "at least 2" in p({"castile|cav|": 1, "castile|inf|M": 3, "castile|inf|R": 1})
+    assert p({"castile|cav|": 1, "castile|inf|M": 2, "castile|inf|R": 2}) is None
+    assert p({"castile|cav|": 1, "castile|inf|M": 3, "castile|inf|R": 1}, half_regular=False) is None   # relief force
+
+
+def test_two_major_powers_of_one_player_split_their_losses_evenly():
+    cls = [("aragon|inf|R", 3, "reg"), ("castile|inf|M", 2, "mil"), ("castile|inf|R", 3, "reg")]
+    p = lambda counts: B.loss_problem(cls, 4, False, counts, split=True)
+    assert "evenly" in p({"castile|inf|R": 3, "castile|inf|M": 1})                    # 4 to 0: refused
+    assert "evenly" in p({"castile|inf|R": 3, "aragon|inf|R": 1})                     # 3 to 1: refused
+    assert p({"castile|inf|R": 2, "aragon|inf|R": 2}) is None
+    assert p({"castile|inf|M": 2, "aragon|inf|R": 2}) is None                         # "regardless of type"
+    # Aragon has only 1 unit: once it is gone, the rest from Castile
+    one = [("aragon|inf|R", 1, "reg"), ("castile|inf|R", 5, "reg")]
+    assert B.loss_problem(one, 4, False, {"aragon|inf|R": 1, "castile|inf|R": 3}, split=True) is None
+    assert B.loss_problem(one, 4, False, {"castile|inf|R": 4}, split=True)
+    # an allied minor's losses count for either major
+    mix = [("france|inf|R", 2, "reg"), ("catalonia|inf|R", 2, "reg"), ("navarre|reg|", 2, "reg")]
+    assert B.loss_problem(mix, 3, False, {"france|inf|R": 2, "navarre|reg|": 1}, split=True) is None   # 2 / 0+1
+    assert B.loss_problem(mix, 3, False, {"france|inf|R": 2, "catalonia|inf|R": 0, "navarre|reg|": 0}, split=False) is None
+    # a major and its own minor ally only: nothing to split
+    assert B.loss_problem([("france|inf|R", 2, "reg"), ("navarre|reg|", 2, "reg")], 2, False,
+                          {"navarre|reg|": 2}, split=True) is None
+
+
+def test_the_battle_splits_castile_and_aragon_losses_by_itself_when_there_is_one_way():
+    port, st, frm, to, side = _start(lambda f, t, s: {"portugal": [(f, 4, None)], "castile": [(t, 2, None)],
+                                                      "aragon": [(t, 2, "aragon.inf.1")]},
+                                     dice=[6, 6, 1, 1, 1, 1, 1, 1, 1])        # 2 hits on 2 + 2 regulars
+    st = _walk(port, st, {}, stop=("battle",))
+    lost = port.logged("tm_engage_losses")[0]
+    assert lost["auto"] and lost["lost"] == "1R Aragon + 1R Castile"            # not 2 Castilians
+
+
+def test_the_battle_asks_castile_and_aragon_for_an_even_split_and_says_so():
+    port, st, frm, to, side = _start(lambda f, t, s: {"portugal": [(f, 4, None)], "castile": [(t, 3, None)],
+                                                      "aragon": [(t, 2, "aragon.inf.1")]},
+                                     dice=[6, 6, 6, 1, 1, 1, 1, 1, 1, 1, 1])   # 3 hits: 2 + 1, either way round
+    st = _walk(port, st, {}, stop=("battle", "b_losses"))
+    assert st["step"] == "b_losses" and st["waiting"] == ["spain"]
+    rules = " ".join(st["pending"]["rules"])
+    assert "Castile" in rules and "Aragon" in rules and "evenly" in rules and "at least 1" in rules
+    cas = next(p["cls"] for p in st["pending"]["avail"] if p.get("cls", "").startswith("castile|"))
+    ara = next(p["cls"] for p in st["pending"]["avail"] if p.get("cls", "").startswith("aragon|"))
+    with pytest.raises(E.Refused, match="evenly"):
+        E.answer(port, "spain", "losses", {"picks": [{"cls": cas, "n": 3}]})
+    E.answer(port, "spain", "losses", {"picks": [{"cls": cas, "n": 1}, {"cls": ara, "n": 2}]})
+    assert port.logged("tm_engage_losses")[-1]["lost"] == "1R Castile + 2R Aragon"
