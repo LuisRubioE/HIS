@@ -1247,15 +1247,38 @@ function onPlaceClick(id) {
 // The dungeons and the Garrison against England are drawn on the Power Boards
 // (a click there opens the box here); the move list still offers them.
 const ON_POWER_BOARD = (id) => /^dungeon\./.test(id) || id === 'england_garrison';
+// A war's card on the table (the moderator, 17 Dec 2026): its box becomes the card, with
+// the troops laid over it, as at the table. Which cards are on the table: the active
+// events (fetched with each load of the game: loadOnTable).
+const WAR_CARD = { war_burgundy: 'TM-016', war_brittany: 'TM-017', tribal_insurrection: 'TM-024', ottoman_venetian_war: 'TM-129' };
+let _onTable = { game: null, nids: new Set() };
+function loadOnTable() {
+  const gid = S.game?.id;
+  S.ctx?.api?.getActiveEvents?.(gid).then(evs => {
+    const nids = new Set((evs || []).map(e => e.card?.card_natural_id).filter(Boolean));
+    const was = [..._onTable.nids].sort().join(), now = [...nids].sort().join();
+    _onTable = { game: gid, nids };
+    if (was !== now) renderBoxes();
+  }).catch(() => {});
+}
 function renderBoxes() {
   if (_poolOpen) renderPool();
   const host = document.getElementById('tm-boxes');
   if (!host) return;
+  const onTable = _onTable.game === S.game?.id ? _onTable.nids : new Set();
   host.innerHTML = S.def.virtualBoxes.filter(b => !ON_POWER_BOARD(b.id)).map(b => {
     const ms = S.markers.filter(m => m.space === b.id);
+    const ctrs = ms.length ? ms.map(m => ctrImg(m, 30)).join('') : '<span class="text-muted text-xs">empty</span>';
+    const nid = WAR_CARD[b.id];
+    if (nid && onTable.has(nid)) {
+      return `<button class="tm-vbox tm-vbox-card ${S.place === b.id ? 'active' : ''}" data-box="${b.id}"
+        title="${ESC(b.name)} (${nid}): on the table">
+        <img class="tm-vbox-face" data-tmcard="${nid}" src="/castle/static/img/tm-cards/${nid}.webp" alt="${ESC(b.name)}" loading="lazy">
+        <span class="tm-vbox-ctrs">${ms.length ? ms.map(m => ctrImg(m, 30)).join('') : ''}</span></button>`;
+    }
     return `<button class="tm-vbox ${S.place === b.id ? 'active' : ''}" data-box="${b.id}">
       <span class="tm-vbox-name">${ESC(b.name)}</span>
-      <span class="tm-vbox-ctrs">${ms.length ? ms.map(m => ctrImg(m, 30)).join('') : '<span class="text-muted text-xs">empty</span>'}</span></button>`;
+      <span class="tm-vbox-ctrs">${ctrs}</span></button>`;
   }).join('');
   host.querySelectorAll('[data-box]').forEach(b => b.addEventListener('click', () => onPlaceClick(b.dataset.box)));
 }
@@ -3571,6 +3594,7 @@ export async function renderTmMap(game, ctx) {
   renderPanel(); renderBoxes(); renderEngage(); renderImpulse(); renderPool(); renderPlague(); renderEvent();
   refreshWinAlert();
   loadFaces();
+  loadOnTable();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;

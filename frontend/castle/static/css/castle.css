@@ -1901,12 +1901,20 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .tm-add summary { cursor: pointer; font-weight: 600; padding: .3rem 0; color: var(--rubric); }
 .tm-msg { color: var(--rubric); font-size: .84rem; margin-top: .3rem; }
 .tm-boxes-head { margin: .55rem 0 .25rem; text-transform: uppercase; letter-spacing: .08em; }
-.tm-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .45rem; }
+.tm-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .45rem; align-items: start; }
 .tm-vbox { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; text-align: left; cursor: pointer;
   background: var(--vellum); border: 1px solid var(--border); border-radius: 6px; padding: .4rem .5rem; color: var(--ink); font: inherit; }
 .tm-vbox:hover, .tm-vbox.active { border-color: var(--rubric); }
 .tm-vbox-name { font-weight: 600; font-size: .8rem; }
 .tm-vbox-ctrs img { margin-right: 2px; }
+/* a war's card on the table: the card, the troops over its lower half */
+.tm-vbox-card { position: relative; padding: 0; overflow: hidden; width: 190px; aspect-ratio: 407 / 568;
+  background: #000; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.tm-vbox-card .tm-vbox-face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tm-vbox-card .tm-vbox-ctrs { position: absolute; left: 0; right: 0; bottom: 0; padding: .3rem .3rem .35rem;
+  display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; background: rgba(20,14,6,.45); }
+.tm-vbox-card .tm-vbox-ctrs:empty { display: none; }
+.tm-vbox-card.active { outline: 2px solid var(--rubric); outline-offset: -2px; }
 
 /* PIP: the place panel and the off-board boxes share the TM map's look */
 .pip-find { position: relative; flex: 0 1 190px; min-width: 120px; }

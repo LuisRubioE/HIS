@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=148';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=149';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -9862,7 +9862,7 @@ function _formatLogEntryText(e) {
     case 'headlines_submission':      return `${f(d.faction)} ${d.updated ? 'updated' : 'submitted'} their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
     case 'headlines_revealed': {
       const rows = (d.order || []).map(r =>
-        `<div style="margin-left:1rem">#${r.rank ?? '?'} ${f(r.faction)} · Headline: <strong>${esc(r.headline_card_name || '?')}</strong> · Support: ${esc(r.support_card_name || '?')} <span class="text-muted text-xs">(${r.support_cp ?? '?'} CP)</span></div>`
+        `<div style="margin-left:1rem">#${r.rank ?? '?'} ${f(r.faction)} · Headline: <strong${_hlCard(r.headline_card_natural_id)}>${esc(r.headline_card_name || '?')}</strong> · Support: <span${_hlCard(r.support_card_natural_id)}>${esc(r.support_card_name || '?')}</span> <span class="text-muted text-xs">(${r.support_cp ?? '?'} CP)</span></div>`
       ).join('');
       return `<strong>Headlines revealed</strong>${rows}`;
     }
@@ -12309,6 +12309,9 @@ function _renderHeadlinesPending(phase, meFac, isMod) {
     </div>`;
 }
 
+// A Headline or Support card's name that shows the card's picture on hover (TM only: _tmCardHover)
+const _hlCard = (nid) => (nid && /^TM-\d{3}$/.test(nid)) ? ` data-tmcard="${esc(nid)}"` : '';
+
 function _renderHeadlinesRevealed(phase, meFac, isMod) {
   const ordered = [...phase.submissions].sort((a, b) => (a.rank || 99) - (b.rank || 99));
   const meIsCurrent = phase.current_rank_faction && phase.current_rank_faction === meFac;
@@ -12317,11 +12320,12 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
   const minorChoice = phase.extra_state?.minor_power_choice;
   const rows = ordered.map(s => {
     const played = s.headline_played ? ' ✓' : (s.rank === phase.current_rank ? ' ▶' : '');
-    const supportStr = `<span class="text-muted text-xs">Support:</span> ${esc(s.support_card_name || '?')} <span class="text-muted text-xs">(${s.support_cp ?? '?'} CP)</span>`;
+    // the card's picture on hover (data-tmcard: _tmCardHover), the moderator's request of 17 Dec 2026
+    const supportStr = `<span class="text-muted text-xs">Support:</span> <span${_hlCard(s.support_card_natural_id)}>${esc(s.support_card_name || '?')}</span> <span class="text-muted text-xs">(${s.support_cp ?? '?'} CP)</span>`;
     const headlineSuffix = s.rank === 4 && s.headline_played
       ? ` <span class="text-muted text-xs">— discarded (rank 4 loses event)</span>` : '';
     const hasDetail = !!s.headline_card_description;
-    const headlineStr = `<span class="text-muted text-xs">Headline:</span> <span class="headline-card-name" style="${hasDetail ? 'cursor:pointer;text-decoration:underline dotted' : ''}" title="${hasDetail ? 'Click to expand' : ''}">${esc(s.headline_card_name || '?')}${hasDetail ? ' <span class="text-muted text-xs headline-card-toggle">▸</span>' : ''}</span>${headlineSuffix}`;
+    const headlineStr = `<span class="text-muted text-xs">Headline:</span> <span class="headline-card-name"${_hlCard(s.headline_card_natural_id)} style="${hasDetail ? 'cursor:pointer;text-decoration:underline dotted' : ''}" title="${hasDetail ? 'Click to expand' : ''}">${esc(s.headline_card_name || '?')}${hasDetail ? ' <span class="text-muted text-xs headline-card-toggle">▸</span>' : ''}</span>${headlineSuffix}`;
     const detail = hasDetail
       ? `<div class="headline-card-detail" style="display:none;margin-top:.25rem;padding:.35rem .5rem;background:var(--bg-hover);border-radius:var(--radius);border:1px solid var(--border)">
            <div class="text-xs">
@@ -12357,8 +12361,8 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
     }
     return `<div style="border-top:1px solid var(--border);padding:.3rem 0">
       <strong>#${s.rank}</strong> ${_facLabel(s.faction)}${played}<br>
-      ${supportStr}<br>
-      ${headlineStr}
+      ${headlineStr}<br>
+      ${supportStr}
       ${detail}
       ${extra}
     </div>`;
@@ -12415,7 +12419,7 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
 function _renderHeadlinesCompleted(phase) {
   const ordered = [...phase.submissions].sort((a, b) => (a.rank || 99) - (b.rank || 99));
   const lines = ordered.map(s =>
-    `<div>#${s.rank} ${_facLabel(s.faction)} · ${esc(s.headline_card_name || '?')} (CP ${s.support_cp ?? '?'})</div>`
+    `<div>#${s.rank} ${_facLabel(s.faction)} · <span${_hlCard(s.headline_card_natural_id)}>${esc(s.headline_card_name || '?')}</span> (CP ${s.support_cp ?? '?'})</div>`
   ).join('');
   const minorChoice = phase.extra_state?.minor_power_choice;
   return `
