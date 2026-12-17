@@ -1450,7 +1450,7 @@ async function openWindowConfig(focus) {
   };
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Response cards management (${ESC(PLAYER_LABEL[me])})</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:52rem">When a move, a battle, an assault or the moment before an impulse reaches a card window, it waits only for the players who want to be asked. <strong>Only when I hold a card that fits</strong> asks you only when one of your cards could be played right then. Everything starts at never (The Power of the Crown: only when held). Nobody else sees these settings, nor who a window waits for.</div>
-    ${Object.keys(cfg.always || {}).length ? `<div class="text-xs" style="margin-bottom:.5rem;max-width:52rem">⚔ The Combat cards are not response cards: in every battle of yours CASTLE asks you for them, unless your hand is empty or holds only your Home Card.</div>` : ''}
+    ${Object.keys(cfg.always || {}).length ? `<div class="text-xs" style="margin-bottom:.5rem;max-width:52rem">⚔ The Combat cards are not response cards: they have their own setting, under <strong>Combat cards management</strong>.</div>` : ''}
     <div id="tm-win-alerts">${alertsHtml()}</div>
     <datalist id="tm-win-places">${places.map(p => `<option value="${ESC(p.name)}"></option>`).join('')}</datalist>
     <div id="tm-win-groups" style="max-width:52rem"></div>
@@ -1504,6 +1504,93 @@ async function openWindowConfig(focus) {
       const out = await S.ctx.api.tmWindowConfigSet(S.game.id, me, modes, rules);
       _winAlert = Object.assign({}, _winAlert, { alerts: out.alerts || [] }); renderWinAlert(); close();
     } catch (e) { box.querySelector('#tm-win-err').textContent = 'Not saved: ' + e.message; }
+  });
+}
+// Combat cards management (the moderator's request of 17 Dec 2026): when the Combat card
+// step of a battle stops for me (private; backend windows.combat_entry). Like the response
+// cards: a mode, and conditions, any one of which is enough; a condition may also ask
+// the side I fight on and one of the Combat cards I hold.
+const COMBAT_LBL = { ask: 'in every battle of mine (bluff: a pause says nothing about my hand)', held: 'only when I hold a Combat card I could play there', never: 'never' };
+function combatRuleText(r, names) {
+  const parts = [];
+  if (r.side) parts.push(r.side === 'att' ? 'I attack' : 'I defend');
+  if ((r.cards || []).length) parts.push(`I hold ${r.cards.map(c => names[c] || c).join(' or ')}`);
+  if ((r.movers || []).length) parts.push(`${r.movers.map(p => PLAYER_LABEL[p] || p).join(' or ')} attacks`);
+  if ((r.to || []).length) parts.push(`in ${r.to.map(placeName).join(' or ')}`);
+  if (r.mine) parts.push('in a space of mine or my ally\'s');
+  if (r.min_units) parts.push(`more than ${r.min_units} attacking units`);
+  return parts.join(', ') || 'any battle';
+}
+async function openCombatConfig() {
+  const me = S.ctx.faction();
+  let cfg;
+  try { cfg = await S.ctx.api.tmWindowConfig(S.game.id, me); } catch (e) { alert('Not available: ' + e.message); return; }
+  const cb = cfg.combat || { mode: 'ask', when: [], cards: [], held: [] };
+  let mode = cb.mode || 'ask';
+  const rules = JSON.parse(JSON.stringify(cb.when || []));
+  const names = Object.fromEntries((cb.cards || []).map(c => [c.nid, c.name]));
+  const places = [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name }))]
+    .sort((x, y) => x.name.localeCompare(y.name));
+  const byName = Object.fromEntries(places.map(p => [p.name.toLowerCase(), p.id]));
+  const ruleHtml = (r, i) => `<div class="tm-win-rule" style="border:1px solid var(--border,#ccc);border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
+      <div class="tm-row"><strong style="flex:1">Condition ${i + 1}</strong><button class="btn-ghost btn-sm" data-rdel="${i}" title="Remove this condition">✕</button></div>
+      <div>I fight as: <label style="margin-right:.5rem"><input type="radio" name="tm-cc-side-${i}" data-rside="${i}" value="" ${!r.side ? 'checked' : ''}> either</label>
+        <label style="margin-right:.5rem"><input type="radio" name="tm-cc-side-${i}" data-rside="${i}" value="att" ${r.side === 'att' ? 'checked' : ''}> attacker</label>
+        <label><input type="radio" name="tm-cc-side-${i}" data-rside="${i}" value="def" ${r.side === 'def' ? 'checked' : ''}> defender</label></div>
+      <div>I hold one of: ${(cb.cards || []).map(c => `<label style="margin-right:.5rem"><input type="checkbox" data-rcard="${i}:${ESC(c.nid)}" ${(r.cards || []).includes(c.nid) ? 'checked' : ''}> ${ESC(c.name)}</label>`).join('')}<span class="text-muted">(none ticked: whatever I hold)</span></div>
+      <div>The attacker is: ${cfg.players.map(p => `<label style="margin-right:.5rem"><input type="checkbox" data-rmov="${i}:${p}" ${(r.movers || []).includes(p) ? 'checked' : ''}> ${ESC(PLAYER_LABEL[p] || p)}</label>`).join('')}<span class="text-muted">(none ticked: anyone)</span></div>
+      <div>In: ${(r.to || []).map((sid, k) => `<span class="tm-chip" style="display:inline-block;border:1px solid var(--border,#ccc);border-radius:9px;padding:0 .4rem;margin:.1rem">${ESC(placeName(sid))} <a href="#" data-rto-del="${i}:${k}" title="Remove">✕</a></span>`).join('')}
+        <input list="tm-cc-places" data-rto-in="${i}" placeholder="a space or Sea Zone" style="width:12rem"> <button class="btn-ghost btn-sm" data-rto-add="${i}">Add</button> <span class="text-muted">(none: anywhere)</span></div>
+      <div><label><input type="checkbox" data-rmine="${i}" ${r.mine ? 'checked' : ''}> in a space of mine or my ally's (controlled by us, or with our units in it)</label></div>
+      <div>The attacking formation has more than <input type="number" min="0" max="99" data-rmin="${i}" value="${r.min_units || ''}" style="width:4rem"> units <span class="text-muted">(empty: any size)</span></div>
+    </div>`;
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Combat cards management (${ESC(PLAYER_LABEL[me])})</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:52rem">Every battle, assault and naval combat has a step where each side may play Combat cards. By default CASTLE stops there for you in every battle of yours. Here you choose when it should stop for you, so the table does not wait on every battle. Nobody else sees this setting. With an empty hand, or only your Home Card, it never stops for you.</div>
+    <datalist id="tm-cc-places">${places.map(p => `<option value="${ESC(p.name)}"></option>`).join('')}</datalist>
+    <div id="tm-cc-body" style="max-width:52rem" class="text-xs"></div>
+    <div style="margin-top:.6rem;text-align:right"><span class="text-xs" id="tm-cc-err" style="color:#b00;margin-right:.5rem"></span><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-cc-save">Save</button></div>`);
+  const body = box.querySelector('#tm-cc-body');
+  const draw = () => {
+    const held = (cb.held || []).map(c => names[c] || c);
+    body.innerHTML = `<div class="tm-row"><span style="flex:1">Stop for my Combat cards:</span>
+        <select data-mode>${(cfg.modes || ['held', 'ask', 'never']).map(m => `<option value="${m}" ${mode === m ? 'selected' : ''}>${ESC(COMBAT_LBL[m] || m)}</option>`).join('')}</select></div>
+      <div class="text-muted" style="margin:.2rem 0">${held.length ? `You hold now: ${held.map(ESC).join(', ')}.` : 'You hold no Combat card now.'}</div>
+      ${mode === 'never' ? '<div class="text-muted">Set to never: CASTLE never waits for you; you may still play a Combat card while the step waits for your opponent. The conditions count only once you choose another mode.</div>' : ''}
+      ${rules.length ? `<div style="margin:.2rem 0"><strong>Only when</strong> ${rules.map(r => ESC(combatRuleText(r, names))).join(' · or · ')}</div><div class="text-muted">Any one condition is enough; the parts of a condition must all hold.</div>`
+        : '<div class="text-muted">No conditions: the mode applies to every battle of yours.</div>'}
+      ${rules.map(ruleHtml).join('')}
+      <button class="btn-ghost btn-sm" data-radd>+ Add a condition</button>`;
+  };
+  body.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.mode !== undefined) { mode = t.value; draw(); return; }
+    if (t.dataset.rside !== undefined) { const r = rules[+t.dataset.rside]; if (t.value) r.side = t.value; else delete r.side; draw(); return; }
+    if (t.dataset.rcard) { const [i, c] = t.dataset.rcard.split(':'); const r = rules[+i]; const st = new Set(r.cards || []); t.checked ? st.add(c) : st.delete(c); r.cards = [...st]; draw(); return; }
+    if (t.dataset.rmov) { const [i, p] = t.dataset.rmov.split(':'); const r = rules[+i]; const st = new Set(r.movers || []); t.checked ? st.add(p) : st.delete(p); r.movers = [...st]; draw(); return; }
+    if (t.dataset.rmine) { rules[+t.dataset.rmine].mine = t.checked; draw(); return; }
+    if (t.dataset.rmin) { rules[+t.dataset.rmin].min_units = Math.max(0, parseInt(t.value, 10) || 0); draw(); }
+  });
+  const addPlace = (i) => {
+    const inp = body.querySelector(`[data-rto-in="${i}"]`), v = (inp?.value || '').trim();
+    const sid = byName[v.toLowerCase()] || places.find(p => p.id === v)?.id;
+    if (!sid) { box.querySelector('#tm-cc-err').textContent = v ? `No space called "${v}"` : ''; return; }
+    box.querySelector('#tm-cc-err').textContent = '';
+    const r = rules[+i]; r.to = [...new Set([...(r.to || []), sid])]; draw();
+  };
+  body.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.rtoIn !== undefined) { e.preventDefault(); addPlace(e.target.dataset.rtoIn); } });
+  body.addEventListener('click', (e) => {
+    const t = e.target.closest('button, a'); if (!t) return;
+    if (t.dataset.radd !== undefined) { rules.push({}); draw(); }
+    else if (t.dataset.rdel !== undefined) { rules.splice(+t.dataset.rdel, 1); draw(); }
+    else if (t.dataset.rtoAdd !== undefined) addPlace(t.dataset.rtoAdd);
+    else if (t.dataset.rtoDel) { e.preventDefault(); const [i, k] = t.dataset.rtoDel.split(':'); rules[+i].to.splice(+k, 1); draw(); }
+  });
+  draw();
+  box.querySelector('#tm-cc-save').addEventListener('click', async () => {
+    try {
+      await S.ctx.api.tmWindowConfigSet(S.game.id, me, {}, null, { mode, when: rules });
+      close();
+    } catch (e) { box.querySelector('#tm-cc-err').textContent = 'Not saved: ' + e.message; }
   });
 }
 // A response card in my hand whose window is set to never: the game would not stop
@@ -1819,15 +1906,16 @@ function renderEngage() {
   const on = (gv.tm_rules || {}).engagement !== false;   // on unless the moderator switched it off
   const enf = (gv.tm_rules || {}).enforce !== false;     // the rules enforced for the players (G3 "exige")
   const meP = S.ctx.faction();
-  const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="Response cards management: when the response card windows of a move into the enemy and of a battle stop for you (private)">Response cards management ⚙</button>` : '';
+  const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="Response cards management: when the response card windows of a move into the enemy and of a battle stop for you (private)">Response cards management ⚙</button> <button class="btn-ghost btn-sm" id="tm-cc-cfg" title="Combat cards management: when the Combat card step of your battles stops for you (private)">Combat cards management ⚔</button>` : '';
   if (!st) {
     // piracy and assaults are played only from the action menu, with an impulse's CP (owner, 14 Dec)
-    box.innerHTML = (cfgBtn ? `<div class="tm-row text-xs tm-my-cards"><span class="text-muted">🃏 Your response cards: when CASTLE stops to ask you (private)</span><span class="tm-acts">${cfgBtn}</span></div>` : '')
+    box.innerHTML = (cfgBtn ? `<div class="tm-row text-xs tm-my-cards"><span class="text-muted">🃏 Your response and Combat cards: when CASTLE stops to ask you (private)</span><span class="tm-acts">${cfgBtn}</span></div>` : '')
       + (mod && !ro ? `<div class="tm-row text-xs">${mod && !ro ? `<details class="tm-mod-sw"><summary class="text-muted">⚙ Moderator switches${on && enf ? '' : ' <strong>(something is off)</strong>'}</summary>
       <label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14)</label><br>
       <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label></details>` : ''}
       </div>` : '');
     box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
+    box.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
     renderPassage(box);
@@ -1957,6 +2045,7 @@ function renderEngage() {
   }
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
   box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
+  box.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
   renderSieges(box);
   renderPassage(box);
   box.querySelectorAll('[data-dismount]').forEach(b => b.addEventListener('click', async () => {

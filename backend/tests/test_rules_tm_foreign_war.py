@@ -110,3 +110,66 @@ def test_the_defender_bonus_switch():
     f = {"reg": 2, "mil": 0, "cav": 0, "art": 0, "br": 0, "leaders": [], "total": 2}
     assert B.side_dice(f, "def", True, False, [], [], "france")["n"] == 4
     assert B.side_dice(f, "def", True, False, [], [], "france", bonus=False)["n"] == 2
+
+
+def test_a_war_won_sends_its_card_to_its_pile():
+    """The moderator, 17 Dec 2026: the card stays on the table while the war lasts and
+    leaves it by itself when the war is won; the journal says where it went."""
+    class P(Fake):
+        over = []
+
+        def war_card_over(self, nid):
+            self.over.append(nid)
+            return "discarded"
+    gv = _gv(france=[("war_burgundy", 3, "france.inf.1")], independent=[("war_burgundy", 2, IND)])
+    port = P(gv, dice=[6, 6, 1, 1, 1])
+    _walk(port, F.start(port, "war_burgundy", "france"), {}, stop=("battle",))
+    assert port.over == ["TM-016"] and port.logged("tm_foreign_war_end")[0]["card"] == "discarded"
+    # a war that goes on keeps its card on the table
+    gv = _gv(france=[("war_burgundy", 3, "france.inf.1")], independent=[("war_burgundy", 3, IND)])
+    port = P(gv, dice=[1, 1, 1, 6, 1, 1])
+    port.over = []
+    _walk(port, F.start(port, "war_burgundy", "france"), {}, stop=("battle",))
+    assert port.over == [] and "card" not in port.logged("tm_foreign_war_end")[0]
+
+
+def test_the_war_card_goes_to_discard_then_removed_and_only_the_moderator_moves_it(new_game, admin_api, player_api, db):
+    """TM-016 (two-phase): discarded the first time its war is won, removed the second.
+    A player may not resolve a card on the table; the moderator may, and may put a card
+    discarded by mistake back on the table (its resolution undone)."""
+    from app.castle import models as cm
+    from app.castle.games.tm.engagement_db import DbPort
+    from tests.conftest import FACTIONS
+    gid = new_game("tm")["id"]
+    game = db.get(cm.CastleGame, gid)
+    card = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-016").first()
+    if card is None:
+        card = cm.CastleCard(game_type_code="tm", card_natural_id="TM-016", name="War against Burgundy",
+                             card_type="mandatory", deck_type="main", ops_value=2, after_event_action="sometimes")
+        db.add(card)
+        db.flush()
+    inst = db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, card_id=card.id).first()
+    if inst is None:
+        inst = cm.CastleGameCardInstance(game_id=gid, card_id=card.id, deck_type="main", state="in_play")
+        db.add(inst)
+    inst.state, inst.held_by_player_id = "in_play", None
+    db.commit()
+    france = player_api(f"p{FACTIONS['tm'].index('france') + 1}")
+    r = france("POST", f"/games/{gid}/active-events/{inst.id}/resolve", json={"action": "discard"}, ok=False)
+    assert r.status_code == 403
+    port = DbPort(db, game, None, "CASTLE")
+    assert port.war_card_over("TM-016") == "discarded"
+    db.commit()
+    # discarded by mistake: the moderator puts it back on the table, and the count is undone
+    admin_api("POST", f"/games/{gid}/admin/move-card", json={"instance_id": inst.id, "target_state": "in_play"})
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert db.get(cm.CastleGameCardInstance, inst.id).state == "in_play"
+    port = DbPort(db, game, None, "CASTLE")
+    assert port.war_card_over("TM-016") == "discarded"           # still its first resolution
+    db.commit()
+    inst = db.get(cm.CastleGameCardInstance, inst.id)
+    inst.state = "in_play"                                       # drawn and played again
+    db.commit()
+    assert DbPort(db, db.get(cm.CastleGame, gid), None, "CASTLE").war_card_over("TM-016") == "removed"
+    assert port.war_card_over("TM-016") is None                  # no longer on the table

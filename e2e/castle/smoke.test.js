@@ -274,6 +274,27 @@ async function openCaravan(page) {
   await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
 }
 
+// TM: Combat cards management (17 Dec 2026): the dialog opens, a mode and a condition
+// (I defend) are saved, and come back when it opens again.
+async function checkTmCombatCardsManagement(page) {
+  const btn = page.locator('#tm-cc-cfg');
+  await btn.waitFor({ timeout: 10000 });
+  await btn.click();
+  await page.locator('#tm-cc-save').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('#tm-cc-body select[data-mode]').inputValue(), 'ask', 'Combat cards: asked by default');
+  await page.locator('#tm-cc-body select[data-mode]').selectOption('held');
+  await page.locator('#tm-cc-body [data-radd]').click();
+  await page.locator('#tm-cc-body input[data-rside="0"][value="def"]').check();
+  await page.locator('#tm-cc-save').click();
+  await page.locator('#tm-cc-save').waitFor({ state: 'detached', timeout: 10000 });
+  await btn.click();
+  await page.locator('#tm-cc-save').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('#tm-cc-body select[data-mode]').inputValue(), 'held', 'Combat cards: the mode was saved');
+  assert.ok(await page.locator('#tm-cc-body input[data-rside="0"][value="def"]').isChecked(), 'Combat cards: the condition was saved');
+  await page.locator('[data-cancel]').last().click();
+  await page.locator('#tm-cc-save').waitFor({ state: 'detached', timeout: 10000 });
+}
+
 // TM: the moderator acting for a player sees that player's options on the map, not his
 // own corrections (the moderator, 17 Dec 2026); back on his own seat they return.
 async function checkTmActingForAPlayer(page) {
@@ -290,6 +311,7 @@ async function checkTmActingForAPlayer(page) {
   await page.waitForFunction(() => document.querySelector('#act-as')?.value === 'spain', null, { timeout: 15000 });
   await page.locator('#tm-board-canvas').waitFor({ timeout: 15000 });
   assert.equal(await picker(), 0, 'acting for Spain: no control picker');
+  await checkTmCombatCardsManagement(page);
   await page.locator('#act-as').selectOption('moderator');
   await page.waitForFunction(() => document.querySelector('#act-as')?.value === 'moderator', null, { timeout: 15000 });
   assert.equal(await picker(), 1, 'on his own seat the moderator has the picker');

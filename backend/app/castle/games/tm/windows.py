@@ -164,6 +164,28 @@ def group_from_turn(from_turn: Dict[str, int]) -> Dict[str, int]:
 # asked there, whatever they hold. Not a setting, so no alert either. Except a
 # player whose hand is empty or holds only their Home Card: no pause for them.
 ALWAYS = {"combat": "Combat cards, in a battle of mine (always asked)"}
+# The moderator's request of 17 Dec 2026: the Combat cards get a management of their
+# own (Combat cards management), like the response cards. Its mode starts at "ask"
+# (asked in every battle, as before); a player may choose "held" (only when I hold a
+# Combat card that fits) or "never", and conditions: the response cards' parts and
+# two more, the side I fight on and the Combat cards I hold.
+COMBAT_GROUP = "combat_cards"   # not "combat": a "never" stored there before 12 Dec 2026 must stay void
+COMBAT_DEFAULT = "ask"
+COMBAT_PARTS = ("movers", "to", "mine", "min_units", "side", "cards")
+COMBAT_LABEL = "Combat cards, at the step of each battle where they are declared (yours as attacker or defender)"
+SIDES = ("att", "def")
+
+
+def combat_entry(gv: dict, player: str) -> tuple:
+    raw = _raw(gv, player).get(COMBAT_GROUP)
+    if isinstance(raw, dict):
+        mode = raw.get("mode")
+        return (mode if mode in MODES else COMBAT_DEFAULT), clean_rules(raw.get("when"))
+    return (raw if raw in MODES else COMBAT_DEFAULT), []
+
+
+def _side(step: str) -> Optional[str]:
+    return "att" if step.endswith("catt") else "def" if step.endswith("cdef") else None
 
 
 def is_window(st: Optional[dict]) -> bool:
@@ -212,6 +234,12 @@ def clean_rule(r) -> Optional[dict]:
         out["to"] = to
     if r.get("mine") is True:
         out["mine"] = True
+    side = r.get("side")
+    if side in ("att", "def"):
+        out["side"] = side
+    cards = sorted({c for c in (r.get("cards") or []) if c in COMBAT})
+    if cards:
+        out["cards"] = cards
     try:
         n = int(r.get("min_units") or 0)
     except (TypeError, ValueError):
@@ -277,12 +305,31 @@ def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
     return cards
 
 
+def matches_combat(gv: dict, st: dict, player: str, rule: dict, holds: Callable[[str, str], bool]) -> bool:
+    if not matches(gv, st, player, rule):
+        return False
+    if rule.get("side") and _side(st["step"]) != rule["side"]:
+        return False
+    if rule.get("cards") and not any(c in fits(st["step"], player) and holds(player, c) for c in rule["cards"]):
+        return False
+    return True
+
+
 def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool],
           has_cards: Optional[Callable[[str], bool]] = None) -> bool:
     step = st["step"]
     if WINDOWS[step][0] in ALWAYS:
         # 12 Dec 2026: no pause for a player with no card in hand, or only their Home Card
-        return has_cards is None or has_cards(player)
+        if has_cards is not None and not has_cards(player):
+            return False
+        mode, when = combat_entry(gv, player)          # Combat cards management (17 Dec 2026)
+        if mode == "never":
+            return False
+        if when and not any(matches_combat(gv, st, player, r, holds) for r in when):
+            return False
+        if mode == "ask":
+            return True
+        return any(holds(player, c) for c in fits(step, player))
     g = WINDOWS[step][0]
     if ONLY.get(g, player) != player:
         return False

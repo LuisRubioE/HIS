@@ -11791,6 +11791,20 @@ def move_card_admin(
     card_instance.state = target_state
     card_instance.held_by_player_id = target_player.id if target_player else None
     card_instance.loot_container = loot_container_value
+    if (game.game_type_code == "tm" and target_state == "in_play" and old_state in ("discarded", "removed")
+            and card_instance.card.card_natural_id in TM_TWO_PHASE_CARDS):
+        # a card put back on the table by mistake undoes its resolution: the next one is
+        # counted again from there (a War against Burgundy discarded by accident, 17 Dec 2026)
+        gv = dict(game.game_variables or {})
+        counts = gv.get("tm_resolve_counts")
+        counts = dict(counts) if isinstance(counts, dict) else _tm_resolve_counts_from_log(db, game.id)
+        k = str(card_instance.id)
+        if int(counts.get(k, 0)) > 0:
+            counts[k] = int(counts[k]) - 1
+            gv["tm_resolve_counts"] = counts
+            game.game_variables = gv
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
     if target_state == "in_deck":
         card_instance.draw_order = None
         card_instance.drawn_at = None

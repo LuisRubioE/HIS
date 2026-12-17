@@ -1836,6 +1836,12 @@ def resolve_active_event(
     )
     if not inst:
         raise HTTPException(404, "Card instance not found")
+    if game.game_type_code == "tm" and not any(p.user_id == current_user.id and p.faction == "moderator"
+                                               for p in game.players):
+        # TM: a card on the table leaves it by itself when its event is over (a foreign war
+        # won goes to its pile, 20.9); only the moderator corrects it (17 Dec 2026)
+        raise HTTPException(403, "A card on the table leaves it by itself when its event is over; "
+                                 "only the moderator moves it by hand")
     try:
         deck_engine.resolve_active_event(
             db, game, inst, data.action, current_user.id, current_user.display_name,

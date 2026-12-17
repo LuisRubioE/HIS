@@ -300,6 +300,18 @@ def test_the_routes(new_game, admin_api, player_api, db):
     got = spain("GET", f"/games/{gid}/tm/window-config", params={"faction": "spain"}).json()
     assert got["conditions"]["rains"] == [{"movers": ["portugal"], "min_units": 3}] and isinstance(got["alerts"], list)
     spain("POST", f"/games/{gid}/tm/window-config", params={"faction": "spain"}, json={"conditions": {"rains": []}})
+    # Combat cards management (17 Dec 2026): its own mode and conditions, cleaned; the rest untouched
+    got = spain("GET", f"/games/{gid}/tm/window-config", params={"faction": "spain"}).json()
+    assert got["combat"]["mode"] == "ask" and got["combat"]["when"] == [] and "side" in got["combat"]["parts"]
+    out = spain("POST", f"/games/{gid}/tm/window-config", params={"faction": "spain"},
+                json={"combat": {"mode": "held", "when": [{"side": "def", "cards": ["TM-043", "TM-1"]}]}}).json()
+    assert out["combat"]["mode"] == "held" and out["combat"]["when"] == [{"side": "def", "cards": ["TM-043"]}]
+    assert out["settings"]["before_battle"] == "ask"
+    out = spain("POST", f"/games/{gid}/tm/window-config", params={"faction": "spain"},
+                json={"settings": {"rains": "held"}}).json()
+    assert out["combat"]["mode"] == "held" and out["combat"]["when"] == [{"side": "def", "cards": ["TM-043"]}]
+    spain("POST", f"/games/{gid}/tm/window-config", params={"faction": "spain"},
+          json={"settings": {"rains": "never"}, "combat": {"mode": "ask", "when": []}})
     r = spain("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "spain"}).json()
     assert r["engagement"]["step"] == "b_resp" and r["engagement"]["waiting"] == [] and r["engagement"]["hidden_wait"]
     game = admin_api("GET", f"/games/{gid}").json()
@@ -572,17 +584,47 @@ def test_a_loss_the_counters_cannot_show_costs_more_units():
     assert not SP.overdrawn(gv2["tm_markers"])
 
 
-def test_the_combat_cards_are_always_asked_and_never_a_setting():
-    """The owner's decision of 12 December 2026: Combat cards are not response
-    cards; both sides of a battle are always asked for them, whatever they hold."""
+def test_the_combat_cards_are_asked_by_default_and_an_old_setting_counts_for_nothing():
+    """12 Dec 2026: Combat cards are not response cards; both sides are asked by default.
+    A "never" stored under the old group name "combat" counts for nothing."""
     from app.castle.games.tm import windows as W
     assert "combat" not in W.GROUPS and "combat" in W.ALWAYS
-    gv = {"tm_window_cfg": {"spain": {"combat": "never"}}}               # an old setting counts for nothing
+    gv = {"tm_window_cfg": {"spain": {"combat": "never"}}}
     assert "combat" not in W.config(gv, "spain")
     for step in ("b_catt", "b_cdef", "a_catt", "a_cdef", "n_catt", "n_cdef"):
         assert W.wants(gv, {"step": step}, "spain", lambda p, c: False)
         assert W.wants({}, {"step": step}, "france", lambda p, c: False)
     assert W.alerts({}, "spain", ["TM-042", "TM-043", "TM-044", "TM-045", "TM-046"]) == []
+
+
+def test_combat_cards_management_modes_and_conditions():
+    """The moderator's request of 17 Dec 2026: ask (default), held, never, and conditions
+    on the side and on the Combat cards held."""
+    from app.castle.games.tm import windows as W
+    cfg = lambda v: {"tm_window_cfg": {"spain": {W.COMBAT_GROUP: v}}}
+    none = lambda p, c: False
+    h043 = lambda p, c: c == "TM-043"
+    att, dfn = {"step": "b_catt", "mover": "spain"}, {"step": "b_cdef", "mover": "france"}
+    assert not W.wants(cfg("never"), att, "spain", h043)
+    assert W.wants(cfg("ask"), att, "spain", none)
+    assert not W.wants(cfg("held"), att, "spain", none) and W.wants(cfg("held"), att, "spain", h043)
+    # TM-044 is a defender's card: holding it alone does not ask the attacker
+    assert not W.wants(cfg("held"), att, "spain", lambda p, c: c == "TM-044")
+    assert W.wants(cfg("held"), dfn, "spain", lambda p, c: c == "TM-044")
+    # only when I defend
+    d = cfg(W.stored("ask", [{"side": "def"}]))
+    assert not W.wants(d, att, "spain", none) and W.wants(d, dfn, "spain", none)
+    # only when I hold TM-043
+    c = cfg(W.stored("ask", [{"cards": ["TM-043", "TM-999"]}]))
+    assert W._raw(c, "spain")[W.COMBAT_GROUP]["when"] == [{"cards": ["TM-043"]}]
+    assert not W.wants(c, att, "spain", lambda p, x: x == "TM-042") and W.wants(c, att, "spain", h043)
+    # any rule is enough: when I defend, or when I hold TM-043
+    either = cfg(W.stored("ask", [{"side": "def"}, {"cards": ["TM-043"]}]))
+    assert W.wants(either, dfn, "spain", none) and W.wants(either, att, "spain", h043)
+    assert not W.wants(either, att, "spain", none)
+    # the empty hand still skips the pause whatever the mode
+    assert not W.wants(cfg("ask"), att, "spain", none, lambda p: False)
+    assert W.combat_entry({}, "spain") == ("ask", [])
 
 
 def test_no_combat_card_pause_for_an_empty_hand_or_only_the_home_card():

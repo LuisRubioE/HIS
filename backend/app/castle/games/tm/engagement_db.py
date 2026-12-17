@@ -1,7 +1,7 @@
 """The database side of games/tm/engagement.py: the game's variables, its
 players, the dice, the hands and the journal."""
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 
 from ... import deck_engine as de
 from ... import models as m
@@ -51,6 +51,21 @@ class DbPort:
         return (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
                 .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "in_hand",
                         m.CastleGameCardInstance.held_by_player_id == pl.id, m.CastleCard.card_natural_id == nid).first())
+
+    def war_card_over(self, nid: str) -> Optional[str]:
+        """A Foreign War won (20.9): its card leaves the table for its pile, by the card's
+        own rule (TM-016 and TM-017: discarded the first time, removed the second;
+        TM-024: always discarded). The pile it went to, or None if it was not on the table."""
+        inst = (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "in_play",
+                        m.CastleCard.card_natural_id == nid).first())
+        if inst is None:
+            return None
+        allowed = de.valid_resolve_actions(self.db, inst) or ["discard"]
+        action = "remove" if allowed == ["remove"] else "discard"
+        de.resolve_active_event(self.db, self.game, inst, action, self.uid, self.uname or "CASTLE",
+                                notes="the Foreign War is over (20.9)")
+        return "removed" if action == "remove" else "discarded"
 
     def holds(self, faction: str, nid: str) -> bool:
         return self._card(faction, nid) is not None

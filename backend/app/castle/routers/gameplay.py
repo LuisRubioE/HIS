@@ -2205,6 +2205,7 @@ def tm_holy_war_post(game_id: int, body: _TmHolyWarIn, db: Session = Depends(get
 class _TmWindowCfgIn(BaseModel):
     settings: dict = {}
     conditions: Optional[dict] = None     # {group: [rule, ...]} (windows.clean_rule); None leaves them as they are
+    combat: Optional[dict] = None         # {mode, when}: Combat cards management; None leaves it as it is
 
 
 def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
@@ -2227,7 +2228,15 @@ def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
         cards = [c for step in steps for c in W.WINDOWS[step][1]]
         fit = [c for c in dict.fromkeys(cards) if c in names and playable(faction, c)]
         gate = {"next": g["next"], "kind": g.get("kind") or "impulse", "cards": [{"nid": c, "name": names[c]} for c in fit]}
-    return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "alerts": alerts, "assault_cards": held,
+    cmode, cwhen = W.combat_entry(gv, faction)
+    cnames = {i.card_natural_id: i.name for i in db.query(castle_models.CastleCard)
+              .filter(castle_models.CastleCard.game_type_code == "tm", castle_models.CastleCard.card_natural_id.in_(W.COMBAT))}
+    combat = {"mode": cmode, "when": cwhen, "label": W.COMBAT_LABEL, "parts": list(W.COMBAT_PARTS),
+              "cards": [{"nid": c, "name": cnames.get(c, c)} for c in W.COMBAT
+                        if not (c == "TM-045" and faction == "muslim")],
+              "held": [c for c in W.COMBAT if c in names]}
+    return {"settings": W.config(gv, faction), "conditions": W.conditions(gv, faction), "combat": combat,
+            "alerts": alerts, "assault_cards": held,
             "pass_plan": (gv.get("tm_pass_plan") or {}).get(faction),    # a pass decided ahead (deck_engine.tm_pass)
             "turn": turn, "group_from_turn": W.group_from_turn(from_turn), "group_labels": W.labels(turn, from_turn),
             "from_hand": W.from_hand(faction, turn, from_turn), "gate": gate}
@@ -2266,8 +2275,15 @@ def tm_window_config_set(
     modes.update({g: m for g, m in (body.settings or {}).items() if g in W.GROUPS and m in W.MODES})
     if body.conditions is not None:
         rules.update({g: W.clean_rules(r) for g, r in body.conditions.items() if g in W.GROUPS})
+    cmode, cwhen = W.combat_entry(gv, faction)
+    if body.combat is not None:
+        if body.combat.get("mode") in W.MODES:
+            cmode = body.combat["mode"]
+        if "when" in body.combat:
+            cwhen = W.clean_rules(body.combat.get("when"))
     allcfg = dict(gv.get(W.PRIVATE_KEY) or {})
     allcfg[faction] = {g: W.stored(modes[g], rules[g]) for g in W.GROUPS}
+    allcfg[faction][W.COMBAT_GROUP] = W.stored(cmode, cwhen)
     gv[W.PRIVATE_KEY] = allcfg
     deck_engine._tm_save_gv(db, game, gv)
     db.commit()

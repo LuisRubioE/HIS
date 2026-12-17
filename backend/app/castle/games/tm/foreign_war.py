@@ -25,9 +25,9 @@ from . import engagement as E
 from . import moves as mv
 
 WARS = {
-    "war_burgundy": {"power": "france", "vp": "vp_burgundy_war", "label": "War against Burgundy"},
-    "war_brittany": {"power": "france", "vp": "vp_brittany_war", "label": "War in Brittany (Mad War)"},
-    "tribal_insurrection": {"power": "portugal", "vp": "vp_tribal", "label": "Tribal Insurrection"},
+    "war_burgundy": {"power": "france", "vp": "vp_burgundy_war", "label": "War against Burgundy", "card": "TM-016"},
+    "war_brittany": {"power": "france", "vp": "vp_brittany_war", "label": "War in Brittany (Mad War)", "card": "TM-017"},
+    "tribal_insurrection": {"power": "portugal", "vp": "vp_tribal", "label": "Tribal Insurrection", "card": "TM-024"},
 }
 PORTUGAL_HOME_ORDER = ("lisbon", "oporto", "coimbra", "ceuta")
 
@@ -143,6 +143,12 @@ def finish(port, st: dict) -> dict:
             rep["vp"] = 1
     st["step"], st["waiting"], st["pending"] = "done", [], None
     port.save_gv(dict(gv, tm_engagement=st))
+    if not left:
+        # the card leaves the table by itself, to its pile (the moderator, 17 Dec 2026)
+        over = getattr(port, "war_card_over", None)
+        pile = over(w["card"]) if over else None
+        if pile:
+            rep["card"] = pile
     port.log("tm_foreign_war_end", rep)
     port.log("tm_engage_end", {"id": st["id"], "result": f"{w['label']}: " + ("won" if not left else "the war goes on")})
     return st

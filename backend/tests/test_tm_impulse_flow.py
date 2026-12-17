@@ -365,7 +365,11 @@ def test_espionage_is_played_in_the_headline_phase(new_game, player_api, db):
         cs = [i for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand",
                                                                         held_by_player_id=ps[f].id)
               if i.deck_type == "main" and i.id != esp.id]
-        return cs[0].id, cs[1].id
+        # a dealt card the slots take (the Muslim's pick can leave one they refuse first in line)
+        from app.castle.games.tm.headlines import HEADLINE_ALLOWED_TYPES as HA, SUPPORT_ALLOWED_TYPES as SA
+        h = next(i for i in cs if (i.card.card_type or "") in HA)
+        s = next(i for i in cs if i.id != h.id and (i.card.card_type or "") in SA)
+        return h.id, s.id
 
     fh, fs = two("france")
     france("POST", f"/games/{gid}/tm/headlines/submit", params={"faction": "france"},

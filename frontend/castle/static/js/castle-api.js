@@ -486,8 +486,10 @@ const CastleAPI = {
   async tmWindowConfig(gameId, faction) {
     return _request('GET', `/games/${gameId}/tm/window-config?faction=${encodeURIComponent(faction)}`);
   },
-  async tmWindowConfigSet(gameId, faction, settings, conditions) {
-    return _request('POST', `/games/${gameId}/tm/window-config?faction=${encodeURIComponent(faction)}`, { settings, conditions });
+  async tmWindowConfigSet(gameId, faction, settings, conditions, combat = null) {
+    const body = { settings, conditions };
+    if (combat) body.combat = combat;
+    return _request('POST', `/games/${gameId}/tm/window-config?faction=${encodeURIComponent(faction)}`, body);
   },
   async tmAssault(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

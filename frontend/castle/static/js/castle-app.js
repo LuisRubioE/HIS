@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=110';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=147';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=111';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=148';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -6898,6 +6898,7 @@ function renderActiveEvents(events) {
   // "can moderate this table" test used elsewhere, so a table with no
   // moderator seat still has someone able to unstick the election.
   const canModerate = !isObserver && activeFaction === 'moderator';
+  const tmMod = canModerate && currentGame?.game_type_code === 'tm';
   for (const inst of events) {
     const c = inst.card;
     const isPolish = c.card_natural_id === 'VQ-086';
@@ -6947,10 +6948,11 @@ function renderActiveEvents(events) {
       div.innerHTML = `
         <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}</div>
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
-        ${!isObserver ? `<div class="active-event-actions">
-          ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>` : ''}
-          ${showRemove ? `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>` : ''}
-        </div>` : ''}`;
+        ${!isObserver && (currentGame?.game_type_code !== 'tm' || canModerate) ? `<div class="active-event-actions">
+          ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}"${tmMod ? ' title="Moderator correction: CASTLE moves it to its pile when its event is over"' : ''}>→ Discard${tmMod ? ' (moderator)' : ''}</button>` : ''}
+          ${showRemove ? `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}"${tmMod ? ' title="Moderator correction"' : ''}>→ Remove${tmMod ? ' (moderator)' : ''}</button>` : ''}
+        </div>` : ''}
+        ${currentGame?.game_type_code === 'tm' && !canModerate ? '<div class="text-xs text-muted" style="margin-top:.2rem">On the table until its event is over; CASTLE then moves it to its pile.</div>' : ''}`;
     }
     bar.appendChild(div);
   }
@@ -7448,6 +7450,8 @@ function renderInfoPanel(game, deckState) {
       { label: '→ Deck (top)', state: 'in_deck', pos: 'top' },
       { label: '→ Remove', state: 'removed' },
       ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
+      // a card that left the table by mistake goes back to the Active Events (17 Dec 2026)
+      ...(game.game_type_code === 'tm' ? [{ label: '→ Back on the table', state: 'in_play' }] : []),
     ] : [];
 
     const _playerRetrieve = (!isObserver && activeFaction && !_isModerating && game.game_type_code !== 'tm')
@@ -10467,7 +10471,7 @@ function _formatLogEntryText(e) {
       return `⚔ ${f(d.player)} fights the ${esc(d.war)} (20.9): ${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}`;
     case 'tm_foreign_war_end':
       return d.won
-        ? `🏆 ${esc(d.war)} won by ${f(d.player)}${d.vp ? ': 1 War Winner VP' : ''}${d.home ? `; ${esc(d.what || 'the units')} back to ${esc(d.home)}` : ''}${d.stay ? `; ${esc(d.stay)}` : ''}${d.others ? `; still on the card: ${esc(d.others)} (the moderator moves them)` : ''}`
+        ? `🏆 ${esc(d.war)} won by ${f(d.player)}${d.vp ? ': 1 War Winner VP' : ''}${d.home ? `; ${esc(d.what || 'the units')} back to ${esc(d.home)}` : ''}${d.stay ? `; ${esc(d.stay)}` : ''}${d.others ? `; still on the card: ${esc(d.others)} (the moderator moves them)` : ''}${d.card ? `; the card goes to the ${d.card === 'removed' ? 'removed cards (out of the game)' : 'discard pile'}` : ''}`
         : `⚔ ${esc(d.war)} goes on: ${d.independents} independent unit${d.independents === 1 ? '' : 's'} left; another Fight Foreign War action is needed`;
     case 'tm_dismount':
       return `🐎 ${d.n} ${({ castile: 'Castilian', aragon: 'Aragonese', portugal: 'Portuguese', beltranejos: 'Beltranejo', france: 'French', nasrid: 'Nasrid' })[d.power] || d.power} cavalry dismounted in ${d.place}: now regulars, for good (5.3)${d.why === 'assault' ? ', before the assault' : ''}`;
