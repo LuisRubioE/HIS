@@ -274,6 +274,27 @@ async function openCaravan(page) {
   await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
 }
 
+// TM: the moderator acting for a player sees that player's options on the map, not his
+// own corrections (the moderator, 17 Dec 2026); back on his own seat they return.
+async function checkTmActingForAPlayer(page) {
+  const sel = page.locator('#act-as');
+  if (!(await sel.count())) return;
+  const picker = async () => {
+    await page.locator('#tm-board-canvas [data-place="metz"]').first().dispatchEvent('click');
+    await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
+    const n = await page.locator('#tm-place-panel #tm-ctl-power').count();
+    await page.locator('#tm-place-panel [data-act="close"]').click();
+    return n;
+  };
+  await sel.selectOption('spain');
+  await page.waitForFunction(() => document.querySelector('#act-as')?.value === 'spain', null, { timeout: 15000 });
+  await page.locator('#tm-board-canvas').waitFor({ timeout: 15000 });
+  assert.equal(await picker(), 0, 'acting for Spain: no control picker');
+  await page.locator('#act-as').selectOption('moderator');
+  await page.waitForFunction(() => document.querySelector('#act-as')?.value === 'moderator', null, { timeout: 15000 });
+  assert.equal(await picker(), 1, 'on his own seat the moderator has the picker');
+}
+
 // TM, step 3: a player's page no longer sets control (or edits the board) by hand;
 // the panel still opens, without the picker.
 async function checkTmPlayerClosed(page) {
@@ -435,6 +456,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         await checkPanels(ctx.page, code, 'admin');
         await checkChat(ctx.page, code, 'admin');
         if (code === 'tm') await checkTmVpAndMap(ctx.page, 'admin');     // step 3: the map's corrections are the moderator's
+        if (code === 'tm') await checkTmActingForAPlayer(ctx.page);
       });
     });
   });

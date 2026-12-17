@@ -6,7 +6,7 @@ from app.castle import deck_engine as de
 from app.castle import models as cm
 from app.castle.games.tm import engagement as E
 from app.castle.games.tm import impulses as I
-from tests.conftest import FACTIONS
+from tests.conftest import FACTIONS, tm_headlines_over
 from tests.test_rules_tm_engagement import D
 from tests.test_rules_tm_movecheck import INF, _road, _unit
 
@@ -18,6 +18,7 @@ def _game(new_game, admin_api, db, *, impulse=None, cp=1):
     ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
     ms = [m for m in ms if not (m.get("space") == a and m.get("kind") in ("unit", "leader"))] + [_unit(a)]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms}})
+    tm_headlines_over(db, gid)
     game = db.query(cm.CastleGame).get(gid)
     if impulse:
         pl = next(p for p in game.players if p.faction == impulse)

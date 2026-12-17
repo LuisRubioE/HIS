@@ -18,6 +18,8 @@ def _setup(new_game, admin_api, db, player="spain"):
     imp["log"] = [dict(imp["log"][0], player=player)]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": copy.deepcopy(D["initial"]),
                                                                            "tm_board": True, "tm_impulse": imp}})
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, gid)
     if not de._tm_in_action_phase(db, db.query(cm.CastleGame).get(gid)):
         pytest.skip("the test game is not in the Action Phase")
     return gid

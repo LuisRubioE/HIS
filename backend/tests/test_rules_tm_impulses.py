@@ -36,6 +36,8 @@ def test_response_and_combat_cards_are_not_impulses():
 def _tm(new_game, admin_api, db):
     g = new_game("tm")
     gid = g["id"]
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, gid)
     game = db.query(cm.CastleGame).get(gid)
     db.refresh(game)
     ps = {p.faction: p for p in game.players}

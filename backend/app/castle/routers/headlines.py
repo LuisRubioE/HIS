@@ -527,6 +527,47 @@ def get_headlines(
     return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
 
 
+@router.post("/skip", response_model=HeadlinesPhaseOut)
+def skip_headlines(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The moderator's correction: this turn's Headline Phase is skipped before the
+    cards are revealed (the cards chosen go back to their hands) and the Spring
+    Phase follows. Until the Headlines are over no impulse card is played
+    (deck_engine._tm_in_action_phase), so this is the way past them by hand."""
+    game = _get_game(db, game_id)
+    if game.game_type_code != "tm" or game.status != "active":
+        raise HTTPException(400, "Only an active Tanto Monta game has a Headline Phase")
+    if not _is_moderator(game, current_user):
+        raise HTTPException(403, "Only the moderator skips the Headlines")
+    turn = game.current_turn or 1
+    phase = (db.query(castle_models.CastleHeadlinesPhase)
+             .filter_by(game_id=game.id, turn_number=turn).first())
+    if phase is None:
+        phase = castle_models.CastleHeadlinesPhase(game_id=game.id, turn_number=turn, status="pending",
+                                                   current_rank=0, extra_state={})
+        db.add(phase)
+        db.flush()
+    if phase.status != "pending":
+        raise HTTPException(400, "The Headlines are already revealed or over this turn")
+    for sub in list(phase.submissions):
+        for inst in (sub.headline_card, sub.support_card):
+            if inst is not None and inst.state == "headlines_committed":
+                inst.state = "in_hand"
+        phase.submissions.remove(sub)
+    phase.status = "skipped"
+    phase.completed_at = datetime.now(timezone.utc)
+    db.flush()
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "headlines_phase_skipped", {"turn": turn})
+    from .. import tm_spring
+    tm_spring.start(db, game)
+    db.commit()
+    db.refresh(phase)
+    return _phase_out(phase, game, current_user.id, True)
+
+
 @router.post("/submit", response_model=HeadlinesPhaseOut)
 def submit(
     game_id: int,

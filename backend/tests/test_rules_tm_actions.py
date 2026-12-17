@@ -93,6 +93,8 @@ def test_the_route_spends_and_refuses_past_the_budget(new_game, admin_api, db):
                                                                            "tm_impulse": dict(gv["tm_impulse"], turn=1)}})
     game = db.query(cm.CastleGame).get(gid)
     from app.castle import deck_engine as de
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, gid)
     if not de._tm_in_action_phase(db, game):
         pytest.skip("the test game is not in the Action Phase")
     m = admin_api("GET", f"/games/{gid}/tm/actions", params={"faction": "spain"}).json()
@@ -208,6 +210,8 @@ def test_the_route_improves_north_sea_trade(new_game, admin_api, db):
     imp["log"] = [dict(imp["log"][0], player="france")]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": copy.deepcopy(D["initial"]),
                                                                            "tm_board": True, "tm_impulse": imp}})
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, gid)
     if not de._tm_in_action_phase(db, db.query(cm.CastleGame).get(gid)):
         pytest.skip("the test game is not in the Action Phase")
     m = admin_api("POST", f"/games/{gid}/tm/actions", params={"faction": "france"},

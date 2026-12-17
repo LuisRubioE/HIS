@@ -3,7 +3,7 @@ waits for (the table's requests of 14 Dec 2026; 11.0)."""
 from app.castle import deck_engine as de
 from app.castle import models as cm
 from app.castle.games.tm import impulses as I
-from tests.conftest import FACTIONS
+from tests.conftest import FACTIONS, tm_headlines_over
 
 
 def test_everyone_passed_counts_the_passes_in_a_row():
@@ -52,6 +52,7 @@ def _game(new_game, db):
         if de._admin_limit(game, f):          # Louis XI, admin 0, may not pass with a card in hand
             plain[k].state, plain[k].held_by_player_id = "in_hand", ps[f].id
     db.commit()
+    tm_headlines_over(db, game.id)
     return game, ps
 
 
@@ -393,3 +394,32 @@ def test_espionage_is_played_in_the_headline_phase(new_game, player_api, db):
     fh, fs = two("france")
     france("POST", f"/games/{gid}/tm/headlines/submit", params={"faction": "france"},
            json={"headline_card_instance_id": fh, "support_card_instance_id": fs})
+
+
+def test_before_the_headlines_are_revealed_only_espionage(new_game, player_api, admin_api, db):
+    """The moderator's ruling of 17 Dec 2026: in the Diplomacy Phase and in the Headline
+    Phase until the cards are revealed no card is played but Espionage; not even a
+    Response card (they wait for the Action Phase or an executing Headline's CP). The
+    moderator may skip the Headlines, a player may not; then the cards are played."""
+    g = new_game("tm")
+    gid = g["id"]
+    game = db.get(cm.CastleGame, gid)
+    ps = {p.faction: p for p in game.players}
+    card = next(i for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, deck_type="main")
+                if not de._is_home(i.card) and not de._is_mandatory(i.card))
+    why = de.tm_play_problem(db, game, ps["muslim"], card.card, card.deck_type, "ops")
+    assert why and "only Espionage" in why
+    resp = cm.CastleCard(game_type_code="tm", card_natural_id="TM-048", name="Ambush", card_type="response",
+                         deck_type="main", ops_value=2)
+    db.add(resp)
+    db.flush()
+    assert "only Espionage" in de.tm_play_problem(db, game, ps["muslim"], resp, "main", "event")
+    db.rollback()
+    r = _api(player_api, "spain")("POST", f"/games/{gid}/tm/headlines/skip", ok=False)
+    assert r.status_code == 403
+    r = admin_api("POST", f"/games/{gid}/tm/headlines/skip")
+    assert r.json()["status"] == "skipped"
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert not de._tm_before_headlines_revealed(db, game)
+    assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="headlines_phase_skipped").count() == 1

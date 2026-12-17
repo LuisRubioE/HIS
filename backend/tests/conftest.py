@@ -95,3 +95,18 @@ def db():
         yield s
     finally:
         s.close()
+
+
+def tm_headlines_over(db, gid, turn=None):
+    """TM: this turn's Headline Phase over, so the Action Phase may begin (no impulse
+    card is played before the Headlines; the moderator, 17 Dec 2026)."""
+    from app.castle import models as cm
+    game = db.get(cm.CastleGame, gid)
+    t = turn or game.current_turn or 1
+    hp = db.query(cm.CastleHeadlinesPhase).filter_by(game_id=gid, turn_number=t).first()
+    if hp is None:
+        hp = cm.CastleHeadlinesPhase(game_id=gid, turn_number=t, status="completed", current_rank=0, extra_state={})
+        db.add(hp)
+    else:
+        hp.status = "completed"
+    db.commit()

@@ -7759,7 +7759,18 @@ def _tm_in_action_phase(db: Session, game: models.CastleGame) -> bool:
     if not action_phase(game.game_variables or {}, turn):
         return False
     hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first()
-    return not (hp and hp.status not in ("completed", "skipped"))
+    # no Headlines yet this turn: still the Diplomacy Phase or the Headline Phase, where
+    # no impulse card is played (Espionage has its own route; the moderator, 17 Dec 2026)
+    return hp is not None and hp.status in ("completed", "skipped")
+
+
+def _tm_before_headlines_revealed(db: Session, game: models.CastleGame) -> bool:
+    """TM: this turn's Headline cards not revealed yet (the Card Draw and Diplomacy
+    Phases, then the Headline Phase while the players choose)."""
+    if game.game_type_code != "tm" or game.status != "active":
+        return False
+    hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=game.current_turn or 1).first()
+    return hp is None or hp.status == "pending"
 
 
 def _tm_headline_player(game: models.CastleGame) -> Optional[str]:
@@ -11385,6 +11396,15 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     if game.game_type_code != "tm" or play_type not in ("ops", "event"):
         return None
     from .games.tm import impulses as _imp
+    if _tm_before_headlines_revealed(db, game):
+        # the Diplomacy Phase and the Headline Phase until the cards are revealed: no card
+        # is played but Espionage, from its own panel (10.0; the moderator, 17 Dec 2026).
+        # A Response or Combat card waits for the Action Phase, or for the CP an executing
+        # Headline Event awards (Response Cards, 2.x of the rules)
+        if card.card_natural_id == "TM-074":
+            return "Espionage is played from the Headlines panel, before the cards are revealed"
+        return ("Before the Headline cards are revealed only Espionage may be played; "
+                "this card waits for the Action Phase (10.0, 11.0)")
     if _imp.out_of_turn_card(card.card_natural_id, card.card_type):
         # out of his impulse a Response or Combat card is played for its event, never for CP
         # (audit, 14 Dec 2026: the play was taken, logged as a response, and its CP lost)

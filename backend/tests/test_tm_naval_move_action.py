@@ -95,6 +95,8 @@ def test_moving_two_stacks_costs_one_cp(new_game, admin_api, player_api, db):
                          {"kind": "unit", "space": pb, "ctype": "spain.ns", "v": 1, "face": "S"}]
     gid = new_game("tm")["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, gid)
     game = db.query(cm.CastleGame).get(gid)
     spain_p = next(p for p in game.players if p.faction == "spain")
     de.tm_impulse_note(db, game, spain_p, "ops", None, "t", cp=2)

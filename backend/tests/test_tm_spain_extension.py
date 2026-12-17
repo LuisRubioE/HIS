@@ -70,6 +70,8 @@ def _game(new_game, db, gv_extra):
     gv["tm_impulse"] = base["tm_impulse"]
     game.game_variables = gv
     db.commit()
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, game.id)
     return game.id
 
 

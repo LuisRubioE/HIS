@@ -88,11 +88,13 @@ def test_a_player_cannot_reassign_a_settlement(new_game, admin_api, player_api):
     assert r.status_code == 403
 
 
-def test_the_player_card_refusals_hold_on_the_action_itself(new_game, admin_api, player_api):
+def test_the_player_card_refusals_hold_on_the_action_itself(new_game, admin_api, player_api, db):
     """What the menu marks as not possible (a Nao before Turn 3 but Portugal's, 17.4; a corsair
     but the Muslim's) is refused by the action too (audit, 14 Dec 2026: the POST built it)."""
     from app.castle.games.tm import impulses as IMP
     gid, gv = _game(new_game, admin_api)
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, gid)
     for f in ("spain", "portugal"):
         st = {"turn": 1, "n": 1, "current": f, "log": [{"n": 1, "player": f, "kind": "ops", "card": "x", "cp": 5, "spent": []}]}
         admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_impulse": st}})

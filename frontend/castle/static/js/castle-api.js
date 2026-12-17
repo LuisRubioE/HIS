@@ -732,6 +732,9 @@ const CastleAPI = {
     // body: { minor_power, player, delta: 1 | -1 } or { skip: true }
     return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, body);
   },
+  async tmSkipHeadlines(gameId) {
+    return _request('POST', `/games/${gameId}/tm/headlines/skip`, {});
+  },
   async tmHeadlinesAdminTradeoff(gameId, accept) {
     return _request('POST', `/games/${gameId}/tm/headlines/admin-tradeoff`, { accept });
   },

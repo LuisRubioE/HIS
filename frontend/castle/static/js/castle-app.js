@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=109';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=145';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=110';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=147';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1441,8 +1441,9 @@ function _tmCtx(game) {
     faction: () => activeFaction || null,
     readOnly: () => !!isObserver || !!CastleAPI.readOnly,
     // The moderator's seat only: a site admin has no moderator powers in a
-    // game (he may be playing it).
-    canEnable: () => !isObserver
+    // game (he may be playing it). Acting for a power, the moderator sees what
+    // that player sees (the moderator, 17 Dec 2026); his tools come back on his own seat.
+    canEnable: () => !isObserver && activeFaction === 'moderator'
       && (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator'),
     log: (t) => CastleAPI.postMessage(currentGameId, t, activeFaction || null)
       .then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}),
@@ -9398,7 +9399,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','loot_moved_to_faction','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_impulse_extended','tm_action_phase_over','tm_passage_asked','tm_passage_answered','tm_impulse_gate','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
-    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff','headlines_advance_stale'],
+    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_phase_skipped','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -9554,6 +9555,7 @@ const ACTION_EMOJI = {
   headlines_rank4_prompt: '📰',
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
+  headlines_phase_skipped: '📰',
   headlines_admin_tradeoff: '⚖️',
   tm090_ruler_falls_ill: '🤒',
   pope_succession: '✝️',
@@ -9839,6 +9841,7 @@ function _formatLogEntryText(e) {
     case 'headlines_rank4_prompt':    return `Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
     case 'headlines_minor_power_picked': return `${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
     case 'headlines_phase_completed': return `<strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'headlines_phase_skipped': return `<strong>Headlines skipped by the moderator</strong> (turn ${d.turn ?? '?'}): the cards chosen went back to their hands`;
     case 'edict_phase_started':       return `<strong>Edict phase started</strong> — turn ${d.turn ?? '?'}`;
     case 'edict_submission':          return `${f(d.faction)} ${d.updated ? 'changed' : 'committed'} their edict <span class="text-muted text-xs">(secret)</span>`;
     case 'edict_revealed': {
@@ -12190,6 +12193,12 @@ async function renderHeadlinesPanel(game) {
     section.innerHTML = _renderHeadlinesPending(phase, meFac, isMod);
     const submitBtn = qs('#headlines-submit-btn', section);
     if (submitBtn) submitBtn.addEventListener('click', () => openHeadlinesSubmitModal(game, phase));
+    qs('#headlines-skip-btn', section)?.addEventListener('click', async (ev) => {
+      if (!confirm('Skip this turn\'s Headline Phase? The cards chosen go back to their hands and the Spring Phase follows.')) return;
+      ev.currentTarget.disabled = true;
+      try { await CastleAPI.tmSkipHeadlines(game.id); await loadGameDetail(currentGameId); }
+      catch (err) { alert(err.message); ev.currentTarget.disabled = false; }
+    });
     return;
   }
   if (phase.status === 'revealed') {
@@ -12255,6 +12264,9 @@ function _renderHeadlinesPending(phase, meFac, isMod) {
         <button class="btn-ghost btn-sm" id="headlines-submit-btn" title="Replace your headline + support; available until everyone has submitted">Change my picks</button>
       </div>`;
     }
+  }
+  if (isMod && !CastleAPI.readOnly) {
+    action += `<div style="margin-top:.3rem"><button class="btn-ghost btn-sm" id="headlines-skip-btn" title="Moderator correction: until the Headlines are over no card but Espionage is played">Skip the Headlines (moderator)</button></div>`;
   }
   return `
     <div class="active-event" style="border-color:var(--line-strong);border-left-color:var(--steel);background:var(--steel-wash)">

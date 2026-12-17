@@ -563,7 +563,8 @@ def main(argv=None) -> int:
                 if MIX and rnd.random() < 0.6:
                     card_to_hand("TM-097")   # War Preparations in someone's hand for the Deployment
                 tm_spring()
-            for path in ("tm/diplomacy/skip", "tm/spring/skip"):      # the moderator's to skip what is left
+            # the moderator's to skip what is left; no impulse card before the Headlines are over
+            for path in ("tm/diplomacy/skip", "tm/headlines/skip", "tm/spring/skip"):
                 act("moderator", "POST", f"/games/{gid}/{path}", json={})
 
         def national_goals():

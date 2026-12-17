@@ -105,6 +105,8 @@ def _card(db, nid, name, ops=3, ctype="event", home=None):
 def test_witchcraft_cancels_a_card_played_for_its_cp(new_game, admin_api, player_api, db):
     from app.castle import models as cm
     g = new_game("tm")
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, g["id"])
     gid = g["id"]
     game = db.get(cm.CastleGame, gid)
     ps = {p.faction: p for p in game.players}
@@ -168,6 +170,8 @@ def test_renaissance_asks_france_after_the_new_impulse(new_game, db):
     from app.castle import models as cm
     from app.castle.games.tm.events_db import EventPort
     g = new_game("tm")
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, g["id"])
     game = db.get(cm.CastleGame, g["id"])
     ps = {p.faction: p for p in game.players}
     de.tm_impulse_note(db, game, ps["muslim"], "ops", None, "t", cp=2)
@@ -194,6 +198,8 @@ def test_espionage_in_the_action_phase(new_game, db):
     from app.castle import models as cm
     from app.castle.games.tm.events_db import EventPort
     g = new_game("tm")
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, g["id"])
     game = db.get(cm.CastleGame, g["id"])
     ps = {p.faction: p for p in game.players}
     def mk(state, deck="main", who=None, nid="TM-085"):
