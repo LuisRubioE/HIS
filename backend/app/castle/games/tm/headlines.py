@@ -70,12 +70,18 @@ def submission_problem(slot: str, *, in_my_hand: bool, deck_type: str, card_type
     return None
 
 
-def rank2_outcome(roll: int) -> Tuple[str, str]:
+def rank2_outcome(roll: int, admin: Optional[int] = None) -> Tuple[str, str]:
     """(outcome, message) of the rank-2 die (10): 5 or more, 1 VP; below, the player may
-    take points off his ruler's Admin Rating for this turn, one pip each, to reach the 5."""
+    take points off his ruler's Admin Rating for this turn, one pip each, to reach the 5.
+    "A ruler's Admin Rating may never be reduced below 0": with too little Admin (the
+    report of 17 Dec 2026: Portugal, Admin 1, rolled 3) nothing is offered."""
     if roll >= 5:
         return "vp", "5 or more: 1 VP, on your card."
-    return "admin_tradeoff", f"You may take {5 - roll} from your ruler's Admin Rating this turn to reach the 5 and gain 1 VP."
+    cost = 5 - roll
+    if admin is not None and admin < cost:
+        return "no_vp", (f"Reaching the 5 takes {cost} point{'s' if cost != 1 else ''} of Admin Rating and the ruler has "
+                         f"{admin}; it may never go below 0 (10): no VP.")
+    return "admin_tradeoff", f"You may take {cost} from your ruler's Admin Rating this turn to reach the 5 and gain 1 VP."
 
 
 def tradeoff_cost(roll: int) -> Optional[int]:

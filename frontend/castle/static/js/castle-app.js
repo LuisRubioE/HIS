@@ -12341,7 +12341,7 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
          </div>`
       : '';
     let extra = s.rank === 2 && d6 != null
-      ? `<div class="text-xs" style="margin-top:.15rem">🎲 d6 = <strong>${d6}</strong> · ${esc(rank2outcome || '')}</div>`
+      ? `<div class="text-xs" style="margin-top:.15rem">🎲 d6 = <strong>${d6}</strong> · ${esc(({ vp: '5 or more: 1 VP', admin_tradeoff: 'may give Admin points to reach the 5', no_vp: 'no VP (not enough Admin to reach the 5; it never goes below 0)' })[rank2outcome] || rank2outcome || '')}</div>`
       : '';
     if (s.rank === 2 && rank2outcome === 'admin_tradeoff') {
       const decision = phase.extra_state?.rank2_admin_tradeoff;

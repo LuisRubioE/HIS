@@ -26,6 +26,10 @@ def test_what_may_go_in_each_slot_checked_in_order():
 def test_the_rank_2_die_and_its_tradeoff():
     # 10: below 5, one Admin point a pip to reach the 5; the VP is always one
     assert [R.rank2_outcome(r)[0] for r in range(1, 7)] == ["admin_tradeoff"] * 4 + ["vp", "vp"]
+    # 10: the Admin Rating never below 0 (Portugal, Admin 1, rolled 3: the report of 17 Dec 2026)
+    assert R.rank2_outcome(3, 1)[0] == "no_vp" and "no VP" in R.rank2_outcome(3, 1)[1]
+    assert R.rank2_outcome(4, 1)[0] == "admin_tradeoff" and R.rank2_outcome(3, 2)[0] == "admin_tradeoff"
+    assert R.rank2_outcome(1, 0)[0] == "no_vp" and R.rank2_outcome(5, 0)[0] == "vp"
     assert [R.tradeoff_cost(r) for r in (1, 2, 3, 4, 5)] == [4, 3, 2, 1, None]
 
 

@@ -414,7 +414,8 @@ def _roll_d6_for_rank2(
         return  # already rolled
     from ..rng import rng_for
     roll = rng_for(db, game).die(why="TM Headlines rank 2")
-    outcome, message = rules.rank2_outcome(roll)
+    eff = deck_engine._effective_ruler(game, rank2.player.faction)
+    outcome, message = rules.rank2_outcome(roll, eff["admin"] if eff else None)
     es["rank2_d6"] = roll
     es["rank2_outcome"] = outcome
     phase.extra_state = es
