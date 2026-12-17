@@ -216,6 +216,10 @@ def t1_ready(port: Port, faction: str, espionage: Optional[dict], uid=None, unam
     of Espionage gives his answer with it, so his turn looks like the others'."""
     if _turn(port) != 1 or not window_open(port) or _public(port):
         raise ValueError("Nothing to confirm now")
+    if faction in _t1_ready(port):
+        # a second tap (or a retry on a slow phone) neither logs again nor changes
+        # the Espionage answer, which "cannot be changed later"
+        return view(port, faction)
     if holder(port) == faction:
         e = espionage or {}
         use = bool(e.get("use"))

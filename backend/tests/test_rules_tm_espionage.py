@@ -147,3 +147,15 @@ def test_too_late_once_the_headlines_are_open():
         R.decide(p, "muslim", True, "spain")
     with pytest.raises(ValueError, match="Nothing to confirm"):
         R.t1_ready(FakePort(turn=2), "muslim", None)
+
+
+def test_turn_1_a_second_ready_is_neither_logged_nor_changes_the_answer():
+    """Staging, 16 Dec 2026: France and Spain each showed "is ready for the Headlines"
+    twice in the log (a double tap on a phone). The second call is a no-op."""
+    p = FakePort(hands={"france": [card(1, "Fleet")]})
+    R.t1_ready(p, "muslim", {"use": True, "target": "france"})
+    R.t1_ready(p, "muslim", {"use": False})
+    R.t1_ready(p, "spain", None)
+    R.t1_ready(p, "spain", None)
+    assert p.logs().count("tm_t1_ready") == 2
+    assert p.game_variables[R.PRIVATE]["use"] is True and p.game_variables[R.PRIVATE]["target"] == "france"

@@ -9056,10 +9056,13 @@ async function renderTmEspionage(game) {
   sec.hidden = false;
   sec.innerHTML = `<div class="panel">${h}<p class="error-msg tme-err"></p></div>`;
   const err = (e) => { const x = qs('.tme-err', sec); if (x) x.textContent = e.message || String(e); };
-  qs('.tme-ready', sec)?.addEventListener('click', async () => {
+  qs('.tme-ready', sec)?.addEventListener('click', async (ev) => {
+    const b = ev.currentTarget;
+    if (b.disabled) return;
+    b.disabled = true;           // one tap, one "ready": the reply can be slow on a phone
     const use = qs('input[name=tme-use]:checked', sec)?.value === '1';
     try { await CastleAPI.tmEspionageAct(game.id, 't1-ready', { use, target: use ? qs('.tme-target', sec).value : null }, me); await loadGameDetail(game.id); }
-    catch (e) { err(e); }
+    catch (e) { b.disabled = false; err(e); }
   });
   sec.querySelectorAll('.tme-pick').forEach(b => b.addEventListener('click', async () => {
     if (b.dataset.id && !confirm('Keep this card and give Espionage away?')) return;

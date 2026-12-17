@@ -336,3 +336,16 @@ def test_a_moment_after_each_action_for_the_any_moment_cards(new_game, player_ap
     db.expire_all()
     g = de.tm_gate(db.get(cm.CastleGame, gid).game_variables, turn)
     assert g and g["kind"] == "action"                       # the next action: a new moment
+
+
+def test_turn_1_before_the_headlines_the_table_waits_for_the_ready(new_game, player_api, db):
+    """Staging, 16 Dec 2026: three players were "ready for the Headlines" and the Muslim was
+    told "Your move: an impulse" (Portugal: "the Muslim's turn"), so nobody's Headline went in."""
+    g = new_game("tm")
+    gid = g["id"]
+    w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
+    assert w["phase"] == "Headlines" and sorted(w["who"]) == sorted(I.ORDER)
+    for f in ("france", "spain", "portugal"):
+        _api(player_api, f)("POST", f"/games/{gid}/tm/espionage/t1-ready", params={"faction": f}, json={"use": False})
+    w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
+    assert w["phase"] == "Headlines" and w["who"] == ["muslim"] and "Ready" in w["what"]
