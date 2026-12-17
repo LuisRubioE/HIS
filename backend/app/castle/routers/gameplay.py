@@ -4329,6 +4329,39 @@ def tm_foreign_war(
     return {"engagement": _public(st)}
 
 
+class _TmFwDeployIn(BaseModel):
+    box: str                          # war_burgundy | war_brittany | tribal_insurrection
+
+
+@router.post("/games/{game_id}/tm/foreign-war/deploy")
+def tm_foreign_war_deploy(
+    game_id: int, body: _TmFwDeployIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """20.9: a war begun without its power's units sent onto the card (before CASTLE asked
+    for them, 17 Dec 2026): the card's form, now, for its power (or the moderator)."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import events as tm_events
+    from ..games.tm import foreign_war as tm_fw
+    from ..games.tm.events_db import EventPort
+    game = _tm_participant(db, game_id, current_user)
+    w = tm_fw.WARS.get(body.box)
+    if not w:
+        raise HTTPException(400, "Not a Foreign War card")
+    player = tm_eng.player_of(w["power"])
+    mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not (mod or _acts_for(db, game, current_user, player)):
+        raise HTTPException(403, "You do not fight that war")
+    port = EventPort(db, game, current_user.id, current_user.display_name)
+    try:
+        ev = tm_events.fw_deploy_late(port, body.box, player)
+    except tm_events.Refused as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"event": ev}
+
+
 def _tm_ov_war_fight(db, game, current_user, body, faction):
     """The Ottoman-Venetian War (20.9; castle/games/tm/ov_war.py): a round for 1 CP (a Christian
     may spend 2 for the Great Captain's 2 dice); the losses or the way home asked as the card's form."""

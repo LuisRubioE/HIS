@@ -1467,3 +1467,48 @@ def test_an_event_that_takes_a_port_sends_out_the_ships_inside():
     assert gone and gone[0]["power"] == "north_africa"
     left = [m for m in g3["tm_markers"] if m.get("kind") == "unit" and m.get("space") == "bejaia" and m.get("ctype") == "north_africa.ns"]
     assert not left or g3.get("tm_port_retreats")       # out to a Sea Zone, or its owner chooses which
+
+
+def test_a_foreign_war_asks_its_power_for_the_units_and_leader_off_the_map():
+    """The French player's report of 17 Dec 2026 (20.9 and the printed card): War in Brittany,
+    played by Portugal, asks France for 5 to 8 units and a leader if desired, from any space
+    not under siege; they go onto the card."""
+    gv = _gv(france=[("paris", 4, "france.inf.1"), ("lyon", 3, "france.inf.1"), ("dijon", 2, "france.inf.1")])
+    gv["tm_markers"].append({"kind": "leader", "space": "lyon", "id": "tremoille"})
+    gv["tm_sieges"] = {"dijon": {"defender": "france", "attacker": "spain"}}
+    port = FakeEv(gv)
+    p = _play(port, "TM-017", "portugal")
+    assert p and p["asks"] == "france" and p["data"]["box"] == "war_brittany"
+    f = EV._field(p, "units")
+    assert (f["min"], f["max"]) == (5, 7) and not any(o["value"].startswith("dijon|") for o in f["options"])
+    assert [o["value"] for o in EV._field(p, "leader")["options"]] == ["lyon|tremoille"]
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "portugal", {"units": [o["value"] for o in f["options"][:5]]})     # France answers
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "france", {"units": [o["value"] for o in f["options"][:4]]})       # fewer than 5
+    pick = [o["value"] for o in f["options"] if o["value"].startswith("paris|")] + \
+           [o["value"] for o in f["options"] if o["value"].startswith("lyon|")][:2]
+    assert EV.answer(port, "france", {"units": pick, "leader": ["lyon|tremoille"]}) is None
+    on = lambda sid: sum(m["v"] for m in port._gv["tm_markers"] if m.get("space") == sid and m.get("kind") == "unit"
+                         and m["ctype"].startswith("france"))
+    assert (on("war_brittany"), on("paris"), on("lyon"), on("dijon")) == (6, 0, 1, 2)
+    assert any(m.get("id") == "tremoille" and m["space"] == "war_brittany" for m in port._gv["tm_markers"])
+    assert not EV.fw_deploy_due(port._gv, "war_brittany")
+
+
+def test_a_war_begun_without_its_deployment_offers_it_once():
+    """A game whose War in Brittany began before CASTLE asked (17 Dec 2026): France may send its
+    units afterwards, once; with French units already on the card (Burgundy's set-up), never."""
+    gv = _gv(france=[("paris", 6, "france.inf.1")])
+    gv["tm_markers"] += [{"kind": "unit", "space": "war_brittany", "ctype": "independent.reg.2-1", "v": 5}]
+    port = FakeEv(gv)
+    assert EV.fw_deploy_due(port._gv, "war_brittany")
+    p = EV.fw_deploy_late(port, "war_brittany", "france")
+    assert p["asks"] == "france" and EV._field(p, "units")["min"] == 5
+    EV.answer(port, "france", {"units": [o["value"] for o in EV._field(p, "units")["options"][:5]]})
+    assert not EV.fw_deploy_due(port._gv, "war_brittany")
+    with pytest.raises(EV.Refused):
+        EV.fw_deploy_late(port, "war_brittany", "france")
+    gv = _gv(france=[("paris", 6, "france.inf.1"), ("war_burgundy", 2, "france.inf.1")])
+    gv["tm_markers"] += [{"kind": "unit", "space": "war_burgundy", "ctype": "independent.reg.2-1", "v": 7}]
+    assert not EV.fw_deploy_due(gv, "war_burgundy")

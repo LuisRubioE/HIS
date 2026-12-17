@@ -92,12 +92,12 @@ REGISTRY: Dict[str, dict] = {
                  "The Action Phase use."),
     "TM-075": _e("auto", "Remembered for the player all the turn: no Navigation Checks, Lost at Sea treated as no effect, no Winter plunder."),
     "TM-090": _e("auto", "The ruler's Administrative Value and Charisma for the turn and the next Card Draw."),
-    "TM-016": _e("auto", "Places the 7 Burgundian independents on the War against Burgundy card; then Fight (1 CP) on the map.",
-                 "France moves its 6 to 10 units to the card (a move)."),
-    "TM-017": _e("auto", "Places the 5 Breton independents on the War in Brittany card; then Fight (1 CP) on the map.",
-                 "France moves its 5 to 8 units to the card (a move)."),
-    "TM-024": _e("auto", "Places the tribal insurgents (one per Portuguese settlement, at least 4) on the card; then Fight (1 CP).",
-                 "Portugal moves its 5 to 9 units to the card (a move)."),
+    "TM-016": _e("auto", "Places the 7 Burgundian independents on the War against Burgundy card, and France chooses its 6 to 10 units "
+                         "and a leader from the map to go onto it (20.9); then Fight (1 CP) on the map."),
+    "TM-017": _e("auto", "Places the 5 Breton independents on the War in Brittany card, and France chooses its 5 to 8 units "
+                         "and a leader from the map to go onto it (20.9); then Fight (1 CP) on the map."),
+    "TM-024": _e("auto", "Places the tribal insurgents (one per Portuguese settlement, at least 4) on the card, and Portugal "
+                         "chooses its 5 to 9 units and a leader from the map to go onto it (20.9); then Fight (1 CP)."),
 }
 
 
@@ -321,16 +321,125 @@ def _atlantic(port, player):
 
 
 # TM-016, TM-017, TM-024: the foreign wars begin (20.9)
+FW_NID = {"war_burgundy": "TM-016", "war_brittany": "TM-017", "tribal_insurrection": "TM-024"}
+FW_DEPLOYED = "tm_fw_deployed"       # {box: turn}: the power sent its units onto the card for this war
+
+
 def _war(box: str, n_fn, ctype: str):
     def begin(port, player):
         gv = port.gv()
         n = n_fn(gv)
         _add_units(gv, box, ctype, n)       # one at a time: save_gv re-makes them, within the pool (5.3)
+        dep = dict(gv.get(FW_DEPLOYED) or {})
+        dep.pop(box, None)                  # a new war: its deployment is still to come
+        gv[FW_DEPLOYED] = dep
         port.save_gv(gv)
-        port.log("tm_event", {"nid": {"war_burgundy": "TM-016", "war_brittany": "TM-017"}.get(box, "TM-024"),
-                              "player": player, "war": mv.place_name(box), "independents": n})
-        return None
+        port.log("tm_event", {"nid": FW_NID[box], "player": player, "war": mv.place_name(box), "independents": n})
+        return fw_deploy_form(port.gv(), box)
     return begin
+
+
+# 20.9: "The French or Portuguese player then selects the number of units designated on the
+# card from any location on the map (except a space under siege, the Garrison space against
+# England, or another Foreign War) and moves those units onto the card ... Army leaders may be
+# selected from any location from the board (even under siege)". The cards: Burgundy 6 to 10,
+# Brittany 5 to 8, Tribal Insurrection 5 to 9, and one leader if desired. Fewer in play than the
+# minimum: all of them go, and the first units recruited go there (actions._fw_short).
+# The French player's report of 17 Dec 2026: CASTLE never asked for this step.
+def fw_deploy_options(gv, box: str) -> tuple:
+    from . import foreign_war as FW
+    power = FW.WARS[box]["power"]
+    spaces = de._tm_board_def()["spaces"]
+    sg = E.sieges(gv)
+    sids = sorted({m["space"] for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") in spaces
+                   and m["space"] not in sg and E._power(m) == power})
+    units = [o for s in sids for o in _slots_of(gv, s, [power])]
+    names = de._tm_board_def()["leaders"]
+    leaders = sorted(({"value": f"{m['space']}|{m['id']}",
+                       "label": f"{(names.get(m['id']) or {}).get('name', m['id'])} in {mv.place_name(m['space'])}"}
+                      for m in _ms(gv) if m.get("kind") == "leader" and m.get("space") in spaces
+                      and E._power(m) == power and E._is_army_leader(m)), key=lambda o: o["label"])
+    return units, leaders
+
+
+def fw_deploy_form(gv, box: str) -> Optional[dict]:
+    from . import foreign_war as FW
+    from .actions import FW_LIMITS
+    w = FW.WARS[box]
+    units, leaders = fw_deploy_options(gv, box)
+    lo, hi = FW_LIMITS.get(box) or (0, 99)
+    if not units and not leaders:
+        return None
+    n = len(units)
+    fields = [_pick("units", f"The units that go onto the card ({lo} to {hi}; one box per unit)", units, min(lo, n), min(hi, n))]
+    if leaders:
+        fields.append(_pick("leader", "An army leader with them (if you wish; only the best Battle Rating counts)", leaders, 0, 1))
+    text = (f"{w['label']} (20.9): {mv.power_name(w['power'])} takes {lo} to {hi} units off the map onto the card "
+            "(not from a space under siege). They stay there until the war is won.")
+    if n < lo:
+        text += f" You have only {n} that can go: all of them go, and your first units recruited go there too."
+    return _form(w["label"], fields, text) | {"who": E.player_of(w["power"]), "data": {"box": box}}
+
+
+def fw_deploy_due(gv, box: str) -> bool:
+    """A war under way whose power has nothing on the card and never deployed (a war begun
+    before CASTLE asked for it: the game of 17 Dec 2026)."""
+    from . import foreign_war as FW
+    if box not in FW.WARS or not FW.independents_left(gv, box) or box in (gv.get(FW_DEPLOYED) or {}):
+        return False
+    power = FW.WARS[box]["power"]
+    return not any(m.get("space") == box and E._power(m) == power for m in _ms(gv) if m.get("kind") in ("unit", "leader"))
+
+
+def _fw_deploy_finish(port, player, p, answers):
+    box = p["data"]["box"]
+    gv = port.gv()
+    units, leaders = fw_deploy_options(gv, box)
+    ok_u, ok_l = {o["value"] for o in units}, {o["value"] for o in leaders}
+    picks = _chosen(answers, _field(p, "units"))
+    lid = _chosen(answers, _field(p, "leader")) if any(f["key"] == "leader" for f in p["form"]["fields"]) else []
+    if any(v not in ok_u for v in picks) or any(v not in ok_l for v in lid):
+        raise Refused("The map has changed: choose again")
+    per: Dict[tuple, int] = {}
+    for v in picks:
+        sid, rest = v.split("|", 1)                    # "sid|power|kind|face|k" (_slots_of)
+        cls = rest.rsplit("|", 1)[0]
+        per[(sid, cls)] = per.get((sid, cls), 0) + 1
+    moved = []
+    for (sid, cls), k in sorted(per.items()):
+        gv = E.relocate(gv, sid, box, [{"cls": cls, "n": k}])
+        moved.append(f"{k} {mv.cls_label(cls)} from {mv.place_name(sid)}")
+    lead = None
+    for v in lid:
+        sid, l = v.split("|", 1)
+        gv = E.relocate(gv, sid, box, [{"item": {"kind": "leader", "id": l}}])
+        lead = (de._tm_board_def()["leaders"].get(l) or {}).get("name", l)
+    dep = dict(gv.get(FW_DEPLOYED) or {})
+    dep[box] = port.turn()
+    gv[FW_DEPLOYED] = dep
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": FW_NID[box], "player": p.get("asks") or player, "war": mv.place_name(box),
+                          "deployed": moved, "units": len(picks), "leader": lead})
+    return None
+
+
+def _fw_late_begin(box: str):
+    def begin(port, player):
+        return fw_deploy_form(port.gv(), box)
+    return begin
+
+
+FW_LATER = {box: f"{nid}/deploy" for box, nid in FW_NID.items()}
+REGISTRY.update({v: _e("auto", "A war begun before CASTLE asked for it: its power sends its units and a leader from the map "
+                                 "onto the card, once (20.9).") for v in FW_LATER.values()})
+
+
+def fw_deploy_late(port, box: str, player: str) -> Optional[dict]:
+    """The deployment of a war begun without it (fw_deploy_due), as the card's own form."""
+    if not fw_deploy_due(port.gv(), box):
+        raise Refused("That war's units are already on its card, or the war is not under way")
+    from . import foreign_war as FW
+    return on_play(port, FW_LATER[box], FW.WARS[box]["label"], player)
 
 
 def _settlements(gv) -> int:
@@ -554,9 +663,10 @@ def _plague_finish(port, player, p, answers):
 
 HANDLERS: Dict[str, H] = {
     "TM-014": H(_atlantic),
-    "TM-016": H(_war("war_burgundy", lambda gv: 7, "independent.reg.2-1")),
-    "TM-017": H(_war("war_brittany", lambda gv: 5, "independent.reg.2-1")),
-    "TM-024": H(_war("tribal_insurrection", lambda gv: max(4, _settlements(gv)), "tribal.reg.2-1")),
+    "TM-016": H(_war("war_burgundy", lambda gv: 7, "independent.reg.2-1"), _fw_deploy_finish),
+    "TM-017": H(_war("war_brittany", lambda gv: 5, "independent.reg.2-1"), _fw_deploy_finish),
+    "TM-024": H(_war("tribal_insurrection", lambda gv: max(4, _settlements(gv)), "tribal.reg.2-1"), _fw_deploy_finish),
+    **{FW_LATER[b]: H(_fw_late_begin(b), _fw_deploy_finish) for b in ("war_burgundy", "war_brittany", "tribal_insurrection")},
     "TM-070": H(_consolidate_begin, _consolidate_finish, cp=lambda player, p: 4 if player == "france" else 3),
     "TM-077": H(_intrigues_begin, _intrigues_finish, cp=2),
     "TM-085": H(_peasants_begin, _unrest_finish("TM-085")),

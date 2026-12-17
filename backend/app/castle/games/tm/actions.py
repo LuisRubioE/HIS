@@ -165,8 +165,8 @@ def _opts(pairs, tag=None) -> list:
 # to a Foreign War". The printed numbers are on the cards, not in the rulebook:
 # (minimum, maximum) per card, None where CASTLE does not know it yet (then the
 # limit is not enforced and the moderator corrects by hand).
-FW_LIMITS: Dict[str, tuple] = {"war_burgundy": (None, None), "war_brittany": (None, None),
-                               "tribal_insurrection": (None, None)}
+FW_LIMITS: Dict[str, tuple] = {"war_burgundy": (6, 10), "war_brittany": (5, 8),      # the printed cards
+                               "tribal_insurrection": (5, 9)}                         # (TM-016, TM-017, TM-024)
 FW_CASTILE_PER_IMPULSE = 2
 ITALY_ZONES = ("Italy", "Sardinia", "Sicily")     # Corsica and Nice lie in the Italy zone of the map
 

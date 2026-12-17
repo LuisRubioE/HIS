@@ -173,3 +173,63 @@ def test_the_war_card_goes_to_discard_then_removed_and_only_the_moderator_moves_
     db.commit()
     assert DbPort(db, db.get(cm.CastleGame, gid), None, "CASTLE").war_card_over("TM-016") == "removed"
     assert port.war_card_over("TM-016") is None                  # no longer on the table
+
+
+def test_a_game_with_its_count_only_in_the_journal_gets_it_undone_too(new_game, admin_api, db):
+    """The production games kept no tm_resolve_counts (the count was read from the journal):
+    a War against Burgundy discarded by accident and put back on the table counts zero again."""
+    from app.castle import deck_engine as de
+    from app.castle import models as cm
+    gid = new_game("tm")["id"]
+    game = db.get(cm.CastleGame, gid)
+    card = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-016").first()
+    if card is None:
+        card = cm.CastleCard(game_type_code="tm", card_natural_id="TM-016", name="War against Burgundy",
+                             card_type="mandatory", deck_type="main", ops_value=2, after_event_action="sometimes")
+        db.add(card)
+        db.flush()
+    inst = db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, card_id=card.id).first()
+    if inst is None:
+        inst = cm.CastleGameCardInstance(game_id=gid, card_id=card.id, deck_type="main", state="in_play")
+        db.add(inst)
+    inst.state, inst.held_by_player_id = "discarded", None          # the accidental discard, as production logged it
+    db.flush()
+    de._log(db, gid, 1, None, "a player", "resolve_active_event", {"action": "discard"}, card_instance_id=inst.id)
+    gv = dict(game.game_variables or {})
+    gv.pop("tm_resolve_counts", None)
+    game.game_variables = gv
+    db.commit()
+    assert de._tm_resolve_count(db, inst) == 1
+    admin_api("POST", f"/games/{gid}/admin/move-card", json={"instance_id": inst.id, "target_state": "in_play"})
+    db.expire_all()
+    inst = db.get(cm.CastleGameCardInstance, inst.id)
+    assert inst.state == "in_play" and de._tm_resolve_count(db, inst) == 0
+    assert de.valid_resolve_actions(db, inst) == ["discard"]          # its first resolution again
+
+
+def test_the_late_deployment_route_asks_france_and_refuses_others(new_game, admin_api, player_api, db):
+    """POST /tm/foreign-war/deploy: a War in Brittany under way with no French unit on its card
+    (the game of 17 Dec 2026) opens the card's form for France; Spain may not; twice is refused."""
+    from app.castle import models as cm
+    from tests.conftest import FACTIONS
+    gid = new_game("tm")["id"]
+    game = db.get(cm.CastleGame, gid)
+    gv = dict(game.game_variables or {})
+    gv["tm_markers"] = [m for m in gv.get("tm_markers") or [] if m.get("space") != "war_brittany"] + \
+        [{"kind": "unit", "space": "war_brittany", "ctype": "independent.reg.2-1", "v": 5}]
+    gv.pop("tm_event", None)
+    game.game_variables = gv
+    db.commit()
+    spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
+    france = player_api(f"p{FACTIONS['tm'].index('france') + 1}")
+    assert spain("POST", f"/games/{gid}/tm/foreign-war/deploy", json={"box": "war_brittany"}, ok=False).status_code == 403
+    ev = france("POST", f"/games/{gid}/tm/foreign-war/deploy", json={"box": "war_brittany"}).json()["event"]
+    assert ev["asks"] == "france" and ev["nid"] == "TM-017/deploy"
+    units = next(f for f in ev["form"]["fields"] if f["key"] == "units")
+    pick = [o["value"] for o in units["options"]][:units["min"]]
+    france("POST", f"/games/{gid}/tm/event", json={"answers": {"units": pick}}, params={"faction": "france"})
+    db.expire_all()
+    gv = db.get(cm.CastleGame, gid).game_variables
+    assert sum(m["v"] for m in gv["tm_markers"] if m.get("space") == "war_brittany" and m["ctype"].startswith("france")) == units["min"]
+    assert "war_brittany" in gv["tm_fw_deployed"]
+    assert france("POST", f"/games/{gid}/tm/foreign-war/deploy", json={"box": "war_brittany"}, ok=False).status_code == 400
