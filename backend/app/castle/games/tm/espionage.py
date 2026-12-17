@@ -5,16 +5,17 @@ opponent's hand. Select and keep one of these cards; in exchange give this
 Espionage card to your opponent. That player must play it either for CP
 during their first impulse or as a card to accompany their headline event."
 
-- The holder is asked in private, before the Headlines (in the Diplomacy
-  Phase, or on Turn 1 before the Headlines), whether he will use it and
-  against whom. He can change his mind until it is executed.
-- When nothing else holds the Headlines back, a 'yes' is announced and run:
-  the holder sees the target's hand, keeps one card (not a Home card) and
-  the target receives Espionage.
-- The target may then play that Espionage only for CP or as the support
-  card of his headline, never as an event.
+- The moderator's ruling of 17 Dec 2026: the holder plays it during the Headline
+  Phase, before the cards are revealed (the reveal waits for every player, the
+  holder too). His Headline and the target's, if already chosen, go back to their
+  hands; the holder sees the target's hand and keeps one card (not a Home card);
+  the target receives Espionage; both then choose their Headline. The play is
+  public, and anyone may still change his choice until everyone has submitted.
+  No "ready" step on Turn 1, no private question in the Diplomacy Phase.
+- The target may then play that Espionage only for CP or as the support card
+  of his headline, never as an event.
 
-State: game_variables.tm_esp_private (the decision; scrubbed from every API
+State: game_variables.tm_esp_private (the old private decision, cleared; scrubbed from every API
 response), tm_espionage (public once announced), tm_espionage_forced (the
 instance the target must not play as an event).
 
@@ -51,6 +52,8 @@ class Port(Protocol):
     def exchange(self, taken_id: int, taker: str, given_id: int, receiver: str) -> None: ...
     def discard(self, card_id: int) -> None: ...
     def headlines_open(self) -> bool: ...
+    def headlines_pending(self) -> bool: ...
+    def return_submission(self, faction: str) -> bool: ...
     def diplomacy_done(self) -> bool: ...
 
 
@@ -68,77 +71,55 @@ def _public(game) -> Optional[dict]:
     return st if isinstance(st, dict) and st.get("turn") == _turn(game) else None
 
 
-def _decision(game, faction) -> Optional[dict]:
-    rec = ((game.game_variables or {}).get(PRIVATE) or {})
-    rec = rec if rec.get("turn") == _turn(game) and rec.get("faction") == faction else None
-    return rec
-
-
 def window_open(port: Port) -> bool:
-    """Before this turn's Headlines, and only once the turn's cards are dealt."""
-    return port.game_type_code == "tm" and port.status == "active" and not port.headlines_open()
+    """The Headline Phase of this turn takes its cards (not yet revealed)."""
+    return port.game_type_code == "tm" and port.status == "active" and port.headlines_pending()
 
 
-def ask_now(port: Port) -> bool:
-    """When the holder is asked: in the War Segment (the declarations of war,
-    which come just before the Headlines), or on Turn 1, which has no
-    Diplomacy Phase, before the Headlines."""
+def _opponents(port: Port, faction: str) -> List[str]:
+    return [f for f in ORDER if f != faction and port.has_player(f)]
+
+
+def can_play(port: Port, faction: Optional[str]) -> bool:
+    """This player holds Espionage and may play it now (once a turn)."""
+    return bool(faction) and window_open(port) and not _public(port) and holder(port) == faction
+
+
+def play(port: Port, faction: str, target: Optional[str], uid=None, uname="") -> dict:
     if not window_open(port):
-        return False
-    if _turn(port) == 1:
-        return True
-    st = (port.game_variables or {}).get("tm_dipl") or {}
-    return st.get("turn") == _turn(port) and st.get("stage") in ("war", "done")
-
-
-def decide(port: Port, faction: str, use: bool, target: Optional[str]) -> dict:
-    if _public(port) or not window_open(port):
-        raise ValueError("Too late to decide: the Headlines have come")
-    if not ask_now(port):
-        raise ValueError("Espionage is decided during the declarations of war")
+        raise ValueError("Espionage is played in the Headline Phase, before the cards are revealed")
+    if _public(port):
+        raise ValueError("Espionage has already been played this turn")
     if holder(port) != faction:
         raise ValueError("You do not hold Espionage")
-    if use and (target not in ORDER or target == faction or not port.has_player(target)):
+    if target not in _opponents(port, faction):
         raise ValueError("Pick an opponent")
+    back = [f for f in (faction, target) if port.return_submission(f)]
     gv = dict(port.game_variables or {})
-    gv[PRIVATE] = {"turn": _turn(port), "faction": faction, "use": bool(use), "target": target if use else None}
-    port.save_gv(gv)       # silent: nothing goes to the journal
+    gv["tm_espionage"] = {"turn": _turn(port), "stage": "pick", "by": faction, "target": target}
+    gv.pop(PRIVATE, None)
+    port.save_gv(gv)
+    port.log(uid, uname, "tm_espionage_played", {"faction": faction, "target": target, "returned": back})
     return view(port, faction)
 
 
+def submission_problem(port: Port, faction: str) -> Optional[str]:
+    """Why this player may not submit his Headline now (None: he may)."""
+    pub = _public(port)
+    if pub and pub.get("stage") == "pick" and faction in (pub.get("by"), pub.get("target")):
+        return f"Espionage first: {pub['by'].title()} keeps a card from {pub['target'].title()}'s hand"
+    return None
+
+
 def ready(port: Port) -> bool:
-    """May the Headline Phase open? (no pending decision, no pending pick)"""
+    """May the Headline Phase open? Turn 1 at once; later, once the Diplomacy
+    Phase is over (and an Espionage of the old way, before the Headlines, is done)."""
     if port.game_type_code != "tm":
         return True
     pub = _public(port)
-    if pub:
-        return pub.get("stage") == "done"
-    # Everything before the Headlines must be over: on Turn 2+ the Diplomacy
-    # Phase (the holder answered with his declarations of war), on Turn 1
-    # every player's "ready for the Headlines" (the holder answered with it).
-    # Never wait for the holder alone: that would tell everyone he exists.
-    if not _rest_done(port):
+    if pub and pub.get("stage") == "pick" and not port.headlines_open():
         return False
-    h = holder(port)
-    if not h:
-        return True
-    dec = _decision(port, h)
-    return not (dec and dec.get("use"))     # no answer means no
-
-
-def maybe_run(port: Port, uid=None, uname="system") -> bool:
-    """Called when only the Headlines are left: announce a 'yes'. True if it started."""
-    if port.game_type_code != "tm" or not window_open(port) or _public(port) or not _rest_done(port):
-        return False
-    h = holder(port)
-    dec = _decision(port, h) if h else None
-    if not (dec and dec.get("use")):
-        return False
-    gv = dict(port.game_variables or {})
-    gv["tm_espionage"] = {"turn": _turn(port), "stage": "pick", "by": h, "target": dec["target"]}
-    port.save_gv(gv)
-    port.log(uid, uname, "tm_espionage_played", {"faction": h, "target": dec["target"]})
-    return True
+    return _rest_done(port)
 
 
 def _takeable(c: dict) -> bool:
@@ -187,14 +168,8 @@ def forced_instance(game) -> Optional[int]:
 
 def view(port: Port, me: Optional[str]) -> dict:
     out = {"open": window_open(port), "public": _public(port)}
-    h = holder(port)
-    if _turn(port) == 1 and out["open"] and not out["public"]:
-        players = [f for f in ORDER if port.has_player(f)]
-        done = _t1_ready(port)
-        out["t1"] = {"players": players, "ready": [f for f in players if f in done],
-                     "me_ready": bool(me and me in done)}
-        if me and h == me and me not in done:
-            out["t1"]["espionage"] = {"opponents": [f for f in players if f != me]}
+    if can_play(port, me):
+        out["can_play"] = {"opponents": _opponents(port, me)}
     pub = out["public"]
     if pub and pub.get("stage") == "pick" and me == pub.get("by"):
         out["hand"] = [{"id": c["id"], "name": c["name"], "nid": c["nid"], "cp": c["cp"], "home": c["home"]}
@@ -206,38 +181,8 @@ def view(port: Port, me: Optional[str]) -> dict:
     return out
 
 
-def _t1_ready(game) -> list:
-    r = (game.game_variables or {}).get("tm_t1_ready") or {}
-    return list(r.get("players") or []) if r.get("turn") == 1 else []
-
-
-def t1_ready(port: Port, faction: str, espionage: Optional[dict], uid=None, uname="") -> dict:
-    """Turn 1: each player confirms he is ready for the Headlines; the holder
-    of Espionage gives his answer with it, so his turn looks like the others'."""
-    if _turn(port) != 1 or not window_open(port) or _public(port):
-        raise ValueError("Nothing to confirm now")
-    if faction in _t1_ready(port):
-        # a second tap (or a retry on a slow phone) neither logs again nor changes
-        # the Espionage answer, which "cannot be changed later"
-        return view(port, faction)
-    if holder(port) == faction:
-        e = espionage or {}
-        use = bool(e.get("use"))
-        decide(port, faction, use, e.get("target") if use else None)
-    gv = dict(port.game_variables or {})
-    done = _t1_ready(port)
-    if faction not in done:
-        done.append(faction)
-    gv["tm_t1_ready"] = {"turn": 1, "players": done}
-    port.save_gv(gv)
-    port.log(uid, uname, "tm_t1_ready", {"faction": faction})
-    maybe_run(port, uid, uname)
-    return view(port, faction)
-
-
 def _rest_done(port: Port) -> bool:
-    """Is everything before the Headlines over (the Diplomacy Phase, or on
-    Turn 1 every player ready)?"""
+    """Is everything before the Headlines over? (Turn 1 has no Diplomacy Phase.)"""
     if _turn(port) == 1:
-        return all(f in _t1_ready(port) for f in ORDER if port.has_player(f))
+        return True
     return port.diplomacy_done()

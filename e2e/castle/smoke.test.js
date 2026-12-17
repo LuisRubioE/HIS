@@ -264,6 +264,14 @@ async function checkTmVpAndMap(page, who) {
   await page.click('#refresh-game-btn');
   await waitFor(async () => sameVp(await PAGE_VP(page), after), 'the VP table to keep the new VP after a reload');
   assert.deepEqual(await chipVp(), after, 'the page\'s VP summary = server VP, after the refresh');
+  // the resource corrections of the old Settlements & Caravans panel are in the caravan's window
+  await openCaravan(page);
+  assert.ok(await page.locator('#tm-place-panel [data-colact]').count() > 0, 'the moderator corrects a caravan\'s resource on the map');
+  await page.locator('#tm-place-panel [data-act="close"]').click();
+}
+async function openCaravan(page) {
+  await page.locator('#tm-board-canvas [data-place="marrakech_caravan"]').first().dispatchEvent('click');
+  await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
 }
 
 // TM, step 3: a player's page no longer sets control (or edits the board) by hand;
@@ -273,6 +281,9 @@ async function checkTmPlayerClosed(page) {
   await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
   assert.equal(await page.locator('#tm-place-panel #tm-ctl-power').count(), 0, 'no control picker for a player');
   assert.equal(await page.locator('#tm-place-panel details.tm-add').count(), 0, 'no "Add…" for a player');
+  await page.locator('#tm-place-panel [data-act="close"]').click();
+  await openCaravan(page);
+  assert.equal(await page.locator('#tm-place-panel [data-colact]').count(), 0, 'no resource corrections for a player');
   await page.locator('#tm-place-panel [data-act="close"]').click();
   // the force pool stays readable for a player (17.1): open it, a power's counters listed
   await page.locator('#tm-pool > summary').click();

@@ -357,7 +357,21 @@ function derivedMarkers() {
     if (c.resource_id != null) out.push(resourcePiece(c.type, ((S.faces || {}).settlements || {})[name], where,
       `${placeName(where)}: `));
   });
+  // a Nao's loot (ocean piracy) rides on the Nao, wherever it sails (the moderator, 17 Dec 2026)
+  Object.entries((S.faces || {}).naos || {}).forEach(([nid, rows]) => {
+    const nao = S.markers.find(m => m.kind === 'nao' && m.id === nid);
+    if (!nao) return;
+    rows.forEach(r => out.push(resourcePiece(r.deck_type, r.hidden ? null : r, nao.space,
+      `Loot of ${itemName({ kind: 'nao', id: nid })}: `)));
+  });
   return out;
+}
+// the loot a Nao carries, as small counters for its row in the place panel
+function naoLoot(nid) {
+  const rows = (((S.faces || {}).naos || {})[nid]) || [];
+  if (!rows.length) return '';
+  return ` <span class="text-xs text-muted" title="The loot this Nao carries home to its Warehouse (18.8)">loot:</span> ${rows.map(r =>
+    ctrImg(resourcePiece(r.deck_type, r.hidden ? null : r, null, 'Loot: '), 24)).join('')}`;
 }
 // ── the resources' faces (the moderator, 15 Dec 2026): a player sees his own face
 // up, on his settlements and caravans and in his Warehouse; the others face down.
@@ -711,7 +725,7 @@ function renderPanel() {
     const name = m.kind === 'leader' ? leaderOf(m.id)?.name : itemName(it) + (m.damaged ? ' (damaged)' : '');
     h += `<div class="tm-row ${pk ? 'picked' : ''}" data-item="${m.kind}:${m.id}">`;
     if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="${key}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
-    h += `${ctrImg(m, 38)} <span>${ESC(name)}</span>`;
+    h += `${ctrImg(m, 38)} <span>${ESC(name)}</span>${m.kind === 'nao' ? naoLoot(m.id) : ''}`;
     if (m.kind === 'leader' && m.loaned) {
       h += ` <span class="text-muted text-xs" title="${m.loan === 'aid' ? 'North African Aid (20.8): a Nasrid naval leader until a Card Draw Phase in which he goes back' : 'Admiralty: loaned to the Nasrids for the rest of the turn'}">loaned to the ${ESC(powerName(m.loaned))}${m.loan === 'aid' && m.back ? ', back to the North Africans at the next Card Draw' : ''}</span>`;
       if (!ro && m.loan === 'aid') h += ` <button class="btn-ghost btn-sm" data-act="kemal-back" data-back="${m.back ? '0' : '1'}" title="In the next Card Draw Phase he goes back to the North Africans, placed as if returning from the Turn Track">${m.back ? 'Keep him with the Nasrids' : 'Send him back at the next Card Draw'}</button>`;
@@ -853,6 +867,19 @@ function renderColonyPanel(box, place) {
     h += `</div><div class="tm-row"><span class="tm-lbl">${caravan ? 'Caravan resource' : 'Naval resource'}</span>${c.resource_id != null
       ? ctrImg(resourcePiece(c.type, face, place), 30) + (up ? ` <strong>${ESC(face.name)}</strong> <span class="text-muted text-xs">only you see it</span>` : ' face down, waiting to be collected')
       : '<span class="text-muted">none</span>'}</div>`;
+    // the moderator's hand corrections of the resource (they were the Settlements &
+    // Caravans panel's; the moderator, 17 Dec 2026)
+    if (freeEdit()) {
+      const others = FACTIONS.filter(f => f !== own);
+      const b = (act, label, tgt, title) => `<button class="btn-ghost btn-xs" data-colact="${act}"${tgt ? ` data-target="${tgt}"` : ''} title="${title || 'Moderator correction'}">${label}</button>`;
+      let acts = '';
+      if (c.resource_id != null) {
+        if (own !== 'none') acts += b('take', `→ ${FACTION_NAME[own]}'s Warehouse`);
+        acts += b('discard', 'Discard');
+        acts += others.map(f => caravan ? b('send-hand', `→ ${FACTION_NAME[f]}`, f) : b('loot', `→ ${FACTION_NAME[f]} loot`, f)).join('');
+      } else if (own !== 'none') acts += b('refill', 'Refill', null, 'Draw a resource onto it (moderator correction)');
+      if (acts) h += `<div class="tm-row"><span class="tm-lbl">Correct</span><span class="tm-acts" style="flex-wrap:wrap">${acts}</span></div>`;
+    }
     // A fortress may be built in a settlement (TM 17.5, Build Fortress (Settlement), 2 CP).
     if (!caravan) {
       const fort = S.markers.find(m => m.kind === 'status' && m.type === 'fortress' && m.space === place);
@@ -864,7 +891,7 @@ function renderColonyPanel(box, place) {
       h += `</div>`;
       // its Nao (18.7: at most one, of the settlement's power)
       const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
-      h += `<div class="tm-row"><span class="tm-lbl">Nao</span>${nao ? ctrImg(nao, 34) + ` <strong>${ESC(itemName({ kind: 'nao', id: nao.id }))}</strong>` : '<span class="text-muted">none</span>'}`;
+      h += `<div class="tm-row"><span class="tm-lbl">Nao</span>${nao ? ctrImg(nao, 34) + ` <strong>${ESC(itemName({ kind: 'nao', id: nao.id }))}</strong>` + naoLoot(nao.id) : '<span class="text-muted">none</span>'}`;
       if (!ro && nao && _moving?.from !== place) h += `<button class="btn-secondary btn-sm" data-act="naomove" style="margin-left:auto">⤳ Move</button>`;
       else if (!ro && !nao && own !== 'none') h += `<span class="text-muted text-xs" style="margin-left:auto">move one here from its Ocean Zone or the Built Naos box</span>`;
       h += `</div>`;
@@ -914,6 +941,21 @@ function renderColonyPanel(box, place) {
     persist(`✕ ${placeName(place)}: fortress removed`);
     renderPanel();
   });
+  box.querySelectorAll('[data-colact]').forEach(btn => btn.addEventListener('click', async () => {
+    const api = S.ctx.api, gid = S.game.id, fac = S.ctx.faction(), act = btn.dataset.colact, tgt = btn.dataset.target;
+    try {
+      if (act === 'take') await api.tmColonyTakeToHand(gid, name, fac);
+      else if (act === 'discard') { if (!confirm(`Discard the resource of ${placeName(place)}?`)) return; await api.tmColonyDiscard(gid, name, fac); }
+      else if (act === 'refill') await api.tmRefillColony(gid, name, fac);
+      else if (act === 'send-hand') await api.tmColonySendToHand(gid, name, tgt, fac);
+      else if (act === 'loot') {
+        const container = S.ctx.lootContainer ? await S.ctx.lootContainer(tgt, `Send to ${FACTION_NAME[tgt]}'s loot`) : 1;
+        if (container == null) return;
+        await api.tmColonySendToLoot(gid, name, tgt, container, fac);
+      }
+      S.ctx.reload();
+    } catch (err) { msg('Not done: ' + err.message); }
+  }));
   box.querySelector('#tm-col-owner')?.addEventListener('change', async (e) => {
     // the server drops the fortress of a settlement left without an owner; mirror it here
     if (e.target.value === 'none') S.markers = S.markers.filter(m => !(m.kind === 'status' && m.type === 'fortress' && m.space === place));

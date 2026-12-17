@@ -1487,8 +1487,6 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if step == "declare" and cur in seat:
                     mine = tm_view(cur) or {}
                     body = {"decls": [], "pay_ids": []}
-                    if mine.get("war", {}).get("espionage"):
-                        body["espionage"] = {"use": False}
                     pick = war_to_declare(cur, mine.get("war") or {})
                     if pick:
                         body.update(pick)
@@ -1626,8 +1624,6 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
         def preludes():
             where["phase"] = "diplomacy"
             diplomacy()
-            for f in FACTIONS:
-                act(f, "POST", f"/games/{gid}/tm/espionage/t1-ready", json={})
             ransom_and_war()
             if (tm_view() or {}).get("stage") not in (None, "done"):
                 finding("STUCK", f"diplomacy stage {(tm_view() or {}).get('stage')} left open", "")

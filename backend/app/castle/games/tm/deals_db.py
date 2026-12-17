@@ -7,6 +7,12 @@ PAPAL_BULL = "TM-130"
 
 
 class DealPort(DbPort):
+    def sign_alcacovas(self, frm: str) -> None:
+        """20.4: the Peace of Alcaçovas signed by agreement: the card leaves the deck
+        (a player holding it draws another) and every immediate effect is applied."""
+        from ... import deck_engine as de
+        de.tm_activate_toggle(self.db, self.game, "peace_alcacovas", "TM-106", self.uid, self.uname, actor_faction=frm)
+
     def _pick(self, faction: str, resources: bool):
         pl = self._player(faction)
         if pl is None:

@@ -44,9 +44,10 @@ def test_the_warnings():
     assert not any("Turns 1 and 2" in w for w in F.found(gv, 1, "portugal", "nao_p01", "cape_verde")["warnings"])
     gv = _with_nao(nid="nao_s01", peace_alcacovas=True)
     assert "Alcaçovas" in " ".join(F.found(gv, 3, "spain", "nao_s01", "elmina")["warnings"])
-    gv = _with_nao(nid="nao_s01", zone="ocean_5", treaty_tordesillas=True)
+    gv = _with_nao(nid="nao_s01", zone="ocean_5", treaty_tordesillas=True, peace_alcacovas=True)
     from app.castle.games.tm import diplomacy as DIP
-    assert not F.found(dict(gv, tm_markers=list(gv["tm_markers"])), 5, "spain", "nao_s01", "goa")["warnings"]  # at war: broken
+    broken = dict(gv, tm_markers=list(gv["tm_markers"]), peace_alcacovas=False)   # a war broke it (tm_watch_treaties)
+    assert not F.found(broken, 5, "spain", "nao_s01", "goa")["warnings"]
     DIP._set_relation(gv, "spain", "portugal", "peace")
     gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("kind") != "nao"] + [{"kind": "nao", "id": "nao_s01", "space": "ocean_5"}]
     assert "Tordesillas" in " ".join(F.found(gv, 5, "spain", "nao_s01", "goa")["warnings"])

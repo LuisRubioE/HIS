@@ -80,7 +80,8 @@ def _alcacovas(gv) -> bool:
 
 
 def _tordesillas(gv) -> bool:
-    return bool(gv.get("treaty_tordesillas")) and not E.at_war(gv, "portugal", "spain")
+    from .alcacovas import tordesillas_in_force
+    return tordesillas_in_force(gv)
 
 
 def _impulse_mark(gv, turn: int) -> tuple:

@@ -53,8 +53,8 @@ class DbPort:
     def espionage_holder(self) -> Optional[str]:
         """The faction holding it in hand, by the seat that holds it."""
         i = self._esp()
-        if not i or i.state != "in_hand":
-            return None
+        if not i or i.state not in ("in_hand", "headlines_committed"):
+            return None         # committed to his own Headline: playing it gives it back first
         p = next((p for p in self.game.players if p.id == i.held_by_player_id), None)
         return p.faction if p and p.faction in ORDER else None
 
@@ -95,6 +95,28 @@ class DbPort:
         return self.db.query(models.CastleHeadlinesPhase).filter(
             models.CastleHeadlinesPhase.game_id == self.game.id,
             models.CastleHeadlinesPhase.turn_number == (self.game.current_turn or 1)).first() is not None
+
+    def _headlines(self):
+        return self.db.query(models.CastleHeadlinesPhase).filter(
+            models.CastleHeadlinesPhase.game_id == self.game.id,
+            models.CastleHeadlinesPhase.turn_number == (self.game.current_turn or 1)).first()
+
+    def headlines_pending(self) -> bool:
+        ph = self._headlines()
+        return bool(ph and ph.status == "pending")
+
+    def return_submission(self, faction: str) -> bool:
+        """This player's Headline and Support go back to his hand (the choice is undone)."""
+        ph, seat = self._headlines(), de._tm_res_player(self.game, faction)
+        sub = next((x for x in (ph.submissions if ph else []) if seat and x.player_id == seat.id), None)
+        if not sub:
+            return False
+        for inst in (sub.headline_card, sub.support_card):
+            if inst is not None and inst.state == "headlines_committed":
+                inst.state = "in_hand"
+        ph.submissions.remove(sub)        # delete-orphan: the row goes
+        self.db.flush()
+        return True
 
     def diplomacy_done(self) -> bool:
         """The negotiations closed, and then (only then: asking may open them)

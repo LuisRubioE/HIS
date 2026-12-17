@@ -1,11 +1,11 @@
-"""TM-074 Espionage before the Headlines (first option of the card).
+"""TM-074 Espionage in the Headline Phase, before the reveal (first option of the card).
 
 The rules live in castle/games/tm/espionage.py, apart from the database, and
 reach the game through a port (castle/games/tm/espionage_db.py). This module
 keeps the names and signatures the rest of CASTLE has always called (the
 routes, the War Segment, the Headlines, the card play check).
 
-State: game_variables.tm_esp_private (the decision; scrubbed from every API
+State: game_variables.tm_esp_private (the old private decision, cleared; scrubbed from every API
 response), tm_espionage (public once announced), tm_espionage_forced (the
 instance the target must not play as an event).
 """
@@ -34,22 +34,17 @@ def window_open(db, game) -> bool:
     return rules.window_open(DbPort(db, game))
 
 
-def ask_now(db, game) -> bool:
-    return rules.ask_now(DbPort(db, game))
+def play(db: Session, game, faction: str, target: Optional[str], uid=None, uname="") -> dict:
+    return rules.play(DbPort(db, game), faction, target, uid, uname)
 
 
-def decide(db: Session, game, faction: str, use: bool, target: Optional[str]) -> dict:
-    return rules.decide(DbPort(db, game), faction, use, target)
+def submission_problem(db: Session, game, faction: str) -> Optional[str]:
+    return rules.submission_problem(DbPort(db, game), faction)
 
 
 def ready(db: Session, game) -> bool:
-    """May the Headline Phase open? (no pending decision, no pending pick)"""
+    """May the Headline Phase open?"""
     return rules.ready(DbPort(db, game))
-
-
-def maybe_run(db: Session, game, uid=None, uname="system") -> bool:
-    """Called when only the Headlines are left: announce a 'yes'. True if it started."""
-    return rules.maybe_run(DbPort(db, game), uid, uname)
 
 
 def pick(db: Session, game, faction: str, card_id: int, uid=None, uname="") -> dict:
@@ -58,9 +53,3 @@ def pick(db: Session, game, faction: str, card_id: int, uid=None, uname="") -> d
 
 def view(db: Session, game, me: Optional[str]) -> dict:
     return rules.view(DbPort(db, game), me)
-
-
-def t1_ready(db: Session, game, faction: str, espionage: Optional[dict], uid=None, uname="") -> dict:
-    """Turn 1: each player confirms he is ready for the Headlines; the holder
-    of Espionage gives his answer with it, so his turn looks like the others'."""
-    return rules.t1_ready(DbPort(db, game), faction, espionage, uid, uname)

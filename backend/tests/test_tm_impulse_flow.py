@@ -338,14 +338,58 @@ def test_a_moment_after_each_action_for_the_any_moment_cards(new_game, player_ap
     assert g and g["kind"] == "action"                       # the next action: a new moment
 
 
-def test_turn_1_before_the_headlines_the_table_waits_for_the_ready(new_game, player_api, db):
-    """Staging, 16 Dec 2026: three players were "ready for the Headlines" and the Muslim was
-    told "Your move: an impulse" (Portugal: "the Muslim's turn"), so nobody's Headline went in."""
-    g = new_game("tm")
-    gid = g["id"]
-    w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
-    assert w["phase"] == "Headlines" and sorted(w["who"]) == sorted(I.ORDER)
-    for f in ("france", "spain", "portugal"):
-        _api(player_api, f)("POST", f"/games/{gid}/tm/espionage/t1-ready", params={"faction": f}, json={"use": False})
-    w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
-    assert w["phase"] == "Headlines" and w["who"] == ["muslim"] and "Ready" in w["what"]
+
+def test_espionage_is_played_in_the_headline_phase(new_game, player_api, db):
+    """The moderator's ruling of 17 Dec 2026: Turn 1 opens the Headlines at once (no "ready"
+    step); the holder plays Espionage before the reveal; the target's choice goes back to his
+    hand, he waits for the pick, then chooses again; the others keep theirs."""
+    gid = new_game("tm")["id"]
+    game = db.get(cm.CastleGame, gid)
+    ps = {p.faction: p for p in game.players}
+    card = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-074").first()
+    if not card:
+        card = cm.CastleCard(game_type_code="tm", card_natural_id="TM-074", name="Espionage",
+                             card_type="event", deck_type="main", ops_value=2)
+        db.add(card)
+        db.flush()
+    esp = cm.CastleGameCardInstance(game_id=gid, card_id=card.id, deck_type="main", state="in_hand",
+                                    held_by_player_id=ps["muslim"].id)
+    db.add(esp)
+    db.commit()
+    muslim, france, spain = (_api(player_api, f) for f in ("muslim", "france", "spain"))
+    assert spain("GET", f"/games/{gid}/tm/headlines").json()["status"] == "pending"     # no "ready" step
+
+    def two(f):
+        db.expire_all()
+        cs = [i for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand",
+                                                                        held_by_player_id=ps[f].id)
+              if i.deck_type == "main" and i.id != esp.id]
+        return cs[0].id, cs[1].id
+
+    fh, fs = two("france")
+    france("POST", f"/games/{gid}/tm/headlines/submit", params={"faction": "france"},
+           json={"headline_card_instance_id": fh, "support_card_instance_id": fs})
+    sh, ss = two("spain")
+    spain("POST", f"/games/{gid}/tm/headlines/submit", params={"faction": "spain"},
+          json={"headline_card_instance_id": sh, "support_card_instance_id": ss})
+    assert "can_play" not in france("GET", f"/games/{gid}/tm/espionage", params={"faction": "france"}).json()
+    v = muslim("GET", f"/games/{gid}/tm/espionage", params={"faction": "muslim"}).json()
+    assert "france" in v["can_play"]["opponents"]
+    muslim("POST", f"/games/{gid}/tm/espionage/play", params={"faction": "muslim"}, json={"target": "france"})
+    db.expire_all()
+    assert db.get(cm.CastleGameCardInstance, fh).state == "in_hand"                  # France's choice went back
+    assert db.get(cm.CastleGameCardInstance, sh).state == "headlines_committed"      # Spain's stays
+    w = spain("GET", f"/games/{gid}/tm/waiting").json()
+    assert w["phase"] == "Headlines" and w["who"] == ["muslim"] and "Espionage" in w["what"]
+    r = france("POST", f"/games/{gid}/tm/headlines/submit", params={"faction": "france"},
+               json={"headline_card_instance_id": fh, "support_card_instance_id": fs}, ok=False)
+    assert r.status_code == 400 and "Espionage first" in r.json()["detail"]
+    hand = muslim("GET", f"/games/{gid}/tm/espionage", params={"faction": "muslim"}).json()["hand"]
+    take = next(c["id"] for c in hand if not c["home"])
+    muslim("POST", f"/games/{gid}/tm/espionage/pick", params={"faction": "muslim"}, json={"card_id": take})
+    db.expire_all()
+    assert db.get(cm.CastleGameCardInstance, esp.id).held_by_player_id == ps["france"].id
+    assert db.get(cm.CastleGameCardInstance, take).held_by_player_id == ps["muslim"].id
+    fh, fs = two("france")
+    france("POST", f"/games/{gid}/tm/headlines/submit", params={"faction": "france"},
+           json={"headline_card_instance_id": fh, "support_card_instance_id": fs})

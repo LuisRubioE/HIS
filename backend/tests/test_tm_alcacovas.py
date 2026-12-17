@@ -132,30 +132,101 @@ def test_signed_by_the_card_spain_gives_a_card_as_reparations(new_game, admin_ap
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_alcacovas_signed").count() == 1
 
 
-def test_the_toggle_only_for_portugal_or_spain_in_the_diplomacy_phase(new_game, admin_api, player_api, db):
+def test_signed_by_agreement_is_the_peace_term_of_a_deal_from_turn_3():
+    """20.4: "the only way Spain and Portugal can end the war they are in at the start of
+    the game". Before Turn 3 their peace is refused; from Turn 3 it is the Peace of
+    Alcaçovas, and no alliance in the same deal (the war at sea)."""
+    import pytest
+    peace = [{"kind": "peace", "a": "portugal", "b": "spain"}]
+    with pytest.raises(DL.Refused, match="Alcaçovas"):
+        DL.check(_gv(), 2, "portugal", "spain", peace)
+    assert DL.check(_gv(), 3, "portugal", "spain", peace)
+    with pytest.raises(DL.Refused, match="war at sea"):
+        DL.check(_gv(), 3, "portugal", "spain", peace + [{"kind": "alliance", "a": "portugal", "b": "spain"}])
+
+    class Port:
+        def __init__(self):
+            self._gv, self.signed = _gv(), []
+
+        def gv(self):
+            return copy.deepcopy(self._gv)
+
+        def save_gv(self, gv):
+            self._gv = gv
+
+        def turn(self):
+            return 3
+
+        def sign_alcacovas(self, frm):
+            self.signed.append(frm)
+
+        def random_give(self, *a):
+            return 0
+    port = Port()
+    rep = DL.apply(port, "spain", "portugal", peace)
+    assert port.signed == ["spain"] and "Alcaçovas" in rep["terms"][0]
+    # after Alcaçovas (or once it is broken) a new war between them ends as any other (20.4)
+    gv, _ = ALC.sign(_gv(), 3)
+    gv["peace_alcacovas"] = False
+    DIP._set_relation(gv, "portugal", "spain", "war")
+    port._gv, port.signed = gv, []
+    rep = DL.apply(port, "spain", "portugal", peace)
+    assert port.signed == [] and rep["terms"][0] == "peace between Portugal and Spain"
+
+
+def test_the_deal_signs_it_on_the_server(new_game, db):
+    from app.castle.games.tm.deals_db import DealPort
+    gid = new_game("tm")["id"]
+    game = db.get(cm.CastleGame, gid)
+    game.game_variables = dict(game.game_variables or {}, **_gv())
+    game.current_turn = 3
+    db.commit()
+    DL.apply(DealPort(db, game, None, "t"), "portugal", "spain", [{"kind": "peace", "a": "portugal", "b": "spain"}])
+    db.commit()
+    db.expire_all()
+    gv = db.get(cm.CastleGame, gid).game_variables
+    assert gv.get("peace_alcacovas") and gv.get("alcacovas_turn") == 3
+    assert any(m.get("type") == "war_at_sea" for m in gv["tm_markers"])
+    assert "vp_alcacovas_3" in _store(gv, "portugal")
+    assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_alcacovas_signed").count() == 1
+    card = (db.query(cm.CastleGameCardInstance).join(cm.CastleCard, cm.CastleCard.id == cm.CastleGameCardInstance.card_id)
+            .filter(cm.CastleGameCardInstance.game_id == gid, cm.CastleCard.card_natural_id == "TM-106").first())
+    assert card is None or card.state == "removed"
+
+
+def test_tordesillas_holds_until_a_war_breaks_it_for_good():
+    """20.4: the treaty lasts "as long as Portugal and Spain do not go to war"; once broken,
+    no settlement limits, piracy 2 CP and a declaration of war 4 CP, even after a new peace."""
+    from app.castle.games.tm import founding as FD
+    from app.castle.games.tm import ocean_piracy as OP
+    gv, _ = ALC.sign(_gv(), 3)
+    gv["treaty_tordesillas"] = True
+    assert ALC.tordesillas_in_force(gv) and FD._tordesillas(gv) and OP.piracy_cp(gv, "spain", "portugal") == 3
+
+    def cost(g, t=6):
+        port = SimpleNamespace(gv=g, turn=t, tordesillas_played=lambda: ALC.tordesillas_in_force(g))
+        return DIP._cost(port, "portugal", "spain")
+    assert cost(gv) == 6
+    gv["peace_alcacovas"] = False                        # a war broke it (deck_engine.tm_watch_treaties)
+    assert not ALC.tordesillas_in_force(gv) and not FD._tordesillas(gv) and OP.piracy_cp(gv, "spain", "portugal") is None
+    assert cost(gv) == 4
+    gv2, _ = ALC.sign(_gv(), 3)                          # Alcaçovas signed then broken, no Tordesillas: still 4
+    gv2["peace_alcacovas"] = False
+    assert cost(gv2) == 4
+
+
+def test_the_toggle_is_the_moderators_alone(new_game, admin_api, player_api, db):
     from tests.seeding import FACTIONS
     gid = new_game("tm")["id"]
     game = db.get(cm.CastleGame, gid)
     game.game_variables = dict(game.game_variables or {}, **_gv())
-    game.current_turn = 2
+    game.current_turn = 3
     db.commit()
     who = lambda f: player_api(f"p{FACTIONS['tm'].index(f) + 1}")
     url = f"/games/{gid}/tm/toggle/peace_alcacovas"
-    r = who("france")("POST", url, params={"faction": "france"}, json={"value": True}, ok=False)
-    assert r.status_code == 403
-    r = who("spain")("POST", url, params={"faction": "portugal"}, json={"value": True}, ok=False)
-    assert r.status_code == 403                                  # not his faction
+    for f in ("france", "spain", "portugal"):
+        r = who(f)("POST", url, params={"faction": f}, json={"value": True}, ok=False)
+        assert r.status_code == 403, (f, r.text)
+    assert "deal" in r.text
     r = who("spain")("POST", f"/games/{gid}/tm/toggle/treaty_barcelona", params={"faction": "spain"}, json={"value": True}, ok=False)
-    assert r.status_code == 403                                  # the server's, or the moderator's
-    r = who("spain")("POST", url, params={"faction": "spain"}, json={"value": True}, ok=False)
-    assert r.status_code == 400 and "Turn 3" in r.text
-    game = db.get(cm.CastleGame, gid)
-    game.current_turn = 3
-    db.commit()
-    assert not db.query(cm.CastleHeadlinesPhase).filter_by(game_id=gid, turn_number=3).first()
-    r = who("spain")("POST", url, params={"faction": "spain"}, json={"value": True}, ok=False)
-    assert r.status_code == 200, r.text
-    db.expire_all()
-    assert db.get(cm.CastleGame, gid).game_variables.get("alcacovas_turn") == 3
-    r = who("spain")("POST", url, params={"faction": "spain"}, json={"value": False}, ok=False)
-    assert r.status_code == 403                                  # breaking it is the map's (a war), or the moderator's
+    assert r.status_code == 403

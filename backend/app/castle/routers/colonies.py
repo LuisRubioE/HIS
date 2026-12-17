@@ -235,7 +235,8 @@ def get_resource_faces(
     The moderator and the observers see them all face down (his correction
     tools, in the Settlements & Caravans panel, still name them).
     settlements: {colony: {deck_type, name, natural_id}}, the caller's only.
-    warehouses: {faction: [{deck_type, hidden, name?, natural_id?}]}, every player's."""
+    warehouses: {faction: [{deck_type, hidden, name?, natural_id?}]}, every player's.
+    naos: {nao: [{deck_type, hidden, name?, natural_id?}]}, the loot each Nao carries."""
     game = _get_game(db, game_id)
     mine = {p.faction for p in game.players
             if p.user_id == current_user.id and p.status == "confirmed"
@@ -259,7 +260,31 @@ def get_resource_faces(
                              "natural_id": r.card.card_natural_id} if fac in mine
                             else {"deck_type": r.deck_type, "hidden": True})
                            for r in sorted(rows, key=lambda r: (r.deck_type, r.id if fac in mine else 0))]
-    return {"settlements": settlements, "warehouses": warehouses}
+    # the loot each Nao carries (18.6, ocean piracy): drawn on the Nao, so it
+    # travels with it (the moderator, 17 Dec 2026); face up for its player only
+    naos = {}
+    from ..games.tm import ocean_piracy as OP
+    loot = gv.get(OP.LOOT_KEY) or {}
+    by_faction = {p.faction: p.id for p in game.players if p.faction}
+    for nid, c in loot.items():
+        if not c or OP.nao_marker(gv, nid) is None:
+            continue
+        fac = OP.nao_player(nid, gv)
+        pid = by_faction.get(fac)
+        if pid is None:
+            continue
+        rows = (db.query(castle_models.CastleGameCardInstance)
+                .options(joinedload(castle_models.CastleGameCardInstance.card))
+                .filter(castle_models.CastleGameCardInstance.game_id == game.id,
+                        castle_models.CastleGameCardInstance.state == "stored_loot",
+                        castle_models.CastleGameCardInstance.held_by_player_id == pid,
+                        castle_models.CastleGameCardInstance.loot_container == int(c))
+                .order_by(castle_models.CastleGameCardInstance.id).all())
+        if rows:
+            naos[nid] = [({"deck_type": r.deck_type, "hidden": False, "name": r.card.name,
+                           "natural_id": r.card.card_natural_id} if fac in mine
+                          else {"deck_type": r.deck_type, "hidden": True}) for r in rows]
+    return {"settlements": settlements, "warehouses": warehouses, "naos": naos}
 
 
 @router.post("/{colony}/owner")

@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=109';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=144';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=145';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=6';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1461,6 +1461,7 @@ function _tmCtx(game) {
       (c.options || []).forEach(o => { names[o.id] = o.name; });
       _tmOpenResponseConfig(g, c, (nid) => nid === 'CP' ? 'any card played for its CP' : (names[nid] ? `${nid} ${names[nid]}` : nid));
     },
+    lootContainer: (f, title) => promptLootContainer(currentGame || game, f, { title }),
     barcelona: () => openBarcelonaModal(currentGame || game, 'a'),
     barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
     endImpulse: () => _tmEndImpulse(currentGame || game),
@@ -7189,6 +7190,7 @@ function renderInfoPanel(game, deckState) {
   // are skipped entirely for PIP games.
   if (game.game_type_code !== 'pip') {
   const vpDiv = el('div', 'panel mb');
+  if (game.game_type_code === 'tm') vpDiv.hidden = true;   // TM: VP on the Power Boards (the moderator, 17 Dec 2026)
   const canEditVP = game.game_type_code !== 'pip' && game.game_type_code !== 'tm' && (   // TM: VP from the map (tm_vp)
     game.players.some(p => p.user_id === currentUser.id));
 
@@ -7241,10 +7243,12 @@ function renderInfoPanel(game, deckState) {
     }
   }
 
-  // Cards to Deal — PIP computes this automatically (keys + ruler + card markers)
-  const handAuto = game.game_type_code === 'pip' || game.game_type_code === 'tm';   // TM: castle/hand_sizes.py
+  // Cards to Deal — PIP computes this automatically (keys + ruler + card markers).
+  // TM: not shown, CASTLE deals by itself (castle/hand_sizes.py; the moderator's request of 17 Dec 2026)
+  if (game.game_type_code !== 'tm') {
+  const handAuto = game.game_type_code === 'pip';
   const handDiv = el('div', 'panel mb');
-  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)${handAuto ? (game.game_type_code === 'tm' ? ' · worked out by CASTLE' : ' · auto for PIP — see the VP centre') : ''}</span></div>
+  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)${handAuto ? ' · auto for PIP — see the VP centre' : ''}</span></div>
     <table>
       <thead><tr><th>Faction</th><th title="New cards to deal next turn">New</th><th title="Held + new = total regular cards">→ Total</th></tr></thead>
       <tbody id="hs-tbody"></tbody>
@@ -7278,6 +7282,7 @@ function renderInfoPanel(game, deckState) {
       renderLog(log);
     } catch (err) { alert(err.message); }
   });
+  } // end Cards to Deal (not TM)
   } // end non-PIP VP + Cards-to-Deal panels (PIP uses the VP centre instead)
 
   // VQ-specific variables
@@ -7350,8 +7355,9 @@ function renderInfoPanel(game, deckState) {
     }
   }
 
-  // TM-specific variables
-  if (game.game_type_code === 'tm') {
+  // TM-specific variables: the moderator's corrections only (the Pope, the Papacy ally and the
+  // Alcaçovas toggle are on the Power Boards and the map; the moderator's request of 17 Dec 2026)
+  if (game.game_type_code === 'tm' && activeFaction === 'moderator') {
     const tmDiv = el('div', 'panel mb');
     const ally = game.game_variables?.papacy_ally || 'none';
     const canEditTmVars = !isObserver;
@@ -7399,12 +7405,9 @@ function renderInfoPanel(game, deckState) {
     _renderIeEffects(ieDiv, game, !isObserver);
   }
 
-  // TM Settlements & Caravans panel: the moderator's corrections only. The players
-  // see their resources on the map and on the Power Boards (the moderator, 15 Dec 2026)
-  if (game.game_type_code === 'tm' && !isObserver
-      && (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator')) {
-    renderSettlementsPanel(game, sec);
-  }
+  // (TM: no Settlements & Caravans panel. The map shows the settlements, the caravans
+  // and their resources, and a settlement's window holds the moderator's
+  // corrections; the moderator, 17 Dec 2026.)
 
   // Deck state
   if (deckState.length) {
@@ -8084,8 +8087,12 @@ function renderInfoPanel(game, deckState) {
       if (log) renderLog(log);
     };
 
+    // TM: a Nao's loot is drawn on the Nao on the map and travels with it (the
+    // moderator, 17 Dec 2026); only the moderator's list below stays
+    const tmLoot = game.game_type_code === 'tm';
     // Loot counts summary — visible to all players
     const lootSummaryDiv = el('div', 'panel mb');
+    lootSummaryDiv.hidden = tmLoot;
     lootSummaryDiv.innerHTML = `<div class="section-title">Stored Loot</div>
       <div id="loot-counts-summary" class="text-muted text-sm">Loading…</div>`;
     sec.appendChild(lootSummaryDiv);
@@ -8101,7 +8108,7 @@ function renderInfoPanel(game, deckState) {
     })();
 
     // Own loot panel — only for loot factions
-    if (myLootFaction) {
+    if (myLootFaction && !tmLoot) {
       const myLootDiv = el('div', 'panel mb');
       const totalCtns = _maxLootContainers(game, myLootFaction);
       const captainsUI = (game.game_type_code === 'vq' && totalCtns >= 1)
@@ -8952,10 +8959,6 @@ async function renderTmDiplomacySegments(game) {
         ${no.length ? `<details class="text-xs" style="margin:.25rem 0"><summary>Not possible (${no.length})</summary>${no.map(o => `<div>${esc(nm(o.by))} → ${esc(nm(o.target))}: ${esc(o.why_not)}</div>`).join('')}</details>` : ''}
         <div class="text-sm" style="margin-top:.35rem"><strong>Pay with</strong> <span class="text-xs text-muted">(cost <span class="tmd-cost">0</span> CP · chosen <span class="tmd-paid">0</span> CP)</span></div>
         ${(w.pay_cards || []).map(c => `<label class="tm-resp-row"><input type="checkbox" class="tmd-pay" value="${c.id}" data-cp="${c.cp}" data-wp="${c.war_prep ? 1 : 0}"> ${esc(c.name)} · ${c.cp} CP${c.resource ? ' <span class="text-xs text-muted">(resource)</span>' : ''}${c.war_prep ? ' <span class="text-xs">(pays every war)</span>' : ''}</label>`).join('') || '<p class="text-xs text-muted">No card can pay.</p>'}
-        ${w.espionage ? `<div class="tms-wpbox text-sm"><strong>🕵️ Espionage</strong> <span class="text-xs text-muted">(only you see this)</span>: play it just before the Headlines? You see an opponent's hand, keep one card and give him Espionage.
-          <div class="tm-resp-row" style="margin-top:.2rem"><label><input type="radio" name="tmd-esp" value="0" checked> No</label>
-          <label><input type="radio" name="tmd-esp" value="1"> Yes, against</label> <select class="tme-target tmd-esp-target">${w.espionage.opponents.map(f => `<option value="${esc(f)}">${esc(nm(f))}</option>`).join('')}</select></div>
-          <div class="text-xs text-muted">Your answer goes with your declarations; it cannot be changed later.</div></div>` : ''}
         <div style="display:flex;gap:.35rem;margin-top:.4rem"><button class="btn-primary btn-sm tmd-declare">Declare</button><button class="btn-secondary btn-sm tmd-nodow">${legal.length ? 'No declarations' : 'Continue: no declarations'}</button></div>`;
     } else if (w.step === 'muslim_join') {
       h += me === 'muslim' ? `<p class="text-sm">${esc(nm(w.cur.declarer_power))} declared war on one of your powers. Bring ${esc(nm(w.cur.other))} into the war too, for free (9.4)?</p>
@@ -8999,17 +9002,12 @@ async function renderTmDiplomacySegments(game) {
     if (p) p.textContent = wp ? 'all (War Preparations)' : paid;
   };
   sec.querySelectorAll('.tmd-dow, .tmd-pay').forEach(x => x.addEventListener('change', recalc));
-  const espAns = () => {
-    if (!qs('input[name=tmd-esp]', sec)) return null;
-    const use = qs('input[name=tmd-esp]:checked', sec)?.value === '1';
-    return { use, target: use ? qs('.tmd-esp-target', sec).value : null };
-  };
   qs('.tmd-declare', sec)?.addEventListener('click', () => {
     const decls = [...sec.querySelectorAll('.tmd-dow:checked')].map(x => ({ by: x.dataset.by, target: x.dataset.t }));
     if (!decls.length) return err({ message: 'Tick at least one declaration, or press "No declarations".' });
-    act('declare', { decls, pay_ids: [...sec.querySelectorAll('.tmd-pay:checked')].map(x => +x.value), espionage: espAns() });
+    act('declare', { decls, pay_ids: [...sec.querySelectorAll('.tmd-pay:checked')].map(x => +x.value) });
   });
-  qs('.tmd-nodow', sec)?.addEventListener('click', () => act('declare', { decls: [], espionage: espAns() }));
+  qs('.tmd-nodow', sec)?.addEventListener('click', () => act('declare', { decls: [] }));
   sec.querySelectorAll('.tmd-join').forEach(b => b.addEventListener('click', () => act('muslim-join', { yes: b.dataset.y === '1' })));
   sec.querySelectorAll('.tmd-int').forEach(b => b.addEventListener('click', () => act('intervene', { yes: b.dataset.y === '1' })));
   qs('.tmd-senlis', sec)?.addEventListener('click', () => openSenlisModal(game));
@@ -9020,7 +9018,8 @@ async function renderTmDiplomacySegments(game) {
   });
 }
 
-// ── TM-074 Espionage, just before the Headlines ─────────────────────────────
+// ── TM-074 Espionage, played in the Headline Phase before the reveal ─────────
+// (the moderator's ruling of 17 Dec 2026: no "ready" step, no question in the Diplomacy Phase)
 async function renderTmEspionage(game) {
   const sec = qs('#tm-esp-section');
   if (!sec) return;
@@ -9031,37 +9030,31 @@ async function renderTmEspionage(game) {
   const P = (f) => _tmFacName(f);
   const pub = v.public;
   let h = '';
-  if (v.t1) {
-    const t = v.t1;
-    h += `<div class="section-title" style="border-color:var(--accent)">🎴 Turn 1: ready for the Headlines?</div>
-      <p class="text-sm">Each player confirms before the Headline Phase opens.</p>
-      <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .4rem">${t.players.map(f => `<span class="tm-chip ${t.ready.includes(f) ? 'done' : 'later'}">${t.ready.includes(f) ? '✓ ' : ''}${esc(P(f))}</span>`).join('')}</div>`;
-    if (me && t.players.includes(me) && !t.me_ready) {
-      if (t.espionage) h += `<div class="tms-wpbox text-sm"><strong>🕵️ Espionage</strong> <span class="text-xs text-muted">(only you see this)</span>: play it just before the Headlines? You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline.
-        <div class="tm-resp-row" style="margin-top:.2rem"><label><input type="radio" name="tme-use" value="0" checked> No</label>
-        <label><input type="radio" name="tme-use" value="1"> Yes, against</label> <select class="tme-target">${t.espionage.opponents.map(f => `<option value="${esc(f)}">${esc(P(f))}</option>`).join('')}</select></div>
-        <div class="text-xs text-muted">Your answer goes with your "ready"; it cannot be changed later.</div></div>`;
-      h += `<button class="btn-primary btn-sm tme-ready">Ready for the Headlines</button>`;
-    } else if (me && t.me_ready) h += `<p class="text-sm text-muted">You are ready. Waiting for the others.</p>`;
+  if (v.can_play) {
+    h += `<div class="tms-wpbox text-sm"><strong>🕵️ Espionage</strong> <span class="text-xs text-muted">(only you see this)</span>: you may play it now, before the Headlines are revealed. You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline. Your Headline and his, if already chosen, go back to your hands and you both choose again.
+      <div class="tm-resp-row" style="margin-top:.3rem">Against <select class="tme-target">${v.can_play.opponents.map(f => `<option value="${esc(f)}">${esc(P(f))}</option>`).join('')}</select>
+      <button class="btn-primary btn-sm tme-play">Play Espionage</button></div></div>`;
   }
   if (pub && pub.stage === 'pick') {
     h += `<div class="section-title" style="border-color:var(--accent)">🕵️ Espionage</div>
-      <p class="text-sm"><strong>${esc(P(pub.by))}</strong> plays Espionage on <strong>${esc(P(pub.target))}</strong>: ${esc(P(pub.by))} looks at ${esc(P(pub.target))}'s hand and keeps one card; ${esc(P(pub.target))} receives Espionage. The Headlines come next.</p>`;
+      <p class="text-sm"><strong>${esc(P(pub.by))}</strong> plays Espionage on <strong>${esc(P(pub.target))}</strong>: ${esc(P(pub.by))} looks at ${esc(P(pub.target))}'s hand and keeps one card; ${esc(P(pub.target))} receives Espionage. Both choose their Headline afterwards.</p>`;
     if (v.hand) h += `<div class="text-sm" style="margin-top:.3rem"><strong>${esc(P(pub.target))}'s hand: pick the card you keep</strong></div>`
       + v.hand.map(c => `<div class="tm-resp-row text-sm"><button class="btn-secondary btn-sm tme-pick" data-id="${c.id}" ${c.home ? 'disabled title="Home cards cannot be taken"' : ''}>Take</button> ${esc(c.name)} <span class="text-xs text-muted">(${esc(c.nid)} · ${c.cp} CP${c.home ? ' · Home card' : ''})</span></div>`).join('')
       + (v.hand.every(c => c.home) ? `<p class="text-sm">Nothing in that hand can be taken. <button class="btn-primary btn-sm tme-pick" data-id="">Close: no exchange</button></p>` : '');
+  } else if (pub && pub.stage === 'done' && v.open) {
+    h += `<div class="tms-wpbox text-sm">🕵️ <strong>${esc(P(pub.by))}</strong> played Espionage on <strong>${esc(P(pub.target))}</strong>. Anyone may still change his Headline and Support until everyone has submitted.</div>`;
   }
   if (v.forced) h += `<div class="tms-wpbox text-sm">🕵️ <strong>The Espionage you received</strong>: play it for CP in your first impulse, or as the support card of your headline. It can never be played as an event.</div>`;
   if (!h) { sec.hidden = true; sec.innerHTML = ''; return; }
   sec.hidden = false;
   sec.innerHTML = `<div class="panel">${h}<p class="error-msg tme-err"></p></div>`;
   const err = (e) => { const x = qs('.tme-err', sec); if (x) x.textContent = e.message || String(e); };
-  qs('.tme-ready', sec)?.addEventListener('click', async (ev) => {
+  qs('.tme-play', sec)?.addEventListener('click', async (ev) => {
     const b = ev.currentTarget;
-    if (b.disabled) return;
-    b.disabled = true;           // one tap, one "ready": the reply can be slow on a phone
-    const use = qs('input[name=tme-use]:checked', sec)?.value === '1';
-    try { await CastleAPI.tmEspionageAct(game.id, 't1-ready', { use, target: use ? qs('.tme-target', sec).value : null }, me); await loadGameDetail(game.id); }
+    const target = qs('.tme-target', sec).value;
+    if (b.disabled || !confirm(`Play Espionage on ${P(target)}? Everyone will see it.`)) return;
+    b.disabled = true;
+    try { await CastleAPI.tmEspionageAct(game.id, 'play', { target }, me); await loadGameDetail(game.id); }
     catch (e) { b.disabled = false; err(e); }
   });
   sec.querySelectorAll('.tme-pick').forEach(b => b.addEventListener('click', async () => {
@@ -9954,7 +9947,7 @@ function _formatLogEntryText(e) {
     case 'witchcraft_decline':
       return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
     case 'tm_t1_ready': return `🎴 ${f(d.faction)} is ready for the Headlines`;
-    case 'tm_espionage_played': return `🕵️ ${f(d.faction)} plays <strong>Espionage</strong> on ${f(d.target)}, just before the Headlines`;
+    case 'tm_espionage_played': return `🕵️ ${f(d.faction)} plays <strong>Espionage</strong> on ${f(d.target)} before the Headlines are revealed${(d.returned || []).length ? ` (${(d.returned || []).map(x => f(x)).join(' and ')}: Headline back to hand)` : ''}; anyone may still change his Headline`;
     case 'tm_espionage_taken': return d.nothing ? `🕵️ ${f(d.faction)} finds nothing to take in ${f(d.target)}'s hand (only Home cards): no exchange, Espionage is discarded` : `🕵️ ${f(d.faction)} keeps a card from ${f(d.target)}'s hand; ${f(d.target)} receives Espionage (only for CP in the first impulse or to support the headline)`;
     case 'tm_spring_started': return `🌱 Spring Phase, Turn ${d.turn}: Naval Escort, then Troop Deployment, one player after another`;
     case 'tm_spring_troops': return `🌱 Troop Deployment Segment`;
@@ -10878,27 +10871,27 @@ async function _renderIeEffects(box, game, canEdit) {
 }
 
 // ── TM Toggles ──────────────────────────────────────────────────────────────
-// Only the agreements players make at the table stay as toggles. Muley Hacén
-// Seizes Zahara (the card, or Spain and the Nasrids at war on the map before
-// it) and Gibraltar (current control, and taken before Zahara) are read by the
-// server; so is a Peace of Alcaçovas broken by a new war between Portugal and
-// Spain on the Diplomatic Status Display.
+// The server applies the treaties by itself: Muley Hacén Seizes Zahara and
+// Gibraltar are read from the card and the map; the Peace of Alcaçovas comes
+// from its card or, signed by agreement, from the peace term between Portugal
+// and Spain in a deal of the Diplomacy Phase from Turn 3 (20.4), and is broken
+// by a new war between them. What is left here is the moderator's correction.
 const _TM_TOGGLES = [
   {
     key: 'peace_alcacovas',
-    label: 'Peace of Alcaçovas (signed by agreement)',
-    confirmOn: 'Turn this on only if Portugal and Spain sign the Peace of Alcaçovas by agreement in the Diplomacy Phase of Turn 3 or later (the card does it by itself). It cannot be undone. CASTLE applies every immediate effect (20.4): the war ends and peace binds them this turn and the next, the War at Sea, Portugal and the Beltranejos apart, Portugal out of the Canaries, Portugal 3 VP, the wedding of Isabella and Afonso, the home spaces returned with the bonus VP, Spain\'s card of war reparations, and the card leaves the deck. Sign it?',
+    label: 'Peace of Alcaçovas (moderator correction)',
+    confirmOn: 'Moderator correction: the players sign the Peace of Alcaçovas with the card or with a deal (the term "Portugal and Spain: the Peace of Alcaçovas", Diplomacy Phase, Turn 3 or later). Turning it on here applies every immediate effect of 20.4 and takes the card out of the deck. It cannot be undone. Sign it?',
     confirmOff: 'Moderator correction: CASTLE already breaks the peace by itself when Portugal and Spain are at war again on the Diplomatic Status Display. This is IRREVERSIBLE: the Treaty of Tordesillas (TM-031) leaves the game. Are you sure?',
   },
 ];
 
 function _tmTogglesHTML(game, canEdit) {
+  if (activeFaction !== 'moderator') return '';
   const gv = game.game_variables || {};
   return _TM_TOGGLES.map(t => {
     const val = !!gv[t.key];
     const locked = !!gv[`${t.key}_locked`];
-    const mod = activeFaction === 'moderator';
-    const disabled = !canEdit || (!mod && (val || locked || !['portugal', 'spain'].includes(activeFaction))) ? 'disabled' : '';
+    const disabled = !canEdit ? 'disabled' : '';
     return `<div class="toggle-wrap" style="margin-top:.5rem">
       <label class="toggle">
         <input type="checkbox" class="tm-toggle-input" data-toggle="${t.key}" ${val ? 'checked' : ''} ${disabled}>
@@ -11051,141 +11044,6 @@ function _winterInstructionsVQ(turn) {
 // NOT do by hand any more.
 function _winterInstructionsTM(turn) {
   return { tm: true, turn };
-}
-
-// ── TM Colonies / Caravans ───────────────────────────────────────────────────
-const _TM_FACTIONS_FOR_OWNER = ['muslim', 'portugal', 'spain', 'france', 'none'];
-const _TM_CARAVAN_OWNERS = ['muslim', 'none'];
-
-let _tmSettleOpen = false;
-async function renderSettlementsPanel(game, parentEl) {
-  let colonies;
-  try { colonies = await CastleAPI.tmGetColonies(game.id, activeFaction); }
-  catch { return; }
-  if (!colonies || !colonies.length) return;
-
-  // Group by ocean (null ocean = caravans)
-  const byOcean = {};
-  for (const c of colonies) {
-    const key = c.ocean || '_caravans';
-    (byOcean[key] = byOcean[key] || []).push(c);
-  }
-  // Sort: caravans first, then ocean_1 … ocean_8
-  const sortedOceanKeys = Object.keys(byOcean).sort((a, b) => {
-    if (a === '_caravans') return -1;
-    if (b === '_caravans') return 1;
-    return a.localeCompare(b, undefined, { numeric: true });
-  });
-
-  const div = el('div', 'panel mb');
-  // collapsed: the map shows the settlements; these are the hand corrections
-  div.innerHTML = `<details id="tm-settle-panel"${_tmSettleOpen ? ' open' : ''}><summary class="section-title" style="cursor:pointer">Settlements &amp; Caravans <span class="text-xs text-muted">· moderator corrections</span></summary><div class="tm-settle-body"></div></details>`;
-  const body = div.querySelector('.tm-settle-body');
-  div.querySelector('details').addEventListener('toggle', (e) => { _tmSettleOpen = e.target.open; });
-  const fac = activeFaction;
-  const isMod = fac === 'moderator';
-  const opponents = ['muslim','portugal','spain','france'].filter(f => f !== fac);
-
-  for (const ocean of sortedOceanKeys) {
-    const cols = byOcean[ocean];
-    const isCaravan = ocean === '_caravans';
-    const label = isCaravan ? '🐫 Caravans' : (cols[0]?.ocean_label || ocean);
-    const groupDiv = el('div');
-    groupDiv.style.cssText = 'margin-bottom:.6rem';
-    let groupHTML = `<div class="text-xs text-muted" style="font-weight:700;margin-bottom:.25rem">${esc(label)}</div>`;
-
-    for (const c of cols) {
-      // In Tanto Monta CASTLE moves the resources by the rules; these hand tools are
-      // the moderator's corrections (the server refuses them to the players, 13 Dec).
-      const isOwner = isMod;
-      // Caravans: Marrakech/Fez always locked to Muslim; Tlemcen locked
-      // to none in T1-T3, then Muslim from T4+.
-      const turn = game.current_turn || 1;
-      const caravanLocked = isCaravan && (
-        c.name === 'marrakech' || c.name === 'fez'
-        || (c.name === 'tlemcen')
-      );
-      const ownerOpts = (isCaravan ? _TM_CARAVAN_OWNERS : _TM_FACTIONS_FOR_OWNER)
-        .map(o => `<option value="${o}"${o === c.owner ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('');
-      const resLabel = c.has_resource
-        ? (c.resource_card_name ? `${esc(c.resource_card_name)} (${c.resource_ops_value}CP)` : '1 resource')
-        : '<span class="text-muted">empty</span>';
-
-      let actions = '';
-      if (isOwner && c.has_resource) {
-        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="take">→ Hand</button> `;
-        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="discard">Discard</button> `;
-        if (!isCaravan) {
-          for (const opp of opponents) {
-            actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="loot" data-target="${opp}">→ ${opp.toUpperCase()} loot</button> `;
-          }
-        } else {
-          for (const f2 of ['muslim','portugal','spain','france'].filter(f3 => f3 !== c.owner)) {
-            actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="send-hand" data-target="${f2}">→ ${f2.toUpperCase()} hand</button> `;
-          }
-        }
-      }
-      if (isOwner && !c.has_resource && c.owner !== 'none') {
-        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="refill">Refill</button>`;
-      }
-
-      groupHTML += `<div style="display:flex;align-items:center;gap:.4rem;padding:.15rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
-        <span style="min-width:100px;font-size:.78rem"><strong class="${c.owner && c.owner !== 'none' ? `faction-${esc(c.owner)}` : ''}"${c.owner && c.owner !== 'none' ? '' : ' style="color:#9a9a9a"'} title="${c.owner && c.owner !== 'none' ? `Controlled by ${esc(c.owner)}` : 'Uncontrolled'}">${esc(c.display_name)}</strong></span>
-        ${isMod ? `<select class="col-owner-select" data-col="${c.name}" style="width:auto;font-size:.72rem;padding:.15rem .3rem" ${caravanLocked ? 'disabled' : ''}>${ownerOpts}</select>`
-          : `<span class="text-xs">${esc((c.owner && c.owner !== 'none' ? c.owner : 'nobody').toUpperCase())}</span>`}
-        <span style="font-size:.75rem">${resLabel}</span>
-        <span style="font-size:.72rem">${actions}</span>
-      </div>`;
-    }
-
-    groupDiv.innerHTML = groupHTML;
-    body.appendChild(groupDiv);
-  }
-
-  document.getElementById('tm-settle-panel')?.closest('.panel')?.remove();
-  parentEl.appendChild(div);
-
-  // Wire events
-  const reload = async () => {
-    const [g2, ds, log] = await Promise.all([
-      CastleAPI.getGame(currentGameId).catch(() => currentGame),
-      CastleAPI.getDeckState(currentGameId).catch(() => []),
-      CastleAPI.getLog(currentGameId).catch(() => null),
-    ]);
-    currentGame = g2;
-    renderInfoPanel(currentGame, ds);
-    if (log) renderLog(log);
-    // the TM map draws the settlements' owners and resources from the same record
-    renderTmMap(currentGame, _tmCtx(currentGame)).catch(() => {});
-  };
-
-  div.querySelectorAll('.col-owner-select').forEach(sel => {
-    sel.addEventListener('change', async () => {
-      try {
-        await CastleAPI.tmSetColonyOwner(currentGameId, sel.dataset.col, sel.value, activeFaction);
-        await reload();
-      } catch (e) { alert(e.message); }
-    });
-  });
-  div.querySelectorAll('.col-act').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const col = btn.dataset.col, act = btn.dataset.act, tgt = btn.dataset.target;
-      try {
-        if (act === 'take')      await CastleAPI.tmColonyTakeToHand(currentGameId, col, activeFaction);
-        else if (act === 'discard')  await CastleAPI.tmColonyDiscard(currentGameId, col, activeFaction);
-        else if (act === 'refill')   await CastleAPI.tmRefillColony(currentGameId, col, activeFaction);
-        else if (act === 'loot') {
-          const container = await promptLootContainer(currentGame, tgt, {
-            title: `Send to ${tgt.toUpperCase()} loot`,
-          });
-          if (container == null) return;
-          await CastleAPI.tmColonySendToLoot(currentGameId, col, tgt, container, activeFaction);
-        }
-        else if (act === 'send-hand') await CastleAPI.tmColonySendToHand(currentGameId, col, tgt, activeFaction);
-        await reload();
-      } catch (e) { alert(e.message); }
-    });
-  });
 }
 
 // ── Headlines phase (TM only) ────────────────────────────────────────────────
@@ -11988,11 +11846,12 @@ function _pipAlignOf(c) {
   return _pipAlignMap.byNid[c.card_natural_id] || _pipAlignMap.byName[c.name || c.card_name] || null;
 }
 const _pipAlignFor = (c) => _pipAlignTag(_pipAlignOf(c)) + _autoBadge(c);
-// TM: the mark on a card whose event the server resolves (games/tm/events.py REGISTRY,
-// sent as card.automation): ⚙ auto (all of it) or ⚙ partial (part; the rest by hand).
+// TM: the mark on a card whose event the server resolves only in part (games/tm/events.py
+// REGISTRY, sent as card.automation): ⚙ partial. Every TM card is resolved in full since
+// December 2026, so "⚙ auto" is no longer shown (the moderator's request of 17 Dec 2026).
 function _autoBadge(c) {
   const a = c && c.automation;
-  if (!a) return '';
+  if (!a || a.level === 'auto') return '';
   const tip = `Automated by CASTLE: ${a.does}${a.manual ? `\nBy hand: ${a.manual}` : ''}`;
   return ` <span class="auto-badge auto-${a.level === 'auto' ? 'full' : 'partial'}" title="${esc(tip)}">⚙ ${a.level === 'auto' ? 'auto' : 'partial'}</span>`;
 }
@@ -13447,8 +13306,10 @@ async function _tmTermsBuilder(game, box, me, to) {
   let o;
   try { o = await CastleAPI.tmDealOptions(game.id, to); } catch (e) { box.innerHTML = `<span class="text-muted">${esc(e.message || 'Not available')}</span>`; return; }
   const nm = p => (o.names || {})[p] || p;
-  const pairOpts = list => list.map(([a, b]) => `<option value="${esc(a)}|${esc(b)}">${esc(nm(a))} and ${esc(nm(b))}</option>`).join('');
-  const descr = t => t.kind === 'peace' ? `peace: ${nm(t.a)} and ${nm(t.b)}` : t.kind === 'alliance' ? `alliance: ${nm(t.a)} and ${nm(t.b)}`
+  // 20.4: the first peace between Portugal and Spain is the Peace of Alcaçovas, with all its effects
+  const alc = (a, b) => o.alcacovas && [a, b].sort().join() === 'portugal,spain';
+  const pairOpts = list => list.map(([a, b]) => `<option value="${esc(a)}|${esc(b)}">${esc(nm(a))} and ${esc(nm(b))}${alc(a, b) ? ': the Peace of Alcaçovas (20.4)' : ''}</option>`).join('');
+  const descr = t => t.kind === 'peace' ? (alc(t.a, t.b) ? 'the Peace of Alcaçovas between Portugal and Spain (20.4)' : `peace: ${nm(t.a)} and ${nm(t.b)}`) : t.kind === 'alliance' ? `alliance: ${nm(t.a)} and ${nm(t.b)}`
     : t.kind === 'leader' ? `${(o.captives.find(c => c.id === t.id) || {}).name || t.id} returned home`
     : t.kind === 'no_roll' ? `no benefit roll for ${(o.captives.find(c => c.id === t.id) || {}).name || t.id}`
     : t.kind === 'influence' ? `${t.n} influence on ${nm(t.minor)}: ${nm(t.from)} to ${nm(t.to)}`

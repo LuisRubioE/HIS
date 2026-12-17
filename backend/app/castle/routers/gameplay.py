@@ -4616,20 +4616,15 @@ def tm_toggle(
         p.user_id == current_user.id and p.faction == "moderator"
         for p in game.players
     )
-    # The server applies these by itself (the card, the map, /tm/barcelona); the one
-    # agreement left to the players is the Peace of Alcaçovas signed in the Diplomacy
-    # Phase of Turn 3 or later, by Portugal or Spain (20.4). The moderator may do anything.
+    # The server applies these by itself (the card, the map, /tm/barcelona). The Peace
+    # of Alcaçovas signed by agreement is now the peace term between Portugal and Spain
+    # in a deal of the Diplomacy Phase, from Turn 3 (games/tm/deals.py, 20.4); the
+    # toggle stays a moderator's correction. The moderator may do anything.
     if not is_mod:
-        if toggle_name != "peace_alcacovas" or not data.value:
-            raise HTTPException(403, "Only the moderator changes this by hand: the server applies it by itself")
-        if faction not in ("portugal", "spain") or not _tm_plays(game, current_user, faction):
-            raise HTTPException(403, "Portugal or Spain signs the Peace of Alcaçovas by agreement")
-        turn = game.current_turn or 1
-        if turn < 3:
-            raise HTTPException(400, "The Peace of Alcaçovas is signed by agreement from Turn 3 (20.4)")
-        if (gv.get("tm_impulse") or {}).get("turn") == turn or gv.get("tm_winter_started_turn") == turn or \
-                db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
-            raise HTTPException(400, "The Peace of Alcaçovas is signed by agreement in the Diplomacy Phase (20.4)")
+        if toggle_name == "peace_alcacovas":
+            raise HTTPException(403, "Portugal and Spain sign the Peace of Alcaçovas by agreement with a deal "
+                                     "in the Diplomacy Phase, from Turn 3: the term \"Peace between Portugal and Spain\" (20.4)")
+        raise HTTPException(403, "Only the moderator changes this by hand: the server applies it by itself")
 
     if data.value:
         # ACTIVATE
@@ -5093,10 +5088,9 @@ def tm_spring_skip(game_id: int, db: Session = Depends(get_db),
     return {"ok": True}
 
 
-# ── TM-074 Espionage, just before the Headlines ────────────────────────────
+# ── TM-074 Espionage, in the Headline Phase before the reveal ────────────────
 
 class _TmEspIn(BaseModel):
-    use: bool = False
     target: Optional[str] = None
     card_id: Optional[int] = None
 
@@ -5104,28 +5098,24 @@ class _TmEspIn(BaseModel):
 @router.get("/games/{game_id}/tm/espionage")
 def tm_espionage_get(game_id: int, faction: Optional[str] = Query(None),
                      db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
-    """What the caller may do with Espionage now. Runs a 'yes' once only the
-    Headlines are left. The holder's decision is private."""
+    """What the caller may do with Espionage now (only its holder is told he may play it)."""
     from .. import tm_espionage
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    tm_espionage.maybe_run(db, game, current_user.id, current_user.display_name)
     f = (faction or "").strip().lower()
     me = f if f in tm_espionage.ORDER and _tm_plays(game, current_user, f) else None
-    out = tm_espionage.view(db, game, me)
-    db.commit()
-    return out
+    return tm_espionage.view(db, game, me)
 
 
-@router.post("/games/{game_id}/tm/espionage/decide")
-def tm_espionage_decide(game_id: int, data: _TmEspIn, faction: Optional[str] = Query(None),
-                        db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+@router.post("/games/{game_id}/tm/espionage/play")
+def tm_espionage_play(game_id: int, data: _TmEspIn, faction: Optional[str] = Query(None),
+                      db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """The holder plays Espionage on an opponent, before the Headlines are revealed."""
     from .. import tm_espionage
     game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
     try:
-        tm_espionage.decide(db, game, f, data.use, data.target)
-        tm_espionage.maybe_run(db, game, current_user.id, current_user.display_name)
+        tm_espionage.play(db, game, f, data.target, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -5145,16 +5135,3 @@ def tm_espionage_pick(game_id: int, data: _TmEspIn, faction: Optional[str] = Que
     return tm_espionage.view(db, game, f)
 
 
-@router.post("/games/{game_id}/tm/espionage/t1-ready")
-def tm_t1_ready(game_id: int, data: _TmEspIn, faction: Optional[str] = Query(None),
-                db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
-    """Turn 1: this player is ready for the Headlines (the Espionage holder answers with it)."""
-    from .. import tm_espionage
-    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
-    try:
-        tm_espionage.t1_ready(db, game, f, {"use": data.use, "target": data.target},
-                              current_user.id, current_user.display_name)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
-    db.commit()
-    return tm_espionage.view(db, game, f)

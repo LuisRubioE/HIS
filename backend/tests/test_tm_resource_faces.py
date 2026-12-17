@@ -67,3 +67,29 @@ def test_the_warehouse_face_up_to_its_owner_only(new_game, admin_api, player_api
     for viewer in (_p(player_api, "spain"), admin_api):
         theirs = viewer("GET", f"/games/{gid}/tm/colonies/faces").json()["warehouses"]["portugal"]
         assert len(theirs) == len(mine) and all(r["hidden"] and "name" not in r for r in theirs)
+
+
+def test_a_naos_loot_travels_with_it_face_up_to_its_player_only(new_game, admin_api, player_api, db):
+    """The pirate's loot is drawn on the Nao that took it, so it moves with it
+    (the moderator, 17 Dec 2026): its player reads it, everybody else sees it face down."""
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.castle import models as cm
+    gid = new_game("tm")["id"]
+    _deck(db, gid)
+    game = db.get(cm.CastleGame, gid)
+    pl = next(p for p in game.players if p.faction == "portugal")
+    inst = (db.query(cm.CastleGameCardInstance)
+            .filter(cm.CastleGameCardInstance.game_id == gid, cm.CastleGameCardInstance.deck_type == "naval",
+                    cm.CastleGameCardInstance.state == "in_deck").first())
+    inst.state, inst.held_by_player_id, inst.loot_container = "stored_loot", pl.id, 1
+    gv = dict(game.game_variables or {})
+    gv["tm_markers"] = list(gv.get("tm_markers") or []) + [{"kind": "nao", "id": "nao_p01", "space": "ocean_2"}]
+    gv["tm_nao_loot"] = {"nao_p01": 1}
+    game.game_variables = gv
+    flag_modified(game, "game_variables")
+    db.commit()
+    mine = _p(player_api, "portugal")("GET", f"/games/{gid}/tm/colonies/faces").json()["naos"]
+    assert [r["name"] for r in mine["nao_p01"]] == [inst.card.name]
+    for viewer in (_p(player_api, "spain"), admin_api):
+        theirs = viewer("GET", f"/games/{gid}/tm/colonies/faces").json()["naos"]["nao_p01"]
+        assert len(theirs) == 1 and theirs[0]["hidden"] and "name" not in theirs[0]

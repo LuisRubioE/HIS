@@ -113,8 +113,9 @@ class DbPort:
 
     # ── the rest of the game ────────────────────────────────────────────────
     def tordesillas_played(self) -> bool:
-        return bool(de._tm_card_in_state(self.db, self.game, de.TM_TORDESILLAS_CARD, "removed")
-                    or de._tm_card_in_state(self.db, self.game, de.TM_TORDESILLAS_CARD, "discarded"))
+        """In force, not merely out of the deck: breaking Alcaçovas also removes the card (20.4)."""
+        from .alcacovas import tordesillas_in_force
+        return tordesillas_in_force(self.gv)
 
     def negotiation_done(self) -> bool:
         ph = self.db.query(models.CastleDiplomacyPhase).filter(
@@ -127,16 +128,3 @@ class DbPort:
         return self.db.query(models.CastleHeadlinesPhase).filter(
             models.CastleHeadlinesPhase.game_id == self.game.id,
             models.CastleHeadlinesPhase.turn_number == self.turn).first() is not None
-
-    def espionage_holder(self) -> Optional[str]:
-        from ... import tm_espionage
-        return tm_espionage.holder(self.db, self.game)
-
-    def espionage_card_id(self) -> Optional[int]:
-        from ... import tm_espionage
-        inst = tm_espionage._inst(self.db, self.game)
-        return inst.id if inst else None
-
-    def espionage_decide(self, faction: str, use: bool, target: Optional[str]) -> None:
-        from ... import tm_espionage
-        tm_espionage.decide(self.db, self.game, faction, use, target)

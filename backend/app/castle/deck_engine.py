@@ -11439,17 +11439,10 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
         return out("Diplomacy", sorted({c.get("owner") for c in dv.get("captives") or [] if c.get("status") == "open"}),
                    "the ransom of captured leaders (9.2)")
     hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first()
-    if hp is None and turn == 1 and ((gv.get("tm_impulse") or {}).get("turn") != turn):
-        # Turn 1, before the Headlines: every player confirms "ready" first (staging, 16 Dec
-        # 2026: the Muslim was told "Your move: an impulse" while the others waited for his
-        # "ready", and Portugal could not send his Headline)
-        from .games.tm import espionage as _esp
-        ready = set(_esp._t1_ready(game))
-        late = [p.faction for p in game.players if p.status == "confirmed"
-                and p.faction in _imp.ORDER and p.faction not in ready]
-        if late:
-            return out("Headlines", late, "“Ready for the Headlines” (Turn 1), then the Headline and Support cards")
     if hp and hp.status == "pending":
+        esp = gv.get("tm_espionage") or {}
+        if esp.get("turn") == turn and esp.get("stage") == "pick":
+            return out("Headlines", [esp.get("by")], f"Espionage: the card to keep from {_imp.label(esp.get('target'))}'s hand")
         done = {sub.player.faction for sub in hp.submissions if sub.player}
         return out("Headlines", [p.faction for p in game.players if p.status == "confirmed"
                                  and p.faction in _imp.ORDER and p.faction not in done], "their Headline and Support cards")

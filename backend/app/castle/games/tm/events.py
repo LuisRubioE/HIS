@@ -4710,10 +4710,15 @@ REGISTRY.update({
 
 # ── completing the partial cards: free declarations of war, the discard pile ─
 
+def _tordesillas_in_force(gv) -> bool:
+    from .alcacovas import tordesillas_in_force
+    return tordesillas_in_force(gv)
+
+
 def war_targets(gv, turn: int, player: str, majors_only: bool = True, only=None) -> list:
     """The declarations this player may make now (diplomacy.dow_options, 9.4), as options "by|target"."""
     from types import SimpleNamespace
-    port = SimpleNamespace(gv=gv, turn=turn, tordesillas_played=lambda: bool(gv.get("treaty_tordesillas")))
+    port = SimpleNamespace(gv=gv, turn=turn, tordesillas_played=lambda: _tordesillas_in_force(gv))
     out = []
     for o in DIP.dow_options(port, player):
         if o["cost"] is None or (majors_only and o["minor"]) or (only and o["target"] not in only):

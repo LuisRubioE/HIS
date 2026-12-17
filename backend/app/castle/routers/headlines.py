@@ -585,6 +585,9 @@ def submit(
         db.flush()
 
     from .. import tm_espionage
+    blocked = tm_espionage.submission_problem(db, game, player.faction)
+    if blocked:
+        raise HTTPException(400, blocked)
     forced = tm_espionage.forced_instance(game)
     for inst, slot in [(headline_inst, "Headline"), (support_inst, "Support")]:
         why = rules.submission_problem(

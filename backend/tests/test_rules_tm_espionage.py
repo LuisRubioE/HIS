@@ -1,4 +1,4 @@
-"""TM-074 Espionage before the Headlines, the rules alone, through a port kept
+"""TM-074 Espionage in the Headline Phase, before the reveal, the rules alone, through a port kept
 in memory (castle/games/tm/espionage.py)."""
 import pytest
 
@@ -9,7 +9,7 @@ class FakePort:
     game_type_code = "tm"
     status = "active"
 
-    def __init__(self, turn=1, hands=None, esp_holder="muslim", dipl_done=True, headlines=False):
+    def __init__(self, turn=1, hands=None, esp_holder="muslim", dipl_done=True, headlines=True, subs=None):
         self.current_turn = turn
         self._gv = {}
         self.hands = hands or {}
@@ -17,7 +17,8 @@ class FakePort:
         if esp_holder:
             self.hands.setdefault(esp_holder, []).append(card(74, "Espionage"))
         self.dipl_done = dipl_done
-        self.headlines = headlines
+        self.headlines = headlines              # the Headline Phase takes its cards
+        self.subs = dict(subs or {})              # faction -> (headline id, support id)
         self.effects = []
 
     @property
@@ -65,6 +66,15 @@ class FakePort:
     def headlines_open(self):
         return self.headlines
 
+    def headlines_pending(self):
+        return self.headlines
+
+    def return_submission(self, f):
+        if f not in self.subs:
+            return False
+        self.effects.append(("returned", f, self.subs.pop(f)))
+        return True
+
     def diplomacy_done(self):
         return self.dipl_done
 
@@ -76,23 +86,26 @@ def card(cid, name="c", home=False, deck="main"):
     return {"id": cid, "name": name, "nid": f"TM-{cid}", "cp": 2, "deck_type": deck, "home": home}
 
 
-def all_ready(p, esp=None):
-    for f in R.ORDER:
-        R.t1_ready(p, f, esp if f == p.espionage_holder() else None)
-
-
-def test_turn_1_the_holder_answers_with_ready_and_a_yes_runs_when_all_are_ready():
-    p = FakePort(hands={"france": [card(1, "Fleet"), card(2, "Home", home=True)]})
-    assert R.view(p, "muslim")["t1"]["espionage"]["opponents"] == ["portugal", "spain", "france"]
-    assert "espionage" not in R.view(p, "france")["t1"]           # nobody else is told
-    R.t1_ready(p, "muslim", {"use": True, "target": "france"})
-    assert "tm_espionage_played" not in p.logs()                   # the others are not ready yet
-    assert not R.ready(p)
-    for f in ("portugal", "spain", "france"):
-        R.t1_ready(p, f, None)
-    assert p.logs()[-1] == "tm_espionage_played" and not R.ready(p)
+def test_the_holder_plays_it_in_the_headline_phase_and_both_choices_go_back():
+    """The moderator's ruling of 17 Dec 2026: no "ready" step, no question in the
+    Diplomacy Phase; the holder plays it before the reveal."""
+    p = FakePort(hands={"france": [card(1, "Fleet"), card(2, "Home", home=True)]},
+                 subs={"france": (5, 6), "spain": (7, 8)})
+    assert R.view(p, "muslim")["can_play"]["opponents"] == ["portugal", "spain", "france"]
+    assert "can_play" not in R.view(p, "france")                    # nobody else is told
+    with pytest.raises(ValueError, match="do not hold"):
+        R.play(p, "spain", "muslim")
+    with pytest.raises(ValueError, match="Pick an opponent"):
+        R.play(p, "muslim", "muslim")
+    R.play(p, "muslim", "france")
+    assert ("returned", "france", (5, 6)) in p.effects and "spain" in p.subs      # only the target's
+    assert p.logs() == ["tm_espionage_played"] and p.effects[-1][2]["returned"] == ["france"]
+    assert R.submission_problem(p, "france") and R.submission_problem(p, "muslim")
+    assert R.submission_problem(p, "spain") is None                  # the others may submit or change
+    with pytest.raises(ValueError, match="already been played"):
+        R.play(p, "muslim", "spain")
     v = R.view(p, "muslim")
-    assert [c["id"] for c in v["hand"]] == [1, 2]
+    assert [c["id"] for c in v["hand"]] == [1, 2] and "hand" not in R.view(p, "spain")
     with pytest.raises(ValueError, match="not a Home card"):
         R.pick(p, "muslim", 2)
     with pytest.raises(ValueError, match="Pick one of the cards"):
@@ -102,60 +115,38 @@ def test_turn_1_the_holder_answers_with_ready_and_a_yes_runs_when_all_are_ready(
     assert [e[0] if e[0] != "log" else e[1] for e in p.effects] == ["exchange", "save", "tm_espionage_taken"]
     assert "card" not in str(p.effects[-1][2])                     # the public journal does not say which
     assert R.forced_instance(p) == 74 and R.view(p, "france")["forced"] is True
-    assert R.ready(p)
+    assert R.submission_problem(p, "france") is None and R.submission_problem(p, "muslim") is None
+    assert "can_play" not in R.view(p, "france")                    # once a turn: the target may not play it back
+
+
+def test_the_holders_own_choice_goes_back_too():
+    p = FakePort(hands={"spain": [card(1, "Fleet")]}, subs={"muslim": (9, 10)})
+    R.play(p, "muslim", "spain")
+    assert ("returned", "muslim", (9, 10)) in p.effects and p.effects[-1][2]["returned"] == ["muslim"]
 
 
 def test_nothing_to_take_discards_espionage():
     p = FakePort(hands={"spain": [card(3, "Home", home=True), card(4, "naval", deck="naval")]})
-    all_ready(p, {"use": True, "target": "spain"})
+    R.play(p, "muslim", "spain")
     p.effects.clear()
     R.pick(p, "muslim", None)
     assert [e[0] if e[0] != "log" else e[1] for e in p.effects] == ["discard", "save", "tm_espionage_taken"]
     assert p.effects[-1][2]["nothing"] is True and R.forced_instance(p) is None
 
 
-def test_a_no_or_no_answer_never_holds_the_headlines():
-    p = FakePort()
-    all_ready(p, {"use": False})
-    assert R.ready(p) and "tm_espionage_played" not in p.logs()
-    q = FakePort(esp_holder=None)
-    all_ready(q)
-    assert R.ready(q)
+def test_only_while_the_headline_phase_takes_its_cards():
+    p = FakePort(headlines=False)
+    assert "can_play" not in R.view(p, "muslim")
+    with pytest.raises(ValueError, match="in the Headline Phase"):
+        R.play(p, "muslim", "spain")
 
 
-def test_from_turn_2_it_is_decided_with_the_declarations_of_war():
-    p = FakePort(turn=2)
-    with pytest.raises(ValueError, match="during the declarations of war"):
-        R.decide(p, "muslim", True, "spain")
-    p._gv["tm_dipl"] = {"turn": 2, "stage": "war"}
-    with pytest.raises(ValueError, match="do not hold"):
-        R.decide(p, "spain", True, "muslim")
-    with pytest.raises(ValueError, match="Pick an opponent"):
-        R.decide(p, "muslim", True, "muslim")
-    R.decide(p, "muslim", True, "spain")
-    assert p.logs() == []                                           # the decision is silent
-    p.dipl_done = False
-    assert not R.maybe_run(p) and not R.ready(p)
+def test_the_headlines_open_at_once_on_turn_1_and_after_the_diplomacy_later():
+    assert R.ready(FakePort(headlines=False))                       # Turn 1: no "ready" step
+    p = FakePort(turn=2, headlines=False, dipl_done=False)
+    assert not R.ready(p)
     p.dipl_done = True
-    assert R.maybe_run(p) and p.logs() == ["tm_espionage_played"]
-
-
-def test_too_late_once_the_headlines_are_open():
-    p = FakePort(turn=2, headlines=True)
-    p._gv["tm_dipl"] = {"turn": 2, "stage": "war"}
-    with pytest.raises(ValueError, match="Too late"):
-        R.decide(p, "muslim", True, "spain")
-    with pytest.raises(ValueError, match="Nothing to confirm"):
-        R.t1_ready(FakePort(turn=2), "muslim", None)
-
-
-def test_turn_1_a_second_ready_is_neither_logged_nor_changes_the_answer():
-    """Staging, 16 Dec 2026: France and Spain each showed "is ready for the Headlines"
-    twice in the log (a double tap on a phone). The second call is a no-op."""
-    p = FakePort(hands={"france": [card(1, "Fleet")]})
-    R.t1_ready(p, "muslim", {"use": True, "target": "france"})
-    R.t1_ready(p, "muslim", {"use": False})
-    R.t1_ready(p, "spain", None)
-    R.t1_ready(p, "spain", None)
-    assert p.logs().count("tm_t1_ready") == 2
-    assert p.game_variables[R.PRIVATE]["use"] is True and p.game_variables[R.PRIVATE]["target"] == "france"
+    assert R.ready(p)
+    q = FakePort(turn=2, headlines=False)                           # an Espionage of the old way, mid-pick
+    q._gv["tm_espionage"] = {"turn": 2, "stage": "pick", "by": "muslim", "target": "spain"}
+    assert not R.ready(q)

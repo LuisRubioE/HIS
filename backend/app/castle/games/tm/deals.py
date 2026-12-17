@@ -8,7 +8,11 @@ impossible (9.1 Restrictions), and then the deal can only be declined. A deal
 confirmed is carried out at once, all its terms in order.
 
 Terms (a list of dicts, "kind" first):
-  peace      {a, b}            two major powers at war end it
+  peace      {a, b}            two major powers at war end it. Portugal and Spain
+                               end the war they begin the game in only with the
+                               Peace of Alcaçovas (20.4): from Turn 3 their peace
+                               is that peace, signed by agreement, with all its
+                               immediate effects (deck_engine.tm_peace_signed_cleanup)
   alliance   {a, b}            for this turn (9.2); not while at war, unless the
                                same deal makes the peace first
   leader     {id, space?}      a captured army leader goes home: a home key of
@@ -108,9 +112,19 @@ def leader_spaces(gv: dict, turn: int, power: str) -> list:
             and sp.get("type") in ("fortified", "strategic") and b.in_play(sid) and b.controller(sid) == power]
 
 
+PS = {"portugal", "spain"}
+
+
+def _first_war(gv: dict) -> bool:
+    """Portugal and Spain still in the war they begin the game in: Alcaçovas never signed."""
+    return (gv or {}).get("alcacovas_turn") is None and not (gv or {}).get("peace_alcacovas")
+
+
 def describe(gv: dict, t: dict) -> str:
     k = t.get("kind")
     if k == "peace":
+        if {t.get("a"), t.get("b")} == PS and _first_war(gv):
+            return "the Peace of Alcaçovas between Portugal and Spain (20.4)"
         return f"peace between {_name(t['a'])} and {_name(t['b'])}"
     if k == "alliance":
         return f"alliance of {_name(t['a'])} and {_name(t['b'])} for this turn"
@@ -175,6 +189,14 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
                 raise Refused(f"{_name(a)} and {_name(b)} are not at war")
             if DIP.cost_raw(a, b) == "WAR":
                 raise Refused(f"The war between {_name(a)} and {_name(b)} never ends")
+            if {a, b} == PS and _first_war(gv):
+                if turn < 3:
+                    raise Refused("Portugal and Spain end their war only with the Peace of Alcaçovas, "
+                                  "signed by agreement from Turn 3 (20.4)")
+                # the war at sea goes on: no alliance between them in this same deal (20.4)
+                ms = gv.setdefault("tm_markers", [])
+                if not any(isinstance(m, dict) and m.get("type") == "war_at_sea" for m in ms):
+                    ms.append({"kind": "piece", "type": "war_at_sea", "space": "dip.portugal.spain", "src": "alcacovas"})
             DIP._set_relation(gv, a, b, None)
             return
         if rel == "war":
@@ -635,7 +657,10 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
     terms = check(gv, turn, frm, to, terms)
     book = _book(gv, turn)
     done, notes, later = [], [], []
+    alcacovas = False
     for t in terms:
+        if t["kind"] == "peace" and {t["a"], t["b"]} == PS and _first_war(gv):
+            alcacovas = True
         _check_one(gv, turn, frm, to, t, book)
         done.append(describe(gv, t))
         if t["kind"] == "space" and t.get("displaced"):
@@ -652,6 +677,9 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
             later.append(t)
     gv[KEY] = book
     port.save_gv(gv)
+    if alcacovas:
+        port.sign_alcacovas(frm)
+        notes.append("the Peace of Alcaçovas is signed: its immediate effects are applied (20.4)")
     for t in later:
         got = port.random_give(t["from"], t["to"], t["kind"] == "resources", t["n"])
         if got < t["n"]:
@@ -702,7 +730,7 @@ def options(gv: dict, turn: int, frm: str, to: str) -> dict:
                for q in (mine if frm != to else [])}
     homes = {q: [{"space": s, "name": _place(s)} for s in militia_homes(gv, turn, q)] for q in (mine if frm != to else [])}
     ships = [x for x in captured_ships(gv) if {x["captor"], x["owner"]} == {frm, to} and frm != to]
-    return {"peace": peace, "sides": {frm: pw(frm), to: pw(to)}, "fleets": fleets, "spaces": spaces, "militia": militia, "militia_homes": homes,
+    return {"peace": peace, "alcacovas": _first_war(gv) and any(set(p) == PS for p in peace), "sides": {frm: pw(frm), to: pw(to)}, "fleets": fleets, "spaces": spaces, "militia": militia, "militia_homes": homes,
             "ships": ships,
             "alliance": [p for p in pairs if ok(([{"kind": "peace", "a": p[0], "b": p[1]}] if p in peace else [])
                                                 + [{"kind": "alliance", "a": p[0], "b": p[1]}])],

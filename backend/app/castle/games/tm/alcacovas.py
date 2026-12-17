@@ -1,7 +1,8 @@
 """The Peace of Alcaçovas (20.4): its immediate effects, on the server.
 
 Signed by the event card (TM-106) or by agreement between Portugal and Castile
-in the Diplomacy Phase (the toggle); both call deck_engine.tm_peace_signed_cleanup,
+in the Diplomacy Phase from Turn 3 (their peace term in a deal, deals.py; the
+moderator's toggle is a correction); both call deck_engine.tm_peace_signed_cleanup,
 which runs sign() and then asks Spain for the card of war reparations.
 
     • Portugal and the Beltranejos are no longer allies (spring._friendly): the
@@ -46,6 +47,14 @@ def in_force(gv: dict, turn: int) -> bool:
     """Portugal and Spain bound to peace: the turn it was signed and the next."""
     t = gv.get("alcacovas_turn")
     return bool(gv.get("peace_alcacovas")) and t is not None and turn <= int(t) + 1
+
+
+def tordesillas_in_force(gv: dict) -> bool:
+    """The Treaty of Tordesillas signed and not broken: a war between Portugal and
+    Spain breaks the peace (deck_engine.tm_watch_treaties turns peace_alcacovas
+    off for good), and with it the treaty, for the rest of the game (20.4)."""
+    gv = gv or {}
+    return bool(gv.get("treaty_tordesillas")) and bool(gv.get("peace_alcacovas"))
 
 
 def _power(m) -> Optional[str]:

@@ -397,11 +397,20 @@ def main(argv=None) -> int:
             """TM Headlines (Spring, 10): each player commits a headline and a
             support card; then, rank by rank, the headline is played; rank 2
             may take the admin tradeoff; rank 4 picks a minor power."""
-            for _ in range(30):
+            for k in range(30):
                 r = api("admin", "GET", f"/games/{gid}/tm/headlines")
                 if r.status_code != 200:
                     return
                 ph = r.json()
+                if ph["status"] == "pending" and k == 0 and MIX:
+                    # Espionage (TM-074): its holder may play it before the reveal
+                    for f in FACTIONS["tm"]:
+                        ev = api(seat[f], "GET", f"/games/{gid}/tm/espionage", params={"faction": f}).json() or {}
+                        opp = (ev.get("can_play") or {}).get("opponents") or []
+                        if opp and rnd.random() < 0.7:
+                            act(f, "POST", f"/games/{gid}/tm/espionage/play", json={"target": rnd.choice(opp)})
+                            tm_espionage_pick()
+                    ph = api("admin", "GET", f"/games/{gid}/tm/headlines").json()
                 if ph["status"] == "pending":
                     moved = False
                     for sub in ph["submissions"]:
@@ -474,7 +483,7 @@ def main(argv=None) -> int:
                     json={"instance_id": iid, "target_state": "in_hand", "target_faction": rnd.choice(FACTIONS[a.code])})
 
         def tm_espionage_pick():
-            """Once only the Headlines are left, a 'yes' runs: the holder takes a card."""
+            """Espionage played: the holder takes a card from the target's hand."""
             for _ in range(3):
                 v = api("admin", "GET", f"/games/{gid}/tm/espionage").json() or {}
                 pub = v.get("public") or {}
@@ -545,21 +554,11 @@ def main(argv=None) -> int:
             if a.code != "tm":
                 return
             if a.tm_full and MIX and rnd.random() < 0.6:
-                card_to_hand("TM-074")       # Espionage, to be decided before the Headlines
-            for f in FACTIONS["tm"]:
-                body = {}
-                if a.tm_full and MIX:
-                    ev = api(seat[f], "GET", f"/games/{gid}/tm/espionage", params={"faction": f}).json() or {}
-                    opp = ((ev.get("t1") or {}).get("espionage") or {}).get("opponents") or []
-                    if opp and rnd.random() < 0.7:
-                        body = {"use": True, "target": rnd.choice(opp)}
-                act(f, "POST", f"/games/{gid}/tm/espionage/t1-ready", json=body)
+                card_to_hand("TM-074")       # Espionage, played in the Headline Phase
             tm_ransom_and_war()
             if a.tm_full:
                 if (tm_view() or {}).get("stage") not in (None, "done"):
                     act("moderator", "POST", f"/games/{gid}/tm/diplomacy/skip", json={})
-                if MIX:
-                    tm_espionage_pick()
                 tm_headlines()
                 if MIX and rnd.random() < 0.6:
                     card_to_hand("TM-097")   # War Preparations in someone's hand for the Deployment

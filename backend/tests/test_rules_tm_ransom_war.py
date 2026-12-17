@@ -270,17 +270,14 @@ def test_a_minor_declared_on_is_resolved_and_the_winner_intervenes():
     assert mins["venice"]["infl"]["portugal"] == 0 and "portugal" in mins["venice"]["banned"]
 
 
-def test_espionage_is_answered_with_the_turn_and_not_paid_with():
-    hands = {"muslim": [card(74, cp=2, nid="TM-074"), card(5, cp=2)]}
+def test_the_declarations_no_longer_ask_about_espionage():
+    """Since 17 Dec 2026 Espionage is played in the Headline Phase: an answer sent with the
+    declarations (an old page) is ignored, and Espionage may pay like any card."""
+    hands = {"muslim": [{"id": 74, "name": "Espionage", "nid": "TM-074", "cp": 2, "deck_type": "main",
+                         "home": False, "mandatory": False}]}
     p = war(FakePort(hands=hands, espionage=("muslim", 74)))
-    with pytest.raises(ValueError, match="cannot pay with Espionage"):
-        R.declare(p, "muslim", [{"by": "north_africa", "target": "france"}], [74],
-                  espionage={"use": True, "target": "france"})
-    assert p.decided is None
-    p.effects.clear()
     R.declare(p, "muslim", [], [], espionage={"use": True, "target": "france"})
-    assert p.effects[0] == ("espionage", "muslim", True, "france")
-    assert kinds(p)[1] == "tm_dow_none"
+    assert not any(e[0] == "espionage" for e in p.effects)
 
 
 def test_view_shows_the_owner_his_ransom_choices():

@@ -103,9 +103,6 @@ class Port(Protocol):
     def tordesillas_played(self) -> bool: ...
     def negotiation_done(self) -> bool: ...
     def headlines_started(self) -> bool: ...
-    def espionage_holder(self) -> Optional[str]: ...
-    def espionage_card_id(self) -> Optional[int]: ...
-    def espionage_decide(self, faction: str, use: bool, target: Optional[str]) -> None: ...
 
 
 # ── the chart, read from game_variables ─────────────────────────────────────
@@ -201,8 +198,10 @@ def _cost(port: Port, a: str, b: str):
     raw = cost_raw(a, b)
     if raw == "PS":
         if port.tordesillas_played():
-            return 6
-        return 4 if (port.gv or {}).get("peace_alcacovas") else 1
+            return 6                                  # the Treaty of Tordesillas in force (20.4)
+        gv = port.gv or {}
+        # 9.5: Alcaçovas sets it at 4; a broken Tordesillas returns it to 4 (20.4)
+        return 4 if gv.get("peace_alcacovas") or gv.get("alcacovas_turn") is not None else 1
     if isinstance(raw, str) and raw.endswith("*"):
         return int(raw[:-1])
     return raw
@@ -547,23 +546,13 @@ def payment_cards(port: Port, player: str) -> list:
 def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
             espionage: Optional[dict] = None) -> dict:
     """decls: [{'by': power, 'target': power}], [] for none. pay: card ids.
-    espionage: the holder's private answer {use, target}, given with his turn."""
+    espionage: ignored (Espionage is played in the Headline Phase since 17 Dec 2026)."""
     st = state(port)
     if not st or st["stage"] != "war" or st["war"]["step"] != "declare":
         raise ValueError("The War Segment is not waiting for declarations")
     w = st["war"]
     if w["order"][w["idx"]] != player:
         raise ValueError(f"It is {NAMES[w['order'][w['idx']]]}'s turn to declare")
-    if port.espionage_holder() == player:
-        e = espionage or {}
-        use = bool(e.get("use"))
-        if use:
-            esp_id = port.espionage_card_id()
-            if esp_id and esp_id in (pay or []):
-                raise ValueError("You cannot pay with Espionage and also play it before the Headlines")
-        port.espionage_decide(player, use, e.get("target") if use else None)
-        st = state(port)
-        w = st["war"]
     if not decls:
         port.log(uid, uname, "tm_dow_none", {"faction": player})
         w["done"].append(player)
@@ -781,8 +770,6 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
         if me and st["stage"] == "war" and w.get("step") == "declare" and cur == me:
             out["war"]["options"] = dow_options(port, me)
             out["war"]["pay_cards"] = payment_cards(port, me)
-            if port.espionage_holder() == me:
-                out["war"]["espionage"] = {"opponents": [f for f in ORDER if f != me and port.has_player(f)]}
     return out
 
 
