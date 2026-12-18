@@ -420,7 +420,7 @@ async function checkCosCalendar(page) {
   const byz = await page.locator('#cos-vp-section tr', { hasText: 'Byzantium' }).innerText();
   assert.match(byz, /9\s*→\s*4/, 'CoS: political VP counted from the Relationship Board');
   // dice and battles: the server rolls the game's own dice
-  await page.locator('#cos-battle-section summary').click();
+  await page.locator('#cos-battle-section > details > summary').click();
   await page.selectOption('#cos-dice-kind', 'combat');
   await page.click('#cos-dice-roll');
   await page.waitForFunction(() => /\S/.test(document.querySelector('#cos-dice-out')?.textContent || ''), null, { timeout: 20000 });

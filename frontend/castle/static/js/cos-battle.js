@@ -8,7 +8,16 @@ let S = null;   // { gid, saving, mine, mineKey, last, locs, rows, rowsKey }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POWERS = ['jerusalem', 'antioch', 'artoquids', 'fatimids', 'byzantium', 'seljuk'];
 const LABEL = { jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids', fatimids: 'Fatimids', byzantium: 'Byzantium', seljuk: 'Seljuks' };
-const L = (f) => LABEL[f] || f;
+// the powers with no board that may have a stack in a battle (Daniel Hartsig, 18 Dec 2026),
+// each managed by a player's power (cos_battle.managers)
+const OTHERS = { aleppo: 'Aleppo', damascus: 'Damascus', danishmends: 'Danishmends', edessa: 'Edessa', hethumids: "Het'umids",
+  mosul: 'Mosul', rubenids: 'Rubenids', tripoli: 'Tripoli', vasilids: 'Vasilids', nizari: 'Nizari', hospitaliers: 'Hospitaliers',
+  templars: 'Templars', genoa: 'Genoa', pisa: 'Pisa', venice: 'Venice', abbasid: 'Abbasid Caliph', fatimid_caliph: 'Fatimid Caliph',
+  pontiff: 'Pontiff' };
+const L = (f) => LABEL[f] || OTHERS[f] || f;
+const BOXES = [['reserve', 'Reserve'], ['routed', 'Routed'], ['pursuing', 'Pursuing']];
+// the stacks this player picks for: its own power's, and those it manages
+const stacksOf = (b, me) => (b ? [...b.attackers, ...b.defenders].filter(f => f === me || (b.managers || {})[f] === me) : []);
 const DICE = [['combat', 'Combat (d10)'], ['advantage', 'Advantage'], ['move-plains', 'Move event: plains'],
   ['move-desert', 'Move event: desert'], ['move-mountains', 'Move event: mountains'], ['move-water', 'Move event: water'],
   ['pip', 'Pip (explodes on 2)'], ['d10', 'd10 (0-9)'], ['2d6', '2d6']];
@@ -58,14 +67,16 @@ export async function renderCosBattle(game, ctx) {
   const b = (game.game_variables || {}).cos_battle || null;
   const me = ctx.faction();
   const ro = ctx.readOnly();
-  const inIt = b && b.open && me && [...b.attackers, ...b.defenders].includes(me) && !ro;
-  const key = JSON.stringify([me, b && b.seq, b && b.engagement, b && b.picks_in]);
+  const mineStacks = b && b.open && me && !ro ? stacksOf(b, me) : [];
+  const inIt = mineStacks.length > 0;
+  if (!mineStacks.includes(S.forPower)) S.forPower = mineStacks[0] || null;
+  const key = JSON.stringify([me, S.forPower, b && b.seq, b && b.engagement, b && b.picks_in]);
   if (inIt && S.mineKey !== key) {
-    try { S.mine = await ctx.api.cosBattleMine(game.id, me); S.mineKey = key; } catch (e) { S.mine = null; }
+    try { S.mine = await ctx.api.cosBattleMine(game.id, me, S.forPower); S.mineKey = key; } catch (e) { S.mine = null; }
   } else if (!inIt) S.mine = null;
   // the units typed are the power's own: a player of two powers (or the moderator acting
   // for them) never finds one power's units in the other's form (Daniel Hartsig, 18 Dec 2026)
-  const rk = JSON.stringify([me, b && b.seq, b && b.engagement]);
+  const rk = JSON.stringify([me, S.forPower, b && b.seq, b && b.engagement]);
   if (S.rowsKey !== rk) {
     const d = S.mine && S.mine.pick && S.mine.pick.detail;
     S.rows = d ? d.map(r => ({ ...r })) : [{ n: 1, s: 'P', vet: false, cav: '', buff: 0 }];
@@ -163,6 +174,22 @@ function rowsHtml() {
     <span class="text-muted text-xs">Strength before the tactic: the server buffs or debuffs by the Battle Board. Buff: response cards. Dismounted cavalry fights as G.</span>`;
 }
 
+// The Battle Board's other boxes: units in reserve, routed and pursuing, per stack (public).
+function boxesHtml(b, editable) {
+  const sides = [...b.attackers, ...b.defenders];
+  const bx = b.boxes || {};
+  return `<details class="cos-bt-boxes"${Object.keys(bx).length ? ' open' : ''}><summary>Reserve, routed and pursuing units</summary>
+    <table class="cos-battle-picks"><thead><tr><th>Stack</th>${BOXES.map(([, t]) => `<th>${t}</th>`).join('')}<th>Note</th><th></th></tr></thead><tbody>
+    ${sides.map(f => {
+      const r = bx[f] || {};
+      const ed = editable.includes(f);
+      return `<tr data-boxes="${esc(f)}"><td><span class="faction-${esc(f)}">${esc(L(f))}</span>${b.attackers.includes(f) ? ' <span class="text-muted text-xs">att.</span>' : ' <span class="text-muted text-xs">def.</span>'}</td>
+        ${BOXES.map(([k]) => `<td>${ed ? `<input type="number" min="0" max="99" data-box="${k}" value="${r[k] || 0}" style="width:3.5rem">` : (r[k] || 0)}</td>`).join('')}
+        <td>${ed ? `<input type="text" maxlength="120" data-box="note" value="${esc(r.note || '')}">` : esc(r.note || '')}</td>
+        <td>${ed ? '<button class="btn-ghost btn-sm" data-boxsave>Save</button>' : ''}</td></tr>`;
+    }).join('')}</tbody></table></details>`;
+}
+
 function battleHtml(b, me, ro, inIt, locs) {
   S.me = me;
   if (!b || !b.open) {
@@ -173,24 +200,32 @@ function battleHtml(b, me, ro, inIt, locs) {
       <datalist id="cos-bt-locs">${locs.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <div class="cos-bt-sides"><span>Attackers:</span>${POWERS.map(f => `<label><input type="checkbox" data-side="a" value="${f}"${f === me ? ' checked' : ''}> ${esc(L(f))}</label>`).join('')}</div>
       <div class="cos-bt-sides"><span>Defenders:</span>${POWERS.map(f => `<label><input type="checkbox" data-side="d" value="${f}"> ${esc(L(f))}</label>`).join('')}</div>
+      <details class="cos-bt-others"><summary>Minor powers, military orders, Italian cities, caliphs</summary>
+        <div class="cos-bt-sides"><span>Attackers:</span>${Object.keys(OTHERS).map(f => `<label><input type="checkbox" data-side="a" value="${f}"> ${esc(L(f))}</label>`).join('')}</div>
+        <div class="cos-bt-sides"><span>Defenders:</span>${Object.keys(OTHERS).map(f => `<label><input type="checkbox" data-side="d" value="${f}"> ${esc(L(f))}</label>`).join('')}</div>
+        <span class="text-muted text-xs">A power with no player is managed by the first major of its side that has one (else by you): that player picks its tactic.</span></details>
       <label><input type="checkbox" id="cos-bt-fort"> The defenders are inside fortifications</label>
       <button class="btn-primary btn-sm" id="cos-bt-open">Open the battle</button></div>`;
   }
   const sides = [...b.attackers, ...b.defenders];
-  const status = sides.map(f => `${esc(L(f))} ${(b.picks_in || []).includes(f) ? '✓' : '…'}`).join(' · ');
+  const mg = b.managers || {};
+  const status = sides.map(f => `${esc(L(f))}${mg[f] ? ` <span class="text-muted">(${esc(L(mg[f]))})</span>` : ''} ${(b.picks_in || []).includes(f) ? '✓' : '…'}`).join(' · ');
+  const stacks = stacksOf(b, me);
   const revealedNow = b.revealed && b.revealed.engagement === b.engagement;
   const m = S.mine || {};
   const pick = m.pick || null;
   const text = m.text || {};
   let mine = '';
   if (inIt && !revealedNow) {
-    mine = `<div class="cos-bt-pick"><strong>Your tactic, in secret</strong>${pick ? ` <span class="text-muted text-xs">(now: ${esc(TACTICS[pick.tactic])}, ${pick.units} unit(s); you can change it until all are in)</span>` : ''}
+    const forSel = stacks.length > 1 ? `<label>Tactic for <select id="cos-bt-for">${stacks.map(f => `<option value="${esc(f)}"${f === S.forPower ? ' selected' : ''}>${esc(L(f))}</option>`).join('')}</select></label>` : '';
+    mine = `<div class="cos-bt-pick"><p class="cos-bt-remind text-xs">⏳ Reaction (Response) cards are played <strong>before</strong> the tactics are chosen: play them first.</p>
+      ${forSel}<strong>${S.forPower && S.forPower !== me ? `${esc(L(S.forPower))}'s tactic, in secret` : 'Your tactic, in secret'}</strong>${pick ? ` <span class="text-muted text-xs">(now: ${esc(TACTICS[pick.tactic])}, ${pick.units} unit(s); you can change it until all are in)</span>` : ''}
       <div class="cos-bt-tactics">${Object.entries(TACTICS).map(([k, t]) => `<label class="cos-bt-tactic" title="${esc(text[k] || '')}">
         <input type="radio" name="cos-bt-tactic" value="${k}"${pick && pick.tactic === k ? ' checked' : ''}> <strong>${esc(t)}</strong>
         <span class="text-muted text-xs">${esc(text[k] || '')}</span></label>`).join('')}</div>
       <div><strong>Committed units</strong> <div id="cos-bt-rowsbox">${rowsHtml()}</div></div>
       <label>Advantage dice <input type="number" id="cos-bt-adv" min="0" max="40" value="${pick ? pick.adv || 0 : 0}" title="Noble's tactical skill, fortification, port; the tactic's cavalry dice are added by the server"></label>
-      ${b.defenders.includes(S.me) ? `<details class="cos-bt-fort"><summary>Advantage dice from the fortification or the port</summary>
+      ${b.defenders.includes(S.forPower || S.me) ? `<details class="cos-bt-fort"><summary>Advantage dice from the fortification or the port</summary>
         <select id="cos-ft-kind">${FORTS.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
         <span class="text-xs">For your committed units, counted from the table above (garrisons included)</span>
         <label>Breaches <input type="number" id="cos-ft-br" min="0" value="0"></label>
@@ -206,7 +241,7 @@ function battleHtml(b, me, ro, inIt, locs) {
   }
   const older = (b.history || []).filter(r => !(revealedNow && r.engagement === b.engagement));
   const pairs = pairsOf(b);
-  const canPair = inIt && b.attackers.includes(me) && !revealedNow && !(b.picks_in || []).length
+  const canPair = inIt && stacks.some(f => b.attackers.includes(f)) && !revealedNow && !(b.picks_in || []).length
     && Math.min(b.attackers.length, b.defenders.length) >= 2;
   return `<div class="cos-bt-head"><strong>Battle at ${esc(b.where)}</strong> · engagement ${b.engagement} of 3${b.fortified ? ' · inside fortifications' : ''}
       <div class="text-xs">${pairs.length > 1 || b.attackers.length + b.defenders.length > 2 ? `Pairs: ${pairs.map(pairText).join('; ')}`
@@ -215,6 +250,7 @@ function battleHtml(b, me, ro, inIt, locs) {
       <div class="text-muted text-xs">${revealedNow ? 'Revealed.' : `Tactics: ${status}`}</div></div>
     ${revealedNow ? picksTable(b.revealed) : ''}
     ${mine}
+    ${boxesHtml(b, ro ? [] : stacks)}
     ${ro ? '' : `<div class="cos-bt-ctl">${revealedNow && !b.revealed.rolled && Object.values(b.revealed.picks).every(p => p.detail) ? '<button class="btn-primary btn-sm" id="cos-bt-roll">Roll the engagement</button>' : ''}
       ${revealedNow && b.engagement < 3 ? '<button class="btn-ghost btn-sm" id="cos-bt-next">Next engagement</button>' : ''}
       <button class="btn-ghost btn-sm" id="cos-bt-end">End the battle</button></div>`}
@@ -284,11 +320,19 @@ function wire(host, game, ctx, b, me) {
     if (!t) { alert('Choose a tactic.'); return; }
     const detail = S.rows.map(r => ({ n: Number(r.n), s: r.s, vet: !!r.vet, cav: r.cav || '', buff: Number(r.buff) || 0 }));
     if (detail.some(r => !Number.isInteger(r.n) || r.n < 1)) { alert('Each row is 1 or more units.'); return; }
-    send(() => ctx.api.cosBattle(game.id, { action: 'pick', tactic: t.value, detail,
+    send(() => ctx.api.cosBattle(game.id, { action: 'pick', power: S.forPower || me, tactic: t.value, detail,
       adv: Number(q('#cos-bt-adv').value) || 0, gift: Number(q('#cos-bt-gift').value) || 0,
       shields: q('#cos-bt-shields').value, foraging: q('#cos-bt-forage').checked,
       noble: q('#cos-bt-noble').value.trim() || null, note: q('#cos-bt-note').value.trim() || null }, me), pick);
   };
+  const forSel = q('#cos-bt-for');
+  if (forSel) forSel.onchange = () => { S.forPower = forSel.value; S.mineKey = null; ctx.reload(); };
+  host.querySelectorAll('[data-boxsave]').forEach(bt => bt.addEventListener('click', () => {
+    const tr = bt.closest('[data-boxes]');
+    const boxes = Object.fromEntries(BOXES.map(([k]) => [k, Number(tr.querySelector(`[data-box=${k}]`).value) || 0]));
+    send(() => ctx.api.cosBattle(game.id, { action: 'boxes', power: tr.dataset.boxes, boxes,
+      note: tr.querySelector('[data-box=note]').value.trim() || null }, me), bt);
+  }));
   const rollB = q('#cos-bt-roll');
   if (rollB) rollB.onclick = () => send(() => ctx.api.cosBattle(game.id, { action: 'roll' }, me), rollB);
   const next = q('#cos-bt-next');

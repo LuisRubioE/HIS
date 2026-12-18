@@ -1,8 +1,8 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=157';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=9';
-import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=10';
+import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=3';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=9';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
@@ -6885,6 +6885,23 @@ async function openGiveModal(inst, game, notes = '') {
 // list leaves them out for everyone, the moderator too (the moderator, 17 Dec 2026). Any other
 // card on the table stays listed.
 const _TM_ON_MAP = new Set(['TM-016', 'TM-017', 'TM-024', 'TM-129']);
+// Castles of Sand: the card's timer (games/cos/timers.py), ticking in every interim;
+// the card's text gives the start ("with a 6 turn timer"). Daniel Hartsig, 18 Dec 2026.
+function _cosTimerHtml(inst) {
+  const t = (currentGame?.game_variables?.cos_timers || {})[String(inst.id)];
+  const m = /(\d+)\s*-?\s*turn timer/i.exec(inst.card?.description || '');
+  const printed = m ? Number(m[1]) : null;
+  const ctl = !isObserver;
+  if (!t) {
+    if (!ctl) return '';
+    return `<div class="cos-timer text-xs">${printed ? `<button class="btn-ghost btn-sm" data-cos-timer="${inst.id}" data-left="${printed}">⏳ Start its ${printed} turn timer</button>`
+      : `<button class="btn-ghost btn-sm" data-cos-timer="${inst.id}" data-left="1" title="A timer ticks down at the end of every interim">⏳ Add a timer</button>`}</div>`;
+  }
+  const out = !t.left;
+  return `<div class="cos-timer text-xs${out ? ' cos-timer-out' : ''}">⏳ ${out ? '<strong>Timer run out</strong>: resolve what it does when it expires, then discard it' : `<strong>${t.left}</strong> turn${t.left === 1 ? '' : 's'} left (ticks at the end of every interim)`}
+    ${ctl ? `<button class="btn-ghost btn-sm" data-cos-timer="${inst.id}" data-left="${Math.max(0, t.left - 1)}" title="One less">−1</button><button class="btn-ghost btn-sm" data-cos-timer="${inst.id}" data-left="${t.left + 1}" title="One more">+1</button><button class="btn-ghost btn-sm" data-cos-timer="${inst.id}" data-left="" title="Take the timer off">✕</button>` : ''}</div>`;
+}
+
 function renderActiveEvents(events) {
   const bar = qs('#active-events-bar');
   if (currentGame?.game_type_code === 'tm') {
@@ -6951,8 +6968,9 @@ function renderActiveEvents(events) {
       const cosHeld = currentGame?.game_type_code === 'cos' ? currentGame?.game_variables?.cos?.assigned?.[String(inst.id)] : null;
       const heldBadge = cosHeld
         ? `<span class="badge" style="background:var(--accent);color:#fff;font-size:.62rem;margin-left:.4rem">assigned to ${cosHeld === 'Head' ? "Jerusalem's Faction Head" : "Antioch's Marshal"}</span>` : '';
+      const cosTimer = currentGame?.game_type_code === 'cos' ? _cosTimerHtml(inst) : '';
       div.innerHTML = `
-        <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}${heldBadge}</div>
+        <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}${heldBadge}</div>${cosTimer}
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
         ${!isObserver && (currentGame?.game_type_code !== 'tm' || canModerate) ? `<div class="active-event-actions">
           ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}"${tmMod ? ' title="Moderator correction: CASTLE moves it to its pile when its event is over"' : ''}>→ Discard${tmMod ? ' (moderator)' : ''}</button>` : ''}
@@ -6963,6 +6981,12 @@ function renderActiveEvents(events) {
     bar.appendChild(div);
   }
 
+  bar.querySelectorAll('[data-cos-timer]').forEach(btn => btn.addEventListener('click', async () => {
+    const v = btn.dataset.left === '' ? null : Number(btn.dataset.left);
+    btn.disabled = true;
+    try { await CastleAPI.cosTimer(currentGameId, Number(btn.dataset.cosTimer), v, activeFaction); await loadGameDetail(currentGameId); }
+    catch (err) { btn.disabled = false; alert(err.message); }
+  }));
   bar.querySelectorAll('.resolve-discard').forEach(btn =>
     btn.addEventListener('click', async () => {
       await CastleAPI.resolveActiveEvent(currentGameId, +btn.dataset.id, 'discard');
@@ -10367,7 +10391,11 @@ function _formatLogEntryText(e) {
     case 'cos_move_merge':
       return `🐎 ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_battle_open':
-      return `⚔ Battle at ${esc(d.where)}: ${(d.attackers || []).map(f).join(', ')} attack ${(d.defenders || []).map(f).join(', ')}${d.fortified ? ' (inside fortifications)' : ''}`;
+      return `⚔ Battle at ${esc(d.where)}: ${(d.attackers || []).map(f).join(', ')} attack ${(d.defenders || []).map(f).join(', ')}${d.fortified ? ' (inside fortifications)' : ''}${Object.keys(d.managers || {}).length ? ` (${Object.entries(d.managers).map(([w, m]) => `${f(w)} managed by ${f(m)}`).join('; ')})` : ''}`;
+    case 'cos_timer':
+      return `⏳ ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('; ')}`;
+    case 'cos_battle_boxes':
+      return `⚔ ${f(d.faction)} at ${esc(d.where || '')}: ${d.reserve || 0} in reserve, ${d.routed || 0} routed, ${d.pursuing || 0} pursuing${d.note ? ` (${esc(d.note)})` : ''}`;
     case 'cos_battle_pairs':
       return `⚔ ${f(d.faction)} pairs off at ${esc(d.where || '')}: ${(d.pairs || []).map(p => `${(p.attackers || []).map(f).join(' + ')} against ${(p.defenders || []).map(f).join(' + ')}`).join('; ')}`;
     case 'cos_tactic_in':

@@ -559,8 +559,16 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/battle${q}`, body);
   },
-  async cosBattleMine(gameId, faction = null) {
+  // Castles of Sand: a card's timer in Ongoing Events (left null: take it off)
+  async cosTimer(gameId, instanceId, left, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/timer${q}`, { instance_id: instanceId, left });
+  },
+  async cosBattleMine(gameId, faction = null, power = null) {
+    const ps = new URLSearchParams();
+    if (faction) ps.set('faction', faction);
+    if (power) ps.set('power', power);
+    const q = ps.toString() ? `?${ps}` : '';
     return _request('GET', `/games/${gameId}/cos/battle/mine${q}`);
   },
   // Castles of Sand: the hidden speed roll of a moving stack

@@ -2333,3 +2333,13 @@ body.map-max-on { overflow: hidden; }
   background: #1d4450; color: #f6efe0; border: 2px solid #c9a55a; border-radius: 10px; padding: .45rem .7rem; font-size: .85rem;
   box-shadow: 0 6px 18px rgba(0,0,0,.45); }
 .tm-map-hint button { color: #f6efe0; margin-left: .4rem; }
+
+/* CoS: the three kinds of relations check (18 Dec 2026) and the battle's reminder */
+.cos-rel-chk { display: flex; flex-wrap: wrap; gap: .25rem .75rem; flex-basis: 100%; }
+.cos-rel-chk1 { white-space: nowrap; }
+.cos-bt-remind { margin: 0 0 .35rem; padding: .25rem .5rem; border-left: 3px solid var(--rubric, #a33); background: var(--rubric-wash, #fbeeee); }
+.cos-timer { margin: .2rem 0; }
+.cos-timer-out { color: var(--rubric, #a33); }
+.cos-pal-item { position: relative; }
+.cos-pal-item.used { opacity: .3; cursor: not-allowed; }
+.cos-pal-left { position: absolute; right: 1px; bottom: 1px; font-size: .6rem; line-height: 1; padding: 1px 2px; border-radius: 3px; background: rgba(0,0,0,.65); color: #fff; }

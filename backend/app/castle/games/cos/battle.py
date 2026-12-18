@@ -119,28 +119,84 @@ MAX_ENGAGEMENTS = 3
 
 
 def _label(f: Optional[str]) -> str:
-    return COS.LABELS.get(f, f or "?")
+    from .relations import LABELS as REL_LABELS
+    return COS.LABELS.get(f) or REL_LABELS.get(f) or f or "?"
 
 
-def open_battle(gv: dict, where: str, attackers: List[str], defenders: List[str], fortified: bool) -> List[str]:
+def fielders() -> List[str]:
+    """Who may have a stack in a battle: the majors, the minors and the intervening
+    powers that field units (Daniel Hartsig, 18 Dec 2026: "probably all factions
+    should be listed as attacker or defender")."""
+    from .relations import MINORS
+    return list(COS.ORDER) + list(MINORS) + ["nizari", "hospitaliers", "templars", "genoa", "pisa", "venice",
+                                             "abbasid", "fatimid_caliph", "pontiff"]
+
+
+def manager_of(b: dict, f: str) -> str:
+    """The player's power that picks for a stack: its own, or the major that
+    manages a power without a player (cos_battle.managers)."""
+    return (b.get("managers") or {}).get(f) or f
+
+
+def open_battle(gv: dict, where: str, attackers: List[str], defenders: List[str], fortified: bool,
+                managers: Optional[Dict[str, str]] = None, seated: Optional[List[str]] = None,
+                opener: Optional[str] = None) -> List[str]:
+    """Open a battle. A power with no player (a minor, an order, an Italian city, or
+    a major nobody plays) is managed by a player's power: the one named in
+    ``managers``, else the first seated major on its side, else the opener."""
     if (gv.get("cos_battle") or {}).get("open"):
         raise ValueError("A battle is already being fought: end it first")
     where = (where or "").strip()[:80]
     if not where:
         raise ValueError("Say where the battle is")
-    a = [f for f in dict.fromkeys(attackers or []) if f in COS.ORDER]
-    d = [f for f in dict.fromkeys(defenders or []) if f in COS.ORDER and f not in a]
+    ok = set(fielders())
+    a = [f for f in dict.fromkeys(attackers or []) if f in ok]
+    d = [f for f in dict.fromkeys(defenders or []) if f in ok and f not in a]
     if not a or not d:
         raise ValueError("A battle needs a power on each side")
+    seated = list(seated if seated is not None else COS.ORDER)
+    mg = {}
+    for side in (a, d):
+        own = next((f for f in side if f in seated), None)
+        for f in side:
+            if f in seated:
+                continue
+            want = (managers or {}).get(f)
+            m = want if want in seated else own or (opener if opener in seated else None)
+            if m:
+                mg[f] = m
     seq = int((gv.get("cos_battle") or {}).get("seq") or 0) + 1
     gv["cos_battle"] = {"open": True, "seq": seq, "where": where, "attackers": a, "defenders": d,
                         "fortified": bool(fortified), "engagement": 1, "picks_in": [], "history": [],
-                        "pairs": auto_pairs(a, d)}
+                        "pairs": auto_pairs(a, d), "managers": mg, "boxes": {}}
     gv.setdefault("cos_secret", {}).setdefault("bids", {})
     gv["cos_secret"].setdefault("main", {})
     gv["cos_secret"]["tactics"] = {}
+    managed = "; ".join(f"{_label(f)} managed by {_label(m)}" for f, m in mg.items())
     return [f"Battle at {where}: {', '.join(map(_label, a))} attack {', '.join(map(_label, d))}"
-            + (" (inside fortifications)" if fortified else "")]
+            + (" (inside fortifications)" if fortified else "") + (f" ({managed})" if managed else "")]
+
+
+BOXES = ("reserve", "routed", "pursuing")
+
+
+def set_boxes(gv: dict, power: str, counts: dict, note: str = "") -> List[str]:
+    """The Battle Board's other boxes for a power's stack: how many units are in
+    reserve, routed and pursuing (Daniel Hartsig, 18 Dec 2026). Public, as on
+    the table; the player keeps them up to date."""
+    b = _battle(gv)
+    if power not in b["attackers"] + b["defenders"]:
+        raise ValueError(f"{_label(power)} has no stack in this battle")
+    row = {}
+    for k in BOXES:
+        v = (counts or {}).get(k, 0)
+        if not isinstance(v, int) or not 0 <= v <= 99:
+            raise ValueError(f"{k.capitalize()}: 0 to 99 units")
+        row[k] = v
+    row["note"] = (note or "").strip()[:120]
+    b["boxes"] = {**(b.get("boxes") or {}), power: row}
+    return [f"{_label(power)} at {b['where']}: " + ", ".join(f"{row[k]} {k}" for k in BOXES)
+            + (f" ({row['note']})" if row["note"] else "")]
 
 
 def auto_pairs(attackers: List[str], defenders: List[str]) -> List[dict]:
@@ -263,7 +319,7 @@ def pick(gv: dict, faction: str, tactic: str, units: int, noble: str, note: str,
         sec[faction].update(detail=rows, adv=adv, gift=gift, shields=shields, foraging=bool(foraging))
     if faction not in b["picks_in"]:
         b["picks_in"] = b["picks_in"] + [faction]
-    if not all(f in sec for f in sides if f in seated):
+    if not all(f in sec for f in sides if manager_of(b, f) in seated):
         return [f"{_label(faction)} has chosen a tactic"], None
     picks = {f: sec[f] for f in sides if f in sec}
     warnings = _warnings(b, picks)

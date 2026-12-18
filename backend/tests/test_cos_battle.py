@@ -293,3 +293,35 @@ def test_pairing_off_through_the_route(new_game, db, player_api):
     db.expire_all()
     log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_battle_pairs").one()
     assert log.action_data["faction"] == "antioch" and log.action_data["pairs"] == pairs
+
+
+def test_a_minor_in_battle_is_managed_and_the_boxes_are_kept(new_game, db, player_api):
+    """Daniel Hartsig, 18 Dec 2026: any faction may be attacker or defender (a power
+    with no player is managed by a player's power, who picks its tactic); and the
+    reserve, routed and pursuing boxes are kept per stack."""
+    g = new_game("cos")
+    gid = g["id"]
+    jer, sel, ant = player_api("p1"), player_api("p6"), player_api("p2")
+    bt = lambda api, f, **b: api("POST", f"/games/{gid}/cos/battle", params={"faction": f}, json=b)
+    no = lambda api, f, **b: api("POST", f"/games/{gid}/cos/battle", params={"faction": f}, json=b, ok=False)
+    r = bt(jer, "jerusalem", action="open", where="Banias", attackers=["jerusalem", "tripoli"],
+           defenders=["damascus"], managers={"damascus": "seljuk"}).json()
+    b = r["battle"]
+    assert b["attackers"] == ["jerusalem", "tripoli"] and b["defenders"] == ["damascus"]
+    assert b["managers"] == {"tripoli": "jerusalem", "damascus": "seljuk"}
+    # only its manager picks for Damascus; Antioch has nothing to do with it
+    assert no(ant, "antioch", action="pick", power="damascus", tactic="FD", units=3).status_code == 403
+    bt(jer, "jerusalem", action="pick", tactic="FD", units=4)
+    r = bt(jer, "jerusalem", action="pick", power="tripoli", tactic="VS", units=2).json()
+    assert r["revealed"] is None and set(r["battle"]["picks_in"]) == {"jerusalem", "tripoli"}
+    assert sel("GET", f"/games/{gid}/cos/battle/mine", params={"faction": "seljuk", "power": "damascus"}).json()["pick"] is None
+    r = bt(sel, "seljuk", action="pick", power="damascus", tactic="FR", units=3).json()
+    assert r["revealed"] and set(r["revealed"]["picks"]) == {"jerusalem", "tripoli", "damascus"}
+    # the boxes: public, by the stack's player
+    r = bt(sel, "seljuk", action="boxes", power="damascus", boxes={"reserve": 2, "routed": 1, "pursuing": 0}).json()
+    assert r["battle"]["boxes"]["damascus"] == {"reserve": 2, "routed": 1, "pursuing": 0, "note": ""}
+    assert no(ant, "antioch", action="boxes", power="damascus", boxes={"reserve": 1}).status_code == 403
+    assert no(jer, "jerusalem", action="boxes", boxes={"reserve": -1}).status_code == 400
+    db.expire_all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_battle_boxes").one()
+    assert log.action_data["faction"] == "damascus" and log.action_data["reserve"] == 2

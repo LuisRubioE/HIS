@@ -130,16 +130,30 @@ function showTab(tab) {
   renderExtra();
 }
 
+// The game's counters are not unlimited (Daniel Hartsig, 18 Dec 2026): one of each
+// counter of the sheets, 8 of each stack marker. KEEP IN SYNC with board.py CAP_BY_GROUP.
+const CAP_BY_GROUP = { a1: 1, b1: 1, b2: 1, c1: 1, militia: 1, stacks: 8 };
+let _capOf = null;
+function capOf(pid) {
+  if (!_capOf) { _capOf = {}; _def.groups.forEach(g => { const n = CAP_BY_GROUP[g.id]; if (n) g.p.forEach(p => { _capOf[p] = n; }); }); }
+  return _capOf[pid] ?? null;
+}
+const usedOf = (pid) => S.pieces.reduce((n, m) => n + (m.p === pid ? 1 : 0), 0);
+
 function renderPalette() {
   const grid = document.getElementById('cos-pal-grid');
   if (!grid) return;
+  if (S.pick && capOf(S.pick) != null && usedOf(S.pick) >= capOf(S.pick)) S.pick = null;
   const ids = S.filter
     ? Object.keys(_def.pieces).filter(id => (_def.pieces[id].n || id).toLowerCase().includes(S.filter))
     : (_def.groups.find(g => g.id === S.group) || _def.groups[0]).p;
   grid.innerHTML = ids.slice(0, 400).map(id => {
     const pc = _def.pieces[id];
     const face = pc.f ? `<img loading="lazy" src="${IMG}cos/p/${esc(pc.f[0])}" alt="">` : drawnHtml(pc);
-    return `<button type="button" class="cos-pal-item${S.pick === id ? ' active' : ''}" data-pid="${esc(id)}" title="${esc(pc.n)}">${face}</button>`;
+    const cap = capOf(id), used = cap != null ? usedOf(id) : 0, out = cap != null && used >= cap;
+    const left = cap > 1 ? `<span class="cos-pal-left">${cap - used}</span>` : '';
+    return `<button type="button" class="cos-pal-item${S.pick === id ? ' active' : ''}${out ? ' used' : ''}" data-pid="${esc(id)}"${out ? ' disabled' : ''}
+      title="${esc(pc.n)}${out ? (cap > 1 ? ` · all ${cap} on the boards` : ' · on the boards (one counter)') : cap > 1 ? ` · ${cap - used} of ${cap} left` : ''}">${face}${left}</button>`;
   }).join('') || '<p class="text-muted text-xs">No piece by that name.</p>';
   grid.querySelectorAll('[data-pid]').forEach(b => b.addEventListener('click', () => {
     S.pick = S.pick === b.dataset.pid ? null : b.dataset.pid;
@@ -324,7 +338,10 @@ export function locationSpots(l) {
 // A new piece goes where the board was clicked; on a named location it goes
 // onto the location, in its free spots (as many as "per click" says).
 function placeAt(x, y) {
-  const n = Math.max(1, Math.min(30, S.pickN || 1));
+  const cap = capOf(S.pick);
+  const room = cap != null ? cap - usedOf(S.pick) : 30;
+  if (room <= 0) { S.pick = null; renderPalette(); renderSelbar(); return; }
+  const n = Math.max(1, Math.min(30, S.pickN || 1, room));
   const ops = [];
   const l = S.tab === 'map' ? nearLocation(x, y) : null;
   if (l) {
@@ -340,6 +357,7 @@ function placeAt(x, y) {
   }
   ops.forEach((op, k) => S.pieces.push({ id: -Date.now() - k, p: op.p, b: op.b, x: op.x, y: op.y, f: 0, pending: true }));
   drawPieces();
+  if (cap != null) { renderPalette(); renderSelbar(); }
   send(ops);
 }
 

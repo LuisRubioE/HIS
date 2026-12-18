@@ -93,7 +93,7 @@ def test_the_year_end():
     st, _, _ = R.apply_ops(gv, [{"op": "check", "a": "jerusalem", "b": "edessa", "d": 1},
                                 {"op": "check", "a": "jerusalem", "b": "edessa", "d": 1},
                                 {"op": "check", "a": "antioch", "b": "aleppo", "d": -1}])
-    assert st["checks"] == {"jerusalem": {"edessa": 2}, "antioch": {"aleppo": -1}}
+    assert st["checks"] == {"jerusalem": {"edessa": {"n": 2}}, "antioch": {"aleppo": {"n": -1}}}
     dice = {"jerusalem-edessa": [6, 5], "antioch-aleppo": [1, 1]}
     st2, lines, rolls = R.year_end({R.KEY: st}, lambda why: dice.get(why.split()[-1], [3, 3]))
     by = {(r["a"], r["b"]): r for r in rolls}
@@ -104,6 +104,39 @@ def test_the_year_end():
     assert st2["checks"] == {}
     # the year end leaves the truces alone: their timers tick in every interim
     assert st2["status"] == _st()["status"]
+    # an older game's net marker (an int) is a neutral check with that modifier
+    old = _st()
+    old["checks"] = {"jerusalem": {"edessa": 2}}
+    _, _, rolls = R.year_end({R.KEY: old}, lambda why: dice.get(why.split()[-1], [3, 3]))
+    assert next(r for r in rolls if r["b"] == "edessa")["mods"] == 2
+
+
+def test_three_kinds_of_check():
+    """Daniel Hartsig, 18 Dec 2026: a neutral check (up or down), a check to
+    increase (stays or goes up) and one to decrease (stays or goes down), each
+    with its die roll modifiers; a pair may have one of each, rolled in order."""
+    gv = {R.KEY: _st()}
+    assert R.get(gv[R.KEY], "jerusalem", "edessa") == 1
+    st, lines, bad = R.apply_ops(gv, [{"op": "check", "a": "jerusalem", "b": "edessa", "t": "up", "d": 1},
+                                      {"op": "check", "a": "jerusalem", "b": "edessa", "t": "down"},
+                                      {"op": "check", "a": "jerusalem", "b": "edessa", "t": "n", "d": -1},
+                                      {"op": "check", "a": "jerusalem", "b": "edessa", "t": "sideways"}])
+    assert st["checks"]["jerusalem"]["edessa"] == {"up": 1, "down": 0, "n": -1} and len(bad) == 1
+    # a decrease check that rolls high leaves it; an increase check that rolls low leaves it
+    dice = iter([[1, 1], [6, 5], [6, 6]])      # order n, up, down
+    st2, lines, rolls = R.year_end({R.KEY: st}, lambda why: next(dice) if "edessa" in why else [3, 3])
+    mine = [r for r in rolls if r["b"] == "edessa"]
+    assert [r["kind"] for r in mine] == ["n", "up", "down"]
+    assert mine[0]["new"] == 0          # neutral 1+1+1-1 = 2: down by 1
+    assert mine[1]["current"] == 0 and mine[1]["new"] == 1      # 11+0+1 = 12, even out of neutral: +1
+    assert mine[2]["current"] == 1 and mine[2]["new"] == 1      # 12+1 = 13 would be +2: a decrease check never raises it
+    # the order is a setting; a check comes off alone
+    st3, lines, _ = R.apply_ops({R.KEY: st}, [{"op": "check_order", "order": ["down", "up", "n"]},
+                                             {"op": "uncheck", "a": "jerusalem", "b": "edessa", "t": "up"}])
+    assert st3["check_order"] == ["down", "up", "n"] and st3["checks"]["jerusalem"]["edessa"] == {"down": 0, "n": -1}
+    dice = iter([[6, 6], [1, 1]])                # order down, n
+    _, _, rolls = R.year_end({R.KEY: st3}, lambda why: next(dice) if "edessa" in why else [3, 3])
+    assert [r["kind"] for r in rolls if r["b"] == "edessa"] == ["down", "n"]
 
 
 def test_truce_timers_tick_every_interim():

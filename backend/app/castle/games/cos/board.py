@@ -94,6 +94,24 @@ def _place(b: str, x, y) -> Tuple[float, float]:
     return round(min(max(x, 0.0), bd["w"]), 1), round(min(max(y, 0.0), bd["h"]), 1)
 
 
+# How many of a piece the game has (Daniel Hartsig, 18 Dec 2026: "the repeated units
+# did represent a unit cap (nobles and units are not unlimited)"). Each piece of the
+# counter sheets is one physical counter, so it is on the boards once at most; a stack
+# marker number goes up to 8 times (3 regional centres and 5 other locations of a
+# titled land). The other pieces have no cap yet.
+CAP_BY_GROUP = {"a1": 1, "b1": 1, "b2": 1, "c1": 1, "militia": 1, "stacks": 8}
+
+
+@lru_cache(maxsize=1)
+def _caps() -> Dict[str, int]:
+    return {pid: n for g in definition()["groups"] for pid in g["p"]
+            for n in [CAP_BY_GROUP.get(g["id"])] if n}
+
+
+def cap(pid: str) -> Optional[int]:
+    return _caps().get(pid)
+
+
 def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
     """Apply ``ops`` to a copy of the board state of ``gv``.
 
@@ -130,6 +148,10 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
                 pid = op.get("p")
                 if pid not in cat:
                     raise ValueError(f"No piece {pid!r}")
+                n = cap(pid)
+                if n is not None and sum(1 for m in pieces if m["p"] == pid) >= n:
+                    raise ValueError(f"{cat[pid]['n']}: all {n} already on the boards" if n > 1
+                                     else f"{cat[pid]['n']} is already on the boards (one counter)")
                 b = op.get("b") or "map"
                 x, y = _place(b, op.get("x"), op.get("y"))
                 nf = len(cat[pid].get("f") or [None])

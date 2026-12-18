@@ -159,3 +159,22 @@ def test_the_set_up_list_is_ticked_off_for_all(new_game, db, player_api):
     assert player_api("p7")("POST", f"/games/{gid}/cos/year", json={"action": "setup", "n": 1}, ok=False).status_code == 403
     db.expire_all()
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_setup_item").count() == 3
+
+
+def test_a_counter_is_on_the_boards_once_and_a_stack_marker_8_times():
+    """Daniel Hartsig, 18 Dec 2026: nobles and units are not unlimited; a stack
+    marker number goes up to 8 times."""
+    gv = {}
+    st, lines, bad = COSB.apply_ops(gv, [{"op": "add", "p": "a1-020", "b": "map", "x": 500, "y": 500},
+                                      {"op": "add", "p": "a1-020", "b": "map", "x": 520, "y": 500},
+                                      {"op": "add", "p": "a1-021", "b": "map", "x": 540, "y": 500}])
+    assert [m["p"] for m in st["pieces"]] == ["a1-020", "a1-021"] and len(bad) == 1 and "already" in bad[0]
+    ops = [{"op": "add", "p": "byz-1", "b": "map", "x": 600 + k, "y": 600} for k in range(9)]
+    st, _, bad = COSB.apply_ops({COSB.KEY: st}, ops)
+    assert sum(m["p"] == "byz-1" for m in st["pieces"]) == 8 and len(bad) == 1
+    # taken off, it may be placed again; econ has no cap
+    one = next(m for m in st["pieces"] if m["p"] == "a1-020")
+    st, _, bad = COSB.apply_ops({COSB.KEY: st}, [{"op": "remove", "id": one["id"]},
+                                           {"op": "add", "p": "a1-020", "b": "map", "x": 500, "y": 500}]
+                             + [{"op": "add", "p": "econ-1", "b": "map", "x": 700, "y": 700}] * 30)
+    assert not bad

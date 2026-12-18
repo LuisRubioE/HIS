@@ -3495,6 +3495,8 @@ def cos_year(
             lines = YEAR.end_pass_time(gv)
             # short: "Advance all timers 6 times"; long: "Remove all alliances and timers"
             lines += COSR.long_peace(gv) if long_pass else COSR.advance_timers(gv, 6)
+            from ..games.cos import timers as COST
+            lines += COST.remove_all(gv) if long_pass else COST.tick(gv, _cos_in_play(db, game), 6)
             # "I will add a victory check in the Pass Time section" (Daniel Hartsig, 4 Dec 2026):
             # the peace ends with the full check, as a Year End does
             win = _cos_victory(gv, year_end=True)
@@ -3510,6 +3512,8 @@ def cos_year(
             lines = YEAR.end_interim(gv, seated)
             # Progress Timers, every interim: the truce timers tick down (Daniel Hartsig, 4 Dec 2026)
             lines += COSR.advance_timers(gv)
+            from ..games.cos import timers as COST
+            lines += COST.tick(gv, _cos_in_play(db, game))       # the cards' timers (Daniel Hartsig, 18 Dec 2026)
             log("cos_interim_end", {"turn": t, "lines": lines})
             # A WIN box wins at once; more than 20 VP and the most, only at the
             # year's end (turn 6, Year End, step 5, after the relations)
@@ -3672,8 +3676,45 @@ def cos_dice(
     return r
 
 
+def _cos_in_play(db, game) -> List[int]:
+    return [i.id for i in db.query(castle_models.CastleGameCardInstance)
+            .filter_by(game_id=game.id, state="in_play").all()]
+
+
+class _CosTimerIn(BaseModel):
+    instance_id: int
+    left: Optional[int] = None                    # None: take the timer off
+
+
+@router.post("/games/{game_id}/cos/timer")
+def cos_timer(
+    game_id: int, body: _CosTimerIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: start, change or take off the timer of a card in Ongoing
+    Events (games/cos/timers.py); it ticks in every interim."""
+    import copy as _copy
+    from ..games.cos import timers as COST
+    game = _cos_locked(db, game_id, current_user)
+    inst = db.get(castle_models.CastleGameCardInstance, body.instance_id)
+    if inst is None or inst.game_id != game.id or inst.state != "in_play":
+        raise HTTPException(400, "Only a card in play has a timer")
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        lines = COST.set_timer(gv, inst.id, inst.card.name, body.left)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game.game_variables = gv
+    if lines:
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_timer", {"faction": faction, "lines": lines})
+    db.commit()
+    return {"timers": gv.get(COST.KEY) or {}, "lines": lines}
+
+
 class _CosBattleIn(BaseModel):
-    action: str                                   # open | pair | pick | roll | next | end
+    action: str                                   # open | pair | pick | boxes | roll | next | end
     where: Optional[str] = None
     attackers: Optional[List[str]] = None
     defenders: Optional[List[str]] = None
@@ -3689,6 +3730,9 @@ class _CosBattleIn(BaseModel):
     shields: str = "shatters"                     # pick: what the shields cancel first
     foraging: bool = False                        # pick: the stack has a Foraging token
     pairs: Optional[List[dict]] = None            # pair: [{attackers: [...], defenders: [...]}] (Pair Off)
+    power: Optional[str] = None                   # pick, boxes: the stack's power (one you play or manage)
+    managers: Optional[Dict[str, str]] = None     # open: {power with no player: the player's power managing it}
+    boxes: Optional[Dict[str, int]] = None        # boxes: {reserve, routed, pursuing}
 
 
 @router.post("/games/{game_id}/cos/battle")
@@ -3709,23 +3753,35 @@ def cos_battle(
     rec = None
     try:
         if body.action == "open":
-            lines = COSBT.open_battle(gv, body.where, body.attackers or [], body.defenders or [], body.fortified)
+            lines = COSBT.open_battle(gv, body.where, body.attackers or [], body.defenders or [], body.fortified,
+                                      managers=body.managers, seated=seated, opener=faction)
             b = gv["cos_battle"]
             log("cos_battle_open", {"faction": faction, "where": b["where"], "attackers": b["attackers"],
-                                    "defenders": b["defenders"], "fortified": b["fortified"]})
+                                    "defenders": b["defenders"], "fortified": b["fortified"],
+                                    "managers": b.get("managers") or {}})
         elif body.action == "pair":
             me = _cos_seat(game, current_user.id, faction)
-            lines = COSBT.set_pairs(gv, me.faction, body.pairs)
+            bt = gv.get("cos_battle") or {}
+            att = me.faction if me.faction in (bt.get("attackers") or []) else next(
+                (f for f in bt.get("attackers") or [] if COSBT.manager_of(bt, f) == me.faction), me.faction)
+            lines = COSBT.set_pairs(gv, att, body.pairs)
             log("cos_battle_pairs", {"faction": me.faction, "where": gv["cos_battle"]["where"],
                                      "engagement": gv["cos_battle"]["engagement"], "pairs": gv["cos_battle"]["pairs"]})
         elif body.action == "pick":
             me = _cos_seat(game, current_user.id, faction)
-            lines, rec = COSBT.pick(gv, me.faction, body.tactic, body.units if body.units is not None else 0,
+            stack = _cos_stack_power(gv, me.faction, body.power)
+            lines, rec = COSBT.pick(gv, stack, body.tactic, body.units if body.units is not None else 0,
                                     body.noble, body.note, seated, body.detail, body.adv, body.gift, body.shields,
                                     body.foraging)
-            log("cos_tactic_in", {"faction": me.faction, "engagement": gv["cos_battle"]["engagement"]})
+            log("cos_tactic_in", {"faction": stack, "engagement": gv["cos_battle"]["engagement"]})
             if rec:
                 log("cos_tactics_revealed", {"where": gv["cos_battle"]["where"], **rec})
+        elif body.action == "boxes":
+            me = _cos_seat(game, current_user.id, faction)
+            stack = _cos_stack_power(gv, me.faction, body.power)
+            lines = COSBT.set_boxes(gv, stack, body.boxes or {}, body.note or "")
+            log("cos_battle_boxes", {"faction": stack, "where": gv["cos_battle"]["where"],
+                                     **gv["cos_battle"]["boxes"][stack]})
         elif body.action == "roll":
             rng = rng_for(db, game)
             lines, res = COSBT.resolve(gv, lambda c, s: rng.dice(c, s, why="CoS engagement"))
@@ -3747,9 +3803,20 @@ def cos_battle(
     return {"battle": gv.get("cos_battle"), "lines": lines, "revealed": rec}
 
 
+def _cos_stack_power(gv: dict, mine: str, power: Optional[str]) -> str:
+    """The stack a player acts for in a battle: their own power, or one they manage."""
+    from ..games.cos import battle as COSBT
+    if not power or power == mine:
+        return mine
+    b = gv.get("cos_battle") or {}
+    if COSBT.manager_of(b, power) != mine:
+        raise HTTPException(403, f"{COSBT._label(mine)} does not manage {COSBT._label(power)} in this battle")
+    return power
+
+
 @router.get("/games/{game_id}/cos/battle/mine")
 def cos_battle_mine(
-    game_id: int, faction: Optional[str] = Query(None),
+    game_id: int, faction: Optional[str] = Query(None), power: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -3759,7 +3826,8 @@ def cos_battle_mine(
     if game.game_type_code != "cos":
         raise HTTPException(400, "Only in Castles of Sand")
     me = _cos_seat(game, current_user.id, faction)
-    return {"pick": COSBT.my_pick(game.game_variables or {}, me.faction),
+    stack = _cos_stack_power(game.game_variables or {}, me.faction, power)
+    return {"pick": COSBT.my_pick(game.game_variables or {}, stack),
             "tactics": COSBT.TACTICS, "text": COSBT.TACTIC_TEXT}
 
 
