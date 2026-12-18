@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=152';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=153';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=8';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -1466,6 +1466,7 @@ function _tmCtx(game) {
     barcelona: () => openBarcelonaModal(currentGame || game, 'a'),
     barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
     endImpulse: () => _tmEndImpulse(currentGame || game),
+    spring: () => _tmSpringView,
   };
 }
 // A choice among a few buttons, in a small dialog: resolves with the value of the
@@ -9030,13 +9031,17 @@ async function renderTmEspionage(game) {
 }
 
 // ── TM Spring Phase: Naval Escort and Troop Deployment (10) ─────────────────
+// What the map's radial menu needs to deploy from the map (tm-map.js openSpringRadial): the
+// server's view of the Spring and hooks that fill and confirm this same form, so a player
+// may deploy from the map or from here, as he likes (the moderator, 18 Dec 2026).
+let _tmSpringView = null;
 async function renderTmSpring(game) {
   const sec = qs('#tm-spring-section');
   if (!sec) return;
-  if (game.game_type_code !== 'tm' || game.status !== 'active') { sec.hidden = true; sec.innerHTML = ''; return; }
+  if (game.game_type_code !== 'tm' || game.status !== 'active') { sec.hidden = true; sec.innerHTML = ''; _tmSpringView = null; return; }
   let v;
-  try { v = await CastleAPI.tmSpring(game.id, activeFaction && activeFaction !== 'moderator' ? activeFaction : null); } catch { sec.hidden = true; return; }
-  if (!v || !v.stage || v.stage === 'done') { sec.hidden = true; sec.innerHTML = ''; return; }
+  try { v = await CastleAPI.tmSpring(game.id, activeFaction && activeFaction !== 'moderator' ? activeFaction : null); } catch { sec.hidden = true; _tmSpringView = null; return; }
+  if (!v || !v.stage || v.stage === 'done') { sec.hidden = true; sec.innerHTML = ''; _tmSpringView = null; return; }
   const me = activeFaction, isMod = me === 'moderator';
   const chip = (txt, st) => `<span class="tm-chip ${st}">${txt}</span>`;
   const pl = (p) => _tmFacName(p);
@@ -9126,6 +9131,37 @@ async function renderTmSpring(game) {
     });
   });
   qs('.tms-confirm', sec)?.addEventListener('click', () => act('deploy', { plans: collect.map(f => f()) }));
+  const boxOf = (power) => [...sec.querySelectorAll('.tm-step[data-ri]')].find(b => v.troops[+b.dataset.ri]?.power === power);
+  _tmSpringView = (v.current === me && (v.naval || v.troops)) ? {
+    v, me,
+    // the deployment of one power from a key to a place, set in the form above (all its units and leaders)
+    setTroop: (power, keyId, destId) => {
+      const box = boxOf(power), row = box && v.troops[+box.dataset.ri];
+      if (!row) return 'No such deployment';
+      const ki = row.keys.findIndex(k => k.id === keyId);
+      if (ki < 0) return 'Not one of its home keys';
+      const skip = qs('.tms-skip', box);
+      if (skip && skip.checked) { skip.checked = false; skip.dispatchEvent(new Event('change')); }
+      const ks = qs('.tms-key', box); ks.value = String(ki); ks.dispatchEvent(new Event('change'));
+      const ds = qs('.tms-dest', box);
+      if (![...ds.options].some(o => o.value === destId)) return 'It cannot go there with these units (by sea, five units at most): adjust them above';
+      ds.value = destId;
+      box.classList.add('tms-flash'); setTimeout(() => box.classList.remove('tms-flash'), 1200);
+      return null;
+    },
+    // what the form above would do for a power now, in words
+    plan: (power) => {
+      const box = boxOf(power), row = box && v.troops[+box.dataset.ri];
+      if (!row) return '';
+      if (!row.keys.length || qs('.tms-skip', box)?.checked) return `${row.name}: no deployment`;
+      const k = row.keys[+qs('.tms-key', box).value], d = qs('.tms-dest', box).selectedOptions[0];
+      return `${row.name}: ${k.name} → ${d ? d.text.replace(/ \*$/, '') : '(nowhere)'}`;
+    },
+    skip: (power) => { const box = boxOf(power), x = box && qs('.tms-skip', box); if (x && !x.checked) { x.checked = true; x.dispatchEvent(new Event('change')); } },
+    confirm: () => qs('.tms-confirm', sec)?.click(),
+    naval: (frm, to) => act('naval', frm ? { frm, to } : {}),
+    show: () => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+  } : null;
   qs('.tms-barcelona', sec)?.addEventListener('click', () => openBarcelonaModal(game, 'c'));
   qs('.tms-skipall', sec)?.addEventListener('click', async () => {
     if (!confirm('Close the Spring deployments for this turn (done by hand)?')) return;

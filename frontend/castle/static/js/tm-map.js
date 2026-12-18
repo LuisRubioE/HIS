@@ -1232,8 +1232,10 @@ async function finishMove(to) {
 function onPlaceClick(id, ev) {
   if (/^cart\.ocean_/.test(id)) id = id.slice(5);   // a Cartography box opens its Ocean Zone
   closeRadial();
-  if (!_moving && ev && openRadial(id, ev)) return;   // in your impulse: what you may spend CP on here
+  if (_springPick && ev && springDest(id, ev)) return;  // the Spring deployment chosen on the map: where it goes
+  if (!_moving && ev && (springRadial(id, ev) || openRadial(id, ev))) return;   // your Spring deployment, or your impulse's CP
   if (_moving && id !== _moving.from) {
+    mapHint('');
     finishMove(id).then(err => {
       if (!err) S.place = id;
       renderPanel(); renderBoxes();
@@ -3813,10 +3815,67 @@ function radialItems(id, m) {
   }
   return out;
 }
+// ── Spring deployment from the map (10; the moderator, 18 Dec 2026): when it is your turn
+// to deploy, a click on one of your home keys offers its deployment ("Deploy · Castile");
+// the places it may reach light up, and a click on one of them fills the form of the
+// Spring panel above, which stays the other way to do it. Naval Escort: a click on a
+// home port with a squadron, or on an Ocean Zone with one, offers where it may go.
+// a line over the map saying what the next click does (the panel's message may be closed)
+function mapHint(t) {
+  let h = document.getElementById('tm-map-hint');
+  if (!t) { h?.remove(); return; }
+  if (!h) { h = document.createElement('div'); h.id = 'tm-map-hint'; h.className = 'tm-map-hint'; document.body.appendChild(h); }
+  h.innerHTML = `${ESC(t)} <button class="btn-ghost btn-sm" type="button">✕</button>`;
+  h.querySelector('button').addEventListener('click', () => { if (_springPick) { _springPick = null; S.ctrl?.targets([]); } mapHint(''); });
+}
+let _springPick = null;    // {power, name, key, dests}: waiting for the place to deploy to
+function springRadial(id, ev) {
+  const sp = S.ctx.spring && S.ctx.spring();
+  if (!sp || S.ctx.readOnly()) return false;
+  const v = sp.v, items = [];
+  if (v.naval) {
+    const o = v.naval;
+    if (o.out.some(x => x.id === id)) o.oceans.forEach(z => items.push({ icon: '⚓', label: 'Escort', sub: `to ${z.name}`, title: `Naval Escort: a squadron from ${placeName(id)} to ${z.name}`, go: () => sp.naval(id, z.id) }));
+    if (o.back.some(x => x.id === id)) o.ports.forEach(pt => items.push({ icon: '⚓', label: 'Back', sub: `to ${pt.name}`, title: `Naval Escort: a squadron back from ${placeName(id)} to ${pt.name}`, go: () => sp.naval(id, pt.id) }));
+    if (items.length) items.push({ icon: '✕', label: 'No escort', title: 'Naval Escort: none this turn', go: () => { if (confirm('No Naval Escort this turn?')) sp.naval(null, null); } });
+  } else if (v.troops) {
+    v.troops.forEach(row => {
+      const k = (row.keys || []).find(x => x.id === id);
+      if (!k) return;
+      const units = (k.classes || []).reduce((a, c) => a + (c.unit === 'art' ? 0 : c.avail || 0), 0), lds = (k.leaders || []).length;
+      const dests = (k.dests || []).map(d => d.id);
+      items.push({ icon: '➜', label: 'Deploy', sub: row.name, title: `Spring deployment of ${row.name} from ${placeName(id)}: ${units} unit${units === 1 ? '' : 's'}${lds ? ` and ${lds} leader${lds === 1 ? '' : 's'}` : ''}`,
+        off: dests.length ? null : 'nowhere it may go', go: () => {
+          _springPick = { power: row.power, name: row.name, key: id, dests };
+          S.ctrl?.targets(dests); mapHint(`Click where ${row.name} deploys from ${placeName(id)}: the places lit up (or choose it in the Spring panel above).`);
+        } });
+    });
+    if (items.length) v.troops.filter(row => (row.keys || []).some(x => x.id === id)).forEach(row => items.push({ icon: '✕', label: 'No deploy', sub: row.name,
+      title: `No Spring deployment for ${row.name} (ticked in the panel above; confirm there)`, go: () => { sp.skip(row.power); sp.show(); } }));
+  }
+  if (!items.length) return false;
+  return showRing(id, ev, items, v.naval ? 'Naval Escort' : 'Spring deployment');
+}
+function springDest(id, ev) {
+  const pk = _springPick; _springPick = null; S.ctrl?.targets([]); mapHint('');
+  const sp = S.ctx.spring && S.ctx.spring();
+  if (!sp || !pk.dests.includes(id)) return false;
+  const err = sp.setTroop(pk.power, pk.key, id);
+  if (err) { alert(err); sp.show(); return true; }
+  const rows = sp.v.troops || [], others = rows.filter(r => r.power !== pk.power && (r.keys || []).length);
+  showRing(id, ev, [
+    { icon: '✔', label: others.length ? 'Confirm all' : 'Deploy', sub: others.length ? `${rows.length} powers` : pk.name,
+      title: others.length ? `Confirms every deployment as the Spring panel shows it now: ${others.map(r => r.name).join(', ')} too` : `${pk.name} deploys to ${placeName(id)}`,
+      go: () => { if (!others.length || confirm(`Confirm all your deployments?\n\n${rows.map(r => sp.plan(r.power)).join('\n')}\n\n(Cancel to set the others on the map or in the Spring panel first.)`)) sp.confirm(); } },
+    { icon: '☰', label: 'Adjust', sub: 'units, above', title: 'Choose fewer units or leaders in the Spring panel', go: () => sp.show() },
+  ], `${pk.name} here`);
+  return true;
+}
 function startMove(id, picks, what) {
   _moving = { from: id, picks };
   S.place = id; renderPanel();
-  msg(`Now click where the ${what === 'naval' ? 'ships go' : 'troops go'} on the map (or untick what stays in the panel). CASTLE counts the CP when they move.`);
+  const t = `Now click where the ${what === 'naval' ? 'ships go' : 'troops go'} on the map (or untick what stays in the panel). CASTLE counts the CP when they move.`;
+  msg(t); mapHint(t);
 }
 async function radialAction(key, choice, label) {
   try { _menu.err = ''; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice }, S.ctx.faction()); S.ctx.reload(); }
@@ -3828,6 +3887,10 @@ function openRadial(id, ev) {
   if (m.budget.left <= 0) return false;
   const items = radialItems(id, m);
   if (!items.some(x => !x.off)) return false;       // nothing to spend CP on here: the usual panel
+  return showRing(id, ev, items, `${m.budget.left} CP left`);
+}
+// the ring itself: items [{icon, label, sub, title, off, go}] around the place, a note under its name
+function showRing(id, ev, items, note) {
   const n = items.length, R = n > 8 ? 150 : 132, r = 58, W = 2 * R + 24;
   const cx = Math.min(Math.max(ev.clientX, W / 2 + 6), window.innerWidth - W / 2 - 6);
   const cy = Math.min(Math.max(ev.clientY, W / 2 + 6), window.innerHeight - W / 2 - 50);
@@ -3855,7 +3918,7 @@ function openRadial(id, ev) {
       }).join('')}
       <circle cx="${W / 2}" cy="${W / 2}" r="${r - 4}" class="tm-radial-hub"/>
     </svg>
-    <div class="tm-radial-center" style="width:${2 * r - 14}px;top:${W / 2}px">${top ? ctrImg(top, 38) : ''}<div>${ESC(placeName(id))}</div><div class="tm-radial-cp">${m.budget.left} CP left</div></div>
+    <div class="tm-radial-center" style="width:${2 * r - 14}px;top:${W / 2}px">${top ? ctrImg(top, 38) : ''}<div>${ESC(placeName(id))}</div><div class="tm-radial-cp">${ESC(note || '')}</div></div>
     <div class="tm-radial-btns"><button class="btn-secondary btn-sm" data-r="details">Details</button> <button class="btn-secondary btn-sm" data-r="close">Close</button></div>`;
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
@@ -3864,7 +3927,7 @@ function openRadial(id, ev) {
     g.addEventListener('click', (e) => { e.stopPropagation(); pick(+g.dataset.i); });
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(+g.dataset.i); } });
   });
-  el.querySelector('[data-r="details"]').addEventListener('click', () => { closeRadial(); S.place = id; renderPanel(); });
+  el.querySelector('[data-r="details"]').addEventListener('click', () => { closeRadial(); _springPick = null; S.place = id; renderPanel(); });
   el.querySelector('[data-r="close"]').addEventListener('click', () => closeRadial());
   const key = (e) => { if (e.key === 'Escape') closeRadial(); };
   const away = (e) => { if (!el.contains(e.target)) closeRadial(); };

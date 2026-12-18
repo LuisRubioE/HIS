@@ -2327,3 +2327,8 @@ body.map-max-on { overflow: hidden; }
   font-size: 11px; font-weight: 600; color: #2b2116; line-height: 1.15; }
 .tm-radial-cp { font-weight: 400; font-size: 10px; color: #6b5a3e; }
 .tm-radial-btns { text-align: center; margin-top: 6px; pointer-events: all; }
+.tm-step.tms-flash { outline: 2px solid var(--accent, #c9a55a); transition: outline-color .3s; }
+.tm-map-hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 8999; max-width: min(92vw, 640px);
+  background: #1d4450; color: #f6efe0; border: 2px solid #c9a55a; border-radius: 10px; padding: .45rem .7rem; font-size: .85rem;
+  box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.tm-map-hint button { color: #f6efe0; margin-left: .4rem; }
