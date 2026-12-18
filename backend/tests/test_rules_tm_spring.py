@@ -60,6 +60,9 @@ def test_without_explored_oceans_the_escort_is_passed_over():
     R.start(p)
     st = R.state(p)
     assert st["stage"] == "troops" and p.logs()[:2] == ["tm_spring_started", "tm_spring_troops"]
+    # the journal says why the Naval Escort Segment had nothing to do (Turn 1 of 1470)
+    troops = next(e[2] for e in p.effects if e[0] == "log" and e[1] == "tm_spring_troops")
+    assert troops["naval_skipped"] == "no power has explored an Ocean Zone yet"
 
 
 def test_a_squadron_goes_out_to_an_explored_ocean_in_impulse_order():
@@ -85,6 +88,8 @@ def test_a_squadron_goes_out_to_an_explored_ocean_in_impulse_order():
                if R._is_squadron(m) and m.get("space") == o["out"][0] and R._upower(m) == "portugal")
     assert left == before - 1
     assert R.state(p)["stage"] == "troops"
+    troops = next(e[2] for e in p.effects if e[0] == "log" and e[1] == "tm_spring_troops")
+    assert "naval_skipped" not in troops                                  # Portugal could and did escort
 
 
 def test_war_preparations_regular_card_out_then_a_card_drawn():

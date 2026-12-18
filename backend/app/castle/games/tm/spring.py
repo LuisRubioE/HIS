@@ -955,7 +955,14 @@ def _advance(port: Port, st, uid, uname):
             break
         if st["stage"] == "naval":
             st["stage"], st["idx"] = "troops", 0
-            port.log(uid, uname, "tm_spring_troops", {"turn": turn})
+            data = {"turn": turn}
+            if not any(k.startswith("naval:") for k in st["done"]):
+                # nobody could move: say why, so the journal does not seem to skip the segment
+                # (on Turn 1 of 1470 nobody has explored an Ocean Zone; Scenario Book, example of play)
+                data["naval_skipped"] = ("no power has explored an Ocean Zone yet"
+                                         if not any(explored_oceans(port, p) for p in st["order"])
+                                         else "no squadron in a home port or an Ocean Zone could move")
+            port.log(uid, uname, "tm_spring_troops", data)
         else:
             st["stage"] = "done"
             port.log(uid, uname, "tm_spring_done", {"turn": turn})

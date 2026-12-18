@@ -9917,7 +9917,7 @@ function _formatLogEntryText(e) {
     case 'tm_espionage_played': return `🕵️ ${f(d.faction)} plays <strong>Espionage</strong> on ${f(d.target)} before the Headlines are revealed${(d.returned || []).length ? ` (${(d.returned || []).map(x => f(x)).join(' and ')}: Headline back to hand)` : ''}; anyone may still change his Headline`;
     case 'tm_espionage_taken': return d.nothing ? `🕵️ ${f(d.faction)} finds nothing to take in ${f(d.target)}'s hand (only Home cards): no exchange, Espionage is discarded` : `🕵️ ${f(d.faction)} keeps a card from ${f(d.target)}'s hand; ${f(d.target)} receives Espionage (only for CP in the first impulse or to support the headline)`;
     case 'tm_spring_started': return `🌱 Spring Phase, Turn ${d.turn}: Naval Escort, then Troop Deployment, one player after another`;
-    case 'tm_spring_troops': return `🌱 Troop Deployment Segment`;
+    case 'tm_spring_troops': return d.naval_skipped ? `🌱 Naval Escort Segment skipped: ${esc(d.naval_skipped)}. Troop Deployment Segment` : `🌱 Troop Deployment Segment`;
     case 'tm_spring_done': return `🌱 Spring deployments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Action Phase starts`;
     case 'tm_naval_escort': return d.skip ? `${f(d.faction)}: no Naval Escort` : `⛵ ${f(d.faction)} Naval Escort: a squadron from ${esc(d.from)} to ${esc(d.to)}`;
     case 'tm_war_preparations': return `⚔️ ${f(d.faction)} plays <strong>War Preparations</strong> for ${esc(d.power)}'s Spring deployment${d.regular ? `: +1 regular in ${esc(d.regular)}` : ' (no regular left in the pool)'}; ${d.drew === false ? 'no card left to draw' : 'draws 1 card'}`;
