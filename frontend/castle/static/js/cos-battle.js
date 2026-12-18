@@ -63,7 +63,9 @@ export async function renderCosBattle(game, ctx) {
   if (inIt && S.mineKey !== key) {
     try { S.mine = await ctx.api.cosBattleMine(game.id, me); S.mineKey = key; } catch (e) { S.mine = null; }
   } else if (!inIt) S.mine = null;
-  const rk = JSON.stringify([b && b.seq, b && b.engagement]);
+  // the units typed are the power's own: a player of two powers (or the moderator acting
+  // for them) never finds one power's units in the other's form (Daniel Hartsig, 18 Dec 2026)
+  const rk = JSON.stringify([me, b && b.seq, b && b.engagement]);
   if (S.rowsKey !== rk) {
     const d = S.mine && S.mine.pick && S.mine.pick.detail;
     S.rows = d ? d.map(r => ({ ...r })) : [{ n: 1, s: 'P', vet: false, cav: '', buff: 0 }];

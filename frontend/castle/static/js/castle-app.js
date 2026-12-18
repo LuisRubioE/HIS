@@ -4,9 +4,9 @@ import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=9';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=8';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=9';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
-import { renderCosMove, cosMoveBusy } from './cos-move.js?v=2';
+import { renderCosMove, cosMoveBusy } from './cos-move.js?v=3';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=6';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=3';
 

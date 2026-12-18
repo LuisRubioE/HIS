@@ -29,6 +29,7 @@ export async function renderCosMove(game, ctx) {
   const st = (game.game_variables || {}).cos_move || { moves: [] };
   const moves = st.moves || [];
   const me = ctx.faction();
+  if (S.formFor !== me) { S.form = FORM0(); S.rows = {}; S.formFor = me; }   // each power its own form
   const ro = ctx.readOnly();
   const mustKeep = !ro && me && moves.some(m => m.open && m.keeper === me);
   const key = JSON.stringify([me, moves.map(m => [m.id, m.open, m.spent, m.medium, m.steps.length])]);
