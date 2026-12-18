@@ -2319,14 +2319,15 @@ body.map-max-on { overflow: hidden; }
 .tm-radial-seg.off path { fill: #4a4a4a; }
 .tm-radial-seg.off text { opacity: .45; }
 .tm-radial-seg text { text-anchor: middle; pointer-events: none; fill: #f6efe0; font-family: inherit; }
-.tm-radial-ic { font-size: 17px; fill: #e8c877 !important; }
-.tm-radial-lb { font-size: 13px; font-weight: 600; }
-.tm-radial-sb { font-size: 10.5px; opacity: .85; }
-.tm-radial-hub { fill: #f4ead3; stroke: #8a6a2c; stroke-width: 3; pointer-events: none; }
+.tm-radial-ic { font-size: 12px; fill: #e8c877 !important; }
+.tm-radial-lb { font-size: 10.5px; font-weight: 600; }
+.tm-radial-sb { font-size: 8.5px; opacity: .85; }
+.tm-radial-hub { fill: #f4ead3; stroke: #8a6a2c; stroke-width: 2; pointer-events: none; }
 .tm-radial-center { position: absolute; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none;
-  font-size: 11px; font-weight: 600; color: #2b2116; line-height: 1.15; }
-.tm-radial-cp { font-weight: 400; font-size: 10px; color: #6b5a3e; }
-.tm-radial-btns { text-align: center; margin-top: 6px; pointer-events: all; }
+  font-size: 9px; font-weight: 600; color: #2b2116; line-height: 1.1; }
+.tm-radial-cp { font-weight: 400; font-size: 8px; color: #6b5a3e; }
+.tm-radial-btns { text-align: center; margin-top: 4px; pointer-events: all; }
+.tm-radial-btns button { padding: .1rem .45rem; font-size: .72rem; }
 .tm-step.tms-flash { outline: 2px solid var(--accent, #c9a55a); transition: outline-color .3s; }
 .tm-map-hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 8999; max-width: min(92vw, 640px);
   background: #1d4450; color: #f6efe0; border: 2px solid #c9a55a; border-radius: 10px; padding: .45rem .7rem; font-size: .85rem;
