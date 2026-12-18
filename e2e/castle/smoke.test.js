@@ -402,9 +402,9 @@ async function checkCosCalendar(page) {
   assert.ok(await page.locator('#cos-board-section .cos-piece').count() >= 19, 'CoS: the 1110 markers are on the map');
   assert.equal(await page.locator('#cos-board-section [data-cos-tab]').count(), 8, 'CoS: the map, six faction boards, agreements');
   assert.ok(await page.locator('#cos-board-section .cos-loc').count() === 242, 'CoS: the named locations');
-  // the map picture itself is served (its file is versioned: cos-board.json, v20261201)
+  // the map picture itself is served (its file is versioned: cos-board.json, the map of 17 Dec 2026)
   const mapHref = await page.locator('#cos-board-section svg image').first().getAttribute('href');
-  assert.match(mapHref || '', /cos\/map(-sm)?-v20261201\.webp$/, 'CoS: the v20261201 map');
+  assert.match(mapHref || '', /cos\/map(-sm)?-v20261217\.webp$/, 'CoS: the map of 17 Dec 2026 (religious pool)');
   assert.equal((await page.request.get(new URL(mapHref, page.url()).href)).status(), 200, 'CoS: the map picture loads');
   // the year: the New Year's secret bids, the six powers with their CP and council tokens
   await page.waitForSelector('#cos-year-section .cos-year-table', { timeout: 20000 });

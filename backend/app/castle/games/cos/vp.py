@@ -1,5 +1,5 @@
 """Castles of Sand: victory points, from the faction boards (CoS Boards Faction
-v20261101), and the victory check.
+v20261201, 17 Dec 2026), and the victory check.
 
 Each power scores five categories against its own track:
   campaign   titles held
@@ -52,14 +52,16 @@ RELIGION = {"jerusalem": "Latin", "antioch": "Latin", "artoquids": "Sunni", "fat
             "byzantium": "Orthodox", "seljuk": "Sunni"}
 
 # The boxes marked for 1110 (political is counted from the Relationship Board); the route
-# bonuses are the exact counts of each board's Finances (Route Bonuses)
+# bonuses are the exact counts of each board's Finances (Route Bonuses). Religious: the
+# boards of 17 Dec 2026 mark Orthodox 60-64 and Sunni 65-69 (the map's Religious Pool of
+# the same day agrees)
 START_1110 = {
     "jerusalem": {"titles": 1, "routes": 1, "majority": 10, "mission": 2, "policy": "King of the Latins"},
     "antioch": {"titles": 1, "routes": 3, "majority": 10, "mission": 3, "policy": "Independent Principality"},
-    "artoquids": {"titles": 0, "routes": 5, "majority": 60, "mission": 2, "policy": "Master of the Kurds"},
+    "artoquids": {"titles": 0, "routes": 5, "majority": 65, "mission": 2, "policy": "Master of the Kurds"},
     "fatimids": {"titles": 3, "routes": 28, "majority": 30, "mission": 5, "policy": "Trade Monopoly"},
-    "byzantium": {"titles": 7, "routes": 16, "majority": 65, "mission": 2, "policy": "Defend the Faith"},
-    "seljuk": {"titles": 3, "routes": 0, "majority": 60, "mission": 3, "policy": "Independent Sultanate"},
+    "byzantium": {"titles": 7, "routes": 16, "majority": 60, "mission": 2, "policy": "Defend the Faith"},
+    "seljuk": {"titles": 3, "routes": 0, "majority": 65, "mission": 3, "policy": "Independent Sultanate"},
 }
 
 POLICIES: Dict[str, List[Tuple[str, str]]] = {

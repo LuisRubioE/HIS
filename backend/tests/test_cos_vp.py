@@ -21,9 +21,11 @@ def test_the_1110_boxes():
     s = V.compute({}, {"jerusalem": 5, "antioch": 3, "artoquids": 7, "fatimids": 5, "byzantium": 9, "seljuk": 1})
     assert s["jerusalem"]["vp"] == {"campaign": 2, "civic": 1, "political": 2, "religious": 2, "mission": 2}
     assert s["fatimids"]["vp"] == {"campaign": 3, "civic": 6, "political": 2, "religious": 2, "mission": 5}
-    assert s["byzantium"]["vp"] == {"campaign": 2, "civic": 4, "political": 4, "religious": 3, "mission": 2}
+    # religious: the boards of 17 Dec 2026 mark Orthodox 60-64 (2 VP) and Sunni 65-69 (3 VP)
+    assert s["byzantium"]["vp"] == {"campaign": 2, "civic": 4, "political": 4, "religious": 2, "mission": 2}
+    assert s["seljuk"]["vp"]["religious"] == 3 and s["artoquids"]["vp"]["religious"] == 3
     assert {p: x["total"] for p, x in s.items()} == {
-        "jerusalem": 9, "antioch": 9, "artoquids": 9, "fatimids": 18, "byzantium": 15, "seljuk": 7}
+        "jerusalem": 9, "antioch": 9, "artoquids": 10, "fatimids": 18, "byzantium": 14, "seljuk": 8}
     assert V.victory(s) is None
 
 
