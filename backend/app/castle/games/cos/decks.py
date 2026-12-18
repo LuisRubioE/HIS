@@ -311,21 +311,42 @@ def set_up_1110(db, game) -> dict:
     db.flush()
     for deck in EVENT_DECKS:
         shuffle(db, game, deck, why=f"the 1110 {deck} deck")
-    # 5. Daniel Hartsig, 4 Dec 2026: "the top 30 cards of the draw deck are removed,
-    #    the remaining 1095 cards and all of the 1110 cards are shuffled in, and all
-    #    are placed back on top of the deck before each player draws the rest of
-    #    their starting hand. The response draw deck follows a similar process."
-    #    No unique card is dealt to each player at the start (the guide's 8.5).
-    #    The dated cards are the unique ones; the commons, uncommons and rares are
-    #    undated and make the draw deck.
-    uniques = [i for i in live if i.state == "in_deck" and rarity(i.card)["rarity"] == "Unique"]
-    out["top30"] = {}
+    cos["first_new_year"] = True
+    # 5. Daniel Hartsig, 18 Dec 2026: "The initial card selected by each power is secret
+    #    from the others. The unselected card [is] returned to the appropriate pile before
+    #    the event deck is built and cards dealt", so the deal waits for every choice.
+    cos["deal_pending"] = bool(cos["offers"])
+    cos["returned_offers"] = []
+    gv["cos"] = cos
+    game.game_variables = gv
+    db.flush()
+    if cos["deal_pending"]:
+        out["deal_pending"] = True
+        return out
+    out.update(_build_and_deal(db, game))
+    return out
+
+
+def _build_and_deal(db, game) -> dict:
+    """The top 30 and the first hands (1110 set-up, step 5), once every set's
+    choice is made. Daniel Hartsig, 4 Dec 2026: "the top 30 cards of the draw deck
+    are removed, the remaining 1095 cards and all of the 1110 cards are shuffled in,
+    and all are placed back on top of the deck before each player draws the rest of
+    their starting hand. The response draw deck follows a similar process."
+    No unique card is dealt to each player at the start (the guide's 8.5). The
+    dated cards are the unique ones, and the cards a set returned go with them."""
+    gv = dict(game.game_variables or {})
+    cos = dict(gv.get("cos") or {})
+    returned = set(cos.get("returned_offers") or [])
+    live = [i for i in _insts(db, game, state="in_deck") if i.deck_type in EVENT_DECKS]
+    uniques = [i for i in live if rarity(i.card)["rarity"] == "Unique" or i.id in returned]
+    out = {"top30": {}}
     for deck in EVENT_DECKS:
         mine = [i for i in uniques if i.deck_type == deck]
         if mine:
             _into_top(db, game, deck, mine, why=f"the 1095 and 1110 {deck} cards into the top {TOP}")
             out["top30"][deck] = len(mine)
-    cos["first_new_year"] = True
+    cos.update(deal_pending=False, returned_offers=[])
     gv["cos"] = cos
     game.game_variables = gv
     db.flush()
@@ -333,10 +354,13 @@ def set_up_1110(db, game) -> dict:
     return out
 
 
-def keep_offer(db, game, faction: str, keep_id: int) -> str:
-    """The set's choice: keep ``keep_id``; the other card goes back face down to
-    its deck, shuffled into the top 30 cards with the other 1095 and 1110 cards
-    (Daniel Hartsig, 4 Dec 2026). Returns the name of the card returned."""
+def keep_offer(db, game, faction: str, keep_id: int) -> dict:
+    """The set's choice, secret from the other players: keep ``keep_id``; the other
+    card goes back face down to its deck. While the 1110 deal waits for the
+    choices (Daniel Hartsig, 18 Dec 2026), the last choice builds the top 30 with
+    the returned cards in it and deals the hands (_build_and_deal). In a game set up
+    before that, the card goes straight into the top 30 and the hand is made up
+    again. Returns {"returned": names, "dealt": the deal's report or None}."""
     gv = dict(game.game_variables or {})
     cos = dict(gv.get("cos") or {})
     offers = dict(cos.get("offers") or {})
@@ -352,22 +376,26 @@ def keep_offer(db, game, faction: str, keep_id: int) -> str:
             inst.state, inst.held_by_player_id, inst.draw_order = "in_deck", None, None
             back.append(inst)
     db.flush()
-    for deck in {i.deck_type for i in back}:
-        _into_top(db, game, deck, [i for i in back if i.deck_type == deck],
-                  why=f"{faction} returns a card face down into the top {TOP}")
     offers.pop(faction)
     cos["offers"] = offers
+    pending = bool(cos.get("deal_pending"))
+    if pending:
+        cos["returned_offers"] = list(cos.get("returned_offers") or []) + [i.id for i in back]
     gv["cos"] = cos
     game.game_variables = gv
     db.flush()
-    # The hands were drawn up to 3 + 3 with both cards held: the New Year's
-    # draw (New Year, 1) comes after this choice, so the hand is made up again.
+    names = ", ".join(i.card.name for i in back)
+    if pending:
+        return {"returned": names, "dealt": _build_and_deal(db, game) if not offers else None}
+    for deck in {i.deck_type for i in back}:
+        _into_top(db, game, deck, [i for i in back if i.deck_type == deck],
+                  why=f"{faction} returns a card face down into the top {TOP}")
     p = _players(game).get(faction)
     if p is not None:
         for deck in {i.deck_type for i in back}:
             while held(db, game, p, deck) < COS.HAND.get(deck, 0) and draw(db, game, p, deck) is not None:
                 pass
-    return ", ".join(i.card.name for i in back)
+    return {"returned": names, "dealt": None}
 
 
 # ── the New Year (Guidebook, TURNS 2) ────────────────────────────────────────

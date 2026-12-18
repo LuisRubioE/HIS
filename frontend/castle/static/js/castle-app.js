@@ -1,10 +1,10 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=157';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=8';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=9';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=7';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=8';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=2';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=6';
@@ -5570,18 +5570,26 @@ function renderCos(game, hand = []) {
   }));
 }
 
+// Castles of Sand: the cards whose rarity line says Mandatory, marked as in VQ, a
+// reminder only (Daniel Hartsig, 18 Dec 2026): "Rarity: Rare, Mandatory".
+function _cosMandatoryBadge(game, c) {
+  if (!game || game.game_type_code !== 'cos' || !c) return '';
+  return /Rarity:[^\n]*\bMandatory\b/.test(c.description || '')
+    ? ' <span class="badge badge-mandatory" title="Mandatory event (the rarity line of the card)">mandatory</span>' : '';
+}
+
 // The 1110 set-up gives each set two cards: keep one, the other goes back face
 // down to its deck (Scenario Guide 2019, 8.3). Only the holder sees the choice.
 function _cosOfferHtml(game, cos, hand) {
   const ids = ((cos.offers || {})[activeFaction]) || [];
   if (!ids.length) {
     const waiting = Object.keys(cos.offers || {});
-    return waiting.length ? `<p class="text-muted text-xs" style="margin-top:.5rem">Opening choice still to make: ${waiting.map(w => esc(_cosLabel(w))).join(', ')}.</p>` : '';
+    return waiting.length ? `<p class="text-muted text-xs" style="margin-top:.5rem">Opening choice still to make: ${waiting.map(w => esc(_cosLabel(w))).join(', ')}.${cos.deal_pending ? ' The event decks are built and the hands dealt once every power has chosen.' : ''}</p>` : '';
   }
   const cards = ids.map(id => (hand || []).find(i => i.id === id)).filter(Boolean);
   return `<div class="cos-offer"><div class="section-title">Your opening choice</div>
-    <p class="text-muted text-xs">Keep one of these two cards; the other goes back face down to its deck.</p>
-    ${cards.map(i => `<div class="cos-offer-card"><strong>${esc(i.card.name)}</strong> <span class="text-muted text-xs">${esc(_cardValueLabel(i.card, game))} · ${esc(i.deck_type === 'response' ? 'Response' : 'Main Event')}</span>
+    <p class="text-muted text-xs">Keep one of these two cards; the other goes back face down to its deck. Your choice is secret: the others only learn that you have chosen.${cos.deal_pending ? ' The event decks are built and the hands dealt once every power has chosen.' : ''}</p>
+    ${cards.map(i => `<div class="cos-offer-card"><strong>${esc(i.card.name)}</strong>${_cosMandatoryBadge(game, i.card)} <span class="text-muted text-xs">${esc(_cardValueLabel(i.card, game))} · ${esc(i.deck_type === 'response' ? 'Response' : 'Main Event')}</span>
       <p class="hand-card-desc visible">${esc(i.card.description || '')}</p>
       <button class="btn-primary btn-sm" data-cos-keep="${i.id}">Keep this one</button></div>`).join('')}</div>`;
 }
@@ -6616,7 +6624,7 @@ function buildHandCard(inst, game) {
   div.innerHTML = `
     <div class="hand-card-header"${_hlCard(c.card_natural_id)}>
       <strong class="hand-card-title">${esc(c.name)}</strong>${_autoBadge(c)}
-      <span class="badge badge-${cardType}">${cardType}</span>
+      <span class="badge badge-${cardType}">${cardType}</span>${_cosMandatoryBadge(game, c)}
       ${alignedFaction ? `<span class="faction-${esc(alignedFaction)} text-xs" style="font-weight:700" title="Aligned to ${esc(alignedFaction)}${isForcedDual ? ' — must be played as Event & CP' : ''}">⚑ ${esc(alignedFaction.toUpperCase())}</span>` : ''}
       <span class="hand-card-ops">${_cardValueLabel(c, game)}</span>
       <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
@@ -10275,7 +10283,7 @@ function _formatLogEntryText(e) {
       const ip = Object.entries(d.in_play || {}).map(([w, c]) => `${esc(c)} (${w === 'tripoli' ? 'Tripoli' : f(w)})`).join(', ');
       const off = Object.entries(d.offers || {}).filter(([, cs]) => cs.length > 1).map(([w, cs]) => `${f(w)}: ${cs.map(esc).join(' or ')}`).join('; ');
       const uq = Object.entries(d.uniques_dealt || {}).length;
-      return `🏰 The 1110 decks: ${n} cards of 1095 out of play; in play ${ip || 'none'}; ${(d.rare_discarded || {}).main || 0} rare Main Events and ${(d.rare_discarded || {}).response || 0} rare Responses to the discard pile; ${uq ? `a unique card dealt to each of ${uq} players, the rest in the top 30` : `${(d.top30 || {}).main || 0} unique cards of 1095 and 1110 shuffled into the top 30 of the Main Event deck`}; each player drew to 3 Main Events and 3 Responses.${off ? ` To choose (keep one, the other goes back face down into the top 30): ${off}.` : ''}${(d.missing || []).length ? ` Not among the current cards: ${(d.missing || []).map(esc).join(', ')}.` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+      return `🏰 The 1110 decks: ${n} cards of 1095 out of play; in play ${ip || 'none'}; ${(d.rare_discarded || {}).main || 0} rare Main Events and ${(d.rare_discarded || {}).response || 0} rare Responses to the discard pile; ${uq ? `a unique card dealt to each of ${uq} players, the rest in the top 30` : `${(d.top30 || {}).main || 0} unique cards of 1095 and 1110 shuffled into the top 30 of the Main Event deck`}; ${d.deal_pending ? 'the hands are dealt once every power has made its opening choice' : 'each player drew to 3 Main Events and 3 Responses'}.${off ? ` To choose (keep one, the other goes back face down into the top 30): ${off}.` : ''}${(d.missing || []).length ? ` Not among the current cards: ${(d.missing || []).map(esc).join(', ')}.` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
     }
     case 'cos_new_year': {
       const dr = Object.entries(d.drawn || {}).map(([w, x]) => `${f(w)} ${x.main || 0}+${x.response || 0}`).join(', ');
@@ -10377,7 +10385,12 @@ function _formatLogEntryText(e) {
     case 'cos_treasury':
       return `💰 ${f(d.power)} treasury: ${d.before ?? '?'} → ${d.after}`;
     case 'cos_offer_kept':
-      return `🏰 ${f(d.faction)} keeps ${esc(d.kept || '?')}; ${esc(d.returned || 'the other card')} goes back face down to its deck`;
+      // secret (Daniel Hartsig, 18 Dec 2026): never the names, not even in an older entry
+      return `🏰 ${f(d.faction)} has made its opening choice: one card kept, the other back face down to its deck`;
+    case 'cos_deal_1110': {
+      const dr = Object.entries(d.drawn || {}).map(([w, x]) => `${f(w)} ${x.main || 0}+${x.response || 0}`).join(', ');
+      return `🏰 Every power has chosen: ${(d.top30 || {}).main || 0} unique cards of 1095 and 1110 (the returned ones with them) shuffled into the top 30 of the Main Event deck${(d.top30 || {}).response ? `, ${d.top30.response} into the Response deck's` : ''}; each player draws to 3 Main Events and 3 Responses${dr ? ` (${dr})` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+    }
     case 'tm_action':
       return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : r.choose ? `must retreat; their owner chooses: ${esc(r.choose.join(', '))}` : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
     case 'tm_action_undone':

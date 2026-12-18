@@ -3157,15 +3157,19 @@ def cos_keep_offer(
         raise HTTPException(400, "Only in Castles of Sand")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
-        back = COSD.keep_offer(db, game, player.faction, body.keep)
+        res = COSD.keep_offer(db, game, player.faction, body.keep)
     except ValueError as e:
         raise HTTPException(400, str(e))
     kept = db.get(castle_models.CastleGameCardInstance, body.keep)
+    # Daniel Hartsig, 18 Dec 2026: the card kept is secret from the others; the
+    # journal says only that the choice is made
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
-                     "cos_offer_kept", {"faction": player.faction, "kept": kept.card.name if kept else None,
-                                        "returned": back})
+                     "cos_offer_kept", {"faction": player.faction})
+    if res["dealt"] is not None:
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_deal_1110", res["dealt"])
     db.commit()
-    return {"kept": kept.card.name if kept else None, "returned": back}
+    return {"kept": kept.card.name if kept else None, "returned": res["returned"], "dealt": res["dealt"] is not None}
 
 
 class _CosBoardIn(BaseModel):

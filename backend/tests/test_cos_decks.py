@@ -6,6 +6,8 @@ from app.castle import models as cm
 from app.castle.games.cos import decks as COSD
 from app.castle.games.cos import setup as COS
 
+WHO = {f: f"p{k + 1}" for k, f in enumerate(["jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"])}
+
 
 def _rows():
     with open(COSD.CSV_PATH, newline="", encoding="utf-8") as f:
@@ -42,7 +44,7 @@ def _held(db, game, faction, deck=None):
             if deck is None or i.deck_type == deck]
 
 
-def test_the_1110_set_up(new_game, db):
+def test_the_1110_set_up(new_game, db, player_api):
     g, game = _game(new_game, db)
     insts = db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id).all()
     by = collections.defaultdict(list)
@@ -70,21 +72,46 @@ def test_the_1110_set_up(new_game, db):
                 and i.state != "removed"]
     # no unique card of a later decade yet
     assert all((COSD.rarity(i.card)["decade"] or 0) <= 1110 for i in insts)
+    # Daniel Hartsig, 18 Dec 2026: the deal waits for every set's opening choice; till
+    # then each holds its six faction cards and the set's two cards, nothing more
+    cos = game.game_variables["cos"]
+    assert cos["deal_pending"] is True
+    for f in COS.ORDER:
+        assert len(_held(db, game, f, "faction")) == 6
+        assert {i.id for i in _held(db, game, f) if i.deck_type in COSD.EVENT_DECKS} == set(cos["offers"][f])
+    log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_setup_1110").one()
+    assert log.action_data["deal_pending"] and not log.action_data.get("top30")
+    returned = []
+    for k, f in enumerate(COS.ORDER):
+        keep, other = cos["offers"][f]
+        r = player_api(WHO[f])("POST", f"/games/{g['id']}/cos/keep-offer", params={"faction": f}, json={"keep": keep})
+        assert r.json()["dealt"] is (k == len(COS.ORDER) - 1)
+        returned.append(other)
+        # secret: the journal names no card
+        kept_log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_offer_kept").all()[-1]
+        assert kept_log.action_data == {"faction": f}
+    db.expire_all()
+    game = db.get(cm.CastleGame, g["id"])
+    assert not game.game_variables["cos"]["deal_pending"]
     # every major: its six faction cards, at least 3 + 3 event cards
     for f in COS.ORDER:
         assert len(_held(db, game, f, "faction")) == 6
         assert len(_held(db, game, f, "main")) >= 3 and len(_held(db, game, f, "response")) >= 3
     # Daniel Hartsig, 4 Dec 2026: no unique card dealt to each player; the 1110 cards not
-    # offered are shuffled into the top 30 of the draw deck, and the hands drawn from it
-    log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_setup_1110").one()
-    # the 20 main 1110 uniques less the 11 the sets offer (guide v20261201): 9
-    assert log.action_data["top30"] == {"main": 9} and not log.action_data.get("uniques_dealt")
+    # offered, and the six returned, are shuffled into the top 30 of the draw deck, and
+    # the hands drawn from it
+    deal = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_deal_1110").one()
+    # the 20 main 1110 uniques less the 11 the sets offer (guide v20261201): 9, and the
+    # returned cards with them
+    back = collections.Counter(db.get(cm.CastleGameCardInstance, i).deck_type for i in returned)
+    want = {"main": 9 + back["main"], **({"response": back["response"]} if back["response"] else {})}
+    assert deal.action_data["top30"] == want
+    assert not log.action_data.get("uniques_dealt")
     deck = COSD._deck(db, game, "main")
-    uniq = [k for k, i in enumerate(deck) if COSD.rarity(i.card)["rarity"] == "Unique"]
-    drawn = sum(1 for i in insts if i.state == "in_hand" and i.deck_type == "main"
-                and COSD.rarity(i.card)["rarity"] == "Unique" and not any(i.id in v for v in
-                game.game_variables["cos"]["offers"].values()))
-    assert len(uniq) + drawn == 9 and (not uniq or max(uniq) < 30 + 9)
+    on_top = {i.id for i in deck[:30 + 15]}
+    held_ids = {i.id for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="in_hand")}
+    for i in returned:
+        assert i in on_top or i in held_ids or db.get(cm.CastleGameCardInstance, i).deck_type != "main"
     # "Sack" is now "Fear of Reprisal": every set has its two cards
     assert log.action_data["missing"] == []
 
@@ -99,14 +126,13 @@ def test_keeping_one_of_the_two_cards(new_game, db, player_api):
     assert r.json()["returned"]
     db.expire_all()
     assert db.get(cm.CastleGameCardInstance, keep).state == "in_hand"
-    # face down into the top 30 of its deck; the hand is then made up again, and
-    # the returned card may be drawn straight back (it was shuffled into the top)
+    # face down to its deck, set aside for the top 30 that the last choice builds
     db.expire_all()
     game = db.get(cm.CastleGame, g["id"])
     back = db.get(cm.CastleGameCardInstance, other)
-    assert back.state in ("in_deck", "in_hand")
-    if back.state == "in_deck":
-        assert [i.id for i in COSD._deck(db, game, back.deck_type)].index(other) < 30 + 12
+    assert back.state == "in_deck" and back.held_by_player_id is None
+    assert game.game_variables["cos"]["returned_offers"] == [other]
+    assert r.json()["dealt"] is False
     assert "seljuk" not in db.get(cm.CastleGame, g["id"]).game_variables["cos"]["offers"]
     r = api("POST", f"/games/{g['id']}/cos/keep-offer", params={"faction": "seljuk"}, json={"keep": keep}, ok=False)
     assert r.status_code == 400
@@ -144,6 +170,9 @@ def test_the_moderator_advances_to_1111(new_game, admin_api, db):
     """The year's turn advance runs the New Year: hands back to 3 + 3, no
     yearly recycling of the discard piles."""
     g, game = _game(new_game, db)
+    for f, ids in dict(game.game_variables["cos"]["offers"]).items():   # the opening choices, then the deal
+        COSD.keep_offer(db, game, f, ids[0])
+    db.commit()
     discarded = {i.id for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, state="discarded")}
     for p in game.players:
         if p.faction != "moderator":

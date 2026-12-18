@@ -106,7 +106,7 @@ g = grp('stacks', 'Stack markers')
 for ab in ('Byz', 'Sel', 'Ant', 'Art', 'Jer', 'Egy', 'Ale', 'Dam', 'Dan', 'Ede', 'Het', 'Mos', 'Rub', 'Tri', 'Vas'):
     for f in sorted(glob.glob(os.path.join(FA, f'{ab} *.jpg')), key=lambda p: nat(os.path.basename(p))):
         n = re.search(r'(\d+)', os.path.basename(f)).group(1)
-        add(g, slug(f'{ab} {n}'), f'{NAMES[ab]} {n}', [f], 34)
+        add(g, slug(f'{ab} {n}'), f'{NAMES[ab]} {n}', [f], 16)   # the printed control box (Daniel Hartsig, 18 Dec 2026)
 g = grp('culture', 'Cultures and uncontrolled areas')
 for f in sorted(glob.glob(os.path.join(FA, 'Culture - *.png'))) + sorted(glob.glob(os.path.join(FA, 'Uncontrolled - *.png'))):
     b = os.path.splitext(os.path.basename(f))[0]
@@ -150,7 +150,7 @@ for key, col, lab, name in (('byzantium', '#800001', 'B', 'Byzantine control'), 
                             ('antioch', '#a67c00', 'An', 'Antioch control'), ('artoquids', '#7e1801', 'Ar', 'Artoquid control'),
                             ('jerusalem', '#0b4fd8', 'J', 'Jerusalem control'), ('fatimids', '#006401', 'F', 'Fatimid control'),
                             ('danishmends', '#5a5a5a', 'D', 'Danishmend control')):
-    pieces[f'ctl-{key}'] = {'n': name, 'draw': {'bg': col, 'fg': '#fff', 't': lab}, 's': 30}; g['p'].append(f'ctl-{key}')
+    pieces[f'ctl-{key}'] = {'n': name, 'draw': {'bg': col, 'fg': '#fff', 't': lab}, 's': 16}; g['p'].append(f'ctl-{key}')
 for key, col, lab, name in (('venice', '#b8860b', 'V', 'Venetian Quarter'), ('genoa', '#c0392b', 'G', 'Genoese Quarter'),
                             ('pisa', '#1f6fb2', 'P', 'Pisan Quarter')):
     pieces[f'iq-{key}'] = {'n': name, 'draw': {'bg': '#f6f0dc', 'fg': col, 't': lab, 'ring': col}, 's': 26}; g['p'].append(f'iq-{key}')
