@@ -162,3 +162,29 @@ def test_the_moderator_closes_the_spring():
     R.skip_all(p)
     assert R.state(p)["stage"] == "done" and not R.active(p)
     assert p.effects[-1][1] == "tm_spring_done" and p.effects[-1][2]["by_hand"] is True
+
+
+def test_a_naval_leader_never_goes_with_a_spring_deployment():
+    # 10: "Only land units and army leaders ... may use the Spring deployment": the Lion
+    # of the Seas stays in Lisbon when Portugal's army deploys (a player, 18 Dec 2026)
+    p = FakePort()
+    ms = R._ms(p)
+    assert any(m.get("kind") == "leader" and m.get("id") == "a_leon" and m.get("space") == "lisbon" for m in ms)
+    assert "a_leon" not in R._leaders_at(p, "portugal", "lisbon", ms, {})
+    assert "joao_ii" in R._leaders_at(p, "portugal", "lisbon", ms, {})
+    R.start(p)
+    while R._current(R.state(p)) != "portugal":
+        cur = R._current(R.state(p))
+        R.deploy_all(p, cur, [{"power": x, "skip": True} for x in R.deploy_powers(p, cur)
+                              if not R.state(p)["done"].get(f"troops:{x}")])
+    view = R.view(p, "portugal") if hasattr(R, "view") else None
+    if view:
+        keys = [k for row in view.get("troops") or [] for k in row["keys"] if k["id"] == "lisbon"]
+        assert keys and all(l["id"] != "a_leon" for l in keys[0]["leaders"])
+    cls = next(c for c in R._classes_at(p, "portugal", "lisbon", R._ms(p), R.state(p)) if 1 in c["options"])["cls"]
+    dest = sorted(R.destinations(p, "portugal", "lisbon", 1))[0]
+    plans = [{"power": x, "skip": True} for x in R.deploy_powers(p, "portugal") if x != "portugal"]
+    plans.append({"power": "portugal", "origin": "lisbon", "dest": dest, "units": {cls: 1}, "leaders": ["joao_ii", "a_leon"]})
+    R.deploy_all(p, "portugal", plans)
+    where = {m["id"]: m["space"] for m in p.game_variables["tm_markers"] if m.get("kind") == "leader"}
+    assert where["joao_ii"] == dest and where["a_leon"] == "lisbon"

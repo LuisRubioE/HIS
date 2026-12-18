@@ -1417,8 +1417,12 @@ function picksEditor(avail, name, full = true) {
       <button type="button" class="tm-step" data-step="-1" aria-label="one less">−</button><input type="number" inputmode="numeric" min="0" max="${p.n}" value="${v}" data-${name}="${i}"${key ? ` data-draft="${ESC(key)}"` : ''}><button type="button" class="tm-step" data-step="1" aria-label="one more">+</button></span>`;
   }).join(' ');
 }
+// the − and + of a number field. Only these buttons: "tm-step" is also the class of the
+// panels' boxes (the Spring deployments, the turn's steps), and catching any click in
+// them cancelled every tick of a checkbox there (a player could not leave the Lion of the
+// Seas behind in a Spring deployment, 18 Dec 2026)
 document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('.tm-step');
+  const b = e.target.closest && e.target.closest('button.tm-step[data-step]');
   if (!b) return;
   e.preventDefault();
   const inp = b.parentElement.querySelector('input[type="number"]');

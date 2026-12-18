@@ -233,11 +233,14 @@ def _locked(st: Optional[dict], space: str) -> tuple:
 
 
 def _leaders_at(game, power: str, origin: str, ms: list, st=None) -> list:
-    """The leaders who may lead a deployment of this power from origin."""
+    """The leaders who may lead a deployment of this power from origin: army leaders
+    only (10: "Only land units and army leaders ... may use the Spring deployment"),
+    never a naval leader such as the Lion of the Seas (a player, 18 Dec 2026)."""
     _cl, moved = _locked(st, origin)
+    navals = {k for k, x in _d()["leaders"].items() if x.get("naval")}
     out = []
     for m in ms:
-        if m.get("kind") != "leader" or m.get("space") != origin or m.get("id") in moved:
+        if m.get("kind") != "leader" or m.get("space") != origin or m.get("id") in moved or m.get("id") in navals:
             continue
         if _upower(m) == power or power in MULTI.get(m.get("id"), set()):
             out.append(m.get("id"))

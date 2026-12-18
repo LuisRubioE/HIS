@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=155';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=156';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=8';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=2';
@@ -9035,6 +9035,10 @@ async function renderTmEspionage(game) {
 // server's view of the Spring and hooks that fill and confirm this same form, so a player
 // may deploy from the map or from here, as he likes (the moderator, 18 Dec 2026).
 let _tmSpringView = null;
+// What the player has set in each deployment, kept across redraws: the page reloads
+// whenever someone else acts, and a leader unticked used to come back ticked (a player
+// on 18 Dec 2026 could not leave the Lion of the Seas behind)
+const _tmSpringDraft = {};
 async function renderTmSpring(game) {
   const sec = qs('#tm-spring-section');
   if (!sec) return;
@@ -9122,6 +9126,26 @@ async function renderTmSpring(game) {
     keySel.addEventListener('change', fillItems); fillItems();
     const skip = qs('.tms-skip', box);
     skip.addEventListener('change', () => { box.querySelectorAll('.tms-key, .tms-n, .tms-ld, .tms-dest').forEach(x => { x.disabled = skip.checked; }); });
+    // the draft: saved on every change, put back after a redraw
+    const dk = `${game.id}:${v.turn}:${row.power}`;
+    const save = () => {
+      _tmSpringDraft[dk] = { key: key().id, skip: skip.checked, dest: destSel.value,
+        n: Object.fromEntries([...itemsBox.querySelectorAll('.tms-n')].map(x => [x.dataset.cls, x.value])),
+        ld: Object.fromEntries([...itemsBox.querySelectorAll('.tms-ld')].map(x => [x.value, x.checked])) };
+    };
+    const dr = _tmSpringDraft[dk];
+    if (dr) {
+      const ki = row.keys.findIndex(k => k.id === dr.key);
+      if (ki >= 0 && String(ki) !== keySel.value) { keySel.value = String(ki); fillItems(); }
+      if (ki >= 0) {
+        itemsBox.querySelectorAll('.tms-n').forEach(x => { if (dr.n[x.dataset.cls] != null && [...x.options].some(o => o.value === dr.n[x.dataset.cls])) x.value = dr.n[x.dataset.cls]; });
+        itemsBox.querySelectorAll('.tms-ld').forEach(x => { if (dr.ld[x.value] != null) x.checked = dr.ld[x.value]; });
+        refreshDest();
+        if ([...destSel.options].some(o => o.value === dr.dest)) destSel.value = dr.dest;
+      }
+      if (dr.skip && !skip.checked) { skip.checked = true; skip.dispatchEvent(new Event('change')); }
+    }
+    box.addEventListener('change', save);
     collect.push(() => {
       if (skip.checked) return { power: row.power, skip: true };
       const units = {};
@@ -9145,7 +9169,7 @@ async function renderTmSpring(game) {
       const ks = qs('.tms-key', box); ks.value = String(ki); ks.dispatchEvent(new Event('change'));
       const ds = qs('.tms-dest', box);
       if (![...ds.options].some(o => o.value === destId)) return 'It cannot go there with these units (by sea, five units at most): adjust them above';
-      ds.value = destId;
+      ds.value = destId; ds.dispatchEvent(new Event('change', { bubbles: true }));
       box.classList.add('tms-flash'); setTimeout(() => box.classList.remove('tms-flash'), 1200);
       return null;
     },
@@ -9157,7 +9181,7 @@ async function renderTmSpring(game) {
       const k = row.keys[+qs('.tms-key', box).value], d = qs('.tms-dest', box).selectedOptions[0];
       return `${row.name}: ${k.name} → ${d ? d.text.replace(/ \*$/, '') : '(nowhere)'}`;
     },
-    skip: (power) => { const box = boxOf(power), x = box && qs('.tms-skip', box); if (x && !x.checked) { x.checked = true; x.dispatchEvent(new Event('change')); } },
+    skip: (power) => { const box = boxOf(power), x = box && qs('.tms-skip', box); if (x && !x.checked) { x.checked = true; x.dispatchEvent(new Event('change', { bubbles: true })); } },
     confirm: () => qs('.tms-confirm', sec)?.click(),
     naval: (frm, to) => act('naval', frm ? { frm, to } : {}),
     show: () => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }),
