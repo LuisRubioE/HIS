@@ -110,10 +110,25 @@ def _place(b: str, x, y) -> Tuple[float, float]:
 CAP_BY_GROUP = {"a1": 1, "b1": 1, "b2": 1, "c1": 1, "militia": 1, "stacks": 8}
 
 
+_CAPS_PATH = os.path.join(os.path.dirname(_DEF_PATH), "cos-caps.json")
+
+
 @lru_cache(maxsize=1)
 def _caps() -> Dict[str, int]:
-    return {pid: n for g in definition()["groups"] for pid in g["p"]
-            for n in [CAP_BY_GROUP.get(g["id"])] if n}
+    """One of each counter of the sheets (the sheets repeat a counter as often as
+    the game has it, and the catalogue keeps the repeats as ids of their own);
+    the militia as many as the designer's TTS module has of each (the catalogue
+    has one id a kind): cos-caps.json, built by scripts/cos/cos_tts_setup.py."""
+    out = {pid: n for g in definition()["groups"] for pid in g["p"]
+           for n in [CAP_BY_GROUP.get(g["id"])] if n}
+    try:
+        with open(_CAPS_PATH, encoding="utf-8") as f:
+            for pid, n in (json.load(f).get("militia") or {}).items():
+                if pid in out and isinstance(n, int) and n > 0:
+                    out[pid] = n
+    except FileNotFoundError:
+        pass
+    return out
 
 
 def cap(pid: str) -> Optional[int]:

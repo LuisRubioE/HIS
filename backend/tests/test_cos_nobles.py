@@ -76,7 +76,8 @@ def test_the_route_saves_and_logs(new_game, db, player_api):
     assert db.get(cm.CastleGame, gid).game_variables[N.KEY]["nobles-jerusalem"]["1"]["name"].startswith("Eastern")
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_nobles").count() == 1
     # a unit goes onto the board, and says which slot it is in
-    pid = next(p for g in COSB.definition()["groups"] if g["id"] == "a1" for p in g["p"])
+    on = {m["p"] for m in COSB.tts_1110()}
+    pid = next(p for g in COSB.definition()["groups"] if g["id"] == "a1" for p in g["p"] if p not in on)
     b = api("POST", f"/games/{gid}/cos/board", params={"faction": "jerusalem"},
             json={"ops": [{"op": "add", "p": pid, "b": "nobles-jerusalem", "x": 150, "y": 160}]}).json()
     assert any(m["b"] == "nobles-jerusalem" for m in b["board"]["pieces"])

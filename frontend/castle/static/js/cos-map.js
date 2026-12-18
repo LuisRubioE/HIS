@@ -39,6 +39,9 @@ async function loadDef() {
     const r = await fetch('/castle/static/data/cos-board.json?v=6');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('CoS board ' + r.status);
     _def = await r.json();
+    // the militia's caps: as many as the TTS module has of each (board.py _caps)
+    try { const c = await fetch('/castle/static/data/cos-caps.json?v=1'); _def.capsTts = c.ok ? await c.json() : {}; }
+    catch (e) { _def.capsTts = {}; }
     _def.byLoc = Object.fromEntries(_def.locations.map(l => [l.id, l]));
     const geom = (name, n) => ({ name, virtual: 'nobles', slots: n, w: NOB.cols * NOB.w, h: Math.ceil(n / NOB.cols) * NOB.h });
     MAJORS.forEach(p => { _def.boards[`nobles-${p}`] = geom(`${p === 'seljuk' ? 'Seljuks of Rum' : TAB_LABEL[p]}: nobles`, NOB.slots.major); });
@@ -157,11 +160,15 @@ function showTab(tab) {
 }
 
 // The game's counters are not unlimited (Daniel Hartsig, 18 Dec 2026): one of each
-// counter of the sheets, 8 of each stack marker. KEEP IN SYNC with board.py CAP_BY_GROUP.
+// counter of the sheets, 8 of each stack marker, the militia as in TTS (cos-caps.json). KEEP IN SYNC with board.py CAP_BY_GROUP.
 const CAP_BY_GROUP = { a1: 1, b1: 1, b2: 1, c1: 1, militia: 1, stacks: 8 };
 let _capOf = null;
 function capOf(pid) {
-  if (!_capOf) { _capOf = {}; _def.groups.forEach(g => { const n = CAP_BY_GROUP[g.id]; if (n) g.p.forEach(p => { _capOf[p] = n; }); }); }
+  if (!_capOf) {
+    _capOf = {};
+    _def.groups.forEach(g => { const n = CAP_BY_GROUP[g.id]; if (n) g.p.forEach(p => { _capOf[p] = n; }); });
+    Object.entries((_def.capsTts || {}).militia || {}).forEach(([p, n]) => { if (p in _capOf && n > 0) _capOf[p] = n; });
+  }
   return _capOf[pid] ?? null;
 }
 const usedOf = (pid) => S.pieces.reduce((n, m) => n + (m.p === pid ? 1 : 0), 0);

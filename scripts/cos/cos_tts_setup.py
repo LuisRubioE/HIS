@@ -26,7 +26,7 @@ How a TTS object is read
   they are fanned a little so that all show.
 - A unit or noble counter (groups a1, b1, b2, c1, militia) is one physical
   counter and is placed once (militia: every copy the save has, the sheets'
-  copies being the cap; caps_tts.json counts them). The sheets repeat some counters, and the module
+  copies being the cap; cos-caps.json counts them). The sheets repeat some counters, and the module
   draws all the copies with one picture: when the save has a picture more than
   once, the next copy takes a look-alike counter of the catalogue (one the
   module has no picture of, so a repeat, not another counter), if one is left.
@@ -347,7 +347,7 @@ def main():
     caps = {"militia": {p: copies[p] for p in sorted(copies) if group.get(p) == "militia"},
             "units_seen": {p: copies[p] for p in sorted(copies)
                            if group.get(p) in UNIT_GROUPS and group.get(p) != "militia" and copies[p] > 1}}
-    with open(os.path.join(repo, "backend/app/castle/games/cos/caps_tts.json"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(repo, "frontend/castle/static/data/cos-caps.json"), "w", encoding="utf-8") as fh:
         json.dump(caps, fh, indent=1, sort_keys=True)
         fh.write("\n")
 

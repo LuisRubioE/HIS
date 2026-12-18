@@ -71,8 +71,10 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     kind = {p: grp["id"] for grp in d["groups"] for p in grp["p"]}
     assert all(v == 1 for p, v in n.items() if kind[p] in ("a1", "b1", "b2", "c1"))
     import json
-    with open(os.path.join(os.path.dirname(COSB.__file__), "caps_tts.json"), encoding="utf-8") as f:
+    with open(COSB._CAPS_PATH, encoding="utf-8") as f:
         caps = json.load(f)
+    # the board's caps agree with the set-up: a militia's cap is its TTS count
+    assert COSB.cap("militia-anatolia-orthadox") == 24 and COSB.cap("b1-077") == 1
     assert all(v <= caps["militia"][p] for p, v in n.items() if kind[p] == "militia")
     assert n["militia-anatolia-orthadox"] == caps["militia"]["militia-anatolia-orthadox"] == 24
     assert all(v <= 8 for p, v in n.items() if kind[p] == "stacks") and n["byz-10"] == 8
@@ -147,20 +149,27 @@ def test_the_tts_set_up_without_the_module_pieces():
     assert any("gibelet" in t.lower() and "arsuf" in t.lower() for t in gv["cos"]["setup_todo"])
 
 
+def _free_a1() -> str:
+    """A unit counter the 1110 set-up leaves off the boards (each counter is there once)."""
+    on = {m["p"] for m in COSB.tts_1110()}
+    return next(p for g in COSB.definition()["groups"] if g["id"] == "a1" for p in g["p"] if p not in on)
+
+
 def test_pieces_are_placed_moved_flipped_and_taken_off(new_game, db, player_api):
     g, game = _game(new_game, db)
+    free = _free_a1()
     api = player_api("p1")                                                    # Jerusalem
     ic = COSB.location("iconium")
     r = api("POST", f"/games/{g['id']}/cos/board", params={"faction": "jerusalem"}, json={"ops": [
-        {"op": "add", "p": "a1-001", "b": "map", "x": ic["x"], "y": ic["y"]},
+        {"op": "add", "p": free, "b": "map", "x": ic["x"], "y": ic["y"]},
         {"op": "add", "p": "fort-tile", "b": "byzantium", "x": 100, "y": 50},
     ]}).json()
     assert r["refused"] == []
     a, fort = r["board"]["pieces"][-2:]
-    assert (a["id"], fort["id"]) == (N_1110 + 1, N_1110 + 2) and a["p"] == "a1-001" and fort["b"] == "byzantium"
+    assert (a["id"], fort["id"]) == (N_1110 + 1, N_1110 + 2) and a["p"] == free and fort["b"] == "byzantium"
     db.expire_all()
     log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board").one()
-    assert log.action_data["lines"] == ["placed A1-001 in Iconium", "placed Fort Tile in the Empire of Byzantium board"]
+    assert log.action_data["lines"] == [f"placed {free.upper()} in Iconium", "placed Fort Tile in the Empire of Byzantium board"]
 
     # another player moves one and flips the other; a piece far off the board stops at its edge
     r = player_api("p5")("POST", f"/games/{g['id']}/cos/board", json={"ops": [
@@ -169,7 +178,7 @@ def test_pieces_are_placed_moved_flipped_and_taken_off(new_game, db, player_api)
         {"op": "flip", "id": a["id"]},                       # a unit chit has one side
         {"op": "remove", "id": 999},
     ]}).json()
-    assert r["refused"] == ["A1-001 has one side", "That piece is no longer there"]
+    assert r["refused"] == [f"{free.upper()} has one side", "That piece is no longer there"]
     moved = next(m for m in r["board"]["pieces"] if m["id"] == a["id"])
     assert (moved["x"], moved["y"]) == (2016, 0)
     assert next(m for m in r["board"]["pieces"] if m["id"] == fort["id"])["f"] == 1
