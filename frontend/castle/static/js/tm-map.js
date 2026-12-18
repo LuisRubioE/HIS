@@ -3891,7 +3891,8 @@ function openRadial(id, ev) {
 }
 // the ring itself: items [{icon, label, sub, title, off, go}] around the place, a note under its name
 function showRing(id, ev, items, note) {
-  const n = items.length, R = n > 8 ? 112 : 96, r = 40, W = 2 * R + 16;   // compact (the moderator, 18 Dec 2026)
+  // compact, and smaller still with few choices (the moderator, 18 Dec 2026)
+  const n = items.length, R = n <= 2 ? 66 : n <= 4 ? 76 : n <= 8 ? 86 : 98, r = 31, W = 2 * R + 12;
   const cx = Math.min(Math.max(ev.clientX, W / 2 + 6), window.innerWidth - W / 2 - 6);
   const cy = Math.min(Math.max(ev.clientY, W / 2 + 6), window.innerHeight - W / 2 - 50);
   const pt = (a, rad) => [W / 2 + rad * Math.cos(a), W / 2 + rad * Math.sin(a)];
@@ -3906,19 +3907,19 @@ function showRing(id, ev, items, note) {
   const el = document.createElement('div');
   el.className = 'tm-radial'; el.style.left = `${cx - W / 2}px`; el.style.top = `${cy - W / 2}px`; el.style.width = `${W}px`;
   el.innerHTML = `<svg width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" role="menu" aria-label="Actions in ${ESC(placeName(id))}">
-      <circle cx="${W / 2}" cy="${W / 2}" r="${R + 4}" class="tm-radial-rim"/>
+      <circle cx="${W / 2}" cy="${W / 2}" r="${R + 3}" class="tm-radial-rim"/>
       ${items.map((x, i) => {
         const a = -Math.PI / 2 + i * 2 * Math.PI / n, [lx, ly] = pt(a, (R + r) / 2);
         return `<g class="tm-radial-seg${x.off ? ' off' : ''}${i % 2 ? ' alt' : ''}" data-i="${i}" role="menuitem" tabindex="${x.off ? -1 : 0}" aria-disabled="${!!x.off}">
           <title>${ESC((x.title || `${x.label} ${x.sub || ''}`) + (x.off ? ` (${x.off})` : ''))}</title>
           <path d="${seg(i)}"/>
-          <text x="${lx}" y="${ly - 9}" class="tm-radial-ic">${x.icon}</text>
-          <text x="${lx}" y="${ly + 4}" class="tm-radial-lb">${ESC(x.label)}</text>
-          ${x.sub ? `<text x="${lx}" y="${ly + 15}" class="tm-radial-sb">${ESC(x.sub.length > 16 ? x.sub.slice(0, 15) + '…' : x.sub)}</text>` : ''}</g>`;
+          <text x="${lx}" y="${ly - 8}" class="tm-radial-ic">${x.icon}</text>
+          <text x="${lx}" y="${ly + 3}" class="tm-radial-lb">${ESC(x.label)}</text>
+          ${x.sub ? `<text x="${lx}" y="${ly + 12}" class="tm-radial-sb">${ESC(x.sub.length > 14 ? x.sub.slice(0, 13) + '…' : x.sub)}</text>` : ''}</g>`;
       }).join('')}
       <circle cx="${W / 2}" cy="${W / 2}" r="${r - 4}" class="tm-radial-hub"/>
     </svg>
-    <div class="tm-radial-center" style="width:${2 * r - 8}px;top:${W / 2}px">${top ? ctrImg(top, 24) : ''}<div>${ESC(placeName(id))}</div><div class="tm-radial-cp">${ESC(note || '')}</div></div>
+    <div class="tm-radial-center" style="width:${2 * r - 6}px;top:${W / 2}px">${top ? ctrImg(top, 18) : ''}<div>${ESC(placeName(id))}</div><div class="tm-radial-cp">${ESC(note || '')}</div></div>
     <div class="tm-radial-btns"><button class="btn-secondary btn-sm" data-r="details">Details</button> <button class="btn-secondary btn-sm" data-r="close">Close</button></div>`;
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
