@@ -8054,7 +8054,7 @@ function renderInfoPanel(game, deckState) {
     };
 
     // TM: a Nao's loot is drawn on the Nao on the map and travels with it (the
-    // moderator, 17 Dec 2026); only the moderator's list below stays
+    // moderator, 17 Dec 2026); the moderator's list below goes too (18 Dec 2026)
     const tmLoot = game.game_type_code === 'tm';
     // Loot counts summary — visible to all players
     const lootSummaryDiv = el('div', 'panel mb');
@@ -8219,8 +8219,9 @@ function renderInfoPanel(game, deckState) {
       })();
     }
 
-    // Moderator: loot per faction
-    if (isMod3) {
+    // Moderator: loot per faction (not in TM: the loot rides on the Naos, on the map;
+    // the moderator, 18 Dec 2026)
+    if (isMod3 && !tmLoot) {
       const modLootDiv = el('div', 'panel mb');
       modLootDiv.innerHTML = `<div class="section-title">All Stored Loot (Mod)</div>
         <div id="mod-loot-list"><p class="text-muted text-sm">Loading…</p></div>`;
