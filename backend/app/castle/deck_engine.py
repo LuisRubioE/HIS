@@ -7815,7 +7815,7 @@ def tm_headline_close(db: Session, game: models.CastleGame) -> Optional[str]:
 def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, kind: str,
                     user_id: Optional[int], user_name: str, card=None, cp: int = 0) -> None:
     """PR 9a (games/tm/impulses.py): an impulse taken in the Action Phase, or a pass;
-    out of order, a warning in the journal and the Problems list (warn mode)."""
+    out of order (the moderator only: a player is refused before this), a warning in the journal and the Problems list."""
     if not _tm_in_action_phase(db, game) or not player or player.faction not in ("muslim", "portugal", "spain", "france"):
         return
     from .games.tm import impulses as _imp

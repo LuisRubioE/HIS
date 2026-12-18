@@ -3664,7 +3664,7 @@ export function tmBusy() {
 export const _tm = { wed: { from: (raw) => wedFrom(raw), suitorOf: (b) => suitorOf(b), royalAlive: (k) => royalAlive(k), marriageOn: (b) => marriageOn(b), alliedHouses: () => [...alliedHouses()], dowryMod }, solve, click: (id) => onPlaceClick(id), setMinorControl: (m, pl) => setMinorControl(m, pl), controllerOf: (id) => controllerOf(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
   vpFor(markers) { const keep = S.markers; S.markers = markers; try { return computeVP(); } finally { S.markers = keep; } } };
 
-// Whose impulse it is (11.0; backend castle/games/tm/impulses.py, PR 9a and 9b, warn mode):
+// Whose impulse it is (11.0; backend castle/games/tm/impulses.py, PR 9a and 9b; a player out of turn or beyond the CP is refused, the moderator only warned):
 // the server notes every card played and every pass of the Action Phase, and the CP
 // each impulse spends (its own actions by itself; the others as the player notes them).
 const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 'Move formation over pass', 2],
@@ -4080,8 +4080,7 @@ function renderImpulse() {
   const sp = gv.tm_spring;
   if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }
   let h = inHeadline ? `📰 <strong>Headline Event</strong> · treated as an impulse (10), never extended` : `⏱ <strong>Action Phase</strong> · ${st.n} impulse${st.n === 1 ? '' : 's'} so far ·
-    ${st.current ? `${st.current === me ? '<strong>your impulse next</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse next`}` : 'everybody has passed'}
-    <span class="text-muted text-xs" title="The server follows the impulse order (11.0: Muslim, Portugal, Spain, France) and the CP of each impulse, and warns, in the journal and the Problems list, when something goes out of order or beyond the CP. It does not refuse yet; the action menu below does refuse what goes beyond the CP left.">(warn only)</span>`;
+    ${st.current ? `${st.current === me ? '<strong>your impulse next</strong>' : `${ESC(PLAYER_LABEL[st.current] || st.current)}'s impulse next`}` : 'everybody has passed'}`;
   if (last && last.kind !== 'pass' && last.kind !== 'headline_end') {
     const ext = (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
     const total = (last.cp || 0) + ext;
