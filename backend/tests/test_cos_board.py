@@ -46,36 +46,105 @@ def _game(new_game, db):
     return g, db.get(cm.CastleGame, g["id"])
 
 
+# the TTS set-up (setup_1110_tts.json, from the 17 Dec 2026 save) plus the
+# three fervor markers the server places itself
+N_1110 = 947
+
+
 def test_a_new_game_has_the_1110_markers(new_game, db):
     g, game = _game(new_game, db)
     gv = game.game_variables
     st = gv["cos_board"]
+    assert st["seq"] == len(st["pieces"]) == N_1110
+    assert sorted(m["id"] for m in st["pieces"]) == list(range(1, N_1110 + 1))
+    on = collections.Counter(m["b"] for m in st["pieces"])
+    assert on == {"map": 650, "trade": 71, "byzantium": 44, "seljuk": 41, "fatimids": 39, "artoquids": 36,
+                  "antioch": 34, "jerusalem": 32}
+    d = COSB.definition()
+    for m in st["pieces"]:
+        assert m["p"] in d["pieces"], m
+        b = d["boards"][m["b"]]
+        assert 0 <= m["x"] <= b["w"] and 0 <= m["y"] <= b["h"], m
     n = collections.Counter(m["p"] for m in st["pieces"])
-    assert n["turn-token"] == 2 and n["baghdad-policy-token"] == 1
+    # one counter once; militia as many as the module has; at most 8 of each
+    # stack marker (Daniel Hartsig, 18 Dec 2026)
+    kind = {p: grp["id"] for grp in d["groups"] for p in grp["p"]}
+    assert all(v == 1 for p, v in n.items() if kind[p] in ("a1", "b1", "b2", "c1"))
+    import json
+    with open(os.path.join(os.path.dirname(COSB.__file__), "caps_tts.json"), encoding="utf-8") as f:
+        caps = json.load(f)
+    assert all(v <= caps["militia"][p] for p, v in n.items() if kind[p] == "militia")
+    assert n["militia-anatolia-orthadox"] == caps["militia"]["militia-anatolia-orthadox"] == 24
+    assert all(v <= 8 for p, v in n.items() if kind[p] == "stacks") and n["byz-10"] == 8
+    near = lambda m, at, r=12: m["b"] == "map" and abs(m["x"] - at[0]) < r and abs(m["y"] - at[1]) < r
+    # the module's year and Baghdad markers; the server's fervor markers
+    assert any(near(m, COSB._YEAR_1110) for m in st["pieces"] if m["p"] == "turn-token")
+    assert any(near(m, COSB._BAGHDAD_CENTRAL) for m in st["pieces"] if m["p"] == "baghdad-policy-token")
+    assert n["baghdad-policy-token"] == 1
     assert n["fervor-christian"] == n["fervor-sunni"] == n["fervor-shia"] == 1
-    # Italian Quarters: Gibelet and Arsuf are not on the 2026 map
+    fervor = {m["p"]: (m["x"], m["y"]) for m in st["pieces"] if m["p"].startswith("fervor-")}
+    assert fervor["fervor-sunni"] == (COSB._FERVOR_BOX_X[1], COSB._FERVOR_ROW_Y["sunni"])
+    # Italian Quarters as the module has them: Gibelet and Arsuf are not on the 2026 map
     assert (n["iq-pisa"], n["iq-genoa"], n["iq-venice"]) == (2, 5, 6)
-    assert st["seq"] == len(st["pieces"]) == 22
     acre = [m for m in st["pieces"] if m["p"].startswith("iq-") and COSB.where("map", m["x"], m["y"]) == "Acre"]
     assert sorted(m["p"] for m in acre) == ["iq-genoa", "iq-venice"]
     assert len({(m["x"], m["y"]) for m in acre}) == 2                      # side by side, both visible
+    # Damascus besieges Baalbek (1 breach); the Holy Warriors aim at Beirut, then Sidon
+    where = collections.defaultdict(list)
+    for m in st["pieces"]:
+        if m["b"] == "map":
+            where[m["p"]].append(COSB.where("map", m["x"], m["y"]))
+    assert where["breach-tile-1"] == ["Baalbek"] and "Baalbek" in where["invested"]
+    assert sorted(where["holy-war-crusade-1-secondary"]) == ["Beirut", "Sidon"]
+    # stack markers on the control blocks of the map, nobles on their locations
+    assert "Antioch" in where["ant-1"] and "Constantinople" in where["byz-1"]
+    # the faction boards: the VP markers on the boxes the boards mark for 1110
+    vp = [(m["x"], m["y"]) for m in st["pieces"] if m["b"] == "byzantium" and m["p"] == "ctl-byzantium"]
+    for box in ((100.7, 157.9), (158.0, 201.4), (158.0, 244.3), (100.9, 287.3), (100.9, 327.8)):
+        assert any(abs(x - box[0]) < 8 and abs(y - box[1]) < 8 for x, y in vp), box
+    # the Agreement Board: the agreements' flags and the bonus markers
+    trade = collections.Counter(m["p"] for m in st["pieces"] if m["b"] == "trade")
+    assert trade["plus-1-tile"] == 21 and trade["ctl-fatimids"] == 16
+    # a flag the catalogue has no picture for still hides the one under it:
+    # Tripoli keeps its printed owner
+    from app.castle.games.cos import control as COSC
+    assert COSC.control(gv)["tripoli"]["owner"] == "tripoli"
     # the treasuries printed on the 2026 faction boards (Daniel Hartsig: the boards are right)
     assert gv["cos"]["treasury"] == {"byzantium": 100, "fatimids": 95, "seljuk": 18,
                                      "antioch": 30, "jerusalem": 17, "artoquids": 10}
-    # Damascus besieges Baalbek (1 breach); the Holy Warriors aim at Beirut, then Sidon
-    where = {m["p"]: COSB.where("map", m["x"], m["y"]) for m in st["pieces"]}
-    assert where["breach-tile-1"] == "Baalbek"
-    assert (where["holy-war-crusade-1"], where["holy-war-crusade-1-secondary"]) == ("Beirut", "Sidon")
     # the Command Points printed on each faction board for 1110
     assert gv["cos"]["cp"] == {"byzantium": 5, "seljuk": 13, "antioch": 11, "artoquids": 11, "jerusalem": 11, "fatimids": 2}
     todo = gv["cos"]["setup_todo"]
-    assert gv["cos"]["setup_done"] == [] and len(todo) == 12
+    assert gv["cos"]["setup_done"] == [] and len(todo) == 11
     assert any("King of Norway" in t for t in todo)
     assert any(t.startswith("Available mercenaries by theater") and "Sinai: one each of Sudanese" in t for t in todo)
     assert any("5 on each embassy" in t for t in todo) and not any("Kara" in t for t in todo)
-    assert any("gibelet" in t.lower() and "arsuf" in t.lower() for t in todo)
+    assert any(t.startswith("Nobles:") and "off these boards" in t for t in todo)
     logs = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board_1110").all()
     assert len(logs) == 1
+
+
+def test_the_tts_set_up_without_the_module_pieces():
+    """Without the module's pieces the server places its own markers."""
+    gv = {}
+    COSB.tts_1110.cache_clear()
+    orig = COSB._TTS_PATH
+    import json, tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump({"pieces": []}, f)
+    try:
+        COSB._TTS_PATH = f.name
+        rep = COSB.set_up_1110(gv)
+    finally:
+        COSB._TTS_PATH = orig
+        COSB.tts_1110.cache_clear()
+        os.unlink(f.name)
+    n = collections.Counter(m["p"] for m in gv["cos_board"]["pieces"])
+    assert n["turn-token"] == 2 and n["baghdad-policy-token"] == 1 and n["breach-tile-1"] == 1
+    assert (n["iq-pisa"], n["iq-genoa"], n["iq-venice"]) == (2, 5, 6) and rep["placed"] == 22
+    where = {m["p"]: COSB.where("map", m["x"], m["y"]) for m in gv["cos_board"]["pieces"]}
+    assert (where["holy-war-crusade-1"], where["holy-war-crusade-1-secondary"]) == ("Beirut", "Sidon")
+    assert any("gibelet" in t.lower() and "arsuf" in t.lower() for t in gv["cos"]["setup_todo"])
 
 
 def test_pieces_are_placed_moved_flipped_and_taken_off(new_game, db, player_api):
@@ -88,7 +157,7 @@ def test_pieces_are_placed_moved_flipped_and_taken_off(new_game, db, player_api)
     ]}).json()
     assert r["refused"] == []
     a, fort = r["board"]["pieces"][-2:]
-    assert (a["id"], fort["id"]) == (23, 24) and a["p"] == "a1-001" and fort["b"] == "byzantium"
+    assert (a["id"], fort["id"]) == (N_1110 + 1, N_1110 + 2) and a["p"] == "a1-001" and fort["b"] == "byzantium"
     db.expire_all()
     log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board").one()
     assert log.action_data["lines"] == ["placed A1-001 in Iconium", "placed Fort Tile in the Empire of Byzantium board"]
@@ -108,7 +177,7 @@ def test_pieces_are_placed_moved_flipped_and_taken_off(new_game, db, player_api)
     r = api("POST", f"/games/{g['id']}/cos/board", json={"ops": [{"op": "remove", "id": a["id"]}]}).json()
     assert a["id"] not in {m["id"] for m in r["board"]["pieces"]}
     db.expire_all()
-    assert len(db.get(cm.CastleGame, g["id"]).game_variables["cos_board"]["pieces"]) == 23
+    assert len(db.get(cm.CastleGame, g["id"]).game_variables["cos_board"]["pieces"]) == N_1110 + 1
 
 
 def test_bad_operations_are_refused(new_game, db, player_api):
@@ -120,7 +189,7 @@ def test_bad_operations_are_refused(new_game, db, player_api):
         {"op": "add", "p": "econ-1", "x": "a", "y": 1},
         {"op": "explode", "id": 1},
     ]}).json()
-    assert len(r["refused"]) == 4 and len(r["board"]["pieces"]) == 22
+    assert len(r["refused"]) == 4 and len(r["board"]["pieces"]) == N_1110
     assert api("POST", f"/games/{g['id']}/cos/board", json={"ops": []}, ok=False).status_code == 400
     # only the game's players change its board
     assert player_api("p7")("POST", f"/games/{g['id']}/cos/board", ok=False,
@@ -128,7 +197,7 @@ def test_bad_operations_are_refused(new_game, db, player_api):
     # and only through the operations: a whole-variables save leaves it alone
     api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"cos_board": {"seq": 0, "pieces": []}}})
     db.expire_all()
-    assert len(db.get(cm.CastleGame, g["id"]).game_variables["cos_board"]["pieces"]) == 22
+    assert len(db.get(cm.CastleGame, g["id"]).game_variables["cos_board"]["pieces"]) == N_1110
 
 
 def test_the_board_route_is_for_castles_of_sand_only(new_game, player_api):
