@@ -2343,3 +2343,24 @@ body.map-max-on { overflow: hidden; }
 .cos-pal-item { position: relative; }
 .cos-pal-item.used { opacity: .3; cursor: not-allowed; }
 .cos-pal-left { position: absolute; right: 1px; bottom: 1px; font-size: .6rem; line-height: 1; padding: 1px 2px; border-radius: 3px; background: rgba(0,0,0,.65); color: #fff; }
+/* CoS Noble boards (Daniel Hartsig, 18 Dec 2026) */
+.cos-slot { fill: rgba(255,255,255,.35); stroke: #8a7a55; stroke-width: 2; stroke-dasharray: 6 5; }
+.cos-slot-full { fill: rgba(255,250,235,.85); stroke: #6b4f1d; stroke-dasharray: none; }
+.cos-slot-rule { stroke: #b8a679; stroke-width: 1; stroke-dasharray: 3 4; }
+.cos-slot-n { fill: #6b4f1d; font-weight: 700; font-family: sans-serif; }
+.cos-slot-empty { fill: #9a8a66; font-style: italic; font-family: sans-serif; }
+.cos-slot-name { fill: #2b1d05; font-weight: 700; font-family: sans-serif; }
+.cos-slot-stats { fill: #3b2a0a; font-weight: 600; font-family: sans-serif; }
+.cos-slot-sub { fill: #6d5f45; font-family: sans-serif; }
+.cos-nobles { display: flex; flex-direction: column; gap: .4rem; margin-top: .4rem; }
+.cos-nob-head { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+.cos-nob { border: 1px solid var(--border, #ccc); border-radius: 6px; padding: .3rem .5rem; }
+.cos-nob summary { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; cursor: pointer; }
+.cos-nob-tot { font-weight: 600; }
+.cos-nob-mods { margin: .3rem 0; padding-left: 1.1rem; font-size: .85rem; }
+.cos-nob-row { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: .25rem 0; }
+.cos-nob-row input[type=text] { flex: 1 1 14rem; min-width: 10rem; }
+.cos-nob-stat { display: inline-flex; gap: .15rem; align-items: center; font-size: .8rem; }
+.cos-nob-stat input { width: 3.4rem; }
+.cos-nob-row select, .cos-nob-head select { width: auto; flex: 0 0 auto; }
+.cos-nob-row .cos-nob-stat input { width: 3.4rem; flex: 0 0 auto; }

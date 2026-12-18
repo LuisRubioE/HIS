@@ -3681,6 +3681,35 @@ def _cos_in_play(db, game) -> List[int]:
             .filter_by(game_id=game.id, state="in_play").all()]
 
 
+class _CosNoblesIn(BaseModel):
+    ops: List[dict]
+
+
+@router.post("/games/{game_id}/cos/nobles")
+def cos_nobles(
+    game_id: int, body: _CosNoblesIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Castles of Sand: the Noble boards (games/cos/nobles.py): a noble into a
+    slot, its adjustments, a note; nothing enforced, everything in the journal."""
+    import copy as _copy
+    from ..games.cos import nobles as COSN
+    game = _cos_locked(db, game_id, current_user)
+    gv = _copy.deepcopy(game.game_variables or {})
+    try:
+        st, lines, refused = COSN.apply_ops(gv, body.ops)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if lines:
+        gv[COSN.KEY] = st
+        game.game_variables = gv
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "cos_nobles", {"faction": faction, "lines": lines[:20], "more": max(0, len(lines) - 20)})
+    db.commit()
+    return {"nobles": gv.get(COSN.KEY) or {}, "lines": lines, "refused": refused}
+
+
 class _CosTimerIn(BaseModel):
     instance_id: int
     left: Optional[int] = None                    # None: take the timer off

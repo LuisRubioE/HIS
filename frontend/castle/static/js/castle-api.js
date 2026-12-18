@@ -559,6 +559,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/battle${q}`, body);
   },
+  // Castles of Sand: the Noble boards (games/cos/nobles.py)
+  async cosNobles(gameId, ops, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cos/nobles${q}`, { ops });
+  },
   // Castles of Sand: a card's timer in Ongoing Events (left null: take it off)
   async cosTimer(gameId, instanceId, left, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

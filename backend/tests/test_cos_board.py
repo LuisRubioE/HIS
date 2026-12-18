@@ -10,7 +10,9 @@ _STATIC = os.path.join(os.path.dirname(COSB._DEF_PATH), "..", "img")
 
 def test_the_definition_has_the_boards_the_locations_and_the_pictures():
     d = COSB.definition()
-    assert set(d["boards"]) == {"map", "trade", "jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"}
+    pictured = {k for k, b in d["boards"].items() if not b.get("virtual")}
+    assert pictured == {"map", "trade", "jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"}
+    assert set(d["boards"]) - pictured == {f"nobles-{p}" for p in pictured - {"map", "trade"}} | {"nobles-minors"}
     assert (d["boards"]["map"]["w"], d["boards"]["map"]["h"]) == (2016, 3168)
     locs = d["locations"]
     assert len(locs) == 242 and len({l["id"] for l in locs}) == 242
@@ -19,6 +21,8 @@ def test_the_definition_has_the_boards_the_locations_and_the_pictures():
     assert all(0 <= l["x"] <= 2016 and 0 <= l["y"] <= 3168 for l in locs)
     # every picture the catalogue names is in the static folder
     for b in d["boards"].values():
+        if b.get("virtual"):
+            continue
         for f in list(b["image"].values()) + ([b["situation"]] if b.get("situation") else []):
             assert os.path.exists(os.path.join(_STATIC, f)), f
     for pid, pc in d["pieces"].items():

@@ -400,7 +400,7 @@ async function checkCosCalendar(page) {
   // the map with the 1110 markers the server placed, and the boards' tabs
   await page.waitForSelector('#cos-board-section .cos-piece', { timeout: 20000 });
   assert.ok(await page.locator('#cos-board-section .cos-piece').count() >= 19, 'CoS: the 1110 markers are on the map');
-  assert.equal(await page.locator('#cos-board-section [data-cos-tab]').count(), 8, 'CoS: the map, six faction boards, agreements');
+  assert.equal(await page.locator('#cos-board-section [data-cos-tab]').count(), 9, 'CoS: the map, six faction boards, agreements, nobles');
   assert.ok(await page.locator('#cos-board-section .cos-loc').count() === 242, 'CoS: the named locations');
   // the map picture itself is served (its file is versioned: cos-board.json, the map of 17 Dec 2026)
   const mapHref = await page.locator('#cos-board-section svg image').first().getAttribute('href');

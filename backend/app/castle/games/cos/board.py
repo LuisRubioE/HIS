@@ -38,7 +38,11 @@ _DEF_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", ".."
 @lru_cache(maxsize=1)
 def definition() -> dict:
     with open(_DEF_PATH, encoding="utf-8") as f:
-        return json.load(f)
+        d = json.load(f)
+    from . import nobles as NOBLES          # the Noble boards: no picture, slots drawn by the page
+    for bid, g in NOBLES.boards().items():
+        d["boards"].setdefault(bid, g)
+    return d
 
 
 def location(loc_id: str) -> Optional[dict]:
@@ -58,6 +62,10 @@ def board_name(bid: str) -> str:
 def where(b: str, x: float, y: float) -> str:
     """Where a point is, in words: the nearest named location of the map if the
     point is on it, else the board."""
+    if b.startswith("nobles-"):
+        from . import nobles as NOBLES
+        k = NOBLES.slot_at(b, x, y)
+        return f"{board_name(b)}, slot {k}" if k else board_name(b)
     if b != "map":
         return f"the {board_name(b)} board" if not board_name(b).endswith("Board") else f"the {board_name(b)}"
     best, bd = None, 1e9

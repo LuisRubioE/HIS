@@ -1,7 +1,7 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=112';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=113';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=157';
 import { renderIeMap, ieBusy } from './ie-map.js?v=22';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=10';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=11';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=3';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=9';
@@ -10392,6 +10392,8 @@ function _formatLogEntryText(e) {
       return `🐎 ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_battle_open':
       return `⚔ Battle at ${esc(d.where)}: ${(d.attackers || []).map(f).join(', ')} attack ${(d.defenders || []).map(f).join(', ')}${d.fortified ? ' (inside fortifications)' : ''}${Object.keys(d.managers || {}).length ? ` (${Object.entries(d.managers).map(([w, m]) => `${f(w)} managed by ${f(m)}`).join('; ')})` : ''}`;
+    case 'cos_nobles':
+      return `👑 ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('; ')}${d.more ? ` (and ${d.more} more)` : ''}`;
     case 'cos_timer':
       return `⏳ ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('; ')}`;
     case 'cos_battle_boxes':
