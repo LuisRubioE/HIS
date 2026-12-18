@@ -193,9 +193,9 @@ TREASURY_1110 = {"byzantium": 100, "fatimids": 95, "seljuk": 18, "antioch": 30, 
 CP_1110 = {"byzantium": 5, "seljuk": 13, "antioch": 11, "artoquids": 11, "jerusalem": 11, "fatimids": 2}
 
 # What the guide asks for that the server cannot do for the players: which unit
-# or noble counter is meant is not said, or the players choose. Shown under the
-# map as a list that anyone can tick off (cos.setup_done). From the Scenarios
-# guide v20261101 (3 Dec 2026).
+# or noble counter is meant is not said, or the players choose, or the TTS
+# module keeps it off the boards. Shown under the map as a list that anyone can
+# tick off (cos.setup_done). From the Scenarios guide v20261101 (3 Dec 2026).
 MERCENARIES_1110 = {
     "Anatolian": "one each of Cuman Veteran Professional Missile Cavalry (Sunni), Turkoman Professional Missile "
                  "Cavalry (Sunni), Turkoman Professional Missile Cavalry (other), Norman Veteran Heavy Cavalry (Latin), "
@@ -216,15 +216,17 @@ TODO_1110 = [
     "Fatimids: 6 depletion, 4 unrest and 3 devastation in owned locations.",
     "NPP locations: the Seljuks, Antioch, the Artoquids and the Fatimids each put 2 devastation, 2 depletion and "
     "2 unrest on the NPP locations of their theater.",
-    "Nobles: each power's, as in the TTS set-up (the Scenarios guide does not list them yet).",
+    "Nobles: their counters are on the map as in the TTS set-up; there each noble's card, with its units, its econ "
+    "and its stack marker, lies in front of its player, off these boards: give each noble its units and econ.",
     "Damascus besieges Baalbek (the breach is placed): at Baalbek the NPP defense and the Damascus siege force, a Levant "
     "noble with the Head card and a Damascus engineer with weapons; in Damascus a Levant noble with the Area 21 title; "
     "units and econ as for Activating a Minor Power.",
-    "Holy Warriors (the Crusade 1 targets are placed, Beirut and Sidon): the King of Norway in Mediterranean Powers #3 "
+    "Holy Warriors (the Crusade 1 markers are placed, Beirut and Sidon): the King of Norway in Mediterranean Powers #3 "
     "with 2 European professional naval units, 1 European professional heavy infantry, 2 European militia infantry "
     "and 25 econ.",
-    "Available mercenaries by theater: " + "; ".join(f"{t}: {m}" for t, m in MERCENARIES_1110.items()) + ".",
-    "Econ: 3 on each noble and 5 on each embassy (the embassies are printed in grey on each faction board).",
+    "Available mercenaries by theater (the TTS pools are placed on the map; check them against the guide): " + "; ".join(f"{t}: {m}" for t, m in MERCENARIES_1110.items()) + ".",
+    "Econ: 3 on each noble and 5 on each embassy (the embassies are printed in grey on each faction board; the TTS "
+    "set-up puts them there, but only 3 on each of Byzantium's).",
 ]
 
 
@@ -235,38 +237,77 @@ def _near(loc: dict, k: int, n: int) -> Tuple[float, float]:
     return round(loc["x"] - r * 0.55 + k * 9.0, 1), round(loc["y"] + r * 0.6 + k * 4.0, 1)
 
 
+_TTS_PATH = os.path.join(os.path.dirname(__file__), "setup_1110_tts.json")
+
+
+@lru_cache(maxsize=1)
+def tts_1110() -> Tuple[dict, ...]:
+    """The pieces the designer's Tabletop Simulator module lays out for 1110,
+    on the map, the faction boards and the Agreement Board (built by
+    scripts/cos/cos_tts_setup.py from the module's save)."""
+    with open(_TTS_PATH, encoding="utf-8") as f:
+        return tuple(json.load(f)["pieces"])
+
+
 def set_up_1110(gv: dict) -> dict:
-    """Put on the boards what the 1110 scenario places and the server can
-    place without guessing; return a report with what was not placed."""
+    """Put on the boards what the 1110 scenario places: the pieces of the TTS
+    module's opening (tts_1110), and the markers the server places itself
+    where the module has none; return a report with what was not placed."""
     st = {"seq": 0, "pieces": []}
+    cat = definition()["pieces"]
 
     def put(pid, b, x, y, f=0):
         st["seq"] += 1
         st["pieces"].append({"id": st["seq"], "p": pid, "b": b, "x": round(x, 1), "y": round(y, 1), "f": f})
 
-    put("turn-token", "map", *_YEAR_1110)
-    put("turn-token", "map", *_PLAYER_TURN_1)
-    put("baghdad-policy-token", "map", *_BAGHDAD_CENTRAL)
+    unknown, keep = {}, []
+    for m in tts_1110():
+        if m["p"] in cat:
+            keep.append(m)
+            continue
+        # a marker the catalogue has no picture for yet (the minor powers' flags)
+        unknown[m["p"]] = unknown.get(m["p"], 0) + 1
+        if m["p"].startswith("ctl-"):
+            # it still hides the control marker under it (at Tripoli the
+            # Tripoli flag lies on a Genoa flag): leave that out too
+            keep = [q for q in keep if not (q["p"].startswith("ctl-") and q["b"] == m["b"]
+                                            and math.hypot(q["x"] - m["x"], q["y"] - m["y"]) < 8)]
+    for m in keep:
+        put(m["p"], m["b"], m["x"], m["y"], m.get("f") or 0)
+    from_tts = {m["p"] for m in st["pieces"] if m["b"] == "map"}
+
+    def own(pid, *at):
+        if pid not in from_tts:
+            put(pid, "map", *at)
+
+    own("turn-token", *_YEAR_1110)
+    if "turn-token" not in from_tts:
+        put("turn-token", "map", *_PLAYER_TURN_1)
+    own("baghdad-policy-token", *_BAGHDAD_CENTRAL)
+    # the module has the Sunni marker in the Shia row and the Shia one in the
+    # Sunni row: the server places the three itself
     put("fervor-christian", "map", _FERVOR_BOX_X[4], _FERVOR_ROW_Y["latin"])     # Latin: War!
     put("fervor-sunni", "map", _FERVOR_BOX_X[1], _FERVOR_ROW_Y["sunni"])         # 2nd box from the left
     put("fervor-shia", "map", _FERVOR_BOX_X[2], _FERVOR_ROW_Y["shia"])           # centre box
 
     # Damascus lays siege to Baalbek, which has 1 breach (guide 13.7.2)
-    put("breach-tile-1", "map", *_near(location("baalbek"), 0, 1))
+    own("breach-tile-1", *_near(location("baalbek"), 0, 1))
     # the Holy Warriors' targets: primary Beirut, secondary Sidon (guide 14.2.1)
-    put("holy-war-crusade-1", "map", *_near(location("beirut"), 0, 1))
-    put("holy-war-crusade-1-secondary", "map", *_near(location("sidon"), 0, 1))
+    if "holy-war-crusade-1-secondary" not in from_tts:
+        put("holy-war-crusade-1", "map", *_near(location("beirut"), 0, 1))
+        put("holy-war-crusade-1-secondary", "map", *_near(location("sidon"), 0, 1))
 
     missing = []
-    for city, places in ITALIAN_QUARTERS.items():
-        for loc_id, n in places:
-            loc = location(loc_id)
-            if not loc:
-                missing.append(f"{n} {city.capitalize()} quarter{'s' if n > 1 else ''} in {loc_id.capitalize()}")
-                continue
-            already = sum(1 for m in st["pieces"] if m["p"].startswith("iq-") and _owner(m, loc))
-            for k in range(n):
-                put(f"iq-{city}", "map", *_near(loc, already + k, n))
+    if not any(p.startswith("iq-") for p in from_tts):
+        for city, places in ITALIAN_QUARTERS.items():
+            for loc_id, n in places:
+                loc = location(loc_id)
+                if not loc:
+                    missing.append(f"{n} {city.capitalize()} quarter{'s' if n > 1 else ''} in {loc_id.capitalize()}")
+                    continue
+                already = sum(1 for m in st["pieces"] if m["p"].startswith("iq-") and _owner(m, loc))
+                for k in range(n):
+                    put(f"iq-{city}", "map", *_near(loc, already + k, n))
 
     gv[KEY] = st
     cos = gv.setdefault("cos", {})
@@ -275,7 +316,8 @@ def set_up_1110(gv: dict) -> dict:
     cos["setup_done"] = []
     cos["setup_todo"] = list(TODO_1110) + (
         [f"Italian Quarters not on the 2026 map: {', '.join(missing)}. Place them by hand."] if missing else [])
-    return {"placed": len(st["pieces"]), "missing_places": missing}
+    return {"placed": len(st["pieces"]), "missing_places": missing,
+            "not_in_catalogue": dict(sorted(unknown.items()))}
 
 
 def toggle_setup(gv: dict, i) -> Tuple[List[str], bool]:
