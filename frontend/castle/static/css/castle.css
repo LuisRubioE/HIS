@@ -2302,3 +2302,28 @@ body.map-max-on { overflow: hidden; }
 /* TM: the casualty rules of a battle, listed over the choice (14 step 8) */
 .tm-loss-rules { margin: .25rem 0 .4rem 1.1rem; padding: 0; list-style: disc; }
 .tm-loss-rules li { margin: .1rem 0; }
+
+/* TM: the radial menu of a space in your impulse (tm-map.js openRadial) */
+.tm-radial { position: fixed; z-index: 9000; pointer-events: none; transform: scale(.7); opacity: 0;
+  transition: transform .12s ease-out, opacity .12s ease-out; filter: drop-shadow(0 6px 18px rgba(0,0,0,.55)); }
+.tm-radial.on { transform: scale(1); opacity: 1; }
+.tm-radial svg { display: block; overflow: visible; }
+.tm-radial-rim { fill: #c9a55a; stroke: #6b4f1d; stroke-width: 2; pointer-events: none; }
+.tm-radial-seg { pointer-events: all; cursor: pointer; outline: none; }
+.tm-radial-seg path { fill: #1d4450; stroke: #0d2329; stroke-width: 1; transition: fill .1s; }
+.tm-radial-seg.alt path { fill: #3b2c20; }
+.tm-radial-seg:hover path, .tm-radial-seg:focus path { fill: #2f6a7b; }
+.tm-radial-seg.alt:hover path, .tm-radial-seg.alt:focus path { fill: #5d4530; }
+.tm-radial-seg:hover .tm-radial-lb, .tm-radial-seg:focus .tm-radial-lb { text-decoration: underline; }
+.tm-radial-seg.off { cursor: not-allowed; }
+.tm-radial-seg.off path { fill: #4a4a4a; }
+.tm-radial-seg.off text { opacity: .45; }
+.tm-radial-seg text { text-anchor: middle; pointer-events: none; fill: #f6efe0; font-family: inherit; }
+.tm-radial-ic { font-size: 17px; fill: #e8c877 !important; }
+.tm-radial-lb { font-size: 13px; font-weight: 600; }
+.tm-radial-sb { font-size: 10.5px; opacity: .85; }
+.tm-radial-hub { fill: #f4ead3; stroke: #8a6a2c; stroke-width: 3; pointer-events: none; }
+.tm-radial-center { position: absolute; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none;
+  font-size: 11px; font-weight: 600; color: #2b2116; line-height: 1.15; }
+.tm-radial-cp { font-weight: 400; font-size: 10px; color: #6b5a3e; }
+.tm-radial-btns { text-align: center; margin-top: 6px; pointer-events: all; }

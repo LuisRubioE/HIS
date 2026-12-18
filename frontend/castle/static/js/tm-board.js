@@ -7,7 +7,7 @@
  *
  * window.TmBoard.render(container, def, opts) → { setMarkers, focus, place }
  *   opts.markers   the tm_markers list
- *   opts.onPlaceClick(placeId)
+ *   opts.onPlaceClick(placeId, clickEvent)
  */
 (function () {
   'use strict';
@@ -158,14 +158,15 @@
     let down = null, moved = false;
     root.addEventListener('mousedown', e => { down = [e.clientX, e.clientY]; moved = false; });
     root.addEventListener('mousemove', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) moved = true; });
-    const click = (id) => { if (!moved && opts.onPlaceClick) opts.onPlaceClick(id); };
+    const click = (id, ev) => { if (!moved && opts.onPlaceClick) opts.onPlaceClick(id, ev); };   // ev: where the click was (the radial menu)
 
     // click targets: seas under spaces, boxes, spaces on top
     const hits = svg('g', { class: 'tm-hits' }, root);
     def.seas.forEach(z => z.polygons.forEach(poly => {
       const p = svg('polygon', { points: poly.map(q => q.join(',')).join(' '), class: 'tm-hit tm-hit-sea' }, hits);
+      p.dataset.place = z.id;
       svg('title', {}, p).textContent = z.name;
-      p.addEventListener('click', () => click(z.id));
+      p.addEventListener('click', (ev) => click(z.id, ev));
     }));
     def.boxes.forEach(b => {
       if (b.kind === 'turn') return;          // the Turn marker's places: drawn from the game, nothing to click
@@ -173,13 +174,13 @@
       r.dataset.place = b.id;
       r.dataset.place = b.id;
       svg('title', {}, r).textContent = b.name;
-      r.addEventListener('click', () => click(b.id));
+      r.addEventListener('click', (ev) => click(b.id, ev));
     });
     (def.settlements || []).forEach(st => {
       const c = svg('circle', { cx: st.x, cy: st.y, r: st.r + 6, class: 'tm-hit tm-hit-space' }, hits);
       c.dataset.place = st.id;
       svg('title', {}, c).textContent = `${st.name} (settlement, Ocean Zone ${st.ocean})`;
-      c.addEventListener('click', () => click(st.id));
+      c.addEventListener('click', (ev) => click(st.id, ev));
     });
     def.spaces.forEach(s => {
       const t = s.box
@@ -187,7 +188,7 @@
         : svg('circle', { cx: s.x, cy: s.y, r: s.r + 6, class: 'tm-hit tm-hit-space' }, hits);
       t.dataset.place = s.id;
       svg('title', {}, t).textContent = s.name;
-      t.addEventListener('click', () => click(s.id));
+      t.addEventListener('click', (ev) => click(s.id, ev));
     });
 
     const layer = svg('g', { class: 'tm-markers' }, root);
@@ -207,7 +208,7 @@
         const land = sorted.filter(m => !flat.includes(m) && !isShip(m));
         const ships = sorted.filter(isShip);
         const g = svg('g', { class: 'tm-stack' }, layer);
-        g.addEventListener('click', () => click(pid));
+        g.addEventListener('click', (ev) => click(pid, ev));
         // control and status markers sit on the space, side by side
         flat.forEach((m, i) => {
           const a = artOf(def, m); if (!a) return;

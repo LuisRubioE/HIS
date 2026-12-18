@@ -1229,8 +1229,10 @@ async function finishMove(to) {
   }
 }
 
-function onPlaceClick(id) {
+function onPlaceClick(id, ev) {
   if (/^cart\.ocean_/.test(id)) id = id.slice(5);   // a Cartography box opens its Ocean Zone
+  closeRadial();
+  if (!_moving && ev && openRadial(id, ev)) return;   // in your impulse: what you may spend CP on here
   if (_moving && id !== _moving.from) {
     finishMove(id).then(err => {
       if (!err) S.place = id;
@@ -1280,7 +1282,7 @@ function renderBoxes() {
       <span class="tm-vbox-name">${ESC(b.name)}</span>
       <span class="tm-vbox-ctrs">${ctrs}</span></button>`;
   }).join('');
-  host.querySelectorAll('[data-box]').forEach(b => b.addEventListener('click', () => onPlaceClick(b.dataset.box)));
+  host.querySelectorAll('[data-box]').forEach(b => b.addEventListener('click', (ev) => onPlaceClick(b.dataset.box, ev)));
   host.querySelectorAll('[data-fw-deploy]').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true;
     try { await S.ctx.api.tmForeignWarDeploy(S.game.id, b.dataset.fwDeploy); S.ctx.reload(); }
@@ -1784,7 +1786,7 @@ function openImmediateAssault(sid, siege, pick) {
 // Beltranejos, France, Catalonia, the Nasrids or North Africa.
 const PIRACY_TARGETS = [['spain', 'castile'], ['portugal', 'portugal'], ['beltranejos', 'beltranejos'], ['france', 'france'],
   ['catalonia', 'catalonia'], ['nasrid', 'nasrid'], ['north_africa', 'north_africa']];
-function openPiracy() {
+function openPiracy(pre = null) {     // pre: {zone} or {nao}, from the radial menu on the map
   const me = S.ctx.faction(), mod = S.ctx.canEnable();
   const players = PLAYERS.includes(me) ? [me] : PLAYERS.slice();
   const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(unitPower(m)) === pl
@@ -1820,6 +1822,8 @@ function openPiracy() {
   box.querySelector('#tm-pi-who')?.addEventListener('change', fill);
   box.querySelector('#tm-pi-mode').addEventListener('change', fill);
   box.querySelector('#tm-pi-nao').addEventListener('change', fill); fill();
+  if (pre && pre.nao) { box.querySelector('#tm-pi-mode').value = 'nao'; fill(); box.querySelector('#tm-pi-nao').value = pre.nao; fill(); }
+  else if (pre && pre.zone) box.querySelector('#tm-pi-zone').value = pre.zone;
   box.querySelector('#tm-pi-go').addEventListener('click', async () => {
     const event = box.querySelector('#tm-pi-event').checked, target = box.querySelector('#tm-pi-target').value;
     try {
@@ -3754,6 +3758,122 @@ const DIALOG_ACTIONS = {
     },
   },
 };
+// ── The radial menu (the moderator, 18 Dec 2026): in your impulse, a click on a space,
+// sea or box opens a ring of what you may spend CP on right there: move the troops or
+// the ships, recruit, build, control, remove unrest, assault, piracy, fight a foreign
+// war. Each one goes through the same server action as the action menu (which checks
+// every rule and counts the CP); "Details" opens the space's usual panel. With nothing
+// to do there, the click opens the panel as before.
+let _radial = null;
+function closeRadial() {
+  if (!_radial) return;
+  _radial.el.remove(); document.removeEventListener('keydown', _radial.key, true);
+  document.removeEventListener('pointerdown', _radial.away, true); _radial = null;
+}
+function myImpulseOpen() {
+  const gv = S.game.game_variables || {}, st = gv.tm_impulse, me = S.ctx.faction();
+  if (S.ctx.readOnly() || S.game.status !== 'active' || !PLAYERS.includes(me) || !st
+      || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) return false;
+  const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  return !!(last && last.player === me && !last.done && !['pass', 'headline_end', 'skipped'].includes(last.kind));
+}
+const RADIAL_SHORT = { regular: ['⚔', 'Regular'], militia: ['🛡', 'Militia'], cavalry: ['🐎', 'Cavalry'], artillery: ['💥', 'Artillery'],
+  squadron: ['⚓', 'Squadron'], corsair: ['🏴', 'Corsair'], escort: ['⚓', 'Escort'], nao: ['⛵', 'Nao'], guanche: ['⚔', 'Guanche'],
+  fortress_main: ['🏰', 'Fortress'], fortress_settlement: ['🏰', 'Fortress'], control: ['⚑', 'Control'], unrest: ['✋', 'Unrest'] };
+// the segments for one place: [{icon, label, sub, off (why not), go()}]
+function radialItems(id, m) {
+  const me = S.ctx.faction(), left = m.budget.left, out = [];
+  const row = (k) => m.actions.find(a => a.key === k);
+  const over = (cp) => cp != null && cp > left ? `needs ${cp} CP, ${left} left` : null;
+  const land = movablePicks(id, 'land'), naval = movablePicks(id, 'naval');
+  if (land.length) out.push({ icon: '➜', label: 'Move', sub: 'troops', go: () => startMove(id, land, 'land') });
+  if (naval.length) out.push({ icon: '⛵', label: 'Move', sub: 'ships', go: () => startMove(id, naval, 'naval') });
+  m.actions.filter(a => a.server && RADIAL_SHORT[a.key]).forEach(a => (a.choices || []).filter(o => o.value === id).forEach(o => {
+    const [icon, label] = RADIAL_SHORT[a.key];
+    const cp = o.cp ?? a.cost, tag = (/\(([^)]*)\)\s*$/.exec(o.label || '') || [])[1];
+    out.push({ icon, label, sub: `${cp ?? '?'} CP${tag && !/CP|strategic|settlement/.test(tag) ? ` · ${tag}` : ''}`, title: `${a.label}: ${o.label}`,
+      off: a.why_not || o.full || over(cp), go: () => radialAction(a.key, o.value, `${a.label}: ${o.label}`) });
+  }));
+  const asl = row('assault');
+  if (asl) DIALOG_ACTIONS.assault.choices().filter(o => String(o.value).split('|')[0] === id).forEach(o => {
+    const card = String(o.value).split('|')[1];
+    out.push({ icon: '🪜', label: card === 'begin' ? 'Siege' : 'Assault', sub: o.cp ? `${o.cp} CP` : 'no CP', title: o.label,
+      off: (o.cp ? asl.why_not : null) || over(o.cp), go: () => DIALOG_ACTIONS.assault.open(o.value) });
+  });
+  const fw = row('foreign_war');
+  if (fw) myWars().filter(o => String(o.value).split('|')[0] === id).forEach(o => out.push({ icon: '⚔', label: 'Fight', sub: o.label.includes('2 CP') ? '2 CP' : `${fw.cost ?? 1} CP`,
+    title: o.label, off: fw.why_not || over(o.label.includes('2 CP') ? 2 : fw.cost), go: () => DIALOG_ACTIONS.foreign_war.open(o.value) }));
+  const pir = row('piracy');
+  if (pir) {
+    const sea = (S.def.seas || []).find(z => z.id === id);
+    const ships = sea && !id.startsWith('ocean_') && S.markers.some(x => x.kind === 'unit' && x.space === id && cat(x.ctype)?.unit === 'ns' && playerOf(unitPower(x)) === me);
+    const nao = id.startsWith('ocean_') && S.markers.find(x => x.kind === 'nao' && x.space === id && playerOf(S.def.naos.find(n => n.id === x.id)?.power) === me);
+    if (ships || nao) out.push({ icon: '☠', label: 'Piracy', sub: `${pir.cost ?? '?'} CP`, title: 'Initiate piracy (16.4, 16.5)',
+      off: pir.why_not || over(pir.cost), go: () => openPiracy(nao ? { nao: nao.id } : { zone: id }) });
+  }
+  return out;
+}
+function startMove(id, picks, what) {
+  _moving = { from: id, picks };
+  S.place = id; renderPanel();
+  msg(`Now click where the ${what === 'naval' ? 'ships go' : 'troops go'} on the map (or untick what stays in the panel). CASTLE counts the CP when they move.`);
+}
+async function radialAction(key, choice, label) {
+  try { _menu.err = ''; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice }, S.ctx.faction()); S.ctx.reload(); }
+  catch (e) { _menu.err = e.message; renderImpulse(); alert(`Not done (${label}): ${e.message}`); }
+}
+function openRadial(id, ev) {
+  if (!myImpulseOpen() || !_menu.data || !_menu.data.budget) return false;
+  const m = _menu.data;
+  if (m.budget.left <= 0) return false;
+  const items = radialItems(id, m);
+  if (!items.some(x => !x.off)) return false;       // nothing to spend CP on here: the usual panel
+  const n = items.length, R = n > 8 ? 150 : 132, r = 58, W = 2 * R + 24;
+  const cx = Math.min(Math.max(ev.clientX, W / 2 + 6), window.innerWidth - W / 2 - 6);
+  const cy = Math.min(Math.max(ev.clientY, W / 2 + 6), window.innerHeight - W / 2 - 50);
+  const pt = (a, rad) => [W / 2 + rad * Math.cos(a), W / 2 + rad * Math.sin(a)];
+  const seg = (i) => {
+    const a0 = -Math.PI / 2 + (i - 0.5) * 2 * Math.PI / n + 0.012, a1 = -Math.PI / 2 + (i + 0.5) * 2 * Math.PI / n - 0.012;
+    const big = a1 - a0 > Math.PI ? 1 : 0, [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [x2, y2] = pt(a1, r), [x3, y3] = pt(a0, r);
+    return n === 1 ? `M${W / 2 - R},${W / 2}a${R},${R} 0 1,0 ${2 * R},0a${R},${R} 0 1,0 ${-2 * R},0ZM${W / 2 - r},${W / 2}a${r},${r} 0 1,1 ${2 * r},0a${r},${r} 0 1,1 ${-2 * r},0Z`
+      : `M${x0},${y0}A${R},${R} 0 ${big},1 ${x1},${y1}L${x2},${y2}A${r},${r} 0 ${big},0 ${x3},${y3}Z`;
+  };
+  const top = S.markers.find(x => x.space === id && x.kind === 'unit' && playerOf(unitPower(x)) === S.ctx.faction())
+    || S.markers.find(x => x.space === id && (x.kind === 'unit' || x.kind === 'control'));
+  const el = document.createElement('div');
+  el.className = 'tm-radial'; el.style.left = `${cx - W / 2}px`; el.style.top = `${cy - W / 2}px`; el.style.width = `${W}px`;
+  el.innerHTML = `<svg width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" role="menu" aria-label="Actions in ${ESC(placeName(id))}">
+      <circle cx="${W / 2}" cy="${W / 2}" r="${R + 5}" class="tm-radial-rim"/>
+      ${items.map((x, i) => {
+        const a = -Math.PI / 2 + i * 2 * Math.PI / n, [lx, ly] = pt(a, (R + r) / 2);
+        return `<g class="tm-radial-seg${x.off ? ' off' : ''}${i % 2 ? ' alt' : ''}" data-i="${i}" role="menuitem" tabindex="${x.off ? -1 : 0}" aria-disabled="${!!x.off}">
+          <title>${ESC((x.title || `${x.label} ${x.sub || ''}`) + (x.off ? ` (${x.off})` : ''))}</title>
+          <path d="${seg(i)}"/>
+          <text x="${lx}" y="${ly - 14}" class="tm-radial-ic">${x.icon}</text>
+          <text x="${lx}" y="${ly + 5}" class="tm-radial-lb">${ESC(x.label)}</text>
+          ${x.sub ? `<text x="${lx}" y="${ly + 20}" class="tm-radial-sb">${ESC(x.sub.length > 18 ? x.sub.slice(0, 17) + '…' : x.sub)}</text>` : ''}</g>`;
+      }).join('')}
+      <circle cx="${W / 2}" cy="${W / 2}" r="${r - 4}" class="tm-radial-hub"/>
+    </svg>
+    <div class="tm-radial-center" style="width:${2 * r - 14}px;top:${W / 2}px">${top ? ctrImg(top, 38) : ''}<div>${ESC(placeName(id))}</div><div class="tm-radial-cp">${m.budget.left} CP left</div></div>
+    <div class="tm-radial-btns"><button class="btn-secondary btn-sm" data-r="details">Details</button> <button class="btn-secondary btn-sm" data-r="close">Close</button></div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  const pick = (i) => { const x = items[i]; if (!x || x.off) return; closeRadial(); x.go(); };
+  el.querySelectorAll('.tm-radial-seg').forEach(g => {
+    g.addEventListener('click', (e) => { e.stopPropagation(); pick(+g.dataset.i); });
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(+g.dataset.i); } });
+  });
+  el.querySelector('[data-r="details"]').addEventListener('click', () => { closeRadial(); S.place = id; renderPanel(); });
+  el.querySelector('[data-r="close"]').addEventListener('click', () => closeRadial());
+  const key = (e) => { if (e.key === 'Escape') closeRadial(); };
+  const away = (e) => { if (!el.contains(e.target)) closeRadial(); };
+  document.addEventListener('keydown', key, true);
+  setTimeout(() => { if (_radial && _radial.el === el) document.addEventListener('pointerdown', away, true); }, 0);
+  _radial = { el, key, away };
+  el.querySelector('.tm-radial-seg:not(.off)')?.focus({ preventScroll: true });
+  return true;
+}
 // the moderator may undo, for its player, the last action of the impulse menu (games/tm/undo.py)
 let _modUndo = { key: null, undo: null, loading: false };
 function modUndoHtml(last, used, total) {
