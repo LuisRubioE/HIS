@@ -1849,6 +1849,8 @@ def _cisneros(port, player):
     if DIP.relation(gv, "spain", "north_africa") != "war":
         DIP._set_relation(gv, "spain", "north_africa", "war")
         rep["war"] = "Spain and North Africa now at war"
+        # allies until now, they may share spaces (the owner's ruling, 19 Dec 2026, as 9.4 Intervention)
+        rep["units"] += ["displaced: " + x for x in separate_at_war(gv, port.turn(), "spain", "north_africa")]
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -3162,6 +3164,8 @@ def _ferrante_apply(port, player, refuse: bool = False):
         for enemy in ("spain", "france"):
             if E.player_of(pw) != enemy and DIP.relation(gv, MN.MAIN_POWER[holder] if holder != "spain" else "spain", enemy) != "war":
                 DIP._set_relation(gv, MN.MAIN_POWER[holder] if holder != "spain" else "spain", enemy, "war")
+                rep["units"] += ["displaced: " + x for x in separate_at_war(
+                    gv, port.turn(), MN.MAIN_POWER[holder] if holder != "spain" else "spain", enemy)]
         rep["units"].append(f"2 regulars of {PNAME[holder]} in Naples (at war with Spain and France)")
     elif naples_ctrl == "papacy":
         for _ in range(2):
@@ -3185,6 +3189,7 @@ def _ferrante_apply(port, player, refuse: bool = False):
     if DIP.relation(gv, "spain", "france") != "war":
         DIP._set_relation(gv, "spain", "france", "war")
         rep["war"] = "Spain and France now at war"
+        rep["units"] += ["displaced: " + x for x in separate_at_war(gv, port.turn(), "spain", "france")]
     for s in ("l_aquila", "gaeta"):
         for _ in range(2):
             _ms(gv).append(unit_marker("france", "reg", s))
@@ -4897,13 +4902,14 @@ def _intervene_finish(port, p, answers) -> None:
     dt = p["data"]
     m, winner = dt["minor"], dt["winner"]
     yes = _chosen(answers, _field(p, "choice"))[0] == "intervene"
-    gv, moved = port.gv(), []
+    gv, moved, displaced = port.gv(), [], []
     if yes:
-        gv, moved = DIP.intervention(gv, port.turn(), m, winner, dt["by"])
+        gv, moved, displaced = DIP.intervention(gv, port.turn(), m, winner, dt["by"])
     _entry(gv, m)["resolved"] = True
     port.save_gv(gv)
     port.log("tm_minor_intervention", {"faction": winner, "minor": DIP.NAMES[m], "intervene": yes,
-                                       "against": DIP.NAMES.get(dt["by"], dt["by"]), "spaces": moved})
+                                       "against": DIP.NAMES.get(dt["by"], dt["by"]), "spaces": moved,
+                                       **({"displaced": displaced} if displaced else {})})
     return None
 
 
@@ -5056,6 +5062,34 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
             out.append(f"{what} to {mv.place_name(to)}")
         else:
             out.append(f"{what} has nowhere to go (stays in {mv.place_name(sid)})")
+    return out
+
+
+def separate_at_war(gv, turn: int, a: str, b: str) -> List[str]:
+    """In place: two powers now at war (9.4 Intervention, and the events that put allies at
+    war: TM-037, Ferrante's Naples), "If units from those powers share a space, displace all
+    units that are not in a space their power controls (12.5)". A power counts with the
+    other powers of its player (Castile, Aragon and Spain; the two Muslim powers); the
+    space's controller is read the same way. Sea Zones are not spaces: ships there fight
+    (9.4, "fight an immediate naval battle"). Lines for the journal, "place: what to where"."""
+    d = de._tm_board_def()
+    side = lambda q: E.player_of(q) or q
+    sa, sb = side(a), side(b)
+    if sa == sb:
+        return []
+    bd = _board(gv, turn)
+    out = []
+    spaces = sorted({m.get("space") for m in _ms(gv) if m.get("kind") in ("unit", "leader") and m.get("space") in d["spaces"]})
+    for s in spaces:
+        here = {E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")}
+        here.discard(None)
+        if not any(side(q) == sa for q in here) or not any(side(q) == sb for q in here):
+            continue
+        ctrl = bd.controller(s)
+        owner = side(ctrl) if ctrl else None
+        go = [q for q in here if side(q) in (sa, sb) and side(q) != owner]
+        if go:
+            out += [f"{mv.place_name(s)}: {x}" for x in displace(gv, turn, s, go)]
     return out
 
 

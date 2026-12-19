@@ -327,3 +327,26 @@ def test_a_resource_ransom_through_the_api(new_game, player_api, db):
     g2 = db.get(cm.CastleGame, g["id"])
     assert next(m for m in g2.game_variables["tm_markers"] if m.get("id") == "joao_ii")["space"] == "lisbon"
     assert g2.game_variables["tm_dipl"]["stage"] == "war"
+
+
+def test_two_powers_newly_at_war_part_where_they_share_a_space():
+    """9.4 Intervention: "If units from those powers share a space, displace all units that are
+    not in a space their power controls (12.5)"; the owner's ruling of 19 Dec 2026 extends it
+    to the events that put allies at war (TM-037, Ferrante's Naples)."""
+    from app.castle.games.tm import events as EV
+    from app.castle.games.tm import engagement as E
+    gv = {"tm_board": True, "tm_markers": copy.deepcopy(_tm_board_def()["initial"])}
+    ms = gv["tm_markers"]
+    ms.append(EV.unit_marker("france", "reg", "valladolid"))      # Castile's: the French go
+    ms.append(EV.unit_marker("aragon", "reg", "bayonne"))         # France's: the Aragonese go
+    ms.append(EV.unit_marker("aragon", "reg", "milan"))           # neither's: both go
+    ms.append(EV.unit_marker("france", "reg", "milan"))
+    ms.append(EV.unit_marker("aragon", "reg", "toulouse"))        # no French unit there: stays
+    lines = EV.separate_at_war(gv, 1, "france", "spain")
+    at = lambda s: {E._power(m) for m in ms if m.get("space") == s and m.get("kind") == "unit"}
+    assert "france" not in at("valladolid") and "castile" in at("valladolid")
+    assert "aragon" not in at("bayonne") and "france" in at("bayonne")
+    assert not ({"aragon", "france"} & at("milan"))
+    assert "aragon" in at("toulouse")
+    assert len(lines) == 4 and all(": " in x for x in lines)
+    assert EV.separate_at_war(gv, 1, "castile", "aragon") == []             # one player: never

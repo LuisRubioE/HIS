@@ -688,8 +688,11 @@ def _resolved(port: Port, m):
 def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: str):
     """9.4 step 4, Intervention: the minor becomes the winner's ally, at war with the power
     that declared war on it, and its own spaces pass to its new ally (as the Minor Powers
-    tab does). (new gv, the names of the spaces moved). Used by the War Segment and by the
+    tab does); where units of the winner and of the declarer share a space, those not in a
+    space their power controls are displaced (12.5, events.separate_at_war). (new gv, the
+    names of the spaces moved, the displacement lines). Used by the War Segment and by the
     events that declare war on a minor for free (events.py)."""
+    import copy as _copy
     d = de._tm_board_def()
     power = MINOR_LINES[m].get("muslim", "north_africa") if player == "muslim" else MAIN_POWER[player]
     b = _board(gv_now, turn)                   # the map as it stands, before this change
@@ -707,8 +710,10 @@ def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: s
                 x.get("kind") == "control" and x.get("space") == sid and x.get("power") == m for x in ms)):
             de._tm_set_control(ms, d, sid, power)
             moved.append(sp.get("name", sid))
-    gv["tm_markers"] = ms
-    return gv, moved
+    gv["tm_markers"] = _copy.deepcopy(ms)       # the displacement moves markers: not the caller's
+    from . import events as EV
+    displaced = EV.separate_at_war(gv, turn, power, declarer_power)
+    return gv, moved, displaced
 
 
 def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
@@ -718,14 +723,14 @@ def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
         raise ValueError("Nothing to answer")
     cur = w["cur"]
     m = cur["minor"]
-    moved = []
+    moved, displaced = [], []
     if yes:
-        gv, moved = intervention(port.gv, port.turn, m, player, cur["declarer_power"])
+        gv, moved, displaced = intervention(port.gv, port.turn, m, player, cur["declarer_power"])
         port.save_gv(gv)
     _resolved(port, m)
     port.log(uid, uname, "tm_minor_intervention", {
         "faction": player, "minor": NAMES[m], "intervene": yes, "against": NAMES[cur["declarer_power"]],
-        "spaces": moved})
+        "spaces": moved, **({"displaced": displaced} if displaced else {})})
     w["step"], w["cur"] = "declare", None
     _next_minor(port, st, uid, uname)
     return st
