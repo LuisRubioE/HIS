@@ -93,6 +93,22 @@ def test_units_of_a_power_we_are_not_at_war_with_stop_the_move():
     assert _warned(_chk(gv, a, x, INF), "both allied and enemy")
 
 
+def test_an_enemys_ally_stands_with_the_enemy_but_never_alone():
+    """13.1 with 9.2 (the owner's ruling, 19 Dec 2026): the allies of an enemy may stand with it
+    ("all allied units will add to the defense of a space even if only one of the defending
+    powers is at war with the attacker"), but in an enemy's space they alone, neither at war
+    nor allied with the mover, bar the way."""
+    from app.castle.games.tm import diplomacy as DIP
+    a, x = _road()
+    gv = _gv(_unit(a), _unit(x, "north_africa.inf.1"))
+    _set(gv, x, "portugal")                                           # Castile is at war with Portugal
+    DIP._set_relation(gv, "portugal", "north_africa", "allied")       # Portugal's ally, at peace with Castile
+    res = _chk(gv, a, x, INF)
+    assert any("neither at war nor allied" in w for w in res["hard"])
+    gv["tm_markers"].append(_unit(x, "portugal.inf.1"))               # with the enemy: a battle, both defend
+    assert not _chk(gv, a, x, INF)["warnings"]
+
+
 def test_a_siege_where_we_side_with_the_besieged():
     for sid, s in sorted(D["spaces"].items()):
         if s.get("type") == "fortified" and not s.get("ports"):

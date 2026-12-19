@@ -610,7 +610,9 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
     if muslim_hit and player != "muslim":
         other = "nasrid" if muslim_hit[0] == "north_africa" else "north_africa"
         dclr = w["by_of"][muslim_hit[0]]
-        if other in powers_of(port.gv, "muslim") and relation(port.gv, dclr, other) != "war" \
+        # not with an ally of the declarer: 9.4 never lets a power declare war on its ally, and
+        # special case a) does not say "even if they were allied" (the owner's ruling, 19 Dec 2026)
+        if other in powers_of(port.gv, "muslim") and relation(port.gv, dclr, other) not in ("war", "allied") \
                 and cost_raw(dclr, other) not in ("NA", "ALLIED", "WAR"):
             w["step"] = "muslim_join"
             w["cur"] = {"declarer_power": dclr, "other": other}

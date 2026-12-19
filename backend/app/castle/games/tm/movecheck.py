@@ -351,7 +351,12 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             between = (inside and outside and ((all(q in allies for q in here)) or all(q in enemies for q in here)))
         else:
             between = False
-        enemy_side = _enemy(gv, powers, ctrl, to) and all(q == ctrl or E.friendly(gv, q, ctrl) for q in here)
+        # 13.1 lets a formation in only where all the units are allies or all enemies; 9.2 adds
+        # that "all allied units will add to the defense of a space even if only one of the
+        # defending powers is at war with the attacker": an enemy's allies may stand with it.
+        # Without an enemy unit there, the units of a power neither at war nor allied with the
+        # mover bar the way, whoever controls the space (the owner's ruling, 19 Dec 2026).
+        enemy_side = bool(enemies) and all(q in enemies or any(E.friendly(gv, q, e) for e in enemies) for q in here)
         if sides_ok or enemy_side:
             pass
         elif others:

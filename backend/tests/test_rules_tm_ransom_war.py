@@ -350,3 +350,23 @@ def test_two_powers_newly_at_war_part_where_they_share_a_space():
     assert "aragon" in at("toulouse")
     assert len(lines) == 4 and all(": " in x for x in lines)
     assert EV.separate_at_war(gv, 1, "castile", "aragon") == []             # one player: never
+
+
+def test_the_muslim_may_not_bring_in_an_ally_of_the_declarer():
+    """9.4 1a lets the Muslim bring his other power into a war on one of them, but never against
+    its ally: 9.4 bars a war on an ally, and 1a does not say "even if they were allied" (the
+    owner's ruling, 19 Dec 2026)."""
+    def at_france_turn(allied):
+        p = war(FakePort(hands={"france": [card(1, cp=4)]}))
+        if allied:
+            R._set_relation(p.gv, "france", "north_africa", "allied")
+        R.declare(p, "muslim", [], [])
+        R.declare(p, "portugal", [], [])
+        R.declare(p, "spain", [], [])
+        R.declare(p, "france", [{"by": "france", "target": "nasrid"}], [1])
+        return p
+    q = at_france_turn(False)                                         # without the alliance: he is asked
+    assert q.gv["tm_dipl"]["war"]["step"] == "muslim_join"
+    p = at_france_turn(True)
+    assert p.gv["tm_dipl"]["war"]["step"] != "muslim_join"
+    assert R.relation(p.gv, "france", "north_africa") == "allied" and R.relation(p.gv, "france", "nasrid") == "war"
