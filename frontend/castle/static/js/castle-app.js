@@ -1,6 +1,6 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=113';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=157';
-import { renderIeMap, ieBusy } from './ie-map.js?v=22';
+import { renderIeMap, ieBusy } from './ie-map.js?v=23';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=12';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=3';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
@@ -10754,7 +10754,7 @@ function _formatLogEntryText(e) {
       if (tr.length) parts.push('Truces (20.7): ' + tr.map(x => `${f(x.power)} ${x.to === 'returned' ? 'returned' : 'now 1 turn'}`).join(', '));
       const w = d.wois || {};
       if ((w.flipped || []).length) parts.push(`WoIs to +1 (20.8): ${w.flipped.map(sp).join(', ')}`);
-      for (const x of w.independent || []) parts.push(`⚠ ${sp(x.space)} gains independence (20.8): displace the units there (5.7)${x.loser ? `; ${f(x.loser)} loses 1 stability` : ''}, by hand`);
+      for (const x of w.independent || []) parts.push(`⚠ ${sp(x.space)} gains independence (20.8)${x.marked === 'imp' ? ', independent minor power marker placed' : x.marked === 'own' ? ', back to its own colours' : x.marked === null ? ': place the new minor\'s control marker' : ''}: displace the units there (5.7)${x.loser ? `; ${f(x.loser)} loses 1 stability` : ''}, by hand`);
       if (d.tension) parts.push(`World Tension (20.10): ${d.tension.from} → ${d.tension.to}`);
       return `End Phase steps${d.reason === 'turn_advance' ? ' [run at the turn advance]' : ''}: ` + parts.join(' · ');
     }

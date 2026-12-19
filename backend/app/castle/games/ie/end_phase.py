@@ -16,9 +16,13 @@ docs/CASTLE_FASE2_DISENO.md section 15). The rulebook 20.1, 20.2, 20.5, 20.7,
     owner's ruling, 30 November 2026): a 1 turn truce comes off, a 2 turn one
     turns to its 1 turn side.
   - 20.8 WoIs: a WoI marker that began the phase on +1 makes its space
-    independent: the marker comes off and the journal says so; the
-    displacement (5.7) and the stability loss are done by hand. Every 0
-    marker turns to +1.
+    independent: the marker comes off, any player's or other minor's control
+    marker there too, and the new minor's control is marked as 4.7.1 says: an
+    independent minor power marker in a player's space with one flag (in the
+    Egyptian spaces, Egypt's); a minor's own space needs none (its colours); a
+    space with several flags takes the new minor's control marker, by hand. The
+    displacement (5.7) and the stability loss are done by hand. Every 0 marker
+    turns to +1.
   - 20.10 World Tension goes down one box (never below 0).
 
 20.5 comes before 20.8, so the manpower counts the keys as they were before the
@@ -27,7 +31,7 @@ independences, as the rulebook orders it.
 import re
 from typing import Dict, List, Optional, Set
 
-from ...hand_sizes import IE_PLAYERS, _ie_control_of
+from ...hand_sizes import IE_PLAYERS, _ie_board, _ie_control_of
 
 # manpower by keys: (from keys, manpower) rows, from the player displays
 _STD = ((0, 1), (3, 2), (6, 3), (9, 4), (12, 5))
@@ -203,7 +207,7 @@ def progress_truces(markers: list, board: dict) -> List[dict]:
 
 
 def progress_wois(markers: list) -> Dict[str, list]:
-    flipped, independent, keep = [], [], []
+    flipped, independent, keep, gained = [], [], [], []
     for m in markers:
         if m.get("type") != "woi":
             keep.append(m)
@@ -212,12 +216,32 @@ def progress_wois(markers: list) -> Dict[str, list]:
         if int(m.get("face") or 0) == 1:
             who = _ie_control_of(markers, sp)
             independent.append({"space": sp, "loser": who if who in IE_PLAYERS else None})
+            gained.append(sp)
         else:
             m["face"] = 1
             flipped.append(sp)
             keep.append(m)
     markers[:] = keep
+    for x, sp in zip(independent, gained):
+        x["marked"] = _mark_independent(markers, sp)
     return {"flipped": flipped, "independent": independent}
+
+
+def _mark_independent(markers: list, sid: str) -> Optional[str]:
+    """4.7.1: the control of a space that gains independence. In place; returns "imp" (an
+    independent minor power marker placed), "own" (a minor's space: its colours, no marker)
+    or None (several flags: the new minor's control marker goes in by hand)."""
+    d = _ie_board()
+    sp = d["spaces"].get(sid) or {}
+    group = lambda m: (d["pieces"].get(m.get("type")) or {}).get("group")
+    markers[:] = [m for m in markers if not (m.get("space") == sid and (
+        group(m) in ("minor_control", "imp") or (group(m) == "influence" and int(m.get("face") or 0) == 1)))]
+    if sp.get("home") == "minor":
+        return "own"
+    if sp.get("egyptian") or len(sp.get("nat") or []) == 1:
+        markers.append({"kind": "piece", "type": "imp", "space": sid})
+        return "imp"
+    return None
 
 
 def lower_tension(markers: list) -> Optional[dict]:

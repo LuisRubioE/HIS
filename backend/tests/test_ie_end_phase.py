@@ -144,8 +144,9 @@ def test_truces_wois_and_world_tension():
     assert [m for m in ms if m["type"].endswith("_truce")] == [
         {"kind": "piece", "type": "germany_truce", "space": "pd.france.events", "face": 0}]
     assert [(m["space"], m["face"]) for m in ms if m["type"] == "woi"] == [("serbia", 1)]
-    assert rep["wois"]["independent"] == [{"space": "greece", "loser": None},     # not a player's space
-                                          {"space": "bohemia", "loser": "austria"}]
+    assert rep["wois"]["independent"] == [{"space": "greece", "loser": None, "marked": "own"},    # a minor's own space
+                                          {"space": "bohemia", "loser": "austria", "marked": "imp"}]
+    assert [m["space"] for m in ms if m["type"] == "imp"].count("bohemia") == 1    # 4.7.1: now Czech
     assert E._one(ms, "wtt")["space"] == "wtt.2"
     ms = _ms()
     _run(ms)

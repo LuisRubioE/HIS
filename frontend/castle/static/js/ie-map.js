@@ -35,7 +35,7 @@ let _tab = 'map', _display = null, _aid = null;
 
 // ── lookups ───────────────────────────────────────────────────────────────
 const pieceDef = (t) => S.def.pieces[t] || { name: t, faces: [], group: 'marker' };
-const powerName = (p) => S.def.powers[p]?.name || p || '—';
+const powerName = (p) => S.def.powers[p]?.name || (p ? p[0].toUpperCase() + p.slice(1) : '—');
 const spaceOf = (id) => S.def.spaces.find(s => s.id === id);
 let _slotIndex = null;
 function slotIndex() {
@@ -94,12 +94,20 @@ function controlInfo(id) {
   else { who = sp.owner || null; how = sp.owner ? 'its own colours' : 'uncontrolled'; }
   return { who, how, marker: ctl || imp || null, influence: infl ? pieceDef(infl.type).power : null, occupied: occ ? pieceDef(occ.type).power : null };
 }
+// The control choice "independent minor power" (4.7.1): an IMP marker in a player's space
+// (its people's own minor; in the Egyptian spaces, Egypt). Asked for by the players, 18 Dec 2026.
+const IMP = '__imp';
 function setControl(id, power) {
   const sp = spaceOf(id); if (!sp) return;
   const before = controlInfo(id);
   S.markers = S.markers.filter(m => !(m.space === id && ['minor_control', 'imp'].includes(pieceDef(m.type).group))
     && !(m.space === id && pieceDef(m.type).group === 'influence' && (m.face || 0) === 1));
   const natural = sp.home !== 'minor' ? sp.home : (sp.owner || null);
+  if (power === IMP) {                            // 4.7.1: a player's space gone independent
+    S.markers.push({ kind: 'piece', type: 'imp', space: id });
+    persist(`🏳 ${sp.name}: independent minor power (was ${before.who ? powerName(before.who) : 'uncontrolled'})`);
+    return;
+  }
   if (power && power !== natural) {
     const t = PLAYERS.includes(power) ? `${power}_infl` : S.def.pieces[`m_${power}_control`] ? `m_${power}_control` : null;
     if (t) S.markers.push({ kind: 'piece', type: t, space: id, face: S.def.pieces[t].faces.length > 1 ? 1 : 0 });
@@ -519,8 +527,13 @@ function renderPanel() {
     if (!ro) {
       const natural = sp.home !== 'minor' ? sp.home : (sp.owner || '');
       const choices = [...new Set([natural, ...PLAYERS, 'italy', 'japan', 'usa', ...S.def.pieces ? Object.keys(S.def.pieces).filter(t => /^m_.*_control$/.test(t)).map(t => S.def.pieces[t].power) : []])];
+      const isImp = !!(c.marker && pieceDef(c.marker.type).group === 'imp');
+      // 4.7.1: only where one people can rise (one flag; the Egyptian spaces); a space with
+      // several flags takes the new minor's control marker, above
+      const impOpt = sp.home !== 'minor' && (sp.egyptian || sp.nat?.length === 1)
+        ? `<option value="${IMP}" ${isImp ? 'selected' : ''} title="4.7.1: an independent minor power marker">Independent minor power (${ESC(sp.egyptian ? 'Egypt' : powerName(sp.nat[0]))})</option>` : '';
       h += `<select id="ie-ctl" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">
-        ${choices.map(p => `<option value="${p}" ${c.who === (p || null) ? 'selected' : ''}>${ESC(p ? powerName(p) : 'uncontrolled')}${p === natural ? ' (as printed)' : ''}</option>`).join('')}</select>`;
+        ${choices.map(p => `<option value="${p}" ${!isImp && c.who === (p || null) ? 'selected' : ''}>${ESC(p ? powerName(p) : 'uncontrolled')}${p === natural ? ' (as printed)' : ''}</option>`).join('')}${impOpt}</select>`;
     }
     h += `</div>`;
   }
