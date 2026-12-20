@@ -112,3 +112,16 @@ def test_the_action_menu_refuses_a_french_regular_with_the_catalan_card(new_game
     assert r.status_code == 400
     admin_api("POST", f"/games/{gid}/tm/actions", params={"faction": "france"},
               json={"action": "regular", "choice": _row(m, "regular")["choices"][0]["value"]})
+
+
+def test_a_french_war_under_its_minimum_takes_the_player_s_first_recruits_catalans_too(monkeypatch):
+    """20.9 "the first units that player recruits must go to a Foreign War": the player's,
+    so not even the Catalan Home card recruits Catalans then (the owner's ruling of 20 Dec 2026)."""
+    gv = _home(_gv("france", kind="ops", cp=5), "Consell del Principat", ["catalonia"])
+    monkeypatch.setattr(A, "_fw_short", lambda gv, player: ["war_burgundy"] if player == "france" else [])
+    monkeypatch.setattr(A, "_fw_boxes", lambda gv, player: [("war_burgundy", "france")] if player == "france" else [])
+    plain = _gv("france", kind="ops", cp=5)
+    assert {p for s, p in A._targets(plain, 1, "france", "regular")} == {"france"}      # no Catalans at all
+    assert A.choices(gv, 1, "france", "regular") == []
+    why = _row(A.menu(gv, 1, "france"), "regular")["why_not"]
+    assert "under its minimum" in why and "20.9" in why and "Catalonia" in why

@@ -602,6 +602,14 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             if not ch:
                 why = (IMP.home_refusal(st, turn, player, key) if _targets(gv, turn, player, key) else None) \
                     or "nowhere legal to do it now"
+                short = _fw_short(gv, player) if key in IMP.HOME_BUILDS else []
+                if short and IMP.home_limit(st, turn, player):
+                    # 20.9 "the first units that player recruits": the player's, whatever its power
+                    # (the owner's ruling of 20 Dec 2026), and the Home card's power cannot go there
+                    from . import foreign_war as FW
+                    wars = ", ".join(FW.WARS[b]["label"] for b in short)
+                    why = (f"{wars} is under its minimum: your first recruits must go there (20.9), "
+                           f"and {why}")
             elif all(o.get("full") for o in ch):
                 why = ch[0]["full"]
             if key == "nao":
