@@ -125,3 +125,15 @@ def test_a_french_war_under_its_minimum_takes_the_player_s_first_recruits_catala
     assert A.choices(gv, 1, "france", "regular") == []
     why = _row(A.menu(gv, 1, "france"), "regular")["why_not"]
     assert "under its minimum" in why and "20.9" in why and "Catalonia" in why
+
+
+def test_the_catalan_card_never_fights_a_french_foreign_war(monkeypatch):
+    """11.0 "Fight Foreign War": a land unit of the Home card's power must take part; on
+    France's war cards only French units fight (the owner, 20 Dec 2026)."""
+    monkeypatch.setattr(E, "land_unit_powers_at", lambda gv, box: ["france"] if box == "war_burgundy" else [])
+    gv = _home(_gv("france", kind="ops", cp=5), "Consell del Principat", ["catalonia"])
+    why = _row(A.menu(gv, 1, "france"), "foreign_war")["why_not"]
+    assert why and "fight foreign war" in why and "Catalonia land unit" in why
+    gv = _home(_gv("france", kind="ops", cp=5), "The Power of the Crown", ["france"])
+    assert not _row(A.menu(gv, 1, "france"), "foreign_war").get("why_not")
+    assert not _row(A.menu(_gv("france", kind="ops", cp=5), 1, "france"), "foreign_war").get("why_not")

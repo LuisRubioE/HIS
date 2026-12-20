@@ -639,6 +639,13 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             only = grants.get("only")
             if only and key not in only:
                 row["why_not"] = f"this impulse's CP ({grants.get('only_label') or 'the event'}) are only for naval actions"
+            elif key == "foreign_war" and IMP.home_limit(st, turn, player):
+                # 11.0: a Home card's CP fight a foreign war only with a land unit of its power
+                # on the card (the Catalan card never fights France's wars, the owner, 20 Dec 2026)
+                from . import foreign_war as FW
+                boxes = list(FW.WARS) + ["ottoman_venetian_war"]
+                if not any(not IMP.home_refusal(st, turn, player, key, E.land_unit_powers_at(gv, b)) for b in boxes):
+                    row["why_not"] = IMP.home_refusal(st, turn, player, key, [])
         else:
             row["how"] = "note it with its cost"
         if key == "naval_move" and int(grants.get("naval_move") or 0) > 0:
