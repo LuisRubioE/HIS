@@ -1,6 +1,6 @@
 # CASTLE: deshacer decisiones (moderador) y fin de partida confirmado
 
-Documento de diseño. Estado: **propuesta, sin implementar**. Escrito sobre `develop` en `e7b6359` (20 dic 2026).
+Documento de diseño. Estado: **PR 1 implementado** (las recetas se calculan y se guardan; nada las aplica todavía). Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
 
 Decisiones del propietario (20 dic 2026):
 
@@ -234,3 +234,22 @@ Cada PR se sube a `develop` y se prueba en staging. Nada va a producción sin la
 2. Si un jugador puede **pedir** un deshacer al moderador desde la interfaz, o basta el chat de siempre.
 3. Si el diálogo del moderador debe obligar a escribir un motivo, que quedaría en la bitácora.
 4. Pantallas desfasadas (4.2, paso 6). Opciones: (a) aceptarlo, porque el servidor valida cada acción contra el estado restaurado y el moderador avisa por el chat; (b) que el deshacer congele la partida unos segundos mientras las pantallas se refrescan; (c) que toda escritura lleve el `state_version` que vio la página y se rechace si no coincide. La (c) es la más sólida, pero toca todas las peticiones del frontend y merece su propio diseño. Propuesta: (a) ahora, (c) más adelante si hace falta.
+
+## 13. Medido con el PR 1
+
+Cada partida grabada de `backend/tests/replay_cases/` se reprodujo con el código nuevo. Resultados:
+
+- **La huella no cambia**: las siete partidas reproducen todos sus comandos con el hash grabado por el código anterior.
+- **Todas las recetas llevan atrás**: deshaciendo comando a comando desde el final, cada estado alcanzado coincide (salvo los dados) con el grabado antes de ese comando, hasta el primero. Lo comprueba `tests/undo_chain_check.py` dentro de `tests/test_replay_cases.py`, en cada ejecución de las pruebas.
+
+| Partida | Comandos | Total | Media | Máximo |
+|---|---|---|---|---|
+| TM, 4 turnos (real) | 319 | 567 KB | 1,8 KB | 20 KB |
+| TM, 4 turnos (guion) | 318 | 516 KB | 1,7 KB | 15 KB |
+| IE, 3 turnos (guion) | 196 | 234 KB | 1,2 KB | 24 KB |
+| PIP, 4 turnos | 158 | 218 KB | 1,4 KB | 13 KB |
+| CoS, media batalla | 133 | 99 KB | 0,8 KB | 3 KB |
+
+Una partida entera de TM quedaría, por extrapolación, en el orden de 1 a 2 MB. Bastante menos de lo que se temía: la propuesta de 7.4 (guardar todas las recetas mientras la partida esté activa y borrarlas al terminar) parece razonable. Falta medir en staging, con partidas reales, la latencia (`castle_commands.duration_ms`) antes y después del despliegue.
+
+Lo que añadió el PR 1, además de lo previsto: la tabla nueva entra en las copias de seguridad cifradas (`BACKUP_TABLES`), en el archivo de retirada de un tipo de juego y en la lista de cambios conocidos del ensayo de despliegue.

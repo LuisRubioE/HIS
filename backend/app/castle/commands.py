@@ -44,7 +44,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from . import models as m
 from .effect import diff_variables
-from .fingerprint import canonical, parts as fingerprint_parts, state_fingerprint
+from . import undo_steps
+from .fingerprint import canonical, parts as fingerprint_parts, state_fingerprint, state_fingerprint_full
 from .game_types import spec_for
 from .locking import lock_game
 
@@ -88,6 +89,8 @@ class CommandContext:
     turn_before: Optional[int] = None
     hash_before: Optional[str] = None
     doc_before: Optional[dict] = None
+    full_before: Optional[dict] = None     # the document with times, for the undo recipe
+    full_after: Optional[dict] = None
     rng_epoch_before: Optional[int] = None
     rng_counter_before: int = 0
     draws: list = field(default_factory=list)
@@ -128,7 +131,10 @@ def begin_command(db: Session, game: m.CastleGame, *, verb: str, http_method: st
         # Everything "before" is read from the database (the fingerprint
         # document), which also holds when the command is opened just before
         # a write is flushed (_open_on_write).
-        ctx.hash_before, ctx.doc_before = state_fingerprint(db, game)
+        if undo_steps.enabled():
+            ctx.hash_before, ctx.doc_before, ctx.full_before = state_fingerprint_full(db, game)
+        else:
+            ctx.hash_before, ctx.doc_before = state_fingerprint(db, game)
         g = ctx.doc_before["game"]
         ctx.gv_before = g.get("game_variables") or {}
         ctx.status_before = g.get("status")
@@ -419,7 +425,10 @@ def _record(db: Session, ctx: CommandContext) -> None:
         rng_mod.reveal_current_epoch(db, game)
         db.flush()
 
-    hash_after, doc_after = state_fingerprint(db, game)
+    if ctx.full_before is not None:
+        hash_after, doc_after, ctx.full_after = state_fingerprint_full(db, game)
+    else:
+        hash_after, doc_after = state_fingerprint(db, game)
     epoch_after, counter_after = _rng_position(db, game.id)
     changed = hash_after != ctx.hash_before or bool(ctx.draws)
     if not changed and ctx.row_id is None:
@@ -570,6 +579,15 @@ def _before_commit(session: Session) -> None:
                 _record(session, ctx)
         except Exception:      # noqa: BLE001 - never block the game on the recorder
             logger.exception("CASTLE command not recorded (game %s, %s)", ctx.game_id, ctx.verb)
+        # The undo recipe apart (docs/CASTLE_DESHACER_DISENO.md): if it fails, that
+        # command cannot be undone, and nothing else changes; the command is recorded.
+        if ctx.row_id is not None and ctx.full_after is not None:
+            try:
+                with session.begin_nested():
+                    seq = session.get(m.CastleCommand, ctx.row_id).seq
+                    undo_steps.record(session, ctx.game_id, seq, ctx.full_before, ctx.full_after)
+            except Exception:  # noqa: BLE001
+                logger.exception("CASTLE undo recipe not kept (game %s, %s)", ctx.game_id, ctx.verb)
     finally:
         ctx.finalizing = False
 

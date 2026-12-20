@@ -920,7 +920,7 @@ def _migrate_schema():
             "castle_games", "castle_game_players", "castle_game_state",
             "castle_cards", "castle_game_card_instances", "castle_action_log",
             "castle_shown_cards",
-            "castle_game_rng", "castle_commands", "castle_snapshots",
+            "castle_game_rng", "castle_commands", "castle_snapshots", "castle_undo_steps",
             "cities",
             "pending_registrations",
             "achievements", "user_achievements",

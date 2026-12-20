@@ -406,6 +406,24 @@ class CastleCommand(Base):
     created_at    = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class CastleUndoStep(Base):
+    """What turns the state after one command back into the state before it
+    (docs/CASTLE_DESHACER_DISENO.md, 3): the moderator's undo. Written by the
+    recorder next to the command; never needed by anything else, so it may be
+    emptied without touching the history."""
+    __tablename__ = "castle_undo_steps"
+    __table_args__ = (
+        Index("idx_castle_undo_steps_game", "game_id", "command_seq", unique=True),
+    )
+
+    id          = Column(_BIGID, primary_key=True, autoincrement=True)
+    game_id     = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    command_seq = Column(Integer, nullable=False)   # the command this recipe undoes
+    inverse     = Column(_JSONB, nullable=False)
+    size        = Column(Integer, nullable=False)   # bytes of the recipe, to measure
+    created_at  = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class CastleSnapshot(Base):
     """The full fingerprint document of a game at one point of its history:
     before its first recorded command (genesis), at each new turn, or on demand."""
