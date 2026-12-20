@@ -1762,17 +1762,22 @@ def _tm_enforced(game, user) -> bool:
 
 
 def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optional[int] = None,
-                   fleet: Optional[str] = None, start: Optional[str] = None) -> None:
+                   fleet: Optional[str] = None, start: Optional[str] = None, units: Optional[list] = None) -> None:
     """11.0, 11.1 enforced: an action only in the player's own impulse (or right after a
-    response card it played) and only with the CP the impulse has left."""
+    response card it played) and only with the CP the impulse has left; with a Home
+    card's CP, a move, assault or foreign war needs a land unit of its power (units:
+    the powers of the land units taking part)."""
     if not player or not _tm_enforced(game, user) or not deck_engine.tm_cp_open_for(db, game, player):
         return
     from ..games.tm import impulses as tm_imp
+    st, turn = (game.game_variables or {}).get("tm_impulse"), game.current_turn or 1
     try:
-        why = tm_imp.may_spend((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player,
-                               action, cp, fleet=fleet, start=start)
+        why = tm_imp.may_spend(st, turn, player, action, cp, fleet=fleet, start=start)
     except ValueError as e:
         why = str(e)
+    if not why and units is not None:
+        why = tm_imp.home_refusal(st, turn, player, action, units)
+        why = why and why[0].upper() + why[1:]
     if why:
         raise HTTPException(400, why)
 
@@ -1790,7 +1795,8 @@ def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Non
         player = tm_eng.mover_player(gv, data.picks)
         naval = {"fleet": tm_imp.fleet_of(player, tm_eng.mover_powers(data.picks), game.current_turn or 1),
                  "start": data.from_} if what == "naval_move" else {}
-        _tm_require_cp(db, game, user, player, what, chk["cost"], **naval)
+        _tm_require_cp(db, game, user, player, what, chk["cost"], **naval,
+                       **({} if what == "naval_move" else {"units": tm_eng.land_unit_powers(data.picks)}))
 
 
 # Off-map boxes whose counters only the server (an event, the Winter, a ransom) or the
@@ -2328,7 +2334,7 @@ def tm_assault(
     if tm_eng.state(game.game_variables or {}):
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
     if not body.card:
-        _tm_require_cp(db, game, current_user, player, "assault")
+        _tm_require_cp(db, game, current_user, player, "assault", units=tm_eng.land_unit_powers(body.picks))
     picks = list(body.picks)
     if body.dismount and not body.card:
         # 15.1 step 3: the attacker may dismount cavalry of the formation, irreversibly, before the dice
@@ -4417,7 +4423,8 @@ def tm_foreign_war(
     player = tm_eng.player_of(w["power"]) if w else None
     if w and not (mod or player in owned):
         raise HTTPException(403, "You do not fight that war")
-    _tm_require_cp(db, game, current_user, player, "foreign_war")
+    _tm_require_cp(db, game, current_user, player, "foreign_war",
+                   units=tm_eng.land_unit_powers_at(game.game_variables or {}, body.box))
     try:
         st = tm_fw.start(_EngPort(db, game, current_user.id, current_user.display_name), body.box,
                          player or (owned[0] if owned else ""), home=body.home)
@@ -4475,7 +4482,8 @@ def _tm_ov_war_fight(db, game, current_user, body, faction):
     if tm_events.pending(port.gv()):
         raise HTTPException(400, "An event is waiting for an answer; finish it first")
     two = bool(body.two_cp) and player != "muslim"
-    _tm_require_cp(db, game, current_user, player, "foreign_war", 2 if two else 1)
+    _tm_require_cp(db, game, current_user, player, "foreign_war", 2 if two else 1,
+                   units=tm_eng.land_unit_powers_at(port.gv(), "ottoman_venetian_war"))
     try:
         form = tm_ov.fight(port, player, cp=2 if two else 1)
         if form:

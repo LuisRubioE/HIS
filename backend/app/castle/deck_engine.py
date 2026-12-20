@@ -7795,7 +7795,8 @@ def tm_headline_open(db: Session, game: models.CastleGame, player: models.Castle
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
     gv["tm_impulse"] = _imp.open_headline(gv.get("tm_impulse"), turn, player.faction, card.name,
-                                          cp=3 if _is_mandatory(card) else 0)
+                                          cp=3 if _is_mandatory(card) else 0,
+                                          home=_imp.home_powers(card.card_natural_id))
     _tm_save_gv(db, game, gv)
 
 
@@ -7828,7 +7829,8 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
         st, warnings = _imp.extend(gv.get("tm_impulse"), turn, player.faction, card.name, cp)
     else:
         st, warnings = _imp.note(gv.get("tm_impulse"), turn, player.faction, kind, passed,
-                                 card=card.name if card else None, cp=cp, out_of_turn=out_of_turn)
+                                 card=card.name if card else None, cp=cp, out_of_turn=out_of_turn,
+                                 home=_imp.home_powers(card.card_natural_id) if card else None)
     gv["tm_impulse"] = st
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified

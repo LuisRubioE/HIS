@@ -49,7 +49,7 @@ def next_after(player: Optional[str], passed: set) -> Optional[str]:
 
 
 def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, card: Optional[str] = None,
-         cp: int = 0, out_of_turn: bool = False) -> Tuple[dict, List[str]]:
+         cp: int = 0, out_of_turn: bool = False, home: Optional[List[str]] = None) -> Tuple[dict, List[str]]:
     """An impulse taken (or an out-of-turn card): the new state and the warnings.
     passed: the players who have passed, after this one."""
     st = dict(state) if state and state.get("turn") == turn else fresh(turn, set(passed) - {player})
@@ -72,7 +72,8 @@ def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, 
                         f"Muslim, Portugal, Spain, France)")
     st["n"] = int(st.get("n") or 0) + 1
     st["log"].append({"n": st["n"], "player": player, "kind": kind, "card": card, "cp": int(cp or 0),
-                      "out_of_order": bool(warnings), **({"bonus": True} if bonus else {})})
+                      "out_of_order": bool(warnings), **({"bonus": True} if bonus else {}),
+                      **({"home": list(home)} if home else {})})
     st["passes"] = int(st.get("passes") or 0) + 1 if kind == "pass" else 0
     st["current"] = next_after(player, set(passed))
     return st, warnings
@@ -136,6 +137,59 @@ ACTIONS = {
 # to put to sea and 1 CP for each further Sea Zone or port, so 2 at least (16.3:
 # "must have at least 2 CP remaining").
 AT_LEAST = {"naval_transport"}
+
+
+# 11.0 (the box "Important" after the Player Card actions): when a Home card is played
+# for CP, or its event grants CP, the four recruit actions build only units of the
+# major power the card belongs to, and the moves, assaults, foreign wars and naval
+# transports need a land unit of that power in them; so for every CP of the impulse,
+# a resource's included. Tanto Monta, Monta Tanto (TM-005) is both Castile's and
+# Aragon's: no limit. The Papal Bull (TM-130) is no major power's: none either.
+HOME_POWERS = {"TM-001": ("nasrid",), "TM-002": ("north_africa",), "TM-003": ("portugal",),
+               "TM-004": ("beltranejos",), "TM-006": ("castile",), "TM-007": ("aragon",),
+               "TM-008": ("france",), "TM-009": ("catalonia",), "TM-010": ("france",),
+               "TM-011": ("portugal",), "TM-012": ("north_africa",)}
+_HOME_NAMES = {"The Alhambra in Granada": "TM-001", "Sultanate of Fez": "TM-002", "The Kingdom of Overseas": "TM-003",
+               "Juana la Beltraneja, Queen": "TM-004", "Germ of an Empire": "TM-006", "The Crown of Aragon": "TM-007",
+               "The Power of the Crown": "TM-008", "Consell del Principat": "TM-009", "The Rise of France": "TM-010",
+               "Portuguese Explorations": "TM-011", "Berberiscos Tremecén": "TM-012"}
+HOME_BUILDS = ("regular", "militia", "cavalry", "artillery")
+HOME_WITH_UNIT = ("move_clear", "move_pass", "assault", "foreign_war", "naval_transport")
+
+
+def home_powers(natural_id: Optional[str]) -> Optional[List[str]]:
+    """The powers a Home card limits its CP to, or None (no Home card, or no limit)."""
+    pw = HOME_POWERS.get(str(natural_id or ""))
+    return list(pw) if pw else None
+
+
+def home_limit(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
+    """{card, powers} when the player's open impulse is a Home card's (11.0), else None."""
+    imp = impulse_of(state, turn)
+    if imp is None or imp.get("player") != player or imp.get("kind") not in ("ops", "event", "headline"):
+        return None
+    pw = imp.get("home")
+    if pw is None:                      # an impulse noted before the Home card was recorded
+        pw = home_powers(_HOME_NAMES.get(imp.get("card") or ""))
+    return {"card": imp.get("card"), "powers": list(pw)} if pw else None
+
+
+def home_refusal(state: Optional[dict], turn: int, player: str, action: str, powers=None) -> Optional[str]:
+    """Why a Home card's CP may not pay for this (11.0), or None. powers: for a build,
+    the power of the unit built; for a move, assault, foreign war or naval transport,
+    the powers of the land units that take part."""
+    lim = home_limit(state, turn, player)
+    if not lim or action not in HOME_BUILDS + HOME_WITH_UNIT:
+        return None
+    if any(p in lim["powers"] for p in (powers or [])):
+        return None
+    from .moves import power_name
+    who = " or ".join(power_name(p) for p in lim["powers"])
+    if action in HOME_BUILDS:
+        return (f"the CP of the Home card {lim['card']} recruit only {who} units (11.0), "
+                f"a resource's CP included")
+    return (f"with the CP of the Home card {lim['card']}, {ACTIONS[action][0].lower()} needs at least one "
+            f"{who} land unit taking part (11.0)")
 
 
 def _last(state: Optional[dict], turn: int) -> Optional[int]:
@@ -297,10 +351,12 @@ def set_event_cp(state: Optional[dict], turn: int, player: str, cp: int) -> Tupl
 # gives (a Mandatory Event's 3, a Home card's...), spent like any impulse's; an entry
 # "headline_end" closes it. Neither counts as an impulse of the Action Phase.
 
-def open_headline(state: Optional[dict], turn: int, player: str, card: Optional[str], cp: int = 0) -> dict:
+def open_headline(state: Optional[dict], turn: int, player: str, card: Optional[str], cp: int = 0,
+                  home: Optional[List[str]] = None) -> dict:
     st = dict(state) if state and state.get("turn") == turn else fresh(turn, set())
     st["log"] = [dict(e) for e in (st.get("log") or [])]
-    st["log"].append({"n": 0, "player": player, "kind": "headline", "card": card, "cp": int(cp or 0)})
+    st["log"].append({"n": 0, "player": player, "kind": "headline", "card": card, "cp": int(cp or 0),
+                      **({"home": list(home)} if home else {})})
     return st
 
 

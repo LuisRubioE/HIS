@@ -261,6 +261,23 @@ def mover_powers(picks: list) -> List[str]:
     return out
 
 
+def land_unit_powers(picks: list) -> List[str]:
+    """The powers of the land units among the picks (not the leaders, not the ships): 11.0,
+    a Home card's move or assault needs one of its power."""
+    out = []
+    for p in picks:
+        if p.get("cls") and mv.pick_cat(p) == "land" and int(p.get("n") or 1) > 0:
+            pw = mv.cls_parts(p["cls"])[0]
+            if pw and pw not in out:
+                out.append(pw)
+    return out
+
+
+def land_unit_powers_at(gv, place: str) -> List[str]:
+    """The powers with land units in a space or a box (a Foreign War card's)."""
+    return [q for q, f in land_at(gv, place).items() if n_units(f["units"]) > 0]
+
+
 INDEPENDENT_POWERS = ("independent", "guanche", "tribal")
 # the controllers of independent spaces: Ragusa's home is independent too (21.8; its
 # garrison and squadron are independent units), the staging report of 13 Dec 2026

@@ -316,6 +316,12 @@ def _targets(gv, turn: int, player: str, action: str) -> List[tuple]:
     return []
 
 
+def _home_card_ok(gv, turn: int, player: str, action: str, pairs: List[tuple]) -> List[tuple]:
+    """11.0: with a Home card's CP, only the units of its power are recruited."""
+    st = gv.get("tm_impulse")
+    return [(s, p) for s, p in pairs if not IMP.home_refusal(st, turn, player, action, [p])]
+
+
 def _target_power(gv, turn: int, player: str, action: str, choice: Optional[str]) -> Optional[str]:
     return next((p for s, p in _targets(gv, turn, player, action) if s == choice), None)
 
@@ -440,9 +446,11 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
     from . import weddings as W
     b = E.board(gv, turn)
     if action in ("regular", "militia", "artillery", "squadron"):
-        return _opts(_targets(gv, turn, player, action), tag=lambda p: mv.power_name(p))
+        return _opts(_home_card_ok(gv, turn, player, action, _targets(gv, turn, player, action)),
+                     tag=lambda p: mv.power_name(p))
     if action == "cavalry":
-        return _opts(_targets(gv, turn, player, action), tag=lambda p: mv.power_name(p) + (", 2 CP" if p == "nasrid" else ""))
+        return _opts(_home_card_ok(gv, turn, player, action, _targets(gv, turn, player, action)),
+                     tag=lambda p: mv.power_name(p) + (", 2 CP" if p == "nasrid" else ""))
     if action == "corsair":
         return _opts([x for x in _home_spaces(gv, turn, "muslim", ports=True) if x[1] == "north_africa"]) if player == "muslim" else []
     if action == "escort":
@@ -592,7 +600,8 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             row["choices"] = ch
             why = None
             if not ch:
-                why = "nowhere legal to do it now"
+                why = (IMP.home_refusal(st, turn, player, key) if _targets(gv, turn, player, key) else None) \
+                    or "nowhere legal to do it now"
             elif all(o.get("full") for o in ch):
                 why = ch[0]["full"]
             if key == "nao":
@@ -640,6 +649,11 @@ def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
         notes.append(f"{grants['guanche_cp']} of the CP only for building, moving or assaulting with Guanche units")
     if grants.get("mapping"):
         notes.append(f"+{grants['mapping']} on Cartography rolls")
+    lim = IMP.home_limit(st, turn, player)
+    if lim:
+        who = " or ".join(mv.power_name(p) for p in lim["powers"])
+        notes.append(f"Home card {lim['card']}: recruit only {who} units; moves, assaults, foreign wars and "
+                     f"naval transports need a {who} land unit (11.0)")
     return {"budget": bud, "actions": out, "grants": notes, "from": grants.get("from") or []}
 
 
