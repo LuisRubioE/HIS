@@ -441,6 +441,21 @@ const CastleAPI = {
   async ieEndPhaseSteps(gameId) {
     return _request('POST', `/games/${gameId}/ie/end-phase-steps`);
   },
+  // IE-1: the sequence of play (castle/routers/ie_sequence.py)
+  async ieSeq(gameId) {
+    return _request('GET', `/games/${gameId}/ie/seq`);
+  },
+  async ieImpulseMenu(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/ie/impulse/menu${q}`);
+  },
+  async ieAction(gameId, kind, args = {}, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/action${q}`, { kind, args });
+  },
+  async ieSeqSwitch(gameId, on = null, rules = null) {
+    return _request('POST', `/games/${gameId}/ie/seq/switch`, { on, rules });
+  },
   async ieMilitarism(gameId, kind, space = null, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/militarism${q}`, { kind, space });

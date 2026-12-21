@@ -1,6 +1,7 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=118';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=164';
 import { renderIeMap, ieBusy } from './ie-map.js?v=24';
+import { renderIeImpulse } from './ie-impulse.js?v=1';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
@@ -3592,6 +3593,15 @@ function renderIEPanels(sec, game, isModerator, atWar) {
       <p class="text-sm text-muted" style="margin:0">Main deck closed · draw from the Great War deck · no diplomacy · no automatic deals.</p>`;
     sec.appendChild(banner);
   }
+
+  // IE-1: the sequence of play and the impulse menu (ie-impulse.js); nothing for
+  // the players of a game that plays without it
+  const seqBox = el('div');
+  sec.appendChild(seqBox);
+  renderIeImpulse(seqBox, {
+    api: CastleAPI, toast, gameId: currentGameId, faction: activeFaction,
+    isModerator, isObserver, reload: () => loadGameDetail(currentGameId),
+  });
 
   if (isModerator || isObserver) return;
   const myPlayer = game.players.find(p => p.faction === activeFaction);
@@ -10110,6 +10120,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     delete ACTION_GROUPS['Headlines'];
     delete ACTION_GROUPS['Settlements'];
     ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
+    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch'];
     ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
   }
   const overlay = el('div', 'overlay');
@@ -11380,6 +11391,33 @@ function _formatLogEntryText(e) {
         : `${f(d.faction)} revealed National Goal: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}${d.vp ? `, ${d.vp} VP` : ''}`;
     case 'ng_unification_taken':
       return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}${d.vp ? `, ${d.vp} VP` : ''}`;
+    // IE-1: the sequence of play (castle/games/ie/sequence_db.py, actions.py)
+    case 'ie_seq_phase':
+      if (d.note) return `Sequence of play: ${esc(d.note)}`;
+      return `── Sequence of play: Turn ${d.turn}, ${esc({ prep: 'Prep', diplomacy: 'Diplomacy', action: 'Action', end: 'End' }[d.phase] || d.phase)} Phase${d.phase === 'action' && d.first ? ` — ${f(d.first)} has the first impulse` : ''} ──`;
+    case 'ie_seq_impulse':
+      return `${f(d.faction)} impulse ${d.n ?? ''}: ${esc(d.card || '')} for ${d.use === 'cp' ? `${d.cp} CP` : esc(d.use || 'event')}`;
+    case 'ie_seq_impulse_end':
+      return `${f(d.faction)} ended the impulse${d.lost ? ` (${d.lost} CP not spent, lost)` : ''}${d.next ? ` — next: ${f(d.next)}` : ''}`;
+    case 'ie_seq_cp_spent':
+      return `${f(d.faction)} spent ${d.cp} CP: ${esc(d.label || d.kind)}${d.note ? ` (${esc(d.note)})` : ''}${d.left != null ? ` · ${d.left} CP left` : ''}`;
+    case 'ie_seq_warning':
+      return `⚠ ${d.faction ? f(d.faction) + ': ' : ''}${esc(d.warning)}`;
+    case 'ie_seq_action_over':
+      return `── Every power has passed in a row: the Action Phase ends ──`;
+    case 'ie_seq_mandatory_discarded':
+      return `${f(d.faction)} discarded ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}, a mandatory card: its event still happens (9.1.4)`;
+    case 'ie_seq_event_resolved':
+      return `${f(d.faction)} resolved the event of ${esc(d.card || '')}`;
+    case 'ie_seq_home_card':
+      return `${f(d.faction)} chose its Home Card for the turn (secret)`;
+    case 'ie_seq_war_over':
+      return `${f(d.faction)}'s war is over${d.next ? ` — next impulse: ${f(d.next)}` : ''}`;
+    case 'ie_seq_impulsive_ruler':
+      return `${f(d.faction)} draws a card (Impulsive Ruler)`;
+    case 'ie_seq_switch':
+      return d.on === false ? 'The moderator switched the sequence of play off'
+        : `The moderator ${d.on ? 'switched the sequence of play on' : 'changed the sequence rules'}: order ${esc(d.rules?.order)}, CP ${esc(d.rules?.cp)}, held card ${esc(d.rules?.saved_card)}`;
     case 'ie_new_admin_unlocked':
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
     case 'ie_industrialization':

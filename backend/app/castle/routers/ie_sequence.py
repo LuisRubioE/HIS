@@ -1,0 +1,112 @@
+"""Imperial Elegy, phase IE-1: the sequence of play, the impulse menu and its
+actions (castle/games/ie/sequence.py, sequence_db.py, actions.py;
+docs/CASTLE_IE_REGLAS_DISENO.md, sections 5 and 7).
+
+  GET  /games/{id}/ie/seq             the sequence as anyone may read it, and whom the table waits for
+  GET  /games/{id}/ie/impulse/menu    the acting power's menu (private: it lists the hand)
+  POST /games/{id}/ie/action          {kind, args}: one action of the menu
+  POST /games/{id}/ie/seq/switch      the moderator: the sequence on or off, the rule groups' modes
+"""
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ...database import get_db
+from ... import models as his_models
+from ..auth import get_castle_user
+from .. import acting, models as castle_models
+from ..games.ie import actions as IEA
+from ..games.ie import sequence as SEQ
+from ..games.ie import sequence_db as IESEQ
+
+router = APIRouter(prefix="/api/castle", tags=["castle-ie-sequence"])
+
+
+def _ie_game(db: Session, game_id: int, user) -> castle_models.CastleGame:
+    game = db.query(castle_models.CastleGame).filter(castle_models.CastleGame.id == game_id).first()
+    if not game:
+        raise HTTPException(404, "Game not found")
+    if game.game_type_code != "ie":
+        raise HTTPException(400, "Imperial Elegy only")
+    return game
+
+
+def _player(db: Session, game, user, faction: Optional[str]):
+    from .gameplay import _get_player
+    return _get_player(db, game.id, user.id, faction)
+
+
+@router.get("/games/{game_id}/ie/seq")
+def ie_seq(game_id: int, db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """The sequence (no hand in it, P13) and whom the table waits for; {"on": false} in a
+    game that plays without it."""
+    game = _ie_game(db, game_id, current_user)
+    gv = game.game_variables or {}
+    st = SEQ.state(gv)
+    if st is None:
+        return {"on": False, "rules": SEQ.rules(gv)}
+    # A reading only (sync_probe computes the state the next write would find, and writes
+    # nothing): no savepoint, which on SQLite would hold a lock for the whole request.
+    view = IESEQ.sync_probe(db, game, st)
+    return {"on": True, "great_war": bool(gv.get("great_war")), "seq": SEQ.public_view(view),
+            "rules": SEQ.rules(gv), "waiting": IESEQ.waiting(db, game),
+            "home_pending": IESEQ.home_pending(db, game), "cp_left": SEQ.cp_left(view),
+            "actions": {k: v[0] for k, v in SEQ.ACTIONS.items()}}
+
+
+@router.get("/games/{game_id}/ie/impulse/menu")
+def ie_impulse_menu(game_id: int, faction: Optional[str] = Query(None), db: Session = Depends(get_db),
+                    current_user: his_models.User = Depends(get_castle_user)):
+    """What the acting power may do now, each option with why not (P1)."""
+    game = _ie_game(db, game_id, current_user)
+    if not IESEQ.on(game):
+        return {"on": False}
+    player = _player(db, game, current_user, faction)
+    c = IEA.Ctx(db, game, player, current_user.id, current_user.display_name,
+                acting.is_moderator(game, current_user.id))
+    return IEA.menu(c)               # every why_not only reads (no savepoint: see ie_seq)
+
+
+class IeActionIn(BaseModel):
+    kind: str = Field(..., min_length=1, max_length=40)
+    args: dict = Field(default_factory=dict)
+
+
+@router.post("/games/{game_id}/ie/action")
+def ie_action(game_id: int, body: IeActionIn, faction: Optional[str] = Query(None), db: Session = Depends(get_db),
+              current_user: his_models.User = Depends(get_castle_user)):
+    game = _ie_game(db, game_id, current_user)
+    player = _player(db, game, current_user, faction)
+    c = IEA.Ctx(db, game, player, current_user.id, current_user.display_name,
+                acting.is_moderator(game, current_user.id))
+    try:
+        out = IEA.act(c, body.kind, body.args)
+    except IEA.Refused as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return out
+
+
+class IeSwitchIn(BaseModel):
+    on: Optional[bool] = None            # None: only the rules change
+    rules: Optional[dict] = None         # {"order": "off|warn|enforce", "cp": ..., "saved_card": "extra|counts"}
+
+
+@router.post("/games/{game_id}/ie/seq/switch")
+def ie_seq_switch(game_id: int, body: IeSwitchIn, db: Session = Depends(get_db),
+                  current_user: his_models.User = Depends(get_castle_user)):
+    """The moderator switches the sequence on (at the start of an Action Phase, design
+    6.2) or off, and sets the rule groups' modes. It goes in the journal."""
+    game = _ie_game(db, game_id, current_user)
+    if not acting.is_moderator(game, current_user.id):
+        raise HTTPException(403, "Only the game's moderator switches the sequence")
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    try:
+        out = IESEQ.switch(db, game, body.on, current_user.id, current_user.display_name, body.rules)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return out

@@ -255,6 +255,8 @@ def _run(db: Session, game, phase, user, fn, *args, after=None):
         after(state)
     if game.game_type_code == "ie" and state.status == "completed":
         _ie_settle(db, game, user, state)
+        from ..games.ie import sequence_db as _ie_seq      # IE-1: the Action Phase begins
+        _ie_seq.sync(db, game, user.id, user.display_name)
     db.commit()
     db.refresh(phase)
     return _phase_out(phase, game)

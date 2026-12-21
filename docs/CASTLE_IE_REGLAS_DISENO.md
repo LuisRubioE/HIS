@@ -65,7 +65,7 @@ Las fuentes que el texto del reglamento no trae y sin las cuales no se puede hac
 
 | Falta | Para qué | Quién |
 |---|---|---|
-| ~~Los textos de las cartas~~ **ya disponibles** | Era el riesgo mayor (lección 6 de TM). Comprobado el 21 de diciembre: el catálogo cargado en staging (`GET /api/castle/cards/export?game_type=ie`, público) trae el **texto completo** de las 171 cartas: 112 de acción, 49 de NG y 10 de la GW. Falta **clasificarlas** (tipo, «retirar», respuesta, combate, reglas que doblan), que es trabajo mío en IE-0 | Nadie: está. Solo confirmar que el catálogo de producción es el mismo |
+| ~~Los textos de las cartas~~ **ya disponibles** | Era el riesgo mayor (lección 6 de TM). Comprobado el 21 de diciembre: el catálogo cargado en staging (`GET /api/castle/cards/export?game_type=ie`, con sesión iniciada desde el 21 de diciembre) trae el **texto completo** de las 171 cartas: 112 de acción, 49 de NG y 10 de la GW. Falta **clasificarlas** (tipo, «retirar», respuesta, combate, reglas que doblan), que es trabajo mío en IE-0 | Nadie: está. Solo confirmar que el catálogo de producción es el mismo |
 | **La Tabla de Crisis** (incidentes, filas por evento detonante, pasos 1 y 2, resultados `**`, tabla de estados balcánicos) | Sin ella no hay Crisis ni estallido automático de la Gran Guerra (P-3) | El responsable: está «on the back of the playbook» (23.0) |
 | **Las hojas de jugador**: tablas de mano de obra, efectos de la estabilidad, umbrales de victoria automática, bono de llaves coloniales | Parte ya está copiada en el código; **los umbrales de victoria automática (2.2.4) no** | El responsable |
 | **Los umbrales de los Flashpoints** y su carta extra | Para calcular la dominación (K-7), que hoy se mueve a mano | El responsable (PAC p. 2) |
@@ -294,6 +294,46 @@ de TM), L (varios PR), XL (un bloque de semanas).
 - **Pruebas**: transiciones y limpieza por frontera; el pase consecutivo; la obligatoria; una partida completa
   de tres turnos por el bot sin ningún atasco; un caso grabado nuevo; navegador.
 - **Salida**: dos partidas reales de staging, de un turno cada una, en «avisa», con los avisos revisados.
+- **Avance del 21 de diciembre de 2026** (todo lo que entra, en código y pruebas; falta la salida en staging):
+  - `games/ie/sequence.py` (puro): las fases y sus transiciones, el orden de 4.3, jugar por CP o por evento (la
+    obligatoria, evento y después CP), el pase de un impulso y el pase hasta el final de la fase, los pases
+    consecutivos que la cierran, la carta guardada, el libro de CP, el CP Chain, la Industrialización, la guerra
+    declarada (IE-R19), las obligatorias descartadas y a quién se espera. La limpieza de cada frontera (impulso,
+    guerra, Fase de Acción, turno) está en una sola función (P8). Cada regla devuelve un problema «duro» o
+    «blando»; los blandos avisan o rechazan según los modos de la partida (`ie_rules`: orden y CP, cada uno
+    apagado, avisa o impide; y la carta guardada, extra o contada) y nunca rechazan al moderador.
+  - `games/ie/sequence_db.py` y los ganchos de `deck_engine.py`: jugar, pasar, reanudar, descartar y avanzar el
+    turno consultan y mueven la secuencia; el cierre de la Diplomacia abre la Fase de Acción. Una obligatoria
+    descartada se dispara (A-10) y queda pendiente hasta que su dueño la resuelve. El Impulsive Ruler (IE-105)
+    roba su carta (A-11). La Home Card se elige antes del primer impulso (A-14, B-6), sin decir cuál.
+  - `games/ie/actions.py` y `routers/ie_sequence.py`: el menú del impulso y sus acciones con un solo validador
+    (P1): `GET /ie/seq`, `GET /ie/impulse/menu`, `POST /ie/action` y, para el moderador, `POST /ie/seq/switch`.
+    El libro de CP solo **anota** lo que el jugador declara, con el coste de la tabla 12.1; nada se comprueba en
+    el mapa hasta IE-2. `PATCH /variables` no puede tocar `ie_seq` ni `ie_rules`.
+  - `waits.WAITING["ie"]`: los relojes del moderador ya saben a quién espera IE (sección 11), solo en las
+    partidas con la secuencia.
+  - La página: un panel «Sequence of play» en la pestaña de la mano (`ie-impulse.js`) con la fase, de quién es
+    el impulso, los CP que quedan y el menú en botones; lo que no se puede ahora va plegado con su porqué. El
+    moderador cambia allí los modos o apaga la secuencia. Cada paso deja una línea en el diario.
+  - **Las partidas en curso no cambian** (sección 6): solo las partidas nuevas nacen con `ie_seq`, en «avisa».
+    Sin `ie_seq` cada gancho vuelve sin hacer nada, y el caso grabado `ie_scripted_3turns.json` se repite
+    idéntico. El moderador de una partida en curso la puede encender en una Fase de Acción en la que nadie ha
+    pasado todavía.
+  - Pruebas: `tests/test_ie_sequence.py` (transiciones y limpieza por frontera, pases consecutivos, guerra,
+    carta guardada, CP Chain, Industrialización), `tests/test_ie_impulses.py` (por la API: orden, avisos e
+    impedir, moderador, obligatoria, Home Card, menú coherente con la acción, partidas antiguas intactas,
+    relojes), `tests/test_ie_audit.py` (el bot de auditoría, `tests/ie_audit.py`, juega tres turnos en «impide»
+    sin atascos, fugas ni rechazos incoherentes; con el catálogo real, tres partidas de tres turnos limpias) y el
+    caso grabado nuevo `ie_seq_3turns.json` (`make_cases ie --ie-seq`, 247 órdenes; el guion se niega a grabar si el bot encuentra algo).
+  - Lecturas que quedan abiertas, con el comportamiento elegido y su interruptor: IE-R19 e IE-R20 (sección 8);
+    el tope de 4 CP del CP Chain cuenta la acción entera y solo avisa (IE-R8); una carta de respuesta o de
+    combate jugada fuera de turno no es un impulso; IE-105 sigue sin dejar pasar con ella en la mano, como hoy.
+  - El bot encontró con el catálogo real un fallo que **ya existía** y que IE-1 no toca (son partidas sin la
+    secuencia también): con New Administration (IE-022) jugada y su segunda elección pendiente, la elección de
+    NG de un turno 1, 3 o 5 se toma como esa segunda elección y no cuenta para el turno (hay que robar otra vez);
+    y en el turno 1, sin NG en la mano que devolver, no se puede elegir y el turno no avanza. Para arreglar
+    aparte, con la mesa.
+  - **Falta**: la salida, dos partidas reales de staging de un turno en «avisa» con los avisos revisados.
 
 ### IE-2: las acciones de CP en paz que son comprobaciones puras (L)
 
@@ -434,9 +474,9 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R16 | El Transiberiano como conexión roja para el apoyo | — | Ya decidido en CASTLE (`battle.py`): se registra |
 | IE-R17 | Desplazamiento de alianza cuando el atacante es neutral | 5 | Sin propuesta |
 | IE-R18 | Resolución de alianzas con un solo tipo de influencia y empates bloqueados por 8.4 | — | Revisar lo que ya hace `alliances.py` y registrarlo |
-| IE-R19 | Tras una guerra, ¿de quién es el siguiente impulso? | 1, 5 | Del jugador siguiente al que declaró |
-| IE-R20 | La carta guardada, ¿cuenta en el reparto siguiente o es extra? | 1 | Sin propuesta firme |
-| IE-R21 | Descarte de Preparación y Home Cards: ¿están en la mano durante la Preparación? | 1 | Revisar cuándo las reparte hoy CASTLE y registrarlo |
+| IE-R19 | Tras una guerra, ¿de quién es el siguiente impulso? | 1, 5 | Del jugador siguiente al que declaró, y la guerra rompe la serie de pases consecutivos. Es la lectura más razonable (12.17.2 no lo dice): **confirmar con la mesa**. Hecho así en IE-1 (`sequence.next_after_war`) |
+| IE-R20 | La carta guardada, ¿cuenta en el reparto siguiente o es extra? | 1 | **Extra** (21 dic): no cuenta en el reparto siguiente. Es la mejor lectura de 12.0, 10.2 y 33.2 (British Banking), aunque ninguna lo diga con esas palabras; es lo que ya hacía CASTLE. Se guarda una carta como mucho (el Reino Unido, dos), y nunca una Home Card ni una obligatoria (avisa o impide al cerrar la Fase de Acción). El modo «contada» queda como interruptor de la partida (`ie_rules.saved_card`) |
+| IE-R21 | Descarte de Preparación y Home Cards: ¿están en la mano durante la Preparación? | 1 | **Resuelto** (21 dic): según el reglamento no hay Home Card en la mano en el descarte de Preparación (se toman en la Diplomacia, 11.2; el descarte de 10.4 nunca toma una obligatoria). CASTLE reparte las dos Home Cards antes, pero las excluye del descarte de Preparación: el resultado es el mismo. Se mantiene el comportamiento de hoy |
 | IE-R22 | IE-047 Dual Monarchy impide pasar (hoy en CASTLE; el reglamento no lo dice en 33.4) | — | **Resuelto**: el texto de la carta lo dice («Special: You cannot pass with this card in your hand»). CASTLE está bien |
 | IE-R23 a IE-R27 | Iniciativa con tres o más; pasar con presupuesto alto sin acción legal; marchar a través; retirada con enemigos; pérdida por sobreapilamiento | 5 | Por decidir con la fase |
 | IE-R28 a IE-R33 | Fuente de suministro; «puerto amigo más cercano»; varias banderas; bonos «una vez» (ya decidido: permanentes); el −2 de Italia; redespliegue italiano | 3, 6 | Por decidir con la fase; IE-R31 ya está decidido y se registra |

@@ -31,6 +31,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--tm-full", action="store_true",
                     help="TM: play the Headlines and the Spring (Naval Escort, Troop Deployment) instead of skipping them")
+    ap.add_argument("--ie-seq", action="store_true",
+                    help="IE: the sequence of play in \"enforce\", played in impulse order by the audit bot (tests/ie_audit.py)")
     a = ap.parse_args(argv)
 
     url = f"sqlite:///{tempfile.mkdtemp(prefix='castle-script-')}/play.db"
@@ -610,7 +612,17 @@ def main(argv=None) -> int:
                 act("moderator", "POST", f"/games/{gid}/tm/event", json={"action": "skip"})
                 act(f, "POST", f"/games/{gid}/tm/impulse/done")
 
-        for turn in range(a.turns):
+        if a.code == "ie" and a.ie_seq:
+            # IE-1: the sequence on and enforced; the audit bot plays every impulse in order
+            from tests import ie_audit
+            api("admin", "POST", f"/games/{gid}/ie/seq/switch",
+                json={"rules": {"order": "enforce", "cp": "enforce"}}).raise_for_status()
+            found: list = []
+            stats = ie_audit.play(api, gid, a.turns, rnd, found, seat)
+            print(f"IE sequence: turns {stats.get('from')} -> {stats.get('to')}, findings {found or 'none'}", flush=True)
+            if found:                   # a case is recorded only from a clean game
+                raise SystemExit(f"IE sequence findings: {found}")
+        for turn in range(0 if (a.code == "ie" and a.ie_seq) else a.turns):
             preludes()
             passed = set()
             for _ in range(a.steps):

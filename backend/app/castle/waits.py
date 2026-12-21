@@ -28,7 +28,14 @@ def _tm(db: Session, game) -> Optional[dict]:
     return tm_waiting(db, game)
 
 
-WAITING: Dict[str, Callable] = {"tm": _tm}
+def _ie(db: Session, game) -> Optional[dict]:
+    """IE (phase IE-1): only a game with the sequence on has someone to wait for;
+    before it the players play in parallel (games/ie/sequence_db.py)."""
+    from .games.ie.sequence_db import waiting
+    return waiting(db, game)
+
+
+WAITING: Dict[str, Callable] = {"tm": _tm, "ie": _ie}
 
 
 def waiting_now(db: Session, game) -> Optional[dict]:
