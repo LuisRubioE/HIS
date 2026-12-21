@@ -35,6 +35,9 @@ def _finish_vq_game(new_game, admin_api, player_api, db):
         api("POST", f"/games/{g['id']}/end-turn", params={"faction": f}, ok=False)
     admin_api("POST", f"/games/{g['id']}/advance-turn", params={"faction": "moderator"})
     db.expire_all()
+    assert db.get(cm.CastleGame, g["id"]).status == "active"           # its moderator confirms the end first
+    admin_api("POST", f"/games/{g['id']}/moderator/confirm-end")
+    db.expire_all()
     assert db.get(cm.CastleGame, g["id"]).status == "completed"
     return g
 

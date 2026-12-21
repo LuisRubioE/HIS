@@ -160,6 +160,7 @@ const CastleAPI = {
     return _request('PATCH', `/games/${gameId}/players/${encodeURIComponent(faction)}`, { new_user_id: newUserId });
   },
   // The moderator's undo (docs/CASTLE_DESHACER_DISENO.md): the latest decisions, and undo back to one
+  async confirmEnd(gameId)            { return _request('POST', `/games/${gameId}/moderator/confirm-end`, {}); },
   async undoList(gameId, limit = 300) { return _request('GET', `/games/${gameId}/moderator/undo?limit=${limit}`); },
   async undoTo(gameId, toSeq, expectLast) { return _request('POST', `/games/${gameId}/moderator/undo`, { to_seq: toSeq, expect_last: expectLast }); },
   async addModerator(gameId, newUserId) {

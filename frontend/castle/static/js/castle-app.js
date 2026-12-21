@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=114';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=115';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=157';
 import { renderIeMap, ieBusy } from './ie-map.js?v=23';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=12';
@@ -1550,10 +1550,40 @@ async function _tmRenderWaiting(game) {
   });
 }
 
+// The game has ended and waits for its moderator (docs/CASTLE_DESHACER_DISENO.md, 6;
+// castle/game_end.py): everyone sees why; the players cannot change the game (the
+// chat stays open); the moderator confirms the end (final: the dice seed and what the
+// end reveals are revealed) or undoes the decision that ended it from the journal.
+const _END_WHY = {
+  tm_victory: 'a victory in the Victory Determination Phase (22.4)',
+  tm_automatic_victory: 'an Automatic Military Victory (22.2)',
+  great_war_ended: 'the end of the Great War',
+  max_turns_reached: 'the end of the last turn',
+};
+function _renderEndPending(game) {
+  const bar = document.getElementById('end-pending-bar');
+  if (!bar) return;
+  const p = (game?.game_variables || {}).castle_end_pending;
+  if (!p || game.status !== 'active') { bar.hidden = true; bar.innerHTML = ''; return; }
+  const mod = _amGameModerator();
+  bar.hidden = false;
+  bar.innerHTML = `<div><strong>🏁 The game has ended</strong>, by ${esc(_END_WHY[p.why] || p.why || 'its rules')}${p.turn ? ` (Turn ${esc(String(p.turn))})` : ''}.
+    ${mod ? 'Check it, then confirm the end: it is final, and the dice seed and what the end reveals are made public. If it came from a mistake, undo the decision that ended it from the journal (↶ Undo to here) instead.'
+          : 'It waits for the moderator to confirm it. Until then the game cannot be changed; the chat stays open.'}</div>
+    ${mod ? '<button class="btn-primary btn-sm" id="end-confirm-btn">Confirm the end</button>' : ''}`;
+  bar.querySelector('#end-confirm-btn')?.addEventListener('click', async (ev) => {
+    if (!confirm('Confirm the end of the game? This is final: nothing can be undone afterwards, and the dice seed and everything the end reveals become public.')) return;
+    ev.target.disabled = true;
+    try { await CastleAPI.confirmEnd(game.id); await loadGameDetail(currentGameId); }
+    catch (e) { alert(e.message); ev.target.disabled = false; }
+  });
+}
+
 // TM: the game is won. Its winner gets the news once, with confetti (the table, 14 Dec 2026).
 const _TM_VICTORY = { standard: 'Standard Victory', domination: 'Domination Victory', time_limit: 'Time Limit Victory', automatic: 'Automatic Military Victory' };
 function _tmCelebrate(game) {
   const v = (game && game.game_type_code === 'tm' && (game.game_variables || {}).tm_victory) || null;
+  if ((game.game_variables || {}).castle_end_pending) return;     // not before its moderator confirms the end
   if (!v || !currentUser) return;
   const mine = (game.players || []).filter(p => p.user_id === currentUser.id).map(p => p.faction);
   const won = (v.winners || []).filter(f => mine.includes(f));
@@ -1809,6 +1839,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // not wait for the board data and its counters to come down the wire.
     renderTmMap(game, _tmCtx(game)).catch(e => { console.warn('TM map:', e); reportClientEvent('load_failed', `TM map: ${e && e.message || e}`, game.id); });
     _tmRenderWaiting(game);
+    _renderEndPending(game);
     _tmCelebrate(game);
     renderIeMap(game, _tmCtx(game)).catch(e => { console.warn('IE map:', e); reportClientEvent('load_failed', `IE map: ${e && e.message || e}`, game.id); });
     renderPipTurn1(game);
@@ -2268,7 +2299,8 @@ async function _loadUndoInfo(entries) {
 
 // On the newest line of each decision the moderator may undo back to.
 function _attachUndoButton(div, seq) {
-  if (!_undoInfo || _undoInfo.gameId !== currentGameId || div.classList.contains('log-undone') || div.querySelector('.log-undo-btn')) return;
+  if (!_undoInfo || _undoInfo.gameId !== currentGameId || currentGame?.status !== 'active'
+      || div.classList.contains('log-undone') || div.querySelector('.log-undo-btn')) return;
   const d = _undoInfo.byLog.get(seq);
   if (!d || (d.log_to ?? d.log_from) !== seq) return;
   const b = el('button', 'btn-ghost btn-sm log-undo-btn');
@@ -9883,7 +9915,7 @@ function _formatLogEntryText(e) {
   switch (e.action_type) {
     case 'game_started':     return `Game started — ${d.player_count} players, ${d.initial_deck_size} cards in deck`;
     case 'game_created':     return 'Game created';
-    case 'game_completed':   return d.reason === 'tm_victory' ? `🏆 Game over after Turn ${d.turns_played}` : `Game completed after ${d.turns_played} turns`;
+    case 'game_completed':   return d.reason === 'tm_victory' ? `🏆 Game over after Turn ${d.turns_played}` : `Game completed after ${d.turns_played} turn${d.turns_played === 1 ? '' : 's'}`;
     case 'tm_victory': {
       const lab = { standard: 'Standard Victory (48 VP)', domination: 'Domination Victory (7 VP ahead)', time_limit: 'Time Limit Victory (end of Turn 7)', automatic: 'Automatic Military Victory (22.2)' }[d.type] || d.type;
       const w = (d.winners || []).map(x => x.charAt(0).toUpperCase() + x.slice(1));
@@ -10555,6 +10587,10 @@ function _formatLogEntryText(e) {
     }
     case 'tm_action':
       return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : r.choose ? `must retreat; their owner chooses: ${esc(r.choose.join(', '))}` : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
+    case 'game_end_pending':
+      return `🏁 The game has ended (${esc(_END_WHY[d.why] || d.why || '')}): it waits for the moderator to confirm the end`;
+    case 'game_end_confirmed':
+      return '🏁 The moderator confirmed the end of the game';
     case 'moderator_undo':
       return `↶ The moderator undid ${d.decisions} decision${d.decisions === 1 ? '' : 's'}${d.log_from != null ? ` (journal #${d.log_from}${d.log_to !== d.log_from ? `–#${d.log_to}` : ''}, struck through)` : ''}: the game is back as it was before them. Dice already rolled stay used.`;
     case 'tm_action_undone':

@@ -113,6 +113,10 @@ def main(argv=None) -> int:
             res = api(seat.get(f, "admin"), method, path, params=p, **kw)
             if res.status_code < 300:
                 accepted["n"] += 1
+                if a.code == "tm" and (game().get("game_variables") or {}).get("castle_end_pending"):
+                    # an automatic victory the script stumbled into: its moderator reverts it and
+                    # the game goes on (it would wait for the moderator otherwise: castle/game_end.py)
+                    api("admin", "POST", f"/games/{gid}/tm/victory/revert", params={"faction": "moderator"})
             else:
                 try:
                     why = str(res.json().get("detail"))[:90]

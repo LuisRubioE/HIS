@@ -1349,8 +1349,8 @@ def tm_watch_autowin(db: Session, game: models.CastleGame, user_id: Optional[int
         best = max(vp.get(w, 0) for w in winners)
         winners = [w for w in winners if vp.get(w, 0) == best]
     victory = _tm_declare_victory(db, game, turn, user_id, user_name, {"type": "automatic", "winners": winners}, vp)
-    game.status = "completed"
-    game.completed_at = datetime.now(timezone.utc)
+    from . import game_end
+    game_end.finish(db, game, turn, user_id, user_name, None, why="tm_automatic_victory")
     return victory
 
 
@@ -1436,6 +1436,8 @@ def tm_revert_victory(db: Session, game: models.CastleGame, user_id: Optional[in
                  "player": (v.get("winners") or [None])[0] if v.get("type") == "automatic" else None})
     gv["tm_victory_overruled"] = over
     gv.pop("tm_victory", None)
+    from .game_end import PENDING
+    gv.pop(PENDING, None)            # an end still waiting for the moderator goes too
     _tm_save_gv(db, game, gv)
     game.status = "active"
     game.completed_at = None
@@ -6848,12 +6850,11 @@ def _advance_war_turn(
     new_war = _iew.next_war_turn(war_turn, IE_WAR_MAX_TURN)
 
     if new_war is None:
-        game.status = "completed"
-        game.completed_at = datetime.now(timezone.utc)
-        _log(db, game.id, game.current_turn, user_id, user_name, "game_completed", {
+        from . import game_end
+        done = game_end.finish(db, game, game.current_turn, user_id, user_name, {
             "reason": "great_war_ended", "war_turns_played": war_turn,
-        })
-        return {"halted": False, "completed": True, "current_turn": game.current_turn}
+        }, why="great_war_ended")
+        return {"halted": False, "completed": done, "end_pending": not done, "current_turn": game.current_turn}
 
     gv["war_turn"] = new_war
     game.game_variables = gv
@@ -9614,12 +9615,11 @@ def _advance_turn(
     _log_vp_recap(db, game, old_turn, user_id, user_name)
 
     if victory:
-        game.status = "completed"
-        game.completed_at = datetime.now(timezone.utc)
-        _log(db, game.id, old_turn, user_id, user_name, "game_completed", {
+        from . import game_end
+        done = game_end.finish(db, game, old_turn, user_id, user_name, {
             "reason": "tm_victory", "turns_played": old_turn, "victory": victory,
-        })
-        return {"halted": False, "completed": True, "current_turn": old_turn, "victory": victory}
+        }, why="tm_victory")
+        return {"halted": False, "completed": done, "end_pending": not done, "current_turn": old_turn, "victory": victory}
 
     # Imperial Elegy: once the Great War has been detonated, turns follow the
     # dedicated war track (no diplomacy, no automatic deals).
@@ -9646,19 +9646,17 @@ def _advance_turn(
         new_turn = old_turn + COSY.years_passed(game.game_variables or {})
 
     if game.max_turns and new_turn > game.max_turns:
-        game.status = "completed"
-        game.completed_at = datetime.now(timezone.utc)
-        ng_revealed = 0
         # IE: if the game reaches the end of turn 7 without a Great War, all
-        # National Goals are revealed (and scored manually) at game end.
-        if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war"):
-            ng_revealed = _ie_reveal_all_ng(db, game, old_turn, user_id, user_name)
-        _log(db, game.id, old_turn, user_id, user_name, "game_completed", {
+        # National Goals are revealed (and scored manually) at game end: when
+        # it ends, that is, once its moderator has confirmed it (castle/game_end.py).
+        from . import game_end
+        reveal = "ie_ng" if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war") else None
+        done = game_end.finish(db, game, old_turn, user_id, user_name, {
             "reason": "max_turns_reached",
             "turns_played": old_turn,
-            "ng_revealed": ng_revealed,
-        })
-        return {"halted": False, "completed": True, "current_turn": old_turn}
+            "ng_revealed": 0,
+        }, reveal=reveal, why="max_turns_reached")
+        return {"halted": False, "completed": done, "end_pending": not done, "current_turn": old_turn}
 
     state.current_turn = new_turn
     game.current_turn = new_turn
@@ -11723,6 +11721,9 @@ def advance_turn_manually(
     have passed. Returns the result dict from ``_advance_turn``."""
     if game.status != "active":
         raise ValueError("Game is not active")
+    from .game_end import pending as _end_pending
+    if _end_pending(game):
+        raise ValueError("The game has ended: its moderator confirms the end, or undoes the decision that ended it")
     confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
     if not all(p.passed_current_turn for p in confirmed):
         raise ValueError("All players must pass before the turn can advance")

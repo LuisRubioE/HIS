@@ -37,7 +37,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
@@ -281,6 +281,29 @@ def _mark_acting(db: Session, request: Request, game_id: int) -> None:
         logger.exception("CASTLE acting mark failed (game %s)", game_id)
 
 
+# While a game's end waits for its moderator (castle/game_end.py) the players
+# cannot change it; the chat stays open. The moderator may do anything: confirm,
+# undo, edit, act for a power.
+_OPEN_WHILE_END_PENDING = frozenset({"games.post_message"})
+
+
+def _refuse_while_end_pending(db: Session, request: Request, game_id: int) -> None:
+    game = db.get(m.CastleGame, game_id)
+    if game is None or not (game.game_variables or {}).get("castle_end_pending"):
+        return
+    if _verb_of(request) in _OPEN_WHILE_END_PENDING:
+        return
+    try:
+        user = _caller(db, request)
+    except Exception:          # noqa: BLE001 - the route answers for a bad token
+        user = None
+    if user is None or db.query(m.CastleGamePlayer.id).filter(
+            m.CastleGamePlayer.game_id == game_id, m.CastleGamePlayer.user_id == user.id,
+            m.CastleGamePlayer.faction == "moderator").first():
+        return
+    raise HTTPException(409, "The game has ended: it waits for its moderator to confirm the end")
+
+
 def command_context(request: Request, body: bytes = Depends(request_body),
                     db: Session = Depends(get_db)) -> None:
     """Router dependency: the game's row lock, then the command's context.
@@ -302,6 +325,7 @@ def command_context(request: Request, body: bytes = Depends(request_body),
     except (TypeError, ValueError):
         return
     lock_game(db, game_id)
+    _refuse_while_end_pending(db, request, game_id)
     _mark_acting(db, request, game_id)
     if not recording_enabled():
         return

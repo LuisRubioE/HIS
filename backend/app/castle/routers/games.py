@@ -2811,7 +2811,7 @@ class _UndoIn(BaseModel):
 
 
 def _undo_moderator(db: Session, game_id: int, user) -> castle_models.CastleGame:
-    """The moderator of this game, and only he: not a site admin who does not moderate it."""
+    """The moderator of this game, and no one else: not a site admin who does not moderate it."""
     game = _get_game_or_404(db, game_id)
     if not any(p.user_id == user.id and p.faction == "moderator" for p in game.players):
         raise HTTPException(403, "Only the moderator of this game can undo its decisions")
@@ -2861,6 +2861,27 @@ def moderator_undo(
         raise HTTPException(409, str(e))
     db.commit()
     return out
+
+
+@router.post("/games/{game_id}/moderator/confirm-end")
+def moderator_confirm_end(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The game has ended and waits for its moderator (docs/CASTLE_DESHACER_DISENO.md, 6):
+    confirmed, it ends as it would have, its seed published and what the end
+    reveals revealed. Final: nothing is undone after this."""
+    game = _get_game_or_404(db, game_id)
+    if not any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
+        raise HTTPException(403, "Only the moderator of this game can confirm its end")
+    from .. import game_end
+    try:
+        game_end.confirm(db, game, current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    db.commit()
+    return {"status": game.status}
 
 
 @router.post("/games/{game_id}/admin/snapshot")

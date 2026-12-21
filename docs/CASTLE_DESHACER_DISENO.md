@@ -1,6 +1,6 @@
 # CASTLE: deshacer decisiones (moderador) y fin de partida confirmado
 
-Documento de diseño. Estado: **PR 1, PR 2 y PR 3 implementados** (las recetas se guardan; el moderador deshace desde la bitácora; falta el fin de partida confirmado, PR 4). Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
+Documento de diseño. Estado: **PR 1 a PR 4 implementados** (las recetas se guardan; el moderador deshace desde la bitácora; el fin de partida espera su confirmación). Falta el PR 5: el reproductor y la poda de recetas. Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
 
 Decisiones del propietario (20 dic 2026):
 
@@ -277,4 +277,15 @@ Lo que añadió el PR 1, además de lo previsto: la tabla nueva entra en las cop
 - **Pantalla vieja (12.4, para el deshacer):** el diálogo envía `expect_last`, la decisión más reciente que mostró; si el juego avanzó entretanto, el servidor responde 409 y no cambia nada. La prueba en navegador lo encontró de verdad: en IE, leer `/diplomacy` inicia la fase de forma perezosa y graba una decisión, de modo que un diálogo que decía «2» habría deshecho 3. Para las acciones de los jugadores sigue abierta la opción (c).
 - Las líneas deshechas se ven tachadas para todos, con «undone». La línea `moderator_undo` dice cuántas decisiones y qué rango; desde ella se rehace (deshacer el deshacer), y entonces su rango deja de tacharse y se tacha el suyo.
 - Probado en Chromium con un servidor local: deshacer, el rechazo por pantalla vieja, rehacer, el jugador sin botón; y la prueba `test_a_dialog_shown_before_the_game_moved_on_is_refused`.
+
+## 16. Lo que hizo el PR 4 (el fin confirmado)
+
+- `castle/game_end.py`: `finish()` es la única salida de los cuatro caminos (victoria automática de TM, fase de victoria de TM, fin de la Gran Guerra de IE, último turno). Sin moderador, o con `CASTLE_UNDO=off`, cierra al instante, como antes. Con moderador guarda `castle_end_pending = {turn, why, entry, reveal}` en `game_variables` y escribe `game_end_pending` en la bitácora.
+- Lo que el final revela espera a la confirmación: la semilla (el registrador la publica cuando el estado pasa a `completed`) y, en IE al llegar al último turno sin Gran Guerra, los Objetivos Nacionales (`reveal = "ie_ng"`). La línea `tm_victory` sí se escribe al decidir, como antes; el confeti del ganador espera a la confirmación.
+- Congelación: `commands.command_context` responde 409 a toda escritura de la partida que no sea del moderador, salvo el chat. El moderador puede todo (confirmar, deshacer, editar, actuar por una potencia), menos avanzar el turno, que se rechaza con el final pendiente.
+- `POST /games/{id}/moderator/confirm-end` (solo el moderador de la partida): `game_end_confirmed`, luego lo de siempre (`completed`, `game_completed`, revelaciones, semilla). Después no se puede deshacer nada.
+- Deshacer la decisión que terminó la partida quita `castle_end_pending` con el resto de la receta; revertir la victoria en TM también lo quita.
+- Interfaz: una barra «The game has ended» para todos; para el moderador, el botón «Confirm the end» con aviso de que es definitivo. El botón de deshacer desaparece al completarse.
+- **Efecto en las partidas en curso:** al desplegarlo, toda partida con moderador que termine quedará pendiente hasta que su moderador confirme.
+- Pruebas: `tests/test_game_end_confirm.py` (6) y las de los cuatro caminos (`test_game_endings.py`, `test_seed_lifecycle.py`, `test_tm_victory_log_order.py`), que ahora pasan por la confirmación.
 

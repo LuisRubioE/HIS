@@ -2371,3 +2371,10 @@ body.map-max-on { overflow: hidden; }
 .log-undo-btn { margin-left: auto; padding: 0 .4rem; font-size: .72rem; line-height: 1.4; }
 .undo-warnings { margin: .3rem 0 .3rem 1.1rem; padding: 0; }
 .undo-warnings li { margin: .15rem 0; }
+
+/* The game has ended and waits for its moderator (castle/game_end.py) */
+.end-pending-bar { display: flex; gap: .8rem; align-items: center; justify-content: space-between; margin: 0 0 .8rem;
+  padding: .55rem .8rem; border: 1px solid #b8860b; border-left: 4px solid #b8860b; border-radius: 6px;
+  background: #fff6dc; font-size: .9rem; }
+.end-pending-bar[hidden] { display: none; }
+.end-pending-bar button { flex: none; }

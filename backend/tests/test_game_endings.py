@@ -8,6 +8,8 @@ The code paths that set a game's status to "completed" today:
   4. deck_engine._advance_turn        the last turn of any game (max_turns),
                                       covered through the API in test_seed_lifecycle.py
 The recorder reveals the seed on the status change, whichever path made it.
+In a game with a moderator every path waits for the moderator to confirm the
+end first (castle/game_end.py): nothing is revealed before.
 """
 from app.castle import commands, deck_engine, models as cm
 from app.castle.rng import GameRng
@@ -21,6 +23,18 @@ def _rng_rows(db, gid):
 def _revealed(db, gid):
     return [e.action_data["epoch"] for e in db.query(cm.CastleActionLog)
             .filter_by(game_id=gid, action_type="rng_revealed").order_by(cm.CastleActionLog.sequence_number)]
+
+
+def _pending_then_confirmed(db, admin_api, gid):
+    """The end waits for the moderator, the seed still secret; confirmed, it ends."""
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    assert game.status == "active" and game.game_variables.get("castle_end_pending")
+    assert _revealed(db, gid) == []
+    admin_api("POST", f"/games/{gid}/moderator/confirm-end")
+    db.expire_all()
+    assert db.get(cm.CastleGame, gid).status == "completed"
+    assert "castle_end_pending" not in db.get(cm.CastleGame, gid).game_variables
 
 
 def _engine_command(db, game, verb, fn):
@@ -39,8 +53,7 @@ def test_tm_automatic_victory_reveals_and_the_revert_button_reopens(new_game, ad
     on_map = db.get(cm.CastleGame, g["id"]).game_variables.get("tm_markers") or []
     admin_api("PATCH", f"/games/{g['id']}/variables",
               json={"game_variables": {"tm_board": True, "tm_markers": on_map}}, params={"faction": "moderator"})
-    db.expire_all()
-    assert db.get(cm.CastleGame, g["id"]).status == "completed"
+    _pending_then_confirmed(db, admin_api, g["id"])
     assert _revealed(db, g["id"]) == [0]
     monkeypatch.undo()
 
@@ -55,7 +68,7 @@ def test_tm_automatic_victory_reveals_and_the_revert_button_reopens(new_game, ad
     assert GameRng(bytes(rows[1].seed), 1, 0).dice(2) == r["results"]
 
 
-def test_tm_victory_phase_reveals(new_game, db, monkeypatch):
+def test_tm_victory_phase_reveals(new_game, admin_api, db, monkeypatch):
     g = new_game("tm")
     game = db.get(cm.CastleGame, g["id"])
     # Path 2: the Victory Determination Phase names a winner at the end of a turn.
@@ -64,13 +77,13 @@ def test_tm_victory_phase_reveals(new_game, db, monkeypatch):
                         lambda *a, **k: {"type": "phase", "winners": ["france"]})
     out = _engine_command(db, game, "test.advance_turn",
                           lambda: deck_engine._advance_turn(db, game, None, "test", game.current_turn))
-    assert out.get("completed") is True
-    assert db.get(cm.CastleGame, g["id"]).status == "completed"
+    assert out.get("completed") is False and out.get("end_pending") is True
+    _pending_then_confirmed(db, admin_api, g["id"])
     assert _revealed(db, g["id"]) == [0]
     assert _rng_rows(db, g["id"])[0].revealed_at is not None
 
 
-def test_ie_end_of_the_great_war_reveals(new_game, db):
+def test_ie_end_of_the_great_war_reveals(new_game, admin_api, db):
     g = new_game("ie")
     game = db.get(cm.CastleGame, g["id"])
     # Path 3: the Great War's last turn is over.
@@ -79,11 +92,11 @@ def test_ie_end_of_the_great_war_reveals(new_game, db):
     db.commit()
     _engine_command(db, game, "test.advance_turn",
                     lambda: deck_engine._advance_turn(db, game, None, "test", game.current_turn))
-    assert db.get(cm.CastleGame, g["id"]).status == "completed"
+    _pending_then_confirmed(db, admin_api, g["id"])
     assert _revealed(db, g["id"]) == [0]
 
 
-def test_a_game_that_never_rolled_has_nothing_to_reveal(new_game, db):
+def test_a_game_that_never_rolled_has_nothing_to_reveal(new_game, admin_api, db):
     """A game whose seed was never opened ends without a reveal entry (and
     without error)."""
     g = new_game("ie")
@@ -95,7 +108,7 @@ def test_a_game_that_never_rolled_has_nothing_to_reveal(new_game, db):
     db.commit()
     _engine_command(db, game, "test.advance_turn",
                     lambda: deck_engine._advance_turn(db, game, None, "test", game.current_turn))
-    assert db.get(cm.CastleGame, g["id"]).status == "completed"
+    _pending_then_confirmed(db, admin_api, g["id"])
     assert _revealed(db, g["id"]) == []
 
 
