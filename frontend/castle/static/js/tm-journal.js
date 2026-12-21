@@ -99,6 +99,7 @@ const DRAW_TYPES = new Set(['home_card_dealt', 'tm_card_draw_rolls', 'cards_deal
 const ENDS = { tm_dipl_done: 'headlines', headlines_phase_completed: 'spring', tm_spring_done: 'action' };
 
 const PLAY = new Set(['play_ops', 'play_event']);
+const ORDER = ['muslim', 'portugal', 'spain', 'france'];   // the order of the impulses (11.0)
 const RESOURCE_TYPES = new Set(['naval', 'caravan', 'treasure']);
 // Response and Combat cards (TM-042 to TM-062) are played out of turn (games/tm/impulses.py)
 function outOfTurn(d) {
@@ -113,6 +114,10 @@ function outOfTurn(d) {
 export function groupTmJournal(entries, { isStruck = () => false } = {}) {
   const groups = [];
   let turn = null, phase = null, cur = null, imp = null, impN = 0, next = null;
+  // the impulse's number as the table counts it (the owner, 21 Dec 2026): the Muslim's 1,
+  // Portugal's 1, Spain's 1, France's 1, then the Muslim's 2... A player who passed and
+  // plays again takes the number of the round under way, not his own count.
+  let round = 0, prevIdx = null;
   const open = (g) => { groups.push(g); cur = g; return g; };
   const phaseGroup = (p) => open({ id: `t${turn}-${p}`, turn, phase: p, kind: 'phase', lines: [] });
   let waiting = false;                      // a phase begun by the line before, its group not opened yet
@@ -121,7 +126,7 @@ export function groupTmJournal(entries, { isStruck = () => false } = {}) {
     const d = e.action_data || {};
     const t = e.turn_number || turn || 1;
     if (t !== turn) {                       // a new turn starts with its Card Draw
-      turn = t; phase = 'draw'; imp = null; impN = 0; next = null; waiting = false;
+      turn = t; phase = 'draw'; imp = null; impN = 0; next = null; waiting = false; round = 0; prevIdx = null;
       draw = phaseGroup('draw'); drawTail = false;
     }
     if (drawTail && DRAW_TYPES.has(e.action_type)) { draw.lines.push(e); continue; }
@@ -145,6 +150,7 @@ export function groupTmJournal(entries, { isStruck = () => false } = {}) {
         else if (imp.closed) start = !oot || !next || d.faction === next;
         else start = !oot;                  // a second card of the same player: a new impulse (Italian Renaissance)
         if (!start && imp && resource && imp.faction === d.faction) imp.extra.push(e);
+        else if (!start && imp && imp.start !== e) imp.others.push(e);   // a response, a second card
       } else if (e.action_type === 'player_passed') {
         if (imp && !imp.closed && imp.faction === d.faction && d.auto) imp.autoPass = true;   // played the last card
         else start = true;
@@ -156,8 +162,13 @@ export function groupTmJournal(entries, { isStruck = () => false } = {}) {
     }
     if (start) {
       impN += 1; waiting = false;
-      imp = open({ id: `t${turn}-i${impN}`, turn, phase, kind: 'impulse', n: impN, faction: d.faction, start: e,
-        extra: [], lines: [], closed: e.action_type === 'player_passed' });
+      const idx = ORDER.indexOf(d.faction);
+      const bonus = imp && !imp.closed && imp.faction === d.faction;     // Italian Renaissance: the same round
+      if (prevIdx === null) round = 1;
+      else if (!bonus && idx <= prevIdx) round += 1;
+      prevIdx = idx;
+      imp = open({ id: `t${turn}-i${impN}`, turn, phase, kind: 'impulse', n: round, seq: impN, faction: d.faction, start: e,
+        extra: [], others: [], lines: [], closed: e.action_type === 'player_passed' });
       if (imp.closed) next = null;
     } else if (waiting && !(ENDS[e.action_type] && PHASES[ENDS[e.action_type]].rank <= PHASES[phase].rank)) {
       // (a phase closed again, by hand, stays with the phase it closes)
@@ -204,6 +215,12 @@ function impulseSummary(g, tagCard) {
   else s = `played ${card(g.start)} as an event${d.ops_used ? ` (+${d.ops_used} CP)` : ''}`;
   if (g.extra.length) s += ` + ${g.extra.map(card).join(' + ')}`;
   if (g.autoPass) s += ', then passes (empty hand)';
+  // an impulse may hold many things: the other cards played in it, by him or by others
+  const others = g.others || [];
+  if (others.length) {
+    const who = (x) => x.action_data?.faction && x.action_data.faction !== g.faction ? ` (${esc(LABEL[x.action_data.faction] || x.action_data.faction)})` : '';
+    s += ` · also ${others.slice(0, 3).map(x => card(x) + who(x)).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}`;
+  }
   return s;
 }
 

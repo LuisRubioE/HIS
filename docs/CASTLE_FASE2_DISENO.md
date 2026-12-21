@@ -1503,3 +1503,29 @@ siguen con «Recent Actions» y sus cinco últimas líneas). El servidor no camb
   nivel elegido y las líneas nuevas siguen en dorado; el texto escrito sin enviar sobrevive a las
   recargas silenciosas; el botón «Search the whole journal» abre el diario completo con sus filtros.
   También para los observadores.
+
+## 53. TM e IE: el catálogo de cartas en el código (21 de diciembre)
+
+El responsable: «quitemos el CSV para TM e IE, hardcodeado (que sigan saliendo en el Card Manifest)».
+Un cambio en una carta de estos juegos es un cambio de sus reglas, que se programa igual; tener la
+carta en un CSV aparte solo abría la puerta a que el número de la base y el del código no coincidieran
+(Witchcraft con 2 CP en la base y 4 en la carta impresa).
+
+- `backend/app/castle/games/tm/catalog.json` (200 cartas) y `games/ie/catalog.json` (171): una fila por
+  carta, con las columnas del CSV del Card Manifest **menos el texto**. Salen del catálogo de staging del
+  21 de diciembre.
+- **Los textos no entran en este repositorio, que es público.** Viven en la base de datos; para TM e IE la
+  importación CSV del Card Manifest cambia solo la columna `description` de las cartas que el código
+  conoce y no lee las demás columnas.
+- `castle/catalog_code.py` escribe el catálogo en `castle_cards` al arrancar el servidor (no en las
+  pruebas, que siembran su propio catálogo). Casa cada carta por su código y la actualiza en su sitio
+  (las partidas conservan sus copias) sin tocar su texto. Una carta que esté en la base y no en el
+  archivo se deja y se avisa en el registro.
+- El borrado de cartas rechaza TM e IE; el Card Manifest las sigue listando. VQ, PIP y CoS no cambian.
+- Antes de desplegar: comparar los números del catálogo de producción con estos archivos, porque al
+  arrancar el código manda.
+
+**El diario**: el número de impulso es el de la ronda, como lo cuenta la mesa (el 1 del Musulmán, el 1 de
+Portugal, el 1 de España, el 1 de Francia, luego el 2 del Musulmán…); quien pasó y vuelve a jugar toma el
+número de la ronda en curso. La cabecera de un impulso nombra también las demás cartas jugadas en él
+(respuestas de otros, una segunda carta), hasta tres y «and N more».

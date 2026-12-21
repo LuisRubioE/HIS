@@ -1093,6 +1093,27 @@ def _castle_tm_set_aside():
         logger.error("TM set-aside backfill failed: %s", e)
 
 
+def _castle_catalog_sync():
+    """TM and IE: their card catalogues are kept in the code (castle/catalog_code.py) and
+    written into the database at start. Not in the tests, which seed their own."""
+    if os.getenv("ENVIRONMENT", "development").lower() == "test":
+        return
+    try:
+        from .database import SessionLocal
+        from .castle import catalog_code
+        db = SessionLocal()
+        try:
+            for g, (added, updated, extra) in catalog_code.sync_all(db).items():
+                if added or updated:
+                    logger.info("CASTLE catalogue %s: %d cards added, %d updated from the code", g, added, updated)
+                if extra:
+                    logger.warning("CASTLE catalogue %s: cards in the database but not in the code: %s", g, extra)
+        finally:
+            db.close()
+    except Exception as e:
+        logger.error("CASTLE catalogue sync failed: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _migrate_schema()
@@ -1100,6 +1121,7 @@ async def lifespan(app: FastAPI):
     _bootstrap_admin()
     _backfill_skill()
     _castle_tm_set_aside()
+    _castle_catalog_sync()
     yield
 
 

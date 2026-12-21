@@ -66,6 +66,51 @@ def _opt_multiline(val: str) -> Optional[str]:
     return s or None
 
 
+def row_fields(row: dict) -> dict:
+    """The catalogue fields of one row (CSV columns; the code's catalogues use the same)."""
+    name = str(row.get("name", "") or "").strip()
+    if not name:
+        raise ValueError("name is required")
+    deck_type = (_opt_str(row.get("deck_type", "main")) or "main").lower()
+    if deck_type not in VALID_DECK_TYPES:
+        raise ValueError(f"deck_type must be one of {sorted(VALID_DECK_TYPES)}")
+
+    after_event = (_opt_str(row.get("after_event_action", "discard")) or "discard").lower()
+    if after_event not in VALID_AFTER_EVENT:
+        raise ValueError(f"after_event_action must be one of {sorted(VALID_AFTER_EVENT)}")
+
+    card_type = _opt_str(row.get("type", ""))
+    if card_type:
+        card_type = card_type.lower()
+        if card_type not in VALID_CARD_TYPES:
+            raise ValueError(f"type must be one of {sorted(VALID_CARD_TYPES)}")
+
+    # Derive legacy booleans from card_type for backward compat
+    is_home     = card_type == "home" if card_type else _bool(row.get("is_home_card", "FALSE"))
+    is_mandatory = card_type == "mandatory" if card_type else _bool(row.get("mandatory_event", "FALSE"))
+
+    # PIP aligned cards: optional faction code (stored lowercase).
+    aligned = _opt_str(row.get("aligned_faction", ""))
+    aligned_faction = aligned.lower() if aligned else None
+
+    return dict(
+        name                = name,
+        description         = _opt_multiline(row.get("description", "")),
+        card_type           = card_type,
+        deck_type           = deck_type,
+        ops_value           = _int(row.get("ops_value", "0"), 0),
+        ops_value_headline  = _opt_int(row.get("ops_value_headline", "")),
+        is_home_card        = is_home,
+        home_card_faction   = _opt_str(row.get("home_card_faction", "")),
+        home_card_condition = _opt_str(row.get("home_card_condition", "")),
+        available_from_turn = _int(row.get("available_from_turn", "1"), 1),
+        available_condition = _opt_str(row.get("available_condition", "")),
+        after_event_action  = after_event,
+        mandatory_event     = is_mandatory,
+        aligned_faction     = aligned_faction,
+    )
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.get("/cards", response_model=List[CastleCardOut])
@@ -130,8 +175,11 @@ async def import_cards(
 ):
     if current_user.role != his_models.UserRole.admin:
         raise HTTPException(403, "Admin only")
-
+    from .. import catalog_code
     content = await file.read()
+    if catalog_code.coded(game_type_code):
+        return _import_texts(db, game_type_code, content.decode("utf-8-sig"))
+
     text = content.decode("utf-8-sig")
 
     reader = csv.DictReader(io.StringIO(text))
@@ -141,50 +189,10 @@ async def import_cards(
     for lineno, row in enumerate(reader, start=2):
         try:
             natural_id = row.get("card_natural_id", "").strip()
-            name       = row.get("name", "").strip()
             if not natural_id:
                 raise ValueError("card_natural_id is required")
-            if not name:
-                raise ValueError("name is required")
 
-            deck_type = (_opt_str(row.get("deck_type", "main")) or "main").lower()
-            if deck_type not in VALID_DECK_TYPES:
-                raise ValueError(f"deck_type must be one of {sorted(VALID_DECK_TYPES)}")
-
-            after_event = (_opt_str(row.get("after_event_action", "discard")) or "discard").lower()
-            if after_event not in VALID_AFTER_EVENT:
-                raise ValueError(f"after_event_action must be one of {sorted(VALID_AFTER_EVENT)}")
-
-            card_type = _opt_str(row.get("type", ""))
-            if card_type:
-                card_type = card_type.lower()
-                if card_type not in VALID_CARD_TYPES:
-                    raise ValueError(f"type must be one of {sorted(VALID_CARD_TYPES)}")
-
-            # Derive legacy booleans from card_type for backward compat
-            is_home     = card_type == "home" if card_type else _bool(row.get("is_home_card", "FALSE"))
-            is_mandatory = card_type == "mandatory" if card_type else _bool(row.get("mandatory_event", "FALSE"))
-
-            # PIP aligned cards: optional faction code (stored lowercase).
-            aligned = _opt_str(row.get("aligned_faction", ""))
-            aligned_faction = aligned.lower() if aligned else None
-
-            fields = dict(
-                name                = name,
-                description         = _opt_multiline(row.get("description", "")),
-                card_type           = card_type,
-                deck_type           = deck_type,
-                ops_value           = _int(row.get("ops_value", "0"), 0),
-                ops_value_headline  = _opt_int(row.get("ops_value_headline", "")),
-                is_home_card        = is_home,
-                home_card_faction   = _opt_str(row.get("home_card_faction", "")),
-                home_card_condition = _opt_str(row.get("home_card_condition", "")),
-                available_from_turn = _int(row.get("available_from_turn", "1"), 1),
-                available_condition = _opt_str(row.get("available_condition", "")),
-                after_event_action  = after_event,
-                mandatory_event     = is_mandatory,
-                aligned_faction     = aligned_faction,
-            )
+            fields = row_fields(row)
 
             existing = db.query(castle_models.CastleCard).filter(
                 castle_models.CastleCard.game_type_code == game_type_code,
@@ -214,6 +222,32 @@ async def import_cards(
     return {"added": added, "updated": updated, "errors": errors}
 
 
+def _import_texts(db: Session, game_type_code: str, text: str) -> dict:
+    """TM and IE (castle/catalog_code.py): their cards are defined in the code, all but the
+    text, which stays out of the public repository. The CSV changes only the text of cards
+    the code knows; its other columns are not read."""
+    updated, errors = 0, []
+    have = {c.card_natural_id: c for c in db.query(castle_models.CastleCard)
+            .filter(castle_models.CastleCard.game_type_code == game_type_code)}
+    for lineno, row in enumerate(csv.DictReader(io.StringIO(text)), start=2):
+        nid = (row.get("card_natural_id") or "").strip()
+        if "description" not in row:
+            errors.append(f"Row {lineno}: no description column (only the text is imported for {game_type_code.upper()})")
+            continue
+        card = have.get(nid)
+        if card is None:
+            errors.append(f"Row {lineno}: {nid or 'no card_natural_id'} is not a {game_type_code.upper()} card of the code")
+            continue
+        new = _opt_multiline(row.get("description", ""))
+        if card.description != new:
+            card.description = new
+            updated += 1
+    if errors and not updated:
+        raise HTTPException(422, detail="\n".join(errors))
+    db.commit()
+    return {"added": 0, "updated": updated, "errors": errors}
+
+
 _STATE_WORDS = {"in_deck": "in a deck", "in_hand": "in a hand", "discarded": "discarded",
                 "removed": "removed from play", "in_play": "in play"}
 
@@ -231,6 +265,9 @@ def delete_card(
     then those copies are taken out of every game first, with a journal note."""
     if current_user.role != his_models.UserRole.admin:
         raise HTTPException(403, "Admin only")
+    from .. import catalog_code
+    if catalog_code.coded(game_type_code):
+        raise HTTPException(400, f"The {game_type_code.upper()} cards are defined in the code: they are not deleted here")
 
     card = db.query(castle_models.CastleCard).filter(
         castle_models.CastleCard.game_type_code == game_type_code,

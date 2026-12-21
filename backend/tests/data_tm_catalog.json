@@ -475,7 +475,7 @@
 "card_natural_id": "TM-048",
 "name": "Ambush",
 "card_type": "response",
-"ops_value": 3,
+"ops_value": 2,
 "ops_value_headline": null,
 "available_from_turn": 1,
 "after_event_action": "discard",
