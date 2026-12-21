@@ -3511,20 +3511,10 @@ function renderHand(cards, game) {
     empty.style.marginTop = '.5rem';
     empty.textContent = 'Hand is empty.';
     sec.appendChild(empty);
+  } else if (!isModerator && game.game_type_code === 'tm') {
+    sec.appendChild(_tmHandDock(cards, game));     // TM: the hand as a row of cards
   } else if (!isModerator) {
-    for (const inst of cards) {
-      const cardEl = buildHandCard(inst, game);
-      // TM: the printed card on top (the owner's mock-up, 21 Dec 2026); gone if there is no image
-      const nid = inst.card && inst.card.card_natural_id;
-      if (game.game_type_code === 'tm' && nid && /^TM-\d+$/.test(nid)) {
-        const img = document.createElement('img');
-        img.className = 'hand-card-img'; img.loading = 'lazy'; img.alt = inst.card.name || nid;
-        img.src = `/castle/static/img/tm-cards/${nid}.webp`;
-        img.addEventListener('error', () => img.remove());
-        cardEl.prepend(img);
-      }
-      sec.appendChild(cardEl);
-    }
+    for (const inst of cards) sec.appendChild(buildHandCard(inst, game));
   }
 
   // National Goals live in their own box, below the hand.
@@ -6997,6 +6987,106 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
     await loadGameDetail(currentGameId);
   } catch (err) { if (errEl) errEl.textContent = err.message; }
 }
+
+// ── TM: the hand as a row of cards (the owner's mock-up, 21 Dec 2026) ─────────
+// The printed cards side by side under the map, grouped (home cards, cards to
+// play, response and combat cards, resources). A card that cannot be played now
+// is greyed. A click opens it above the row: the card large, its text and the
+// buttons buildHandCard gives it (the same element as before, so every play keeps
+// its own flow). One card open at a time; it stays open over a refresh of the
+// hand while it is still there. Closed by its ✕, Escape, a click on the same card
+// or a click elsewhere on the table (not in a dialog the card opened).
+let _tmDockSel = null;
+const _TM_DOCK_GROUPS = ['home', 'play', 'resp', 'res'];
+function _tmDockGroup(c) {
+  const t = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+  if (t === 'home') return 'home';
+  if (t === 'response' || t === 'combat') return 'resp';
+  if (t === 'treasure' || t === 'naval' || t === 'caravan') return 'res';
+  return 'play';
+}
+function _tmDockKind(c) {
+  const t = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+  const name = { home: 'Home', mandatory: 'Mandatory', event: 'Event', response: 'Response', combat: 'Combat',
+    treasure: 'Treasure', naval: 'Naval', caravan: 'Caravan', cp: 'CP' }[t] || t;
+  return (c.ops_value || c.ops_value === 0) && !['response', 'combat'].includes(t) ? `${name} · ${c.ops_value}` : name;
+}
+function _tmDockOpen(id) {
+  const dock = document.querySelector('.tm-dock');
+  _tmDockSel = id;
+  if (!dock) return;
+  dock.querySelectorAll('.tm-dock-card').forEach(t => {
+    const on = t.dataset.instId === id;
+    t.classList.toggle('is-sel', on); t.setAttribute('aria-expanded', on ? 'true' : 'false');
+  });
+  let shown = null;
+  dock.querySelectorAll('.tm-dock-full').forEach(f => { f.hidden = f.dataset.instId !== id; if (!f.hidden) shown = f; });
+  if (!shown) { _tmDockSel = null; return; }
+  // over the card's place in the row, inside the dock; above it, or below when the
+  // row is near the top of the window
+  const t = dock.querySelector(`.tm-dock-card[data-inst-id="${id}"]`);
+  const dr = dock.getBoundingClientRect(), tr = t.getBoundingClientRect();
+  const w = shown.offsetWidth;
+  shown.style.left = Math.max(0, Math.min(tr.left - dr.left - 8, dock.clientWidth - w)) + 'px';
+  const below = dr.top < shown.offsetHeight + 70;
+  shown.classList.toggle('is-below', below);
+  const pr = shown.getBoundingClientRect();
+  if (pr.bottom > window.innerHeight || pr.top < 0) shown.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function _tmHandDock(cards, game) {
+  const dock = el('div', 'tm-dock');
+  const row = el('div', 'tm-dock-row');
+  row.setAttribute('aria-label', 'Your hand');
+  dock.appendChild(row);
+  const ids = new Set();
+  for (const g of _TM_DOCK_GROUPS) {
+    const these = cards.filter(i => _tmDockGroup(i.card || {}) === g);
+    if (!these.length) continue;
+    const grp = el('div', 'tm-dock-group');
+    row.appendChild(grp);
+    for (const inst of these) {
+      const c = inst.card, nid = c.card_natural_id || '', id = String(inst.id);
+      ids.add(id);
+      const tp = activeFaction !== 'moderator' ? inst.tm_play : null;
+      const idle = !!(tp && tp.ops && tp.event);       // nothing it can do now
+      const t = el('button', `tm-dock-card k-${g}${idle ? ' is-idle' : ''}`);
+      t.type = 'button'; t.dataset.instId = id; t.setAttribute('aria-expanded', 'false');
+      t.title = idle ? `${c.name}: not playable now` : c.name;
+      const pic = /^TM-\d+$/.test(nid) ? `/castle/static/img/tm-cards/${nid}.webp` : '';
+      t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${esc(c.name)}</span></span>
+        <span class="tm-dock-name">${esc(c.name)}</span><span class="tm-dock-kind">${esc(_tmDockKind(c))}</span>`;
+      const im = t.querySelector('img');
+      if (im) { t.classList.add('has-pic'); im.addEventListener('error', () => { im.remove(); t.classList.remove('has-pic'); }); }
+      t.addEventListener('click', (e) => { e.stopPropagation(); _tmDockOpen(_tmDockSel === id ? null : id); });
+      grp.appendChild(t);
+      // the card open: the same element the hand always had, with the card large
+      const full = buildHandCard(inst, game);
+      full.classList.add('tm-dock-full'); full.hidden = true; full.dataset.instId = id;
+      full.setAttribute('role', 'dialog'); full.setAttribute('aria-label', c.name);
+      full.querySelector('.hand-card-desc')?.classList.add('visible');
+      const x = el('button', 'btn-ghost btn-sm tm-dock-x'); x.type = 'button'; x.textContent = '✕'; x.title = 'Close';
+      x.addEventListener('click', (e) => { e.stopPropagation(); _tmDockOpen(null); });
+      full.prepend(x);
+      if (pic) {
+        const big = document.createElement('img');
+        big.className = 'tm-dock-big'; big.src = pic; big.alt = c.name; big.loading = 'lazy';
+        big.addEventListener('error', () => big.remove());
+        full.prepend(big);
+      }
+      dock.appendChild(full);
+    }
+  }
+  if (_tmDockSel && ids.has(_tmDockSel)) requestAnimationFrame(() => _tmDockOpen(_tmDockSel));
+  else _tmDockSel = null;
+  return dock;
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && _tmDockSel) _tmDockOpen(null); });
+document.addEventListener('click', (e) => {
+  if (!_tmDockSel || !(e.target instanceof Element)) return;
+  if (e.target.closest('.tm-dock-full, .tm-dock-card')) return;
+  // only a click on the table itself: a dialog the card opened lives outside it
+  if (e.target.closest('#tm-shell, .game-layout')) _tmDockOpen(null);
+});
 
 const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: 'Macedonian discard', headlines_committed: 'headline', election_committed: 'election', chivalry_committed: 'Chivalry Tournament' };
 // TM mandatory FOREIGN WARS: played as active event AND CP, they stay on the
@@ -12500,6 +12590,7 @@ function _tmTagCardsInLog(e, html) {
   const ROWS = '.hand-card-header, .pile-card-name, .active-event-name, .tm-resp-row, .cos-offer-card';
   const idOf = (t) => {
     if (!(t instanceof Element) || !currentGame || currentGame.game_type_code !== 'tm') return null;
+    if (t.closest('.tm-dock-full, .tm-dock-card')) return null;   // the hand's row shows the card itself
     const a = t.closest('[data-tmcard]');
     if (a) return _tmPic(a.dataset.tmcard.slice(3)) ? a.dataset.tmcard : null;
     const row = t.closest(ROWS);

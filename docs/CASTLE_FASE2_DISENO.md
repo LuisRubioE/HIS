@@ -1529,3 +1529,16 @@ carta en un CSV aparte solo abría la puerta a que el número de la base y el de
 Portugal, el 1 de España, el 1 de Francia, luego el 2 del Musulmán…); quien pasó y vuelve a jugar toma el
 número de la ronda en curso. La cabecera de un impulso nombra también las demás cartas jugadas en él
 (respuestas de otros, una segunda carta), hasta tres y «and N more».
+
+## 54. TM: la mano como franja de cartas (21 de diciembre)
+
+La mano de un jugador de TM ya no es una columna de fichas: es una franja de cartas impresas bajo el mapa,
+en grupos (cartas de casa; cartas para jugar; respuesta y combate; recursos). Una carta que ahora no puede
+jugarse sale atenuada (el servidor lo dice en `tm_play`). Un clic abre la carta encima de su sitio: la carta
+grande, su nombre, valor y los botones que ya daba la mano (el mismo elemento, así que cada jugada sigue su
+flujo). El texto no se repite junto a la imagen; solo se muestra si no hay imagen. Se cierra con ✕, Escape,
+otro clic en la carta o un clic en la mesa (no en un diálogo que la carta abrió). La ficha de la carta pasa
+del ratón dentro de la franja: la carta ya está a la vista. El moderador sigue con su visor de manos.
+
+De paso: con la mesa de TM la cabecera deja de ser fija, y su filete inferior quedaba suelto a media página;
+ahora la cabecera es `position: relative` y el filete vuelve a su sitio.

@@ -2427,7 +2427,7 @@ body.map-max-on { overflow: hidden; }
 /* ==================================================== TM: the page as one table (tm-shell.js) */
 body.tm-shell-on main { max-width: 1880px; }
 /* the site's masthead scrolls away: the top bar of the game sticks instead, then the boards' row */
-body.tm-shell-on .castle-header { position: static; }
+body.tm-shell-on .castle-header { position: relative; }   /* not sticky; still the anchor of its ::after rule */
 .tm-shell .game-head { margin: -2.4rem 0 .7rem; padding: .55rem 0 .6rem; align-items: center; gap: .4rem 1rem; }
 .tm-shell .game-head > .back-link { flex-basis: auto; order: 0; margin-right: .2rem; }
 .tm-shell .game-head-title { flex: 0 1 auto; min-width: 0; }
@@ -2467,19 +2467,56 @@ body.tm-shell-on .castle-header { position: static; }
 .tm-shell #tm-tabs .pip-tabbar { position: sticky; top: var(--tm-bar-h, 2.6rem); z-index: 40; background: var(--paper); align-items: center; }
 .tm-back-map { margin-left: auto; align-self: center; }
 
-/* the hand under the map: cards side by side */
-.tm-shell-hand #hand-section { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .6rem; align-items: start; }
-.tm-shell-hand #hand-section > :not(.hand-card) { grid-column: 1 / -1; }
-.tm-shell-hand #hand-section > .hand-card { margin: 0; }
+/* the hand under the map: a row of cards (castle-app.js _tmHandDock) */
+.tm-dock { position: relative; margin: .5rem 0 .3rem; padding: .35rem .5rem .45rem; border: 1px solid var(--line-strong);
+  border-radius: 8px; background: var(--paper); }
+.tm-dock-row { display: flex; align-items: flex-end; gap: .6rem; overflow-x: auto; padding: .75rem .2rem .1rem; }
+.tm-dock-group { display: flex; align-items: flex-end; gap: .55rem; padding-right: .6rem; border-right: 1px dashed var(--line-strong); }
+.tm-dock-group:last-child { border-right: 0; padding-right: 0; }
+.tm-dock-card { flex: none; width: 86px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.tm-dock-face { display: block; position: relative; width: 86px; height: 120px; border-radius: 6px; overflow: hidden;
+  background: var(--vellum); border: 1px solid var(--line-strong); box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .12s, box-shadow .12s; }
+.tm-dock-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tm-dock-face-txt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: .35rem; text-align: center;
+  font-family: var(--serif); font-size: .82rem; line-height: 1.15; color: var(--ink-soft); }
+.tm-dock-card.has-pic .tm-dock-face-txt { display: none; }
+.tm-dock-card:hover .tm-dock-face, .tm-dock-card:focus-visible .tm-dock-face { transform: translateY(-3px); }
+.tm-dock-card:focus-visible { outline: none; }
+.tm-dock-card:focus-visible .tm-dock-face { box-shadow: 0 0 0 2px var(--ink), 0 4px 10px rgba(0,0,0,.3); }
+.tm-dock-card.is-sel .tm-dock-face { transform: translateY(-9px); box-shadow: 0 0 0 3px var(--pc, var(--rubric)), 0 6px 14px rgba(0,0,0,.35); }
+.tm-dock-name { display: block; margin-top: .25rem; font-size: .74rem; line-height: 1.15; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-dock-kind { display: block; font-size: .62rem; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-dock-card.k-home .tm-dock-kind { color: var(--leaf-ink, #5b6b2a); }
+.tm-dock-card.k-resp .tm-dock-kind { color: var(--steel, #24507a); }
+.tm-dock-card.k-res .tm-dock-kind { color: var(--rubric); }
+.tm-dock-card.is-idle .tm-dock-face { filter: grayscale(.75) opacity(.55); }
+.tm-dock-card.is-idle .tm-dock-name { color: var(--ink-faint); }
+/* the card open, above its place in the row (below when the row is near the top) */
+.tm-dock-full.hand-card { position: absolute; bottom: calc(100% + .4rem); z-index: 60; width: min(500px, 100%); margin: 0;
+  box-shadow: 0 10px 30px rgba(33,28,22,.3); display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: .8rem; align-items: start; }
+.tm-dock-full.hand-card[hidden] { display: none; }
+.tm-dock-full.hand-card:hover { transform: none; }
+.tm-dock-full.is-below { bottom: auto; top: calc(100% + .4rem); }
+.tm-dock-full > :not(.tm-dock-big) { grid-column: 2; }
+.tm-dock-full > .tm-dock-x { position: absolute; top: .3rem; right: .3rem; z-index: 2; padding: .05rem .4rem; }
+.tm-dock-full .hand-card-header { padding-right: 1.8rem; }
+.tm-dock-full .hand-card-desc { font-size: .9rem; max-height: 14rem; overflow-y: auto; }
+/* the printed card already carries its text; the text alone only when there is no picture */
+.tm-dock-full:has(.tm-dock-big) .hand-card-desc { display: none; }
+.tm-dock-big { grid-column: 1; grid-row: 1 / span 8; width: 210px; border-radius: 7px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+.tm-dock-full:not(:has(.tm-dock-big)) { grid-template-columns: minmax(0, 1fr); }
+.tm-dock-full:not(:has(.tm-dock-big)) > * { grid-column: 1; }
+@media (max-width: 560px) {
+  .tm-dock-full.hand-card { grid-template-columns: minmax(0, 1fr); }
+  .tm-dock-full > * { grid-column: 1 !important; }
+  .tm-dock-big { grid-row: auto; width: min(260px, 100%); margin: 0 auto .4rem; }
+}
 
 @media (max-width: 1100px) {
   .tm-shell-grid { grid-template-columns: 1fr; }
   .tm-shell-side { position: static; max-height: none; overflow: visible; }
   .tm-pills { justify-content: flex-start; }
 }
-.hand-card-img { display: none; }
-.tm-shell-hand .hand-card-img { display: block; width: 100%; max-width: 210px; margin: 0 auto .45rem; border-radius: 8px;
-  box-shadow: 0 2px 6px rgba(0,0,0,.18); }
 
 /* ==================================================== TM: the journal by level and by impulse (tm-journal.js) */
 .tmj-levels { display: flex; align-items: center; gap: .25rem; margin: 0 0 .55rem; flex-wrap: wrap; }
