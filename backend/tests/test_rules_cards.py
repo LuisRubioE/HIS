@@ -92,10 +92,10 @@ def test_passing_over_the_admin_limit():
     assert why.startswith("Court Intrigues") and ex == 0
 
 
-def test_the_catalogue_export_is_public_and_imports_back_unchanged(client, users, db):
-    """GET /api/castle/cards/export (public, the owner's decision of 1 December 2026):
-    the CSV in the import's columns; importing it back changes nothing (PIP: TM and IE
-    are not imported, their cards are in the code)."""
+def test_the_catalogue_export_needs_a_session_and_imports_back_unchanged(client, users, db):
+    """GET /api/castle/cards/export (signed-in users only, the owner's decision of 21
+    December 2026; it was public): the CSV in the import's columns; importing it back
+    changes nothing (PIP: TM and IE are not imported, their cards are in the code)."""
     import csv
     import io
     from app.castle import models as cm
@@ -103,16 +103,19 @@ def test_the_catalogue_export_is_public_and_imports_back_unchanged(client, users
                          description="Line one\nLine two", card_type="event", deck_type="main", ops_value=3,
                          ops_value_headline=4, after_event_action="remove", available_from_turn=2))
     db.commit()
-    r = client.get("/api/castle/cards/export", params={"game_type": "pip"})
+    assert client.get("/api/castle/cards/export", params={"game_type": "pip"}).status_code == 401
+    assert client.get("/api/castle/cards/export", params={"game_type": "pip", "format": "json"}).status_code == 401
+    h = {"Authorization": f"Bearer {users['p1']['token']}"}                # any signed-in user
+    r = client.get("/api/castle/cards/export", params={"game_type": "pip"}, headers=h)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     rows = {x["card_natural_id"]: x for x in csv.DictReader(io.StringIO(r.text))}
     assert rows["PIP-EXP1"]["description"] == "Line one\nLine two" and rows["PIP-EXP1"]["ops_value_headline"] == "4"
-    js = client.get("/api/castle/cards/export", params={"game_type": "pip", "format": "json"}).json()
+    js = client.get("/api/castle/cards/export", params={"game_type": "pip", "format": "json"}, headers=h).json()
     assert any(x["card_natural_id"] == "PIP-EXP1" and x["type"] == "event" for x in js)
-    before = client.get("/api/castle/cards/export", params={"game_type": "pip"}).text
+    before = client.get("/api/castle/cards/export", params={"game_type": "pip"}, headers=h).text
     res = client.post("/api/castle/admin/cards/import", data={"game_type_code": "pip"},
                       files={"file": ("pip.csv", before.encode(), "text/csv")},
                       headers={"Authorization": f"Bearer {users['admin']['token']}"})
     assert res.status_code == 200, res.text
     assert res.json()["added"] == 0 and not res.json()["errors"]
-    assert client.get("/api/castle/cards/export", params={"game_type": "pip"}).text == before
+    assert client.get("/api/castle/cards/export", params={"game_type": "pip"}, headers=h).text == before

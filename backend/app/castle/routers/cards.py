@@ -137,10 +137,13 @@ EXPORT_COLUMNS = ("card_natural_id", "name", "description", "type", "deck_type",
 
 
 @router.get("/cards/export")
-def export_cards(game_type: str, format: str = "csv", db: Session = Depends(get_db)):
-    """The card catalogue of a game type as it is loaded, public and read-only (the owner's
-    decision, 1 December 2026): CSV in the import's own columns (it imports back as it is),
-    or JSON with ?format=json."""
+def export_cards(game_type: str, format: str = "csv", db: Session = Depends(get_db),
+                 _: his_models.User = Depends(get_castle_user)):
+    """The card catalogue of a game type as it is loaded, read-only: CSV in the import's own
+    columns (it imports back as it is), or JSON with ?format=json. Public from 1 December
+    2026; signed-in users only since 21 December 2026 (the owner's decision: it carries the
+    full card texts, which the public repository leaves out). In a browser the session
+    cookie is enough, so a plain download link still works."""
     from fastapi.responses import Response
     cards = (db.query(castle_models.CastleCard)
              .filter(castle_models.CastleCard.game_type_code == game_type)

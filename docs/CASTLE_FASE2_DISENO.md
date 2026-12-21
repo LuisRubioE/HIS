@@ -460,7 +460,7 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 
 **El mecanismo.** Al jugar una carta como evento (`deck_engine.play_card`), su manejador aplica lo que no pide elección; si la carta pide elegir (espacios, un líder, una opción), deja una pregunta en `game_variables.tm_event` y la página la muestra encima del mapa: el jugador elige y «Apply», o «Do it by hand» y CASTLE no hace nada más. Los eventos jugados mientras otro espera se ponen en cola. Al terminar, los CP que da el evento se apuntan en el impulso (9b), salvo en los Titulares. Los eventos nuevos entran en la pausa de Witchcraft que ya existía (si su poseedor lo pidió).
 
-**El texto de las cartas.** El que está cargado en CASTLE, leído de staging con la exportación pública del catálogo (`GET /api/castle/cards/export?game_type=tm`, CSV en las columnas del importador, o JSON con `&format=json`; decisión del responsable, 1 de diciembre), cotejado con las secciones del reglamento impreso que cada carta cita. La tanda 1 se escribió primero con la hoja «Tanto Monta» de 2024 y se cotejó después con el catálogo: las reglas coinciden; cambian los nombres (Consolidation of Power, French Court Intrigue, The Plague, Catalan Remences, Portugal, Master of the Atlantic), ya puestos.
+**El texto de las cartas.** El que está cargado en CASTLE, leído de staging con la exportación pública del catálogo (`GET /api/castle/cards/export?game_type=tm`, CSV en las columnas del importador, o JSON con `&format=json`; pública por decisión del responsable el 1 de diciembre, solo con sesión iniciada desde el 21 de diciembre), cotejado con las secciones del reglamento impreso que cada carta cita. La tanda 1 se escribió primero con la hoja «Tanto Monta» de 2024 y se cotejó después con el catálogo: las reglas coinciden; cambian los nombres (Consolidation of Power, French Court Intrigue, The Plague, Catalan Remences, Portugal, Master of the Atlantic), ya puestos.
 
 **Tanda 1 (hecha).**
 - Marcadas, porque ya las resolvía el servidor: las cartas de combate y respuesta en las ventanas de batalla, asalto y combate naval (42 a 62, salvo 49, 58 y 60; parciales 47, 53, 61 y 62), los nuevos gobernantes y Papas (parciales: falta resolver el control del Papado, 21.7), Muley Hacén, Alcáçovas, Barcelona y Tordesillas (parciales), Espionage (parcial: el uso de la fase de Acción), Experienced Pilot y Ruler Falls Ill.
@@ -1591,3 +1591,9 @@ guerra extranjera). Por eso:
 Comprobado en el navegador: un regular nazarí de Almería a Albox con una unidad castellana (en guerra) marca
 batalla e intercepción, la confirmación lo dice y la secuencia arranca esperando a España; el asalto de
 Córdoba desde «🗺 Map» abre su diálogo. Sin probar con clic: piratería, guerra extranjera y combate naval.
+
+**La exportación del catálogo pide sesión** (21 de diciembre, decisión del responsable). `GET
+/api/castle/cards/export` era pública y devolvía el texto completo de las cartas, que el repositorio público deja
+fuera a propósito. Ahora pide sesión iniciada, como `GET /cards`. En el navegador basta la cookie, así que un
+enlace de descarga sigue funcionando para quien haya entrado. Producción la tendrá abierta hasta el próximo
+despliegue.
