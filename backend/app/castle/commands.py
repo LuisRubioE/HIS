@@ -612,6 +612,16 @@ def _before_commit(session: Session) -> None:
                     undo_steps.record(session, ctx.game_id, seq, ctx.full_before, ctx.full_after)
             except Exception:  # noqa: BLE001
                 logger.exception("CASTLE undo recipe not kept (game %s, %s)", ctx.game_id, ctx.verb)
+        # The game has just ended: nothing is undone any more, and its recipes go
+        # (docs/CASTLE_DESHACER_DISENO.md, 7.4).
+        if ctx.status_before != "completed":
+            try:
+                game = session.get(m.CastleGame, ctx.game_id)
+                if game is not None and game.status == "completed":
+                    with session.begin_nested():
+                        undo_steps.prune(session, ctx.game_id)
+            except Exception:  # noqa: BLE001
+                logger.exception("CASTLE undo recipes not pruned (game %s)", ctx.game_id)
     finally:
         ctx.finalizing = False
 

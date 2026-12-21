@@ -148,6 +148,12 @@ def _comparable(p: Dict[str, str], keep=()) -> Dict[str, str]:
     return {k: v for k, v in (p or {}).items() if k not in drop}
 
 
+def prune(db: Session, game_id: int) -> int:
+    """A finished game's recipes: nothing is undone any more."""
+    return (db.query(m.CastleUndoStep).filter(m.CastleUndoStep.game_id == game_id)
+            .delete(synchronize_session=False))
+
+
 def undoable(db: Session, game, limit: int = 60) -> list:
     """The latest commands, newest first, each with whether the moderator may undo
     back to it: its recipe and every recipe after it are there."""

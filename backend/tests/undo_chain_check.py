@@ -15,8 +15,14 @@ def main(url: str) -> int:
     db = sessionmaker(bind=create_engine(url))()
     rc, out = 0, {}
     for g in db.query(m.CastleGame).all():
-        r = check_chain(db, g)
         n = db.query(m.CastleCommand).filter_by(game_id=g.id).count()
+        if g.status == "completed":
+            # a finished game keeps no recipe: they go when it ends (7.4)
+            left = db.query(m.CastleUndoStep).filter_by(game_id=g.id).count()
+            out[g.id] = {"completed": True, "recipes_left": left, "commands": n}
+            rc = rc or (1 if left else 0)
+            continue
+        r = check_chain(db, g)
         out[g.id] = dict(r, commands=n)
         # every command but the setup (the first, which created the game) has its recipe
         if r["bad"] or r["steps"] < n - 1:

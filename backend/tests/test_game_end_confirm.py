@@ -48,6 +48,7 @@ def test_without_a_moderator_the_game_ends_at_once(new_game, db):
     game = _game(db, gid)
     assert game.status == "completed" and "castle_end_pending" not in game.game_variables
     assert "game_end_pending" not in _kinds(db, gid) and "rng_revealed" in _kinds(db, gid)
+    assert db.query(cm.CastleUndoStep).filter_by(game_id=gid).count() == 0
 
 
 def test_with_a_moderator_the_end_waits_and_the_players_are_frozen(new_game, admin_api, player_api, db):
@@ -72,6 +73,7 @@ def test_with_a_moderator_the_end_waits_and_the_players_are_frozen(new_game, adm
     kinds = _kinds(db, gid)
     assert kinds.index("game_end_confirmed") < kinds.index("game_completed") < kinds.index("rng_revealed")
     assert admin_api("POST", f"/games/{gid}/moderator/confirm-end", ok=False).status_code == 409
+    assert db.query(cm.CastleUndoStep).filter_by(game_id=gid).count() == 0         # its recipes are gone
     assert p1("POST", f"/games/{gid}/moderator/confirm-end", ok=False).status_code == 403
     seq = db.query(cm.CastleCommand.seq).filter_by(game_id=gid).order_by(cm.CastleCommand.seq.desc()).first()[0]
     assert admin_api("POST", f"/games/{gid}/moderator/undo", json={"to_seq": seq}, ok=False).status_code == 409
@@ -80,6 +82,7 @@ def test_with_a_moderator_the_end_waits_and_the_players_are_frozen(new_game, adm
 def test_undoing_the_decision_that_ended_the_game_lets_it_go_on(new_game, admin_api, player_api, db):
     gid = new_game("ie")["id"]
     _end_the_great_war(db, gid, admin_api)
+    assert db.query(cm.CastleUndoStep).filter_by(game_id=gid).count() > 0          # pending: the recipes stay
     ended = [d for d in admin_api("GET", f"/games/{gid}/moderator/undo").json()["decisions"]
              if d["verb"] == "test.advance_turn"][0]
     admin_api("POST", f"/games/{gid}/moderator/undo", json={"to_seq": ended["seq"]})

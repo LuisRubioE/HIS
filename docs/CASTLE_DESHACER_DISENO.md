@@ -1,6 +1,6 @@
 # CASTLE: deshacer decisiones (moderador) y fin de partida confirmado
 
-Documento de diseño. Estado: **PR 1 a PR 4 implementados** (las recetas se guardan; el moderador deshace desde la bitácora; el fin de partida espera su confirmación). Falta el PR 5: el reproductor y la poda de recetas. Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
+Documento de diseño. Estado: **PR 1 a PR 5 implementados**: las recetas se guardan; el moderador deshace desde la bitácora; el fin de partida espera su confirmación; el reproductor juega el deshacer y la confirmación; las recetas se borran al terminar la partida. Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
 
 Decisiones del propietario (20 dic 2026):
 
@@ -288,4 +288,11 @@ Lo que añadió el PR 1, además de lo previsto: la tabla nueva entra en las cop
 - Interfaz: una barra «The game has ended» para todos; para el moderador, el botón «Confirm the end» con aviso de que es definitivo. El botón de deshacer desaparece al completarse.
 - **Efecto en las partidas en curso:** al desplegarlo, toda partida con moderador que termine quedará pendiente hasta que su moderador confirme.
 - Pruebas: `tests/test_game_end_confirm.py` (6) y las de los cuatro caminos (`test_game_endings.py`, `test_seed_lifecycle.py`, `test_tm_victory_log_order.py`), que ahora pasan por la confirmación.
+
+## 17. Lo que hizo el PR 5 (el reproductor y la poda)
+
+- El deshacer y la confirmación ya eran peticiones registradas; el reproductor las juega como cualquier otra. Un solo ajuste: la copia numera sus comandos desde 1 a partir de la instantánea de la que parte, así que `to_seq` y `expect_last` se desplazan por esa diferencia (`replay._undo_body_here`). Las recetas existen en la copia porque el registrador las genera al reproducir los comandos anteriores; los dados siguen adelante igual que en el original.
+- Probado con `tests/test_undo_replay.py`: una partida con un deshacer de dos decisiones, una tirada nueva, un rehacer, el final pendiente y su confirmación se reproduce exacta, en SQLite y en Postgres 16.
+- Poda (7.4): al cerrarse el comando que deja la partida `completed`, sus recetas se borran (`undo_steps.prune`, envuelto en `try/except` como el resto del registrador). Con el final pendiente se conservan, porque todavía se puede deshacer.
+- `tests/undo_chain_check.py` ya no exige recetas a una partida terminada; exige que no le quede ninguna.
 

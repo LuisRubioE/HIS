@@ -521,6 +521,8 @@ def _replay_one(client, cmd: dict, gid: int, tokens: dict, creator: int, ids: _I
         body = args.get("body")
         if _has_digest(body):
             return SKIP, "its arguments were stored digested"
+        if verb == "games.moderator_undo" and isinstance(body, dict):
+            body = _undo_body_here(body, cmd["seq"], gid)
     path = cmd["route"]
     for k, v in {"game_id": gid, **(args.get("path") or {})}.items():
         path = path.replace("{" + k + "}", str(v)).replace("{" + k + ":path}", str(v))
@@ -535,6 +537,26 @@ def _replay_one(client, cmd: dict, gid: int, tokens: dict, creator: int, ids: _I
     if r.status_code >= 400:
         return DIVERGE, f"the request failed in the replay: {r.status_code} {r.text[:200]}"
     return OK, ""
+
+
+def _undo_body_here(body: dict, seq: int, gid: int) -> dict:
+    """The moderator's undo names decisions by their number (to_seq, expect_last). The
+    copy numbers its own commands from 1 after the snapshot it starts from, so the
+    same decision has a smaller number here: shifted by the gap between the two."""
+    from . import models as cm
+    from ..database import SessionLocal
+    db = SessionLocal()
+    try:
+        last = (db.query(cm.CastleCommand.seq).filter(cm.CastleCommand.game_id == gid)
+                .order_by(cm.CastleCommand.seq.desc()).first())
+    finally:
+        db.close()
+    gap = seq - ((last[0] if last else 0) + 1)
+    out = dict(body)
+    for k in ("to_seq", "expect_last"):
+        if isinstance(out.get(k), int):
+            out[k] -= gap
+    return out
 
 
 def _auth(tokens: dict, uid: int) -> dict:
