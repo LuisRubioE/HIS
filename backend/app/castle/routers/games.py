@@ -2805,6 +2805,9 @@ def admin_history(
 
 class _UndoIn(BaseModel):
     to_seq: int
+    # The newest decision the moderator's dialog showed: refused if the game has moved on
+    # since (a stale dialog would undo more than it said). Optional for scripts.
+    expect_last: Optional[int] = None
 
 
 def _undo_moderator(db: Session, game_id: int, user) -> castle_models.CastleGame:
@@ -2845,6 +2848,12 @@ def moderator_undo(
     step does not match its record (docs/CASTLE_DESHACER_DISENO.md, 4)."""
     game = _undo_moderator(db, game_id, current_user)
     from .. import undo_steps
+    if body.expect_last is not None:
+        last = db.query(func.max(castle_models.CastleCommand.seq)).filter(
+            castle_models.CastleCommand.game_id == game.id).scalar()
+        if last != body.expect_last:
+            raise HTTPException(409, "The game has moved on since this list was shown: "
+                                     "open the undo again to see the decisions as they are now")
     try:
         out = undo_steps.undo(db, game, body.to_seq, current_user.id, current_user.display_name)
     except undo_steps.Refused as e:

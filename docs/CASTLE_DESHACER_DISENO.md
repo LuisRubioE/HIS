@@ -1,6 +1,6 @@
 # CASTLE: deshacer decisiones (moderador) y fin de partida confirmado
 
-Documento de diseño. Estado: **PR 1 y PR 2 implementados** (las recetas se guardan; el moderador puede deshacer por la API; falta la interfaz, PR 3). Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
+Documento de diseño. Estado: **PR 1, PR 2 y PR 3 implementados** (las recetas se guardan; el moderador deshace desde la bitácora; falta el fin de partida confirmado, PR 4). Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
 
 Decisiones del propietario (20 dic 2026):
 
@@ -269,3 +269,12 @@ Lo que añadió el PR 1, además de lo previsto: la tabla nueva entra en las cop
   - se rechazan la creación, un número inexistente, una partida terminada y un estado cambiado fuera del registro, sin cambiar nada.
 - Probado también contra Postgres 16 local: las pruebas del deshacer y la partida de TM de 319 decisiones, deshecha entera con resultado exacto.
 - Pendiente: la interfaz (PR 3).
+
+## 15. Lo que hizo el PR 3 (la interfaz)
+
+- En la bitácora, solo para el moderador de una partida en curso, cada decisión que se puede deshacer lleva en su última línea el botón «↶ Undo to here» (también en la bitácora completa). Lo pide `GET /moderator/undo` al pintar la bitácora; un jugador o un observador no lo ven.
+- El diálogo vuelve a leer la lista y la bitácora al abrirse, cuenta las decisiones que se deshacen (y las que no dejaron línea), muestra sus líneas y las advertencias: los dados usados siguen usados, lo visto no se olvida, los ajustes propios de cada jugador se conservan.
+- **Pantalla vieja (12.4, para el deshacer):** el diálogo envía `expect_last`, la decisión más reciente que mostró; si el juego avanzó entretanto, el servidor responde 409 y no cambia nada. La prueba en navegador lo encontró de verdad: en IE, leer `/diplomacy` inicia la fase de forma perezosa y graba una decisión, de modo que un diálogo que decía «2» habría deshecho 3. Para las acciones de los jugadores sigue abierta la opción (c).
+- Las líneas deshechas se ven tachadas para todos, con «undone». La línea `moderator_undo` dice cuántas decisiones y qué rango; desde ella se rehace (deshacer el deshacer), y entonces su rango deja de tacharse y se tacha el suyo.
+- Probado en Chromium con un servidor local: deshacer, el rechazo por pantalla vieja, rehacer, el jugador sin botón; y la prueba `test_a_dialog_shown_before_the_game_moved_on_is_refused`.
+

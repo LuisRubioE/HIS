@@ -132,6 +132,21 @@ def test_the_moderator_undoes_edits_one_or_several_and_can_redo(new_game, admin_
     assert all(c.chain_ok for c in db.query(cm.CastleCommand).filter_by(game_id=gid) if c.seq > 1)
 
 
+def test_a_dialog_shown_before_the_game_moved_on_is_refused(new_game, admin_api, db):
+    """The dialog sends the newest decision it showed: a decision recorded since (a
+    player's move, or a page read that starts a phase) refuses the undo, nothing done."""
+    gid = new_game("tm")["id"]
+    _edit(admin_api, gid, [1])            # 2
+    _edit(admin_api, gid, [1, 2])         # 3: the dialog shows 3 as the newest
+    _edit(admin_api, gid, [1, 2, 3])      # 4: recorded meanwhile
+    r = admin_api("POST", f"/games/{gid}/moderator/undo", json={"to_seq": 2, "expect_last": 3}, ok=False)
+    assert r.status_code == 409 and "moved on" in r.json()["detail"]
+    db.expire_all()
+    assert db.get(cm.CastleGame, gid).game_variables["undo_test"] == [1, 2, 3] and _last_seq(db, gid) == 4
+    r = admin_api("POST", f"/games/{gid}/moderator/undo", json={"to_seq": 2, "expect_last": 4}).json()
+    assert r["decisions"] == 3
+
+
 def test_a_card_drawn_goes_back_to_the_deck_and_the_dice_go_on(new_game, admin_api, player_api, db):
     from tests.seeding import FACTIONS
     gid = new_game("vq")["id"]

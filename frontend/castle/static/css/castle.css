@@ -2364,3 +2364,10 @@ body.map-max-on { overflow: hidden; }
 .cos-nob-stat input { width: 3.4rem; }
 .cos-nob-row select, .cos-nob-head select { width: auto; flex: 0 0 auto; }
 .cos-nob-row .cos-nob-stat input { width: 3.4rem; flex: 0 0 auto; }
+
+/* The moderator's undo (docs/CASTLE_DESHACER_DISENO.md): struck journal lines, the button */
+.log-entry.log-undone .log-content { text-decoration: line-through; opacity: .5; }
+.log-entry.log-undone .log-seq::after { content: ' undone'; font-style: italic; opacity: .7; }
+.log-undo-btn { margin-left: auto; padding: 0 .4rem; font-size: .72rem; line-height: 1.4; }
+.undo-warnings { margin: .3rem 0 .3rem 1.1rem; padding: 0; }
+.undo-warnings li { margin: .15rem 0; }

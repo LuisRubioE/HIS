@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=113';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=114';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=157';
 import { renderIeMap, ieBusy } from './ie-map.js?v=23';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=12';
@@ -2223,6 +2223,131 @@ function renderObserverHand() {
   sec.appendChild(div);
 }
 
+// ── The moderator's undo (docs/CASTLE_DESHACER_DISENO.md) ──────────────────────
+// The journal is never rewritten: an undo adds a line, moderator_undo, naming the
+// range of journal lines its decisions wrote. Those are shown struck through, unless
+// that undo was itself undone later (a redo): the newest undo is read first, and an
+// undo line inside a range already struck no longer counts.
+function _undoneSeqs(entries) {
+  const undos = (entries || []).filter(e => e.action_type === 'moderator_undo' && e.action_data?.log_from != null)
+    .sort((a, b) => b.sequence_number - a.sequence_number);
+  const ranges = [];
+  const inRange = n => ranges.some(([a, b]) => n >= a && n <= b);
+  for (const u of undos) {
+    if (inRange(u.sequence_number)) continue;
+    ranges.push([u.action_data.log_from, u.action_data.log_to ?? u.action_data.log_from]);
+  }
+  const out = new Set();
+  for (const e of entries || []) {
+    if (e.action_type !== 'message' && inRange(e.sequence_number)) out.add(e.sequence_number);
+  }
+  return out;
+}
+
+let _undoInfo = null;   // { gameId, decisions, byLog: Map(journal seq -> decision) } for the moderator
+
+function _amGameModerator() {
+  return (currentGame?.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
+}
+
+async function _loadUndoInfo(entries) {
+  if (!_amGameModerator() || currentGame?.status !== 'active') { _undoInfo = null; return; }
+  const gid = currentGameId;
+  try {
+    const r = await CastleAPI.undoList(gid);
+    if (gid !== currentGameId) return;
+    const byLog = new Map();
+    for (const d of r.decisions || []) {
+      if (!d.undoable || d.log_from == null) continue;
+      for (let n = d.log_from; n <= (d.log_to ?? d.log_from); n++) byLog.set(n, d);
+    }
+    _undoInfo = { gameId: gid, decisions: r.decisions || [], byLog, entries };
+    document.querySelectorAll('.log-entry[data-seq]').forEach(div => _attachUndoButton(div, +div.dataset.seq));
+  } catch (e) { _undoInfo = null; }
+}
+
+// On the newest line of each decision the moderator may undo back to.
+function _attachUndoButton(div, seq) {
+  if (!_undoInfo || _undoInfo.gameId !== currentGameId || div.classList.contains('log-undone') || div.querySelector('.log-undo-btn')) return;
+  const d = _undoInfo.byLog.get(seq);
+  if (!d || (d.log_to ?? d.log_from) !== seq) return;
+  const b = el('button', 'btn-ghost btn-sm log-undo-btn');
+  b.textContent = '↶ Undo to here';
+  b.title = 'Moderator: undo this decision and every one after it';
+  b.addEventListener('click', ev => { ev.stopPropagation(); _openUndoDialog(d); });
+  (div.querySelector('.log-meta') || div).appendChild(b);
+}
+
+// The list and the journal are read again when the dialog opens, and the newest
+// decision it shows goes with the request: the server refuses if the game moved on
+// meanwhile (a page read can record a decision too, e.g. a phase that starts lazily).
+async function _openUndoDialog(d) {
+  const gid = currentGameId;
+  let info;
+  try {
+    const [r, entries] = await Promise.all([CastleAPI.undoList(gid), CastleAPI.getLog(gid)]);
+    info = { decisions: r.decisions || [], entries };
+  } catch (err) { alert(err.message); return; }
+  if (gid !== currentGameId) return;
+  if (!info.decisions.some(x => x.seq === d.seq && x.undoable)) { alert('That decision can no longer be undone.'); return; }
+  const expectLast = info.decisions.length ? info.decisions[0].seq : null;
+  const undone = info.decisions.filter(x => x.seq >= d.seq);
+  const ranges = undone.filter(x => x.log_from != null).map(x => [x.log_from, x.log_to ?? x.log_from]);
+  const silent = undone.length - ranges.length;
+  const lines = (info.entries || []).filter(e => ranges.some(([a, b]) => e.sequence_number >= a && e.sequence_number <= b))
+    .sort((a, b) => b.sequence_number - a.sequence_number);
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.cssText = 'max-width:640px;max-height:90vh;display:flex;flex-direction:column';
+  const n = undone.length;
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Undo ${n} decision${n === 1 ? '' : 's'}</h3>
+      <button class="btn-ghost btn-sm" id="undo-close">✕</button>
+    </div>
+    <p class="text-sm">The game goes back to the moment <strong>before</strong> the chosen decision: it and every decision after it are undone${undone.some(x => x.verb === 'games.moderator_undo') ? ', an earlier undo among them' : ''}.${silent ? ` ${silent} of them left no journal line (map edits and the like).` : ''}</p>
+    <ul class="text-sm undo-warnings">
+      <li><strong>Dice already rolled stay used.</strong> If a battle or a draw is repeated, it rolls new dice.</li>
+      <li>What players have already seen (a card drawn, a hand shown) cannot be unseen.</li>
+      <li>Each player's own settings (response windows, planned passes) are kept.</li>
+      <li>The journal lines are kept, struck through. The undo itself can be undone from its own line.</li>
+    </ul>
+    <div class="section-title" style="margin-top:.5rem">Journal lines undone (${lines.length})</div>
+    <div class="undo-lines" style="overflow-y:auto;flex:1;min-height:3rem;max-height:40vh"></div>
+    <p class="error-msg" id="undo-error"></p>
+    <div class="flex gap-sm" style="justify-content:flex-end;margin-top:.5rem">
+      <button class="btn-ghost btn-sm" id="undo-cancel">Cancel</button>
+      <button class="btn-primary btn-sm" id="undo-go">Undo ${n} decision${n === 1 ? '' : 's'}</button>
+    </div>`;
+  const list = qs('.undo-lines', box);
+  for (const e of lines) {
+    const row = el('div', 'log-entry');
+    row.innerHTML = `<div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span></div>
+      <div class="log-content">${actionEmoji(e.action_type)} ${e.action_type === 'message' ? esc(e.action_data?.text || '') : formatLogEntry(e)}</div>`;
+    list.appendChild(row);
+  }
+  if (!lines.length) list.innerHTML = '<p class="text-muted text-sm">No journal lines.</p>';
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#undo-close', box).addEventListener('click', close);
+  qs('#undo-cancel', box).addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  qs('#undo-go', box).addEventListener('click', async () => {
+    const go = qs('#undo-go', box);
+    go.disabled = true;
+    try {
+      await CastleAPI.undoTo(gid, d.seq, expectLast);
+      close();
+      _undoInfo = null;
+      await loadGameDetail(currentGameId);
+    } catch (err) {
+      qs('#undo-error', box).textContent = err.message;
+      go.disabled = false;
+    }
+  });
+}
+
 // Raw board-state saves (TM map, PIP board) carry their own journal lines;
 // older servers still logged them as variable blobs, so leave those out.
 function _logWorthy(e) {
@@ -2242,6 +2367,7 @@ function renderObserverLog(entries) {
   if (!entries.length) { container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>'; return; }
 
   const allDesc = [...entries].reverse().filter(_logWorthy);
+  const struck = _undoneSeqs(entries);
   function buildEl(e) {
     const div = el('div', 'log-entry');
     const ts = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
@@ -2263,6 +2389,7 @@ function renderObserverLog(entries) {
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
       <div class="log-content">${content}</div>`;
+    if (struck.has(e.sequence_number)) { div.classList.add('log-undone'); div.title = 'Undone by the moderator'; }
     return div;
   }
 
@@ -9402,6 +9529,7 @@ function renderLog(entries) {
   sec.appendChild(logDiv);
 
   const container = qs('#log-entries', logDiv);
+  const struck = _undoneSeqs(entries);
   const allDesc = [...entries].reverse().filter(_logWorthy); // most recent first
   if (!allDesc.length) {
     container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>';
@@ -9429,11 +9557,15 @@ function renderLog(entries) {
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
       <div class="log-content">${content}</div>`;
+    div.dataset.seq = e.sequence_number;
+    if (struck.has(e.sequence_number)) { div.classList.add('log-undone'); div.title = 'Undone by the moderator'; }
+    _attachUndoButton(div, e.sequence_number);
     return div;
   }
 
   const preview = allDesc.slice(0, 5);
   for (const e of preview) container.appendChild(buildLogEntryEl(e));
+  _loadUndoInfo(entries);
 
   if (allDesc.length > 5) {
     const expandBtn = el('button', 'btn-ghost btn-sm log-expand-btn');
@@ -10423,6 +10555,8 @@ function _formatLogEntryText(e) {
     }
     case 'tm_action':
       return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : r.choose ? `must retreat; their owner chooses: ${esc(r.choose.join(', '))}` : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
+    case 'moderator_undo':
+      return `↶ The moderator undid ${d.decisions} decision${d.decisions === 1 ? '' : 's'}${d.log_from != null ? ` (journal #${d.log_from}${d.log_to !== d.log_from ? `–#${d.log_to}` : ''}, struck through)` : ''}: the game is back as it was before them. Dice already rolled stay used.`;
     case 'tm_action_undone':
       return `↶ ${f(d.faction)} undoes: ${esc(d.label || '')}${d.where ? `, ${esc(d.where)}` : ''} (${d.cp ? `${d.cp} CP given back` : 'free'})`;
     case 'tm_impulse_warning':
