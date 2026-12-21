@@ -397,18 +397,18 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 
 | ID | Pregunta (resumen; el detalle en el catálogo) | Fase | Propuesta |
 |---|---|---|---|
-| IE-R1 | 19.1 deja seguir moviendo a quien gana tras ser interceptado; la aclaración de 19.8 dice que quien combatió en una caja europea no sigue | 5 | Que mande 19.8: es la aclaración, y es posterior |
+| IE-R1 | 19.1 deja seguir moviendo a quien gana tras ser interceptado; la aclaración de 19.8 dice que quien combatió en una caja europea no sigue | 5 | ~~Que mande 19.8~~ **Corregido (21 dic)**: las dos valen. 19.1 es la batalla de intercepción, a mitad de movimiento; 19.8, la batalla tras todo el movimiento. Quien gana una intercepción puede seguir |
 | IE-R2 | Italia en guerra: ¿la controla el beligerante principal (15.4.1) o el primero en iniciativa (22.4)? | 5 | Sin propuesta firme: consultar a la mesa o al foro |
-| IE-R3 | Reparaciones (16.2.3) cuando gana el defensor | 5 | Simétrico: el vencedor debe ocupar un espacio propio del perdedor |
+| IE-R3 | Reparaciones (16.2.3) cuando gana el defensor | 5 | ~~Simétrico~~ **Sin apoyo en el texto (21 dic)**: 16.2.3 obliga solo al atacante; hacerlo simétrico sería regla de la casa. Decide la mesa |
 | IE-R4 | Victoria normal: «controlar» los objetivos durante la guerra | 5 | Léase «ocupar» (15.3) |
 | IE-R5 | Victoria defensiva: ¿la ocupación debe durar hasta el final de la guerra? | 5 | Sí, al final de la guerra |
 | IE-R6 | Cesión territorial tras tomar la capital: ¿da objetivos no ocupados? | 5 | Sin propuesta |
 | IE-R7 | Bloqueo de la GW (29.1): ¿−1 al máximo de la pista o a la industria actual? | 7 | Sin propuesta firme |
 | IE-R8 | Tope de 4 CP del CP Chain: ¿incluye la carta jugada? ¿Una serie de movimientos navales es «una acción»? | 2 | Sin propuesta firme: es de las que más se juegan, conviene la respuesta de la mesa |
-| IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | Una colocación en total; solo la retirada de influencia está limitada (lectura literal) |
+| IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | Una colocación en total. **Corregido (21 dic)**: la ayuda de juego limita también la retirada a una por impulso, de influencia o de diplomacia |
 | IE-R10 | La LoC de la influencia a un espacio no controlado: ¿adyacente o también por puerto? | 3 | Por LoC completa, cajas navales incluidas (5.6 las admite) |
 | IE-R11 | ¿Se puede pacificar donde otro jugador tiene influencia? | 4 | Sin propuesta |
-| IE-R12 | Fuertes «solo en el mapa principal»: ¿en cualquier espacio o solo controlados? | 2 | En espacios propios controlados |
+| IE-R12 | Fuertes «solo en el mapa principal»: ¿en cualquier espacio o solo controlados? | 2 | En espacios que el jugador **controla** (no «de origen»); el reglamento no pone límite de espacio, así que es lectura, no texto |
 | IE-R13 | Supremacía naval de 12.9.1: ¿qué puerto? | 2 | Sin propuesta |
 | IE-R14 | Proyección de Poder con empate arriba | — | Ya decidido en CASTLE (`industrialize.py`): se registra tal cual |
 | IE-R15 | Potencia de las EF contra una fuerza mixta | — | Ya decidido en CASTLE (`battle.py`): se registra |
@@ -426,6 +426,34 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R43 | Tamaño de los mazos de NG | — | **Resuelto**: 8 por potencia y 9 Austria, en el reglamento y en los datos |
 | IE-R44 | Erratas de referencias cruzadas | — | Solo documentación |
 | IE-R45 | Ambigüedades que dependen del texto de las cartas | 0 | Los textos ya están: se listan al clasificar las cartas en IE-0 |
+
+### 8.1 Contraste con el reglamento, las cartas y el módulo Vassal (21 de diciembre)
+
+Contrasté IE-R1 a IE-R45 con el texto del reglamento, los textos de las cartas, las imágenes de las
+cartas y las ayudas de juego del módulo Vassal oficial (versiones 1.0.0 y 1.1.0-b4). Resultado:
+**14 resueltas** (R4, R18, R21, R22, R26, R32, R34, R35, R37, R39, R40, R42, R43, R44),
+**22 con lectura probable** (R1, R5 a R17, R20, R23, R27 a R29, R33, R36, R41)
+y **8 abiertas** (R2, R3, R19, R24, R25, R30, R31 ya decidida por el responsable, R38). R45 es mixta.
+Cuatro propuestas de la tabla de arriba cambian (R1, R3, R9, R12; corregidas en la tabla).
+
+Las tablas del juego (pistas de las hojas de potencia, Crisis, Flashpoint, alianzas de menores, tamaños
+de mano) **coinciden** con `end_phase.py`, `battle.py` y `hand_sizes.py`, con estas excepciones:
+
+| ID | Hallazgo | Qué hacer |
+|---|---|---|
+| IE-R46 | **Ejércitos indios con la India inestable**: 18.2.1 dice que les afecta *el modificador de estabilidad del Reino Unido*; 33.2.2 dice *−1 fijo*. El código sigue 18.2.1. Con estabilidad británica ≥ 3 da 0, con 0 da −2 | Decide la mesa; mi lectura: 33.2.2, la regla específica |
+| IE-R47 | Estabilidad de la India: el reglamento usa un marcador de dos caras; el arte de la hoja británica muestra una pista 0 a 4 | El código sigue el marcador (el reglamento) |
+| IE-R48 | Mano de obra por encima del tope: `end_phase.py` la recorta a 5 y el exceso se pierde | Confirmar con la mesa |
+| IE-R49 | Dinamarca, tercera opción de alianza: «–» en el reglamento, «Alemania» en la ayuda de juego | Decide la mesa |
+| IE-R50 | Mano de obra agotada (0): el −1 en batalla es solo en la GW (18.2.1, 27.6, ayuda); las hojas lo imprimen sin esa condición | El código debe aplicarlo solo en la GW; revisar en IE-5 |
+| — | Datos: **IE-101** tiene en el catálogo el texto de otra carta (de otro juego); la imagen dice otra cosa. Corregir en el Card Manifest | Dato, no código |
+| — | Datos: a **IE-049, 087, 088, 089, 102, 105, 108 e IE-112** les falta en el catálogo el requisito de juego impreso en la carta; IE-105 es la única respuesta obligatoria y pierde su disparador | Completar en IE-0 al clasificar |
+| — | No implementado: victoria automática por llaves y el +2 PV de Alemania con 6 o más llaves coloniales | Fase IE-6 |
+| — | Erratas de las ayudas: la nota `**` de Crisis cita 22.3 (es 23.3); la ayuda cita [12.15] para CP Chain (es 12.14) | Solo documentación |
+| — | IE-021 e IE-082 no tienen imagen en el módulo (la 21 duplica la 27): sus textos no se pudieron verificar | Pedir las imágenes |
+
+El informe completo (citas literales, grado de certeza por decisión) se queda fuera del repositorio,
+porque cita los textos de las cartas.
 
 ## 9. Cómo se demuestra cada fase
 

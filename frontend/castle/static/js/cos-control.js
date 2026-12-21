@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Castles of Sand: who controls each location, read from the map (beta).
 // The printed control blocks of the map say who owns each location at the
 // start; a control marker put on a block (or on the location) changes it.

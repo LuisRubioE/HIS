@@ -2389,3 +2389,37 @@ body.map-max-on { overflow: hidden; }
 .mod-clocks-table th { font-weight: 600; border-bottom: 1px solid var(--line, #ccc); }
 .neg-chip { display: inline-block; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--line, #ccc); font-size: .8rem; margin: .1rem .1rem 0 0; }
 .neg-chip.neg-ready { border-color: #2e7d32; background: #eef8ee; }
+
+/* The live channel's state (castle-app.js _liveStatus): green when changes arrive as they happen. */
+.live-dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%;
+  background: #b9b9b9; margin: 0 .4rem; align-self: center; flex: 0 0 auto; cursor: help; }
+.live-dot.is-up { background: #2e9d4f; box-shadow: 0 0 0 0 rgba(46,157,79,.5); animation: live-pulse 2.4s ease-out infinite; }
+.live-dot[hidden] { display: none; }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(46,157,79,.45); } 70% { box-shadow: 0 0 0 .4rem rgba(46,157,79,0); } 100% { box-shadow: 0 0 0 0 rgba(46,157,79,0); } }
+@media (prefers-reduced-motion: reduce) { .live-dot.is-up { animation: none; } }
+
+/* TM, my impulse in the top bar (castle-app.js _tmImpulseStrip) */
+.tm-imp-strip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-left: .35rem; }
+.tm-imp-cp { font-weight: 700; padding: .05rem .45rem; border-radius: 999px; background: #2e7d32; color: #fff; font-size: .82rem; }
+
+/* The journal: what happened since your last visit (castle-app.js _seenWindow) */
+.log-entry.log-new { border-left: 3px solid #c98a1b; background: rgba(240, 180, 60, .13); padding-left: .4rem; }
+.log-new-badge { font-size: .72rem; font-weight: 600; margin-left: .4rem; padding: .05rem .45rem; border-radius: 999px;
+  background: #c98a1b; color: #fff; text-transform: none; letter-spacing: 0; vertical-align: middle; }
+
+/* Short messages instead of alert() (toast.js) */
+.castle-toasts { position: fixed; right: 1rem; bottom: 1rem; z-index: 4000; display: flex; flex-direction: column;
+  gap: .45rem; max-width: min(26rem, calc(100vw - 2rem)); pointer-events: none; }
+.castle-toast { pointer-events: auto; display: flex; align-items: flex-start; gap: .5rem; padding: .6rem .7rem;
+  border-radius: 8px; background: var(--paper-deep, #fffaf0); color: var(--ink, #222); border: 1px solid var(--border, #ccc);
+  border-left: 4px solid #2e7d32; box-shadow: 0 4px 16px rgba(0,0,0,.18); font-size: .88rem;
+  animation: toast-in .18s ease-out; transition: opacity .25s, transform .25s; }
+.castle-toast.is-notice { border-left-color: #c98a1b; }
+.castle-toast.is-error { border-left-color: #b3261e; }
+.castle-toast.is-out { opacity: 0; transform: translateY(.4rem); }
+.castle-toast-text { flex: 1; white-space: pre-line; overflow-wrap: anywhere; }
+.castle-toast-x { background: none; border: 0; color: inherit; opacity: .6; font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 0 .15rem; }
+.castle-toast-x:hover { opacity: 1; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .castle-toast { animation: none; transition: none; } }
+@media (max-width: 600px) { .castle-toasts { left: .5rem; right: .5rem; bottom: .5rem; max-width: none; } }

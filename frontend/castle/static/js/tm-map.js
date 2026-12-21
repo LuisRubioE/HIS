@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Tanto Monta map for CASTLE: state, moves and the place panel.
 //
 // The board state is game_variables.tm_markers, one entry per physical piece:
@@ -4006,7 +4009,7 @@ function menuHtml(last, used, total) {
       <span class="auto-badge auto-full" title="CASTLE carries these out and counts their CP">⚙ auto</span></summary>
     ${(m.grants || []).length ? `<div class="text-xs" style="margin:.15rem 0">🃏 ${ESC((m.from || []).join(', '))}: ${(m.grants || []).map(ESC).join(' · ')}</div>` : ''}
     ${m.undo ? `<div class="tm-row text-xs" style="margin:.2rem 0"><button class="btn-ghost btn-sm" data-undo="1"
-        title="Undo your last action: allowed only while nothing has happened since, and never for a move or anything rolled or drawn at random">↶ Undo: ${ESC(m.undo.label)}${m.undo.where ? `, ${ESC(m.undo.where)}` : ''} (${m.undo.cp ? `${m.undo.cp} CP back` : 'free'})</button></div>` : ''}
+        title="${m.undo.card ? 'You have done nothing with it yet: it goes back to your hand, and you may play another. The others have seen it in the journal.' : 'Undo your last action: allowed only while nothing has happened since, and never for a move or anything rolled or drawn at random'}">${m.undo.card ? `↩ Take back ${ESC(m.undo.card.name || 'the card')}` : `↶ Undo: ${ESC(m.undo.label)}${m.undo.where ? `, ${ESC(m.undo.where)}` : ''} (${m.undo.cp ? `${m.undo.cp} CP back` : 'free'})`}</button></div>` : ''}
     ${left <= 0 ? '<div class="text-xs text-muted">No CP left in this impulse.</div>' : ''}
     ${now.length ? `<div class="tm-acts">${now.map(row).join('')}</div>` : ''}
     ${map.length ? `<div class="text-xs text-muted" style="margin-top:.2rem">On the map (CASTLE counts their CP when you do them):</div>

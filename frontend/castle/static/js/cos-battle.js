@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Castles of Sand: the game's own dice and battles with secret tactics (beta).
 // The server rolls (POST /cos/dice) and keeps each side's tactic secret until
 // all are in (POST /cos/battle, castle/games/cos/battle.py); each power reads

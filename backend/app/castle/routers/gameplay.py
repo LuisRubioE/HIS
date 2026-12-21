@@ -230,6 +230,11 @@ def draw_card(
     return inst
 
 
+def _last_log_seq(db: Session, game_id: int) -> int:
+    return (db.query(func.max(castle_models.CastleActionLog.sequence_number))
+            .filter(castle_models.CastleActionLog.game_id == game_id).scalar()) or 0
+
+
 @router.post(
     "/games/{game_id}/cards/{instance_id}/play",
     response_model=CastleCardInstanceOut,
@@ -277,6 +282,16 @@ def play_card(
         db.refresh(inst)
         return inst
 
+    # TM: a card played for CP may be taken back while nothing else happens (games/tm/undo.py)
+    takeback = None
+    if (game.game_type_code == "tm" and data.play_type == "ops" and inst.state == "in_hand"
+            and inst.held_by_player_id == player.id and inst.card
+            and (inst.card.deck_type or "main") not in ("naval", "caravan")
+            and not deck_engine._is_home(inst.card)
+            and inst.card.card_natural_id not in ("TM-058", "TM-060")
+            and deck_engine._tm_in_action_phase(db, game)):
+        takeback = {"gv": copy.deepcopy(dict(game.game_variables or {})), "seq": _last_log_seq(db, game.id),
+                    "was_played": inst.played_at is not None}
     try:
         deck_engine.play_card(
             db, game, player, inst,
@@ -290,6 +305,23 @@ def play_card(
         raise HTTPException(400, str(exc))
     if game.game_type_code == "tm" and inst.card and inst.card.card_natural_id in ("TM-058", "TM-060"):
         deck_engine.tm_gate_after_card(db, game)      # the moment before the impulse is over
+    if takeback is not None:
+        from ..games.tm import undo as tm_undo
+        new = (db.query(castle_models.CastleActionLog)
+               .filter(castle_models.CastleActionLog.game_id == game.id,
+                       castle_models.CastleActionLog.sequence_number > takeback["seq"])
+               .order_by(castle_models.CastleActionLog.sequence_number).all())
+        play_line = next((e for e in new if e.action_type == "play_ops"), None)
+        out = tm_undo.card_takeback(
+            takeback["gv"], dict(game.game_variables or {}), player=player.faction,
+            turn=game.current_turn or 1, cp=0, new_logs=[e.action_type for e in new],
+            card={"id": inst.id, "name": inst.card.name, "holder": player.id, "state_after": inst.state,
+                  # whether it had ever been played (Sagres and the like ask); not the time itself,
+                  # which would make the game variables differ from one replay to the next
+                  "was_played": takeback["was_played"],
+                  "seq": play_line.sequence_number if play_line else None})
+        if out is not None:
+            deck_engine._tm_save_gv(db, game, out)
 
     db.commit()
     db.refresh(inst)
@@ -4223,6 +4255,27 @@ def tm_actions_undo(
         back, what = tm_undo.undo(game.game_variables or {}, turn, player)
     except tm_undo.Refused as e:
         raise HTTPException(400, str(e))
+    card = what.pop("card", None)
+    if card:
+        # A card played for CP goes back to the hand, while the game shows nothing
+        # since its play but table talk.
+        inst = db.get(castle_models.CastleGameCardInstance, card["id"])
+        later = (db.query(castle_models.CastleActionLog.action_type)
+                 .filter(castle_models.CastleActionLog.game_id == game.id,
+                         castle_models.CastleActionLog.sequence_number > (card.get("seq") or 0))
+                 .all())
+        if (inst is None or inst.game_id != game.id or inst.state != card["state_after"]
+                or any(t not in ("message", "tm_impulse_warning") for (t,) in later)):
+            raise HTTPException(400, "Something has happened in the game since that card: it can no longer be taken back")
+        inst.state = "in_hand"
+        inst.held_by_player_id = card["holder"]
+        if not card.get("was_played"):
+            inst.played_at = None
+        deck_engine._tm_save_gv(db, game, back)
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_card_taken_back",
+                         {"faction": player, "card_name": card["name"]}, card_instance_id=inst.id)
+        db.commit()
+        return _tm_menu(db, game, player)
     deck_engine._tm_save_gv(db, game, back)
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action_undone",
                      dict(what, faction=player))

@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Castles of Sand: the long sums of the year (beta). A stack's attrition
 // rolled by the server; a power's wages and its Foreign Trade worked out,
 // charged or credited to the treasury and written in the journal

@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Imperial Elegy map and boards for CASTLE: state, moves and the place panel.
 //
 // The board state is game_variables.ie_markers, one entry per physical counter:
@@ -625,13 +628,13 @@ function wirePanel(box, place, here) {
     if (act === 'naval') {
       const vs = box.querySelector('#ie-nb-vs')?.value;
       S.ctx.api.ieNavalBattle(S.game.id, { space: place, against: vs ? [vs] : [], came_from: box.querySelector('#ie-nb-from')?.value || null },
-        S.ctx.faction()).then(() => S.ctx.reload()).catch(e => window.alert(e.message));
+        S.ctx.faction()).then(() => S.ctx.reload()).catch(e => alert(e.message));
       return;
     }
     if (act === 'battle') {
       const dfn = box.querySelector('#ie-battle-dfn')?.value; if (!dfn) return;
       S.ctx.api.ieLandBattle(S.game.id, place, dfn, S.ctx.faction()).then(() => S.ctx.reload())
-        .catch(e => window.alert(e.message));
+        .catch(e => alert(e.message));
       return;
     }
     if (act === 'flip') {
@@ -868,7 +871,7 @@ async function renderBattle() {
     h += `<div class="tm-row text-xs text-muted">Waiting for ${ESC(powerName(answering) || 'the defender')} to declare ${side === 'att' ? 'the attack' : 'the defence'}.</div>`;
   }
   box.innerHTML = h;
-  const err = (e) => { const x = box.querySelector('#ie-b-err'); if (x) x.textContent = e.message; else window.alert(e.message); };
+  const err = (e) => { const x = box.querySelector('#ie-b-err'); if (x) x.textContent = e.message; else alert(e.message); };
   const tech = () => S.ctx.api.ieCombatTech(S.game.id, { machine_guns: box.querySelector('#ie-mg').checked,
     hydraulic_recoil: box.querySelector('#ie-hr').checked }).then(() => S.ctx.reload()).catch(err);
   box.querySelector('#ie-mg')?.addEventListener('change', tech);
@@ -941,7 +944,7 @@ function renderBattleAfter(box, v, gv, h, ro, me) {
     } else h += wait('advance');
   }
   box.innerHTML = h;
-  const err = (e) => { const x = box.querySelector('#ie-b-err'); if (x) x.textContent = e.message; else window.alert(e.message); };
+  const err = (e) => { const x = box.querySelector('#ie-b-err'); if (x) x.textContent = e.message; else alert(e.message); };
   const send = (body, b) => { if (b) b.disabled = true; S.ctx.api.ieLandBattleAnswer(S.game.id, body, S.ctx.faction()).then(() => S.ctx.reload())
     .catch(e => { if (b) b.disabled = false; err(e); }); };
   box.querySelectorAll('[data-b="recoil"]').forEach(b => b.addEventListener('click', () => send({ add: b.dataset.add === '1' }, b)));

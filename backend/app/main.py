@@ -26,6 +26,8 @@ from .castle.routers import edicts as castle_edicts_router
 from .castle.routers import colonies as castle_colonies_router
 from .castle import models as castle_models  # noqa: F401 — registers tables with Base
 from .castle.commands import command_context  # also registers the recorder's session hooks
+from .castle import live as _castle_live
+_castle_live.install()  # tells open game pages when a commit changed their game
 
 logger = logging.getLogger(__name__)
 
@@ -1155,7 +1157,10 @@ class _CompressText:
         self.gzip = GZipMiddleware(app, minimum_size=1024, compresslevel=6)
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and not scope.get("path", "").lower().endswith(self._SKIP):
+        path = scope.get("path", "").lower()
+        # The live channel (castle/live.py) is a stream of tiny events: gzip
+        # would hold them in its buffer and the page would hear nothing.
+        if scope["type"] == "http" and not path.endswith(self._SKIP) and not path.endswith("/live"):
             await self.gzip(scope, receive, send)
         else:
             await self.app(scope, receive, send)

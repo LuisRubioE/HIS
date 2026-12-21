@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Castles of Sand: victory points on each power's own tracks (beta).
 // The tracks are the faction boards'; the server scores them and counts the
 // political VP from the Relationship Board (GET /cos/vp, castle/games/cos/vp.py).

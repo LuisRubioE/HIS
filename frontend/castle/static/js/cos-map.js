@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Castles of Sand boards (beta).
 //
 // The map, the six faction boards and the Agreement Board are the TTS module's

@@ -789,6 +789,51 @@ def _compute_sync_token(db: Session, game: castle_models.CastleGame) -> str:
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()
 
 
+@router.post("/games/{game_id}/live-ticket")
+def game_live_ticket(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A two-minute ticket to open the live channel of this game (castle/live.py):
+    EventSource cannot send the Bearer header, so the page asks for this first."""
+    from .. import live
+    _get_game_or_404(db, game_id)
+    return {"ticket": live.make_ticket(current_user.id, game_id), "enabled": live.enabled()}
+
+
+@router.get("/games/{game_id}/live")
+async def game_live(game_id: int, request: Request, ticket: str = Query("")):
+    """Server-Sent Events: a ping every 15 s and a line whenever the game changes.
+    No database session is held while the stream is open."""
+    from fastapi.responses import StreamingResponse
+    from starlette.concurrency import run_in_threadpool
+    from .. import live
+    from ...database import SessionLocal
+    if not live.enabled():
+        raise HTTPException(404, "The live channel is off")
+    uid = live.check_ticket(ticket, game_id)
+    if uid is None:
+        raise HTTPException(401, "Invalid or expired live ticket")
+
+    def _exists() -> bool:
+        db = SessionLocal()
+        try:
+            return db.query(castle_models.CastleGame.id).filter(
+                castle_models.CastleGame.id == game_id,
+                castle_models.CastleGame.deleted_at.is_(None)).first() is not None
+        finally:
+            db.close()
+    if not await run_in_threadpool(_exists):
+        raise HTTPException(404, "Game not found")
+    return StreamingResponse(
+        live.stream(game_id, request.is_disconnected),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
+                 "Connection": "keep-alive"},
+    )
+
+
 @router.get("/games/{game_id}/sync-token")
 def game_sync_token(
     game_id: int,

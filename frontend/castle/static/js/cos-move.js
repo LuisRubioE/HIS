@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Castles of Sand: the hidden speed roll of a moving stack (beta).
 // The server rolls for the next player in turn order, who keeps the result
 // (GET /cos/move/mine); the mover spends MP crossing by crossing until it runs

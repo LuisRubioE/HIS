@@ -1,14 +1,17 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=116';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=157';
-import { renderIeMap, ieBusy } from './ie-map.js?v=23';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=12';
-import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=3';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=10';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=9';
-import { renderCosVp, cosVpBusy } from './cos-vp.js?v=2';
-import { renderCosMove, cosMoveBusy } from './cos-move.js?v=3';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=6';
-import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=3';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=117';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=158';
+import { renderIeMap, ieBusy } from './ie-map.js?v=24';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
+import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=10';
+import { renderCosVp, cosVpBusy } from './cos-vp.js?v=3';
+import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
+import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -1505,21 +1508,22 @@ const _TM_WHO = { muslim: 'the Muslim player', portugal: 'Portugal', spain: 'Spa
 async function _tmRenderWaiting(game) {
   const bar = qs('#tm-waiting-bar');
   if (!bar) return;
-  if (!game || game.game_type_code !== 'tm' || game.status !== 'active') { bar.hidden = true; return; }
+  if (!game || game.game_type_code !== 'tm' || game.status !== 'active') { bar.hidden = true; _yourTurnCueOff(); return; }
   let w = null;
   try { w = await CastleAPI.tmWaiting(game.id, activeFaction); } catch (_) { w = null; }
   if (game.id !== currentGameId) return;
-  if (!w || !w.phase) { bar.hidden = true; return; }
+  if (!w || !w.phase) { bar.hidden = true; _yourTurnCueOff(); return; }
   const who = w.who || [];
   const mine = who.includes(activeFaction) || (who.includes('moderator') && _tmCtx(game).canEnable());
   const names = who.map(f => _TM_WHO[f] || f);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.slice(-1)}` : (names[0] || '');
   bar.hidden = false;
   bar.classList.toggle('tm-waiting-mine', mine);
-  // a pass decided ahead (only its player sees it): made when his impulse comes, cancellable until then
+  // a pass decided ahead (only its player sees it): made when their impulse comes, cancellable until then
   const plan = w.my_pass_plan ? `<span class="tm-pass-plan"> · 🕒 Planned, only you see it: you pass ${w.my_pass_plan === 'good' ? 'for the rest of the phase from your next impulse' : 'your next impulse'}
     <button type="button" class="btn-ghost btn-sm" data-cancel-plan>Cancel</button></span>` : '';
   bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}${plan}`;
+  _yourTurnCue(game, mine);
   // the panel that asks is on the Map tab, above the map: take the player there
   const panel = { Event: 'tm-event', Battle: 'tm-engage' }[w.phase];
   if (mine && panel) {
@@ -1537,6 +1541,9 @@ async function _tmRenderWaiting(game) {
       }).then(v => { if (v === 'go') tmGoTo(panel); });
     }
   }
+  // my impulse: what is left of it, and its buttons, always in sight (the owner, 21 Dec 2026)
+  if (w.phase === 'Action Phase' && who.includes(activeFaction)) await _tmImpulseStrip(game, bar);
+  if (game.id !== currentGameId) return;
   if (w.gate && _tmCtx(game).canEnable() && !['muslim', 'portugal', 'spain', 'france'].includes(activeFaction)) {
     bar.insertAdjacentHTML('beforeend', ` <button type="button" class="btn-ghost btn-sm" data-gate-close title="The moderator ends the moment for everyone">${/last action/.test(w.what || '') ? 'Let it go on' : 'Let it begin'}</button>`);
     bar.querySelector('[data-gate-close]').addEventListener('click', async () => {
@@ -1547,6 +1554,93 @@ async function _tmRenderWaiting(game) {
   bar.querySelector('[data-cancel-plan]')?.addEventListener('click', async () => {
     try { await CastleAPI.tmCancelPassPlan(game.id, activeFaction); } catch (err) { showErr('hand-error', err.message); }
     await loadGameDetail(game.id);
+  });
+}
+
+// TM, my impulse in the top bar: the CP still to spend, the way to the actions, the card
+// that may still be taken back (games/tm/undo.py card_takeback) and the end of the impulse.
+// Before a card is played: the way to the hand.
+async function _tmImpulseStrip(game, bar) {
+  let m = null;
+  try { m = await CastleAPI.tmActions(game.id, activeFaction); } catch (_) { return; }
+  if (game.id !== currentGameId || !m) return;
+  const b = m.budget || { total: 0, left: 0 };      // no budget yet: no card played in this impulse
+  const strip = document.createElement('span');
+  strip.className = 'tm-imp-strip';
+  if (!b.total) {
+    strip.innerHTML = ' <button type="button" class="btn-primary btn-sm" data-hand>Play a card ↓</button>';
+    strip.querySelector('[data-hand]').addEventListener('click', () =>
+      qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  } else {
+    const card = m.undo && m.undo.card;
+    strip.innerHTML = ` <span class="tm-imp-cp" title="Command Points left in this impulse">${b.left} of ${b.total} CP left</span>
+      <button type="button" class="btn-primary btn-sm" data-acts>Actions ↓</button>
+      ${card ? `<button type="button" class="btn-ghost btn-sm" data-takeback title="You have done nothing with it yet: it goes back to your hand. The others have seen it in the journal.">↩ Take back ${esc(card.name || 'the card')}</button>` : ''}
+      <button type="button" class="btn-ghost btn-sm" data-end>End impulse</button>`;
+    strip.querySelector('[data-acts]').addEventListener('click', () => tmGoTo('tm-impulse'));
+    strip.querySelector('[data-end]').addEventListener('click', () => _tmEndImpulse(game));
+    strip.querySelector('[data-takeback]')?.addEventListener('click', async (ev) => {
+      if (!confirm(`Take ${card.name || 'the card'} back into your hand?\n\nYou may then play another card. The journal keeps both.`)) return;
+      ev.currentTarget.disabled = true;
+      try { await CastleAPI.tmActionUndo(game.id, activeFaction); toast(`${card.name || 'The card'} is back in your hand.`); }
+      catch (e) { toast('It can no longer be taken back: ' + e.message, 'error'); }
+      await loadGameDetail(game.id);
+    });
+  }
+  bar.appendChild(strip);
+}
+
+// Your move: the tab's title and icon say so, and a notification when the tab is hidden
+// (the owner, 21 Dec 2026: no sound for now). Nothing changes when it is not your move.
+const _cue = { title: null, mine: false, icon: null };
+function _faviconLink() {
+  let l = document.querySelector('link[rel~="icon"]');
+  if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); }
+  if (_cue.icon === null) _cue.icon = l.href || '';
+  return l;
+}
+function _dotIcon() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d');
+  x.fillStyle = '#7a1f1f'; x.fillRect(4, 10, 24, 18); x.fillRect(4, 4, 6, 8); x.fillRect(13, 4, 6, 8); x.fillRect(22, 4, 6, 8);
+  x.fillStyle = '#2e9d4a'; x.beginPath(); x.arc(24, 24, 7, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke();
+  return c.toDataURL('image/png');
+}
+function _yourTurnCue(game, mine) {
+  const name = (game && game.name) || 'CASTLE';
+  if (_cue.title === null) _cue.title = document.title;
+  const link = _faviconLink();
+  if (mine) {
+    document.title = `● Your move · ${name}`;
+    link.href = _dotIcon();
+    if (!_cue.mine && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('CASTLE: your move', { body: name, tag: `castle-${game.id}` }); } catch (_) { /* some phones only notify from a service worker */ }
+    }
+  } else if (_cue.mine) {
+    document.title = _cue.title;
+    link.href = _cue.icon || '';
+  }
+  _cue.mine = mine;
+  _notifyOffer(mine);
+}
+function _yourTurnCueOff() {
+  if (!_cue.mine) return;
+  _cue.mine = false;
+  if (_cue.title !== null) document.title = _cue.title;
+  _faviconLink().href = _cue.icon || '';
+}
+// "Notify me": asked once, from a click, as the browsers require
+function _notifyOffer(mine) {
+  const bar = qs('#tm-waiting-bar');
+  if (!bar || !('Notification' in window) || Notification.permission !== 'default') return;
+  try { if (localStorage.getItem('castle-notify-asked')) return; } catch (_) { return; }
+  if (mine) return;      // offered while you wait, not while you play
+  bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-ghost btn-sm" data-notify title="A notification when it is your move and this tab is in the background">🔔 Notify me</button>');
+  bar.querySelector('[data-notify]').addEventListener('click', async (ev) => {
+    try { localStorage.setItem('castle-notify-asked', '1'); } catch (_) { /* private mode */ }
+    ev.currentTarget.remove();
+    try { await Notification.requestPermission(); } catch (_) { /* refused */ }
   });
 }
 
@@ -1750,12 +1844,40 @@ function _quietReloadWhenIdle(delay) {
   _quietReloadTimer = setTimeout(async () => {
     if (!currentGameId || qs('#screen-game')?.hidden) return;
     if (_userBusy() || _gameRefreshing) { _quietReloadWhenIdle(3000); return; }
+    const typed = _typedSnapshot();
     try { await loadGameDetail(currentGameId, { quiet: true }); } catch (_) { /* next tick retries */ }
+    _typedRestore(typed);
+    setTimeout(() => _typedRestore(typed), 800);     // parts drawn after the reload
   }, delay);
 }
-async function _syncPoll() {
+// Text typed but not sent (a journal message, a dice comment, a note) survives a quiet
+// reload: the reload waits while the field has the focus, but not once it has lost it
+// (the owner, 21 Dec 2026, with the live channel the reloads come oftener). Only fields
+// with an id, and only into the same field drawn empty again.
+function _typedSnapshot() {
+  const out = [];
+  document.querySelectorAll('#screen-game textarea[id], #screen-game input[id]').forEach(f => {
+    if (f.tagName === 'INPUT' && !['text', 'search', ''].includes(f.type)) return;
+    if (f.value && f.value !== f.defaultValue) out.push([f.id, f.value]);
+  });
+  return out;
+}
+function _typedRestore(typed) {
+  for (const [id, v] of typed) {
+    const f = document.getElementById(id);
+    if (f && !f.value && f !== document.activeElement) f.value = v;
+  }
+}
+let _lastSyncPollAt = 0;
+// `fromLive`: the live channel said the game changed, so check even in a
+// hidden tab (the your-turn cue must work while the player looks elsewhere).
+async function _syncPoll(fromLive = false) {
   const gid = currentGameId;
-  if (!gid || document.hidden || qs('#screen-game')?.hidden || !_syncToken) return;
+  if (!gid || qs('#screen-game')?.hidden || !_syncToken) return;
+  if (document.hidden && !fromLive) return;
+  // With the live channel up, the poll is only a safety net: every two minutes.
+  if (!fromLive && _live && _live.up && Date.now() - _lastSyncPollAt < _LIVE_NET_POLL_MS) return;
+  _lastSyncPollAt = Date.now();
   let tok;
   try { tok = (await CastleAPI.getSyncToken(gid)).token; } catch (_) { return; }
   if (gid !== currentGameId || !tok || tok === _syncToken) return;
@@ -1763,6 +1885,80 @@ async function _syncPoll() {
 }
 setInterval(_syncPoll, _SYNC_POLL_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) _syncPoll(); });
+
+// ── The live channel (backend castle/live.py) ─────────────────────────────────
+// The server says "this game changed" the moment a write commits; the page
+// then does what the poll did (compare the sync token, reload quietly). Watched
+// like the owner's Twilight Struggle site: the server pings every 15 s, and a
+// silence longer than 35 s is a dead channel, opened again; so is a network
+// that comes back or a tab shown again after such a silence. The EventSource
+// URL carries a two-minute ticket, so a reconnection asks for a fresh one.
+const _LIVE_STALE_MS = 35000;
+const _LIVE_NET_POLL_MS = 120000;
+let _live = null;   // { gid, es, up, pings, heardAt, opened, retry }
+let _liveKickTimer = null;
+function _liveStatus(up) {
+  if (_live) _live.up = up;
+  const dot = qs('#live-dot');
+  if (!dot) return;
+  dot.hidden = false;
+  dot.classList.toggle('is-up', !!up);
+  dot.title = up ? 'Live: changes appear as they happen'
+                 : 'Reconnecting… changes appear within 30 seconds meanwhile';
+}
+function _liveClose() {
+  if (!_live) return;
+  clearTimeout(_live.retry);
+  try { _live.es?.close(); } catch (_) {}
+  _live = null;
+  const dot = qs('#live-dot');
+  if (dot) dot.hidden = true;
+}
+function _liveKick() {
+  // One request can commit several times: one reload for the burst.
+  clearTimeout(_liveKickTimer);
+  _liveKickTimer = setTimeout(() => _syncPoll(true), 150);
+}
+async function _liveOpen(gid, wasOpen = false) {
+  _liveClose();
+  if (!gid || typeof EventSource === 'undefined') return;
+  const me = { gid, es: null, up: false, pings: false, heardAt: Date.now(), opened: wasOpen, retry: null };
+  _live = me;
+  const again = (ms) => { clearTimeout(me.retry); me.retry = setTimeout(() => { if (_live === me) _liveOpen(gid, true); }, ms); };
+  let t;
+  try { t = await CastleAPI.liveTicket(gid); } catch (_) { _liveStatus(false); again(15000); return; }
+  if (_live !== me) return;
+  if (!t || !t.enabled || !t.ticket) { _liveClose(); return; }   // switched off on the server: the poll alone
+  const es = new EventSource(`/api/castle/games/${gid}/live?ticket=${encodeURIComponent(t.ticket)}`);
+  me.es = es;
+  es.onopen = () => {
+    if (_live !== me) return;
+    me.heardAt = Date.now();
+    _liveStatus(true);
+    if (me.opened) _syncPoll(true);   // back after a drop: catch up on what was missed
+    me.opened = true;
+  };
+  es.onmessage = () => { if (_live !== me) return; me.heardAt = Date.now(); _liveKick(); };
+  es.addEventListener('ping', () => {
+    if (_live !== me) return;
+    me.pings = true; me.heardAt = Date.now(); _liveStatus(true);
+  });
+  // The browser retries by itself with the same URL; once the ticket has
+  // expired that fails and the source closes: open it again with a new one.
+  es.onerror = () => { if (_live !== me) return; _liveStatus(false); if (es.readyState === 2) again(5000); };
+}
+// Which game should have a channel, checked often and on the page's own news,
+// so no navigation path can forget to open or close it.
+function _liveWatch() {
+  const want = (currentGameId && !qs('#screen-game')?.hidden) ? currentGameId : null;
+  if (!want) { _liveClose(); return; }
+  if (!_live || String(_live.gid) !== String(want)) { _liveOpen(want); return; }
+  if (_live.pings && Date.now() - _live.heardAt > _LIVE_STALE_MS) { _live.heardAt = Date.now(); _liveStatus(false); _liveOpen(want, true); }
+}
+setInterval(_liveWatch, 5000);
+window.addEventListener('online', () => { if (_live) _liveOpen(_live.gid, true); else _liveWatch(); });
+window.addEventListener('offline', () => _liveStatus(false));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) _liveWatch(); });
 async function loadGameDetail(gameId, opts = {}) {
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
   // flag. These live at module scope and, except _pipMarkers (which always
@@ -1811,12 +2007,13 @@ async function loadGameDetail(gameId, opts = {}) {
     ];
     if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []));
 
-    const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
+    let [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
     currentGame = game;
     // Fingerprint of exactly this snapshot (same server transaction) — the
     // auto-refresh compares against it.
     _syncToken = game.sync_token || null;
+    if (!_live || String(_live.gid) !== String(gameId)) _liveOpen(gameId);
     // Court Intrigues on the table → the Byzantine emperor's ruler note shows it.
     // Derived from the server's active events (in_play), so it clears the moment
     // the card is discarded/removed.
@@ -1848,16 +2045,16 @@ async function loadGameDetail(gameId, opts = {}) {
 
     if (!isObserver) {
       // Check if user plays multiple factions — if so, ask which one
+      // The hand wasn't fetched yet (activeFaction was null): fetch just the
+      // hand now, not the whole game a second time (that doubled every first
+      // load: the game, the journal, the decks, the events, the catalogue).
       if (mySeats.length > 1 && !activeFaction) {
         activeFaction = await promptFactionChoice(mySeats, game);
-        await loadGameDetail(gameId);
-        return;
+        if (activeFaction) hand = await CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []);
       }
       if (mySeats.length === 1 && !activeFaction) {
         activeFaction = mySeats[0].faction;
-        // Hand wasn't fetched yet (activeFaction was null) — reload now.
-        await loadGameDetail(gameId);
-        return;
+        hand = await CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []);
       }
     }
 
@@ -2442,6 +2639,8 @@ function renderObserverLog(entries) {
 
   const allDesc = [...entries].reverse().filter(_logWorthy);
   const struck = _undoneSeqs(entries);
+  _seenWindow(entries);
+  _newBadge(logDiv, allDesc);
   function buildEl(e) {
     const div = el('div', 'log-entry');
     const ts = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
@@ -2463,6 +2662,7 @@ function renderObserverLog(entries) {
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
       <div class="log-content">${content}</div>`;
+    if (_isNewLine(e.sequence_number) && !_isMine(e)) { div.classList.add('log-new'); div.title = 'New since your last visit'; }
     if (struck.has(e.sequence_number)) { div.classList.add('log-undone'); div.title = 'Undone by the moderator'; }
     return div;
   }
@@ -9535,6 +9735,37 @@ function openAddModeratorModal(game, opts = {}) {
 }
 
 // ── Journal / log ─────────────────────────────────────────────────────────────
+// What happened since your last visit, in another colour (the owner, 21 Dec 2026): the
+// journal lines after the last one this browser showed you, kept for the whole visit.
+// A visit begins when the game opens or the tab comes back into sight; the lines that
+// arrive while you watch are not marked. Kept per game, in this browser only.
+const _seen = { gid: null, from: 0, to: 0, reset: false };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) _seen.reset = true; });
+function _seenWindow(entries) {
+  const key = `castle-seen-${currentGameId}`;
+  const max = entries.reduce((m, e) => Math.max(m, e.sequence_number || 0), 0);
+  if (document.hidden) return _seen;
+  if (_seen.gid !== currentGameId || _seen.reset) {
+    let stored = null;
+    try { stored = localStorage.getItem(key); } catch (_) { /* private mode */ }
+    const from = stored === null ? max : +stored;
+    // a new visit with nothing new keeps the marks of the one before (a quick look away)
+    if (!(_seen.gid === currentGameId && from >= max)) Object.assign(_seen, { from, to: max });
+    _seen.gid = currentGameId; _seen.reset = false;
+  }
+  try { localStorage.setItem(key, String(max)); } catch (_) { /* private mode */ }
+  return _seen;
+}
+function _isNewLine(seq) { return seq > _seen.from && seq <= _seen.to; }
+function _newCount(lines) { return lines.filter(e => _isNewLine(e.sequence_number) && !_isMine(e)).length; }
+function _isMine(e) { return !!(currentUser && e.user_id === currentUser.id); }
+function _newBadge(logDiv, lines) {
+  const n = _newCount(lines);
+  const t = qs('.section-title', logDiv);
+  if (!n || !t) return;
+  t.insertAdjacentHTML('beforeend', ` <span class="log-new-badge" title="Lines marked in colour: what happened since you last looked">${n} new since your last visit</span>`);
+}
+
 function renderLog(entries) {
   const sec = qs('#log-section');
   sec.innerHTML = '';
@@ -9605,6 +9836,8 @@ function renderLog(entries) {
   const container = qs('#log-entries', logDiv);
   const struck = _undoneSeqs(entries);
   const allDesc = [...entries].reverse().filter(_logWorthy); // most recent first
+  _seenWindow(entries);
+  _newBadge(logDiv, allDesc);
   if (!allDesc.length) {
     container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>';
     return;
@@ -9632,6 +9865,7 @@ function renderLog(entries) {
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
       <div class="log-content">${content}</div>`;
     div.dataset.seq = e.sequence_number;
+    if (_isNewLine(e.sequence_number) && !_isMine(e)) { div.classList.add('log-new'); div.title = 'New since your last visit'; }
     if (struck.has(e.sequence_number)) { div.classList.add('log-undone'); div.title = 'Undone by the moderator'; }
     _attachUndoButton(div, e.sequence_number);
     return div;
@@ -10641,6 +10875,8 @@ function _formatLogEntryText(e) {
       return `↶ The moderator undid ${d.decisions} decision${d.decisions === 1 ? '' : 's'}${d.log_from != null ? ` (journal #${d.log_from}${d.log_to !== d.log_from ? `–#${d.log_to}` : ''}, struck through)` : ''}: the game is back as it was before them. Dice already rolled stay used.`;
     case 'tm_action_undone':
       return `↶ ${f(d.faction)} undoes: ${esc(d.label || '')}${d.where ? `, ${esc(d.where)}` : ''} (${d.cp ? `${d.cp} CP given back` : 'free'})`;
+    case 'tm_card_taken_back':
+      return `↩ ${f(d.faction)} takes ${esc(d.card_name || 'the card')} back into the hand, unused: the impulse begins again`;
     case 'tm_impulse_warning':
       return `⏱ Out of impulse order: ${esc(d.warning || '')}`;
     case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}${d.detected ? ' — begun by its player: the stack was already there, so it may be assaulted at once' : ''}`;

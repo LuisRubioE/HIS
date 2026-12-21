@@ -1,3 +1,6 @@
+import { toast } from './toast.js?v=1';
+// alert() no longer stops the page: a toast says the same (toast.js)
+const alert = (m) => toast(m, 'notice');
 // Castles of Sand: the year (beta) — the secret initiative bids, the order
 // picks, the face-down Main Events, then six turns of player phase and interim.
 // The server runs it (POST /cos/year, castle/games/cos/year.py); the bids and

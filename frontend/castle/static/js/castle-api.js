@@ -138,6 +138,7 @@ const CastleAPI = {
   async getGame(id)                  { return _request('GET', `/games/${id}`); },
   // Cheap fingerprint of the game for auto-refresh (same as getGame().sync_token).
   async getSyncToken(id)             { return _request('GET', `/games/${id}/sync-token`); },
+  async liveTicket(id)               { return _request('POST', `/games/${id}/live-ticket`); },
   async createGame(payload)          { return _request('POST', '/games', payload); },
   // Many panels refresh the journal after their own save, often several at once.
   // Coalesce: at most one request in flight per game plus one queued behind it;

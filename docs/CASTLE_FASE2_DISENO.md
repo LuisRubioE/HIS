@@ -1394,3 +1394,30 @@ llegan a ver algo (por ahora no).
 
 Pruebas: `tests/test_tm_negotiation_clocks.py`; los casos de `tests/make_cases.py` y la auditoría
 `tests/tm_audit.py` pulsan Ready antes de las rondas.
+
+## 49. En vivo: el canal de la partida, la barra del impulso y lo nuevo desde la última visita (21 de diciembre)
+
+**Canal en vivo** (`backend/app/castle/live.py`, como el sitio de Twilight Struggle del dueño):
+un `EventSource` por página (`GET /games/{id}/live?ticket=`). Tras cada `commit` que toque una
+partida (un oyente de la sesión de SQLAlchemy recoge los `game_id` en `before_flush`/`after_flush`
+y publica en `after_commit`; un `rollback` no publica nada), el servidor envía `{"type":"game","id":N}`;
+la página hace lo de siempre: compara la ficha de sincronía y recarga en silencio. Un ping cada 15 s;
+la página da el canal por muerto tras 35 s de silencio y lo reabre. El sondeo queda como red de
+seguridad cada 2 min. El `EventSource` no manda cabeceras: la URL lleva un ticket de 2 min
+(`POST /games/{id}/live-ticket`), que no sirve como sesión. `CASTLE_LIVE=0` lo apaga.
+Límite: el reparto es en memoria, válido con **un solo proceso** de uvicorn (hoy, Procfile).
+Con varios procesos haría falta `LISTEN/NOTIFY` de Postgres.
+
+**Retirar la carta** (`games/tm/undo.py` `card_takeback`): una carta jugada por sus CP vuelve a la
+mano mientras no se haya hecho nada con ella: sin CP gastados, sin otra línea del diario que no sea
+chat, sin otro cambio de las variables, y no si la jugada abrió una ventana de respuesta (Witchcraft
+espera) ni para cartas Home, navales o de caravana. Los demás ya la vieron en el diario.
+
+**Página**: la barra fija de arriba muestra, en tu impulso, los CP que quedan, «Actions ↓»,
+«↩ Take back», «End impulse», o «Play a card ↓» antes de jugar. Tu turno: el título y el icono de la
+pestaña cambian, y una notificación del navegador si la pestaña está oculta y se dio permiso
+(sin sonido). El diario marca en dorado lo ocurrido desde tu última visita (por partida, en este
+navegador). Los `alert()` son avisos que no bloquean (`toast.js`). El texto escrito y no enviado
+sobrevive a las recargas silenciosas.
+
+Pruebas: `tests/test_castle_live.py`, `tests/test_tm_card_takeback.py`.
