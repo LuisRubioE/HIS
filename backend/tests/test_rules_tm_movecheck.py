@@ -502,3 +502,31 @@ def test_a_squadron_never_goes_overland_with_a_land_formation():
     res = _chk(gv, "seville", "trujillo", picks)
     assert _warned(res, "naval and land units move apart") and res["hard"]
     assert not _warned(_chk(gv, "seville", "trujillo", INF), "move apart")
+
+
+# ── the destinations the map lights up (movecheck.targets, 21 Dec 2026) ──────
+
+def test_targets_are_the_neighbours_with_their_cp_and_the_refusals_named():
+    a, b = _road()
+    gv = _gv(_unit(a))
+    ts = {t["to"]: t for t in C.targets(gv, 1, a, INF)}
+    assert set(E.neighbours(a)) <= set(ts)                  # every neighbour, lit or with its reason
+    assert ts[b]["why"] is None and ts[b]["cost"] == 1
+    for to, t in ts.items():                                 # the same verdict as the move's own check
+        if not t["transport"]:
+            res = _chk(gv, a, to, INF)
+            assert bool(t["why"]) == bool(res["hard"]) or t["why"]
+    for x, y, k in D["edges"]:
+        if k == "pass" and a in (x, y):
+            other = y if x == a else x
+            if not ts[other]["why"]:
+                assert ts[other]["cost"] == 2                # 13.1: over a pass, 2 CP
+    assert C.targets(gv, 1, "built_naos", INF) == []         # a box: nothing to light up
+    assert C.targets(gv, 1, a, []) == []
+
+
+def test_targets_for_a_squadron_are_its_ports_seas_only():
+    port = next(s for s, x in D["spaces"].items() if x.get("ports") and E.board(_board(), 1).controller(s) == "castile")
+    gv = _gv({"kind": "unit", "space": port, "ctype": "castile.ns.1", "v": 1})
+    ts = C.targets(gv, 1, port, [{"cls": "castile|ns|", "n": 1}])
+    assert {t["to"] for t in ts} == set(D["spaces"][port]["ports"])

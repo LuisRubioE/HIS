@@ -679,6 +679,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/siege-retreat${q}`, body);
   },
+  async tmMoveTargets(gameId, from, picks, faction = null) {
+    const q = new URLSearchParams({ from, picks: JSON.stringify(picks || []) });
+    if (faction) q.set('faction', faction);
+    return _request('GET', `/games/${gameId}/tm/move-targets?${q}`);
+  },
   async tmMove(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/move${q}`, body);

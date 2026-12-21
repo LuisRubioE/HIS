@@ -1984,6 +1984,34 @@ def _tm_record_warnings(db, game, user, warnings: list, what: str, frm: str, to:
                                      "turn": game.current_turn or 1})
 
 
+@router.get("/games/{game_id}/tm/move-targets")
+def tm_move_targets(
+    game_id: int, from_: str = Query(..., alias="from"), picks: str = Query(...),
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Where the chosen pieces may go from one place, for the map to light up
+    (games/tm/movecheck.targets): read only, the move itself is checked again."""
+    import json as _json
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import movecheck as tm_check
+    from ..games.tm.engagement_db import impulses_of
+    game = _tm_participant(db, game_id, current_user)
+    gv = game.game_variables or {}
+    try:
+        pk = _json.loads(picks)
+        assert isinstance(pk, list) and all(isinstance(p, dict) for p in pk)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(422, "picks: a JSON list of the pieces chosen")
+    _tm_own_pieces(game, current_user, gv, pk)
+    player = tm_eng.mover_player(gv, pk)
+    turn = game.current_turn or 1
+    if not player or not tm_check.action_phase(gv, turn):
+        return {"targets": []}
+    return {"targets": tm_check.targets(gv, turn, from_, pk, impulse=impulses_of(db, game, player))}
+
+
 @router.post("/games/{game_id}/tm/move")
 def tm_move(
     game_id: int, data: _TmMoveIn, faction: Optional[str] = Query(None),

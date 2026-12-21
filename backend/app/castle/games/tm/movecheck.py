@@ -489,6 +489,40 @@ def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional
     return out
 
 
+def targets(gv: dict, turn: int, frm: str, picks: list, impulse: Optional[int] = None) -> List[dict]:
+    """Where these pieces may go from frm in one move, for the map to light up (the
+    owner, 21 Dec 2026): each place with its CP, or why the move would be refused (the
+    same checks the move itself gets: moves.problem and the Hard rules of check). Land
+    pieces: the adjacent spaces, and from a port the ports a naval transport reaches
+    (only those it does reach). Naval pieces: a port's Sea Zones; from a Sea Zone the
+    adjacent ones and its ports. Nothing for boxes, settlements and the Exploration Map."""
+    if not picks or not frm or kind(frm) is None:
+        return []
+    naval = mv.pick_cat(picks[0]) == "naval"
+    near, far = set(), set()
+    if naval:
+        if kind(frm) == "space":
+            near |= set(ports_of(frm))
+        else:
+            near |= {z for z in _seas() if z != frm and sea_link(frm, z)}
+            near |= {s for s, x in _d()["spaces"].items() if frm in (x.get("ports") or [])}
+    elif kind(frm) == "space":
+        near |= set(E.neighbours(frm))
+        if ports_of(frm):
+            far |= {s for s, x in _d()["spaces"].items() if x.get("ports") and s != frm} - near
+    out = []
+    for to in sorted(near | far):
+        why = mv.problem(gv, frm, to, picks, turn)
+        c = {} if why else check(gv, turn, frm, to, picks, impulse=impulse)
+        if not why and c.get("hard"):
+            why = "; ".join(c["hard"])
+        if why and to in far:
+            continue                     # a port no transport reaches: not worth naming
+        out.append({"to": to, "cost": c.get("cost"), "why": why, "warnings": list(c.get("warnings") or []),
+                    "transport": to in far})
+    return out
+
+
 def action_phase(gv: dict, turn: int) -> bool:
     """Whether moves now follow 13 and 16: not during the Spring deployment (its
     own route checks it) nor once the Winter has begun (18: units go home)."""

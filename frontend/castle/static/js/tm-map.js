@@ -795,7 +795,8 @@ function renderPanel() {
       <span class="text-muted text-xs">or click it on the map</span>
       <a href="#" data-act="cancel" class="text-xs">cancel</a></div></div>`;
     S.ctrl?.targets(opts.map(o => o.id));
-  } else S.ctrl?.targets([]);
+    lightMove(back);
+  } else { S.ctrl?.targets([]); _moveLit = { key: null, list: null }; }
 
   // add: naos only in the Built Naos box, and nothing else there (the moderator's correction)
   if (freeEdit() && !picks.length) {
@@ -1220,6 +1221,49 @@ function warReturn(from, picks) {
 // after any save still on its way, so it moves what the player sees. Returns
 // the reason it was refused, or null.
 let _moveBusy = false;
+// ── Moving from the map (the owner, 21 Dec 2026): in your impulse, the places the chosen
+// pieces may reach light up as the server sees them (games/tm/movecheck.targets: the same
+// checks the move gets), each with its CP; the select names the cost or why not, and adds
+// the ports a naval transport reaches. A click on a place the move cannot go says why.
+let _moveLit = { key: null, list: null };
+function moveLeft() { const b = _menu.data && _menu.data.budget; return b ? b.left : null; }
+function moveOff(t) {
+  if (t.why) return t.why;
+  const left = moveLeft();
+  return t.cost != null && left != null && t.cost > left ? `needs ${t.cost} CP, ${left} left` : null;
+}
+function lightMove(back) {
+  if (!_moving || back || !myImpulseOpen() || _moving.picks.some(p => p.item?.kind === 'nao')) { _moveLit = { key: null, list: null }; return; }
+  const key = `${S.game.id}:${_moving.from}:${JSON.stringify(_moving.picks)}:${S.game.sync_token || ''}:${moveLeft()}`;
+  const apply = () => {
+    const list = _moveLit.list || [], ok = list.filter(t => !moveOff(t));
+    S.ctrl?.targets(ok.map(t => t.to));
+    const sel = document.getElementById('tm-move-dest');
+    if (sel) {
+      [...sel.options].forEach(o => {
+        const t = list.find(x => x.to === o.value); if (!t || o.dataset.lit) return;
+        const off = moveOff(t); o.dataset.lit = '1';
+        o.textContent += off ? ` ✕ ${off.length > 70 ? off.slice(0, 69) + '…' : off}` : t.cost != null ? ` (${t.cost} CP)` : '';
+        if (off) o.disabled = true;
+      });
+      const far = ok.filter(t => t.transport);
+      if (far.length && !sel.querySelector('optgroup[data-far]')) {
+        const g = document.createElement('optgroup'); g.label = 'By naval transport (16.3)'; g.dataset.far = '1';
+        far.forEach(t => { const o = document.createElement('option'); o.value = t.to; o.dataset.lit = '1'; o.textContent = `${placeName(t.to)}${t.cost != null ? ` (${t.cost} CP)` : ''}`; g.appendChild(o); });
+        sel.appendChild(g);
+      }
+    }
+    const costs = {};
+    ok.forEach(t => { const k = t.cost == null ? '?' : t.cost; costs[k] = (costs[k] || 0) + 1; });
+    mapHint(ok.length ? `Click where they go: ${ok.length} place${ok.length === 1 ? '' : 's'} lit up (${Object.entries(costs).sort().map(([c, n]) => `${n} for ${c} CP`).join(', ')}). ✕ to stop.`
+      : 'Nowhere these pieces may move now (the reasons are in the list of destinations). ✕ to stop.');
+  };
+  if (_moveLit.key === key) { if (_moveLit.list) apply(); return; }
+  _moveLit = { key, list: null };
+  S.ctx.api.tmMoveTargets(S.game.id, _moving.from, _moving.picks, S.ctx.faction())
+    .then(d => { if (_moveLit.key === key) { _moveLit.list = (d && d.targets) || []; if (_moveLit.list.length) apply(); } })
+    .catch(() => { if (_moveLit.key === key) _moveLit.list = []; });
+}
 async function finishMove(to) {
   const mv = _moving;
   if (!mv || !to || to === mv.from || _moveBusy) return null;
@@ -1249,6 +1293,8 @@ function onPlaceClick(id, ev) {
   if (_springPick && ev && springDest(id, ev)) return;  // the Spring deployment chosen on the map: where it goes
   if (!_moving && ev && (springRadial(id, ev) || openRadial(id, ev))) return;   // your Spring deployment, or your impulse's CP
   if (_moving && id !== _moving.from) {
+    const lit = _moveLit.list && _moveLit.list.find(t => t.to === id), off = lit && moveOff(lit);
+    if (off) { toast(`${placeName(id)}: ${off}`, 'notice'); return; }
     mapHint('');
     finishMove(id).then(err => {
       if (!err) S.place = id;
@@ -3856,7 +3902,7 @@ function mapHint(t) {
   if (!t) { h?.remove(); return; }
   if (!h) { h = document.createElement('div'); h.id = 'tm-map-hint'; h.className = 'tm-map-hint'; document.body.appendChild(h); }
   h.innerHTML = `${ESC(t)} <button class="btn-ghost btn-sm" type="button">✕</button>`;
-  h.querySelector('button').addEventListener('click', () => { if (_actPick) return stopActPick(); if (_springPick) { _springPick = null; S.ctrl?.targets([]); } mapHint(''); });
+  h.querySelector('button').addEventListener('click', () => { if (_actPick) return stopActPick(); if (_moving) { _moving = null; mapHint(''); renderPanel(); return; } if (_springPick) { _springPick = null; S.ctrl?.targets([]); } mapHint(''); });
 }
 let _springPick = null;    // {power, name, key, dests}: waiting for the place to deploy to
 function springRadial(id, ev) {

@@ -1564,3 +1564,12 @@ un aviso los nombra y se eligen en la lista. La Nao, que se roba al azar, sigue 
 unfortified space» y «Remove unrest». Se iluminan los espacios que da el servidor (sin fortificar, de un
 enemigo en guerra o independientes, con unidades propias o adyacentes; los disturbios con unidades propias
 en el espacio o al lado; España también los levantamientos, 20.1).
+
+**Mover tropas desde el mapa** (21 de diciembre, después): al elegir unidades para mover en el panel del
+espacio, CASTLE pide al servidor los destinos legales (`GET /games/{id}/tm/move-targets`, que usa
+`games/tm/movecheck.targets`: vecinos por tierra, puertos por transporte naval 16.3, mares y puertos para
+las piezas navales; cada destino con su coste en CP y, si no vale, la razón). Se iluminan en el mapa los que
+caben en los CP que quedan; el desplegable muestra «(N CP)» o «✕ razón» y agrupa los puertos por transporte.
+Un clic en un destino no iluminado dice por qué; ✕ en el aviso cancela el movimiento. Las Naos y el regreso
+tras una guerra siguen como antes. Lo comprobado en el navegador: un regular nazarí de Almería a Albox por
+1 CP. Sin probar con clic: movimientos navales y transporte.
