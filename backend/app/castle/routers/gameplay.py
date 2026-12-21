@@ -129,7 +129,7 @@ def get_hand(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Return cards in this player's hand. Moderators can view any faction with ?faction=."""
-    _game_or_404(db, game_id)
+    game = _game_or_404(db, game_id)
 
     moderator = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
@@ -155,7 +155,7 @@ def get_hand(
         if include_committed
         else ("in_hand",)
     )
-    return (
+    insts = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
@@ -165,6 +165,13 @@ def get_hand(
         )
         .all()
     )
+    # TM: a player's buttons offer only what he may do now (the owner's request of 21 Dec 2026)
+    if game.game_type_code == "tm" and not moderator and _tm_enforced(game, current_user):
+        opts = deck_engine.tm_hand_options(db, game, player, [i for i in insts if i.state == "in_hand"])
+        for i in insts:
+            if i.id in opts:
+                i.tm_play = opts[i.id]
+    return insts
 
 
 @router.get("/games/{game_id}/deck-state", response_model=List[CastleDeckStateOut])

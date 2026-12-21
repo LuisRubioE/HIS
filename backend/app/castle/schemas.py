@@ -177,6 +177,9 @@ class CastleCardInstanceOut(BaseModel):
     card: CastleCardOut
     # Resolve actions allowed for in_play (active) cards. None when not in_play.
     valid_resolve_actions: Optional[List[str]] = None
+    # TM, a player's own hand: what his buttons may offer now ({"ops": why or None,
+    # "event": why or None}; None = he may). Absent for the moderator and other games.
+    tm_play: Optional[dict] = None
 
     model_config = {"from_attributes": True}
 

@@ -1443,3 +1443,27 @@ propio formulario.
 
 **Catálogo**: Witchcraft (TM-062) es de 4 CP (migración `0013_tm_witchcraft_cp`; solo el número, los
 textos siguen fuera del repositorio).
+
+## 51. TM: la mano ofrece solo lo que se puede hacer ahora (21 de diciembre)
+
+El responsable: «en tu impulso puedes jugar una carta como ops y como evento... las otras opciones ya
+ni deberían aparecer... fuera de tu momento, solo puedes jugar cartas de respuesta, y solo a veces...
+y en tu propio impulso puede haber cartas que no puedes jugar como evento».
+
+- `GET /games/{id}/hand` añade a cada carta de un jugador TM (no al moderador, y solo con las reglas
+  exigidas) `tm_play = {"ops": motivo o null, "event": motivo o null}` (`deck_engine.tm_hand_options`).
+- **En tu impulso**: «Play as Ops» y «Play as Event». Si el evento no puede ocurrir, su botón queda gris
+  con el motivo al lado (`events.event_problem`, la misma prueba que hace la resolución: TM-037, 072,
+  084, 107, 110, 111, 121, 126; y TM-031, 106 en `deck_engine.tm_event_problem`). El servidor lo
+  rechaza antes de gastar la carta (antes se jugaba y quedaba «not playable» en el diario). Un Evento
+  Obligatorio se juega igual.
+- **Fuera de tu impulso**: ningún botón, salvo una carta de respuesta en un momento abierto para ella:
+  Strategic Foresight y Holy Inquisition justo antes del impulso de otro; Mercenary Militias, Nobles
+  Return Home y Boarding and Capture en ese momento o tras una acción de otro (y en tu propio impulso).
+  Las demás se juegan desde su panel (ventanas de batalla, lista de asedios, la pausa de Witchcraft);
+  la carta dice «When: …».
+- **Give, Show y Discard** desaparecen para los jugadores TM: lo que obliga a ello (un evento, un trato)
+  lo pide en su propio panel. El moderador conserva todos los botones; si apaga «enforce», también los
+  jugadores.
+- Sin cambio en el servidor para el momento de las cartas de respuesta jugadas desde la mano: solo la
+  interfaz las oculta (una ventana abierta no debe quedar bloqueada por un error de esta tabla).

@@ -7,7 +7,7 @@ Callers are responsible for db.commit().
 import contextlib
 from .rng import rng_for
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -11428,8 +11428,105 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
         return ("A moment before your impulse begins: other players may still answer it "
                 "(Strategic Foresight, Holy Inquisition). It begins as soon as they let it")
     for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
-    return _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
-                         player.faction, for_good, resource=resource)
+    why = _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
+                        player.faction, for_good, resource=resource)
+    if why is None and play_type == "event" and not resource and not _is_mandatory(card):
+        # the event's own condition (the owner's request of 21 Dec 2026): refused before the
+        # card is spent, not logged "not playable" after. A Mandatory Event is played anyway.
+        cond = tm_event_problem(game, player.faction, card.card_natural_id)
+        if cond:
+            return f"{card.name}: its event cannot happen now ({cond}). Play it for CP"
+    return why
+
+
+def tm_event_problem(game: models.CastleGame, faction: Optional[str], nid: Optional[str]) -> Optional[str]:
+    """Why this card's event cannot happen now (its own "playable if"), or None."""
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    if nid == "TM-031":
+        return None if gv.get("peace_alcacovas") else "the Peace of Alcaçovas is not in force"
+    if nid == "TM-106":
+        if gv.get(TM_TOGGLE_CARDS.get("TM-106") or "") or not gv.get("tm_board") or not isinstance(gv.get("tm_markers"), list):
+            return None
+        return tm_alcacovas_unmet(_TmBoard(game, turn))
+    from .games.tm import events as _tev
+    try:
+        return _tev.event_problem(gv, turn, nid, faction)
+    except Exception:   # noqa: BLE001 — a board half set up must not hide the button; the resolution decides
+        return None
+
+
+# The response cards a player plays from his hand out of his own impulse: in the moment
+# before another player's impulse ("before"), or in that one and after another player's
+# action ("any"); the others are played from their own panels (the battle windows, the
+# siege list, Witchcraft's pause). Nobles Return Home and Mercenary Militias are events
+# "at any other time" (events.REGISTRY), so also in the player's own impulse; so is
+# Boarding and Capture.
+TM_HAND_MOMENT_CARDS = {"TM-058": "before", "TM-060": "before", "TM-061": "any", "TM-053": "any", "TM-049": "any"}
+TM_PANEL_OF = {
+    "TM-052": "an immediate assault: from the siege list on the map; after an assault roll, in the battle panel",
+    "TM-055": "an immediate assault: from the siege list on the map",
+    "TM-062": "against a card another player plays: from its own panel, when CASTLE pauses for it",
+}
+
+
+def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, insts) -> Dict[int, dict]:
+    """For a TM player's own hand buttons: {instance id: {"ops": why or None, "event": why
+    or None}}, None meaning he may (the owner's request of 21 Dec 2026: in his own impulse
+    a card for CP or as an event, the event only if it can happen; out of it only a
+    response card, in a moment open for it). Read only; the server enforces the same."""
+    if game.game_type_code != "tm" or game.status != "active":
+        return {}
+    from .games.tm import impulses as _imp
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    action = _tm_in_action_phase(db, game)
+    g = tm_gate(gv, turn) if action else None
+    playable = tm_gate_playable(db, game, gv, g["next"]) if g else None
+    out: Dict[int, dict] = {}
+    for inst in insts:
+        card = inst.card
+        if card is None:
+            continue
+        nid = card.card_natural_id
+        ops = tm_play_problem(db, game, player, card, inst.deck_type, "ops")
+        if not _imp.out_of_turn_card(nid, card.card_type):
+            out[inst.id] = {"ops": ops, "event": tm_play_problem(db, game, player, card, inst.deck_type, "event")}
+            continue
+        # a Response or Combat card: for CP only in his own impulse, like any card
+        own = "Cards are played in the Action Phase (11.0)"
+        if action:
+            for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+            own = _imp.may_play(gv.get("tm_impulse"), turn, player.faction, for_good)
+            if own is None and g and g.get("next") == player.faction:
+                own = "a moment before your impulse: the others may still answer it"
+        ops = own
+        mode = TM_HAND_MOMENT_CARDS.get(nid)
+        event = None
+        enters = {"TM-060": 2, "TM-061": 3}.get(nid)
+        if not action:
+            event = "Response cards are played in the Action Phase"
+        elif enters and turn < enters:
+            event = f"{card.name} may be played from Turn {enters}"
+        elif mode is None:
+            event = "Played in its own moment: " + TM_PANEL_OF.get(
+                nid, "in the battle or naval combat panel on the map, when its window opens")
+        elif g and g.get("next") != player.faction and (mode == "any" or g.get("kind") != "action"):
+            if not playable(player.faction, nid):
+                event = {"TM-060": "only just before a Christian player's impulse",
+                         "TM-049": "no Nao or squadron of an opponent shares a zone with one of yours"}.get(
+                    nid, "it cannot be played in this moment")
+        elif mode == "any" and own is None:
+            event = None                                     # in his own impulse, at any time
+        elif mode == "before" and own is None:
+            event = "Played just before another player's impulse begins, not in yours"
+        else:
+            event = ("Out of your impulse, played only in a moment for it: "
+                     + ("before another player's impulse begins" if mode == "before"
+                        else "before an impulse begins or after another player's action")
+                     + " (CASTLE pauses there if you ask it to: Response cards management)")
+        out[inst.id] = {"ops": ops, "event": event}
+    return out
 
 
 def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:

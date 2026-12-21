@@ -5613,3 +5613,52 @@ REGISTRY["TM-053"] = _e("auto", "Before a field battle or assault, in its window
                                 "(rounded up) of the stack chosen and up to two of another.")
 REGISTRY["TM-061"] = _e("auto", "In a battle's window either option; at any other time as an event, the 4 militia in a space you "
                                 "control or with your units out of a siege.")
+
+
+# ── the event's own condition, before the card is played ────────────────────
+# The owner's request of 21 Dec 2026: a player's hand offers "Play as Event" only when
+# the event can happen. The resolution makes the same test (shared here, so the two agree).
+
+def event_problem(gv: dict, turn: int, nid: Optional[str], player: Optional[str],
+                  headline: bool = False) -> Optional[str]:
+    """Why this card's event cannot happen now (its own "playable if"), or None."""
+    if nid == "TM-107":
+        return None if gv.get("beltranejos_surrender") else "the Beltranejos have not surrendered"
+    if nid == "TM-110":
+        b = _board(gv, turn)
+        sp = [s for s in BGA if b.player_of(b.controller(s)) == "spain"]
+        na = [s for s in BGA if b.controller(s) == "nasrid"]
+        return None if (len(sp) == 2 and len(na) == 1) else \
+            "Spain must hold two of Baza, Guadix and Almería and the Nasrids the third"
+    if nid == "TM-037":
+        return None if ((gv.get("rulers") or {}).get("spain")) in ("ferdinand_ii", "cardinal_cisneros") \
+            else "Isabella has not died"
+    if nid == "TM-111":
+        b = _board(gv, turn)
+        free = all(q == "guanche" for q in E.land_at(gv, "acentejo"))
+        if b.controller("acentejo") not in ("guanche", "independent", None) or not free:
+            return "Acentejo is not independent and free of non-Guanche units"
+        return None
+    if nid in VOYAGE:
+        v = VOYAGE[nid]
+        naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == v["who"]
+                and (XP.is_ocean(m.get("space") or "") or m.get("space") == "built_naos")]
+        spots = [n for n, c in _colonies(gv).items() if isinstance(c, dict) and str(c.get("ocean")) == v["zone"]
+                 and c.get("owner") in (None, "none")]
+        if not naos or not spots:
+            return (f"{PNAME[v['who']]} needs a Nao on the Exploration Map or in the Built Naos box, "
+                    f"and a free settlement space in {mv.place_name(v['zone'])}")
+        return None
+    if nid == "TM-072":
+        n = IMP.count_for(gv.get("tm_impulse"), turn, player) if player else None
+        # before the card is played its own impulse is not counted yet
+        if not headline and n is not None and n >= 1:
+            return "it must be played as a headline or as the first card of the Action Phase"
+        return None
+    if nid == "TM-084":
+        if gv.get("nasrids_surrender"):
+            return "the Nasrid Kingdom has surrendered"
+        if not raids_source(gv, turn):
+            return "no Nasrid cavalry within 2 spaces of a Spanish-controlled space (through a Nasrid space, no pass)"
+        return None
+    return None

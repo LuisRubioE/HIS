@@ -7078,6 +7078,22 @@ function buildHandCard(inst, game) {
   else if (cardType === 'naval') resourceBtnLabel = 'Use Naval';
   else if (cardType === 'caravan') resourceBtnLabel = 'Use Caravan';
 
+  // TM, a player's own hand (the rules enforced): the server says what he may do now
+  // (the owner's request of 21 Dec 2026). In his impulse a card for CP or as an event,
+  // the event greyed out with its reason when it cannot happen; out of it only a
+  // response card, in a moment open for it. No Give, Show or Discard: what obliges
+  // them (an event, a deal) asks in its own panel. The moderator keeps every button.
+  const tmp = (game.game_type_code === 'tm' && activeFaction !== 'moderator' && inst.tm_play) ? inst.tm_play : null;
+  const tmOpsOk = !tmp || !tmp.ops;
+  let tmEventBtn = 'show';
+  if (tmp && tmp.event) tmEventBtn = tmp.ops ? 'hide' : 'disabled';
+  const tmEventWhy = tmp?.event || '';
+  const tmWhen = tmp && tmp.event && tmp.ops && (cardType === 'response' || cardType === 'combat') ? tmp.event : '';
+  const showOps = !isMandatory && !isForcedDual && !isResource && tmOpsOk;
+  const showEvent = !!playLabel && tmEventBtn !== 'hide';
+  const showRes = !!resourceBtnLabel && tmOpsOk;
+  const anyBtn = !tmp || showOps || showEvent || showRes;
+
   const div = el('div', 'hand-card');
   div.dataset.instId = inst.id;
 
@@ -7090,14 +7106,16 @@ function buildHandCard(inst, game) {
       <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
     </div>
     ${c.description ? `<p class="hand-card-desc"${_hlCard(c.card_natural_id)}>${esc(c.description)}</p>` : ''}
-    <div class="hand-card-actions">
+    ${tmWhen ? `<p class="text-muted text-xs hand-card-when">When: ${esc(tmWhen)}</p>` : ''}
+    <div class="hand-card-actions"${anyBtn ? '' : ' hidden'}>
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
-      ${!isMandatory && !isForcedDual && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
-      ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : ''}>${esc(playLabel)}</button>` : ''}
-      ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
+      ${showOps ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
+      ${showEvent ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : tmEventBtn === 'disabled' ? ` disabled title="${esc(tmEventWhy)}"` : ''}>${esc(playLabel)}</button>` : ''}
+      ${showRes ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
+      ${tmEventBtn === 'disabled' && showEvent ? `<span class="text-muted text-xs hand-card-why">${esc(tmEventWhy)}</span>` : ''}
       ${!isHome && !(game.game_type_code === 'tm' && activeFaction !== 'moderator') ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
-      <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
-      ${c.card_natural_id === 'VQ-006' ? '' : `<button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>`}
+      ${tmp ? '' : `<button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>`}
+      ${tmp || c.card_natural_id === 'VQ-006' ? '' : `<button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>`}
       ${isHome && (game.game_type_code === 'vq' || game.game_type_code === 'ie') ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
     </div>
     <p class="error-msg card-error"></p>`;
