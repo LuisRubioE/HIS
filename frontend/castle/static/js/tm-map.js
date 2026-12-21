@@ -608,6 +608,11 @@ function pickCat(p) {
   if (p.item.kind === 'nao') return 'naval';
   return leaderOf(p.item.id)?.naval ? 'naval' : 'land';
 }
+// what a move carries, in a few words, for its confirmation
+function moveWhat(mv) {
+  const parts = (mv.picks || []).map(p => p.cls ? `${p.n || 1} ${clsLabel(p.cls)}` : itemName(p.item));
+  return parts.length ? parts.join(', ') : 'the formation';
+}
 function itemName(it) {
   if (it.kind === 'leader') return leaderOf(it.id)?.name || it.id;
   const n = naoOf(it.id);
@@ -1218,6 +1223,11 @@ let _moveBusy = false;
 async function finishMove(to) {
   const mv = _moving;
   if (!mv || !to || to === mv.from || _moveBusy) return null;
+  // a move in one's own impulse spends CP and is never undone: one more click (21 Dec 2026)
+  if (myImpulseOpen() && S.ctx.confirmIrreversible
+      && !(await S.ctx.confirmIrreversible(`Move ${moveWhat(mv)} from ${placeName(mv.from)} to ${placeName(to)}`))) {
+    return 'Not moved: pick the destination again, or untick what stays.';
+  }
   _moveBusy = true;
   try {
     await (S.queue || Promise.resolve());
@@ -2225,6 +2235,7 @@ function buildTabs() {
 function showTab(name) {
   const host = document.getElementById('tm-tabs'); if (!host) return;
   _tab = name;
+  S?.ctx?.onTab?.(name);
   host.querySelectorAll('.pip-tabpanel').forEach(p => { p.style.display = p.dataset.tab === name ? '' : 'none'; });
   host.querySelectorAll('.pip-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   if (S) renderTab();
@@ -3406,6 +3417,7 @@ function renderVp() {
   }).join('') + '</div>';
   const sum = document.getElementById('tm-vp-sum');
   if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
+  S.ctx.onVp?.(Object.fromEntries(PLAYERS.map(p => [p, vp[p].total])));
   wireSurrenders(wrap);
   renderPowerBoards();
   if (!ed) return;
@@ -3523,6 +3535,7 @@ function drawBoards() {
   renderAutowinAlert();
   const sum = document.getElementById('tm-vp-sum');
   if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
+  S.ctx.onVp?.(Object.fromEntries(PLAYERS.map(p => [p, vp[p].total])));
 }
 
 // Boards start with the 1470 pieces. A table that switched the map on before
@@ -3647,6 +3660,15 @@ async function loadDef() {
 // (Granada and one other Nasrid key)? null when this game's map is not loaded.
 // The top bar's "Show me" (castle-app.js): the Map tab and the panel that asks (14 Dec 2026:
 // on a phone the event's form sat far below the banner that said "Your move").
+// The masthead's VP (tm-shell.js): that power's Power Board and VP.
+export function tmShowBoard(tab, power) {
+  showTab(tab);
+  if (tab !== 'vp' || !power) return;
+  requestAnimationFrame(() => {
+    const el = document.querySelector(`#tm-vp-body [data-hc="${power}"]`)?.parentElement;
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('tm-flash'); setTimeout(() => el.classList.remove('tm-flash'), 2200); }
+  });
+}
 export function tmGoTo(panelId) {
   showTab('map');
   const el = document.getElementById(panelId);
@@ -3884,7 +3906,11 @@ function startMove(id, picks, what) {
   const t = `Now click where the ${what === 'naval' ? 'ships go' : 'troops go'} on the map (or untick what stays in the panel). CASTLE counts the CP when they move.`;
   msg(t); mapHint(t);
 }
+// A Nao is drawn at random from the force pool: never undone (games/tm/undo.py)
+const IRREVERSIBLE_ACTIONS = new Set(['nao']);
 async function radialAction(key, choice, label) {
+  if (IRREVERSIBLE_ACTIONS.has(key) && S.ctx.confirmIrreversible
+      && !(await S.ctx.confirmIrreversible(`${label || key}${choice ? ` · ${placeName(choice)}` : ''}`))) return;
   try { _menu.err = ''; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice }, S.ctx.faction()); S.ctx.reload(); }
   catch (e) { _menu.err = e.message; renderImpulse(); alert(`Not done (${label}): ${e.message}`); }
 }
@@ -4143,6 +4169,8 @@ function renderImpulse() {
     const key = b.dataset.act, sel = bar.querySelector(`[data-actc="${key}"]`);
     const e2 = bar.querySelector('#tm-act-err');
     if (!sel || !sel.value) { e2.textContent = 'Choose where first'; return; }
+    if (IRREVERSIBLE_ACTIONS.has(key) && S.ctx.confirmIrreversible
+        && !(await S.ctx.confirmIrreversible(`${b.textContent.trim() || key} · ${sel.selectedOptions[0]?.textContent || sel.value}`))) return;
     _menu.err = '';
     bar.querySelectorAll('[data-act]').forEach(x => { x.disabled = true; });
     _menu.err = '';

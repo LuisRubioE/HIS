@@ -1,0 +1,141 @@
+// The Tanto Monta game page, laid out as one table (the owner's mock-up, 21 Dec 2026):
+// a compact masthead with the powers in impulse order (VP, cards, who acts now),
+// the board area on the left (the map, or another board chosen above it, with a
+// way back to the map), the hand under it, and a side column with the actions of
+// the impulse and the journal. Only TM games: the other games keep their page.
+//
+// The sections are the page's own (index.html): this moves them into the layout
+// and puts each back where it came from when another game is opened.
+
+const ORDER = ['muslim', 'portugal', 'spain', 'france'];
+const LABEL = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' };
+const COLOR = { muslim: '#2e7d32', portugal: '#8e1f4f', spain: '#c9a227', france: '#1565c0' };
+
+const moved = [];          // [element, parent, nextSibling]
+let shell = null;
+
+function move(el, into) {
+  if (!el || el.parentNode === into) return;
+  moved.push([el, el.parentNode, el.nextSibling]);
+  into.appendChild(el);
+}
+
+function restore() {
+  for (let i = moved.length - 1; i >= 0; i--) {
+    const [el, parent, next] = moved[i];
+    if (parent) parent.insertBefore(el, next && next.parentNode === parent ? next : null);
+  }
+  moved.length = 0;
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+// Lay the page out for a TM game, or put it back for any other game.
+export function applyTmShell(game) {
+  const screen = document.getElementById('screen-game');
+  if (!screen) return;
+  const on = !!game && game.game_type_code === 'tm';
+  document.body.classList.toggle('tm-shell-on', on);
+  screen.classList.toggle('tm-shell', on);
+  if (!on) {
+    if (shell) { restore(); shell.remove(); shell = null; }
+    document.getElementById('tm-pills')?.remove();
+    return;
+  }
+  if (shell && shell.isConnected) return;
+  const tabs = document.getElementById('tm-tabs');
+  const layout = screen.querySelector('.game-layout');
+  if (!tabs || !layout) return;
+  shell = document.createElement('div');
+  shell.id = 'tm-shell';
+  shell.className = 'tm-shell-grid';
+  shell.innerHTML = `<div class="tm-shell-main"></div>
+    <aside class="tm-shell-side" aria-label="Your impulse and the journal"></aside>`;
+  tabs.parentNode.insertBefore(shell, tabs);
+  const main = shell.querySelector('.tm-shell-main'), side = shell.querySelector('.tm-shell-side');
+  const [left, center, right] = layout.children;
+  move(tabs, main);
+  const hand = document.createElement('div');
+  hand.className = 'tm-shell-hand';
+  main.appendChild(hand);
+  move(left, hand);
+  // the actions of the impulse: tm-map.js draws them into #tm-impulse wherever it is
+  const imp = document.getElementById('tm-impulse');
+  if (imp) move(imp, side);
+  else {                               // created here: it goes away with the layout
+    const n = document.createElement('div'); n.id = 'tm-impulse'; n.className = 'tm-tool text-sm'; n.hidden = true;
+    side.appendChild(n);
+  }
+  move(center, side);
+  // the players' table and the game's facts, folded at the foot of the side column
+  const more = document.createElement('details');
+  more.className = 'tm-shell-more';
+  more.innerHTML = '<summary>Players, rulers and the deck</summary>';
+  side.appendChild(more);
+  move(document.getElementById('game-players-section'), more);
+  move(right, more);
+  // the boards' row and the side column stick under the top bar, whatever its height
+  const bar = document.getElementById('tm-waiting-bar');
+  if (bar && !bar._tmObs && typeof ResizeObserver !== 'undefined') {
+    bar._tmObs = new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--tm-bar-h', `${bar.hidden ? 0 : Math.ceil(bar.getBoundingClientRect().height)}px`);
+    });
+    bar._tmObs.observe(bar);
+  }
+  // the map draws itself to its box: tell it the box changed
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+
+// The board row above the big area: "← Back to map" while another board is shown.
+export function tmShellTab(name) {
+  const bar = document.querySelector('#tm-tabs .pip-tabbar');
+  if (!bar) return;
+  let back = bar.querySelector('.tm-back-map');
+  if (!back) {
+    back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'btn-secondary btn-sm tm-back-map';
+    back.textContent = '← Back to map';
+    back.title = 'Back to the map (Esc)';
+    back.addEventListener('click', () => bar.querySelector('.pip-tab[data-tab="map"]')?.click());
+    bar.appendChild(back);
+  }
+  back.hidden = name === 'map';
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !document.body.classList.contains('tm-shell-on')) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  if (document.querySelector('.castle-choice-back, .overlay:not([hidden]), .modal-overlay:not([hidden])')) return;
+  const back = document.querySelector('#tm-tabs .tm-back-map');
+  if (back && !back.hidden) back.click();
+});
+
+// The powers in impulse order in the masthead: VP (a click opens that power's board
+// and VP), cards in hand, and who acts now.
+export function renderTmPills(game, { who = [], vp = null, me = null, onVp = null } = {}) {
+  const head = document.querySelector('#screen-game .game-head');
+  if (!head || !game || game.game_type_code !== 'tm') return;
+  let box = document.getElementById('tm-pills');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'tm-pills';
+    box.className = 'tm-pills';
+    head.insertBefore(box, document.getElementById('live-dot'));
+  }
+  const players = Object.fromEntries((game.players || []).map(p => [p.faction, p]));
+  box.innerHTML = `<span class="tm-pills-label">Impulse order</span>` + ORDER.map(f => {
+    const p = players[f] || {};
+    const cards = (p.hand_hc ?? 0) + (p.hand_regular ?? 0);
+    const now = who.includes(f), mine = f === me, passed = !!p.passed_current_turn;
+    const v = vp && vp[f] != null ? vp[f] : null;
+    return `<span class="tm-pill${now ? ' is-now' : ''}${mine ? ' is-me' : ''}${passed ? ' is-passed' : ''}" style="--pc:${COLOR[f]}"
+        title="${esc(LABEL[f])}${p.user_name ? ` · ${esc(p.user_name)}` : ''}${now ? ' · acting now' : ''}${passed ? ' · passed' : ''}">
+      <span class="tm-pill-dot"></span><span class="tm-pill-name">${esc(LABEL[f])}</span>
+      ${v != null ? `<button type="button" class="tm-pill-vp" data-vp="${f}" title="${esc(LABEL[f])}: Power Board and VP">${v}</button>` : ''}
+      <span class="tm-pill-cards" title="Cards in hand">${cards} 🂠</span></span>`;
+  }).join('');
+  box.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => onVp && onVp(b.dataset.vp)));
+}

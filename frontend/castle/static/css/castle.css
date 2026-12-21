@@ -2423,3 +2423,60 @@ body.map-max-on { overflow: hidden; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .castle-toast { animation: none; transition: none; } }
 @media (max-width: 600px) { .castle-toasts { left: .5rem; right: .5rem; bottom: .5rem; max-width: none; } }
+
+/* ==================================================== TM: the page as one table (tm-shell.js) */
+body.tm-shell-on main { max-width: 1880px; }
+/* the site's masthead scrolls away: the top bar of the game sticks instead, then the boards' row */
+body.tm-shell-on .castle-header { position: static; }
+.tm-shell .game-head { margin: -2.4rem 0 .7rem; padding: .55rem 0 .6rem; align-items: center; gap: .4rem 1rem; }
+.tm-shell .game-head > .back-link { flex-basis: auto; order: 0; margin-right: .2rem; }
+.tm-shell .game-head-title { flex: 0 1 auto; min-width: 0; }
+.tm-shell .game-head-title h2 { font-size: 1.55rem; margin: 0; }
+.tm-shell .game-head-title p { margin: .1rem 0 0; font-size: .7rem; }
+.tm-pills { order: 2; flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .35rem; }
+.tm-pills-label { font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; color: var(--on-night-dim); margin-right: .2rem; }
+.tm-pill { display: inline-flex; align-items: center; gap: .4rem; padding: .22rem .55rem .22rem .45rem; border-radius: 6px;
+  border: 1px solid rgba(239,229,207,.18); border-left: 3px solid var(--pc); background: rgba(239,229,207,.05);
+  color: var(--on-night); font-size: .86rem; position: relative; }
+.tm-pill-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+.tm-pill-name { font-weight: 600; }
+.tm-pill-vp { background: none; border: 0; padding: 0 .15rem; font: inherit; font-weight: 700; color: var(--leaf-bright, #e3c26b);
+  cursor: pointer; text-decoration: underline dotted rgba(227,194,107,.6); text-underline-offset: 3px; }
+.tm-pill-vp:hover, .tm-pill-vp:focus-visible { color: #fff; }
+.tm-pill-cards { font-size: .76rem; color: var(--on-night-dim); }
+.tm-pill.is-now { border-color: var(--pc); background: rgba(239,229,207,.12); box-shadow: 0 0 0 1px var(--pc) inset; }
+.tm-pill.is-now::after { content: ''; position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: var(--leaf-bright, #e3c26b); }
+.tm-pill.is-me .tm-pill-name::after { content: ' (you)'; font-weight: 400; font-size: .72rem; color: var(--on-night-dim); }
+.tm-pill.is-passed { opacity: .6; }
+
+.tm-shell-grid { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.tm-shell-main { min-width: 0; }
+.tm-shell-main #tm-tabs { margin-bottom: .8rem !important; }
+.tm-shell-side { position: sticky; top: calc(var(--tm-bar-h, 2.6rem) + .4rem); max-height: calc(100vh - var(--tm-bar-h, 2.6rem) - .8rem); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: .7rem; padding-right: .15rem; }
+.tm-shell-side #tm-impulse { margin: 0 !important; }
+.tm-shell-side #tm-impulse:not([hidden]) { padding: .55rem .65rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); }
+.tm-shell-side #log-section .panel, .tm-shell-side #log-section .card { margin-bottom: .6rem; }
+.tm-shell-more { border: 1px solid var(--line-strong); border-radius: 8px; padding: .4rem .6rem; background: var(--paper); }
+.tm-shell-more > summary { cursor: pointer; font-size: .82rem; font-weight: 600; color: var(--ink-faint); }
+.tm-shell-more[open] > summary { margin-bottom: .5rem; }
+.tm-shell-more #game-players-section { overflow-x: auto; }
+
+/* the boards: a row of links over the big area; another board replaces the map */
+.tm-shell #tm-tabs .pip-tabbar { position: sticky; top: var(--tm-bar-h, 2.6rem); z-index: 40; background: var(--paper); align-items: center; }
+.tm-back-map { margin-left: auto; align-self: center; }
+
+/* the hand under the map: cards side by side */
+.tm-shell-hand #hand-section { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .6rem; align-items: start; }
+.tm-shell-hand #hand-section > :not(.hand-card) { grid-column: 1 / -1; }
+.tm-shell-hand #hand-section > .hand-card { margin: 0; }
+
+@media (max-width: 1100px) {
+  .tm-shell-grid { grid-template-columns: 1fr; }
+  .tm-shell-side { position: static; max-height: none; overflow: visible; }
+  .tm-pills { justify-content: flex-start; }
+}
+.hand-card-img { display: none; }
+.tm-shell-hand .hand-card-img { display: block; width: 100%; max-width: 210px; margin: 0 auto .45rem; border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.18); }

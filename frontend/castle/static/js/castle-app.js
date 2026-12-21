@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=117';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=158';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=159';
 import { renderIeMap, ieBusy } from './ie-map.js?v=24';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
@@ -10,6 +10,7 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
+import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
@@ -1469,6 +1470,9 @@ function _tmCtx(game) {
     barcelona: () => openBarcelonaModal(currentGame || game, 'a'),
     barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
     endImpulse: () => _tmEndImpulse(currentGame || game),
+    onVp: (totals) => { _tmVp = totals; _tmPills(currentGame || game); },
+    onTab: (name) => tmShellTab(name),
+    confirmIrreversible: (what) => _confirmIrreversible(currentGame || game, what),
     spring: () => _tmSpringView,
   };
 }
@@ -1502,6 +1506,48 @@ function _choiceDialog({ title, html, options }) {
   });
 }
 
+// The masthead's powers (tm-shell.js): VP from the map (tm-map.js computes them), who acts
+// from the top bar.
+let _tmVp = null, _tmWho = [];
+function _tmPills(game) {
+  if (!game || game.game_type_code !== 'tm') return;
+  renderTmPills(game, { who: _tmWho, vp: _tmVp, me: activeFaction,
+    onVp: (f) => tmShowBoard('vp', f) });
+}
+
+// Before spending CP on what cannot be undone (a move, a Nao drawn at random): one more
+// click, against the misclicks (the owner, 21 Dec 2026). The focus rests on Cancel, so
+// Enter does not confirm by accident. "Don't ask again" holds for this game, in this browser.
+async function _confirmIrreversible(game, what) {
+  const key = `castle-noask-${game && game.id}`;
+  try { if (localStorage.getItem(key)) return true; } catch (_) { /* private mode: ask */ }
+  return new Promise((resolve) => {
+    const back = document.createElement('div');
+    back.className = 'castle-choice-back';
+    back.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:1000;display:flex;align-items:center;justify-content:center';
+    back.innerHTML = `<div class="panel castle-irrev" role="dialog" aria-modal="true" style="max-width:28rem;width:calc(100% - 2rem);padding:1rem;background:var(--bg, #fff)">
+      <div class="section-title" style="margin-bottom:.4rem">This cannot be undone</div>
+      <div class="text-sm" style="margin-bottom:.4rem"><strong>${esc(what)}</strong></div>
+      <div class="text-xs text-muted" style="margin-bottom:.7rem">It spends CP of your impulse, and only the moderator can put it back.</div>
+      <label class="text-xs" style="display:flex;gap:.35rem;align-items:center;margin-bottom:.7rem"><input type="checkbox" data-noask> Don't ask me again in this game</label>
+      <div class="flex gap-sm" style="justify-content:flex-end">
+        <button class="btn-ghost btn-sm" data-no>Cancel</button>
+        <button class="btn-primary btn-sm" data-yes>Confirm</button>
+      </div></div>`;
+    const done = (v) => {
+      if (v && back.querySelector('[data-noask]').checked) { try { localStorage.setItem(key, '1'); } catch (_) { /* private mode */ } }
+      document.removeEventListener('keydown', onKey); back.remove(); resolve(v);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') done(false); };
+    document.addEventListener('keydown', onKey);
+    back.addEventListener('click', (e) => { if (e.target === back) done(false); });
+    back.querySelector('[data-no]').addEventListener('click', () => done(false));
+    back.querySelector('[data-yes]').addEventListener('click', () => done(true));
+    document.body.appendChild(back);
+    back.querySelector('[data-no]').focus();
+  });
+}
+
 const _TM_WHO = { muslim: 'the Muslim player', portugal: 'Portugal', spain: 'Spain', france: 'France', moderator: 'the moderator' };
 
 // TM, the top of the page: whom the table waits for, and for what (the table's request, 14 Dec 2026).
@@ -1514,6 +1560,7 @@ async function _tmRenderWaiting(game) {
   if (game.id !== currentGameId) return;
   if (!w || !w.phase) { bar.hidden = true; _yourTurnCueOff(); return; }
   const who = w.who || [];
+  if (String(who) !== String(_tmWho)) { _tmWho = who.slice(); _tmPills(game); }
   const mine = who.includes(activeFaction) || (who.includes('moderator') && _tmCtx(game).canEnable());
   const names = who.map(f => _TM_WHO[f] || f);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.slice(-1)}` : (names[0] || '');
@@ -2068,6 +2115,7 @@ async function loadGameDetail(gameId, opts = {}) {
       _screenGame.className = _screenGame.className.replace(/\bgtype-\S+/g, '').trim();
       _screenGame.classList.add(`gtype-${game.game_type_code}`);
     }
+    applyTmShell(game);             // TM: the page as one table (tm-shell.js)
     // Await the map load first: power colours and key/fortress counts read
     // from _pipBoardDef, so the boards below would render grey / with 0 keys
     // until the JSON arrives if we didn't wait. Cached across games, so only
@@ -2117,6 +2165,7 @@ async function loadGameDetail(gameId, opts = {}) {
       `${game.game_type_code.toUpperCase()} · ${_turnLabel} · ${game.status}${isObserver ? ' · 👁 observing' : ''}`;
     renderDeleteButton(game);
     renderPlayers(game);
+    _tmPills(game);
 
     if (isObserver) {
       renderObserverHand();
@@ -3462,7 +3511,17 @@ function renderHand(cards, game) {
     sec.appendChild(empty);
   } else if (!isModerator) {
     for (const inst of cards) {
-      sec.appendChild(buildHandCard(inst, game));
+      const cardEl = buildHandCard(inst, game);
+      // TM: the printed card on top (the owner's mock-up, 21 Dec 2026); gone if there is no image
+      const nid = inst.card && inst.card.card_natural_id;
+      if (game.game_type_code === 'tm' && nid && /^TM-\d+$/.test(nid)) {
+        const img = document.createElement('img');
+        img.className = 'hand-card-img'; img.loading = 'lazy'; img.alt = inst.card.name || nid;
+        img.src = `/castle/static/img/tm-cards/${nid}.webp`;
+        img.addEventListener('error', () => img.remove());
+        cardEl.prepend(img);
+      }
+      sec.appendChild(cardEl);
     }
   }
 

@@ -615,7 +615,7 @@
 "card_natural_id": "TM-062",
 "name": "Witchcraft",
 "card_type": "response",
-"ops_value": 2,
+"ops_value": 4,
 "ops_value_headline": null,
 "available_from_turn": 3,
 "after_event_action": "discard",

@@ -1421,3 +1421,25 @@ navegador). Los `alert()` son avisos que no bloquean (`toast.js`). El texto escr
 sobrevive a las recargas silenciosas.
 
 Pruebas: `tests/test_castle_live.py`, `tests/test_tm_card_takeback.py`.
+
+## 50. TM: la página como una mesa, y la confirmación de lo que no se deshace (21 de diciembre)
+
+A partir de la maqueta aprobada por el responsable (`frontend/castle/static/js/tm-shell.js`, solo partidas TM):
+
+- **Cabecera compacta** con las potencias en el orden de impulsos: PV, cartas en mano, quién actúa
+  (una flecha) y quién ha pasado. Un clic en los PV abre su Power Board y sus PV.
+- **Tableros**: la fila Map, Power Boards & VP, Minor Powers, Weddings · Diplomacy, Player Aids queda fija
+  sobre el área grande; otro tablero reemplaza al mapa y «← Back to map» (o Esc) vuelve.
+- **Columna lateral fija**: las acciones del impulso y el diario; al pie, plegados, los jugadores y el mazo.
+- **La mano** debajo del mapa, en rejilla, con la carta impresa encima.
+- La cabecera del sitio deja de estar fija en estas páginas; queda fija la barra de la partida.
+- Las secciones son las de siempre: el módulo las mueve y las devuelve a su sitio al abrir otra partida.
+
+**Confirmación de lo que no se deshace** (el responsable: «los missclicks nos van a crear problemas»):
+mover en tu impulso y construir una Nao (se saca al azar) piden un clic más; el foco queda en Cancel,
+así que Enter no confirma por accidente; «Don't ask me again in this game» lo apaga en ese navegador.
+Lo que el menú puede deshacer (↶ Undo) no pide confirmación. Asaltos y piratería ya pasaban por su
+propio formulario.
+
+**Catálogo**: Witchcraft (TM-062) es de 4 CP (migración `0013_tm_witchcraft_cp`; solo el número, los
+textos siguen fuera del repositorio).
