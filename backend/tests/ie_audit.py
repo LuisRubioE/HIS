@@ -1,0 +1,304 @@
+"""IE audit bot (design section 9, item 3): whole games played through the players'
+own routes, with the sequence on and its rules in "enforce", to find a state with
+nobody to wait for, a menu that offers what the server refuses, an illegal play
+that the server accepts, or a hand that leaks. The skeleton of phase IE-1: it plays
+and passes; IE-2 makes it recruit, IE-5 declare wars.
+
+    cd backend && python -m tests.ie_audit --games 2 --turns 3 [--seed 1] [--synthetic]
+
+Each game (the script) is a fresh SQLite database with the real card list
+(tests/data_ie_catalog.json: its mandatory events, response and combat cards and
+the twelve Home Cards), six players and a moderator. The pytest suite runs one
+game on its own synthetic catalogue (tests/test_ie_audit.py).
+
+Each turn: the Diplomacy (each power ends its round in turn), the Home Card kept
+(11.2), then every impulse in order: the power whose impulse it is takes, at
+random, one of the options its menu offers (a card for CP or for its event, a
+pass for the impulse), notes CP spent, sometimes chains its card or puts it into
+Industrialization, and ends the impulse; a discarded mandatory event is resolved.
+When the Action Phase is over: the National Goals (turns 1, 3, 5), each power's
+Militarism, and the moderator advances the turn.
+
+Findings:
+  CRASH      an answer 5xx
+  MENU       the menu offers an option the same action refuses (P1)
+  ILLEGAL    a probe the rules forbid that "enforce" accepted (a card out of turn)
+  STUCK      the sequence waits for nobody, or the turn does not move on
+  LEAK       a card in some hand shows in the public sequence (P13)
+  INVARIANT  the sequence's own state breaks a rule (a power active that passed for good...)
+"""
+import argparse
+import collections
+import hashlib
+import json
+import os
+import random
+import re
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+POWERS = ["germany", "uk", "france", "austria", "russia", "ottoman"]
+
+
+def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: dict, max_steps: int = 400) -> dict:
+    """Play `turns` turns of game gid. api(who, method, path, **kw) -> response;
+    who is "admin" (the moderator) or a seat ("p1".."p6"). Returns the stats."""
+    stats = collections.Counter()
+
+    def find(kind, msg):
+        findings.append({"kind": kind, "msg": msg[:300]})
+
+    def call(who, method, path, **kw):
+        r = api(who, method, path, **kw)
+        if r.status_code >= 500:
+            find("CRASH", f"{method} {path} -> {r.status_code} {r.text[:200]}")
+        return r
+
+    def seq():
+        return call("admin", "GET", f"/games/{gid}/ie/seq").json()
+
+    def game():
+        return call("admin", "GET", f"/games/{gid}").json()
+
+    def menu(f):
+        return call(seat[f], "GET", f"/games/{gid}/ie/impulse/menu", params={"faction": f}).json()
+
+    def act(f, kind, **args):
+        r = call(seat[f], "POST", f"/games/{gid}/ie/action", params={"faction": f}, json={"kind": kind, "args": args})
+        stats[f"{kind}:{'ok' if r.status_code < 300 else 'refused'}"] += 1
+        return r
+
+    def take(f, o):
+        """An option the menu offered: the server must accept it (P1)."""
+        r = act(f, o["kind"], **o["args"])
+        if r.status_code >= 300 and r.status_code < 500:
+            find("MENU", f"{f}: offered {o['kind']} {o['args']} refused: {r.text[:160]}")
+        return r
+
+    def hands():
+        out = {}
+        for f in POWERS:
+            r = call("admin", "GET", f"/games/{gid}/hand", params={"faction": f})
+            out[f] = [c for c in (r.json() if r.status_code == 200 else []) if c.get("state") == "in_hand"]
+        return out
+
+    def check(s):
+        """The invariants of the public sequence."""
+        if not s.get("on"):
+            find("INVARIANT", "the sequence is off")
+            return
+        w = s.get("waiting")
+        if not w or not w.get("who"):
+            find("STUCK", f"nobody to wait for in {s['seq'].get('phase')}")
+        st = s["seq"]
+        imp = st.get("impulse") or {}
+        g = game()
+        good = {p["faction"] for p in g["players"] if p["passed_current_turn"]}
+        if st.get("phase") == "action" and imp.get("active") in good and not imp.get("open"):
+            find("INVARIANT", f"{imp.get('active')} is active but passed for good")
+        text = json.dumps(s)
+        seen = {int(x) for x in re.findall(r'"instance_id": (\d+)', text)}
+        for f, cs in hands().items():
+            for c in cs:
+                if c["id"] in seen:
+                    find("LEAK", f"{f}'s card {c['id']} in the public sequence")
+
+    def diplomacy():
+        for _ in range(20):
+            d = call("admin", "GET", f"/games/{gid}/diplomacy").json()
+            if d.get("status") != "active":
+                return
+            cur = d.get("current_proposer_faction")
+            r = call(seat[cur], "POST", f"/games/{gid}/diplomacy/end-round")
+            if r.status_code >= 300:
+                find("STUCK", f"{cur} cannot end its Diplomacy round: {r.text[:120]}")
+                return
+
+    def probe_out_of_turn(active):
+        """ILLEGAL: in "enforce" a card out of turn must be refused."""
+        others = [f for f in POWERS if f != active]
+        f = rnd.choice(others)
+        m = menu(f)
+        # a refused card (response and combat cards are played out of turn: A-12, A-13 are later phases)
+        o = next((o for o in m.get("options", []) if o["kind"] == "play" and not o["ok"]), None)
+        if o is None:
+            return
+        r = act(f, "play", **o["args"])
+        if r.status_code < 300:
+            find("ILLEGAL", f"{f} played a card in {active}'s impulse")
+        elif r.json().get("detail") != o["why"]:
+            find("MENU", f"refused with another reason: {r.json().get('detail')} / {o['why']}")
+        stats["probes"] += 1
+
+    start = game()["current_turn"]
+    for _turn in range(turns):
+        t = game()["current_turn"]
+        diplomacy()
+        for step in range(max_steps):
+            s = seq()
+            check(s)
+            st = s["seq"]
+            if st.get("phase") != "action":
+                break
+            w = s["waiting"]
+            if st.get("pending"):
+                p = st["pending"][0]
+                take(p["who"], {"kind": "event_resolved", "args": {"card": p.get("card")}})
+                continue
+            if st.get("war"):           # played by hand until IE-5: the declarer says it is over
+                take(st["war"]["attacker"], {"kind": "war_over", "args": {}})
+                continue
+            if s.get("home_pending"):
+                for f in s["home_pending"]:
+                    o = next((o for o in menu(f)["options"] if o["kind"] == "home_card" and o["ok"]), None)
+                    if o:
+                        take(f, o)
+                    else:
+                        find("STUCK", f"{f} must choose a Home Card and is offered none")
+                continue
+            f = (st.get("impulse") or {}).get("active")
+            if not f:
+                find("STUCK", "no active power in the Action Phase")
+                break
+            if rnd.random() < 0.15:
+                probe_out_of_turn(f)
+            m = menu(f)
+            ok = [o for o in m["options"] if o["ok"]]
+            if m.get("impulse"):           # an impulse under way: spend, maybe chain or industrialize, end
+                left = m["impulse"]["left"]
+                extra = [o for o in ok if o["kind"] in ("chain", "industrialize", "use_chain")]
+                if extra and rnd.random() < 0.25:
+                    take(f, rnd.choice(extra))
+                    continue
+                spends = [o for o in ok if o["kind"] == "spend" and 0 < o["args"]["cp"] <= left]
+                if spends and rnd.random() < 0.6:
+                    take(f, rnd.choice(spends))
+                    continue
+                o = next((o for o in ok if o["kind"] == "end_impulse"), None)
+                if o is None:
+                    find("STUCK", f"{f}'s impulse is open and it cannot end it")
+                    break
+                take(f, o)
+                continue
+            plays = [o for o in ok if o["kind"] == "play"]
+            passes = [o for o in ok if o["kind"] == "pass" and not o["args"]["for_good"]]
+            if passes and (not plays or rnd.random() < 0.3):
+                take(f, passes[0])
+            elif plays:
+                take(f, rnd.choice(plays))
+            else:
+                bad = [o for o in m["options"] if o["kind"] in ("play", "pass")]
+                find("STUCK", f"{f} can neither play nor pass: {[o.get('why') for o in bad][:3]}")
+                break
+        else:
+            find("STUCK", f"turn {t}: the Action Phase did not end in {max_steps} steps")
+        if game()["status"] != "active":
+            break
+        if t in (1, 3, 5):
+            for f in POWERS:
+                # A pending New Administration redraw takes the first selection (it returns a card
+                # and does not count as this turn's choice): the player then draws again.
+                for _ in range(2):
+                    r = call(seat[f], "POST", f"/games/{gid}/ie/ng/draw", params={"faction": f})
+                    if r.status_code >= 300 and "already chosen" in r.text:
+                        r = None
+                        break
+                    if r.status_code < 300 and isinstance(r.json(), list) and r.json():
+                        drawn = [c["id"] for c in r.json()]
+                        body = {"keep_instance_id": drawn[0]}
+                        r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f}, json=body)
+                        if r.status_code >= 300 and "New Administration" in r.text:     # IE-022: one goes back
+                            held = call(seat[f], "GET", f"/games/{gid}/ie/ng/hand", params={"faction": f}).json()
+                            back = next((c["id"] for c in held if c["id"] not in drawn and c.get("state") == "in_hand"), None)
+                            r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f},
+                                     json=dict(body, return_from_hand_instance_id=back))
+                            continue
+                    break
+                if r is not None and r.status_code >= 300:
+                    find("STUCK", f"turn {t}: {f}'s National Goals: {r.text[:160]}")
+        for f in POWERS:
+            call(seat[f], "POST", f"/games/{gid}/ie/militarism", params={"faction": f}, json={"kind": "army"})
+        check(seq())
+        r = call("admin", "POST", f"/games/{gid}/advance-turn")
+        if r.status_code >= 300:
+            find("STUCK", f"turn {t}: the moderator cannot advance: {r.text[:160]}")
+            break
+        stats["turns"] += 1
+    stats["from"], stats["to"] = start, game()["current_turn"]
+    return dict(stats)
+
+
+def new_game(api, users, seat, enforce: bool = True, name: str = "ie audit") -> int:
+    players = [{"faction": f, "user_id": users[seat[f]]["id"]} for f in POWERS] + \
+              [{"faction": "moderator", "user_id": users["admin"]["id"]}]
+    r = api("admin", "POST", "/games", json={"game_type_code": "ie", "name": name, "players": players})
+    r.raise_for_status()
+    gid = r.json()["id"]
+    if enforce:
+        api("admin", "POST", f"/games/{gid}/ie/seq/switch",
+            json={"rules": {"order": "enforce", "cp": "enforce"}}).raise_for_status()
+    return gid
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="ie_audit")
+    ap.add_argument("--games", type=int, default=1)
+    ap.add_argument("--turns", type=int, default=3)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--synthetic", action="store_true", help="the small test catalogue instead of the real card list")
+    a = ap.parse_args(argv)
+    url = f"sqlite:///{tempfile.mkdtemp(prefix='castle-ie-audit-')}/audit.db"
+    os.environ["DATABASE_URL"] = url
+    os.environ.setdefault("SECRET_KEY", "castle-audit-secret")
+    os.environ.setdefault("ENVIRONMENT", "test")
+    sys.path.insert(0, os.path.dirname(HERE))
+    from app.database import Base, SessionLocal, engine
+    import app.main as _main
+    from fastapi.testclient import TestClient
+    from app.castle import models as cm
+    from app.castle import rng as _rng
+    from tests.seeding import seed_catalog, seed_users
+    Base.metadata.create_all(bind=engine)
+    _n = {"i": 0}
+
+    def _seed():
+        _n["i"] += 1
+        return hashlib.sha256(f"ie_audit/{a.seed}/{_n['i']}".encode()).digest()
+    _rng.new_seed = _seed
+    db = SessionLocal()
+    try:
+        if a.synthetic:
+            seed_catalog(db)
+        else:
+            cat = json.load(open(os.path.join(HERE, "data_ie_catalog.json"), encoding="utf-8"))["cards"]
+            for c in cat:
+                db.add(cm.CastleCard(game_type_code="ie", card_natural_id=c["card_natural_id"], name=c["name"],
+                                     card_type=c["card_type"], deck_type=c["deck_type"], ops_value=c["ops_value"],
+                                     is_home_card=c["card_type"] == "home", home_card_faction=c.get("home_card_faction"),
+                                     available_from_turn=c["available_from_turn"],
+                                     after_event_action=c["after_event_action"], mandatory_event=bool(c["mandatory"])))
+            db.commit()
+        users = seed_users(db)
+    finally:
+        db.close()
+    findings: list = []
+    seat = {f: f"p{i + 1}" for i, f in enumerate(POWERS)}
+    with TestClient(_main.app, raise_server_exceptions=False) as client:
+        def api(who, method, path, **kw):
+            return client.request(method, f"/api/castle{path}",
+                                  headers={"Authorization": f"Bearer {users[who]['token']}"}, **kw)
+        for k in range(a.games):
+            rnd = random.Random(a.seed * 1000 + k)
+            gid = new_game(api, users, seat, name=f"ie audit {a.seed} {k + 1}")
+            stats = play(api, gid, a.turns, rnd, findings, seat)
+            print(f"game {k + 1}: turns {stats.get('from')} -> {stats.get('to')}; {stats}", flush=True)
+    by = collections.Counter(f["kind"] for f in findings)
+    print(f"findings: {dict(by) or 'none'}")
+    for f in findings[:40]:
+        print(f"  {f['kind']}: {f['msg']}")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

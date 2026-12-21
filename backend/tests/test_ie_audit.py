@@ -1,0 +1,23 @@
+"""IE-1 exit test (design section 7): a whole game of three turns played by the audit
+bot (tests/ie_audit.py) through the players' routes, the sequence in "enforce",
+with no deadlock, no menu option refused, no illegal play accepted and no hand
+in the public sequence."""
+import random
+
+from tests import ie_audit
+from tests.seeding import FACTIONS
+
+
+def test_the_bot_plays_three_turns_with_no_finding(client, users):
+    seat = {f: f"p{i + 1}" for i, f in enumerate(FACTIONS["ie"])}
+
+    def api(who, method, path, **kw):
+        return client.request(method, f"/api/castle{path}",
+                              headers={"Authorization": f"Bearer {users[who]['token']}"}, **kw)
+
+    gid = ie_audit.new_game(api, users, seat, name="ie audit pytest")
+    findings: list = []
+    stats = ie_audit.play(api, gid, 3, random.Random(7), findings, seat)
+    assert findings == []
+    assert stats["to"] == stats["from"] + 3
+    assert stats.get("play:ok", 0) > 20 and stats.get("probes", 0) > 0
