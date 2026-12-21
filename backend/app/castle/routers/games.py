@@ -2803,6 +2803,57 @@ def admin_history(
                     headers={"Content-Disposition": f'attachment; filename="castle-game-{game_id}-history.json"'})
 
 
+class _UndoIn(BaseModel):
+    to_seq: int
+
+
+def _undo_moderator(db: Session, game_id: int, user) -> castle_models.CastleGame:
+    """The moderator of this game, and only he: not a site admin who does not moderate it."""
+    game = _get_game_or_404(db, game_id)
+    if not any(p.user_id == user.id and p.faction == "moderator" for p in game.players):
+        raise HTTPException(403, "Only the moderator of this game can undo its decisions")
+    from .. import undo_steps
+    if not undo_steps.enabled():
+        raise HTTPException(400, "The undo is switched off on this server")
+    return game
+
+
+@router.get("/games/{game_id}/moderator/undo")
+def moderator_undoable(
+    game_id: int,
+    limit: int = Query(60, ge=1, le=300),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The latest decisions, newest first, and whether the moderator may undo back to
+    each (docs/CASTLE_DESHACER_DISENO.md)."""
+    game = _undo_moderator(db, game_id, current_user)
+    from .. import undo_steps
+    return {"status": game.status, "decisions": undo_steps.undoable(db, game, limit)}
+
+
+@router.post("/games/{game_id}/moderator/undo")
+def moderator_undo(
+    game_id: int,
+    body: _UndoIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Undo decisions to_seq to the last one, both included: the game goes back to the
+    state before to_seq, the dice used stay used, the players' own settings stay.
+    Checked step by step and once written; refused with nothing changed if any
+    step does not match its record (docs/CASTLE_DESHACER_DISENO.md, 4)."""
+    game = _undo_moderator(db, game_id, current_user)
+    from .. import undo_steps
+    try:
+        out = undo_steps.undo(db, game, body.to_seq, current_user.id, current_user.display_name)
+    except undo_steps.Refused as e:
+        db.rollback()
+        raise HTTPException(409, str(e))
+    db.commit()
+    return out
+
+
 @router.post("/games/{game_id}/admin/snapshot")
 def admin_snapshot(
     game_id: int,

@@ -25,5 +25,41 @@ def main(url: str) -> int:
     return rc
 
 
+
+
+def undo_all(url: str) -> int:
+    """Undo every game of a replayed database, half first and then the rest, through
+    the moderator's undo itself (castle/undo_steps.undo), and check the state
+    reached is the genesis one but for the dice. Rolled back at the end."""
+    from app import models as _his_models  # noqa: F401
+    from app.castle import models as m
+    from app.castle import undo_steps as U
+    from app.castle.fingerprint import parts, state_document
+    db = sessionmaker(bind=create_engine(url))()
+    rc, out = 0, {}
+    for g in db.query(m.CastleGame).all():
+        seqs = [s for (s,) in db.query(m.CastleUndoStep.command_seq).filter_by(game_id=g.id).order_by(m.CastleUndoStep.command_seq)]
+        if not seqs:
+            continue
+        try:
+            # half way (the undo checks itself against the record), then, from the end again,
+            # everything: outside the app the undo is no recorded command, so one at a time
+            U.undo(db, g, seqs[len(seqs) // 2], None, "check", finished_ok=True)
+            db.rollback()
+            U.undo(db, db.get(m.CastleGame, g.id), seqs[0], None, "check", finished_ok=True)
+            snap = (db.query(m.CastleSnapshot).filter_by(game_id=g.id).order_by(m.CastleSnapshot.command_seq).first())
+            now = parts(state_document(db, db.get(m.CastleGame, g.id)))
+            want = parts(snap.state)
+            diff = sorted(k for k in set(now) | set(want) if k != "rng" and now.get(k) != want.get(k))
+            out[g.id] = {"undone": len(seqs), "differs": diff}
+            rc = rc or (1 if diff else 0)
+        except U.Refused as e:
+            out[g.id] = {"refused": str(e)}
+            rc = 1
+    db.rollback()
+    print(json.dumps(out))
+    return rc
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(sys.argv[1]) or undo_all(sys.argv[1]))

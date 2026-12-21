@@ -46,6 +46,9 @@ class GameTypeSpec:
     free_edit_verbs: FrozenSet[str] = field(default_factory=lambda: _COMMON_FREE_EDITS)
     private_gv_keys: FrozenSet[str] = frozenset()
     fingerprint_extra: Optional[Callable] = None     # (db, game) -> dict
+    # game_variables keys that are a player's own settings, not the game's state: the
+    # moderator's undo leaves them as they are (docs/CASTLE_DESHACER_DISENO.md, 7.3)
+    undo_keep_keys: FrozenSet[str] = frozenset()
     retired: bool = False
     phases: Tuple[PhaseSpec, ...] = ()     # the turn, in order
 
@@ -57,6 +60,8 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         # settings are private to their holder (deck_engine._TM_RESP_KEY,
         # tm_espionage.PRIVATE, games/tm/windows.PRIVATE_KEY).
         private_gv_keys=frozenset({"tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_impulse_gate"}),
+        # the same settings games/tm/undo.py leaves out of its check
+        undo_keep_keys=frozenset({"tm_window_cfg", "tm_resp_cfg", "tm_pass_plan"}),
         phases=(
             PhaseSpec("card_draw", "8", note="server: Charisma, Aragon, noble houses, Perpignan rolls, the deal"),
             PhaseSpec("diplomacy", "9", _DIPLOMACY, "the panel's rounds (common); ransoms 9.3 and wars 9.4: tm_diplomacy.py"),

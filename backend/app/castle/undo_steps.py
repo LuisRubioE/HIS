@@ -120,3 +120,151 @@ def check_chain(db: Session, game) -> dict:
             break
         out["steps"] += 1
     return out
+
+
+# ── PR 2: undoing (docs/CASTLE_DESHACER_DISENO.md, 4) ───────────────────────────
+# Document section -> table, parents first (deletes go the other way).
+SECTION_TABLES = (
+    ("players", "castle_game_players"), ("state", "castle_game_state"),
+    ("cards", "castle_game_card_instances"), ("shown", "castle_shown_cards"),
+    ("diplomacy", "castle_diplomacy_phases"), ("proposals", "castle_diplomacy_proposals"),
+    ("headlines", "castle_headlines_phases"), ("headline_picks", "castle_headlines_submissions"),
+    ("edicts", "castle_edict_phases"), ("edict_picks", "castle_edict_submissions"),
+)
+
+
+class Refused(Exception):
+    pass
+
+
+def _keep_keys(game) -> tuple:
+    from .game_types import spec_for
+    return tuple(spec_for(game.game_type_code).undo_keep_keys)
+
+
+def _comparable(p: Dict[str, str], keep=()) -> Dict[str, str]:
+    """The parts that must match: all but the dice and the players' own settings."""
+    drop = {"rng"} | {f"gv.{k}" for k in keep}
+    return {k: v for k, v in (p or {}).items() if k not in drop}
+
+
+def undoable(db: Session, game, limit: int = 60) -> list:
+    """The latest commands, newest first, each with whether the moderator may undo
+    back to it: its recipe and every recipe after it are there."""
+    cmds = (db.query(m.CastleCommand).filter(m.CastleCommand.game_id == game.id)
+            .order_by(m.CastleCommand.seq.desc()).limit(limit).all())
+    have = {s for (s,) in db.query(m.CastleUndoStep.command_seq).filter(
+        m.CastleUndoStep.game_id == game.id, m.CastleUndoStep.command_seq >= (cmds[-1].seq if cmds else 0))}
+    out, chain = [], True
+    for c in cmds:
+        chain = chain and c.seq in have
+        out.append({"seq": c.seq, "kind": c.kind, "verb": c.verb, "actor_user_id": c.actor_user_id,
+                    "actor_role": c.actor_role, "log_from": c.log_seq_from, "log_to": c.log_seq_to,
+                    "at": c.created_at.isoformat() if c.created_at else None, "undoable": chain})
+    return out
+
+
+def target_of(db: Session, game, to_seq: int, finished_ok: bool = False) -> tuple:
+    """(the state now, the state before command to_seq, the commands undone, newest
+    first), both documents with times, every step checked; or Refused."""
+    from .fingerprint import state_document
+    from .game_types import spec_for
+    if game.status != "active" and not finished_ok:      # finished_ok: the checks on replayed cases only
+        raise Refused("Only a game in progress can be undone")
+    if spec_for(game.game_type_code).fingerprint_extra is not None:
+        raise Refused("This game keeps state the undo cannot restore yet")
+    cmds = (db.query(m.CastleCommand).filter(m.CastleCommand.game_id == game.id,
+                                              m.CastleCommand.seq >= int(to_seq) - 1)
+            .order_by(m.CastleCommand.seq.desc()).all())
+    undo = [c for c in cmds if c.seq >= int(to_seq)]
+    if not undo or int(to_seq) < 1:
+        raise Refused("There is no such decision to undo")
+    prev_parts = {c.seq: c.hash_parts for c in cmds}
+    steps = {s.command_seq: s.inverse for s in db.query(m.CastleUndoStep).filter(
+        m.CastleUndoStep.game_id == game.id, m.CastleUndoStep.command_seq >= int(to_seq))}
+    missing = [c.seq for c in undo if c.seq not in steps]
+    if missing:
+        raise Refused(f"Decision {max(missing)} cannot be undone (it was recorded before the undo existed, "
+                      f"or without its recipe): nothing at or before it can be undone")
+    now = state_document(db, game, times=True)
+    keep = _keep_keys(game)
+    if _comparable(parts(without_times(now)), keep) != _comparable(undo[0].hash_parts, keep):
+        raise Refused("The game changed outside its record since the last decision: it cannot be undone safely")
+    doc = now
+    for c in undo:
+        doc = apply_to_document(doc, steps[c.seq])
+        here = _comparable(parts(without_times(doc)), keep)
+        prev = prev_parts.get(c.seq - 1)
+        if here != _comparable(steps[c.seq]["parts_before"], keep) or (prev is not None and here != _comparable(prev, keep)):
+            raise Refused(f"Decision {c.seq} does not undo cleanly: nothing was changed")
+    return now, doc, undo
+
+
+def _typed(table, row: dict) -> dict:
+    """A document row as the table takes it: the times back to datetimes."""
+    from datetime import datetime
+    from sqlalchemy import DateTime
+    out = {}
+    for col in table.columns:
+        if col.key not in row:
+            continue
+        v = row[col.key]
+        if isinstance(col.type, DateTime) and isinstance(v, str):
+            v = datetime.fromisoformat(v)
+        out[col.key] = v
+    return out
+
+
+def write(db: Session, game, now: dict, target: dict) -> None:
+    """Put the game's rows as the target document has them (not the generator,
+    not the players' own settings, which stay as they are now)."""
+    from sqlalchemy import delete, insert, update
+    from ..database import Base
+    _t = Base.metadata.tables.__getitem__
+    keep = _keep_keys(game)
+    db.flush()
+    gt = _t("castle_games")
+    g = {k: v for k, v in target["game"].items() if k not in ("id", "deleted")}
+    gv = dict(g.get("game_variables") or {})
+    cur_gv = (now["game"].get("game_variables") or {})
+    for k in keep:
+        if k in cur_gv:
+            gv[k] = cur_gv[k]
+        else:
+            gv.pop(k, None)
+    g["game_variables"] = gv
+    db.execute(update(gt).where(gt.c.id == game.id).values(**_typed(gt, g)))
+    for sec, name in reversed(SECTION_TABLES):
+        t = _t(name)
+        gone = sorted({r["id"] for r in now.get(sec) or []} - {r["id"] for r in target.get(sec) or []})
+        if gone:
+            db.execute(delete(t).where(t.c.id.in_(gone)))
+    for sec, name in SECTION_TABLES:
+        t = _t(name)
+        old = {r["id"]: r for r in now.get(sec) or []}
+        for r in target.get(sec) or []:
+            if r["id"] not in old:
+                db.execute(insert(t).values(**_typed(t, r)))
+            elif canonical(old[r["id"]]) != canonical(r):
+                db.execute(update(t).where(t.c.id == r["id"]).values(**_typed(t, {k: v for k, v in r.items() if k != "id"})))
+    db.expire_all()
+
+
+def undo(db: Session, game, to_seq: int, user_id: Optional[int], user_name: str, finished_ok: bool = False) -> dict:
+    """The moderator's undo: the game back to the state before decision to_seq, the
+    dice left where they are; checked again once written (Refused: nothing changed,
+    the caller rolls back)."""
+    from .fingerprint import state_document
+    from . import deck_engine
+    now, target, undone = target_of(db, game, to_seq, finished_ok)
+    write(db, game, now, target)
+    game = db.get(m.CastleGame, game.id)
+    keep = _keep_keys(game)
+    if _comparable(parts(state_document(db, game)), keep) != _comparable(parts(without_times(target)), keep):
+        raise Refused("The undo did not reach the state it should: nothing was changed")
+    logs = [(c.log_seq_from, c.log_seq_to) for c in undone if c.log_seq_from is not None]
+    data = {"to_seq": int(to_seq), "from_seq": undone[0].seq, "decisions": len(undone),
+            "log_from": min(a for a, _ in logs) if logs else None,
+            "log_to": max(b for _, b in logs) if logs else None}
+    deck_engine._log(db, game.id, game.current_turn or 1, user_id, user_name, "moderator_undo", data)
+    return data

@@ -92,3 +92,101 @@ def test_castle_undo_off_keeps_no_recipe(new_game, admin_api, db, monkeypatch):
     assert _steps(db, gid) == {}
     cmds = db.query(cm.CastleCommand).filter_by(game_id=gid).order_by(cm.CastleCommand.seq).all()
     assert [c.seq for c in cmds] == [1, 2] and cmds[-1].chain_ok
+
+
+# ── PR 2: the moderator's undo ─────────────────────────────────────────────────
+def _undo(api, gid, to_seq, ok=True):
+    return api("POST", f"/games/{gid}/moderator/undo", json={"to_seq": to_seq}, ok=ok)
+
+
+def _last_seq(db, gid):
+    db.expire_all()
+    return db.query(cm.CastleCommand.seq).filter_by(game_id=gid).order_by(cm.CastleCommand.seq.desc()).first()[0]
+
+
+def _rng(db, gid):
+    db.expire_all()
+    return [(r.epoch, int(r.counter)) for r in db.query(cm.CastleGameRng).filter_by(game_id=gid).order_by(cm.CastleGameRng.epoch)]
+
+
+def test_the_moderator_undoes_edits_one_or_several_and_can_redo(new_game, admin_api, db):
+    gid = new_game("tm")["id"]
+    _edit(admin_api, gid, [1])            # 2
+    _edit(admin_api, gid, [1, 2])         # 3
+    _edit(admin_api, gid, [1, 2, 3])      # 4
+    listed = admin_api("GET", f"/games/{gid}/moderator/undo").json()["decisions"]
+    assert [(d["seq"], d["undoable"]) for d in listed] == [(4, True), (3, True), (2, True), (1, False)]
+    r = _undo(admin_api, gid, 4).json()
+    assert r["decisions"] == 1
+    db.expire_all()
+    assert db.get(cm.CastleGame, gid).game_variables["undo_test"] == [1, 2]
+    _undo(admin_api, gid, 2)                                              # several at once
+    db.expire_all()
+    assert "undo_test" not in db.get(cm.CastleGame, gid).game_variables
+    undo_cmd = _last_seq(db, gid)
+    _undo(admin_api, gid, undo_cmd)                                       # the undo undone: redo
+    db.expire_all()
+    assert db.get(cm.CastleGame, gid).game_variables["undo_test"] == [1, 2]
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="moderator_undo").all()
+    assert len(log) == 3 and log[1].action_data["decisions"] == 4         # 2, 3, 4 and the first undo (5)
+    assert all(c.chain_ok for c in db.query(cm.CastleCommand).filter_by(game_id=gid) if c.seq > 1)
+
+
+def test_a_card_drawn_goes_back_to_the_deck_and_the_dice_go_on(new_game, admin_api, player_api, db):
+    from tests.seeding import FACTIONS
+    gid = new_game("vq")["id"]
+    before = {c.id: (c.state, c.held_by_player_id) for c in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid)}
+    player_api("p1")("POST", f"/games/{gid}/draw", json={"deck_type": "main"}, params={"faction": FACTIONS["vq"][0]})
+    rng_after_draw = _rng(db, gid)
+    seq = _last_seq(db, gid)
+    _undo(admin_api, gid, seq)
+    db.expire_all()
+    now = {c.id: (c.state, c.held_by_player_id) for c in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid)}
+    assert now == before
+    assert _rng(db, gid) == rng_after_draw                                # the dice used stay used
+
+
+def test_the_players_own_settings_stay(new_game, admin_api, db):
+    gid = new_game("tm")["id"]
+    _edit(admin_api, gid, [1])
+    seq = _last_seq(db, gid)
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_window_cfg": {"spain": {"x": 1}}}},
+              params={"faction": "moderator"})
+    _undo(admin_api, gid, seq)
+    db.expire_all()
+    gv = db.get(cm.CastleGame, gid).game_variables
+    assert "undo_test" not in gv and gv.get("tm_window_cfg") == {"spain": {"x": 1}}
+
+
+def test_only_the_game_s_moderator_undoes(new_game, admin_api, player_api, db):
+    gid = new_game("tm")["id"]
+    _edit(admin_api, gid, [1])
+    assert _undo(player_api("p1"), gid, 2, ok=False).status_code == 403
+    gid2 = new_game("tm", moderator=False)["id"]                        # the admin, not its moderator
+    assert _undo(admin_api, gid2, 2, ok=False).status_code == 403
+    assert admin_api("GET", f"/games/{gid2}/moderator/undo", ok=False).status_code == 403
+
+
+def test_the_creation_and_a_state_changed_outside_the_record_are_refused(new_game, admin_api, db):
+    gid = new_game("tm")["id"]
+    _edit(admin_api, gid, [1])
+    assert _undo(admin_api, gid, 1, ok=False).status_code == 409          # the creation has no recipe
+    assert _undo(admin_api, gid, 99, ok=False).status_code == 409
+    game = db.get(cm.CastleGame, gid)
+    game.game_variables = dict(game.game_variables, undo_test=["changed by hand"])
+    db.commit()                                                           # no command: the chain is broken
+    r = _undo(admin_api, gid, 2, ok=False)
+    assert r.status_code == 409 and "outside its record" in r.json()["detail"]
+    db.expire_all()
+    assert db.get(cm.CastleGame, gid).game_variables["undo_test"] == ["changed by hand"]   # nothing changed
+
+
+def test_a_finished_game_is_not_undone(new_game, admin_api, db):
+    gid = new_game("tm")["id"]
+    _edit(admin_api, gid, [1])
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"undo_test": [2]}},
+              params={"faction": "moderator"})
+    game = db.get(cm.CastleGame, gid)
+    game.status = "completed"
+    db.commit()
+    assert _undo(admin_api, gid, 2, ok=False).status_code == 409

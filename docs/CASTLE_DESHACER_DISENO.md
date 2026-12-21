@@ -1,6 +1,6 @@
 # CASTLE: deshacer decisiones (moderador) y fin de partida confirmado
 
-Documento de diseño. Estado: **PR 1 implementado** (las recetas se calculan y se guardan; nada las aplica todavía). Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
+Documento de diseño. Estado: **PR 1 y PR 2 implementados** (las recetas se guardan; el moderador puede deshacer por la API; falta la interfaz, PR 3). Escrito sobre `develop` en `e7b6359` (20 dic 2026). Lo medido con el PR 1 está en la sección 13.
 
 Decisiones del propietario (20 dic 2026):
 
@@ -253,3 +253,19 @@ Cada partida grabada de `backend/tests/replay_cases/` se reprodujo con el códig
 Una partida entera de TM quedaría, por extrapolación, en el orden de 1 a 2 MB. Bastante menos de lo que se temía: la propuesta de 7.4 (guardar todas las recetas mientras la partida esté activa y borrarlas al terminar) parece razonable. Falta medir en staging, con partidas reales, la latencia (`castle_commands.duration_ms`) antes y después del despliegue.
 
 Lo que añadió el PR 1, además de lo previsto: la tabla nueva entra en las copias de seguridad cifradas (`BACKUP_TABLES`), en el archivo de retirada de un tipo de juego y en la lista de cambios conocidos del ensayo de despliegue.
+
+## 14. Lo que hizo el PR 2
+
+- `undo_steps.target_of` calcula en memoria el estado al que hay que volver y comprueba cada paso contra lo grabado. `undo_steps.write` lo escribe de una vez: borra hijos antes que padres e inserta padres antes que hijos. Después, `undo` vuelve a leer el estado y lo compara; si algo no cuadra, el endpoint revierte la transacción entera.
+- Endpoints, solo para el moderador de la partida (un administrador que no la modera recibe 403):
+  - `GET /api/castle/games/{id}/moderator/undo`: las últimas decisiones, de la más reciente a la más antigua, cada una con su rango de bitácora y si se puede deshacer hasta ella;
+  - `POST /api/castle/games/{id}/moderator/undo` con `{"to_seq": k}`: deshace k y todas las posteriores. Devuelve el rango de bitácora deshecho, que también queda en la entrada nueva `moderator_undo`.
+- Ajustes privados (7.3): campo `undo_keep_keys` de `game_types`. En TM: `tm_window_cfg`, `tm_resp_cfg` y `tm_pass_plan`, los mismos que ignora el deshacer del jugador. Los demás juegos no tienen ninguno conocido.
+- Deshacer hasta una decisión anterior a otro deshacer deshace también ese deshacer: el resultado es el estado anterior a la decisión elegida.
+- Verificado:
+  - en cada caso grabado, el deshacer real, por el camino de escritura de la base, devuelve todas las decisiones (319 en la partida de TM) al estado inicial exacto, salvo los dados, y también funciona a mitad de camino (`tests/undo_chain_check.py`);
+  - una carta robada vuelve al mazo y el contador de los dados sigue adelante;
+  - los ajustes de un jugador se conservan;
+  - se rechazan la creación, un número inexistente, una partida terminada y un estado cambiado fuera del registro, sin cambiar nada.
+- Probado también contra Postgres 16 local: las pruebas del deshacer y la partida de TM de 319 decisiones, deshecha entera con resultado exacto.
+- Pendiente: la interfaz (PR 3).
