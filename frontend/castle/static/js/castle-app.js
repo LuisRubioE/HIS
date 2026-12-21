@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=118';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=119';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=164';
 import { renderIeMap, ieBusy } from './ie-map.js?v=24';
 import { renderIeImpulse } from './ie-impulse.js?v=1';

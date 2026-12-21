@@ -316,6 +316,10 @@ de TM), L (varios PR), XL (un bloque de semanas).
     el impulso, los CP que quedan y el menú en botones; lo que no se puede ahora va plegado con su porqué. El
     moderador cambia allí los modos o apaga la secuencia. Cada paso deja una línea en el diario.
   - **Las partidas en curso no cambian** (sección 6): solo las partidas nuevas nacen con `ie_seq`, en «avisa».
+    **Y en producción tampoco las nuevas, de momento** (por prudencia, 21 de diciembre, mientras haya partidas
+    de IE en juego): allí una partida nueva nace sin la secuencia y su moderador la enciende con el botón, hasta
+    que la salida de IE-1 se cumpla en staging y el despliegue ponga `CASTLE_IE_SEQ_NEW_GAMES=on`
+    (`sequence_db.new_games_on`). En staging, en las pruebas y en local las nuevas nacen con ella.
     Sin `ie_seq` cada gancho vuelve sin hacer nada, y el caso grabado `ie_scripted_3turns.json` se repite
     idéntico. El moderador de una partida en curso la puede encender en una Fase de Acción en la que nadie ha
     pasado todavía.

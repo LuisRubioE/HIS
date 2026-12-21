@@ -311,3 +311,17 @@ def test_austria_special_is_austrias():
     st, _n = S.note_play(st, "germany", "cp", {"instance_id": 1, "nid": "IE-500", "name": "x"}, 4)
     assert [p["rule"] for p in S.spend_problems(st, "germany", "austria_special", 3)] == ["33.4"]
     assert S.spend_problems(st, "germany", "recruit", 2) == []
+
+
+def test_new_games_start_without_the_sequence_in_production(monkeypatch):
+    """Not yet in production (21 Dec 2026, out of caution): a new game there starts as before,
+    unless the deploy turns it on; staging, tests and local start with it."""
+    from app.castle.games.ie import sequence_db as SDB
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.delenv("CASTLE_IE_SEQ_NEW_GAMES", raising=False)
+    assert "ie_seq" not in SDB.new_game({}, 1)
+    monkeypatch.setenv("CASTLE_IE_SEQ_NEW_GAMES", "on")
+    assert "ie_seq" in SDB.new_game({}, 1)
+    monkeypatch.setenv("ENVIRONMENT", "staging")
+    monkeypatch.delenv("CASTLE_IE_SEQ_NEW_GAMES")
+    assert "ie_seq" in SDB.new_game({}, 1)

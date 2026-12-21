@@ -415,11 +415,25 @@ def switch(db, game, turn_on: bool, uid, uname, rules: Optional[dict] = None) ->
     return {"on": SEQ.state(game.game_variables or {}) is not None, "rules": SEQ.rules(game.game_variables or {})}
 
 
+def new_games_on() -> bool:
+    """Whether new games start with the sequence. Not yet in production (21 Dec 2026,
+    out of caution: IE games are being played there, and the exit criterion of IE-1
+    is two staging games first): there a moderator switches it on, or the deploy sets
+    CASTLE_IE_SEQ_NEW_GAMES=on. Everywhere else (staging, tests, local) it is on."""
+    import os
+    flag = os.getenv("CASTLE_IE_SEQ_NEW_GAMES", "").lower()
+    if flag in ("on", "off"):
+        return flag == "on"
+    return os.getenv("ENVIRONMENT", "development").lower() != "production"
+
+
 def new_game(gv: dict, turn: int) -> dict:
     """A game created from IE-1 on starts with the sequence (design 6.1), its rule
-    groups in "warn" (5.6). Its first Prep is the initial deal: it starts in the
-    Diplomacy."""
+    groups in "warn" (5.6), where new_games_on() says so. Its first Prep is the
+    initial deal: it starts in the Diplomacy."""
     gv = dict(gv or {})
+    if not new_games_on():
+        return gv
     if SEQ.KEY not in gv:
         gv[SEQ.KEY] = SEQ.fresh(turn, "diplomacy")
     gv.setdefault(SEQ.RULES_KEY, dict(SEQ.DEFAULT_RULES))
