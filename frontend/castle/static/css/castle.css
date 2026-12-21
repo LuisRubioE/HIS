@@ -2378,3 +2378,14 @@ body.map-max-on { overflow: hidden; }
   background: #fff6dc; font-size: .9rem; }
 .end-pending-bar[hidden] { display: none; }
 .end-pending-bar button { flex: none; }
+
+/* The moderator's clocks (castle/waits.py) and the TM negotiation (games/tm/negotiation.py) */
+.mod-clocks { margin: 0 0 .8rem; padding: .45rem .7rem; border: 1px solid var(--line, #ccc); border-left: 4px solid #5b6b8a;
+  border-radius: 6px; background: var(--panel, #fffaf0); font-size: .9rem; }
+.mod-clocks[hidden] { display: none; }
+.mod-clocks summary { cursor: pointer; }
+.mod-clocks-table { width: auto; margin-top: .4rem; border-collapse: collapse; font-size: .85rem; }
+.mod-clocks-table th, .mod-clocks-table td { padding: .15rem .6rem .15rem 0; text-align: left; }
+.mod-clocks-table th { font-weight: 600; border-bottom: 1px solid var(--line, #ccc); }
+.neg-chip { display: inline-block; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--line, #ccc); font-size: .8rem; margin: .1rem .1rem 0 0; }
+.neg-chip.neg-ready { border-color: #2e7d32; background: #eef8ee; }

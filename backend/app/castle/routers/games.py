@@ -2863,6 +2863,21 @@ def moderator_undo(
     return out
 
 
+@router.get("/games/{game_id}/moderator/clocks")
+def moderator_clocks(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """How long the table has waited for each faction, the last stretch that ended
+    and whom it waits for now (castle/waits.py). The game's moderator only."""
+    game = _get_game_or_404(db, game_id)
+    if not any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
+        raise HTTPException(403, "Only the moderator of this game sees its clocks")
+    from .. import waits
+    return waits.clocks(db, game)
+
+
 @router.post("/games/{game_id}/moderator/confirm-end")
 def moderator_confirm_end(
     game_id: int,

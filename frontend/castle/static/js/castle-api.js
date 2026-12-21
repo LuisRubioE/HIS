@@ -1086,6 +1086,13 @@ const CastleAPI = {
   async diplomacyRespond(gameId, proposalId, accept, faction = null) {
     return _request('POST', `/games/${gameId}/diplomacy/proposals/${proposalId}/respond${_fq(faction)}`, { accept });
   },
+  // TM: the Negotiation Segment, Ready when done (games/tm/negotiation.py)
+  async tmNegotiation(gameId)              { return _request('GET', `/games/${gameId}/diplomacy/negotiation`); },
+  async tmNegotiationReady(gameId, faction, ready = true) {
+    return _request('POST', `/games/${gameId}/diplomacy/ready${_fq(faction)}`, { faction, ready });
+  },
+  async tmNegotiationModerate(gameId, body) { return _request('POST', `/games/${gameId}/diplomacy/negotiation`, body); },
+  async moderatorClocks(gameId)            { return _request('GET', `/games/${gameId}/moderator/clocks`); },
   async diplomacyEndRound(gameId, faction = null) {
     return _request('POST', `/games/${gameId}/diplomacy/end-round${_fq(faction)}`);
   },

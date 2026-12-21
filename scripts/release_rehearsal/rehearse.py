@@ -51,6 +51,7 @@ KNOWN_SCHEMA_ADDS = {
     "table castle_commands": "Phase 0: command recorder, one row per state-changing request (castle/commands.py)",
     "table castle_snapshots": "Phase 0: full state documents at key points (castle/fingerprint.py)",
     "table castle_undo_steps": "The moderator's undo: the recipe that undoes each command (castle/undo_steps.py, migration 0011)",
+    "table castle_waits": "The moderator's clocks: how long the table waited for each faction (castle/waits.py, migration 0012)",
     "table castle_client_events": "Browser errors, failed saves and tripped guards nobody would see (castle/client_events.py, migration 0003)",
     "table alembic_version": "Alembic baseline: records the schema revision (docs/MIGRATIONS.md)",
     "column castle_games.state_version": "Phase 0: command counter of each game",

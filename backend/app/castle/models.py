@@ -424,6 +424,25 @@ class CastleUndoStep(Base):
     created_at  = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class CastleWait(Base):
+    """One stretch of time the table waited for one faction (castle/waits.py): it
+    opens when the faction starts being waited for and closes when it no longer
+    is. The moderator's clocks. Not game state: no fingerprint, no undo, no replay."""
+    __tablename__ = "castle_waits"
+    __table_args__ = (
+        Index("idx_castle_waits_game", "game_id", "faction", "started_at"),
+    )
+
+    id         = Column(_BIGID, primary_key=True, autoincrement=True)
+    game_id    = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    faction    = Column(String(30), nullable=False)
+    phase      = Column(String(40), nullable=True)
+    what       = Column(String(200), nullable=True)
+    turn       = Column(Integer, nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=False)
+    ended_at   = Column(DateTime(timezone=True), nullable=True)    # open while still waited for
+
+
 class CastleSnapshot(Base):
     """The full fingerprint document of a game at one point of its history:
     before its first recorded command (genesis), at each new turn, or on demand."""

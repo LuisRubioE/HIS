@@ -1352,3 +1352,45 @@ se anuncian en orden de turno y el otro jugador debe confirmarlo. La regla no po
   que ya la usaban.
 
 Pruebas: `tests/test_ie_card_deals.py`.
+
+## 48. TM: los relojes del moderador y el «Listo» antes de los anuncios de la diplomacia (21 de diciembre)
+
+Petición del responsable: un reloj por jugador, visible **solo para el moderador**, con el total de lo que la
+mesa esperó a cada jugador, cuánto tardó el último en su última acción desde que le tocaba, y cuánto llevamos
+esperando al siguiente. En la diplomacia la espera no puede cargarse solo al otomano (que propone primero),
+porque mientras se negocia esperan todos.
+
+**La negociación con «Listo»** (`castle/games/tm/negotiation.py`, puro; `routers/diplomacy.py`).
+
+- En cada turno con fase de Diplomacia, la negociación queda abierta: cada jugador pulsa **Ready** (o lo
+  retira) en el panel de diplomacia (`POST /diplomacy/ready`, solo por su propia facción). Diario:
+  `tm_negotiation_ready`.
+- **Basta con todos menos uno** (decisión del responsable: un jugador solo no tiene con quién negociar). Al
+  llegar a n − 1, la negociación se cierra (`tm_negotiation_over`) y empiezan los anuncios de 9.1 en su orden.
+  Desde ese instante el reloj corre para quien debe proponer.
+- Mientras está abierta, proponer, responder o cerrar ronda devuelve 409 a los jugadores, con el motivo y la
+  cuenta («k of n»). El moderador no queda frenado, puede cerrarla en el acto («[MOD] End the negotiation now»)
+  y puede apagar la puerta para la partida (`POST /diplomacy/negotiation {on, end}`).
+- **Partidas en curso**: la puerta solo se enciende en las partidas nuevas (`tm_negotiation_gate` en la
+  preparación inicial). Las que ya se juegan y los casos grabados no la tienen y siguen igual.
+
+**Los relojes** (`castle/waits.py`, tabla `castle_waits`, migración 0012).
+
+- Se apoyan en lo que ya dice la barra de espera (`tm_waiting`): tras cada orden que cambia la partida,
+  `waits.update` abre una espera para cada facción que entra en «a quién se espera» y la cierra cuando sale. Así
+  la negociación abierta cuenta para todos los que no han pulsado Ready, y nunca para el otomano solo.
+- **Se suma el tiempo que se le esperó** (opción elegida por el responsable), no el tiempo que la página estuvo
+  abierta.
+- `GET /games/{id}/moderator/clocks` (solo el moderador; 403 a los demás) da por facción el total, el número
+  de esperas y la más larga, la última espera cerrada y las abiertas. En la página, un desplegable «Clocks»
+  bajo el moderador, con los segundos que avanzan en vivo. Ningún jugador lo ve.
+- **No cambian la partida**: se calculan dentro de un savepoint que se deshace (porque `tm_waiting` puede crear
+  la fase de diplomacia de forma perezosa), no entran en la huella del estado y no se graban en el registro de
+  órdenes. Si fallan, se olvida el fallo y la orden sigue. `CASTLE_CLOCKS=off` los apaga.
+- Copias de seguridad, retirada de un tipo de juego y el ensayo de despliegue conocen la tabla nueva.
+
+**Pendiente**: IE (cuando tenga impulsos, ver `docs/CASTLE_IE_REGLAS_DISENO.md`), y decidir si los jugadores
+llegan a ver algo (por ahora no).
+
+Pruebas: `tests/test_tm_negotiation_clocks.py`; los casos de `tests/make_cases.py` y la auditoría
+`tests/tm_audit.py` pulsan Ready antes de las rondas.

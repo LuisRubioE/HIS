@@ -125,6 +125,13 @@ def test_the_book_is_turned_over_each_turn():
 
 # ── through the API ─────────────────────────────────────────────────────────
 
+def _negotiated(player_api, gid, who=("p2", "p3", "p4")):
+    """Every player but one says Ready: the announcements may begin (games/tm/negotiation.py)."""
+    for u, f in zip(("p1", "p2", "p3", "p4"), ("muslim", "portugal", "spain", "france")):
+        if u in who:
+            player_api(u)("POST", f"/games/{gid}/diplomacy/ready", json={"faction": f})
+
+
 def test_a_deal_proposed_and_confirmed_through_the_api(new_game, player_api, db):
     g = new_game("tm")
     gid = g["id"]
@@ -135,6 +142,7 @@ def test_a_deal_proposed_and_confirmed_through_the_api(new_game, player_api, db)
     db.commit()
     p3, p4 = player_api("p3"), player_api("p4")            # Spain, France
     base = f"/games/{gid}/diplomacy"
+    _negotiated(player_api, gid)
     player_api("p1")("POST", f"{base}/end-round")           # the Muslim and Portugal have nothing to say
     player_api("p2")("POST", f"{base}/end-round")
     o = p3("GET", f"{base}/tm-deal-options", params={"to": "france"}).json()
@@ -314,6 +322,7 @@ def test_a_loan_announced_with_oneself_is_carried_out_at_once(new_game, player_a
     db.commit()
     sid = TD.lendable(_gv(), "north_africa")[0]["space"]
     p1 = player_api("p1")                                   # the Muslim
+    _negotiated(player_api, gid)
     ph = p1("POST", f"/games/{gid}/diplomacy/propose",
             json={"from_faction": "muslim", "to_faction": "muslim",
                   "terms": [{"kind": "loan", "from": "north_africa", "to": "nasrid", "space": sid, "n": 1}]}).json()

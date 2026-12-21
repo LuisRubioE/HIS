@@ -1370,6 +1370,19 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                   json=body([{"kind": "cards", "from": cur, "to": to, "n": 3}]))
             return done
 
+        def tm_ready():
+            """TM: the negotiation first (games/tm/negotiation.py): every player but one says
+            Ready, so the announcements may begin. True when it just did so."""
+            n = api("admin", "GET", f"/games/{gid}/diplomacy/negotiation")
+            if n.status_code != 200:
+                return False
+            n = n.json()
+            if not n.get("enabled") or n.get("over"):
+                return False
+            for f in [x for x in n["order"] if x not in n["ready"]][:max(n["needed"] - len(n["ready"]), 0)]:
+                act(f, "POST", f"/games/{gid}/diplomacy/ready", json={"faction": f})
+            return True
+
         def diplomacy():
             from app.castle.games.tm import diplomacy as DIP
             proposed = set()
@@ -1381,6 +1394,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 cur = d.get("current_proposer_faction")
                 if cur not in seat:
                     return
+                if tm_ready():
+                    continue
                 for pr in d.get("proposals") or []:
                     if pr.get("to_faction") == cur and pr.get("status") == "pending":
                         yes = "audit probe" not in (pr.get("text") or "") and rnd.random() < 0.65

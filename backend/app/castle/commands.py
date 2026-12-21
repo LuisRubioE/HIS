@@ -66,6 +66,11 @@ _TRACKED_TABLES = frozenset({
 })
 
 
+def clocks_enabled() -> bool:
+    """CASTLE_CLOCKS=off stops the moderator's clocks (castle/waits.py) without a deploy."""
+    return os.environ.get("CASTLE_CLOCKS", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
 def recording_enabled() -> bool:
     return os.getenv("CASTLE_COMMANDS", "record").strip().lower() != "off"
 
@@ -622,6 +627,14 @@ def _before_commit(session: Session) -> None:
                         undo_steps.prune(session, ctx.game_id)
             except Exception:  # noqa: BLE001
                 logger.exception("CASTLE undo recipes not pruned (game %s)", ctx.game_id)
+        # The moderator's clocks: whom the table waits for now (castle/waits.py)
+        if ctx.row_id is not None and clocks_enabled():
+            try:
+                with session.begin_nested():
+                    from . import waits
+                    waits.update(session, ctx.game_id)
+            except Exception:  # noqa: BLE001
+                logger.exception("CASTLE clocks not updated (game %s)", ctx.game_id)
     finally:
         ctx.finalizing = False
 

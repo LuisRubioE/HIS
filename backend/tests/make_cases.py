@@ -173,6 +173,19 @@ def main(argv=None) -> int:
             act("moderator" if a.code == "tm" else f, "PATCH", f"/games/{gid}/variables",   # TM step 3: the moderator's
                 json={"game_variables": {key: new}, "base": {key: ms}})
 
+        def a_tm_ready():
+            """TM: the negotiation first (games/tm/negotiation.py): every player but one says
+            Ready, so the announcements may begin. True when it just did so."""
+            n = api("admin", "GET", f"/games/{gid}/diplomacy/negotiation")
+            if n.status_code != 200:
+                return False
+            n = n.json()
+            if not n.get("enabled") or n.get("over"):
+                return False
+            for f in [x for x in n["order"] if x not in n["ready"]][:max(n["needed"] - len(n["ready"]), 0)]:
+                act(f, "POST", f"/games/{gid}/diplomacy/ready", json={"faction": f})
+            return True
+
         def diplomacy():
             """The Diplomacy panel's round (every game): in impulse order, each
             power answers what it was offered, may offer something to a power
@@ -185,6 +198,8 @@ def main(argv=None) -> int:
                 cur = d.get("current_proposer_faction")
                 if not cur:
                     return
+                if a_tm_ready():
+                    continue
                 order = d.get("factions_order") or []
                 for pr in d.get("proposals") or []:
                     if pr.get("to_faction") == cur and pr.get("status") == "pending":

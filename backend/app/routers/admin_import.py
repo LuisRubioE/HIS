@@ -713,6 +713,8 @@ BACKUP_TABLES = [
     "castle_snapshots",
     # The moderator's undo (docs/CASTLE_DESHACER_DISENO.md): hidden state too, encrypted like the rest.
     "castle_undo_steps",
+    # The moderator's clocks (castle/waits.py).
+    "castle_waits",
     "castle_client_events",
 ]
 # NOTE on compatibility: build_backup_dict skips tables missing from the DB, and

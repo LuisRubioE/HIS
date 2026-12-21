@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=115';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=116';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo } from './tm-map.js?v=157';
 import { renderIeMap, ieBusy } from './ie-map.js?v=23';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=12';
@@ -1579,6 +1579,47 @@ function _renderEndPending(game) {
   });
 }
 
+// The moderator's clocks (castle/waits.py; the owner, 21 Dec 2026): how long the table
+// has waited for each player in all, the last wait that ended, and whom it waits for
+// now. Only the game's moderator sees them. The running ones tick every second.
+function _fmtDur(s) {
+  s = Math.max(0, Math.round(s));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${String(m).padStart(2, '0')}m` : m ? `${m}m ${String(x).padStart(2, '0')}s` : `${x}s`;
+}
+let _clockTick = null;
+async function _renderClocks(game) {
+  const box = document.getElementById('mod-clocks');
+  if (!box) return;
+  if (!game || game.game_type_code !== 'tm' || game.status !== 'active' || !_amGameModerator()) { box.hidden = true; box.innerHTML = ''; return; }
+  let c;
+  try { c = await CastleAPI.moderatorClocks(game.id); } catch (_) { box.hidden = true; return; }
+  if (game.id !== currentGameId) return;
+  const who = f => ({ moderator: 'Moderator', muslim: 'Muslim' })[f] || _TM_WHO[f] || f;
+  const skew = Date.now() - Date.parse(c.now);          // the server's clock against this one
+  const cur = c.current || [];
+  const open = box.open;
+  box.hidden = false;
+  box.innerHTML = `<summary>⏱ <strong>Clocks</strong> <span class="text-muted text-sm">(only you see them)</span>
+      ${cur.length ? ` · waiting for ${cur.map(x => `${esc(who(x.faction))} <span data-clock-since="${esc(x.since)}">${_fmtDur(x.seconds)}</span>`).join(', ')}` : ''}</summary>
+    <table class="mod-clocks-table">
+      <thead><tr><th>Player</th><th>Waited for, in all</th><th>Times</th><th>Longest</th></tr></thead>
+      <tbody>${(c.totals || []).map(t => `<tr><td>${esc(who(t.faction))}</td><td>${_fmtDur(t.total)}</td><td>${t.count}</td><td>${_fmtDur(t.longest)}</td></tr>`).join('') || '<tr><td colspan="4" class="text-muted">Nothing yet.</td></tr>'}</tbody>
+    </table>
+    <div class="text-sm" style="margin-top:.35rem">${c.last ? `Last: <strong>${esc(who(c.last.faction))}</strong> took ${_fmtDur(c.last.seconds)}${c.last.phase ? ` (${esc(c.last.phase)})` : ''}.` : 'No wait has ended yet.'}</div>
+    <div class="text-xs text-muted">A player's clock runs while the table waits for them (an impulse, an answer, a Headline card, the negotiation until they are Ready). Several clocks run at once when the table waits for several players.</div>`;
+  box.open = open;
+  box.dataset.skew = String(skew);
+  if (!_clockTick) {
+    _clockTick = setInterval(() => {
+      const b = document.getElementById('mod-clocks');
+      if (!b || b.hidden) return;
+      const k = +(b.dataset.skew || 0);
+      b.querySelectorAll('[data-clock-since]').forEach(n => { n.textContent = _fmtDur((Date.now() - k - Date.parse(n.dataset.clockSince)) / 1000); });
+    }, 1000);
+  }
+}
+
 // TM: the game is won. Its winner gets the news once, with confetti (the table, 14 Dec 2026).
 const _TM_VICTORY = { standard: 'Standard Victory', domination: 'Domination Victory', time_limit: 'Time Limit Victory', automatic: 'Automatic Military Victory' };
 function _tmCelebrate(game) {
@@ -1840,6 +1881,7 @@ async function loadGameDetail(gameId, opts = {}) {
     renderTmMap(game, _tmCtx(game)).catch(e => { console.warn('TM map:', e); reportClientEvent('load_failed', `TM map: ${e && e.message || e}`, game.id); });
     _tmRenderWaiting(game);
     _renderEndPending(game);
+    _renderClocks(game);
     _tmCelebrate(game);
     renderIeMap(game, _tmCtx(game)).catch(e => { console.warn('IE map:', e); reportClientEvent('load_failed', `IE map: ${e && e.message || e}`, game.id); });
     renderPipTurn1(game);
@@ -10587,6 +10629,10 @@ function _formatLogEntryText(e) {
     }
     case 'tm_action':
       return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : r.choose ? `must retreat; their owner chooses: ${esc(r.choose.join(', '))}` : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
+    case 'tm_negotiation_ready':
+      return `🗣 ${factionTag(d.faction)} ${d.ready ? 'is Ready: done negotiating' : 'is not Ready after all'}`;
+    case 'tm_negotiation_over':
+      return `🗣 The negotiation is over${d.by_moderator ? ' (the moderator ended it)' : ''}: the announcements of deals begin, in impulse order`;
     case 'game_end_pending':
       return `🏁 The game has ended (${esc(_END_WHY[d.why] || d.why || '')}): it waits for the moderator to confirm the end`;
     case 'game_end_confirmed':
@@ -13463,6 +13509,32 @@ async function renderDiplomacyPanel(game) {
     actionArea = `<div class="diplo-banner text-muted">Waiting for ${_facLabel(currentFac)} to finish their round…</div>`;
   }
 
+  // ── TM: the negotiation first; the announcements wait for every player but one
+  //    to say Ready (games/tm/negotiation.py; the owner, 21 Dec 2026) ──────────
+  let negBlock = '', negOpen = false;
+  if (game.game_type_code === 'tm') {
+    let n = null;
+    try { n = await CastleAPI.tmNegotiation(game.id); } catch (_) { n = null; }
+    if (n && n.enabled && !n.over) {
+      const mine = (n.order || []).includes(meFac) ? meFac : null;
+      const iAmReady = mine && n.ready.includes(mine);
+      const chips = (n.order || []).map(f => `<span class="neg-chip ${n.ready.includes(f) ? 'neg-ready' : ''}">${n.ready.includes(f) ? '✓' : '…'} ${_facLabel(f)}</span>`).join(' ');
+      negBlock = `<div class="diplo-banner neg-box">
+          <div><strong>🗣 Negotiation.</strong> Negotiate freely (chat, call). Each player says <strong>Ready</strong> when done; the announcements of deals begin, in impulse order, once every player but one is Ready (${n.ready.length} of ${n.needed}).</div>
+          <div style="margin-top:.35rem">${chips}</div>
+          <div style="margin-top:.45rem;display:flex;gap:.4rem;flex-wrap:wrap">
+            ${mine ? `<button class="${iAmReady ? 'btn-ghost' : 'btn-primary'} btn-sm" data-neg-ready="${iAmReady ? '0' : '1'}">${iAmReady ? 'Not ready after all' : '✋ Ready: I have finished negotiating'}</button>` : ''}
+            ${isMod ? '<button class="btn-ghost btn-sm" data-neg-end>[MOD] End the negotiation now</button>' : ''}
+          </div></div>`;
+      actionArea = '';               // nobody announces yet
+      negOpen = true;
+    }
+    if (n && isMod) {
+      negBlock += `<div class="text-xs text-muted" style="margin-top:.3rem">[MOD] Ready before the announcements: <strong>${n.enabled ? 'on' : 'off'}</strong>
+        <button class="btn-ghost btn-xs" data-neg-gate="${n.enabled ? '0' : '1'}">${n.enabled ? 'Switch off' : 'Switch on'}</button></div>`;
+    }
+  }
+
   // ── Moderator: add agreement ────────────────────────────────────────────
   let modAdd = '';
   if (isMod) {
@@ -13483,12 +13555,21 @@ async function renderDiplomacyPanel(game) {
 
   section.innerHTML = `
     <div class="card diplo-card">
-      <div class="diplo-title">🤝 <strong>Diplomacy — Turn ${phase.turn_number}</strong> · Current proposer: ${_facLabel(currentFac)}</div>
+      <div class="diplo-title">🤝 <strong>Diplomacy — Turn ${phase.turn_number}</strong> · ${negOpen ? 'Negotiation: the announcements begin when the players are Ready' : `Current proposer: ${_facLabel(currentFac)}`}</div>
       <div class="diplo-lines">${lines}${noneYet}</div>
+      ${negBlock}
       ${actionArea}
       ${modAdd}
     </div>
   `;
+  const negGo = async (fn) => { try { await fn(); } catch (err) { alert(err.message); } await loadGameDetail(game.id); };
+  section.querySelector('[data-neg-ready]')?.addEventListener('click', e =>
+    negGo(() => CastleAPI.tmNegotiationReady(game.id, meFac, e.currentTarget.dataset.negReady === '1')));
+  section.querySelector('[data-neg-end]')?.addEventListener('click', () => {
+    if (confirm('End the negotiation now? The announcements begin, in impulse order.')) negGo(() => CastleAPI.tmNegotiationModerate(game.id, { end: true }));
+  });
+  section.querySelector('[data-neg-gate]')?.addEventListener('click', e =>
+    negGo(() => CastleAPI.tmNegotiationModerate(game.id, { on: e.currentTarget.dataset.negGate === '1' })));
 
   section.querySelectorAll('[data-diplo-action]').forEach(btn => {
     btn.addEventListener('click', (ev) => _handleDiplomacyAction(ev.currentTarget, game));

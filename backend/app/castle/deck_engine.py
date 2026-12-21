@@ -3860,6 +3860,8 @@ def _tm_initial_setup(
 
     gv = dict(game.game_variables or {})
     gv.setdefault("papacy_ally", "france")
+    # the players say when they have finished negotiating (games/tm/negotiation.py)
+    gv.setdefault("tm_negotiation_gate", True)
     # Every new game plays on the map: switched on from the start with the
     # 1470 deployment (counters, control markers and board pieces).
     if not gv.get("tm_board"):
@@ -11448,6 +11450,19 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
     eng = _eng.state(gv)
     if eng:
         return out("Battle", list(eng.get("waiting") or []), "an answer in the battle panel")
+    # the Negotiation Segment and its announcements (the common Diplomacy panel, 9.1)
+    ph = db.query(models.CastleDiplomacyPhase).filter_by(game_id=game.id, turn_number=turn, status="active").first()
+    if ph is not None:
+        from .games.tm import negotiation as _neg
+        from .games.common import diplomacy as _cdip
+        order = _cdip.order("tm")
+        if _neg.open_(gv, turn):
+            st = _neg.state(gv, turn)
+            return out("Diplomacy", _neg.not_ready(gv, turn, order),
+                       f"the negotiation: Ready when done ({len(st['ready'])} of {_neg.needed(order)} ready)")
+        idx = ph.current_proposer_index or 0
+        return out("Diplomacy", [order[idx]] if 0 <= idx < len(order) else [],
+                   "the announcements of deals (9.1)")
     try:
         from . import tm_diplomacy as _dip
         dv = _dip.view(db, game, None)
