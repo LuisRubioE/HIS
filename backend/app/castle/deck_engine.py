@@ -5433,7 +5433,7 @@ def _ie_initial_setup(
             game.game_variables = gv
     db.flush()
 
-    # Seed each faction's private 10-card National Goals deck.
+    # Seed each faction's private National Goals deck (8 cards per power, 9 for Austria: rule 2.4).
     _ie_seed_ng_decks(db, game, turn, user_id, user_name)
 
     # Deal initial main-deck hands (cards_next_turn each).

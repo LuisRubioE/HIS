@@ -255,6 +255,25 @@ de TM), L (varios PR), XL (un bloque de semanas).
 - **Pruebas**: integridad de los datos (cada carta citada por una regla existe; las conexiones son simétricas; la
   conectividad marítima de 3.2.9; las restricciones de entrada de 12.3).
 - **Salida**: datos en el repositorio con sus pruebas, y el responsable firma las decisiones de IE-1 a IE-3.
+- **Avance del 21 de diciembre de 2026** (primer paso, solo datos y sus pruebas):
+  - `tests/data_ie_catalog.json`: las 171 cartas del catálogo de staging (número, título, tipo, mazo, CP, turno
+    de entrada, si se retira, dueño y si es obligatoria), sin texto. IE-101 lleva los valores impresos en la carta.
+  - `games/ie/cards.py`: el registro de las 171 cartas en códigos: tipo, quién la juega, requisito, momento, si
+    se retira, qué toca y qué reglas del catálogo dobla. Trae el requisito impreso que le falta al catálogo en
+    IE-049, 087, 088, 089, 102, 105, 108 e IE-112, y el efecto real de IE-101 (la Tensión sube 1).
+  - `games/ie/tables.py`: la Tabla de Crisis, los umbrales de los Flashpoints, las pistas de las hojas de
+    potencia (estabilidad, mano de obra, victoria automática, bono de llaves coloniales), la tabla de alianzas
+    de menores, las tablas de Italia y la Voluntad Nacional. Lo que el código ya tenía no se copia: se cita, y
+    una prueba comprueba que coincide con lo impreso. IE-R47, IE-R48 e IE-R49 quedan señaladas en el código y
+    con el comportamiento de hoy.
+  - El comentario de `deck_engine.py` ya dice 8 cartas de NG por potencia y 9 para Austria.
+  - `tests/test_ie_data.py`: cada carta tiene su entrada y cada entrada su carta; los recuentos (112, 49 y 10);
+    cada carta que cita el código de IE existe; cada regla que dobla una carta existe en el catálogo; la forma
+    de las tablas y su acuerdo con las constantes del código, el tablero y su despliegue inicial.
+  - Con duda, para la mesa: quién puede jugar IE-040, IE-042 e IE-090, que benefician a una potencia nombrada
+    sin decir quién las juega (el registro dice «cualquiera»), además de las preguntas abiertas de IE-R45.
+  - **Falta para cerrar IE-0**: la auditoría del tablero contra el mapa impreso, y que el responsable firme las
+    decisiones IE-R de IE-1 a IE-3.
 
 ### IE-1: secuencia, impulsos y libro de CP (L)
 
