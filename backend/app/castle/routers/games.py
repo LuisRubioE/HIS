@@ -902,6 +902,10 @@ def update_variables(
         # private server-side state: never written by clients
         data.game_variables.pop("tm_resp_cfg", None)
         data.game_variables.pop("tm_esp_private", None)
+        # IE-1: the sequence and its rules change only by the game's actions and the
+        # moderator's switch (POST /ie/seq/switch), never by a page's save
+        data.game_variables.pop("ie_seq", None)
+        data.game_variables.pop("ie_rules", None)
         # Castles of Sand: the boards change only by operations (POST /cos/board)
         data.game_variables.pop("cos_board", None)
         data.game_variables.pop("cos_rel", None)

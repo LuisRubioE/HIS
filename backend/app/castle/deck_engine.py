@@ -1881,6 +1881,9 @@ def _auto_draw_for_players(
     drawn_counts = {}
     for player in players:
         n = player.cards_next_turn + int((extra or {}).get(player.faction) or 0)
+        if game.game_type_code == "ie":
+            from .games.ie import sequence_db as _ie_seq      # IE-R20: does the card kept count?
+            n = _ie_seq.deal_count(db, game, player, n)
         # Draw only when there are cards to draw — but STILL evaluate the auto-pass
         # below for a player dealt 0 (e.g. a PIP Papacy with hand size 0), otherwise
         # it never gets auto-passed and stalls End Turn.
@@ -1954,6 +1957,9 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
             "faction": player.faction, "auto": True,
         })
         _tm_impulse_skip(db, game, player)
+        if game.game_type_code == "ie":
+            from .games.ie import sequence_db as _ie_seq
+            _ie_seq.on_auto_pass(db, game, player, user_id, user_name)
         tm_winter_start(db, game, user_id, user_name)
 
 
@@ -5431,6 +5437,10 @@ def _ie_initial_setup(
             gv["ie_board"] = True
             gv["ie_markers"] = copy.deepcopy(initial)
             game.game_variables = gv
+    # IE-1: a new game plays with the sequence of play, its rules in "warn"
+    # (games/ie/sequence.py; the games created before keep playing without it)
+    from .games.ie import sequence_db as _ie_seq
+    game.game_variables = _ie_seq.new_game(game.game_variables or {}, turn)
     db.flush()
 
     # Seed each faction's private National Goals deck (8 cards per power, 9 for Austria: rule 2.4).
@@ -7990,6 +8000,12 @@ def play_card(
     if why:
         raise ValueError(why)
 
+    # IE-1: the sequence's verdict (games/ie/sequence_db.py), before the card moves
+    _ie_ctx = None
+    if game.game_type_code == "ie":
+        from .games.ie import sequence_db as _ie_seq
+        _ie_ctx = _ie_seq.check_play(db, game, player, card, play_type, user_id)
+
     turn = _current_turn(db, game.id)
 
     # where it goes: after_event_action, resources, the games' exceptions
@@ -8191,6 +8207,10 @@ def play_card(
         else:
             _trigger_vq049_philippines(db, game, turn, user_id, user_name)
 
+    if _ie_ctx is not None:
+        from .games.ie import sequence_db as _ie_seq
+        _ie_seq.note_play(db, game, player, card_instance, _ie_ctx, user_id, user_name)
+
     # Playing a card can empty the hand — pass automatically then (mirrors the
     # deal-time auto-pass), so a player with no cards doesn't stall End Turn.
     _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)
@@ -8229,6 +8249,9 @@ def discard_from_hand(
         "faction": player.faction,
         "notes": notes,
     }, card_instance_id=card_instance.id)
+    if game.game_type_code == "ie":
+        from .games.ie import sequence_db as _ie_seq      # 9.1.4: a mandatory event discarded fires
+        _ie_seq.mandatory_discarded(db, game, player, card_instance, user_id, user_name)
 
     _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)
     return card_instance
@@ -8413,6 +8436,9 @@ def random_discard_from_hand(
         "faction": player.faction,
         "exclude_mandatory": exclude_mandatory,
     }, card_instance_id=inst.id)
+    if game.game_type_code == "ie":
+        from .games.ie import sequence_db as _ie_seq      # 9.1.4: a mandatory event discarded fires
+        _ie_seq.mandatory_discarded(db, game, player, inst, user_id, user_name)
     return inst
 
 
@@ -9344,7 +9370,17 @@ def end_turn(
                 raise ValueError(why)
 
     turn = _current_turn(db, game.id)
-    once = bool(once) and game.game_type_code == "tm" and _tm_in_action_phase(db, game) and _tm_hand_count(db, game, player) > 0
+    _ie_warn = None
+    if game.game_type_code == "ie":
+        # IE-1: a pass for this impulse only (12.0: no hard pass), and the sequence's verdict
+        from .games.ie import sequence_db as _ie_seq
+        _ie_warn = _ie_seq.check_pass(db, game, player, user_id)
+        once = bool(once) and _ie_warn is not None and db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id, models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+            models.CastleGameCardInstance.deck_type != "ng").count() > 0
+    else:
+        once = bool(once) and game.game_type_code == "tm" and _tm_in_action_phase(db, game) and _tm_hand_count(db, game, player) > 0
     if not once:
         player.passed_current_turn = True
     if court_excess:
@@ -9353,6 +9389,8 @@ def end_turn(
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction, **({"once": True} if once else {}),
                                                                    **({"planned": True} if _planned else {})})
     tm_impulse_note(db, game, player, "pass", user_id, user_name)
+    if _ie_warn is not None:
+        _ie_seq.on_pass(db, game, player, user_id, user_name, _ie_warn)
     _tm_phase_over_if_all_passed(db, game, user_id, user_name)
     tm_winter_start(db, game, user_id, user_name)
     if game.game_type_code == "tm":
@@ -9908,6 +9946,8 @@ def _advance_turn(
             "faction": "moderator",
         })
         _log(db, game.id, new_turn, user_id, user_name, "diplomacy_phase_started", {"turn": new_turn})
+        from .games.ie import sequence_db as _ie_seq      # IE-1: the sequence's new turn
+        _ie_seq.sync(db, game, user_id, user_name)
 
     if game.game_type_code != "cos":     # CoS decks keep their order (the unique cards sit in the top 30)
         _shuffle_deck(db, game.id)
@@ -11634,6 +11674,9 @@ def unpass_turn(
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
     _tm_impulse_skip(db, game, player)
+    if game.game_type_code == "ie":
+        from .games.ie import sequence_db as _ie_seq
+        _ie_seq.on_unpass(db, game, player, user_id, user_name)
     if game.game_type_code == "tm":
         tm_cancel_pass_plan(db, game, player.faction)
 
