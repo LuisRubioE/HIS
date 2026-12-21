@@ -3912,7 +3912,8 @@ function startMove(id, picks, what) {
 // the menu's select) and a click on one does it, through the same server action, which
 // checks every rule and counts the CP. Recruiting first; the select and Do stay.
 const MAP_FIRST = new Set(['regular', 'militia', 'cavalry', 'artillery', 'guanche',          // recruit
-  'squadron', 'corsair', 'escort', 'nao', 'fortress_main', 'fortress_settlement']);            // build
+  'squadron', 'corsair', 'escort', 'nao', 'fortress_main', 'fortress_settlement',             // build
+  'control', 'unrest']);                                                                        // control, remove unrest
 let _actPick = null;          // {key, label, cost, places: {id: option}}: waiting for the place
 function actPickEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); stopActPick(); } }
 function stopActPick(quiet) {

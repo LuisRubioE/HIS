@@ -1559,3 +1559,8 @@ menú circular (clic en un lugar primero) también. Siguen, una a una, las demá
 escolta naval, Nao (la casilla Built Naos) y fortaleza (en el mapa principal y en asentamiento). Si los
 lugares de la acción no están en este mapa (un asentamiento que se ve en otro tablero), no se ilumina nada:
 un aviso los nombra y se eligen en la lista. La Nao, que se roba al azar, sigue pidiendo confirmación.
+
+**Controlar y quitar disturbios desde el mapa** (21 de diciembre, después): el mismo botón en «Control
+unfortified space» y «Remove unrest». Se iluminan los espacios que da el servidor (sin fortificar, de un
+enemigo en guerra o independientes, con unidades propias o adyacentes; los disturbios con unidades propias
+en el espacio o al lado; España también los levantamientos, 20.1).
