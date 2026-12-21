@@ -261,7 +261,8 @@
       root,
       setMarkers: drawMarkers,
       select: (id) => highlight(id ? [id] : [], 'tm-sel'),
-      targets: (ids) => highlight(ids, 'tm-target'),
+      // fight: the lit places where the move starts a battle, a siege or a naval combat (a second ring)
+      targets: (ids, fight) => { highlight(ids, 'tm-target'); highlight(fight || [], 'tm-target-fight'); },
       focus: (id) => { const p = P[id]; if (p) ctrl.centerOn(p.x, p.y); },
       place: (id) => P[id],
       artOf: (m) => artOf(def, m),

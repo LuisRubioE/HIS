@@ -1232,30 +1232,50 @@ function moveOff(t) {
   const left = moveLeft();
   return t.cost != null && left != null && t.cost > left ? `needs ${t.cost} CP, ${left} left` : null;
 }
+// what a legal move starts there (movecheck.fight): for the list, the hint and the confirmation
+const FIGHT_WORD = { battle: 'a battle', siege: 'a siege', naval: 'a naval combat', capture: 'enemy leaders alone' };
+function fightText(f) {
+  if (!f) return '';
+  const vs = (f.against || []).join(', ');
+  const what = f.kind === 'battle' ? `⚔ battle against ${vs} (unless they avoid it or withdraw inside, 13.3, 13.4)`
+    : f.kind === 'siege' ? `🏰 lays siege to it${vs ? ` (held by ${vs})` : ''} (15)`
+    : f.kind === 'naval' ? `⚓ naval combat against ${vs} (16.1)`
+    : f.kind === 'capture' ? `enemy leaders alone there (${vs}): captured (13.1)` : '';
+  const ic = (f.intercept || []).length ? `may be intercepted by ${f.intercept.map(p => PLAYER_LABEL[p] || p).join(', ')}` : '';
+  return [what, ic].filter(Boolean).join('; ');
+}
+function fightTag(t) {
+  const f = t.fight;
+  if (!f) return '';
+  const k = f.kind === 'battle' ? ` ⚔ ${(f.against || []).join(', ')}` : f.kind === 'siege' ? ' 🏰 siege' : f.kind === 'naval' ? ` ⚓ ${(f.against || []).join(', ')}` : f.kind === 'capture' ? ' ⚔ leaders' : '';
+  return k + ((f.intercept || []).length ? ' · interception?' : '');
+}
 function lightMove(back) {
   if (!_moving || back || !myImpulseOpen() || _moving.picks.some(p => p.item?.kind === 'nao')) { _moveLit = { key: null, list: null }; return; }
   const key = `${S.game.id}:${_moving.from}:${JSON.stringify(_moving.picks)}:${S.game.sync_token || ''}:${moveLeft()}`;
   const apply = () => {
     const list = _moveLit.list || [], ok = list.filter(t => !moveOff(t));
-    S.ctrl?.targets(ok.map(t => t.to));
+    const fights = ok.filter(t => t.fight && t.fight.kind);
+    S.ctrl?.targets(ok.map(t => t.to), fights.map(t => t.to));
     const sel = document.getElementById('tm-move-dest');
     if (sel) {
       [...sel.options].forEach(o => {
         const t = list.find(x => x.to === o.value); if (!t || o.dataset.lit) return;
         const off = moveOff(t); o.dataset.lit = '1';
-        o.textContent += off ? ` ✕ ${off.length > 70 ? off.slice(0, 69) + '…' : off}` : t.cost != null ? ` (${t.cost} CP)` : '';
+        o.textContent += off ? ` ✕ ${off.length > 70 ? off.slice(0, 69) + '…' : off}` : `${t.cost != null ? ` (${t.cost} CP)` : ''}${fightTag(t)}`;
         if (off) o.disabled = true;
       });
       const far = ok.filter(t => t.transport);
       if (far.length && !sel.querySelector('optgroup[data-far]')) {
         const g = document.createElement('optgroup'); g.label = 'By naval transport (16.3)'; g.dataset.far = '1';
-        far.forEach(t => { const o = document.createElement('option'); o.value = t.to; o.dataset.lit = '1'; o.textContent = `${placeName(t.to)}${t.cost != null ? ` (${t.cost} CP)` : ''}`; g.appendChild(o); });
+        far.forEach(t => { const o = document.createElement('option'); o.value = t.to; o.dataset.lit = '1'; o.textContent = `${placeName(t.to)}${t.cost != null ? ` (${t.cost} CP)` : ''}${fightTag(t)}`; g.appendChild(o); });
         sel.appendChild(g);
       }
     }
     const costs = {};
     ok.forEach(t => { const k = t.cost == null ? '?' : t.cost; costs[k] = (costs[k] || 0) + 1; });
-    mapHint(ok.length ? `Click where they go: ${ok.length} place${ok.length === 1 ? '' : 's'} lit up (${Object.entries(costs).sort().map(([c, n]) => `${n} for ${c} CP`).join(', ')}). ✕ to stop.`
+    const nf = fights.length ? ` Red ring: ${fights.length === 1 ? 'the move fights there' : `${fights.length} where the move fights`} (${[...new Set(fights.map(t => FIGHT_WORD[t.fight.kind]))].join(', ')}).` : '';
+    mapHint(ok.length ? `Click where they go: ${ok.length} place${ok.length === 1 ? '' : 's'} lit up (${Object.entries(costs).sort().map(([c, n]) => `${n} for ${c} CP`).join(', ')}).${nf} ✕ to stop.`
       : 'Nowhere these pieces may move now (the reasons are in the list of destinations). ✕ to stop.');
   };
   if (_moveLit.key === key) { if (_moveLit.list) apply(); return; }
@@ -1269,7 +1289,10 @@ async function finishMove(to) {
   if (!mv || !to || to === mv.from || _moveBusy) return null;
   // a move in one's own impulse spends CP and is never undone: one more click (21 Dec 2026)
   if (myImpulseOpen() && S.ctx.confirmIrreversible
-      && !(await S.ctx.confirmIrreversible(`Move ${moveWhat(mv)} from ${placeName(mv.from)} to ${placeName(to)}`))) {
+      && !(await S.ctx.confirmIrreversible(`Move ${moveWhat(mv)} from ${placeName(mv.from)} to ${placeName(to)}${(() => {
+        const t = _moveLit.list && _moveLit.list.find(x => x.to === to), f = t && fightText(t.fight);
+        return f ? `. ${f}: the server runs it now, and stops for the response and Combat cards of whoever asked to be asked` : '';
+      })()}`))) {
     return 'Not moved: pick the destination again, or untick what stays.';
   }
   _moveBusy = true;
@@ -1289,7 +1312,7 @@ async function finishMove(to) {
 function onPlaceClick(id, ev) {
   if (/^cart\.ocean_/.test(id)) id = id.slice(5);   // a Cartography box opens its Ocean Zone
   closeRadial();
-  if (_actPick) { actPickPlace(id); return; }                // an action chosen in the menu: where it is done
+  if (_actPick) { actPickPlace(id, ev); return; }                // an action chosen in the menu: where it is done
   if (_springPick && ev && springDest(id, ev)) return;  // the Spring deployment chosen on the map: where it goes
   if (!_moving && ev && (springRadial(id, ev) || openRadial(id, ev))) return;   // your Spring deployment, or your impulse's CP
   if (_moving && id !== _moving.from) {
@@ -3875,18 +3898,18 @@ function radialItems(id, m) {
   const asl = row('assault');
   if (asl) DIALOG_ACTIONS.assault.choices().filter(o => String(o.value).split('|')[0] === id).forEach(o => {
     const card = String(o.value).split('|')[1];
-    out.push({ icon: '🪜', label: card === 'begin' ? 'Siege' : 'Assault', sub: o.cp ? `${o.cp} CP` : 'no CP', title: o.label,
+    out.push({ key: 'assault', icon: '🪜', label: card === 'begin' ? 'Siege' : 'Assault', sub: o.cp ? `${o.cp} CP` : 'no CP', title: o.label,
       off: (o.cp ? asl.why_not : null) || over(o.cp), go: () => DIALOG_ACTIONS.assault.open(o.value) });
   });
   const fw = row('foreign_war');
-  if (fw) myWars().filter(o => String(o.value).split('|')[0] === id).forEach(o => out.push({ icon: '⚔', label: 'Fight', sub: o.label.includes('2 CP') ? '2 CP' : `${fw.cost ?? 1} CP`,
+  if (fw) myWars().filter(o => String(o.value).split('|')[0] === id).forEach(o => out.push({ key: 'foreign_war', icon: '⚔', label: 'Fight', sub: o.label.includes('2 CP') ? '2 CP' : `${fw.cost ?? 1} CP`,
     title: o.label, off: fw.why_not || over(o.label.includes('2 CP') ? 2 : fw.cost), go: () => DIALOG_ACTIONS.foreign_war.open(o.value) }));
   const pir = row('piracy');
   if (pir) {
     const sea = (S.def.seas || []).find(z => z.id === id);
     const ships = sea && !id.startsWith('ocean_') && S.markers.some(x => x.kind === 'unit' && x.space === id && cat(x.ctype)?.unit === 'ns' && playerOf(unitPower(x)) === me);
     const nao = id.startsWith('ocean_') && S.markers.find(x => x.kind === 'nao' && x.space === id && playerOf(S.def.naos.find(n => n.id === x.id)?.power) === me);
-    if (ships || nao) out.push({ icon: '☠', label: 'Piracy', sub: `${pir.cost ?? '?'} CP`, title: 'Initiate piracy (16.4, 16.5)',
+    if (ships || nao) out.push({ key: 'piracy', icon: '☠', label: 'Piracy', sub: `${pir.cost ?? '?'} CP`, title: 'Initiate piracy (16.4, 16.5)',
       off: pir.why_not || over(pir.cost), go: () => openPiracy(nao ? { nao: nao.id } : { zone: id }) });
   }
   return out;
@@ -3959,7 +3982,8 @@ function startMove(id, picks, what) {
 // checks every rule and counts the CP. Recruiting first; the select and Do stay.
 const MAP_FIRST = new Set(['regular', 'militia', 'cavalry', 'artillery', 'guanche',          // recruit
   'squadron', 'corsair', 'escort', 'nao', 'fortress_main', 'fortress_settlement',             // build
-  'control', 'unrest']);                                                                        // control, remove unrest
+  'control', 'unrest',                                                                          // control, remove unrest
+  'assault', 'piracy', 'foreign_war']);                                                         // the fights, through their dialogs
 let _actPick = null;          // {key, label, cost, places: {id: option}}: waiting for the place
 function actPickEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); stopActPick(); } }
 function stopActPick(quiet) {
@@ -3970,8 +3994,15 @@ function stopActPick(quiet) {
 }
 function actPickPlaces(key) {
   const m = _menu.data, a = m && m.budget && m.actions.find(x => x.key === key);
-  if (!a || a.why_not) return null;
+  if (!a || (a.why_not && !DIALOG_ACTIONS[key])) return null;
   const places = {};
+  if (DIALOG_ACTIONS[key] && !a.server) {        // assault, piracy, foreign war: the radial's own segments
+    dialogPlaceIds(key).forEach(id => {
+      const items = radialItems(id, m).filter(x => x.key === key && !x.off);
+      if (items.length) places[id] = { label: items.map(x => x.title || x.label).join(' · '), items };
+    });
+    return { a, places };
+  }
   (a.choices || []).forEach(o => { if (o.value && !o.full && !((o.cp ?? a.cost) > m.budget.left)) places[o.value] = o; });
   return { a, places };
 }
@@ -3995,9 +4026,25 @@ function startActPick(key) {
   document.getElementById('tm-board-body')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   renderImpulse();
 }
-async function actPickPlace(id) {
+// where a fight of the menu may be done (its dialog decides the rest)
+function dialogPlaceIds(key) {
+  const me = S.ctx.faction();
+  if (key === 'assault') return [...new Set(DIALOG_ACTIONS.assault.choices().map(o => String(o.value).split('|')[0]))];
+  if (key === 'foreign_war') return [...new Set(myWars().map(o => String(o.value).split('|')[0]))];
+  if (key === 'piracy') return [...new Set(S.markers.filter(x => x.space && (
+    (x.kind === 'unit' && !x.space.startsWith('ocean_') && cat(x.ctype)?.unit === 'ns' && playerOf(unitPower(x)) === me)
+    || (x.kind === 'nao' && x.space.startsWith('ocean_') && playerOf(S.def.naos.find(n => n.id === x.id)?.power) === me))).map(x => x.space))];
+  return [];
+}
+async function actPickPlace(id, ev) {
   const pk = _actPick, o = pk.places[id];
   if (!o) { toast(`${placeName(id)}: not a place for “${pk.label}”. Click one lit up, or ✕ to stop.`); return; }
+  if (o.items) {                                   // a fight: its dialog; with several ways (a card, no CP), the ring
+    stopActPick(true);
+    if (o.items.length === 1 || !ev) { o.items[0].go(); return; }
+    showRing(id, ev, o.items, pk.label);
+    return;
+  }
   stopActPick(true);
   await radialAction(pk.key, id, `${pk.label}: ${o.label}`);
 }
@@ -4105,6 +4152,10 @@ function menuHtml(last, used, total) {
     if (a.choices.some(o => o.cp === 0)) { a.cost_min = 0; a.why_not = null; }
     if (!a.why_not && !a.choices.length) a.why_not = DIALOG_ACTIONS[a.key].none;
   });
+  // the map-first button of a row (MAP_FIRST): light the places, then click one
+  const mapBtn = (a, tooDear) => !MAP_FIRST.has(a.key) || tooDear ? '' : _actPick && _actPick.key === a.key
+    ? `<button class="btn-primary btn-sm tm-act-map on" data-actmap="${a.key}" title="Choosing the place on the map: click this again, ✕ or Esc to stop">🗺 On the map… ✕</button>`
+    : `<button class="btn-secondary btn-sm tm-act-map" data-actmap="${a.key}" title="Light up on the map where you may do it, then click the place">🗺 Map</button>`;
   const row = (a) => {
     const cost = a.free ? `free (${a.free} left)` : a.cost != null ? `${a.cost_min === 0 && a.cost ? '0 or ' : ''}${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
     const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
@@ -4112,16 +4163,14 @@ function menuHtml(last, used, total) {
       const off = a.why_not || tooDear;
       return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
         ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
-          : `${MAP_FIRST.has(a.key) && !tooDear ? (_actPick && _actPick.key === a.key
-              ? `<button class="btn-primary btn-sm tm-act-map on" data-actmap="${a.key}" title="Choosing the place on the map: click this again, ✕ or Esc to stop">🗺 On the map… ✕</button>`
-              : `<button class="btn-secondary btn-sm tm-act-map" data-actmap="${a.key}" title="Light up on the map where you may do it, then click the place">🗺 Map</button>`) : ''}<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${o.full ? ` disabled title="${ESC(o.full)}"` : o.cp != null && o.cp > left ? ' disabled' : _menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}${o.full ? ' (no counter left, 17.1)' : ''}</option>`).join('')}</select>
+          : `${mapBtn(a, tooDear)}<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${o.full ? ` disabled title="${ESC(o.full)}"` : o.cp != null && o.cp > left ? ' disabled' : _menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}${o.full ? ' (no counter left, 17.1)' : ''}</option>`).join('')}</select>
              <button class="btn-primary btn-sm" data-act="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do</button>`}</div>`;
     }
     if (a.dialog) {
       const off = a.why_not || tooDear;
       return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
         ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
-          : `${a.choices.length > 1 || a.choices[0]?.value !== '-' ? `<select data-dlgc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.map(o => `<option value="${ESC(o.value)}"${o.cp != null && o.cp > left ? ' disabled' : ''}>${ESC(o.label)}</option>`).join('')}</select>` : ''}
+          : `${mapBtn(a, tooDear)}${a.choices.length > 1 || a.choices[0]?.value !== '-' ? `<select data-dlgc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.map(o => `<option value="${ESC(o.value)}"${o.cp != null && o.cp > left ? ' disabled' : ''}>${ESC(o.label)}</option>`).join('')}</select>` : ''}
              <button class="btn-primary btn-sm" data-dlg="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do…</button>`}</div>`;
     }
     return `<div class="tm-act map${tooDear ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>

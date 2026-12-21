@@ -1879,6 +1879,8 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .tm-stack:hover .tm-ctr { filter: drop-shadow(0 0 6px rgba(255, 236, 160, .95)) drop-shadow(2px 3px 2px rgba(20, 12, 4, .55)); }
 .tm-sel { fill: none; stroke: #ffe28a; stroke-width: 10; stroke-dasharray: 22 12; }
 .tm-target { fill: rgba(120, 220, 120, .16); stroke: #3ec46d; stroke-width: 7; }
+/* a lit destination where the move starts a battle, a siege or a naval combat */
+.tm-target-fight { fill: rgba(214, 64, 40, .16); stroke: #d8432c; stroke-width: 9; stroke-dasharray: 20 10; }
 .tm-place-panel { position: relative; }
 .tm-panel-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .35rem; }
 .tm-panel-head strong { font-family: var(--serif); font-size: 1.15rem; }

@@ -518,8 +518,56 @@ def targets(gv: dict, turn: int, frm: str, picks: list, impulse: Optional[int] =
             why = "; ".join(c["hard"])
         if why and to in far:
             continue                     # a port no transport reaches: not worth naming
-        out.append({"to": to, "cost": c.get("cost"), "why": why, "warnings": list(c.get("warnings") or []),
-                    "transport": to in far})
+        t = {"to": to, "cost": c.get("cost"), "why": why, "warnings": list(c.get("warnings") or []),
+             "transport": to in far}
+        if not why:
+            f = fight(gv, turn, frm, to, picks, transport=to in far)
+            if f:
+                t["fight"] = f
+        out.append(t)
+    return out
+
+
+def fight(gv: dict, turn: int, frm: str, to: str, picks: list, transport: bool = False) -> Optional[dict]:
+    """What a legal move to `to` starts, for the map to say before the click (the owner,
+    21 Dec 2026: combat from the map). The move itself runs the sequence (engagement.py
+    for land, naval.py at sea); this only reads the same tests:
+      kind "battle": enemy land units there (13.1, a field battle unless they avoid or
+                     withdraw inside); "siege": an empty enemy or independent fortified
+                     space (15); "naval": enemy ships there (16.1); "capture": only enemy
+                     leaders there; None when nothing happens there;
+      intercept: the players who may try to intercept on the way (13.2, 16.1 step 4)."""
+    from . import naval as N
+    from . import sieges as SG
+    powers = [q for q in E.mover_powers(picks) if q]
+    mp = E.mover_player(gv, picks)
+    if not powers or not mp:
+        return None
+    out: Dict[str, object] = {}
+    if all(mv.pick_cat(p) == "land" for p in picks):
+        d = E.defenders_in(gv, to, powers)
+        with_units = sorted(q for q, f in d.items() if f["units"])
+        if with_units:
+            out = {"kind": "battle", "against": with_units}
+        elif d:
+            out = {"kind": "capture", "against": sorted(d)}
+        elif SG.besiegeable(gv, turn, to, powers):
+            out = {"kind": "siege", "against": [q for q in [E.board(gv, turn).controller(to)] if q]}
+        if E.enabled(gv) and (E.edge(frm, to) or transport):
+            ic = E.intercept_candidates(gv, turn, frm, to, powers, mp)
+            if ic:
+                out["intercept"] = sorted({c["player"] for c in ic}, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
+    elif all(mv.pick_cat(p) == "naval" for p in picks) and not any((p.get("item") or {}).get("kind") == "nao" for p in picks):
+        en = N.enemies_at(gv, to, powers, mp)
+        if en:
+            out = {"kind": "naval", "against": en}
+        if E.enabled(gv) and kind(to) == "sea" and not any(N._player(q) == mp for q in N.ships(gv, to)):
+            ic = N.intercept_candidates(gv, turn, to, powers, mp)
+            if ic:
+                out["intercept"] = sorted({c["player"] for c in ic}, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
+    if not out:
+        return None
+    out["against"] = [mv.power_name(q) for q in out.get("against") or []]
     return out
 
 

@@ -1573,3 +1573,21 @@ caben en los CP que quedan; el desplegable muestra «(N CP)» o «✕ razón» y
 Un clic en un destino no iluminado dice por qué; ✕ en el aviso cancela el movimiento. Las Naos y el regreso
 tras una guerra siguen como antes. Lo comprobado en el navegador: un regular nazarí de Almería a Albox por
 1 CP. Sin probar con clic: movimientos navales y transporte.
+
+**Combatir desde el mapa** (21 de diciembre, después). En TM el combate no es una acción aparte: lo abre un
+movimiento (batalla campal, asedio, combate naval) o una de las tres acciones con diálogo (asalto, piratería,
+guerra extranjera). Por eso:
+- Cada destino legal que devuelve `move-targets` dice ahora qué empieza allí (`movecheck.fight`, con las mismas
+  pruebas que usa la secuencia: `engagement.defenders_in` e `intercept_candidates`, `sieges.besiegeable`,
+  `naval.enemies_at` e `intercept_candidates`): batalla contra quién, asedio, combate naval, solo líderes
+  enemigos (capturados), y quién puede intentar interceptar. El mapa los marca con un segundo anillo rojo
+  discontinuo (`targets(ids, fight)` en tm-board.js); el desplegable añade «⚔ Castile · interception?»; la
+  confirmación lo repite antes de mover.
+- Asalto, piratería y guerra extranjera tienen el botón «🗺 Map» en el menú: se iluminan los asedios propios,
+  los mares con escuadras propias (o las zonas oceánicas con una Nao propia) y las cajas de guerra; el clic
+  abre el mismo diálogo de siempre. Con varias maneras en el mismo sitio (1 CP, o una carta de respuesta sin
+  CP) sale el anillo de opciones.
+- Las ventanas de respuesta y de cartas de combate no cambian: siguen en el panel del combate.
+Comprobado en el navegador: un regular nazarí de Almería a Albox con una unidad castellana (en guerra) marca
+batalla e intercepción, la confirmación lo dice y la secuencia arranca esperando a España; el asalto de
+Córdoba desde «🗺 Map» abre su diálogo. Sin probar con clic: piratería, guerra extranjera y combate naval.

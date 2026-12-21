@@ -530,3 +530,24 @@ def test_targets_for_a_squadron_are_its_ports_seas_only():
     gv = _gv({"kind": "unit", "space": port, "ctype": "castile.ns.1", "v": 1})
     ts = C.targets(gv, 1, port, [{"cls": "castile|ns|", "n": 1}])
     assert {t["to"] for t in ts} == set(D["spaces"][port]["ports"])
+
+
+def test_targets_say_what_a_move_starts_battle_siege_or_nothing():
+    """Combat from the map (21 Dec 2026): each legal destination says whether the move
+    starts a battle, a siege or nothing, with the same tests the move's sequence uses."""
+    a, x = _road()
+    gv = _gv(_unit(a))
+    t = {t["to"]: t for t in C.targets(gv, 1, a, INF)}[x]
+    assert "fight" not in t                                           # our own space: nothing happens
+    _set(gv, x, "portugal")                                           # at war with Castile
+    gv["tm_markers"].append(_unit(x, "portugal.inf.1"))
+    t = {t["to"]: t for t in C.targets(gv, 1, a, INF)}[x]
+    assert t["why"] is None and t["fight"]["kind"] == "battle" and t["fight"]["against"] == ["Portugal"]
+    assert E.needs_sequence(gv, 1, a, x, INF)                          # the move itself opens the sequence
+    fort = next((s for s in E.neighbours(a) if E.fortified(gv, s) and s != x), None)
+    if fort:
+        g2 = _gv(_unit(a))
+        _set(g2, fort, "portugal")
+        f = {t["to"]: t for t in C.targets(g2, 1, a, INF)}[fort]
+        if not f["why"]:
+            assert f["fight"]["kind"] == "siege" and SG.besiegeable(g2, 1, fort, ["castile"])
