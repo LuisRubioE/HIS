@@ -1245,6 +1245,7 @@ async function finishMove(to) {
 function onPlaceClick(id, ev) {
   if (/^cart\.ocean_/.test(id)) id = id.slice(5);   // a Cartography box opens its Ocean Zone
   closeRadial();
+  if (_actPick) { actPickPlace(id); return; }                // an action chosen in the menu: where it is done
   if (_springPick && ev && springDest(id, ev)) return;  // the Spring deployment chosen on the map: where it goes
   if (!_moving && ev && (springRadial(id, ev) || openRadial(id, ev))) return;   // your Spring deployment, or your impulse's CP
   if (_moving && id !== _moving.from) {
@@ -3855,7 +3856,7 @@ function mapHint(t) {
   if (!t) { h?.remove(); return; }
   if (!h) { h = document.createElement('div'); h.id = 'tm-map-hint'; h.className = 'tm-map-hint'; document.body.appendChild(h); }
   h.innerHTML = `${ESC(t)} <button class="btn-ghost btn-sm" type="button">✕</button>`;
-  h.querySelector('button').addEventListener('click', () => { if (_springPick) { _springPick = null; S.ctrl?.targets([]); } mapHint(''); });
+  h.querySelector('button').addEventListener('click', () => { if (_actPick) return stopActPick(); if (_springPick) { _springPick = null; S.ctrl?.targets([]); } mapHint(''); });
 }
 let _springPick = null;    // {power, name, key, dests}: waiting for the place to deploy to
 function springRadial(id, ev) {
@@ -3906,12 +3907,55 @@ function startMove(id, picks, what) {
   const t = `Now click where the ${what === 'naval' ? 'ships go' : 'troops go'} on the map (or untick what stays in the panel). CASTLE counts the CP when they move.`;
   msg(t); mapHint(t);
 }
+// ── Map-first actions (the owner, 21 Dec 2026; the mock-up's action chips): choose an
+// action of the menu, then the map. Its legal places light up (the server's own list,
+// the menu's select) and a click on one does it, through the same server action, which
+// checks every rule and counts the CP. Recruiting first; the select and Do stay.
+const MAP_FIRST = new Set(['regular', 'militia', 'cavalry', 'artillery', 'guanche']);
+let _actPick = null;          // {key, label, cost, places: {id: option}}: waiting for the place
+function actPickEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); stopActPick(); } }
+function stopActPick(quiet) {
+  if (!_actPick) return;
+  _actPick = null; S.ctrl?.targets([]); mapHint('');
+  document.removeEventListener('keydown', actPickEsc, true);
+  if (!quiet) renderImpulse();
+}
+function actPickPlaces(key) {
+  const m = _menu.data, a = m && m.budget && m.actions.find(x => x.key === key);
+  if (!a || a.why_not) return null;
+  const places = {};
+  (a.choices || []).forEach(o => { if (o.value && !o.full && !((o.cp ?? a.cost) > m.budget.left)) places[o.value] = o; });
+  return { a, places };
+}
+function startActPick(key) {
+  const got = actPickPlaces(key);
+  if (!got) return;
+  const ids = Object.keys(got.places);
+  if (!ids.length) { alert(`${got.a.label}: there is no place for it now`); return; }
+  closeRadial(); _springPick = null;
+  if (_moving) { _moving = null; renderPanel(); }
+  _actPick = { key, label: got.a.label, cost: got.a.cost, places: got.places };
+  S.ctrl?.targets(ids);
+  mapHint(`${got.a.label}${got.a.cost != null ? ` (${got.a.cost} CP)` : ''}: click one of the ${ids.length} place${ids.length === 1 ? '' : 's'} lit up on the map. Esc or ✕ to stop.`);
+  document.addEventListener('keydown', actPickEsc, true);
+  document.getElementById('tm-board-body')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  renderImpulse();
+}
+async function actPickPlace(id) {
+  const pk = _actPick, o = pk.places[id];
+  if (!o) { toast(`${placeName(id)}: not a place for “${pk.label}”. Click one lit up, or ✕ to stop.`); return; }
+  stopActPick(true);
+  await radialAction(pk.key, id, `${pk.label}: ${o.label}`);
+}
 // A Nao is drawn at random from the force pool: never undone (games/tm/undo.py)
 const IRREVERSIBLE_ACTIONS = new Set(['nao']);
 async function radialAction(key, choice, label) {
   if (IRREVERSIBLE_ACTIONS.has(key) && S.ctx.confirmIrreversible
       && !(await S.ctx.confirmIrreversible(`${label || key}${choice ? ` · ${placeName(choice)}` : ''}`))) return;
-  try { _menu.err = ''; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice }, S.ctx.faction()); S.ctx.reload(); }
+  try {
+    _menu.err = ''; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice }, S.ctx.faction()); S.ctx.reload();
+    toast(`Done: ${label}.${IRREVERSIBLE_ACTIONS.has(key) ? '' : ' “↶ Undo” in the Actions panel takes it back while nothing else has happened.'}`);
+  }
   catch (e) { _menu.err = e.message; renderImpulse(); alert(`Not done (${label}): ${e.message}`); }
 }
 function openRadial(id, ev) {
@@ -4014,7 +4058,9 @@ function menuHtml(last, used, total) {
       const off = a.why_not || tooDear;
       return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
         ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
-          : `<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${o.full ? ` disabled title="${ESC(o.full)}"` : o.cp != null && o.cp > left ? ' disabled' : _menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}${o.full ? ' (no counter left, 17.1)' : ''}</option>`).join('')}</select>
+          : `${MAP_FIRST.has(a.key) && !tooDear ? (_actPick && _actPick.key === a.key
+              ? `<button class="btn-primary btn-sm tm-act-map on" data-actmap="${a.key}" title="Choosing the place on the map: click this again, ✕ or Esc to stop">🗺 On the map… ✕</button>`
+              : `<button class="btn-secondary btn-sm tm-act-map" data-actmap="${a.key}" title="Light up on the map where you may do it, then click the place">🗺 Map</button>`) : ''}<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${o.full ? ` disabled title="${ESC(o.full)}"` : o.cp != null && o.cp > left ? ' disabled' : _menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}${o.full ? ' (no counter left, 17.1)' : ''}</option>`).join('')}</select>
              <button class="btn-primary btn-sm" data-act="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do</button>`}</div>`;
     }
     if (a.dialog) {
@@ -4152,6 +4198,12 @@ function renderImpulse() {
   }
   bar.hidden = false;
   bar.innerHTML = h;
+  // a place being chosen on the map: still the same choice after a redraw (a live update
+  // may redraw the map); gone with the impulse, the CP or the place
+  if (_actPick) {
+    const got = myImpulseOpen() && actPickPlaces(_actPick.key), ids = got ? Object.keys(got.places) : [];
+    if (!ids.length) stopActPick(true); else { _actPick.places = got.places; S.ctrl?.targets(ids); }
+  }
   bar.querySelector('[data-senlis]')?.addEventListener('click', () => S.ctx.senlis());
   bar.querySelector('[data-spext]')?.addEventListener('click', () => S.ctx.spainExtend());
   bar.querySelector('[data-endimp]')?.addEventListener('click', () => S.ctx.endImpulse && S.ctx.endImpulse());
@@ -4176,6 +4228,9 @@ function renderImpulse() {
     _menu.err = '';
     try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice: sel.value }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { _menu.err = e.message; renderImpulse(); }
+  }));
+  bar.querySelectorAll('[data-actmap]').forEach(b => b.addEventListener('click', () => {
+    if (_actPick && _actPick.key === b.dataset.actmap) stopActPick(); else startActPick(b.dataset.actmap);
   }));
   bar.querySelectorAll('[data-dlg]').forEach(b => b.addEventListener('click', () => {
     const key = b.dataset.dlg, sel = bar.querySelector(`[data-dlgc="${key}"]`);

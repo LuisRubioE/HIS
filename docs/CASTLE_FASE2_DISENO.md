@@ -1542,3 +1542,15 @@ del ratón dentro de la franja: la carta ya está a la vista. El moderador sigue
 
 De paso: con la mesa de TM la cabecera deja de ser fija, y su filete inferior quedaba suelto a media página;
 ahora la cabecera es `position: relative` y el filete vuelve a su sitio.
+
+## 55. TM: acciones eligiendo el lugar en el mapa, empezando por reclutar (21 de diciembre)
+
+En el menú de acciones del impulso, las de reclutar (regular, milicia, caballería, artillería, guanche)
+tienen un botón «🗺 Map». Al pulsarlo se iluminan en el mapa los lugares donde puede hacerse ahora (la
+misma lista que da el servidor al desplegable, sin los que no tienen fichas ni los que cuestan más de los
+CP que quedan) y un clic en uno de ellos la hace, por la misma acción del servidor, que comprueba todas
+las reglas y cuenta los CP. Un clic fuera de lo iluminado no hace nada (un aviso lo dice); Esc, el ✕ del
+aviso o el mismo botón paran la elección. Si un refresco redibuja el mapa, lo iluminado vuelve; si el
+impulso, los CP o los lugares se acaban, la elección se cierra sola. Al hacerse, un aviso lo confirma y
+recuerda que «↶ Undo» del panel la deshace mientras no pase nada más. El desplegable y «Do» siguen, y el
+menú circular (clic en un lugar primero) también. Siguen, una a una, las demás acciones.
