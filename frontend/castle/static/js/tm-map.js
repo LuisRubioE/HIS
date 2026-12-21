@@ -3911,7 +3911,8 @@ function startMove(id, picks, what) {
 // action of the menu, then the map. Its legal places light up (the server's own list,
 // the menu's select) and a click on one does it, through the same server action, which
 // checks every rule and counts the CP. Recruiting first; the select and Do stay.
-const MAP_FIRST = new Set(['regular', 'militia', 'cavalry', 'artillery', 'guanche']);
+const MAP_FIRST = new Set(['regular', 'militia', 'cavalry', 'artillery', 'guanche',          // recruit
+  'squadron', 'corsair', 'escort', 'nao', 'fortress_main', 'fortress_settlement']);            // build
 let _actPick = null;          // {key, label, cost, places: {id: option}}: waiting for the place
 function actPickEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); stopActPick(); } }
 function stopActPick(quiet) {
@@ -3936,6 +3937,12 @@ function startActPick(key) {
   if (_moving) { _moving = null; renderPanel(); }
   _actPick = { key, label: got.a.label, cost: got.a.cost, places: got.places };
   S.ctrl?.targets(ids);
+  // a place the map does not draw (a settlement shown elsewhere) cannot light up: then the select
+  if (!document.querySelector('.tm-target')) {
+    _actPick = null; S.ctrl?.targets([]);
+    alert(`${got.a.label}: ${ids.length === 1 ? 'its place is' : 'its places are'} not on this map (${ids.map(placeName).join(', ')}). Choose it in the list.`);
+    return;
+  }
   mapHint(`${got.a.label}${got.a.cost != null ? ` (${got.a.cost} CP)` : ''}: click one of the ${ids.length} place${ids.length === 1 ? '' : 's'} lit up on the map. Esc or ✕ to stop.`);
   document.addEventListener('keydown', actPickEsc, true);
   document.getElementById('tm-board-body')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

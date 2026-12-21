@@ -1554,3 +1554,8 @@ aviso o el mismo botón paran la elección. Si un refresco redibuja el mapa, lo 
 impulso, los CP o los lugares se acaban, la elección se cierra sola. Al hacerse, un aviso lo confirma y
 recuerda que «↶ Undo» del panel la deshace mientras no pase nada más. El desplegable y «Do» siguen, y el
 menú circular (clic en un lugar primero) también. Siguen, una a una, las demás acciones.
+
+**Construir desde el mapa** (21 de diciembre, después): el mismo botón «🗺 Map» en escuadra naval, corsario,
+escolta naval, Nao (la casilla Built Naos) y fortaleza (en el mapa principal y en asentamiento). Si los
+lugares de la acción no están en este mapa (un asentamiento que se ve en otro tablero), no se ilumina nada:
+un aviso los nombra y se eligen en la lista. La Nao, que se roba al azar, sigue pidiendo confirmación.
