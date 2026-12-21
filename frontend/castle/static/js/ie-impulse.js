@@ -1,0 +1,225 @@
+// Imperial Elegy, phase IE-1: the sequence of play and the impulse menu
+// (docs/CASTLE_IE_REGLAS_DISENO.md, sections 5 and 7). A minimal panel for the
+// hand tab: the phase, whose impulse it is, the CP left, and the acting power's
+// menu as buttons. Every option comes from the server with whether it is allowed
+// now and why not (P1: one validator for the menu and the action), so this page
+// decides nothing itself. A game that plays without the sequence shows nothing
+// to its players; its moderator sees the switch.
+//
+// The page passes in its own API object and toast (one module instance each).
+
+const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
+const MODES = ['off', 'warn', 'enforce'];
+const GROUPS = { order: 'Order of play', cp: 'CP spending' };
+
+let _busy = false;
+export const ieImpulseBusy = () => _busy;
+
+export async function renderIeImpulse(box, { api, toast, gameId, faction, isModerator, isObserver, reload }) {
+  let seq;
+  try { seq = await api.ieSeq(gameId); }
+  catch (e) { box.remove(); return; }
+  if (!seq.on && !isModerator) { box.remove(); return; }
+  box.innerHTML = '';
+  box.classList.add('panel', 'mb', 'ie-impulse');
+  box.style.marginTop = '1rem';
+
+  const title = document.createElement('div');
+  title.className = 'section-title';
+  title.textContent = 'Sequence of play';
+  box.appendChild(title);
+  const err = document.createElement('p');
+  err.className = 'error-msg';
+
+  const run = async (fn, okMsg) => {
+    if (_busy) return;
+    _busy = true; err.textContent = '';
+    box.querySelectorAll('button, select, input').forEach(b => { b.disabled = true; });
+    try {
+      const out = await fn();
+      const warns = (out && out.warnings) || [];
+      if (warns.length) toast(warns.map(w => w.msg || w).join(' · '), 'notice');
+      else if (okMsg) toast(okMsg, 'info');
+      _busy = false;
+      await reload();
+    } catch (e) {
+      _busy = false;
+      err.textContent = e.message;
+      box.querySelectorAll('button, select, input').forEach(b => { b.disabled = false; });
+    }
+  };
+
+  if (!seq.on) {
+    const p = document.createElement('p');
+    p.className = 'text-sm text-muted';
+    p.textContent = 'This game plays without the sequence of play: impulses are not checked. Switch it on at the start of an Action Phase, before anyone has passed.';
+    const b = document.createElement('button');
+    b.className = 'btn-secondary btn-sm';
+    b.textContent = 'Switch the sequence on';
+    b.addEventListener('click', () => run(() => api.ieSeqSwitch(gameId, true, null), 'Sequence of play on'));
+    box.append(p, b, err);
+    return;
+  }
+
+  const st = seq.seq || {};
+  const head = document.createElement('div');
+  head.className = 'text-sm';
+  const lines = [];
+  if (seq.great_war) {
+    lines.push('<span class="text-muted">The Great War: the sequence waits for its own phase (IE-7).</span>');
+  } else {
+    const w0 = seq.waiting || {};
+    lines.push(`<strong>Turn ${ESC(st.turn)} · ${ESC(w0.phase || CAP(st.phase))}</strong>`);
+    const imp = st.impulse || null;
+    if (st.phase === 'action' && imp) {
+      lines.push(`Impulse: <strong class="faction-${ESC(imp.active)}">${ESC(CAP(imp.active))}</strong>`
+        + (imp.open && imp.card ? ` · ${ESC(imp.card.nid || imp.card.name || '')} · ${ESC(seq.cp_left ?? 0)} CP left` : ''));
+      const passed = (imp.passed_in_row || []).length;
+      if (passed) lines.push(`<span class="text-muted">Passed in a row: ${imp.passed_in_row.map(CAP).map(ESC).join(', ')}</span>`);
+      if (st.war) lines.push(`<span style="color:#b00020">War declared by ${ESC(CAP(st.war.attacker))}: played by hand, then marked over.</span>`);
+    }
+    const w = seq.waiting || {};
+    if ((w.who || []).length) lines.push(`<span class="text-muted">Waiting for: ${w.who.map(CAP).map(ESC).join(', ')}${w.what ? ` — ${ESC(w.what)}` : ''}</span>`);
+  }
+  head.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+  box.appendChild(head);
+
+  if (isModerator) {
+    box.appendChild(_moderatorControls(seq, (rules, on) => run(() => api.ieSeqSwitch(gameId, on, rules), 'Sequence updated')));
+    box.appendChild(err);
+    return;
+  }
+  if (isObserver || !faction || seq.great_war) { box.appendChild(err); return; }
+
+  let menu;
+  try { menu = await api.ieImpulseMenu(gameId, faction); }
+  catch (e) { err.textContent = e.message; box.appendChild(err); return; }
+  if (!menu || !menu.on) { box.appendChild(err); return; }
+
+  const act = (o, args) => run(() => api.ieAction(gameId, o.kind, args || o.args, faction), o.label);
+  const ok = (menu.options || []).filter(o => o.ok);
+  const no = (menu.options || []).filter(o => !o.ok);
+
+  if (menu.impulse) {
+    const p = document.createElement('div');
+    p.className = 'text-sm';
+    p.style.margin = '.4rem 0';
+    p.innerHTML = `Your impulse: ${ESC(menu.impulse.name || '')} (${ESC(menu.impulse.card || '')}) · <strong>${ESC(menu.impulse.left)}</strong> of ${ESC(menu.impulse.cp)} CP left`
+      + ((menu.chain || []).length ? ` · CP Chain: ${menu.chain.map(c => `${ESC(c.card)} (${ESC(c.cp)})`).join(', ')}` : '');
+    box.appendChild(p);
+  }
+
+  const list = document.createElement('div');
+  list.style.cssText = 'display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0';
+  for (const o of ok) {
+    if (o.kind === 'spend') { list.appendChild(_spendRow(o, act)); continue; }
+    const b = document.createElement('button');
+    b.className = o.kind === 'play' || o.kind === 'home_card' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm';
+    b.textContent = o.label + (o.kind === 'play' && o.cp != null && o.args.use === 'cp' ? ` · ${o.cp} CP` : '');
+    if ((o.warn || []).length) {
+      b.textContent = '⚠ ' + b.textContent;
+      b.title = o.warn.map(w => w.msg || w).join('\n');
+    }
+    b.addEventListener('click', () => act(o));
+    list.appendChild(b);
+  }
+  if (!ok.length) {
+    const p = document.createElement('p');
+    p.className = 'text-sm text-muted';
+    p.textContent = 'Nothing to do now.';
+    list.appendChild(p);
+  }
+  box.appendChild(list);
+
+  if (no.length) {
+    const d = document.createElement('details');
+    d.className = 'text-xs text-muted';
+    const s = document.createElement('summary');
+    s.textContent = `Not now (${no.length})`;
+    d.appendChild(s);
+    const ul = document.createElement('ul');
+    ul.style.margin = '.2rem 0 0 1rem';
+    for (const o of no) {
+      const li = document.createElement('li');
+      li.textContent = `${o.label}: ${o.why}`;
+      ul.appendChild(li);
+    }
+    d.appendChild(ul);
+    box.appendChild(d);
+  }
+  box.appendChild(err);
+}
+
+// A CP action of 12.1: its name, how many CP (within its range) and the button.
+function _spendRow(o, act) {
+  const row = document.createElement('span');
+  row.style.cssText = 'display:inline-flex;align-items:center;gap:.2rem;border:1px solid var(--border, #ccc);border-radius:4px;padding:0 .25rem';
+  const lo = Math.max(1, o.low || 1), hi = Math.max(lo, o.high || lo);
+  const b = document.createElement('button');
+  b.className = 'btn-ghost btn-sm';
+  b.textContent = (o.warn || []).length ? '⚠ ' + o.label : o.label;
+  if ((o.warn || []).length) b.title = o.warn.map(w => w.msg || w).join('\n');
+  let input = null;
+  if (hi > lo) {
+    input = document.createElement('input');
+    input.type = 'number'; input.min = String(lo); input.max = String(hi); input.value = String(lo);
+    input.style.width = '3.2em';
+    input.setAttribute('aria-label', `${o.label}: CP`);
+  }
+  const cpLabel = document.createElement('span');
+  cpLabel.className = 'text-xs text-muted';
+  cpLabel.textContent = hi > lo ? 'CP' : `${lo} CP`;
+  b.addEventListener('click', () => {
+    const cp = input ? Math.min(hi, Math.max(lo, parseInt(input.value, 10) || lo)) : lo;
+    act(o, Object.assign({}, o.args, { cp }));
+  });
+  row.append(b);
+  if (input) row.append(input);
+  row.append(cpLabel);
+  return row;
+}
+
+// The moderator: the sequence off, and each rule group's mode (off, warn, enforce).
+function _moderatorControls(seq, apply) {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.5rem 0';
+  const rules = seq.rules || {};
+  const sel = {};
+  for (const [g, label] of Object.entries(GROUPS)) {
+    const l = document.createElement('label');
+    l.className = 'text-sm';
+    l.textContent = label + ' ';
+    const s = document.createElement('select');
+    for (const m of MODES) {
+      const op = document.createElement('option');
+      op.value = m; op.textContent = m; if (rules[g] === m) op.selected = true;
+      s.appendChild(op);
+    }
+    sel[g] = s;
+    l.appendChild(s);
+    wrap.appendChild(l);
+  }
+  const l = document.createElement('label');
+  l.className = 'text-sm';
+  l.textContent = 'Held card ';
+  const s = document.createElement('select');
+  for (const [v, t] of [['extra', 'extra (on top of the deal)'], ['counts', 'counts in the deal']]) {
+    const op = document.createElement('option');
+    op.value = v; op.textContent = t; if ((rules.saved_card || 'extra') === v) op.selected = true;
+    s.appendChild(op);
+  }
+  sel.saved_card = s;
+  l.appendChild(s);
+  wrap.appendChild(l);
+  const save = document.createElement('button');
+  save.className = 'btn-secondary btn-sm';
+  save.textContent = 'Apply';
+  save.addEventListener('click', () => apply(Object.fromEntries(Object.entries(sel).map(([k, v]) => [k, v.value])), null));
+  const off = document.createElement('button');
+  off.className = 'btn-ghost btn-sm';
+  off.textContent = 'Switch the sequence off';
+  off.addEventListener('click', () => apply(null, false));
+  wrap.append(save, off);
+  return wrap;
+}
