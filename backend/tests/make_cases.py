@@ -620,6 +620,8 @@ def main(argv=None) -> int:
             found: list = []
             stats = ie_audit.play(api, gid, a.turns, rnd, found, seat)
             print(f"IE sequence: turns {stats.get('from')} -> {stats.get('to')}, findings {found or 'none'}", flush=True)
+            if found:                   # a case is recorded only from a clean game
+                raise SystemExit(f"IE sequence findings: {found}")
         for turn in range(0 if (a.code == "ie" and a.ie_seq) else a.turns):
             preludes()
             passed = set()

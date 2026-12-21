@@ -47,16 +47,13 @@ def ie_seq(game_id: int, db: Session = Depends(get_db), current_user: his_models
     st = SEQ.state(gv)
     if st is None:
         return {"on": False, "rules": SEQ.rules(gv)}
-    sp = db.begin_nested()           # a reading: whatever the probe touches is rolled back
-    try:
-        view = IESEQ.sync_probe(db, game, st)
-        out = {"on": True, "great_war": bool(gv.get("great_war")), "seq": SEQ.public_view(view),
-               "rules": SEQ.rules(gv), "waiting": IESEQ.waiting(db, game),
-               "home_pending": IESEQ.home_pending(db, game), "cp_left": SEQ.cp_left(view),
-               "actions": {k: v[0] for k, v in SEQ.ACTIONS.items()}}
-    finally:
-        sp.rollback()
-    return out
+    # A reading only (sync_probe computes the state the next write would find, and writes
+    # nothing): no savepoint, which on SQLite would hold a lock for the whole request.
+    view = IESEQ.sync_probe(db, game, st)
+    return {"on": True, "great_war": bool(gv.get("great_war")), "seq": SEQ.public_view(view),
+            "rules": SEQ.rules(gv), "waiting": IESEQ.waiting(db, game),
+            "home_pending": IESEQ.home_pending(db, game), "cp_left": SEQ.cp_left(view),
+            "actions": {k: v[0] for k, v in SEQ.ACTIONS.items()}}
 
 
 @router.get("/games/{game_id}/ie/impulse/menu")
@@ -69,11 +66,7 @@ def ie_impulse_menu(game_id: int, faction: Optional[str] = Query(None), db: Sess
     player = _player(db, game, current_user, faction)
     c = IEA.Ctx(db, game, player, current_user.id, current_user.display_name,
                 acting.is_moderator(game, current_user.id))
-    sp = db.begin_nested()
-    try:
-        return IEA.menu(c)
-    finally:
-        sp.rollback()
+    return IEA.menu(c)               # every why_not only reads (no savepoint: see ie_seq)
 
 
 class IeActionIn(BaseModel):

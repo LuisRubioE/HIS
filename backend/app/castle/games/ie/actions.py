@@ -269,6 +269,7 @@ def event_resolved_apply(c: Ctx, args: dict) -> dict:
     st = SEQ.event_resolved(_live(c), c.power, args.get("card"))
     _save(c, st)
     DB.log(c.db, c.game, c.uid, c.uname, "ie_seq_event_resolved", {"faction": c.power, "card": args.get("card")})
+    DB.sync(c.db, c.game, c.uid, c.uname)
     return {"resolved": True}
 
 
@@ -287,6 +288,7 @@ def war_over_apply(c: Ctx, args: dict) -> dict:
     _save(c, st)
     DB.log(c.db, c.game, c.uid, c.uname, "ie_seq_war_over", {"faction": c.power, "next": SEQ.active(st),
                                                              "cleared": done, "ruling": "IE-R19 (proposal)"})
+    DB.sync(c.db, c.game, c.uid, c.uname)       # everyone may have passed during the war: the phase ends
     return {"next": SEQ.active(st)}
 
 
@@ -370,7 +372,9 @@ def menu(c: Ctx) -> dict:
     return {
         "on": True, "power": c.power, "turn": (st or {}).get("turn"), "phase": (st or {}).get("phase"),
         "active": SEQ.active(st),
-        "impulse": ({"card": o.get("card"), "cp": o.get("cp"), "left": SEQ.cp_left(st)}
+        "impulse": ({"card": (o.get("card") or {}).get("nid"), "name": (o.get("card") or {}).get("name"),
+                     "use": (o.get("card") or {}).get("use"), "cp": int(((o.get("cp") or {}).get("total")) or 0),
+                     "spent": int(((o.get("cp") or {}).get("spent")) or 0), "left": SEQ.cp_left(st)}
                     if o and o.get("active") == c.power else None),
         "chain": [dict(x) for x in ((st or {}).get("chains") or {}).get(c.power) or []],
         "rules": SEQ.rules(c.gv),

@@ -304,3 +304,10 @@ def test_modes_off_warn_enforce_and_the_moderator():
 def test_the_great_war_stops_the_sequence():
     assert S.is_on({"ie_seq": S.fresh(1)}) and not S.is_on({"ie_seq": S.fresh(1), "great_war": True})
     assert not S.is_on({}) and not S.is_on({"ie_seq": {"v": 99}})
+
+
+def test_austria_special_is_austrias():
+    st = S.to_action(S.fresh(1, "diplomacy"), list(S.ORDER), set())
+    st, _n = S.note_play(st, "germany", "cp", {"instance_id": 1, "nid": "IE-500", "name": "x"}, 4)
+    assert [p["rule"] for p in S.spend_problems(st, "germany", "austria_special", 3)] == ["33.4"]
+    assert S.spend_problems(st, "germany", "recruit", 2) == []

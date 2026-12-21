@@ -164,8 +164,9 @@ def sync(db, game, uid=None, uname: str = "CASTLE", playing: bool = False) -> Op
                                                        "home_pending": home_pending(db, game)})
     if st.get("phase") == "action":
         conf = _confirmed(game)
-        if conf and all(p.passed_current_turn for p in conf) and not SEQ.open_impulse(st):
-            # (a power whose last card emptied its hand is passed already: its impulse ends first)
+        if conf and all(p.passed_current_turn for p in conf) and not SEQ.open_impulse(st) and not st.get("war"):
+            # (a power whose last card emptied its hand is passed already: its impulse ends first,
+            # and a war declared in it is over first)
             st = _close_action(db, game, st, uid, uname)
     if st is not st0:
         save(db, game, st)
@@ -352,10 +353,10 @@ def mandatory_discarded(db, game, player, inst, uid, uname) -> None:
 # ── the deal (IE-R20) ────────────────────────────────────────────────────────
 
 def deal_count(db, game, player, n: int) -> int:
-    """How many cards the deal gives this player. IE-R20 (the owner has not ruled):
-    "extra", CASTLE's behaviour before IE-1, deals the full hand on top of the card
-    kept; "counts" deals the hand minus the action cards kept. Only with the
-    sequence on."""
+    """How many cards the deal gives this player. IE-R20, settled on 21 Dec 2026 as
+    "extra" (the best reading of 12.0, 10.2 and 33.2, and CASTLE's behaviour before
+    IE-1): the full hand on top of the card kept. "counts", a per-game switch, deals
+    the hand minus the action cards kept. Only with the sequence on."""
     if not on(game) or SEQ.rules(game.game_variables or {}).get("saved_card") != "counts" or n <= 0:
         return n
     held = kept(db, game).get(player.faction, 0)

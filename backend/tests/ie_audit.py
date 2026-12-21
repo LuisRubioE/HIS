@@ -159,7 +159,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 continue
             f = (st.get("impulse") or {}).get("active")
             if not f:
-                find("STUCK", "no active power in the Action Phase")
+                find("STUCK", f"no active power in the Action Phase: {json.dumps(st.get('impulse'))[:200]}")
                 break
             if rnd.random() < 0.15:
                 probe_out_of_turn(f)

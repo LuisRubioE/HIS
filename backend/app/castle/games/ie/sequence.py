@@ -47,9 +47,10 @@ MODES = ("off", "warn", "enforce")
 VERSION = 1
 
 # The defaults of a new game (design 5.6: each delivered group starts in "warn").
-# IE-R20 (the owner has not ruled): "extra" is what CASTLE does today, the full
-# hand is dealt on top of the card kept (deck_engine._auto_draw_for_players);
-# "counts" deals the hand size minus the cards kept.
+# IE-R20, settled 21 Dec 2026: "extra", the best reading of 12.0, 10.2 and 33.2 and
+# what CASTLE already did, the full hand dealt on top of the card kept
+# (deck_engine._auto_draw_for_players); "counts", a per-game switch, deals the hand
+# size minus the cards kept.
 DEFAULT_RULES = {"order": "warn", "cp": "warn", "saved_card": "extra"}
 SAVED_CARD = ("extra", "counts")
 
@@ -533,6 +534,8 @@ def spend_problems(st: Optional[dict], power: str, kind: str, cp: int) -> List[d
         if (open_impulse(st).get("card") or {}).get("use") not in ("event", "mandatory"):
             out.append(problem("9.0", "cp", "Only an event gives CP: this card was played for its CP"))
         return out
+    if kind == "austria_special" and power != "austria":
+        out.append(problem("33.4", "cp", "Only Austria-Hungary takes its special action (33.4)"))
     if kind != "other" and not lo <= cp <= hi:
         out.append(problem("12.1", "cp", f"{name} costs {lo if lo == hi else f'{lo} to {hi}'} CP, not {cp} (12.1)"))
     if int(led.get("spent") or 0) + cp > int(led.get("total") or 0):
