@@ -1,0 +1,494 @@
+# CASTLE IE: diseño de la aplicación de reglas de Imperial Elegy
+
+Documento de diseño, 21 de diciembre de 2026. **No se escribe código de esta obra hasta que el responsable del
+proyecto apruebe este documento** y resuelva las decisiones que cada fase necesita (sección 8).
+
+Anexo: `docs/CASTLE_IE_REGLAS_CATALOGO.md`, el catálogo de investigación (en inglés): la secuencia de juego
+completa, 257 reglas catalogadas una a una con su estado en el código, 45 ambigüedades del reglamento y las 15
+clases de error de la primera versión de TM. Los identificadores que cita este documento (A-2, H-17, K-1...) y
+los números de ambigüedad (#1 a #45) son los del catálogo.
+
+---
+
+## 1. Objetivo y alcance
+
+Que el servidor de CASTLE haga cumplir el reglamento de IE como ya lo hace con TM, pero **mejor que la primera
+versión de TM**, que salió con demasiados errores: reglas que solo vivían en el menú, planes automáticos que
+violaban las propias reglas del servidor, rechazos que caían sobre el jugador equivocado, excepciones de cartas
+no modeladas, estado que quedaba colgado entre turnos y fugas de información oculta. Este diseño pone primero
+los cimientos que faltaron en TM (la secuencia de juego, el libro de CP, un validador único, las relaciones entre
+potencias y el registro de decisiones) y después las reglas, fase a fase, cada una con su criterio de salida.
+
+**Dentro**: el turno de paz completo (Preparación, Diplomacia, Acción, Final), las guerras (la secuencia de
+guerra de 12.17.2), la Tensión Mundial, la Tabla de Crisis, la Gran Guerra y la puntuación.
+
+**Fuera, salvo que se pida**: los bots (34.0); los escenarios cortos hasta tener su despliegue (2.4, 20.11).
+
+**Principio rector**: ninguna partida de IE en curso cambia de comportamiento sin que su moderador lo decida
+(sección 6).
+
+## 2. Lo que hay hoy (verificado en el código el 21 de diciembre)
+
+CASTLE ya automatiza **la contabilidad de los bordes** del turno de IE:
+
+- **Preparación**: tamaños de mano (`hand_sizes.py`), descarte por estabilidad (`games/ie/prep.py`), la Dual
+  Monarchy a Austria en el turno 2.
+- **Diplomacia**: robos de cartas pactados, ejecutados al cerrar la fase (`games/ie/deals.py`, §47 de
+  `CASTLE_FASE2_DISENO.md`); las dos Home Cards con descarte secreto de la no usada.
+- **Fase Final**: Militarism, degradación de fuertes, mano de obra, treguas, guerras de independencia, Tensión
+  −1 (`games/ie/end_phase.py`); Industrialización (`industrialize.py`); Resolución de Alianzas
+  (`alliances.py`); Objetivos Nacionales en los turnos 1, 3 y 5.
+- **Combate**: batalla terrestre completa (`battle.py`) y naval completa (`naval.py`, `naval_db.py`), ambas
+  iniciadas a mano con un botón.
+- **Varios**: pistas de llaves y Proyección de Poder sincronizadas en cada escritura (`ie_tracks.py`), efectos
+  duraderos de eventos (`effects.py`), el pase bloqueado con Home Card, carta obligatoria o más cartas que el
+  límite (`deck_engine.py`, `_pass_blockers`), y un botón manual «detonar la Gran Guerra».
+
+Lo que **no** existe (comprobado):
+
+- **No hay orden de impulsos ni libro de CP**: no aparece ninguna variable `ie_impulse` ni `ie_cp` en el
+  servidor. Los jugadores juegan cartas en paralelo y la cifra de CP no se apunta en ninguna parte.
+- **El mapa es un tablero libre**: los jugadores mueven fichas y marcadores, el navegador guarda `ie_markers`
+  entero con un PATCH y el servidor no juzga el movimiento. Las escrituras de `ie_*` ni siquiera dejan línea en
+  el diario (`routers/games.py`, el filtro de `_SILENT_VARS`), así que hoy el diario de IE no cuenta los
+  movimientos del mapa.
+- **No existen como acciones del servidor**: el reclutamiento, el movimiento, la influencia, la pacificación,
+  los fuertes, las alianzas con menores, el MPIT ni la declaración de guerra.
+- **Ni rastro de**: la secuencia de guerra, la línea de suministro (LoC), el desplazamiento, Italia, la Tabla de
+  Crisis ni casi nada de la Gran Guerra.
+
+Recuento del catálogo: 56 reglas hechas, 43 a medias y 157 sin hacer.
+
+## 3. Lo que falta antes de escribir código (fase IE-0)
+
+Las fuentes que el texto del reglamento no trae y sin las cuales no se puede hacer cumplir nada sin inventar:
+
+| Falta | Para qué | Quién |
+|---|---|---|
+| ~~Los textos de las cartas~~ **ya disponibles** | Era el riesgo mayor (lección 6 de TM). Comprobado el 21 de diciembre: el catálogo cargado en staging (`GET /api/castle/cards/export?game_type=ie`, público) trae el **texto completo** de las 171 cartas: 112 de acción, 49 de NG y 10 de la GW. Falta **clasificarlas** (tipo, «retirar», respuesta, combate, reglas que doblan), que es trabajo mío en IE-0 | Nadie: está. Solo confirmar que el catálogo de producción es el mismo |
+| **La Tabla de Crisis** (incidentes, filas por evento detonante, pasos 1 y 2, resultados `**`, tabla de estados balcánicos) | Sin ella no hay Crisis ni estallido automático de la Gran Guerra (P-3) | El responsable: está «on the back of the playbook» (23.0) |
+| **Las hojas de jugador**: tablas de mano de obra, efectos de la estabilidad, umbrales de victoria automática, bono de llaves coloniales | Parte ya está copiada en el código; **los umbrales de victoria automática (2.2.4) no** | El responsable |
+| **Los umbrales de los Flashpoints** y su carta extra | Para calcular la dominación (K-7), que hoy se mueve a mano | El responsable (PAC p. 2) |
+| **Los despliegues de los escenarios** 1870 y 1880 | Para los escenarios cortos y el noveno NG de Austria | El responsable, si se quieren |
+
+Y dos comprobaciones mías dentro de IE-0:
+
+- **El tamaño de los mazos de NG**: resuelto. El reglamento dice ocho por jugador (2.4) y los datos de staging
+  tienen exactamente 8 por potencia y 9 para Austria (su carta de escenario). El «10-card» de un comentario de
+  `deck_engine.py` es solo un comentario equivocado; se corrige en IE-0.
+- **La auditoría del tablero** (`ie-board.json`) contra el mapa impreso, antes de hacer cumplir movimiento o
+  LoC (lección 12 de TM): conexiones y su tipo, puertos, bases navales, pertenencia a Flashpoints, espacios
+  propios y de nacionalidad, los espacios triangulares de 3.4.4 y los indicadores de 3.4.7.
+
+## 4. Principios (las lecciones de TM convertidas en reglas de construcción)
+
+Cada principio responde a una clase de error documentada de TM (catálogo, sección 4).
+
+| # | Principio | Lección de TM que evita |
+|---|---|---|
+| P1 | **Un solo validador por acción**, usado para construir el menú (`why_not`) y para aceptar el POST. Una prueba recorre el menú: toda opción ofrecida se acepta y toda rechazada se rechaza con el mismo motivo | 1: la regla vivía en el menú y no en el servidor |
+| P2 | **Los planes automáticos del servidor pasan por el mismo validador** (pérdidas sugeridas, retiradas, desplazamientos, menores que defienden solas, Italia), y una prueba invariante comprueba que una respuesta automática siempre se acepta. A una potencia sin jugador responde el servidor en el acto | 2: el plan por defecto del Invierno de TM violaba 18.5 y la partida se atascaba |
+| P3 | **Una consecuencia forzosa nunca se rechaza**: una pérdida, una eliminación, un desplazamiento o un paso de la Fase Final se aplica siempre; si choca con un límite físico (fichas, 4.2; apilamiento en puerto, 5.5.4), queda un aviso en el diario. Solo se validan las **elecciones** | 3: una pérdida imposible de representar paró un turno entero |
+| P4 | **Se valida en el primer paso en que decide quien elige**, y el plan validado viaja por la secuencia (objetivos de guerra en 13.0, apoyo y élite por batalla, unirse a la guerra en 14.0) | 4: rechazos tardíos que caían sobre quien respondía después |
+| P5 | **Una sola función de relaciones** `relations(state, a, b, context)`: amiga, enemiga, neutral o rebelde amiga, para 4.9.4, 8.1.2, 13.1.1 y 21.2, 15.4, 21.5 y 32.3. Va con una **tabla de pruebas exhaustiva por pares**: jugadores; menores con y sin marcador de alianza o de diplomacia; Italia; EE. UU. y la CSA; rebeldes y guerras de independencia; treguas; espacios ocupados | 5: la tabla de diplomacia de TM no conocía a los Beltranejos ni a Cataluña |
+| P6 | **Primero el registro de excepciones de las cartas**, luego las comprobaciones. Cada regla del catálogo lista las cartas que la doblan; cada comprobación consulta las «excepciones en vigor» (se amplía `games/ie/effects.py`); cada carta muestra ⚙ auto / ⚙ parcial, como en TM. Lo no modelado, en «avisa» | 6: cartas que permitían lo que el servidor rechazaba |
+| P7 | **Cada elección se pide en su último momento legal**, dentro del segmento de la secuencia en que es legal. Las ventanas de respuesta, por jugador (sostener, preguntar, nunca), con «nunca» por defecto para que la partida asíncrona no se pare | 7: Militarism elegido antes de tiempo (ya corregido en IE, §34) y ventanas que preguntaban a todos |
+| P8 | **Una lista de limpieza por frontera** (fin de impulso, de guerra, de la Fase de Acción, de turno, de turno de la GW, fin de partida), aplicada por **una sola función** en todos los caminos: el normal, el avance del moderador, el fin de guerra y el fin de partida. Cada camino tiene su prueba | 8: marcadores que salían en el orden equivocado o no salían |
+| P9 | **Toda comprobación tiene salida para el moderador**: lo hace a mano y queda en el diario como hecho a mano (G4); puede **responder por** cualquier jugador pendiente y deshacer con el deshacer ya construido | 9 |
+| P10 | **Cada regla empieza en «avisa»** (G3) y pasa a «exige» solo con evidencia de partidas reales, regla por regla, con una lista de promociones y su evidencia. Interruptor por partida: apagada, avisa, exige | 10: falsos positivos (Navarra en París) |
+| P11 | **Pruebas de propiedades** sobre tableros aleatorios de IE: cero pérdidas, fuerzas vacías, sin espacio de retirada, un lado sin jugador, todos pasan, presupuesto 0 | 11: errores 500 en casos vacíos |
+| P12 | **El tablero, auditado antes de usarlo** (sección 3) | 12 |
+| P13 | **Para cada secreto, una prueba de limpieza** sobre el estado público y el diario (catálogo S-1 a S-9): manos, Home Card elegida, NG, ofertas de Modernización, orden secreto de la GW, cartas de combate de la GW boca abajo. Las ventanas y la barra de «a quién se espera» nunca revelan una mano | 13: el Witchcraft de TM delataba si la carta seguía en el mazo |
+| P14 | **Registro de decisiones** (sección 8): cada ambigüedad tiene un identificador, la decisión del responsable, la fecha y el código que la aplica; las pruebas citan el identificador | 14: decisiones enterradas en el código |
+| P15 | **La secuencia y el libro de CP, primero** (fase IE-1). Toda acción posterior gasta de él | 15: en TM los impulsos se añadieron tarde y a trozos |
+
+## 5. Arquitectura
+
+### 5.1 La secuencia de juego como máquina de estados
+
+`game_variables.ie_seq`, modificado solo por funciones de transición con nombre (`games/ie/sequence.py`, puro;
+`sequence_db.py`, la base). Forma:
+
+```
+ie_seq = {
+  "v": 1,
+  "turn": 3,
+  "phase": "prep" | "diplomacy" | "action" | "end"
+           | "gw_outbreak" | "gw_planning" | "gw_maneuver" | "gw_winter",
+  "impulse": {                       # solo en "action" y "gw_maneuver"
+    "order": ["ge","uk","fr","au","ru","ot"],
+    "active": "fr",
+    "passes_in_row": 2,
+    "card": {"instance_id": 123, "use": "cp" | "event" | "mandatory", "cp": 3},
+    "cp": {"total": 3, "spent": 1, "chain": [ ... ]},
+    "once": {"influence_place": false, "influence_remove": false, "pacified": ["morocco"]}
+  },
+  "war": null | { "step": "aim" | "alliance" | "shift" | "budget" | "maneuver" | "victory" | "demob",
+                  "attacker": "ge", "defender": "au", "primaries": {...}, "aim": "...", "targets": [...],
+                  "sides": {...}, "initiative": [...], "budgets": {...}, "resume_after": "ge" },
+  "gw": null | { "gw_turn": 2, "order": [...], "budgets": {...}, "bonus_impulses": {...} },
+  "pending": [ {"who": "au", "what": "war_join", "since": "..."} ]
+}
+```
+
+- **Cada estado pendiente nombra a quién se espera** (`pending`). De ahí salen la barra de espera, los relojes
+  (sección 11) y la invariante de la auditoría: nunca hay un estado sin nadie a quien esperar y sin transición
+  posible.
+- **La guerra es un estado anidado** dentro de la Fase de Acción (12.17.2). Al terminar, la secuencia vuelve al
+  impulso que toque según la decisión #19.
+- **La Gran Guerra** sustituye a las fases del turno: el Estallido una vez, y después Planificación, Maniobra e
+  Invierno hasta seis veces (24.1).
+- El avance de turno manual que ya existe (`advance_turn_manually`) **pasa a ser una transición** más: ejecuta
+  la limpieza de la frontera (P8) y los pasos automáticos que nadie lanzó, como ya hace hoy con la Fase Final.
+
+### 5.2 El libro de CP
+
+- **Jugar una carta por CP abre el libro del impulso** con su valor. Una carta obligatoria aplica primero el
+  evento y luego abre el libro (9.1.4).
+- **Cada acción gasta del libro** su coste de la tabla 12.1, con las rebajas de cartas en vigor (P6).
+  - Las acciones «una vez por impulso» (12.5, 12.6 y 12.11 por espacio) se marcan en `once`.
+  - El CP Chain (12.14) añade cartas al libro, con el tope de dos cartas y el de 4 CP en una sola acción
+    (decisión #8).
+  - La Industrialización (12.13) es una acción que consume una carta entera, una por turno.
+- **«Terminar impulso»** es explícito, como en TM. Los CP sin gastar se pierden, y el diálogo lo advierte.
+- **En guerra**, el libro es el presupuesto de guerra (14.3), con 1 CP por impulso de maniobra (15.0). En la
+  Gran Guerra, el presupuesto de 26.2, con la acción extra de una carta de la GW (27.1).
+
+### 5.3 Las acciones: un validador único
+
+`games/ie/actions.py`: un registro `ACTIONS = {kind: Action(cost, why_not, apply, phases)}`.
+
+- **`why_not(state, faction, args)`** devuelve una lista de problemas. Cada problema lleva la regla, la gravedad
+  y el texto: `{rule: "12.2", severity: "hard" | "soft", msg}`.
+  - *Hard* es lo físicamente imposible: no tienes esa ficha, no es tu impulso. Se rechaza siempre.
+  - *Soft* es una regla del reglamento: se avisa o se exige según el modo de la regla en esa partida (P10).
+- **`GET /games/{id}/ie/actions`** devuelve el menú del impulso: las acciones posibles, sus argumentos válidos y,
+  para las imposibles, el porqué.
+- **`POST /games/{id}/ie/action {kind, args}`** vuelve a llamar a `why_not` y aplica. Ninguna acción escribe
+  `ie_markers` desde el navegador: el servidor mueve las fichas y deja una línea en el diario.
+- Las acciones son órdenes registradas (`commands.py`). Por eso **el deshacer del moderador las cubre sin trabajo
+  extra**. Una prueba comprueba que cada tipo de acción deja receta y se deshace.
+
+### 5.4 Relaciones, control y LoC: funciones puras
+
+- `games/ie/relations.py`: amigo, enemigo, neutral o rebelde amigo, según el contexto (paz, guerra, GW). Es la
+  base de P5.
+- `games/ie/control.py`: el control, la ocupación de 15.3 y la dominación de Flashpoints (K-7).
+- `games/ie/loc.py`: la línea de suministro de 5.6.
+  - Una cadena de conexiones terrestres y cajas navales hasta una fuente de suministro.
+  - En paz, solo por espacios propios; en guerra, por espacios amigos.
+  - Nunca por espacios neutrales ni por cajas con enemigos.
+
+Las tres son puras sobre `(board, markers, seq)`. Llevan tablas de pruebas exhaustivas y los ejemplos del
+reglamento como pruebas de aceptación.
+
+### 5.5 El registro de excepciones de las cartas
+
+`games/ie/cards.py`, a imagen del `REGISTRY` de TM (§17 de `CASTLE_FASE2_DISENO.md`). Para cada carta:
+
+- su tipo: obligatoria, respuesta, combate, Home Card, «retirar» o efecto permanente;
+- las reglas que dobla, con los identificadores del catálogo;
+- su estado: auto, parcial o a mano.
+
+`effects.py` ya guarda los efectos duraderos. Se amplía para responder «¿qué excepciones están en vigor para
+esta potencia, en esta fase?».
+
+### 5.6 Los modos de las reglas, por partida
+
+`game_variables.ie_rules = {"order": "warn", "cp": "warn", "recruit": "off", ...}`, por **grupos de reglas**
+(uno por fase de este plan) y no regla a regla, para que el panel del moderador sea manejable.
+
+- **Partidas nuevas**: el grupo de cada fase entregada arranca en «avisa».
+- **Partidas en curso**: todo apagado, salvo que su moderador lo encienda (sección 6).
+- Se cambian con el mismo patrón que `tm_rules`: solo el moderador, y queda en el diario.
+
+### 5.7 El mapa: de tablero libre a acciones
+
+**Es la decisión de interfaz más delicada**, y la quiero explícita:
+
+- **El moderador conserva el tablero libre** siempre: arrastrar cualquier ficha, sin comprobación, marcado «a
+  mano».
+- **El jugador, con un grupo de reglas encendido**, deja de arrastrar lo que ese grupo cubre y lo hace con
+  acciones. Por ejemplo, con «recruit» en marcha, reclutar es un formulario del panel del espacio: elegir el tipo,
+  ver el coste y confirmar.
+  - Ejemplos de lo que pasa a acción: «Recruit 2 steps here (2 CP)», «Naval move this stack», «Redeploy», «March»
+    (en guerra).
+  - Con el grupo apagado, el arrastre libre sigue como hoy.
+- **Descarto adivinar acciones a partir de la diferencia de dos `ie_markers`**: es frágil, ambiguo (¿un
+  redespliegue o tres marchas?) y fue exactamente lo que TM dejó atrás con `POST /tm/move`.
+
+### 5.8 Lo que nunca cambia
+
+- **Los dados verificables**, como hasta ahora.
+- **La huella de estado y la repetición**: toda acción nueva debe repetirse idéntica desde el registro de
+  órdenes (`replay`).
+- **La información oculta**: la Home Card elegida, los NG y las manos no salen del servidor hacia otros
+  jugadores (P13).
+
+## 6. Las partidas en curso
+
+1. Ninguna partida de IE en curso cambia sola. La máquina de secuencia (`ie_seq`) **solo se crea en las partidas
+   nuevas**, igual que la puerta de negociación de TM (`tm_negotiation_gate`).
+2. El moderador de una partida en curso puede encenderla **al empezar una Fase de Acción**. El servidor crea
+   `ie_seq` en ese momento con el orden de turno y sin CP gastados.
+3. **Los casos grabados** (`tests/replay_cases/ie_scripted_3turns.json`) deben repetirse idénticos sin
+   regenerarse. Los casos nuevos de cada fase se añaden aparte.
+4. **Las partidas de TM no se tocan**: todo lo nuevo vive en `games/ie/` y en rutas `/ie/`.
+
+## 7. Fases de entrega
+
+Cada fase tiene: lo que entra, las decisiones que necesita antes de empezar, sus pruebas y su **criterio de
+salida**. Una fase no empieza hasta que la anterior cumple su criterio. Tamaños relativos: M (como un PR grande
+de TM), L (varios PR), XL (un bloque de semanas).
+
+### IE-0: fuentes, datos y decisiones (M, sin código de juego)
+
+- **Entra**:
+  - la **clasificación** de las 171 cartas en el repositorio (`backend/app/castle/games/ie/cards.py` y un
+    `tests/data_ie_catalog.json` como el de TM): tipo, CP, obligatoria, «retirar», respuesta o combate, a quién
+    pertenece y las reglas del catálogo que dobla. **Sin el texto de las cartas**, como en TM: el texto sigue en el
+    catálogo de la base de datos, y el repositorio es público;
+  - la Tabla de Crisis, las hojas de jugador y los umbrales de Flashpoints, como datos;
+  - el recuento de los mazos de NG;
+  - la auditoría del tablero con su informe;
+  - el registro de decisiones (sección 8) resuelto para IE-1 a IE-3.
+- **Pruebas**: integridad de los datos (cada carta citada por una regla existe; las conexiones son simétricas; la
+  conectividad marítima de 3.2.9; las restricciones de entrada de 12.3).
+- **Salida**: datos en el repositorio con sus pruebas, y el responsable firma las decisiones de IE-1 a IE-3.
+
+### IE-1: secuencia, impulsos y libro de CP (L)
+
+- **Entra**:
+  - `ie_seq`, con sus fases y transiciones;
+  - el orden de impulsos de 4.3 (A-2);
+  - jugar por CP o por evento, y la obligatoria con evento y CP (A-3, A-7);
+  - el pase y el pase consecutivo que cierra la fase (A-4, A-5), y la carta guardada (A-6);
+  - el libro de CP, que en esta fase solo **anota** el gasto que el jugador declara en una línea;
+  - el CP Chain (C-2) y la carta de Industrialización (C-3);
+  - la elección de Home Card antes de la Acción (A-14, B-6);
+  - la obligatoria descartada que se dispara (A-10);
+  - el Impulsive Ruler (A-11), si los textos lo permiten;
+  - `ie_waiting` (quién debe actuar) y los relojes de IE (sección 11);
+  - el menú del impulso;
+  - el esqueleto del bot de auditoría (sección 9).
+- **Decisiones**: IE-R19, IE-R20 e IE-R21.
+- **Pruebas**: transiciones y limpieza por frontera; el pase consecutivo; la obligatoria; una partida completa
+  de tres turnos por el bot sin ningún atasco; un caso grabado nuevo; navegador.
+- **Salida**: dos partidas reales de staging, de un turno cada una, en «avisa», con los avisos revisados.
+
+### IE-2: las acciones de CP en paz que son comprobaciones puras (L)
+
+- **Entra**, como acciones del servidor con sus formularios:
+  - reclutamiento (E-1 a E-5) y flotas y reparación (E-8);
+  - fuertes (E-9), las EF (D-9, E-10) y el límite de fichas (E-7);
+  - colocar y quitar influencia y diplomacia (F-1, F-3 a F-5; la LoC de F-2 llega en IE-3);
+  - el MPIT (G-6), alianza con un menor y quitarla (G-9, G-10);
+  - las acciones especiales de Austria (G-14);
+  - el apilamiento como aviso (D-11, D-13) y las bases navales (D-8).
+  - Todo gasta del libro de CP, que desde aquí deja de ser declarado y pasa a ser calculado.
+- **Decisiones**: #8, #9, #12 y #13.
+- **Pruebas**:
+  - por acción, coherencia entre menú y servidor (P1);
+  - excepciones de cartas, por carta;
+  - el bot juega cartas por CP con acciones reales.
+- **Salida**: el bot completa 20 partidas de 3 turnos sin atascos ni aceptar nada ilegal; una partida de
+  staging en «avisa».
+
+### IE-3: relaciones, control, LoC y desplazamiento (L, puro)
+
+- **Entra**:
+  - `relations`, `control` y `loc` (K-1 a K-3, K-5, K-7, K-11);
+  - el desplazamiento de 5.7, automático con elección cuando la hay (D-14), y el de LoC rota en paz (D-15);
+  - la LoC de la influencia (F-2);
+  - la dominación de Flashpoints calculada (K-7), si hay umbrales.
+- **Decisiones**: #10, #28 y #29.
+- **Pruebas**: las tablas por pares (P5); la LoC en tableros diseñados a mano; los ejemplos del reglamento.
+- **Salida**: cero discrepancias entre la LoC del servidor y la que trazan a mano dos jugadores de IE en 10
+  posiciones reales de staging.
+
+### IE-4: movimiento en paz y pacificación (L)
+
+- **Entra**:
+  - movimiento a espacios propios o con influencia propia (D-1);
+  - el redespliegue (D-2) y el movimiento naval con sus NMP (D-3);
+  - las entradas restringidas: Atlántico Sur, Índico, Dardanelos, Suez y Dinamarca, con sus permisos (D-4 a D-7,
+    como el permiso de paso de los estrechos en TM);
+  - el sobreapilamiento (D-12) y los rebeldes que detienen (D-16);
+  - la pacificación con su tirada y su marcador (F-6).
+- **Decisiones**: #11.
+- **Salida**: como IE-2, con el movimiento en «avisa» durante al menos dos partidas reales.
+
+### IE-5: la guerra (XL, en tres partes)
+
+- **5a. Declaración y preparación**:
+  - declarar con las restricciones de 12.17.1 (H-1, H-2);
+  - objetivo y metas (H-3 a H-9);
+  - pedir ayuda y aliados (H-10, H-13, H-14);
+  - rendición inicial y carta del defensor (H-11, H-12);
+  - desplazamientos de alianza (G-3, G-4, G-5);
+  - iniciativa y presupuestos (H-15, H-16);
+  - las penalizaciones por negarse (G-11, G-12).
+- **5b. Maniobra**:
+  - las acciones de guerra (H-17 a H-29): marchar, ferrocarril, desplegar la reserva, movimiento naval con su
+    parada, batalla (con los módulos de batalla que ya existen), operaciones navales conjuntas;
+  - la batalla naval que **empieza sola** al entrar en una caja con enemigos (J-10), y la 19.11 (J-9);
+  - la acción extra de la victoria decisiva (I-13);
+  - rebeldes y enemigo en el mismo espacio (I-16);
+  - asalto anfibio (I-18, I-19);
+  - el fuerte de Estambul en los Dardanelos (I-20);
+  - el fin de la guerra (H-30, H-31).
+- **5c. Paz**:
+  - tipos de victoria y opciones de tratado (H-32 a H-39);
+  - desmovilización y bloqueo (H-40, H-41);
+  - las características nacionales de fin de guerra (H-42, H-43, N-4);
+  - el intercambio de treguas (G-13).
+- **Decisiones**: #1 a #6, #17, #19, #23 a #27, #34 a #36.
+- **Pruebas**:
+  - la máquina de guerra, paso a paso;
+  - el bot declara guerras y las lleva hasta la paz;
+  - casos grabados con una guerra terrestre, una naval y una con Italia;
+  - el ejemplo del asalto anfibio.
+- **Salida**: tres guerras reales de staging completas sin intervención «a mano» del moderador, salvo las
+  previstas.
+
+### IE-6: Fase Final, no jugadores y estabilidad (L)
+
+- **Entra**:
+  - la construcción de no jugadores (M-3, E-11);
+  - los barcos a puerto (M-4);
+  - el exceso de ejércitos con elección (M-5);
+  - los ejércitos indios (M-12);
+  - el desplazamiento de las independencias (L-1);
+  - Italia y Polonia (L-4 a L-9);
+  - la estabilidad automática (N-1 a N-4);
+  - las características nacionales pendientes (R-1 a R-6, B-2, B-7).
+- **Decisiones**: #30 a #33 y #37.
+- **Salida**: la Fase Final completa sin pasos «a mano» en dos partidas reales.
+
+### IE-7: Tensión Mundial, Crisis y Gran Guerra (XL; depende de la Tabla de Crisis)
+
+- **Entra**:
+  - la tirada de crisis y sus resultados (P-1 a P-5);
+  - el Estallido completo (Q-1 a Q-7);
+  - los turnos de la GW: Planificación, Maniobra con trincheras e Invierno con guerras coloniales (Q-8 a Q-31).
+- **Decisiones**: #7 y #38 a #42.
+- **Recomendación**: **antes de empezar IE-7, revisar si compensa**. La Gran Guerra es la parte más larga,
+  depende de datos que hoy no tenemos y quizá se juegue en pocas partidas. Puede bastar con automatizar la
+  contabilidad (presupuestos, orden, trincheras como marcadores) y dejar el resto en «avisa».
+
+### IE-8: puntos de victoria y fin de partida (M; depende de los textos de los NG)
+
+- **Entra**:
+  - la puntuación de los NG, por logro y por clasificación (O-3);
+  - el recuento final con sus penalizaciones (O-4);
+  - la victoria de la GW (O-5, O-6);
+  - la victoria automática (O-7);
+  - los empates (O-8).
+- **Decisiones**: #43 y #45.
+- **Nota**: es independiente de IE-2 a IE-7. **Si la mesa de IE lo valora más**, puede adelantarse justo
+  después de IE-1, en cuanto estén los textos de los NG.
+
+## 8. Registro de decisiones (para el responsable)
+
+Cada ambigüedad del catálogo (sección 3 del anexo) recibe un identificador `IE-R#`. Para cada una doy **mi
+propuesta**, solo donde la tengo con fundamento; donde no, lo digo. Las he contrastado con el texto del
+reglamento: las contradicciones #1 (19.1 contra la aclaración de 19.8) y #2 (15.4.1 contra 22.4) están ahí,
+literales. La decisión firmada se apunta aquí con su fecha, y el código y las pruebas citan `IE-R#`.
+
+| ID | Pregunta (resumen; el detalle en el catálogo) | Fase | Propuesta |
+|---|---|---|---|
+| IE-R1 | 19.1 deja seguir moviendo a quien gana tras ser interceptado; la aclaración de 19.8 dice que quien combatió en una caja europea no sigue | 5 | Que mande 19.8: es la aclaración, y es posterior |
+| IE-R2 | Italia en guerra: ¿la controla el beligerante principal (15.4.1) o el primero en iniciativa (22.4)? | 5 | Sin propuesta firme: consultar a la mesa o al foro |
+| IE-R3 | Reparaciones (16.2.3) cuando gana el defensor | 5 | Simétrico: el vencedor debe ocupar un espacio propio del perdedor |
+| IE-R4 | Victoria normal: «controlar» los objetivos durante la guerra | 5 | Léase «ocupar» (15.3) |
+| IE-R5 | Victoria defensiva: ¿la ocupación debe durar hasta el final de la guerra? | 5 | Sí, al final de la guerra |
+| IE-R6 | Cesión territorial tras tomar la capital: ¿da objetivos no ocupados? | 5 | Sin propuesta |
+| IE-R7 | Bloqueo de la GW (29.1): ¿−1 al máximo de la pista o a la industria actual? | 7 | Sin propuesta firme |
+| IE-R8 | Tope de 4 CP del CP Chain: ¿incluye la carta jugada? ¿Una serie de movimientos navales es «una acción»? | 2 | Sin propuesta firme: es de las que más se juegan, conviene la respuesta de la mesa |
+| IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | Una colocación en total; solo la retirada de influencia está limitada (lectura literal) |
+| IE-R10 | La LoC de la influencia a un espacio no controlado: ¿adyacente o también por puerto? | 3 | Por LoC completa, cajas navales incluidas (5.6 las admite) |
+| IE-R11 | ¿Se puede pacificar donde otro jugador tiene influencia? | 4 | Sin propuesta |
+| IE-R12 | Fuertes «solo en el mapa principal»: ¿en cualquier espacio o solo controlados? | 2 | En espacios propios controlados |
+| IE-R13 | Supremacía naval de 12.9.1: ¿qué puerto? | 2 | Sin propuesta |
+| IE-R14 | Proyección de Poder con empate arriba | — | Ya decidido en CASTLE (`industrialize.py`): se registra tal cual |
+| IE-R15 | Potencia de las EF contra una fuerza mixta | — | Ya decidido en CASTLE (`battle.py`): se registra |
+| IE-R16 | El Transiberiano como conexión roja para el apoyo | — | Ya decidido en CASTLE (`battle.py`): se registra |
+| IE-R17 | Desplazamiento de alianza cuando el atacante es neutral | 5 | Sin propuesta |
+| IE-R18 | Resolución de alianzas con un solo tipo de influencia y empates bloqueados por 8.4 | — | Revisar lo que ya hace `alliances.py` y registrarlo |
+| IE-R19 | Tras una guerra, ¿de quién es el siguiente impulso? | 1, 5 | Del jugador siguiente al que declaró |
+| IE-R20 | La carta guardada, ¿cuenta en el reparto siguiente o es extra? | 1 | Sin propuesta firme |
+| IE-R21 | Descarte de Preparación y Home Cards: ¿están en la mano durante la Preparación? | 1 | Revisar cuándo las reparte hoy CASTLE y registrarlo |
+| IE-R22 | IE-047 Dual Monarchy impide pasar (hoy en CASTLE; el reglamento no lo dice en 33.4) | — | **Resuelto**: el texto de la carta lo dice («Special: You cannot pass with this card in your hand»). CASTLE está bien |
+| IE-R23 a IE-R27 | Iniciativa con tres o más; pasar con presupuesto alto sin acción legal; marchar a través; retirada con enemigos; pérdida por sobreapilamiento | 5 | Por decidir con la fase |
+| IE-R28 a IE-R33 | Fuente de suministro; «puerto amigo más cercano»; varias banderas; bonos «una vez» (ya decidido: permanentes); el −2 de Italia; redespliegue italiano | 3, 6 | Por decidir con la fase; IE-R31 ya está decidido y se registra |
+| IE-R34 a IE-R37 | Seeking Aid; rendición y doble opción; «si Francia pierde una guerra»; Unstable Situation | 5, 6 | Por decidir con la fase |
+| IE-R38 a IE-R42 | Acción extra de la GW; trincheras en el turno 0; estados de la trinchera; capital otomana tras Second Rome; orden de la GW con el Reino Unido neutral | 7 | Por decidir con la fase |
+| IE-R43 | Tamaño de los mazos de NG | — | **Resuelto**: 8 por potencia y 9 Austria, en el reglamento y en los datos |
+| IE-R44 | Erratas de referencias cruzadas | — | Solo documentación |
+| IE-R45 | Ambigüedades que dependen del texto de las cartas | 0 | Los textos ya están: se listan al clasificar las cartas en IE-0 |
+
+## 9. Cómo se demuestra cada fase
+
+1. **Pruebas unitarias** de las funciones puras: secuencia, validador, relaciones, control, LoC y reglas de cada
+   acción.
+2. **Coherencia entre menú y servidor** (P1) para cada acción y cada fase.
+3. **Bot de auditoría de IE** (`tests/ie_audit.py`, como `tm_audit.py`): partidas sintéticas completas por las
+   vías del jugador. Invariantes:
+   - nunca un estado sin nadie a quien esperar;
+   - toda opción ofrecida se acepta;
+   - nada ilegal se acepta en «exige»;
+   - ninguna fuga de información (P13);
+   - la repetición da la misma huella.
+
+   Crece con cada fase: en IE-1 juega y pasa; en IE-2 recluta; en IE-5 declara guerras.
+4. **Casos grabados por fase**, además de `ie_scripted_3turns.json`, que no se toca: una guerra, una batalla
+   naval, la carta de Italia, una crisis y un turno de la GW.
+5. **Los ejemplos del reglamento como pruebas de aceptación**:
+   - ya hechos: 8.7, la batalla terrestre, la batalla naval y la Proyección de Poder del Reino Unido;
+   - pendientes: el asalto anfibio, Verdún, la mano de obra de Francia en 20.5 y el ejemplo balcánico de 23.3.3.
+6. **Pruebas de propiedades** (P11) sobre tableros aleatorios.
+7. **Navegador real** con dos o más jugadores en cada fase. La batería de humo de `e2e/castle` gana un caso de
+   IE con impulsos.
+8. **Staging en «avisa»** antes de cualquier «exige», con la lista de avisos revisada con la mesa de IE.
+
+## 10. Interfaz de IE
+
+- **El menú del impulso**: el mismo patrón que TM (§18 de `CASTLE_FASE2_DISENO.md`). Lleva una barra fija de «tu
+  impulso» con los CP que quedan y el botón «End impulse»; es la misma barra que propongo para TM.
+- **Los formularios de acción** viven en el panel del espacio del mapa. Muestran el coste, el porqué cuando algo
+  no se puede y el aviso cuando la regla está en «avisa».
+- **El moderador** tiene el tablero libre, el panel de modos de reglas, «responder por» y los relojes.
+- **El diario**: cada acción deja **una** línea legible. Así se acaba con el silencio actual de las escrituras
+  del mapa de IE, uno de los defectos que encontró la auditoría del diario.
+
+## 11. Los relojes en IE
+
+- `waits.WAITING["ie"] = ie_waiting`. Los relojes del moderador funcionan como en TM, en cuanto exista `ie_seq`
+  (IE-1). Antes no hay a quién atribuir la espera, porque los jugadores juegan en paralelo.
+- **La Diplomacia de IE** también anuncia en orden de turno (11.1). Lleva la **misma puerta de «Listo»** que
+  TM: con todos menos uno listos, empiezan los anuncios.
+- El autor del juego sugiere limitar la Diplomacia a 10 minutos (nota de 11.2, B-8). Propongo mostrar al
+  moderador el tiempo de negociación transcurrido, sin cortarla.
+
+## 12. Riesgos
+
+1. **Las excepciones de las cartas.** Los textos ya están, pero mientras no estén clasificados, cualquier
+   comprobación de IE-2 en adelante puede rechazar jugadas legales que una carta permite. Mitigación: IE-0
+   obligatoria, y todo en «avisa» hasta medirlo.
+2. **El tamaño.** IE-5 e IE-7 son grandes. Mitigación: criterios de salida por fase, revisión antes de IE-7 y
+   la posibilidad de parar en cualquier fase con lo hecho funcionando.
+3. **Las partidas en curso.** Mitigación: nada cambia sin el moderador (sección 6), y la repetición de los casos
+   grabados como prueba de regresión.
+4. **La paciencia de la mesa con los avisos.** Si «avisa» llena el diario de falsos positivos, la mesa dejará de
+   leerlo. Mitigación: los avisos van a la lista de Problemas de la partida y no a cada línea; y se apaga el
+   grupo de reglas que dé más del 5 % de falsos positivos en staging.
+5. **Las decisiones sin dueño.** Mitigación: ninguna fase empieza sin sus `IE-R#` firmadas.
+
+## 13. Lo que necesito del responsable para empezar
+
+1. **Aprobar este documento** (o corregirlo), en particular el orden de las fases, la decisión del mapa (5.7) y
+   la regla de las partidas en curso (sección 6).
+2. **Las fuentes de IE-0** que no tengo: la Tabla de Crisis, las hojas de jugador (umbrales de victoria
+   automática) y los umbrales de Flashpoints. Los textos de las cartas ya no hacen falta.
+3. **Las decisiones** `IE-R19` a `IE-R21` (para IE-1) y `IE-R8`, `IE-R9`, `IE-R12` e `IE-R13` (para IE-2).
+4. **Qué partidas de IE están en curso** y si su moderador querrá encender la secuencia a mitad de partida.
