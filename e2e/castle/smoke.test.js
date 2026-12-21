@@ -147,8 +147,9 @@ const MAP = { tm: '#tm-board-canvas', ie: '#ie-board-canvas', pip: '#pip-board-c
 
 async function checkPanels(page, code, who) {
   const g = M.games[code];
-  // players table: one row per faction (plus the moderator)
-  const table = await page.locator('#players-tbody').innerText();
+  // players table: one row per faction (plus the moderator); in TM it is folded at the
+  // foot of the side column (tm-shell.js), so its text, not what is on screen
+  const table = await page.locator('#players-tbody').textContent();
   for (const f of g.factions) assert.match(table.toLowerCase(), new RegExp(f), `players table lists ${f}`);
   // journal
   assert.ok(await visible(page, '#log-section'), 'journal shown');
