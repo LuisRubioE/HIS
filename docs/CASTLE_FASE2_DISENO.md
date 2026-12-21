@@ -1467,3 +1467,39 @@ y en tu propio impulso puede haber cartas que no puedes jugar como evento».
   jugadores.
 - Sin cambio en el servidor para el momento de las cartas de respuesta jugadas desde la mano: solo la
   interfaz las oculta (una ventana abierta no debe quedar bloqueada por un error de esta tabla).
+
+## 52. TM: el diario por niveles y por impulsos (21 de diciembre)
+
+Fase 1 del diario: solo presentación, solo en el navegador y solo en las partidas TM (las demás
+siguen con «Recent Actions» y sus cinco últimas líneas). El servidor no cambia: el diario es el mismo.
+
+- **Niveles** (`frontend/castle/static/js/tm-journal.js`, la tabla `BY_LEVEL`): un control «Detail:
+  Key · Normal · All» encima del diario. *Key*: cartas jugadas, inicio y fin de impulso y pases,
+  resultados de batallas, asaltos, asedios y combates navales, VP, guerras y paces, fases y turnos,
+  los mensajes de los jugadores y el «undo» del moderador. *Normal*: lo anterior más movimientos,
+  cambios de control, despliegues, ventanas de respuesta, eventos y cartas. *All*: todo, también las
+  líneas técnicas (sello de los dados, momentos de respuesta, «Ready», pasos del invierno, tiradas a
+  mano, `variables_updated`…). Un `action_type` que no está en la tabla es Normal. La elección se
+  guarda por partida en el navegador (`localStorage`, `castle-journal-level-<id>`); por defecto, Normal.
+- **Grupos**: en la fase de Acción, uno por impulso, con cabecera «Impulse 7 · Spain played *carta*
+  for 3 CP» (o «as an event», «passes», «+ recurso», «then passes (empty hand)») y ✔ cuando acabó;
+  fuera de ella, uno por fase (Card Draw, Diplomacy, Headline, Spring Deployment, Winter and Victory),
+  con una línea «Turn N» entre turnos. El grupo más reciente está abierto y los demás plegados; lo que
+  el jugador abre o pliega a mano se respeta en las recargas de esa visita. Se ven el turno actual y el
+  anterior; los anteriores, tras un botón. Las líneas de un grupo van en el orden en que ocurrieron; los
+  grupos, del más reciente al más antiguo. Cada cabecera dice cuántas líneas se ven a ese nivel y
+  cuántas son nuevas.
+- **De dónde salen los impulsos** (`groupTmJournal`): el diario no lleva el número de impulso, así que
+  se deduce: abre un impulso `play_ops`/`play_event` o `player_passed` en la fase de Acción, salvo un
+  recurso (naval, caravana: alarga el impulso), una carta de respuesta o combate (TM-042 a 062) jugada
+  fuera de turno, el pase automático tras jugar la última carta, y la carta devuelta a la mano
+  (`tm_card_taken_back`). `tm_impulse_done` lo cierra y dice quién sigue. Las fases avanzan con sus
+  líneas propias (nunca hacia atrás dentro de un turno); el cierre a mano repetido de una fase
+  (`tm_dipl_done`, `tm_spring_done` con `by_hand`) se queda en la fase que cierra, y las líneas del
+  reparto que llegan justo después de `diplomacy_phase_started` siguen en Card Draw. Las líneas
+  tachadas por un «undo» no abren ni cierran nada.
+- **Se conserva**: las líneas son las de siempre (formato, imágenes de las cartas al pasar el ratón,
+  «Undo to here» del moderador, tachado); «N new since your last visit» cuenta solo lo que se ve al
+  nivel elegido y las líneas nuevas siguen en dorado; el texto escrito sin enviar sobrevive a las
+  recargas silenciosas; el botón «Search the whole journal» abre el diario completo con sus filtros.
+  También para los observadores.

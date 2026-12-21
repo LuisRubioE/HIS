@@ -11,6 +11,7 @@ import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=1';
+import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel } from './tm-journal.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
@@ -2689,6 +2690,7 @@ function renderObserverLog(entries) {
   const allDesc = [...entries].reverse().filter(_logWorthy);
   const struck = _undoneSeqs(entries);
   _seenWindow(entries);
+  if (currentGame?.game_type_code === 'tm') { _tmJournal(logDiv, entries, allDesc, buildEl); return; }
   _newBadge(logDiv, allDesc);
   function buildEl(e) {
     const div = el('div', 'log-entry');
@@ -9914,6 +9916,11 @@ function renderLog(entries) {
   const struck = _undoneSeqs(entries);
   const allDesc = [...entries].reverse().filter(_logWorthy); // most recent first
   _seenWindow(entries);
+  if (currentGame?.game_type_code === 'tm') {
+    _tmJournal(logDiv, entries, allDesc, buildLogEntryEl);
+    _loadUndoInfo(entries);
+    return;
+  }
   _newBadge(logDiv, allDesc);
   if (!allDesc.length) {
     container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>';
@@ -9957,6 +9964,35 @@ function renderLog(entries) {
     expandBtn.style.cssText = 'margin-top:.5rem;width:100%';
     expandBtn.textContent = `Show full log (${allDesc.length} entries)`;
     expandBtn.addEventListener('click', () => openFullLogModal(allDesc, buildLogEntryEl));
+    logDiv.appendChild(expandBtn);
+  }
+}
+
+// TM: the journal by detail level (Key, Normal, All) and by impulse, the impulse now
+// open and the earlier ones folded (tm-journal.js; docs/CASTLE_FASE2_DISENO.md 52).
+// The lines, the marks of what is new and the card images are the journal's own.
+function _tmJournal(logDiv, entries, allDesc, buildEl) {
+  const gid = currentGameId;
+  const struck = _undoneSeqs(entries);
+  const oldestFirst = [...allDesc].reverse();
+  const isNew = e => _isNewLine(e.sequence_number) && !_isMine(e);
+  const draw = () => {
+    if (gid !== currentGameId || !logDiv.isConnected) return;
+    const level = tmJournalLevel(gid);
+    const title = qs('.section-title', logDiv);
+    title.textContent = 'Game journal';
+    _newBadge(logDiv, allDesc.filter(e => tmLogLevel(e.action_type) <= level));
+    renderTmJournal(qs('#log-entries, #log-entries-obs', logDiv), oldestFirst, {
+      gameId: gid, buildLine: buildEl, isNew, isStruck: seq => struck.has(seq),
+      tagCard: (e, html) => _tmTagCardsInLog(e, html), onLevel: draw,
+    });
+  };
+  draw();
+  if (allDesc.length) {
+    const expandBtn = el('button', 'btn-ghost btn-sm log-expand-btn');
+    expandBtn.style.cssText = 'margin-top:.5rem;width:100%';
+    expandBtn.textContent = `Search the whole journal (${allDesc.length} entries)`;
+    expandBtn.addEventListener('click', () => openFullLogModal(allDesc, buildEl));
     logDiv.appendChild(expandBtn);
   }
 }

@@ -2480,3 +2480,40 @@ body.tm-shell-on .castle-header { position: static; }
 .hand-card-img { display: none; }
 .tm-shell-hand .hand-card-img { display: block; width: 100%; max-width: 210px; margin: 0 auto .45rem; border-radius: 8px;
   box-shadow: 0 2px 6px rgba(0,0,0,.18); }
+
+/* ==================================================== TM: the journal by level and by impulse (tm-journal.js) */
+.tmj-levels { display: flex; align-items: center; gap: .25rem; margin: 0 0 .55rem; flex-wrap: wrap; }
+.tmj-levels-label { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-faint); margin-right: .2rem; }
+.tmj-level { font: inherit; font-size: .76rem; padding: .12rem .6rem; border: 1px solid var(--line-strong); background: var(--paper);
+  color: var(--ink-soft); cursor: pointer; border-radius: 0; margin-left: -1px; }
+.tmj-level:first-of-type { border-radius: 999px 0 0 999px; margin-left: 0; }
+.tmj-level:last-of-type { border-radius: 0 999px 999px 0; }
+.tmj-level:hover { background: var(--paper-deep); }
+.tmj-level.is-on { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.tmj-list { display: flex; flex-direction: column; gap: .3rem; }
+.tmj-turn { font-family: var(--serif); font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--rubric); margin: .45rem 0 .05rem; display: flex; align-items: center; gap: .5rem; }
+.tmj-turn::after { content: ''; flex: 1; border-top: 1px solid var(--line-strong); }
+.tmj-list > .tmj-turn:first-child { margin-top: 0; }
+.tmj-group { border: 1px solid var(--line); border-left: 3px solid var(--pc, var(--line-strong)); border-radius: 6px; background: var(--vellum); }
+.tmj-group.tmj-phase { --pc: var(--ink-faint); background: var(--paper); }
+.tmj-group.is-current { border-color: var(--line-strong); border-left-color: var(--pc, var(--ink)); box-shadow: var(--lift-1); }
+.tmj-head { display: flex; align-items: baseline; gap: .4rem; padding: .32rem .5rem; cursor: pointer; list-style: none; font-size: .82rem; line-height: 1.35; }
+.tmj-head::-webkit-details-marker { display: none; }
+.tmj-head::before { content: '▸'; color: var(--ink-faint); font-size: .7rem; flex: 0 0 auto; transition: transform .12s; }
+.tmj-group[open] > .tmj-head::before { transform: rotate(90deg); }
+.tmj-head:hover { background: var(--paper-deep); }
+.tmj-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.tmj-n { font-weight: 700; color: var(--ink); white-space: nowrap; }
+.tmj-phase .tmj-n { font-family: var(--serif); font-size: .9rem; }
+.tmj-sum { color: var(--ink-soft); }
+.tmj-power { display: inline-flex; align-items: center; gap: .25rem; font-weight: 600; white-space: nowrap; }
+.tmj-dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--pc); display: inline-block; }
+.tmj-state { margin-left: .3rem; color: var(--ok); font-weight: 700; font-size: .78rem; }
+.tmj-state.is-live { color: #fff; background: var(--ok); border-radius: 999px; padding: 0 .4rem; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; }
+.tmj-count { flex: 0 0 auto; font-size: .68rem; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.tmj-fresh { flex: 0 0 auto; font-size: .66rem; font-weight: 600; padding: 0 .4rem; border-radius: 999px; background: #c98a1b; color: #fff; }
+.tmj-lines { padding: 0 .55rem .2rem .9rem; border-top: 1px solid var(--line); }
+.tmj-lines .log-entry { padding: .4rem 0; }
+.tmj-empty { font-size: .76rem; color: var(--ink-faint); font-style: italic; margin: .35rem 0; }
+.tmj-older { width: 100%; margin-top: .3rem; }
