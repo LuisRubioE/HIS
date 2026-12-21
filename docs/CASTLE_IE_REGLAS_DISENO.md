@@ -6,7 +6,7 @@ proyecto apruebe este documento** y resuelva las decisiones que cada fase necesi
 Anexo: `docs/CASTLE_IE_REGLAS_CATALOGO.md`, el catálogo de investigación (en inglés): la secuencia de juego
 completa, 257 reglas catalogadas una a una con su estado en el código, 45 ambigüedades del reglamento y las 15
 clases de error de la primera versión de TM. Los identificadores que cita este documento (A-2, H-17, K-1...) y
-los números de ambigüedad (#1 a #45) son los del catálogo.
+los números de ambigüedad del catálogo (1 a 45) se convierten aquí en IE-R1 a IE-R45 (sección 8).
 
 ---
 
@@ -135,7 +135,7 @@ ie_seq = {
   (sección 11) y la invariante de la auditoría: nunca hay un estado sin nadie a quien esperar y sin transición
   posible.
 - **La guerra es un estado anidado** dentro de la Fase de Acción (12.17.2). Al terminar, la secuencia vuelve al
-  impulso que toque según la decisión #19.
+  impulso que toque según la decisión IE-R19.
 - **La Gran Guerra** sustituye a las fases del turno: el Estallido una vez, y después Planificación, Maniobra e
   Invierno hasta seis veces (24.1).
 - El avance de turno manual que ya existe (`advance_turn_manually`) **pasa a ser una transición** más: ejecuta
@@ -148,7 +148,7 @@ ie_seq = {
 - **Cada acción gasta del libro** su coste de la tabla 12.1, con las rebajas de cartas en vigor (P6).
   - Las acciones «una vez por impulso» (12.5, 12.6 y 12.11 por espacio) se marcan en `once`.
   - El CP Chain (12.14) añade cartas al libro, con el tope de dos cartas y el de 4 CP en una sola acción
-    (decisión #8).
+    (decisión IE-R8).
   - La Industrialización (12.13) es una acción que consume una carta entera, una por turno.
 - **«Terminar impulso»** es explícito, como en TM. Los CP sin gastar se pierden, y el diálogo lo advierte.
 - **En guerra**, el libro es el presupuesto de guerra (14.3), con 1 CP por impulso de maniobra (15.0). En la
@@ -286,7 +286,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - las acciones especiales de Austria (G-14);
   - el apilamiento como aviso (D-11, D-13) y las bases navales (D-8).
   - Todo gasta del libro de CP, que desde aquí deja de ser declarado y pasa a ser calculado.
-- **Decisiones**: #8, #9, #12 y #13.
+- **Decisiones**: IE-R8, IE-R9, IE-R12 e IE-R13.
 - **Pruebas**:
   - por acción, coherencia entre menú y servidor (P1);
   - excepciones de cartas, por carta;
@@ -301,7 +301,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - el desplazamiento de 5.7, automático con elección cuando la hay (D-14), y el de LoC rota en paz (D-15);
   - la LoC de la influencia (F-2);
   - la dominación de Flashpoints calculada (K-7), si hay umbrales.
-- **Decisiones**: #10, #28 y #29.
+- **Decisiones**: IE-R10, IE-R28 e IE-R29.
 - **Pruebas**: las tablas por pares (P5); la LoC en tableros diseñados a mano; los ejemplos del reglamento.
 - **Salida**: cero discrepancias entre la LoC del servidor y la que trazan a mano dos jugadores de IE en 10
   posiciones reales de staging.
@@ -315,7 +315,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
     como el permiso de paso de los estrechos en TM);
   - el sobreapilamiento (D-12) y los rebeldes que detienen (D-16);
   - la pacificación con su tirada y su marcador (F-6).
-- **Decisiones**: #11.
+- **Decisiones**: IE-R11.
 - **Salida**: como IE-2, con el movimiento en «avisa» durante al menos dos partidas reales.
 
 ### IE-5: la guerra (XL, en tres partes)
@@ -342,7 +342,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - desmovilización y bloqueo (H-40, H-41);
   - las características nacionales de fin de guerra (H-42, H-43, N-4);
   - el intercambio de treguas (G-13).
-- **Decisiones**: #1 a #6, #17, #19, #23 a #27, #34 a #36.
+- **Decisiones**: IE-R1 a IE-R6, IE-R17, IE-R19, IE-R23 a IE-R27 e IE-R34 a IE-R36.
 - **Pruebas**:
   - la máquina de guerra, paso a paso;
   - el bot declara guerras y las lleva hasta la paz;
@@ -362,7 +362,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - Italia y Polonia (L-4 a L-9);
   - la estabilidad automática (N-1 a N-4);
   - las características nacionales pendientes (R-1 a R-6, B-2, B-7).
-- **Decisiones**: #30 a #33 y #37.
+- **Decisiones**: IE-R30 a IE-R33 e IE-R37.
 - **Salida**: la Fase Final completa sin pasos «a mano» en dos partidas reales.
 
 ### IE-7: Tensión Mundial, Crisis y Gran Guerra (XL; depende de la Tabla de Crisis)
@@ -371,7 +371,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - la tirada de crisis y sus resultados (P-1 a P-5);
   - el Estallido completo (Q-1 a Q-7);
   - los turnos de la GW: Planificación, Maniobra con trincheras e Invierno con guerras coloniales (Q-8 a Q-31).
-- **Decisiones**: #7 y #38 a #42.
+- **Decisiones**: IE-R7 e IE-R38 a IE-R42.
 - **Recomendación**: **antes de empezar IE-7, revisar si compensa**. La Gran Guerra es la parte más larga,
   depende de datos que hoy no tenemos y quizá se juegue en pocas partidas. Puede bastar con automatizar la
   contabilidad (presupuestos, orden, trincheras como marcadores) y dejar el resto en «avisa».
@@ -384,7 +384,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - la victoria de la GW (O-5, O-6);
   - la victoria automática (O-7);
   - los empates (O-8).
-- **Decisiones**: #43 y #45.
+- **Decisiones**: IE-R45 (las condiciones de cada NG, al clasificar las cartas).
 - **Nota**: es independiente de IE-2 a IE-7. **Si la mesa de IE lo valora más**, puede adelantarse justo
   después de IE-1, en cuanto estén los textos de los NG.
 
