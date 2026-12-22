@@ -1740,3 +1740,22 @@ ventana, aunque no las tuviera y aunque aún no estuvieran en juego (Mercenary M
 `/tm/engagement/mine` devuelve también para él solo las que tiene y ya entraron (`windows.ENTERS`), y el formulario
 de milicias solo aparece si tiene alguna. El servidor ya rechazaba jugar una carta que no está en la mano; esto
 era solo lo que se mostraba. El moderador, cuando responde por otro, sigue viendo la lista entera.
+
+## 60. TM: Nobles Return Home y Mercenary Militias validadas en la batalla; 💰 en las píldoras (22 de diciembre)
+
+En la ventana de una batalla o de un asalto, las dos cartas se aplicaban tal como las declaraba el jugador.
+Ahora `battle.check_resp` las comprueba contra su texto **antes** de gastar la carta (si se rechaza, la carta
+sigue en la mano):
+- **Nobles Return Home (TM-053)**, cualquier jugador: solo milicias; de una pila, la mitad redondeando arriba; de
+  otra pila en otro espacio, hasta dos; no añade nada.
+- **Mercenary Militias (TM-061), primera opción**, cualquier jugador: 4 milicias de una de sus potencias en un
+  espacio que controla o con unidades suyas no sitiadas (`events._merc_spaces`, la misma regla que fuera de
+  batalla); si la reserva no tiene cuatro, las que haya.
+- **Segunda opción**: solo en batalla campal (no en asalto) y solo un jugador de uno de los dos bandos; hasta cinco
+  milicias de las potencias del otro bando en el espacio de la batalla cambian de lado, con el mismo número de
+  milicias suyas.
+
+El panel pide cada carta con su forma: las pilas de milicia para Nobles Return Home y, para Mercenary Militias,
+«añadir 4 en…» o «cambiar de lado N de…» (esta solo si el jugador está en la batalla campal).
+
+Las píldoras de arriba muestran los recursos en mano con 💰 en vez de «res»; el desglose sigue en el tooltip.

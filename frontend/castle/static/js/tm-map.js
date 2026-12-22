@@ -1460,6 +1460,59 @@ const ENG_CARD = { 'TM-059': 'Torrential Rains', 'TM-048': 'Ambush', 'TM-054': '
   'TM-053': 'Nobles Return Home', 'TM-061': 'Mercenary Militias', 'TM-051': 'Leadership', 'TM-062': 'Witchcraft',
   'TM-042': 'Arquebusiers', 'TM-043': 'Favorable Terrain', 'TM-044': 'Fierce Defense', 'TM-045': 'Heavy Cavalry', 'TM-046': 'Surprise Attack',
   'TM-052': 'Master of Siege Artillery', 'TM-056': 'Sack', 'TM-057': 'Sea Fog', 'TM-047': 'Admiralty', 'TM-001': 'The Alhambra of Granada' };
+// Nobles Return Home (53) and Mercenary Militias (61) in a battle's or an assault's window:
+// what each card's text allows (the server checks it again, battle.check_resp; 22 Dec 2026)
+function militiaStacks() {     // [{space, cls, power, n}] of every stack with militia
+  const out = {};
+  S.markers.filter(m => m.kind === 'unit' && m.face === 'M').forEach(m => {
+    const k = `${m.space}#${clsOf(m)}`;
+    out[k] = out[k] || { space: m.space, cls: clsOf(m), power: (cat(m.ctype) || {}).power, n: 0 };
+    out[k].n += Number(m.v) || 0;
+  });
+  return Object.values(out).filter(x => x.cls && x.cls.endsWith('|M'));
+}
+function respForm(st, cards, who) {
+  const stacks = militiaStacks(), b = st.battle || {};
+  const stOpt = (x) => `<option value="${ESC(x.space)}#${ESC(x.cls)}">${ESC(placeName(x.space))}: ${ESC(powerName(x.power))} (${x.n} militia)</option>`;
+  let h = '';
+  if (cards.includes('TM-053')) {
+    h += `<div class="text-xs"><strong>Nobles Return Home:</strong> half (rounded up) of the militia of <select id="tm-nrh-1">${stacks.map(stOpt).join('')}</select>
+      and up to two from <select id="tm-nrh-2"><option value="">(no second stack)</option>${stacks.map(stOpt).join('')}</select> go home.</div>`;
+  }
+  if (cards.includes('TM-061')) {
+    const mine = Object.keys(S.def.powers).filter(q => playerOf(q) === who);
+    const places = [...new Set([st.to, ...S.markers.filter(m => m.kind === 'unit' && mine.includes((cat(m.ctype) || {}).power)).map(m => m.space)])].filter(Boolean);
+    const side = b.att && b.att.player === who ? 'att' : (b.def && (b.def.players || []).includes(who) ? 'def' : null);
+    const canSwitch = st.step === 'b_resp' && side;
+    const foes = canSwitch ? stacks.filter(x => x.space === st.to && (b[side === 'att' ? 'def' : 'att'].powers || []).includes(x.power)) : [];
+    const myBattle = canSwitch ? (b[side].powers || []).filter(q => mine.includes(q)) : [];
+    h += `<div class="text-xs"><strong>Mercenary Militias:</strong>
+      <label><input type="radio" name="tm-mm" value="add" checked> add 4 militia of <select id="tm-mm-pw">${mine.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select>
+      to <select id="tm-mm-sp">${places.map(x => `<option value="${ESC(x)}">${ESC(placeName(x))}</option>`).join('')}</select> (a space you control, or with your units not under siege)</label>
+      ${canSwitch && foes.length && myBattle.length ? `<br><label><input type="radio" name="tm-mm" value="switch"> switch <input type="number" id="tm-mm-n" min="1" max="5" value="1" style="width:3.2rem">
+        of <select id="tm-mm-foe">${foes.map(stOpt).join('')}</select> to <select id="tm-mm-mine">${myBattle.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select> (up to five, this field battle)</label>` : ''}</div>`;
+  }
+  return h;
+}
+function respData(box, st, nid) {
+  const v = (id) => box.querySelector(id)?.value || '';
+  const split = (x) => { const [space, cls] = x.split('#'); return { space, cls }; };
+  const count = (x) => (militiaStacks().find(m => m.space === x.space && m.cls === x.cls) || { n: 0 }).n;
+  if (nid === 'TM-053') {
+    const out = [];
+    if (v('#tm-nrh-1')) { const a = split(v('#tm-nrh-1')); out.push(Object.assign(a, { n: Math.ceil(count(a) / 2) })); }
+    if (v('#tm-nrh-2')) { const a = split(v('#tm-nrh-2')); out.push(Object.assign(a, { n: Math.min(2, count(a)) })); }
+    return { remove: out, add: [] };
+  }
+  if (nid === 'TM-061') {
+    if (box.querySelector('input[name="tm-mm"]:checked')?.value === 'switch') {
+      const n = parseInt(v('#tm-mm-n'), 10) || 0, foe = split(v('#tm-mm-foe'));
+      return { option: 'switch', remove: [Object.assign(foe, { n })], add: [{ space: st.to, power: v('#tm-mm-mine'), n }] };
+    }
+    return { option: 'add', remove: [], add: [{ space: v('#tm-mm-sp'), power: v('#tm-mm-pw'), n: 4 }] };
+  }
+  return {};
+}
 const ENG_WINDOW_CARD = { rains: ['TM-059'], ambush: ['TM-048'], organized: ['TM-054'], pursuit: ['TM-050'] };
 const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', intercept: 'Interception (13.2)',
   ambush: 'The interception failed: Ambush? (any player)', avoid: 'Avoid battle (13.3)',
@@ -2103,9 +2156,7 @@ function renderEngage() {
       if (st.step === 'b_after' || st.step === 'a_after') ctl += `<div class="text-xs">Leadership: <label><input type="radio" name="tm-lead" value="reroll" checked> reroll the dice that missed (hit on 5-6)</label>
         <label><input type="radio" name="tm-lead" value="leader"> add a leader's Battle Rating + 1 hits (he leaves the game):</label>
         <select id="tm-lead-id">${S.markers.filter(m => m.kind === 'leader' && m.space === st.to).map(m => `<option value="${m.id}">${ESC(leaderOf(m.id)?.name || m.id)}</option>`).join('')}</select></div>`;
-      if ((st.step === 'b_resp' || st.step === 'a_resp') && (cards || []).length) ctl += `<div class="text-xs">If you play one: militia to take off <select id="tm-rm-sp">${[...new Set(S.markers.filter(m => m.kind === 'unit' && m.face === 'M').map(m => m.space))].map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select>
-        <input id="tm-rm-cls" placeholder="class (e.g. castile|inf|M)" style="width:11rem"> × <input type="number" id="tm-rm-n" min="0" value="0" style="width:3.5rem">
-        · militia to add <input type="number" id="tm-add-n" min="0" value="0" style="width:3.5rem"> in ${ESC(placeName(st.to))} for <select id="tm-add-pw">${Object.keys(S.def.powers).map(k => `<option value="${k}">${ESC(powerName(k))}</option>`).join('')}</select></div>`;
+      if ((st.step === 'b_resp' || st.step === 'a_resp') && (cards || []).length) ctl += respForm(st, cards, answerFor);
     } else if (ask === 'intercept') {
       ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng')}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="intercept">Try to intercept (2D6 + leader, 9+)</button> <button class="btn-secondary btn-sm" data-eng="decline">Do not intercept</button></span>`;
@@ -2203,11 +2254,7 @@ function renderEngage() {
       body.data.nid = b.dataset.nid;
       if (st.step === 'n_after') body.data.side = box.querySelector('input[name="tm-adm"]:checked')?.value;
       if (b.dataset.nid === 'TM-051') { body.data.option = box.querySelector('input[name="tm-lead"]:checked')?.value; body.data.leader = box.querySelector('#tm-lead-id')?.value; }
-      if (st.step === 'b_resp' || st.step === 'a_resp') {
-        const n = parseInt(box.querySelector('#tm-rm-n')?.value, 10) || 0, k = parseInt(box.querySelector('#tm-add-n')?.value, 10) || 0;
-        body.data.remove = n ? [{ space: box.querySelector('#tm-rm-sp').value, cls: box.querySelector('#tm-rm-cls').value.trim(), n }] : [];
-        body.data.add = k ? [{ space: st.to, power: box.querySelector('#tm-add-pw').value, n: k }] : [];
-      }
+      if (st.step === 'b_resp' || st.step === 'a_resp') Object.assign(body.data, respData(box, st, b.dataset.nid));
     } else if (a === 'intercept') body.data.picks = readPicks(box, pend.avail, 'eng');
     else if (a === 'avoid') { body.data.picks = readPicks(box, pend.avail, 'eng'); body.data.to = dest; }
     else if (a === 'combat') { body = { action: 'card', data: { nid: box.querySelector('#tm-eng-cc').value } }; }

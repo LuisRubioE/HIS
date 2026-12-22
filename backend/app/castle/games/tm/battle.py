@@ -849,6 +849,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused("That card is not in your hand")
         if step == "b_cancel" and ctx.get("by") == player:
             raise E.Refused("You cannot cancel your own card")
+        if step == "b_resp":
+            data = check_resp(port, st, player, nid, data)      # before the card is spent
         name = port.play_out(player, nid)
         port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step, "data": data})
         return _card_played(port, st, player, nid, data)
@@ -1069,6 +1071,84 @@ def apply_combat_card_effects(port, st: dict, side: str, nid: str, back: str) ->
         b["back"] = back
         port.log("tm_battle_heavy_cavalry", {"id": st["id"], "player": player, "units": n})
         _queue_losses(port, st, other, n, first_cav=False, then="b_pre_losses_done")
+
+
+def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
+    """Nobles Return Home (TM-053) and Mercenary Militias (TM-061) in a battle's or an
+    assault's window, checked against their texts before the card is spent (the owner,
+    22 Dec 2026: they used to be applied as stated). Returns data with remove/add
+    normalised.
+      TM-053: "Remove half (rounding up) of the militias from one stack of your choice and
+        up to two militia units from another stack of your choice": militia only, the
+        first stack's half rounded up, at most two from a stack in another space; nothing added.
+      TM-061, first option: "Add 4 of your power's militias to a single space ... under your
+        control or it must contain a stack of your units that are not under siege" (as many
+        as the pool still has); any player.
+      TM-061, second option: "Up to five of your opponent's militias in the current field
+        battle switch sides": a field battle only, a player of one of its sides, militia of
+        the other side's powers in the battle space, the same number of his own added there."""
+    import math
+    from . import events as EV
+    gv = port.gv()
+    remove = [dict(r, n=int(r.get("n") or 0)) for r in (data.get("remove") or []) if int(r.get("n") or 0) > 0]
+    add = [dict(a, n=int(a.get("n") or 0)) for a in (data.get("add") or []) if int(a.get("n") or 0) > 0]
+    militia = lambda sid, cls: sum(int(m.get("v") or 0) for m in E._ms(gv)
+                                   if m.get("kind") == "unit" and m.get("space") == sid and sp._cls(m) == cls)
+    if nid == "TM-053":
+        if add:
+            raise E.Refused("Nobles Return Home only sends militia home: it adds none")
+        if not remove or len(remove) > 2:
+            raise E.Refused("Nobles Return Home: one stack, and up to two militia from another")
+        for i, r in enumerate(remove):
+            if not str(r.get("cls") or "").endswith("|M"):
+                raise E.Refused("Nobles Return Home removes only militia")
+            have = militia(r.get("space"), r["cls"])
+            want = math.ceil(have / 2) if i == 0 else min(2, have)
+            if r["n"] != want:
+                raise E.Refused(f"Nobles Return Home: {want} militia from {mv.place_name(r.get('space'))} "
+                                + ("(half, rounded up)" if i == 0 else "(up to two from the second stack)"))
+        if len(remove) == 2 and remove[0].get("space") == remove[1].get("space"):
+            raise E.Refused("Nobles Return Home: the second stack must be in another space")
+        return dict(data, remove=remove, add=[])
+    if nid != "TM-061":
+        return data
+    option = data.get("option") or ("switch" if remove else "add")
+    if option == "add":
+        if remove or len(add) != 1:
+            raise E.Refused("Mercenary Militias, first option: add 4 of your militia to a single space")
+        a = add[0]
+        if (a.get("space"), a.get("power")) not in EV._merc_spaces(gv, port.turn(), player):
+            raise E.Refused("Mercenary Militias: the space must be under your control or hold your units "
+                            "not under siege, and the militia of one of your powers")
+        cls = f"{a['power']}|inf|M"
+        t = militia(a["space"], cls)
+        n = next((k for k in (4, 3, 2, 1) if sp._remake(E._ms(gv), cls, [(a["space"], t + k)]) is not None), 0)
+        if not n:
+            raise E.Refused("The pool has no militia counters left for that")
+        return dict(data, option="add", remove=[], add=[dict(a, n=n)])
+    if option != "switch":
+        raise E.Refused("Mercenary Militias: add 4 militia, or switch an opponent's militia")
+    b = st.get("battle") or {}
+    if st.get("step") != "b_resp":
+        raise E.Refused("Mercenary Militias, second option: only in a field battle")
+    side = "att" if player == (b.get("att") or {}).get("player") else ("def" if player in ((b.get("def") or {}).get("players") or []) else None)
+    if side is None:
+        raise E.Refused("Mercenary Militias, second option: only a player in this battle switches his opponent's militia")
+    other = "def" if side == "att" else "att"
+    where = st.get("to")
+    total = sum(r["n"] for r in remove)
+    if not remove or total > 5:
+        raise E.Refused("Mercenary Militias: up to five of your opponent's militia switch sides")
+    for r in remove:
+        q = str(r.get("cls") or "").split("|")[0]
+        if r.get("space") != where or not str(r.get("cls") or "").endswith("|M") or q not in (b[other].get("powers") or []):
+            raise E.Refused("Mercenary Militias: only your opponent's militia in this battle switch sides")
+        if r["n"] > militia(where, r["cls"]):
+            raise E.Refused("Mercenary Militias: your opponent has not that many militia here")
+    if len(add) != 1 or add[0].get("space") != where or add[0].get("power") not in (b[side].get("powers") or []) \
+            or add[0]["n"] != total:
+        raise E.Refused(f"Mercenary Militias: add {total} militia of your power in the battle, as many as switched")
+    return dict(data, option="switch", remove=remove, add=add)
 
 
 def _adjust(gv, remove: list, add: list) -> dict:

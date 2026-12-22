@@ -214,3 +214,50 @@ def test_tordesillas(new_game, db):
     assert OP.piracy_cp(gv, "spain", "portugal") == 3 and OP.piracy_cp(gv, "spain", "france") is None
     de.tm_tordesillas(db, game, 4, 4, None, "t")                                    # the VP only once
     assert len([x for x in game.game_variables["tm_vp"]["store"]["portugal"] if x["type"] == "vp_tordesillas"]) == 1
+
+
+def test_nobles_and_mercenaries_in_a_battle_are_checked_against_their_texts():
+    """In a battle's window (battle.check_resp, the owner, 22 Dec 2026): before, the units were
+    applied as the player stated them."""
+    import math
+    from app.castle.games.tm import battle as B, engagement as E
+    gv = _gv()
+    _mil(gv, "toledo", "castile", 3)
+    _mil(gv, "burgos", "castile", 3)
+    port = FakeHands(gv)
+    st = {"step": "b_resp", "to": "toledo",
+          "battle": {"att": {"player": "france", "powers": ["france"]}, "def": {"players": ["spain"], "powers": ["castile"]}}}
+    t = _militia(gv, "toledo", "castile")
+
+    def refused(player, nid, data):
+        try:
+            B.check_resp(port, st, player, nid, data)
+        except E.Refused:
+            return True
+        return False
+
+    # Nobles Return Home: half rounded up of one stack, up to two of another, militia only, nothing added
+    ok = B.check_resp(port, st, "portugal", "TM-053", {"remove": [{"space": "toledo", "cls": "castile|inf|M", "n": math.ceil(t / 2)}]})
+    assert ok["add"] == []
+    assert refused("portugal", "TM-053", {"remove": [{"space": "toledo", "cls": "castile|inf|M", "n": t}]})
+    assert refused("portugal", "TM-053", {"remove": [{"space": "toledo", "cls": "castile|inf|M", "n": math.ceil(t / 2)}],
+                                          "add": [{"space": "toledo", "power": "portugal", "n": 2}]})
+    # Mercenary Militias, second option: only a side of the field battle, the opponent's militia there, five at most
+    sw = {"option": "switch", "remove": [{"space": "toledo", "cls": "castile|inf|M", "n": 2}],
+          "add": [{"space": "toledo", "power": "france", "n": 2}]}
+    assert B.check_resp(port, st, "france", "TM-061", sw)["option"] == "switch"
+    assert refused("portugal", "TM-061", sw)                                   # not in this battle
+    assert refused("france", "TM-061", dict(sw, add=[{"space": "toledo", "power": "france", "n": 3}]))   # not as many
+    assert refused("france", "TM-061", dict(sw, remove=[{"space": "burgos", "cls": "castile|inf|M", "n": 2}]))
+    assert refused("france", "TM-061", dict(sw, remove=[{"space": "toledo", "cls": "castile|inf|M", "n": 6}],
+                                            add=[{"space": "toledo", "power": "france", "n": 6}]))
+    assault = dict(st, step="a_resp")
+    try:
+        B.check_resp(port, assault, "france", "TM-061", sw)
+        assert False, "switching is for a field battle only"
+    except E.Refused:
+        pass
+    # first option: 4 militia of his power in a space he controls or with his units out of a siege
+    ok = B.check_resp(port, st, "spain", "TM-061", {"option": "add", "add": [{"space": "cordoba", "power": "castile", "n": 9}]})
+    assert ok["add"][0]["n"] == 4
+    assert refused("spain", "TM-061", {"option": "add", "add": [{"space": "cordoba", "power": "france", "n": 4}]})

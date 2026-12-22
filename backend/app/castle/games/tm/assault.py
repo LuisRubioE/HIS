@@ -603,6 +603,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused("You cannot cancel your own card")
         if not port.holds(player, nid):
             raise E.Refused("That card is not in your hand")
+        if step == "a_resp":
+            data = B.check_resp(port, st, player, nid, data)    # before the card is spent
         name = port.play_out(player, nid)
         port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step})
         return _card(port, st, player, nid, data)

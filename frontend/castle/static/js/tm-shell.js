@@ -158,7 +158,7 @@ export function renderTmPills(game, { who = [], vp = null, me = null, onVp = nul
         title="${esc(LABEL[f])}${user ? ` · ${esc(user)}` : ''}${now ? ' · acting now' : ''}${passed ? ' · passed' : ''}">
       <span class="tm-pill-dot"></span><span class="tm-pill-who"><span class="tm-pill-name">${esc(LABEL[f])}</span>${user ? `<span class="tm-pill-user">${esc(user)}</span>` : ''}</span>
       ${v != null ? `<button type="button" class="tm-pill-vp" data-vp="${f}" title="${esc(LABEL[f])}: Power Board and VP">${v}</button>` : ''}
-      <span class="tm-pill-cards" title="Cards in hand">${cards} 🂠</span>${nres ? `<span class="tm-pill-res" title="Resources: ${esc(resTitle)}">${nres} res</span>` : ''}</span>`;
+      <span class="tm-pill-cards" title="Cards in hand">${cards} 🂠</span>${nres ? `<span class="tm-pill-res" title="Resources in hand: ${esc(resTitle)}">${nres} 💰</span>` : ''}</span>`;
   }).join('');
   box.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => onVp && onVp(b.dataset.vp)));
 }
