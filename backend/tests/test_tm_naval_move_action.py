@@ -132,3 +132,62 @@ def test_on_turn_1_the_menu_offers_france_and_catalonia_as_one_navy():
     st, e, _w = I.spend(st, 1, "france", "naval_move", fleet=I.fleet_of("france", ["catalonia"], 1),
                         start="barcelona", arrive="gulf_of_lion")
     assert e["cp"] == 0                                                     # the Catalan ships join it
+
+
+def test_the_map_offers_a_free_naval_move_in_an_impulse_with_no_cp(new_game, admin_api, player_api, db):
+    """Overseas Kingdom's first option gives no CP and 2 free naval moves: the map lit the
+    Sea Zones as "needs 1 CP, 0 left" and the Portuguese player could not move (22 Dec 2026)."""
+    import json
+    (pa, sa), _ = _two_ports()
+    port = next(s for s, sp in sorted(D["spaces"].items()) if sp.get("ports") and sp.get("home") == "portugal")
+    gv = {"tm_board": True, "tm_markers": copy.deepcopy(D["initial"])}
+    gv["tm_markers"] += [{"kind": "unit", "space": port, "ctype": "portugal.ns", "v": 1, "face": "S"}]
+    gid = new_game("tm")["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, gid)
+    game = db.query(cm.CastleGame).get(gid)
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables)
+    st, _ = I.note(gv.get("tm_impulse"), turn, "portugal", "event", set(), card="TM-003", cp=0)
+    gv["tm_impulse"] = I.grant(st, turn, "portugal", "Overseas Kingdom", naval_move=2)
+    from app.castle import deck_engine as de
+    de._tm_save_gv(db, game, gv)
+    db.commit()
+    portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
+    picks = [{"cls": "portugal|ns|S", "n": 1}]
+    t = portugal("GET", f"/games/{gid}/tm/move-targets",
+                 params={"from": port, "picks": json.dumps(picks), "faction": "portugal"}).json()["targets"]
+    zones = [x for x in t if x["to"] in MC.ports_of(port)]
+    assert zones and all(x["cost"] == 0 and not x["why"] for x in zones), zones
+    zone = zones[0]["to"]
+    r = portugal("POST", f"/games/{gid}/tm/move", json={"from": port, "to": zone, "picks": picks},
+                 params={"faction": "portugal"}).json()
+    assert r.get("text") or r.get("engagement"), r
+    left = I.grants_of(db.query(cm.CastleGame).get(gid).game_variables["tm_impulse"], turn, "portugal")
+    assert left["naval_move"] == 1
+
+
+def test_a_player_moves_a_nao_from_the_built_naos_box_to_ocean_zone_1(new_game, admin_api, player_api, db):
+    """16.1: the Built Naos box is adjacent to Ocean Zone 1; the page offered no destination
+    for a new Portuguese Nao (22 Dec 2026). The server takes the move."""
+    from app.castle.games.tm import moves as mv
+    nid = next(n["id"] for n in mv.raw().get("naos", []) if n.get("power") == "portugal")
+    gv = {"tm_board": True, "tm_markers": [m for m in copy.deepcopy(D["initial"]) if not (m.get("kind") == "nao" and m.get("id") == nid)]}
+    gv["tm_markers"].append({"kind": "nao", "id": nid, "space": "built_naos"})
+    gid = new_game("tm")["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    from tests.conftest import tm_headlines_over
+    tm_headlines_over(db, gid)
+    game = db.query(cm.CastleGame).get(gid)
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables)
+    st, _ = I.note(gv.get("tm_impulse"), turn, "portugal", "event", set(), card="TM-003", cp=0)
+    gv["tm_impulse"] = I.grant(st, turn, "portugal", "Overseas Kingdom", naval_move=2)
+    from app.castle import deck_engine as de
+    de._tm_save_gv(db, game, gv)
+    db.commit()
+    portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
+    r = portugal("POST", f"/games/{gid}/tm/move", params={"faction": "portugal"},
+                 json={"from": "built_naos", "to": "ocean_1", "picks": [{"item": {"kind": "nao", "id": nid}}]}, ok=False)
+    assert r.status_code == 200, r.text

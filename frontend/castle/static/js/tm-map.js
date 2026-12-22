@@ -239,6 +239,9 @@ function neighbours(id, naval) {
   const portTag = (s) => s.riverPort ? `port (only with ${placeName(s.riverPort)}, 16.8)` : 'port';
   const sp = S.def.spaces.find(s => s.id === id);
   if (sp && naval) (sp.ports || []).forEach(z => add(z, portTag(sp)));
+  // 16.1: the Built Naos box is adjacent to Ocean Zone 1 (exploration.border on the server); a
+  // Portuguese player's new Nao had nowhere to go (22 Dec 2026)
+  if (id === 'built_naos' && naval) add('ocean_1', 'sea');
   if (isSea(id)) {
     S.def.spaces.forEach(s => { if ((s.ports || []).includes(id)) add(s.id, portTag(s)); });
     S.def.seaAdjacency.forEach(a => {

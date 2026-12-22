@@ -1759,3 +1759,14 @@ El panel pide cada carta con su forma: las pilas de milicia para Nobles Return H
 «añadir 4 en…» o «cambiar de lado N de…» (esta solo si el jugador está en la batalla campal).
 
 Las píldoras de arriba muestran los recursos en mano con 💰 en vez de «res»; el desglose sigue en el tooltip.
+
+## 61. TM: los movimientos navales gratis y la Nao del Built Naos box, desde el mapa (22 de diciembre)
+
+Un jugador portugués jugó Overseas Kingdom como evento (primera opción: sin PC, 2 movimientos navales gratis) y no
+pudo mover nada:
+- **Los barcos.** `move-targets` devolvía para cada Sea Zone el costo base (1 PC) y la página lo comparaba con los PC
+  que le quedaban al impulso (0): «needs 1 CP, 0 left». El servidor habría aceptado el movimiento gratis. Ahora
+  `move-targets` devuelve el costo real en ese momento (`impulses.cp_now`, el mismo cálculo que `may_spend`):
+  0 con un movimiento gratis del evento o con un barco que se une al Naval Move ya abierto (16.1).
+- **La Nao del Built Naos box.** La página no conocía la única conexión de la casilla, Ocean Zone 1 (el servidor
+  sí: `exploration.border`), y no ofrecía destino; solo el moderador podía moverla con «anywhere else». Ya lo ofrece.

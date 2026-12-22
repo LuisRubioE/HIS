@@ -2009,7 +2009,21 @@ def tm_move_targets(
     turn = game.current_turn or 1
     if not player or not tm_check.action_phase(gv, turn):
         return {"targets": []}
-    return {"targets": tm_check.targets(gv, turn, from_, pk, impulse=impulses_of(db, game, player))}
+    out = tm_check.targets(gv, turn, from_, pk, impulse=impulses_of(db, game, player))
+    from ..games.tm import impulses as tm_imp, moves as tm_moves
+    st = gv.get("tm_impulse")
+    if pk and tm_moves.pick_cat(pk[0]) == "naval" and (tm_imp.impulse_of(st, turn) or {}).get("player") == player:
+        # what the move really costs now: nothing with a free naval move of an event (Overseas
+        # Kingdom) or for a ship joining the Naval Move just taken; the map compared the base
+        # 1 CP with the CP left and refused it (a Portuguese player, 22 Dec 2026)
+        fleet = tm_imp.fleet_of(player, tm_eng.mover_powers(pk), turn)
+        for t in out:
+            if t.get("cost"):
+                try:
+                    t["cost"] = tm_imp.cp_now(st, turn, player, "naval_move", t["cost"], fleet=fleet, start=from_)
+                except ValueError:
+                    pass
+    return {"targets": out}
 
 
 @router.post("/games/{game_id}/tm/move")

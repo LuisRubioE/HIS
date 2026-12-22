@@ -462,6 +462,15 @@ def responded(state: Optional[dict], turn: int, player: str) -> bool:
     return False
 
 
+def cp_now(state: Optional[dict], turn: int, player: str, action: str, cp: Optional[int],
+           fleet: Optional[str] = None, start: Optional[str] = None) -> int:
+    """What the action would really cost now in the player's impulse: nothing for a free
+    one the event gave, or for a ship joining the Naval Move just taken (16.1)."""
+    import copy
+    _st, entry, _w = spend(copy.deepcopy(state), turn, player, action, cp=cp, fleet=fleet, start=start)
+    return int(entry.get("cp") or 0)
+
+
 def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Optional[int],
               fleet: Optional[str] = None, start: Optional[str] = None) -> Optional[str]:
     """Why the player may not take this action now, the rules enforced (11.0, 11.1),
@@ -475,9 +484,7 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
         return f"It is {who} impulse, not yours: you act in your own impulse, or with a response card (11.0)"
     if imp.get("done"):
         return "You have ended this impulse: its CP are gone (11.1)"
-    import copy
-    _st, entry, _w = spend(copy.deepcopy(state), turn, player, action, cp=cp, fleet=fleet, start=start)
-    need = int(entry.get("cp") or 0)
+    need = cp_now(state, turn, player, action, cp, fleet=fleet, start=start)
     left = budget(state, turn, player)["left"]
     if need > left:
         return f"{ACTIONS[action][0]} costs {need} CP and your impulse has {left} left (11.1)"
