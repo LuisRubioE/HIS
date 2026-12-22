@@ -13,7 +13,7 @@
 //   Everything (ALL) every line: the system lines, the tracks worked out from the map, the
 //             timers and the readiness of each power, the duplicate "impulse n" line.
 
-import { impulseSummary } from './tm-journal.js?v=5';
+import { impulseSummary } from './tm-journal.js?v=6';
 
 // The same three levels as TM (the same ids: the level chosen is kept per game), said for IE
 const LEVELS = [

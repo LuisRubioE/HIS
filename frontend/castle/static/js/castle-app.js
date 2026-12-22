@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=124';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=125';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
 import { renderIeMap, ieBusy } from './ie-map.js?v=24';
 import { renderIeImpulse } from './ie-impulse.js?v=1';
@@ -11,11 +11,11 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
-import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=4';
-import { renderTmDice } from './tm-dice.js?v=1';
+import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=5';
+import { renderTmDice } from './tm-dice.js?v=2';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover } from './ie-shell.js?v=1';
 import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=1';
-import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=5';
+import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=6';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
