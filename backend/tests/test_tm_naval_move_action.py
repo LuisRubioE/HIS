@@ -191,3 +191,20 @@ def test_a_player_moves_a_nao_from_the_built_naos_box_to_ocean_zone_1(new_game, 
     r = portugal("POST", f"/games/{gid}/tm/move", params={"faction": "portugal"},
                  json={"from": "built_naos", "to": "ocean_1", "picks": [{"item": {"kind": "nao", "id": nid}}]}, ok=False)
     assert r.status_code == 200, r.text
+
+
+def test_overseas_kingdom_two_naval_moves_each_moves_the_whole_navy():
+    """Overseas Kingdom: 2 free Naval Moves, each moving every ship one space (16.1). The menu's
+    "Do" opened the first; every stack joins it; a ship that moved again opens the second, free."""
+    st, _ = I.note(None, 2, "portugal", "event", set(), card="TM-003", cp=0)
+    st = I.grant(st, 2, "portugal", "Overseas Kingdom", naval_move=2)
+    st, e, _w = I.spend(st, 2, "portugal", "naval_move", cp=0, fleet="portugal")              # the menu's Do
+    st, e, _w = I.spend(st, 2, "portugal", "naval_move", cp=1, fleet="portugal", start="lisbon", arrive="portuguese")
+    assert e["cp"] == 0 and e["joins"]
+    st, e, _w = I.spend(st, 2, "portugal", "naval_move", cp=1, fleet="portugal", start="porto", arrive="portuguese")
+    assert e["cp"] == 0 and e["joins"]
+    assert I.cp_now(st, 2, "portugal", "naval_move", 1, fleet="portugal", start="portuguese") == 0
+    st, e, w = I.spend(st, 2, "portugal", "naval_move", cp=1, fleet="portugal", start="portuguese", arrive="gulf_of_cadiz")
+    assert e["cp"] == 0 and e.get("free") and not w                                          # the second, free
+    assert I.grants_of(st, 2, "portugal")["naval_move"] == 0
+    assert I.cp_now(st, 2, "portugal", "naval_move", 1, fleet="portugal", start="gulf_of_cadiz") == 1   # a third costs CP

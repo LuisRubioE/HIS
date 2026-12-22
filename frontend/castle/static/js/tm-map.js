@@ -1287,9 +1287,33 @@ function lightMove(back) {
     .then(d => { if (_moveLit.key === key) { _moveLit.list = (d && d.targets) || []; if (_moveLit.list.length) apply(); } })
     .catch(() => { if (_moveLit.key === key) _moveLit.list = []; });
 }
+// A destination the move can never reach, said before the "cannot be undone" dialog (22 Dec 2026:
+// a click on the Built Naos box with squadrons from Lisbon asked for confirmation; the server refused
+// only afterwards). The same reasons as the server's (gameplay._tm_enforce_box_move), and a space or
+// Sea Zone the targets list (movecheck.targets: every place in reach) does not hold.
+function moveRefusal(mv, to) {
+  if (freeEdit()) return null;                       // the moderator moves anything anywhere
+  const picks = mv.picks, naos = picks.filter(p => p.item?.kind === 'nao').length;
+  const expl = (x) => String(x || '').startsWith('ocean_') || x === 'built_naos';
+  const colony = (x) => S.def.settlements.some(t => t.id === x);
+  if ((expl(to) || expl(mv.from)) && naos < picks.length) {
+    return 'Only Naos move on the Exploration Map (16.1); squadrons go to an Ocean Zone and back as escorts (the Send Naval Escort action, the Spring\'s Naval Escort Segment)';
+  }
+  if (naos && !((expl(to) || colony(to)) && (expl(mv.from) || colony(mv.from)))) {
+    return 'Naos move between the Built Naos box, the Ocean Zones and the settlements (16.1)';
+  }
+  const list = _moveLit.list;
+  const onMap = S.def.spaces.some(x => x.id === to) || S.def.seas.some(z => z.id === to);
+  if (!naos && list && list.length && onMap && !list.some(t => t.to === to)) {
+    return `${placeName(to)} is out of reach of these pieces in one move`;
+  }
+  return null;
+}
 async function finishMove(to) {
   const mv = _moving;
   if (!mv || !to || to === mv.from || _moveBusy) return null;
+  const refused = moveRefusal(mv, to);
+  if (refused) { toast(`${placeName(to)}: ${refused}`, 'notice'); return `Not moved: ${refused}`; }
   // a move in one's own impulse spends CP and is never undone: one more click (21 Dec 2026)
   if (myImpulseOpen() && S.ctx.confirmIrreversible
       && !(await S.ctx.confirmIrreversible(`Move ${moveWhat(mv)} from ${placeName(mv.from)} to ${placeName(to)}${(() => {
@@ -1781,6 +1805,18 @@ async function openCombatConfig() {
       close();
     } catch (e) { box.querySelector('#tm-cc-err').textContent = 'Not saved: ' + e.message; }
   });
+}
+// 16.1: a Naval Move action under way in my impulse (the last thing it spent CP on): every ship
+// and Nao of that navy moves one space on the map, all as part of it, at no further CP. A ship
+// that already moved needs the next Naval Move, which a free one of an event pays by itself
+// (impulses.spend). The menu said only "free (1 left)" and read as one move left (22 Dec 2026).
+function navalUnderWay() {
+  const st = (S.game.game_variables || {}).tm_impulse, me = S.ctx.faction();
+  const last = st && (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const sp = last && last.player === me && !last.done ? (last.spent || []).slice(-1)[0] : null;
+  if (!sp || sp.action !== 'naval_move') return '';
+  const n = sp.moves || 0;
+  return `<div class="text-xs" style="margin:.2rem 0">⚓ <strong>Naval Move under way</strong>${n ? ` (${n} stack${n === 1 ? '' : 's'} moved so far)` : ''}: move each of your ships and Naos one space on the map now; all of them are this one Naval Move, at no further CP (16.1). A ship that has already moved starts the next Naval Move.</div>`;
 }
 // Battle orders (the owner's request of 22 Dec 2026; backend games/tm/orders.py): decisions
 // given ahead, in private. When the battle comes to one, the server answers for me through
@@ -4254,7 +4290,7 @@ function menuHtml(last, used, total) {
     ? `<button class="btn-primary btn-sm tm-act-map on" data-actmap="${a.key}" title="Choosing the place on the map: click this again, ✕ or Esc to stop">🗺 On the map… ✕</button>`
     : `<button class="btn-secondary btn-sm tm-act-map" data-actmap="${a.key}" title="Light up on the map where you may do it, then click the place">🗺 Map</button>`;
   const row = (a) => {
-    const cost = a.free ? `free (${a.free} left)` : a.cost != null ? `${a.cost_min === 0 && a.cost ? '0 or ' : ''}${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
+    const cost = a.free ? (a.key === 'naval_move' ? `free: ${a.free} more Naval Move${a.free === 1 ? '' : 's'}` : `free (${a.free} left)`) : a.cost != null ? `${a.cost_min === 0 && a.cost ? '0 or ' : ''}${a.cost}${a.at_least ? '+' : ''} CP` : 'varies';
     const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
     if (a.server) {
       const off = a.why_not || tooDear;
@@ -4283,6 +4319,7 @@ function menuHtml(last, used, total) {
     ${m.undo ? `<div class="tm-row text-xs" style="margin:.2rem 0"><button class="btn-ghost btn-sm" data-undo="1"
         title="${m.undo.card ? 'You have done nothing with it yet: it goes back to your hand, and you may play another. The others have seen it in the journal.' : 'Undo your last action: allowed only while nothing has happened since, and never for a move or anything rolled or drawn at random'}">${m.undo.card ? `↩ Take back ${ESC(m.undo.card.name || 'the card')}` : `↶ Undo: ${ESC(m.undo.label)}${m.undo.where ? `, ${ESC(m.undo.where)}` : ''} (${m.undo.cp ? `${m.undo.cp} CP back` : 'free'})`}</button></div>` : ''}
     ${left <= 0 ? '<div class="text-xs text-muted">No CP left in this impulse.</div>' : ''}
+    ${navalUnderWay()}
     ${now.length ? `<div class="tm-acts">${now.map(row).join('')}</div>` : ''}
     ${map.length ? `<div class="text-xs text-muted" style="margin-top:.2rem">On the map (CASTLE counts their CP when you do them):</div>
     <div class="tm-acts">${map.map(row).join('')}</div>` : ''}

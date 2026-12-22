@@ -1804,3 +1804,17 @@ estaba tomada de antemano.
 
 **No cubre** (son decisiones con elección de unidades o destino que dependen de la situación): interceptar o evitar
 *con* unidades concretas, las bajas y la retirada.
+
+## 63. TM: destinos imposibles rechazados antes de confirmar; el Naval Move en curso, dicho (22 de diciembre)
+
+- **Clic en un destino imposible.** Con escuadras de Lisboa elegidas, un clic en el Built Naos box abría el cuadro
+  «This cannot be undone»; el servidor lo rechazaba solo después. La lista de destinos ya filtraba, el clic en el
+  mapa no. Ahora `moveRefusal` (tm-map.js) dice el motivo antes de confirmar: las mismas reglas que
+  `_tm_enforce_box_move` (solo las Naos en el Mapa de Exploración; las Naos solo entre el Built Naos box, las Ocean
+  Zones y los asentamientos) y cualquier espacio o Sea Zone fuera de la lista de `move-targets`. El moderador,
+  como siempre, mueve lo que quiera.
+- **«Naval move free (1 left)».** Overseas Kingdom da 2 Naval Moves gratis. Cada uno mueve todos los barcos y Naos
+  de la potencia un espacio (16.1). El «Do» del menú abre el primero; cada pila que se mueve se une a él; un barco
+  que ya se movió abre el segundo, también gratis, sin pulsar nada. El menú decía «free (1 left)», que se leía como
+  «te queda un movimiento». Ahora dice «free: 1 more Naval Move» y, mientras hay un Naval Move abierto, una línea
+  «⚓ Naval Move under way» lo explica.

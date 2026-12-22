@@ -319,6 +319,20 @@ async function checkTmBattleOrders(page) {
   await page.locator('#tm-ord-save').waitFor({ state: 'detached', timeout: 10000 });
 }
 
+// TM (22 Dec 2026): squadrons clicked onto the Built Naos box are refused by the page, with
+// the server's reason, before any "cannot be undone" dialog (the server refused only afterwards).
+async function checkTmSquadronsStayOffTheExplorationMap(page) {
+  await page.locator('#tm-board-canvas [data-place="denia"]').first().dispatchEvent('click');
+  await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
+  await page.locator('#tm-place-panel .tm-pick[data-key^="u:spain|ns"]').first().check();
+  await page.locator('#tm-move-dest').waitFor({ timeout: 10000 });
+  await page.locator('#tm-board-canvas [data-place="built_naos"]').first().dispatchEvent('click');
+  await waitFor(async () => (await page.locator('body').innerText()).includes('Not moved: Only Naos move on the Exploration Map'),
+    'the page to refuse squadrons into the Built Naos box');
+  assert.equal(await page.getByText('This cannot be undone').count(), 0, 'no confirmation for a move that cannot be made');
+  await page.locator('#tm-place-panel [data-act="close"]').click();
+}
+
 // TM: the moderator acting for a player sees that player's options on the map, not his
 // own corrections (the moderator, 17 Dec 2026); back on his own seat they return.
 async function checkTmActingForAPlayer(page) {
@@ -337,6 +351,7 @@ async function checkTmActingForAPlayer(page) {
   assert.equal(await picker(), 0, 'acting for Spain: no control picker');
   await checkTmCombatCardsManagement(page);
   await checkTmBattleOrders(page);
+  await checkTmSquadronsStayOffTheExplorationMap(page);
   await page.locator('#act-as').selectOption('moderator');
   await page.waitForFunction(() => document.querySelector('#act-as')?.value === 'moderator', null, { timeout: 15000 });
   assert.equal(await picker(), 1, 'on his own seat the moderator has the picker');
