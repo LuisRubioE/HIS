@@ -468,6 +468,42 @@ async function checkIeShell(page, who) {
   await page.locator('.tm-dice-pop').waitFor({ state: 'detached', timeout: 5000 });
 }
 
+// IE-2b: the influence actions from the map (ie-influence.js). The Diplomacy closed and
+// the player's impulse opened by a card played for its CP (the API), a click on Morocco
+// lists "Place influence" with its cost; the click places the marker (the server moves
+// it, ie_markers) and the journal says so; the impulse menu has its influence rows.
+async function checkIeInfluence(page, who) {
+  const gid = M.games.ie.id, me = M.games.ie.player_faction;
+  for (let i = 0; i < 12; i++) {
+    const d = await api('admin', 'GET', `/games/${gid}/diplomacy`);
+    if (d.status !== 'active') break;
+    const seat = `p${M.games.ie.factions.indexOf(d.current_proposer_faction) + 1}`;   // serve.py: p1.. in order
+    await api(seat, 'POST', `/games/${gid}/diplomacy/end-round`);
+  }
+  const hand = (await api(who, 'GET', `/games/${gid}/hand?faction=${me}`))
+    .filter(c => c.state === 'in_hand' && !c.card.is_home_card && (c.card.ops_value || 0) > 0
+      && !['mandatory', 'response', 'combat'].includes(c.card.card_type));
+  await api(who, 'POST', `/games/${gid}/cards/${hand[0].id}/play?faction=${me}`, { play_type: 'ops' });
+  await page.click('#refresh-game-btn');
+  await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
+  await page.locator('#ie-board-canvas [data-place="morocco"]').first().dispatchEvent('click');
+  const btn = page.locator('.ie-place-panel .ie-inf-slot button[data-inf*="influence_place"]');
+  await btn.first().waitFor({ timeout: 20000 });
+  assert.match(await btn.first().innerText(), /Place influence · 1 CP/, 'IE: the panel offers influence with its cost');
+  assert.ok(await btn.first().isEnabled(), 'IE: influence in an uncontrolled space, in my impulse');
+  await btn.first().click();
+  await waitFor(async () => (await api(who, 'GET', `/games/${gid}`)).game_variables.ie_markers
+    .some(m => m.type === `${me}_infl` && m.space === 'morocco'), 'the influence marker on the server');
+  const log = await api(who, 'GET', `/games/${gid}/log`);
+  assert.ok(log.some(e => e.action_type === 'ie_influence' && /Morocco/.test(e.action_data.text)), 'IE: one journal line');
+  await page.locator('#log-entries').getByText(/placed influence in Morocco/).first().waitFor({ timeout: 10000 });
+  // the panel now says why not: one placement an impulse (IE-R9)
+  await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
+  await page.locator('.ie-place-panel .ie-inf-slot').getByText(/IE-R9/).first().waitFor({ timeout: 20000 });
+  assert.ok(await page.locator('.ie-impulse .ie-inf-row').count() > 0, 'IE: the impulse menu has its influence rows');
+  await api(who, 'POST', `/games/${gid}/ie/action?faction=${me}`, { kind: 'end_impulse', args: {} });
+}
+
 // PIP: add one unit to a stack through the city panel; the map is saved
 // whole (never emptied) with the stack one stronger.
 async function checkPipMap(page, who) {
@@ -588,6 +624,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'cos') await checkCosCalendar(ctx.page);
         if (code === 'ie') await checkIeEffects(ctx.page, who);
         if (code === 'ie') await checkIeShell(ctx.page, who);
+        if (code === 'ie') await checkIeInfluence(ctx.page, who);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
     });

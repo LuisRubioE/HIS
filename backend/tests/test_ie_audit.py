@@ -23,3 +23,6 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     assert stats.get("play:ok", 0) > 20 and stats.get("probes", 0) > 0
     assert stats.get("tray", 0) == 3                       # the dice tray read at each turn's end, dice only
     assert stats.get("loc_views", 0) == 3            # IE-3: the LoC view on every turn
+    # IE-2b: the influence actions, taken from the menu and probed when refused
+    assert sum(v for k, v in stats.items() if k.startswith("influence:")) > 5
+    assert stats.get("influence_probes", 0) > 0

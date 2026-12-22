@@ -8,10 +8,12 @@
 //
 // The page passes in its own API object and toast (one module instance each).
 
+import { influenceRows } from './ie-influence.js?v=1';
+
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
 const MODES = ['off', 'warn', 'enforce'];
-const GROUPS = { order: 'Order of play', cp: 'CP spending' };
+const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances' };
 
 let _busy = false;
 export const ieImpulseBusy = () => _busy;
@@ -98,8 +100,11 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   if (!menu || !menu.on) { box.appendChild(err); return; }
 
   const act = (o, args) => run(() => api.ieAction(gameId, o.kind, args || o.args, faction), o.label);
-  const ok = (menu.options || []).filter(o => o.ok);
-  const no = (menu.options || []).filter(o => !o.ok);
+  // IE-2b: the influence actions, one row per kind (ie-influence.js); the rest as buttons
+  const inf = influenceRows(menu.options || [], act);
+  const rest = (menu.options || []).filter(o => !inf.taken.has(o));
+  const ok = rest.filter(o => o.ok);
+  const no = rest.filter(o => !o.ok).concat(inf.refused);
 
   if (menu.impulse) {
     const p = document.createElement('div');
@@ -124,7 +129,8 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     b.addEventListener('click', () => act(o));
     list.appendChild(b);
   }
-  if (!ok.length) {
+  inf.rows.forEach(r => list.appendChild(r));
+  if (!ok.length && !inf.rows.length) {
     const p = document.createElement('p');
     p.className = 'text-sm text-muted';
     p.textContent = 'Nothing to do now.';
@@ -193,7 +199,7 @@ function _moderatorControls(seq, apply) {
     const s = document.createElement('select');
     for (const m of MODES) {
       const op = document.createElement('option');
-      op.value = m; op.textContent = m; if (rules[g] === m) op.selected = true;
+      op.value = m; op.textContent = m; if ((rules[g] || 'warn') === m) op.selected = true;
       s.appendChild(op);
     }
     sel[g] = s;

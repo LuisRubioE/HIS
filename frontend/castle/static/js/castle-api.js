@@ -653,6 +653,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/action${q}`, { kind, args });
   },
+  async iePlaceMenu(gameId, place, faction = null) {      // IE-2b: the actions of one place (ie-influence.js)
+    const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+    return _request('GET', `/games/${gameId}/ie/place/menu${q}`);
+  },
   async ieSeqSwitch(gameId, on = null, rules = null) {
     return _request('POST', `/games/${gameId}/ie/seq/switch`, { on, rules });
   },

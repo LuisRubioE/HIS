@@ -249,11 +249,11 @@ Ties: everyone tied wins (2.3).
 
 | ID | Rule | Statement | Phase | Type | Status | Cards / exceptions | Diff |
 |---|---|---|---|---|---|---|---|
-| F-1 | 12.5 | Place influence or diplomacy, 1 CP, once per impulse | Action | L | none | — | S |
-| F-2 | 12.5.1 | Influence only in uncontrolled spaces, needs a LoC (may be traced through allied minors), one player per space | Action | L | none | — | M |
-| F-3 | 12.5.2 | ≤1 influence marker per player on the Africa submap until Berlin Conference (North Africa not included) | Action | L | none: reminder (`effects.py:34`) | Berlin Conference IE-074 | S |
-| F-4 | 12.5.3 | Diplomacy only in minor-power spaces, one player per space; goes in the space named after the minor; never in Qing spaces; the South only during the American Civil War; Italy after unification uses the MPIT | Action | L | none | American Civil War | S |
-| F-5 | 12.6 | Remove influence or diplomacy, 1 CP; not influence in a space holding another player's unit; one influence removal per impulse | Action | L | none | Berlin Conference: no removal of influence in Africa | S |
+| F-1 | 12.5 | Place influence or diplomacy, 1 CP, once per impulse | Action | L | done (IE-2b, `games/ie/influence.py`; IE-R9: one placement of either kind) | — | S |
+| F-2 | 12.5.1 | Influence only in uncontrolled spaces, needs a LoC (may be traced through allied minors), one player per space | Action | L | partial: uncontrolled and one player a space done (IE-2b); the LoC is a hook for IE-3 (`influence.loc_problems`) | — | M |
+| F-3 | 12.5.2 | ≤1 influence marker per player on the Africa submap until Berlin Conference (North Africa not included) | Action | L | done (IE-2b; the Berlin Conference read from `effects.py`) | Berlin Conference IE-074 | S |
+| F-4 | 12.5.3 | Diplomacy only in minor-power spaces, one player per space; goes in the space named after the minor; never in Qing spaces; the South only during the American Civil War; Italy after unification uses the MPIT | Action | L | done (IE-2b; the Civil War read as a CSA control marker on the map) | American Civil War | S |
+| F-5 | 12.6 | Remove influence or diplomacy, 1 CP; not influence in a space holding another player's unit; one influence removal per impulse | Action | L | done (IE-2b; IE-R9: one removal of either kind) | Berlin Conference: no removal of influence in Africa | S |
 | F-6 | 12.11 | Pacification 1 CP: a land unit in the space; marker 0 placed on entry (2 in a naval base); 2d6 + marker (+1 with own naval unit in an adjacent box) ≥10 → control; failure +1; once per space per impulse; marker removed when the units leave | Action | A/L | none: the dice are the generic ones | Continental Focus and Continental Power (2 CP); elite colonial EF and Zouaves +1; Graveyard of Empires and Boers counters (12.11.2); rebels first (12.12.1) | M |
 | F-7 | 12.11 | An event's pacification marker in a controlled space takes the key off the count until it is pacified (Algeria and Dagestan start with one) | any | A | done: `ie_tracks.py:113-117` | events | S |
 | F-8 | 25.6.2 | All pacification markers removed after the National Will step | GW | A | none | — | S |
@@ -267,15 +267,15 @@ Ties: everyone tied wins (2.3).
 | G-3 | 8.2 | A declaration of war shifts the defender away from the attacker; if both are neutral the defender chooses; a unified Italy attacked by a neutral without aid rolls 1–3 TE / 4–6 TA | war | A/P | none | Balance of Power: no shift for the UK or its joiners (14.2.1) | S |
 | G-4 | 8.3, 16.2 | Harsh terms (2 options on the primary belligerent): both shift away; random if both neutral | war | A | none | — | S |
 | G-5 | 8.4 | At most 3 players per alliance (the defender's forced shift and Italy excepted) | any | L | done in resolution (`alliances.py:88-89`); none for war shifts, the GW and 23.5 | — | S |
-| G-6 | 8.5, 12.7 | MPIT 1–4 CP: add influence to any power's markers, any direction; add only; not removable by 12.6; not limited to once per impulse | Action | L/B | none: markers moved by hand; the server reads them (`alliances.py:54-60`) | FR Third Republic 2 free CP (33.3, manual, design doc §34); Italy +2 free CP after unification (22.2) | S |
+| G-6 | 8.5, 12.7 | MPIT 1–4 CP: add influence to any power's markers, any direction; add only; not removable by 12.6; not limited to once per impulse | Action | L/B | done (IE-2b, the action `mpit`); the free CP of 33.3 and 22.2 still by hand | FR Third Republic 2 free CP (33.3, manual, design doc §34); Italy +2 free CP after unification (22.2) | S |
 | G-7 | 8.5 | After each resolution: marker at the current position = 1, the others 0 | Alliance | A | done: `alliances.py:156-166` | — | S |
 | G-8 | 8.6, 8.6.1 | Resolution: order by total influence, ties by turn order; one kind → automatic; else a die per kind + influence; tie → the player chooses (Italy rerolls); difference ≥10 → double shift; may run 3 times a turn | Action/End | A/P | done: `alliances.py:109-147`, `deck_engine.py:5972-6085`; ties asked, auto-rolled on turn advance | Shifting Alliances, Alliance System (`deck_engine.py:5968`) | S |
-| G-9 | 12.8, 4.2.1 | Minor alliance 3 CP: needs own diplomacy marker; one player per minor; ≤5 minor allies per player | Action | L | none | Metternich (33.4); Liberation (13.1.1); Seeking Aid (13.4.2) | S |
-| G-10 | 12.9, 12.9.1 | Remove a minor alliance, 4 CP (3 CP with naval supremacy): flip to the diplomacy side | Action | L | none | — | S |
+| G-9 | 12.8, 4.2.1 | Minor alliance 3 CP: needs own diplomacy marker; one player per minor; ≤5 minor allies per player | Action | L | done (IE-2b; the 5 allies are the 5 diplomacy counters) | Metternich (33.4); Liberation (13.1.1); Seeking Aid (13.4.2) | S |
+| G-10 | 12.9, 12.9.1 | Remove a minor alliance, 4 CP (3 CP with naval supremacy): flip to the diplomacy side | Action | L | done (IE-2b; naval supremacy as IE-R13 proposes) | — | S |
 | G-11 | 13.4.1 | Abandoning an attacked minor ally: −1 stability, shift away; Italy +10 neutral MPIT per player who refused | war | A | none | truce exception (14.0) | S |
 | G-12 | 14.0 | Refusing a call to war: aligned +5 neutral MPIT; committed −1 stability and +10 neutral; no penalty if joining would break a truce | war | A | none | — | S |
 | G-13 | 13.5, 16.3, 20.7 | Truces: 1 turn after a white peace, else 2; no attacking or joining against a truce partner; progressed in the End Phase | war/End | L/A | partial: progression done (`end_phase.py:190-206`); exchange and legality none | — | S |
-| G-14 | 33.4 | AU Reforms 3 CP, Expand Citizenship 3 CP (≥3, +1 difficulty per citizenship, optional −1 stability for +2), Incorporate 3 CP | Action | L/A/P | none (only the citizenship markers are read, `end_phase.py:93-103`) | Hungarian Obstinacy IE-085 (reminder) | M |
+| G-14 | 33.4 | AU Reforms 3 CP, Expand Citizenship 3 CP (≥3, +1 difficulty per citizenship, optional −1 stability for +2), Incorporate 3 CP | Action | L/A/P | done (IE-2b: Grant Rights, Expand Citizenship with its die, Incorporate; Unstable Situation N-3 still by hand) | Hungarian Obstinacy IE-085 (checked, group influence) | M |
 
 ### H. Declaring war and the wartime SoP
 
