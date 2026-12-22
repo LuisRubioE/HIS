@@ -2,7 +2,8 @@
 own routes, with the sequence on and its rules in "enforce", to find a state with
 nobody to wait for, a menu that offers what the server refuses, an illegal play
 that the server accepts, or a hand that leaks. The skeleton of phase IE-1: it plays
-and passes; IE-2 makes it recruit, IE-5 declare wars.
+and passes; IE-2a makes it build (recruit, fleets, forts, EFs) from its menu and from
+the map's place panel; IE-5 will make it declare wars.
 
     cd backend && python -m tests.ie_audit --games 2 --turns 3 [--seed 1] [--synthetic]
 
@@ -14,18 +15,20 @@ game on its own synthetic catalogue (tests/test_ie_audit.py).
 Each turn: the Diplomacy (each power ends its round in turn), the Home Card kept
 (11.2), then every impulse in order: the power whose impulse it is takes, at
 random, one of the options its menu offers (a card for CP or for its event, a
-pass for the impulse), notes CP spent, sometimes chains its card or puts it into
-Industrialization, and ends the impulse; a discarded mandatory event is resolved.
+pass for the impulse), builds (IE-2a: from the menu or a space's panel) or notes CP
+spent, sometimes chains its card or puts it into Industrialization, and ends the impulse; a discarded mandatory event is resolved.
 When the Action Phase is over: the National Goals (turns 1, 3, 5), each power's
 Militarism, and the moderator advances the turn.
 
 Findings:
   CRASH      an answer 5xx
   MENU       the menu offers an option the same action refuses (P1)
-  ILLEGAL    a probe the rules forbid that "enforce" accepted (a card out of turn)
+  ILLEGAL    a probe the rules forbid that "enforce" accepted (a card out of turn,
+             a build the menu or the place panel refuses)
   STUCK      the sequence waits for nobody, or the turn does not move on
   LEAK       a card in some hand shows in the public sequence (P13)
-  INVARIANT  the sequence's own state breaks a rule (a power active that passed for good...)
+  INVARIANT  the sequence's own state breaks a rule (a power active that passed for good...),
+             or the map has more of a counter than the counter mix (E-7)
 """
 import argparse
 import collections
@@ -131,6 +134,48 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             find("MENU", f"refused with another reason: {r.json().get('detail')} / {o['why']}")
         stats["probes"] += 1
 
+    BUILDS = ("recruit", "fleet", "fort", "ef")
+    _pieces = {}
+
+    def counter_mix():
+        """INVARIANT (E-7): no counter on the map more times than the mix has it."""
+        if not _pieces:
+            from app.castle import ie_tracks
+            _pieces.update(ie_tracks.board()["pieces"])
+        ms = (game().get("game_variables") or {}).get("ie_markers") or []
+        n = collections.Counter(m.get("type") for m in ms if isinstance(m, dict))
+        for t, k in n.items():
+            if t in _pieces and k > int(_pieces[t].get("count") or 1):
+                find("INVARIANT", f"{k} {t} on the map, {_pieces[t].get('count') or 1} in the counter mix")
+
+    def place_options(f, place):
+        return call(seat[f], "GET", f"/games/{gid}/ie/place-options", params={"faction": f, "place": place}).json()
+
+    def build(f, m):
+        """IE-2a: a build from the menu, or from a space's panel (the map), the same verdict."""
+        if rnd.random() < 0.5:
+            opts = [o for o in m["options"] if o["kind"] in BUILDS]
+        else:
+            spaces = sorted({o["args"].get("space") for o in m["options"] if o["kind"] in BUILDS and o["args"].get("space")})
+            if not spaces:
+                return False
+            opts = place_options(f, rnd.choice(spaces)).get("options", [])
+        good = [o for o in opts if o["ok"] and o["cp"] <= m["impulse"]["left"]]
+        bad = [o for o in opts if not o["ok"]]
+        if bad and rnd.random() < 0.3:                  # ILLEGAL: what is refused stays refused, for the same reason
+            o = rnd.choice(bad)
+            r = act(f, o["kind"], **o["args"])
+            if r.status_code < 300:
+                find("ILLEGAL", f"{f}: a refused build was accepted: {o['kind']} {o['args']} ({o['why']})")
+            elif r.json().get("detail") != o["why"]:
+                find("MENU", f"{f}: build refused with another reason: {r.json().get('detail')} / {o['why']}")
+            stats["build_probes"] += 1
+        if not good:
+            return False
+        take(f, rnd.choice(good))
+        stats["builds"] += 1
+        return True
+
     start = game()["current_turn"]
     for _turn in range(turns):
         t = game()["current_turn"]
@@ -170,6 +215,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 extra = [o for o in ok if o["kind"] in ("chain", "industrialize", "use_chain")]
                 if extra and rnd.random() < 0.25:
                     take(f, rnd.choice(extra))
+                    continue
+                if left > 0 and rnd.random() < 0.6 and build(f, m):
                     continue
                 spends = [o for o in ok if o["kind"] == "spend" and 0 < o["args"]["cp"] <= left]
                 if spends and rnd.random() < 0.6:
@@ -222,6 +269,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                         r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f}, json=body)
                     if r.status_code >= 300:
                         find("STUCK", f"turn {t}: {f}'s New Administration redraw: {r.text[:160]}")
+        counter_mix()
         for f in POWERS:
             call(seat[f], "POST", f"/games/{gid}/ie/militarism", params={"faction": f}, json={"kind": "army"})
         check(seq())
@@ -242,7 +290,7 @@ def new_game(api, users, seat, enforce: bool = True, name: str = "ie audit") -> 
     gid = r.json()["id"]
     if enforce:
         api("admin", "POST", f"/games/{gid}/ie/seq/switch",
-            json={"rules": {"order": "enforce", "cp": "enforce"}}).raise_for_status()
+            json={"rules": {"order": "enforce", "cp": "enforce", "build": "enforce"}}).raise_for_status()
     return gid
 
 

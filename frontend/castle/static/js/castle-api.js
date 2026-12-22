@@ -653,6 +653,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/action${q}`, { kind, args });
   },
+  // IE-2a: what the acting power may build at one place of the map (P1: the server's verdict)
+  async iePlaceOptions(gameId, place, faction = null) {
+    const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+    return _request('GET', `/games/${gameId}/ie/place-options${q}`);
+  },
   async ieSeqSwitch(gameId, on = null, rules = null) {
     return _request('POST', `/games/${gameId}/ie/seq/switch`, { on, rules });
   },

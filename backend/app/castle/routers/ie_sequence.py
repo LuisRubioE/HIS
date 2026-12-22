@@ -5,6 +5,7 @@ docs/CASTLE_IE_REGLAS_DISENO.md, sections 5 and 7).
   GET  /games/{id}/ie/seq             the sequence as anyone may read it, and whom the table waits for
   GET  /games/{id}/ie/impulse/menu    the acting power's menu (private: it lists the hand)
   POST /games/{id}/ie/action          {kind, args}: one action of the menu
+  GET  /games/{id}/ie/place-options   ?place=: what the acting power may do there (IE-2a: the builds)
   POST /games/{id}/ie/seq/switch      the moderator: the sequence on or off, the rule groups' modes
 """
 from typing import Optional
@@ -67,6 +68,21 @@ def ie_impulse_menu(game_id: int, faction: Optional[str] = Query(None), db: Sess
     c = IEA.Ctx(db, game, player, current_user.id, current_user.display_name,
                 acting.is_moderator(game, current_user.id))
     return IEA.menu(c)               # every why_not only reads (no savepoint: see ie_seq)
+
+
+@router.get("/games/{game_id}/ie/place-options")
+def ie_place_options(game_id: int, place: str = Query(..., min_length=1, max_length=80),
+                     faction: Optional[str] = Query(None), db: Session = Depends(get_db),
+                     current_user: his_models.User = Depends(get_castle_user)):
+    """The map's place panel: each action the acting power could take at this place,
+    with its cost and why not (P1: the same verdict as POST /ie/action)."""
+    game = _ie_game(db, game_id, current_user)
+    if not IESEQ.on(game):
+        return {"on": False, "options": []}
+    player = _player(db, game, current_user, faction)
+    c = IEA.Ctx(db, game, player, current_user.id, current_user.display_name,
+                acting.is_moderator(game, current_user.id))
+    return IEA.place_options(c, place)
 
 
 class IeActionIn(BaseModel):

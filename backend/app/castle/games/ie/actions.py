@@ -15,7 +15,8 @@ IE-1 holds the sequence's own actions:
   home_card       the Home Card kept for the turn, the other discarded face down (11.2)
   event_resolved  a discarded mandatory event resolved (9.1.4)
   war_over        a war declared in an impulse is over (IE-R19 says who follows)
-IE-2 adds the CP actions of 12.1 to the same registry.
+IE-2 adds the CP actions of 12.1 to the same registry; build.py (IE-2a) holds
+  recruit, fleet, fort, ef   real actions on the map, spending from the ledger
 
 Every `why_not` returns problems ({rule, group, severity, msg}, sequence.py);
 sequence.judge turns them into a refusal or warnings by the game's rule modes.
@@ -23,6 +24,7 @@ sequence.judge turns them into a refusal or warnings by the game's rule modes.
 from typing import Callable, Dict, List, NamedTuple, Optional
 
 from ... import models as cm
+from . import build as BUILD
 from . import sequence as SEQ
 from . import sequence_db as DB
 
@@ -312,6 +314,8 @@ ACTIONS: Dict[str, Action] = {
     "event_resolved": Action(event_resolved_why_not, event_resolved_apply, ("prep", "diplomacy", "action", "end"),
                              "Discarded mandatory event resolved (9.1.4)"),
     "war_over": Action(war_over_why_not, war_over_apply, ("action",), "The war is over (IE-R19)"),
+    # IE-2a: the builds of 12.1, real actions on the map (build.py)
+    **{k: Action(BUILD.why_not(k), BUILD.apply(k), ("action",), BUILD.LABEL[k]) for k in BUILD.KINDS},
 }
 
 
@@ -356,7 +360,10 @@ def menu(c: Ctx) -> dict:
     out.append(_option(c, "pass", {"for_good": True}, "Pass for the rest of the Action Phase"))
     out.append(_option(c, "end_impulse", {}, "End impulse (CP not spent are lost)"))
     for k, (name, lo, hi) in SEQ.ACTIONS.items():
+        if k in BUILD.REAL:          # IE-2a: actions of their own now, no longer declared
+            continue
         out.append(_option(c, "spend", {"action": k, "cp": lo if lo else 1}, name, low=lo, high=hi))
+    out += BUILD.menu_options(c, _option)
     out.append(_option(c, "chain", {}, ACTIONS["chain"].label))
     out.append(_option(c, "use_chain", {}, ACTIONS["use_chain"].label))
     out.append(_option(c, "industrialize", {}, ACTIONS["industrialize"].label))
@@ -380,3 +387,12 @@ def menu(c: Ctx) -> dict:
         "rules": SEQ.rules(c.gv),
         "options": out,
     }
+
+
+def place_options(c: Ctx, place: str) -> dict:
+    """What this power may do at one place of the map, and why not (P1): the place
+    panel of ie-map.js (IE-2a: the builds)."""
+    o = SEQ.open_impulse(c.st())
+    return {"on": True, "power": c.power, "place": place,
+            "left": SEQ.cp_left(c.st()) if o and o.get("active") == c.power else None,
+            "options": BUILD.place_options(c, place, _option)}

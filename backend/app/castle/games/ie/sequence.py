@@ -33,6 +33,8 @@ game_variables.ie_rules:
           chosen before the Action Phase, the saved card (A-2 to A-7, A-14, B-6)
   cp      the CP ledger: spending more than the impulse has, the CP Chain (12.14)
           and Industrialization (12.13) limits
+  build   where and what a power builds (IE-2a, build.py): recruitment, fleets,
+          forts, EFs, the counter mix, stacking, manpower and reserves
 and two table settings: saved_card (IE-R20) and the prep discard window (IE-R21).
 """
 import copy
@@ -42,7 +44,7 @@ ORDER = ("germany", "uk", "france", "austria", "russia", "ottoman")       # 4.3
 PHASES = ("prep", "diplomacy", "action", "end")
 KEY = "ie_seq"
 RULES_KEY = "ie_rules"
-GROUPS = ("order", "cp")
+GROUPS = ("order", "cp", "build")
 MODES = ("off", "warn", "enforce")
 VERSION = 1
 
@@ -51,7 +53,7 @@ VERSION = 1
 # what CASTLE already did, the full hand dealt on top of the card kept
 # (deck_engine._auto_draw_for_players); "counts", a per-game switch, deals the hand
 # size minus the cards kept.
-DEFAULT_RULES = {"order": "warn", "cp": "warn", "saved_card": "extra"}
+DEFAULT_RULES = {"order": "warn", "cp": "warn", "build": "warn", "saved_card": "extra"}
 SAVED_CARD = ("extra", "counts")
 
 SAVE_LIMIT = {"uk": 2}          # A-6: each player keeps 1 card, the UK 2 (British Banking, 33.2)

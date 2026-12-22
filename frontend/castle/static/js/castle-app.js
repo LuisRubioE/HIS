@@ -10149,7 +10149,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     delete ACTION_GROUPS['Headlines'];
     delete ACTION_GROUPS['Settlements'];
     ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
-    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch'];
+    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_build', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch'];
     ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
   }
   const overlay = el('div', 'overlay');
@@ -11430,6 +11430,8 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} ended the impulse${d.lost ? ` (${d.lost} CP not spent, lost)` : ''}${d.next ? ` — next: ${f(d.next)}` : ''}`;
     case 'ie_seq_cp_spent':
       return `${f(d.faction)} spent ${d.cp} CP: ${esc(d.label || d.kind)}${d.note ? ` (${esc(d.note)})` : ''}${d.left != null ? ` · ${d.left} CP left` : ''}`;
+    case 'ie_build':
+      return `${f(d.faction)} ${esc(d.text || d.kind)} · ${d.cp} CP${d.left != null ? ` · ${d.left} CP left` : ''}`;
     case 'ie_seq_warning':
       return `⚠ ${d.faction ? f(d.faction) + ': ' : ''}${esc(d.warning)}`;
     case 'ie_seq_action_over':
