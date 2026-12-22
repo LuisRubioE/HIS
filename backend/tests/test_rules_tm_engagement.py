@@ -328,6 +328,9 @@ def test_the_routes(new_game, admin_api, player_api, db):
     # not asked: he may play into the window only a card of it he holds, and the panel offers only those
     m = portugal("GET", f"/games/{gid}/tm/engagement/mine", params={"faction": "portugal"}).json()
     assert m["may_play"] == bool(m["cards"]) and set(m["cards"]) <= {"TM-053", "TM-061"}
+    # the asked player too: only what he holds and what is in play this turn (Mercenary Militias from Turn 3)
+    m = spain("GET", f"/games/{gid}/tm/engagement/mine", params={"faction": "spain"}).json()
+    assert m["asked"] and set(m["cards"]) <= {"TM-053"}
     r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "close"}).json()
     assert r["engagement"]["step"] == "done"
     types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]

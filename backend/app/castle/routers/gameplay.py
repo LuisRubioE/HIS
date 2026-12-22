@@ -2228,13 +2228,14 @@ def tm_engagement_mine(
     eligible = (st.get("pending") or {}).get("eligible") or []
     may = bool(f and W.is_window(st) and f not in waiting and f in eligible)
     held: List[str] = []
-    if may:
-        # only the cards of this window he holds (22 Dec 2026: the panel offered every card of
-        # the window, which looked like a hint about the others' hands)
+    if f and W.is_window(st) and (may or f in waiting):
+        # only the cards of this window he holds and that are in play this turn (22 Dec 2026: the
+        # panel offered every card of the window, Mercenary Militias on Turn 1 included)
         from ..games.tm.engagement_db import DbPort as _EngPort
         port = _EngPort(db, game, current_user.id, current_user.display_name)
-        held = [c for c in W.fits(st["step"], f) if port.holds(f, c)]
-        may = bool(held)
+        turn = game.current_turn or 1
+        held = [c for c in W.fits(st["step"], f) if turn >= W.ENTERS.get(c, 1) and port.holds(f, c)]
+        may = may and bool(held)
     out = {"window": W.is_window(st), "asked": bool(f and f in waiting),
            # not asked, but may still play a card he holds into the open window (14 Dec 2026)
            "may_play": may, "cards": held}

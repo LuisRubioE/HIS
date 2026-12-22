@@ -2091,8 +2091,9 @@ function renderEngage() {
   let ctl = '';
   if (answerFor && !ro) {
     let who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
-    // not asked: only the cards of this window he holds (the server says which, privately)
-    const cards = onlyCard && Array.isArray(_engMine.cards) ? _engMine.cards : (pend.cards || ENG_WINDOW_CARD[st.step]);
+    // a player in a card window: only the cards of it he holds and that are in play this turn (the server
+    // says which, privately); the moderator answering for someone sees them all
+    const cards = st.hidden_wait && answerFor === me && Array.isArray(_engMine.cards) ? _engMine.cards : (pend.cards || ENG_WINDOW_CARD[st.step]);
     if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
          'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains', 'x_rains'].includes(st.step)) {
       if (onlyCard) who += ` <span class="text-xs">You are not asked in this window (Response cards management), but you may still play your card while it is open:</span>`;
@@ -2102,7 +2103,7 @@ function renderEngage() {
       if (st.step === 'b_after' || st.step === 'a_after') ctl += `<div class="text-xs">Leadership: <label><input type="radio" name="tm-lead" value="reroll" checked> reroll the dice that missed (hit on 5-6)</label>
         <label><input type="radio" name="tm-lead" value="leader"> add a leader's Battle Rating + 1 hits (he leaves the game):</label>
         <select id="tm-lead-id">${S.markers.filter(m => m.kind === 'leader' && m.space === st.to).map(m => `<option value="${m.id}">${ESC(leaderOf(m.id)?.name || m.id)}</option>`).join('')}</select></div>`;
-      if (st.step === 'b_resp' || st.step === 'a_resp') ctl += `<div class="text-xs">If you play one: militia to take off <select id="tm-rm-sp">${[...new Set(S.markers.filter(m => m.kind === 'unit' && m.face === 'M').map(m => m.space))].map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select>
+      if ((st.step === 'b_resp' || st.step === 'a_resp') && (cards || []).length) ctl += `<div class="text-xs">If you play one: militia to take off <select id="tm-rm-sp">${[...new Set(S.markers.filter(m => m.kind === 'unit' && m.face === 'M').map(m => m.space))].map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select>
         <input id="tm-rm-cls" placeholder="class (e.g. castile|inf|M)" style="width:11rem"> × <input type="number" id="tm-rm-n" min="0" value="0" style="width:3.5rem">
         · militia to add <input type="number" id="tm-add-n" min="0" value="0" style="width:3.5rem"> in ${ESC(placeName(st.to))} for <select id="tm-add-pw">${Object.keys(S.def.powers).map(k => `<option value="${k}">${ESC(powerName(k))}</option>`).join('')}</select></div>`;
     } else if (ask === 'intercept') {

@@ -1734,3 +1734,9 @@ se espera (`/tm/waiting` por espectador).
 También: a quien no es preguntado pero puede jugar en la ventana, el panel le ofrecía todas las cartas de la
 ventana (los botones eran fijos, no salían de la mano de nadie, pero parecían una pista). Ahora
 `/tm/engagement/mine` devuelve solo las de la ventana que él tiene (`cards`), y sin ninguna no se le ofrece jugar.
+
+Y (22 de diciembre, segundo informe): al jugador **preguntado** el panel también le ofrecía todas las cartas de la
+ventana, aunque no las tuviera y aunque aún no estuvieran en juego (Mercenary Militias, desde el Turno 3). Ahora
+`/tm/engagement/mine` devuelve también para él solo las que tiene y ya entraron (`windows.ENTERS`), y el formulario
+de milicias solo aparece si tiene alguna. El servidor ya rechazaba jugar una carta que no está en la mano; esto
+era solo lo que se mostraba. El moderador, cuando responde por otro, sigue viendo la lista entera.
