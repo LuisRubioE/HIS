@@ -81,7 +81,7 @@ def besiegeable(gv, turn, sid: str, powers) -> bool:
         return False
     from . import papal_front as PF
     return ctrl is None or ctrl in E.INDEPENDENT_CONTROL or any(E.at_war(gv, p, ctrl) or PF.front(gv, p, ctrl, sid)
-                                                                for p in powers)
+                                                                or E.gibraltar_fight(gv, p, ctrl, sid) for p in powers)
 
 
 def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], def_powers, turn: int,

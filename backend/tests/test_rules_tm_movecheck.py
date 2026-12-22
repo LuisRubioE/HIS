@@ -551,3 +551,22 @@ def test_targets_say_what_a_move_starts_battle_siege_or_nothing():
         f = {t["to"]: t for t in C.targets(g2, 1, a, INF)}[fort]
         if not f["why"]:
             assert f["fight"]["kind"] == "siege" and SG.besiegeable(g2, 1, fort, ["castile"])
+
+
+def test_castile_and_the_nasrids_fight_in_gibraltar_without_a_war():
+    """20.1 (staging, 22 Dec 2026): a Nasrid stack moved from Sohail into a Gibraltar full of
+    Castilians, and no battle started, because every test asked for a war. Now the move
+    opens the sequence and the battle has its defenders; an empty Gibraltar is besieged."""
+    gv = _gv(_unit("sohail", "nasrid.inf.1", 4), _unit("gibraltar", "castile.inf.1", 3))
+    assert not E.at_war(gv, "castile", "nasrid")                       # turn 1: no war between them
+    picks = [{"cls": "nasrid|inf|R", "n": 4}]
+    assert not _chk(gv, "sohail", "gibraltar", picks)["hard"]           # the move itself was always legal
+    assert set(E.defenders_in(gv, "gibraltar", ["nasrid"])) == {"castile"}
+    assert E.needs_sequence(gv, 1, "sohail", "gibraltar", picks)
+    t = {t["to"]: t for t in C.targets(gv, 1, "sohail", picks)}["gibraltar"]
+    assert t["fight"]["kind"] == "battle" and t["fight"]["against"] == ["Castile"]
+    # only in Gibraltar: elsewhere no war still means no battle
+    assert not E.defenders_in(gv, "sohail", ["castile"]) or E.at_war(gv, "castile", "nasrid")
+    empty = _gv(_unit("sohail", "nasrid.inf.1", 4))
+    assert SG.besiegeable(empty, 1, "gibraltar", ["nasrid"])
+    assert not SG.besiegeable(empty, 1, "gibraltar", ["north_africa"])

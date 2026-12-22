@@ -1597,3 +1597,16 @@ Córdoba desde «🗺 Map» abre su diálogo. Sin probar con clic: piratería, g
 fuera a propósito. Ahora pide sesión iniciada, como `GET /cards`. En el navegador basta la cookie, así que un
 enlace de descarga sigue funcionando para quien haya entrado. Producción la tendrá abierta hasta el próximo
 despliegue.
+
+**Gibraltar: Castilla y los nazaríes combaten sin guerra** (22 de diciembre, urgencia en staging). Un jugador
+musulmán metió desde Sohail un ejército grande (Muley Hacén, regulares, milicias, caballería) en Gibraltar, lleno
+de castellanos, y no hubo batalla: el movimiento era legal (movecheck ya conocía la excepción de 20.1), pero la
+secuencia de 13.1 solo buscaba enemigos en guerra. La regla 20.1 dice: «Leaders and military units from Castile
+and the Nasrid Kingdom of Granada are able to fight in the Gibraltar space even if those two powers are not
+currently at war». Ahora `engagement.gibraltar_fight` cuenta como enemigos a Castilla y a los nazaríes solo en
+Gibraltar: los defensores (`defenders_in`), quién puede interceptar un movimiento hacia Gibraltar
+(`intercept_candidates`, porque la pelea sería en Gibraltar) y el asedio (`sieges.besiegeable`, que el asalto sin
+requisito naval de 20.1 ya suponía). Fuera de Gibraltar nada cambia. Lectura mía, a confirmar: la intercepción
+hacia Gibraltar sin guerra; el texto dice «fight in the Gibraltar space», y la intercepción pelea allí.
+Para la partida afectada: el moderador deshace ese movimiento (su lista de deshacer) y el jugador lo repite; la
+secuencia arranca entonces.

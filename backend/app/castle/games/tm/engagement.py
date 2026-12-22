@@ -320,12 +320,24 @@ def mover_player(gv, picks: list) -> Optional[str]:
     return None
 
 
-def _enemy_of(gv, powers, q) -> bool:
+GIB_TRUCE = frozenset(("castile", "nasrid"))
+
+
+def gibraltar_fight(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) -> bool:
+    """20.1: "Leaders and military units from Castile and the Nasrid Kingdom of Granada
+    are able to fight in the Gibraltar space even if those two powers are not currently
+    at war." (Staging, 22 Dec 2026: the Muslim moved a big stack into Gibraltar, full of
+    Castilians, and no battle started: every test here asked only for a war.)"""
+    return sid == "gibraltar" and {a, b} == set(GIB_TRUCE)
+
+
+def _enemy_of(gv, powers, q, sid: Optional[str] = None) -> bool:
     """At war with q; and independent units (21.8) defend against any power that enters
-    their space, as an inactive minor does (21.1)."""
+    their space, as an inactive minor does (21.1); in Gibraltar (sid), Castile and the
+    Nasrids fight without a war (20.1)."""
     if q in INDEPENDENT_POWERS and not all(p in INDEPENDENT_POWERS for p in powers):
         return True
-    return any(at_war(gv, p, q) for p in powers)
+    return any(at_war(gv, p, q) or gibraltar_fight(gv, p, q, sid) for p in powers)
 
 
 def defenders_in(gv, to: str, powers) -> Dict[str, dict]:
@@ -333,7 +345,7 @@ def defenders_in(gv, to: str, powers) -> Dict[str, dict]:
     powers allied with an enemy there (9.2: they combine their defence)."""
     from . import papal_front as PF
     here = land_at(gv, to)
-    enemies = {q for q in here if _enemy_of(gv, powers, q) or any(PF.front(gv, p, q, to) for p in powers)}
+    enemies = {q for q in here if _enemy_of(gv, powers, q, to) or any(PF.front(gv, p, q, to) for p in powers)}
     if "papacy" in here and PF.defends(gv, powers, to, board(gv, 1).controller(to)):
         enemies.add("papacy")                       # the addendum, 8: they defend as the ally's allies
     out = {}
@@ -360,7 +372,7 @@ def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str)
             pass                                     # the space it left may hold enemies too
         by_player: Dict[str, dict] = {}
         for q, f in land_at(gv, s).items():
-            if not _enemy_of(gv, powers, q) or _besieged(gv, s, q):
+            if not _enemy_of(gv, powers, q, to) or _besieged(gv, s, q):   # the fight is in `to`
                 continue
             pl = player_of(q)
             if not pl or pl == mover_player:
