@@ -2596,9 +2596,14 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 .ie-shell .tm-pill { padding: .2rem .45rem .2rem .4rem; gap: .32rem; font-size: .82rem; }
 .ie-shell .tm-pill-user { max-width: 6.5rem; }
 .tm-pill-extra { font-size: .72rem; color: var(--on-night-dim); }
-/* the hand's cards have no printed picture in IE: the face says the name and the CP */
+/* a hand's card with no picture (ie-shell.js IE_NO_PIC): the face says its name */
 .ie-shell .tm-dock-face-txt { font-size: .78rem; }
-/* the card on hover (ie-shell.js installIeCardHover): IE has no card pictures, so its text */
+/* IE's cards are narrower than the face: keep the top (the CP and the title), lose the foot */
+.ie-shell .tm-dock-face img { object-position: top center; }
+/* the card on hover (ie-shell.js installIeCardHover): the printed card (img/ie-cards) as TM's
+   .tm-card-tip; its text when there is no picture */
+.ie-card-tip.is-pic { width: 260px; padding: 0; border: 0; border-radius: 10px; background: #111; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+.ie-card-tip.is-pic img { display: block; width: 100%; height: auto; aspect-ratio: 247 / 385; }
 .ie-card-tip { position: fixed; z-index: 10000; width: 300px; pointer-events: none; padding: .55rem .7rem; border-radius: 8px;
   background: var(--paper, #fffaf0); color: var(--ink, #222); border: 1px solid var(--line-strong, #b9a98a); box-shadow: 0 8px 24px rgba(0,0,0,.28); font-size: .8rem; }
 .ie-card-tip[hidden] { display: none; }

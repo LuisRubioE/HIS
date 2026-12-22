@@ -137,10 +137,23 @@ async function impulseStrip(bar, game, ctx, seq) {
 }
 
 // ── The card on hover (as TM's printed card on hover, castle-app.js _tmCardHover) ──────────
-// IE has no card pictures: the card's name, kind, CP and text (the catalogue's, as the Card
-// Manifest shows them) while the pointer is over a card's number (IE-NNN) or a card's name
-// tagged in the journal (ieTagCard).
+// The printed card (img/ie-cards, from the official Vassal module: scripts/ie/ie_cards.py) while
+// the pointer is over a card's number (IE-NNN) or a card's name tagged in the journal
+// (ieTagCard). As in TM, a picture only where the page already names the card: the hover shows
+// nobody a card the page hides from them. A card the module has no picture of (IE_NO_PIC), or a
+// picture that fails to load, shows the catalogue's name, kind, CP and text instead.
 const IE_CARD_RE = /\bIE-(\d{3})\b/;
+// KEEP IN SYNC with scripts/ie/data/ie-card-images.json ("missing")
+const IE_NO_PIC = new Set(['IE-082', 'IE-222']);
+// img/ie-cards holds IE-001 … IE-112 (action and home cards), IE-201 … IE-249 (National
+// Goals) and IE-301 … IE-310 (Great War), but for IE_NO_PIC. '' when there is none.
+export function ieCardPic(nid) {
+  const m = /^IE-(\d{3})$/.exec(nid || '');
+  if (!m || IE_NO_PIC.has(nid)) return '';
+  const n = +m[1];
+  return (n >= 1 && n <= 112) || (n >= 201 && n <= 249) || (n >= 301 && n <= 310)
+    ? `/castle/static/img/ie-cards/${nid}.webp` : '';
+}
 let _cat = null;                  // { byNid: { 'IE-012': card } }, loaded once per page
 function catalogue(api) {
   if (_cat) return _cat;
@@ -172,7 +185,8 @@ export function installIeCardHover(api, isIe) {
   const ROWS = '.hand-card-header, .pile-card-name, .active-event-name, .tm-dock-name';
   const idOf = (t) => {
     if (!(t instanceof Element) || !isIe()) return null;
-    if (t.closest('.tm-dock-full')) return null;          // the card open in the hand shows its text already
+    if (t.closest('.tm-dock-full')) return null;          // the card open in the hand shows itself already
+    if (t.closest('.tm-dock-card.has-pic')) return null;  // so does a card of the hand's row with its picture (as TM)
     const a = t.closest('[data-iecard]');
     if (a) return a.dataset.iecard;
     const row = t.closest(ROWS);
@@ -192,14 +206,24 @@ export function installIeCardHover(api, isIe) {
     const nid = idOf(ev.target);
     if (!nid) { if (cur) hide(); return; }
     const c = catalogue(api).byNid[nid];
-    if (!c) { hide(); return; }
+    if (!c && !ieCardPic(nid)) { hide(); return; }
     if (!tip) { tip = document.createElement('div'); tip.className = 'ie-card-tip'; tip.hidden = true; document.body.appendChild(tip); }
     if (cur !== nid) {
       cur = nid;
-      const kind = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
-      tip.innerHTML = `<div class="ie-card-tip-head"><strong>${esc(c.name)}</strong><span>${esc(nid)}</span></div>
-        <div class="ie-card-tip-kind">${esc(kind)}${c.ops_value != null && !['response', 'combat'].includes(kind) ? ` · ${esc(c.ops_value)} CP` : ''}</div>
-        ${c.description ? `<div class="ie-card-tip-text">${esc(c.description)}</div>` : ''}`;
+      const asText = () => {
+        if (!c) { hide(); return; }
+        const kind = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+        tip.classList.remove('is-pic');
+        tip.innerHTML = `<div class="ie-card-tip-head"><strong>${esc(c.name)}</strong><span>${esc(nid)}</span></div>
+          <div class="ie-card-tip-kind">${esc(kind)}${c.ops_value != null && !['response', 'combat'].includes(kind) ? ` · ${esc(c.ops_value)} CP` : ''}</div>
+          ${c.description ? `<div class="ie-card-tip-text">${esc(c.description)}</div>` : ''}`;
+      };
+      const pic = ieCardPic(nid);
+      if (pic) {
+        tip.classList.add('is-pic');
+        tip.innerHTML = `<img src="${pic}" alt="${esc(c ? c.name : nid)}">`;
+        tip.firstChild.addEventListener('error', () => { if (cur === nid) asText(); });
+      } else asText();
     }
     at = ev.target;
     tip.hidden = false;
