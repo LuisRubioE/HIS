@@ -332,7 +332,7 @@ def test_declared_spending_gives_way_to_the_actions_where_the_map_is_in_use(new_
     _impulse(admin_api, gid, "germany", db, cp=4)
     menu = admin_api("GET", f"/games/{gid}/ie/impulse/menu", params={"faction": "germany"}).json()
     spends = {o["args"]["action"] for o in menu["options"] if o["kind"] == "spend"}
-    assert "influence" not in spends and "mpit" not in spends and "recruit" in spends
+    assert "influence" not in spends and "mpit" not in spends and "pacification" in spends
     w = _act(_pl("germany"), gid, "germany", "spend", action="influence", cp=1).json()["warnings"]
     assert any("action of its own" in x for x in w)
     # without the map: the actions cannot be taken, the CP are declared as before

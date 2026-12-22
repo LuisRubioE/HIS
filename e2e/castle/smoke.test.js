@@ -500,8 +500,48 @@ async function checkIeInfluence(page, who) {
   // the panel now says why not: one placement an impulse (IE-R9)
   await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
   await page.locator('.ie-place-panel .ie-inf-slot').getByText(/IE-R9/).first().waitFor({ timeout: 20000 });
-  assert.ok(await page.locator('.ie-impulse .ie-inf-row').count() > 0, 'IE: the impulse menu has its influence rows');
+  // the impulse panel redraws after each write (the live channel): wait for its rows
+  await page.locator('.ie-impulse .ie-inf-row').first().waitFor({ timeout: 20000 })
+    .catch(() => assert.fail('IE: the impulse menu has its influence rows'));
   await api(who, 'POST', `/games/${gid}/ie/action?faction=${me}`, { kind: 'end_impulse', args: {} });
+}
+
+// IE-2a: a build from the map, the TM way. Through the API the Diplomacy ends, the Home
+// Cards are kept and Germany plays a card for its CP; then on the page a click on Berlin
+// shows in its panel what Germany may build there (the server's verdict), and a click
+// recruits: the server puts the army on the map, spends the CP and writes the journal.
+async function checkIeBuild(page, who) {
+  const g = M.games.ie, gid = g.id;
+  const seat = (f) => `p${g.factions.indexOf(f) + 1}`;
+  for (let i = 0; i < 20; i++) {
+    const d = await api('admin', 'GET', `/games/${gid}/diplomacy`);
+    if (d.status !== 'active') break;
+    await api(seat(d.current_proposer_faction), 'POST', `/games/${gid}/diplomacy/end-round`);
+  }
+  const menu = (f) => api(seat(f), 'GET', `/games/${gid}/ie/impulse/menu?faction=${f}`);
+  const act = (f, o) => api(seat(f), 'POST', `/games/${gid}/ie/action?faction=${f}`, { kind: o.kind, args: o.args });
+  for (const f of g.factions) {
+    const o = (await menu(f)).options.find(o => o.kind === 'home_card' && o.ok);
+    if (o) await act(f, o);
+  }
+  const play = (await menu('germany')).options.find(o => o.kind === 'play' && o.ok && o.args.use === 'cp');
+  assert.ok(play, 'IE: Germany may play a card for its CP');
+  await act('germany', play);
+  const before = (await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left;
+  await page.reload();
+  await settle(page, 'ie', who);
+  await page.locator('#ie-board-canvas [data-place="berlin"]').first().dispatchEvent('click');
+  const btn = page.locator('.ie-place-panel .ie-build-here .ie-build-do', { hasText: /Recruit Germany 3rd Army \(1 step\) in Berlin · 1 CP/ });
+  await btn.first().waitFor({ timeout: 20000 });
+  await btn.first().click();
+  await waitFor(async () => ((await api(who, 'GET', `/games/${gid}`)).game_variables.ie_markers || [])
+    .some(m => m.type === 'germany_army_3' && m.space === 'berlin' && m.face === 1), 'IE: the army recruited on the map (API)');
+  assert.equal((await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left, before - 1, 'IE: 1 CP spent from the impulse');
+  const log = await api(who, 'GET', `/games/${gid}/log`);
+  assert.ok(log.some(e => e.action_type === 'ie_recruit' && /recruited Germany 3rd Army/.test(e.action_data.text)), 'IE: one journal line');
+  // the panel, still open, has the server's new answer: the army is there, a step may go back on it
+  await page.locator('.ie-place-panel .ie-build-here .ie-build-do', { hasText: /a step on Germany 3rd Army/ }).first()
+    .waitFor({ timeout: 20000 });
 }
 
 // PIP: add one unit to a stack through the city panel; the map is saved
@@ -625,6 +665,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeEffects(ctx.page, who);
         if (code === 'ie') await checkIeShell(ctx.page, who);
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
+        if (code === 'ie') await checkIeBuild(ctx.page, who);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
     });

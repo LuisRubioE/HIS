@@ -1,6 +1,6 @@
 """IE-1 exit test (design section 7): a whole game of three turns played by the audit
 bot (tests/ie_audit.py) through the players' routes, the sequence in "enforce",
-with no deadlock, no menu option refused, no illegal play accepted and no hand
+with no deadlock, no menu option refused (the builds of IE-2a too), no illegal play accepted and no hand
 in the public sequence."""
 import random
 
@@ -26,3 +26,5 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     # IE-2b: the influence actions, taken from the menu and probed when refused
     assert sum(v for k, v in stats.items() if k.startswith("influence:")) > 5
     assert stats.get("influence_probes", 0) > 0
+    # IE-2a: it builds from the menu and the map's panel, and probes what they refuse
+    assert stats.get("builds", 0) > 5 and stats.get("build_probes", 0) > 0

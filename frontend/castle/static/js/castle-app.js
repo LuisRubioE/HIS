@@ -1,7 +1,7 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=126';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=127';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
-import { renderIeMap, ieBusy } from './ie-map.js?v=25';
-import { renderIeImpulse } from './ie-impulse.js?v=2';
+import { renderIeMap, ieBusy } from './ie-map.js?v=26';
+import { renderIeImpulse } from './ie-impulse.js?v=3';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
@@ -10180,7 +10180,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     delete ACTION_GROUPS['Headlines'];
     delete ACTION_GROUPS['Settlements'];
     ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
-    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence'];
+    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence'];
     ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
   }
   const overlay = el('div', 'overlay');
@@ -11464,6 +11464,8 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} ended the impulse${d.lost ? ` (${d.lost} CP not spent, lost)` : ''}${d.next ? ` — next: ${f(d.next)}` : ''}`;
     case 'ie_seq_cp_spent':
       return `${f(d.faction)} spent ${d.cp} CP: ${esc(d.label || d.kind)}${d.note ? ` (${esc(d.note)})` : ''}${d.left != null ? ` · ${d.left} CP left` : ''}`;
+    case 'ie_recruit': case 'ie_fleet': case 'ie_fort': case 'ie_ef':
+      return `${f(d.faction)} ${esc(d.text || d.kind)} · ${d.cp} CP${d.left != null ? ` · ${d.left} CP left` : ''}`;
     case 'ie_seq_warning':
       return `⚠ ${d.faction ? f(d.faction) + ': ' : ''}${esc(d.warning)}`;
     case 'ie_influence':        // IE-2b (castle/games/ie/influence.py): one line per action

@@ -9,11 +9,12 @@
 // The page passes in its own API object and toast (one module instance each).
 
 import { influenceRows } from './ie-influence.js?v=1';
+import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=1';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
 const MODES = ['off', 'warn', 'enforce'];
-const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances' };
+const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances', build: 'Building (recruit, fleets, forts, EFs)' };
 
 let _busy = false;
 export const ieImpulseBusy = () => _busy;
@@ -118,6 +119,7 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   const list = document.createElement('div');
   list.style.cssText = 'display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0';
   for (const o of ok) {
+    if (BUILD_KINDS.has(o.kind)) continue;          // below, with a choice of what and where
     if (o.kind === 'spend') { list.appendChild(_spendRow(o, act)); continue; }
     const b = document.createElement('button');
     b.className = o.kind === 'play' || o.kind === 'home_card' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm';
@@ -137,6 +139,8 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     list.appendChild(p);
   }
   box.appendChild(list);
+  const builds = ok.filter(o => BUILD_KINDS.has(o.kind));
+  if (builds.length) box.appendChild(buildMenuBlock(builds, act));
 
   if (no.length) {
     const d = document.createElement('details');

@@ -408,6 +408,57 @@ de TM), L (varios PR), XL (un bloque de semanas).
     tablero libre sigue para todos); la Unstable Situation (N-3) tras perder estabilidad en Expand Citizenship
     se tira a mano (el diario lo recuerda); los CP gratis del MPIT de la Tercera República (33.3) y de Italia
     (22.2); el Metternich's Legacy (B-7).
+- **Avance del 22 de diciembre de 2026** (parte a, **construir**: reclutamiento, flotas, fuertes y EF; la
+  influencia, la diplomacia, el MPIT y las alianzas con menores son la parte b, en paralelo):
+  - `games/ie/build.py` (nuevo): cuatro acciones reales del servidor, registradas en `actions.ACTIONS` con un
+    solo validador cada una (P1), que cambian el mapa y gastan del libro de CP (ya **calculado**: la línea del
+    libro la escribe el servidor con el coste de la tabla 12.1):
+    - `recruit`: un ejército (1 CP por paso; lleno, 2) en una clave territorial propia y controlada; un paso de
+      vuelta sobre un ejército reducido; un ejército de reserva a la casilla de reserva; un Cuerpo de Élite (2 CP)
+      con un ejército propio (E-1 a E-5). La ficha la elige el servidor: el número más bajo libre del tipo que pide
+      el espacio (indios en India y Bengala, árabes en las claves árabes, el 1.er ejército británico primero).
+    - `fleet`: escuadra (2 CP; reducida, 1) o dreadnought (3; reducido, 2) en una clave territorial propia con
+      puerto del mapa principal; reparación (1 CP) en un puerto propio, nunca en una casilla naval (E-8).
+    - `fort`: nivel 1 o 2 (1 o 2 CP) solo donde el jugador **controla** (IE-R12), en el mapa principal, uno por
+      espacio, tres por jugador; mejora de 1 a 2 (+1 CP); el nivel 3, solo por Impregnable, a mano (E-9).
+    - `ef`: construir (2 CP) o mover (1 CP, sin LoC) a un espacio propio o de un menor aliado, o a uno sin control
+      con influencia propia (D-9); reconstruir la EF colonial de élite en una clave colonial controlada y los
+      zuavos en Argelia (1 CP, E-10).
+    - Con todas: el límite de fichas (E-7: sin ficha en la reserva es **duro**, también para el moderador; las
+      fichas de Naval Arms Race y el tope alemán de 2, aviso), el apilamiento (D-11, D-13) y las bases navales
+      (D-8) como avisos, la mano de obra (E-2) y las reservas (E-3).
+  - Un grupo de reglas nuevo, `build` (apagado, avisa o impide; «avisa» por defecto), en `sequence.GROUPS`. El
+    gasto por encima de los CP del impulso y los límites del CP Chain siguen siendo del grupo `cp`; IE-R8 sigue
+    solo avisando. Sin impulso propio abierto es duro. El moderador nunca recibe un rechazo blando.
+  - El control y la tierra hasta la capital se leen con un ayudante local (los marcadores de control, como
+    `ie-map.js`, y `ie_tracks.land_reach`), hasta que IE-3 (`relations.py`, `loc.py`) lo sustituya. **La LoC del
+    Cuerpo de Élite no se comprueba** hasta entonces.
+  - El mapa, a la manera de TM: `GET /ie/place-options?place=` da, para un espacio, una casilla naval o la
+    casilla de reserva, todo lo que la potencia podría construir allí con su coste y, si no puede, por qué (el
+    mismo veredicto que el POST). `ie-build.js` (nuevo) lo pinta en el panel del espacio de `ie-map.js` (un
+    hueco y una llamada); un clic lo hace: la ficha aparece en el mapa exactamente como puesta a mano
+    (`{kind:'piece', type, space, face?}`, cara 1 si reducida), se gastan los CP y queda una línea
+    en el diario (`ie_recruit`, `ie_fleet`, `ie_fort` o `ie_ef`). El menú del impulso (`ie-impulse.js`) ofrece lo mismo agrupado por acción, con
+    un desplegable de qué y dónde.
+  - El menú ya no ofrece **declarar** reclutamiento, flota, fuerte ni EF (son acciones propias); el POST
+    `spend` con esas acciones se sigue aceptando igual, así que `ie_seq_3turns.json` se repite idéntico.
+  - Pruebas: `tests/test_ie_build.py` (11: reclutar desde el mapa con la ficha igual que a mano, el libro y una
+    línea de diario; menú, panel y POST con el mismo porqué en «impide»; avisa, impide, apagado y el moderador;
+    sin impulso; fuertes e IE-R12; flotas y reparación; límite de fichas y NAR; apilamiento y bases navales;
+    reservas y CE; EF, movimiento y zuavos; partida sin secuencia intacta). El bot de auditoría construye (desde el
+    menú o desde el panel de un espacio, con `build` en «impide»), prueba que lo rechazado sigue rechazado con el
+    mismo porqué y vigila que ninguna ficha supere el límite de la mezcla; con el catálogo real, tres partidas de
+    tres turnos limpias. Una comprobación en el navegador (`e2e/castle/smoke.test.js`): clic en Berlín, reclutar,
+    la ficha y los CP por la API.
+  - **Preguntas abiertas** (con la lectura elegida, siempre blanda):
+    - ¿el Reclutamiento tiene un tope por acción? Hoy cada ejército, paso o CE es una acción con su línea;
+    - la EF se **construye** donde se puede **mover** (12.10 solo describe el destino del movimiento);
+    - Naval Arms Race: el descuento de 1 CP es solo para quien la jugó (la segunda potencia que elige no se
+      registra: paga entero, se corrige a mano) y nunca baja de 1 CP;
+    - la EF colonial de élite: CASTLE no sabe si estuvo en juego; se reconstruye desde la reserva;
+    - las reservas del OT se cuentan con su mano de obra turca (las árabes no se distinguen);
+    - el ejército de la Commonwealth: solo se avisa de que es de la GG, no de dónde se levanta;
+    - las claves de unificación alemana cuentan como «propias» de Alemania cuando las controla.
 
 ### IE-3: relaciones, control, LoC y desplazamiento (L, puro)
 
