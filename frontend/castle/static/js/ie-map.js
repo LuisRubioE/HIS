@@ -741,7 +741,7 @@ function renderTab() {
     boardPanel('ie-displays-canvas', S.def.panels.find(p => p.id === `display.${_display}`));
   } else if (_tab === 'mpit') boardPanel('ie-mpit-canvas', S.def.panels.find(p => p.id === 'mpit'));
   else if (_tab === 'gw') boardPanel('ie-gw-canvas', S.def.panels.find(p => p.id === 'great_war'));
-  else if (_tab === 'vp') { renderIeVp(document.getElementById('ie-vp-body'), S.game, S.ctx); return; }
+  else if (_tab === 'vp') renderIeVp(document.getElementById('ie-vp-body'), S.game, S.ctx);
   else if (_tab === 'aids') {
     const pick = document.getElementById('ie-aids-pick'), cv = document.getElementById('ie-aids-canvas');
     const aids = S.def.aids || [];

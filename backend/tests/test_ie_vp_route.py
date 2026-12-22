@@ -4,6 +4,7 @@ Great War's outbreak and at the end of turn 7 in "warn" (journal only) and "enfo
 VP track moved), and the games without the sequence untouched."""
 import copy
 
+import pytest
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.castle import commands, deck_engine, models as cm
@@ -38,14 +39,33 @@ def _setup(new_game, db, seq=True, rules=None):
     return gid
 
 
+_ADDED: list = []
+
+
+@pytest.fixture(autouse=True)
+def _drop_added_cards(db):
+    """The test database lives for the whole run: the real NG cards added here go again
+    (with this module's instances of them), or later IE games would deal them too."""
+    yield
+    if not _ADDED:
+        return
+    db.rollback()
+    db.query(cm.CastleGameCardInstance).filter(cm.CastleGameCardInstance.card_id.in_(_ADDED)) \
+        .delete(synchronize_session=False)
+    db.query(cm.CastleCard).filter(cm.CastleCard.id.in_(_ADDED)).delete(synchronize_session=False)
+    db.commit()
+    _ADDED.clear()
+
+
 def _card(db, nid, power):
-    """The real National Goal (the test catalogue is synthetic: it is added once)."""
+    """The real National Goal (the test catalogue is synthetic: it is added for the test)."""
     c = db.query(cm.CastleCard).filter_by(game_type_code="ie", card_natural_id=nid).first()
     if c is None:
         c = cm.CastleCard(game_type_code="ie", card_natural_id=nid, name=nid, card_type="objective",
                           deck_type="ng", ops_value=0, home_card_faction=power)
         db.add(c)
         db.flush()
+        _ADDED.append(c.id)
     return c
 
 
