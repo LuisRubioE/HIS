@@ -1,12 +1,10 @@
 """The card catalogues kept in the code (the owner's decision, 21 Dec 2026): Tanto Monta
 and Imperial Elegy. A change to one of their cards is a change to its rules, made in
 the code anyway, so the card is defined there too: games/<code>/catalog.json, one row
-per card in the columns of the Card Manifest CSV, all but the text. The server writes
-them into castle_cards when it starts (sync), so the Card Manifest still lists them.
-
-The card texts stay out of this public repository: they live in the database, and the
-Card Manifest's CSV import changes only them for these game types (its other columns
-are read from here). The delete refuses these game types.
+per card in the columns of the Card Manifest CSV, the text included (the owner, 22 Dec
+2026: the cards are published and their author allows it). The server writes them into
+castle_cards when it starts (sync), so the Card Manifest still lists them. The CSV
+import and the delete refuse these game types: a fix is a commit.
 
 A card is matched by its natural id and updated in place (the games keep their copies).
 A card in the database that the file lacks is left alone and reported."""
@@ -55,7 +53,6 @@ def sync(db: Session, game_type: str) -> Tuple[int, int, List[str]]:
         nid = r["card_natural_id"].strip()
         seen.add(nid)
         fields = row_fields(r)
-        fields.pop("description", None)            # the text is the database's (see above)
         card = have.get(nid)
         if card is None:
             db.add(models.CastleCard(game_type_code=game_type, card_natural_id=nid, **fields))

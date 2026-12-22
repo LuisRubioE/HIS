@@ -524,8 +524,6 @@
               <label for="import-game-type">Game type</label>
               <select id="import-game-type">
                 <option value="vq">Virgin Queen (VQ)</option>
-                <option value="tm">Tanto Monta (TM): texts only</option>
-                <option value="ie">Imperial Elegy (IE): texts only</option>
                 <option value="pip">Primus Inter Pares (PIP)</option>
                 <option value="cos">Castles of Sand (CoS)</option>
               </select>
@@ -534,7 +532,7 @@
               <label for="import-file">CSV file</label>
               <input id="import-file" type="file" accept=".csv" required />
             </div>
-            <p class="text-muted text-xs">Tanto Monta and Imperial Elegy: their cards (CP, type, turn, decks) are defined in the code, with their rules. A CSV changes only the card texts (the description column) of cards the code knows.</p>
+            <p class="text-muted text-xs">Tanto Monta and Imperial Elegy: their cards, texts included, are defined in the code with their rules. Nothing is imported for them: a fix is a change in the code.</p>
             <button type="submit" class="btn-primary">Upload CSV</button>
             <p class="error-msg" id="import-error"></p>
             <div id="import-result" class="text-muted text-sm" style="margin-top:.75rem"></div>
@@ -620,7 +618,7 @@
 <script src="/castle/static/js/pip-board.js?v=36"></script>
 <script src="/castle/static/js/tm-board.js?v=19"></script>
 <script src="/castle/static/js/ie-board.js?v=2"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=648"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=649"></script>
 <script>
   // Non-production: loud maroon header plus a striped ribbon, so it's obvious
   // this is the testing environment (mirrors the main app).

@@ -1,6 +1,6 @@
 """TM and IE: the card catalogues kept in the code (castle/catalog_code.py; the owner's
-decision of 21 Dec 2026), all but the texts. They are written into castle_cards at
-start; the CSV import changes only their texts; the delete refuses them."""
+decision of 21 Dec 2026), the texts included (22 Dec 2026). They are written into
+castle_cards at start; the CSV import and the delete refuse them."""
 import io
 import json
 import os
@@ -22,8 +22,11 @@ def test_every_row_reads_and_ids_are_unique():
             row_fields(r)                                   # the import's own checks
     tm = {r["card_natural_id"]: r for r in CC.rows("tm")}
     assert tm["TM-062"]["ops_value"] == "4" and tm["TM-084"]["ops_value"] == "4"     # Witchcraft, Nasrid Raids
-    # no card text in this public repository
-    assert not any(r.get("description") for g in CC.CODED for r in CC.rows(g))
+    # every card has its text (the owner, 22 Dec 2026), with the fixes checked against the cards
+    assert all(r.get("description") for g in CC.CODED for r in CC.rows(g))
+    assert "Player Card" in tm["TM-011"]["description"] and "Plater" not in tm["TM-011"]["description"]
+    ie = {r["card_natural_id"]: r for r in CC.rows("ie")}
+    assert ie["IE-101"]["description"].startswith("Increase the WTT by 1")
 
 
 def test_the_rules_data_agrees_with_the_catalogue():
@@ -49,28 +52,18 @@ def test_sync_writes_the_catalogue_and_keeps_the_rest():
         assert set(extra) == before - {r["card_natural_id"] for r in CC.rows("tm")}    # left alone
         w = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-062").one()
         assert w.ops_value == 4
+        assert w.description == next(r["description"] for r in CC.rows("tm") if r["card_natural_id"] == "TM-062")
         assert CC.sync(db, "tm")[:2] == (0, 0)                                          # a second time: nothing
     finally:
         db.rollback()
         db.close()
 
 
-def test_the_import_changes_only_the_texts_and_the_delete_refuses(admin_api, db):
-    nid = "TM-500"                                  # a card of the tests' catalogue
-    card = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id=nid).one()
-    ops = card.ops_value
-    csv_ = f"card_natural_id,name,description,ops_value\n{nid},Renamed,\"New text\nline two\",9\nTM-NOPE,x,y,1\n"
-    r = admin_api.c.post("/api/castle/admin/cards/import", data={"game_type_code": "tm"},
-                         files={"file": ("x.csv", io.BytesIO(csv_.encode()), "text/csv")}, headers=admin_api.h)
-    assert r.status_code == 200, r.text
-    assert r.json()["updated"] == 1 and "TM-NOPE" in r.json()["errors"][0]
-    db.expire_all()
-    card = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id=nid).one()
-    assert card.description == "New text\nline two" and card.ops_value == ops and card.name != "Renamed"
-    r = admin_api.c.post("/api/castle/admin/cards/import", data={"game_type_code": "ie"},
-                         files={"file": ("x.csv", io.BytesIO(b"card_natural_id,name\nIE-500,x\n"), "text/csv")},
-                         headers=admin_api.h)
-    assert r.status_code == 422                     # no text column: nothing to import
+def test_the_import_and_the_delete_refuse(admin_api, db):
     for g in ("tm", "ie"):
+        csv_ = f"card_natural_id,name,description\n{g.upper()}-500,x,\"New text\"\n"
+        r = admin_api.c.post("/api/castle/admin/cards/import", data={"game_type_code": g},
+                             files={"file": ("x.csv", io.BytesIO(csv_.encode()), "text/csv")}, headers=admin_api.h)
+        assert r.status_code == 400 and "defined in the code" in r.text
         r = admin_api("DELETE", f"/admin/cards/{g}/{g.upper()}-500", ok=False)
         assert r.status_code == 400

@@ -509,8 +509,8 @@ de mano) **coinciden** con `end_phase.py`, `battle.py` y `hand_sizes.py`, con es
 | IE-R48 | Mano de obra por encima del tope: `end_phase.py` la recorta a 5 y el exceso se pierde | Confirmar con la mesa |
 | IE-R49 | Dinamarca, tercera opción de alianza: «–» en el reglamento, «Alemania» en la ayuda de juego | Decide la mesa |
 | IE-R50 | Mano de obra agotada (0): el −1 en batalla es solo en la GW (18.2.1, 27.6, ayuda); las hojas lo imprimen sin esa condición | El código debe aplicarlo solo en la GW; revisar en IE-5 |
-| — | Datos: **IE-101** tiene en el catálogo el texto de otra carta (de otro juego); la imagen dice otra cosa. Corregir en el Card Manifest | Dato, no código |
-| — | Datos: a **IE-049, 087, 088, 089, 102, 105, 108 e IE-112** les falta en el catálogo el requisito de juego impreso en la carta; IE-105 es la única respuesta obligatoria y pierde su disparador | Completar en IE-0 al clasificar |
+| — | Datos: **IE-101** tenía en el catálogo el texto de otra carta (de otro juego) | **Corregido el 22 de diciembre** en `games/ie/catalog.json` (los textos ya están en el código) |
+| — | Datos: a **IE-049, 087, 088, 089, 102, 105, 108 e IE-112** les faltaba en el catálogo el requisito de juego impreso en la carta | **Corregido el 22 de diciembre** en `games/ie/catalog.json` |
 | — | No implementado: victoria automática por llaves y el +2 PV de Alemania con 6 o más llaves coloniales | Fase IE-6 |
 | — | Erratas de las ayudas: la nota `**` de Crisis cita 22.3 (es 23.3); la ayuda cita [12.15] para CP Chain (es 12.14) | Solo documentación |
 | — | IE-021 e IE-082 no tienen imagen en el módulo (la 21 duplica la 27): sus textos no se pudieron verificar | Pedir las imágenes |

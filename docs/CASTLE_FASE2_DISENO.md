@@ -1518,12 +1518,12 @@ carta en un CSV aparte solo abría la puerta a que el número de la base y el de
 - `backend/app/castle/games/tm/catalog.json` (200 cartas) y `games/ie/catalog.json` (171): una fila por
   carta, con las columnas del CSV del Card Manifest **menos el texto**. Salen del catálogo de staging del
   21 de diciembre.
-- **Los textos no entran en este repositorio, que es público.** Viven en la base de datos; para TM e IE la
-  importación CSV del Card Manifest cambia solo la columna `description` de las cartas que el código
-  conoce y no lee las demás columnas.
+- ~~Los textos no entran en este repositorio.~~ **Cambiado el 22 de diciembre** (el responsable: las cartas están
+  publicadas y su autor lo autoriza): los textos también están en `catalog.json`, y la importación CSV se
+  rechaza para TM e IE. Ver §58.
 - `castle/catalog_code.py` escribe el catálogo en `castle_cards` al arrancar el servidor (no en las
   pruebas, que siembran su propio catálogo). Casa cada carta por su código y la actualiza en su sitio
-  (las partidas conservan sus copias) sin tocar su texto. Una carta que esté en la base y no en el
+  (las partidas conservan sus copias), texto incluido desde el 22 de diciembre. Una carta que esté en la base y no en el
   archivo se deja y se avisa en el registro.
 - El borrado de cartas rechaza TM e IE; el Card Manifest las sigue listando. VQ, PIP y CoS no cambian.
 - Antes de desplegar: comparar los números del catálogo de producción con estos archivos, porque al
@@ -1699,7 +1699,7 @@ y `bundle`), las lecturas a la red y las servidas del paquete. Las 30 últimas q
 `castleTimings()`); una de más de 2 s se informa como `slow_decision` (como mucho una por minuto) y el
 administrador la ve en Admin, con el desglose. Así sabremos cuánto esperan de verdad los jugadores.
 
-## 58. TM: títulos de cartas como en la carta impresa; erratas de los textos (22 de diciembre)
+## 58. TM e IE: los textos de las cartas en el código; títulos como en la carta impresa (22 de diciembre)
 
 - Títulos corregidos en `games/tm/catalog.json` (el servidor los sincroniza al arrancar; el CSV no puede cambiar
   nombres de TM): TM-004 «Joanna la Beltraneja», TM-022 «Muley Hacen Seizes Zahara», TM-065 «Title of "Catholic
@@ -1709,9 +1709,13 @@ administrador la ve en Admin, con el desglose. Así sabremos cuánto esperan de 
   diario conservan el nombre de entonces.
 - Se quedan como están, a propósito: TM-095 «Treachery!» (TM-059 la llama así), TM-101, TM-020, TM-066, TM-016/017 y
   TM-082/083 (erratas o mayúsculas de la propia impresión).
-- Erratas de los textos de 39 cartas, revisadas frase a frase contra la imagen: van en un CSV fuera del repositorio
-  (los textos de las cartas no se publican), para importarlo desde Admin → Import Cards («Tanto Monta (TM): texts
-  only»). TM-102 es un cambio de nombres de lugar (Lérida, Gerona, Ampurias, Palamós, como el mapa), no una errata.
+- **Los textos de las cartas, al código** (decisión del responsable, 22 de diciembre: las cartas están publicadas y
+  su autor lo autoriza). `catalog.json` de TM y de IE trae ahora la columna `description`; el servidor la escribe en
+  la base al arrancar, como el resto, así que staging y producción se corrigen solos al desplegar. La importación
+  CSV se rechaza para TM e IE: un arreglo es un commit. Fuente: el catálogo de staging del 21 de diciembre, más
+  las erratas de 39 cartas de TM revisadas frase a frase contra la imagen (TM-102 es un cambio de nombres de lugar:
+  Lérida, Gerona, Ampurias, Palamós, como el mapa) y las 9 correcciones de IE de §8.1 (el texto de IE-101 y los
+  requisitos de juego de IE-049, 087, 088, 089, 102, 105, 108 e IE-112), que nunca se llegaron a importar.
 - TM-131 (Sultans of Fez) no tiene fila en el catálogo a propósito: es un gobernante (`RULER_CARD` en `tm-map.js`),
   y una fila la metería en el mazo que se reparte.
 - El número de impulso en las líneas de juego del servidor: no se hace. La cabecera del diario ya lo muestra (§53)

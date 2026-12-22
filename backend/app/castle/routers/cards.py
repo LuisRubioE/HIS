@@ -181,7 +181,8 @@ async def import_cards(
     from .. import catalog_code
     content = await file.read()
     if catalog_code.coded(game_type_code):
-        return _import_texts(db, game_type_code, content.decode("utf-8-sig"))
+        raise HTTPException(400, f"The {game_type_code.upper()} cards, texts included, are defined in the code "
+                                 "(games/" + game_type_code.lower() + "/catalog.json): nothing is imported for them")
 
     text = content.decode("utf-8-sig")
 
@@ -223,32 +224,6 @@ async def import_cards(
     db.commit()
     commands.invalidate_catalog_cache()   # the catalog is an input of the rules
     return {"added": added, "updated": updated, "errors": errors}
-
-
-def _import_texts(db: Session, game_type_code: str, text: str) -> dict:
-    """TM and IE (castle/catalog_code.py): their cards are defined in the code, all but the
-    text, which stays out of the public repository. The CSV changes only the text of cards
-    the code knows; its other columns are not read."""
-    updated, errors = 0, []
-    have = {c.card_natural_id: c for c in db.query(castle_models.CastleCard)
-            .filter(castle_models.CastleCard.game_type_code == game_type_code)}
-    for lineno, row in enumerate(csv.DictReader(io.StringIO(text)), start=2):
-        nid = (row.get("card_natural_id") or "").strip()
-        if "description" not in row:
-            errors.append(f"Row {lineno}: no description column (only the text is imported for {game_type_code.upper()})")
-            continue
-        card = have.get(nid)
-        if card is None:
-            errors.append(f"Row {lineno}: {nid or 'no card_natural_id'} is not a {game_type_code.upper()} card of the code")
-            continue
-        new = _opt_multiline(row.get("description", ""))
-        if card.description != new:
-            card.description = new
-            updated += 1
-    if errors and not updated:
-        raise HTTPException(422, detail="\n".join(errors))
-    db.commit()
-    return {"added": 0, "updated": updated, "errors": errors}
 
 
 _STATE_WORDS = {"in_deck": "in a deck", "in_hand": "in a hand", "discarded": "discarded",
