@@ -297,6 +297,20 @@ async function checkTmCombatCardsManagement(page) {
 }
 
 // TM: Battle orders (22 Dec 2026): the dialog opens, two orders are saved and come back.
+// TM dice tray (22 Dec 2026): the last roll in the masthead, as dice; a click lists the last rolls.
+async function checkTmDiceTray(page) {
+  const tray = page.locator('#tm-dice');
+  await tray.waitFor({ timeout: 15000 });
+  assert.ok(await tray.locator('.tm-die').count() > 0, 'the dice tray shows dice');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/dice-tray.png`, clip: { x: 0, y: 0, width: 1400, height: 140 } });
+  await tray.click();
+  await page.locator('.tm-dice-pop').waitFor({ timeout: 5000 });
+  assert.ok((await page.locator('.tm-dice-pop').innerText()).includes('Card draw'), 'the last rolls say what they were for');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/dice-pop.png` });
+  await page.mouse.click(5, 400);
+  await page.locator('.tm-dice-pop').waitFor({ state: 'detached', timeout: 5000 });
+}
+
 async function checkTmBattleOrders(page) {
   const btn = page.locator('#tm-orders');
   await btn.waitFor({ timeout: 10000 });
@@ -350,6 +364,7 @@ async function checkTmActingForAPlayer(page) {
   await page.locator('#tm-board-canvas').waitFor({ timeout: 15000 });
   assert.equal(await picker(), 0, 'acting for Spain: no control picker');
   await checkTmCombatCardsManagement(page);
+  await checkTmDiceTray(page);
   await checkTmBattleOrders(page);
   await checkTmSquadronsStayOffTheExplorationMap(page);
   await page.locator('#act-as').selectOption('moderator');

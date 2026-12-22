@@ -2437,6 +2437,54 @@ def tm_battle_orders_set(
     return _tm_orders_out(db, game, gv, faction)
 
 
+def _tm_rolls(cmd) -> List[dict]:
+    """The dice of one command, grouped by what they were rolled for: only dice (d6),
+    only the rules' own rolls ("TM ..."), which the journal shows anyway. The shuffles
+    and random picks of the stream stay private while the game is played."""
+    groups: List[dict] = []
+    for d in cmd.rng_draws or []:
+        if not isinstance(d, (list, tuple)) or len(d) < 3:
+            continue
+        why, kind, v = str(d[0] or ""), str(d[1] or ""), d[2]
+        if kind != "d6" or not why.startswith("TM") or not isinstance(v, int):
+            continue
+        if groups and groups[-1]["why"] == why:
+            groups[-1]["dice"].append(v)
+        else:
+            groups.append({"why": why, "dice": [v]})
+    return groups
+
+
+@router.get("/games/{game_id}/tm/last-roll")
+def tm_last_roll(
+    game_id: int, n: int = Query(5, ge=1, le=20),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The latest rolls of the game, for the dice tray (the owner, 22 Dec 2026: "the dice are
+    lost in the journal"). Each roll: the command that made it, who, when, its journal lines,
+    and its dice grouped by what they were for."""
+    game = _tm_participant(db, game_id, current_user)
+    cmds = (db.query(castle_models.CastleCommand)
+            .filter(castle_models.CastleCommand.game_id == game.id, castle_models.CastleCommand.rng_draws.isnot(None))
+            .order_by(castle_models.CastleCommand.seq.desc()).limit(200).all())
+    out = []
+    names: Dict[int, str] = {}
+    for c in cmds:
+        groups = _tm_rolls(c)
+        if not groups:
+            continue
+        if c.actor_user_id and c.actor_user_id not in names:
+            u = db.get(his_models.User, c.actor_user_id)
+            names[c.actor_user_id] = (getattr(u, "display_name", None) or getattr(u, "username", None) or "") if u else ""
+        out.append({"seq": c.seq, "at": c.created_at.isoformat() if c.created_at else None,
+                    "by": names.get(c.actor_user_id or 0, ""), "log_from": c.log_seq_from, "log_to": c.log_seq_to,
+                    "groups": groups})
+        if len(out) >= n:
+            break
+    return {"rolls": out}
+
+
 class _TmAssaultIn(BaseModel):
     space: str
     picks: list = []

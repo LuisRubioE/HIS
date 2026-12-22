@@ -1832,3 +1832,17 @@ Corrección del mismo día: con un barco unido al Naval Move y una Nao que zarpa
 barco se fundía con el viaje de la Nao (se busca primero la línea siguiente) y la de la Nao quedaba suelta
 («spends 0 CP: Naval move (Nao: Built Naos → Ocean Zone 1)»). `cpFits` solo funde una línea «Nao: …» con un viaje de
 Nao, y las demás con cualquier otra acción.
+
+## 65. TM: la bandeja de dados (22 de diciembre)
+
+Pedido del dueño: los dados quedaban «medio perdidos en el log, sin ninguna relevancia». Ahora la cabecera de TM
+muestra la última tirada **como dados** (caras con puntos, los 5 y 6 en rojo), con lo que se tiró: «Field battle:
+attacker ⚃⚄⚅…», «Avoid battle in Seville ⚂⚅». Una tirada nueva desde la última que vio este navegador entra rodando, y
+una bandeja grande la muestra unos segundos abajo al centro. Un clic en la bandeja lista las últimas cinco tiradas,
+con quién, cuándo y sus líneas del diario.
+
+**De dónde salen.** `GET /games/{id}/tm/last-roll` lee los comandos de la partida (`castle_commands.rng_draws`).
+Devuelve **solo dados** (d6) de las tiradas de las reglas («TM …»), agrupados por motivo. Esos valores ya los
+publica el diario. Las barajadas y las elecciones al azar del flujo siguen privadas mientras dura la partida, como
+manda la verificación de dados (Fase 0, 4.3). Archivos: `tm-dice.js`, la ruta en `gameplay.py`,
+`tests/test_tm_dice_tray.py` y un caso en el humo.
