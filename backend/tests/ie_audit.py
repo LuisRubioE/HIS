@@ -240,6 +240,16 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             call(seat[f], "POST", f"/games/{gid}/ie/militarism", params={"faction": f}, json={"kind": "army"})
         check(seq())
         tray(seat[POWERS[t % len(POWERS)]])
+        # IE-3: the read-only LoC view answers on every state the game reaches (P11), and
+        # what it would displace at peace is among the broken LoCs it lists
+        r = call(seat[POWERS[t % 6]], "GET", f"/games/{gid}/ie/loc", params={"power": POWERS[t % 6]})
+        if r.status_code != 200:
+            find("INVARIANT", f"turn {t}: the LoC view: {r.status_code} {r.text[:160]}")
+        elif r.json().get("on"):
+            v = r.json()
+            if {d["space"] for d in v["displace"]} - {b["space"] for b in v["broken"]}:
+                find("INVARIANT", f"turn {t}: {v['power']} displaces stacks whose LoC is not broken")
+            stats["loc_views"] += 1
         r = call("admin", "POST", f"/games/{gid}/advance-turn")
         if r.status_code >= 300:
             find("STUCK", f"turn {t}: the moderator cannot advance: {r.text[:160]}")
