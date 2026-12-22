@@ -12,7 +12,7 @@ import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=4';
-import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=4';
+import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=5';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 

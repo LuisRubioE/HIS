@@ -1827,3 +1827,8 @@ juega, la segunda repite la primera. `foldCpLines` (tm-journal.js) la oculta cua
 mismo movimiento; si algo pasó en medio, se queda. Es presentación, así que vale también para los diarios viejos.
 La línea de PC fundida dice ahora qué fue: «part of the Naval Move under way (no further CP)» para un barco que se une
 al Naval Move abierto, o «no CP, a free …» para una acción gratis de un evento, en vez de «spends 0 CP».
+
+Corrección del mismo día: con un barco unido al Naval Move y una Nao que zarpaba justo después, la línea de PC del
+barco se fundía con el viaje de la Nao (se busca primero la línea siguiente) y la de la Nao quedaba suelta
+(«spends 0 CP: Naval move (Nao: Built Naos → Ocean Zone 1)»). `cpFits` solo funde una línea «Nao: …» con un viaje de
+Nao, y las demás con cualquier otra acción.

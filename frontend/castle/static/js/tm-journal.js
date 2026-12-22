@@ -84,6 +84,14 @@ export function levelOf(type) { return TM_LOG_LEVEL[type] || NORMAL; }
 // journals too: it is only how they are shown.
 const ABSORB = new Set(['tm_move', 'tm_engage_start', 'tm_naval_start', 'tm_assault_start', 'tm_piracy_start',
   'tm_ocean_piracy_start', 'tm_foreign_war_start', 'tm_nao_voyage', 'tm_cartography_roll']);
+// The CP line belongs to this action line? A Nao's voyage writes "Nao: A → B" (gameplay._tm_nao_voyage);
+// a ship's naval move "A → B". The owner, 22 Dec 2026: a ship's CP line folded into the Nao voyage
+// written right after it, and the voyage's own CP line was left alone.
+function cpFits(cp, x) {
+  const nao = String(cp.note || '').startsWith('Nao:');
+  if (x.action_type === 'tm_nao_voyage') return nao;
+  return !nao;
+}
 export function foldCpLines(entries) {
   const out = entries.map(e => e);
   const gone = new Set();
@@ -93,6 +101,7 @@ export function foldCpLines(entries) {
     for (const j of [i + 1, i - 1, i + 2, i - 2]) {
       const x = out[j];
       if (!x || gone.has(j) || x._cp || !ABSORB.has(x.action_type) || x.turn_number !== e.turn_number) continue;
+      if (!cpFits(e.action_data || {}, x)) continue;
       if (Math.abs((x.sequence_number || 0) - (e.sequence_number || 0)) > 3) continue;
       out[j] = Object.assign({}, x, { _cp: e.action_data });
       gone.add(i);
