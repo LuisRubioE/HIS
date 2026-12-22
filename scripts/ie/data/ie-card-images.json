@@ -1021,7 +1021,7 @@
   "IE-222": "The module has no \"Card FR Objective 22.png\" (France's Peace in Our Time). Shown with the catalogue text."
  },
  "recreated": {
-  "IE-082": "Made by scripts/ie/recreate_missing.py: the layout of Nicholas II (IE-093), the catalogue text and a public domain portrait (Library of Congress, ppmsca 78921). Until the publisher sends the printed card.",
-  "IE-222": "Made by scripts/ie/recreate_missing.py: Germany's Peace in Our Time (IE-206, the same card for every power but the footer) with the footer of a French Objective and the number 22. Until the publisher sends the printed card."
+  "IE-082": "Made by scripts/ie/recreate_missing.py: the layout of Nicholas II (IE-093), the catalogue text and the printed card's own portrait (scripts/ie/data/IE-082-portrait.webp, from a photograph of the printed card). Until the publisher's file arrives.",
+  "IE-222": "Made by scripts/ie/recreate_missing.py: Germany's Peace in Our Time (IE-206, the same card for every power but the footer) with the footer of a French Objective and the number 22. A photograph of the printed card (22 Dec 2026) shows the same picture as Germany's and the UK's; the printed edition says \"FR National Goal\" and \"G\" where the module's cards say \"Objective\" and \"O\", and the module's wording is kept."
  }
 }

@@ -502,7 +502,8 @@ def ng_death_grip(s: Scene, p: str = "ottoman") -> Tuple[int, dict]:
 # kind "ranked": metric; kind "achievement": fn, vp (the printed VP), partial (the
 # "Gain 2 VPs" step, or None). The printed VP come from the cards' pictures
 # (img/ie-cards); IE-222 is not in the Vassal module (its picture is made from Germany's,
-# scripts/ie/recreate_missing.py): its VP are those of the five other Peace in Our Time cards.
+# scripts/ie/recreate_missing.py): 3 VP, as the other five Peace in Our Time cards and as a
+# photograph of the printed card shows (22 Dec 2026).
 
 def _r(power, metric, name):
     return {"power": power, "kind": "ranked", "metric": metric, "name": name, "vp": 3}

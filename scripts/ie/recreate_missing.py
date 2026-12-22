@@ -3,31 +3,29 @@ own cards (scripts/ie/ie_cards.py lists them as "missing" from the module, and a
 
   IE-082 Wilhelm II (mandatory, 2 CP, from turn 4, removed): the layout of Nicholas II (IE-093,
          the same kind of card), the decade of Hydraulic Recoil (IE-091, turn 4), the text of the
-         catalogue, and a public domain portrait of Wilhelm II from the Library of Congress
-         (Prints and Photographs, ppmsca 78921: "Kaiser Wilhelm II of Germany in World War I
-         uniform", https://www.loc.gov/pictures/item/2022649215/, no known restrictions).
+         catalogue (word for word the printed card's, its lines broken where the card breaks
+         them), and the printed card's own portrait: scripts/ie/data/IE-082-portrait.webp, from a
+         photograph of the printed card (22 Dec 2026), its perspective straightened against
+         this layout and its colours fitted to the module's (the frame round it as the reference).
          Fonts: Sorts Mill Goudy (SIL Open Font License, github.com/google/fonts ofl/sortsmillgoudy).
   IE-222 Peace in Our Time, France: the five other powers' Peace in Our Time are the same card but
          for the footer, so Germany's (IE-206) with the footer of a French Objective (IE-221) and
          its number 22 made of the printed 2.
 
-  python -I scripts/ie/recreate_missing.py PORTRAIT.jpg FONTS_DIR
+  python -I scripts/ie/recreate_missing.py FONTS_DIR
 """
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-F=sys.argv[2].rstrip('/')+'/'
+F=sys.argv[1].rstrip('/')+'/'
 IMG=__import__('os').path.join(__import__('os').path.dirname(__file__),'..','..','frontend','castle','static','img','ie-cards')+'/'
 card=Image.open(IMG+'IE-093.webp').convert('RGB')
 ref91=Image.open(IMG+'IE-091.webp').convert('RGB')
 W,H=card.size
 # 1. the portrait, inside the photo's frame
-por=Image.open(sys.argv[1]).convert('RGB')
-por=por.crop((38,70,292,70+154))
-x0,y0,x1,y1=37,0,247,128
+DATA=__import__('os').path.join(__import__('os').path.dirname(__file__),'data')+'/'
+por=Image.open(DATA+'IE-082-portrait.webp').convert('RGB')    # (36,0)-(247,128) of the card, at 2x
+x0,y0,x1,y1=36,0,247,128
 por=por.resize((x1-x0,y1-y0),Image.LANCZOS)
-# warm it a little towards the card's sepia photos
-from PIL import ImageEnhance
-por=ImageEnhance.Color(por).enhance(0.7); por=ImageEnhance.Brightness(por).enhance(0.86); por=ImageEnhance.Contrast(por).enhance(1.12)
 layer=card.copy(); layer.paste(por,(x0,y0))
 mask=Image.new('L',(W,H),0); md=ImageDraw.Draw(mask)
 md.polygon([(36,0),(247,0),(247,103),(43,126)],fill=255)
