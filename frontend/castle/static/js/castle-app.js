@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=119';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=121';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=164';
 import { renderIeMap, ieBusy } from './ie-map.js?v=24';
 import { renderIeImpulse } from './ie-impulse.js?v=1';
@@ -11,8 +11,8 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
-import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=1';
-import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel } from './tm-journal.js?v=2';
+import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=3';
+import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=3';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
@@ -96,7 +96,12 @@ function _scheduleGameRefresh(path, method, data) {
   const gs = qs('#screen-game');
   if (!gs || gs.hidden) return;            // only while viewing a game
   clearTimeout(_gameRefreshTimer);
+  const wroteAt = Date.now();
   _gameRefreshTimer = setTimeout(async () => {
+    // the page already began reading the game again after this write (most handlers
+    // reload by themselves): a second reload of the same thing only made each decision
+    // twice as slow (22 Dec 2026: about 38 requests a move instead of 19)
+    if (_loadStartedAt >= wroteAt) return;
     if (_gameRefreshing) { _scheduleGameRefresh(); return; }   // retry after the in-flight one
     _gameRefreshing = true;
     try { await loadGameDetail(currentGameId); }
@@ -2008,7 +2013,9 @@ setInterval(_liveWatch, 5000);
 window.addEventListener('online', () => { if (_live) _liveOpen(_live.gid, true); else _liveWatch(); });
 window.addEventListener('offline', () => _liveStatus(false));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) _liveWatch(); });
+let _loadStartedAt = 0;   // when the page last began reading the game (_scheduleGameRefresh)
 async function loadGameDetail(gameId, opts = {}) {
+  _loadStartedAt = Date.now();
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
   // flag. These live at module scope and, except _pipMarkers (which always
   // reloads), are only refreshed from the server when NOT dirty — so an unsaved
@@ -2710,6 +2717,8 @@ function renderObserverLog(entries) {
     } else {
       content = formatLogEntry(e);
     }
+    // TM: the CP of an action folded into its line (tm-journal.js foldCpLines)
+    if (e._cp) content = `${factionTag(e._cp.faction)} spends ${e._cp.cp ?? '?'} CP (${esc(e._cp.label || e._cp.action || 'an action')}): ${content}`;
     content = `${actionEmoji(e.action_type)} ${content}`;
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -10044,6 +10053,8 @@ function renderLog(entries) {
     } else {
       content = formatLogEntry(e);
     }
+    // TM: the CP of an action folded into its line (tm-journal.js foldCpLines)
+    if (e._cp) content = `${factionTag(e._cp.faction)} spends ${e._cp.cp ?? '?'} CP (${esc(e._cp.label || e._cp.action || 'an action')}): ${content}`;
     content = `${actionEmoji(e.action_type)} ${content}`;
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -10074,7 +10085,7 @@ function renderLog(entries) {
 function _tmJournal(logDiv, entries, allDesc, buildEl) {
   const gid = currentGameId;
   const struck = _undoneSeqs(entries);
-  const oldestFirst = [...allDesc].reverse();
+  const oldestFirst = tmFoldCpLines([...allDesc].reverse());     // one line per action (22 Dec 2026)
   const isNew = e => _isNewLine(e.sequence_number) && !_isMine(e);
   const draw = () => {
     if (gid !== currentGameId || !logDiv.isConnected) return;

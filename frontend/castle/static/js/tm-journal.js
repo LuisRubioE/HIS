@@ -2,19 +2,25 @@
 // section 52, 21 Dec 2026). Presentation only: the lines are the server's journal as it
 // is; this file decides which of them to show at each level and how to group them.
 //
-//   Key     the card plays, the impulses (start, end, pass), the results of battles and
-//           assaults, VP, wars and peace, the phases and the turns; and the players' messages.
-//   Normal  Key + moves, control changes, deployments, response windows, events, cards.
-//   All     everything: the system lines, the timers, the readiness, the technical lines.
+//   Summary   (KEY) the card plays, without the notes typed with them, and what was really
+//             done with the CP, one line per action (recruit, build, move with its CP, assault,
+//             naval move...); the impulses (start, end, pass), the results of battles and
+//             assaults, VP, wars and peace, the phases and the turns; the players' messages.
+//   Detailed  (NORMAL) the summary + dice, control changes, deployments, response windows,
+//             events, cards, and the notes typed with the cards.
+//   Everything (ALL) every line: the system lines, the timers, the readiness, the technical ones.
 //
 // The groups: in the Action Phase one per impulse (it starts with the card played, or the
 // pass, of the player whose impulse it is); outside it, one per phase. The newest group
 // is open; the others are folded, and each remembers being opened or folded by hand.
 
+// (22 Dec 2026, the owner: "Key, Normal, All" said little) Summary is what each player
+// played and what they really did with it, one line per action; Detailed adds how it went
+// (dice, response windows, deployments, control, events); Everything adds the technical lines.
 export const LEVELS = [
-  { id: 1, key: 'key', label: 'Key', title: 'Card plays, impulses, battle results, VP, wars and peace, phases and messages' },
-  { id: 2, key: 'normal', label: 'Normal', title: 'Key, plus moves, control changes, deployments, response windows and events' },
-  { id: 3, key: 'all', label: 'All', title: 'Every line, the technical ones too (timers, readiness, system)' },
+  { id: 1, key: 'key', label: 'Summary', title: 'The card each player played and what they really did with it (one line per action: recruit, build, move, assault...), battle results, VP, wars and peace, phases and messages. The notes typed with a card are left out here' },
+  { id: 2, key: 'normal', label: 'Detailed', title: 'The summary, plus how it went: dice, response windows, deployments, control changes, events, cards dealt and discarded, and the notes typed with the cards' },
+  { id: 3, key: 'all', label: 'Everything', title: 'Every line, the technical ones too (timers, readiness, system)' },
 ];
 const KEY = 1, NORMAL = 2, ALL = 3;
 
@@ -23,6 +29,9 @@ const BY_LEVEL = {
   [KEY]: [
     // the cards played and the impulses
     'play_ops', 'play_event', 'forced_card_played', 'player_passed', 'player_unpass',
+    // what was done with the CP, one line per action (the CP line folded into it: foldCpLines)
+    'tm_action', 'tm_move', 'tm_cp_spent', 'tm_engage_start', 'tm_naval_start', 'tm_assault_start', 'tm_piracy_start',
+    'tm_ocean_piracy_start', 'tm_foreign_war_start', 'tm_nao_voyage', 'tm_cartography_roll', 'tm_siege_start',
     'tm_impulse_done', 'tm_impulse_extended', 'tm_action_phase_over', 'tm_card_taken_back',
     // the results of battles, assaults, sieges, naval combats, piracy and wars
     'tm_battle_result', 'tm_assault_result', 'tm_assault_sack', 'tm_naval_result', 'tm_siege_end',
@@ -57,16 +66,41 @@ const BY_LEVEL = {
   ],
   [NORMAL]: [
     // listed for reading; any type not in Key or All is Normal anyway
-    'tm_move', 'tm_action', 'tm_cp_spent', 'tm_event', 'tm_event_cp', 'tm_event_ask', 'tm_res_move',
+    'tm_event', 'tm_event_cp', 'tm_event_ask', 'tm_res_move',
     'tm_spring_deploy', 'tm_spring_troops', 'tm_naval_escort', 'tm_war_preparations', 'tm_replacements_placed',
     'tm_winter_home', 'tm_winter_fleet', 'tm_response_played', 'tm_passage_asked', 'tm_passage_answered',
-    'tm_battle_start', 'tm_assault_start', 'tm_siege_start', 'tm_naval_start', 'tm_combat', 'tm_power_status',
+    'tm_battle_start', 'tm_combat', 'tm_power_status',
     'discard_from_hand', 'cards_dealt', 'home_card_dealt', 'tm_card_draw_rolls', 'dice_roll', 'tm_impulse_warning',
   ],
 };
 export const TM_LOG_LEVEL = {};
 for (const [lvl, types] of Object.entries(BY_LEVEL)) for (const t of types) TM_LOG_LEVEL[t] = +lvl;
 export function levelOf(type) { return TM_LOG_LEVEL[type] || NORMAL; }
+
+// ── One line per action (the owner, 22 Dec 2026): the server writes the CP an action spends
+// (tm_cp_spent, auto) next to the action's own line (the move, the assault...): two lines for
+// one thing. The CP line is folded into its action's line, the one right before or after it;
+// the action line carries it as e._cp and the page says it first ("1 CP · ..."). Old
+// journals too: it is only how they are shown.
+const ABSORB = new Set(['tm_move', 'tm_engage_start', 'tm_naval_start', 'tm_assault_start', 'tm_piracy_start',
+  'tm_ocean_piracy_start', 'tm_foreign_war_start', 'tm_nao_voyage', 'tm_cartography_roll']);
+export function foldCpLines(entries) {
+  const out = entries.map(e => e);
+  const gone = new Set();
+  for (let i = 0; i < out.length; i++) {
+    const e = out[i];
+    if (e.action_type !== 'tm_cp_spent' || !(e.action_data || {}).auto) continue;
+    for (const j of [i + 1, i - 1, i + 2, i - 2]) {
+      const x = out[j];
+      if (!x || gone.has(j) || x._cp || !ABSORB.has(x.action_type) || x.turn_number !== e.turn_number) continue;
+      if (Math.abs((x.sequence_number || 0) - (e.sequence_number || 0)) > 3) continue;
+      out[j] = Object.assign({}, x, { _cp: e.action_data });
+      gone.add(i);
+      break;
+    }
+  }
+  return out.filter((_, i) => !gone.has(i));
+}
 
 // ── The phases of a turn, in order (a line never takes the group back to an earlier one) ──
 const PHASES = {
@@ -316,7 +350,12 @@ export function renderTmJournal(box, entries, opts) {
         lines.innerHTML = `<p class="tmj-empty">Nothing at this level (${g.lines.length} line${g.lines.length === 1 ? '' : 's'} in All).</p>`;
         return;
       }
-      for (const e of vis) lines.appendChild(buildLine(e));   // in the order they happened
+      for (const e of vis) {                                   // in the order they happened
+        // the Summary leaves out the notes typed with a card: they may not match what was done
+        const x = level === KEY && PLAY.has(e.action_type) && (e.action_data || {}).notes
+          ? Object.assign({}, e, { action_data: Object.assign({}, e.action_data, { notes: '' }) }) : e;
+        lines.appendChild(buildLine(x));
+      }
     };
     // opening it here fires a toggle too: only a toggle by hand is remembered
     let mine = isOpen;

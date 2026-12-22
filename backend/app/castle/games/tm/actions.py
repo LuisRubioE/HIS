@@ -41,6 +41,7 @@ Done with the map's own tools (their CP spent by the server already): moving a
 formation, naval transport, assault, piracy, Fight Foreign War. Declaring war is
 not an action of the impulse (9.4).
 """
+import contextvars
 import copy
 from typing import Dict, List, Optional
 
@@ -81,8 +82,30 @@ def powers_of(gv, player: str) -> List[str]:
     return out
 
 
+# A memo for one reading of the menu (menu() below): the menu asks the same questions
+# of the same board hundreds of times (the home spaces of each build action, for each
+# choice and each pool check: 0.3 s a menu, the slowest read of the page after each
+# decision; the owner, 22 Dec 2026, "it takes long"). Only inside menu(), where the board
+# is not changed; keyed by the board's identity, so a changed copy is never mistaken for it.
+_MEMO: contextvars.ContextVar = contextvars.ContextVar("tm_actions_memo", default=None)
+
+
+def _memo(key, make, keep=None):
+    memo = _MEMO.get()
+    if memo is None:
+        return make()
+    if key not in memo:
+        memo[key] = make()
+        memo.setdefault(None, []).append(keep)   # held, so no other board takes its id meanwhile
+    return memo[key]
+
+
 def _status(gv, sid, typ) -> bool:
-    return any(m.get("kind") == "status" and m.get("type") == typ and m.get("space") == sid for m in _ms(gv))
+    def make():
+        return {(m.get("type"), m.get("space")) for m in _ms(gv) if m.get("kind") == "status"}
+    if _MEMO.get() is None:
+        return any(m.get("kind") == "status" and m.get("type") == typ and m.get("space") == sid for m in _ms(gv))
+    return (typ, sid) in _memo(("status", id(gv)), make, gv)
 
 
 def _enemy_in(gv, sid: str, player: str) -> bool:
@@ -110,6 +133,10 @@ def _enemy_land_units(gv, sid: str, player: str) -> int:
 
 def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
     """(space, power) for the home spaces of the player's powers he controls, free of enemies, unrest and Plague."""
+    return list(_memo(("homes", id(gv), turn, player, ports), lambda: _home_spaces0(gv, turn, player, ports), gv))
+
+
+def _home_spaces0(gv, turn, player, ports=False) -> List[tuple]:
     b = E.board(gv, turn)
     pw = powers_of(gv, player)
     out = []
@@ -571,6 +598,14 @@ DIALOG = ("assault", "piracy", "foreign_war")   # the page does these from the m
 
 def menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
     """Every action of the Player Card for this impulse: cost now, whether it may be done, and its choices."""
+    tok = _MEMO.set({})
+    try:
+        return _menu(gv, turn, player, sagres)
+    finally:
+        _MEMO.reset(tok)
+
+
+def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
     st = gv.get("tm_impulse")
     bud = IMP.budget(st, turn, player)
     if sagres:

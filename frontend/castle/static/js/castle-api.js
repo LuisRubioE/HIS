@@ -82,7 +82,77 @@ const _route = (path) => String(path || '').split('?')[0].replace(/\/\d+/g, '/N'
 
 function _fq(faction) { return faction && faction !== 'moderator' ? `?faction=${encodeURIComponent(faction)}` : ''; }
 
+// ── Busy while a decision is on its way (the owner, 22 Dec 2026: "from the click on Undo
+// until it is done the button stays there and I am tempted to click it again"). A write to
+// a game marks the button clicked just before (is-busy: grey, a spinner) and the page
+// (body.castle-busy: no more clicks on the game, a bar at the top) until its answer AND the
+// reload that follows it are in, so the old buttons cannot be clicked in between. Never
+// more than 15 s; the board's own saves (PATCH /variables), the chat and the dice do not count.
+let _busyN = 0, _busyBtn = null, _busySettle = null, _busySafety = null, _lastClick = { el: null, at: 0 };
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('button, [role="menuitem"], .tm-radial-seg');
+    _lastClick = { el: b || null, at: Date.now() };
+  }, true);
+}
+function _busyPaint() {
+  if (typeof document === 'undefined') return;
+  const on = _busyN > 0 || !!_busySettle;
+  document.body.classList.toggle('castle-busy', on);
+  if (!on && _busyBtn) { _busyBtn.classList.remove('is-busy'); _busyBtn.removeAttribute('aria-busy'); _busyBtn = null; }
+}
+function _busyStart(method, path) {
+  if (method === 'GET' || !/^\/games\/\d+\//.test(path) || /\/(variables|live-ticket|message|dice)(\?|$)/.test(path)) return false;
+  _busyN += 1;
+  if (_busySettle) { clearTimeout(_busySettle); _busySettle = null; }
+  const c = _lastClick;
+  if (!_busyBtn && c.el && Date.now() - c.at < 800 && c.el.isConnected) {
+    _busyBtn = c.el; _busyBtn.classList.add('is-busy'); _busyBtn.setAttribute('aria-busy', 'true');
+  }
+  clearTimeout(_busySafety);
+  _busySafety = setTimeout(() => { _busyN = 0; _busySettle = null; _busyPaint(); }, 15000);
+  _busyPaint();
+  return true;
+}
+function _busyEnd(ok) {
+  _busyN = Math.max(0, _busyN - 1);
+  // a write that went through: stay busy until the game is read again (the page's reload)
+  // (no reload of the game after it: free again after a second and a half anyway)
+  if (ok && !_busyN) _busySettle = setTimeout(() => { _busySettle = null; _busyPaint(); }, 1500);
+  _busyPaint();
+}
+function _busyReloaded(method, path) {
+  if (method !== 'GET' || !_busySettle || !/^\/games\/\d+(\?|$)/.test(path)) return;
+  // the reload's game is in: a moment for the page to draw it, then clickable again
+  clearTimeout(_busySettle);
+  _busySettle = setTimeout(() => { _busySettle = null; _busyPaint(); }, 150);
+}
+
+// The same read asked twice at once (the top bar and the map's impulse panel both read
+// the action menu after each decision) goes to the server once; each caller gets its copy.
+const _inflight = new Map();
 async function _request(method, path, body = null) {
+  if (method === 'GET' && body === null) {
+    const copy = d => (d && typeof d === 'object' && typeof structuredClone === 'function') ? structuredClone(d) : d;
+    let p = _inflight.get(path);
+    if (p) return p.then(copy);
+    p = _request1(method, path, body);
+    _inflight.set(path, p);
+    const done = () => { if (_inflight.get(path) === p) _inflight.delete(path); };
+    p.then(done, done);
+    return p.then(copy);
+  }
+  return _request1(method, path, body);
+}
+
+async function _request1(method, path, body = null) {
+  const busy = _busyStart(method, path);
+  let ok = false;
+  try { const r = await _request0(method, path, body); ok = true; _busyReloaded(method, path); return r; }
+  finally { if (busy) _busyEnd(ok); }
+}
+
+async function _request0(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;

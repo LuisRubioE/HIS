@@ -55,6 +55,21 @@ export function applyTmShell(game) {
     <aside class="tm-shell-side" aria-label="Your impulse and the journal"></aside>`;
   tabs.parentNode.insertBefore(shell, tabs);
   const main = shell.querySelector('.tm-shell-main'), side = shell.querySelector('.tm-shell-side');
+  // the side column scrolls on its own (the owner, 22 Dec 2026: "it needs a scroll"): a
+  // visible bar, and a "more below" fade with a button while there is more under it
+  const more0 = document.createElement('button');
+  more0.type = 'button';
+  more0.className = 'tm-side-more';
+  more0.textContent = 'More below ↓';
+  more0.addEventListener('click', () => side.scrollBy({ top: side.clientHeight * 0.8, behavior: 'smooth' }));
+  const mark = () => {
+    const left = side.scrollHeight - side.clientHeight - side.scrollTop;
+    side.classList.toggle('has-more', left > 8);
+  };
+  side.addEventListener('scroll', mark, { passive: true });
+  window.addEventListener('resize', mark);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(mark).observe(side);
+  if (typeof MutationObserver !== 'undefined') new MutationObserver(() => requestAnimationFrame(mark)).observe(side, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
   const [left, center, right] = layout.children;
   move(tabs, main);
   const hand = document.createElement('div');
@@ -76,6 +91,8 @@ export function applyTmShell(game) {
   side.appendChild(more);
   move(document.getElementById('game-players-section'), more);
   move(right, more);
+  side.appendChild(more0);              // last: it sticks to the column's foot
+  requestAnimationFrame(mark);
   // the boards' row and the side column stick under the top bar, whatever its height
   const bar = document.getElementById('tm-waiting-bar');
   if (bar && !bar._tmObs && typeof ResizeObserver !== 'undefined') {
@@ -129,13 +146,19 @@ export function renderTmPills(game, { who = [], vp = null, me = null, onVp = nul
   box.innerHTML = `<span class="tm-pills-label">Impulse order</span>` + ORDER.map(f => {
     const p = players[f] || {};
     const cards = (p.hand_hc ?? 0) + (p.hand_regular ?? 0);
+    // the resources held (the owner, 22 Dec 2026): naval, caravan and treasure cards
+    const res = { naval: p.hand_naval ?? 0, caravan: p.hand_caravan ?? 0, treasure: p.hand_treasures ?? 0 };
+    const nres = res.naval + res.caravan + res.treasure;
+    const resTitle = Object.entries(res).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ');
     const now = who.includes(f), mine = f === me, passed = !!p.passed_current_turn;
     const v = vp && vp[f] != null ? vp[f] : null;
+    // the player's name, visible (it was only in a tooltip, and under the wrong field)
+    const user = p.user_display_name || p.user_name || '';
     return `<span class="tm-pill${now ? ' is-now' : ''}${mine ? ' is-me' : ''}${passed ? ' is-passed' : ''}" style="--pc:${COLOR[f]}"
-        title="${esc(LABEL[f])}${p.user_name ? ` · ${esc(p.user_name)}` : ''}${now ? ' · acting now' : ''}${passed ? ' · passed' : ''}">
-      <span class="tm-pill-dot"></span><span class="tm-pill-name">${esc(LABEL[f])}</span>
+        title="${esc(LABEL[f])}${user ? ` · ${esc(user)}` : ''}${now ? ' · acting now' : ''}${passed ? ' · passed' : ''}">
+      <span class="tm-pill-dot"></span><span class="tm-pill-who"><span class="tm-pill-name">${esc(LABEL[f])}</span>${user ? `<span class="tm-pill-user">${esc(user)}</span>` : ''}</span>
       ${v != null ? `<button type="button" class="tm-pill-vp" data-vp="${f}" title="${esc(LABEL[f])}: Power Board and VP">${v}</button>` : ''}
-      <span class="tm-pill-cards" title="Cards in hand">${cards} 🂠</span></span>`;
+      <span class="tm-pill-cards" title="Cards in hand">${cards} 🂠</span>${nres ? `<span class="tm-pill-res" title="Resources: ${esc(resTitle)}">${nres} res</span>` : ''}</span>`;
   }).join('');
   box.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => onVp && onVp(b.dataset.vp)));
 }

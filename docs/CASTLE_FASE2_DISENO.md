@@ -1610,3 +1610,46 @@ requisito naval de 20.1 ya suponía). Fuera de Gibraltar nada cambia. Lectura m�
 hacia Gibraltar sin guerra; el texto dice «fight in the Gibraltar space», y la intercepción pelea allí.
 Para la partida afectada: el moderador deshace ese movimiento (su lista de deshacer) y el jugador lo repite; la
 secuencia arranca entonces.
+
+## 56. TM: una línea por acción, niveles del diario con nombre, la página ocupada y más rápida, los jugadores arriba (22 de diciembre)
+
+Cuatro quejas del responsable tras una sesión en staging.
+
+**Una línea por acción.** El movimiento escribía dos líneas: «spends 1 CP: Move formation in clear (Sohail → Gibraltar)»
+(`tm_cp_spent`, del cobro) y «Sohail → Gibraltar: 3C Nasrids + …» (`tm_move`). Lo mismo el asalto, la piratería, la
+guerra extranjera, la nao y la cartografía. El servidor no cambia (los diarios viejos tienen ya las dos líneas): la
+página las funde. `tm-journal.js foldCpLines` busca, para cada `tm_cp_spent` automático, la línea de su acción
+justo antes o después (mismo turno, a no más de tres números) y la absorbe; la línea queda «[MUSLIM] spends 1 CP
+(Move formation in clear): Muslim moves …». Un gasto anotado a mano por el jugador sigue como línea propia.
+
+**Los niveles.** «Key, Normal, All» no decía nada. Ahora: **Summary** (la carta jugada y lo que de verdad se hizo
+con sus CP, una línea por acción, más resultados, VP, guerras, fases y mensajes), **Detailed** (además dados,
+ventanas de respuesta, despliegues, control, eventos y cartas) y **Everything** (también las líneas técnicas).
+El resumen ya no muestra la nota que el jugador escribió al jugar la carta, que a veces no coincide con lo hecho:
+muestra las acciones. La nota sigue en Detailed. Movimientos, acciones del menú y el inicio de batallas,
+asaltos, asedios y piraterías suben al resumen.
+
+**La página ocupada.** Entre el clic (Deshacer, mover) y la respuesta el botón seguía igual. Ahora toda escritura
+a una partida (`castle-api.js _busyStart`) pone gris y con un giro el botón pulsado, una barra que corre arriba y
+la partida sin clics hasta que la respuesta y la recarga que la sigue han llegado (como mucho 15 s; si no hay
+recarga, 1,5 s). No cuentan el guardado del tablero (`/variables`), el chat ni los dados.
+
+**Más rápida.** Comparado con twilightstruggle: allí una decisión es un POST pequeño que devuelve la vista nueva,
+sin segunda lectura; los demás se enteran por SSE y leen una vez. Aquí, medido en local tras un movimiento:
+unas 38 lecturas en 1,6 s, porque la página recargaba dos veces (la del manejador y la de `onMutation` 400 ms
+después) y el menú de acciones se pedía dos veces por recarga y tardaba 0,3 s. Arreglos: `_scheduleGameRefresh`
+no recarga si ya empezó una lectura después de la escritura; `_request` comparte una lectura GET igual que ya
+está en vuelo (cada quien recibe su copia); y `actions.menu` memoriza, solo durante una lectura del menú, los
+espacios de origen y los marcadores de estado (se preguntaban cientos de veces). Resultado en local: 20 lecturas
+en 0,4 s. El menú dio idéntico en 196 tableros de las 100 partidas de auditoría, 5 veces más rápido (99 s → 19 s
+en total). Lo que queda para igualar a twilightstruggle es que el POST devuelva el estado y la página no lea
+diecinueve cosas tras cada clic; es un cambio mayor, no hecho.
+
+**Los jugadores arriba.** Las píldoras del orden de impulso mostraban la potencia y, en el título, un campo que no
+existía (`user_name`), así que el nombre nunca salía. Ahora cada píldora lleva la potencia y debajo el nombre del
+jugador, los VP, las cartas en mano y, si tiene, los recursos (naval, caravana, tesoro) con su desglose al pasar
+el ratón.
+
+**La columna de la derecha se desplaza a la vista.** Ya tenía su propio desplazamiento, pero la barra se ocultaba
+(macOS esconde las barras hasta que se usa la rueda) y el diario parecía cortado. Ahora la barra se ve siempre,
+fina, y mientras queda algo debajo aparece al pie un degradado con «More below ↓», que baja la columna.
