@@ -39,6 +39,9 @@ game_variables.ie_rules:
           reads it as "warn" when a game has not set it
   build   where and what a power builds (IE-2a, build.py): recruitment, fleets,
           forts, EFs, the counter mix, stacking, manpower and reserves
+  vp      IE-8 (victory.py, victory_db.py): at the moments the rules score (the Great
+          War's outbreak, the end of turn 7), "warn" journals the computed VP against
+          the VP track, "enforce" also moves the VP markers. Not in DEFAULT_RULES either
 and two table settings: saved_card (IE-R20) and the prep discard window (IE-R21).
 """
 import copy
@@ -48,7 +51,7 @@ ORDER = ("germany", "uk", "france", "austria", "russia", "ottoman")       # 4.3
 PHASES = ("prep", "diplomacy", "action", "end")
 KEY = "ie_seq"
 RULES_KEY = "ie_rules"
-GROUPS = ("order", "cp", "influence", "build")
+GROUPS = ("order", "cp", "influence", "build", "vp")
 MODES = ("off", "warn", "enforce")
 VERSION = 1
 

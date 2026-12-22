@@ -6873,6 +6873,9 @@ def ie_detonate_great_war(
         "by_turn": turn, "gw_deck_size": seeded,
         "ng_revealed": revealed, "cards_discarded": discarded,
     })
+    # IE-8: the NGs (revealed above) score at the outbreak (25.5); games with ie_seq only
+    from .games.ie import victory_db as _iev
+    _iev.score(db, game, turn, "gw_outbreak", user_id, user_name)
     return {
         "war_turn": 0, "gw_deck_size": seeded,
         "ng_revealed": revealed, "cards_discarded": discarded,

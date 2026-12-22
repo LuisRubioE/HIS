@@ -64,6 +64,9 @@ def _close(db: Session, game: m.CastleGame, turn: int, user_id: Optional[int], u
         n = _ie_reveal_all_ng(db, game, turn, user_id, user_name)
         if entry is not None:
             entry = dict(entry, ng_revealed=n)
+        # IE-8: the end of turn 7 scores (2.2.1), now that the NGs are shown; games with ie_seq only
+        from .games.ie import victory_db as _iev
+        _iev.score(db, game, turn, "end", user_id, user_name)
     if entry is not None:
         _log(db, game.id, turn, user_id, user_name, "game_completed", entry)
 

@@ -662,6 +662,13 @@ const CastleAPI = {
     const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
     return _request('GET', `/games/${gameId}/ie/place-options${q}`);
   },
+  // IE-8: the VP breakdown and the moderator's "set the track" (castle/routers/ie_vp.py)
+  async ieVpView(gameId) {
+    return _request('GET', `/games/${gameId}/ie/vp`);
+  },
+  async ieVpApply(gameId) {
+    return _request('POST', `/games/${gameId}/ie/vp/apply`);
+  },
   async ieSeqSwitch(gameId, on = null, rules = null) {
     return _request('POST', `/games/${gameId}/ie/seq/switch`, { on, rules });
   },

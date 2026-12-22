@@ -11330,6 +11330,8 @@ function _formatLogEntryText(e) {
     }
     case 'ie_tracks_from_map':
       return 'From the map: ' + (d.changes || []).join(' · ');
+    case 'ie_vp_scored': case 'ie_vp_applied':      // IE-8 (castle/games/ie/victory_db.py)
+      return `👑 ${esc(d.text || '')}`;
     case 'tm_vp_from_map':
     case 'pip_vp_from_map': {
       const oldVp = d.old_vp || {};

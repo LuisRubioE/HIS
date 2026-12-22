@@ -33,7 +33,7 @@ const BY_LEVEL = {
     'ie_land_battle', 'ie_land_battle_done', 'ie_naval_battle', 'ie_naval_done', 'ie_alliance_resolved',
     'ie_industrialization_roll',
     // VP, the National Goals shown, the end of the game
-    'turn_vp_recap', 'ng_revealed', 'ng_unification_taken', 'game_completed', 'game_end_pending', 'game_end_confirmed',
+    'turn_vp_recap', 'ie_vp_scored', 'ie_vp_applied', 'ng_revealed', 'ng_unification_taken', 'game_completed', 'game_end_pending', 'game_end_confirmed',
     // wars and the Great War
     'great_war_detonated', 'war_turn_started', 'great_war_ended', 'diplomacy_proposal_accepted',
     // the phases and the turns

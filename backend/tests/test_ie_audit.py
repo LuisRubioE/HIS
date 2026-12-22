@@ -28,3 +28,6 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     assert stats.get("influence_probes", 0) > 0
     # IE-2a: it builds from the menu and the map's panel, and probes what they refuse
     assert stats.get("builds", 0) > 5 and stats.get("build_probes", 0) > 0
+    # IE-8: the VP view on every turn, no secret National Goal in it; the moderator's apply
+    # refused while one is secret (from turn 1's draw on)
+    assert stats.get("vp_views", 0) == 3 and stats.get("vp_apply:refused", 0) == 3
