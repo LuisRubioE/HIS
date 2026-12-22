@@ -6,6 +6,7 @@ docs/CASTLE_IE_REGLAS_DISENO.md, sections 5 and 7).
   GET  /games/{id}/ie/impulse/menu    the acting power's menu (private: it lists the hand)
   POST /games/{id}/ie/action          {kind, args}: one action of the menu
   POST /games/{id}/ie/seq/switch      the moderator: the sequence on or off, the rule groups' modes
+  GET  /games/{id}/ie/loc?power=     IE-3, read only: the flashpoints, and a power's LoC (games/ie/loc.py)
 """
 from typing import Optional
 
@@ -109,4 +110,33 @@ def ie_seq_switch(game_id: int, body: IeSwitchIn, db: Session = Depends(get_db),
     except ValueError as e:
         raise HTTPException(400, str(e))
     db.commit()
+    return out
+
+
+@router.get("/games/{game_id}/ie/loc")
+def ie_loc(game_id: int, power: Optional[str] = Query(None, max_length=40), db: Session = Depends(get_db),
+           current_user: his_models.User = Depends(get_castle_user)):
+    """IE-3, read only (games/ie/loc.py, control.py): the flashpoints as the map stands
+    and, for a power, its supply sources, the spaces and boxes its LoC reaches, its armies
+    with a broken LoC and, at peace, where they displace (D-15), and the uncontrolled
+    spaces its LoC reaches for influence (F-2). Public: all of it is on the map."""
+    from ..games.ie import control as IEC
+    from ..games.ie import loc as IELOC
+    game = _ie_game(db, game_id, current_user)
+    gv = game.game_variables or {}
+    if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
+        return {"on": False}
+    rel = IELOC.relations(gv)
+    out = {"on": True, "state": rel.state, "unsided_war": rel.unsided,
+           "flashpoints": IEC.flashpoints(rel.ctl.markers), "flashpoint_moves": IEC.flashpoint_moves(rel.ctl.markers)}
+    if power:
+        if power not in (rel.board.raw.get("powers") or {}) or power == "rebels":
+            raise HTTPException(400, f"Unknown power {power}")
+        lp = IELOC.Loc(rel, power)
+        out.update({"power": power, "at_peace": lp.peace, "readings": lp.r, "sources": sorted(lp.sources),
+                    "spaces": sorted(n for n in lp.network if n in rel.board.spaces),
+                    "boxes": sorted(n for n in lp.network if n in rel.board.seas),
+                    "broken": IELOC.broken(rel, power),
+                    "displace": IELOC.peace_displacements(rel, [power]),
+                    "influence": IELOC.influence_spaces(rel, power)})
     return out

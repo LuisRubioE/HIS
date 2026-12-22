@@ -368,6 +368,72 @@ de TM), L (varios PR), XL (un bloque de semanas).
 - **Pruebas**: las tablas por pares (P5); la LoC en tableros diseñados a mano; los ejemplos del reglamento.
 - **Salida**: cero discrepancias entre la LoC del servidor y la que trazan a mano dos jugadores de IE en 10
   posiciones reales de staging.
+- **Avance del 22 de diciembre de 2026** (lo que entra, en funciones puras con sus pruebas; falta la salida en
+  staging y que la mesa conteste las lecturas abiertas):
+  - `games/ie/control.py`: el control de cada espacio como lo leen ya la página y `hand_sizes` (colores y
+    marcadores, 4.7 y 4.7.1), con tres añadidos: Sinaí y el Gran Mar de Arena siguen a Egipto, Bengasi a Trípoli
+    y los Dardanelos a Estambul (K-11, 3.4.4, 3.4.1); las menores italianas pasan a ser Italia al unificarse; y
+    un marcador de independencia nombra a la potencia (Serbia), no al pueblo («serbian»). Distingue el control
+    «diplomático» (`owner`) del control «para todo lo demás» (`controller`): nadie controla un espacio con
+    rebeldes o un marcador de WoI (4.7, 21.1), ni un espacio controlado con un marcador de pacificación (12.11:
+    «debe pacificarse para contar como controlado a todos los demás efectos»). La ocupación de 15.3 sale de los
+    marcadores «occupied». La dominación de los Flashpoints (K-7) con los umbrales de `tables.FLASHPOINTS`: los
+    espacios de las menores aliadas cuentan (3.3, 4.7.3), un empate no da a nadie (3.3.2), el de Italia
+    desaparece con la unificación (3.3.3) y el de Suez es de quien controla Egipto, o de quien está aliado con
+    Egipto. `flashpoint_moves` dice dónde debería estar cada marcador; nada lo mueve todavía. Con el despliegue
+    impreso el cálculo coincide con los marcadores (los Balcanes del otomano; el Cáucaso no es de Rusia porque
+    Daguestán empieza con pacificación).
+  - `games/ie/relations.py`: una sola función, `Relations.relation(a, b)` → amigo, enemigo, neutral o él mismo
+    (P5). En paz solo son amigos un jugador y sus menores aliadas (y dos menores del mismo aliado); una alianza
+    del track no hace amigos en paz (4.9.4 habla de guerra y GW). En guerra, los dos bandos, y las menores
+    aliadas de cada beligerante luchan en su bando; quien no está en la guerra es neutral para los que sí. En
+    la GW, la TA contra la TE según el track (alineados y comprometidos por igual), la caja Neutral fuera e Italia
+    con su marcador. Los rebeldes, enemigos de todos, salvo en una guerra de liberación los de los espacios que
+    se liberan (13.1.1, 21.2), y siempre en la GW (21.5). EE. UU. y la CSA, enemigos mientras la CSA tiene la
+    South. `space_relation` aplica 4.9.4 a los espacios (controlados u ocupados), `war_barred` las barreras de
+    8.1.2, 13.4 y 13.5 (truces) a una declaración de guerra. Las guerras salen de `ie_seq.war`: hoy solo trae el
+    atacante, así que **una guerra sin bandos cuenta como ninguna** (`unsided`) hasta que IE-5 escriba
+    `sides` (`{"attacker": [...], "defender": [...]}`, o `defender`, con `aim` y `targets` para la liberación).
+  - `games/ie/loc.py`: la LoC de 5.6 (K-1, K-2) como un recorrido por conexiones terrestres y cajas navales
+    desde las fuentes de suministro; en paz por espacios propios (para la influencia, también por los de las
+    menores aliadas, 12.5.1), en guerra por espacios amigos, nunca por neutrales ni no controlados; las cajas
+    siempre, salvo en guerra con unidades enemigas; el paso Mar Negro–Mediterráneo Oriental por el espacio de
+    los Dardanelos y el de Suez solo construido el canal. Fuentes: cada llave propia que traza a otra llave
+    propia; las de una menor, cada llave propia y las de su jugador aliado (5.6.1); Italia unificada como un
+    jugador. Encima: `broken` (las pilas con LoC rota, base de K-3 en IE-5), `displacement` y
+    `land_destinations` / `naval_destinations` (5.7, D-14: el espacio amigo controlado con LoC más cercano,
+    con la elección cuando hay empate; los ejércitos nunca a una base naval; sin destino, nada se mueve y lo
+    decide el moderador, P3), `peace_displacements` (D-15, 5.6.3 y 21.1: los ejércitos de LoC rota en paz, con
+    sus EC), `port_destinations` (20.4, IE-R29), `blockaded` (17.1) y `apply`, que mueve una propuesta en una
+    copia de los marcadores. **La aplicación en la base no entra**: nada mueve fichas solo todavía.
+  - Para IE-2b (la acción de influencia, F-2): `loc.influence_ok(gv, power, space)` → `(True, cómo)` o
+    `(False, por qué)`, solo la mitad de LoC de 12.5.1; para un menú, `loc.influence_spaces(gv, power)`.
+  - Lectura pública: `GET /games/{id}/ie/loc?power=` (los Flashpoints; con `power`, sus fuentes, los espacios y
+    cajas de su LoC, sus pilas rotas, lo que desplazaría en paz y dónde puede poner influencia). El bot de
+    auditoría la consulta cada turno.
+  - Lecturas con interruptor (`loc.READINGS`; una partida puede cambiarlas en `ie_rules["loc"]`), **ninguna
+    firmada**, para la mesa:
+    - IE-R10: influencia por LoC completa, cajas navales incluidas (la propuesta); apagado, solo por tierra.
+    - IE-R28: las llaves de origen coloniales (India, Canadá...) son fuentes, porque son llaves de origen aunque
+      no territoriales (la lectura literal); y un jugador con una sola llave de origen no tiene fuente (literal:
+      «a al menos otra»). Los dos son interruptores.
+    - IE-R29 (20.4): el «puerto amigo más cercano» en paz es uno propio o uno no controlado con influencia
+      propia (20.4 lo dice); el de una menor aliada, solo con el interruptor.
+    - Nueva: ¿el espacio de la propia unidad cuenta en la cadena? Se lee que no («free»): un ejército que pacifica
+      un espacio no controlado con su influencia (12.11) no tiene la LoC rota. «strict» lo exige.
+    - Nueva: ¿la LoC cruza los Dardanelos sin controlarlos (el permiso de 3.4.1 es para mover)? Se lee que no;
+      «open» lo permite. Y Suez: en guerra, cerrado si un enemigo tiene Egipto; la negativa del dueño en paz no
+      se modela. Dinamarca (3.4.2) no cierra la LoC.
+    - Nueva: el «más cercano» de 5.7 se cuenta en conexiones por todo el mapa (tierra, puerto–caja, caja–caja),
+      sea de quien sea lo de en medio.
+    - Nueva: las menores aliadas de un beligerante entran en su guerra; una menor solo con marcador de
+      diplomacia queda neutral.
+  - Pruebas: `tests/test_ie_control.py` (los ejemplos de 4.7.1 y 4.7.3, la nota de 21.1, K-11, la
+    pacificación, la ocupación, las unificaciones y los Flashpoints, el despliegue impreso incluido),
+    `tests/test_ie_relations.py` (las tablas por pares en paz, en guerra y en la GW, simétricas; la liberación;
+    la guerra civil americana; las barreras de declarar), `tests/test_ie_loc.py` (tableros dibujados a mano,
+    cada lectura en sus dos sentidos, y el tablero impreso: conexo, todo ejército con LoC en el despliegue,
+    ningún jugador bloqueado) y `tests/test_ie_loc_route.py`.
 
 ### IE-4: movimiento en paz y pacificación (L)
 
@@ -469,7 +535,7 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R7 | Bloqueo de la GW (29.1): ¿−1 al máximo de la pista o a la industria actual? | 7 | Sin propuesta firme |
 | IE-R8 | Tope de 4 CP del CP Chain: ¿incluye la carta jugada? ¿Una serie de movimientos navales es «una acción»? | 2 | Sin propuesta firme: es de las que más se juegan, conviene la respuesta de la mesa |
 | IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | **Decidido (22 dic, el responsable acepta la propuesta)**: una colocación por impulso en total, de influencia o de diplomacia, y una retirada por impulso, de influencia o de diplomacia (la ayuda de juego) |
-| IE-R10 | La LoC de la influencia a un espacio no controlado: ¿adyacente o también por puerto? | 3 | Por LoC completa, cajas navales incluidas (5.6 las admite) |
+| IE-R10 | La LoC de la influencia a un espacio no controlado: ¿adyacente o también por puerto? | 3 | Por LoC completa, cajas navales incluidas (5.6 las admite). **Aplicado así en IE-3 (22 dic), con interruptor** (`loc.READINGS["influence_by_sea"]`); sin firmar |
 | IE-R11 | ¿Se puede pacificar donde otro jugador tiene influencia? | 4 | Sin propuesta |
 | IE-R12 | Fuertes «solo en el mapa principal»: ¿en cualquier espacio o solo controlados? | 2 | **Decidido hasta nuevo aviso (22 dic)**: en espacios que el jugador **controla** (no solo «de origen»); es lectura, no texto |
 | IE-R13 | Supremacía naval de 12.9.1: ¿qué puerto? | 2 | **Propuesta (22 dic), en consulta con la mesa**: el puerto del propio menor (el espacio con su marcador de alianza, 12.5.3); ese puerto debe tocar una caja naval donde el jugador activo tenga más unidades navales que el aliado del menor; si el menor tiene varios puertos, basta uno que cumpla. Se aplica así mientras la mesa no diga otra cosa |
@@ -483,7 +549,7 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R21 | Descarte de Preparación y Home Cards: ¿están en la mano durante la Preparación? | 1 | **Resuelto** (21 dic): según el reglamento no hay Home Card en la mano en el descarte de Preparación (se toman en la Diplomacia, 11.2; el descarte de 10.4 nunca toma una obligatoria). CASTLE reparte las dos Home Cards antes, pero las excluye del descarte de Preparación: el resultado es el mismo. Se mantiene el comportamiento de hoy |
 | IE-R22 | IE-047 Dual Monarchy impide pasar (hoy en CASTLE; el reglamento no lo dice en 33.4) | — | **Resuelto**: el texto de la carta lo dice («Special: You cannot pass with this card in your hand»). CASTLE está bien |
 | IE-R23 a IE-R27 | Iniciativa con tres o más; pasar con presupuesto alto sin acción legal; marchar a través; retirada con enemigos; pérdida por sobreapilamiento | 5 | Por decidir con la fase |
-| IE-R28 a IE-R33 | Fuente de suministro; «puerto amigo más cercano»; varias banderas; bonos «una vez» (ya decidido: permanentes); el −2 de Italia; redespliegue italiano | 3, 6 | Por decidir con la fase; IE-R31 ya está decidido y se registra |
+| IE-R28 a IE-R33 | Fuente de suministro; «puerto amigo más cercano»; varias banderas; bonos «una vez» (ya decidido: permanentes); el −2 de Italia; redespliegue italiano | 3, 6 | Por decidir con la fase; IE-R31 ya está decidido y se registra. **IE-R28 e IE-R29, en IE-3 (22 dic) con la lectura literal y su interruptor** (las llaves coloniales son fuentes; con una sola llave no hay fuente; el puerto de una menor aliada no es «amigo»); sin firmar |
 | IE-R34 a IE-R37 | Seeking Aid; rendición y doble opción; «si Francia pierde una guerra»; Unstable Situation | 5, 6 | Por decidir con la fase |
 | IE-R38 a IE-R42 | Acción extra de la GW; trincheras en el turno 0; estados de la trinchera; capital otomana tras Second Rome; orden de la GW con el Reino Unido neutral | 7 | Por decidir con la fase |
 | IE-R43 | Tamaño de los mazos de NG | — | **Resuelto**: 8 por potencia y 9 Austria, en el reglamento y en los datos |

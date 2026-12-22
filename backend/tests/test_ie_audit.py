@@ -21,3 +21,4 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     assert findings == []
     assert stats["to"] == stats["from"] + 3
     assert stats.get("play:ok", 0) > 20 and stats.get("probes", 0) > 0
+    assert stats.get("loc_views", 0) == 3            # IE-3: the LoC view on every turn
