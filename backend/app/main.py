@@ -26,6 +26,7 @@ from .castle.routers import edicts as castle_edicts_router
 from .castle.routers import colonies as castle_colonies_router
 from .castle.routers import ie_sequence as castle_ie_sequence_router
 from .castle.routers import ie_vp as castle_ie_vp_router
+from .castle.routers import ie_move as castle_ie_move_router
 from .castle import models as castle_models  # noqa: F401 — registers tables with Base
 from .castle.commands import command_context  # also registers the recorder's session hooks
 from .castle import live as _castle_live
@@ -1275,6 +1276,7 @@ app.include_router(castle_edicts_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_colonies_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_ie_sequence_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_ie_vp_router.router, dependencies=_castle_write_lock)
+app.include_router(castle_ie_move_router.router, dependencies=_castle_write_lock)
 
 
 @app.get("/health", include_in_schema=False)

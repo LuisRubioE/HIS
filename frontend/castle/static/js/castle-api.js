@@ -669,6 +669,23 @@ const CastleAPI = {
   async ieVpApply(gameId) {
     return _request('POST', `/games/${gameId}/ie/vp/apply`);
   },
+  // IE-4: a place's units and pacification, where picked units may go, the passages (ie-move.js)
+  async ieMovePlace(gameId, place, faction = null) {
+    const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+    return _request('GET', `/games/${gameId}/ie/move/place${q}`);
+  },
+  async ieMoveTargets(gameId, { kind, from, picks, to = null }, faction = null) {
+    const q = `?kind=${encodeURIComponent(kind)}&from=${encodeURIComponent(from)}&picks=${encodeURIComponent(JSON.stringify(picks))}`
+      + `${to ? `&to=${encodeURIComponent(to)}` : ''}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+    return _request('GET', `/games/${gameId}/ie/move/targets${q}`);
+  },
+  async iePassage(gameId) {
+    return _request('GET', `/games/${gameId}/ie/passage`);
+  },
+  async iePassageAct(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/passage${q}`, body);
+  },
   async ieSeqSwitch(gameId, on = null, rules = null) {
     return _request('POST', `/games/${gameId}/ie/seq/switch`, { on, rules });
   },

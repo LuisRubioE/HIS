@@ -235,7 +235,7 @@ def test_the_menu_offers_only_what_the_server_accepts(new_game, admin_api, playe
     m = ge("GET", f"/games/{gid}/ie/impulse/menu", params={"faction": "germany"}).json()
     ok = [o for o in m["options"] if o["ok"]]
     assert {o["kind"] for o in ok} >= {"end_impulse", "spend", "chain", "industrialize"}
-    o = next(o for o in ok if o["kind"] == "spend" and o["args"]["action"] == "redeploy")
+    o = next(o for o in ok if o["kind"] == "spend" and o["args"]["action"] == "rebel_battle")
     _act(ge, gid, "germany", "spend", **o["args"])
     _act(ge, gid, "germany", "end_impulse")
 

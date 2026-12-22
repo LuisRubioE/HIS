@@ -1,6 +1,6 @@
 """IE-1 exit test (design section 7): a whole game of three turns played by the audit
 bot (tests/ie_audit.py) through the players' routes, the sequence in "enforce",
-with no deadlock, no menu option refused (the builds of IE-2a too), no illegal play accepted and no hand
+with no deadlock, no menu option refused (the builds of IE-2a and the moves of IE-4 too), no illegal play accepted and no hand
 in the public sequence."""
 import random
 
@@ -34,3 +34,7 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     # IE-6: the End Phase's choices (Metternich's Legacy on turn 1, the ports, the excess armies...)
     # answered from the menu, a wrong answer refused first
     assert sum(v for k, v in stats.items() if k.startswith("choice:")) >= 1, dict(stats)
+    # IE-4: it moves (by land and by sea) to the places the map lights up, probes the ones it
+    # refuses, and pacifies
+    assert stats.get("move:redeploy", 0) > 0 and stats.get("move:naval_move", 0) > 0
+    assert stats.get("move_probes", 0) > 0 and stats.get("pacify", 0) > 0

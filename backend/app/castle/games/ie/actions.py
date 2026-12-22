@@ -20,6 +20,8 @@ the influence, diplomacy, MPIT, minor alliance and Austrian actions, and the opt
 of one place of the boards for the map's panel (place_menu).
 build.py (IE-2a) holds
   recruit, fleet, fort, ef   real actions on the map, spending from the ledger
+move.py (IE-4) holds
+  redeploy, naval_move, pacify   peacetime movement and pacification on the map
 
 Every `why_not` returns problems ({rule, group, severity, msg}, sequence.py);
 sequence.judge turns them into a refusal or warnings by the game's rule modes.
@@ -29,6 +31,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional
 from ... import models as cm
 from . import influence as INF
 from . import build as BUILD
+from . import move as MOVE
 from . import sequence as SEQ
 from . import sequence_db as DB
 
@@ -337,6 +340,8 @@ ACTIONS: Dict[str, Action] = {
 }
 # IE-2b: influence and diplomacy, the MPIT, minor alliances, Austria's special actions
 ACTIONS.update({k: Action(w, a, ("action",), INF.KINDS[k][1]) for k, (w, a) in INF.ACTIONS.items()})
+# IE-4: peacetime movement and pacification (move.py)
+ACTIONS.update({k: Action(MOVE.why_not(k), MOVE.apply(k), ("action",), MOVE.LABEL[k]) for k in MOVE.KINDS})
 
 
 def verdict(c: Ctx, kind: str, args: dict):
@@ -390,13 +395,14 @@ def menu(c: Ctx) -> dict:
     out.append(_option(c, "pass", {"for_good": True}, "Pass for the rest of the Action Phase"))
     out.append(_option(c, "end_impulse", {}, "End impulse (CP not spent are lost)"))
     for k, (name, lo, hi) in SEQ.ACTIONS.items():
-        if INF.spend_declared_problem(c.gv, k) or k in BUILD.REAL:
-            continue                    # IE-2a/IE-2b: actions of their own now, no longer declared
+        if INF.spend_declared_problem(c.gv, k) or k in BUILD.REAL or MOVE.declared(c.gv, k):
+            continue                    # IE-2a/IE-2b/IE-4: actions of their own now, no longer declared
         out.append(_option(c, "spend", {"action": k, "cp": lo if lo else 1}, name, low=lo, high=hi))
     for o in INF.candidates(c):
         out.append(_option(c, o["kind"], o["args"], o["label"], cp=INF.cost_of(c, o["kind"], o["args"]),
                            group=o["kind"]))
     out += BUILD.menu_options(c, _option)
+    out += MOVE.menu_options(c, _option)
     out.append(_option(c, "chain", {}, ACTIONS["chain"].label))
     out.append(_option(c, "use_chain", {}, ACTIONS["use_chain"].label))
     out.append(_option(c, "industrialize", {}, ACTIONS["industrialize"].label))

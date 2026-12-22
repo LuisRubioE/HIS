@@ -265,6 +265,60 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             return False
         return True
 
+    def move(f, m):
+        """IE-4: a move from a place's panel to a destination the server lights up (each
+        target's verdict is the POST's, P1), a probe of one it refuses, or a pacification."""
+        left = m["impulse"]["left"]
+        pac = [o for o in m["options"] if o["kind"] == "pacify" and o["ok"] and o.get("cp", 1) <= left]
+        if pac and rnd.random() < 0.8:
+            take(f, rnd.choice(pac))
+            stats["pacify"] += 1
+            return True
+        counter_mix()                                   # loads the counter mix
+        ms = (game().get("game_variables") or {}).get("ie_markers") or []
+        places = sorted({x.get("space") for x in ms if isinstance(x, dict)
+                         and (_pieces.get(x.get("type")) or {}).get("power") == f
+                         and (_pieces.get(x.get("type")) or {}).get("group") in ("army", "ec", "ef", "naval")})
+        if not places:
+            return False
+        place = rnd.choice(places)
+        info = call(seat[f], "GET", f"/games/{gid}/ie/move/place", params={"faction": f, "place": place}).json()
+        if info.get("pacify") and info["pacify"]["ok"] and info["pacify"]["cp"] <= left and rnd.random() < 0.3:
+            take(f, info["pacify"])
+            stats["pacify"] += 1
+            return True
+        if not info.get("modes"):
+            return False
+        kind = rnd.choice(info["modes"])
+        units = [u for u in info["units"] if (u["group"] == "naval") == (kind == "naval_move")]
+        picks = [u["type"] for u in units for _ in range(u["n"])]
+        if kind == "naval_move":
+            land = [u["type"] for u in info["units"] if u["group"] in ("army", "ec", "ef")]
+            if land and rnd.random() < 0.5:
+                picks.append(rnd.choice(land))
+        res = call(seat[f], "GET", f"/games/{gid}/ie/move/targets",
+                   params={"faction": f, "kind": kind, "from": place, "picks": json.dumps(picks)}).json()
+        ts = res.get("targets") or []
+        bad = [t for t in ts if not t["ok"]]
+        if bad and rnd.random() < 0.4:                  # ILLEGAL: what the map refuses stays refused, for the same reason
+            t = rnd.choice(bad)
+            r = act(f, kind, **{"from": place, "to": t["to"], "picks": picks})
+            if r.status_code < 300:
+                find("ILLEGAL", f"{f}: a refused {kind} {place}->{t['to']} was accepted ({t['why']})")
+            elif r.json().get("detail") != t["why"]:
+                find("MENU", f"{f}: {kind} refused with another reason: {r.json().get('detail')} / {t['why']}")
+            stats["move_probes"] += 1
+        good = [t for t in ts if t["ok"] and (t["cost"] or 0) <= left]
+        if not good:
+            return False
+        t = rnd.choice(good)
+        r = act(f, kind, **{"from": place, "to": t["to"], "picks": picks})
+        if r.status_code >= 300 and r.status_code < 500:
+            find("MENU", f"{f}: a lit {kind} {place}->{t['to']} was refused: {r.text[:160]}")
+        else:
+            stats[f"move:{kind}"] += 1
+        return True
+
     start = game()["current_turn"]
     for _turn in range(turns):
         t = game()["current_turn"]
@@ -317,6 +371,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                     continue
                 if rnd.random() < 0.15:
                     probe_influence(f, m)
+                if left > 0 and rnd.random() < 0.4 and move(f, m):
+                    continue
                 if left > 0 and rnd.random() < 0.6 and build(f, m):
                     continue
                 spends = [o for o in ok if o["kind"] == "spend" and 0 < o["args"]["cp"] <= left]
@@ -408,7 +464,8 @@ def new_game(api, users, seat, enforce: bool = True, name: str = "ie audit") -> 
     gid = r.json()["id"]
     if enforce:
         api("admin", "POST", f"/games/{gid}/ie/seq/switch",
-            json={"rules": {"order": "enforce", "cp": "enforce", "influence": "enforce", "build": "enforce"}}).raise_for_status()
+            json={"rules": {"order": "enforce", "cp": "enforce", "influence": "enforce", "build": "enforce",
+                             "move": "enforce"}}).raise_for_status()
     return gid
 
 

@@ -735,6 +735,11 @@ def _apply_to(markers: list, bd: Board, item: dict) -> None:
         m["space"] = sid
     else:                                           # resolve() knows no other
         raise ValueError("Unknown build action")
+    if k in ("recruit", "ef") and what in ("army", "ec", "build", "move", "rebuild"):
+        # IE-4 (12.11): land units entering an uncontrolled space bring its pacification
+        # marker; the last leaving takes it away (games/ie/move.py)
+        from .move import pacification_marks
+        item["notes"] = pacification_marks(markers, item.get("from"), sid)
 
 
 def apply(kind: str) -> Callable:
@@ -761,7 +766,8 @@ def apply(kind: str) -> Callable:
         DB.log(c.db, c.game, c.uid, c.uname, f"ie_{kind}",
                {"faction": c.power, "kind": kind, "what": item["what"], "space": item["space"],
                 "counter": item["counter"], "cp": item["cost"], "left": SEQ.cp_left(st),
-                "text": f"{verb[1]} {item['text']}", **({"from": item["from"]} if item.get("from") else {})})
+                "text": f"{verb[1]} {item['text']}" + "".join(f"; {n}" for n in item.get("notes") or ()),
+                **({"from": item["from"]} if item.get("from") else {})})
         return {"built": item["what"], "space": item["space"], "counter": item["counter"], "cp": item["cost"],
                 "left": SEQ.cp_left(st)}
     return fn

@@ -145,8 +145,9 @@ def test_the_menu_and_the_place_panel_agree_with_the_server(new_game, admin_api,
     assert {"recruit", "fleet", "fort", "ef"} <= kinds
     # the declared lines of these actions are gone from the menu: they are computed now
     assert not [o for o in m["options"] if o["kind"] == "spend" and o["args"]["action"] in ("recruit", "fleet", "fort", "ef")]
-    # the other declared lines stay (influence is an action of its own too since IE-2b)
-    assert [o for o in m["options"] if o["kind"] == "spend" and o["args"]["action"] == "pacification"]
+    # the other declared lines stay (influence since IE-2b, moves and pacification since IE-4 are
+    # actions of their own too)
+    assert [o for o in m["options"] if o["kind"] == "spend" and o["args"]["action"] == "rebel_battle"]
     refused = [o for o in m["options"] if o["kind"] in ("recruit", "fleet", "fort", "ef") and not o["ok"]]
     assert refused
     for o in refused:
