@@ -1291,7 +1291,7 @@ def _reparation_finish(port, player, p, answers):
 HANDLERS[ALC_LATER] = H(_reparation_begin, _reparation_finish, cp=None)
 
 
-REG_TITLE = {"TM-078": "Genovese Diplomacy", "TM-122": "Clash of Interests in Navarre"}
+REG_TITLE = {"TM-078": "Genoese Diplomacy", "TM-122": "Clash of Interests in Navarre"}
 _b, _f = _infl_check("TM-078", "genoa", 1)
 HANDLERS["TM-078"] = H(_b, _f)
 _b, _f = _infl_check("TM-122", "navarre", _navarre_levels)
@@ -2292,9 +2292,9 @@ def _overseas_finish(port, player, p, answers):
         _pick("s3", "Third militia to (not with the cavalry)", _space_opts(sp), 0, 1)]) | {"data": {"step": "b"}}
 
 
-# TM-004 Queen Joanna the Beltraneja
+# TM-004 Joanna la Beltraneja
 def _joanna_begin(port, player):
-    return _option("Queen Joanna the Beltraneja", [("a", "Roll for Beltranejos home spaces (choose which group next); then 4 CP"),
+    return _option("Joanna la Beltraneja", [("a", "Roll for Beltranejos home spaces (choose which group next); then 4 CP"),
                                                     ("vp", "Gain 1 VP if the Beltranejos control a home key")])
 
 
@@ -2315,7 +2315,7 @@ def _joanna_finish(port, player, p, answers):
             port.save_gv(gv)
             port.log("tm_event", rep)
             return None
-        return _form("Queen Joanna the Beltraneja", [_pick("group", "Roll for", [
+        return _form("Joanna la Beltraneja", [_pick("group", "Roll for", [
             {"value": "a", "label": "(a) spaces with unbesieged Beltranejos units"},
             {"value": "b", "label": "(b) controlled spaces with neither enemy nor Beltranejos units"}])]) | {"data": {"step": "group"}}
     if step == "group":
@@ -2327,7 +2327,7 @@ def _joanna_finish(port, player, p, answers):
             sp = [s for s in homes if b.controller(s) == "beltranejos" and not E.land_at(gv, s)]
         rolls, six = [], []
         for s in sp:
-            d = port.roll(1, f"TM-004 Queen Joanna: {mv.place_name(s)}")[0]
+            d = port.roll(1, f"TM-004 Joanna la Beltraneja: {mv.place_name(s)}")[0]
             rolls.append(f"{mv.place_name(s)} {d}")
             if d == 5:
                 _ms(gv).append(unit_marker("beltranejos", "reg", s))
@@ -2342,7 +2342,7 @@ def _joanna_finish(port, player, p, answers):
             return None
         # each 6 places its unit in its own space: only that space's options (the audit, 14 Dec 2026:
         # every field listed every space, and a unit chosen for another space was refused)
-        return _form("Queen Joanna the Beltraneja", [dict(_slots([(f"On a 6 in {mv.place_name(s)}", ["reg", "cav"])], [s])[0], key=f"u{i}")
+        return _form("Joanna la Beltraneja", [dict(_slots([(f"On a 6 in {mv.place_name(s)}", ["reg", "cav"])], [s])[0], key=f"u{i}")
                                                      for i, s in enumerate(six)]) \
             | {"data": {"step": "six", "six": six, "cp": 4}}
     six = p["data"]["six"]
@@ -2758,7 +2758,7 @@ REGISTRY.update({
 })
 
 
-# ── batch 6: Ferrante, Famine, Supply Shortage, City States Rebel, Moriscos ──
+# ── batch 6: Ferrante, Famine, Supply Shortage, City State Rebels, Moriscos ──
 
 import math
 
@@ -2888,7 +2888,7 @@ def _shortage_finish(port, player, p, answers):
         | {"who": side, "data": {"step": "owner"}}
 
 
-# TM-069 City States Rebel
+# TM-069 City State Rebels
 def rebel_targets(gv, turn) -> List[str]:
     b = _board(gv, turn)
     sg = E.sieges(gv)
@@ -2909,7 +2909,7 @@ def _rebel_begin(port, player):
     if not t:
         port.log("tm_event", {"nid": "TM-069", "player": player, "note": "no fortified space held by a power other than its home power"})
         return None
-    return _form("City States Rebel", [_pick("space", "The fortified space that rebels", _space_opts(t))])
+    return _form("City State Rebels", [_pick("space", "The fortified space that rebels", _space_opts(t))])
 
 
 REBEL_GARRISON = {"ragusa": [("independent.reg.5-1", 5)],                      # 21.8: five independent regulars
@@ -2979,7 +2979,7 @@ def _rebel_after(port, player, sid: str):
         port.save_gv(gv)
         if rep.get("captured"):
             port.log("tm_event", rep)
-        return _form("City States Rebel", [_pick("home", f"{mv.place_name(sid)} goes to", [{"value": h, "label": _mname(h)} for h in homes])]) \
+        return _form("City State Rebels", [_pick("home", f"{mv.place_name(sid)} goes to", [{"value": h, "label": _mname(h)} for h in homes])]) \
             | {"data": {"step": "home", "space": sid}}
     _rebel_place(gv, sid, homes[0], rep)
     port.save_gv(gv)
@@ -3008,13 +3008,13 @@ def _rebel_finish(port, player, p, answers):
     here = {(de._tm_board_def()["catalog"].get(m.get("ctype")) or {}).get("power") for m in _ms(gv)
             if m.get("kind") == "unit" and m.get("space") == sid} - {None}
     powers = sorted(q for q in here if (_side(gv, q) or q) == owner)
-    dice = port.roll(6, f"TM-069 City States Rebel: {mv.place_name(sid)}")
+    dice = port.roll(6, f"TM-069 City State Rebels: {mv.place_name(sid)}")
     hits = sum(1 for d in dice if d >= 5)
     slots = _slots_of(gv, sid, powers, naval=True)
     hits = min(hits, len(slots))
     port.log("tm_event", {"nid": "TM-069", "player": player, "dice": dice, "note": f"{hits} hit{'s' if hits != 1 else ''} on {mv.place_name(sid)}"})
     if hits and owner in PLAYERS and len({o['value'].rsplit('|', 1)[0] for o in slots}) > 1 and hits < len(slots):
-        return _form("City States Rebel", [_pick("units", f"{mv.place_name(sid)}: choose {hits} losses (land units or squadrons)", slots, hits, hits)]) \
+        return _form("City State Rebels", [_pick("units", f"{mv.place_name(sid)}: choose {hits} losses (land units or squadrons)", slots, hits, hits)]) \
             | {"who": owner, "data": {"step": "owner", "space": sid}}
     if hits:
         gone = _kill_slots(gv, [o["value"] for o in slots][:hits])
@@ -4522,16 +4522,16 @@ REGISTRY.update({
 
 # ── batch 12: the cards that were left ──────────────────────────────────────
 
-# TM-068 Armagnac rebels (partial)
+# TM-068 Armagnac Rebels (partial)
 def _armagnac_begin(port, player):
     near = sorted(set(E.neighbours("auch", passes=True)))
-    return _form("Armagnac rebels", [_pick("spaces", "Unrest also in two spaces next to Auch", _space_opts(near), min(2, len(near)), 2),
+    return _form("Armagnac Rebels", [_pick("spaces", "Unrest also in two spaces next to Auch", _space_opts(near), min(2, len(near)), 2),
                                      _pick("houses", "Two other noble houses lose 1 loyalty", _house_opts([h for h, _ in HOUSES if h != "armagnac"]), 2, 2)])
 
 
 def _armagnac_finish(port, player, p, answers):
     if p["data"].get("step") == "war":
-        _declare_if(port, "france", p, answers, "Armagnac rebels")
+        _declare_if(port, "france", p, answers, "Armagnac Rebels")
         return None
     gv = port.gv()
     sel = ["auch"] + _chosen(answers, _field(p, "spaces"))
@@ -4542,7 +4542,7 @@ def _armagnac_finish(port, player, p, answers):
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-068", "player": player, "units": ["unrest in " + ", ".join(mv.place_name(s) for s in sel)], "nobles": moved})
     f = _war_field(port.gv(), port.turn(), "france", only=("spain", "castile", "aragon"), label="France declares war on Spain for free (optional)")
-    return _form("Armagnac rebels", [f]) | {"who": "france", "data": {"step": "war"}} if f else None
+    return _form("Armagnac Rebels", [f]) | {"who": "france", "data": {"step": "war"}} if f else None
 
 
 # TM-071 The Desert, Insufficient Supplies (partial)
@@ -5098,7 +5098,7 @@ def separate_at_war(gv, turn: int, a: str, b: str) -> List[str]:
 SPANISH = ("castile", "aragon", "spain")
 
 
-# TM-022 Muley-Hacen seizes Zahara (20.1)
+# TM-022 Muley Hacen Seizes Zahara (20.1)
 def _zahara(port, player):
     gv = port.gv()
     turn = port.turn()

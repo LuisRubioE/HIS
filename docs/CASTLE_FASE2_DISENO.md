@@ -750,7 +750,7 @@ tras ampliar el impulso con un recurso; caballería nazarí 2, 17.2) y los CP qu
   `computeVP`); en cuanto la controla otro, el marcador se va para siempre (`tm_vp.refresh`).
 - Morisco Uprising (TM-125): la caravana se roba hasta dar con una que dé CP
   (`tm_draw_cp_resource(deck_type="caravan")`).
-- Pendiente: el canje de unidades de Holy War (TM-079) dentro de sus batallas.
+- ~~Pendiente: el canje de unidades de Holy War (TM-079) dentro de sus batallas.~~ Hecho: `games/tm/holy_war.py` (commit 2568820); la línea se quedó sin actualizar (corregido el 22 de diciembre).
 
 ## 28. Grupo 1 de cartas parciales (2 de diciembre)
 
@@ -857,6 +857,10 @@ huella coincide: cualquier otra cosa ocurrida en la partida la invalida y el bot
 guarda nada si hubo sorteo o si la acción cerró el impulso de un titular. El diario conserva la acción
 y su anulación (`tm_action_undone`). El menú trae `undo` y la interfaz muestra «↶ Undo: …».
 
+Sin tope de veces (decisión del responsable, 22 de diciembre): un jugador puede deshacer tantas veces como
+quiera mientras se cumpla lo de arriba; la huella ya impide deshacer cuando pasó otra cosa, y el diario deja
+ver cada anulación. Se revisará si alguien abusa.
+
 Además (regla del dueño, 11 de diciembre): al construir también se hace cambio con las pilas de la
 misma clase en otros espacios (5.3), como en las pérdidas.
 
@@ -947,7 +951,7 @@ conserva todo.
 - Asedios (13 de diciembre): las unidades de una menor aliada que estén en el espacio sitiado sitian con su
   aliado (`sieges.besieging_allies`, en cada recuento), aunque llegaran después; y nunca se cuentan dentro
   como defensores: la amistad de una menor con su aliado se mira en los dos sentidos.
-- Pendiente de decidir: las acciones a mano del panel de asentamientos (→ Hand, Discard, loot, Refill).
+- ~~Pendiente de decidir: las acciones a mano del panel de asentamientos (→ Hand, Discard, loot, Refill).~~ Resuelto el 17 de diciembre: son correcciones del moderador (fila «Correct» del panel del lugar, solo con edición libre); los jugadores recogen por las reglas (la acción de recoger, el invierno). La línea se quedó sin actualizar (22 de diciembre).
 
 
 ## 34. IE: Militarism antes de pasar (13 de diciembre)
@@ -1606,8 +1610,9 @@ and the Nasrid Kingdom of Granada are able to fight in the Gibraltar space even 
 currently at war». Ahora `engagement.gibraltar_fight` cuenta como enemigos a Castilla y a los nazaríes solo en
 Gibraltar: los defensores (`defenders_in`), quién puede interceptar un movimiento hacia Gibraltar
 (`intercept_candidates`, porque la pelea sería en Gibraltar) y el asedio (`sieges.besiegeable`, que el asalto sin
-requisito naval de 20.1 ya suponía). Fuera de Gibraltar nada cambia. Lectura mía, a confirmar: la intercepción
-hacia Gibraltar sin guerra; el texto dice «fight in the Gibraltar space», y la intercepción pelea allí.
+requisito naval de 20.1 ya suponía). Fuera de Gibraltar nada cambia. **Confirmado por el responsable (22 de diciembre)**: Castilla y los nazaríes
+pueden interceptar un movimiento hacia Gibraltar sin estar en guerra; el texto dice «fight in the Gibraltar
+space», y la intercepción pelea allí.
 Para la partida afectada: el moderador deshace ese movimiento (su lista de deshacer) y el jugador lo repite; la
 secuencia arranca entonces.
 
@@ -1693,3 +1698,21 @@ escritura, el tiempo del servidor (cabecera `Server-Timing`, que ahora llevan to
 y `bundle`), las lecturas a la red y las servidas del paquete. Las 30 últimas quedan en la pestaña (en la consola,
 `castleTimings()`); una de más de 2 s se informa como `slow_decision` (como mucho una por minuto) y el
 administrador la ve en Admin, con el desglose. Así sabremos cuánto esperan de verdad los jugadores.
+
+## 58. TM: títulos de cartas como en la carta impresa; erratas de los textos (22 de diciembre)
+
+- Títulos corregidos en `games/tm/catalog.json` (el servidor los sincroniza al arrancar; el CSV no puede cambiar
+  nombres de TM): TM-004 «Joanna la Beltraneja», TM-022 «Muley Hacen Seizes Zahara», TM-065 «Title of "Catholic
+  Monarchs" 1496», TM-068 «Armagnac Rebels», TM-069 «City State Rebels», TM-078 «Genoese Diplomacy», TM-129
+  «Ottoman-Venetian War, 1499-1503». Los títulos de formularios y tiradas de `events.py` que los repetían, también.
+  Ningún código busca una carta por estos nombres (solo «Sagres», TM-091, que no cambia). Las líneas antiguas del
+  diario conservan el nombre de entonces.
+- Se quedan como están, a propósito: TM-095 «Treachery!» (TM-059 la llama así), TM-101, TM-020, TM-066, TM-016/017 y
+  TM-082/083 (erratas o mayúsculas de la propia impresión).
+- Erratas de los textos de 39 cartas, revisadas frase a frase contra la imagen: van en un CSV fuera del repositorio
+  (los textos de las cartas no se publican), para importarlo desde Admin → Import Cards («Tanto Monta (TM): texts
+  only»). TM-102 es un cambio de nombres de lugar (Lérida, Gerona, Ampurias, Palamós, como el mapa), no una errata.
+- TM-131 (Sultans of Fez) no tiene fila en el catálogo a propósito: es un gobernante (`RULER_CARD` en `tm-map.js`),
+  y una fila la metería en el mazo que se reparte.
+- El número de impulso en las líneas de juego del servidor: no se hace. La cabecera del diario ya lo muestra (§53)
+  y escribirlo obligaría a regrabar los casos de TM sin cambio visible.

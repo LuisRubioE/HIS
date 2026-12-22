@@ -66,9 +66,9 @@ Las fuentes que el texto del reglamento no trae y sin las cuales no se puede hac
 | Falta | Para qué | Quién |
 |---|---|---|
 | ~~Los textos de las cartas~~ **ya disponibles** | Era el riesgo mayor (lección 6 de TM). Comprobado el 21 de diciembre: el catálogo cargado en staging (`GET /api/castle/cards/export?game_type=ie`, con sesión iniciada desde el 21 de diciembre) trae el **texto completo** de las 171 cartas: 112 de acción, 49 de NG y 10 de la GW. Falta **clasificarlas** (tipo, «retirar», respuesta, combate, reglas que doblan), que es trabajo mío en IE-0 | Nadie: está. Solo confirmar que el catálogo de producción es el mismo |
-| **La Tabla de Crisis** (incidentes, filas por evento detonante, pasos 1 y 2, resultados `**`, tabla de estados balcánicos) | Sin ella no hay Crisis ni estallido automático de la Gran Guerra (P-3) | El responsable: está «on the back of the playbook» (23.0) |
-| **Las hojas de jugador**: tablas de mano de obra, efectos de la estabilidad, umbrales de victoria automática, bono de llaves coloniales | Parte ya está copiada en el código; **los umbrales de victoria automática (2.2.4) no** | El responsable |
-| **Los umbrales de los Flashpoints** y su carta extra | Para calcular la dominación (K-7), que hoy se mueve a mano | El responsable (PAC p. 2) |
+| ~~La Tabla de Crisis~~ **ya disponible** (incidentes, filas por evento detonante, pasos 1 y 2, resultados `**`, tabla de estados balcánicos) | Sin ella no hay Crisis ni estallido automático de la Gran Guerra (P-3) | Nadie: sacada del módulo Vassal oficial en IE-0 (`games/ie/tables.py CRISIS_TABLE`, 21 de diciembre) |
+| ~~Las hojas de jugador~~ **ya disponibles**: tablas de mano de obra, efectos de la estabilidad, umbrales de victoria automática, bono de llaves coloniales | Todo en el código | Nadie: del módulo Vassal en IE-0 (`tables.py AUTO_VICTORY_KEYS` y las pistas de las hojas) |
+| ~~Los umbrales de los Flashpoints~~ **ya disponibles** y su carta extra | Para calcular la dominación (K-7), que hoy se mueve a mano | Nadie: del módulo Vassal en IE-0 (`tables.py FLASHPOINTS`) |
 | **Los despliegues de los escenarios** 1870 y 1880 | Para los escenarios cortos y el noveno NG de Austria | El responsable, si se quieren |
 
 Y dos comprobaciones mías dentro de IE-0:
@@ -335,8 +335,8 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - El bot encontró con el catálogo real un fallo que **ya existía** y que IE-1 no toca (son partidas sin la
     secuencia también): con New Administration (IE-022) jugada y su segunda elección pendiente, la elección de
     NG de un turno 1, 3 o 5 se toma como esa segunda elección y no cuenta para el turno (hay que robar otra vez);
-    y en el turno 1, sin NG en la mano que devolver, no se puede elegir y el turno no avanza. Para arreglar
-    aparte, con la mesa.
+    y en el turno 1, sin NG en la mano que devolver, no se puede elegir y el turno no avanza. **Arreglado el 22
+    de diciembre** (ver «IE-022» más abajo).
   - **Falta**: la salida, dos partidas reales de staging de un turno en «avisa» con los avisos revisados.
 
 ### IE-2: las acciones de CP en paz que son comprobaciones puras (L)
@@ -468,11 +468,11 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R6 | Cesión territorial tras tomar la capital: ¿da objetivos no ocupados? | 5 | Sin propuesta |
 | IE-R7 | Bloqueo de la GW (29.1): ¿−1 al máximo de la pista o a la industria actual? | 7 | Sin propuesta firme |
 | IE-R8 | Tope de 4 CP del CP Chain: ¿incluye la carta jugada? ¿Una serie de movimientos navales es «una acción»? | 2 | Sin propuesta firme: es de las que más se juegan, conviene la respuesta de la mesa |
-| IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | Una colocación en total. **Corregido (21 dic)**: la ayuda de juego limita también la retirada a una por impulso, de influencia o de diplomacia |
+| IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | **Decidido (22 dic, el responsable acepta la propuesta)**: una colocación por impulso en total, de influencia o de diplomacia, y una retirada por impulso, de influencia o de diplomacia (la ayuda de juego) |
 | IE-R10 | La LoC de la influencia a un espacio no controlado: ¿adyacente o también por puerto? | 3 | Por LoC completa, cajas navales incluidas (5.6 las admite) |
 | IE-R11 | ¿Se puede pacificar donde otro jugador tiene influencia? | 4 | Sin propuesta |
-| IE-R12 | Fuertes «solo en el mapa principal»: ¿en cualquier espacio o solo controlados? | 2 | En espacios que el jugador **controla** (no «de origen»); el reglamento no pone límite de espacio, así que es lectura, no texto |
-| IE-R13 | Supremacía naval de 12.9.1: ¿qué puerto? | 2 | Sin propuesta |
+| IE-R12 | Fuertes «solo en el mapa principal»: ¿en cualquier espacio o solo controlados? | 2 | **Decidido hasta nuevo aviso (22 dic)**: en espacios que el jugador **controla** (no solo «de origen»); es lectura, no texto |
+| IE-R13 | Supremacía naval de 12.9.1: ¿qué puerto? | 2 | **Propuesta (22 dic), en consulta con la mesa**: el puerto del propio menor (el espacio con su marcador de alianza, 12.5.3); ese puerto debe tocar una caja naval donde el jugador activo tenga más unidades navales que el aliado del menor; si el menor tiene varios puertos, basta uno que cumpla. Se aplica así mientras la mesa no diga otra cosa |
 | IE-R14 | Proyección de Poder con empate arriba | — | Ya decidido en CASTLE (`industrialize.py`): se registra tal cual |
 | IE-R15 | Potencia de las EF contra una fuerza mixta | — | Ya decidido en CASTLE (`battle.py`): se registra |
 | IE-R16 | El Transiberiano como conexión roja para el apoyo | — | Ya decidido en CASTLE (`battle.py`): se registra |
@@ -579,7 +579,27 @@ porque cita los textos de las cartas.
 
 1. **Aprobar este documento** (o corregirlo), en particular el orden de las fases, la decisión del mapa (5.7) y
    la regla de las partidas en curso (sección 6).
-2. **Las fuentes de IE-0** que no tengo: la Tabla de Crisis, las hojas de jugador (umbrales de victoria
-   automática) y los umbrales de Flashpoints. Los textos de las cartas ya no hacen falta.
+2. ~~Las fuentes de IE-0~~: **ya están** (22 de diciembre). La Tabla de Crisis, las hojas de jugador con los
+   umbrales de victoria automática y los umbrales de Flashpoints salieron del módulo Vassal oficial en IE-0
+   (`games/ie/tables.py`); esta lista se quedó sin actualizar.
 3. **Las decisiones** `IE-R19` a `IE-R21` (para IE-1) y `IE-R8`, `IE-R9`, `IE-R12` e `IE-R13` (para IE-2).
 4. **Qué partidas de IE están en curso** y si su moderador querrá encender la secuencia a mitad de partida.
+
+## IE-022 New Administration y los Objetivos Nacionales (arreglado el 22 de diciembre)
+
+La carta: «Draw three NG cards. Secretly select one and return the other two to your NG deck. Then if you
+have 4 NG cards return one to the deck.» Dos fallos, también en producción hasta el próximo despliegue:
+
+- **Qué robo se está eligiendo.** La elección miraba solo si quedaba pendiente el robo de New Administration.
+  Si el jugador hacía antes el robo del turno (turnos 1, 3 y 5), su elección se tomaba como la de la carta: no
+  contaba para el turno y, en el turno 1, sin NG en la mano que devolver, no se podía elegir y el turno no
+  avanzaba. Ahora `ie_ng_select` lo lee de la última línea `ng_drawn` del jugador en el diario, que ya decía cuál
+  era (`new_admin`); mientras haya tres esperando no se puede robar otra vez, así que esa línea es la suya. No se
+  guarda nada nuevo en el estado: las partidas en curso se arreglan solas y los casos grabados se repiten
+  idénticos. El formulario de «reanudar» deduce cuál es; si se equivoca, el servidor lo dice y el formulario
+  pide entonces la carta a devolver.
+- **Devolver una de la mano solo con cuatro.** El código pedía siempre devolver una. Ahora solo si al quedarse
+  la nueva el jugador tendría 4 (2.4: se puntúan tres); con menos, devolver una se rechaza con su motivo. El
+  formulario solo pide la carta a devolver cuando hace falta.
+- El bot de auditoría (`tests/ie_audit.py`) ya no rodea el fallo: hace el robo del turno y luego, si queda, el de
+  la carta. Pruebas: `tests/test_ie_new_administration.py`.

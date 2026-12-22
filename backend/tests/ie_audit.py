@@ -197,26 +197,31 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             break
         if t in (1, 3, 5):
             for f in POWERS:
-                # A pending New Administration redraw takes the first selection (it returns a card
-                # and does not count as this turn's choice): the player then draws again.
-                for _ in range(2):
-                    r = call(seat[f], "POST", f"/games/{gid}/ie/ng/draw", params={"faction": f})
-                    if r.status_code >= 300 and "already chosen" in r.text:
-                        r = None
-                        break
-                    if r.status_code < 300 and isinstance(r.json(), list) and r.json():
-                        drawn = [c["id"] for c in r.json()]
-                        body = {"keep_instance_id": drawn[0]}
-                        r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f}, json=body)
-                        if r.status_code >= 300 and "New Administration" in r.text:     # IE-022: one goes back
-                            held = call(seat[f], "GET", f"/games/{gid}/ie/ng/hand", params={"faction": f}).json()
-                            back = next((c["id"] for c in held if c["id"] not in drawn and c.get("state") == "in_hand"), None)
-                            r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f},
-                                     json=dict(body, return_from_hand_instance_id=back))
-                            continue
-                    break
+                # The turn's own draw first: a New Administration redraw still pending no longer
+                # takes it (IE-022, fixed 22 Dec 2026); then the redraw, if one is waiting.
+                r = call(seat[f], "POST", f"/games/{gid}/ie/ng/draw", params={"faction": f})
+                if r.status_code >= 300 and "already chosen" in r.text:
+                    r = None
+                elif r.status_code < 300 and isinstance(r.json(), list) and r.json():
+                    r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f},
+                             json={"keep_instance_id": r.json()[0]["id"]})
                 if r is not None and r.status_code >= 300:
                     find("STUCK", f"turn {t}: {f}'s National Goals: {r.text[:160]}")
+                    continue
+                me = next((p for p in game()["players"] if p["faction"] == f), {})
+                if (me.get("extra_state") or {}).get("pending_new_admin"):
+                    stats["new_admin"] += 1
+                    r = call(seat[f], "POST", f"/games/{gid}/ie/ng/draw", params={"faction": f, "new_admin": "true"})
+                    if r.status_code < 300:
+                        drawn = [c["id"] for c in r.json()]
+                        held = [c["id"] for c in call(seat[f], "GET", f"/games/{gid}/ie/ng/hand", params={"faction": f}).json()
+                                if c.get("state") == "in_hand"]
+                        body = {"keep_instance_id": drawn[0]}
+                        if len(held) + 1 >= 4:                       # "if you have 4 NG cards return one"
+                            body["return_from_hand_instance_id"] = held[0]
+                        r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f}, json=body)
+                    if r.status_code >= 300:
+                        find("STUCK", f"turn {t}: {f}'s New Administration redraw: {r.text[:160]}")
         for f in POWERS:
             call(seat[f], "POST", f"/games/{gid}/ie/militarism", params={"faction": f}, json={"kind": "army"})
         check(seq())

@@ -5626,9 +5626,22 @@ def ie_ng_select(
         raise ValueError("The chosen card is not among your drawn National Goals")
 
     extra = dict(player.extra_state or {})
-    new_admin = bool(extra.get("pending_new_admin"))
-    if new_admin and return_from_hand_instance_id is None:
-        raise ValueError("New Administration requires returning one card from your hand")
+    new_admin = _ie_ng_draw_is_new_admin(db, game, player, extra)
+    # New Administration: "Draw three NG cards. Secretly select one and return the other two to
+    # your NG deck. Then if you have 4 NG cards return one to the deck." A card from the hand
+    # goes back only when keeping this one makes four (2.4: three National Goals are scored).
+    held = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "ng",
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).count()
+    must_return = new_admin and held + 1 >= 4
+    if must_return and return_from_hand_instance_id is None:
+        raise ValueError("New Administration: you would hold 4 National Goals, so return one from your hand")
+    if new_admin and not must_return and return_from_hand_instance_id is not None:
+        raise ValueError(f"New Administration: you hold {held} National Goal{'s' if held != 1 else ''}; "
+                         "a card goes back only when you would hold 4")
 
     # Keep the chosen card (face-down in hand).
     keep.state = "in_hand"
@@ -5643,7 +5656,9 @@ def ie_ng_select(
             inst.draw_order = None
             inst.drawn_at = None
 
-    if new_admin:
+    if new_admin and not must_return:
+        extra.pop("pending_new_admin", None)
+    elif new_admin:
         ret = db.query(models.CastleGameCardInstance).filter(
             models.CastleGameCardInstance.id == return_from_hand_instance_id,
             models.CastleGameCardInstance.game_id == game.id,
@@ -5667,9 +5682,26 @@ def ie_ng_select(
     db.flush()
     _ie_shuffle_ng(db, game, player)
     _log(db, game.id, turn, user_id, user_name, "ng_selected", {
-        "faction": player.faction, "new_admin": new_admin,
+        "faction": player.faction, "new_admin": new_admin, "returned": bool(new_admin and must_return),
     })
     return keep
+
+
+def _ie_ng_draw_is_new_admin(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+                             extra: dict) -> bool:
+    """Whether the three National Goals waiting are New Administration's redraw (IE-022) or the
+    turn's own draw (turns 1, 3, 5). The journal line of the draw says it (``ng_drawn``,
+    ``new_admin``), and a draw is refused while three are waiting, so the player's last one is it.
+    IE-022 (22 Dec 2026): this used to be read from pending_new_admin alone, so the turn's own draw
+    made while the redraw was still pending was taken for the redraw: it did not count for the
+    turn and, on Turn 1, with no National Goal in hand to give back, could not be chosen."""
+    rows = (db.query(models.CastleActionLog.action_data)
+            .filter(models.CastleActionLog.game_id == game.id, models.CastleActionLog.action_type == "ng_drawn")
+            .order_by(models.CastleActionLog.sequence_number.desc()).all())
+    for (d,) in rows:
+        if (d or {}).get("faction") == player.faction:
+            return bool(d.get("new_admin"))
+    return bool(extra.get("pending_new_admin"))
 
 
 def ie_ng_reveal(

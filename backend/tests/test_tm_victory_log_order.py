@@ -31,9 +31,9 @@ def test_the_check_comes_before_the_victory_in_the_journal(new_game, admin_api, 
     real = de.tm_autowin_players
     monkeypatch.setattr(de, "tm_autowin_players", lambda game: ["muslim"] if (
         ((game.game_variables or {}).get("tm_minors") or {}).get("genoa") or {}).get("control") else real(game))
-    form = {"title": "Genovese Diplomacy", "fields": [{"key": "check", "type": "pick", "label": "Check its diplomatic status now?", "min": 1, "max": 1,
+    form = {"title": "Genoese Diplomacy", "fields": [{"key": "check", "type": "pick", "label": "Check its diplomatic status now?", "min": 1, "max": 1,
                                                         "options": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}]}]}
-    ev = {"nid": "TM-078", "name": "Genovese Diplomacy", "player": "muslim", "asks": "muslim", "turn": 1, "data": {}, "form": form}
+    ev = {"nid": "TM-078", "name": "Genoese Diplomacy", "player": "muslim", "asks": "muslim", "turn": 1, "data": {}, "form": form}
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_event": ev, "tm_minors": {"genoa": {"infl": {"muslim": 3}}}}})
     r = admin_api("POST", f"/games/{gid}/tm/event", json={"action": "answer", "answers": {"check": "yes"}})
     assert r.status_code == 200, r.text

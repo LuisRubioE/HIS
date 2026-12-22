@@ -3694,7 +3694,10 @@ async function _renderNGBody(game, myPlayer) {
     body.innerHTML = `<p class="text-sm">You have National Goals drawn and waiting.</p>
       <button class="btn-primary btn-sm" id="ie-ng-resume">Choose your National Goal</button>`;
     qs('#ie-ng-resume', body)?.addEventListener('click', () =>
-      openNGSelectModal(pending, { newAdmin: !!extra.pending_new_admin }));
+      // which draw is waiting (IE-022): New Administration's if the turn's choice is made or not due;
+      // otherwise the turn's. The server knows (its journal) and says so if a card must go back.
+      openNGSelectModal(pending, { newAdmin: !!extra.pending_new_admin
+        && ((extra.ng_selected_turns || []).includes(turn) || ![1, 3, 5].includes(turn)) }));
     return;
   }
 
@@ -3783,6 +3786,8 @@ async function openNGSelectModal(cards, opts = {}) {
     try { handCards = (await CastleAPI.ieNgHand(currentGameId, activeFaction)).filter(c => c.state === 'in_hand'); }
     catch (e) { /* non-fatal */ }
   }
+  // the card: "Then if you have 4 NG cards return one to the deck" (IE-022)
+  const mustReturn = newAdmin && handCards.length + 1 >= 4;
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box'); box.style.maxWidth = '520px';
   box.innerHTML = `
@@ -3794,12 +3799,13 @@ async function openNGSelectModal(cards, opts = {}) {
         <span><strong>${esc(c.card.name)}</strong>${_ngVpBadge(c.card)} <span class="text-muted text-xs">${esc(c.card.card_natural_id || '')}</span>
         ${c.card.description ? `<br><span class="text-xs text-muted">${esc(c.card.description)}</span>` : ''}</span>
       </label>`).join('')}</div>
-    ${newAdmin ? `<hr style="margin:.6rem 0;border:none;border-top:1px solid var(--border)">
-      <p class="text-sm" style="margin:.3rem 0"><strong>New Administration:</strong> also return <strong>1</strong> card from your hand to the deck.</p>
+    ${newAdmin && mustReturn ? `<hr style="margin:.6rem 0;border:none;border-top:1px solid var(--border)">
+      <p class="text-sm" style="margin:.3rem 0"><strong>New Administration:</strong> with this one you would hold 4 National Goals, so return <strong>1</strong> from your hand to the deck.</p>
       <div id="ng-return">${handCards.map(c => `
         <label class="pile-card" style="display:flex;gap:.5rem;align-items:center;cursor:pointer">
           <input type="radio" name="ngret" value="${c.id}"> <span>${esc(c.card.name)} <span class="text-muted text-xs">${esc(c.card.card_natural_id || '')}</span></span>
-        </label>`).join('') || '<p class="text-muted text-sm">No cards in hand to return.</p>'}</div>` : ''}
+        </label>`).join('')}</div>` : ''}
+    ${newAdmin && !mustReturn ? `<p class="text-xs text-muted" style="margin:.4rem 0 0">New Administration: you hold ${handCards.length} National Goal${handCards.length === 1 ? '' : 's'}, so nothing goes back from your hand (only with 4).</p>` : ''}
     <p class="error-msg" id="ng-modal-err"></p>
     <div class="flex gap-sm" style="justify-content:flex-end;margin-top:.6rem">
       <button class="btn-ghost btn-sm" id="ng-cancel">Cancel</button>
@@ -3812,16 +3818,20 @@ async function openNGSelectModal(cards, opts = {}) {
     const keep = box.querySelector('input[name="ngkeep"]:checked');
     if (!keep) { qs('#ng-modal-err', box).textContent = 'Select a card to keep.'; return; }
     let ret = null;
-    if (newAdmin) {
+    if (newAdmin && mustReturn) {
       const r = box.querySelector('input[name="ngret"]:checked');
-      if (!r && handCards.length) { qs('#ng-modal-err', box).textContent = 'Select a card to return from your hand.'; return; }
-      ret = r ? +r.value : null;
+      if (!r) { qs('#ng-modal-err', box).textContent = 'Select a card to return from your hand.'; return; }
+      ret = +r.value;
     }
     try {
       await CastleAPI.ieNgSelect(currentGameId, +keep.value, ret, activeFaction);
       close();
       await loadGameDetail(currentGameId);
-    } catch (e) { qs('#ng-modal-err', box).textContent = e.message; }
+    } catch (e) {
+      // the redraw of New Administration with 4 in hand: ask which one goes back
+      if (!mustReturn && /return one from your hand/.test(e.message || '')) { close(); openNGSelectModal(cards, { newAdmin: true }); return; }
+      qs('#ng-modal-err', box).textContent = e.message;
+    }
   });
 }
 
@@ -11326,7 +11336,7 @@ function _formatLogEntryText(e) {
     case 'tm_nasrid_home_lost': return `🏳 Winter (18.2): ${(d.spaces || []).join(', ')} no longer Nasrid home space${(d.spaces || []).length === 1 ? '' : 's'}; the special Spanish marker turned to its normal side`;
     case 'tm_major_alliances_ended': return `🤝 End of turn (18.9): ${d.removed} alliance${d.removed === 1 ? '' : 's'} between major powers over`;
     case 'tm_catalan_surrender':     return `🏳 Victory Phase, Turn ${d.turn}: ${esc(d.holder === 'aragon' || d.holder === 'castile' || d.holder === 'spain' ? 'Spain' : (d.holder || '?'))} holds Barcelona, so the Principality of Catalonia surrenders (22.1). ${d.units} Catalan unit${d.units === 1 ? '' : 's'} removed from the game (Anjou included)${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. France +${d.vp} VP (Barcelona: ${d.pairs} spaces in pairs, ${d.threes} in threes). Council of the Principality leaves the game.`;
-    case 'tm_beltranejos_surrender': return `🏳 ${d.why === 'tordesillas' ? 'Treaty of Tordesillas' : `Victory Phase, Turn ${d.turn}: the Beltranejos hold no key or strategic home space`}, so the Beltranejos faction surrenders for good (22.1). ${d.units || 0} unit counter${d.units === 1 ? '' : 's'}${(d.leaders || []).length ? ` and ${esc(d.leaders.join(', '))}` : ''} removed${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. Queen Joanna the Beltraneja leaves the game.`;
+    case 'tm_beltranejos_surrender': return `🏳 ${d.why === 'tordesillas' ? 'Treaty of Tordesillas' : `Victory Phase, Turn ${d.turn}: the Beltranejos hold no key or strategic home space`}, so the Beltranejos faction surrenders for good (22.1). ${d.units || 0} unit counter${d.units === 1 ? '' : 's'}${(d.leaders || []).length ? ` and ${esc(d.leaders.join(', '))}` : ''} removed${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. Joanna la Beltraneja (TM-004) leaves the game.`;
     case 'tm_nasrid_surrender': return `🏳 Victory Phase, Turn ${d.turn}: ${d.case === 'declared' ? 'Spain declares' : 'the Nasrids hold none of their home keys:'} the Nasrid Kingdom surrenders (22.1). Spain +1 VP (Reconquest)${d.alhambra_vp ? `; Muslim +${d.alhambra_vp} VP (Alhambra, ${d.alhambra_spaces} Castilian or Aragonese home spaces)` : ''}${(d.to_spain || []).length ? `; to Spain: ${esc(d.to_spain.join(', '))}` : ''}${(d.to_north_africa || []).length ? `; to North Africa: ${esc(d.to_north_africa.join(', '))}` : ''}${(d.leaders || []).length ? `; ${esc(d.leaders.join(', '))} removed` : ''}${d.genoa ? '; Genoa deactivated' : ''}. The Sultans of Fez rule; the Nasrid cards leave the game. The Muslim player now moves up to four Nasrid land units to a North African home key (Power Boards tab).`;
     case 'tm_nasrid_evacuation_done': return `🏳 Nasrid surrender: ${d.kept} Nasrid land unit${d.kept === 1 ? '' : 's'} kept in North Africa, ${d.removed} removed from the game${d.boabdil ? `; Boabdil goes to ${esc(d.key)}` : ''}.`;
     case 'tm_power_status': {
@@ -11399,7 +11409,7 @@ function _formatLogEntryText(e) {
     case 'ng_drawn':
       return `${f(d.faction)} drew 3 National Goals${d.new_admin ? ' (New Administration)' : ''} — choosing 1 in secret`;
     case 'ng_selected':
-      return `${f(d.faction)} kept 1 National Goal${d.new_admin ? ' and returned cards to the deck (New Administration)' : ''} (secret)`;
+      return `${f(d.faction)} kept 1 National Goal${d.new_admin ? (d.returned === false ? ' (New Administration; nothing back from the hand)' : ' and returned cards to the deck (New Administration)') : ''} (secret)`;
     case 'ng_revealed':
       return d.reason === 'great_war'
         ? `[AUTO] revealed ${f(d.faction)}'s National Goal (Great War): ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}${d.vp ? `, ${d.vp} VP` : ''}`
@@ -11656,7 +11666,7 @@ async function _renderIeEffects(box, game, canEdit) {
 // ── Winter Instructions ──────────────────────────────────────────────────────
 const _TM_FORCED_BY_TURN = {
   1: ['TM-015 Sixtus IV, Pope'],
-  2: ['TM-018 Charles VIII, King of France', 'TM-020 John II, King of Portugal', 'TM-022 Muley-Hacen takes Zahara'],
+  2: ['TM-018 Charles VIII, King of France', 'TM-020 John II, King of Portugal', 'TM-022 Muley Hacen Seizes Zahara'],
   3: ['TM-026 El Zagal takes power', 'TM-027 Innocent VIII, Pope', 'TM-030 Treaty of Etaples 1492'],
   4: ['TM-028 Overseas Travel', 'TM-032 Alexander VI, Pope', 'TM-034 Ferdinand I of Naples dies', 'TM-035 Manuel I, King of Portugal'],
   5: ['TM-038 Isabella dies', 'TM-040 Louis XII, King of France', 'TM-033 Regency of Algiers', 'TM-025 Boabdil (conditional)'],
