@@ -711,6 +711,12 @@ const CastleAPI = {
     if (combat) body.combat = combat;
     return _request('POST', `/games/${gameId}/tm/window-config?faction=${encodeURIComponent(faction)}`, body);
   },
+  async tmBattleOrders(gameId, faction) {
+    return _request('GET', `/games/${gameId}/tm/battle-orders?faction=${encodeURIComponent(faction)}`);
+  },
+  async tmBattleOrdersSet(gameId, faction, orders) {
+    return _request('POST', `/games/${gameId}/tm/battle-orders?faction=${encodeURIComponent(faction)}`, { orders });
+  },
   async tmAssault(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/assault${q}`, body);

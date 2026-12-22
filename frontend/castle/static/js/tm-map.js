@@ -1782,6 +1782,49 @@ async function openCombatConfig() {
     } catch (e) { box.querySelector('#tm-cc-err').textContent = 'Not saved: ' + e.message; }
   });
 }
+// Battle orders (the owner's request of 22 Dec 2026; backend games/tm/orders.py): decisions
+// given ahead, in private. When the battle comes to one, the server answers for me through
+// the same checks as the button; the journal shows the decision like any other.
+async function openBattleOrders() {
+  const me = S.ctx.faction();
+  let cfg;
+  try { cfg = await S.ctx.api.tmBattleOrders(S.game.id, me); } catch (e) { alert('Not available: ' + e.message); return; }
+  const SCOPE = { next: 'next time only', always: 'until I change it' };
+  const row = (k) => {
+    const o = (cfg.orders || {})[k] || {};
+    return `<div class="tm-row" style="gap:.5rem;flex-wrap:wrap"><span style="flex:1;min-width:14rem">${ESC(cfg.labels[k])}</span>
+      <select data-ov="${k}"><option value="">ask me</option>${cfg.choices[k].map(v => `<option value="${v}" ${o.v === v ? 'selected' : ''}>${ESC(cfg.choice_labels[v] || v)}</option>`).join('')}</select>
+      <select data-os="${k}">${cfg.scopes.map(sc => `<option value="${sc}" ${(o.scope || 'next') === sc ? 'selected' : ''}>${ESC(SCOPE[sc] || sc)}</option>`).join('')}</select></div>`;
+  };
+  const c = (cfg.orders || {}).combat || {};
+  const cur = c.skip ? 'skip' : (c.card || '');
+  const lost = c.card && !(cfg.combat_held || []).some(x => x.nid === c.card);
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Battle orders ⚡ (${ESC(PLAYER_LABEL[me])})</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem;max-width:46rem">Decide now, so the battle does not wait for your visit. When a battle reaches one of these questions, CASTLE answers for you, with the same checks as your button, and the journal shows your decision like any other. Nobody else sees these orders. “Ask me” leaves the question to you, as usual.</div>
+    <div class="text-xs" style="max-width:46rem">
+      ${Object.keys(cfg.choices).map(row).join('')}
+      <div class="tm-row" style="gap:.5rem;flex-wrap:wrap"><span style="flex:1;min-width:14rem">${ESC(cfg.labels.combat)}</span>
+        <select data-oc><option value="">as my Combat cards management says</option>
+          <option value="skip" ${cur === 'skip' ? 'selected' : ''}>do not stop for my Combat cards</option>
+          ${(cfg.combat_held || []).map(x => `<option value="${ESC(x.nid)}" ${cur === x.nid ? 'selected' : ''}>play ${ESC(x.name)}</option>`).join('')}
+        </select></div>
+      <div class="text-muted">${(cfg.combat_held || []).length ? 'A card ordered is played in your next battle where it may be played (Fierce Defense waits for a battle where you defend); after it, CASTLE does not stop for another Combat card of yours in that step. Your opponents may still cancel it.' : 'You hold no Combat card now.'}${lost ? ' The card you had ordered is no longer in your hand.' : ''}</div>
+    </div>
+    <div style="margin-top:.6rem;text-align:right"><span class="text-xs" id="tm-ord-err" style="color:#b00;margin-right:.5rem"></span><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-ord-save">Save</button></div>`);
+  box.querySelector('#tm-ord-save').addEventListener('click', async () => {
+    const orders = {};
+    box.querySelectorAll('[data-ov]').forEach(sel => {
+      if (sel.value) orders[sel.dataset.ov] = { v: sel.value, scope: box.querySelector(`[data-os="${sel.dataset.ov}"]`).value };
+    });
+    const oc = box.querySelector('[data-oc]').value;
+    if (oc === 'skip') orders.combat = { skip: true }; else if (oc) orders.combat = { card: oc };
+    try {
+      await S.ctx.api.tmBattleOrdersSet(S.game.id, me, orders);
+      close();
+      toast('Battle orders saved.');
+    } catch (e) { box.querySelector('#tm-ord-err').textContent = 'Not saved: ' + e.message; }
+  });
+}
 // A response card in my hand whose window is set to never: the game would not stop
 // for me. A line above the map says so while it lasts, and a pop-up asks once per
 // card and group whether to change it (backend windows.alerts).
@@ -2097,16 +2140,17 @@ function renderEngage() {
   const on = (gv.tm_rules || {}).engagement !== false;   // on unless the moderator switched it off
   const enf = (gv.tm_rules || {}).enforce !== false;     // the rules enforced for the players (G3 "exige")
   const meP = S.ctx.faction();
-  const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="Response cards management: when the response card windows of a move into the enemy and of a battle stop for you (private)">Response cards management ⚙</button> <button class="btn-ghost btn-sm" id="tm-cc-cfg" title="Combat cards management: when the Combat card step of your battles stops for you (private)">Combat cards management ⚔</button>` : '';
+  const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="Response cards management: when the response card windows of a move into the enemy and of a battle stop for you (private)">Response cards management ⚙</button> <button class="btn-ghost btn-sm" id="tm-cc-cfg" title="Combat cards management: when the Combat card step of your battles stops for you (private)">Combat cards management ⚔</button> <button class="btn-ghost btn-sm" id="tm-orders" title="Battle orders: decisions you give ahead of time (no interception, charge or not, a Combat card for your next battle...); the server answers for you when the moment comes (private)">Battle orders ⚡</button>` : '';
   if (!st) {
     // piracy and assaults are played only from the action menu, with an impulse's CP (owner, 14 Dec)
-    box.innerHTML = (cfgBtn ? `<div class="tm-row text-xs tm-my-cards"><span class="text-muted">🃏 Your response and Combat cards: when CASTLE stops to ask you (private)</span><span class="tm-acts">${cfgBtn}</span></div>` : '')
+    box.innerHTML = (cfgBtn ? `<div class="tm-row text-xs tm-my-cards"><span class="text-muted">🃏 Your response and Combat cards, and your orders ahead: when CASTLE stops to ask you (private)</span><span class="tm-acts">${cfgBtn}</span></div>` : '')
       + (mod && !ro ? `<div class="tm-row text-xs">${mod && !ro ? `<details class="tm-mod-sw"><summary class="text-muted">⚙ Moderator switches${on && enf ? '' : ' <strong>(something is off)</strong>'}</summary>
       <label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14)</label><br>
       <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label></details>` : ''}
       </div>` : '');
     box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
     box.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
+    box.querySelector('#tm-orders')?.addEventListener('click', () => openBattleOrders());
     box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
     renderPassage(box);
@@ -2241,6 +2285,7 @@ function renderEngage() {
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
   box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
   box.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
+  box.querySelector('#tm-orders')?.addEventListener('click', () => openBattleOrders());
   renderSieges(box);
   renderPassage(box);
   box.querySelectorAll('[data-dismount]').forEach(b => b.addEventListener('click', async () => {

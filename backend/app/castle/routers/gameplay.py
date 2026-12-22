@@ -2387,6 +2387,56 @@ def tm_window_config_set(
     return _tm_window_cfg_out(db, game, gv, faction)
 
 
+class _TmOrdersIn(BaseModel):
+    orders: dict = {}     # orders.clean: {intercept|avoid|withdraw|charge: {v, scope}, combat: {card}|{skip}}
+
+
+def _tm_orders_out(db, game, gv: dict, faction: str) -> dict:
+    from ..games.tm import orders as OR, windows as W
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    held = [i.card for i in _EngPort(db, game, None, None)._hand(faction) if i.card is not None]
+    combat = [{"nid": c.card_natural_id, "name": c.name} for c in held
+              if c.card_natural_id in W.COMBAT and not (c.card_natural_id == "TM-045" and faction == "muslim")]
+    return {**OR.describe(gv, faction), "combat_held": combat}
+
+
+@router.get("/games/{game_id}/tm/battle-orders")
+def tm_battle_orders_get(
+    game_id: int, faction: str = Query(...),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A player's battle orders (games/tm/orders.py): decisions given ahead, in private."""
+    game = _tm_participant(db, game_id, current_user)
+    if not _acts_for(db, game, current_user, faction):
+        raise HTTPException(403, "Not your power")
+    return _tm_orders_out(db, game, game.game_variables or {}, faction)
+
+
+@router.post("/games/{game_id}/tm/battle-orders")
+def tm_battle_orders_set(
+    game_id: int, body: _TmOrdersIn, faction: str = Query(...),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Replace the player's battle orders. A Combat card ordered must be in the hand."""
+    from ..games.tm import orders as OR
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    game = _tm_participant(db, game_id, current_user)
+    if not _acts_for(db, game, current_user, faction) or faction not in OR.PLAYERS:
+        raise HTTPException(403, "Not your power")
+    o = OR.clean(body.orders)
+    nid = (o.get("combat") or {}).get("card")
+    if nid and not _EngPort(db, game, None, None).holds(faction, nid):
+        raise HTTPException(400, "That Combat card is not in your hand")
+    if nid == "TM-045" and faction == "muslim":
+        raise HTTPException(400, "Heavy Cavalry is not playable by the Muslim player")
+    gv = OR.save(dict(game.game_variables or {}), faction, o)
+    deck_engine._tm_save_gv(db, game, gv)
+    db.commit()
+    return _tm_orders_out(db, game, gv, faction)
+
+
 class _TmAssaultIn(BaseModel):
     space: str
     picks: list = []

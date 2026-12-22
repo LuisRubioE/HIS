@@ -44,6 +44,7 @@ from ... import deck_engine as de
 from . import moves as mv
 from . import spring as sp
 from . import windows as W
+from . import orders as OR
 
 IMPULSE = ("muslim", "portugal", "spain", "france")
 CARD = {"rains": "TM-059", "ambush": "TM-048", "organized": "TM-054", "pursuit": "TM-050"}
@@ -569,6 +570,12 @@ def _advance(port: Port) -> dict:
     for _ in range(200):
         gv = port.gv()
         st = copy.deepcopy(gv.get("tm_engagement"))
+        if st and st.get("waiting") and not (st.get("pending") or {}).get("screened") \
+                and (not W.is_window(st) or st.get("step") in OR.COMBAT_STEPS):
+            # a decision the player gave ahead of time (orders.py, 22 Dec 2026)
+            out = OR.apply(port, gv, st)
+            if out is not None:
+                return out
         if st and W.is_window(st) and st.get("waiting") and not (st.get("pending") or {}).get("screened"):
             # a card window waits only for those who want to be asked (windows.py)
             # who the rule lets answer, kept: a player set to never who is watching may still

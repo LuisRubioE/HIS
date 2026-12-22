@@ -1770,3 +1770,37 @@ pudo mover nada:
   0 con un movimiento gratis del evento o con un barco que se une al Naval Move ya abierto (16.1).
 - **La Nao del Built Naos box.** La página no conocía la única conexión de la casilla, Ocean Zone 1 (el servidor
   sí: `exploration.border`), y no ofrecía destino; solo el moderador podía moverla con «anywhere else». Ya lo ofrece.
+
+## 62. TM: órdenes de batalla (22 de diciembre)
+
+Pedido del dueño: que un jugador pueda decirle al servidor, por adelantado y en secreto, algunas decisiones, para
+que las batallas no se eternicen («voy a cargar», «no intercepto», «en esta batalla juego la carta X», «sáltate mi
+parada de cartas de combate en la próxima batalla»). Antes, por correo, un jugador entraba y lo decía todo de golpe.
+
+**Dónde.** `games/tm/orders.py`; botón «Battle orders ⚡» junto a la gestión de cartas de respuesta y de combate.
+Se guardan en `game_variables.tm_battle_orders`, privadas como `tm_window_cfg` (`schemas._scrub_game_variables`,
+`game_types.private_gv_keys`), y guardarlas no invalida el deshacer (`undo.SETTINGS`).
+
+**Las órdenes:**
+- Interceptar (tierra y mar): «no lo intento».
+- Evitar batalla (tierra y mar): «no lo intento».
+- Replegarse a la fortificación (con 4 unidades o menos, 13.4): «me repliego» o «me quedo a pelear».
+- Carga de caballería: «cargo» o «no cargo», haga lo que haga el otro.
+
+Cada una vale **solo la próxima vez** o **hasta que la cambie**.
+
+**Cartas de combate:**
+- «En mi próxima batalla juego X»: se juega en la próxima batalla, asalto o combate naval donde la carta se pueda
+  jugar. Fierce Defense espera una batalla donde el jugador defienda, y la orden se borra si la carta deja la mano.
+  Después de jugarla, el servidor no vuelve a parar en ese paso por otra carta de combate de ese jugador. Los
+  demás siguen pudiendo cancelarla con Ambush o Witchcraft: su ventana se abre como siempre.
+- «Sáltate mi parada»: en la próxima batalla no se para por sus cartas de combate, diga lo que diga su gestión de
+  cartas de combate.
+
+**Cómo.** En `engagement._advance`, antes de mostrar la pregunta a quien debe contestarla (y antes del filtro de las
+ventanas de combate), `orders.apply` contesta por el jugador con el mismo `answer()` que usaría el botón, con las
+mismas validaciones. Si la orden no cabe en ese momento, se pregunta como siempre. El diario no dice que la decisión
+estaba tomada de antemano.
+
+**No cubre** (son decisiones con elección de unidades o destino que dependen de la situación): interceptar o evitar
+*con* unidades concretas, las bajas y la retirada.
