@@ -299,6 +299,16 @@ def war_over_apply(c: Ctx, args: dict) -> dict:
     return {"next": SEQ.active(st)}
 
 
+def end_choice_why_not(c: Ctx, args: dict) -> List[dict]:
+    from . import end_db as END
+    return END.problems(c.game, c.power, c.moderator, args or {})
+
+
+def end_choice_apply(c: Ctx, args: dict) -> dict:
+    from . import end_db as END
+    return END.answer(c.db, c.game, args.get("id"), list(args.get("picks") or []), c.uid, c.uname)
+
+
 class Action(NamedTuple):
     why_not: Callable[[Ctx, dict], List[dict]]
     apply: Callable[[Ctx, dict], dict]
@@ -319,6 +329,9 @@ ACTIONS: Dict[str, Action] = {
     "event_resolved": Action(event_resolved_why_not, event_resolved_apply, ("prep", "diplomacy", "action", "end"),
                              "Discarded mandatory event resolved (9.1.4)"),
     "war_over": Action(war_over_why_not, war_over_apply, ("action",), "The war is over (IE-R19)"),
+    # IE-6: a choice of the End Phase, or of a stability loss (end_steps.py, end_db.py)
+    "end_choice": Action(end_choice_why_not, end_choice_apply, ("prep", "diplomacy", "action", "end"),
+                         "Answer a choice (IE-6)"),
     # IE-2a: the builds of 12.1, real actions on the map (build.py)
     **{k: Action(BUILD.why_not(k), BUILD.apply(k), ("action",), BUILD.LABEL[k]) for k in BUILD.KINDS},
 }
@@ -395,6 +408,11 @@ def menu(c: Ctx) -> dict:
                                f"I have resolved {p.get('name')} ({p.get('card')}), discarded (9.1.4)"))
     if (st or {}).get("war"):
         out.append(_option(c, "war_over", {}, ACTIONS["war_over"].label))
+    for p in (st or {}).get("pending") or []:
+        if p.get("what") == "choice" and (p.get("who") == c.power or (c.moderator and p.get("who") == "moderator")):
+            # IE-6: the default picks; the choice itself (its options) for the form (ie-endphase.js)
+            out.append(_option(c, "end_choice", {"id": p.get("id"), "picks": list(p.get("default") or [])},
+                               p.get("msg") or "", choice=p))
     o = SEQ.open_impulse(st)
     return {
         "on": True, "power": c.power, "turn": (st or {}).get("turn"), "phase": (st or {}).get("phase"),

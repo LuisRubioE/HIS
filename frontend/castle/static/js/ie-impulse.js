@@ -10,6 +10,7 @@
 
 import { influenceRows } from './ie-influence.js?v=1';
 import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=1';
+import { endChoicesBlock } from './ie-endphase.js?v=1';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
@@ -88,6 +89,10 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   }
   head.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
   box.appendChild(head);
+  // IE-6: what the End Phase (or a stability loss) leaves to choose (ie-endphase.js)
+  const choices = endChoicesBlock(seq, { faction, isModerator: isModerator && !isObserver,
+    answer: (as, args) => run(() => api.ieAction(gameId, 'end_choice', args, as), 'Choice made') });
+  if (choices) box.appendChild(choices);
 
   if (isModerator) {
     box.appendChild(_moderatorControls(seq, (rules, on) => run(() => api.ieSeqSwitch(gameId, on, rules), 'Sequence updated')));
@@ -104,7 +109,7 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   const act = (o, args) => run(() => api.ieAction(gameId, o.kind, args || o.args, faction), o.label);
   // IE-2b: the influence actions, one row per kind (ie-influence.js); the rest as buttons
   const inf = influenceRows(menu.options || [], act);
-  const rest = (menu.options || []).filter(o => !inf.taken.has(o));
+  const rest = (menu.options || []).filter(o => !inf.taken.has(o) && o.kind !== 'end_choice');
   const ok = rest.filter(o => o.ok);
   const no = rest.filter(o => !o.ok).concat(inf.refused);
 

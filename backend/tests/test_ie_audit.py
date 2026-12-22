@@ -31,3 +31,6 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     # IE-8: the VP view on every turn, no secret National Goal in it; the moderator's apply
     # refused while one is secret (from turn 1's draw on)
     assert stats.get("vp_views", 0) == 3 and stats.get("vp_apply:refused", 0) == 3
+    # IE-6: the End Phase's choices (Metternich's Legacy on turn 1, the ports, the excess armies...)
+    # answered from the menu, a wrong answer refused first
+    assert sum(v for k, v in stats.items() if k.startswith("choice:")) >= 1, dict(stats)

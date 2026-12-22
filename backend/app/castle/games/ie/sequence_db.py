@@ -150,6 +150,8 @@ def sync(db, game, uid=None, uname: str = "CASTLE", playing: bool = False) -> Op
     if st.get("turn") != turn:
         st, done = SEQ.start_turn(st, turn)
         log(db, game, uid, uname, "ie_seq_phase", {"phase": "prep", "turn": turn, "cleared": done})
+        from . import end_db as _end
+        _end.zouaves(db, game, uid, uname)          # 33.3 (B-2): at the start of any Prep Phase
         st = SEQ.to_diplomacy(st)          # CASTLE opens the Diplomacy with the deal (IE-R21 records it)
         log(db, game, uid, uname, "ie_seq_phase", {"phase": "diplomacy", "turn": turn})
     if st.get("phase") == "prep":
@@ -162,6 +164,8 @@ def sync(db, game, uid=None, uname: str = "CASTLE", playing: bool = False) -> Op
             log(db, game, uid, uname, "ie_seq_phase", {"phase": "action", "turn": turn,
                                                        "first": (st["impulse"] or {}).get("active"),
                                                        "home_pending": home_pending(db, game)})
+            from . import end_db as _end
+            st = _end.metternich(db, game, st, uid, uname)      # 33.4 (B-7): the end of turn 1's Diplomacy
     if st.get("phase") == "action":
         conf = _confirmed(game)
         if conf and all(p.passed_current_turn for p in conf) and not SEQ.open_impulse(st) and not st.get("war"):

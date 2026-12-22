@@ -32,6 +32,9 @@ const BY_LEVEL = {
     // the results of battles and of Alliance Resolution, Industrialization
     'ie_land_battle', 'ie_land_battle_done', 'ie_naval_battle', 'ie_naval_done', 'ie_alliance_resolved',
     'ie_industrialization_roll',
+    // IE-6: the End Phase with the sequence on (games/ie/end_steps.py), the choices answered
+    'ie_end_build', 'ie_end_port', 'ie_end_excess', 'ie_end_independence', 'ie_end_india', 'ie_end_stability',
+    'ie_end_choice', 'ie_end_metternich', 'ie_prep_zouaves',
     // VP, the National Goals shown, the end of the game
     'turn_vp_recap', 'ie_vp_scored', 'ie_vp_applied', 'ng_revealed', 'ng_unification_taken', 'game_completed', 'game_end_pending', 'game_end_confirmed',
     // wars and the Great War
@@ -94,13 +97,14 @@ const PHASES = {
 };
 const PHASE_OF = {};
 const _ph = (p, types) => types.forEach(t => { PHASE_OF[t] = p; });
-_ph('prep', ['ie_prep_discard', 'ie_prep_stability']);
+_ph('prep', ['ie_prep_discard', 'ie_prep_stability', 'ie_prep_zouaves']);
 _ph('diplomacy', ['diplomacy_phase_started', 'diplomacy_round_ended', 'diplomacy_proposal_sent', 'diplomacy_proposal_accepted',
   'diplomacy_proposal_declined', 'diplomacy_proposal_added_by_mod', 'diplomacy_proposal_edited_by_mod',
   'diplomacy_self_announce', 'diplomacy_phase_completed', 'ie_card_deals', 'ie_cards_drawn']);
 _ph('action', ['ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_home_card', 'ie_seq_war_over',
   'ie_land_battle_start', 'ie_naval_start']);
-_ph('end', ['ie_militarism', 'ie_end_phase_steps', 'ie_industrialization_roll', 'ie_industrialization_step',
+_ph('end', ['ie_militarism', 'ie_end_phase_steps', 'ie_end_build', 'ie_end_port', 'ie_end_excess',
+  'ie_end_independence', 'ie_end_india', 'ie_industrialization_roll', 'ie_industrialization_step',
   'ie_industrialization_reset', 'ng_drawn', 'ng_selected', 'ie_alliance_resolution_start', 'turn_vp_recap']);
 // The lines that close a phase: they stay in it, and the next phase begins after them
 const ENDS = { diplomacy_phase_completed: 'action', ie_seq_action_over: 'end' };

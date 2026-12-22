@@ -622,6 +622,30 @@ async function checkIeBuild(page, who) {
     .waitFor({ timeout: 20000 });
 }
 
+// IE-6: a choice the End Phase (or the sequence) leaves open, answered on the page
+// (ie-endphase.js). The Diplomacy of turn 1 closed (the player's checks), Austria has its
+// Metternich's Legacy (33.4) to choose; the moderator sees it in the impulse panel and
+// answers for Austria (P9): the server allies Austria with the two minors ticked.
+async function checkIeEndChoice(page) {
+  const gid = M.games.ie.id;
+  const open = async () => ((await api('admin', 'GET', `/games/${gid}/ie/seq`)).seq.pending || [])
+    .filter(p => p.what === 'choice' && p.kind === 'metternich');
+  const c = (await open())[0];
+  assert.ok(c, 'IE: Metternich\'s Legacy waits for Austria');
+  await page.click('#refresh-game-btn');
+  const form = page.locator(`.ie-impulse .ie-end-choices form[data-choice="${c.id}"]`);
+  await form.waitFor({ timeout: 20000 });
+  assert.match(await form.innerText(), /Metternich's Legacy/, 'IE: the choice says what it is');
+  assert.equal(await form.locator('input[type="checkbox"]:checked').count(), 2, 'IE: two minors ticked, the default');
+  await form.locator('button[type="submit"]').click();
+  await waitFor(async () => (await open()).length === 0, 'IE: the choice answered on the server');
+  const ms = (await api('admin', 'GET', `/games/${gid}`)).game_variables.ie_markers;
+  assert.equal(ms.filter(m => m.type === 'austria_dipl' && m.face === 1).length, 2, 'IE: Austria allied with two minors');
+  const log = await api('admin', 'GET', `/games/${gid}/log`);
+  assert.ok(log.some(e => e.action_type === 'ie_end_choice' && /Metternich's Legacy/.test(e.action_data.text)), 'IE: one journal line');
+  await page.locator('#log-entries').getByText(/Metternich's Legacy \(33\.4\): Austria-Hungary allied/).first().waitFor({ timeout: 10000 });
+}
+
 // PIP: add one unit to a stack through the city panel; the map is saved
 // whole (never emptied) with the stack one stronger.
 async function checkPipMap(page, who) {
@@ -757,6 +781,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'tm') await checkTmActingForAPlayer(ctx.page);
         if (code === 'ie') await checkIeShell(ctx.page, 'admin');
         if (code === 'ie') await checkIeVp(ctx.page, 'admin');
+        if (code === 'ie') await checkIeEndChoice(ctx.page);
       });
     });
   });

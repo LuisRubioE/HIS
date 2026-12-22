@@ -172,6 +172,8 @@ def _all_pass(db, gid):
 
 def test_the_button_with_a_militarism_choice(new_game, admin_api, player_api, db):
     gid = _setup(new_game, admin_api)
+    # a game without the sequence (with it, the last choice runs the End Phase: test_ie_end_seq.py)
+    admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"on": False})
     france = player_api(f"p{FACTIONS['ie'].index('france') + 1}")
     # Georgios, 13 Dec 2026: chosen once every power has passed (a later attack could spoil it)
     soon = france("POST", f"/games/{gid}/ie/militarism", json={"kind": "army"}, params={"faction": "france"}, ok=False)
