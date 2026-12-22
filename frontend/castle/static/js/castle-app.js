@@ -13,7 +13,7 @@ import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=5';
 import { renderTmDice } from './tm-dice.js?v=2';
-import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover } from './ie-shell.js?v=1';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=1';
 import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=1';
 import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=6';
 // alert() no longer stops the page: a toast says the same (toast.js)
@@ -1630,7 +1630,7 @@ async function _ieRenderWaiting(game, bar) {
   if (String(who) !== String(_tmWho)) { _tmWho = who.slice(); _tmPills(game); }
 }
 
-// IE: the card's text on hover (no printed pictures), as TM's printed card on hover
+// IE: the printed card on hover (img/ie-cards; its text when there is no picture), as TM's
 installIeCardHover(CastleAPI, () => currentGame?.game_type_code === 'ie');
 
 // TM, my impulse in the top bar: the CP still to spend, the way to the actions, the card
@@ -7112,9 +7112,11 @@ function _tmHandDock(cards, game) {
       const idle = !!(tp && tp.ops && tp.event);       // nothing it can do now
       const t = el('button', `tm-dock-card k-${g}${idle ? ' is-idle' : ''}`);
       t.type = 'button'; t.dataset.instId = id; t.setAttribute('aria-expanded', 'false');
-      if (/^IE-\d+$/.test(nid)) t.dataset.iecard = nid;          // IE: the card's text on hover (ie-shell.js)
+      if (/^IE-\d+$/.test(nid)) t.dataset.iecard = nid;          // IE: the card's text on hover when it has no picture (ie-shell.js)
       t.title = idle ? `${c.name}: not playable now` : c.name;
-      const pic = /^TM-\d+$/.test(nid) ? `/castle/static/img/tm-cards/${nid}.webp` : '';
+      // the printed card: TM's (img/tm-cards), IE's (img/ie-cards, ie-shell.js ieCardPic). The hand
+      // is the viewer's own: the server sends no other player's cards.
+      const pic = /^TM-\d+$/.test(nid) ? `/castle/static/img/tm-cards/${nid}.webp` : ieCardPic(nid);
       t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${esc(c.name)}</span></span>
         <span class="tm-dock-name">${esc(c.name)}</span><span class="tm-dock-kind">${esc(_tmDockKind(c))}</span>`;
       const im = t.querySelector('img');

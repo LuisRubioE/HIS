@@ -1,0 +1,1023 @@
+{
+ "_source": "Imperial Elegy Vassal module ie110b4.vmod (1.1.0-b4), images/ and buildFile.xml; written by scripts/ie/ie_cards.py",
+ "cards": {
+  "IE-001": {
+   "name": "Otto von Bismarck",
+   "vassal_image": "Home Card 1 GE.png",
+   "vassal_piece": "Otto von Bismarck",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-002": {
+   "name": "German General Staff",
+   "vassal_image": "Home Card 2 GE.png",
+   "vassal_piece": "German General Staff",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-003": {
+   "name": "Sun Never Sets",
+   "vassal_image": "Home Card 3 UK.png",
+   "vassal_piece": "Sun Never Sets",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-004": {
+   "name": "Balance of Power",
+   "vassal_image": "Home Card 4 UK.png",
+   "vassal_piece": "Balance of Power",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-005": {
+   "name": "The City of Light",
+   "vassal_image": "Home Card 5 FR.png",
+   "vassal_piece": "The City of Lights",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-006": {
+   "name": "Aux Armes, Citoyens!",
+   "vassal_image": "Home Card 6 FR.png",
+   "vassal_piece": "Aux Armes, Citoyens!",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-007": {
+   "name": "Habsburg Dynasty",
+   "vassal_image": "Home Card 7 AU.png",
+   "vassal_piece": "Habsburg Dynasty",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-008": {
+   "name": "Kaiserreich",
+   "vassal_image": "Home Card 8 AU.png",
+   "vassal_piece": "Kaiserreich",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-009": {
+   "name": "Russo-Turkish Wars",
+   "vassal_image": "Home Card 9 RU.png",
+   "vassal_piece": "Russo-Turkish Wars",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-010": {
+   "name": "God Save the Tsar",
+   "vassal_image": "Home Card 10 RU.png",
+   "vassal_piece": "God Save the Tsar",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-011": {
+   "name": "Modernization",
+   "vassal_image": "Home Card 11 OT.png",
+   "vassal_piece": "Modernization",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-012": {
+   "name": "Jihad",
+   "vassal_image": "Home Card 12 OT.png",
+   "vassal_piece": "Jihad",
+   "matched_by": "printed number, owner and the piece name"
+  },
+  "IE-013": {
+   "name": "Colonial Conflict",
+   "vassal_image": "Action Card 13_result.jpg",
+   "vassal_piece": "Colonial Conflict",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-014": {
+   "name": "Colonial Conflict",
+   "vassal_image": "Action Card 14_result.jpg",
+   "vassal_piece": "Colonial Conflict",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-015": {
+   "name": "Shifting Alliances",
+   "vassal_image": "Action Card 15_result.jpg",
+   "vassal_piece": "Shifting Alliances",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-016": {
+   "name": "Liberal Reforms",
+   "vassal_image": "Action Card 16_result.jpg",
+   "vassal_piece": "Liberal Reforms",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-017": {
+   "name": "Assassination!",
+   "vassal_image": "Action Card 17_result.jpg",
+   "vassal_piece": "Assassination!",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-018": {
+   "name": "Socialist Musings",
+   "vassal_image": "Action Card 18_result.jpg",
+   "vassal_piece": "Socialist Musings",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-019": {
+   "name": "Skilled Diplomats",
+   "vassal_image": "Action Card 19_result.jpg",
+   "vassal_piece": "Skilled Diplomats",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-020": {
+   "name": "Diplomatic Incident",
+   "vassal_image": "Action Card 20_result.jpg",
+   "vassal_piece": "Diplomatic Incident",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-021": {
+   "name": "National Railroad",
+   "vassal_image": "Action Card 21_result.jpg",
+   "vassal_piece": "National Railroad",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-022": {
+   "name": "New Administration",
+   "vassal_image": "Action Card 22_result.jpg",
+   "vassal_piece": "New Administration",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-023": {
+   "name": "New Rifles",
+   "vassal_image": "Action Card 23_result.jpg",
+   "vassal_piece": "New Rifles",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-024": {
+   "name": "New Artillery",
+   "vassal_image": "Action Card 24_result.jpg",
+   "vassal_piece": "New Artillery",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-025": {
+   "name": "Divide and Conquer",
+   "vassal_image": "Action Card 25_result.jpg",
+   "vassal_piece": "Divide and Conquer",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-026": {
+   "name": "Chinese Intervention",
+   "vassal_image": "Action Card 26_result.jpg",
+   "vassal_piece": "Chinese Intervention",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-027": {
+   "name": "Foreign Investment",
+   "vassal_image": "Action Card 27_result.jpg",
+   "vassal_piece": "Foreign Investment",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-028": {
+   "name": "The Influence of Sea Power",
+   "vassal_image": "Action Card 28_result.jpg",
+   "vassal_piece": "Power Projection",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-029": {
+   "name": "Economic Boom",
+   "vassal_image": "Action Card 29_result.jpg",
+   "vassal_piece": "Economic Boom",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-030": {
+   "name": "Italy",
+   "vassal_image": "Action Card 30_result.jpg",
+   "vassal_piece": "Italy",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-031": {
+   "name": "Graveyard of Empires",
+   "vassal_image": "Action Card 31_result.jpg",
+   "vassal_piece": "Graveyard of Empires",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-032": {
+   "name": "American Civil War",
+   "vassal_image": "Action Card 32_result.jpg",
+   "vassal_piece": "American Civil War",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-033": {
+   "name": "Sepoy Mutiny",
+   "vassal_image": "Action Card 33_result.jpg",
+   "vassal_piece": "Sepoy Mutiny",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-034": {
+   "name": "Decline of the Qing",
+   "vassal_image": "Action Card 34_result.jpg",
+   "vassal_piece": "Decline of the Qing",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-035": {
+   "name": "Sick Man of Europe",
+   "vassal_image": "Action Card 35_result.jpg",
+   "vassal_piece": "Sick Man of Europe",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-036": {
+   "name": "Rebellions in China",
+   "vassal_image": "Action Card 36_result.jpg",
+   "vassal_piece": "Rebellions in China",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-037": {
+   "name": "The Great Game",
+   "vassal_image": "Action Card 37_result.jpg",
+   "vassal_piece": "The Great Game",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-038": {
+   "name": "Second Opium War",
+   "vassal_image": "Action Card 38_result.jpg",
+   "vassal_piece": "The Second Opium War",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-039": {
+   "name": "Uprising in Ireland",
+   "vassal_image": "Action Card 39_result.jpg",
+   "vassal_piece": "Uprising in Ireland",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-040": {
+   "name": "British Trade",
+   "vassal_image": "Action Card 40_result.jpg",
+   "vassal_piece": "British Trade",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-041": {
+   "name": "Prussian Military Tradition",
+   "vassal_image": "Action Card 41_result.jpg",
+   "vassal_piece": "Prussian Military Tradidtion",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-042": {
+   "name": "The Ruhr",
+   "vassal_image": "Action Card 42_result.jpg",
+   "vassal_piece": "The Ruhr",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-043": {
+   "name": "At Any Cost",
+   "vassal_image": "Action Card 43_result.jpg",
+   "vassal_piece": "At Any Cost",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-044": {
+   "name": "Paris Commune",
+   "vassal_image": "Action Card 44_result.jpg",
+   "vassal_piece": "Paris Commune",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-045": {
+   "name": "Folie de Grandeur",
+   "vassal_image": "Action Card 45_result.jpg",
+   "vassal_piece": "Folie de Grandeur",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-046": {
+   "name": "French Intervention",
+   "vassal_image": "Action Card 46_result.jpg",
+   "vassal_piece": "French Intervention",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-047": {
+   "name": "The Dual Monarchy",
+   "vassal_image": "Action Card 47_result.jpg",
+   "vassal_piece": "The Dual Monarchy",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-048": {
+   "name": "Multicultural Empire",
+   "vassal_image": "Action Card 48_result.jpg",
+   "vassal_piece": "Multicultural Empire",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-049": {
+   "name": "South German Confederation",
+   "vassal_image": "Action Card 49_result.jpg",
+   "vassal_piece": "South German Confederation",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-050": {
+   "name": "Reforms of the 1860s",
+   "vassal_image": "Action Card 50_result.jpg",
+   "vassal_piece": "Reforms of the 1860s",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-051": {
+   "name": "Polish Revolt",
+   "vassal_image": "Action Card 51_result.jpg",
+   "vassal_piece": "Polish Revolt",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-052": {
+   "name": "Eastern Orthodoxy",
+   "vassal_image": "Action Card 52_result.jpg",
+   "vassal_piece": "Eastern Orthodoxy",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-053": {
+   "name": "Powder Keg",
+   "vassal_image": "Action Card 53_result.jpg",
+   "vassal_piece": "Power Keg",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-054": {
+   "name": "Failed Reforms",
+   "vassal_image": "Action Card 54_result.jpg",
+   "vassal_piece": "Failed reforms",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-055": {
+   "name": "Suez Canal",
+   "vassal_image": "Action Card 55_result.jpg",
+   "vassal_piece": "Suez Canal",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-056": {
+   "name": "Nationalism",
+   "vassal_image": "Action Card 56_result.jpg",
+   "vassal_piece": "Nationalism",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-057": {
+   "name": "Impregnable",
+   "vassal_image": "Action Card 57_result.jpg",
+   "vassal_piece": "Impregnable",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-058": {
+   "name": "Siege Guns",
+   "vassal_image": "Action Card 58_result.jpg",
+   "vassal_piece": "Siege Guns",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-059": {
+   "name": "Flank Attack",
+   "vassal_image": "Action Card 59_result.jpg",
+   "vassal_piece": "Flank Attack",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-060": {
+   "name": "Charge of the Light Brigade",
+   "vassal_image": "Action Card 60_result.jpg",
+   "vassal_piece": "Charge of the Light Brigade",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-061": {
+   "name": "Ironclads",
+   "vassal_image": "Action Card 61_result.jpg",
+   "vassal_piece": "Ironclads",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-062": {
+   "name": "Miscommunication",
+   "vassal_image": "Action Card 62_result.jpg",
+   "vassal_piece": "Miscommunication",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-063": {
+   "name": "Rapid Mobilization",
+   "vassal_image": "Action Card 63_result.jpg",
+   "vassal_piece": "Rapid Mobilization",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-064": {
+   "name": "Secret Treaty",
+   "vassal_image": "Action Card 64_result.jpg",
+   "vassal_piece": "Secret Treaty",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-065": {
+   "name": "Indian Ocean Arms Trade",
+   "vassal_image": "Action Card 65_result.jpg",
+   "vassal_piece": "Indian Ocean Arms Trade",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-066": {
+   "name": "Damn the Torpedoes",
+   "vassal_image": "Action Card 66_result.jpg",
+   "vassal_piece": "Damn the Torpedoes",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-067": {
+   "name": "International Conference",
+   "vassal_image": "Action Card 67_result.jpg",
+   "vassal_piece": "International Conference",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-068": {
+   "name": "The United States",
+   "vassal_image": "Action Card 68_result.jpg",
+   "vassal_piece": "The United States",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-069": {
+   "name": "Concert of Europe",
+   "vassal_image": "Action Card 69_result.jpg",
+   "vassal_piece": "Concert of Europe",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-070": {
+   "name": "Papal Influence",
+   "vassal_image": "Action Card 70_result.jpg",
+   "vassal_piece": "Papal Influence",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-071": {
+   "name": "Urabi Revolt",
+   "vassal_image": "Action Card 71_result.jpg",
+   "vassal_piece": "Urabi Revolt",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-072": {
+   "name": "Meiji Restoration",
+   "vassal_image": "Action Card 72_result.jpg",
+   "vassal_piece": "Meiji Restoration",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-073": {
+   "name": "Economic Panic",
+   "vassal_image": "Action Card 73_result.jpg",
+   "vassal_piece": "Economic Panic",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-074": {
+   "name": "Berlin Conference",
+   "vassal_image": "Action Card 74_result.jpg",
+   "vassal_piece": "Berlin Conference",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-075": {
+   "name": "Second Industrial Revolution",
+   "vassal_image": "Action Card 75_result.jpg",
+   "vassal_piece": "Second Industrial Revolution",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-076": {
+   "name": "Zulus",
+   "vassal_image": "Action Card 76_result.jpg",
+   "vassal_piece": "Zulus",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-077": {
+   "name": "Indian Nationalism",
+   "vassal_image": "Action Card 77_result.jpg",
+   "vassal_piece": "Indian Nationalism",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-078": {
+   "name": "Crack Colonial Troops",
+   "vassal_image": "Action Card 78_result.jpg",
+   "vassal_piece": "Crack Colonial Troops",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-079": {
+   "name": "Loose Grip",
+   "vassal_image": "Action Card 79_result.jpg",
+   "vassal_piece": "Loose Grip",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-080": {
+   "name": "Machine Guns",
+   "vassal_image": "Action Card 80_result.jpg",
+   "vassal_piece": "Machine Guns",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-081": {
+   "name": "Conquest of Central Asia",
+   "vassal_image": "Action Card 81_result.jpg",
+   "vassal_piece": "Conquest of Central Asia",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-083": {
+   "name": "Quagmire",
+   "vassal_image": "Action Card 83_result.jpg",
+   "vassal_piece": "Quagmire",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-084": {
+   "name": "Nationalist Uprising",
+   "vassal_image": "Action Card 84_result.jpg",
+   "vassal_piece": "Nationalist Uprising",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-085": {
+   "name": "Hungarian Obstinacy",
+   "vassal_image": "Action Card 85_result.jpg",
+   "vassal_piece": "Hungarian Obstinacy",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-086": {
+   "name": "Boer Wars",
+   "vassal_image": "Action Card 86_result.jpg",
+   "vassal_piece": "Boer Wars",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-087": {
+   "name": "Mahdist War",
+   "vassal_image": "Action Card 87_result.jpg",
+   "vassal_piece": "Mahdist War",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-088": {
+   "name": "Our Place in the Sun",
+   "vassal_image": "Action Card 88_result.jpg",
+   "vassal_piece": "Our Place in the Sun",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-089": {
+   "name": "Cossacks",
+   "vassal_image": "Action Card 89_result.jpg",
+   "vassal_piece": "Cossacks",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-090": {
+   "name": "The Eiffel Tower",
+   "vassal_image": "Action Card 90_result.jpg",
+   "vassal_piece": "The Eiffel Tower",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-091": {
+   "name": "Hydraulic Recoil",
+   "vassal_image": "Action Card 91_result.jpg",
+   "vassal_piece": "Hydraulic Recoil",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-092": {
+   "name": "Naval Arms Race",
+   "vassal_image": "Action Card 92_result.jpg",
+   "vassal_piece": "Naval Arms race",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-093": {
+   "name": "Nicholas II",
+   "vassal_image": "Action Card 93_result.jpg",
+   "vassal_piece": "Nicholas II",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-094": {
+   "name": "The Boxer Rebellion",
+   "vassal_image": "Action Card 94_result.jpg",
+   "vassal_piece": "The Boxer Rebellion",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-095": {
+   "name": "Death of Franz Joseph",
+   "vassal_image": "Action Card 95_result.jpg",
+   "vassal_piece": "Death of Franz Joseph",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-096": {
+   "name": "Empire of the Sun",
+   "vassal_image": "Action Card 96_result.jpg",
+   "vassal_piece": "Empire of the Sun",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-097": {
+   "name": "Diplomatic Recognition",
+   "vassal_image": "Action Card 97_result.jpg",
+   "vassal_piece": "Diplomatic Recognition",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-098": {
+   "name": "Dreyfus Affair",
+   "vassal_image": "Action Card 98_result.jpg",
+   "vassal_piece": "Dreyfus Affair",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-099": {
+   "name": "Dreadnought",
+   "vassal_image": "Action Card 99_result.jpg",
+   "vassal_piece": "Dreadnaught",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-100": {
+   "name": "The Balkan Wars",
+   "vassal_image": "Action Card 100_result.jpg",
+   "vassal_piece": "The Balkan Wars",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-101": {
+   "name": "The Black Hand",
+   "vassal_image": "Action Card 101_result.jpg",
+   "vassal_piece": "The Black Hand",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-102": {
+   "name": "Moroccan Crisis",
+   "vassal_image": "Action Card 102_result.jpg",
+   "vassal_piece": "Moroccan Crisis",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-103": {
+   "name": "Bosnian Crisis",
+   "vassal_image": "Action Card 103_result.jpg",
+   "vassal_piece": "Bosnian Crisis",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-104": {
+   "name": "The Funeral of Edward VII",
+   "vassal_image": "Action Card 104_result.jpg",
+   "vassal_piece": "The Funeral of Edward VII",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-105": {
+   "name": "Impulsive Ruler",
+   "vassal_image": "Action Card 105_result.jpg",
+   "vassal_piece": "Impulsive Ruler",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-106": {
+   "name": "The Young Turks",
+   "vassal_image": "Action Card 106_result.jpg",
+   "vassal_piece": "The Young Turks",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-107": {
+   "name": "World’s Fair",
+   "vassal_image": "Action Card 107_result.jpg",
+   "vassal_piece": "World's Fair",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-108": {
+   "name": "High Seas Fleet",
+   "vassal_image": "Action Card 108_result.jpg",
+   "vassal_piece": "High Seas Fleet",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-109": {
+   "name": "Revolution of 1905",
+   "vassal_image": "Action Card 109_result.jpg",
+   "vassal_piece": "Revolution of 1905",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-110": {
+   "name": "Extreme Militarism",
+   "vassal_image": "Action Card 110_result.jpg",
+   "vassal_piece": "Extreme Militarism",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-111": {
+   "name": "The Alliance System",
+   "vassal_image": "Action Card 111_result.jpg",
+   "vassal_piece": "The Alliance System",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-112": {
+   "name": "Franz Ferdinand",
+   "vassal_image": "Action Card 112_result.jpg",
+   "vassal_piece": "Franz Ferdinand",
+   "matched_by": "printed number and the piece name"
+  },
+  "IE-201": {
+   "name": "European Keys",
+   "vassal_image": "Card GE Objective 1.png",
+   "vassal_piece": "Card GE Objective 1",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-202": {
+   "name": "Flashpoints",
+   "vassal_image": "Card GE Objective 2.png",
+   "vassal_piece": "Card GE Objective 2",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-203": {
+   "name": "Look to Berlin",
+   "vassal_image": "Card GE Objective 3.png",
+   "vassal_piece": "Card GE Objective 3",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-204": {
+   "name": "Stability",
+   "vassal_image": "Card GE Objective 4.png",
+   "vassal_piece": "Card GE Objective 4",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-205": {
+   "name": "Our Place in the Sun",
+   "vassal_image": "Card GE Objective 5.png",
+   "vassal_piece": "Card GE Objective 5",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-206": {
+   "name": "Peace in Our Time",
+   "vassal_image": "Card GE Objective 6.png",
+   "vassal_piece": "Card GE Objective 6",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-207": {
+   "name": "Surrounded",
+   "vassal_image": "Card GE Objective 7.png",
+   "vassal_piece": "Card GE Objective 7",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-208": {
+   "name": "Unification",
+   "vassal_image": "Card GE Objective 8.png",
+   "vassal_piece": "Card GE Objective 8",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-209": {
+   "name": "Scramble for Africa",
+   "vassal_image": "Card UK Objective 9.png",
+   "vassal_piece": "Card UK Objective 9",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-210": {
+   "name": "Flashpoints",
+   "vassal_image": "Card UK Objective 10.png",
+   "vassal_piece": "Card UK Objective 10",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-211": {
+   "name": "Look to London",
+   "vassal_image": "Card UK Objective 11.png",
+   "vassal_piece": "Card UK Objective 11",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-212": {
+   "name": "Stability",
+   "vassal_image": "Card UK Objective 12.png",
+   "vassal_piece": "Card UK Objective 12",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-213": {
+   "name": "Two Power Standard",
+   "vassal_image": "Card UK Objective 13.png",
+   "vassal_piece": "Card UK Objective 13",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-214": {
+   "name": "Peace in Our Time",
+   "vassal_image": "Card UK Objective 14.png",
+   "vassal_piece": "Card UK Objective 14",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-215": {
+   "name": "Rule Britannia",
+   "vassal_image": "Card UK Objective 15.png",
+   "vassal_piece": "Card UK Objective 15",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-216": {
+   "name": "Balance of Power",
+   "vassal_image": "Card UK Objective 16.png",
+   "vassal_piece": "Card UK Objective 16",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-217": {
+   "name": "European Keys",
+   "vassal_image": "Card FR Objective 17.png",
+   "vassal_piece": "Card FR Objective 17",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-218": {
+   "name": "Flashpoints",
+   "vassal_image": "Card FR Objective 18.png",
+   "vassal_piece": "Card FR Objective 18",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-219": {
+   "name": "Look to Paris",
+   "vassal_image": "Card FR Objective 19.png",
+   "vassal_piece": "Card FR Objective 19",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-220": {
+   "name": "Stability",
+   "vassal_image": "Card FR Objective 20.png",
+   "vassal_piece": "Card FR Objective 20",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-221": {
+   "name": "France Resurgent",
+   "vassal_image": "Card FR Objective 21.png",
+   "vassal_piece": "Card FR Objective 21",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-223": {
+   "name": "City of Light",
+   "vassal_image": "Card FR Objective 23.png",
+   "vassal_piece": "Card FR Objective 23",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-224": {
+   "name": "Napoleon’s Legacy",
+   "vassal_image": "Card FR Objective 24.png",
+   "vassal_piece": "Card FR Objective 24",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-225": {
+   "name": "European Keys",
+   "vassal_image": "Card AU Objective 25.png",
+   "vassal_piece": "Card AU Objective 25",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-226": {
+   "name": "Flashpoints",
+   "vassal_image": "Card AU Objective 26.png",
+   "vassal_piece": "Card AU Objective 26",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-227": {
+   "name": "Look to Vienna",
+   "vassal_image": "Card AU Objective 27.png",
+   "vassal_piece": "Card AU Objective 27",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-228": {
+   "name": "Stability",
+   "vassal_image": "Card AU Objective 28.png",
+   "vassal_piece": "Card AU Objective 28",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-229": {
+   "name": "Contain Italy",
+   "vassal_image": "Card AU Objective 29.png",
+   "vassal_piece": "Card AU Objective 29",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-230": {
+   "name": "Contain Prussia",
+   "vassal_image": "Card AU Objective 30.png",
+   "vassal_piece": "Card AU Objective 30",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-231": {
+   "name": "Precarious Position",
+   "vassal_image": "Card AU Objective 31.png",
+   "vassal_piece": "Card AU Objective 31",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-232": {
+   "name": "Peace in Our Time",
+   "vassal_image": "Card AU Objective 32.png",
+   "vassal_piece": "Card AU Objective 32",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-233": {
+   "name": "Bind Them Together",
+   "vassal_image": "Card AU Objective 33.png",
+   "vassal_piece": "Card AU Objective 33",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-234": {
+   "name": "European Keys",
+   "vassal_image": "Card RU Objective 34.png",
+   "vassal_piece": "Card RU Objective 34",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-235": {
+   "name": "Flashpoints",
+   "vassal_image": "Card RU Objective 35.png",
+   "vassal_piece": "Card RU Objective 35",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-236": {
+   "name": "Look to St. Petersburg",
+   "vassal_image": "Card RU Objective 36.png",
+   "vassal_piece": "Card RU Objective 36",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-237": {
+   "name": "Stability",
+   "vassal_image": "Card RU Objective 37.png",
+   "vassal_piece": "Card RU Objective 37",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-238": {
+   "name": "Eastern Ambitions",
+   "vassal_image": "Card RU Objective 38.png",
+   "vassal_piece": "Card RU Objective 38",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-239": {
+   "name": "Peace in Our Time",
+   "vassal_image": "Card RU Objective 39.png",
+   "vassal_piece": "Card RU Objective 39",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-240": {
+   "name": "Finish off the Turks",
+   "vassal_image": "Card RU Objective 40.png",
+   "vassal_piece": "Card RU Objective 40",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-241": {
+   "name": "Russian Hegemony",
+   "vassal_image": "Card RU Objective 41.png",
+   "vassal_piece": "Card RU Objective 41",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-242": {
+   "name": "Scramble for Africa",
+   "vassal_image": "Card OT Objective 42.png",
+   "vassal_piece": "Card OT Objective 42",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-243": {
+   "name": "Flashpoints",
+   "vassal_image": "Card OT Objective 43.png",
+   "vassal_piece": "Card OT Objective 43",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-244": {
+   "name": "Look to Istanbul",
+   "vassal_image": "Card OT Objective 44.png",
+   "vassal_piece": "Card OT Objective 44",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-245": {
+   "name": "Stability",
+   "vassal_image": "Card OT Objective 45.png",
+   "vassal_piece": "Card OT Objective 45",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-246": {
+   "name": "Precarious Position",
+   "vassal_image": "Card OT Objective 46.png",
+   "vassal_piece": "Card OT Objective 46",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-247": {
+   "name": "Peace in Our Time",
+   "vassal_image": "Card OT Objective 47.png",
+   "vassal_piece": "Card OT Objective 47",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-248": {
+   "name": "Europeanization",
+   "vassal_image": "Card OT Objective 48.png",
+   "vassal_piece": "Card OT Objective 48",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-249": {
+   "name": "Death Grip",
+   "vassal_image": "Card OT Objective 49.png",
+   "vassal_piece": "Card OT Objective 49",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-301": {
+   "name": "Minor Power Entry",
+   "vassal_image": "Great War Card 1.png",
+   "vassal_piece": "Great War Card 1",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-302": {
+   "name": "Major Power Entry",
+   "vassal_image": "Great War Card 2.png",
+   "vassal_piece": "Great War Card 2",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-303": {
+   "name": "Technological Terror",
+   "vassal_image": "Great War Card 3.png",
+   "vassal_piece": "Great War Card 3",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-304": {
+   "name": "Dawn of Modern Warfare",
+   "vassal_image": "Great War Card 4.png",
+   "vassal_piece": "Great War Card 4",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-305": {
+   "name": "Capable Commander",
+   "vassal_image": "Great War Card 5.png",
+   "vassal_piece": "Great War Card 5",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-306": {
+   "name": "They Shall Not Pass",
+   "vassal_image": "Great War Card 6.png",
+   "vassal_piece": "Great War Card 6",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-307": {
+   "name": "Submarines",
+   "vassal_image": "Great War Card 7.png",
+   "vassal_piece": "Great War Card 7",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-308": {
+   "name": "Political Pressure",
+   "vassal_image": "Great War Card 8.png",
+   "vassal_piece": "Great War Card 8",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-309": {
+   "name": "Political Pressure",
+   "vassal_image": "Great War Card 9.png",
+   "vassal_piece": "Great War Card 9",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  },
+  "IE-310": {
+   "name": "Exhaustion",
+   "vassal_image": "Great War Card 10.png",
+   "vassal_piece": "Great War Card 10",
+   "matched_by": "number and owner from the file name; name read off the picture (the module names the piece by number only)"
+  }
+ },
+ "missing": {
+  "IE-082": "The module has no picture for Wilhelm II (card 82): its piece reuses \"Action Card 81_result.jpg\", which is Conquest of Central Asia. Shown with the catalogue text.",
+  "IE-222": "The module has no \"Card FR Objective 22.png\" (France's Peace in Our Time). Shown with the catalogue text."
+ }
+}

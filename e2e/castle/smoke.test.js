@@ -77,6 +77,62 @@ async function api(who, method, p, body) {
   assert.ok(r.ok, `${method} ${p} → ${r.status} ${JSON.stringify(data).slice(0, 300)}`);
   return data;
 }
+// IE, the printed cards (img/ie-cards, from the official Vassal module; 22 Dec 2026), as TM's:
+// a card of the hand shows its picture, open and closed, and a card named on the page shows it
+// on hover. The test catalogue is synthetic (no picture): the hand's answer is given two of the
+// real numbers here, one with a picture (IE-018) and one the module has none of (IE-082).
+async function checkIeCardPictures(page) {
+  const gid = M.games.ie.id;
+  const hand = await api('p1', 'GET', `/games/${gid}/hand`);
+  assert.ok(hand.length >= 2, 'IE: the seat holds cards');
+  const real = ['IE-018', 'IE-082'];
+  await page.route(new RegExp(`/api/castle/games/${gid}/hand(\\?|$)`), async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.slice(0, 2).forEach((inst, i) => { inst.card = { ...inst.card, card_natural_id: real[i] }; });
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.reload();
+  await settle(page, 'ie', 'p1');
+  const dock = '#hand-section .tm-dock';
+  const pic = page.locator(`${dock} .tm-dock-card[data-iecard="IE-018"]`);
+  await pic.waitFor({ timeout: 15000 });
+  assert.ok(await pic.evaluate(n => n.classList.contains('has-pic')), 'IE: a card with a picture shows it');
+  assert.equal(await pic.locator('img').getAttribute('src'), '/castle/static/img/ie-cards/IE-018.webp');
+  await page.waitForFunction((sel) => { const i = document.querySelector(sel); return i && i.complete && i.naturalWidth > 0; },
+    `${dock} .tm-dock-card[data-iecard="IE-018"] img`, { timeout: 10000 });
+  const none = page.locator(`${dock} .tm-dock-card[data-iecard="IE-082"]`);
+  assert.ok(!(await none.evaluate(n => n.classList.contains('has-pic'))), 'IE: no picture, its name on the face');
+  assert.equal(await none.locator('img').count(), 0);
+  // the card open: the picture large (the row at the foot of the window, so it opens above)
+  await page.locator(dock).evaluate(n => n.scrollIntoView({ block: 'end' }));
+  await pic.click();
+  const big = page.locator(`${dock} .tm-dock-full:not([hidden]) img.tm-dock-big[src$="IE-018.webp"]`);
+  await big.waitFor({ timeout: 10000 });
+  await page.waitForFunction((sel) => { const i = document.querySelector(sel); return i && i.complete && i.naturalWidth > 0; },
+    `${dock} .tm-dock-full:not([hidden]) img.tm-dock-big`, { timeout: 10000 });
+  if (process.env.SHOT_DIR) {
+    const a = await page.locator(dock).boundingBox(), b = await page.locator(`${dock} .tm-dock-full:not([hidden])`).boundingBox();
+    const y0 = Math.max(0, Math.min(a.y, b.y) - 10), y1 = Math.min(1000, Math.max(a.y + a.height, b.y + b.height) + 10);
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/ie-cards.png`, clip: { x: 0, y: y0, width: 1000, height: y1 - y0 } });
+  }
+  await page.locator('body').press('Escape');
+  // on hover: the picture where the page names a card; the catalogue's text where there is none
+  await page.evaluate(() => {
+    const at = document.querySelector('#log-section') || document.body;
+    at.insertAdjacentHTML('afterbegin', '<span id="e2e-ie-ref1" class="tm-cref" data-iecard="IE-018">Socialist Musings</span> <span id="e2e-ie-ref2" class="tm-cref" data-iecard="IE-502">IE card 2</span>');
+  });
+  await page.locator('#e2e-ie-ref1').scrollIntoViewIfNeeded();
+  await page.locator('#e2e-ie-ref1').hover();
+  await page.locator('.ie-card-tip.is-pic:not([hidden]) img[src$="IE-018.webp"]').waitFor({ timeout: 10000 });
+  await page.locator('#e2e-ie-ref2').hover();
+  await page.waitForFunction(() => {
+    const t = document.querySelector('.ie-card-tip');
+    return t && !t.hidden && !t.classList.contains('is-pic') && /IE card 2/.test(t.textContent);
+  }, null, { timeout: 10000 });
+  await page.unroute(new RegExp(`/api/castle/games/${gid}/hand(\\?|$)`));
+}
+
 const logTexts = async (who, gid) => (await api(who, 'GET', `/games/${gid}/log`))
   .filter(e => e.action_type === 'message').map(e => e.action_data.text);
 
@@ -500,7 +556,9 @@ async function checkIeInfluence(page, who) {
   // the panel now says why not: one placement an impulse (IE-R9)
   await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
   await page.locator('.ie-place-panel .ie-inf-slot').getByText(/IE-R9/).first().waitFor({ timeout: 20000 });
-  assert.ok(await page.locator('.ie-impulse .ie-inf-row').count() > 0, 'IE: the impulse menu has its influence rows');
+  // (the menu is drawn after the server answers: waited for, it failed on some runs when read at once)
+  await page.locator('.ie-impulse .ie-inf-row').first().waitFor({ timeout: 15000 })
+    .catch(() => assert.fail('IE: the impulse menu has its influence rows'));
   await api(who, 'POST', `/games/${gid}/ie/action?faction=${me}`, { kind: 'end_impulse', args: {} });
 }
 
@@ -625,6 +683,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeEffects(ctx.page, who);
         if (code === 'ie') await checkIeShell(ctx.page, who);
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
+        if (code === 'ie') await checkIeCardPictures(ctx.page);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
     });
