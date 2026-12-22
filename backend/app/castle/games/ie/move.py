@@ -102,7 +102,7 @@ def declared(gv: dict, ledger_kind: str) -> bool:
     """The ledger lines that are actions of their own where the map is in use: the impulse
     menu no longer offers to declare them (a declared one is still accepted as before, so
     the recorded games replay unchanged)."""
-    return ledger_kind in LEDGER.values() and map_on(gv)
+    return ledger_kind in LEDGER.values() and map_on(gv) and SEQ.auto(gv, "move")
 
 
 # ── the map as these rules read it, once per request ─────────────────────────

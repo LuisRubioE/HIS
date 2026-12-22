@@ -5944,7 +5944,8 @@ def ie_set_militarism(
     })
     from .games.ie import sequence_db as _ie_seq
     gv = game.game_variables or {}
-    if kind and _ie_seq.on(game) and gv.get("ie_board") and isinstance(gv.get("ie_markers"), list) \
+    from .games.ie import end_db as _ie_end_live
+    if kind and _ie_end_live.live(game) and gv.get("ie_board") and isinstance(gv.get("ie_markers"), list) \
             and not gv.get("great_war") and not _ie_militarism_missing(db, game):
         # IE-6: with the sequence on, the last choice runs the End Phase at once (P2), so that
         # what the players must choose in it is asked before the turn advance
@@ -6005,8 +6006,9 @@ def ie_end_phase_steps(
     bonus = dict(gv.get("ie_manpower_bonus") or {})
     from .games.ie import effects as _eff
     from .games.ie import sequence_db as _ie_seq
-    if _ie_seq.on(game):
-        # IE-6: with the sequence on, the whole End Phase (games/ie/end_steps.py, end_db.py)
+    from .games.ie import end_db as _ie_end_live
+    if _ie_end_live.live(game):
+        # IE-6: with the sequence on (and its "end", SEQ.AUTO), the whole End Phase (games/ie/end_steps.py, end_db.py)
         from .games.ie import end_db as _ie_end
         rep = _ie_end.compute(db, game, markers, board, counts, militarism, bonus, turn, extra=_eff.manpower_bonus(gv))
     else:

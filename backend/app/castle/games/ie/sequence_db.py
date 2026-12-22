@@ -397,6 +397,11 @@ def switch(db, game, turn_on: bool, uid, uname, rules: Optional[dict] = None) ->
     if rules:
         cur = dict(gv.get(SEQ.RULES_KEY) or {})
         for k, v in rules.items():
+            if k == "auto":
+                if not isinstance(v, list) or any(x not in SEQ.AUTO for x in v):
+                    raise ValueError(f"Unknown rule setting auto={v}")
+                gv[SEQ.AUTO_KEY] = [x for x in SEQ.AUTO if x in v]
+                continue
             if k in SEQ.GROUPS and v in SEQ.MODES:
                 cur[k] = v
             elif k == "saved_card" and v in SEQ.SAVED_CARD:
@@ -408,6 +413,7 @@ def switch(db, game, turn_on: bool, uid, uname, rules: Optional[dict] = None) ->
         gv[SEQ.RULES_KEY] = dict(SEQ.DEFAULT_RULES, **(gv.get(SEQ.RULES_KEY) or {}))
         st = SEQ.fresh(game.current_turn or 1, "diplomacy")
         gv[SEQ.KEY] = st
+        gv.setdefault(SEQ.AUTO_KEY, list(SEQ.AUTO))
     elif turn_on is False:
         gv.pop(SEQ.KEY, None)
     game.game_variables = gv
@@ -416,7 +422,8 @@ def switch(db, game, turn_on: bool, uid, uname, rules: Optional[dict] = None) ->
     log(db, game, uid, uname, "ie_seq_switch", {"on": turn_on, "rules": SEQ.rules(gv)})
     if turn_on:
         sync(db, game, uid, uname)
-    return {"on": SEQ.state(game.game_variables or {}) is not None, "rules": SEQ.rules(game.game_variables or {})}
+    return {"on": SEQ.state(game.game_variables or {}) is not None, "rules": SEQ.rules(game.game_variables or {}),
+            "auto": list((game.game_variables or {}).get(SEQ.AUTO_KEY) or [])}
 
 
 def new_games_on() -> bool:
@@ -441,6 +448,7 @@ def new_game(gv: dict, turn: int) -> dict:
     if SEQ.KEY not in gv:
         gv[SEQ.KEY] = SEQ.fresh(turn, "diplomacy")
     gv.setdefault(SEQ.RULES_KEY, dict(SEQ.DEFAULT_RULES))
+    gv.setdefault(SEQ.AUTO_KEY, list(SEQ.AUTO))
     return gv
 
 

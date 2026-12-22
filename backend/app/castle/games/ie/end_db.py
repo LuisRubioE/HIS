@@ -48,6 +48,11 @@ def _save_markers(db, game, markers: list, **more) -> None:
     db.flush()
 
 
+def live(game) -> bool:
+    """IE-6 runs in this game: the sequence on and its "end" switched on (SEQ.AUTO)."""
+    return DB.on(game) and SEQ.auto(game.game_variables or {}, "end")
+
+
 def choices(game) -> List[dict]:
     st = DB.get(game) or {}
     return [p for p in st.get("pending") or [] if p.get("what") == "choice"]
@@ -143,7 +148,7 @@ def _discardable(db, game, player) -> int:
 
 def unstable(db, game, uid, uname, why: str) -> None:
     """33.4: Austria-Hungary just lost stability by a server action (not in the Great War)."""
-    if not DB.on(game) or (game.game_variables or {}).get("great_war"):
+    if not live(game) or (game.game_variables or {}).get("great_war"):
         return
     c = _unstable_roll(db, game, uid, uname, why, game.current_turn or 1)
     _open(db, game, [c] if c else [])
@@ -194,7 +199,7 @@ def answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = 
 
 def defaults(db, game, uid, uname) -> int:
     """The turn advance with choices still open (P3): each takes its default."""
-    if not DB.on(game):
+    if not live(game):
         return 0
     n = 0
     for c in list(choices(game)):
@@ -210,7 +215,7 @@ def metternich(db, game, st: dict, uid, uname) -> dict:
     of its choice that hold no opponent's diplomacy marker. Returns the sequence's state
     with the choice in it (sequence_db.sync saves it)."""
     gv = game.game_variables or {}
-    if (game.current_turn or 1) != 1 or gv.get("ie_metternich") or not _au_player(game) \
+    if not SEQ.auto(gv, "end") or (game.current_turn or 1) != 1 or gv.get("ie_metternich") or not _au_player(game) \
             or not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
         return st
     opts = ES.metternich_options(gv["ie_markers"])
@@ -237,7 +242,8 @@ def zouaves(db, game, uid, uname) -> None:
     Algeria is French (READING: its colours or France's control marker, a pacification
     marker there or not; they are rebuilt when not on the map)."""
     gv = game.game_variables or {}
-    if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)) or gv.get("great_war"):
+    if not SEQ.auto(gv, "end") or not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)) \
+            or gv.get("great_war"):
         return
     from .control import Control
     ms = _markers(game)

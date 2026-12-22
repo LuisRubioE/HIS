@@ -229,10 +229,24 @@ function _moderatorControls(seq, apply) {
   sel.saved_card = s;
   l.appendChild(s);
   wrap.appendChild(l);
+  // what the server does by itself (sequence.py AUTO): a game that had the sequence before
+  // 22 Dec 2026 has none until its moderator ticks them
+  const auto = {};
+  for (const [k, t] of [['end', 'The End Phase by itself (ports, excess armies, independence...)'],
+    ['move', 'Moves from the map only (no declared moves); builds place pacification markers']]) {
+    const a = document.createElement('label');
+    a.className = 'text-sm';
+    const c = document.createElement('input');
+    c.type = 'checkbox'; c.checked = (seq.auto || []).includes(k); c.dataset.auto = k;
+    auto[k] = c;
+    a.append(c, ' ' + t);
+    wrap.appendChild(a);
+  }
   const save = document.createElement('button');
   save.className = 'btn-secondary btn-sm';
   save.textContent = 'Apply';
-  save.addEventListener('click', () => apply(Object.fromEntries(Object.entries(sel).map(([k, v]) => [k, v.value])), null));
+  save.addEventListener('click', () => apply({ ...Object.fromEntries(Object.entries(sel).map(([k, v]) => [k, v.value])),
+    auto: Object.keys(auto).filter(k => auto[k].checked) }, null));
   const off = document.createElement('button');
   off.className = 'btn-ghost btn-sm';
   off.textContent = 'Switch the sequence off';

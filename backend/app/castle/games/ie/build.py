@@ -706,7 +706,7 @@ def why_not(kind: str) -> Callable:
     return fn
 
 
-def _apply_to(markers: list, bd: Board, item: dict) -> None:
+def _apply_to(markers: list, bd: Board, item: dict, marks: bool = True) -> None:
     """In place: the counter on the map, as a hand would put it (ie-map.js)."""
     k, what, sid, t = item["kind"], item["what"], item["space"], item["counter"]
 
@@ -735,7 +735,7 @@ def _apply_to(markers: list, bd: Board, item: dict) -> None:
         m["space"] = sid
     else:                                           # resolve() knows no other
         raise ValueError("Unknown build action")
-    if k in ("recruit", "ef") and what in ("army", "ec", "build", "move", "rebuild"):
+    if marks and k in ("recruit", "ef") and what in ("army", "ec", "build", "move", "rebuild"):
         # IE-4 (12.11): land units entering an uncontrolled space bring its pacification
         # marker; the last leaving takes it away (games/ie/move.py)
         from .move import pacification_marks
@@ -754,7 +754,7 @@ def apply(kind: str) -> Callable:
         bd = board_for(c)
         gv = dict(c.game.game_variables or {})
         markers = [copy.deepcopy(m) for m in gv["ie_markers"] if isinstance(m, dict)]
-        _apply_to(markers, bd, item)
+        _apply_to(markers, bd, item, marks=SEQ.auto(gv, "move"))
         gv["ie_markers"] = markers
         c.game.game_variables = gv
         flag_modified(c.game, "game_variables")

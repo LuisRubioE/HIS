@@ -985,3 +985,15 @@ have 4 NG cards return one to the deck.» Dos fallos, también en producción ha
   formulario solo pide la carta a devolver cuando hace falta.
 - El bot de auditoría (`tests/ie_audit.py`) ya no rodea el fallo: hace el robo del turno y luego, si queda, el de
   la carta. Pruebas: `tests/test_ie_new_administration.py`.
+
+### Partidas ya empezadas (22 de diciembre de 2026)
+
+Lo que IE-4 e IE-6 hacen solos va tras un interruptor por partida, `ie_auto` (`sequence.AUTO`):
+`end` (la Fase Final sola tras el último Militarismo, sus elecciones, Unstable Situation,
+Metternich's Legacy, los Zuavos) y `move` (el menú deja de ofrecer declarar movimientos; una
+construcción que mete tropas en un espacio sin control pone su marcador de pacificación). Una
+partida nueva, o cuyo moderador enciende la secuencia a partir de ahora, los tiene los dos; una
+que ya tenía la secuencia (la de staging) no tiene ninguno y sigue como antes, hasta que su
+moderador los marque en el panel de impulsos (reglas `{"auto": [...]}` en `/ie/seq/switch`).
+Las acciones nuevas (mover desde el mapa, pacificar, estrechos, la pestaña de PV) están en todas,
+pero solo hacen algo cuando alguien las usa. IE-8 en "warn" solo escribe en el diario.

@@ -498,3 +498,31 @@ def test_the_zouaves_come_back_at_the_start_of_a_prep_phase(new_game, admin_api,
     zs = [m for m in _gv(db, gid)["ie_markers"] if m["type"] == "france_zouave"]
     assert zs == [{"kind": "piece", "type": "france_zouave", "space": "algeria"}]
     assert _journal(db, gid, "ie_prep_zouaves")
+
+
+def test_a_game_that_had_the_sequence_before_goes_on_as_before(new_game, admin_api, db):
+    """A game being played with the sequence before IE-4/IE-6 (staging, 22 Dec 2026): no
+    "ie_auto" in it. The last Militarism runs nothing by itself, the ships stay where they
+    are, no choice holds the turn; the menu still offers to declare a move, and a build
+    places no pacification marker. The moderator switches them on (rules {"auto": [...]})."""
+    gid = _game(new_game, admin_api, db, {"kind": "piece", "type": "germany_sq", "space": "baltic"})
+    g = _gv(db, gid)
+    assert g["ie_auto"] == ["end", "move"]                                 # a new game has them
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    gv = dict(game.game_variables); gv.pop("ie_auto"); game.game_variables = gv
+    flag_modified(game, "game_variables"); db.commit()
+    _militarism(gid)
+    assert _gv(db, gid).get("ie_end_steps_turn") is None                   # no run with the last choice
+    assert [m["space"] for m in _gv(db, gid)["ie_markers"] if m["type"] == "germany_sq"] == ["baltic"]
+    assert not _journal(db, gid, "ie_end_port") and not _journal(db, gid, "ie_end_build")
+    from app.castle.games.ie import move as MOVE
+    assert not MOVE.declared(_gv(db, gid), "redeploy")
+    # the moderator switches IE-6 on: from now on it runs, as in a new game
+    r = admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"on": None, "rules": {"auto": ["end"]}}).json()
+    assert r["auto"] == ["end"]
+    assert admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"on": None, "rules": {"auto": ["war"]}},
+                     ok=False).status_code == 400
+    from app.castle.games.ie import end_db as END
+    db.expire_all()
+    assert END.live(db.get(cm.CastleGame, gid))

@@ -61,6 +61,21 @@ VERSION = 1
 # (deck_engine._auto_draw_for_players); "counts", a per-game switch, deals the hand
 # size minus the cards kept.
 DEFAULT_RULES = {"order": "warn", "cp": "warn", "build": "warn", "saved_card": "extra"}
+
+# What the server now does by itself, per game (22 Dec 2026): a game created from here on, or
+# whose sequence the moderator switches on from here on, has them all; a game that already had
+# the sequence (a game being played on staging) has none, and goes on as before, until its
+# moderator switches one on (rules {"auto": [...]}, /ie/seq/switch).
+#   end    IE-6: the End Phase by itself after the last Militarism (ports, excess armies,
+#          independence...), its choices, Unstable Situation, Metternich's Legacy, the Zouaves
+#   move   IE-4: the menu no longer offers to declare a move, and a build that brings land
+#          units into an uncontrolled space places its pacification marker
+AUTO_KEY = "ie_auto"
+AUTO = ("end", "move")
+
+
+def auto(gv: Optional[dict], feature: str) -> bool:
+    return feature in ((gv or {}).get(AUTO_KEY) or [])
 SAVED_CARD = ("extra", "counts")
 
 SAVE_LIMIT = {"uk": 2}          # A-6: each player keeps 1 card, the UK 2 (British Banking, 33.2)
