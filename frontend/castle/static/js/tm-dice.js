@@ -3,12 +3,15 @@
 // latest roll as dice, with what they were rolled for; a roll new since this browser last saw
 // one tumbles in, and a larger tray shows it for a few seconds. A click lists the last rolls.
 // The server gives only the dice (GET /games/{id}/tm/last-roll), which the journal shows anyway.
+// IE has the same tray (22 Dec 2026): GET /games/{id}/last-roll, the rules' dice ("IE ...") and
+// the free dice roller's (any number of sides: a die over 6 shows its number).
 
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const STYLE = `
 .tm-dice { order: 3; display: inline-flex; align-items: center; gap: .35rem; margin-left: .5rem; cursor: pointer;
   background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: .15rem .45rem;
   color: var(--on-night, #f3ead7); font-size: .7rem; max-width: 26rem; }
+.tm-dice[hidden] { display: none; }
 .tm-dice:hover { background: rgba(255,255,255,.12); }
 .tm-dice-lbl { opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9rem; }
 .tm-dice-grp { display: inline-flex; align-items: center; gap: .18rem; }
@@ -18,6 +21,7 @@ const STYLE = `
 .tm-die i { width: 70%; height: 70%; margin: auto; border-radius: 50%; background: transparent; }
 .tm-die i.on { background: #3a2412; box-shadow: inset 0 1px 1px rgba(0,0,0,.5); }
 .tm-die.six i.on, .tm-die.five i.on { background: #8b1a1a; }
+.tm-die.num { display: inline-flex; align-items: center; justify-content: center; padding: 0; font: 700 calc(var(--s) * .55)/1 system-ui, sans-serif; color: #3a2412; }
 .tm-die.rolling { animation: tm-die-tumble .9s cubic-bezier(.2,.7,.3,1) both; animation-delay: var(--d, 0s); }
 @keyframes tm-die-tumble {
   0% { transform: translateY(-14px) rotate(-200deg) scale(.6); opacity: 0; }
@@ -44,12 +48,16 @@ const STYLE = `
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-// "TM 14 field battle: attacker" -> "Field battle: attacker"; "TM-014 ..." stays as it is
+// "TM 14 field battle: attacker" -> "Field battle: attacker"; "TM-014 ..." stays as it is;
+// "IE 18.4 land battle ..." -> "Land battle ..."
 export function rollLabel(why) {
-  let s = String(why || '').replace(/^TM\s+/, '').replace(/^\d+(\.\d+)?:?\s+/, '');
+  let s = String(why || '').replace(/^(TM|IE)\s+/, '').replace(/^\d+(\.\d+)*:?\s+/, '');
   return s ? s[0].toUpperCase() + s.slice(1) : 'Roll';
 }
-export function dieHtml(v, cls = '', delay = 0) {
+export function dieHtml(v, cls = '', delay = 0, sides = 6) {
+  if (sides > 6 || !PIPS[v]) {          // a d8 or d20 of the free roller: its number on the die
+    return `<span class="tm-die num${cls ? ' ' + cls : ''}" style="--d:${delay}s" title="${v} (d${sides})" aria-label="${v}">${esc(v)}</span>`;
+  }
   const on = new Set(PIPS[v] || []);
   const name = v === 6 ? ' six' : v === 5 ? ' five' : '';
   return `<span class="tm-die${name}${cls ? ' ' + cls : ''}" style="--d:${delay}s" title="${v}" aria-label="${v}">${
@@ -59,7 +67,7 @@ function groupsHtml(groups, { rolling = false, max = 99 } = {}) {
   let n = 0;
   return groups.map(g => {
     const dice = g.dice.slice(0, Math.max(0, max - n));
-    const html = dice.map((v, i) => dieHtml(v, rolling ? 'rolling' : '', (n + i) * 0.07)).join('');
+    const html = dice.map((v, i) => dieHtml(v, rolling ? 'rolling' : '', (n + i) * 0.07, g.sides || 6)).join('');
     const more = g.dice.length - dice.length;
     n += dice.length;
     return `<div class="tm-dice-row"><span class="tm-dice-lbl">${esc(rollLabel(g.why))}</span><span class="tm-dice-grp">${html}${more > 0 ? `<span class="tm-dice-more">+${more}</span>` : ''}</span></div>`;
@@ -124,12 +132,15 @@ function draw(fresh) {
   if (!r) return;
   const g = r.groups;
   tray.innerHTML = `<span aria-hidden="true">🎲</span>${g.slice(0, 2).map(x =>
-    `<span class="tm-dice-lbl">${esc(rollLabel(x.why))}</span><span class="tm-dice-grp">${x.dice.slice(0, 6).map((v, i) => dieHtml(v, fresh ? 'rolling' : '', i * 0.07)).join('')}${x.dice.length > 6 ? `<span class="tm-dice-more">+${x.dice.length - 6}</span>` : ''}</span>`).join('')}${g.length > 2 ? `<span class="tm-dice-more">+${g.length - 2} more</span>` : ''}`;
+    `<span class="tm-dice-lbl">${esc(rollLabel(x.why))}</span><span class="tm-dice-grp">${x.dice.slice(0, 6).map((v, i) => dieHtml(v, fresh ? 'rolling' : '', i * 0.07, x.sides || 6)).join('')}${x.dice.length > 6 ? `<span class="tm-dice-more">+${x.dice.length - 6}</span>` : ''}</span>`).join('')}${g.length > 2 ? `<span class="tm-dice-more">+${g.length - 2} more</span>` : ''}`;
 }
 
-// Called with each render of a TM game: fetches the last rolls when the game changed.
-export function renderTmDice(game, api) {
-  if (!game || game.game_type_code !== 'tm' || !api || !api.tmLastRoll) {
+// Called with each render of a TM or IE game: fetches the last rolls when the game changed
+// (force: now, after a roll of the free dice roller, which does not render the game again).
+export function renderTmDice(game, api, { force = false } = {}) {
+  const code = game && game.game_type_code;
+  const fetchRolls = !api ? null : code === 'tm' ? api.tmLastRoll : code === 'ie' ? api.lastRoll : null;
+  if (!fetchRolls) {
     document.getElementById('tm-dice')?.remove();
     return;
   }
@@ -137,10 +148,12 @@ export function renderTmDice(game, api) {
   const key = `${game.id}:${game.sync_token || game.state_version || ''}:${game.updated_at || ''}`;
   if (_state.game !== game.id) _state = { game: game.id, key: null, rolls: [], busy: false };
   else draw(false);
+  if (force && _state.busy) { setTimeout(() => renderTmDice(game, api, { force }), 400); return; }
+  if (force) _state.key = null;
   if (_state.key === key || _state.busy) return;
   _state.key = key;
   _state.busy = true;
-  api.tmLastRoll(game.id).then(d => {
+  fetchRolls.call(api, game.id).then(d => {
     _state.busy = false;
     if (_state.game !== game.id) return;
     const rolls = (d && d.rolls) || [];

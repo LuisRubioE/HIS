@@ -403,11 +403,69 @@ async function checkIeEffects(page, who) {
   });
   await page.waitForFunction(() => {
     const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
-    return i && i.checked && !i.closest('details');
+    // out of the panel's "Not in force" (the panel itself is folded at the foot of the side column)
+    return i && i.checked && !i.closest('#ie-effects-panel details');
   }, null, { timeout: 20000 });
   const fx = (await api(who, 'GET', `/games/${gid}/ie/effects`)).effects;
   assert.ok(fx.find(e => e.key === 'dreyfus_affair').on, 'IE: Dreyfus Affair in force');
   await api(who, 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
+}
+
+// IE, the page as TM's (22 Dec 2026): the map first with its tabs, the side column with the
+// impulse and the journal; the powers in impulse order in the masthead with who acts now; the
+// top bar; the hand as a row of cards; the journal by level and by phase; the dice tray.
+async function checkIeShell(page, who) {
+  const gid = M.games.ie.id;
+  const shot = async (n) => { if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/ie-${who}-${n}.png` }); };
+  await page.locator('#tm-shell .tm-shell-main #ie-tabs').waitFor({ timeout: 15000 });
+  assert.equal(await page.locator('#tm-shell .tm-shell-side #log-section').count(), 1, 'IE: the journal in the side column');
+  // the masthead: six powers in the order of 4.3, the seat's own marked, who acts now
+  const names = await page.locator('#tm-pills .tm-pill .tm-pill-name').allInnerTexts();
+  assert.deepEqual(names.map(n => n.trim()), ['Germany', 'UK', 'France', 'Austria', 'Russia', 'Ottoman'], 'IE: the powers in impulse order');
+  const seq = await api(who, 'GET', `/games/${gid}/ie/seq`);
+  const acting = (seq.waiting || {}).who || [];
+  await page.waitForFunction((n) => document.querySelectorAll('#tm-pills .tm-pill.is-now').length === n,
+    acting.filter(f => f !== 'moderator').length, { timeout: 15000 });
+  if (who !== 'admin') {
+    assert.equal(await page.locator('#tm-pills .tm-pill.is-me .tm-pill-name').innerText(), 'Germany', 'IE: "you" on the seat\'s power');
+    // the top bar says whose move it is
+    await page.locator('#tm-waiting-bar:not([hidden])').waitFor({ timeout: 15000 });
+    const bar = await page.locator('#tm-waiting-bar').innerText();
+    assert.match(bar, acting.includes('germany') ? /Your move/ : /Waiting for/, 'IE: the top bar');
+    // the hand as a row of cards
+    const hand = await api(who, 'GET', `/games/${gid}/hand`);
+    await page.waitForFunction((n) => document.querySelectorAll('#hand-section .tm-dock .tm-dock-card').length === n,
+      hand.length, { timeout: 15000 }).catch(() => {});      // the hand may be drawing again (the live channel)
+    assert.equal(await page.locator('#hand-section .tm-dock .tm-dock-card').count(), hand.length, 'IE: the hand as a row of cards');
+  }
+  await shot('page');
+  // the journal: three levels, grouped by phase
+  await page.locator('#log-section .tmj-levels').waitFor({ timeout: 10000 });
+  assert.ok(await page.locator('#log-section .tmj-group').count() > 0, 'IE: the journal in groups');
+  assert.match(await page.locator('#log-section .tmj-list').innerText(), /turn 1/i, 'IE: the journal by turn');
+  await page.locator('#log-section .tmj-level[data-level="1"]').click();
+  await page.waitForFunction(() => document.querySelector('#log-section .tmj-level.is-on')?.dataset.level === '1', null, { timeout: 10000 });
+  await page.locator('#log-section .tmj-level[data-level="2"]').click();
+  await page.waitForFunction(() => document.querySelector('#log-section .tmj-level.is-on')?.dataset.level === '2', null, { timeout: 10000 });
+  // another board, and Escape back to the map
+  await page.locator('#ie-tabs .pip-tab[data-tab="mpit"]').click();
+  await page.locator('#ie-tabs .tm-back-map:not([hidden])').waitFor({ timeout: 10000 });
+  await page.locator('body').press('Escape');
+  await page.waitForFunction(() => document.querySelector('#ie-tabs .pip-tab.active')?.dataset.tab === 'map', null, { timeout: 10000 });
+  assert.ok(await page.locator('#ie-tabs .tm-back-map').isHidden(), 'IE: on the map, no "Back to map"');
+  // the dice tray: a roll of the dice roller shows in the masthead, as dice
+  const comment = `e2e tray ${who}`;
+  await page.fill('#dice-comment', comment);
+  await page.click('#dice-roll-btn');
+  await page.waitForFunction((c) => (document.querySelector('#tm-dice')?.innerText || '').includes(c), `E2e tray ${who}`, { timeout: 15000 });
+  assert.ok(await page.locator('#tm-dice .tm-die').count() > 0, 'IE: the dice tray shows dice');
+  const rolls = (await api(who, 'GET', `/games/${gid}/last-roll`)).rolls;
+  assert.equal(rolls[0].groups[0].why, comment, 'IE: the tray\'s roll is the one just made');
+  await shot('dice');
+  await page.locator('#tm-dice').click();
+  await page.locator('.tm-dice-pop').waitFor({ timeout: 5000 });
+  await page.mouse.click(5, 400);
+  await page.locator('.tm-dice-pop').waitFor({ state: 'detached', timeout: 5000 });
 }
 
 // PIP: add one unit to a stack through the city panel; the map is saved
@@ -529,6 +587,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'pip') await checkPipMap(ctx.page, who);
         if (code === 'cos') await checkCosCalendar(ctx.page);
         if (code === 'ie') await checkIeEffects(ctx.page, who);
+        if (code === 'ie') await checkIeShell(ctx.page, who);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
     });
@@ -538,6 +597,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         await checkChat(ctx.page, code, 'admin');
         if (code === 'tm') await checkTmVpAndMap(ctx.page, 'admin');     // step 3: the map's corrections are the moderator's
         if (code === 'tm') await checkTmActingForAPlayer(ctx.page);
+        if (code === 'ie') await checkIeShell(ctx.page, 'admin');
       });
     });
   });

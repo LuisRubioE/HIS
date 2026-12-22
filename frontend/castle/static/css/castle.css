@@ -2583,3 +2583,26 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
   border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: castle-spin .7s linear infinite; }
 @keyframes castle-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { body.castle-busy::before, button.is-busy::after { animation: none; } }
+
+/* ==================================================== IE: the page as TM's (tm-shell.js, ie-shell.js, ie-journal.js; 22 Dec 2026) */
+/* the boards' row sticks under the top bar, as TM's */
+.tm-shell-main #ie-tabs { margin-bottom: .8rem !important; }
+.tm-shell #ie-tabs .pip-tabbar { position: sticky; top: var(--tm-bar-h, 2.6rem); z-index: 40; background: var(--paper); align-items: center; }
+/* the impulse's panel of the sequence of play (ie-impulse.js), at the head of the side column */
+.tm-shell-side #ie-impulse { margin: 0 !important; }
+.tm-shell-side #ie-impulse:empty { display: none; }
+.tm-shell-side #ie-impulse > .ie-impulse { margin: 0 !important; padding: .55rem .65rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); }
+/* six powers in the masthead: a little tighter than TM's four */
+.ie-shell .tm-pill { padding: .2rem .45rem .2rem .4rem; gap: .32rem; font-size: .82rem; }
+.ie-shell .tm-pill-user { max-width: 6.5rem; }
+.tm-pill-extra { font-size: .72rem; color: var(--on-night-dim); }
+/* the hand's cards have no printed picture in IE: the face says the name and the CP */
+.ie-shell .tm-dock-face-txt { font-size: .78rem; }
+/* the card on hover (ie-shell.js installIeCardHover): IE has no card pictures, so its text */
+.ie-card-tip { position: fixed; z-index: 10000; width: 300px; pointer-events: none; padding: .55rem .7rem; border-radius: 8px;
+  background: var(--paper, #fffaf0); color: var(--ink, #222); border: 1px solid var(--line-strong, #b9a98a); box-shadow: 0 8px 24px rgba(0,0,0,.28); font-size: .8rem; }
+.ie-card-tip[hidden] { display: none; }
+.ie-card-tip-head { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; font-family: var(--serif); font-size: .95rem; }
+.ie-card-tip-head span { font-family: monospace; font-size: .7rem; color: var(--ink-faint); }
+.ie-card-tip-kind { font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); margin: .1rem 0 .35rem; }
+.ie-card-tip-text { white-space: pre-line; line-height: 1.35; max-height: 16rem; overflow: hidden; }

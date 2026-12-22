@@ -551,6 +551,33 @@ porque cita los textos de las cartas.
 - **El moderador** tiene el tablero libre, el panel de modos de reglas, «responder por» y los relojes.
 - **El diario**: cada acción deja **una** línea legible. Así se acaba con el silencio actual de las escrituras
   del mapa de IE, uno de los defectos que encontró la auditoría del diario.
+- **Avance del 22 de diciembre de 2026** (la página de IE con el aspecto de la de TM, «siguiendo todas las
+  premisas de lo que tenemos ahora en TM, incluidos los últimos cambios visuales»). Solo presentación y una ruta
+  de lectura; ninguna regla cambia y las partidas sin `ie_seq` se ven igual que una con la secuencia apagada:
+  - **La página como una mesa** (`tm-shell.js`, ahora para TM e IE): el mapa primero con sus pestañas
+    (`#ie-tabs`), la mano debajo como fila de cartas (`_tmHandDock`, sin imagen impresa: la cara dice el nombre),
+    y la columna lateral con el panel del impulso de `ie-impulse.js` (en `#ie-impulse`) y el diario. «← Back to
+    map» y Escape vuelven al mapa. La caja de detonar la Gran Guerra pasa debajo de la mano y los objetivos.
+  - **La cabecera**: las seis potencias en el orden de 4.3 (`sequence.ORDER`) con el nombre del jugador, sus PV
+    (leídos de la pista de PV del mapa; un clic abre su Player Display), las cartas en la mano, «(you)» y quién
+    actúa ahora (de `GET /ie/seq`, `waiting.who`). Sin la secuencia, nadie aparece «actuando».
+  - **La barra superior** (`ie-shell.js`): la fase, a quién se espera y para qué; al que le toca, los CP que le
+    quedan, «Actions ↓» (lleva al panel del impulso) y «End impulse» (pide confirmación si quedan CP), o «Play a
+    card ↓» antes de jugar. Todo sale del menú del servidor (P1). El aviso de «tu turno» (título, icono y
+    notificación) es el de TM.
+  - **El diario** (`ie-journal.js`, dibujado por `tm-journal.js` con un esquema por juego): Summary, Detailed y
+    Everything; agrupado por turno, por fase (Prep, Diplomacy, Action, End) y, en la Fase de Acción, por impulso
+    (la carta, los CP, «✔» al cerrarse con `ie_seq_impulse_end`). La línea de CP (`ie_seq_cp_spent`) se pliega en
+    la línea de la acción que la escribe al lado, si su tipo nombra la clase de CP (`recruit` → `ie_recruit…`) o
+    está en la lista `ABSORB` del archivo: las acciones del mapa de IE-2 deben añadirse allí, y al nivel Summary.
+  - **La bandeja de dados**: `GET /games/{id}/last-roll` (TM e IE; la de TM, `/tm/last-roll`, sigue igual). En IE
+    da los dados de las reglas (`why` que empieza por «IE») y los del lanzador libre (cualquier número de caras).
+    Una tirada nueva rueda en grande unos segundos, también la propia del lanzador.
+  - **La carta al pasar el ratón**: IE no tiene imágenes de cartas; se muestra su texto del catálogo (nombre,
+    tipo, CP y texto) sobre su número o su nombre en el diario, en la mano y en las pilas.
+  - Pruebas: `tests/test_ie_dice_tray.py`; `e2e/castle/smoke.test.js` (`checkIeShell`, jugador y moderador).
+  - Pendiente: imágenes de las cartas de IE (no están en el repositorio); los tipos de línea de las acciones de
+    IE-2 en `ie-journal.js` (nivel y plegado de CP).
 
 ## 11. Los relojes en IE
 

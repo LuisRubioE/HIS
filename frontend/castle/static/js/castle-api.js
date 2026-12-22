@@ -714,6 +714,10 @@ const CastleAPI = {
   async tmLastRoll(gameId) {
     return _request('GET', `/games/${gameId}/tm/last-roll`);
   },
+  // the dice tray of the other games (IE): the same answer, each game's own rolls
+  async lastRoll(gameId) {
+    return _request('GET', `/games/${gameId}/last-roll`);
+  },
   async tmBattleOrders(gameId, faction) {
     return _request('GET', `/games/${gameId}/tm/battle-orders?faction=${encodeURIComponent(faction)}`);
   },

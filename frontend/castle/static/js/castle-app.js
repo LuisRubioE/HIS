@@ -13,6 +13,8 @@ import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=4';
 import { renderTmDice } from './tm-dice.js?v=1';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover } from './ie-shell.js?v=1';
+import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=1';
 import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=5';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
@@ -1518,9 +1520,11 @@ function _choiceDialog({ title, html, options }) {
 // from the top bar.
 let _tmVp = null, _tmWho = [];
 function _tmPills(game) {
-  if (!game || game.game_type_code !== 'tm') return;
-  renderTmPills(game, { who: _tmWho, vp: _tmVp, me: activeFaction,
-    onVp: (f) => tmShowBoard('vp', f) });
+  if (!game || !['tm', 'ie'].includes(game.game_type_code)) return;
+  // IE (22 Dec 2026): the same masthead; its VP from the VP track, who acts from the sequence
+  const ie = game.game_type_code === 'ie';
+  renderTmPills(game, { who: _tmWho, vp: ie ? ieVp(game) : _tmVp, me: activeFaction,
+    onVp: (f) => (ie ? ieShowDisplay(f) : tmShowBoard('vp', f)) });
   renderTmDice(game, CastleAPI);          // the last roll, as dice (22 Dec 2026)
 }
 
@@ -1563,6 +1567,7 @@ const _TM_WHO = { muslim: 'the Muslim player', portugal: 'Portugal', spain: 'Spa
 async function _tmRenderWaiting(game) {
   const bar = qs('#tm-waiting-bar');
   if (!bar) return;
+  if (game && game.game_type_code === 'ie') return _ieRenderWaiting(game, bar);
   if (!game || game.game_type_code !== 'tm' || game.status !== 'active') { bar.hidden = true; _yourTurnCueOff(); return; }
   let w = null;
   try { w = await CastleAPI.tmWaiting(game.id, activeFaction); } catch (_) { w = null; }
@@ -1612,6 +1617,21 @@ async function _tmRenderWaiting(game) {
     await loadGameDetail(game.id);
   });
 }
+
+// IE, the same top bar from its sequence of play (ie-shell.js); without the sequence it stays
+// hidden and the masthead shows nobody acting.
+async function _ieRenderWaiting(game, bar) {
+  const who = await renderIeWaiting(bar, game, {
+    api: CastleAPI, faction: activeFaction, isModerator: () => _tmCtx(game).canEnable(),
+    current: () => game.id === currentGameId, cue: (mine) => _yourTurnCue(game, mine), cueOff: _yourTurnCueOff,
+    choice: _choiceDialog, toast, reload: () => loadGameDetail(game.id),
+  });
+  if (game.id !== currentGameId || !who) return;       // null: a newer render took over
+  if (String(who) !== String(_tmWho)) { _tmWho = who.slice(); _tmPills(game); }
+}
+
+// IE: the card's text on hover (no printed pictures), as TM's printed card on hover
+installIeCardHover(CastleAPI, () => currentGame?.game_type_code === 'ie');
 
 // TM, my impulse in the top bar: the CP still to spend, the way to the actions, the card
 // that may still be taken back (games/tm/undo.py card_takeback) and the end of the impulse.
@@ -2704,7 +2724,7 @@ function renderObserverLog(entries) {
   const allDesc = [...entries].reverse().filter(_logWorthy);
   const struck = _undoneSeqs(entries);
   _seenWindow(entries);
-  if (currentGame?.game_type_code === 'tm') { _tmJournal(logDiv, entries, allDesc, buildEl); return; }
+  if (['tm', 'ie'].includes(currentGame?.game_type_code)) { _tmJournal(logDiv, entries, allDesc, buildEl); return; }
   _newBadge(logDiv, allDesc);
   function buildEl(e) {
     const div = el('div', 'log-entry');
@@ -3528,14 +3548,15 @@ function renderHand(cards, game) {
     empty.style.marginTop = '.5rem';
     empty.textContent = 'Hand is empty.';
     sec.appendChild(empty);
-  } else if (!isModerator && game.game_type_code === 'tm') {
-    sec.appendChild(_tmHandDock(cards, game));     // TM: the hand as a row of cards
+  } else if (!isModerator && ['tm', 'ie'].includes(game.game_type_code)) {
+    sec.appendChild(_tmHandDock(cards, game));     // TM and IE: the hand as a row of cards
   } else if (!isModerator) {
     for (const inst of cards) sec.appendChild(buildHandCard(inst, game));
   }
 
   // National Goals live in their own box, below the hand.
   if (isIE) renderIEObjectives(sec, game, isModerator, atWar);
+  if (isIE) sec.querySelectorAll(':scope > [data-ie-tail]').forEach(n => sec.appendChild(n));
 
   qs('#ie-ng-winter-btn')?.addEventListener('click', () => _ieNGWinterAction());
 
@@ -3613,7 +3634,9 @@ function renderIEPanels(sec, game, isModerator, atWar) {
   // IE-1: the sequence of play and the impulse menu (ie-impulse.js); nothing for
   // the players of a game that plays without it
   const seqBox = el('div');
-  sec.appendChild(seqBox);
+  // the page as one table (tm-shell.js): the impulse's panel in the side column, as TM's
+  const slot = document.getElementById('ie-impulse');
+  if (slot) { slot.replaceChildren(seqBox); slot.hidden = false; } else sec.appendChild(seqBox);
   renderIeImpulse(seqBox, {
     api: CastleAPI, toast, gameId: currentGameId, faction: activeFaction,
     isModerator, isObserver, reload: () => loadGameDetail(currentGameId),
@@ -3630,7 +3653,9 @@ function renderIEPanels(sec, game, isModerator, atWar) {
       <p class="text-sm text-muted" style="margin:.2rem 0 .6rem">Any player may trigger the Great War. This is <strong>irreversible</strong>.</p>
       <button class="btn-secondary btn-sm" id="ie-detonate-btn" style="background:#b00020;color:#fff;border-color:#b00020">⚔️ Detonate the Great War</button>
       <p class="error-msg" id="ie-war-error"></p>`;
+    // under the hand and the objectives (the hand's cards right under its title, as TM's)
     sec.appendChild(warBox);
+    warBox.dataset.ieTail = '1';
     qs('#ie-detonate-btn', warBox)?.addEventListener('click', () => _ieDetonateFlow());
   }
 }
@@ -7087,6 +7112,7 @@ function _tmHandDock(cards, game) {
       const idle = !!(tp && tp.ops && tp.event);       // nothing it can do now
       const t = el('button', `tm-dock-card k-${g}${idle ? ' is-idle' : ''}`);
       t.type = 'button'; t.dataset.instId = id; t.setAttribute('aria-expanded', 'false');
+      if (/^IE-\d+$/.test(nid)) t.dataset.iecard = nid;          // IE: the card's text on hover (ie-shell.js)
       t.title = idle ? `${c.name}: not playable now` : c.name;
       const pic = /^TM-\d+$/.test(nid) ? `/castle/static/img/tm-cards/${nid}.webp` : '';
       t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${esc(c.name)}</span></span>
@@ -10030,6 +10056,8 @@ function renderLog(entries) {
          <span class="text-muted">(${count}d${sides}${comment ? ' — ' + esc(comment) : ''})</span>`;
       const log = await CastleAPI.getLog(currentGameId);
       renderLog(log);
+      // the dice tray in the masthead shows this roll at once (IE, 22 Dec 2026)
+      if (currentGame?.game_type_code === 'ie') renderTmDice(currentGame, CastleAPI, { force: true });
     } catch (err) { alert(err.message); }
   });
 
@@ -10042,7 +10070,7 @@ function renderLog(entries) {
   const struck = _undoneSeqs(entries);
   const allDesc = [...entries].reverse().filter(_logWorthy); // most recent first
   _seenWindow(entries);
-  if (currentGame?.game_type_code === 'tm') {
+  if (['tm', 'ie'].includes(currentGame?.game_type_code)) {      // IE as TM (22 Dec 2026)
     _tmJournal(logDiv, entries, allDesc, buildLogEntryEl);
     _loadUndoInfo(entries);
     return;
@@ -10100,20 +10128,23 @@ function renderLog(entries) {
 // TM: the journal by detail level (Key, Normal, All) and by impulse, the impulse now
 // open and the earlier ones folded (tm-journal.js; docs/CASTLE_FASE2_DISENO.md 52).
 // The lines, the marks of what is new and the card images are the journal's own.
+// IE has the same journal (ie-journal.js: its levels and its phases and impulses).
 function _tmJournal(logDiv, entries, allDesc, buildEl) {
   const gid = currentGameId;
   const struck = _undoneSeqs(entries);
-  const oldestFirst = tmFoldCpLines([...allDesc].reverse());     // one line per action (22 Dec 2026)
+  const ie = currentGame?.game_type_code === 'ie';
+  const levelOf = ie ? IE_JOURNAL.levelOf : tmLogLevel;
+  const oldestFirst = (ie ? foldIeCpLines : tmFoldCpLines)([...allDesc].reverse());     // one line per action (22 Dec 2026)
   const isNew = e => _isNewLine(e.sequence_number) && !_isMine(e);
   const draw = () => {
     if (gid !== currentGameId || !logDiv.isConnected) return;
     const level = tmJournalLevel(gid);
     const title = qs('.section-title', logDiv);
     title.textContent = 'Game journal';
-    _newBadge(logDiv, allDesc.filter(e => tmLogLevel(e.action_type) <= level));
+    _newBadge(logDiv, allDesc.filter(e => levelOf(e.action_type) <= level));
     renderTmJournal(qs('#log-entries, #log-entries-obs', logDiv), oldestFirst, {
       gameId: gid, buildLine: buildEl, isNew, isStruck: seq => struck.has(seq),
-      tagCard: (e, html) => _tmTagCardsInLog(e, html), onLevel: draw,
+      tagCard: (e, html) => (ie ? ieTagCard(e, html) : _tmTagCardsInLog(e, html)), onLevel: draw, ...(ie ? { scheme: IE_JOURNAL } : {}),
     });
   };
   draw();
@@ -10426,7 +10457,10 @@ const ACTION_EMOJI = {
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
 
-function formatLogEntry(e) { return _tmTagCardsInLog(e, _pipTagCardsInLog(e, _formatLogEntryText(e))); }
+function formatLogEntry(e) {
+  const html = _tmTagCardsInLog(e, _pipTagCardsInLog(e, _formatLogEntryText(e)));
+  return currentGame?.game_type_code === 'ie' ? ieTagCard(e, html) : html;      // the card's text on hover
+}
 function _formatLogEntryText(e) {
   const d = e.action_data || {};
   const f  = factionTag;

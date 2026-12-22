@@ -1,0 +1,192 @@
+// The Imperial Elegy journal, as TM's (tm-journal.js, 22 Dec 2026, the owner: "following all the
+// premises of what we have now in TM"): three levels of detail, the lines grouped by turn, by
+// phase and, in the Action Phase, by impulse; the CP line of an action folded into the action's
+// own line. Presentation only: the lines are the server's journal as it is. tm-journal.js draws
+// it; this file says what IE's journal is made of (its scheme).
+//
+//   Summary   (KEY) the cards played, the passes, what was done with the CP (one line per
+//             action: sequence_db/actions.py "ie_seq_cp_spent"), the ends of the impulses and the
+//             phases, the results of battles, VP and the National Goals revealed, the wars, the
+//             turns, and the players' messages (the map's moves are messages too).
+//   Detailed  (NORMAL) the summary + the warnings of the rules in "warn", dice, the CP Chain,
+//             Industrialization, the battles step by step, Alliance Resolution, the card draws.
+//   Everything (ALL) every line: the system lines, the tracks worked out from the map, the
+//             timers and the readiness of each power, the duplicate "impulse n" line.
+
+import { impulseSummary } from './tm-journal.js?v=5';
+
+// The same three levels as TM (the same ids: the level chosen is kept per game), said for IE
+const LEVELS = [
+  { id: 1, key: 'key', label: 'Summary', title: 'The card each player played and what they did with its CP (one line per action), the ends of the impulses, battle results, VP and National Goals revealed, wars, phases and messages. The notes typed with a card are left out here' },
+  { id: 2, key: 'normal', label: 'Detailed', title: 'The summary, plus how it went: the rules\' warnings, dice, the CP Chain, Industrialization, the battles step by step, Alliance Resolution, the card draws and the notes typed with the cards' },
+  { id: 3, key: 'all', label: 'Everything', title: 'Every line, the technical ones too (tracks worked out from the map, readiness, system)' },
+];
+
+const KEY = 1, NORMAL = 2, ALL = 3;
+const BY_LEVEL = {
+  [KEY]: [
+    // the cards played and the impulses
+    'play_ops', 'play_event', 'forced_card_played', 'player_passed', 'player_unpass',
+    'ie_seq_cp_spent', 'ie_seq_impulse_end', 'ie_seq_action_over', 'ie_seq_mandatory_discarded',
+    'ie_seq_event_resolved', 'ie_seq_war_over',
+    // the results of battles and of Alliance Resolution, Industrialization
+    'ie_land_battle', 'ie_land_battle_done', 'ie_naval_battle', 'ie_naval_done', 'ie_alliance_resolved',
+    'ie_industrialization_roll',
+    // VP, the National Goals shown, the end of the game
+    'turn_vp_recap', 'ng_revealed', 'ng_unification_taken', 'game_completed', 'game_end_pending', 'game_end_confirmed',
+    // wars and the Great War
+    'great_war_detonated', 'war_turn_started', 'great_war_ended', 'diplomacy_proposal_accepted',
+    // the phases and the turns
+    'game_started', 'turn_started', 'ie_seq_phase', 'diplomacy_phase_started', 'diplomacy_phase_completed',
+    // what the players write (the map's moves too), and the moderator's undo
+    'message', 'moderator_undo',
+  ],
+  [ALL]: [
+    'system', 'rng_committed', 'rng_revealed', 'variables_updated', 'hand_sizes_from_map', 'setup_repaired',
+    'auto_heal_orphan_card', 'mod_cleared_pending', 'moderator_added', 'player_replaced', 'game_renamed',
+    'game_restored', 'game_created', 'deck_reshuffled', 'ie_tracks_from_map', 'ie_turn_marker', 'ng_decks_seeded',
+    // the readiness of each power, and the "impulse n" line that says again the card just played
+    'diplomacy_round_ended', 'ie_seq_impulse',
+  ],
+};
+const LOG_LEVEL = {};
+for (const [lvl, types] of Object.entries(BY_LEVEL)) for (const t of types) LOG_LEVEL[t] = +lvl;
+export function ieLevelOf(type) { return LOG_LEVEL[type] || NORMAL; }
+
+// ── One line per action: the CP line folded into its action's own line ───────────────────
+// In IE-1 the CP line IS the action (the player notes what he spent it on). An action of the
+// map (IE-2 on) that writes its own line beside the CP line takes it: the line right before or
+// after it, of the same power and turn, whose type names the CP line's kind ("recruit" →
+// "ie_recruit..."), or one listed here. The action line carries it as e._cp, as in TM.
+const ABSORB = {};          // action_type → the CP kinds it takes; filled as the actions arrive
+function fits(cp, x) {
+  const kind = String(cp.kind || '');
+  if (!kind || !String(x.action_type || '').startsWith('ie_') || String(x.action_type).startsWith('ie_seq_')) return false;
+  if ((ABSORB[x.action_type] || []).includes(kind)) return true;
+  return x.action_type === `ie_${kind}` || x.action_type.startsWith(`ie_${kind}_`);
+}
+export function foldIeCpLines(entries) {
+  const out = entries.map(e => e);
+  const gone = new Set();
+  for (let i = 0; i < out.length; i++) {
+    const e = out[i];
+    if (e.action_type !== 'ie_seq_cp_spent') continue;
+    const cp = e.action_data || {};
+    for (const j of [i + 1, i - 1, i + 2, i - 2]) {
+      const x = out[j];
+      if (!x || gone.has(j) || x._cp || x.turn_number !== e.turn_number) continue;
+      if ((x.action_data || {}).faction && (x.action_data || {}).faction !== cp.faction) continue;
+      if (Math.abs((x.sequence_number || 0) - (e.sequence_number || 0)) > 3 || !fits(cp, x)) continue;
+      out[j] = Object.assign({}, x, { _cp: cp });
+      gone.add(i);
+      break;
+    }
+  }
+  return out.filter((_, i) => !gone.has(i));
+}
+
+// ── The phases of a turn (4.0): Prep, Diplomacy, Action, End ─────────────────────────────
+const PHASES = {
+  prep: { rank: 0, label: 'Prep Phase' },
+  diplomacy: { rank: 1, label: 'Diplomacy Phase' },
+  action: { rank: 2, label: 'Action Phase' },
+  end: { rank: 3, label: 'End Phase' },
+};
+const PHASE_OF = {};
+const _ph = (p, types) => types.forEach(t => { PHASE_OF[t] = p; });
+_ph('prep', ['ie_prep_discard', 'ie_prep_stability']);
+_ph('diplomacy', ['diplomacy_phase_started', 'diplomacy_round_ended', 'diplomacy_proposal_sent', 'diplomacy_proposal_accepted',
+  'diplomacy_proposal_declined', 'diplomacy_proposal_added_by_mod', 'diplomacy_proposal_edited_by_mod',
+  'diplomacy_self_announce', 'diplomacy_phase_completed', 'ie_card_deals', 'ie_cards_drawn']);
+_ph('action', ['ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_home_card', 'ie_seq_war_over',
+  'ie_land_battle_start', 'ie_naval_start']);
+_ph('end', ['ie_militarism', 'ie_end_phase_steps', 'ie_industrialization_roll', 'ie_industrialization_step',
+  'ie_industrialization_reset', 'ng_drawn', 'ng_selected', 'ie_alliance_resolution_start', 'turn_vp_recap']);
+// The lines that close a phase: they stay in it, and the next phase begins after them
+const ENDS = { diplomacy_phase_completed: 'action', ie_seq_action_over: 'end' };
+const phaseOf = (e) => {
+  if (e.action_type === 'ie_seq_phase') {
+    const d = e.action_data || {};
+    return !d.note && PHASES[d.phase] ? d.phase : null;
+  }
+  return PHASE_OF[e.action_type] || null;
+};
+
+const PLAY = new Set(['play_ops', 'play_event']);
+const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];   // 4.3
+// Response and Combat cards are played out of turn: never an impulse (IE-1's reading)
+const outOfTurn = (d) => ['response', 'combat'].includes(String(d.card_type || '').toLowerCase());
+
+// The journal (oldest first) as groups, oldest first, as tm-journal.js groupTmJournal:
+// { id, turn, phase, kind: 'phase' | 'impulse', n, faction, start, extra, others, done, closed, autoPass, cpLeft, lines }
+export function groupIeJournal(entries, { isStruck = () => false } = {}) {
+  const groups = [];
+  let turn = null, phase = null, cur = null, imp = null, impN = 0, waiting = false, round = 0, prevIdx = null;
+  let seqOn = false;                        // the game plays with the sequence: its phase lines say it
+  const open = (g) => { groups.push(g); cur = g; return g; };
+  const phaseGroup = (p) => open({ id: `t${turn}-${p}`, turn, phase: p, kind: 'phase', lines: [] });
+  for (const e of entries) {
+    const d = e.action_data || {};
+    const t = e.turn_number || turn || 1;
+    if (t !== turn) {                       // a new turn starts with its Prep Phase
+      turn = t; phase = 'prep'; imp = null; impN = 0; waiting = false; round = 0; prevIdx = null;
+      phaseGroup('prep');
+    }
+    const struck = isStruck(e.sequence_number);
+    if (e.action_type === 'ie_seq_phase' || e.action_type === 'ie_seq_impulse') seqOn = true;
+    let p = struck ? null : phaseOf(e);
+    // a card played or a pass: the Action Phase, in a game without the sequence of play (it has
+    // no phase lines; with it, a card may be played in the Diplomacy too)
+    if (!p && !struck && !seqOn && (PLAY.has(e.action_type) || e.action_type === 'player_passed') && phase !== 'end'
+        && !outOfTurn(d)) p = 'action';
+    if (p && PHASES[p].rank > PHASES[phase].rank) { phase = p; imp = null; waiting = true; }
+    let start = false;
+    if (phase === 'action' && !struck) {
+      if (PLAY.has(e.action_type)) {
+        const oot = outOfTurn(d);
+        if (oot) start = false;
+        else if (!imp || imp.closed || imp.faction !== d.faction) start = true;
+        // the same power's second card in an open impulse: a new impulse without the sequence
+        // (no impulse ends written); with it, a card of the same impulse (the CP Chain)
+        else start = !imp.cp;
+        if (!start && imp && imp.start !== e) imp.others.push(e);    // a response, a card chained
+      } else if (e.action_type === 'player_passed') {
+        if (imp && !imp.closed && imp.faction === d.faction && d.auto) imp.autoPass = true;
+        else start = true;
+      } else if (imp && e.action_type === 'ie_seq_impulse' && imp.faction === d.faction) {
+        imp.cp = true;                      // the sequence counted the card as this impulse's
+      } else if (imp && e.action_type === 'ie_seq_impulse_end') {
+        imp.closed = imp.done = true; imp.cpLeft = d.lost;
+      }
+    }
+    if (start) {
+      impN += 1; waiting = false;
+      const idx = ORDER.indexOf(d.faction);
+      if (prevIdx === null) round = 1;
+      else if (idx <= prevIdx) round += 1;
+      prevIdx = idx;
+      imp = open({ id: `t${turn}-i${impN}`, turn, phase, kind: 'impulse', n: round, seq: impN, faction: d.faction, start: e,
+        extra: [], others: [], lines: [], closed: e.action_type === 'player_passed' });
+    } else if (waiting && !(ENDS[e.action_type] && PHASES[ENDS[e.action_type]].rank <= PHASES[phase].rank)) {
+      waiting = false;
+      phaseGroup(phase);
+    }
+    cur.lines.push(e);
+    const end = !struck && ENDS[e.action_type];
+    if (end && PHASES[end].rank > PHASES[phase].rank) { phase = end; imp = null; waiting = true; }
+  }
+  return groups.filter(g => g.lines.length);
+}
+
+const LABEL = { germany: 'Germany', uk: 'UK', france: 'France', austria: 'Austria-Hungary', russia: 'Russia',
+  ottoman: 'Ottoman Empire', moderator: 'Moderator' };
+// the counters' colours (ie-board.json); Russia's white darkened to be seen on the page
+const COLOR = { germany: '#4a4a4a', uk: '#b3262b', france: '#1f6fb0', austria: '#d9a514', russia: '#9b9480', ottoman: '#1d7a3a' };
+
+export const IE_JOURNAL = {
+  levels: LEVELS, levelOf: ieLevelOf, group: groupIeJournal, label: LABEL, color: COLOR,
+  phaseLabel: (p) => (PHASES[p] || { label: p }).label,
+  phaseNote: (g) => (g.turn === 1 && g.phase === 'prep' ? 'and the setup' : ''),
+  impulseSummary: (g, tagCard) => impulseSummary(g, tagCard, LABEL),
+  isPlay: (t) => PLAY.has(t),
+};

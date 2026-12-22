@@ -231,8 +231,17 @@ export function groupTmJournal(entries, { isStruck = () => false } = {}) {
 }
 
 // ── Drawing ─────────────────────────────────────────────────────────────────────────────
-const LABEL = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France', moderator: 'Moderator' };
-const COLOR = { muslim: '#2e7d32', portugal: '#8e1f4f', spain: '#c9a227', france: '#1565c0' };
+const TM_LABEL = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France', moderator: 'Moderator' };
+const TM_COLOR = { muslim: '#2e7d32', portugal: '#8e1f4f', spain: '#c9a227', france: '#1565c0' };
+// What a game's journal is made of. TM's is the default; IE gives its own (ie-journal.js,
+// 22 Dec 2026): its levels, its grouping by phase and impulse, its powers and their colours.
+const TM_SCHEME = {
+  levels: LEVELS, levelOf, group: groupTmJournal, label: TM_LABEL, color: TM_COLOR,
+  phaseLabel: (p) => PHASES[p].label,
+  phaseNote: (g) => (g.turn === 1 && g.phase === 'draw' ? 'and the setup' : ''),
+  impulseSummary: (g, tagCard) => impulseSummary(g, tagCard, TM_LABEL),
+  isPlay: (t) => PLAY.has(t),
+};
 const _open = new Map();      // `${gameId}:${groupId}` → true/false, chosen by hand (this visit)
 const _older = new Set();     // games whose earlier turns are shown
 const SHOWN_TURNS = 2;        // the current turn and the one before; the rest behind a button
@@ -240,9 +249,9 @@ const SHOWN_TURNS = 2;        // the current turn and the one before; the rest b
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
-function power(f) {
+function power(f, sc = TM_SCHEME) {
   if (!f) return '';
-  return `<span class="tmj-power" style="--pc:${COLOR[f] || '#888'}"><span class="tmj-dot"></span>${esc(LABEL[f] || f)}</span>`;
+  return `<span class="tmj-power" style="--pc:${sc.color[f] || '#888'}"><span class="tmj-dot"></span>${esc(sc.label[f] || f)}</span>`;
 }
 
 export function readLevel(gameId) {
@@ -254,7 +263,7 @@ function saveLevel(gameId, v) {
 }
 
 // The summary of an impulse for its header (HTML): who, the card, the CP.
-function impulseSummary(g, tagCard) {
+export function impulseSummary(g, tagCard, LABEL = TM_LABEL) {
   const d = g.start.action_data || {};
   const card = (x) => tagCard(x, `<strong>${esc(x.action_data?.card_name || 'a card')}</strong>`);
   let s;
@@ -276,17 +285,19 @@ function impulseSummary(g, tagCard) {
  * Draws the journal of a TM game into `box` (it empties it).
  *   entries    the journal, oldest first (already without the lines left out)
  *   opts       { gameId, buildLine(e) → element, isNew(e) → bool, isStruck(seq) → bool,
- *                tagCard(e, html) → html, onLevel(level) }
+ *                tagCard(e, html) → html, onLevel(level), scheme (another game's: ie-journal.js) }
  */
 export function renderTmJournal(box, entries, opts) {
-  const { gameId, buildLine, isNew = () => false, isStruck = () => false, tagCard = (e, h) => h, onLevel } = opts;
+  const { gameId, buildLine, isNew = () => false, isStruck = () => false, tagCard = (e, h) => h, onLevel,
+    scheme: sc = TM_SCHEME } = opts;
+  const lvlOf = sc.levelOf;
   const level = readLevel(gameId);
   box.innerHTML = '';
   const bar = document.createElement('div');
   bar.className = 'tmj-levels';
   bar.setAttribute('role', 'group');
   bar.setAttribute('aria-label', 'Detail of the journal');
-  bar.innerHTML = `<span class="tmj-levels-label">Detail</span>` + LEVELS.map(l =>
+  bar.innerHTML = `<span class="tmj-levels-label">Detail</span>` + sc.levels.map(l =>
     `<button type="button" class="tmj-level${l.id === level ? ' is-on' : ''}" data-level="${l.id}" aria-pressed="${l.id === level}" title="${esc(l.title)}">${l.label}</button>`).join('');
   box.appendChild(bar);
   bar.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
@@ -296,7 +307,7 @@ export function renderTmJournal(box, entries, opts) {
     if (onLevel) onLevel(v); else renderTmJournal(box, entries, opts);
   }));
 
-  const groups = groupTmJournal(entries, { isStruck });
+  const groups = sc.group(entries, { isStruck });
   const list = document.createElement('div');
   list.className = 'tmj-list';
   box.appendChild(list);
@@ -332,23 +343,23 @@ export function renderTmJournal(box, entries, opts) {
   }
 
   function groupEl(g, newest) {
-    const vis = g.lines.filter(e => levelOf(e.action_type) <= level);
+    const vis = g.lines.filter(e => lvlOf(e.action_type) <= level);
     const fresh = vis.filter(isNew).length;
     const k = `${gameId}:${g.id}`;
     const isOpen = _open.has(k) ? _open.get(k) : newest;
     const det = document.createElement('details');
     det.className = `tmj-group tmj-${g.kind}${newest ? ' is-current' : ''}`;
     det.dataset.group = g.id;
-    if (g.faction) det.style.setProperty('--pc', COLOR[g.faction] || '#888');
+    if (g.faction) det.style.setProperty('--pc', sc.color[g.faction] || '#888');
     let head;
     if (g.kind === 'impulse') {
       const over = g.done || (!newest && g.start.action_type !== 'player_passed');
       const state = over ? `<span class="tmj-state" title="Impulse over${g.cpLeft ? `: ${g.cpLeft} CP unspent` : ''}">✔</span>`
         : (newest && !g.closed ? '<span class="tmj-state is-live" title="The impulse is still going">now</span>' : '');
-      head = `<span class="tmj-n">Impulse ${g.n}</span> ${power(g.faction)} <span class="tmj-sum">${impulseSummary(g, tagCard)}</span>${state}`;
+      head = `<span class="tmj-n">Impulse ${g.n}</span> ${power(g.faction, sc)} <span class="tmj-sum">${sc.impulseSummary(g, tagCard)}</span>${state}`;
     } else {
-      head = `<span class="tmj-n">${esc(PHASES[g.phase].label)}</span>`
-        + (g.turn === 1 && g.phase === 'draw' ? ' <span class="tmj-sum">and the setup</span>' : '');
+      const note = sc.phaseNote(g);
+      head = `<span class="tmj-n">${esc(sc.phaseLabel(g.phase))}</span>` + (note ? ` <span class="tmj-sum">${esc(note)}</span>` : '');
     }
     const count = vis.length === g.lines.length ? `${vis.length}` : `${vis.length}/${g.lines.length}`;
     det.innerHTML = `<summary class="tmj-head"><span class="tmj-title">${head}</span>`
@@ -366,7 +377,7 @@ export function renderTmJournal(box, entries, opts) {
       }
       for (const e of vis) {                                   // in the order they happened
         // the Summary leaves out the notes typed with a card: they may not match what was done
-        const x = level === KEY && PLAY.has(e.action_type) && (e.action_data || {}).notes
+        const x = level === KEY && sc.isPlay(e.action_type) && (e.action_data || {}).notes
           ? Object.assign({}, e, { action_data: Object.assign({}, e.action_data, { notes: '' }) }) : e;
         lines.appendChild(buildLine(x));
       }

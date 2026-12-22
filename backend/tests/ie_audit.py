@@ -24,7 +24,8 @@ Findings:
   MENU       the menu offers an option the same action refuses (P1)
   ILLEGAL    a probe the rules forbid that "enforce" accepted (a card out of turn)
   STUCK      the sequence waits for nobody, or the turn does not move on
-  LEAK       a card in some hand shows in the public sequence (P13)
+  LEAK       a card in some hand shows in the public sequence (P13), or the dice tray
+             (GET /last-roll) shows anything but dice
   INVARIANT  the sequence's own state breaks a rule (a power active that passed for good...)
 """
 import argparse
@@ -103,6 +104,19 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             for c in cs:
                 if c["id"] in seen:
                     find("LEAK", f"{f}'s card {c['id']} in the public sequence")
+
+    def tray(who):
+        # the dice tray (22 Dec 2026): dice only, never a random pick over a hand (P13)
+        r = call(who, "GET", f"/games/{gid}/last-roll", params={"n": 20})
+        if r.status_code >= 300:
+            find("CRASH", f"the dice tray: {r.status_code} {r.text[:160]}")
+            return
+        for roll in r.json().get("rolls", []):
+            for g in roll.get("groups", []):
+                sides = g.get("sides", 6)
+                if set(g) - {"why", "dice", "sides"} or not all(isinstance(v, int) and 1 <= v <= sides for v in g.get("dice", [])):
+                    find("LEAK", f"the dice tray shows more than dice: {json.dumps(g)[:160]}")
+        stats["tray"] += 1
 
     def diplomacy():
         for _ in range(20):
@@ -225,6 +239,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         for f in POWERS:
             call(seat[f], "POST", f"/games/{gid}/ie/militarism", params={"faction": f}, json={"kind": "army"})
         check(seq())
+        tray(seat[POWERS[t % len(POWERS)]])
         r = call("admin", "POST", f"/games/{gid}/advance-turn")
         if r.status_code >= 300:
             find("STUCK", f"turn {t}: the moderator cannot advance: {r.text[:160]}")

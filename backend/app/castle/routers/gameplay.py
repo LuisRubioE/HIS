@@ -2455,23 +2455,49 @@ def _tm_rolls(cmd) -> List[dict]:
     return groups
 
 
-@router.get("/games/{game_id}/tm/last-roll")
-def tm_last_roll(
-    game_id: int, n: int = Query(5, ge=1, le=20),
-    db: Session = Depends(get_db),
-    current_user: his_models.User = Depends(get_castle_user),
-):
-    """The latest rolls of the game, for the dice tray (the owner, 22 Dec 2026: "the dice are
-    lost in the journal"). Each roll: the command that made it, who, when, its journal lines,
-    and its dice grouped by what they were for."""
-    game = _tm_participant(db, game_id, current_user)
+# The dice tray of the other games (22 Dec 2026, IE first): the rules' own dice, whose "why"
+# starts with the game's prefix ("IE 18.4 land battle ..."), and the free dice roller's
+# (routers/games.py roll_dice: its "why" is the comment typed with it, which the journal
+# shows anyway). Any number of sides; "sides" is given when not 6.
+_ROLL_PREFIX = {"ie": "IE"}
+_FREE_ROLL_VERB = "games.roll_dice"
+
+
+def _game_rolls(cmd, code: str) -> List[dict]:
+    if code == "tm":
+        return _tm_rolls(cmd)
+    prefix = _ROLL_PREFIX.get(code)
+    free = (cmd.verb or "") == _FREE_ROLL_VERB
+    groups: List[dict] = []
+    for d in cmd.rng_draws or []:
+        if not isinstance(d, (list, tuple)) or len(d) < 3:
+            continue
+        why, kind, v = str(d[0] or ""), str(d[1] or ""), d[2]
+        if not kind.startswith("d") or not kind[1:].isdigit() or not isinstance(v, int):
+            continue
+        if not (free or (prefix and why.startswith(prefix))):
+            continue
+        sides = int(kind[1:])
+        g = {"why": why or "Dice roll", "dice": [v]}
+        if sides != 6:
+            g["sides"] = sides
+        if groups and groups[-1]["why"] == g["why"] and groups[-1].get("sides") == g.get("sides"):
+            groups[-1]["dice"].append(v)
+        else:
+            groups.append(g)
+    return groups
+
+
+def _last_rolls(db: Session, game, n: int) -> dict:
+    """The latest rolls of a game, newest first: the command that made each, who, when,
+    its journal lines and its dice grouped by what they were for."""
     cmds = (db.query(castle_models.CastleCommand)
             .filter(castle_models.CastleCommand.game_id == game.id, castle_models.CastleCommand.rng_draws.isnot(None))
             .order_by(castle_models.CastleCommand.seq.desc()).limit(200).all())
     out = []
     names: Dict[int, str] = {}
     for c in cmds:
-        groups = _tm_rolls(c)
+        groups = _game_rolls(c, game.game_type_code)
         if not groups:
             continue
         if c.actor_user_id and c.actor_user_id not in names:
@@ -2483,6 +2509,33 @@ def tm_last_roll(
         if len(out) >= n:
             break
     return {"rolls": out}
+
+
+@router.get("/games/{game_id}/tm/last-roll")
+def tm_last_roll(
+    game_id: int, n: int = Query(5, ge=1, le=20),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The latest rolls of the game, for the dice tray (the owner, 22 Dec 2026: "the dice are
+    lost in the journal")."""
+    return _last_rolls(db, _tm_participant(db, game_id, current_user), n)
+
+
+@router.get("/games/{game_id}/last-roll")
+def last_roll(
+    game_id: int, n: int = Query(5, ge=1, le=20),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The dice tray of any game with one (TM, IE): the same answer as /tm/last-roll, with
+    each game's own rolls (_game_rolls)."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code not in ("tm", *_ROLL_PREFIX):
+        raise HTTPException(400, "This game has no dice tray")
+    if not any(p.user_id == current_user.id for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    return _last_rolls(db, game, n)
 
 
 class _TmAssaultIn(BaseModel):
