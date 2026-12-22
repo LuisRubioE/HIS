@@ -99,7 +99,12 @@ export function foldCpLines(entries) {
       break;
     }
   }
-  return out.filter((_, i) => !gone.has(i));
+  const kept = out.filter((_, i) => !gone.has(i));
+  // "The ships enter X" right after "moves ... at sea: Y → X" of the same naval move says it twice
+  // (the owner, 22 Dec 2026); it stays when something came between (Torrential Rains)
+  const same = (a, b) => (a.action_data || {}).id === (b.action_data || {}).id;
+  return kept.filter((e, i) => !(e.action_type === 'tm_naval_enter' && i > 0
+    && kept[i - 1].action_type === 'tm_naval_start' && same(kept[i - 1], e)));
 }
 
 // ── The phases of a turn, in order (a line never takes the group back to an earlier one) ──

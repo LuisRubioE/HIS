@@ -12,7 +12,7 @@ import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=4';
-import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=3';
+import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=4';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
@@ -2722,7 +2722,8 @@ function renderObserverLog(entries) {
       content = formatLogEntry(e);
     }
     // TM: the CP of an action folded into its line (tm-journal.js foldCpLines)
-    if (e._cp) content = `${factionTag(e._cp.faction)} spends ${e._cp.cp ?? '?'} CP (${esc(e._cp.label || e._cp.action || 'an action')}): ${content}`;
+    if (e._cp) content = e._cp.joins ? `${factionTag(e._cp.faction)}, part of the Naval Move under way (no further CP): ${content}`
+      : `${factionTag(e._cp.faction)} spends ${e._cp.free ? 'no CP, a free' : `${e._cp.cp ?? '?'} CP,`} ${esc(e._cp.label || e._cp.action || 'an action')}: ${content}`;
     content = `${actionEmoji(e.action_type)} ${content}`;
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -10068,7 +10069,8 @@ function renderLog(entries) {
       content = formatLogEntry(e);
     }
     // TM: the CP of an action folded into its line (tm-journal.js foldCpLines)
-    if (e._cp) content = `${factionTag(e._cp.faction)} spends ${e._cp.cp ?? '?'} CP (${esc(e._cp.label || e._cp.action || 'an action')}): ${content}`;
+    if (e._cp) content = e._cp.joins ? `${factionTag(e._cp.faction)}, part of the Naval Move under way (no further CP): ${content}`
+      : `${factionTag(e._cp.faction)} spends ${e._cp.free ? 'no CP, a free' : `${e._cp.cp ?? '?'} CP,`} ${esc(e._cp.label || e._cp.action || 'an action')}: ${content}`;
     content = `${actionEmoji(e.action_type)} ${content}`;
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>

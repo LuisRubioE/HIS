@@ -1818,3 +1818,12 @@ estaba tomada de antemano.
   que ya se movió abre el segundo, también gratis, sin pulsar nada. El menú decía «free (1 left)», que se leía como
   «te queda un movimiento». Ahora dice «free: 1 more Naval Move» y, mientras hay un Naval Move abierto, una línea
   «⚓ Naval Move under way» lo explica.
+
+## 64. TM: una línea por movimiento naval en el diario (22 de diciembre)
+
+Un movimiento naval escribía «Portugal moves 2NS Portugal + Lion of the Seas at sea: Lisbon → Portuguese Coast» y,
+en seguida, «The ships enter Portuguese Coast». Entre las dos solo cabe la ventana de Torrential Rains; si nadie la
+juega, la segunda repite la primera. `foldCpLines` (tm-journal.js) la oculta cuando va justo después del inicio del
+mismo movimiento; si algo pasó en medio, se queda. Es presentación, así que vale también para los diarios viejos.
+La línea de PC fundida dice ahora qué fue: «part of the Naval Move under way (no further CP)» para un barco que se une
+al Naval Move abierto, o «no CP, a free …» para una acción gratis de un evento, en vez de «spends 0 CP».
