@@ -386,7 +386,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
     mismo veredicto que el POST). `ie-build.js` (nuevo) lo pinta en el panel del espacio de `ie-map.js` (un
     hueco y una llamada); un clic lo hace: la ficha aparece en el mapa exactamente como puesta a mano
     (`{kind:'piece', type, space, face?}`, cara 1 si reducida), se gastan los CP y queda una línea
-    `ie_build` en el diario. El menú del impulso (`ie-impulse.js`) ofrece lo mismo agrupado por acción, con
+    en el diario (`ie_recruit`, `ie_fleet`, `ie_fort` o `ie_ef`). El menú del impulso (`ie-impulse.js`) ofrece lo mismo agrupado por acción, con
     un desplegable de qué y dónde.
   - El menú ya no ofrece **declarar** reclutamiento, flota, fuerte ni EF (son acciones propias); el POST
     `spend` con esas acciones se sigue aceptando igual, así que `ie_seq_3turns.json` se repite idéntico.

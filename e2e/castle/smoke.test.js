@@ -442,7 +442,7 @@ async function checkIeBuild(page, who) {
     .some(m => m.type === 'germany_army_3' && m.space === 'berlin' && m.face === 1), 'IE: the army recruited on the map (API)');
   assert.equal((await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left, before - 1, 'IE: 1 CP spent from the impulse');
   const log = await api(who, 'GET', `/games/${gid}/log`);
-  assert.ok(log.some(e => e.action_type === 'ie_build' && /recruited Germany 3rd Army/.test(e.action_data.text)), 'IE: one journal line');
+  assert.ok(log.some(e => e.action_type === 'ie_recruit' && /recruited Germany 3rd Army/.test(e.action_data.text)), 'IE: one journal line');
   // the panel, still open, has the server's new answer: the army is there, a step may go back on it
   await page.locator('.ie-place-panel .ie-build-here .ie-build-do', { hasText: /a step on Germany 3rd Army/ }).first()
     .waitFor({ timeout: 20000 });

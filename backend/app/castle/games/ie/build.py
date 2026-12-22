@@ -1,6 +1,7 @@
 """Imperial Elegy, phase IE-2 (part a): the BUILD side of the peacetime CP actions
 (docs/CASTLE_IE_REGLAS_DISENO.md, section 7, IE-2), as real server actions that
-change the map and spend from the impulse's CP ledger. Until IE-2 the player only
+change the map and spend from the impulse's CP ledger, with one journal line each (ie_recruit, ie_fleet, ie_fort, ie_ef).
+Until IE-2 the player only
 declared these lines ("spend"); in a game with the sequence (ie_seq) they are now
 actions of their own, and the ledger line is the server's.
 
@@ -757,7 +758,7 @@ def apply(kind: str) -> Callable:
         verb = item["verb"]
         st, line = SEQ.spend(st, c.power, kind, item["cost"], f"{verb[0]} {item['text']}")
         DB.save(c.db, c.game, st)
-        DB.log(c.db, c.game, c.uid, c.uname, "ie_build",
+        DB.log(c.db, c.game, c.uid, c.uname, f"ie_{kind}",
                {"faction": c.power, "kind": kind, "what": item["what"], "space": item["space"],
                 "counter": item["counter"], "cp": item["cost"], "left": SEQ.cp_left(st),
                 "text": f"{verb[1]} {item['text']}", **({"from": item["from"]} if item.get("from") else {})})

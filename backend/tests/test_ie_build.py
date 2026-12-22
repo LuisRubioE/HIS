@@ -119,7 +119,7 @@ def test_recruit_from_the_map_puts_the_army_there_and_spends_the_cp(new_game, ad
     assert len(ms) == before + 1
     assert {"kind": "piece", "type": "germany_army_3", "space": "berlin"} in ms      # full: no face, as by hand
     assert _left(db, gid) == 8
-    lines = _journal(db, gid, "ie_build")
+    lines = _journal(db, gid, "ie_recruit")
     assert len(lines) == 1 and lines[0].action_data["text"].startswith("recruited Germany 3rd Army (2 steps) in Berlin")
     led = _gv(db, gid)["ie_seq"]["impulse"]["cp"]["lines"]
     assert led[-1]["kind"] == "recruit" and led[-1]["cp"] == 2
@@ -359,4 +359,4 @@ def test_a_game_without_the_sequence_is_untouched(new_game, admin_api, player_ap
     before = _markers(db, gid)
     r = _act(ge, gid, "germany", "recruit", ok=False, what="army", space="berlin", steps=2)
     assert r.status_code == 400 and "sequence is off" in r.json()["detail"]
-    assert _markers(db, gid) == before and not _journal(db, gid, "ie_build")
+    assert _markers(db, gid) == before and not _journal(db, gid, "ie_recruit")
