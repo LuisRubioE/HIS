@@ -41,12 +41,14 @@ def test_every_card_has_its_picture_or_a_reason():
     assert set(missing) == {"IE-082", "IE-222"}
     assert all(len(why) > 20 for why in missing.values())
     files = {f for f in os.listdir(PICS) if f.endswith(".webp")}
-    assert files == {f"{nid}.webp" for nid in cards}, "a picture without its card, or a card without its file"
+    # the two the module lacks are made from its own cards (scripts/ie/recreate_missing.py)
+    assert set(MAPPING["recreated"]) == set(missing)
+    assert files == {f"{nid}.webp" for nid in set(cards) | set(MAPPING["recreated"])}, "a picture without its card, or a card without its file"
 
 
 def test_the_pictures_are_small_webps():
     total = 0
-    for nid in MAPPING["cards"]:
+    for nid in list(MAPPING["cards"]) + list(MAPPING["recreated"]):
         path = os.path.join(PICS, f"{nid}.webp")
         head = open(path, "rb").read(16)
         assert head[:4] == b"RIFF" and head[8:12] == b"WEBP", nid
@@ -80,7 +82,7 @@ def test_each_picture_is_its_card_by_number_and_name():
 def test_the_page_knows_which_cards_have_no_picture():
     m = re.search(r"const IE_NO_PIC = new Set\(\[([^\]]*)\]\)", SHELL)
     assert m, "ie-shell.js IE_NO_PIC"
-    assert set(re.findall(r"'(IE-\d{3})'", m.group(1))) == set(MAPPING["missing"])
+    assert set(re.findall(r"'(IE-\d{3})'", m.group(1))) == set(MAPPING["missing"]) - set(MAPPING["recreated"])
     # ieCardPic's ranges cover exactly the catalogue's numbers
     nums = sorted(int(n[3:]) for n in BY_ID)
     assert [n for n in nums if n <= 112] == list(range(1, 113))

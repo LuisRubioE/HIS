@@ -80,12 +80,13 @@ async function api(who, method, p, body) {
 // IE, the printed cards (img/ie-cards, from the official Vassal module; 22 Dec 2026), as TM's:
 // a card of the hand shows its picture, open and closed, and a card named on the page shows it
 // on hover. The test catalogue is synthetic (no picture): the hand's answer is given two of the
-// real numbers here, one with a picture (IE-018) and one the module has none of (IE-082).
+// real numbers here, one with a picture (IE-018) and one with none (IE-150, no card has it; IE-082 and
+// IE-222, missing from the module, are made by scripts/ie/recreate_missing.py).
 async function checkIeCardPictures(page) {
   const gid = M.games.ie.id;
   const hand = await api('p1', 'GET', `/games/${gid}/hand`);
   assert.ok(hand.length >= 2, 'IE: the seat holds cards');
-  const real = ['IE-018', 'IE-082'];
+  const real = ['IE-018', 'IE-150'];
   await page.route(new RegExp(`/api/castle/games/${gid}/hand(\\?|$)`), async (route) => {
     const res = await route.fetch();
     const body = await res.json();
@@ -101,7 +102,7 @@ async function checkIeCardPictures(page) {
   assert.equal(await pic.locator('img').getAttribute('src'), '/castle/static/img/ie-cards/IE-018.webp');
   await page.waitForFunction((sel) => { const i = document.querySelector(sel); return i && i.complete && i.naturalWidth > 0; },
     `${dock} .tm-dock-card[data-iecard="IE-018"] img`, { timeout: 10000 });
-  const none = page.locator(`${dock} .tm-dock-card[data-iecard="IE-082"]`);
+  const none = page.locator(`${dock} .tm-dock-card[data-iecard="IE-150"]`);
   assert.ok(!(await none.evaluate(n => n.classList.contains('has-pic'))), 'IE: no picture, its name on the face');
   assert.equal(await none.locator('img').count(), 0);
   // the card open: the picture large (the row at the foot of the window, so it opens above)

@@ -143,8 +143,9 @@ async function impulseStrip(bar, game, ctx, seq) {
 // nobody a card the page hides from them. A card the module has no picture of (IE_NO_PIC), or a
 // picture that fails to load, shows the catalogue's name, kind, CP and text instead.
 const IE_CARD_RE = /\bIE-(\d{3})\b/;
-// KEEP IN SYNC with scripts/ie/data/ie-card-images.json ("missing")
-const IE_NO_PIC = new Set(['IE-082', 'IE-222']);
+// KEEP IN SYNC with scripts/ie/data/ie-card-images.json ("missing" less "recreated": IE-082 and
+// IE-222 are missing from the module and made by scripts/ie/recreate_missing.py)
+const IE_NO_PIC = new Set([]);
 // img/ie-cards holds IE-001 … IE-112 (action and home cards), IE-201 … IE-249 (National
 // Goals) and IE-301 … IE-310 (Great War), but for IE_NO_PIC. '' when there is none.
 export function ieCardPic(nid) {

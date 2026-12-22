@@ -121,7 +121,8 @@ def main():
         sys.exit('\n'.join(problems))
     json.dump({'_source': 'Imperial Elegy Vassal module ie110b4.vmod (1.1.0-b4), images/ and buildFile.xml; '
                           'written by scripts/ie/ie_cards.py',
-               'cards': rows, 'missing': MISSING}, open(MAP, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+               'cards': rows, 'missing': MISSING,
+               'recreated': json.load(open(MAP, encoding='utf-8')).get('recreated', {}) if os.path.exists(MAP) else {}}, open(MAP, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     print(f'{len(rows)} pictures, {len(MISSING)} missing, of {len(CATALOG)} cards')
 
 
