@@ -2,7 +2,9 @@
 own routes, with the sequence on and its rules in "enforce", to find a state with
 nobody to wait for, a menu that offers what the server refuses, an illegal play
 that the server accepts, or a hand that leaks. The skeleton of phase IE-1: it plays
-and passes; IE-2 makes it recruit, IE-5 declare wars.
+and passes; IE-2b places and removes influence and diplomacy, works the MPIT, makes
+and breaks minor alliances and takes Austria's special actions (all in "enforce");
+IE-2 makes it recruit, IE-5 declare wars.
 
     cd backend && python -m tests.ie_audit --games 2 --turns 3 [--seed 1] [--synthetic]
 
@@ -39,6 +41,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 POWERS = ["germany", "uk", "france", "austria", "russia", "ottoman"]
+INFLUENCE = {"influence_place", "diplomacy_place", "influence_remove", "diplomacy_remove", "mpit", "minor_alliance",
+             "minor_alliance_remove", "au_grant_rights", "au_citizenship", "au_incorporate"}     # IE-2b
 
 
 def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: dict, max_steps: int = 400) -> dict:
@@ -131,6 +135,20 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             find("MENU", f"refused with another reason: {r.json().get('detail')} / {o['why']}")
         stats["probes"] += 1
 
+    def probe_influence(f, m):
+        """ILLEGAL and MENU: an influence option the menu refuses must be refused, and
+        with the same reason (in "enforce", P1)."""
+        refused = [o for o in m.get("options", []) if o.get("group") in INFLUENCE and not o["ok"]]
+        if not refused:
+            return
+        o = rnd.choice(refused)
+        r = act(f, o["kind"], **o["args"])
+        if r.status_code < 300:
+            find("ILLEGAL", f"{f}: refused {o['kind']} {o['args']} was accepted ({o['why']})")
+        elif r.json().get("detail") != o["why"]:
+            find("MENU", f"{f}: {o['kind']} refused with another reason: {r.json().get('detail')} / {o['why']}")
+        stats["influence_probes"] += 1
+
     start = game()["current_turn"]
     for _turn in range(turns):
         t = game()["current_turn"]
@@ -171,6 +189,16 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 if extra and rnd.random() < 0.25:
                     take(f, rnd.choice(extra))
                     continue
+                # IE-2b: an influence action the menu offers (its CP are within the impulse's)
+                infl = [o for o in ok if o.get("group") in INFLUENCE and o.get("cp", 0) <= left]
+                if infl and rnd.random() < 0.5:
+                    k = rnd.choice(sorted({o["kind"] for o in infl}))      # a kind, then one of its targets
+                    o = rnd.choice([o for o in infl if o["kind"] == k])
+                    stats[f"influence:{o['kind']}"] += 1
+                    take(f, o)
+                    continue
+                if rnd.random() < 0.15:
+                    probe_influence(f, m)
                 spends = [o for o in ok if o["kind"] == "spend" and 0 < o["args"]["cp"] <= left]
                 if spends and rnd.random() < 0.6:
                     take(f, rnd.choice(spends))
@@ -242,7 +270,7 @@ def new_game(api, users, seat, enforce: bool = True, name: str = "ie audit") -> 
     gid = r.json()["id"]
     if enforce:
         api("admin", "POST", f"/games/{gid}/ie/seq/switch",
-            json={"rules": {"order": "enforce", "cp": "enforce"}}).raise_for_status()
+            json={"rules": {"order": "enforce", "cp": "enforce", "influence": "enforce"}}).raise_for_status()
     return gid
 
 

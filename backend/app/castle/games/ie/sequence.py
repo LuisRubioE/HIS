@@ -33,6 +33,10 @@ game_variables.ie_rules:
           chosen before the Action Phase, the saved card (A-2 to A-7, A-14, B-6)
   cp      the CP ledger: spending more than the impulse has, the CP Chain (12.14)
           and Industrialization (12.13) limits
+  influence  IE-2b (influence.py): influence and diplomacy markers, the MPIT, minor
+          alliances, Austria's special actions (12.5 to 12.9, 33.4). Not in
+          DEFAULT_RULES, so that new games store what they stored before; mode()
+          reads it as "warn" when a game has not set it
 and two table settings: saved_card (IE-R20) and the prep discard window (IE-R21).
 """
 import copy
@@ -42,7 +46,7 @@ ORDER = ("germany", "uk", "france", "austria", "russia", "ottoman")       # 4.3
 PHASES = ("prep", "diplomacy", "action", "end")
 KEY = "ie_seq"
 RULES_KEY = "ie_rules"
-GROUPS = ("order", "cp")
+GROUPS = ("order", "cp", "influence")
 MODES = ("off", "warn", "enforce")
 VERSION = 1
 

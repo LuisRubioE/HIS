@@ -15,7 +15,9 @@ IE-1 holds the sequence's own actions:
   home_card       the Home Card kept for the turn, the other discarded face down (11.2)
   event_resolved  a discarded mandatory event resolved (9.1.4)
   war_over        a war declared in an impulse is over (IE-R19 says who follows)
-IE-2 adds the CP actions of 12.1 to the same registry.
+IE-2 adds the CP actions of 12.1 to the same registry; influence.py (IE-2b) holds
+the influence, diplomacy, MPIT, minor alliance and Austrian actions, and the options
+of one place of the boards for the map's panel (place_menu).
 
 Every `why_not` returns problems ({rule, group, severity, msg}, sequence.py);
 sequence.judge turns them into a refusal or warnings by the game's rule modes.
@@ -23,6 +25,7 @@ sequence.judge turns them into a refusal or warnings by the game's rule modes.
 from typing import Callable, Dict, List, NamedTuple, Optional
 
 from ... import models as cm
+from . import influence as INF
 from . import sequence as SEQ
 from . import sequence_db as DB
 
@@ -177,7 +180,8 @@ def end_impulse_apply(c: Ctx, args: dict) -> dict:
 
 
 def spend_why_not(c: Ctx, args: dict) -> List[dict]:
-    return SEQ.spend_problems(c.st(), c.power, args.get("action"), args.get("cp"))
+    return SEQ.spend_problems(c.st(), c.power, args.get("action"), args.get("cp")) + \
+        INF.spend_declared_problem(c.gv, args.get("action"))
 
 
 def spend_apply(c: Ctx, args: dict) -> dict:
@@ -313,6 +317,8 @@ ACTIONS: Dict[str, Action] = {
                              "Discarded mandatory event resolved (9.1.4)"),
     "war_over": Action(war_over_why_not, war_over_apply, ("action",), "The war is over (IE-R19)"),
 }
+# IE-2b: influence and diplomacy, the MPIT, minor alliances, Austria's special actions
+ACTIONS.update({k: Action(w, a, ("action",), INF.KINDS[k][1]) for k, (w, a) in INF.ACTIONS.items()})
 
 
 def verdict(c: Ctx, kind: str, args: dict):
@@ -341,6 +347,16 @@ def act(c: Ctx, kind: str, args: dict) -> dict:
     return dict(out or {}, kind=kind, warnings=warnings)
 
 
+def place_menu(c: Ctx, place: str) -> dict:
+    """The actions of one place of the boards (a map space, a cell of the MPIT, a box of a
+    player display), for the map's panel: each judged as the menu and the POST judge it (P1)."""
+    o = SEQ.open_impulse(c.st())
+    return {"on": True, "power": c.power, "place": place,
+            "left": SEQ.cp_left(c.st()) if o and o.get("active") == c.power else None,
+            "options": [_option(c, x["kind"], x["args"], x["label"], cp=INF.cost_of(c, x["kind"], x["args"]),
+                                group=x["kind"]) for x in INF.place_options(c, place)]}
+
+
 def _option(c: Ctx, kind: str, args: dict, label: str, **extra) -> dict:
     why, warnings = verdict(c, kind, args)
     return dict({"kind": kind, "args": args, "label": label, "ok": why is None, "why": why, "warn": warnings}, **extra)
@@ -356,7 +372,12 @@ def menu(c: Ctx) -> dict:
     out.append(_option(c, "pass", {"for_good": True}, "Pass for the rest of the Action Phase"))
     out.append(_option(c, "end_impulse", {}, "End impulse (CP not spent are lost)"))
     for k, (name, lo, hi) in SEQ.ACTIONS.items():
+        if INF.spend_declared_problem(c.gv, k):
+            continue                    # IE-2b: an action of its own (below)
         out.append(_option(c, "spend", {"action": k, "cp": lo if lo else 1}, name, low=lo, high=hi))
+    for o in INF.candidates(c):
+        out.append(_option(c, o["kind"], o["args"], o["label"], cp=INF.cost_of(c, o["kind"], o["args"]),
+                           group=o["kind"]))
     out.append(_option(c, "chain", {}, ACTIONS["chain"].label))
     out.append(_option(c, "use_chain", {}, ACTIONS["use_chain"].label))
     out.append(_option(c, "industrialize", {}, ACTIONS["industrialize"].label))
