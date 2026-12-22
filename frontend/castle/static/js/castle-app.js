@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=121';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=122';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=164';
 import { renderIeMap, ieBusy } from './ie-map.js?v=24';
 import { renderIeImpulse } from './ie-impulse.js?v=1';
@@ -1893,11 +1893,13 @@ async function _tmEndImpulse(game) {
 }
 
 let _quietReloadTimer = null;
-function _quietReloadWhenIdle(delay) {
+function _quietReloadWhenIdle(delay, token = null) {
   clearTimeout(_quietReloadTimer);
   _quietReloadTimer = setTimeout(async () => {
     if (!currentGameId || qs('#screen-game')?.hidden) return;
-    if (_userBusy() || _gameRefreshing) { _quietReloadWhenIdle(3000); return; }
+    // the page has drawn that very state meanwhile (its own write's reload): nothing to do
+    if (token && token === _syncToken) return;
+    if (_userBusy() || _gameRefreshing) { _quietReloadWhenIdle(3000, token); return; }
     const typed = _typedSnapshot();
     try { await loadGameDetail(currentGameId, { quiet: true }); } catch (_) { /* next tick retries */ }
     _typedRestore(typed);
@@ -1935,7 +1937,8 @@ async function _syncPoll(fromLive = false) {
   let tok;
   try { tok = (await CastleAPI.getSyncToken(gid)).token; } catch (_) { return; }
   if (gid !== currentGameId || !tok || tok === _syncToken) return;
-  _quietReloadWhenIdle(0);
+  // a write of this page on its way: its own answer brings that state; look again after it
+  _quietReloadWhenIdle(document.body.classList.contains('castle-busy') ? 1500 : 0, tok);
 }
 setInterval(_syncPoll, _SYNC_POLL_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) _syncPoll(); });
@@ -2016,6 +2019,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) _liv
 let _loadStartedAt = 0;   // when the page last began reading the game (_scheduleGameRefresh)
 async function loadGameDetail(gameId, opts = {}) {
   _loadStartedAt = Date.now();
+  beginDraw(gameId);        // the drawing's reads in one trip (castle-api.js, backend castle/bundle.py)
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
   // flag. These live at module scope and, except _pipMarkers (which always
   // reloads), are only refreshed from the server when NOT dirty — so an unsaved
@@ -13625,7 +13629,7 @@ qs('#cancel-new-game').addEventListener('click', () => navigateTo('games'));
 // ── Admin ─────────────────────────────────────────────────────────────────────
 // ── Problems (castle/client_events.py): the admin's list, and a game's ───────
 const _PROBLEM_KIND = { js_error: 'Script error', write_failed: 'Failed save', load_failed: 'Failed load',
-  stale_client: 'Out-of-date tab', map_guard: 'Map save refused', rule_warning: 'Outside the rules' };
+  stale_client: 'Out-of-date tab', map_guard: 'Map save refused', rule_warning: 'Outside the rules', slow_decision: 'Slow decision' };
 function _problemsTable(rows, withGame) {
   if (!rows.length) return '<p class="text-muted text-sm">Nothing went wrong. 🎉</p>';
   const fmt = (d) => d ? new Date(d).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';

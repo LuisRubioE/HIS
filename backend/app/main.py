@@ -1165,8 +1165,8 @@ app.add_middleware(
     allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Castle-Request-Id", "X-Castle-Client"],
-    expose_headers=["X-Castle-Version"],
+    allow_headers=["Authorization", "Content-Type", "X-Castle-Request-Id", "X-Castle-Client", "X-Castle-Bundle"],
+    expose_headers=["X-Castle-Version", "X-Castle-Bundled", "Server-Timing"],
 )
 
 
@@ -1194,6 +1194,11 @@ class _CompressText:
 from .castle import client_version as _castle_client_version
 _castle_client_version.install(
     app, os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "index.html"))
+
+# One trip instead of twenty after a decision (castle/bundle.py): inside the gzip, so its
+# merged answer is compressed like any other.
+from .castle import bundle as _castle_bundle
+app.add_middleware(_castle_bundle.BundleAfterWrite)
 
 app.add_middleware(_CompressText)
 
@@ -1261,6 +1266,7 @@ _castle_write_lock = [Depends(command_context)]
 app.include_router(castle_games_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_cards_router.router)
 app.include_router(castle_client_events_router.router)   # not a game write: no lock, no command
+app.include_router(_castle_bundle.router)                 # its reads go through the app itself (castle/bundle.py)
 app.include_router(castle_gameplay_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_diplomacy_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_headlines_router.router, dependencies=_castle_write_lock)

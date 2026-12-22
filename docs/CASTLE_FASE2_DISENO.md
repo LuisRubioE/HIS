@@ -1653,3 +1653,43 @@ el ratón.
 **La columna de la derecha se desplaza a la vista.** Ya tenía su propio desplazamiento, pero la barra se ocultaba
 (macOS esconde las barras hasta que se usa la rueda) y el diario parecía cortado. Ahora la barra se ve siempre,
 fina, y mientras queda algo debajo aparece al pie un degradado con «More below ↓», que baja la columna.
+
+## 57. Un viaje en vez de veinte: las lecturas juntas, la escritura con la vista, los tiempos reales (22 de diciembre)
+
+El responsable pidió hacer ya los cuatro pasos para la lentitud. Desde aquí, una petición a staging que no hace
+nada tarda entre 0,2 y 0,7 s en ir y volver: lo caro no es el cálculo sino el número de viajes. Tras cada decisión
+había tres viajes en cadena (la escritura, una tanda de cinco lecturas, otra de catorce que esperaba a la primera).
+
+**Lo que la página aprende.** Al dibujar una partida (`loadGameDetail` llama a `beginDraw`), `castle-api.js` anota
+durante 2,5 s qué lecturas GET de esa partida hace (`_recipe`, hasta 40; nunca `/live`, `/sync-token` ni
+`/bundle`). Es la receta de la siguiente vez.
+
+**La escritura trae la vista** (paso 4, como Twilight Struggle). Toda escritura a una partida lleva la receta en
+la cabecera `X-Castle-Bundle`. `castle/bundle.py BundleAfterWrite` (middleware ASGI, dentro del gzip) deja
+terminar la escritura y, si salió bien, hace esas lecturas dentro del propio servidor y responde
+`{"__castle_result": …, "__castle_bundle": {ruta: respuesta}}` con `X-Castle-Bundled: 1`. La página desenvuelve el
+resultado (el código que llamó recibe lo de siempre) y guarda las lecturas para la recarga que sigue, que ya no
+sale a la red. Una escritura rechazada o una respuesta que no es JSON van tal cual.
+
+**Una lectura para todo** (pasos 1 y 3). Cuando la recarga no la provoca una escritura propia (movió otro
+jugador, la primera visita con receta), `beginDraw` pide `GET /api/castle/games/{id}/bundle?p=…` y las lecturas
+de la página esperan a esa respuesta en vez de salir cada una. Ya no hay dos tandas.
+
+**Seguridad.** Cada lectura del paquete pasa por toda la aplicación con las credenciales de quien la pide (cookie
+o token): autenticación, permisos y el filtrado por jugador son los de siempre; una mano ajena queda fuera porque
+su lectura da 403. Solo GET de la misma partida, sin `..`, sin el canal en vivo, sin paquetes dentro de paquetes,
+seis a la vez como mucho. Lo que no es un 200 con JSON se omite y la página lo pide como antes.
+
+**Lo guardado caduca.** Las respuestas valen solo para ese dibujo (3 a 4 s); cualquier escritura las olvida. El
+aviso del canal en vivo de un estado que la página ya dibujó (el de su propia escritura) no recarga otra vez
+(`_quietReloadWhenIdle` compara el token).
+
+**Medido en local.** Un movimiento: antes de hoy 38 lecturas y 1,6 s; esta mañana 20 lecturas y 0,4 s; ahora un
+solo viaje (más un `sync-token` diminuto) con 19 lecturas servidas dentro, 0,45 s en total, de los que 0,24 s son
+las lecturas en el servidor. Otro jugador que mira: un `sync-token` y un paquete, en vez de unas veinte lecturas.
+
+**Los tiempos reales** (paso 2). Cada decisión mide desde el clic hasta la página lista: el viaje de la
+escritura, el tiempo del servidor (cabecera `Server-Timing`, que ahora llevan todas las respuestas de la API: `app`
+y `bundle`), las lecturas a la red y las servidas del paquete. Las 30 últimas quedan en la pestaña (en la consola,
+`castleTimings()`); una de más de 2 s se informa como `slow_decision` (como mucho una por minuto) y el
+administrador la ve en Admin, con el desglose. Así sabremos cuánto esperan de verdad los jugadores.

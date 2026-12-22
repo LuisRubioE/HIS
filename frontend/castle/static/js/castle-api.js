@@ -100,9 +100,11 @@ function _busyPaint() {
   const on = _busyN > 0 || !!_busySettle;
   document.body.classList.toggle('castle-busy', on);
   if (!on && _busyBtn) { _busyBtn.classList.remove('is-busy'); _busyBtn.removeAttribute('aria-busy'); _busyBtn = null; }
+  if (!on) _timingEnd();
 }
 function _busyStart(method, path) {
   if (method === 'GET' || !/^\/games\/\d+\//.test(path) || /\/(variables|live-ticket|message|dice)(\?|$)/.test(path)) return false;
+  if (!_busyN && !_busySettle) _timingStart(method, path);
   _busyN += 1;
   if (_busySettle) { clearTimeout(_busySettle); _busySettle = null; }
   const c = _lastClick;
@@ -110,7 +112,7 @@ function _busyStart(method, path) {
     _busyBtn = c.el; _busyBtn.classList.add('is-busy'); _busyBtn.setAttribute('aria-busy', 'true');
   }
   clearTimeout(_busySafety);
-  _busySafety = setTimeout(() => { _busyN = 0; _busySettle = null; _busyPaint(); }, 15000);
+  _busySafety = setTimeout(() => { if (_timing) _timing.safety = true; _busyN = 0; _busySettle = null; _busyPaint(); }, 15000);
   _busyPaint();
   return true;
 }
@@ -128,12 +130,119 @@ function _busyReloaded(method, path) {
   _busySettle = setTimeout(() => { _busySettle = null; _busyPaint(); }, 150);
 }
 
+// ── How long a decision takes (the owner, 22 Dec 2026): from the click to the page ready
+// again, with the write's round trip, the server's own time (Server-Timing) and how many
+// reads went to the network. The last 30 stay in this tab (castleTimings() in the console);
+// one over two seconds is reported (client event slow_decision, at most one a minute),
+// so the admin sees the real times of the real players.
+let _timing = null, _slowReportedAt = 0;
+const _TIMINGS_KEY = 'castle-timings';
+function _timingStart(method, path) {
+  _timing = { at: new Date().toISOString(), t0: performance.now(), route: `${method} ${_route(path)}`, gid: _gameOf(path),
+              write_ms: null, server_ms: null, bundle_ms: null, gets: 0, hits: 0, bundled: false };
+}
+function _timingEnd() {
+  const t = _timing;
+  if (!t) return;
+  _timing = null;
+  const row = { at: t.at, route: t.route, total_ms: Math.round(performance.now() - t.t0), write_ms: t.write_ms,
+                server_ms: t.server_ms, bundle_ms: t.bundle_ms, gets: t.gets, hits: t.hits, bundled: t.bundled,
+                ...(t.safety ? { safety: true } : {}) };
+  try {
+    const all = JSON.parse(sessionStorage.getItem(_TIMINGS_KEY) || '[]');
+    all.push(row);
+    sessionStorage.setItem(_TIMINGS_KEY, JSON.stringify(all.slice(-30)));
+  } catch { /* private mode */ }
+  if (row.total_ms > 2000 && Date.now() - _slowReportedAt > 60000) {
+    _slowReportedAt = Date.now();
+    reportClientEvent('slow_decision', `${row.route}: slow`, t.gid, row);
+  }
+}
+function _serverTiming(res) {
+  const out = {};
+  for (const part of String(res.headers.get('Server-Timing') || '').split(',')) {
+    const m = /^\s*([\w-]+)\s*;\s*dur=([\d.]+)/.exec(part);
+    if (m) out[m[1]] = Math.round(+m[2]);
+  }
+  return out;
+}
+if (typeof window !== 'undefined') {
+  window.castleTimings = () => {
+    let all = [];
+    try { all = JSON.parse(sessionStorage.getItem(_TIMINGS_KEY) || '[]'); } catch { /* private mode */ }
+    if (console.table) console.table(all);
+    return all;
+  };
+}
+
+// ── One trip instead of twenty (backend castle/bundle.py) ─────────────────────────────────
+// Drawing a game makes some twenty reads. The page notes which ones (_recipe, learnt from
+// the last drawing of that game) and asks the server for all of them in one answer: with
+// the write itself (X-Castle-Bundle; the answer carries them, and the reload that follows
+// reads them here without going out), or, when the reload is not this page's own write
+// (another player moved, the first visit), in one GET /bundle made as the drawing begins.
+// The answers are kept a few seconds, only for that drawing; any write forgets them.
+const _RECORD_MS = 2500, _CACHE_MS = 4000;
+const _recipe = new Map();      // game id → [paths]
+let _rec = null;                // { gid, until, paths } the drawing being noted
+let _cache = null;              // { gid, until, map, forNext } answers in hand
+let _pending = null;            // { gid, paths, promise } a bundle on its way
+const _gidOfPath = (path) => { const m = /^\/games\/(\d+)(\/|\?|$)/.exec(path || ''); return m ? +m[1] : null; };
+const _noBundle = (path) => /\/(bundle|live|live-ticket|sync-token)(\?|$)/.test(path);
+const _copy = d => (d && typeof d === 'object' && typeof structuredClone === 'function') ? structuredClone(d) : d;
+function _note(path) {
+  if (!_rec || performance.now() > _rec.until || _gidOfPath(path) !== _rec.gid || _noBundle(path)) return;
+  if (_rec.paths.size < 40) _rec.paths.add(path);
+}
+function _fromCache(path) {
+  const c = _cache;
+  if (!c || performance.now() > c.until || c.forNext || !c.map.has(path)) return undefined;
+  return c.map.get(path);
+}
+function _seed(gid, got, forNext) {
+  const map = new Map(Object.entries(got || {}));
+  _cache = map.size ? { gid, map, forNext, until: performance.now() + (forNext ? 3000 : _CACHE_MS) } : null;
+}
+// The page begins to draw game `gid` (castle-app.js loadGameDetail).
+function beginDraw(gid) {
+  gid = +gid;
+  const now = performance.now();
+  const rec = { gid, until: now + _RECORD_MS, paths: new Set() };
+  _rec = rec;
+  setTimeout(() => { if (rec.paths.size >= 3) _recipe.set(gid, [...rec.paths]); }, _RECORD_MS + 100);
+  if (_cache && _cache.gid === gid && _cache.forNext && now < _cache.until) {   // the write's answer brought them
+    _cache.forNext = false; _cache.until = now + _CACHE_MS;
+    return;
+  }
+  _cache = null;
+  const paths = _recipe.get(gid);
+  if (!paths || !paths.length) return;
+  const q = paths.map(p => `p=${encodeURIComponent(p)}`).join('&');
+  const me = { gid, paths: new Set(paths), promise: null };
+  me.promise = _request0('GET', `/games/${gid}/bundle?${q}`)
+    .then(d => { if (_pending === me) _seed(gid, d && d.__castle_bundle, false); })
+    .catch(() => {})
+    .finally(() => { if (_pending === me) _pending = null; });
+  _pending = me;
+}
+
 // The same read asked twice at once (the top bar and the map's impulse panel both read
 // the action menu after each decision) goes to the server once; each caller gets its copy.
 const _inflight = new Map();
 async function _request(method, path, body = null) {
   if (method === 'GET' && body === null) {
-    const copy = d => (d && typeof d === 'object' && typeof structuredClone === 'function') ? structuredClone(d) : d;
+    const copy = _copy;
+    _note(path);
+    let hit = _fromCache(path);
+    if (hit === undefined && _pending && _pending.gid === _gidOfPath(path) && _pending.paths.has(path)) {
+      await _pending.promise;
+      hit = _fromCache(path);
+    }
+    if (hit !== undefined) {
+      if (_timing) _timing.hits += 1;
+      _busyReloaded('GET', path);
+      return copy(hit);
+    }
     let p = _inflight.get(path);
     if (p) return p.then(copy);
     p = _request1(method, path, body);
@@ -158,16 +267,37 @@ async function _request0(method, path, body = null) {
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (CLIENT_VERSION) headers['X-Castle-Client'] = CLIENT_VERSION;
   if (method !== 'GET') headers['X-Castle-Request-Id'] = _requestId();
+  const gid = _gidOfPath(path);
+  if (method !== 'GET' && gid != null) {
+    _cache = null; _pending = null;                    // a write: what was read before is old now
+    const recipe = _recipe.get(gid);
+    if (recipe && recipe.length && !/\/(variables|message|dice|live-ticket)(\?|$)/.test(path))
+      headers['X-Castle-Bundle'] = recipe.map(encodeURIComponent).join(',');
+  }
   const opts = { method, headers, credentials: 'include' };
   if (body !== null) opts.body = JSON.stringify(body);
   let res;
+  const t0 = performance.now();
+  const timing = _timing;
+  if (timing && method === 'GET') timing.gets += 1;
   try { res = await fetch(`${API_BASE}${path}`, opts); }
   catch (e) {
     if (method !== 'GET') reportClientEvent('write_failed', `${method} ${_route(path)}: network error`, _gameOf(path), { error: String(e && e.message || e) });
     throw e;
   }
+  if (timing && method !== 'GET' && timing.write_ms == null) {
+    const st = _serverTiming(res);
+    timing.write_ms = Math.round(performance.now() - t0);
+    timing.server_ms = st.app ?? null;
+    timing.bundle_ms = st.bundle ?? null;
+  }
   if (res.status === 204) { _checkVersion(res, null); _fireMutation(method, path); return null; }
-  const data = await res.json().catch(() => ({}));
+  let data = await res.json().catch(() => ({}));
+  if (res.ok && res.headers.get('X-Castle-Bundled') === '1' && data && typeof data === 'object' && '__castle_result' in data) {
+    _seed(gid, data.__castle_bundle, true);           // the reads after this write, for the reload
+    if (timing) timing.bundled = true;
+    data = data.__castle_result;
+  }
   _checkVersion(res, data);
   // A refused write (the server records out-of-date tabs itself; a logged-out
   // user is not a problem of the game).
@@ -1194,4 +1324,4 @@ const CastleAPI = {
   async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
-export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent };
+export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent, beginDraw };

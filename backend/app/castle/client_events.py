@@ -24,7 +24,8 @@ from . import models as m
 logger = logging.getLogger(__name__)
 
 KINDS = {"js_error", "write_failed", "stale_client", "map_guard", "load_failed",
-         "rule_warning"}       # a move or an assault outside the rules (G3 "avisa"; server side only)
+         "rule_warning",
+         "slow_decision"}      # a decision that took long, click to page ready (castle-api.js; 22 Dec 2026)       # a move or an assault outside the rules (G3 "avisa"; server side only)
 WINDOW = timedelta(minutes=10)
 BUDGET = 60                     # reports per user per 10 minutes
 _MAX_MSG = 500
