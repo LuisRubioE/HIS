@@ -2091,7 +2091,8 @@ function renderEngage() {
   let ctl = '';
   if (answerFor && !ro) {
     let who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
-    const cards = pend.cards || ENG_WINDOW_CARD[st.step];
+    // not asked: only the cards of this window he holds (the server says which, privately)
+    const cards = onlyCard && Array.isArray(_engMine.cards) ? _engMine.cards : (pend.cards || ENG_WINDOW_CARD[st.step]);
     if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
          'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains', 'x_rains'].includes(st.step)) {
       if (onlyCard) who += ` <span class="text-xs">You are not asked in this window (Response cards management), but you may still play your card while it is open:</span>`;

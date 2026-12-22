@@ -11618,6 +11618,13 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
                    f"an answer to “{pend.get('name') or pend.get('nid')}”")
     eng = _eng.state(gv)
     if eng:
+        from .games.tm import windows as _W
+        if _W.is_window(eng):
+            # an open card window does not say who it waits for (windows.py): naming them would tell
+            # the table who holds a response card (the leak of 22 Dec 2026). The router shows each
+            # player only himself, and the moderator everyone (_hidden_who).
+            return dict(out("Battle", [], "a possible card in the battle panel (who is not shown)"),
+                        _hidden_who=list(eng.get("waiting") or []))
         return out("Battle", list(eng.get("waiting") or []), "an answer in the battle panel")
     # the Negotiation Segment and its announcements (the common Diplomacy panel, 9.1)
     ph = db.query(models.CastleDiplomacyPhase).filter_by(game_id=game.id, turn_number=turn, status="active").first()

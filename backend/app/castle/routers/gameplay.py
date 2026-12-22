@@ -2226,9 +2226,18 @@ def tm_engagement_mine(
         raise HTTPException(403, "Not your power")
     waiting = st.get("waiting") or []
     eligible = (st.get("pending") or {}).get("eligible") or []
+    may = bool(f and W.is_window(st) and f not in waiting and f in eligible)
+    held: List[str] = []
+    if may:
+        # only the cards of this window he holds (22 Dec 2026: the panel offered every card of
+        # the window, which looked like a hint about the others' hands)
+        from ..games.tm.engagement_db import DbPort as _EngPort
+        port = _EngPort(db, game, current_user.id, current_user.display_name)
+        held = [c for c in W.fits(st["step"], f) if port.holds(f, c)]
+        may = bool(held)
     out = {"window": W.is_window(st), "asked": bool(f and f in waiting),
-           # not asked, but may still play a card into the open window (14 Dec 2026)
-           "may_play": bool(f and W.is_window(st) and f not in waiting and f in eligible)}
+           # not asked, but may still play a card he holds into the open window (14 Dec 2026)
+           "may_play": may, "cards": held}
     if mod:
         out["waiting"] = waiting
     return out
@@ -2847,6 +2856,14 @@ def tm_waiting(
     power's own pass decided ahead (private: only for who acts for it)."""
     game = _game_or_404(db, game_id)
     out = dict(deck_engine.tm_waiting(db, game) or {})
+    hidden = out.pop("_hidden_who", None)
+    if hidden is not None:
+        # a card window: who it waits for is private (windows.py); the moderator sees them all,
+        # a player only himself (the leak of 22 Dec 2026: the bar named who held a response card)
+        if any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
+            out["who"] = hidden
+        elif faction and faction in hidden and _acts_for(db, game, current_user, faction):
+            out["who"], out["what"] = [faction], "an answer in the battle panel"
     if faction and _acts_for(db, game, current_user, faction):
         out["my_pass_plan"] = ((game.game_variables or {}).get("tm_pass_plan") or {}).get(faction)
     return out

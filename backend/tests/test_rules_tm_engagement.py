@@ -319,6 +319,15 @@ def test_the_routes(new_game, admin_api, player_api, db):
     assert spain("GET", f"/games/{gid}/tm/engagement/mine", params={"faction": "spain"}).json()["asked"] is True
     assert portugal("GET", f"/games/{gid}/tm/engagement/mine", params={"faction": "portugal"}).json()["asked"] is False
     assert admin_api("GET", f"/games/{gid}/tm/engagement/mine").json()["waiting"] == ["spain"]
+    # the bar at the top of the page does not name who the window waits for either (the leak of
+    # 22 Dec 2026: "Waiting for France" told the table who held a response card)
+    w = portugal("GET", f"/games/{gid}/tm/waiting", params={"faction": "portugal"}).json()
+    assert w["phase"] == "Battle" and w["who"] == [] and "who is not shown" in w["what"] and "_hidden_who" not in w
+    assert spain("GET", f"/games/{gid}/tm/waiting", params={"faction": "spain"}).json()["who"] == ["spain"]
+    assert admin_api("GET", f"/games/{gid}/tm/waiting").json()["who"] == ["spain"]
+    # not asked: he may play into the window only a card of it he holds, and the panel offers only those
+    m = portugal("GET", f"/games/{gid}/tm/engagement/mine", params={"faction": "portugal"}).json()
+    assert m["may_play"] == bool(m["cards"]) and set(m["cards"]) <= {"TM-053", "TM-061"}
     r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "close"}).json()
     assert r["engagement"]["step"] == "done"
     types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]

@@ -1720,3 +1720,17 @@ administrador la ve en Admin, con el desglose. Así sabremos cuánto esperan de 
   y una fila la metería en el mazo que se reparte.
 - El número de impulso en las líneas de juego del servidor: no se hace. La cabecera del diario ya lo muestra (§53)
   y escribirlo obligaría a regrabar los casos de TM sin cambio visible.
+
+## 59. TM: la barra de arriba ya no dice a quién espera una ventana de cartas (22 de diciembre, fuga)
+
+Informe de staging: en una ventana «antes de la batalla» (Nobles Return Home o Mercenary Militias), la barra de
+arriba decía «Waiting for France» y resaltaba la píldora de Francia, a la vista de todos. Como la ventana solo
+espera a quien quiere que le pregunten (tiene la carta o lo pidió, `windows.py`), eso decía quién tenía una
+carta de respuesta. El estado de la partida y el panel de batalla ya lo ocultaban (`windows.public`); la barra
+(`deck_engine.tm_waiting`) no. Ahora, con una ventana abierta, la barra dice «a possible card in the battle panel
+(who is not shown)» y no nombra a nadie; quien es preguntado ve «Your move», y el moderador sigue viendo a quién
+se espera (`/tm/waiting` por espectador).
+
+También: a quien no es preguntado pero puede jugar en la ventana, el panel le ofrecía todas las cartas de la
+ventana (los botones eran fijos, no salían de la mano de nadie, pero parecían una pista). Ahora
+`/tm/engagement/mine` devuelve solo las de la ventana que él tiene (`cards`), y sin ninguna no se le ofrece jugar.
