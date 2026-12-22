@@ -356,6 +356,58 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - el bot juega cartas por CP con acciones reales.
 - **Salida**: el bot completa 20 partidas de 3 turnos sin atascos ni aceptar nada ilegal; una partida de
   staging en «avisa».
+- **Avance del 22 de diciembre de 2026, parte b: la influencia** (F-1, F-3 a F-5, G-6, G-9, G-10, G-14):
+  - `games/ie/influence.py`: diez acciones reales del servidor, cada una con su `why_not` y su `apply` en la
+    tabla `ACTIONS` de `actions.py` (P1): colocar influencia (12.5, 12.5.1, 12.5.2) y diplomacia (12.5.3),
+    quitar influencia y diplomacia (12.6), el MPIT (12.7: 1 a 4 CP a un marcador de cualquier potencia, en
+    cualquier dirección, sin límite por impulso), la alianza con un menor (12.8) y quitarla (12.9: 4 CP, 3 con
+    supremacía naval según IE-R13), y las tres acciones especiales de Austria (33.4, impresas en su hoja):
+    Grant Rights, Expand Citizenship (un dado, 3 o más, +1 de dificultad por nacionalidad con ciudadanía, −1
+    de estabilidad antes de tirar para +2; dado verificable) e Incorporate (control de un menor aliado con una
+    nacionalidad con ciudadanía plena).
+  - **El libro de CP deja de ser declarado** para estas acciones: cada una gasta del impulso abierto lo que
+    cuesta (una línea del libro y una línea del diario, `ie_influence`). Donde el mapa está en uso el menú ya
+    no ofrece declarar esos gastos a mano; declararlos avisa. Sin el mapa, las acciones no se pueden y el
+    gasto se declara como antes.
+  - **IE-R9** aplicado: una colocación por impulso (influencia o diplomacia) y una retirada (influencia o
+    diplomacia), en `ie_seq.impulse.once`. **IE-R13** aplicado como propuesta: los puertos del propio menor
+    (el espacio de su marcador de alianza primero), una caja naval adyacente donde el jugador activo tenga más
+    unidades navales que el aliado del menor; basta un puerto.
+  - **La LoC de F-2 no entra** (es IE-3): `influence.loc_problems` es el punto de enganche, marcado, que hoy
+    no comprueba nada.
+  - El tablero queda exactamente como lo deja `ie-map.js` a mano: `<potencia>_infl` y `<potencia>_dipl` sin
+    `face` en su cara delantera y `face: 1` en la de control o aliado; el MPIT en `mpit.<potencia>.<n>` con la
+    cara «+10» por encima de 10; los derechos y la ciudadanía en `pd.austria.citizenship.<nacionalidad>`.
+  - Nuevo grupo de reglas **`influence`** (apagado, avisa o impide), en «avisa» por defecto. No entra en
+    `DEFAULT_RULES`, para que las partidas nuevas guarden lo mismo que antes; `mode()` lo lee como «avisa».
+    El moderador lo cambia en el panel de la secuencia. El moderador nunca es rechazado por una regla blanda.
+  - La página: `ie-influence.js`. Al pulsar un espacio del mapa, una casilla del MPIT o una nacionalidad de la
+    hoja de Austria, su panel lista las acciones de influencia de ese sitio con su coste y, si no se puede, el
+    porqué (`GET /ie/place/menu`, el mismo juez que el POST); en «avisa» el aviso se ve. El menú del impulso
+    agrupa estas acciones en una fila por tipo con un desplegable de destinos.
+  - Pruebas: `tests/test_ie_influence.py` (el tablero como lo deja el mapa, el MPIT y su cara +10, la
+    supremacía naval, Austria con su dado y la estabilidad, IE-R9, avisa e impide, el moderador, las reglas de
+    12.5 y 12.6 con la Conferencia de Berlín, coherencia menú, panel y servidor, el gasto declarado, partidas
+    sin secuencia o sin mapa). El bot de auditoría usa las acciones en «impide» y sondea las rechazadas; el
+    caso grabado `ie_seq_3turns.json` se repite idéntico. Navegador: `checkIeInfluence` en `e2e/castle`.
+  - **Lecturas mías, a confirmar con la mesa** (marcadas READING en el código):
+    1. «África» de 12.5.2 y de la Conferencia de Berlín (no quitar influencia) es el submapa de África.
+    2. «La unidad de otro jugador» de 12.6 es cualquier unidad (ejército, EC, EF, naval) de un jugador que no
+       sea el que actúa.
+    3. La Guerra Civil Americana está en curso mientras haya un marcador de control de la CSA en el mapa; fuera
+       de ella, la diplomacia en The South avisa.
+    4. Incorporate: marcadores de control austriacos en todos los espacios del menor, y su marcador de aliado
+       sale del mapa; las fichas del menor no se tocan. Hungarian Obstinacy no impide Incorporate.
+    5. Quitar la alianza propia con 12.9 avisa (la regla habla de la de otro jugador); quitar la propia
+       influencia o diplomacia con 12.6 no avisa.
+    6. El MPIT: una acción, un marcador; tope físico de 20 (la cara «+10» en la casilla 10).
+    7. La supremacía naval cuenta solo las unidades en la caja, del jugador y del aliado (no las de sus
+       menores aliados).
+    8. Colocar diplomacia en un menor aliado de otro jugador avisa (12.8: un jugador por menor).
+  - **Falta**: que el jugador deje de arrastrar estos marcadores a mano con el grupo encendido (5.7; hoy el
+    tablero libre sigue para todos); la Unstable Situation (N-3) tras perder estabilidad en Expand Citizenship
+    se tira a mano (el diario lo recuerda); los CP gratis del MPIT de la Tercera República (33.3) y de Italia
+    (22.2); el Metternich's Legacy (B-7).
 
 ### IE-3: relaciones, control, LoC y desplazamiento (L, puro)
 
@@ -468,11 +520,11 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R6 | Cesión territorial tras tomar la capital: ¿da objetivos no ocupados? | 5 | Sin propuesta |
 | IE-R7 | Bloqueo de la GW (29.1): ¿−1 al máximo de la pista o a la industria actual? | 7 | Sin propuesta firme |
 | IE-R8 | Tope de 4 CP del CP Chain: ¿incluye la carta jugada? ¿Una serie de movimientos navales es «una acción»? | 2 | Sin propuesta firme: es de las que más se juegan, conviene la respuesta de la mesa |
-| IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | **Decidido (22 dic, el responsable acepta la propuesta)**: una colocación por impulso en total, de influencia o de diplomacia, y una retirada por impulso, de influencia o de diplomacia (la ayuda de juego) |
+| IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | **Decidido (22 dic, el responsable acepta la propuesta)**: una colocación por impulso en total, de influencia o de diplomacia, y una retirada por impulso, de influencia o de diplomacia (la ayuda de juego). Aplicado en `games/ie/influence.py` (IE-2b) |
 | IE-R10 | La LoC de la influencia a un espacio no controlado: ¿adyacente o también por puerto? | 3 | Por LoC completa, cajas navales incluidas (5.6 las admite) |
 | IE-R11 | ¿Se puede pacificar donde otro jugador tiene influencia? | 4 | Sin propuesta |
 | IE-R12 | Fuertes «solo en el mapa principal»: ¿en cualquier espacio o solo controlados? | 2 | **Decidido hasta nuevo aviso (22 dic)**: en espacios que el jugador **controla** (no solo «de origen»); es lectura, no texto |
-| IE-R13 | Supremacía naval de 12.9.1: ¿qué puerto? | 2 | **Propuesta (22 dic), en consulta con la mesa**: el puerto del propio menor (el espacio con su marcador de alianza, 12.5.3); ese puerto debe tocar una caja naval donde el jugador activo tenga más unidades navales que el aliado del menor; si el menor tiene varios puertos, basta uno que cumpla. Se aplica así mientras la mesa no diga otra cosa |
+| IE-R13 | Supremacía naval de 12.9.1: ¿qué puerto? | 2 | **Propuesta (22 dic), en consulta con la mesa**: el puerto del propio menor (el espacio con su marcador de alianza, 12.5.3); ese puerto debe tocar una caja naval donde el jugador activo tenga más unidades navales que el aliado del menor; si el menor tiene varios puertos, basta uno que cumpla. Se aplica así mientras la mesa no diga otra cosa (`influence.naval_supremacy`, IE-2b) |
 | IE-R14 | Proyección de Poder con empate arriba | — | Ya decidido en CASTLE (`industrialize.py`): se registra tal cual |
 | IE-R15 | Potencia de las EF contra una fuerza mixta | — | Ya decidido en CASTLE (`battle.py`): se registra |
 | IE-R16 | El Transiberiano como conexión roja para el apoyo | — | Ya decidido en CASTLE (`battle.py`): se registra |

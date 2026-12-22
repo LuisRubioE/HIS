@@ -1,4 +1,5 @@
 import { toast } from './toast.js?v=1';
+import { renderInfluence } from './ie-influence.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Imperial Elegy map and boards for CASTLE: state, moves and the place panel.
@@ -540,6 +541,8 @@ function renderPanel() {
     }
     h += `</div>`;
   }
+  // IE-2b: the influence actions of this place, from the server (ie-influence.js)
+  h += '<div class="ie-inf-slot"></div>';
   // a land battle action from here (15.2.6, 18.0)
   if (sp && !ro && !(S.game.game_variables || {}).ie_battle) {
     const me = S.ctx.faction();
@@ -611,6 +614,7 @@ function renderPanel() {
   box.innerHTML = h;
   box.classList.remove('hidden');
   wirePanel(box, place, here);
+  renderInfluence(box.querySelector('.ie-inf-slot'), { place, game: S.game, ctx: S.ctx });
   // destinations on the board in view
   if (S.moving) {
     const ids = destinations(S.moving).slice(0, 2).flatMap(([, l]) => l.map(([v]) => v));
