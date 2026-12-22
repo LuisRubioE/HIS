@@ -619,6 +619,60 @@ de TM), L (varios PR), XL (un bloque de semanas).
 - **Decisiones**: IE-R45 (las condiciones de cada NG, al clasificar las cartas).
 - **Nota**: es independiente de IE-2 a IE-7. **Si la mesa de IE lo valora más**, puede adelantarse justo
   después de IE-1, en cuanto estén los textos de los NG.
+- **Avance del 22 de diciembre de 2026** (todo lo que entra, en código y pruebas; solo en partidas con `ie_seq`):
+  - `games/ie/victory.py` (puro): los **49 NG codificados**, cada uno con las palabras de su carta al lado
+    (el texto entero sigue en `games/ie/catalog.json`). 24 de clasificación (European Keys, Flashpoints, Look
+    to…, Stability, Scramble for Africa) con 3/2/1 y el salto de puestos de la carta en los empates; 25 de
+    logro con sus PV impresos (3 o 4, sacados de las imágenes de las cartas: el catálogo guarda `ops_value` 0)
+    y el escalón de «Gain 2 VPs» de las seis cartas de 4. Ninguno queda «a mano»; lo que no es puntuación
+    (revelar Napoleon's Legacy, el Special de Eastern Ambitions) sigue a mano. Las lecturas que las cartas
+    dejan abiertas están en `victory.READINGS`, cada una con su interruptor (ver abajo).
+  - El recuento (O-4): NG, la penalización de estabilidad (`tables.STABILITY_VP`), los PV especiales de las
+    hojas (Alemania con 6 llaves coloniales +2; Rusia, The Second Rome: Estambul +2, «at the end of the game
+    and/or the start of the GW»), los marcadores −1/−2 PV en la «VP & Event Holding Box» de cada potencia y
+    Extreme Militarism (IE-110) −1 si no hay Gran Guerra. La victoria automática (O-7, con el +2 del
+    Transiberiano para Rusia), los empates (O-8) y la victoria de la GW (O-5, O-6) como funciones puras; la
+    página las muestra, pero **nada termina la partida solo**: lo sigue decidiendo el moderador.
+  - `games/ie/victory_db.py`, `routers/ie_vp.py`: `GET /games/{id}/ie/vp` da por potencia el desglose
+    calculado contra la pista de PV del mapa. Un jugador ve sus NG y los revelados; de los secretos de otro
+    solo «N ocultos», sin sus PV (P13); el moderador los ve todos. `POST /games/{id}/ie/vp/apply` (solo el
+    moderador) pone la pista en los PV calculados, y se niega mientras quede un NG secreto (la pista es
+    pública y delataría el objetivo).
+  - Los momentos en que puntúan las reglas: el estallido de la GW (25.5, tras revelar los NG) y el final del
+    turno 7 (2.2.1, al confirmarse el final, tras revelarlos). Grupo de reglas nuevo **`vp`**, «avisa» por
+    defecto (no entra en `DEFAULT_RULES`): en «avisa» deja una línea `ie_vp_scored` con los PV calculados y la
+    diferencia con la pista y guarda el registro en `ie_vp_scored`; en «exige» además mueve los marcadores de
+    PV; «apagado», nada. Sin `ie_seq` no pasa nada de esto (la pestaña ni aparece).
+  - La página: pestaña «👑 VP» del mapa (`ie-vp.js`), como «Power Boards & VP» de TM: una tarjeta por
+    potencia con cada NG (✔/✗, su valor, el porqué al pasar el ratón), las otras líneas, el total y la pista
+    con la diferencia marcada (⚠); arriba, quién va delante, la victoria automática y, en la GW, quién ganaría.
+    El moderador tiene el botón «Set the VP track to the computed VP».
+  - Pruebas: `tests/test_ie_victory.py` (cada NG con tableros hechos a mano, positivo y negativo; los
+    empates de clasificación; las lecturas; el recuento; victoria automática; GW; empates),
+    `tests/test_ie_vp_route.py` (la ruta, sin fugas; aplicar; estallido en «avisa» y en «exige»; final del
+    turno 7 tras la confirmación del moderador; partidas sin `ie_seq` intactas), el bot de auditoría (lee la
+    vista cada turno buscando NG ajenos y prueba aplicar) y `e2e/castle/smoke.test.js` (`checkIeVp`).
+  - **Preguntas abiertas (IE-R45)**, con la lectura elegida:
+    1. Clasificación con 0 (ninguna alianza, ninguna llave): leído literalmente, seis potencias empatadas a 0
+       serían todas primeras. Se lee que con 0 no se puntúa (`ranked_zero`), salvo Stability, que es un nivel.
+    2. IE-240 Finish off the Turks: la segunda frase va en recuadro gris, como la alternativa de IE-229 e
+       IE-230; se lee «una u otra» (`ng240`).
+    3. IE-238 «keys in Asia»: el continente del espacio, como dice el catálogo; la carta impresa del módulo
+       dice «on the Asia map» (`asia_keys`). Y «2 colonial keys» para Rusia, que cuenta todas sus llaves como
+       territoriales: se lee «llaves del mapa de Asia que no son espacios propios» (`ru_colonial`).
+    4. IE-249 Death Grip: las llaves propias perdidas son las que el Otomano no controla ahora (no se guarda
+       la historia).
+    5. La penalización de estabilidad y los PV especiales cuentan también en el estallido de la GW
+       (`specials_at_gw`); la hoja rusa lo dice de Estambul, las reglas de las otras no están en el repositorio.
+    6. O-5 y O-6 leídos del resumen del catálogo (el texto de 2.2.2 y 2.2.3 no está en el repositorio): el
+       bono 4 − turno de la GW a los miembros no eliminados de la alianza ganadora frente a los neutrales; tras
+       el turno 5, el neutral con más PV y, sin neutrales, la estabilidad más alta.
+    7. El texto del catálogo (el código) y las cartas impresas del módulo difieren en IE-205, IE-213, IE-221 e
+       IE-238 (las impresas cuentan bases navales y Two Power Standard pide «la suma de los dos siguientes»):
+       manda el catálogo, que parece la versión posterior; confirmar.
+    8. IE-222 no tiene imagen: se le dan 3 PV como a las otras cinco Peace in Our Time.
+    9. El tope de 3 NG puntuables y completar hasta 3 en el estallido (25.5) no se hacen solos: se puntúan los
+       NG que haya en la mano.
 
 ## 8. Registro de decisiones (para el responsable)
 
@@ -657,7 +711,7 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R38 a IE-R42 | Acción extra de la GW; trincheras en el turno 0; estados de la trinchera; capital otomana tras Second Rome; orden de la GW con el Reino Unido neutral | 7 | Por decidir con la fase |
 | IE-R43 | Tamaño de los mazos de NG | — | **Resuelto**: 8 por potencia y 9 Austria, en el reglamento y en los datos |
 | IE-R44 | Erratas de referencias cruzadas | — | Solo documentación |
-| IE-R45 | Ambigüedades que dependen del texto de las cartas | 0 | Los textos ya están: se listan al clasificar las cartas en IE-0 |
+| IE-R45 | Ambigüedades que dependen del texto de las cartas | 0 | Los textos ya están: se listan al clasificar las cartas en IE-0. **Las de los NG, en IE-8 (22 dic)**: nueve lecturas con su interruptor en `victory.READINGS`, listadas en el avance de IE-8; sin firmar |
 
 ### 8.1 Contraste con el reglamento, las cartas y el módulo Vassal (21 de diciembre)
 

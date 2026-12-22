@@ -1,6 +1,7 @@
 import { toast } from './toast.js?v=1';
 import { renderInfluence } from './ie-influence.js?v=1';
 import { buildSlot, fillBuild } from './ie-build.js?v=1';
+import { renderIeVp, ieVpOn } from './ie-vp.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Imperial Elegy map and boards for CASTLE: state, moves and the place panel.
@@ -32,6 +33,7 @@ const TABS = [
   { id: 'displays', label: 'Player Displays', sections: ['ie-displays-section'] },
   { id: 'mpit', label: 'Influence Track', sections: ['ie-mpit-section'] },
   { id: 'gw', label: 'Great War', sections: ['ie-gw-section'] },
+  { id: 'vp', label: '👑 VP', sections: ['ie-vp-section'] },          // IE-8, with the sequence only (ie-vp.js)
   { id: 'aids', label: 'Player Aids', sections: ['ie-aids-section'] },
 ];
 
@@ -739,6 +741,7 @@ function renderTab() {
     boardPanel('ie-displays-canvas', S.def.panels.find(p => p.id === `display.${_display}`));
   } else if (_tab === 'mpit') boardPanel('ie-mpit-canvas', S.def.panels.find(p => p.id === 'mpit'));
   else if (_tab === 'gw') boardPanel('ie-gw-canvas', S.def.panels.find(p => p.id === 'great_war'));
+  else if (_tab === 'vp') renderIeVp(document.getElementById('ie-vp-body'), S.game, S.ctx);
   else if (_tab === 'aids') {
     const pick = document.getElementById('ie-aids-pick'), cv = document.getElementById('ie-aids-canvas');
     const aids = S.def.aids || [];
@@ -802,6 +805,9 @@ export async function renderIeMap(game, ctx) {
     return;
   }
   host.hidden = false; bar.hidden = false;
+  const vpTab = bar.querySelector('.pip-tab[data-tab="vp"]');
+  if (vpTab) vpTab.hidden = !ieVpOn(game);
+  if (_tab === 'vp' && !ieVpOn(game)) _tab = 'map';
   document.getElementById('ie-board-off').hidden = true;
   document.getElementById('ie-board-body').hidden = false;
   const def = await loadDef();

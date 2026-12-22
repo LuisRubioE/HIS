@@ -14,7 +14,8 @@ import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=1';
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
 const MODES = ['off', 'warn', 'enforce'];
-const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances', build: 'Building (recruit, fleets, forts, EFs)' };
+const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances', build: 'Building (recruit, fleets, forts, EFs)',
+  vp: 'VP when the rules score (warn: journal; enforce: the VP track)' };
 
 let _busy = false;
 export const ieImpulseBusy = () => _busy;

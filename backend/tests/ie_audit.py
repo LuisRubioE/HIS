@@ -125,6 +125,33 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                     find("LEAK", f"the dice tray shows more than dice: {json.dumps(g)[:160]}")
         stats["tray"] += 1
 
+    def vp_view(t):
+        """IE-8: the VP view answers on every state (P11) and shows a player no other power's
+        secret National Goal (P13); the moderator's "set the VP track" is accepted, or refused
+        with its reason while a National Goal is secret, never a crash."""
+        f = POWERS[(t + 1) % len(POWERS)]
+        r = call(seat[f], "GET", f"/games/{gid}/ie/vp")
+        if r.status_code != 200:
+            find("INVARIANT", f"turn {t}: the VP view: {r.status_code} {r.text[:160]}")
+            return
+        v = r.json()
+        if not v.get("on"):
+            return
+        text = json.dumps(v)
+        for q in POWERS:
+            if q == f:
+                continue
+            for c in call("admin", "GET", f"/games/{gid}/ie/ng/hand", params={"faction": q}).json():
+                if c.get("state") == "in_hand" and c.get("secret") and f'"{c["card"]["card_natural_id"]}"' in text:
+                    find("LEAK", f"turn {t}: {q}'s secret National Goal in {f}'s VP view")
+        if sum(p["hidden_ng"] for p in v["powers"].values()) and v.get("can_apply"):
+            find("LEAK", f"turn {t}: a player may set the VP track")
+        r = call("admin", "POST", f"/games/{gid}/ie/vp/apply")
+        if r.status_code >= 300 and "secret" not in r.text:
+            find("INVARIANT", f"turn {t}: the moderator's VP apply: {r.status_code} {r.text[:160]}")
+        stats[f"vp_apply:{'ok' if r.status_code < 300 else 'refused'}"] += 1
+        stats["vp_views"] += 1
+
     def diplomacy():
         for _ in range(20):
             d = call("admin", "GET", f"/games/{gid}/diplomacy").json()
@@ -326,6 +353,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if {d["space"] for d in v["displace"]} - {b["space"] for b in v["broken"]}:
                 find("INVARIANT", f"turn {t}: {v['power']} displaces stacks whose LoC is not broken")
             stats["loc_views"] += 1
+        vp_view(t)
         r = call("admin", "POST", f"/games/{gid}/advance-turn")
         if r.status_code >= 300:
             find("STUCK", f"turn {t}: the moderator cannot advance: {r.text[:160]}")

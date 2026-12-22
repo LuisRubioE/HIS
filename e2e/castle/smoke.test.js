@@ -525,6 +525,27 @@ async function checkIeShell(page, who) {
   await page.locator('.tm-dice-pop').waitFor({ state: 'detached', timeout: 5000 });
 }
 
+// IE-8: the VP tab (ie-vp.js): each power's VP worked out by the server, line by line, against
+// its VP track marker; the moderator may set the track to them.
+async function checkIeVp(page, who) {
+  const gid = M.games.ie.id;
+  const v = await api(who, 'GET', `/games/${gid}/ie/vp`);
+  assert.ok(v.on && v.powers.germany, 'IE: GET /ie/vp gives the breakdown');
+  await page.locator('#ie-tabs .pip-tab[data-tab="vp"]:not([hidden])').click();
+  await page.waitForFunction(() => document.querySelectorAll('#ie-vp-body .ie-vp-card').length === 6, null, { timeout: 15000 });
+  const ge = await page.locator('#ie-vp-body .ie-vp-card[data-p="germany"]').innerText();
+  assert.match(ge, new RegExp(`${v.powers.germany.total} VP`), 'IE: the computed VP on the card');
+  assert.match(ge, /VP track on the map/, 'IE: against the VP track');
+  const apply = page.locator('#ie-vp-body [data-ie-vp-apply]');
+  if (who === 'admin') {
+    await apply.click();
+    await page.locator('.castle-toasts .castle-toast:not(.is-error)').filter({ hasText: /VP track/ }).first().waitFor({ timeout: 10000 });
+  } else {
+    assert.equal(await apply.count(), 0, 'IE: only the moderator sets the VP track');
+  }
+  await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
+}
+
 // IE-2b: the influence actions from the map (ie-influence.js). The Diplomacy closed and
 // the player's impulse opened by a card played for its CP (the API), a click on Morocco
 // lists "Place influence" with its cost; the click places the marker (the server moves
@@ -721,6 +742,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'cos') await checkCosCalendar(ctx.page);
         if (code === 'ie') await checkIeEffects(ctx.page, who);
         if (code === 'ie') await checkIeShell(ctx.page, who);
+        if (code === 'ie') await checkIeVp(ctx.page, who);
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
         if (code === 'ie') await checkIeBuild(ctx.page, who);
         if (code === 'ie') await checkIeCardPictures(ctx.page);
@@ -734,6 +756,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'tm') await checkTmVpAndMap(ctx.page, 'admin');     // step 3: the map's corrections are the moderator's
         if (code === 'tm') await checkTmActingForAPlayer(ctx.page);
         if (code === 'ie') await checkIeShell(ctx.page, 'admin');
+        if (code === 'ie') await checkIeVp(ctx.page, 'admin');
       });
     });
   });
