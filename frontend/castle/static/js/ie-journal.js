@@ -29,6 +29,8 @@ const BY_LEVEL = {
     'play_ops', 'play_event', 'forced_card_played', 'player_passed', 'player_unpass',
     'ie_seq_cp_spent', 'ie_seq_impulse_end', 'ie_seq_action_over', 'ie_seq_mandatory_discarded',
     'ie_seq_event_resolved', 'ie_seq_war_over',
+    // the moves and the pacifications (IE-4)
+    'ie_move', 'ie_pacify',
     // the results of battles and of Alliance Resolution, Industrialization
     'ie_land_battle', 'ie_land_battle_done', 'ie_naval_battle', 'ie_naval_done', 'ie_alliance_resolved',
     'ie_industrialization_roll',
@@ -99,7 +101,7 @@ _ph('diplomacy', ['diplomacy_phase_started', 'diplomacy_round_ended', 'diplomacy
   'diplomacy_proposal_declined', 'diplomacy_proposal_added_by_mod', 'diplomacy_proposal_edited_by_mod',
   'diplomacy_self_announce', 'diplomacy_phase_completed', 'ie_card_deals', 'ie_cards_drawn']);
 _ph('action', ['ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_home_card', 'ie_seq_war_over',
-  'ie_land_battle_start', 'ie_naval_start']);
+  'ie_land_battle_start', 'ie_naval_start', 'ie_move', 'ie_pacify', 'ie_passage']);
 _ph('end', ['ie_militarism', 'ie_end_phase_steps', 'ie_industrialization_roll', 'ie_industrialization_step',
   'ie_industrialization_reset', 'ng_drawn', 'ng_selected', 'ie_alliance_resolution_start', 'turn_vp_recap']);
 // The lines that close a phase: they stay in it, and the next phase begins after them

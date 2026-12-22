@@ -1,6 +1,7 @@
 import { toast } from './toast.js?v=1';
 import { renderInfluence } from './ie-influence.js?v=1';
 import { buildSlot, fillBuild } from './ie-build.js?v=1';
+import { moveSlot, fillMove, moveClick, renderPassage } from './ie-move.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Imperial Elegy map and boards for CASTLE: state, moves and the place panel.
@@ -545,7 +546,7 @@ function renderPanel() {
   // IE-2b: the influence actions of this place, from the server (ie-influence.js)
   h += '<div class="ie-inf-slot"></div>';
   // IE-2a: what the acting power may build here, from the server (ie-build.js)
-  if (!ro && !S.moving && (S.game.game_variables || {}).ie_seq) h += buildSlot(place);
+  if (!ro && !S.moving && (S.game.game_variables || {}).ie_seq) h += moveSlot(place) + buildSlot(place);
   // a land battle action from here (15.2.6, 18.0)
   if (sp && !ro && !(S.game.game_variables || {}).ie_battle) {
     const me = S.ctx.faction();
@@ -625,6 +626,9 @@ function renderPanel() {
     const ids = destinations(S.moving).slice(0, 2).flatMap(([, l]) => l.map(([v]) => v));
     if (_tab === 'map') S.ctrl?.targets(ids); else S.pctrl?.highlight(ids);
   } else { S.ctrl?.targets([]); S.pctrl?.highlight([]); }
+  // IE-4: moves and pacification from here, from the server (ie-move.js)
+  fillMove(box.querySelector('.ie-move-here'), place, { api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: ro,
+    reload: () => S.ctx.reload(), targets: (ids) => { if (_tab === 'map') S.ctrl?.targets(ids); }, confirm: S.ctx.confirmIrreversible });
 }
 function wirePanel(box, place, here) {
   box.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (ev) => {
@@ -699,6 +703,7 @@ const FLATS = new Set(['influence', 'minor_control', 'imp', 'pacification', 'woi
 
 function onPlaceClick(id) {
   if (S.moving && !S.ctx.readOnly()) { moveTo(id); return; }
+  if (moveClick(id)) return;                    // IE-4: a destination of the units picked (ie-move.js)
   S.place = S.place === id ? null : id;
   S._addPower = undefined;
   renderPanel();
@@ -822,6 +827,7 @@ export async function renderIeMap(game, ctx) {
   syncDerived();
   renderBattle();
   renderNaval();
+  renderPassage({ api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: S.ctx.readOnly(), reload: () => S.ctx.reload() });
 }
 
 // ── the land battle being resolved (18.0; backend castle/games/ie/battle.py) ──

@@ -10182,7 +10182,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     delete ACTION_GROUPS['Headlines'];
     delete ACTION_GROUPS['Settlements'];
     ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
-    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence'];
+    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence', 'ie_move', 'ie_pacify', 'ie_passage'];
     ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
   }
   const overlay = el('div', 'overlay');
@@ -11472,6 +11472,16 @@ function _formatLogEntryText(e) {
       return `⚠ ${d.faction ? f(d.faction) + ': ' : ''}${esc(d.warning)}`;
     case 'ie_influence':        // IE-2b (castle/games/ie/influence.py): one line per action
       return `🕊 ${f(d.faction)} ${esc(d.text || d.kind)} · ${d.cp} CP${d.left != null ? ` · ${d.left} CP left` : ''}`;
+    case 'ie_move':             // IE-4 (castle/games/ie/move.py): one line per stack moved
+      return `${d.mode === 'naval_move' ? '⚓' : '🚶'} ${f(d.faction)} ${esc(d.text || '')} · ${d.cp ? `${d.cp} CP` : 'no more CP'}${d.left != null ? ` · ${d.left} CP left` : ''}`;
+    case 'ie_pacify':
+      return `🎲 ${f(d.faction)}: ${esc(d.text || '')} · ${d.cp} CP${d.left != null ? ` · ${d.left} CP left` : ''}`;
+    case 'ie_passage': {        // IE-4 (castle/games/ie/passage.py): 3.4.1 to 3.4.3
+      const what = { ask: `asked for passage through ${esc(d.name || d.passage)}`, withdraw: `withdrew the request for passage through ${esc(d.name || d.passage)}`,
+        answer: `${d.yes ? 'granted' : 'refused'} ${f(d.asker)} passage through ${esc(d.name || d.passage)}`,
+        deny: `denied ${f(d.to)} passage through ${esc(d.name || d.passage)}`, lift: `lifted the denial of passage through ${esc(d.name || d.passage)} to ${f(d.to)}` }[d.act];
+      return `⛴ ${f(d.faction)} ${what || esc(d.act || '')}`;
+    }
     case 'ie_seq_action_over':
       return `── Every power has passed in a row: the Action Phase ends ──`;
     case 'ie_seq_mandatory_discarded':

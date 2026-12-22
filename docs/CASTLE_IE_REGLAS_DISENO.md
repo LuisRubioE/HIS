@@ -549,6 +549,69 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - la pacificación con su tirada y su marcador (F-6).
 - **Decisiones**: IE-R11.
 - **Salida**: como IE-2, con el movimiento en «avisa» durante al menos dos partidas reales.
+- **Avance del 22 de diciembre de 2026** (todo lo que entra, en código y pruebas; falta la salida en staging):
+  - `games/ie/move.py` (nuevo): tres acciones reales del servidor, registradas en `actions.ACTIONS` con un solo
+    validador cada una (P1), que mueven las fichas y gastan del libro de CP (líneas `redeploy`, `naval_move` y
+    `pacification`, ya **calculadas**):
+    - `redeploy` (12.15, D-2): las unidades de tierra elegidas de un espacio a otro, a cualquier distancia por
+      tierra a través de espacios propios o sin control con influencia propia (D-1, 4.9.1), nunca por el de un
+      menor aliado en paz; un espacio con rebeldes detiene el movimiento (puede ser el destino, no un paso; D-16).
+      Los CE, las EF coloniales de élite y los zuavos pueden ir también por mar, a reunirse con un ejército amigo.
+      Sin ninguna ruta terrestre (una isla) es **duro**.
+    - `naval_move` (12.3, D-3): las unidades navales elegidas y **una** de tierra, con 1 NMP: salir de un puerto
+      cuesta 1; las aguas europeas, 1 por cualquier distancia; entrar o salir de una casilla no europea, 1 por
+      casilla; entrar a un puerto, 0. Las entradas restringidas (D-4) salen de las conexiones del tablero: el
+      Atlántico Sur desde el Atlántico Norte o el Mediterráneo Occidental, el Índico desde el Mediterráneo
+      Oriental solo por Suez construido (si no, **duro**).
+    - `pacify` (12.11, F-6): 1 CP, con un ejército o una EF propia en el espacio; tirada verificable
+      `dice(2, why="IE 12.11 pacification of …")` (se ve en la bandeja de dados) + el marcador (+1 con una unidad
+      naval propia en una casilla adyacente, +1 con la EF colonial de élite o los zuavos) contra 10 (11 los Bóers,
+      12 el Cementerio de Imperios). Éxito: se quitan el marcador y la ficha de Bóers/Cementerio, y la influencia
+      propia pasa a su cara de control (una nueva si no había). Fallo: el marcador sube 1 (tope 6). Una vez por
+      espacio y por impulso.
+    - El marcador de pacificación: se pone a 0 (2 en una base naval) cuando unidades de tierra entran a un espacio
+      sin control que no lo tiene, y se quita cuando sale la última; también al construir, mover o reconstruir una
+      EF (`build.py` llama al mismo ayudante).
+    - El apilamiento (D-11/D-12, reutiliza `build.stacking_problems`), los puertos (D-13), las bases navales
+      (D-8), el CE que acaba sin ejército o queda solo (D-10) y el ejército sin LoC al llegar (5.6.3, con
+      `loc.py`) son avisos.
+  - `games/ie/passage.py` (nuevo), a la manera del permiso de paso de TM: el **Dardanelos** se pide al que
+    controla Estambul (3.4.1), que concede o niega; la concesión vale para el turno. **Suez** (3.4.3) y los
+    **estrechos daneses** (3.4.2) están abiertos salvo que su dueño los niegue a una potencia; la negativa sigue
+    hasta que la levanta (o el dueño cambia); la danesa solo muerde mientras Dinamarca está en guerra. Rutas:
+    `GET/POST /games/{id}/ie/passage` (`ask`, `answer`, `withdraw`, `deny`, `lift`), una línea `ie_passage`
+    cada una.
+  - Un grupo de reglas nuevo, `move` (apagado, avisa o impide; «avisa» por defecto), en `sequence.GROUPS`. Duro:
+    la unidad no está ahí, el lugar no es del tablero, Suez sin construir, sin ruta terrestre. El moderador nunca
+    recibe un rechazo blando y conserva el arrastre libre de todas las fichas.
+  - **Una acción, muchas pilas**: el redespliegue mueve «todas las unidades de tierra» y el movimiento naval da
+    1 NMP a todas las navales, así que la pila siguiente movida justo después, en el mismo impulso, entra en la
+    misma acción sin más CP, salvo que una de sus unidades ya se haya movido en ella (o, en el mar, la única
+    unidad de tierra ya esté usada): entonces es una acción nueva, 1 CP. Cualquier otra acción en medio la cierra.
+  - Donde el mapa está en uso, el menú del impulso ya no ofrece declarar `redeploy`, `naval_move` ni
+    `pacification` (se siguen aceptando, para que las partidas grabadas se reproduzcan igual).
+  - El mapa, a la manera de TM: `GET /ie/move/place?place=` da las unidades propias del lugar, los modos y la
+    pacificación con su veredicto; `GET /ie/move/targets?kind=&from=&picks=&to=` da cada destino con el
+    veredicto del POST y su coste. `ie-move.js` (nuevo) lo pinta en el panel del espacio (un hueco, una llamada
+    y una línea en el clic de `ie-map.js`): se marcan las unidades, «Redeploy» o «Naval move», los destinos se
+    iluminan; un clic en uno pide una sola confirmación (gasta CP y no se deshace) y mueve; un lugar no
+    iluminado se rechaza **antes** de enviar nada, con la razón. Encima del mapa, un cuadro «Straits and canals»
+    con las peticiones y negativas. El diario: `ie_move`, `ie_pacify` (Resumen) e `ie_passage`.
+  - Pruebas: `tests/test_ie_move.py` (tablas de legalidad, NMP, rebeldes, aliados, apilamiento y CE, permisos
+    del Dardanelos, Suez y Dinamarca, P1 entre destinos y POST, avisa/impide/apagado, moderador, la tirada en la
+    bandeja, el marcador que entra y sale, una partida sin secuencia intacta); el bot de auditoría redespliega,
+    mueve por mar, prueba destinos rechazados (misma razón) y pacifica, sin hallazgos; la prueba de navegador
+    `checkIeMove` (rota una vez a propósito para verla fallar).
+  - **Lecturas tomadas (por confirmar)**: los NMP se suman tal cual (salir del puerto y una travesía europea
+    son 2: una flota en puerto llega a su casilla y los puertos de esa casilla); entrar a un puerto termina el
+    movimiento (si no, los dos puertos de Egipto serían un canal propio que esquiva una negativa de Suez); a un
+    espacio con rebeldes se entra si es propio o sin control, nunca de otra potencia; el permiso del Dardanelos
+    dura el turno; la negativa de Suez sigue hasta levantarla; la unidad de tierra puede acabar en una casilla
+    naval (no se comprueba); pacificar sin influencia propia avisa; con rebeldes presentes avisa (12.12.1).
+  - **Abierto**: IE-R11 (pacificar donde otro jugador tiene influencia: sigue sin propuesta; avisa y, en el
+    éxito, la influencia del otro se queda, para la mesa); Continental Focus/Power (2 CP por pacificación),
+    Rapid Deployment y Joint Naval Ops del Reino Unido, Divide and Conquer, Quagmire e Indian Ocean Arms Trade,
+    a mano; las guerras con bandos (para Dinamarca en guerra y el movimiento en guerra) llegan con IE-5.
 
 ### IE-5: la guerra (XL, en tres partes)
 

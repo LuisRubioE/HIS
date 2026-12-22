@@ -48,7 +48,7 @@ ORDER = ("germany", "uk", "france", "austria", "russia", "ottoman")       # 4.3
 PHASES = ("prep", "diplomacy", "action", "end")
 KEY = "ie_seq"
 RULES_KEY = "ie_rules"
-GROUPS = ("order", "cp", "influence", "build")
+GROUPS = ("order", "cp", "influence", "build", "move")
 MODES = ("off", "warn", "enforce")
 VERSION = 1
 

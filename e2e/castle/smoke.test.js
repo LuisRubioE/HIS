@@ -600,6 +600,37 @@ async function checkIeBuild(page, who) {
     .waitFor({ timeout: 20000 });
 }
 
+// IE-4: a move from the map, the TM way (after checkIeBuild: Germany's impulse is open, a
+// reduced 3rd Army in Berlin). In Berlin's panel tick the army and press Redeploy: the
+// places it may reach light up, from the server. A place it cannot reach (Ireland, an
+// island) is refused before anything is sent, with the reason; a click on Prussia asks
+// once (it spends CP and is not undone) and moves it: the API shows it there, 1 CP spent
+// and the journal line.
+async function checkIeMove(page, who) {
+  const gid = M.games.ie.id;
+  const before = (await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left;
+  const mode = page.locator('.ie-place-panel .ie-move-here .ie-move-mode', { hasText: 'Redeploy' });
+  if (!(await mode.count())) await page.locator('#ie-board-canvas [data-place="berlin"]').first().dispatchEvent('click');
+  await mode.first().waitFor({ timeout: 20000 });
+  await page.locator('.ie-place-panel .ie-move-unit[data-type="germany_army_3"]').first().check();
+  await mode.first().click();
+  await page.locator('.ie-place-panel .ie-move-pending').waitFor({ timeout: 20000 });
+  await waitFor(async () => (await page.locator('#ie-board-canvas .tm-target').count()) > 0, 'IE: the destinations lit up');
+  assert.match(await page.locator('.ie-place-panel .ie-move-hint').innerText(), /Click where they go/);
+  await page.locator('#ie-board-canvas [data-place="ireland"]').first().dispatchEvent('click');
+  await page.locator('.castle-toast', { hasText: /No land route joins Berlin to Ireland/ }).first().waitFor({ timeout: 20000 })
+    .catch(() => assert.fail('IE: a place out of reach refused, with the reason, before anything is sent'));
+  assert.equal(await page.locator('.castle-irrev').count(), 0, 'IE: no confirm for a refused move');
+  await page.locator('#ie-board-canvas [data-place="prussia"]').first().dispatchEvent('click');
+  await page.locator('.castle-irrev [data-yes]').click({ timeout: 20000 });
+  await waitFor(async () => ((await api(who, 'GET', `/games/${gid}`)).game_variables.ie_markers || [])
+    .some(m => m.type === 'germany_army_3' && m.space === 'prussia'), 'IE: the army redeployed on the map (API)');
+  assert.equal((await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left, before - 1, 'IE: 1 CP spent from the impulse');
+  const log = await api(who, 'GET', `/games/${gid}/log`);
+  assert.ok(log.some(e => e.action_type === 'ie_move' && /redeployed Germany 3rd Army from Berlin to Prussia/.test(e.action_data.text)),
+    'IE: one journal line');
+}
+
 // PIP: add one unit to a stack through the city panel; the map is saved
 // whole (never emptied) with the stack one stronger.
 async function checkPipMap(page, who) {
@@ -722,6 +753,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeShell(ctx.page, who);
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
         if (code === 'ie') await checkIeBuild(ctx.page, who);
+        if (code === 'ie') await checkIeMove(ctx.page, who);
         if (code === 'ie') await checkIeCardPictures(ctx.page);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
