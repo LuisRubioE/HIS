@@ -28,3 +28,6 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     assert stats.get("influence_probes", 0) > 0
     # IE-2a: it builds from the menu and the map's panel, and probes what they refuse
     assert stats.get("builds", 0) > 5 and stats.get("build_probes", 0) > 0
+    # IE-6: the End Phase's choices (Metternich's Legacy on turn 1, the ports, the excess armies...)
+    # answered from the menu, a wrong answer refused first
+    assert sum(v for k, v in stats.items() if k.startswith("choice:")) >= 1, dict(stats)

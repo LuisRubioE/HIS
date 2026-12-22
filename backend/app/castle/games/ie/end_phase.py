@@ -294,12 +294,25 @@ def run(markers: list, board: dict, counts: Dict[str, Dict[str, int]], militaris
     rep["militarism"] = {p: c for p, c in militarism.items() if c}
     rep["forts"] = degrade_forts(markers, protected)
     # 20.5
+    mp, over, cits = set_manpower(markers, board, counts, bonus, turn, extra)
+    rep["citizenships"] = cits
+    rep["manpower"], rep["over"], rep["bonus"] = mp, over, dict(bonus)
+    # 20.7, 20.8, 20.10
+    rep["truces"] = progress_truces(markers, board)
+    rep["wois"] = progress_wois(markers)
+    rep["tension"] = lower_tension(markers)
+    return rep
+
+
+def set_manpower(markers: list, board: dict, counts: Dict[str, Dict[str, int]], bonus: Dict[str, int],
+                 turn: int, extra: Optional[Dict[str, tuple]] = None):
+    """20.5, in place: the two one time bonuses earned (bonus, in place), every manpower
+    marker set, and the standing armies over the new limits. (moves, over, citizenships)."""
     if "germany" not in bonus and germany_unified(markers, board):
         bonus["germany"] = turn
     cits = austrian_citizenships(markers, board)
     if "austria" not in bonus and len(cits) >= CITIZENSHIP_BONUS:
         bonus["austria"] = turn
-    rep["citizenships"] = cits
     new = manpower(markers, board, counts, bonus, extra)
     mp, over = [], []
     for t, v in new.items():
@@ -319,9 +332,4 @@ def run(markers: list, board: dict, counts: Dict[str, Dict[str, int]], militaris
             limit = next((x["to"] for x in mp if x["type"] == t), None)
             if limit is not None and len(armies) > limit:
                 over.append({"power": p, "type": t, "armies": len(armies), "limit": limit})
-    rep["manpower"], rep["over"], rep["bonus"] = mp, over, dict(bonus)
-    # 20.7, 20.8, 20.10
-    rep["truces"] = progress_truces(markers, board)
-    rep["wois"] = progress_wois(markers)
-    rep["tension"] = lower_tension(markers)
-    return rep
+    return mp, over, cits

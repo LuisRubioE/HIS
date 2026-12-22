@@ -189,12 +189,12 @@ Ties: everyone tied wins (2.3).
 | ID | Rule | Statement | Phase | Type | Status | Cards / exceptions | Diff |
 |---|---|---|---|---|---|---|---|
 | B-1 | 10.4, 7.1.1 | Discard a random non-mandatory card for +1 stability, once per Prep, up to 6 | Prep | L/A | done: `games/ie/prep.py:46-92`, `routers/gameplay.py:4653` | UK: flip India stable (33.2.2), done | S |
-| B-2 | 33.3 | Zouaves rebuilt free in Algeria at the start of each Prep | Prep | A | none | — | S |
+| B-2 | 33.3 | Zouaves rebuilt free in Algeria at the start of each Prep | Prep | A | IE-6: rebuilt at the start of each Prep when off the map (`end_db.zouaves`, with ie_seq) | — | S |
 | B-3 | 33.4 | A Compromise Needed: Dual Monarchy goes to AU on turn 2 if not played on turn 1 | Prep | A | done: `deck_engine.py:6886` | IE-047 | S |
 | B-4 | 11.0 | Deals are non-binding and do not touch the Alliance Track | Diplomacy | B | done: notes only | — | S |
 | B-5 | 11.1 | Card draws: random, never a home card, announced in turn order, confirmed by the other side, made at the end of the phase in full view | Diplomacy | L/A/H | done: `games/ie/deals.py`, `deals_db.py`; design doc §47 | — | S |
 | B-6 | 11.2 | Every player selects a home card before the Action Phase | Diplomacy | P | partial (A-14) | Bots 34.2 | S |
-| B-7 | 33.4 | Metternich's Legacy: at the end of Diplomacy on turn 1, AU allies with 2 minors that hold no opponent's diplomacy marker | Diplomacy t1 | P/L | none | — | S |
+| B-7 | 33.4 | Metternich's Legacy: at the end of Diplomacy on turn 1, AU allies with 2 minors that hold no opponent's diplomacy marker | Diplomacy t1 | P/L | IE-6: a choice for AU when turn 1's Diplomacy closes (`end_db.metternich`, with ie_seq) | — | S |
 | B-8 | 11.2 design note | Cap the Diplomacy phase in time (the designer's group uses 10 minutes) | Diplomacy | B | none (relevant to the moderator's clocks, design §11) | — | S |
 
 ### C. CP economy: CP Chain and Industrialization
@@ -243,7 +243,7 @@ Ties: everyone tied wins (2.3).
 | E-8 | 12.4 | Fleets: squadron 2 (reduced 1), dreadnought 3 (reduced 2); built in a controlled territorial home key with a port on the main map; refit 1 CP only in a friendly territorial home port, never in a box | Action | L | IE-2a: `build.py` (escuadra, dreadnought, reparación; descuento de Naval Arms Race) | Dreadnought IE-099 (dreadnoughts from then on); Ironclads IE-061 (unusable after IE-099) | S |
 | E-9 | 12.12 | Fort: 1–2 CP for its level; upgrade +1 CP; main map only; 1 per space; ≤3 per player; level 3 only by Impregnable; no upgrade to 3 | Action | L | IE-2a: `build.py` (solo donde se controla, IE-R12; nivel 1 o 2; mejora a 2; máximo 3) | Impregnable; Indian Fort (33.2.3, UK home card, not by this action) | S |
 | E-10 | 5.1.5, 33.3 | Elite colonial EF rebuilt for 1 CP in a controlled colonial key; Zouaves French only, rebuilt in Algeria (1 CP) | Action | L | IE-2a: `build.py` (sin saber si la ficha estuvo en juego: pregunta abierta) | — | S |
-| E-11 | 20.3, 3.5, 22.5 | Non-player build step: Italy rebuilds everything at full strength and redeploys; each minor in the Build Box gains 1 step (never >1 army); Poland 2 steps | End | A | none: "a mano" (design doc §15) | — | M |
+| E-11 | 20.3, 3.5, 22.5 | Non-player build step: Italy rebuilds everything at full strength and redeploys; each minor in the Build Box gains 1 step (never >1 army); Poland 2 steps | End | A | IE-6: done with ie_seq (`nonplayer.py`); Italy's redeployment IE-R33 under a switch | — | M |
 
 ### F. Colonization: influence and pacification
 
@@ -388,15 +388,15 @@ Ties: everyone tied wins (2.3).
 
 | ID | Rule | Statement | Phase | Type | Status | Cards / exceptions | Diff |
 |---|---|---|---|---|---|---|---|
-| L-1 | 20.8 | WoI 0→+1; +1 → independence: units displaced, the loser −1 stability | End | A | partial: the markers and control are done (`end_phase.py:209-244`); displacement and stability by hand | — | S |
+| L-1 | 20.8 | WoI 0→+1; +1 → independence: units displaced, the loser −1 stability | End | A | IE-6: done with ie_seq (`end_steps.py`: control, −1 stability, displacement with choices) | — | S |
 | L-2 | 21.1 | Rebels placed lower the keys; eliminating them under a WoI removes the marker and restores control | any | A | partial: keys done; removal by hand | Sepoy Mutiny; Zulu, Mahdi, Ethiopian and Boxer armies (always rebels, 21.0) | S |
 | L-3 | 21.5, 32.5 | At GW start, player units in rebel spaces displace; rebels are hostile to all; no trenches there | GW | A | none | — | S |
 | L-4 | 22.1 | Italy card (mandatory): Minor Power table (−2 DRM optional for the Italy flashpoint dominator); results 22.1.1–22.1.4 | Action | A/P | none | Italy (M) | M |
 | L-5 | 22.1.5 | Unification roll ≥7 (+2 if no player controls a space in Italy; +1 per key of the largest Italian minor) | Action/war | A | none | — | S |
 | L-6 | 22.2 | Unification effects (spaces, markers removed, armies, MPIT markers, redeployment, 2 free MPIT CP after a war) | any | A | none | — | M |
 | L-7 | 22.3.1 | Kingdom of Italy table (+1 DRM from turn 5) | Action | A/P | none | — | M |
-| L-8 | 22.4 | Italian redeployment; Italy defending alone | any | A | none | — | M |
-| L-9 | 22.5 | Poland: armies = Polish spaces + 1; extra deploy; 2 steps | any | A/L | none | — | S |
+| L-8 | 22.4 | Italian redeployment; Italy defending alone | any | A | IE-6: the End Phase redeployment (`nonplayer.italy`); in wartime not yet | — | M |
+| L-9 | 22.5 | Poland: armies = Polish spaces + 1; extra deploy; 2 steps | any | A/L | IE-6: the 2 steps and the limit in the End Phase (`nonplayer.py`); the extra deploy not yet | — | S |
 | L-10 | 8.6 | Italy in Alliance Resolution | End | A | done: `alliances.py:45-51` | — | S |
 
 ### M. End Phase
@@ -405,16 +405,16 @@ Ties: everyone tied wins (2.3).
 |---|---|---|---|---|---|---|---|
 | M-1 | 20.1 | Militarism: one army step (a 1-CP recruitment, 12.2) or keep a level 1–2 fort | End | P/L | done for the choice (`deck_engine.py:5870-5917`, `end_phase.py:266-280`); the step is placed by hand, unchecked | Bots 34.2 | S |
 | M-2 | 20.2 | Every fort −1; level 3 always; the Indian fort never | End | A | done: `end_phase.py:167-187` | Indian Fort (33.2.3) | S |
-| M-3 | 20.3 | Non-player build step | End | A | none (E-11) | — | M |
-| M-4 | 20.4 | All naval and embarked land units go to the nearest friendly port (adjacent if possible); no port → eliminated | End | A/P | none | — | M |
-| M-5 | 20.5 | Manpower from keys; excess standing armies eliminated (the player chooses) | End | A/P | partial: computed (`end_phase.py:108-137`); the excess is listed, not removed | Imperial Germany, A New Way Forward (`end_phase.py:297-301`); The Young Turks (`effects.py:144`); France +1 with 6 colonial keys | S |
+| M-3 | 20.3 | Non-player build step | End | A | IE-6: done with ie_seq (E-11) | — | M |
+| M-4 | 20.4 | All naval and embarked land units go to the nearest friendly port (adjacent if possible); no port → eliminated | End | A/P | IE-6: done with ie_seq (`end_steps.py`, `loc.port_destinations`; ties: the owner's choice) | — | M |
+| M-5 | 20.5 | Manpower from keys; excess standing armies eliminated (the player chooses) | End | A/P | IE-6: with ie_seq the owner chooses (`end_steps.py`); without it, listed as before | Imperial Germany, A New Way Forward (`end_phase.py:297-301`); The Young Turks (`effects.py:144`); France +1 with 6 colonial keys | S |
 | M-6 | 20.6 | Industrialization | End | A | done (C-5) | — | S |
 | M-7 | 20.7 | Truces | End | A | done | — | S |
 | M-8 | 20.8 | WoIs | End | A | partial (L-1) | — | S |
 | M-9 | 20.9 | Alliance Resolution | End | A/P | done (G-8) | Third Republic (33.3), none | S |
 | M-10 | 20.10 | WTT −1 (not below 0) | End | A | done: `end_phase.py:247-254` | — | S |
 | M-11 | 20.11 | NG draw on turns 1, 3, 5: keep 1; with more than 3, return one | End | P/H | done for the draw and selection (`deck_engine.py:5532-5660`, the turn gate `routers/gameplay.py:538`); the >3 return is unclear | New Administration IE-022 (`deck_engine.py:8052`); Blood and Iron (`:5692`) | S |
-| M-12 | 33.2 | Indian armies displace to Bengal or India at the end of the turn | End | A | none | — | S |
+| M-12 | 33.2 | Indian armies displace to Bengal or India at the end of the turn | End | A | IE-6: at the end of the turn with ie_seq (`end_steps.py`); after a war not yet | — | S |
 | M-13 | effects | Turn-long effects expire | End | B | done: `effects.py:78-89` | Wilhelm II IE-082: remove Otto von Bismarck at the end of the turn (reminder only) | S |
 | M-14 | 12.14 | Chained CP lost; the Industrialization track goes back to 0 on every advance path | End | B | done: `deck_engine.py:6655-6700` | — | S |
 
@@ -422,10 +422,10 @@ Ties: everyone tied wins (2.3).
 
 | ID | Rule | Statement | Phase | Type | Status | Cards / exceptions | Diff |
 |---|---|---|---|---|---|---|---|
-| N-1 | 7.1 | Stability 0–6; the VP penalty only at scoring; stability 0 in the GW → revolution and elimination | any | B | partial: the tracks are moved by hand | — | S |
+| N-1 | 7.1 | Stability 0–6; the VP penalty only at scoring; stability 0 in the GW → revolution and elimination | any | B | IE-6: the server's own changes stay on the track (`stability.py`) | — | S |
 | N-2 | 7.1.1 | Stability changes: WoI independence −1; conquest −WTT; major defeat −1, major victory +1; dreadnought lost −1 | any | A | none | — | S |
-| N-3 | 33.4 | Unstable Situation: on each AU stability loss roll; +1 per nationality with rights; 6+ = no effect; else discard a random card or take a −1 card marker; not in the GW | any | A/P | none | — | S |
-| N-4 | 33.3 | France becomes the Third Republic on losing a war or at stability 1; never during the GW; the abilities change | any | A | none | — | S |
+| N-3 | 33.4 | Unstable Situation: on each AU stability loss roll; +1 per nationality with rights; 6+ = no effect; else discard a random card or take a −1 card marker; not in the GW | any | A/P | IE-6: rolled on the AU losses the server makes (independence, Expand Citizenship); AU's choice | — | S |
+| N-4 | 33.3 | France becomes the Third Republic on losing a war or at stability 1; never during the GW; the abilities change | any | A | IE-6: at stability ≤1 from the server's changes (`stability.py`); losing a war with IE-5 | — | S |
 | N-5 | 25.4, 30.0 | Entering the GW at 0 → +1; the GW stability table | GW | A | none | Scorched Earth (33.5); Local Autonomy (33.6) | M |
 
 ### O. National Goals, VP, victory
@@ -492,7 +492,7 @@ Ties: everyone tied wins (2.3).
 | ID | Rule | Statement | Status | Diff |
 |---|---|---|---|---|
 | R-1 | 33.1 Continental Focus | Until unified, GE: 2 squadrons and 2 dreadnoughts; pacification 2 CP | none | S |
-| R-2 | 33.2 Crown Jewel / India | Only the UK can control India. India independence: displace (not in the GW); eliminate the Indian fort and all Indian armies but 1; the limit becomes 1; India uncontrollable afterwards. India unstable: no +1 card, −1 for Indian armies | partial: the card and the −1 are done (`hand_sizes.py:115-117`, `battle.py:155-162`); the independence effects none | M |
+| R-2 | 33.2 Crown Jewel / India | Only the UK can control India. India independence: displace (not in the GW); eliminate the Indian fort and all Indian armies but 1; the limit becomes 1; India uncontrollable afterwards. India unstable: no +1 card, −1 for Indian armies | partial: the card and the −1 are done (`hand_sizes.py:115-117`, `battle.py:155-162`); the independence effects none; IE-6: independence by a WoI (20.8) eliminates the fort and all Indian armies but one (UK's choice); the limit of 1 and India uncontrollable not yet | M |
 | R-3 | 33.3 City of Light | Max 6 points; −1 each time Paris is occupied; +1 card at ≥4 | partial: the card done; the occupation loss and the cap none | S |
 | R-4 | 33.5 TSRR | +1 card, +2 keys, rail 1 army along it | partial: the card and manpower done (`end_phase.py:72-75, 117-119`); key track? (unclear); rail none | S |
 | R-5 | 33.5 Tsarist Repression | +1 card at stability 5 | done: `hand_sizes.py:110` | — |

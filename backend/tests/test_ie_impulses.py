@@ -183,7 +183,8 @@ def test_a_mandatory_card_gives_event_then_cp_and_a_discarded_one_fires(new_game
     s = _seq(admin_api, gid)
     assert s["seq"]["pending"][0]["who"] == "russia" and s["waiting"]["who"] == ["russia"]
     _act(admin_api, gid, "russia", "event_resolved", card=f"IE-N{gid}")
-    assert _seq(admin_api, gid)["seq"]["pending"] == []
+    # (IE-6: Metternich's Legacy, Austria's choice of turn 1, may still be open beside it)
+    assert [p for p in _seq(admin_api, gid)["seq"]["pending"] if p["what"] == "event"] == []
 
 
 def test_the_home_card_is_chosen_before_the_action_phase(new_game, admin_api, db):

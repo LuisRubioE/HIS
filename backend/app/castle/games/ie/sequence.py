@@ -710,7 +710,7 @@ def mandatory_discarded(st: dict, power: str, nid: str, name: str) -> dict:
     pend.append({"who": power, "what": "event", "card": nid, "name": name})
     events = sorted((p for p in pend if p.get("what") == "event"),
                     key=lambda p: ORDER.index(p["who"]) if p["who"] in ORDER else 9)
-    st["pending"] = [p for p in pend if p.get("what") != "event"] + events
+    st["pending"] = events + [p for p in pend if p.get("what") != "event"]
     return st
 
 
@@ -751,11 +751,19 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
         e = ev[0]
         return {"phase": title, "who": [e["who"]],
                 "what": f"{_cap(label(e['who']))} resolves the mandatory event it discarded ({e.get('card')}, 9.1.4)"}
+    # IE-6 (end_steps.py): a choice the server cannot make for a player or the moderator. One
+    # that does not hold the game up (Metternich's Legacy while the impulses go on) is waited
+    # for only where the moderator would be
+    ch = [p for p in st.get("pending") or [] if p.get("what") == "choice"]
+    first = _choices_waiting([p for p in ch if p.get("blocking", True)], title)
+    if first:
+        return first
+    late = _choices_waiting(ch, title)
     if ph in ("prep", "diplomacy"):
         if diplomacy_who:
             return {"phase": "Diplomacy Phase", "who": [diplomacy_who],
                     "what": f"{_cap(label(diplomacy_who))} announces its card draws (11.1)"}
-        return {"phase": title, "who": ["moderator"], "what": "The Diplomacy Phase closes (11.0)"}
+        return late or {"phase": title, "who": ["moderator"], "what": "The Diplomacy Phase closes (11.0)"}
     if ph == "action":
         hp = order_of(home_pending)
         if hp:
@@ -768,13 +776,21 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
         if a:
             return {"phase": title, "who": [a], "what": (f"{_cap(label(a))} spends the impulse's CP"
                                                          if imp.get("open") else f"{_cap(label(a))}'s impulse")}
-        return {"phase": title, "who": ["moderator"], "what": "Every player has passed"}
+        return late or {"phase": title, "who": ["moderator"], "what": "Every player has passed"}
     if ph == "end":
         ew = order_of(end_who)
         if ew:
             return {"phase": title, "who": ew, "what": "Each power chooses its Militarism (20.1)"}
-        return {"phase": title, "who": ["moderator"], "what": "The End Phase steps and the turn advance (20.0)"}
+        return late or {"phase": title, "who": ["moderator"], "what": "The End Phase steps and the turn advance (20.0)"}
     return None
+
+
+def _choices_waiting(ch: List[dict], title: str) -> Optional[dict]:
+    if not ch:
+        return None
+    who = order_of(p.get("who") for p in ch) + (["moderator"] if any(p.get("who") == "moderator" for p in ch) else [])
+    return {"phase": title, "who": who,
+            "what": ch[0].get("msg") if len(ch) == 1 else f"{len(ch)} choices: {ch[0].get('msg')}; ..."}
 
 
 def public_view(st: Optional[dict]) -> Optional[dict]:

@@ -208,6 +208,36 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         stats["builds"] += 1
         return True
 
+    def answer_choices(st) -> bool:
+        """IE-6: the choices open (End Phase, stability): each answered as its menu offers it,
+        or with other picks the server must accept; wrong picks first, refused (P1). The
+        moderator's own are answered by the moderator, naming any power."""
+        ch = [p for p in (st or {}).get("pending") or [] if p.get("what") == "choice"]
+        if not ch:
+            return False
+        c = ch[0]
+        f = c["who"] if c["who"] in POWERS else POWERS[0]
+        who = seat[f] if c["who"] in POWERS else "admin"
+        o = None
+        if c["who"] in POWERS:
+            o = next((o for o in menu(f)["options"] if o["kind"] == "end_choice" and o["args"]["id"] == c["id"]), None)
+            if o is None:
+                find("STUCK", f"{f} must answer {c['kind']} and its menu does not offer it")
+                return False
+        bad = call(who, "POST", f"/games/{gid}/ie/action", params={"faction": f},
+                   json={"kind": "end_choice", "args": {"id": c["id"], "picks": ["nowhere"] * int(c["pick"])}})
+        if bad.status_code < 300:
+            find("ILLEGAL", f"{f}: a wrong answer to {c['kind']} was accepted")
+        ids = [x["id"] for x in c["options"]]
+        picks = rnd.sample(ids, int(c["pick"])) if rnd.random() < 0.5 else list(c["default"])
+        r = call(who, "POST", f"/games/{gid}/ie/action", params={"faction": f},
+                 json={"kind": "end_choice", "args": {"id": c["id"], "picks": picks}})
+        stats[f"choice:{c['kind']}"] += 1
+        if r.status_code >= 300:
+            find("MENU", f"{f}: the answer {picks} to {c['kind']} refused: {r.text[:160]}")
+            return False
+        return True
+
     start = game()["current_turn"]
     for _turn in range(turns):
         t = game()["current_turn"]
@@ -219,6 +249,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if st.get("phase") != "action":
                 break
             w = s["waiting"]
+            if answer_choices(st):
+                continue
             if st.get("pending"):
                 p = st["pending"][0]
                 take(p["who"], {"kind": "event_resolved", "args": {"card": p.get("card")}})
@@ -315,6 +347,11 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         for f in POWERS:
             call(seat[f], "POST", f"/games/{gid}/ie/militarism", params={"faction": f}, json={"kind": "army"})
         check(seq())
+        # IE-6: the End Phase ran with the last Militarism; what it asks is answered before the advance
+        for _ in range(60):
+            if not answer_choices(seq()["seq"]):
+                break
+            check(seq())
         tray(seat[POWERS[t % len(POWERS)]])
         # IE-3: the read-only LoC view answers on every state the game reaches (P11), and
         # what it would displace at peace is among the broken LoCs it lists

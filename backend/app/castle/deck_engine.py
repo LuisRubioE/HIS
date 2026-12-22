@@ -5942,6 +5942,13 @@ def ie_set_militarism(
     _log(db, game.id, turn, user_id, user_name, "ie_militarism", {
         "faction": player.faction, "kind": kind, "space": (choice or {}).get("space"),
     })
+    from .games.ie import sequence_db as _ie_seq
+    gv = game.game_variables or {}
+    if kind and _ie_seq.on(game) and gv.get("ie_board") and isinstance(gv.get("ie_markers"), list) \
+            and not gv.get("great_war") and not _ie_militarism_missing(db, game):
+        # IE-6: with the sequence on, the last choice runs the End Phase at once (P2), so that
+        # what the players must choose in it is asked before the turn advance
+        ie_end_phase_steps(db, game, user_id, user_name, reason="militarism", turn=turn)
     return choice
 
 
@@ -5997,7 +6004,14 @@ def ie_end_phase_steps(
             militarism[p.faction] = {"kind": c.get("kind"), "space": c.get("space")}
     bonus = dict(gv.get("ie_manpower_bonus") or {})
     from .games.ie import effects as _eff
-    rep = _ep.run(markers, board, counts, militarism, bonus, turn, extra=_eff.manpower_bonus(gv))
+    from .games.ie import sequence_db as _ie_seq
+    if _ie_seq.on(game):
+        # IE-6: with the sequence on, the whole End Phase (games/ie/end_steps.py, end_db.py)
+        from .games.ie import end_db as _ie_end
+        rep = _ie_end.compute(db, game, markers, board, counts, militarism, bonus, turn, extra=_eff.manpower_bonus(gv))
+    else:
+        rep = _ep.run(markers, board, counts, militarism, bonus, turn, extra=_eff.manpower_bonus(gv))
+    seq_part = rep.pop("_seq", None)
     gv["ie_markers"] = markers
     gv["ie_manpower_bonus"] = bonus
     gv["ie_end_steps_turn"] = turn
@@ -6006,6 +6020,8 @@ def ie_end_phase_steps(
     flag_modified(game, "game_variables")
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "ie_end_phase_steps", dict(rep, reason=reason))
+    if seq_part is not None:
+        _ie_end.after(db, game, seq_part, user_id, user_name, turn)
     return rep
 
 
@@ -6712,6 +6728,9 @@ def _ie_reset_turn_tracks(
             ie_end_phase_steps(db, game, user_id, user_name, reason="turn_advance", turn=turn)
         except ValueError:
             pass
+    # IE-6: a choice still open when the turn moves on takes its default, said so (P3)
+    from .games.ie import end_db as _ie_end
+    _ie_end.defaults(db, game, user_id, user_name)
     # 20.9 not done this turn (or left waiting for a tie): done now, ties by a die,
     # since nobody can be asked once the turn has moved on
     gv = game.game_variables or {}
@@ -11929,6 +11948,12 @@ def advance_turn_manually(
         # (after all have passed: Georgios, 13 Dec 2026)
         raise ValueError("Every power chooses its Militarism (20.1) before the turn ends; still to choose: "
                          + ", ".join(m.replace("_", " ").title() if m != "uk" else "UK" for m in missing))
+    from .games.ie import end_db as _ie_end
+    who = _ie_end.waiting_for(game) if game.game_type_code == "ie" else []
+    if who:
+        # IE-6: a choice of the End Phase (or of a stability loss) still open
+        raise ValueError("A choice is still open before the turn ends; waiting for: "
+                         + ", ".join(w.replace("_", " ").title() if w != "uk" else "UK" for w in who))
     turn = _current_turn(db, game.id)
     return _advance_turn(db, game, user_id, user_name, turn)
 

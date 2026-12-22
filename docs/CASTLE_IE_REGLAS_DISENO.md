@@ -596,6 +596,75 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - las características nacionales pendientes (R-1 a R-6, B-2, B-7).
 - **Decisiones**: IE-R30 a IE-R33 e IE-R37.
 - **Salida**: la Fase Final completa sin pasos «a mano» en dos partidas reales.
+- **Avance del 22 de diciembre de 2026** (la Fase Final con la secuencia encendida; falta la salida en staging y
+  la tarjeta de Italia):
+  - **Solo en las partidas con `ie_seq`.** Sin la secuencia, `end_phase.run` hace lo mismo que antes (y el
+    caso grabado `ie_scripted_3turns.json` se reproduce igual). Con ella, `deck_engine.ie_end_phase_steps` llama
+    a `games/ie/end_steps.py` (puro) y a `games/ie/end_db.py` (la base), y **la Fase Final corre sola cuando la
+    última potencia elige su Militarism** (P2), para que lo que haya que elegir se pregunte antes de avanzar el
+    turno. En el orden del reglamento:
+    - 20.2, los fuertes, como antes (`end_phase.degrade_forts`).
+    - 20.3 (M-3, E-11, L-8, L-9), `games/ie/nonplayer.py`: Italia unificada reconstruye todo a plena fuerza,
+      voltea lo reducido y redespliega (22.4: un ejército en Roma y los otros dos en los espacios italianos
+      vecinos de un espacio de un jugador, uno en cada uno; sus barcos a Nápoles, o al Piamonte; las reservas a
+      su caja). Cada menor independiente de la caja de construcción (la lista impresa en el mapa; los Estados
+      Pontificios no están, 20.3 ej. 1) gana un paso: voltea su ejército reducido o pone uno reducido de la caja
+      en el espacio que lleva su nombre (20.3 ej. 2); nunca un segundo ejército. Polonia, dos pasos, con tope en
+      sus espacios polacos + 1 (22.5).
+    - 20.4 (M-4): todos los barcos, y las tropas en el mar, al puerto amigo más cercano
+      (`loc.port_destinations`, con la lectura de IE-R29). Uno: allí. Varios a la misma distancia: elige el
+      dueño (una menor: un dado, P2). Ninguno: eliminados (los italianos, a la caja de construcción, 22.4).
+    - 20.5 (M-5): el exceso de ejércitos sobre la mano de obra lo elige su dueño (por defecto, los reducidos y
+      los de número más alto).
+    - 20.8 (L-1, N-2, R-2): la independencia marca el control (4.7.1), quita 1 de estabilidad al perdedor y
+      desplaza todas las unidades menos las de la nueva menor (`loc.displacement`: un destino, allí; varios,
+      elige el dueño o un dado para una menor; ninguno, se queda para el moderador, P3). Si es la India (33.2.2):
+      fuera el fuerte indio y todos los ejércitos indios menos uno, que elige el Reino Unido;
+      `game_variables.ie_india_independent` guarda el turno.
+    - 20.10, la tensión, como antes; y al final del turno (M-12, 33.2) los ejércitos indios fuera de Bengala y
+      la India van al más cercano de los dos que controle el Reino Unido (empate: elige él; ninguno: se quedan).
+  - La estabilidad (N-1 a N-4), `games/ie/stability.py`: la pista de 0 a 6 (nunca se sale); cuando el servidor
+    baja la de Austria-Hungría (una independencia, o Expand Citizenship pagada con estabilidad, que antes decía
+    «tirar a mano») tira la Unstable Situation (33.4, dado + 1 por nacionalidad con derechos; 6 o más, nada;
+    si no, Austria elige descartar una carta al azar o tomar un marcador de −1 carta; sin cartas, el marcador),
+    nunca en la GW. Francia con estabilidad 1 o menos pasa a la Tercera República (33.3; su marcador de gobierno
+    se voltea), nunca en la GW.
+  - Características nacionales: los zuavos vuelven gratis a Argelia al empezar cada Fase de Preparación si no
+    están en el mapa y Argelia es francesa (B-2); el Metternich's Legacy (B-7) se abre al cerrar la Diplomacia
+    del turno 1 como una elección de Austria: dos menores sin marcador de diplomacia de un rival, y su marcador
+    pasa a «aliado» en el espacio de cada una. R-6 (Europeanization) ya lo cubrían el aviso de 12.13.1 (el
+    otomano se industrializa con Modernization) y el 6 de su tirada; el regalo de cartas sigue a mano.
+  - **Las elecciones, a la manera de TM**: cada una es una entrada `{"what": "choice", "who", "kind", "rule",
+    "msg", "options", "pick", "default"}` en `ie_seq.pending`. La barra de arriba espera a quien nombra (el
+    Metternich no frena los impulsos: espera solo donde se esperaría al moderador), el menú del impulso la ofrece
+    (`end_choice`, con los valores por defecto), el POST la juzga (P1: opciones que no están, o la elección de
+    otro, se rechazan), el moderador contesta por cualquiera (P9), **el turno no avanza** mientras haya una
+    abierta y, si el turno avanza por otro camino, toma su valor por defecto y el diario lo dice (P3). El
+    formulario, en `frontend/castle/static/js/ie-endphase.js`, colgado de `ie-impulse.js`.
+  - Diario: una línea por paso (`ie_end_build`, `ie_end_port`, `ie_end_excess`, `ie_end_independence`,
+    `ie_end_india`, `ie_end_stability`, `ie_end_choice`, `ie_end_metternich`, `ie_prep_zouaves`), con su texto
+    escrito por el servidor; todas las tiradas con «why» que empieza por «IE» (salen en la bandeja de dados).
+  - Pruebas: `tests/test_ie_end_seq.py` (22: cada paso en tableros hechos a mano, las elecciones y la espera por
+    la API, los valores por defecto del avance, la partida sin secuencia); el bot de auditoría contesta las
+    elecciones (primero una respuesta mala, que debe rechazarse) y sigue limpio; la prueba de navegador contesta
+    el Metternich desde la página del moderador. `ie_seq_3turns.json` se regeneró (`make_cases ie --ie-seq
+    --seed 1 --turns 3`, 280 órdenes): cambia legítimamente, porque la Fase Final ahora mueve fichas y abre
+    elecciones que el bot contesta.
+  - **Lecturas abiertas**, con su interruptor en `game_variables.ie_rules["end"]` (como `["loc"]`), sin firmar:
+    - IE-R30 (varias banderas): no hay propuesta; elige el moderador (`several_flags: "moderator"`), o la
+      primera bandera impresa (`"first"`). Solo cuentan las banderas con marcador de control de menor.
+    - IE-R33 (redespliegue italiano con más de dos espacios): la lectura literal de 22.4, «si Italia tiene que
+      elegir, se tira un dado» (`italy_redeploy: "die"`, un dado de tantas caras como espacios), o el moderador
+      (`"moderator"`, una elección).
+    - IE-R37: se aplica la propuesta («AU passes» es que la tirada tiene éxito).
+    - Nuevas: Japón* en la caja de construcción solo cuando ya está en juego (una ficha suya en el tablero, 3.4.6);
+      un ejército de menor que no está en la caja sale de las fichas sin usar; la Tercera República a 1 **o
+      menos**; los zuavos vuelven si Argelia es francesa aunque tenga marcador de pacificación.
+  - **No entra todavía**: la tarjeta de Italia y la unificación (L-4 a L-7, con IE-R32); el tope de un ejército
+    indio tras la independencia en `build.py` y que nadie pueda controlar la India; los cambios de estabilidad
+    de la guerra (N-2, IE-5) y los que se hacen a mano en el mapa (el servidor no los ve); R-1 (la pacificación a
+    2 CP), R-3 (la Ciudad de la Luz: el tope y la ocupación de París) y R-4 (el ferrocarril del TSRR), de IE-4 e
+    IE-5; A Compromise Needed (la Dual Monarchy en la mano en el turno 2).
 
 ### IE-7: Tensión Mundial, Crisis y Gran Guerra (XL; depende de la Tabla de Crisis)
 

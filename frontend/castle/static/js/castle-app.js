@@ -11511,15 +11511,19 @@ function _formatLogEntryText(e) {
       if (forts.length) parts.push('Forts (20.2): ' + forts.map(x => x.maintained ? `${sp(x.space)} maintained at ${x.from}` : x.to ? `${sp(x.space)} ${x.from} → ${x.to}` : `${sp(x.space)} removed`).join(', '));
       const mp = (d.manpower || []).filter(x => x.from !== x.to);
       parts.push('Manpower (20.5): ' + (mp.length ? mp.map(x => `${f(x.power)}${/col|arab/.test(x.type) ? (x.type.includes('arab') ? ' Arab' : ' colonial') : ''} ${x.from ?? '?'} → ${x.to} (${esc(x.why)}${x.capped ? ', top of the track' : ''})`).join('; ') : 'no change'));
-      for (const o of d.over || []) parts.push(`⚠ ${f(o.power)} has ${o.armies} standing ${/col/.test(o.type) ? 'Indian ' : /arab/.test(o.type) ? 'Arab ' : ''}armies on the map for ${o.limit} manpower: remove ${o.armies - o.limit} of your choice`);
+      for (const o of d.seq ? [] : d.over || []) parts.push(`⚠ ${f(o.power)} has ${o.armies} standing ${/col/.test(o.type) ? 'Indian ' : /arab/.test(o.type) ? 'Arab ' : ''}armies on the map for ${o.limit} manpower: remove ${o.armies - o.limit} of your choice`);
       const tr = d.truces || [];
       if (tr.length) parts.push('Truces (20.7): ' + tr.map(x => `${f(x.power)} ${x.to === 'returned' ? 'returned' : 'now 1 turn'}`).join(', '));
       const w = d.wois || {};
       if ((w.flipped || []).length) parts.push(`WoIs to +1 (20.8): ${w.flipped.map(sp).join(', ')}`);
-      for (const x of w.independent || []) parts.push(`⚠ ${sp(x.space)} gains independence (20.8)${x.marked === 'imp' ? ', independent minor power marker placed' : x.marked === 'own' ? ', back to its own colours' : x.marked === null ? ': place the new minor\'s control marker' : ''}: displace the units there (5.7)${x.loser ? `; ${f(x.loser)} loses 1 stability` : ''}, by hand`);
+      for (const x of d.seq ? [] : w.independent || []) parts.push(`⚠ ${sp(x.space)} gains independence (20.8)${x.marked === 'imp' ? ', independent minor power marker placed' : x.marked === 'own' ? ', back to its own colours' : x.marked === null ? ': place the new minor\'s control marker' : ''}: displace the units there (5.7)${x.loser ? `; ${f(x.loser)} loses 1 stability` : ''}, by hand`);
       if (d.tension) parts.push(`World Tension (20.10): ${d.tension.from} → ${d.tension.to}`);
       return `End Phase steps${d.reason === 'turn_advance' ? ' [run at the turn advance]' : ''}: ` + parts.join(' · ');
     }
+    // IE-6 (games/ie/end_steps.py, end_db.py): one line per step, its text written by the server
+    case 'ie_end_build': case 'ie_end_port': case 'ie_end_excess': case 'ie_end_independence': case 'ie_end_india':
+    case 'ie_end_stability': case 'ie_end_choice': case 'ie_end_metternich': case 'ie_prep_zouaves':
+      return esc(d.text || '');
     case 'ie_land_battle_start':
       return `⚔ ${f(d.attacker)} attacks ${esc(_ieSp(d.dfn))} from ${esc(_ieSp(d.att))} (land battle, 15.2.6); defender: ${esc(_ieSp(d.defender))}`;
     case 'ie_land_battle_declared':

@@ -692,10 +692,14 @@ def au_citizenship_apply(c, args: dict) -> dict:
             + (f" + {CITIZENSHIP_DRM} (stability {stab['from']} → {stab['to']})" if spend else "")
             + f" = {total}, needs {target}: " + ("full citizenship" if ok else "failed"))
     if spend:
-        text += "; Unstable Situation (33.4): roll for the stability loss"
-    return _commit(c, "au_citizenship", AU_COST, ms, text,
-                   data={"nat": nat, "die": die, "drm": CITIZENSHIP_DRM if spend else 0, "target": target,
-                         "success": ok, "stability": stab})
+        text += "; Unstable Situation (33.4) rolled next"
+    out = _commit(c, "au_citizenship", AU_COST, ms, text,
+                  data={"nat": nat, "die": die, "drm": CITIZENSHIP_DRM if spend else 0, "target": target,
+                        "success": ok, "stability": stab})
+    if spend:
+        from . import end_db as END          # IE-6 (N-3): the roll, and Austria's choice if it fails
+        END.unstable(c.db, c.game, c.uid, c.uname, "Expand Citizenship")
+    return out
 
 
 def _minor_arg(args: dict) -> Optional[str]:
