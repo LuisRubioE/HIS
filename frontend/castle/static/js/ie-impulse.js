@@ -233,7 +233,8 @@ function _moderatorControls(seq, apply) {
   // 22 Dec 2026 has none until its moderator ticks them
   const auto = {};
   for (const [k, t] of [['end', 'The End Phase by itself (ports, excess armies, independence...)'],
-    ['move', 'Moves from the map only (no declared moves); builds place pacification markers']]) {
+    ['move', 'Moves from the map only (no declared moves); builds place pacification markers'],
+    ['war', 'Wars by themselves (naval battles on entering a box, the end of the maneuver, the peace)']]) {
     const a = document.createElement('label');
     a.className = 'text-sm';
     const c = document.createElement('input');

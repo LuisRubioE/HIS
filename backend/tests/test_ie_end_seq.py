@@ -507,7 +507,7 @@ def test_a_game_that_had_the_sequence_before_goes_on_as_before(new_game, admin_a
     places no pacification marker. The moderator switches them on (rules {"auto": [...]})."""
     gid = _game(new_game, admin_api, db, {"kind": "piece", "type": "germany_sq", "space": "baltic"})
     g = _gv(db, gid)
-    assert g["ie_auto"] == ["end", "move"]                                 # a new game has them
+    assert g["ie_auto"] == ["end", "move", "war"]                                 # a new game has them
     db.expire_all()
     game = db.get(cm.CastleGame, gid)
     gv = dict(game.game_variables); gv.pop("ie_auto"); game.game_variables = gv
@@ -521,7 +521,7 @@ def test_a_game_that_had_the_sequence_before_goes_on_as_before(new_game, admin_a
     # the moderator switches IE-6 on: from now on it runs, as in a new game
     r = admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"on": None, "rules": {"auto": ["end"]}}).json()
     assert r["auto"] == ["end"]
-    assert admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"on": None, "rules": {"auto": ["war"]}},
+    assert admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"on": None, "rules": {"auto": ["peace"]}},
                      ok=False).status_code == 400
     from app.castle.games.ie import end_db as END
     db.expire_all()

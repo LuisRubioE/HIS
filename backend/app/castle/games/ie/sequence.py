@@ -70,8 +70,10 @@ DEFAULT_RULES = {"order": "warn", "cp": "warn", "build": "warn", "saved_card": "
 #          independence...), its choices, Unstable Situation, Metternich's Legacy, the Zouaves
 #   move   IE-4: the menu no longer offers to declare a move, and a build that brings land
 #          units into an uncontrolled space places its pacification marker
+#   war    IE-5: what a war does by itself (a naval battle that starts on entering a box
+#          with enemies, the end of a war's maneuver, the peace's automatic steps)
 AUTO_KEY = "ie_auto"
-AUTO = ("end", "move")
+AUTO = ("end", "move", "war")
 
 
 def auto(gv: Optional[dict], feature: str) -> bool:
