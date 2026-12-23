@@ -1367,7 +1367,7 @@ async function loadProfile() {
         <div class="card" style="margin-top:1rem">
           <h3 style="margin-bottom:0.5rem">Language</h3>
           <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem">
-            The language of the pages, here and in CASTLE, and of the emails and notifications you get. Game records stay in English.
+            The language of the pages, here and in CASTLE, and of the emails and notifications you get.
           </p>
           ${_langChoice("profile-lang", "setLangFromProfile(this.value)")}
           <div id="profile-lang-result" style="margin-top:0.6rem;font-size:0.85rem;color:var(--text-muted)"></div>

@@ -21,8 +21,13 @@ _WORD = re.compile(r"[A-Za-z][A-Za-z'’]+")
 _TOKEN = re.compile(r"(\{\d+\}|</?\d+/?>)")
 _FILL = re.compile(r"\{(\d+)(?:\?([^|}]*)\|([^}]*))?\}|<(/?)(\d+)(/?)>")
 _LU = "".join(c for c in map(chr, range(0x10000)) if unicodedata.category(c) == "Lu")
-_SEP = [re.compile(x) for x in (r"(\s*\n\s*)", r"( · | — | \| |; )", rf"([.!?] )(?=[{_LU}<{{(“\"])", r"(: )", r"(, )")]
-_TAIL = set(".:,;!?…)]→↓↑▾▸»”\"")
+_SEP = [re.compile(x) for x in (r"(\s*\n\s*)", r"( · | — | – | → | \| |; )", rf"([.!?] )(?=[{_LU}<{{(“\"])", r"(: )", r"(, )")]
+_TAILS = [re.compile(x) for x in (r"[.:,;!?…]+$", r"\s+[+−-]?\d+$", r"[\s.:,;!?…)\]→↓↑▾▸»”\"]+$")]
+_CAP = rf"[{_LU}\d(][^ ]*"
+_NAME = re.compile(rf"[^a-z]*|{_CAP}(?: {_CAP})*")
+_LINK = re.compile(r"and|or|in|at|of|to|on|for|the|by|as|vs|is|a|an|no|not|per")
+_CLAUSES = re.compile(r": |, | · |; | — |[.!?] ")
+_INF = float("inf")
 
 
 def norm(s: str) -> str:
@@ -39,6 +44,38 @@ def _cap_as(src: str, out: str) -> str:
     return out
 
 
+def _letters(x: str) -> float:
+    """Of a text left in English: a name is little (it may be a word that opens a sentence), a number nothing."""
+    n = len(re.sub(r"<[^>]*>|[^A-Za-z]", "", x))
+    return n / 10 if _NAME.fullmatch(x.strip()) else n
+
+
+def _opening(s: str, stops: str) -> int:
+    """How long the signs and spaces before its first letter, number or one of `stops` are."""
+    i = 0
+    while i < len(s) and s[i] not in stops and unicodedata.category(s[i])[0] not in "LN":
+        i += 1
+    return i
+
+
+def _holes(s: str) -> list:
+    return sorted(set(re.findall(r"\{\d+", s)))
+
+
+def _lessons(k: str, v: str):
+    """What a text also teaches: what each of its tags holds, and the text without its opening sign."""
+    for m in re.finditer(r"<(\d+)>([^<]*[A-Za-z]{2}[^<]*)</\1>", k):
+        t = re.search(rf"<{m[1]}>([^<]*)</{m[1]}>", v)
+        if t and t[1].strip() and _holes(m[2]) == _holes(t[1]):
+            ids = {}
+            for i in re.findall(r"\{(\d+)", m[2]):
+                ids.setdefault(i, len(ids))
+            yield tuple(re.sub(r"\{(\d+)", lambda x: "{" + str(ids[x[1]]), y.strip()) for y in (m[2], t[1]))
+    i = _opening(k, "<({")
+    if i > 1 and k[i - 1] == " " and v.startswith(k[:i]):
+        yield k[i:], v[i:]
+
+
 class _Pattern:
     __slots__ = ("k", "v", "r", "ws", "solid", "n", "re", "parts")
 
@@ -46,8 +83,7 @@ class _Pattern:
         self.k, self.v, self.r, self.ws, self.n, self.re = k, v, r, ws, len("".join(ws)), None
         # a word a hole may lengthen ("card{1}": card, cards) is no use to look it up by
         self.solid = _words(re.sub(r"(\})[A-Za-z'’]+", r"\1", re.sub(r"[A-Za-z'’]+(?=\{)", " ", k)))
-
-        self.parts = [x for x in _TOKEN.split(k.lower())[::2]]
+        self.parts = _TOKEN.split(k.lower())[::2]
 
     def fits(self, low):
         """Its fixed parts, one after another, the last at the end: cheap, and without it a long text
@@ -65,19 +101,21 @@ class _Pattern:
 
     def match(self, s):
         if self.re is None:
-            holes, tags, first, src = set(), set(), True, ""
+            holes, tags, first, src, prev = set(), set(), True, "", ""
             for x in _TOKEN.split(self.k):
+                before, prev = prev, x or prev
                 m = re.fullmatch(r"\{(\d+)\}", x)
                 if m:
                     first = False
-                    src += f"(?P=p{m[1]})" if m[1] in holes else f"(?P<p{m[1]}>.*?)"
+                    hole = r"[a-z'’]*?|[^A-Za-z].*?" if re.search(r"[a-z]$", before) else ".*?"      # glued to a word: its ending
+                    src += f"(?P=p{m[1]})" if m[1] in holes else f"(?P<p{m[1]}>{hole})"
                     holes.add(m[1])
                     continue
                 m = re.fullmatch(r"<(/?)(\d+)(/?)>", x)
                 if m:
                     first = False
                     if m[1]:
-                        src += f"</(?P=t{m[2]})>"
+                        src += f"{Q}?</(?P=t{m[2]})>"
                     elif m[2] not in tags:
                         tags.add(m[2])
                         src += f"<(?P<t{m[2]}>\\d+){m[3]}>"
@@ -94,10 +132,18 @@ class _Pattern:
 
 class Book:
     def __init__(self):
-        self.exact, self.by_word, self.freq, self.names, self.cache = {}, {}, {}, set(), {}
+        self.exact, self.by_word, self.freq, self.names, self.caps = {}, {}, {}, set(), {}
+        self.cache, self.left, self.kept = {}, {}, 0
 
-    def add(self, d: dict, rank: int = 0) -> None:
+    def add(self, d: dict, rank: int = 0, learnt: bool = False) -> None:
         """`rank`: a game's dictionary (1) goes before the shared one (0)."""
+        if not learnt:
+            more = {}
+            for k, v in d.items():
+                for a, b in _lessons(k, v) if v else ():
+                    if a not in d and a not in self.exact:
+                        more.setdefault(a, b)
+            self.add(more, rank - 2, True)
         pats = []
         for k, v in d.items():
             if not v:
@@ -105,39 +151,54 @@ class Book:
             if not re.search(r"\{\d+\}|<\d", k):
                 if k not in self.exact or rank >= self.exact[k][1]:
                     self.exact[k] = (v, rank)
+                    if len(k) < 60:
+                        self.caps[k.upper()] = v
                 continue
             ws = _words(k)
-            if not ws:
+            if not ws and not k.endswith("'s"):
                 continue
             for w in ws:
                 self.freq[w] = self.freq.get(w, 0) + 1
             pats.append(_Pattern(k, v, rank, ws))
         for p in pats:
             self.by_word.setdefault(min(p.solid, key=self.freq.get) if p.solid else "*", []).append(p)
-        self.cache = {}
+        self.cache, self.left = {}, {}
 
-    def whole(self, s: str, depth: int = 0):
-        """The translation of `s` as one text, or None."""
+    def whole(self, s: str, depth: int = 0, strict: bool = False):
+        """The translation of `s` as one text, or None. `kept`: how many letters it left in English."""
+        self.kept = 0
         e = self.exact.get(s)
         if e:
             return e[0]
+        if len(s) > 1 and s in self.caps and not any(unicodedata.category(c) == "Ll" for c in s):
+            return self.caps[s].upper()                 # GERMANY: Germany, in capitals
         alt = s[:1].upper() if s[:1].lower() == s[:1] else s[:1].lower()
         e = self.exact.get(alt + s[1:]) if alt != s[:1] else None
         if e:
             return _cap_as(s, e[0])
         low = s.lower()
-        seen = dict.fromkeys(w.lower() for w in _WORD.findall(s))
-        cand = [p for w in [*seen, "*"] for p in self.by_word.get(w, ())]
+        cand = [p for w in [*dict.fromkeys(w.lower() for w in _WORD.findall(s)), "*"] for p in self.by_word.get(w, ())]
         cand.sort(key=lambda p: (-p.n, -p.r))
         for p in cand:
-            if not p.fits(low):
+            m = p.match(s) if p.fits(low) else None
+            if not m:
                 continue
-            m = p.match(s)
-            if m and not (p.n < 4 and depth > 1):
-                return self._fill(p, m.groupdict(), s, depth)
+            g = m.groupdict()
+            vals = [v for k, v in g.items() if k[0] == "p"]
+            if strict and p.n < 16 and any(_CLAUSES.search(v) for v in vals):
+                continue                                # a few letters do not explain several clauses
+            # "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least
+            if p.n < 4:
+                new = [self.text(v, depth + 1) != v for v in vals]
+                if not ((any(new) or not all(_LINK.fullmatch(w) for w in p.ws))
+                        and all(n or _NAME.fullmatch(v) for n, v in zip(new, vals))):
+                    continue
+            return self._fill(p, g, s, depth)
         return None
 
     def _fill(self, p, g, s, depth):
+        left = sum(self.english(v, depth + 1) for k, v in g.items() if k[0] == "p" and v)
+
         def put(m):
             if m[5] is not None:
                 t = g.get("t" + m[5])
@@ -146,7 +207,9 @@ class Book:
             if v is None:
                 return ""
             return (m[2] if v else m[3]) if m[2] is not None else self.text(v, depth + 1)
-        return _cap_as(s, _FILL.sub(put, p.v))
+        out = _cap_as(s, _FILL.sub(put, p.v))
+        self.kept = left
+        return out
 
     def text(self, raw: str, depth: int = 0) -> str:
         """One text: whole, then without its edges (marks, final stop), then sentence by sentence."""
@@ -162,31 +225,90 @@ class Book:
         else:
             hit = self._look(s, key, depth)
             if len(self.cache) > 5000:
-                self.cache = {}
+                self.cache, self.left = {}, {}
             self.cache[key] = hit
         return raw if hit is None else raw[:at] + hit + raw[at + len(s):]
 
+    def english(self, x: str, depth: int = 0) -> float:
+        """How much of a text would stay in English."""
+        return _letters(x) if self.text(x, depth) == x else self.left.get(norm(x), 0)
+
+    def edges(self, key: str, depth: int = 0, strict: bool = False):
+        """The text without what surrounds it (signs before, a stop, a number, brackets): the way
+        that leaves least in English."""
+        best, least = None, _INF
+
+        def keep(v, left):
+            nonlocal best, least
+            if v is not None and left < least:
+                best, least = v, left
+            return least == 0
+
+        def tries():
+            if keep(self.whole(key, depth, strict), self.kept):
+                return
+            n = _opening(key, "<(" + P)
+            lead, rest = key[:n], key[n:]
+            i = lead.find(" ") + 1
+            while 0 < i < len(lead):                    # some texts begin with their own sign
+                r = self.whole(key[i:], depth, strict)
+                if r is not None and keep(lead[:i] + r, self.kept):
+                    return
+                i = lead.find(" ", i) + 1
+            if lead and rest:
+                r = self.whole(rest, depth, strict)
+                if r is not None and keep(lead + r, self.kept):
+                    return
+            for x in _TAILS:                            # then with less and less of its end
+                t = x.search(rest)
+                r = self.whole(rest[:t.start()], depth, strict) if t and t.start() else None
+                if r is not None and keep(lead + (r[:-1] if r[-1:] == t[0][0] else r) + t[0], self.kept):
+                    return
+            m = re.fullmatch(r"(.*\S) (\([^()]+\))([.:,;]?)", rest)      # "Ready (2 of 5)"
+            if m:
+                r = self.edges(m[1], depth, strict)
+                kept = self.kept
+                if r is not None:
+                    keep(f"{lead}{r} {self.text(m[2], depth + 1)}{m[3]}", kept + self.english(m[2], depth + 1))
+            m = re.fullmatch(r"\(([^()]+)\)", key)
+            if m and self.text(m[1], depth + 1) != m[1]:
+                keep(f"({self.text(m[1], depth + 1)})", self.english(m[1], depth + 1))
+            if rest.startswith("the ") and rest[4:] in self.exact:
+                keep(lead + self.exact[rest[4:]][0], 0)
+        tries()
+        self.kept = 0 if best is None else least
+        return best
+
     def _look(self, s, key, depth):
-        r = self.whole(key, depth)
-        if r is not None:
-            return r
-        a, b = 0, len(key)
-        while a < b and key[a] not in "<" + P and unicodedata.category(key[a])[0] not in "LN":
-            a += 1
-        while b > a and (key[b - 1] in _TAIL or key[b - 1].isspace()):
-            b -= 1
-        if a < b and b - a < len(key):
-            r = self.whole(key[a:b], depth)
-            if r is not None:
-                return key[:a] + r + key[b:]
+        best = self.edges(key, depth, True)
+        least = _INF if best is None else self.kept
+        if least == 0:
+            return best
+
+        def cut(parts):                                 # where the pieces are best known
+            nonlocal best, least
+            if len(parts) < 2:
+                return
+            out, left = list(parts), 0
+            for j in range(0, len(parts), 2):
+                if parts[j]:
+                    out[j] = self.text(parts[j], depth + 1)
+                    left += self.english(parts[j], depth + 1)
+            if out != parts and left < least:
+                best, least = "".join(out).replace("::", ":"), left
         for i, sep in enumerate(_SEP):
             parts = sep.split(key if i else s)
-            if len(parts) < 2:
-                continue
-            out = [x if j % 2 or not x else self.text(x, depth + 1) for j, x in enumerate(parts)]
-            if out != parts:
-                return "".join(out)
-        return None
+            cut(parts)
+            if least == 0 or len(key) > 600 and best is not None:
+                break
+            if len(parts) > 3 and len(key) <= 600:
+                cut([parts[0], parts[1], "".join(parts[2:])])            # only at the first
+        if least > 0:
+            r = self.edges(key, depth)
+            if r is not None and self.kept < least:
+                best, least = r, self.kept
+        self.left[key] = 0 if best is None else least
+        return best
 
 
 # ── the dictionaries, read the first time a language is needed ────────────────

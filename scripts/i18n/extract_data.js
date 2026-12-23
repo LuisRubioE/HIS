@@ -30,6 +30,7 @@ module.exports = (ROOT, add) => {
   // the decks' own names, as the card lists show them
   for (const p of ['ottoman', 'hapsburg', 'england', 'france', 'papacy', 'protestant', 'hre', 'spain', 'portugal', 'muslim', 'germany', 'uk', 'austria', 'russia']) add('castle', p + ' home', 'castle');
   for (const p of ['levant', 'eastern', 'southern', 'western']) add('cos', p, 'cos');
+  add('castle', 'Year {0}', 'castle');
   for (const p of ['choose {0}', 'Offer a white peace']) add('ie', p, 'ie');
   add('site', 'God akhbar', 'site');            // the name of an achievement
   // CoS: the mercenaries of 1110 are one long line on the page, put together from this table

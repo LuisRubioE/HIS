@@ -2370,6 +2370,8 @@ body.map-max-on { overflow: hidden; }
 /* The moderator's undo (docs/CASTLE_DESHACER_DISENO.md): struck journal lines, the button */
 .log-entry.log-undone .log-content { text-decoration: line-through; opacity: .5; }
 .log-entry.log-undone .log-seq::after { content: ' undone'; font-style: italic; opacity: .7; }
+:lang(es) .log-entry.log-undone .log-seq::after { content: ' deshecho'; }
+:lang(zh) .log-entry.log-undone .log-seq::after { content: ' 已撤销'; }
 .log-undo-btn { margin-left: auto; padding: 0 .4rem; font-size: .72rem; line-height: 1.4; }
 .undo-warnings { margin: .3rem 0 .3rem 1.1rem; padding: 0; }
 .undo-warnings li { margin: .15rem 0; }
@@ -2454,6 +2456,8 @@ body.tm-shell-on .castle-header { position: relative; }   /* not sticky; still t
 .tm-pill.is-now::after { content: ''; position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%);
   border: 5px solid transparent; border-top-color: var(--leaf-bright, #e3c26b); }
 .tm-pill.is-me .tm-pill-name::after { content: ' (you)'; font-weight: 400; font-size: .72rem; color: var(--on-night-dim); }
+:lang(es) .tm-pill.is-me .tm-pill-name::after { content: ' (tú)'; }
+:lang(zh) .tm-pill.is-me .tm-pill-name::after { content: '（你）'; }
 .tm-pill.is-passed { opacity: .6; }
 
 .tm-shell-grid { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 1rem; align-items: start; margin-bottom: 1rem; }

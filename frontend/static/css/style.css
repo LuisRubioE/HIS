@@ -2239,6 +2239,8 @@ dl.glossary dd { margin: 0.2rem 0 0; padding-left: 1.2rem; color: var(--ink-soft
   white-space: nowrap;
   pointer-events: none;
 }
+:lang(es) .help-anchor-btn.copied::after { content: '¡Copiado!'; }
+:lang(zh) .help-anchor-btn.copied::after { content: '已复制！'; }
 
 .help-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: var(--r); margin: 0.6rem 0 1.1rem; }
 table.action-table, .reference-table {

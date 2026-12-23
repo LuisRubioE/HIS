@@ -303,3 +303,16 @@ def test_a_long_text_is_quick():
     t = time.monotonic()
     b.text("France moves an army to Milan, and nobody takes part 7 in it; " * 60)
     assert time.monotonic() - t < 2
+
+
+def test_the_server_translates_as_the_pages_do():
+    """The two Books (i18n.py, i18n.js) on some 1,500 texts of the real dictionaries."""
+    import pathlib
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        pytest.skip("node is not here")
+    js = pathlib.Path(__file__).parents[2] / "scripts" / "i18n" / "parity.js"
+    rows = json.loads(subprocess.run(["node", str(js)], capture_output=True, check=True, timeout=60).stdout)
+    other = [(s, page) for g, s, page in rows if i18n.book("es", i18n.castle_scopes(g)).text(s) != page]
+    assert len(rows) > 1000 and len(other) <= len(rows) // 200, other[:5]      # (two texts equally good: either)

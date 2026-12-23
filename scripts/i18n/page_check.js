@@ -20,7 +20,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const one = async ([name, url, who]) => {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } }), errors = [];
     await ctx.addCookies([{ name: 'his_session', value: M.users[who].token, url: M.base_url }]);
-    await ctx.addInitScript(l => localStorage.setItem('his_lang', l), pseudo ? 'es' : lang);
+    await ctx.addInitScript(([l, t]) => { localStorage.setItem('his_lang', l); localStorage.setItem('his_token', t); }, [pseudo ? 'es' : lang, M.users[who].token]);      // (the hub reads the token)
     const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('console', m => /i18n:/.test(m.text()) && errors.push(m.text()));
     if (pseudo) await page.route('**/static/i18n/**', r => { const sc = /(\w[\w-]*)\.json/.exec(r.request().url())[1];
       return r.fulfill({ json: L.SCOPES.includes(sc) ? Object.fromEntries(L.source(sc).map(k => [k, `⟦${k}⟧`])) : {} }); });

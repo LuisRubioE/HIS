@@ -170,6 +170,7 @@
       var kept = this.kept, inner = '(' + m[2] + ')', said = this.text(inner, depth + 1);
       keep(lead + r + ' ' + said + m[3], kept + (said === inner ? letters(m[2]) : this.rest(inner)));
     }
+    if ((m = /^\(([^()]+)\)$/.exec(key)) && (r = this.text(m[1], depth + 1)) !== m[1]) keep('(' + r + ')', this.rest(m[1]));
     if (/^the /.test(rest) && (m = this.exact.get(rest.slice(4)))) keep(lead + m.v, 0);
     return end();
   };
