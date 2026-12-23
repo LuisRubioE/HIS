@@ -589,6 +589,7 @@ function _manifestType(c) {
 }
 
 async function loadCardManifest() {
+  if (window.I18N) I18N.game(qs('#manifest-game-type')?.value);
   // Wire controls once.
   const typeEl = qs('#manifest-game-type');
   if (typeEl && !typeEl.dataset.wired) {
@@ -2161,6 +2162,10 @@ async function loadGameDetail(gameId, opts = {}) {
     if (_screenGame) {
       _screenGame.className = _screenGame.className.replace(/\bgtype-\S+/g, '').trim();
       _screenGame.classList.add(`gtype-${game.game_type_code}`);
+    }
+    if (window.I18N) {               // the page's language (static/js/i18n.js): this game's dictionary; names are not translated
+      I18N.protect([game.name, ...game.players.map(p => p.user_name)]);
+      I18N.game(game.game_type_code);
     }
     applyTmShell(game);             // TM: the page as one table (tm-shell.js)
     // Await the map load first: power colours and key/fortress counts read

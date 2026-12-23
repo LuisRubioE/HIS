@@ -2965,3 +2965,10 @@ a.tourn-seat-chip:hover, a.tourn-seat-chip:focus-visible { box-shadow: 0 0 0 2px
 
 /* My stats: the place in the ranking, under the OpenSkill's label */
 .stat-label.stat-sub { margin-top: 0.15rem; opacity: 0.8; }
+
+/* The language picker (i18n.js) */
+.nav-lang { display: inline-flex; align-items: center; gap: .3rem; margin-left: .4rem; font-size: .82rem; color: inherit; cursor: pointer; }
+.nav-lang select { background: transparent; color: inherit; border: 0; font: inherit; width: auto; padding: 0; cursor: pointer; }
+.nav-lang select option { color: #211c16; background: #fffcf5; }
+/* Chinese has no italics or letter spacing, and its own fonts */
+html:lang(zh-Hans) :is(em, i, .eyebrow) { font-style: normal; letter-spacing: normal; }

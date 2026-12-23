@@ -1,0 +1,40 @@
+// node --test scripts/i18n/
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const vm = require('vm'), fs = require('fs'), path = require('path');
+const m = { exports: {} };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../frontend/static/js/i18n.js'), 'utf8'), { module: m, Map, Set, WeakMap, RegExp });
+const { units } = require('./htmlunits.js');
+const { problem } = require('./lib.js');
+const book = () => { const b = new m.exports.Book(); b.add({
+  'Turn {0}': 'Turno {0}', 'France': 'Francia', 'uncontrolled': 'sin control', 'the port is blockaded': 'el puerto está bloqueado',
+  '{0} placed influence in {1}': '{0} colocó influencia en {1}', '{0} card{1} left': 'Queda{1?n|} {0} carta{1?s|}',
+  'Now <1>{0}</1> plays <2>{1}</2>': '<2>{1}</2>: juega <1>{0}</1>', '{0} and {1}': '{0} y {1}', 'Pass': 'Pasar', 'Lost {0} CP': '{0} CP perdidos',
+}, 0); return b; };
+test('whole texts, patterns, and what fills them', () => {
+  const b = book();
+  assert.equal(b.text(' France '), ' Francia ');
+  assert.equal(b.text('Turn 4'), 'Turno 4');
+  assert.equal(b.text('France placed influence in Morocco'), 'Francia colocó influencia en Morocco');
+  assert.equal(b.text('3 cards left'), 'Quedan 3 cartas');
+  assert.equal(b.text('1 card left'), 'Queda 1 carta');
+  assert.equal(b.text('The port is blockaded.'), 'El puerto está bloqueado.');
+  assert.equal(b.text('⚠ Turn 2: uncontrolled · France'), '⚠ Turno 2: sin control · Francia');
+  assert.equal(b.text('France and Lost 2 CP'), 'Francia y 2 CP perdidos');
+});
+test('what has no translation, and names, stay as they are', () => {
+  const b = book(); b.names.add('France Dupont');
+  assert.equal(b.text('Something else entirely'), 'Something else entirely');
+  assert.equal(b.text('France Dupont'), 'France Dupont');
+  assert.equal(b.text('\uE002Pass\uE003'), '\uE002Pass\uE003');
+});
+test('tags keep the page\'s own numbers when the sentence turns round', () => {
+  assert.equal(book().whole('Now <3>France</3> plays <4>x <5>y</5></4>', 0), '<4>x <5>y</5></4>: juega <3>Francia</3>');
+});
+test('the extractor reads HTML as the page does', () => {
+  assert.deepEqual(units('<p class="a">Now <strong>\uE0000\uE001</strong> plays <em>\uE0001\uE001</em></p><button title="Go on">Pass</button>'),
+    ['Now <1>{0}</1> plays <2>{1}</2>', 'Go on', 'Pass']);
+});
+test('a broken translation is refused', () => {
+  assert.ok(problem('es', 'Turn {0}', 'Turno')); assert.ok(problem('es', '<1>a</1> b', 'b')); assert.equal(problem('es', 'Turn {0}', 'Turno {0}'), null);
+});

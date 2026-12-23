@@ -2671,3 +2671,6 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
    when the height limit narrows the map, the frame narrows with it, with no empty bands at the sides */
 :is(#tm-board-canvas, #ie-board-canvas) { max-width: calc(76vh * var(--map-ratio, 100)); margin-inline: auto; }
 :is(:fullscreen, .map-max) :is(#tm-board-canvas, #ie-board-canvas) { max-width: calc((100vh - 3.4rem) * var(--map-ratio, 100)); }
+
+/* Chinese has no italics or letter spacing (i18n.js) */
+html:lang(zh-Hans) :is(em, i, .eyebrow, .log-card-desc) { font-style: normal; letter-spacing: normal; }
