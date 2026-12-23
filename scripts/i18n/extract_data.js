@@ -1,4 +1,5 @@
-// The cards' names and texts (the catalogues in the code), a line at a time.
+// The cards' names and texts (the catalogues in the code), a line at a time; the powers; the names of a
+// board's tracks, panels and aids. The names of places are not here: they stay as printed on the map.
 'use strict';
 const fs = require('fs'), path = require('path');
 const line = s => s.replace(/[\s\u00a0]+/g, ' ').trim();
@@ -19,4 +20,16 @@ module.exports = (ROOT, add) => {
     'cards-cos': csv(fs.readFileSync(dir + '/cos/cards.csv', 'utf8').replace(/^\uFEFF/, '')) };
   for (const [sc, list] of Object.entries(cards)) for (const c of list)
     for (const s of [c.name, ...(c.description || '').split('\n'), c.home_card_condition || '', c.available_condition || ''].map(line)) if (/[A-Za-z]{2}/.test(s)) add(sc, s, sc);
+  // (the pages also write a power in capitals: i18n.js finds those from these)
+  for (const p of 'Ottoman,Hapsburg,Spain,England,France,HRE,Papacy,Protestant,Muslim,Portugal,Germany,UK,Austria,Russia,Byzantium,Seljuk,Normandy,Jerusalem,Antioch,Artoquids,Fatimids,Moderator,Observer,Nobody,the UK,the Ottomans,Latin,Sunni,Shia,Orthodox,(you),{0} ENVIRONMENT · not the live site'.split(',')) add('castle', p, 'powers');
+  for (const p of ['{0} player', '{0} players', '{0} game', '{0} games']) add('site', p, 'counts');
+  const web = path.join(ROOT, 'frontend/castle/static/data');
+  for (const sc of ['tm', 'ie', 'cos', 'pip']) {
+    const b = JSON.parse(fs.readFileSync(`${web}/${sc}-board.json`)), each = x => Array.isArray(x) ? x : Object.values(x || {});
+    const lists = ['powers', 'aids', 'panels', 'boxes', 'virtualBoxes', 'powerBoards', 'slots'].map(k => each(b[k]));
+    for (const it of [...lists.flat(), ...each(b.panels).flatMap(p => each(p && p.slots)), ...each(b.powerBoards).flatMap(p => each(p && p.slots))]) {
+      let n = 0; const s = it && typeof it.name === 'string' ? line(it.name).replace(/\d+/g, () => `{${n++}}`) : '';
+      if (/[A-Za-z]{2}/.test(s)) add(sc, s, sc);
+    }
+  }
 };

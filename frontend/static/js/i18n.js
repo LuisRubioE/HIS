@@ -14,7 +14,7 @@
   var P = '\uE002', Q = '\uE003';                       // round a name or a message: never translated
   function norm(s) { return s.replace(/[\s\u00a0]+/g, ' ').trim(); }
   function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-  function Book() { this.exact = new Map(); this.byWord = new Map(); this.freq = new Map(); this.names = new Set(); this.cache = new Map(); this.list = []; }
+  function Book() { this.exact = new Map(); this.byWord = new Map(); this.freq = new Map(); this.names = new Set(); this.cache = new Map(); this.caps = new Map(); }
   var WORD = /[A-Za-z][A-Za-z'’]+/g;
   function litWords(k) { return k.replace(/\{\d+\}|<\/?\d+\/?>/g, ' ').match(WORD) || []; }
   // `rank`: a game's dictionary (1) goes before the shared one (0)
@@ -22,7 +22,7 @@
     var self = this, pats = [];
     Object.keys(dict).forEach(function (k) {
       var v = dict[k]; if (!v) return;
-      if (!/\{\d+\}|<\d/.test(k)) { var o = self.exact.get(k); if (!o || rank >= o.r) self.exact.set(k, { v: v, r: rank }); return; }
+      if (!/\{\d+\}|<\d/.test(k)) { var o = self.exact.get(k); if (!o || rank >= o.r) { self.exact.set(k, { v: v, r: rank }); if (k.length < 60) self.caps.set(k.toUpperCase(), v); } return; }
       var ws = litWords(k).map(function (w) { return w.toLowerCase(); }); if (!ws.length) return;
       ws.forEach(function (w) { self.freq.set(w, (self.freq.get(w) || 0) + 1); });
       // a word a hole may lengthen ("card{1}": card, cards) is no use to look it up by
@@ -57,6 +57,7 @@
   function capAs(src, out) { return /^\p{Lu}/u.test(src) ? out.replace(/^\p{Ll}/u, function (c) { return c.toUpperCase(); }) : out; }
   Book.prototype.whole = function (s, depth) {
     var e = this.exact.get(s); if (e) return e.v;
+    if (s.length > 1 && !/\p{Ll}/u.test(s) && (e = this.caps.get(s))) return e.toUpperCase();      // GERMANY: Germany, in capitals
     var c0 = s[0], alt = c0.toLowerCase() === c0 ? c0.toUpperCase() : c0.toLowerCase();
     if (alt !== c0 && (e = this.exact.get(alt + s.slice(1)))) return capAs(s, e.v);
     var seen = new Set(), cand = [], self = this;
@@ -100,11 +101,23 @@
     }
     return hit === null ? raw : lead + hit + tail;
   };
-  var SEP = [/(\s*\n\s*)/, /( · | — | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/];
-  Book.prototype.look = function (s, key, depth) {
+  var SEP = [/(\s*\n\s*)/, /( · | — | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/];
+  Book.prototype.edges = function (key, depth) {
     var r = this.whole(key, depth); if (r !== null) return r;
-    var m = /^([^\p{L}\p{N}<\uE002]*)([\s\S]*?)([\s.:,;!?…)\]→↓↑▾▸»”"]*)$/u.exec(key);
-    if (m && m[2] && m[2] !== key && (r = this.whole(m[2], depth)) !== null) return m[1] + r + m[3];
+    var lead = /^[^\p{L}\p{N}<(\uE002]*/u.exec(key)[0], rest = key.slice(lead.length), self = this, out = null;
+    for (var i = lead.indexOf(' ') + 1; i > 0 && i < lead.length; i = lead.indexOf(' ', i) + 1)        // some texts begin with their own sign
+      if ((r = this.whole(key.slice(i), depth)) !== null) return lead.slice(0, i) + r;
+    if (lead && rest && (r = this.whole(rest, depth)) !== null) return lead + r;
+    // then with less and less of its end: a stop, a number, any sign
+    [/[.:,;!?…]+$/, /\s+[+−-]?\d+$/, /[\s.:,;!?…)\]→↓↑▾▸»”"]+$/].some(function (re) {
+      var t = re.exec(rest), core = t && rest.slice(0, t.index);
+      if (core && (r = self.whole(core, depth)) !== null) out = lead + r + t[0];
+      return out !== null;
+    });
+    return out;
+  };
+  Book.prototype.look = function (s, key, depth) {
+    var r = this.edges(key, depth); if (r !== null) return r;
     for (var i = 0; i < SEP.length; i++) {
       var parts = (i ? key : s).split(SEP[i]); if (parts.length < 2) continue;
       var any = false, self = this;
@@ -151,19 +164,26 @@
   var ATOM = { BR: 1, IMG: 1, INPUT: 1, SELECT: 1, BUTTON: 1, TEXTAREA: 1, svg: 1, WBR: 1, CANVAS: 1 };
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, META: 1, LINK: 1 };
   var NO = '[translate="no"],[contenteditable="true"],[onclick*="showPlayerProfile("],.log-note,#user-display,#nav-username';
-  var done = new WeakMap(), attrDone = new WeakMap(), obs = null;
+  // what each text shows now (v), the English it came from (src) and the dictionaries of that moment (gen)
+  var done = new WeakMap(), attrDone = new WeakMap(), obs = null, gen = 0;
+  function isDone(n) { var d = done.get(n); return !!d && d.v === n.data && d.gen >= gen; }
+  function back(n) {                      // drawn with fewer dictionaries: its English again
+    if (n.nodeType === 1) { if (!kept(n) && !SKIP[n.tagName]) n.childNodes.forEach(back); return; }
+    var d = n.nodeType === 3 && done.get(n); if (d && d.v === n.data && d.gen < gen) { done.delete(n); if (n.data !== d.src) n.data = d.src; }
+  }
   function kept(el) { return el.matches && el.matches(NO); }
   function inline(el) {
     if (!INLINE[el.tagName]) return false;
     for (var c = el.firstElementChild; c; c = c.nextElementSibling) if (!ATOM[c.tagName] && !inline(c)) return false;
     return true;
   }
-  function write(node, v) { if (node.data !== v) node.data = v; done.set(node, v); }
+  function write(node, v) { var src = node.data; if (src !== v) node.data = v; done.set(node, { v: v, src: src, gen: gen }); }
   function attrs(el) {
     var d = attrDone.get(el);
     for (var i = 0; i < ATTRS.length; i++) {
-      var a = ATTRS[i], v = el.getAttribute(a); if (!v || d && d[a] === v) continue;
-      var t = book.text(v); if (t !== v) { d = d || {}; d[a] = t; attrDone.set(el, d); el.setAttribute(a, t); }
+      var a = ATTRS[i], v = el.getAttribute(a), o = d && d[a]; if (!v) continue;
+      if (o && o.v === v) { if (o.gen >= gen) continue; v = o.src; }
+      var t = book.text(v); if (t !== v) { d = d || {}; d[a] = { v: t, src: v, gen: gen }; attrDone.set(el, d); el.setAttribute(a, t); }
     }
   }
   // a run of text and inline tags as one text; els[n] is tag <n>
@@ -180,7 +200,7 @@
   }
   function build(s, els, into, before) {
     var re = /<(\d+)(\/?)>/g, pos = 0, m, order = [];
-    function text(x) { if (x) { var t = document.createTextNode(x); done.set(t, x); order.push(t); } }
+    function text(x) { if (x) { var t = document.createTextNode(x); done.set(t, { v: x, gen: Infinity }); order.push(t); } }
     while ((m = re.exec(s))) {
       text(s.slice(pos, m.index)); pos = re.lastIndex;
       var el = els[m[1] - 1]; if (!el) continue;
@@ -200,24 +220,25 @@
     while (a < b && idle(nodes[a])) a++;
     while (b > a && idle(nodes[b - 1])) b--;
     nodes = nodes.slice(a, b); if (!nodes.length) return;
+    nodes.forEach(back);
     if (nodes.length === 1) {
       var n = nodes[0];
-      if (n.nodeType === 3) { if (done.get(n) !== n.data) write(n, book.text(n.data)); return; }
+      if (n.nodeType === 3) { if (!isDone(n)) write(n, book.text(n.data)); return; }
       element(n); return;
     }
     var els = [], texts = [], s = write1(nodes, els, texts);
-    if (texts.every(function (t) { return done.get(t) === t.data || !/[A-Za-z]{2}/.test(t.data); })) return;
-    if (texts.some(function (t) { return done.get(t) === t.data && /\p{L}/u.test(t.data); })) els = [];      // part of it changed: only that part
-    var t = els.length ? book.whole(norm(s), 0) : null;
+    els.forEach(function (e) { if (ATOM[e.tagName]) element(e); else attrs(e); });        // a button inside a span
+    if (texts.every(function (t) { return isDone(t) || !/[A-Za-z]{2}/.test(t.data); })) return;
+    if (texts.some(function (t) { return isDone(t) && /\p{L}/u.test(t.data); })) els = [];      // part of it changed: only that part
+    var t = els.length ? book.edges(norm(s), 0) : null;
     if (t !== null && els.every(function (e, i) { return t.indexOf('<' + (i + 1) + '>') >= 0 || t.indexOf('<' + (i + 1) + '/>') >= 0; })) {
       var parent = nodes[0].parentNode, after = nodes[nodes.length - 1].nextSibling;
       nodes.forEach(function (x) { parent.removeChild(x); });
       build(t.replace(/[\uE002\uE003]/g, ''), els, parent, after);
-      els.forEach(function (e) { if (e.isConnected) attrs(e); });
       return;
     }
     nodes.forEach(function (x) {
-      if (x.nodeType === 3) { if (done.get(x) !== x.data) write(x, book.text(x.data)); } else if (x.nodeType === 1) element(x);
+      if (x.nodeType === 3) { if (!isDone(x)) write(x, book.text(x.data)); } else if (x.nodeType === 1) element(x);
     });
   }
   function element(el) {
@@ -238,10 +259,10 @@
     var set = new Set();
     list.forEach(function (m) {
       if (m.type === 'attributes') { if (!outOfBounds(m.target)) attrs(m.target); return; }
-      if (m.type === 'characterData') { if (done.get(m.target) !== m.target.data) set.add(m.target.parentElement); return; }
+      if (m.type === 'characterData') { if (!isDone(m.target)) set.add(m.target.parentElement); return; }
       if (!m.addedNodes.length) return;
       var direct = false;
-      m.addedNodes.forEach(function (n) { if (n.nodeType === 1 && !INLINE[n.tagName] && !ATOM[n.tagName]) set.add(n); else if (n.nodeType === 1 || n.nodeType === 3 && done.get(n) !== n.data) direct = true; });
+      m.addedNodes.forEach(function (n) { if (n.nodeType === 1 && !INLINE[n.tagName] && !ATOM[n.tagName]) set.add(n); else if (n.nodeType === 1 || n.nodeType === 3 && !isDone(n)) direct = true; });
       if (direct) set.add(m.target);
     });
     var todo = Array.from(set).filter(function (e) { return !outOfBounds(e); }).map(up);
@@ -256,12 +277,17 @@
     var native = window[f]; window[f] = function (msg) { var a = [].slice.call(arguments); if (msg !== undefined) a[0] = book.text(String(msg)); return native.apply(window, a); };
   });
 
+  ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'].forEach(function (f) {
+    var native = Date.prototype[f];
+    Date.prototype[f] = function (l, o) { return native.call(this, l === undefined || Array.isArray(l) && !l.length ? HTML_LANG[lang] : l, o); };
+  });
+
   // ── the dictionaries ──────────────────────────────────────────────────────
   var loaded = {};
   function load(scope, rank) {
     if (loaded[scope]) return loaded[scope];
     return (loaded[scope] = fetch('/static/i18n/' + lang + '/' + scope + '.json?v=' + VERSION).then(function (r) { return r.ok ? r.json() : {}; })
-      .then(function (d) { book.add(d, rank); }).catch(function () { delete loaded[scope]; }));
+      .then(function (d) { book.add(d, rank); gen++; }).catch(function () { delete loaded[scope]; }));
   }
   var VERSION = '1';
   api.protect = function (names) { (names || []).forEach(function (n) { n = n && norm(String(n)); if (n && !book.names.has(n)) { book.names.add(n); book.cache.clear(); } }); };

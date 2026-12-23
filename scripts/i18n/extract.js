@@ -71,12 +71,13 @@ for (const [f, s] of py) piece(f, s);
 require('./extract_data.js')(ROOT, (sc, s, f) => { ((found[sc] ||= new Map()).get(s) || found[sc].set(s, new Set()).get(s)).add(f); });
 // a text in the shared dictionary is not repeated in a game's
 const shared = { tm: 'castle', ie: 'castle', cos: 'castle', pip: 'castle' };
-fs.mkdirSync(path.join(__dirname, 'source'), { recursive: true });
+const OUT = process.env.I18N_SOURCE || path.join(__dirname, 'source');
+fs.mkdirSync(OUT, { recursive: true });
 let total = 0;
 for (const sc of Object.keys(found).sort()) {
   const e = [...found[sc]].filter(([s]) => !(shared[sc] && found[shared[sc]] && found[shared[sc]].has(s)));
   const chars = e.reduce((a, [s]) => a + s.length, 0); total += chars;
   console.log(sc.padEnd(10), String(e.length).padStart(6), 'texts', String(chars).padStart(8), 'chars');
-  if (!process.argv.includes('--count')) fs.writeFileSync(path.join(__dirname, 'source', sc + '.json'), JSON.stringify(e.map(([s]) => s), null, 0).replace(/","/g, '",\n"') + '\n');
+  if (!process.argv.includes('--count')) fs.writeFileSync(path.join(OUT, sc + '.json'), JSON.stringify(e.map(([s]) => s), null, 0).replace(/","/g, '",\n"') + '\n');
 }
 console.log('total', total);

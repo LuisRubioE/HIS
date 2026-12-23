@@ -1768,7 +1768,7 @@ async function _renderClocks(game) {
   let c;
   try { c = await CastleAPI.moderatorClocks(game.id); } catch (_) { box.hidden = true; return; }
   if (game.id !== currentGameId) return;
-  const who = f => ({ moderator: 'Moderator', muslim: 'Muslim' })[f] || (game.game_type_code === 'tm' ? _TM_WHO[f] : _facLabel(f)) || f;
+  const who = f => ({ moderator: 'Moderator', muslim: 'Muslim' })[f] || (game.game_type_code === 'tm' ? _TM_WHO[f] : (f || '?').toUpperCase()) || f;   // plain text: it is escaped below
   // B-8 (IE): this turn's negotiation time, next to the clocks; the designer's group caps the
   // Diplomacy at 10 minutes (11.2 note): shown only, nothing is cut
   const ng = c.negotiation;

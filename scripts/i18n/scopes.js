@@ -3,6 +3,7 @@
 exports.scopeOf = (f) => {
   if (/node_modules|\/tests\/|\/static\/i18n\/|\/js\/i18n\.js$|\/migrations\//.test(f)) return null;
   let m;
+  if (/\/js\/tm-(shell|dice)\.js$/.test(f)) return 'castle';       // every game's page uses these two
   if ((m = /^frontend\/castle\/static\/js\/(tm|ie|cos|pip)-/.exec(f))) return m[1];
   if (/^frontend\/castle\//.test(f)) return /\.(js|html)$/.test(f) ? 'castle' : null;
   if (/^frontend\//.test(f)) return /\.(js|html)$/.test(f) ? 'site' : null;

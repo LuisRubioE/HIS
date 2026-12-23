@@ -9,7 +9,7 @@ const { problem } = require('./lib.js');
 const book = () => { const b = new m.exports.Book(); b.add({
   'Turn {0}': 'Turno {0}', 'France': 'Francia', 'uncontrolled': 'sin control', 'the port is blockaded': 'el puerto está bloqueado',
   '{0} placed influence in {1}': '{0} colocó influencia en {1}', '{0} card{1} left': 'Queda{1?n|} {0} carta{1?s|}',
-  'Now <1>{0}</1> plays <2>{1}</2>': '<2>{1}</2>: juega <1>{0}</1>', '{0} and {1}': '{0} y {1}', 'Pass': 'Pasar', 'Lost {0} CP': '{0} CP perdidos',
+  'Now <1>{0}</1> plays <2>{1}</2>': '<2>{1}</2>: juega <1>{0}</1>', '{0} and {1}': '{0} y {1}', 'Pass': 'Pasar', 'Lost {0} CP': '{0} CP perdidos', 'Left {0} cards (in all)': '{0} cartas (en total) fuera',
 }, 0); return b; };
 test('whole texts, patterns, and what fills them', () => {
   const b = book();
@@ -21,6 +21,14 @@ test('whole texts, patterns, and what fills them', () => {
   assert.equal(b.text('The port is blockaded.'), 'El puerto está bloqueado.');
   assert.equal(b.text('⚠ Turn 2: uncontrolled · France'), '⚠ Turno 2: sin control · Francia');
   assert.equal(b.text('France and Lost 2 CP'), 'Francia y 2 CP perdidos');
+});
+test('capitals, and marks round a text with tags', () => {
+  const b = book();
+  assert.equal(b.text('FRANCE'), 'FRANCIA');
+  assert.equal(b.text('✓ France 11'), '✓ Francia 11');
+  assert.equal(b.text('💎 Left 2 cards (in all).'), '💎 2 cartas (en total) fuera.');
+  assert.equal(b.text('France → Pass'), 'Francia → Pasar');
+  assert.equal(b.edges('• Now <1>France</1> plays <2>x</2>.', 0), '• <2>x</2>: juega <1>Francia</1>.');
 });
 test('what has no translation, and names, stay as they are', () => {
   const b = book(); b.names.add('France Dupont');

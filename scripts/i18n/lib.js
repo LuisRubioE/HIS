@@ -1,10 +1,11 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '../..');
-exports.SCOPES = fs.readdirSync(path.join(__dirname, 'source')).map(f => f.replace('.json', '')).sort();
+const SRC = process.env.I18N_SOURCE || path.join(__dirname, 'source');
+exports.SCOPES = fs.readdirSync(SRC).map(f => f.replace('.json', '')).sort();
 exports.LANGS = ['es', 'zh'];
 exports.id = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 8);
-exports.source = sc => JSON.parse(fs.readFileSync(path.join(__dirname, 'source', sc + '.json')));
+exports.source = sc => JSON.parse(fs.readFileSync(path.join(SRC, sc + '.json')));
 const file = exports.file = (l, sc) => path.join(ROOT, 'frontend/static/i18n', l, sc + '.json');
 exports.dict = (l, sc) => fs.existsSync(file(l, sc)) ? JSON.parse(fs.readFileSync(file(l, sc))) : {};
 exports.save = (l, sc, d) => {
