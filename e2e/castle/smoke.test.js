@@ -837,6 +837,10 @@ async function checkIeWar(page) {
   const mode = page.locator('.ie-place-panel .ie-war-here .ie-war-mode', { hasText: 'March' });
   await mode.first().waitFor({ timeout: 20000 });
   assert.match(await page.locator('.ie-place-panel .ie-war-status').innerText(), /Germany's war impulse[\s\S]*war budget 5/);
+  // the war's loose ends (war_loose): a belligerent's peacetime moves are refused, with the reason (15.2, H-19)
+  await page.locator('.ie-place-panel .ie-acts-grp[data-grp="move"] .ie-acts-why', { hasText: /H-19/ }).first()
+    .waitFor({ timeout: 20000 }).catch(() => assert.fail('IE war: the peacetime Move group refused in the maneuver'));
+  assert.equal(await page.locator('.ie-place-panel .ie-move-here').count(), 0, 'IE war: no peacetime move buttons');
   await page.locator('.ie-place-panel .ie-war-unit[data-type="germany_army_3"]').first().check();
   await mode.first().click();
   await page.locator('.ie-place-panel .ie-war-pending').waitFor({ timeout: 20000 });
@@ -860,6 +864,20 @@ async function checkIeWar(page) {
     'IE war: one journal line');
   await page.locator('#log-entries').getByText(/marched Germany 3rd Army from Westphalia to Alsace-Lorraine/).first()
     .waitFor({ timeout: 20000 });
+  // the war budget and initiative counters follow the war (14.3, "war" in ie_auto)
+  assert.ok(ms.some(x => x.type === 'germany_wb' && x.space === 'pd.germany.industry.4'), 'IE war: the budget counter on 4');
+  assert.ok(ms.some(x => x.type === 'germany_initiative' && x.space === 'initiative.1'), 'IE war: the initiative counter');
+  // a negotiated peace's terms from the war panel (15.5, H-32): offered, the server holds them
+  const neg = page.locator('.ie-impulse .ie-war .ie-war-negotiate');
+  await neg.first().waitFor({ timeout: 20000 });
+  await neg.locator('select.ie-war-deal-winner').selectOption('attacker');
+  await neg.locator('select.ie-war-deal-options').selectOption('1');
+  await neg.locator('input.ie-war-deal-terms').fill('Alsace-Lorraine stays German');
+  await neg.locator('button.ie-war-deal-offer').click();
+  const offer = await waitFor(async () => ((await api('p1', 'GET', `/games/${gid}/ie/war`)).war || {}).offer, 'IE war: the offer');
+  assert.deepEqual(offer.deal, { winner: 'attacker', options: 1, terms: 'Alsace-Lorraine stays German' }, 'IE war: the terms');
+  await page.locator('.ie-impulse .ie-war-offer', { hasText: /Your offer: 1 treaty option for the attacker's side; terms: Alsace-Lorraine stays German/ })
+    .first().waitFor({ timeout: 20000 });
 }
 
 // PIP: add one unit to a stack through the city panel; the map is saved

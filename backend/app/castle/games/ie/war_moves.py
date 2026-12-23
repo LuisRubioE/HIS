@@ -188,6 +188,7 @@ def advance(war: dict) -> None:
         p = full[(start + k) % len(full)]
         if p not in out and budget(war, p) > 0:
             war["turn_of"] = p
+            war["impulse_no"] = int(war.get("impulse_no") or 0) + 1      # a war impulse begins (K-3, war_loose)
             return
     war["turn_of"] = None
 
@@ -907,11 +908,52 @@ def _end(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[dict
                                          "action (15.5)"))
         else:
             off = war.get("offer") or {}
-            item["offer"] = not (off.get("how") == how and off.get("by") not in (None, who)) and not c.moderator
+            deal = None
+            if how == "negotiated":
+                deal, bad = _deal(args)
+                if bad:
+                    return None, [bad]
+            same = off.get("how") == how and off.get("by") not in (None, who) and \
+                (deal is None or deal == (off.get("deal") or {}))
+            item["offer"] = not same and not c.moderator
             item["ends"] = not item["offer"]
+            if how == "negotiated":
+                # H-32: a negotiated peace is binding: its terms are the offer's when accepted as made
+                item["deal"] = deal if deal is not None else (off.get("deal") if same else None) or \
+                    {"winner": None, "options": 0, "terms": ""}
+    deal = item.get("deal") or {}
     item["text"] = (f"offered {'a negotiated' if how == 'negotiated' else 'a white'} peace (15.5)" if item["offer"] else
-                    f"the war ends: {END_LABEL[how]} (15.5)")
+                    f"the war ends: {END_LABEL[how]} (15.5)") + (_deal_text(deal) if how == "negotiated" else "")
     return item, out
+
+
+def _deal(args: dict) -> Tuple[Optional[dict], Optional[dict]]:
+    """A negotiated peace's terms (15.5, H-32 "binding"): the side that takes treaty options
+    (or none), how many (0 to 2, as a major victory), and the rest in words. None: not given
+    (an acceptance of the offer as made)."""
+    if not any(k in args for k in ("winner", "options", "terms")):
+        return None, None
+    win = args.get("winner") or None
+    if win not in (None, "attacker", "defender"):
+        return None, _hard("15.5", "The side that takes treaty options is the attacker's, the defender's or none")
+    try:
+        n = int(args.get("options") or 0)
+    except (TypeError, ValueError):
+        n = -1
+    if not 0 <= n <= 2:
+        return None, _hard("16.1", "A negotiated peace gives 0 to 2 treaty options (16.1)")
+    if n and not win:
+        return None, _hard("16.1", "Name the side that takes the treaty options")
+    terms = str(args.get("terms") or "").strip()[:300]
+    return {"winner": win, "options": n if win else 0, "terms": terms}, None
+
+
+def _deal_text(deal: dict) -> str:
+    if not deal:
+        return ""
+    win, n, terms = deal.get("winner"), int(deal.get("options") or 0), deal.get("terms") or ""
+    return ((f": {n} treaty option{'s' if n != 1 else ''} for the {win}'s side" if win and n else ": no treaty option")
+            + (f"; terms: {terms}" if terms else ""))
 
 
 def problems(c, kind: str, args: dict, st: Optional[dict] = None) -> Tuple[Optional[dict], List[dict]]:
@@ -1081,10 +1123,12 @@ def _knockout_displace(c, w: WarWorld, war: dict, p: str, auto: bool) -> List[st
     return out
 
 
-def _finish(c, w: WarWorld, war: dict, how: str, by: Optional[str], taken: Optional[dict] = None) -> None:
-    """H-30: the war's result, and the stage "ended" (IE-5c makes the peace)."""
+def _finish(c, w: WarWorld, war: dict, how: str, by: Optional[str], taken: Optional[dict] = None,
+            deal: Optional[dict] = None) -> None:
+    """H-30: the war's result, and the stage "ended" (IE-5c makes the peace). A negotiated
+    peace's deal (winner, options, terms) is what 5c reads (war.victory)."""
     pa, pd = primaries(war)
-    winner = None
+    winner = (deal or {}).get("winner") if how == "negotiated" else None
     if how == "capital" and taken:
         winner = "defender" if side_of(war, taken["power"]) == "attacker" else "attacker"
     elif how == "surrender" and by:
@@ -1100,7 +1144,10 @@ def _finish(c, w: WarWorld, war: dict, how: str, by: Optional[str], taken: Optio
                      "knocked_out": list(war.get("knocked_out") or []),
                      "jno_lost": {k: v for k, v in (war.get("jno") or {}).items() if v},   # H-21: their CP lost
                      "turn": c.game.current_turn or 1}
+    if how == "negotiated":
+        war["result"].update(options=int((deal or {}).get("options") or 0), terms=(deal or {}).get("terms") or "")
     war["jno"] = {}
+    war.pop("j9", None)
     war["stage"] = "ended"
     war["turn_of"] = None
     war["impulse"] = None
@@ -1119,6 +1166,8 @@ def _apply_move(c, kind: str, args: dict) -> dict:
     markers = [copy.deepcopy(m) for m in w.markers]
     for i in item["units"]:
         markers[i]["space"] = item["to"]
+        if kind == "war_deploy":
+            markers[i]["reserve"] = True             # 17.0 (H-40): home at the demobilization (war.py _demob)
     gv = c.game.game_variables or {}
     notes: List[str] = []
     to, frm, who = item["to"], item["from"], item["power"]
@@ -1143,6 +1192,12 @@ def _apply_move(c, kind: str, args: dict) -> dict:
         ships = [i for i, m in enumerate(markers) if m.get("space") == to and w.group(m.get("type")) == "naval"
                  and w.rel.relation(who, w.ctl.unit_power(m) or "") == ENEMY]
         box = (w.b.ports(to, w.ctl.suez_built) or [None])[0]
+        if box and ships and not SEQ.auto(gv, "war"):
+            # 19.11: the table moves them and fights from the box (the free naval battle, war_loose)
+            owners = {w.ctl.unit_power(markers[i]) for i in ships}
+            actors = sorted({p if p in PLAYERS else next((q for q in PLAYERS if p in w.rel.allied_minors(q)), None)
+                             for p in owners} - {None})
+            war.setdefault("j9", []).append({"port": to, "box": box, "actors": actors})
         if SEQ.auto(gv, "war") and box:
             for i in ships:
                 markers[i]["space"] = box
@@ -1295,6 +1350,7 @@ def after_land_battle(db, game, bst: dict, uid, uname, cancelled: bool = False) 
         st["war"] = war
         DB.save(db, game, st)
         _log(c, "ie_war_battle", item, war, notes, step="cancelled")
+        _loose(db, game, uid, uname)
         return
     gv = game.game_variables or {}
     res = bst.get("result") or {}
@@ -1330,6 +1386,7 @@ def after_land_battle(db, game, bst: dict, uid, uname, cancelled: bool = False) 
     DB.save(db, game, st)
     _log(c, "ie_war_battle", item, war, notes, step="done", victor=res.get("victor"), decisive=bool(res.get("decisive")),
          **{"from": att, "to": dfn})
+    _loose(db, game, uid, uname)
 
 
 def _apply_simple(c, kind: str, args: dict) -> dict:
@@ -1359,9 +1416,11 @@ def _apply_end(c, args: dict) -> dict:
     w = world(c, who)
     if item["offer"]:
         war["offer"] = {"how": item["how"], "by": who}
+        if item.get("deal") is not None:
+            war["offer"]["deal"] = item["deal"]
     else:
         _finish(c, w, war, item["how"], who if item["how"] in ("surrender", "negotiated", "white") else None,
-                item.get("capital"))
+                item.get("capital"), item.get("deal"))
     _store(c, st, war)
     text = _log(c, "ie_war_end", item, war, [], how=item["how"], result=war.get("result"))
     return {"stage": war.get("stage"), "result": war.get("result"), "offer": war.get("offer"), "text": text}
@@ -1370,13 +1429,21 @@ def _apply_end(c, args: dict) -> dict:
 def apply(kind: str) -> Callable:
     def fn(c, args: dict) -> dict:
         if kind in MOVES:
-            return _apply_move(c, kind, args)
-        if kind == "war_battle":
-            return _apply_battle(c, args)
-        if kind == "war_end":
-            return _apply_end(c, args)
-        return _apply_simple(c, kind, args)
+            out = _apply_move(c, kind, args)
+        elif kind == "war_battle":
+            out = _apply_battle(c, args)
+        elif kind == "war_end":
+            out = _apply_end(c, args)
+        else:
+            out = _apply_simple(c, kind, args)
+        _loose(c.db, c.game, c.uid, c.uname)
+        return out
     return fn
+
+
+def _loose(db, game, uid, uname) -> None:
+    from . import war_loose as LOOSE       # K-3 at a war impulse's start; the budget markers (14.3)
+    LOOSE.after_action(db, game, uid, uname)
 
 
 # ── H-18 (15.1): the maneuver begins ─────────────────────────────────────────
@@ -1421,6 +1488,7 @@ def maneuver_begins(db, game, uid, uname) -> List[str]:
             _start_naval(c, att, first["box"], [p for p in against if p in PLAYERS], None)
     if notes:
         DB.log(db, game, uid, uname, "ie_war_battle", {"faction": war.get("attacker"), "text": "; ".join(notes)})
+    _loose(db, game, uid, uname)
     return notes
 
 

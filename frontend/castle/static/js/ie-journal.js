@@ -37,6 +37,7 @@ const BY_LEVEL = {
     'ie_move', 'ie_pacify', 'ie_passage',                        // IE-4, moves, pacifications, the straits' asks and answers
     // the war's maneuver and its end (IE-5b)
     'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end',
+    'ie_war_loc',                                                // K-3: a broken LoC's step loss (war_loose.py)
     // IE-5a/5c: a war declared, its choices, its steps and its peace (games/ie/war.py)
     'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over',
     // the results of battles and of Alliance Resolution, Industrialization
@@ -134,7 +135,7 @@ _ph('action', ['ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_se
   'ie_land_battle_start', 'ie_naval_start', 'ie_move', 'ie_pacify', 'ie_passage',
   'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_influence',
   'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end',
-  'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning']);
+  'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning', 'ie_war_loc']);
 _ph('end', ['ie_militarism', 'ie_end_phase_steps', 'ie_end_build', 'ie_end_port', 'ie_end_excess',
   'ie_end_independence', 'ie_end_india', 'ie_industrialization_roll', 'ie_industrialization_step',
   'ie_industrialization_reset', 'ng_drawn', 'ng_selected', 'ie_alliance_resolution_start', 'turn_vp_recap']);

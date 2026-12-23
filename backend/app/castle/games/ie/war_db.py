@@ -368,6 +368,9 @@ def view(c) -> dict:
             ds.append(A._option(c, "war_declare", {"defender": d, "_upto": "defender"}, WAR.pname(_board(), d)))
         out["declare"] = {"defenders": ds, "aims": [{"id": k, "label": v} for k, v in WAR.AIMS.items()],
                           "cp": declare_cp(st), "completing": _legacy(st, c.power)}
+    if w and w.get("stage") == "maneuver":
+        from . import war_loose as LOOSE
+        out["negotiate"] = LOOSE.negotiate_view(c, w, A._option)      # 15.5, H-32: the terms of a negotiated peace
     if c.moderator and w:
         out["step"] = A._option(c, "war_step", {}, "Carry the war on")
         out["over"] = A._option(c, "war_over", {}, "End the war by hand, with no peace")

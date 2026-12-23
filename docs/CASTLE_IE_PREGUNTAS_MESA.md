@@ -135,8 +135,10 @@ sección 8.
 56. **IE-R36.** Francia como beligerante principal que pierde una guerra pasa a la Tercera República.
 57. **IE-R23.** ¿Cómo es la iniciativa con tres o más potencias en guerra?
 58. La paz negociada no tiene ganador, así que no da opciones de tratado, salvo que el resultado diga otra
-    cosa.
-59. Las reservas vuelven a casa en la desmovilización. Hoy eso se hace a mano.
+    cosa. Ahora sus términos (quién toma opciones, cuántas y el resto en palabras) los ofrece un beligerante
+    principal y los acepta el otro: ver la 72.
+59. Las reservas vuelven a casa en la desmovilización. Ahora las que se desplegaron en la guerra vuelven
+    solas; las que ya estaban en el mapa antes de la guerra no se tocan.
 60. **JNO (operaciones navales conjuntas):** solo se cuentan el marcador y su CP. La operación misma la
     resuelve la mesa.
 61. «El defensor puede rechazar» una rendición: no está claro qué se rechaza. Hoy se acepta la rendición
@@ -153,6 +155,24 @@ sección 8.
     «Alemania».
 68. **IE-R7.** Bloqueo de la Gran Guerra (29.1): ¿el −1 es al máximo de la pista o a la industria actual?
 69. **IE-R38.** ¿Existe la acción extra de la Gran Guerra?
+70. **K-3, LdC rota en guerra (5.6.2):**
+    - «al empezar cada impulso del dueño» lo leemos como el inicio del impulso de guerra de la potencia en la
+      maniobra; una potencia sin presupuesto no tiene impulso y no pierde nada;
+    - solo cuentan las pilas propias, no las de sus menores aliadas (una menor no tiene impulso). ¿Correcto?
+    - el paso lo toma el ejército más fuerte (como en una batalla); ¿lo elige el jugador?
+71. **Marcadores de presupuesto de guerra (14.3):** van a la casilla de ese número del tablero del
+    jugador, en la primera pista que lo tenga (industria, estabilidad, mano de obra, claves). Con
+    presupuesto 0 salen del mapa. ¿Hay una pista concreta?
+72. **Paz negociada (15.5, 16.1, «binding»):** la registramos como el bando que toma opciones de tratado
+    (o ninguno), cuántas (0 a 2, como una victoria mayor) y el resto en palabras, que la mesa hace cumplir.
+    - ¿Puede dar más de 2 opciones, u opciones a los dos bandos?
+    - ¿Cuenta como derrota de Francia para la Tercera República (33.3)? Hoy no.
+73. **Batalla naval en la maniobra:** solo la aceptamos donde se detuvo un movimiento naval de guerra
+    (15.2.1), en una caja con unidades opuestas al empezar la maniobra (15.1) o donde atacan los barcos
+    desplazados (19.11). ¿Puede haber otra, por ejemplo contra barcos enemigos en un puerto sin moverse?
+74. **H-19 (15.2), solo acciones de guerra:** durante la maniobra ocultamos los movimientos de paz de los
+    beligerantes. Falta lo mismo para reclutar y reacondicionar (el grupo «Build» del panel). ¿Se
+    prohíbe también construir fuertes o FE durante la guerra?
 
 ## Resueltas por el camino
 
