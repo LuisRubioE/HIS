@@ -23,6 +23,10 @@ module.exports = (ROOT, add) => {
   // (the pages also write a power in capitals: i18n.js finds those from these)
   for (const p of 'Ottoman,Hapsburg,Spain,England,France,HRE,Papacy,Protestant,Muslim,Portugal,Germany,UK,Austria,Russia,Byzantium,Seljuk,Normandy,Jerusalem,Antioch,Artoquids,Fatimids,Moderator,Observer,Nobody,the UK,the Ottomans,Latin,Sunni,Shia,Orthodox,(you),clear,difficult,severe,surrenders,liberate,chosen,{0} and {1},{0} or {1},{0}\'s,{0} ENVIRONMENT · not the live site'.split(',')) add('castle', p, 'powers');
   for (const p of ['{0} player', '{0} players', '{0} game', '{0} games']) add('site', p, 'counts');
+  // the server joins these two halves (games/ie/build.py: verb + text)
+  for (const v of 'Recruit,recruited,Rebuild,rebuilt,Raise,raised,Build,built,Refit,refitted,Upgrade,upgraded,Move,moved'.split(',')) add('ie', v + ' {0}', 'verbs');
+  for (const p of ['Card draw', 'the Muslim player']) add('tm', p, 'tm');
+  add('ie', '{0} of {1} ready', 'ready');
   const web = path.join(ROOT, 'frontend/castle/static/data');
   for (const sc of ['tm', 'ie', 'cos', 'pip']) {
     const b = JSON.parse(fs.readFileSync(`${web}/${sc}-board.json`)), each = x => Array.isArray(x) ? x : Object.values(x || {});

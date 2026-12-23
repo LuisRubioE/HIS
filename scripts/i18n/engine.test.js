@@ -30,6 +30,14 @@ test('a small pattern does not swallow a sentence', () => {
   assert.equal(b.text('France is still and sadly in progress'), 'France is still and sadly in progress');
   assert.equal(b.text('France and Rio Tinto'), 'Francia y Rio Tinto');
 });
+test('a sentence is cut where its pieces are known, and tags and signs teach their insides', () => {
+  const b = new m.exports.Book(); b.add({ 'Pass': 'Pasar', 'It is on — wait': 'Está en curso: espera', '<1>Map</1> <2>— drag {0} to pan</2>': '<1>Mapa</1> <2>— arrastra {0}</2>',
+    '⏳ Waiting for {0}': '⏳ Esperando a {0}', 'France': 'Francia' }, 0);
+  assert.equal(b.text('Pass: It is on — wait'), 'Pasar: Está en curso: espera');
+  assert.equal(b.text('Map'), 'Mapa');
+  assert.equal(b.text('— drag it to pan'), '— arrastra it');
+  assert.equal(b.text('Waiting for France'), 'Esperando a Francia');
+});
 test('capitals, and marks round a text with tags', () => {
   const b = book();
   assert.equal(b.text('FRANCE'), 'FRANCIA');
