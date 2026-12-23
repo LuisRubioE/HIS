@@ -1,8 +1,7 @@
 import { toast } from './toast.js?v=1';
-import { renderInfluence } from './ie-influence.js?v=1';
-import { buildSlot, fillBuild } from './ie-build.js?v=1';
+import { placeActionsSlot, fillPlaceActions } from './ie-place.js?v=1';
 import { renderIeVp, ieVpOn } from './ie-vp.js?v=1';
-import { moveSlot, fillMove, moveClick, renderPassage } from './ie-move.js?v=1';
+import { moveClick, renderPassage } from './ie-move.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Imperial Elegy map and boards for CASTLE: state, moves and the place panel.
@@ -545,10 +544,8 @@ function renderPanel() {
     }
     h += `</div>`;
   }
-  // IE-2b: the influence actions of this place, from the server (ie-influence.js)
-  h += '<div class="ie-inf-slot"></div>';
-  // IE-2a: what the acting power may build here, from the server (ie-build.js)
-  if (!ro && !S.moving && (S.game.game_variables || {}).ie_seq) h += moveSlot(place) + buildSlot(place);
+  // the acting power's actions here (moves, builds, influence) in one group, from the server (ie-place.js)
+  if (!ro && !S.moving && (S.game.game_variables || {}).ie_seq) h += placeActionsSlot(place);
   // a land battle action from here (15.2.6, 18.0)
   if (sp && !ro && !(S.game.game_variables || {}).ie_battle) {
     const me = S.ctx.faction();
@@ -620,16 +617,13 @@ function renderPanel() {
   box.innerHTML = h;
   box.classList.remove('hidden');
   wirePanel(box, place, here);
-  renderInfluence(box.querySelector('.ie-inf-slot'), { place, game: S.game, ctx: S.ctx });
-  fillBuild(box.querySelector('.ie-build-here'), place,
-    { api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: ro, reload: () => S.ctx.reload() });
   // destinations on the board in view
   if (S.moving) {
     const ids = destinations(S.moving).slice(0, 2).flatMap(([, l]) => l.map(([v]) => v));
     if (_tab === 'map') S.ctrl?.targets(ids); else S.pctrl?.highlight(ids);
   } else { S.ctrl?.targets([]); S.pctrl?.highlight([]); }
-  // IE-4: moves and pacification from here, from the server (ie-move.js)
-  fillMove(box.querySelector('.ie-move-here'), place, { api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: ro,
+  // IE-2a, IE-2b, IE-4: what the acting power may do here, one request (ie-place.js)
+  fillPlaceActions(box.querySelector('.ie-acts'), place, { api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: ro,
     reload: () => S.ctx.reload(), targets: (ids) => { if (_tab === 'map') S.ctrl?.targets(ids); }, confirm: S.ctx.confirmIrreversible });
 }
 function wirePanel(box, place, here) {

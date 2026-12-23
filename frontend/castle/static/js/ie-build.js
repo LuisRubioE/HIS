@@ -78,6 +78,26 @@ function render(host, data, env) {
   host.querySelectorAll('[data-bi]').forEach(b => b.addEventListener('click', () => run(env, host, opts[+b.dataset.bi])));
 }
 
+// The builds' part of the one place panel (ie-place.js): what may be built now, as
+// buttons (each with its cost, ⚠ with the rules' warnings), and what may not, with why.
+// data: the answer of GET /ie/place-options (or the "build" part of /ie/place/actions).
+export function buildPart(data, env) {
+  const opts = (data && data.on && data.options) || [];
+  const ok = opts.filter(o => o.ok);
+  return {
+    ok: ok.length,
+    html: ok.length ? `<div class="ie-build-here" data-place="${ESC((data || {}).place || '')}">${ok.map(o => `<button class="btn-secondary btn-sm ie-build-do${(o.warn || []).length ? ' is-warn' : ''}"
+      data-bi="${opts.indexOf(o)}" title="${ESC(warnTitle(o))}">${ESC(optLabel(o))}</button>`).join('')}<span class="error-msg"></span></div>` : '',
+    warn: [...new Set(ok.flatMap(o => (o.warn || []).map(w => w.msg || w)))],
+    no: opts.filter(o => !o.ok).map(o => ({ label: o.label, cp: o.cp, why: o.why })),
+    wire(el) {
+      const host = el.querySelector('.ie-build-here');
+      if (!host) return;
+      host.querySelectorAll('[data-bi]').forEach(b => b.addEventListener('click', () => run(env, host, opts[+b.dataset.bi])));
+    },
+  };
+}
+
 // env: { api, game, faction, readOnly, reload }
 export async function fillBuild(host, place, env) {
   if (!host) return;

@@ -38,3 +38,5 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     # refuses, and pacifies
     assert stats.get("move:redeploy", 0) > 0 and stats.get("move:naval_move", 0) > 0
     assert stats.get("move_probes", 0) > 0 and stats.get("pacify", 0) > 0
+    # the map's one place panel (GET /ie/place/actions) read as the page reads it, each part its own route's
+    assert stats.get("panel_reads", 0) > 0

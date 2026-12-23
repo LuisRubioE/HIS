@@ -46,7 +46,7 @@ async function send(api, gameId, faction, o, reload) {
 function button(o, text) {
   const t = text || o.label;
   const warn = warnText(o);
-  return `<button class="${o.ok ? 'btn-secondary' : 'btn-ghost'} btn-sm" data-inf="${ESC(JSON.stringify([o.kind, o.args]))}"
+  return `<button class="${o.ok ? 'btn-secondary' : 'btn-ghost'} btn-sm${o.ok && warn ? ' is-warn' : ''}" data-inf="${ESC(JSON.stringify([o.kind, o.args]))}"
     ${o.ok ? '' : 'disabled'} title="${ESC(o.ok ? (warn || `${o.cp} CP`) : o.why)}">${o.ok && warn ? '⚠ ' : ''}${ESC(t)} · ${ESC(o.cp)} CP</button>`;
 }
 
@@ -82,6 +82,41 @@ function wire(host, api, gameId, faction, opts, reload) {
     const o = opts.find(x => x.kind === kind && JSON.stringify(x.args) === JSON.stringify(args));
     if (o) send(api, gameId, faction, o, reload);
   }));
+}
+
+// The influence part of the one place panel (ie-place.js): what may be done now, as buttons
+// (the MPIT as one row per track, +1 to +4), and what may not, with why.
+// menu: the answer of GET /ie/place/menu (or the "influence" part of /ie/place/actions).
+export function influencePart(menu, env) {
+  const opts = (menu && menu.on && menu.options) || [];
+  const ok = opts.filter(o => o.ok);
+  let h = '';
+  const mpit = ok.filter(o => o.kind === 'mpit');
+  [...new Set(mpit.map(o => o.args.track))].forEach(k => {
+    const row = mpit.filter(o => o.args.track === k).sort((a, b) => a.args.cp - b.args.cp);
+    const who = row[0].args.target === menu.power ? 'your' : `${cap(row[0].args.target)}'s`;
+    h += `<span class="ie-inf-mpit"><span class="text-xs">+ ${ESC(who)} ${ESC(TRACK[k] || k)} influence</span>${row.map(o => button(o, `+${o.args.cp}`)).join('')}</span>`;
+  });
+  ok.filter(o => o.kind !== 'mpit').forEach(o => { h += button(o); });
+  // the MPIT refused: one line per track, not four
+  const seen = new Set();
+  const no = opts.filter(o => !o.ok).filter(o => {
+    if (o.kind !== 'mpit') return true;
+    const k = `${o.args.target}|${o.args.track}`;
+    if (seen.has(k)) return false;
+    seen.add(k); return true;
+  }).map(o => ({ label: o.kind === 'mpit' ? `${ROW_LABEL.mpit}: ${cap(o.args.target)}, ${TRACK[o.args.track] || o.args.track}` : o.label,
+    cp: o.kind === 'mpit' ? '1–4' : o.cp, why: o.why }));
+  return {
+    ok: ok.length,
+    html: h ? `<div class="ie-inf-slot">${h}</div>` : '',
+    warn: [...new Set(ok.flatMap(o => (o.warn || []).map(w => w.msg || w)))],
+    no,
+    wire(el) {
+      const host = el.querySelector('.ie-inf-slot');
+      if (host) wire(host, env.api, env.game.id, env.faction, opts, env.reload);
+    },
+  };
 }
 
 // The map's place panel: the influence actions of that place (fetched once per state).

@@ -157,7 +157,11 @@ async function pacify(host, env, o) {
 
 function render(host, info, env) {
   if (!info || !info.on || (!(info.units || []).length && !info.pacify)) { host.innerHTML = ''; return; }
-  let h = `<div class="tm-row"><span class="tm-lbl">🚶 Move</span><span class="text-muted text-xs">${info.left != null
+  // in the one place panel (ie-place.js) its group says "Move" and the CP; a pacification
+  // that cannot be done now goes to the panel's "Not possible here", with why
+  const inPanel = !!host.closest('.ie-acts');
+  let h = inPanel ? (info.under_way ? `<div class="text-xs text-muted ie-move-under">${ESC(info.under_way.label)} under way: another stack goes in it at no cost</div>` : '')
+    : `<div class="tm-row"><span class="tm-lbl">🚶 Move</span><span class="text-muted text-xs">${info.left != null
     ? `${ESC(info.left)} CP left in your impulse` : 'in your impulse, with its CP (12.3, 12.15)'}${info.under_way
     ? ` · ${ESC(info.under_way.label)} under way: another stack goes in it at no cost` : ''}</span></div>`;
   if ((info.units || []).length) {
@@ -170,7 +174,7 @@ function render(host, info, env) {
         : 'Naval units and one land unit, 1 NMP (12.3). Nothing ticked: all the naval units.'}">${MODE[k].icon} ${MODE[k].label}</button>`).join('') + '</div>';
   }
   if (_pending && _pending.from === info.place) h += renderPending(host, env);
-  const pac = info.pacify;
+  const pac = info.pacify && (!inPanel || info.pacify.ok) ? info.pacify : null;
   if (pac) {
     h += `<div class="tm-row"><button class="btn-secondary btn-sm ie-move-pacify" ${pac.ok ? '' : 'disabled'}
       title="${ESC(pac.ok ? (pac.warn || []).join('\n') : pac.why)}">${(pac.warn || []).length ? '⚠ ' : ''}🎲 ${ESC(pac.label)} · ${ESC(pac.cp)} CP
@@ -189,8 +193,23 @@ function render(host, info, env) {
   hint(host);
 }
 
+// The moves' part of the one place panel (ie-place.js): the units to tick, the modes, a
+// pacification that may be done now; a pacification refused goes to "Not possible here".
+// info: the answer of GET /ie/move/place (or the "move" part of /ie/place/actions).
+export function movePart(info, env) {
+  const on = !!(info && info.on && ((info.units || []).length || (info.pacify && info.pacify.ok)));
+  const pac = info && info.on && info.pacify;
+  return {
+    ok: (info && info.on ? (info.modes || []).length : 0) + (pac && pac.ok ? 1 : 0),
+    html: on ? `<div class="ie-move-here" data-place="${ESC(info.place)}"></div>` : '',
+    no: pac && !pac.ok ? [{ label: pac.label, cp: pac.cp, why: pac.why }] : [],
+    wire(el) { const host = el.querySelector('.ie-move-here'); if (host) fillMove(host, info.place, env, info); },
+  };
+}
+
 // env: { api, game, faction, readOnly, reload, targets(ids), confirm(text) }
-export async function fillMove(host, place, env) {
+// info: the place's answer when the caller has it already (ie-place.js); else it is asked for.
+export async function fillMove(host, place, env, info) {
   if (!host) return;
   const g = env.game || {}, gv = g.game_variables || {};
   if (!gv.ie_seq || env.readOnly || !POWERS.includes(env.faction)) { host.remove(); _pending = null; return; }
@@ -198,8 +217,10 @@ export async function fillMove(host, place, env) {
   if (_pending && _pending.from !== place) _pending = null;
   const key = stateKey(env, place);
   if (_cache.key !== key) {
-    let data;
-    try { data = await env.api.ieMovePlace(g.id, place, env.faction); } catch (e) { host.innerHTML = ''; return; }
+    let data = info;
+    if (!data) {
+      try { data = await env.api.ieMovePlace(g.id, place, env.faction); } catch (e) { host.innerHTML = ''; return; }
+    }
     _cache = { key, data };
     if (_pending) {              // the board changed under a pending move: ask again
       try {
