@@ -1,4 +1,4 @@
-# Imperial Elegy: preguntas de reglas para la mesa
+# Imperial Elegy: preguntas de reglas para la mesa (69)
 
 Reunidas el 23 de diciembre de 2026 a partir de lo que ya aplica CASTLE (fases IE-1 a IE-8). Cada pregunta
 dice la **lectura que el servidor aplica hoy**. Todas son blandas: avisan, no impiden, salvo que el moderador
@@ -113,24 +113,46 @@ sección 8.
 47. *Extreme Militarism* resta 1 PV cuando no hay Gran Guerra. Si la mesa además pone un marcador de −1, se
     contaría dos veces.
 
-## H. Guerra (IE-5, en marcha) y Gran Guerra (IE-7)
+## H. Guerra (IE-5) y Gran Guerra (IE-7)
 
-48. **IE-R2.** Italia en guerra: ¿la controla el beligerante principal (15.4.1) o el primero en iniciativa
-    (22.4)?
-49. **IE-R3.** Las reparaciones de 16.2.3 obligan solo al atacante. ¿Las paga también el defensor si pierde?
-    Eso sería regla de la casa.
-50. **IE-R6.** La cesión territorial tras tomar la capital, ¿da objetivos no ocupados?
-51. **IE-R17.** ¿Cómo es el desplazamiento de alianza cuando el atacante es neutral?
+48. **IE-R2.** Italia en guerra la juega el beligerante principal de su bando (15.4.1), no el primero en
+    iniciativa (22.4).
+49. **IE-R3.** Las reparaciones de 16.2.3 las paga solo el atacante, como dice el texto.
+50. **IE-R6.** La cesión territorial tras tomar la capital da **todos** los objetivos, ocupados o no.
+51. **IE-R17.** Con un atacante neutral, el defensor que está en una casilla se desplaza hacia
+    «comprometido», en lectura literal.
 52. **IE-R24 e IE-R25.**
-    - ¿Se puede pasar con presupuesto alto si no queda ninguna acción legal?
-    - ¿Se puede marchar a través de un espacio?
-53. **IE-R46.** Ejércitos indios con la India inestable:
+    - Pasar solo se permite con presupuesto de 2 o menos, aunque no quede ninguna acción legal. ¿Correcto?
+    - Marchar a través de un espacio enemigo vacío no lo ocupa.
+    - Las unidades de un espacio marchan juntas.
+53. **Desplazamientos de alianza en una guerra:**
+    - abandonar a una menor aliada (G-11) desplaza una casilla en sentido contrario al atacante;
+    - solo se desplaza el defensor principal;
+    - ¿se desplazan también los que se unen a la guerra?
+54. El defensor puede combatir sin carta.
+55. Los dos objetivos de una guerra de unificación italiana deben ser adyacentes. La tirada de unificación
+    (22.1.5) se hace a mano.
+56. **IE-R36.** Francia como beligerante principal que pierde una guerra pasa a la Tercera República.
+57. **IE-R23.** ¿Cómo es la iniciativa con tres o más potencias en guerra?
+58. La paz negociada no tiene ganador, así que no da opciones de tratado, salvo que el resultado diga otra
+    cosa.
+59. Las reservas vuelven a casa en la desmovilización. Hoy eso se hace a mano.
+60. **JNO (operaciones navales conjuntas):** solo se cuentan el marcador y su CP. La operación misma la
+    resuelve la mesa.
+61. «El defensor puede rechazar» una rendición: no está claro qué se rechaza. Hoy se acepta la rendición
+    tal como se hace.
+62. Las conexiones transmapa y las del Transiberiano son lentas para marchar. El ferrocarril usa el
+    Transiberiano, pero no las transmapa.
+63. Se entra a un espacio sin control con influencia propia o rebelión propia. Si no, es neutral.
+64. **J-9:** los barcos desplazados de un puerto van a la primera caja de ese puerto.
+65. **I-13:** «las unidades que avanzaron» son las del atacante que quedan en el espacio tras la batalla.
+66. **IE-R46.** Ejércitos indios con la India inestable:
     - 18.2.1 aplica el modificador de estabilidad británico, que es lo que hace hoy el código;
     - 33.2.2 dice −1 fijo, y es mi lectura, por ser la regla específica.
-54. **IE-R49.** Dinamarca, tercera opción de alianza: el reglamento dice «–» y la ayuda de juego dice
+67. **IE-R49.** Dinamarca, tercera opción de alianza: el reglamento dice «–» y la ayuda de juego dice
     «Alemania».
-55. **IE-R7.** Bloqueo de la Gran Guerra (29.1): ¿el −1 es al máximo de la pista o a la industria actual?
-56. **IE-R38.** ¿Existe la acción extra de la Gran Guerra?
+68. **IE-R7.** Bloqueo de la Gran Guerra (29.1): ¿el −1 es al máximo de la pista o a la industria actual?
+69. **IE-R38.** ¿Existe la acción extra de la Gran Guerra?
 
 ## Resueltas por el camino
 
