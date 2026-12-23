@@ -351,6 +351,9 @@ def view(c) -> dict:
            "mode": SEQ.mode(gv, WAR.GROUP), "readings": WAR.readings(gv), "phase": st.get("phase"),
            "war": copy.deepcopy(w) if w else None, "staged": WAR.staged(w), "wars_done": list(st.get("wars_done") or []),
            "labels": {"aims": WAR.AIMS, "stages": WAR.LABEL_STAGE, "victory": WAR.VICTORY_LABEL}}
+    b = _board()
+    out["names"] = {"powers": {p: WAR.pname(b, p) for p in list(WAR.defenders(gv, b)) + ["italy"]},
+                    "spaces": {t: WAR.sname(b, t) for t in ((w or {}).get("targets") or [])}}
     mine = []
     for ch in st.get("pending") or []:
         if ch.get("what") != "choice" or not (is_war_choice(ch) or str(ch.get("id") or "").startswith("war")):

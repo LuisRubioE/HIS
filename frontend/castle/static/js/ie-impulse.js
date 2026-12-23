@@ -11,12 +11,13 @@
 import { influenceRows } from './ie-influence.js?v=1';
 import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=1';
 import { endChoicesBlock } from './ie-endphase.js?v=1';
+import { warBlock } from './ie-war.js?v=1';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
 const MODES = ['off', 'warn', 'enforce'];
 const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances', build: 'Building (recruit, fleets, forts, EFs)',
-  move: 'Movement and pacification',
+  move: 'Movement and pacification', war: 'War declarations (aims, targets)',
   vp: 'VP when the rules score (warn: journal; enforce: the VP track)' };
 
 let _busy = false;
@@ -83,7 +84,7 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
         + (imp.open && imp.card ? ` · ${ESC(imp.card.nid || imp.card.name || '')} · ${ESC(seq.cp_left ?? 0)} CP left` : ''));
       const passed = (imp.passed_in_row || []).length;
       if (passed) lines.push(`<span class="text-muted">Passed in a row: ${imp.passed_in_row.map(CAP).map(ESC).join(', ')}</span>`);
-      if (st.war) lines.push(`<span style="color:#b00020">War declared by ${ESC(CAP(st.war.attacker))}: played by hand, then marked over.</span>`);
+      if (st.war && !st.war.stage) lines.push(`<span style="color:#b00020">War declared by ${ESC(CAP(st.war.attacker))}: played by hand, then marked over.</span>`);
     }
     const w = seq.waiting || {};
     if ((w.who || []).length) lines.push(`<span class="text-muted">Waiting for: ${w.who.map(CAP).map(ESC).join(', ')}${w.what ? ` — ${ESC(w.what)}` : ''}</span>`);
@@ -94,6 +95,13 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   const choices = endChoicesBlock(seq, { faction, isModerator: isModerator && !isObserver,
     answer: (as, args) => run(() => api.ieAction(gameId, 'end_choice', args, as), 'Choice made') });
   if (choices) box.appendChild(choices);
+  // IE-5a/5c: the war under way, its choices, and the declaration in an impulse (ie-war.js)
+  if (!seq.great_war) {
+    const act = (st.impulse || {}).active;
+    const war = await warBlock({ api, gameId, faction: isModerator && !isObserver ? (act || faction) : faction,
+      isModerator, isObserver, run });
+    if (war) box.appendChild(war);
+  }
 
   if (isModerator) {
     box.appendChild(_moderatorControls(seq, (rules, on) => run(() => api.ieSeqSwitch(gameId, on, rules), 'Sequence updated')));

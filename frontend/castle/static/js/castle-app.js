@@ -10182,7 +10182,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     delete ACTION_GROUPS['Headlines'];
     delete ACTION_GROUPS['Settlements'];
     ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
-    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence', 'ie_move', 'ie_pacify', 'ie_passage'];
+    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence', 'ie_move', 'ie_pacify', 'ie_passage', 'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning'];
     ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
   }
   const overlay = el('div', 'overlay');
@@ -11535,6 +11535,9 @@ function _formatLogEntryText(e) {
     // IE-6 (games/ie/end_steps.py, end_db.py): one line per step, its text written by the server
     case 'ie_end_build': case 'ie_end_port': case 'ie_end_excess': case 'ie_end_independence': case 'ie_end_india':
     case 'ie_end_stability': case 'ie_end_choice': case 'ie_end_metternich': case 'ie_prep_zouaves':
+      return esc(d.text || '');
+    // IE-5a/5c (games/ie/war.py, war_db.py): the war's lines, their text written by the server
+    case 'ie_war_declare': case 'ie_war_choice': case 'ie_war_step': case 'ie_war_over': case 'ie_war_warning':
       return esc(d.text || '');
     case 'ie_land_battle_start':
       return `⚔ ${f(d.attacker)} attacks ${esc(_ieSp(d.dfn))} from ${esc(_ieSp(d.att))} (land battle, 15.2.6); defender: ${esc(_ieSp(d.defender))}`;

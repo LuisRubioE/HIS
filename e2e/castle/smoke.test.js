@@ -679,6 +679,64 @@ async function checkIeMove(page, who) {
     'IE: one journal line');
 }
 
+// IE-5a: a war declared from the war panel (ie-war.js), after checkIeMove (Germany's impulse
+// open, CP left). The powers, the aims and the targets come from the server with the POST's
+// verdict: Paris, a capital, is flagged; Alsace-Lorraine is ticked and the war declared. The
+// server has the war in its War Aim Step, France's choice open and one journal line; the
+// panel shows the war and that France must answer.
+async function checkIeWar(page, who) {
+  const gid = M.games.ie.id;
+  assert.ok((await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left >= 1, 'IE: CP left to declare a war');
+  await page.click('#refresh-game-btn');
+  const form = page.locator('.ie-impulse .ie-war .ie-war-declare');
+  await form.waitFor({ timeout: 20000 });
+  await form.locator('select.ie-war-defender').selectOption('france');
+  await form.locator('select.ie-war-aim').selectOption('conquest');
+  const alsace = form.locator('.ie-war-targets label', { hasText: 'Alsace-Lorraine' });
+  await alsace.first().waitFor({ timeout: 20000 });
+  assert.match(await form.locator('.ie-war-targets label', { hasText: /^⚠ Paris$/ }).first().getAttribute('title'),
+    /capital/, 'IE: a capital flagged as a target, with the reason');
+  await alsace.first().locator('input').check();
+  await form.locator('button.ie-war-go').click();
+  const war = await waitFor(async () => {
+    const w = ((await api(who, 'GET', `/games/${gid}/ie/seq`)).seq || {}).war;
+    return w && w.stage && w;
+  }, 'IE: the war declared on the server');
+  assert.equal(war.defender, 'france');
+  assert.deepEqual(war.targets, ['alsace_lorraine'], 'IE: the target ticked');
+  const log = await api(who, 'GET', `/games/${gid}/log`);
+  assert.ok(log.some(e => e.action_type === 'ie_war_declare' && /declares war on France/.test(e.action_data.text)),
+    'IE: one journal line');
+  await page.locator('.ie-impulse .ie-war-summary', { hasText: /Germany against France/ }).first().waitFor({ timeout: 20000 });
+  await page.locator('.ie-impulse .ie-war-stage[data-stage="declared"]').first().waitFor({ timeout: 20000 });
+  assert.match(await page.locator('.ie-impulse').innerText(), /Waiting for: France/, 'IE: the table waits for France');
+}
+
+// IE-5a, the moderator's page (after checkIeWar): France's choice in the war panel, its
+// answers from the server with the cards of France's own hand; the moderator fights for
+// France with the first card offered (P9) and the server takes it out of the hand.
+async function checkIeWarAnswer(page) {
+  const gid = M.games.ie.id;
+  const c = ((await api('admin', 'GET', `/games/${gid}/ie/seq`)).seq.pending || []).find(p => p.kind === 'war_defend');
+  assert.ok(c, 'IE: France must answer the declaration');
+  await page.click('#refresh-game-btn');
+  const box = page.locator(`.ie-impulse .ie-war .ie-war-choice[data-choice="${c.id}"]`);
+  await box.waitFor({ timeout: 20000 });
+  assert.equal(await page.locator(`.ie-impulse .ie-end-choices form[data-choice="${c.id}"]`).count(), 0,
+    'IE: a war choice is the war panel\'s only');
+  const fight = box.locator('button.btn-primary[data-answer="fight"]');
+  assert.ok(await fight.count() > 0, 'IE: a card of France\'s hand to fight with');
+  const label = await fight.first().innerText();
+  await fight.first().click();
+  const w = await waitFor(async () => {
+    const st = (await api('admin', 'GET', `/games/${gid}/ie/seq`)).seq;
+    return st.war && st.war.primary && st.war.primary.defender === 'france' && st.war;
+  }, 'IE: France fights (server)');
+  assert.ok(w.cards.france && label.includes(w.cards.france.nid), 'IE: the card played for France\'s budget');
+  const log = await api('admin', 'GET', `/games/${gid}/log`);
+  assert.ok(log.some(e => e.action_type === 'ie_war_choice' && /France fights with/.test(e.action_data.text)), 'IE: one journal line');
+}
+
 // PIP: add one unit to a stack through the city panel; the map is saved
 // whole (never emptied) with the stack one stronger.
 async function checkPipMap(page, who) {
@@ -803,6 +861,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
         if (code === 'ie') await checkIeBuild(ctx.page, who);
         if (code === 'ie') await checkIeMove(ctx.page, who);
+        if (code === 'ie') await checkIeWar(ctx.page, who);
         if (code === 'ie') await checkIeCardPictures(ctx.page);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
@@ -816,6 +875,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeShell(ctx.page, 'admin');
         if (code === 'ie') await checkIeVp(ctx.page, 'admin');
         if (code === 'ie') await checkIeEndChoice(ctx.page);
+        if (code === 'ie') await checkIeWarAnswer(ctx.page);
       });
     });
   });

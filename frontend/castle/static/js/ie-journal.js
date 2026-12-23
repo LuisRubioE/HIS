@@ -29,6 +29,8 @@ const BY_LEVEL = {
     'play_ops', 'play_event', 'forced_card_played', 'player_passed', 'player_unpass',
     'ie_seq_cp_spent', 'ie_seq_impulse_end', 'ie_seq_action_over', 'ie_seq_mandatory_discarded',
     'ie_seq_event_resolved', 'ie_seq_war_over',
+    // IE-5a/5c: a war declared, its choices, its steps and its peace (games/ie/war.py)
+    'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over',
     // the moves and the pacifications (IE-4)
     'ie_move', 'ie_pacify',
     // the results of battles and of Alliance Resolution, Industrialization
@@ -63,7 +65,9 @@ export function ieLevelOf(type) { return LOG_LEVEL[type] || NORMAL; }
 // map (IE-2 on) that writes its own line beside the CP line takes it: the line right before or
 // after it, of the same power and turn, whose type names the CP line's kind ("recruit" →
 // "ie_recruit..."), or one listed here. The action line carries it as e._cp, as in TM.
-const ABSORB = {};          // action_type → the CP kinds it takes; filled as the actions arrive
+const ABSORB = {          // action_type → the CP kinds it takes; filled as the actions arrive
+  ie_war_declare: ['declare_war'],
+};
 function fits(cp, x) {
   const kind = String(cp.kind || '');
   if (!kind || !String(x.action_type || '').startsWith('ie_') || String(x.action_type).startsWith('ie_seq_')) return false;
@@ -104,6 +108,7 @@ _ph('diplomacy', ['diplomacy_phase_started', 'diplomacy_round_ended', 'diplomacy
   'diplomacy_proposal_declined', 'diplomacy_proposal_added_by_mod', 'diplomacy_proposal_edited_by_mod',
   'diplomacy_self_announce', 'diplomacy_phase_completed', 'ie_card_deals', 'ie_cards_drawn']);
 _ph('action', ['ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_home_card', 'ie_seq_war_over',
+  'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning',
   'ie_land_battle_start', 'ie_naval_start', 'ie_move', 'ie_pacify', 'ie_passage']);
 _ph('end', ['ie_militarism', 'ie_end_phase_steps', 'ie_end_build', 'ie_end_port', 'ie_end_excess',
   'ie_end_independence', 'ie_end_india', 'ie_industrialization_roll', 'ie_industrialization_step',

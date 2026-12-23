@@ -15,7 +15,8 @@ let _n = 0;
 
 // The block of open choices for this viewer, or null. answer(faction, args) posts one.
 export function endChoicesBlock(seq, { faction, isModerator, answer }) {
-  const all = (((seq || {}).seq || {}).pending || []).filter(p => p.what === 'choice');
+  // a war's own choices are the war panel's (ie-war.js): they may carry a card from the hand
+  const all = (((seq || {}).seq || {}).pending || []).filter(p => p.what === 'choice' && !String(p.kind || '').startsWith('war_'));
   const mine = all.filter(c => isModerator || (faction && c.who === faction));
   if (!mine.length) return null;
   const box = document.createElement('div');

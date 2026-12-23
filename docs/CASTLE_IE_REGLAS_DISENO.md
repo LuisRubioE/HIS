@@ -645,6 +645,87 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - el ejemplo del asalto anfibio.
 - **Salida**: tres guerras reales de staging completas sin intervención «a mano» del moderador, salvo las
   previstas.
+- **Avance del 22 de diciembre de 2026** (partes **5a** y **5c**: la declaración, la preparación y la paz; la
+  maniobra, 5b, va aparte; todo en código y pruebas, solo en partidas con `ie_seq`; falta la salida en staging):
+  - `games/ie/war.py` (nuevo, puro) y `games/ie/war_db.py` (nuevo, la base de datos). La guerra vive en
+    `ie_seq["war"]` con la forma acordada con 5b: `attacker`, `n`, `id`, `defender`, `aim`, `targets`,
+    `beneficiary`, `stage` (`declared` → `preparation` → `maneuver` → `ended` → `peace` → `over`), `step`,
+    `primary`, `sides`, `cards`, `initiative`, `turn_of`, `budget`, `passed`, `att_spaces` (lo que el atacante
+    controlaba al declarar, para la victoria defensiva) y `result`. `war.current(gv)` la lee; `war.staged(w)`
+    dice si la lleva el servidor. Al llegar a `over` se archiva un resumen en `ie_seq["wars_done"]` y se cierra
+    con el `war_over` de siempre (IE-R19: sigue la potencia después del atacante).
+  - **Declarar** (H-1 a H-9, G-1, G-13): una acción nueva, `war_declare` (`defender`, `aim`, `targets`,
+    `beneficiary`), con un solo validador para el panel y el POST (P1). Gasta los CP que le quedan al impulso como
+    la línea `declare_war` del libro (IE-1); una guerra ya declarada solo en el libro la completa su atacante sin
+    gastar otra vez. Comprueba: la Tensión Mundial 3 o más, los Estados Unidos y los Confederados (12.17.1), la
+    misma alianza, los menores propios y de la alianza y las treguas (`relations.war_barred`, 13.4, 13.5); el
+    objetivo y una o dos metas: liberación (del bando defensor, en rebelión o casa original del atacante, nunca un
+    espacio de casa doble), unificación (Alemania: espacios alemanes; Austria-Hungría: nacionalidades con
+    ciudadanía plena), conquista (una clave como mucho, nunca capital ni subcapital) y la unificación italiana
+    (13.2.1: con marcador propio de diplomacia o de aliado en Cerdeña-Piamonte o las Dos Sicilias, que es la
+    beneficiaria y entra en el bando atacante). La conquista sube la Tensión 1 y cuesta tanta estabilidad como
+    la Tensión nueva (13.3; la Crisis al llegar a 5 es a mano). Pone un marcador de objetivo en cada meta.
+    Grupo de reglas nuevo `war` («avisa» por defecto, **no** está en `DEFAULT_RULES`); duro: el defensor o el
+    objetivo desconocidos, una meta fuera del mapa, otra guerra en curso.
+  - **Las decisiones** son elecciones del patrón de IE-6 (`what: "choice"`, ids `war<n>.<k>.<tipo>`), que se
+    contestan con `end_choice` (end_db las pasa a war_db); las que llevan carta dicen `card: true` y la respuesta
+    lleva `card` (el id de una carta de la mano del que elige, que sale de la mano boca arriba; nunca un evento
+    obligatorio). `war_defend` (el jugador atacado: pelear con carta o rendirse; el aliado del menor atacado:
+    defenderlo o abandonarlo), `war_aid` (13.4.2: primero el que tiene el marcador de diplomacia, luego la tabla
+    de alianzas de menores, con tirada entre los dos de una casilla; fuera el atacante, su alianza, quien tiene
+    tregua con él y quien no juega), `war_call` y `war_join` (14.0: el primario llama a cada miembro de su
+    alianza y a Italia), `war_shift` (8.2, los dos neutrales), `war_victory` (el moderador, cuando el mapa da
+    las dos victorias), `war_treaty`, `war_confed` (33.1) y `war_blockade` (17.1). Los desplazamientos de la
+    paz usan el tipo `displace` de IE-6.
+  - **Penalizaciones** (G-11, G-12): abandonar al menor, −1 de estabilidad y un paso en la pista de alianzas
+    lejos del atacante; negarse a la llamada, alineado +5 de influencia neutral, comprometido −1 de estabilidad y
+    +10; nada con tregua (y entonces la elección solo ofrece negarse). Para Italia, cada negativa a ayudarla le
+    da +10 de influencia neutral (13.4.1).
+  - **Iniciativa y presupuestos** (H-15, H-16): por CP de la carta, de mayor a menor (IE-R23); en empate
+    Alemania primero, luego la industria mayor, luego un dado; Italia siempre la última. Presupuesto: CP de la
+    carta + industria; Italia 2; Francia del Segundo Imperio +1. Con eso la guerra pasa a `maneuver` con
+    `turn_of` = el primero de la iniciativa y `passed = []`, y la espera de la mesa dice «turno de guerra de …».
+  - **La paz** (5c), desde `ended`: la victoria sale de `result` (`by`: `surrender`, `capital`, `passes`,
+    `white`, `negotiated`; o `type` y `winner` tal cual); con `passes`, normal si el bando atacante ocupa todas
+    las metas (IE-R4), defensiva si el defensor ocupa un espacio de `att_spaces` o bloquea al atacante; las dos,
+    elige el moderador. Mayor 2 opciones (+1/−1 de estabilidad entre jugadores, 16.1.1), normal y defensiva 1,
+    blanca 0. Opciones: cesión territorial (obligatoria en liberación y unificación italiana; todas las metas,
+    IE-R6), realineamiento, reparaciones (solo el atacante, IE-R3; con un espacio de casa del perdedor ocupado),
+    defensa justa (solo el defensor), cesión colonial; cada tipo una vez. Dos opciones contra el primario:
+    condiciones duras (8.3). Francia perdedora: Tercera República (IE-R36). La Segunda Roma (33.5) y la Confederación
+    Alemana (33.1). Desmovilización: bloqueo, las reservas marcadas `reserve` vuelven a casa, fuera los marcadores
+    de ocupación, de objetivo y de operación naval conjunta, desplazamientos; el redespliegue y el movimiento
+    naval gratis, a mano. Treguas entre los dos bandos (2 turnos, 1 tras una paz blanca; aviso si se acaban).
+  - **Partidas ya empezadas**: todo lo automático va detrás de `SEQ.auto(gv, "war")`. Una partida sin `war` en
+    `ie_auto` (la de staging) no ve ningún cambio solo: declara como antes desde el libro y su guerra se juega a
+    mano; si se usa el panel, cada paso espera a que el moderador pulse «Carry the war on» (`war_step`). Con
+    `war` en `ie_auto`, el menú ya no ofrece la línea `declare_war` (se sigue aceptando). Mientras 5b no juegue la
+    maniobra, el moderador la termina diciendo cómo acabó (`war_step` con `result`); `war_over` sigue siendo su
+    salida a mano (archiva la guerra como `by_hand` y quita sus elecciones).
+  - Para 5b: al escribir `stage = "ended"` y `result`, llamar a `war_db.advance(db, game, uid, uname)` (o deja que
+    el moderador pulse); marcar `reserve: true` en las unidades desplegadas desde la reserva.
+  - Interfaz: `ie-war.js` (nuevo), dentro del panel de la secuencia: la guerra (bandos, etapa, cartas, iniciativa
+    y presupuestos, victoria), las decisiones con sus respuestas completas del servidor (las cartas solo las ve
+    su dueño y el moderador, P13) y el formulario de declarar (defensor, objetivo y metas con el veredicto de
+    `GET /ie/war/targets`). Rutas: `GET /games/{id}/ie/war` y `GET /games/{id}/ie/war/targets`
+    (`routers/ie_war.py`). Diario: `ie_war_declare` (se come la línea de CP), `ie_war_choice`, `ie_war_step`,
+    `ie_war_over` (Resumen) e `ie_war_warning`.
+  - Pruebas: `tests/test_ie_war.py` (23: la declaración y sus metas, cada paso de 5a, las penalizaciones, la
+    iniciativa, la paz de cada tipo, las treguas y la reserva, P1 entre panel y POST, avisa/impide/moderador,
+    sin `war` en `ie_auto` nada se mueve solo, la guerra del libro igual que antes); el bot de auditoría declara
+    guerras desde el panel, prueba metas rechazadas y cartas que no están en la mano, contesta las decisiones,
+    termina la maniobra como moderador y lleva la paz hasta `over`, sin hallazgos; las pruebas de navegador
+    `checkIeWar` y `checkIeWarAnswer` (rotas una vez a propósito para verlas fallar).
+  - **Lecturas tomadas (por confirmar)**: «se aleja» al abandonar (G-11) es un paso en la pista lejos del
+    atacante; un atacante neutral empuja al defensor que está en una casilla hacia comprometido (IE-R17,
+    literal); solo el primario defensor se desplaza (la excepción del Equilibrio de Poder, 14.2.1, y los que se
+    unen, a mano); el defensor puede pelear sin carta (su presupuesto es su industria); las dos metas de la
+    unificación italiana son adyacentes entre sí; «en rebelión» es con rebeldes o un marcador de WoI; Italia la
+    lleva el primario de su bando (IE-R2); el bloqueo de 17.1 lo decide el primario contrario.
+  - **Abierto** (para el responsable): si los que se unen a la guerra también se desplazan en la pista (8.2,
+    14.2); la iniciativa con tres o más potencias (IE-R23) más allá del orden por CP; la paz negociada (sus
+    opciones las dice el moderador); la cesión de un espacio sin ocupar (IE-R6: lectura `cession_unoccupied`
+    de `war.READINGS`, hoy «all»); las reparaciones al defensor (IE-R3); la tirada de unificación de Italia (22.1.5), a mano.
 
 ### IE-6: Fase Final, no jugadores y estabilidad (L)
 

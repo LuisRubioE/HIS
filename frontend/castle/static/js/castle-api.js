@@ -653,6 +653,17 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/action${q}`, { kind, args });
   },
+  // IE-5a/5c: the war panel (castle/routers/ie_war.py, ie-war.js)
+  async ieWar(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/ie/war${q}`);
+  },
+  async ieWarTargets(gameId, defender, aim, beneficiary = null, faction = null) {
+    const q = new URLSearchParams({ defender, aim });
+    if (beneficiary) q.set('beneficiary', beneficiary);
+    if (faction) q.set('faction', faction);
+    return _request('GET', `/games/${gameId}/ie/war/targets?${q}`);
+  },
   async iePlaceMenu(gameId, place, faction = null) {      // IE-2b: the actions of one place (ie-influence.js)
     const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
     return _request('GET', `/games/${gameId}/ie/place/menu${q}`);
