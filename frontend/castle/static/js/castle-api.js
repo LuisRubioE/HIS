@@ -270,6 +270,9 @@ async function _request0(method, path, body = null) {
   const gid = _gidOfPath(path);
   if (method !== 'GET' && gid != null) {
     _cache = null; _pending = null;                    // a write: what was read before is old now
+    // and a read still on its way began before this write: a later read must not share it
+    // (the journal kept the line before the move, 23 Dec 2026: the e2e smoke, 1 run in 5)
+    for (const k of [..._inflight.keys()]) if (_gidOfPath(k) === gid) _inflight.delete(k);
     const recipe = _recipe.get(gid);
     if (recipe && recipe.length && !/\/(variables|message|dice|live-ticket)(\?|$)/.test(path))
       headers['X-Castle-Bundle'] = recipe.map(encodeURIComponent).join(',');

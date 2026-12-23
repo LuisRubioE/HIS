@@ -72,8 +72,12 @@ def _cap(s: str) -> str:
 def _belligerent_ctx(db, game, player, uid, uname):
     """The action context when the free battle is a belligerent's in a server-run war's
     maneuver, else None (as before: no sequence, no such war, the moderator, a neutral)."""
-    if player is None or not DB.on(game):
+    if player is None:
         return None
+    if not DB.on(game):
+        from . import gw_db as GWDB          # the Great War's Maneuver Step runs on the same war actions (IE-7)
+        if not GWDB.maneuver_on(game):
+            return None
     WM = _wm()
     war = WM.maneuver(game.game_variables or {})
     if war is None:

@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=133';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=134';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
 import { renderIeMap, ieBusy } from './ie-map.js?v=31';
 import { renderIeImpulse } from './ie-impulse.js?v=13';
@@ -2039,8 +2039,10 @@ window.addEventListener('online', () => { if (_live) _liveOpen(_live.gid, true);
 window.addEventListener('offline', () => _liveStatus(false));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) _liveWatch(); });
 let _loadStartedAt = 0;   // when the page last began reading the game (_scheduleGameRefresh)
+let _loadGen = 0;         // the newest drawing: an older one whose reads come back later draws nothing
 async function loadGameDetail(gameId, opts = {}) {
   _loadStartedAt = Date.now();
+  const _gen = ++_loadGen;
   beginDraw(gameId);        // the drawing's reads in one trip (castle-api.js, backend castle/bundle.py)
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
   // flag. These live at module scope and, except _pipMarkers (which always
@@ -2090,6 +2092,7 @@ async function loadGameDetail(gameId, opts = {}) {
     if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []));
 
     let [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
+    if (_gen !== _loadGen && String(gameId) === String(currentGameId)) return;   // a newer drawing of this game is on its way
 
     currentGame = game;
     // Fingerprint of exactly this snapshot (same server transaction) — the
