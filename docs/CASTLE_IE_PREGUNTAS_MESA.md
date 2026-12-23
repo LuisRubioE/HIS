@@ -273,6 +273,14 @@ sección 8.
     a mano se ve rechazado, y el plan del servidor (un lado sin jugador, o sin respuesta) deja de exigir la mayoría y
     toma la pérdida (P3). ¿Cuál de las dos reglas manda?
 
+<!-- agent enforce -->
+110. **Las lecturas en «exige» (23 de diciembre de 2026):** desde ahora las partidas nuevas rechazan al jugador
+    las reglas inequívocas. Las que descansan en una decisión IE-R sin firmar solo avisan: IE-R2, IE-R8, IE-R10,
+    IE-R11, IE-R12, IE-R23, IE-R24, IE-R28, IE-R29, IE-R40 e IE-R41. Lo mismo pasa con las de las preguntas 5, 8,
+    11 a 13, 15, 18, 26, 27, 29 a 31, 52, 54, 55, 57, 62, 63, 65, 73, 74, 83, 84, 88, 89, 93, 96, 103 y 104. ¿Cuáles
+    firma la mesa tal como están, para que pasen a rechazarse? La lista completa, por grupo, está en el documento de
+    diseño, sección «De asistido a exige».
+
 ## Resueltas por el camino
 
 - **IE-222 Peace in Our Time (Francia):** 3 PV, misma imagen que las de Alemania y el Reino Unido. Lo

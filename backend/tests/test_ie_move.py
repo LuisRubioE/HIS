@@ -12,6 +12,9 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.castle import models as cm
 from app.castle.games.ie import sequence as S
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 POWERS = list(S.ORDER)
 SEAT = {f: f"p{i + 1}" for i, f in enumerate(POWERS)}
@@ -233,7 +236,7 @@ def test_stacking_naval_bases_and_the_elite_corps(new_game, admin_api, db):
     assert _t(res, "prussia")["why"] is None or "5.1.3" not in _t(res, "prussia")["why"]
     t = _targets(ge, gid, "germany", "redeploy", "berlin", ["germany_army_1"])["targets"]
     t = [x for x in t if not any(r in (x["why"] or "") for r in ("4.9.1", "3.4.5", "5.5.1"))]
-    assert t and all("Elite Corps left in Berlin" in x["why"] for x in t)
+    assert t and all(x["ok"] and any("Elite Corps left in Berlin" in w for w in x["warn"]) for x in t)   # a reading
 
 
 # ── the naval move (12.3, D-3 to D-7) ────────────────────────────────────────
@@ -246,8 +249,8 @@ def test_naval_move_costs_its_nmp(new_game, admin_api, db):
     # leaving a port is the 1 NMP: the adjacent box and the ports on it
     assert "north_atlantic" in ok and "scotland" in ok
     assert "west_med" not in ok and "baltic" not in ok
-    why = _targets(uk, gid, "uk", "naval_move", "london", ["uk_sq"], to="west_med")["targets"][0]["why"]
-    assert "2 NMP" in why and "12.3" in why
+    t = _targets(uk, gid, "uk", "naval_move", "london", ["uk_sq"], to="west_med")["targets"][0]
+    assert t["ok"] and any("2 NMP" in w and "12.3" in w for w in t["warn"])   # the NMP: a reading (questions 26, 27)
     out = _move(uk, gid, "uk", "naval_move", "london", "north_atlantic", ["uk_sq", "uk_sq"]).json()
     assert out["cp"] == 1 and _at(db, gid, "uk_sq").count("north_atlantic") == 2
     # from a European box: any distance in European waters, 1 NMP, and a port on the way in for free
@@ -286,8 +289,9 @@ def test_the_dardanelles_ask_istanbuls_controller(new_game, admin_api, db):
     ru, ot = _pl("russia"), _pl("ottoman")
     _edit(db, gid, add=[{"type": "russia_sq", "space": "black_sea"}], drop=lambda m: m["type"] == "russia_sq"
           and m["space"] == "sevastopol")
+    # the straits: a reading (question 29), so it warns, even in "enforce"
     t = _targets(ru, gid, "russia", "naval_move", "black_sea", ["russia_sq"], to="east_med")["targets"][0]
-    assert not t["ok"] and "permission of the Ottoman Empire" in t["why"] and "3.4.1" in t["why"]
+    assert t["ok"] and any("permission of the Ottoman Empire" in w and "3.4.1" in w for w in t["warn"])
     # ask: Istanbul's controller answers
     r = ru("POST", f"/games/{gid}/ie/passage", params={"faction": "russia"}, json={"action": "ask", "passage": "dardanelles"})
     rid = r.json()["request"]["id"]
@@ -298,7 +302,7 @@ def test_the_dardanelles_ask_istanbuls_controller(new_game, admin_api, db):
     assert r.status_code == 400
     ot("POST", f"/games/{gid}/ie/passage", params={"faction": "ottoman"}, json={"action": "answer", "id": rid, "yes": True})
     t = _targets(ru, gid, "russia", "naval_move", "black_sea", ["russia_sq"], to="east_med")["targets"][0]
-    assert t["ok"], t
+    assert t["ok"] and not any("permission" in w for w in t["warn"]), t
     _move(ru, gid, "russia", "naval_move", "black_sea", "east_med", ["russia_sq"])
     lines = [ln.action_data for ln in _journal(db, gid, "ie_passage")]
     assert [x["act"] for x in lines] == ["ask", "answer"] and lines[1]["yes"] is True
@@ -330,7 +334,7 @@ def test_suez_and_denmark_are_denied_by_their_holder(new_game, admin_api, db):
            json={"action": "deny", "passage": "suez", "to": "uk"})
     assert r.json()["ok"]
     t = _targets(uk, gid, "uk", "naval_move", "east_med", ["uk_sq"], to="indian")["targets"][0]
-    assert not t["ok"] and "denies you passage" in t["why"]
+    assert t["ok"] and any("denies you passage" in w for w in t["warn"])       # a reading (question 29)
     # only the holder denies
     r = _pl("france")("POST", f"/games/{gid}/ie/passage", params={"faction": "france"},
                       json={"action": "deny", "passage": "suez", "to": "uk"}, ok=False)

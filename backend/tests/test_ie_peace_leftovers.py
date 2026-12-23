@@ -17,6 +17,9 @@ from app.castle.games.ie import sequence as S
 
 from .test_ie_influence import (INITIAL, _act, _end, _game, _impulse, _journal, _markers, _pl,  # noqa: F401
                                 _players, _seq)
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 _ADDED = []
 
@@ -90,7 +93,7 @@ def test_the_markers_judged_and_the_difference():
     assert "Germany control in Morocco" in FE.describe(added, taken)
 
 
-def test_a_players_hand_edit_warns_in_warn_and_is_refused_in_enforce(new_game, admin_api, db):
+def test_a_players_hand_edit_warns_in_warn_and_in_enforce_a_reading(new_game, admin_api, db):
     gid = _game(new_game, admin_api)
     ge = _pl("germany")
     base = _markers(admin_api, gid)
@@ -104,24 +107,29 @@ def test_a_players_hand_edit_warns_in_warn_and_is_refused_in_enforce(new_game, a
     next(m for m in moved if m["type"] == "germany_army_1")["space"] = "saxony"
     _patch(ge, gid, moved, base, "germany")
     assert len(_journal(db, gid, "ie_seq_warning")) == 1
-    # enforce: refused, the board as it was
+    # enforce: a reading (question 88, 23 Dec 2026), so it warns there too and is not refused
     admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"rules": {"influence": "enforce"}})
     base = _markers(admin_api, gid)
-    r = _patch(ge, gid, _with(base, {"type": "germany_dipl", "space": "serbia"}), base, "germany", ok=False)
-    assert r.status_code == 403 and "influence actions" in r.json()["detail"]
-    assert _markers(admin_api, gid) == base
+    _patch(ge, gid, _with(base, {"type": "germany_dipl", "space": "serbia"}), base, "germany")
+    assert any(m["type"] == "germany_dipl" and m["space"] == "serbia" for m in _markers(admin_api, gid))
+    w = _journal(db, gid, "ie_seq_warning")
+    assert len(w) == 2 and "Serbia" in w[1]["warning"] and "influence actions" in w[1]["warning"]
     # turning one's own influence to its control side is a hand edit too
+    base = _markers(admin_api, gid)
     flip = copy.deepcopy(base)
     next(m for m in flip if m["type"] == "germany_infl" and m["space"] == "morocco")["face"] = 1
-    assert _patch(ge, gid, flip, base, "germany", ok=False).status_code == 403
+    _patch(ge, gid, flip, base, "germany")
+    assert len(_journal(db, gid, "ie_seq_warning")) == 3
     # the moderator's board is free
-    _patch(admin_api, gid, _with(base, {"type": "germany_dipl", "space": "serbia"}), base, "moderator")
-    assert any(m["type"] == "germany_dipl" and m["space"] == "serbia" for m in _markers(admin_api, gid))
+    base = _markers(admin_api, gid)
+    _patch(admin_api, gid, _with(base, {"type": "germany_dipl", "space": "bulgaria"}), base, "moderator")
+    assert any(m["type"] == "germany_dipl" and m["space"] == "bulgaria" for m in _markers(admin_api, gid))
+    assert len(_journal(db, gid, "ie_seq_warning")) == 3
     # off: as before
     admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"rules": {"influence": "off"}})
     base = _markers(admin_api, gid)
     _patch(ge, gid, _with(base, {"type": "germany_dipl", "space": "greece"}), base, "germany")
-    assert len(_journal(db, gid, "ie_seq_warning")) == 1
+    assert len(_journal(db, gid, "ie_seq_warning")) == 3
 
 
 def test_hand_edits_where_the_rule_does_not_reach(new_game, admin_api, db):

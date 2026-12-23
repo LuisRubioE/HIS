@@ -74,8 +74,8 @@ GERMAN_NAVAL_LIMIT = 2                                 # 4.2: GE's squadrons and
 INDIA = ("india", "bengal")                            # 33.2: where the Indian armies are raised
 
 
-def _soft(rule: str, msg: str, group: str = GROUP) -> dict:
-    return SEQ.problem(rule, group, msg)
+def _soft(rule: str, msg: str, group: str = GROUP, reading: bool = False) -> dict:
+    return SEQ.problem(rule, group, msg, reading=reading)
 
 
 def _hard(rule: str, msg: str) -> dict:
@@ -239,7 +239,7 @@ def _home_key_problems(bd: Board, sid: str, what: str, rule: str = "12.2") -> Li
     if sp.get("type") not in KEYS:
         return [_soft(rule, f"{nm} is not a key: {what} in a controlled home territorial key ({rule})")]
     if not bd.is_home(sid):
-        return [_soft(rule, f"{nm} is not a home space of {bd.who}: {what} in a controlled home territorial key ({rule})")]
+        return [_soft(rule, f"{nm} is not a home space of {bd.who}: {what} in a controlled home territorial key ({rule})", reading=bd.p == "russia" and EFF.active(bd.gv, "conquest_central_asia"))]
     if bd.ctl(sid) != bd.p:
         return [_soft(rule, f"{_cap(bd.who)} does not control {nm} ({rule})")]
     if bd.key_class(sid) != "territorial" and bd.p != "ottoman":
@@ -301,7 +301,7 @@ def manpower_problems(bd: Board, t: str) -> List[dict]:
     if n + 1 > mp:
         what = {"uk_colmanpower": "Indian armies", "ottoman_arabmanpower": "Arab armies"}.get(kind, "standing armies")
         return [_soft("7.2", f"{_cap(bd.who)} has {n} {what} on the map and a manpower of {mp}: "
-                             f"one more is over the limit (7.2)")]
+                             f"one more is over the limit (7.2)", reading=bd.p == "russia" and EFF.active(bd.gv, "conquest_central_asia"))]
     return []
 
 
@@ -348,7 +348,7 @@ def fleet_place_problems(bd: Board, sid: str) -> List[dict]:
     out += _home_key_problems(bd, sid, "a fleet is built", "12.4")
     if bd.p == "ottoman" and bd.key_class(sid) == "arab":
         # reading: "territorial" for the OT is its Turkish keys (33.6 counts the Arab ones apart)
-        out.append(_soft("12.4", f"{bd.place(sid)} is an Arab key, not a territorial one (12.4, 33.6)"))
+        out.append(_soft("12.4", f"{bd.place(sid)} is an Arab key, not a territorial one (12.4, 33.6)", reading=True))
     return out
 
 
@@ -360,16 +360,19 @@ def port_stack_problems(bd: Board, sid: str) -> List[dict]:
     return []
 
 
-def ef_place_problems(bd: Board, sid: str) -> List[dict]:
+def ef_place_problems(bd: Board, sid: str, build: bool = False) -> List[dict]:
     """D-9 (12.10): a friendly controlled space, or an uncontrolled space with the
-    power's influence. Reading: the same for building an EF as for moving one."""
+    power's influence. Reading: the same for building an EF as for moving one (question 5:
+    a reading, it only warns); for a move, a space a player holds is unequivocal, an
+    uncontrolled one or a minor's (whether "friendly" takes in more, P5) a reading."""
     if bd.friendly(sid):
         return []
     if bd.ctl(sid) is None and bd.own_influence(sid):
         return []
     who = bd.ctl(sid)
     return [_soft("12.10", f"{bd.place(sid)} is {'held by ' + SEQ.label(who) if who else 'uncontrolled'}: an EF goes to "
-                           "a space you control, or an uncontrolled space with your influence (12.10)")]
+                           "a space you control, or an uncontrolled space with your influence (12.10)",
+                  reading=build or who not in SEQ.ORDER)]
 
 
 # ── each action: its args resolved into what it does ─────────────────────────
@@ -501,7 +504,7 @@ def _reserve(bd: Board, args: dict):
     n = len(reserves(bd))
     if n + 1 > lim:
         out.append(_soft("7.3", f"{_cap(bd.who)} has {n} reserve arm{'ies' if n != 1 else 'y'}; at most "
-                                f"{lim} ({why}; 7.3)"))
+                                f"{lim} ({why}; 7.3)", reading=bd.p == "ottoman"))
     return item, out
 
 
@@ -550,7 +553,7 @@ def _ship(bd: Board, args: dict):
     if bd.p == "germany" and not bd.ever("naval_arms_race") and NAT.german_naval_limit(bd.gv, bd.markers):
         n = bd.on_board(t)
         if n + 1 > GERMAN_NAVAL_LIMIT:
-            out.append(_soft("4.2", f"Germany has {GERMAN_NAVAL_LIMIT} {noun}s until Naval Arms Race (IE-092, 4.2)"))
+            out.append(_soft("4.2", f"Germany has {GERMAN_NAVAL_LIMIT} {noun}s until Naval Arms Race (IE-092, 4.2)", reading=True))
     out += port_stack_problems(bd, sid)
     return item, out
 
@@ -586,7 +589,7 @@ def _fort_common(bd: Board, sid: str) -> List[dict]:
         out.append(_soft("12.12", f"Forts are built only on the main map ({bd.place(sid)}, 12.12)"))
     if bd.ctl(sid) != bd.p:
         out.append(_soft("12.12", f"{_cap(bd.who)} does not control {bd.place(sid)}: a fort is built in a space "
-                                  "you control (12.12, IE-R12)"))
+                                  "you control (12.12, IE-R12)", reading=True))
     return out
 
 
@@ -639,7 +642,7 @@ def _ef_build(bd: Board, args: dict):
     if t not in bd.pieces or bd.pool_left(t) <= 0:
         return None, [_hard("4.2", f"{_cap(bd.who)} has no Expeditionary Force left in the pool (4.2)")]
     item = _item(args, space=sid, counter=t, cost=2, text=f"{bd.name(t)} in {bd.place(sid)}", verb=("Build", "built"))
-    return item, ef_place_problems(bd, sid)
+    return item, ef_place_problems(bd, sid, build=True)
 
 
 def _ef_move(bd: Board, args: dict):
@@ -701,7 +704,7 @@ def problems(c, kind: str, args: dict) -> Tuple[Optional[dict], List[dict]]:
     if h19:
         out.append(h19)
     elif (st or {}).get("war"):
-        out.append(_soft("15.2", "A war is under way: its maneuver has only the wartime actions, no building (15.2)"))
+        out.append(_soft("15.2", "A war is under way: its maneuver has only the wartime actions, no building (15.2)", reading=True))
     out += SEQ.spend_problems(st, c.power, kind, item["cost"])
     return item, out
 

@@ -198,7 +198,9 @@ esta potencia, en esta fase?».
 `game_variables.ie_rules = {"order": "warn", "cp": "warn", "recruit": "off", ...}`, por **grupos de reglas**
 (uno por fase de este plan) y no regla a regla, para que el panel del moderador sea manejable.
 
-- **Partidas nuevas**: el grupo de cada fase entregada arranca en «avisa».
+- **Partidas nuevas**: el grupo de cada fase entregada arranca en «avisa». **Desde el 23 de diciembre de 2026**,
+  `order`, `cp`, `influence`, `build`, `move` y `war` arrancan en «exige», y las lecturas solo avisan (sección «De
+  asistido a exige», al final).
 - **Partidas en curso**: todo apagado, salvo que su moderador lo encienda (sección 6).
 - Se cambian con el mismo patrón que `tm_rules`: solo el moderador, y queda en el diario.
 
@@ -1486,3 +1488,179 @@ que ya tenía la secuencia (la de staging) no tiene ninguno y sigue como antes, 
 moderador los marque en el panel de impulsos (reglas `{"auto": [...]}` en `/ie/seq/switch`).
 Las acciones nuevas (mover desde el mapa, pacificar, estrechos, la pestaña de PV) están en todas,
 pero solo hacen algo cuando alguien las usa. IE-8 en "warn" solo escribe en el diario.
+
+## De asistido a exige (23 de diciembre de 2026)
+
+El responsable pidió pasar IE de «asistido» (los grupos en «avisa») a «forzado», como TM. Esto cambia P10: ya no se
+promueve regla por regla con evidencia de partidas, sino que se separan las reglas en dos clases y solo una se
+rechaza.
+
+- **Inequívoca**: el catálogo o el texto de la regla lo dicen sin duda. En «exige» se rechaza al jugador, nunca al
+  moderador (P9).
+- **Lectura**: la comprobación descansa en una pregunta abierta a la mesa (1 a 109), en una decisión IE-R sin firmar,
+  en un comentario READING del código o en una interpretación nuestra. Ante la duda, es lectura. En «exige» **solo
+  avisa**, como en «avisa»; en «apagado» no dice nada. En el código, `sequence.problem(..., reading=True)` (una
+  clave `reading` en el problema) y `sequence.judge`, que no rechaza nunca una lectura.
+
+Todo rechazo de una regla en «exige» termina con la salida (P9): «Enforced rule: if the table rules otherwise, the
+moderator does it by hand». Los rechazos duros (lo que el servidor no sabe aplicar) ya decían qué hacer.
+
+### Qué partidas cambian
+
+- **Las nuevas**, y las que su moderador enciende a partir de ahora, guardan `order`, `cp`, `influence`, `build`,
+  `move` y `war` en «exige» (`sequence.NEW_RULES`). `vp` queda como estaba (su «exige» mueve la pista de PV, otro
+  significado) y `gw`, en «avisa» (demasiadas preguntas abiertas).
+- **Las que ya están en juego no cambian**: conservan las reglas que guardaron. Una partida con secuencia y sin
+  `ie_rules` sigue leyendo «avisa» (`DEFAULT_RULES` no cambia y sigue siendo el valor por omisión de la lectura). Una
+  partida que se vuelve a encender conserva los grupos que tenía guardados.
+- **Las partidas sin `ie_seq`** siguen exactamente igual. El caso grabado `ie_scripted_3turns.json` se repite
+  idéntico, y los casos `ie_seq_*` no se regeneraron: el arnés de repetición parte de la foto de génesis.
+- El moderador puede volver cualquier grupo a «avisa» desde el panel de impulsos, como siempre. El panel dice ahora
+  en una línea cuántas reglas de cada grupo son lecturas (`GET /ie/seq` → `readings`).
+
+### Cuántas son lecturas
+
+Se cuentan los lugares de `games/ie/*.py` que construyen un problema blando. Una lectura «cuando…» cuenta como una.
+`tests/test_ie_enforce_defaults.py` los vuelve a contar desde el código y falla si `sequence.READINGS` se desvía.
+
+| Grupo | Reglas blandas | Lecturas | Se rechazan en «exige» |
+|---|---|---|---|
+| order | 16 | 0 | 16 |
+| cp | 16 | 6 | 10 |
+| influence | 27 | 8 | 19 |
+| build | 34 | 9 (3 solo en un caso) | 25 |
+| move | 18 | 8 | 10 |
+| war | 75 | 31 (10 solo en un caso) | 44 |
+| gw (sigue en «avisa») | 14 | 4 | (10 si el moderador lo pone en «exige») |
+
+Una más, la India tras su independencia (33.2.2, pregunta 93), es una lectura de grupo variable (el del llamador).
+
+### order: qué se rechaza
+
+Todo el grupo es inequívoco:
+
+- jugar o pasar fuera del propio impulso (4.3);
+- un segundo impulso con uno en marcha (12.0);
+- jugar en la Diplomacia o después de la Fase de Acción (12.0);
+- la Home Card sin elegir (11.2);
+- jugar mientras sigue una guerra (12.17.2);
+- el evento pendiente de otro primero (9.1.4);
+- la tirada de Crisis que no hace el jugador activo (4.9.3).
+
+Las cartas guardadas de más y la Home Card que queda en la mano al acabar la Fase de Acción son consecuencias (P3):
+quedan en el diario, nunca se rechazan.
+
+### cp
+
+| Se rechaza | Solo avisa (lectura) |
+|---|---|
+| gastar más CP de los que tiene el impulso (12.1) | el coste fuera del rango cuando la acción es reclutar o declarar la guerra (12.1: descuentos de cartas como Naval Arms Race, pregunta 6, y excepciones de las cartas al declarar) |
+| el coste fuera del rango en las demás acciones (12.1) | el tope de 4 CP de la Cadena (IE-R8, pregunta 2) |
+| CP de evento con una carta jugada por CP (9.0) | «los CP de la Cadena pagan una sola acción» (12.14, cómo se reparte en el tiempo) |
+| la acción especial de Austria por otra potencia (33.4) | un impulso que gasta la Cadena no le añade cartas (12.14 no lo dice) |
+| más de 3 cartas en la Cadena; la Cadena no paga la Industrialización (12.14) | la Cadena se gasta con una carta jugada por CP; la carta de este impulso ya fue a la Cadena (12.14, los dos sobre el orden) |
+| una carta por turno en la Industrialización; la carta entera; el otomano por Modernization (12.13) | |
+
+### influence
+
+| Se rechaza | Solo avisa (lectura) |
+|---|---|
+| una colocación y una retirada por impulso (12.5 y 12.6, IE-R9, firmada) | la LoC de la influencia (IE-R10, IE-R28, IE-R29; preguntas 19 a 21) |
+| influencia en un espacio controlado o con la de otro jugador (12.5.1) | una sola influencia en África hasta la Conferencia de Berlín (pregunta 11) |
+| espacio fuera de juego (3.4.5) | diplomacia en una menor aliada de otro jugador (pregunta 18) |
+| diplomacia fuera de una menor, fuera del espacio con su nombre, o en uno con la de otro jugador (12.5.3) | The South fuera de la Guerra Civil Americana (pregunta 13) |
+| nunca en Qing; Italia unificada va por el MPIT (12.5.3, 22.0); Italia en el MPIT solo unificada (8.5) | no se quita influencia de un espacio con una unidad de otro jugador (pregunta 12) |
+| la alianza con una menor ya aliada de otro jugador (12.8) | tras la Conferencia de Berlín no se quita influencia en África (pregunta 11) |
+| Hungarian Obstinacy, Incorporate (33.4) | quitar la alianza propia con 12.9 (pregunta 15) |
+| una acción que ya es propia (12.1: «take it from the menu or the map») | **la edición a mano de los marcadores de influencia por un jugador (5.7, pregunta 88)** |
+
+### build
+
+| Se rechaza | Solo avisa (lectura) |
+|---|---|
+| reclutar fuera de una llave territorial propia y controlada, una llave colonial sin conexión con la capital (12.2, 3.2.1) | fuera de los espacios de casa o por encima de la mano de obra, para Rusia con Conquest of Central Asia en vigor (la extensión de la carta es nuestra) |
+| ejércitos en bases navales (3.2.8); el apilamiento (5.5.1); un puerto con más de 4 unidades (5.5.4) | el tope de reservas, para el Imperio otomano (pregunta 8) |
+| los ejércitos indios y de la Commonwealth (33.2); los ejércitos árabes y turcos (33.6) | flotas en una llave árabe (12.4 con 33.6) |
+| la mano de obra (7.2) y el tope de reservas (7.3) para las demás potencias | la FE construida donde se podría mover; la FE movida a un espacio sin control o de una menor (pregunta 5, «amigo», P5) |
+| el CE con un ejército propio; el segundo CE otomano con The Young Turks (12.2, 4.2) | el tope naval alemán (Continental Focus, pregunta 96) |
+| puertos, mapa principal, acorazados y fichas de Naval Arms Race (12.4, 4.2); reacondicionar en un puerto propio de casa (12.4) | el fuerte en un espacio no controlado (IE-R12, pregunta 10) |
+| fuertes: solo en el mapa principal, uno por espacio, 3 por jugador, nivel 3 solo con Impregnable (12.12) | «hay una guerra en marcha: no se construye» (15.2, preguntas 74 y 89) |
+| mover una FE a un espacio que tiene otro jugador (12.10) | el tope de un ejército indio tras la independencia (33.2.2, pregunta 93) |
+| los Zuavos y la FE colonial de élite (33.3, 5.1.5) | |
+| reclutar o reacondicionar un beligerante en su maniobra (H-19, grupo `war`) | fuertes, FE y barcos nuevos de un beligerante en su maniobra (preguntas 74 y 89) |
+
+### move
+
+| Se rechaza | Solo avisa (lectura) |
+|---|---|
+| ejércitos en bases navales (3.2.8); el apilamiento y el puerto (5.5.1, 5.5.4) | el ejército que quedaría sin LoC (5.6.3; preguntas 22 y 23) |
+| el CE que termina sin ejército (5.1.3) | el CE que queda solo y se elimina (5.1.3: es una consecuencia, P3) |
+| redespliegue por tierra sin camino propio, o por mar sin un ejército amigo al que unirse (12.15) | «hay una guerra en marcha» (15.2, pregunta 74) |
+| la entrada en un espacio (4.9.1) | estrechos y canales: los Dardanelos, Suez y Dinamarca (D-5 a D-7, pregunta 29) |
+| una unidad terrestre por movimiento naval (12.3) | la distancia en NMP (preguntas 26 y 27) |
+| pacificar un espacio de otro o dos veces por impulso (12.11) | pacificar sin influencia propia o con rebeldes (pregunta 31); donde otro tiene influencia (IE-R11, pregunta 30) |
+| un beligerante en su maniobra que mueve en paz (H-19, grupo `war`) | |
+
+### war
+
+| Se rechaza | Solo avisa (lectura) |
+|---|---|
+| los objetivos de 13.0 a 13.3.1 (cuántos, del defensor, alemanes, de nacionalidad con ciudadanía plena, italianos, la capital, una llave en la conquista) | el objetivo de liberación «ni en rebelión ni casa original» (13.1; las excepciones de las cartas no están modeladas); el espacio de casa doble (13.1) |
+| nunca contra EE. UU. ni la CSA (12.17.1); unificación solo de Alemania y Austria; los requisitos de Italia (13.2, 13.2.1) | los dos objetivos italianos adyacentes (pregunta 55) |
+| declarar con CP o Home Card con la Tensión Mundial en 3 o más (12.17.1) | lo mismo cuando la carta del impulso se jugó como evento (el evento puede autorizarlo) |
+| contra uno mismo (12.17); contra un aliado propio o una menor con la diplomacia propia (13.4); con una tregua en vigor (13.5) | contra la misma alianza, o contra un aliado o una menor con la diplomacia de un miembro (8.1.2: quién cuenta en cada alianza) |
+| impulso de guerra fuera de turno con dos potencias (15.0) | fuera de turno con tres o más potencias (IE-R23, pregunta 57); quién juega por Italia (IE-R2, pregunta 48) |
+| una acción con otra en marcha; sin presupuesto; la potencia fuera de la guerra (15.0, 14.3, 15.6) | pasar con presupuesto mayor que 2 (IE-R24, pregunta 52) |
+| las bases navales, el apilamiento, el CE que termina sin ejército | el CE que queda solo (5.1.3, P3) |
+| marchar más lejos de lo que permite el camino (15.2.4) | lo mismo cuando el destino está a 1 o 2 espacios y lo que falla es «despejado» (nuestra lectura); conexiones transmapa y del Transiberiano, entrada sin control (preguntas 62 y 63) |
+| el ferrocarril con más ejércitos de los permitidos (15.2.5) | lo mismo para Rusia (el Transiberiano, pregunta 62); «sin ruta de ferrocarril» (pregunta 62); no mover dos veces una unidad en una acción |
+| despliegue de reservas: cuántas, dónde, solo en el mapa principal (15.2.3) | el despliegue a un espacio sin LoC solo terrestre (15.2.3) |
+| el movimiento naval desde una base; el puerto atacado; un puerto con más de 4 (15.2.1, 5.5.4) | los NMP y los estrechos en guerra (preguntas 26, 27 y 29) |
+| el asalto anfibio (19.10); rebeldes y enemigos juntos (21.4); atacar a quien no es enemigo o un fuerte no enemigo (15.2.6) | el extra de la victoria decisiva (18.8, pregunta 65), en todas sus formas |
+| la paz y la rendición: la capital ocupada, todos pasan, solo un beligerante principal, al inicio o al final (15.5) | la batalla naval libre (pregunta 73); la carta del defensor para el presupuesto (13.7, H-12, pregunta 54) |
+| un beligerante en su maniobra que mueve en paz, recluta o reacondiciona (H-19, pregunta 74) | fuertes, FE y barcos nuevos en su maniobra (pregunta 89) |
+
+### gw (sigue en «avisa»)
+
+Ya marcadas como lecturas, por si el moderador lo pone en «exige»:
+
+- el marcador de batalla de trinchera (IE-R40, pregunta 83);
+- la rendición otomana (IE-R41, pregunta 84);
+- la carta de combate frente a quién va (pregunta 104);
+- los neutrales después de los beligerantes (27.4, pregunta 103).
+
+La Crisis por debajo de 5 es inequívoca.
+
+### Lo que sigue a mano
+
+- **Los eventos y las respuestas que el servidor no resuelve.** Un evento que permite algo que la regla prohíbe (una
+  excepción de carta no modelada) se rechaza al jugador en «exige». El rechazo lo dice («the moderator does it by
+  hand»), y el moderador lo hace por él. Es el riesgo principal de este paso: el moderador debe saberlo.
+- Los movimientos de los marcadores de influencia de quien resuelve un evento (su excepción en `free_edit.py`).
+- Las unidades, las pistas y el control movidos a mano: el tablero libre de siempre, sin juicio.
+- Las guerras coloniales (29.2), el bloqueo (29.1), las filas de la Crisis que la tabla deja a la mesa y todo lo
+  que en este documento ya figura como «a mano».
+
+### Avance del 23 de diciembre de 2026
+
+- **Entra:**
+  - las lecturas (`sequence.problem(reading=True)`, `ENFORCED_TAIL`, `notes`);
+  - `NEW_RULES`, guardadas por `sequence_db.new_game` y al encender la secuencia;
+  - `READINGS` en `GET /ie/seq` y la línea del panel del moderador (`ie-impulse.js`);
+  - el panel de lugar y el menú siguen mostrando lo rechazado con su motivo, que ahora incluye la salida;
+  - los cierres de la Fase de Acción anotan sus consecuencias también en «exige».
+- **Archivos:**
+  - `games/ie/sequence.py`, `sequence_db.py`;
+  - las ayudas `_soft` y `_p` de `build.py`, `move.py`, `influence.py`, `war_moves.py`, `gw_db.py` y `gw_left.py`;
+  - `war.py`, `war_db.py`, `war_loose.py`, `national.py`, `free_edit.py`;
+  - `routers/ie_sequence.py` y `static/js/ie-impulse.js`.
+- **Pruebas:**
+  - `tests/test_ie_enforce_defaults.py`;
+  - los módulos de prueba que suponían «avisa» lo declaran (`IE_RULES = IE_WARN`, que `conftest.py` aplica al
+    crear la partida);
+  - el bot de auditoría sondea una lectura (la edición a mano: aceptada, con su aviso en el diario, y el moderador
+    deja el tablero como estaba; un rechazo sería un hallazgo READING) y deja de sondear el fuera de turno en guerras
+    de tres o más;
+  - la prueba de humo comprueba en la partida nueva que la carta de Alemania fuera de su impulso se rechaza con la
+    salida, igual en el menú que en el servidor.
+- **Preguntas nuevas:** 110 (en `CASTLE_IE_PREGUNTAS_MESA.md`).

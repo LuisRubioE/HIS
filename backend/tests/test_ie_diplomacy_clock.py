@@ -281,12 +281,17 @@ def test_the_great_war_begun_and_not_started_waits_for_the_moderator(new_game, a
     assert w["who"] == ["moderator"] and "Great War" in w["what"]
 
 
-def test_every_stage_of_the_audit_names_someone_who_can_act(client, users):
+def test_every_stage_of_the_audit_names_someone_who_can_act(client, users, monkeypatch):
     """Wars and their battles, the End Phase's choices and the Great War, played by the audit
     bot: its invariants say the table always waits for someone, and for the power whose war
     impulse or battle step it is."""
+    import hashlib
+    import itertools
     import random
+    from app.castle import rng
     from tests import ie_audit
+    n = itertools.count()           # the game's dice too: with others the bots may never go to war
+    monkeypatch.setattr(rng, "new_seed", lambda: hashlib.sha256(f"ie clocks/{next(n)}".encode()).digest())
     seat = {f: f"p{i + 1}" for i, f in enumerate(POWERS)}
 
     def api(who, method, path, **kw):

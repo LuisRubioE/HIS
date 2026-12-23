@@ -15,6 +15,9 @@ from app.castle.games.ie import control as C
 from app.castle.games.ie import gw as G
 from app.castle.games.ie import gw_db as GWDB
 from app.castle.games.ie import sequence as S
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 INITIAL = C._real_dict()["initialMarkers"]
 POWERS = list(S.ORDER)

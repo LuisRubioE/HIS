@@ -129,12 +129,11 @@ def naval_problems(c, space: str, against: List[str]) -> List[dict]:
         out.append(SEQ.problem("15.2.1", GROUP,
                                f"In the war's maneuver a naval battle is fought where a war naval move stops (15.2.1, "
                                f"J-10), where opposing ships stood as the maneuver began (15.1) or where displaced ships "
-                               f"attack (19.11): none of these in {nm}; start a Naval move from the War slot"))
-    if against:
-        for p in against:
-            if rel.relation(who, p) != ENEMY:
-                out.append(SEQ.problem("15.2.1", GROUP, f"{_cap(_who(p))} is not your enemy in this war (15.2.1)"))
-    elif not [u for u in rel.enemy_units(who, space) if u["group"] == "naval"]:
+                               f"attack (19.11): none of these in {nm}; start a Naval move from the War slot", reading=True))
+    for p in against or []:
+        if rel.relation(who, p) != ENEMY:
+            out.append(SEQ.problem("15.2.1", GROUP, f"{_cap(_who(p))} is not your enemy in this war (15.2.1)"))
+    if not [u for u in rel.enemy_units(who, space) if u["group"] == "naval"]:
         out.append(SEQ.problem("15.2.1", GROUP, f"No enemy ships of this war in {nm} (15.2.1)"))
     return out
 
@@ -324,7 +323,13 @@ def panel_move(c, info: dict) -> dict:
     return {"on": True, "power": info.get("power"), "place": info.get("place"), "name": info.get("name"),
             "left": info.get("left"), "units": [], "modes": [], "pacify": None, "under_way": None,
             "war_only": {"label": "Peacetime moves: redeploy, naval move, pacify (12.1)", "cp": 1,
-                         "why": peacetime_problem(c.power)["msg"]}}
+                         "why": _panel_why(c, peacetime_problem(c.power))}}
+
+
+def _panel_why(c, p: dict) -> str:
+    """What the panel says of a problem it always refuses: the POST's own words (P1), the way
+    round included when the group is in "enforce" (sequence.judge)."""
+    return SEQ.judge([p], c.gv, False)[0] or p["msg"]
 
 
 # ── the hook after every war action ──────────────────────────────────────────

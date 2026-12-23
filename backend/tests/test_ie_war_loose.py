@@ -12,6 +12,9 @@ from app.castle.games.ie import war_loose as LOOSE
 
 from .test_ie_war_moves import (POWERS, _act, _at, _edit, _gv, _journal, _markers, _move, _pl, _set,  # noqa: F401
                                 _war, _war_game, _players)
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 NON_AUTO = ["end", "move"]           # a game that had the sequence before IE-5: no "war" in ie_auto
 

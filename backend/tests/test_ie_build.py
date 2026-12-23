@@ -10,6 +10,9 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.castle import models as cm
 from app.castle.games.ie import sequence as S
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 POWERS = list(S.ORDER)
 SEAT = {f: f"p{i + 1}" for i, f in enumerate(POWERS)}
@@ -224,9 +227,10 @@ def test_forts_only_where_the_player_controls_and_up_to_level_two(new_game, admi
     assert not [o for o in opts if o["kind"] == "fort" and o["args"]["what"] == "build"]
     r = _act(ge, gid, "germany", "fort", ok=False, what="build", space="westphalia", level=1)
     assert "one a space" in r.json()["detail"]
-    # IE-R12: not in a space Germany does not control (Saxony, a minor)
+    # IE-R12: not in a space Germany does not control (Saxony, a minor); a reading (question 10):
+    # it warns, even in "enforce"
     o = _opt(_place(ge, gid, "germany", "saxony")["options"], "fort", what="build", level=1)
-    assert not o["ok"] and "IE-R12" in o["why"]
+    assert o["ok"] and any("IE-R12" in w for w in o["warn"])
     # a level 1 fort, then its upgrade (+1 CP)
     _act(ge, gid, "germany", "fort", what="build", space="berlin", level=1)
     up = _opt(_place(ge, gid, "germany", "berlin")["options"], "fort", what="upgrade")
@@ -339,9 +343,11 @@ def test_expeditionary_forces_build_move_and_the_zouaves(new_game, admin_api, pl
     assert o["ok"] and o["cp"] == 1
     _act(fr, gid, "france", "ef", **o["args"])
     assert {"kind": "piece", "type": "france_ef", "space": "algeria"} in _markers(db, gid)
-    # not into a space held by another power
-    o = _opt(_place(fr, gid, "france", "berlin")["options"], "ef", what="build")
+    # not moved into a space held by another power; built there, a reading (question 5): it warns
+    o = _opt(_place(fr, gid, "france", "berlin")["options"], "ef", what="move", **{"from": "algeria"})
     assert not o["ok"] and "held by Germany" in o["why"]
+    o = _opt(_place(fr, gid, "france", "berlin")["options"], "ef", what="build")
+    assert o["ok"] and any("held by Germany" in w for w in o["warn"])
     # the Zouaves, gone from the map, are rebuilt in Algeria only (33.3)
     ms = [m for m in _markers(db, gid) if m["type"] != "france_zouave"]
     _set(db, gid, ie_markers=ms)

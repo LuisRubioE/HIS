@@ -30,7 +30,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
 from app.auth import create_access_token, hash_password  # noqa: E402
 
-from tests.seeding import FACTIONS, PREFIX, game_players, seed_catalog, seed_users  # noqa: E402,F401
+from tests.seeding import FACTIONS, IE_WARN, PREFIX, game_players, seed_catalog, seed_users  # noqa: E402,F401
 
 _seed_catalog = seed_catalog     # the old name
 
@@ -77,9 +77,18 @@ def player_api(client, users):
 _counter = {"n": 0}
 
 
+# A new IE game stores its rule groups in "enforce" since 23 Dec 2026 (sequence.NEW_RULES). The test
+# modules written for the earlier "warn" start, which switch "enforce" on themselves where they test
+# it, say IE_RULES = IE_WARN: their games are put back in "warn" by the moderator's switch right after
+# being created (a recorded command, as a moderator would). tests/test_ie_enforce_defaults.py tests
+# the new start itself. (IE_WARN: tests/seeding.py)
+
+
 @pytest.fixture
-def new_game(admin_api, users):
+def new_game(admin_api, users, request):
     """Create a game of the given type, the admin as moderator, p1.. as players."""
+    ie_rules = getattr(request.module, "IE_RULES", None)
+
     def make(code, moderator=True, ie_ready_gate=False):
         _counter["n"] += 1
         players = game_players(code, users, moderator)
@@ -92,7 +101,12 @@ def new_game(admin_api, users):
                                                   "players": players})
         finally:
             os.environ["CASTLE_IE_READY_GATE"] = "off"
-        return r.json()
+        g = r.json()
+        if code == "ie" and ie_rules and moderator:
+            if admin_api("POST", f"/games/{g['id']}/ie/seq/switch", json={"rules": ie_rules},
+                         ok=False).status_code < 300:
+                g = admin_api("GET", f"/games/{g['id']}").json()
+        return g
     return make
 
 

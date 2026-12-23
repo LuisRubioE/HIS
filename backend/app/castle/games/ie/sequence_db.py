@@ -184,8 +184,9 @@ def _close_action(db, game, st: dict, uid, uname) -> dict:
     de = _de()
     de._ie_clear_all_chains(db, game, game.current_turn or 1, uid, uname)      # 12.14, on this path too
     log(db, game, uid, uname, "ie_seq_phase", {"phase": "end", "turn": game.current_turn or 1, "cleared": done})
-    _r, w = SEQ.judge(SEQ.saved_problems(k, forbidden_kept(db, game)), game.game_variables or {})
-    warn(db, game, uid, uname, None, w)
+    # a consequence (P3): noted in "warn" and in "enforce" alike (judge would drop a refused one)
+    warn(db, game, uid, uname, None, SEQ.notes(SEQ.saved_problems(k, forbidden_kept(db, game)),
+                                               game.game_variables or {}))
     return st
 
 
@@ -417,7 +418,9 @@ def switch(db, game, turn_on: bool, uid, uname, rules: Optional[dict] = None) ->
                 raise ValueError(f"Unknown rule setting {k}={v}")
         gv[SEQ.RULES_KEY] = cur
     if turn_on is True:
-        gv[SEQ.RULES_KEY] = dict(SEQ.DEFAULT_RULES, **(gv.get(SEQ.RULES_KEY) or {}))
+        # 23 Dec 2026: the groups this game never stored start in "enforce" (SEQ.NEW_RULES); the
+        # ones it stored (or the moderator sends now) stay as they are
+        gv[SEQ.RULES_KEY] = dict(SEQ.NEW_RULES, **(gv.get(SEQ.RULES_KEY) or {}))
         st = SEQ.fresh(game.current_turn or 1, "diplomacy")
         gv[SEQ.KEY] = st
         gv.setdefault(SEQ.AUTO_KEY, list(SEQ.AUTO))
@@ -450,15 +453,16 @@ def new_games_on() -> bool:
 
 
 def new_game(gv: dict, turn: int) -> dict:
-    """A game created from IE-1 on starts with the sequence (design 6.1), its rule
-    groups in "warn" (5.6), where new_games_on() says so. Its first Prep is the
-    initial deal: it starts in the Diplomacy."""
+    """A game created from IE-1 on starts with the sequence (design 6.1), where
+    new_games_on() says so; from 23 Dec 2026 its rule groups in SEQ.NEW_RULES ("enforce"
+    but vp and gw; before, "warn", 5.6). Its first Prep is the initial deal: it starts in
+    the Diplomacy."""
     gv = dict(gv or {})
     if not new_games_on():
         return gv
     if SEQ.KEY not in gv:
         gv[SEQ.KEY] = SEQ.fresh(turn, "diplomacy")
-    gv.setdefault(SEQ.RULES_KEY, dict(SEQ.DEFAULT_RULES))
+    gv.setdefault(SEQ.RULES_KEY, dict(SEQ.NEW_RULES))
     gv.setdefault(SEQ.AUTO_KEY, list(SEQ.AUTO))
     from . import negotiation as _neg           # section 11: the Diplomacy's Ready gate, as TM's
     gv.setdefault(_neg.SETTING, _neg.default_on())

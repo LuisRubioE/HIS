@@ -296,7 +296,7 @@ def choice_problems(game, ch: dict, args: dict) -> List[dict]:
             return [SEQ.problem("14.0", "order", "Joining a war takes a card from your hand for the war budget (14.0)",
                                 hard=True)]
         elif WAR.readings(game.game_variables or {})["defender_card"] == "required":
-            return [WAR.problem("13.7", "The defender plays a card for the war budget (13.7)")]
+            return [WAR.problem("13.7", "The defender plays a card for the war budget (13.7)", reading=True)]
     elif iid is not None:
         return [SEQ.problem(rule, "order", "No card goes with this answer", hard=True)]
     return []

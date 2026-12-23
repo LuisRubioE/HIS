@@ -50,8 +50,8 @@ def combat_cards() -> List[str]:
     return sorted(n for n, c in CARDS.REGISTRY.items() if c.kind == "gw" and "gw_combat" in CARDS.timings(c))
 
 
-def _soft(rule: str, msg: str) -> dict:
-    return SEQ.problem(rule, GROUP, msg)
+def _soft(rule: str, msg: str, reading: bool = False) -> dict:
+    return SEQ.problem(rule, GROUP, msg, reading=reading)
 
 
 def _hard(rule: str, msg: str) -> dict:
@@ -316,7 +316,7 @@ def gw_combat_problems(c, args: dict) -> List[dict]:
     from .relations import ENEMY, relations
     if relations(c.gv).relation(c.power, to) != ENEMY:
         out.append(_soft("26.1", f"A combat card goes in front of the power it was played against (26.1): "
-                                 f"{G.name(to)} is not your enemy"))
+                                 f"{G.name(to)} is not your enemy", reading=True))
     return out
 
 
@@ -370,7 +370,7 @@ def check_play(db, game, player, card, play_type: str, uid) -> Optional[dict]:
             if play_type != "event":
                 out.append(_soft("27.4", "A neutral plays its GW card only for its event (27.4)"))
             if not gw_db._maneuver_done(game, gw):
-                out.append(_soft("27.4", "Neutrals play their GW card after every belligerent has gone (27.4)"))
+                out.append(_soft("27.4", "Neutrals play their GW card after every belligerent has gone (27.4)", reading=True))
         elif war.get("kind") == "gw" and tm and not set(tm) & {"gw_combat", "gw_response"}:
             from . import war_moves as WM
             if WM.actor_of(war, war.get("turn_of")) != p:

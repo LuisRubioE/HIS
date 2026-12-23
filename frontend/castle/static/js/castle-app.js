@@ -1,7 +1,7 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=135';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
 import { renderIeMap, ieBusy } from './ie-map.js?v=33';
-import { renderIeImpulse } from './ie-impulse.js?v=15';
+import { renderIeImpulse } from './ie-impulse.js?v=16';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
@@ -10020,6 +10020,12 @@ function _newBadge(logDiv, lines) {
 
 function renderLog(entries) {
   const sec = qs('#log-section');
+  // What is typed here and not sent yet stays (with the cursor): the journal is drawn again by many actions
+  const drafts = sec.dataset.game !== String(currentGameId) ? [] : ['msg-input', 'dice-comment'].map(id => {
+    const f = sec.querySelector(`#${id}`);
+    return f && { id, value: f.value, on: f === document.activeElement, at: [f.selectionStart, f.selectionEnd] };
+  }).filter(d => d && (d.value || d.on));
+  sec.dataset.game = String(currentGameId);
   sec.innerHTML = '';
 
   // Message + dice section at top. In TM the server rolls every die of the rules
@@ -10047,22 +10053,29 @@ function renderLog(entries) {
     </div>
     <div id="dice-result" class="dice-result"></div></div>`;
   sec.appendChild(toolsDiv);
+  for (const d of drafts) {
+    const f = qs(`#${d.id}`, toolsDiv);
+    f.value = d.value;
+    if (d.on) { f.focus({ preventScroll: true }); f.setSelectionRange(...d.at); }
+  }
+  // sent: out of the box at once (the journal may be drawn again meanwhile); back in it if it was not sent
+  const put = (id, v) => { const f = document.getElementById(id); if (f && !f.value) f.value = v; };
 
   qs('#msg-send-btn', toolsDiv).addEventListener('click', async () => {
     const msg = qs('#msg-input', toolsDiv).value.trim();
     if (!msg) return;
-    try {
-      await CastleAPI.postMessage(currentGameId, msg, activeFaction);
-      qs('#msg-input', toolsDiv).value = '';
-      const log = await CastleAPI.getLog(currentGameId);
-      renderLog(log);
-    } catch (err) { alert(err.message); }
+    qs('#msg-input', toolsDiv).value = '';
+    try { await CastleAPI.postMessage(currentGameId, msg, activeFaction); }
+    catch (err) { put('msg-input', msg); alert(err.message); return; }
+    try { renderLog(await CastleAPI.getLog(currentGameId)); } catch (err) { alert(err.message); }
   });
 
   qs('#dice-roll-btn', toolsDiv).addEventListener('click', async () => {
     const sides   = parseInt(qs('#dice-sides', toolsDiv).value);
     const count   = parseInt(qs('#dice-count', toolsDiv).value) || 1;
     const comment = qs('#dice-comment', toolsDiv).value.trim();
+    qs('#dice-comment', toolsDiv).value = '';
+    let rolled = false;
     try {
       // Include the comment in the dup key: rolling several times with
       // different messages (e.g. "Pintor 1" then "Pintor 2") is normal and must
@@ -10070,7 +10083,8 @@ function renderLog(entries) {
       const rr = await runRiskyAction(`dice:${count}d${sides}:${comment}:${activeFaction || ''}`,
         () => CastleAPI.rollDice(currentGameId, sides, count, comment, activeFaction || null),
         { label: `${count}d${sides}${comment ? ` — ${comment}` : ''}` });
-      if (rr.skipped) return;
+      if (rr.skipped) { put('dice-comment', comment); return; }
+      rolled = true;
       const result = rr.result;
       qs('#dice-result', toolsDiv).innerHTML =
         `<strong>${result.results.join(', ')}</strong> = <strong>${result.total}</strong>
@@ -10079,7 +10093,7 @@ function renderLog(entries) {
       renderLog(log);
       // the dice tray in the masthead shows this roll at once (IE, 22 Dec 2026)
       if (currentGame?.game_type_code === 'ie') renderTmDice(currentGame, CastleAPI, { force: true });
-    } catch (err) { alert(err.message); }
+    } catch (err) { if (!rolled) put('dice-comment', comment); alert(err.message); }
   });
 
   // Log entries — show 5 most recent, expand for full log

@@ -57,6 +57,7 @@ def ie_seq(game_id: int, db: Session = Depends(get_db), current_user: his_models
     view = IESEQ.sync_probe(db, game, st)
     return {"on": True, "great_war": bool(gv.get("great_war")), "seq": SEQ.public_view(view),
             "rules": SEQ.rules(gv), "auto": list(gv.get(SEQ.AUTO_KEY) or []), "waiting": IESEQ.waiting(db, game),
+            "readings": {g: list(v) for g, v in SEQ.READINGS.items()},
             "home_pending": IESEQ.home_pending(db, game), "cp_left": SEQ.cp_left(view),
             "actions": {k: v[0] for k, v in SEQ.ACTIONS.items()}}
 

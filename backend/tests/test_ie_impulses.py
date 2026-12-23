@@ -6,6 +6,9 @@ what the server accepts (P1), "enforce" for players and never for the moderator,
 the waiting bar (castle/waits.py), and the sequence out of a page's PATCH."""
 from app.castle import models as cm
 from app.castle.games.ie import sequence as S
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 POWERS = list(S.ORDER)
 SEAT = {f: f"p{i + 1}" for i, f in enumerate(POWERS)}
@@ -274,7 +277,8 @@ def test_an_older_game_is_untouched_until_the_moderator_switches_it_on(new_game,
     db.expire_all()
     assert "ie_seq" not in db.get(cm.CastleGame, gid).game_variables
     assert not db.query(cm.CastleActionLog).filter(cm.CastleActionLog.game_id == gid,
-                                                   cm.CastleActionLog.action_type.like("ie_seq%")).count()
+                                                   cm.CastleActionLog.action_type.like("ie_seq%"),
+                                                   cm.CastleActionLog.action_type != "ie_seq_switch").count()   # conftest's, before
     from app.castle import waits
     assert waits.waiting_now(db, db.get(cm.CastleGame, gid)) is None
     # switched on at the start of the Action Phase: the first impulse is Germany's

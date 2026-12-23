@@ -33,6 +33,8 @@ Findings:
   MENU       the menu offers an option the same action refuses (P1)
   ILLEGAL    a probe the rules forbid that "enforce" accepted (a card out of turn,
              a build the menu or the place panel refuses)
+  READING    a probe of a reading (a rule that rests on our interpretation: sequence.problem
+             reading=True) that "enforce" refused, or accepted without its warning
   STUCK      the sequence waits for nobody, or the turn does not move on
   LEAK       a card in some hand shows in the public sequence (P13), or the dice tray
              (GET /last-roll) shows anything but dice
@@ -246,9 +248,10 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         stats["influence_probes"] += 1
 
     def probe_hand_edit(t):
-        """ILLEGAL (5.7, free_edit.py): with "map" in ie_auto and the group "influence" in
-        "enforce", a player's hand edit of an influence marker is refused and the board stays as
-        it was; the moderator's is free (and is put back at once)."""
+        """READING (5.7, free_edit.py; question 88): with "map" in ie_auto and the group "influence"
+        in "enforce", a player's hand edit of an influence marker is a reading since 23 Dec 2026: it
+        is accepted with its warning in the journal (never refused), and the moderator puts the board
+        back at once (the moderator's edit is free)."""
         g = game()
         gv = g.get("game_variables") or {}
         if "map" not in (gv.get("ie_auto") or []) or not isinstance(gv.get("ie_markers"), list):
@@ -267,11 +270,21 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         mine = base + [{"kind": "piece", "type": f"{f}_infl", "space": prnd.choice(free)}]
         r = call(seat[f], "PATCH", f"/games/{gid}/variables", params={"faction": f},
                  json={"game_variables": {"ie_markers": mine}, "base": {"ie_markers": base}})
-        if r.status_code < 300:
-            find("ILLEGAL", f"turn {t}: {f}'s hand edit of an influence marker was accepted in enforce")
-        elif (game().get("game_variables") or {}).get("ie_markers") != base:
-            find("INVARIANT", f"turn {t}: a refused hand edit changed the board")
+        if r.status_code >= 300:
+            find("READING", f"turn {t}: {f}'s hand edit of an influence marker (a reading) was refused in "
+                            f"enforce: {r.text[:160]}")
+            return
+        log = call("admin", "GET", f"/games/{gid}/log").json()
+        if not any(x.get("action_type") == "ie_seq_warning" and "not by hand" in json.dumps(x.get("action_data"))
+                   for x in log[-5:]):
+            find("READING", f"turn {t}: {f}'s hand edit (a reading) was accepted with no warning in the journal")
+        now = (game().get("game_variables") or {}).get("ie_markers")
+        r = call("admin", "PATCH", f"/games/{gid}/variables", params={"faction": "moderator"},
+                 json={"game_variables": {"ie_markers": base}, "base": {"ie_markers": now}})
+        if r.status_code >= 300 or (game().get("game_variables") or {}).get("ie_markers") != base:
+            find("INVARIANT", f"turn {t}: the moderator could not put the board back after a hand edit")
         stats["hand_edit_probes"] += 1
+        stats["reading_probes"] += 1
 
     def third_republic(t):
         """33.3 (national.py): France made the Third Republic by the moderator's free board, then
@@ -618,7 +631,10 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         extra = {} if t in POWERS else {"for": t}
         # ILLEGAL: another power's war action out of turn, in "enforce"
         other = next((p for p in (war.get("initiative") or []) if p in POWERS and p != actor), None)
-        if other and rnd.random() < 0.2:
+        # with three or more powers the war's initiative is a reading (IE-R23, question 57): out of
+        # turn only warns there, so it is not probed
+        many = war.get("kind") != "gw" and len(war.get("initiative") or []) > 2
+        if other and rnd.random() < 0.2 and not many:
             r = act(other, "war_jno")
             if r.status_code < 300:
                 find("ILLEGAL", f"{other}: a war action out of turn was accepted")
