@@ -2,6 +2,7 @@ import { toast } from './toast.js?v=1';
 import { placeActionsSlot, fillPlaceActions } from './ie-place.js?v=1';
 import { renderIeVp, ieVpOn } from './ie-vp.js?v=1';
 import { moveClick, renderPassage } from './ie-move.js?v=2';
+import { warSlot, fillWar, warClick } from './ie-war-moves.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Imperial Elegy map and boards for CASTLE: state, moves and the place panel.
@@ -545,7 +546,7 @@ function renderPanel() {
     h += `</div>`;
   }
   // the acting power's actions here (moves, builds, influence) in one group, from the server (ie-place.js)
-  if (!ro && !S.moving && (S.game.game_variables || {}).ie_seq) h += placeActionsSlot(place);
+  if (!ro && !S.moving && (S.game.game_variables || {}).ie_seq) h += warSlot(place) + placeActionsSlot(place);
   // a land battle action from here (15.2.6, 18.0)
   if (sp && !ro && !(S.game.game_variables || {}).ie_battle) {
     const me = S.ctx.faction();
@@ -625,6 +626,9 @@ function renderPanel() {
   // IE-2a, IE-2b, IE-4: what the acting power may do here, one request (ie-place.js)
   fillPlaceActions(box.querySelector('.ie-acts'), place, { api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: ro,
     reload: () => S.ctx.reload(), targets: (ids) => { if (_tab === 'map') S.ctrl?.targets(ids); }, confirm: S.ctx.confirmIrreversible });
+  // IE-5b: the war's maneuver from here, from the server (ie-war-moves.js)
+  fillWar(box.querySelector('.ie-war-here'), place, { api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: ro,
+    reload: () => S.ctx.reload(), targets: (ids) => { if (_tab === 'map') S.ctrl?.targets(ids); }, confirm: S.ctx.confirmIrreversible });
 }
 function wirePanel(box, place, here) {
   box.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (ev) => {
@@ -699,6 +703,7 @@ const FLATS = new Set(['influence', 'minor_control', 'imp', 'pacification', 'woi
 
 function onPlaceClick(id) {
   if (S.moving && !S.ctx.readOnly()) { moveTo(id); return; }
+  if (warClick(id)) return;                     // IE-5b: a destination of the war's move (ie-war-moves.js)
   if (moveClick(id)) return;                    // IE-4: a destination of the units picked (ie-move.js)
   S.place = S.place === id ? null : id;
   S._addPower = undefined;

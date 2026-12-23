@@ -751,6 +751,44 @@ async function checkIeMove(page, who) {
     'IE: one journal line');
 }
 
+// IE-5b: a war's march from the map (ie-war-moves.js), in the game serve.py seeds with the war
+// (Germany against France) in its maneuver. In Westphalia's panel the war's own row shows
+// Germany's war impulse and budget; tick the army and press March: the places it may reach
+// light up, from the server. Champagne (the French 3rd Army and a fort) is refused before
+// anything is sent, with the reason; a click on Alsace-Lorraine asks once and marches: the
+// API shows the army there, Alsace-Lorraine occupied, 1 war CP spent, France's war impulse
+// next, and the journal line.
+async function checkIeWar(page) {
+  const gid = M.games.ie_war.id;
+  await page.locator('#ie-board-canvas [data-place="westphalia"]').first().dispatchEvent('click');
+  const mode = page.locator('.ie-place-panel .ie-war-here .ie-war-mode', { hasText: 'March' });
+  await mode.first().waitFor({ timeout: 20000 });
+  assert.match(await page.locator('.ie-place-panel .ie-war-status').innerText(), /Germany's war impulse[\s\S]*war budget 5/);
+  await page.locator('.ie-place-panel .ie-war-unit[data-type="germany_army_3"]').first().check();
+  await mode.first().click();
+  await page.locator('.ie-place-panel .ie-war-pending').waitFor({ timeout: 20000 });
+  await waitFor(async () => (await page.locator('#ie-board-canvas .tm-target').count()) > 0, 'IE war: the destinations lit up');
+  await page.locator('#ie-board-canvas [data-place="champagne"]').first().dispatchEvent('click');
+  await page.locator('.castle-toast', { hasText: /Champagne holds enemy units/ }).first().waitFor({ timeout: 20000 })
+    .catch(() => assert.fail('IE war: an enemy space refused, with the reason, before anything is sent'));
+  assert.equal(await page.locator('.castle-irrev').count(), 0, 'IE war: no confirm for a refused march');
+  await page.locator('#ie-board-canvas [data-place="alsace_lorraine"]').first().dispatchEvent('click');
+  await page.locator('.castle-irrev [data-yes]').click({ timeout: 20000 });
+  const ms = await waitFor(async () => {
+    const m = (await api('p1', 'GET', `/games/${gid}`)).game_variables.ie_markers || [];
+    return m.some(x => x.type === 'germany_army_3' && x.space === 'alsace_lorraine') && m;
+  }, 'IE war: the army marched on the map (API)');
+  assert.ok(ms.some(x => x.type === 'germany_occupied' && x.space === 'alsace_lorraine'), 'IE war: Alsace-Lorraine occupied');
+  const war = (await api('p1', 'GET', `/games/${gid}/ie/war`)).war;
+  assert.equal(war.budget.germany, 4, 'IE war: 1 war CP spent');
+  assert.equal(war.turn_of, 'france', "IE war: France's war impulse next");
+  const log = await api('p1', 'GET', `/games/${gid}/log`);
+  assert.ok(log.some(e => e.action_type === 'ie_war_move' && /marched Germany 3rd Army from Westphalia to Alsace-Lorraine/.test(e.action_data.text)),
+    'IE war: one journal line');
+  await page.locator('#log-entries').getByText(/marched Germany 3rd Army from Westphalia to Alsace-Lorraine/).first()
+    .waitFor({ timeout: 20000 });
+}
+
 // PIP: add one unit to a stack through the city panel; the map is saved
 // whole (never emptied) with the stack one stronger.
 async function checkPipMap(page, who) {
@@ -858,6 +896,12 @@ async function checkCosCalendar(page) {
   await page.waitForSelector('#cos-rel-cell:not([hidden]) .cos-rel-eff', { timeout: 20000 });
   assert.match(await page.locator('#cos-rel-cell').innerText(), /No harm allowed \(allies\)/, 'CoS: what the relation means');
 }
+
+describe('ie war', () => {
+  test('ie: a war\'s march from the map (IE-5b)', async (t) => {
+    await onPage(t, 'p1', 'ie_war', async (ctx) => { await checkIeWar(ctx.page); });
+  });
+});
 
 for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
   describe(code, () => {

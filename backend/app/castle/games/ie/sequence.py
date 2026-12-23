@@ -51,7 +51,7 @@ ORDER = ("germany", "uk", "france", "austria", "russia", "ottoman")       # 4.3
 PHASES = ("prep", "diplomacy", "action", "end")
 KEY = "ie_seq"
 RULES_KEY = "ie_rules"
-GROUPS = ("order", "cp", "influence", "build", "vp", "move")
+GROUPS = ("order", "cp", "influence", "build", "vp", "move", "war")
 MODES = ("off", "warn", "enforce")
 VERSION = 1
 
@@ -788,6 +788,10 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
         hp = order_of(home_pending)
         if hp:
             return {"phase": title, "who": hp, "what": "Each player chooses its Home Card (11.2)"}
+        from .war_moves import waiting as _war_waiting       # IE-5b: a war in its maneuver
+        ww = _war_waiting(st)
+        if ww:
+            return ww
         if st.get("war"):
             return {"phase": title, "who": ["moderator"],
                     "what": f"{_cap(label(st['war'].get('attacker')))}'s war, played by hand (12.17.2)"}

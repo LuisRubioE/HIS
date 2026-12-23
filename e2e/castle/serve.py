@@ -7,7 +7,8 @@
    Postgres database is wiped first).
 2. The schema (create_all: the app cannot start on an empty database), the
    synthetic card catalog and users of the pytest suite (backend/tests/seeding.py).
-3. One game of each type (vq, tm, ie, pip): the admin as moderator, p1.. as players.
+3. One game of each type (vq, tm, ie, pip): the admin as moderator, p1.. as players;
+   and one more IE game with a war in its maneuver (ie_war, IE-5b).
 4. A JSON manifest for the tests: base URL, users with their tokens, game ids.
 5. uvicorn on 127.0.0.1:<port> until killed.
 
@@ -23,6 +24,63 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
+
+
+def _ie_war_game(client, auth, users, game_players, FACTIONS):
+    """IE-5b: one more IE game whose war (Germany against France) is in its maneuver, written
+    directly as IE-5a leaves it (ie_seq["war"]); a German army waits in Westphalia and the
+    French 2nd Army has left Alsace-Lorraine (the smoke check marches into it)."""
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.database import SessionLocal
+    from app.castle import models as cm
+    r = client.post("/api/castle/games", headers=auth, json={
+        "game_type_code": "ie", "name": "e2e ie war", "players": game_players("ie", users)})
+    assert r.status_code == 201, r.text[:500]
+    gid = r.json()["id"]
+    powers = FACTIONS["ie"]
+    seat = {f: f"p{i + 1}" for i, f in enumerate(powers)}
+    h = lambda f: {"Authorization": f"Bearer {users[seat[f]]['token']}"}
+    for _ in range(20):
+        d = client.get(f"/api/castle/games/{gid}/diplomacy", headers=auth).json()
+        if d.get("status") != "active":
+            break
+        client.post(f"/api/castle/games/{gid}/diplomacy/end-round", headers=h(d["current_proposer_faction"]))
+    act = lambda f, o: client.post(f"/api/castle/games/{gid}/ie/action", params={"faction": f}, headers=auth,
+                                   json={"kind": o["kind"], "args": o["args"]})
+    menu = lambda f: client.get(f"/api/castle/games/{gid}/ie/impulse/menu", params={"faction": f}, headers=auth).json()
+    for f in powers:
+        o = next((o for o in menu(f)["options"] if o["kind"] == "home_card" and o["ok"]), None)
+        if o:
+            act(f, o)
+    # the war's rules in "enforce": the map lights only what the server accepts
+    assert client.post(f"/api/castle/games/{gid}/ie/seq/switch", headers=auth,
+                       json={"rules": {"war": "enforce"}}).status_code < 300
+    db = SessionLocal()
+    try:
+        g = db.get(cm.CastleGame, gid)
+        gv = dict(g.game_variables)
+        st = dict(gv["ie_seq"], impulse=dict(gv["ie_seq"]["impulse"], active="germany"))
+        g.game_variables = dict(gv, ie_seq=st)
+        flag_modified(g, "game_variables")
+        db.commit()
+        play = next(o for o in menu("germany")["options"] if o["kind"] == "play" and o["ok"] and o["args"]["use"] == "cp")
+        assert act("germany", play).status_code < 300
+        db.expire_all()
+        g = db.get(cm.CastleGame, gid)
+        gv = dict(g.game_variables)
+        st = dict(gv["ie_seq"])
+        st["war"] = {"attacker": "germany", "n": st["impulse"]["n"], "defender": "france",
+                     "sides": {"attacker": ["germany"], "defender": ["france"]}, "aim": "conquest", "targets": [],
+                     "stage": "maneuver", "initiative": ["germany", "france"], "turn_of": "germany",
+                     "budget": {"germany": 5, "france": 5}, "passed": []}
+        ms = [m for m in gv["ie_markers"] if m.get("type") != "france_army_2"]
+        ms.append({"kind": "piece", "type": "germany_army_3", "space": "westphalia"})
+        g.game_variables = dict(gv, ie_seq=st, ie_markers=ms)
+        flag_modified(g, "game_variables")
+        db.commit()
+    finally:
+        db.close()
+    return {"id": gid, "factions": powers, "player": "p1", "player_faction": powers[0]}
 
 
 def main():
@@ -68,6 +126,7 @@ def main():
             games[code] = {"id": g["id"], "factions": FACTIONS[code],
                            # the player who plays the first faction (p1)
                            "player": "p1", "player_faction": FACTIONS[code][0]}
+        games["ie_war"] = _ie_war_game(client, auth, users, game_players, FACTIONS)
 
     base = f"http://127.0.0.1:{args.port}"
     manifest = {"base_url": base, "database_url": url.split("@")[-1], "users": users, "games": games}
