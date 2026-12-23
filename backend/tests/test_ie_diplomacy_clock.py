@@ -119,15 +119,18 @@ def test_the_moderator_is_never_held_and_ends_or_switches_the_gate(new_game, adm
 
 
 def test_a_game_with_the_sequence_and_no_gate_plays_as_before(new_game, admin_api, db):
-    """The staging game had the sequence before the gate: no setting, nothing held."""
+    """The staging game had the sequence before the gate and before ie_auto: no setting,
+    nothing held, nothing done by itself."""
     gid = new_game("ie", ie_ready_gate=True)["id"]
-    _set(db, gid, **{NEG.SETTING: None})
+    _set(db, gid, ie_auto=[], **{NEG.SETTING: None})
     assert admin_api("GET", f"{_b(gid)}/negotiation").json()["enabled"] is False
     admin_api("GET", _b(gid))                                          # the page opens the Diplomacy
     assert _waiting(admin_api, gid)["who"] == ["germany"]
     _pl("germany")("POST", f"{_b(gid)}/end-round")
     assert _waiting(admin_api, gid)["who"] == ["uk"]
-    assert NEG.KEY not in _gv(db, gid)
+    gv = _gv(db, gid)
+    assert NEG.KEY not in gv and NEG.SETTING not in gv and gv["ie_auto"] == []
+    assert not [k for k in _kinds(db, gid) if k.startswith("ie_negotiation")]
 
 
 def test_a_game_without_the_sequence_has_no_gate(new_game, admin_api, db):
