@@ -982,7 +982,11 @@ async function checkCosCalendar(page) {
   await page.waitForFunction(() => /\S/.test(document.querySelector('#cos-dice-out')?.textContent || ''), null, { timeout: 20000 });
   assert.match(await page.locator('#cos-dice-out').innerText(), /^(sword|skull|blank|V|G|H|P|M)$/, 'CoS: a combat die face');
   // a stack's speed: rolled by the server, hidden from the mover
-  if (!(await page.locator('#cos-mv-stack').isVisible())) await page.locator('#cos-move-section summary').click();
+  // the section may be drawn again (closed) by the refresh that follows the dice: open it until it stays open
+  for (let i = 0; i < 4 && !(await page.locator('#cos-mv-roll').isVisible()); i++) {
+    if (!(await page.locator('#cos-mv-stack').isVisible())) await page.locator('#cos-move-section summary').click();
+    await page.waitForTimeout(300);
+  }
   await page.fill('#cos-mv-stack', 'Baldwin I');
   await page.click('#cos-mv-roll');
   await page.waitForSelector('.cos-move-mine', { timeout: 20000 });
