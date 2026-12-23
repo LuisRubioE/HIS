@@ -9,7 +9,9 @@ the map's place panel (read as the page reads it, GET /ie/place/actions, against
 part's own route); IE-5a/5c make it declare wars from the war panel (GET /ie/war/panel: the
 defender, the aim, a target the panel lights up), answer the war's choices with the cards
 the panel offers and carry the peace to its end; IE-5b makes it play a war's maneuver to
-its end (war_only plays only that).
+its end (war_only plays only that); IE-7 makes it start the Great War (gw_turns: detonated, then
+that many GW turns played through the Outbreak's choices, the Maneuver Step's war actions on
+IE-5b's path, the GW actions of the GW panel and the moderator's steps).
 
     cd backend && python -m tests.ie_audit --games 2 --turns 3 [--seed 1] [--synthetic]
 
@@ -54,10 +56,11 @@ INFLUENCE = {"influence_place", "diplomacy_place", "influence_remove", "diplomac
 
 
 def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: dict, max_steps: int = 400,
-         war_rate: float = 0.1, war_only: bool = False) -> dict:
+         war_rate: float = 0.1, war_only: bool = False, gw_turns: int = 0) -> dict:
     """Play `turns` turns of game gid. api(who, method, path, **kw) -> response;
     who is "admin" (the moderator) or a seat ("p1".."p6"). Returns the stats.
-    war_only: play the war in its maneuver (IE-5b) to its end, and stop there."""
+    war_only: play the war in its maneuver (IE-5b) to its end, and stop there.
+    gw_turns: detonate the Great War and play that many GW turns (IE-7), and stop there."""
     stats = collections.Counter()
     lrnd = random.Random(hash(rnd.getstate()))   # the war's loose ends probe apart: the main deal unchanged
 
@@ -254,6 +257,9 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         stats["builds"] += 1
         return True
 
+    def gw_view(f, who=None):
+        return call(who or seat[f], "GET", f"/games/{gid}/ie/gw/panel", params={"faction": f}).json()
+
     def war_view(f, who=None):
         return call(who or seat[f], "GET", f"/games/{gid}/ie/war/panel", params={"faction": f}).json()
 
@@ -348,7 +354,16 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         f = c["who"] if c["who"] in POWERS else POWERS[0]
         who = seat[f] if c["who"] in POWERS else "admin"
         o = None
-        if c["who"] in POWERS:
+        if str(c.get("kind") or "").startswith("gw_") and c["who"] in POWERS:       # IE-7: the GW panel offers it
+            v = gw_view(f)
+            o = next((x for x in v.get("choices", []) if x["id"] == c["id"]), None)
+            if o is None or not o["answer"]["ok"]:
+                find("STUCK", f"{f} must answer {c['kind']} and the GW panel does not offer it")
+                return False
+            others = [x["id"] for p in POWERS if p != f for x in gw_view(p).get("choices", [])]
+            if c["id"] in others:
+                find("LEAK", f"{f}'s GW choice {c['kind']} in another power's GW panel")
+        elif c["who"] in POWERS:
             o = next((o for o in menu(f)["options"] if o["kind"] == "end_choice" and o["args"]["id"] == c["id"]), None)
             if o is None:
                 find("STUCK", f"{f} must answer {c['kind']} and its menu does not offer it")
@@ -489,7 +504,9 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             stats["war_naval_battles"] += 1
             return True
         t = war.get("turn_of")
-        actor = t if t in POWERS else war.get("attacker")
+        sides = war.get("sides") or {}
+        actor = t if t in POWERS else war.get("attacker") or next(
+            (ps[0] for ps in (sides.get("attacker") or [], sides.get("defender") or []) if t in ps and ps), None)
         s_wait = seq().get("waiting") or {}
         if t and actor not in (s_wait.get("who") or []) and t in POWERS:
             find("STUCK", f"the war waits for {s_wait.get('who')} but it is {t}'s war impulse")
@@ -603,6 +620,91 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 return True
         find("STUCK", f"{t}'s war impulse: nothing it may do ({[o.get('why') for o in m.get('options', [])][:3]})")
         return False
+
+    def gw_hands_private(t):
+        """P13: no GW panel shows another power's GW card."""
+        mine = {}
+        for f in POWERS:
+            v = gw_view(f)
+            mine[f] = {c["nid"] for c in (v.get("mine") or {}).get("gw_cards", [])}
+            text = json.dumps({k: x for k, x in v.items() if k != "mine"})
+            for x in re.findall(r'"instance_id": (\d+)', text):
+                find("LEAK", f"GW turn {t}: a card instance in {f}'s GW panel ({x})")
+        stats["gw_views"] += 1
+        return mine
+
+    def gw_play():
+        """IE-7: the Great War detonated, then gw_turns GW turns played. The alliances first: the
+        moderator moves their markers by hand (the map's save), as a table would."""
+        gv = game().get("game_variables") or {}
+        ms = [dict(m) for m in gv.get("ie_markers") or []]
+        box = {"germany": "ta_committed", "austria": "ta_aligned", "uk": "te_committed", "france": "te_committed",
+               "russia": "te_aligned"}
+        for m in ms:
+            p = str(m.get("type") or "")[:-len("_alliance")] if str(m.get("type") or "").endswith("_alliance") else None
+            if p in box:
+                m["space"] = f"alliance.{box[p]}"
+        r = call("admin", "PATCH", f"/games/{gid}/variables", params={"faction": "moderator"},
+                 json={"game_variables": dict(gv, ie_markers=ms)})
+        if r.status_code >= 300:
+            find("CRASH", f"the alliances by hand: {r.status_code} {r.text[:160]}")
+        r = call(seat[POWERS[0]], "POST", f"/games/{gid}/ie/detonate-war", params={"faction": POWERS[0]})
+        if r.status_code >= 300:
+            find("STUCK", f"the Great War does not detonate: {r.text[:160]}")
+            return
+        last = None
+        for _ in range(max_steps):
+            s = seq()
+            check(s)
+            st = s["seq"]
+            gw = st.get("gw") or {}
+            if not gw:
+                find("STUCK", "the Great War has no sequence of its own")
+                return
+            if gw.get("stage") == "over" or game()["status"] != "active":
+                stats["gw_over"] += 1
+                return
+            if gw.get("war_turn", 0) >= gw_turns and gw.get("stage") == "maneuver":
+                stats["gw_turns"] = gw["war_turn"]
+                return
+            key = (gw.get("war_turn"), gw.get("stage"))
+            if key != last:
+                last = key
+                stats[f"gw_stage:{gw.get('stage')}"] += 1
+                gw_hands_private(gw.get("war_turn"))
+            if answer_choices(st):
+                continue
+            war = st.get("war") or {}
+            if gw.get("stage") == "maneuver" and war.get("stage") == "maneuver" and war.get("turn_of"):
+                t = war["turn_of"]
+                if t in POWERS and rnd.random() < 0.15 and not (war.get("impulse") or {}).get("power"):
+                    o = next((o for o in gw_view(t).get("options", []) if o["kind"] == "gw_action" and o["ok"]), None)
+                    if o is None:
+                        find("MENU", f"{t}'s GW impulse: the GW panel offers no GW action")
+                    else:
+                        take(t, o)
+                        stats["gw_actions"] += 1
+                        continue
+                if not war_step(st):
+                    return
+                continue
+            v = gw_view(POWERS[0], who="admin")
+            o = next((o for o in v.get("options", []) if o["kind"] == "gw_step"), None)
+            if o is None or not o["ok"]:
+                find("STUCK", f"GW turn {gw.get('war_turn')}, {gw.get('stage')}: the moderator cannot carry it on "
+                              f"({(o or {}).get('why')}; war {json.dumps(war)[:200]})")
+                return
+            r = call("admin", "POST", f"/games/{gid}/ie/action", params={"faction": POWERS[0]},
+                     json={"kind": "gw_step", "args": {}})
+            stats["gw_steps"] += 1
+            if r.status_code >= 300:
+                find("MENU", f"the GW panel's gw_step refused: {r.text[:160]}")
+                return
+        find("STUCK", f"the Great War did not reach GW turn {gw_turns} in {max_steps} steps")
+
+    if gw_turns:
+        gw_play()
+        return dict(stats)
 
     if war_only:
         for _ in range(max_steps):
@@ -770,7 +872,7 @@ def new_game(api, users, seat, enforce: bool = True, name: str = "ie audit") -> 
     if enforce:
         api("admin", "POST", f"/games/{gid}/ie/seq/switch",
             json={"rules": {"order": "enforce", "cp": "enforce", "influence": "enforce", "build": "enforce",
-                             "move": "enforce", "war": "enforce"}}).raise_for_status()
+                             "move": "enforce", "war": "enforce", "gw": "enforce"}}).raise_for_status()
     return gid
 
 

@@ -170,6 +170,9 @@ def problems(game, power: str, moderator: bool, args: dict) -> List[dict]:
     if str(c.get("kind") or "").startswith("war_"):          # IE-5: a war's choice (war_db.py)
         from . import war_db as WDB
         return WDB.choice_problems(game, c, args or {})
+    if str(c.get("kind") or "").startswith("gw_"):           # IE-7: a choice of the Great War (gw_db.py)
+        from . import gw_db as GWDB
+        return GWDB.choice_problems(game, c, args or {})
     why = ES.problems(c, (args or {}).get("picks"))
     if why:
         return [SEQ.problem(c.get("rule") or "", "order", why, hard=True)]
@@ -183,6 +186,9 @@ def answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = 
     if str(c.get("kind") or "").startswith("war_"):          # IE-5: a war's choice (war_db.py)
         from . import war_db as WDB
         return WDB.answer(db, game, c, list(picks), card, uid, uname, by_default)
+    if str(c.get("kind") or "").startswith("gw_"):           # IE-7: a choice of the Great War (gw_db.py)
+        from . import gw_db as GWDB
+        return GWDB.answer(db, game, c, list(picks), uid, uname, by_default)
     ms = _markers(game)
     out = ES.answer(ms, c, picks)
     _save_markers(db, game, ms)

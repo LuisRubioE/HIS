@@ -1,7 +1,7 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=132';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=133';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
 import { renderIeMap, ieBusy } from './ie-map.js?v=31';
-import { renderIeImpulse } from './ie-impulse.js?v=12';
+import { renderIeImpulse } from './ie-impulse.js?v=13';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
@@ -14,7 +14,7 @@ import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=5';
 import { renderTmDice } from './tm-dice.js?v=3';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=4';
-import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=8';
+import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=9';
 import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=6';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
@@ -10182,7 +10182,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     delete ACTION_GROUPS['Headlines'];
     delete ACTION_GROUPS['Settlements'];
     ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
-    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence', 'ie_move', 'ie_pacify', 'ie_passage', 'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end', 'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning'];
+    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence', 'ie_move', 'ie_pacify', 'ie_passage', 'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end', 'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning', 'ie_gw_crisis', 'ie_gw_step', 'ie_gw_choice', 'ie_gw_action', 'ie_gw_trench', 'ie_gw_surrender', 'ie_gw_over', 'ie_gw_warning'];
     ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
   }
   const overlay = el('div', 'overlay');
@@ -11542,6 +11542,10 @@ function _formatLogEntryText(e) {
     // IE-5a/5c (games/ie/war.py, war_db.py): the war's lines, their text written by the server
     case 'ie_war_declare': case 'ie_war_choice': case 'ie_war_step': case 'ie_war_over': case 'ie_war_warning':
       return esc(d.text || '');
+    // IE-7 (games/ie/gw_db.py): the crisis and the Great War's lines, their text written by the server
+    case 'ie_gw_crisis': case 'ie_gw_step': case 'ie_gw_choice': case 'ie_gw_action': case 'ie_gw_trench':
+    case 'ie_gw_surrender': case 'ie_gw_over': case 'ie_gw_warning':
+      return esc(d.text || '');
     case 'ie_land_battle_start':
       return `⚔ ${f(d.attacker)} attacks ${esc(_ieSp(d.dfn))} from ${esc(_ieSp(d.att))} (land battle, 15.2.6); defender: ${esc(_ieSp(d.defender))}`;
     case 'ie_land_battle_declared':
@@ -11604,7 +11608,7 @@ function _formatLogEntryText(e) {
       return `⚔ Retreat from ${esc(_ieSp(d.dfn))} (18.7): ${to.join('; ') || 'nobody retreats'}${d.eliminated ? `; ${d.eliminated} unit${d.eliminated === 1 ? '' : 's'} eliminated (no legal space, or rebels)` : ''}${d.fort ? '; the fort there is lost' : ''}`;
     }
     case 'ie_battle_advance':
-      return `⚔ Advance into ${esc(_ieSp(d.dfn))} (18.7.1): ${(d.advanced || []).map(_ieUnit).join(', ')}${d.decisive ? ' · decisive: they may take another land battle action or move one more space, once this impulse (18.8)' : ''}`;
+      return `⚔ Advance into ${esc(_ieSp(d.dfn))} (18.7.1): ${d.none_left ? 'nothing of the main attack force is left to advance' : (d.advanced || []).map(_ieUnit).join(', ')}${d.decisive ? ' · decisive: they may take another land battle action or move one more space, once this impulse (18.8)' : ''}`;
     case 'ie_land_battle_done':
       return `⚔ The land battle ${esc(_ieSp(d.att))} → ${esc(_ieSp(d.dfn))} is over: ${d.victor === 'att' ? 'the attacker' : 'the defender'} won${d.decisive ? ' decisively' : ''}${(d.ec_lost || []).length ? `; ${d.ec_lost.map(x => _ieUnit(`${x.space}|${x.type}|0`)).join(', ')} lost: its bonus was used against an army with Machine Guns or Hydraulic Recoil in effect (18.6.2)` : ''}`;
     case 'ie_alliance_resolution_start':

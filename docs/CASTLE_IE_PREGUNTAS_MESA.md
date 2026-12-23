@@ -1,4 +1,4 @@
-# Imperial Elegy: preguntas de reglas para la mesa (69)
+# Imperial Elegy: preguntas de reglas para la mesa (87)
 
 Reunidas el 23 de diciembre de 2026 a partir de lo que ya aplica CASTLE (fases IE-1 a IE-8). Cada pregunta
 dice la **lectura que el servidor aplica hoy**. Todas son blandas: avisan, no impiden, salvo que el moderador
@@ -173,6 +173,33 @@ sección 8.
 74. **H-19 (15.2), solo acciones de guerra:** durante la maniobra ocultamos los movimientos de paz de los
     beligerantes. Falta lo mismo para reclutar y reacondicionar (el grupo «Build» del panel). ¿Se
     prohíbe también construir fuertes o FE durante la guerra?
+75. **Crisis (23.0), International Conference (IE-067):** su +2 cuenta solo en la primera tirada de la
+    crisis (las de dos pasos, como Powder Keg o The Black Hand, no lo suman en la segunda). ¿Correcto?
+76. **Crisis, «una vez por partida»:** un segundo resultado de International Conference se vuelve a tirar.
+    ¿Correcto?
+77. **Crisis, el culpable:** solo se registra cuando la tabla nombra a una potencia. «Minority Nationality»,
+    «Bordering Nation», «Espionage» y los demás los decide la mesa. ¿Quién es el culpable en cada uno?
+78. **Bandos de la Gran Guerra (25.2):** CASTLE pone en guerra a los jugadores según la pista de alianzas
+    (alineados y comprometidos por igual) y, como ya hacía `relations.py`, también a las menores aliadas de
+    cada uno. 25.2.1 dice que las menores entran solo por los resultados ** de la crisis o por Minor Power
+    Entry. ¿Las menores aliadas quedan fuera hasta entonces?
+79. **Voluntad Nacional (25.6):** los aumentos van a las pistas de estabilidad, mano de obra e industria de
+    la hoja de la potencia, cada aumento a una pista distinta. ¿Son esas las pistas?
+80. **Un neutral que se une en el invierno (29.3):** toma el último lugar de los jugadores en el orden del
+    turno de la GW (antes de EE. UU. e Italia). ¿Correcto?
+81. **Impulsos extra de la alianza con menos jugadores (25.7.1):** ¿cuántos y cuándo? Hoy los da el moderador
+    a mano desde el panel («Give the GW impulse to…»).
+82. **EE. UU. e Italia en la Gran Guerra:** sus impulsos los toma el primer jugador de su alianza (la misma
+    lectura que IE-R2). ¿Correcto?
+83. **IE-R40. Marcador de batalla de trinchera (28.1.1):** se coloca en «deadlock». ¿Cuándo pasa a ventaja del
+    defensor o del atacante, y cuándo se quita? Hoy lo pone, gira y quita la mesa desde el panel.
+84. **IE-R41.** El Imperio otomano se rinde con Estambul y Ankara ocupadas (30.1), también tras The Second
+    Rome. ¿Correcto?
+85. **25.2.2, alianza sin jugadores:** el procedimiento lo hace la mesa. ¿Hace falta automatizarlo?
+86. **Guerras coloniales (29.2):** la tabla y sus modificadores no están en los datos de CASTLE. Hoy se tiran
+    a mano y el moderador anota los CP de bonificación en el panel. ¿Alguien tiene la tabla?
+87. **Bloqueo (29.1):** ¿qué deja bloqueada a una potencia? Hoy solo se avisa. EE. UU. pierde 1 de estabilidad
+    si hay barcos enemigos en el Atlántico Norte (29.1.1), y eso sí lo hace el servidor.
 
 ## Resueltas por el camino
 

@@ -8,7 +8,8 @@
 2. The schema (create_all: the app cannot start on an empty database), the
    synthetic card catalog and users of the pytest suite (backend/tests/seeding.py).
 3. One game of each type (vq, tm, ie, pip): the admin as moderator, p1.. as players;
-   and one more IE game with a war in its maneuver (ie_war, IE-5b).
+   and one more IE game with a war in its maneuver (ie_war, IE-5b), and one in the Great
+   War's Outbreak (ie_gw, IE-7).
 4. A JSON manifest for the tests: base URL, users with their tokens, game ids.
 5. uvicorn on 127.0.0.1:<port> until killed.
 
@@ -83,6 +84,40 @@ def _ie_war_game(client, auth, users, game_players, FACTIONS):
     return {"id": gid, "factions": powers, "player": "p1", "player_faction": powers[0]}
 
 
+def _ie_gw_game(client, auth, users, game_players, FACTIONS):
+    """IE-7: one more IE game in the Great War's Outbreak: the map on, Germany and Austria in the
+    Triple Alliance, the UK, France and Russia in the Triple Entente, and the Great War detonated
+    by Germany (p1): each alliance's order of its players waits (the smoke check gives Germany's)."""
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.database import SessionLocal
+    from app.castle import models as cm
+    from app.castle.games.ie import control as C
+    r = client.post("/api/castle/games", headers=auth, json={
+        "game_type_code": "ie", "name": "e2e ie great war", "players": game_players("ie", users)})
+    assert r.status_code == 201, r.text[:500]
+    gid = r.json()["id"]
+    powers = FACTIONS["ie"]
+    box = {"germany": "ta_committed", "austria": "ta_committed", "uk": "te_committed", "france": "te_committed",
+           "russia": "te_committed"}
+    db = SessionLocal()
+    try:
+        g = db.get(cm.CastleGame, gid)
+        ms = [dict(m) for m in C._real_dict()["initialMarkers"]]
+        for m in ms:
+            p = m["type"][:-len("_alliance")] if m["type"].endswith("_alliance") else None
+            if p in box:
+                m["space"] = f"alliance.{box[p]}"
+        g.game_variables = dict(g.game_variables, ie_board=True, ie_markers=ms)
+        flag_modified(g, "game_variables")
+        db.commit()
+    finally:
+        db.close()
+    p1 = {"Authorization": f"Bearer {users['p1']['token']}"}
+    r = client.post(f"/api/castle/games/{gid}/ie/detonate-war", headers=p1, params={"faction": powers[0]})
+    assert r.status_code < 300, r.text[:500]
+    return {"id": gid, "factions": powers, "player": "p1", "player_faction": powers[0]}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", type=int, default=8781)
@@ -127,6 +162,7 @@ def main():
                            # the player who plays the first faction (p1)
                            "player": "p1", "player_faction": FACTIONS[code][0]}
         games["ie_war"] = _ie_war_game(client, auth, users, game_players, FACTIONS)
+        games["ie_gw"] = _ie_gw_game(client, auth, users, game_players, FACTIONS)
 
     base = f"http://127.0.0.1:{args.port}"
     manifest = {"base_url": base, "database_url": url.split("@")[-1], "users": users, "games": games}

@@ -943,6 +943,65 @@ de TM), L (varios PR), XL (un bloque de semanas).
 - **Recomendación**: **antes de empezar IE-7, revisar si compensa**. La Gran Guerra es la parte más larga,
   depende de datos que hoy no tenemos y quizá se juegue en pocas partidas. Puede bastar con automatizar la
   contabilidad (presupuestos, orden, trincheras como marcadores) y dejar el resto en «avisa».
+- **Avance del 22 de diciembre de 2026** (la forma reducida que recomendaba esta sección: el servidor lleva la
+  contabilidad y dice qué hace la mesa a mano; solo en partidas con `ie_seq`):
+  - `games/ie/gw.py` (puro): la tirada de crisis (23.0 a 23.5) con la Tabla de Crisis de `tables.py`, la tabla
+    de los Estados balcánicos y los resultados «†»; los bandos (25.2) según la pista de alianzas; el orden del
+    turno (25.7, 26.3: alternando por alianza, primero la de Alemania; luego EE. UU. e Italia); los
+    presupuestos (26.2: la industria, al menos 2; Italia 2, EE. UU. 4; el Segundo Imperio +1; los CP de
+    bonificación); las trincheras (28.1: toda llave desde el turno 1 de la GW, nunca en rebelión) y los
+    marcadores de batalla de trinchera con tres estados; la rendición (30.1); la Voluntad Nacional (25.6).
+  - `games/ie/gw_db.py`: la secuencia propia de la GW en `ie_seq["gw"]` (la que ya leía `relations.py`), una
+    máquina pequeña: Estallido → Planificación → Maniobra → Invierno → siguiente turno de la GW. Interruptor
+    nuevo **`gw`** en `sequence.AUTO`: con él el servidor hace solo los pasos; sin él, el moderador empieza la
+    secuencia («gw_start») y la lleva paso a paso («gw_step») desde el panel. Las partidas nuevas lo tienen;
+    las que ya tenían la secuencia (la de staging no tiene `ie_auto`) no ven ningún cambio: probado.
+  - **Automático** (con «gw»): la crisis que da Gran Guerra la detona (`ie_detonate_great_war`); la de
+    International Conference pone la Tensión Mundial en 4 (siempre: es el resultado de la tirada). Del
+    Estallido: los bandos, la ficha de EE. UU. a la casilla neutral (salvo la Guerra Civil americana), la
+    tirada de Italia alineada (4 o más se une), la estabilidad 0 sube a 1, se quitan los marcadores de
+    pacificación, el orden de cada alianza (elección secreta: se guarda en `extra_state` hasta que contestan
+    las dos) y el orden final. De cada turno: una carta de GW a cada jugador sin una, los presupuestos con
+    sus marcadores en la pista de la hoja de la GW, la cesión de 1 CP a un aliado con LoC (elección), la
+    Maniobra con las acciones de guerra de IE-5b (marchar, ferrocarril, reservas, mover barcos, batalla, JNO,
+    pasar), las acciones propias de la GW (27.5: reparar, leva con −1 de mano de obra, CE, reparar flota; las
+    unidades se cambian a mano), el fin de la Maniobra (todos pasan o sin presupuesto), el −1 de estabilidad de
+    EE. UU. por barcos enemigos en el Atlántico Norte, el orden y las elecciones de los neutrales (29.3:
+    quedarse, unirse o dar 1 CP), y el paso al turno siguiente; las rendiciones (30.1) y la derrota de una
+    alianza (31.0, O-5); el final tras el turno 5 deja la línea del ganador (O-6) antes de que el moderador
+    confirme el fin.
+  - **Avisa** (grupo de reglas nuevo **`gw`**, «avisa» por defecto, fuera de `DEFAULT_RULES`): la crisis con la
+    Tensión por debajo de 5 o fuera de impulso; International Conference contra Impulsive Ruler; atacar una
+    trinchera sin un ejército a pleno; un marcador de trinchera donde no hay trinchera; la leva sin mano de
+    obra; una rendición que no cumple 30.1. Siempre **rechaza** (duro): «war_end» en la GW (31.0), más de 8
+    marcadores de trinchera, y que un jugador pase con Exhaustion en la mano (el aviso diría en el diario lo
+    que tiene en la mano, P13; el moderador sí puede).
+  - **A mano**, con la lista de lo pendiente en el panel: descartar y reponer NG (25.1, 25.5: la puntuación ya
+    la hace IE-8), las menores de la crisis (25.2.1), la alianza vacía (25.2.2), CE y reservas extra de la
+    Voluntad Nacional, la regla especial del Reino Unido, las cartas de combate (26.1), Join Your Country's Army
+    (33.2), los eventos de cartas de GW (27.1, 27.4), los efectos de las trincheras en la batalla (28.1.2 a
+    28.1.4), los estados del marcador de trinchera (IE-R40), el bloqueo (29.1, IE-R7), las guerras coloniales
+    (29.2: no tenemos la tabla; el moderador anota los CP de bonificación), las consecuencias de rendirse y los
+    impulsos extra de la alianza menor (25.7.1: el moderador da un impulso desde el panel).
+  - `routers/ie_gw.py`: `GET /games/{id}/ie/gw/panel` (antes de la GW, la crisis con la Tensión en 5; durante,
+    la etapa, los bandos, el orden, los presupuestos, las trincheras, lo pendiente y las opciones de quien mira,
+    cada una con el veredicto del POST, P1; de las cartas de GW solo las propias). Acciones nuevas en
+    `actions.py`: `gw_crisis`, `gw_start`, `gw_step`, `gw_action`, `gw_trench`, `gw_surrender`, `gw_bonus`,
+    `gw_impulse`; elecciones `gw_side`, `gw_will`, `gw_order`, `gw_give`, `gw_neutral` (con «end_choice»). En la
+    GW, `act()` acepta estas, las de guerra de IE-5b durante la Maniobra y «end_choice». Diario: `ie_gw_crisis`,
+    `ie_gw_step`, `ie_gw_choice`, `ie_gw_action`, `ie_gw_trench`, `ie_gw_surrender`, `ie_gw_over` (Resumen) e
+    `ie_gw_warning`; los dados con «why» «IE 23…», «IE 25.3…», «IE 29.3…».
+  - Página: `ie-gw.js` (panel en la pestaña de la mano, dentro del de la secuencia): la tirada de crisis, el
+    resumen de la GW, la lista de lo que se hace a mano, los botones de las acciones y del moderador, y el
+    marcador de trinchera; las elecciones salen en el formulario de siempre (`ie-endphase.js`) y los
+    movimientos, en el mapa (`ie-war-moves.js`). Casilla «gw» en los controles del moderador.
+  - Arreglo de paso en `deck_engine` (batallas terrestres): el avance (18.7.1) ya no se atasca si al atacante
+    no le queda ejército (avanza un CE; si no queda nada, la batalla termina). Lo encontró el bot.
+  - Pruebas: `tests/test_ie_gw.py` (17: crisis, Estallido solo y por el moderador, orden secreto, Maniobra con
+    acciones de guerra y de la GW, un turno entero hasta el turno 1 de la GW, Exhaustion sin fuga, trincheras,
+    rendición y derrota, panel y POST de acuerdo, partidas sin secuencia y sin `ie_auto` sin cambios); el bot de
+    auditoría fuerza la GW y juega un turno entero sin hallazgos; prueba de navegador del panel con una
+    elección del Estallido. Preguntas nuevas: 75 a 87 de `CASTLE_IE_PREGUNTAS_MESA.md`.
 
 ### IE-8: puntos de victoria y fin de partida (M; depende de los textos de los NG)
 

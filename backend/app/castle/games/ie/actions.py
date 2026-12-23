@@ -16,6 +16,9 @@ IE-1 holds the sequence's own actions:
   event_resolved  a discarded mandatory event resolved (9.1.4)
   war_over        a war declared in an impulse is over (IE-R19 says who follows); a war run
                   by IE-5 is ended so by the moderator only
+gw_db.py (IE-7) holds gw_crisis, gw_start, gw_step, gw_action, gw_trench, gw_surrender, gw_bonus,
+gw_impulse (in the Great War, where the sequence stands still, act() takes them, the war actions
+of its Maneuver Step and end_choice)
 war_db.py (IE-5a, 5c) holds
   war_declare     the defender, the aim and the targets (12.17, 13.0); its CP line is declare_war
   war_step        the moderator carries a war on (its automatic steps, where ie_auto lacks "war")
@@ -42,6 +45,7 @@ from . import sequence as SEQ
 from . import sequence_db as DB
 from . import war as IEWAR          # IE-5a/5c (WAR is IE-5b's war_moves)
 from . import war_db as WDB
+from . import gw_db as GWDB         # IE-7: the Crisis and the Great War
 
 
 class Refused(Exception):
@@ -357,16 +361,20 @@ ACTIONS.update({k: Action(w, a, ("action",), INF.KINDS[k][1]) for k, (w, a) in I
 # IE-4: peacetime movement and pacification (move.py)
 ACTIONS.update({k: Action(MOVE.why_not(k), MOVE.apply(k), ("action",), MOVE.LABEL[k]) for k in MOVE.KINDS})
 # IE-5b: the war's maneuver (war_moves.py)
-def _then_peace(fn: Callable) -> Callable:
-    """IE-5c: after a maneuver action, a war it ended goes on to its peace (war_db)."""
+def _then_peace(fn: Callable, kind: str = "") -> Callable:
+    """IE-5c: after a maneuver action, a war it ended goes on to its peace (war_db); IE-7: in the
+    Great War, its own steps (gw_db)."""
     def run(c: Ctx, args: dict) -> dict:
         out = fn(c, args)
         WDB.after_war_action(c)
+        GWDB.after_war_action(c, kind, args)
         return out
     return run
 
 
-ACTIONS.update({k: Action(WAR.why_not(k), _then_peace(WAR.apply(k)), ("action",), WAR.LABEL[k]) for k in WAR.KINDS})
+ACTIONS.update({k: Action(WAR.why_not(k), _then_peace(WAR.apply(k), k), ("action",), WAR.LABEL[k]) for k in WAR.KINDS})
+# IE-7: the crisis roll, the Great War's sequence and its own actions (gw_db.py)
+ACTIONS.update({k: Action(w, a, ("action",), GWDB.LABEL[k]) for k, (w, a) in GWDB.ACTIONS.items()})
 
 
 def verdict(c: Ctx, kind: str, args: dict):
@@ -378,7 +386,7 @@ def verdict(c: Ctx, kind: str, args: dict):
 
 
 def act(c: Ctx, kind: str, args: dict) -> dict:
-    if not DB.on(c.game):
+    if not DB.on(c.game) and not GWDB.takes(c.game, kind):       # IE-7: the Great War's own sequence
         raise Refused("The sequence is off in this game")
     if c.power not in SEQ.ORDER:
         raise Refused("Only a power acts in an impulse")

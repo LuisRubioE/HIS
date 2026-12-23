@@ -23,6 +23,7 @@ from .. import acting
 from ..games.ie import actions as IEA
 from ..games.ie import sequence_db as IESEQ
 from ..games.ie import war_moves as WAR
+from ..games.ie import gw_db as GWDB
 from .ie_sequence import _ie_game, _player
 
 router = APIRouter(prefix="/api/castle", tags=["castle-ie-war-moves"])
@@ -37,7 +38,7 @@ def _ctx(db, game, user, faction):
 def ie_war(game_id: int, faction: Optional[str] = Query(None), db: Session = Depends(get_db),
            current_user: his_models.User = Depends(get_castle_user)):
     game = _ie_game(db, game_id, current_user)
-    if not IESEQ.on(game):
+    if not IESEQ.on(game) and not GWDB.maneuver_on(game):        # IE-7: the GW's Maneuver Step
         return {"on": False}
     gv = game.game_variables or {}
     out = {"on": True, "war": WAR.public(gv), "auto": WAR.SEQ.auto(gv, "war")}
@@ -57,7 +58,7 @@ def ie_war_place(game_id: int, place: str = Query(..., min_length=1, max_length=
                  faction: Optional[str] = Query(None), db: Session = Depends(get_db),
                  current_user: his_models.User = Depends(get_castle_user)):
     game = _ie_game(db, game_id, current_user)
-    if not IESEQ.on(game):
+    if not IESEQ.on(game) and not GWDB.maneuver_on(game):        # IE-7: the GW's Maneuver Step
         return {"on": False}
     return WAR.place_info(_ctx(db, game, current_user, faction), place, for_)
 
@@ -70,7 +71,7 @@ def ie_war_targets(game_id: int, kind: str = Query(..., max_length=20), from_: s
                    current_user: his_models.User = Depends(get_castle_user)):
     """Read only: the action is judged again when it is sent."""
     game = _ie_game(db, game_id, current_user)
-    if not IESEQ.on(game):
+    if not IESEQ.on(game) and not GWDB.maneuver_on(game):        # IE-7: the GW's Maneuver Step
         return {"on": False, "targets": []}
     try:
         pk = json.loads(picks)

@@ -6415,7 +6415,14 @@ def _ie_battle_step(db, game, gv, st, answer, user_id, user_name) -> dict:
     if step == "advance":
         units = [dict(u, main=True) for u in _b.keyed(board, markers, st["att"])
                  if u["type"] not in set(st.get("hold") or []) and _b.power_of(board, markers[u["i"]]) in set(st["att_powers"])]
-        keys = answer.get("keys") or [u["key"] for u in units if u["group"] == "army"][:1]
+        if not units and not answer.get("keys"):
+            # nothing of the main force is left to advance (all its units were lost): the battle ends
+            _log(db, game.id, turn, user_id, user_name, "ie_battle_advance", {"advanced": [], "att": st["att"],
+                 "dfn": st["dfn"], "decisive": bool(st["result"].get("decisive")), "none_left": True})
+            st["step"] = "done"
+            return st
+        # an army by default; an EC when no army of the main force is left (18.7.1)
+        keys = answer.get("keys") or ([u["key"] for u in units if u["group"] == "army"][:1] or [u["key"] for u in units][:1])
         markers, rep = _b.apply_advance(board, markers, st["att"], st["dfn"], units, keys)
         gv["ie_markers"] = markers
         _log(db, game.id, turn, user_id, user_name, "ie_battle_advance", dict(rep, att=st["att"], dfn=st["dfn"],
@@ -6918,6 +6925,9 @@ def ie_detonate_great_war(
     # IE-8: the NGs (revealed above) score at the outbreak (25.5); games with ie_seq only
     from .games.ie import victory_db as _iev
     _iev.score(db, game, turn, "gw_outbreak", user_id, user_name)
+    # IE-7: the Great War's own sequence starts by itself where the game has "gw" in ie_auto
+    from .games.ie import gw_db as _iegw
+    _iegw.on_outbreak(db, game, user_id, user_name)
     return {
         "war_turn": 0, "gw_deck_size": seeded,
         "ng_revealed": revealed, "cards_discarded": discarded,
@@ -6940,6 +6950,8 @@ def _advance_war_turn(
 
     if new_war is None:
         from . import game_end
+        from .games.ie import gw_db as _iegw          # IE-7 (O-6): the winner as the rules read it
+        _iegw.before_end(db, game, user_id, user_name)
         done = game_end.finish(db, game, game.current_turn, user_id, user_name, {
             "reason": "great_war_ended", "war_turns_played": war_turn,
         }, why="great_war_ended")
@@ -6969,6 +6981,8 @@ def _advance_war_turn(
     if recycled:
         db.flush()
     _shuffle_deck(db, game.id)
+    from .games.ie import gw_db as _iegw              # IE-7: the new GW turn's Planning Step
+    _iegw.on_war_turn(db, game, user_id, user_name)
     return {"halted": False, "current_turn": game.current_turn, "war_turn": new_war}
 
 
