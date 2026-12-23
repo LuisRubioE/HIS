@@ -156,7 +156,7 @@ def test_switching_the_sequence_on_brings_the_gate_and_spares_announcements_unde
     _pl("uk")("POST", f"{_b(gid)}/end-round")
 
 
-def test_the_audit_bot_plays_the_gate(client, users):
+def test_the_audit_bot_plays_the_gate(client, users, monkeypatch):
     """The audit bot (tests/ie_audit.py) plays the Diplomacy through the gate: an announcement
     refused while the players negotiate, the clocks on the players not Ready, then Germany's."""
     import random
@@ -166,6 +166,7 @@ def test_the_audit_bot_plays_the_gate(client, users):
     def api(who, method, path, **kw):
         return client.request(method, f"/api/castle{path}", headers={"Authorization": f"Bearer {users[who]['token']}"}, **kw)
 
+    monkeypatch.setenv("CASTLE_IE_READY_GATE", "on")       # as a real game is born (conftest: off)
     gid = ie_audit.new_game(api, users, seat, name="ie gate audit")
     findings: list = []
     stats = ie_audit.play(api, gid, 1, random.Random(3), findings, seat)

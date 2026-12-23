@@ -394,9 +394,9 @@ de TM), L (varios PR), XL (un bloque de semanas).
     - *Pruebas.* `tests/test_ie_diplomacy_clock.py` (la puerta, el moderador, la partida sin puerta y la partida
       sin secuencia intactas, el tiempo de B-8, a quién espera cada etapa) y `tests/test_ie_properties.py`. El
       bot de auditoría juega la puerta, prueba un anuncio antes de tiempo y comprueba a quién espera cada batalla.
-      En el navegador, `checkIeReadyGate` y `checkIeClocks` en `e2e/castle/smoke.test.js`. En `conftest.py`,
-      `new_game("ie")` deja la puerta apagada para las pruebas que cierran la Diplomacia directamente;
-      `new_game("ie", ie_ready_gate=True)` la deja encendida.
+      En el navegador, `checkIeReadyGate` y `checkIeClocks` en `e2e/castle/smoke.test.js`. En las pruebas
+      (`conftest.py`, variable `CASTLE_IE_READY_GATE=off`) una partida nace sin la puerta, para las pruebas
+      que cierran la Diplomacia directamente; `new_game("ie", ie_ready_gate=True)` la deja encendida.
     - *Preguntas abiertas:* 98 a 100 en `docs/CASTLE_IE_PREGUNTAS_MESA.md`.
 
 ### IE-2: las acciones de CP en paz que son comprobaciones puras (L)

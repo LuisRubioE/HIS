@@ -33,6 +33,13 @@ PHASE = "Diplomacy Phase"                     # sequence.waiting's phase title f
 SUGGESTED = 600                               # 11.2 design note: 10 minutes (shown, never enforced)
 
 
+def default_on() -> bool:
+    """New games with the sequence are born with the gate; the test suite's fixture turns the
+    default off (CASTLE_IE_READY_GATE=off) for the tests that end the Diplomacy rounds directly."""
+    import os
+    return os.getenv("CASTLE_IE_READY_GATE", "on").lower() != "off"
+
+
 def _tm(gv: dict) -> dict:
     """The IE variables as TM's module reads them."""
     gv = gv or {}

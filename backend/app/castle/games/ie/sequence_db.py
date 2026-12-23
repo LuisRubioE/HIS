@@ -454,7 +454,7 @@ def new_game(gv: dict, turn: int) -> dict:
     gv.setdefault(SEQ.RULES_KEY, dict(SEQ.DEFAULT_RULES))
     gv.setdefault(SEQ.AUTO_KEY, list(SEQ.AUTO))
     from . import negotiation as _neg           # section 11: the Diplomacy's Ready gate, as TM's
-    gv.setdefault(_neg.SETTING, True)
+    gv.setdefault(_neg.SETTING, _neg.default_on())
     return gv
 
 
