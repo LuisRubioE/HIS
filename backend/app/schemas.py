@@ -157,6 +157,7 @@ class UserPublic(BaseModel):
     timezone_iana: Optional[str]  = None
     bio:          Optional[str]   = None
     theme_pref:   str             = "auto"
+    lang_pref:    Optional[str]   = None      # None: never chosen
 
     @computed_field
     @property
@@ -215,6 +216,7 @@ class ProfileSelfUpdate(BaseModel):
     birth_date: Optional[date] = None
     city_id:    Optional[int] = None
     theme_pref: Optional[Literal["auto", "light", "dark"]] = None
+    lang_pref:  Optional[Literal["en", "es", "zh"]] = None
 
 
 # --- Registration ---
@@ -228,6 +230,7 @@ class RegistrationRequest(BaseModel):
     country:    Optional[str] = None
     birth_date: Optional[date] = None
     bio:        Optional[str] = Field(None, max_length=2000)
+    lang_pref:  Optional[Literal["en", "es", "zh"]] = None
 
     @field_validator("first_name", "last_name")
     @classmethod

@@ -962,5 +962,10 @@
 "Off-board Support has been rolled this year":"本年已掷场外支援",
 ", {0} short":"，尚欠 {0}",
 "{0} {1}: {2} econ ({3} → {4}){5}":"{0} {1}：{2} 经济点（{3} → {4}）{5}",
-"Off-board Support: {0}":"场外支援：{0}"
+"Off-board Support: {0}":"场外支援：{0}",
+"levant":"黎凡特",
+"eastern":"东部",
+"southern":"南部",
+"western":"西部",
+"Available mercenaries by theater (the TTS pools are placed on the map; check them against the guide): Anatolian: one each of Cuman Veteran Professional Missile Cavalry (Sunni), Turkoman Professional Missile Cavalry (Sunni), Turkoman Professional Missile Cavalry (other), Norman Veteran Heavy Cavalry (Latin), Hungarian Professional Infantry (Latin), Bulgar Militia Infantry (Orthodox), Armenian Veteran Heavy Infantry (Armenian); two Merchants Militia Naval (no religion); Levantine: one each of Turkoman Veteran Professional Cavalry (Sunni), Kurds Veteran Professional Infantry (Sunni), Kurds Professional Infantry (Shia), Bedouin Veteran Militia Cavalry (Shia), Azabs Veteran Heavy Cavalry (Armenian), Merchants Militia Naval (no religion), Engineer (Armenian); Sinai: one each of Sudanese Professional Infantry (Other), Bedouin Veteran Militia Infantry (Shia), Bedouin Veteran Militia Cavalry (Shia), Bedouin Veteran Professional Cavalry (Shia), Armenians Veteran Heavy Infantry (Armenian), Merchants Militia Naval (no religion); two Sudanese Veteran Professional Infantry (Other).":"各战区可用的雇佣军（TTS 的算子池已放在地图上；请对照指南检查）：安纳托利亚：以下各一个：库曼老兵职业投射骑兵（逊尼派）、土库曼职业投射骑兵（逊尼派）、土库曼职业投射骑兵（其他）、诺曼老兵重装骑兵（拉丁）、匈牙利职业步兵（拉丁）、保加尔民兵步兵（东正教）、亚美尼亚老兵重装步兵（亚美尼亚）；两个商人民兵海军（无宗教）；黎凡特：以下各一个：土库曼老兵职业骑兵（逊尼派）、库尔德老兵职业步兵（逊尼派）、库尔德职业步兵（什叶派）、贝都因老兵民兵骑兵（什叶派）、阿扎布老兵重装骑兵（亚美尼亚）、商人民兵海军（无宗教）、工程师（亚美尼亚）；西奈：以下各一个：苏丹职业步兵（其他）、贝都因老兵民兵步兵（什叶派）、贝都因老兵民兵骑兵（什叶派）、贝都因老兵职业骑兵（什叶派）、亚美尼亚老兵重装步兵（亚美尼亚）、商人民兵海军（无宗教）；两个苏丹老兵职业步兵（其他）。"
 }

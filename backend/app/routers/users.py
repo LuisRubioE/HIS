@@ -316,6 +316,8 @@ def update_my_profile(
         current_user.birth_date = data.birth_date
     if "theme_pref" in data.model_fields_set and data.theme_pref:
         current_user.theme_pref = data.theme_pref
+    if "lang_pref" in data.model_fields_set and data.lang_pref:
+        current_user.lang_pref = data.lang_pref
     if "city_id" in data.model_fields_set:
         current_user.city_id = data.city_id
         if data.city_id:
@@ -330,7 +332,7 @@ def update_my_profile(
             current_user.timezone_iana = None
     after = {"country": current_user.country, "bio": current_user.bio, "birth_date": current_user.birth_date,
              "city": current_user.city_legacy if current_user.city_id else None}
-    # One entry per field that changed; the colour scheme is not worth a line.
+    # One entry per field that changed; the colour scheme and the language are not worth a line.
     log_field_changes(db, current_user, current_user, before, after, own=True)
     db.commit()
     db.refresh(current_user)

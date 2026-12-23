@@ -26,7 +26,16 @@ module.exports = (ROOT, add) => {
   // the server joins these two halves (games/ie/build.py: verb + text)
   for (const v of 'Recruit,recruited,Rebuild,rebuilt,Raise,raised,Build,built,Refit,refitted,Upgrade,upgraded,Move,moved'.split(',')) add('ie', v + ' {0}', 'verbs');
   for (const p of ['Card draw', 'the Muslim player']) add('tm', p, 'tm');
-  add('ie', '{0} of {1} ready', 'ready');
+  for (const p of ['{0} of {1} ready', 'the rest of the game', 'rest of the game', 'the next', 'played', 'for {0} CP', 'this turn', 'turn {0} and the next', 'this turn and the next', 'new = {0}']) add('ie', p, 'ie');
+  // the decks' own names, as the card lists show them
+  for (const p of ['ottoman', 'hapsburg', 'england', 'france', 'papacy', 'protestant', 'hre', 'spain', 'portugal', 'muslim', 'germany', 'uk', 'austria', 'russia']) add('castle', p + ' home', 'castle');
+  for (const p of ['levant', 'eastern', 'southern', 'western']) add('cos', p, 'cos');
+  for (const p of ['choose {0}', 'Offer a white peace']) add('ie', p, 'ie');
+  add('site', 'God akhbar', 'site');            // the name of an achievement
+  // CoS: the mercenaries of 1110 are one long line on the page, put together from this table
+  const board = fs.readFileSync(path.join(ROOT, 'backend/app/castle/games/cos/board.py'), 'utf8'), table = /MERCENARIES_1110 = \{([\s\S]*?)\n\}/.exec(board)[1];
+  const merc = [...table.matchAll(/"(\w+)": ((?:\s*"[^"]*")+)/g)].map(m => `${m[1]}: ${[...m[2].matchAll(/"([^"]*)"/g)].map(x => x[1]).join('')}`);
+  add('cos', `Available mercenaries by theater (the TTS pools are placed on the map; check them against the guide): ${merc.join('; ')}.`, 'cos');
   const web = path.join(ROOT, 'frontend/castle/static/data');
   for (const sc of ['tm', 'ie', 'cos', 'pip']) {
     const b = JSON.parse(fs.readFileSync(`${web}/${sc}-board.json`)), each = x => Array.isArray(x) ? x : Object.values(x || {});

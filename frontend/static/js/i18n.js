@@ -7,7 +7,7 @@
 // an inline tag, {1?a|b} a when the expression is not empty, else b).
 (function () {
   'use strict';
-  var KEY = 'his_lang', LANGS = { en: 'English', es: 'Español', zh: '简体中文' }, HTML_LANG = { en: 'en', es: 'es', zh: 'zh-Hans' };
+  var KEY = 'his_lang', HTML_LANG = { en: 'en', es: 'es', zh: 'zh-Hans' };
   var isPage = typeof window !== 'undefined' && typeof document !== 'undefined';
 
   // ── the texts (pure: node tests use it too) ───────────────────────────────
@@ -58,6 +58,15 @@
     });
     this.cache.clear(); this.left.clear();
   };
+  // Its fixed parts, one after another, the last at the end: cheap, and without it a long text would
+  // keep the regular expressions busy for minutes
+  function fits(p, low) {
+    if (!p.parts) p.parts = p.k.toLowerCase().split(/\{\d+\}|<\/?\d+\/?>/);
+    var at = 0, n = p.parts.length;
+    if (low.lastIndexOf(p.parts[0], 0) !== 0) return false;
+    for (var i = 0; i < n - 1; i++) { var j = low.indexOf(p.parts[i], at); if (j < 0) return false; at = j + p.parts[i].length; }
+    var z = p.parts[n - 1]; return low.length - z.length >= at && low.slice(low.length - z.length) === z;
+  }
   function compile(p) {
     var seen = {}, tag = {}, first = true, prev = '';
     var src = p.k.split(/(\{\d+\}|<\/?\d+\/?>)/).map(function (x) {
@@ -68,7 +77,7 @@
       }
       if ((m = /^<(\/?)(\d+)(\/?)>$/.exec(x))) {
         first = false;
-        if (m[1]) return '<\\/\\k<t' + m[2] + '>>';
+        if (m[1]) return '\uE003?<\\/\\k<t' + m[2] + '>>';       // (\uE003: the end of a name, see P and Q)
         if (tag[m[2]]) return ''; tag[m[2]] = 1;
         return '<(?<t' + m[2] + '>\\d+)' + (m[3] ? '\\/' : '') + '>';
       }
@@ -80,8 +89,10 @@
     p.re = new RegExp('^' + src + '$', 'su');
   }
   function capAs(src, out) { return /^\p{Lu}/u.test(src) ? out.replace(/^\p{Ll}/u, function (c) { return c.toUpperCase(); }) : out; }
+  var LINK = /^(and|or|in|at|of|to|on|for|the|by|as|vs|is|a|an|no|not|per)$/;
   var NAME = /^[^a-z]*$|^[\p{Lu}\d(][^ ]*( [\p{Lu}\d(][^ ]*)*$/u;
-  function letters(x) { return NAME.test(x.trim()) ? 0 : x.replace(/[^A-Za-z]/g, '').length; }        // of a text left in English
+  // of a text left in English; a name is little (it may be a word that opens a sentence), a number nothing
+  function letters(x) { var n = x.replace(/<[^>]*>|[^A-Za-z]/g, '').length; return NAME.test(x.trim()) ? n / 10 : n; }
   // `this.kept`: how many letters the last answer left in English
   Book.prototype.whole = function (s, depth, strict) {
     this.kept = 0;
@@ -90,6 +101,7 @@
     var c0 = s[0], alt = c0.toLowerCase() === c0 ? c0.toUpperCase() : c0.toLowerCase();
     if (alt !== c0 && (e = this.exact.get(alt + s.slice(1)))) return capAs(s, e.v);
     var seen = new Set(), cand = [], self = this;
+    var low = s.toLowerCase();
     (s.match(WORD) || []).forEach(function (w) {
       w = w.toLowerCase(); if (seen.has(w)) return; seen.add(w);
       (self.byWord.get(w) || []).forEach(function (p) { cand.push(p); });
@@ -98,13 +110,13 @@
     cand.sort(function (a, b) { return b.n - a.n || b.r - a.r; });
     for (var i = 0; i < cand.length; i++) {
       var p = cand[i], m;
-      if (!p.ws.every(function (w) { return seen.has(w) || s.toLowerCase().indexOf(w) >= 0; })) continue;
+      if (!fits(p, low)) continue;
       if (!p.re) compile(p);
       if (!(m = p.re.exec(s))) continue;
       var g = m.groups || {}, vals = Object.keys(g).filter(function (k) { return k[0] === 'p'; }).map(function (k) { return g[k]; });
       if (strict && p.n < 16 && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses
       // "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least; else a sentence would come out half and half
-      if (p.n < 4 && !(vals.some(function (v) { return v !== self.text(v, depth + 1); })
+      if (p.n < 4 && !((!p.ws.every(function (w) { return LINK.test(w); }) || vals.some(function (v) { return v !== self.text(v, depth + 1); }))
         && vals.every(function (v) { return v !== self.text(v, depth + 1) || NAME.test(v); }))) continue;
       return this.fill(p, g, s, depth);
     }
@@ -131,34 +143,38 @@
     var hit = this.cache.get(key);
     if (hit === undefined) {
       hit = this.look(s, key, depth);
-      if (this.cache.size > 30000) this.cache.clear(); this.left.clear();
+      if (this.cache.size > 30000) { this.cache.clear(); this.left.clear(); }
       this.cache.set(key, hit);
     }
     return hit === null ? raw : lead + hit + tail;
   };
   var SEP = [/(\s*\n\s*)/, /( · | — | – | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/];
+  // the text without what surrounds it (signs before, a stop, a number, brackets): the way that leaves least in English
   Book.prototype.edges = function (key, depth, strict) {
-    var r = this.whole(key, depth, strict); if (r !== null) return r;
-    var lead = /^[^\p{L}\p{N}<(\uE002]*/u.exec(key)[0], rest = key.slice(lead.length), self = this, out = null, m;
+    var self = this, best = null, least = Infinity, m;
+    function keep(v, left) { if (v !== null && left < least) { best = v; least = left; } return least === 0; }
+    function end() { self.kept = best === null ? 0 : least; return best; }
+    if (keep(this.whole(key, depth, strict), this.kept)) return end();
+    var lead = /^[^\p{L}\p{N}<(\uE002]*/u.exec(key)[0], rest = key.slice(lead.length), r;
     for (var i = lead.indexOf(' ') + 1; i > 0 && i < lead.length; i = lead.indexOf(' ', i) + 1)        // some texts begin with their own sign
-      if ((r = this.whole(key.slice(i), depth, strict)) !== null) return lead.slice(0, i) + r;
-    if (lead && rest && (r = this.whole(rest, depth, strict)) !== null) return lead + r;
+      if ((r = this.whole(key.slice(i), depth, strict)) !== null && keep(lead.slice(0, i) + r, this.kept)) return end();
+    if (lead && rest && (r = this.whole(rest, depth, strict)) !== null && keep(lead + r, this.kept)) return end();
     // then with less and less of its end: a stop, a number, any sign
     [/[.:,;!?…]+$/, /\s+[+−-]?\d+$/, /[\s.:,;!?…)\]→↓↑▾▸»”"]+$/].some(function (re) {
       var t = re.exec(rest), core = t && rest.slice(0, t.index);
-      if (core && (r = self.whole(core, depth, strict)) !== null) out = lead + (r.slice(-1) === t[0].charAt(0) ? r.slice(0, -1) : r) + t[0];
-      return out !== null;
+      return core && (r = self.whole(core, depth, strict)) !== null && keep(lead + (r.slice(-1) === t[0].charAt(0) ? r.slice(0, -1) : r) + t[0], self.kept);
     });
-    if (out !== null) return out;
+    if (least === 0) return end();
     // "Ready (2 of 5)": the text and what it says between brackets; "the Ottoman Empire": the Ottoman Empire's name
     if ((m = /^(.*\S) \(([^()]+)\)([.:,;]?)$/.exec(rest)) && (r = this.edges(m[1], depth, strict)) !== null) {
       var kept = this.kept, inner = '(' + m[2] + ')', said = this.text(inner, depth + 1);
-      this.kept = kept + (said === inner ? letters(m[2]) : this.rest(inner)); return lead + r + ' ' + said + m[3];
+      keep(lead + r + ' ' + said + m[3], kept + (said === inner ? letters(m[2]) : this.rest(inner)));
     }
-    if (/^the /.test(rest) && (m = this.exact.get(rest.slice(4)))) { this.kept = 0; return lead + m.v; }
-    return null;
+    if (/^the /.test(rest) && (m = this.exact.get(rest.slice(4)))) keep(lead + m.v, 0);
+    return end();
   };
   Book.prototype.rest = function (x) { return this.left.get(norm(x)) || 0; };      // letters a text kept in English
+  Book.prototype.english = function (x) { return this.text(x) === x ? letters(x) : this.rest(x); };       // how much of a text would stay so
   Book.prototype.look = function (s, key, depth) {
     var r = this.edges(key, depth, true), best = r, least = r === null ? Infinity : this.kept;
     if (least === 0) return r;
@@ -177,39 +193,64 @@
     for (var i = 0; i < SEP.length && least > 0; i++) {
       var str = i ? key : s, parts = str.split(SEP[i]);
       cut(parts);
-      if (parts.length > 3 && least > 0) cut([parts[0], parts[1], parts.slice(2).join('')]);      // only at the first
+      if (key.length > 600 && best !== null) break;             // a long one: the first cut that says something
+      if (parts.length > 3 && key.length <= 600 && least > 0) cut([parts[0], parts[1], parts.slice(2).join('')]);      // only at the first
     }
     if (least > 0 && /<\d/.test(key)) cut(key.split(/(<\/?\d+\/?>)/));        // a hole that took in some tags
-    if (best !== null) return best;
-    if ((r = this.edges(key, depth)) !== null) { this.left.set(key, this.kept); return r; }
-    return null;
+    if (least > 0 && (r = this.edges(key, depth)) !== null && this.kept < least) { this.left.set(key, this.kept); return r; }
+    return best;
   };
   if (!isPage) { module.exports = { Book: Book, norm: norm }; return; }
 
   // ── the choice ────────────────────────────────────────────────────────────
-  function get() { try { var v = localStorage.getItem(KEY); return LANGS[v] ? v : 'en'; } catch (e) { return 'en'; } }
+  function chosen() { try { var v = localStorage.getItem(KEY); return HTML_LANG[v] ? v : null; } catch (e) { return null; } }      // null: nobody chose here
+  function get() { return chosen() || 'en'; }
   function store(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } }
   var lang = get(), book = new Book(), root = document.documentElement, castle = /^\/castle(\/|$)/.test(location.pathname);
-  function set(v, quiet) {
-    if (!LANGS[v] || v === get()) return;
-    store(v);
-    if (!quiet) document.dispatchEvent(new CustomEvent('his-lang', { detail: v }));
-    setTimeout(function () { location.reload(); }, quiet ? 0 : 400);      // time for the account to be told
+  // Someone chose `v`: the page loads again in it, once the account (if there is one) has it
+  function set(v) {
+    if (!HTML_LANG[v] || v === get()) return Promise.resolve();
+    store(v); keep(WAIT, (me ? me.id : '') + ':' + v);
+    var again = function () { if (get() === v) location.reload(); again = function () {}; };      // nothing kept (private mode): no use
+    setTimeout(function () { again(); }, 5000);                    // the save is taking too long: the next page tries again
+    return tell(v).then(function () { again(); });
   }
-  function pickers() {
-    document.querySelectorAll('select[data-lang-pick]').forEach(function (sel) {
-      if (sel.dataset.wired) return; sel.dataset.wired = '1';
-      Object.keys(LANGS).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = LANGS[k]; o.lang = HTML_LANG[k]; sel.appendChild(o); });
-      sel.value = lang; sel.setAttribute('translate', 'no');
-      sel.addEventListener('change', function () { set(sel.value); });
-    });
+
+  // The account keeps the choice too (users.lang_pref; null: never chose). A choice made here waits in WAIT,
+  // "<user id>:<lang>" (no id: made before signing in), until the account has it: while it waits the account's
+  // older answer does not undo it, and it is sent again on the next page if the save was lost with this one.
+  var WAIT = KEY + '_unsaved', me = null;
+  function keep(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function tell(v) {
+    if (!me) return Promise.resolve();
+    var mine = me.id + ':' + v;
+    return Promise.resolve(me.save(v)).then(function () { if (waiting() === mine || waiting() === ':' + v) keep(WAIT, null); }, function () { /* the next page tries again */ });
+  }
+  function waiting() { try { return localStorage.getItem(WAIT) || ''; } catch (e) { return ''; } }
+  // After sign-in (and with no id after signing out): the account's choice, and how to save one, which must survive a reload.
+  function account(id, saved, save) {
+    me = id ? { id: String(id), save: save } : null; if (!me) return;
+    var w = /^(\d*):(\w+)$/.exec(waiting());
+    if (w && w[2] === get() && w[2] !== saved && (w[1] === me.id || !w[1] && !saved)) { tell(w[2]); return; }
+    keep(WAIT, null);
+    sync(saved);
+  }
+  // The page takes the account's language and reloads, at most once in a tab for one choice: window.name lives through
+  // the reload, and a second reload for the same choice needs the browser to have held it in between.
+  function sync(v) {
+    if (!HTML_LANG[v]) return;                         // never chose: the browser's language stays
+    var tag = 'his-lang:' + v;
+    if (v === get()) { if (window.name === tag) window.name = ''; return; }
+    if (window.name === tag) return;
+    store(v); if (get() !== v) return;                 // nothing is kept here (private mode): no use reloading
+    window.name = tag;
+    setTimeout(function () { location.reload(); }, 0);
   }
   var api = window.I18N = {
     lang: lang, set: set, t: function (s) { return lang === 'en' ? s : book.text(String(s)); },
-    sync: function (v) { if (v && LANGS[v] && v !== get()) set(v, true); },       // the account's choice after sign-in
+    chosen: chosen, sync: sync, account: account,
     game: function () {}, protect: function () {},
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pickers); else pickers();
   if (lang === 'en') return;
   root.lang = HTML_LANG[lang];
 
@@ -296,7 +337,10 @@
     els.forEach(function (e) { if (ATOM[e.tagName]) element(e); else attrs(e); });        // a button inside a span
     if (texts.every(function (t) { return isDone(t) || !/[A-Za-z]{2}/.test(t.data); })) return;
     if (texts.some(function (t) { return isDone(t) && /\p{L}/u.test(t.data); })) els = [];      // part of it changed: only that part
-    var t = els.length ? book.edges(norm(s), 0) : null;
+    var t = els.length ? book.edges(norm(s), 0, true) : null, half = book.kept;
+    if (els.length && (t === null || half > 0)) { var t2 = book.edges(norm(s), 0); if (t2 !== null && (t === null || book.kept < half)) { t = t2; half = book.kept; } }
+    // a small pattern can match the lot and leave more in English than its pieces would, one by one
+    if (t !== null && half > 0 && texts.reduce(function (n, x) { return n + book.english(x.data); }, 0) < half) t = null;
     if (t !== null && els.every(function (e, i) { return t.indexOf('<' + (i + 1) + '>') >= 0 || t.indexOf('<' + (i + 1) + '/>') >= 0; })) {
       var parent = nodes[0].parentNode, after = nodes[nodes.length - 1].nextSibling;
       nodes.forEach(function (x) { parent.removeChild(x); });
@@ -356,11 +400,12 @@
     return (loaded[scope] = fetch('/static/i18n/' + lang + '/' + scope + '.json?v=' + VERSION).then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) { book.add(d, rank); gen++; }).catch(function () { delete loaded[scope]; }));
   }
-  var VERSION = '1';
+  var VERSION = '2';
   api.protect = function (names) { (names || []).forEach(function (n) { n = n && norm(String(n)); if (n && !book.names.has(n)) { book.names.add(n); book.cache.clear(); } }); };
   api.game = function (code) {
-    if (loaded[code] || !/^(tm|ie|cos|pip)$/.test(code || '')) return;
-    Promise.all([load(code, 1), code === 'pip' ? null : load('cards-' + code, 1)]).then(function () { if (obs) all(); });
+    if (!/^(tm|ie|cos|pip)$/.test(code || '')) return;
+    if (loaded[code]) return loaded[code];
+    return Promise.all([load(code, 1), code === 'pip' ? null : load('cards-' + code, 1)]).then(function () { if (obs) all(); });
   };
   root.classList.add('i18n-wait');           // no flash of English while the dictionary comes (style in this file)
   var st = document.createElement('style'); st.textContent = '.i18n-wait body{visibility:hidden}'; document.head.appendChild(st);

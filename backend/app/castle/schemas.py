@@ -121,6 +121,7 @@ class CastleMeOut(BaseModel):
     display_name: str
     role: str
     theme_pref: str = "auto"
+    lang_pref: Optional[str] = None      # None: never chosen
 
 
 class CastleUserOut(BaseModel):

@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=134';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=135';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
 import { renderIeMap, ieBusy } from './ie-map.js?v=33';
 import { renderIeImpulse } from './ie-impulse.js?v=15';
@@ -275,6 +275,7 @@ qs('#login-form').addEventListener('submit', async (e) => {
 qs('#logout-btn').addEventListener('click', async () => {
   await CastleAPI.logout();
   currentUser = null;
+  if (window.I18N) I18N.account(null);
   qs('#login-email').value = '';
   qs('#login-password').value = '';
   qs('#app-shell').hidden = true;
@@ -2165,7 +2166,8 @@ async function loadGameDetail(gameId, opts = {}) {
     }
     if (window.I18N) {               // the page's language (static/js/i18n.js): this game's dictionary; names are not translated
       I18N.protect([game.name, ...game.players.map(p => p.user_name)]);
-      I18N.game(game.game_type_code);
+      await I18N.game(game.game_type_code);          // (nothing to wait for in English, nor the second time)
+      if (_gen !== _loadGen && String(gameId) === String(currentGameId)) return;
     }
     applyTmShell(game);             // TM: the page as one table (tm-shell.js)
     // Await the map load first: power colours and key/fortress counts read
@@ -7950,7 +7952,7 @@ function renderInfoPanel(game, deckState) {
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${handAuto ? `<strong>${newCards}</strong>` : `<input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" />`}</td>
-      <td class="text-muted text-xs" style="white-space:nowrap">${held}h + <strong>${newCards}</strong>new = ${total}</td>`;
+      <td class="text-muted text-xs" style="white-space:nowrap">${held}h + <strong>${newCards}</strong> new = ${total}</td>`;
     hsTbody.appendChild(tr);
   }
   if (!handAuto) qs('#save-hs-btn', handDiv).addEventListener('click', async () => {
@@ -13889,6 +13891,7 @@ function showApp() {
   if (currentUser.role === 'admin') qs('#nav-admin').hidden = false;
   // the colour scheme lives on the account, shared with the hub
   if (window.HISTheme) HISTheme.sync(currentUser.theme_pref);
+  if (window.I18N) I18N.account(currentUser.id, currentUser.lang_pref, CastleAPI.setLang);    // and the language (i18n.js)
   const pick = qs('#castle-theme');
   if (pick && window.HISTheme) {
     pick.value = HISTheme.get();

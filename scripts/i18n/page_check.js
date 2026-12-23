@@ -9,8 +9,10 @@ const [lang = 'pseudo', dir] = process.argv.slice(2), ROOT = path.join(__dirname
 const port = 8800 + Math.floor(process.pid % 90), man = path.join(require('os').tmpdir(), `i18n-${port}.json`);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
+  try { fs.unlinkSync(man); } catch {}
   const srv = spawn(process.env.PYTHON || 'python3', [path.join(ROOT, 'e2e/castle/serve.py'), '--port', port, '--manifest', man], { cwd: path.join(ROOT, 'e2e/castle'), stdio: 'ignore' });
   let M; for (let i = 0; i < 120 && !M; i++) { await sleep(500); try { M = JSON.parse(fs.readFileSync(man)); if (!(await fetch(M.base_url + '/health')).ok) M = null; } catch { M = null; } }
+  if (!M) { srv.kill(); throw new Error('the test server did not start: is PYTHON the one with the backend installed?'); }
   const browser = await chromium.launch();
   const pages = [...Object.keys(M.games).flatMap(g => [[`${g} player`, `/castle/games/${M.games[g].id}`, 'p1'], [`${g} moderator`, `/castle/games/${M.games[g].id}`, 'admin']]),
     ...['', 'all', 'manifest', 'new'].map(p => [`castle/${p}`, `/castle/${p}`, 'admin']), ...['ranking', 'games', 'tournaments', 'stats', 'achievements', 'help', 'links', 'profile', 'lobby', 'admin'].map(p => [`hub/${p}`, '/' + p, 'admin'])];

@@ -74,6 +74,7 @@ const API = {
     update:          (id, body)       => apiFetch(`/api/users/${id}`, { method: "PUT",  body }),
     delete:          (id)             => apiFetch(`/api/users/${id}`, { method: "DELETE" }),
     updateMyProfile: (body)           => apiFetch("/api/users/me/profile", { method: "PATCH", body }),
+    setLang:         (lang_pref)      => apiFetch("/api/users/me/profile", { method: "PATCH", body: { lang_pref }, keepalive: true }),   // the page reloads meanwhile
   },
   games: {
     list:         (skip=0, limit=100, game=null, userId=null, tournamentId=null, status=null, moderatorId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}${tournamentId ? "&tournament_id="+tournamentId : ""}${status ? "&status="+status : ""}${moderatorId ? "&moderator_id="+moderatorId : ""}`),

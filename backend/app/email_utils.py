@@ -22,32 +22,9 @@ import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
+from .email_texts import password_reset, welcome
+
 logger = logging.getLogger(__name__)
-
-
-def _build_email_content(to_email: str, display_name: str, reset_url: str, from_addr: str):
-    subject = "Here I Stand – Password Reset"
-    text = (
-        f"Hi {display_name},\n\n"
-        f"Reset your password here:\n{reset_url}\n\n"
-        "This link expires in 1 hour."
-    )
-    html = f"""
-<html><body style="font-family:Arial,sans-serif;color:#333;max-width:500px;margin:auto">
-  <h2 style="color:#8a6820">Here I Stand – Password Reset</h2>
-  <p>Hi <strong>{display_name}</strong>,</p>
-  <p>Someone requested a password reset for your account. Click the button below:</p>
-  <p style="margin:2rem 0">
-    <a href="{reset_url}"
-       style="background:#8a6820;color:#fff;padding:12px 24px;border-radius:4px;text-decoration:none;font-weight:bold">
-      Reset my password
-    </a>
-  </p>
-  <p style="color:#999;font-size:0.85rem">
-    This link expires in 1 hour. If you didn't request this, ignore this email.
-  </p>
-</body></html>"""
-    return subject, text, html
 
 
 def _send_via_resend(api_key: str, from_addr: str, to_email: str,
@@ -114,7 +91,7 @@ def _send_via_smtp(host: str, port: int, user: str, password: str,
         return False
 
 
-def send_password_reset_email(to_email: str, token: str, display_name: str) -> bool:
+def send_password_reset_email(to_email: str, token: str, display_name: str, lang=None) -> bool:
     app_url   = os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
     reset_url = f"{app_url}/?reset_token={token}"
 
@@ -126,7 +103,7 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
         or ""
     )
 
-    subject, text, html = _build_email_content(to_email, display_name, reset_url, from_addr)
+    subject, text, html = password_reset(display_name, reset_url, lang)
 
     # --- Mode 1: Resend HTTP API ---
     resend_key = os.getenv("RESEND_API_KEY") or (
@@ -157,7 +134,7 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
                           to_email, subject, text, html)
 
 
-def send_welcome_email(to_email: str, display_name: str, set_password_url: str) -> bool:
+def send_welcome_email(to_email: str, display_name: str, set_password_url: str, lang=None) -> bool:
     """Send a welcome email to a newly approved member with a link to set their password."""
     from_addr = (
         os.getenv("RESEND_FROM")
@@ -166,32 +143,7 @@ def send_welcome_email(to_email: str, display_name: str, set_password_url: str) 
         or ""
     )
 
-    subject = "Welcome to the IHISF Community Hub"
-    text = (
-        f"Hi {display_name},\n\n"
-        f"Great news — your registration request has been approved!\n\n"
-        f"You can now set your password and sign in to the IHISF Community Hub:\n"
-        f"{set_password_url}\n\n"
-        f"This link expires in 7 days. If you have any questions, contact an administrator.\n\n"
-        f"Welcome to the community!"
-    )
-    html = f"""
-<html><body style="font-family:Arial,sans-serif;color:#333;max-width:500px;margin:auto">
-  <h2 style="color:#8a6820">Welcome to the IHISF Community Hub</h2>
-  <p>Hi <strong>{display_name}</strong>,</p>
-  <p>Great news — your registration request has been <strong>approved</strong>!</p>
-  <p>Click the button below to set your password and access the community hub:</p>
-  <p style="margin:2rem 0">
-    <a href="{set_password_url}"
-       style="background:#8a6820;color:#fff;padding:12px 24px;border-radius:4px;text-decoration:none;font-weight:bold">
-      Set my password
-    </a>
-  </p>
-  <p style="color:#999;font-size:0.85rem">
-    This link expires in 7 days. If you have any questions, please contact an administrator.
-  </p>
-  <p>Welcome to the community!</p>
-</body></html>"""
+    subject, text, html = welcome(display_name, set_password_url, lang)
 
     # --- Mode 1: Resend HTTP API ---
     resend_key = os.getenv("RESEND_API_KEY") or (

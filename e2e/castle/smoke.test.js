@@ -1172,3 +1172,31 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
     });
   });
 }
+
+// The languages (static/js/i18n.js): the page in Spanish and in Chinese, with what the players wrote,
+// their names and the values of the lists as they were.
+describe('languages', { concurrency: true }, () => {
+  for (const [lang, mine, dice] of [['es', 'Mis partidas', '¡Tirar!'], ['zh', '我的对局', '掷骰']]) {
+    test(`tm in ${lang}: translated, names and messages left alone`, async (t) => {
+      const text = `The deck and the hand (${lang})`;
+      await api('p2', 'POST', `/games/${M.games.tm.id}/message`, { message: text });
+      const ctx = await openGame(t, 'p1', 'tm');
+      let failed = true;
+      try {
+        const values = () => ctx.page.evaluate(() => [...document.querySelectorAll('select:not([data-lang-pick]) option')].map(o => o.value).join('|'));
+        const before = await values();
+        await ctx.page.evaluate(l => localStorage.setItem('his_lang', l), lang);
+        await ctx.page.reload();
+        await settle(ctx.page, 'tm', 'p1');
+        await ctx.page.waitForFunction(m => document.body.innerText.includes(m), mine, { timeout: SETTLE_MS });
+        await ctx.page.waitForFunction(x => document.querySelector('#log-entries').textContent.includes(x), text, { timeout: SETTLE_MS });
+        assert.match(await ctx.page.locator('#players-tbody').textContent(), /p2 Test/);
+        assert.equal(await values(), before, 'the values the page sends are the English ones');
+        assert.ok((await ctx.page.locator('body').textContent()).includes(dice));
+        await ctx.page.waitForLoadState('networkidle', { timeout: SETTLE_MS });
+        assert.deepEqual(ctx.problems, [], 'the page reported errors');
+        failed = false;
+      } finally { await ctx.done(failed); }
+    });
+  }
+});

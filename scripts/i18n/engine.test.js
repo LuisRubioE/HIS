@@ -1,4 +1,4 @@
-// node --test scripts/i18n/
+// node --test scripts/i18n/*.test.js
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
 const vm = require('vm'), fs = require('fs'), path = require('path');
@@ -61,4 +61,8 @@ test('the extractor reads HTML as the page does', () => {
 });
 test('a broken translation is refused', () => {
   assert.ok(problem('es', 'Turn {0}', 'Turno')); assert.ok(problem('es', '<1>a</1> b', 'b')); assert.equal(problem('es', 'Turn {0}', 'Turno {0}'), null);
+});
+test('a long text is quick', () => {
+  const b = new m.exports.Book(), d = {}; for (let n = 0; n < 200; n++) d[`{0} moves {1} to {2}, and {3} takes part ${n} of {4}`] = '{0} {1} {2} {3} {4}';
+  b.add(d, 0); const t = Date.now(); b.text('France moves an army to Milan, and nobody takes part 7 in it; '.repeat(60)); assert.ok(Date.now() - t < 2000);
 });

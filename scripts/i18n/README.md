@@ -24,3 +24,9 @@ Then raise `VERSION` in `i18n.js` and its `?v=` in both `index.html`.
 - `{0}`, `{1}`: what the code puts there. All must appear in the translation, in any order. What fills them is translated too.
 - `{1?a|b}`: `a` when `{1}` is not empty, else `b`. For English plurals: `{0} card{1}` → `{0} carta{1?s|}`; Chinese: `{0} 张牌{1?|}`.
 - `<1>…</1>`, `<2/>`: bold, a link, an icon. The same tags must appear; the sentence round them may turn.
+
+## The account, the notifications and the emails
+- The choice is kept on the account (`users.lang_pref`, empty until chosen); `I18N.account` in `i18n.js` joins it with the
+  browser's (`account.test.js`: no save lost in the reload, no reload loop).
+- `backend/app/i18n.py` follows the same rules as `Book` in `i18n.js`, for the push notifications: change the two together.
+- The two emails to members have their own small tables in `backend/app/email_texts.py`. The admin's emails are in English.

@@ -961,4 +961,9 @@
 "Off-board Support has been rolled this year",
 ", {0} short",
 "{0} {1}: {2} econ ({3} → {4}){5}",
-"Off-board Support: {0}"]
+"Off-board Support: {0}",
+"levant",
+"eastern",
+"southern",
+"western",
+"Available mercenaries by theater (the TTS pools are placed on the map; check them against the guide): Anatolian: one each of Cuman Veteran Professional Missile Cavalry (Sunni), Turkoman Professional Missile Cavalry (Sunni), Turkoman Professional Missile Cavalry (other), Norman Veteran Heavy Cavalry (Latin), Hungarian Professional Infantry (Latin), Bulgar Militia Infantry (Orthodox), Armenian Veteran Heavy Infantry (Armenian); two Merchants Militia Naval (no religion); Levantine: one each of Turkoman Veteran Professional Cavalry (Sunni), Kurds Veteran Professional Infantry (Sunni), Kurds Professional Infantry (Shia), Bedouin Veteran Militia Cavalry (Shia), Azabs Veteran Heavy Cavalry (Armenian), Merchants Militia Naval (no religion), Engineer (Armenian); Sinai: one each of Sudanese Professional Infantry (Other), Bedouin Veteran Militia Infantry (Shia), Bedouin Veteran Militia Cavalry (Shia), Bedouin Veteran Professional Cavalry (Shia), Armenians Veteran Heavy Infantry (Armenian), Merchants Militia Naval (no religion); two Sudanese Veteran Professional Infantry (Other)."]
