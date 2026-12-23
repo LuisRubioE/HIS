@@ -802,7 +802,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
     7. El texto del catálogo (el código) y las cartas impresas del módulo difieren en IE-205, IE-213, IE-221 e
        IE-238 (las impresas cuentan bases navales y Two Power Standard pide «la suma de los dos siguientes»):
        manda el catálogo, que parece la versión posterior; confirmar.
-    8. IE-222 no tiene imagen: se le dan 3 PV como a las otras cinco Peace in Our Time.
+    8. ~~IE-222 no tiene imagen: se le dan 3 PV~~ Resuelto (22 dic): la carta impresa dice 3 PV.
     9. El tope de 3 NG puntuables y completar hasta 3 en el estallido (25.5) no se hacen solos: se puntúan los
        NG que haya en la mano.
 
