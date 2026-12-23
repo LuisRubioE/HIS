@@ -2651,6 +2651,19 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 @media (max-width: 700px) {
   #ie-board-section:is(:fullscreen, .map-max) .ie-place-panel { top: auto; bottom: .5rem; left: .5rem; right: .5rem; width: auto; max-height: 45vh; }
 }
+/* the straits and canals box: it folds to its head; on a full-screen map it floats at the top right corner
+   out of the map's way, as the place panel does at the left */
+#ie-passage .ie-passage-head { cursor: pointer; user-select: none; }
+#ie-passage .ie-passage-fold { display: inline-block; width: .9em; color: var(--ink-faint); }
+#ie-passage.is-folded .ie-passage-body { display: none; }
+#ie-board-section:is(:fullscreen, .map-max) #ie-passage {
+  position: absolute; top: 3.2rem; right: .9rem; z-index: 5; width: min(380px, calc(100vw - 2rem)); margin: 0;
+  max-height: calc(50vh - 2rem); overflow: auto; box-shadow: 0 10px 30px rgba(20, 12, 4, .35);
+}
+#ie-board-section:is(:fullscreen, .map-max) #ie-passage.is-folded { width: auto; max-width: min(380px, calc(100vw - 2rem)); }
+@media (max-width: 700px) {
+  #ie-board-section:is(:fullscreen, .map-max) #ie-passage { top: 2.8rem; right: .5rem; width: min(300px, calc(100vw - 1rem)); }
+}
 #ie-board-section:is(:fullscreen, .map-max) .ie-place-panel .tm-lbl { min-width: 6.5rem; }
 #ie-board-section:is(:fullscreen, .map-max) .ie-acts-nolbl { flex-basis: 6.5rem; }
 

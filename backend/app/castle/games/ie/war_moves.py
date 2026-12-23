@@ -1380,6 +1380,8 @@ def after_land_battle(db, game, bst: dict, uid, uname, cancelled: bool = False) 
             w = WarWorld(game.game_variables, who, game.current_turn or 1, None, war)
     advanced = [m.get("type") for m in w.markers if m.get("space") == dfn and w.group(m.get("type")) in LAND
                 and w.ctl.unit_power(m) in w.ours]
+    from . import war_left as LEFT                  # 19.11: ships in the port the attacker advanced into
+    notes += LEFT.after_battle(c, war, bst)
     nm = w.name(dfn)
     if res.get("victor") == "att" and res.get("decisive") and att != dfn and advanced and not imp.get("extra_used"):
         imp.pop("battle", None)

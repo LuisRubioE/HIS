@@ -1,7 +1,7 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=134';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
-import { renderIeMap, ieBusy } from './ie-map.js?v=32';
-import { renderIeImpulse } from './ie-impulse.js?v=14';
+import { renderIeMap, ieBusy } from './ie-map.js?v=33';
+import { renderIeImpulse } from './ie-impulse.js?v=15';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';

@@ -15,7 +15,7 @@
   2. K-3 (5.6.2): at the start of each power's war impulse, each of its stacks with no LoC
      (loc.broken) loses a step. With "war" in ie_auto the server takes it (the strongest army
      first, battle.auto_plan); without it the journal says which stacks the table reduces.
-     The -1 in battle and the support it cannot give are still typed in by the table.
+     The -1 in battle and the support it cannot give: war_left.py (with "war" in ie_auto).
   3. The reserves deployed in a war (war_deploy) carry reserve: true; 5c's demobilization
      sends them home (17.0, H-40). That mark is war_moves' (one line in _apply_move).
   4. The war budget and initiative markers (14.3): with "war" in ie_auto, each player's
@@ -223,7 +223,7 @@ def _k3(db, game, uid, uname) -> None:
                                     [s["space"] for s in stacks if s["space"] in b.spaces or s["space"] in b.seas])
         _save_markers(db, game, markers)
         text = (f"{_cap(_who(p))}'s war impulse begins: its stacks with no LoC lose a step (5.6.2, K-3): "
-                + "; ".join(done) + "; they fight at -1 and give no support (the table types it in)")
+                + "; ".join(done) + "; they fight at -1 and give no support (the battle reads it, war_left)")
     else:
         text = (f"{_cap(_who(p))}'s war impulse begins: its stacks in {', '.join(names)} trace no LoC (5.6.2, K-3): "
                 "each loses a step now (the table takes it), fights at -1 and gives no support")
