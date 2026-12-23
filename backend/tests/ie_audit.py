@@ -5,7 +5,7 @@ that the server accepts, or a hand that leaks. The skeleton of phase IE-1: it pl
 and passes; IE-2b places and removes influence and diplomacy, works the MPIT, makes
 and breaks minor alliances and takes Austria's special actions (all in "enforce");
 IE-2a makes it build (recruit, fleets, forts, EFs) from its menu and from
-the map's place panel; IE-5 will make it declare wars.
+the map's place panel; IE-5b makes it play a war's maneuver to its end (war_only).
 
     cd backend && python -m tests.ie_audit --games 2 --turns 3 [--seed 1] [--synthetic]
 
@@ -49,9 +49,11 @@ INFLUENCE = {"influence_place", "diplomacy_place", "influence_remove", "diplomac
              "minor_alliance_remove", "au_grant_rights", "au_citizenship", "au_incorporate"}     # IE-2b
 
 
-def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: dict, max_steps: int = 400) -> dict:
+def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: dict, max_steps: int = 400,
+         war_only: bool = False) -> dict:
     """Play `turns` turns of game gid. api(who, method, path, **kw) -> response;
-    who is "admin" (the moderator) or a seat ("p1".."p6"). Returns the stats."""
+    who is "admin" (the moderator) or a seat ("p1".."p6"). Returns the stats.
+    war_only: play the war in its maneuver (IE-5b) to its end, and stop there."""
     stats = collections.Counter()
 
     def find(kind, msg):
@@ -319,6 +321,155 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             stats[f"move:{kind}"] += 1
         return True
 
+    def war_step(st) -> bool:
+        """IE-5b: one step of a war in its maneuver, from the war's own menu and the map's
+        panel (each target's verdict is the POST's, P1), with probes of what they refuse.
+        A land battle is fought to its end with the defaults; a naval battle the war starts
+        is called off by its attacker (the naval battles have their own tests)."""
+        war = st["war"]
+        gv = game().get("game_variables") or {}
+        if gv.get("ie_battle"):
+            b = call("admin", "GET", f"/games/{gid}/ie/land-battle").json().get("battle") or {}
+            if b.get("step") in ("att", "def"):
+                who = b["attacker"] if b["step"] == "att" else (b.get("def_player") or b.get("main_defender"))
+                r = call("admin", "POST", f"/games/{gid}/ie/land-battle/declare", json={"support": {}, "extra": 0},
+                         params={"faction": who})
+            else:
+                r = call("admin", "POST", f"/games/{gid}/ie/land-battle/answer", json={},
+                         params={"faction": b.get("answering") or b.get("attacker")})
+            if r.status_code >= 300:
+                find("STUCK", f"the war's land battle: {r.text[:160]}")
+                return False
+            stats["war_battle_steps"] += 1
+            return True
+        if gv.get("ie_naval"):
+            nb = gv["ie_naval"]
+            r = call(seat.get(nb.get("attacker")) or "admin", "POST", f"/games/{gid}/ie/naval-battle/cancel",
+                     params={"faction": nb.get("attacker")})
+            if r.status_code >= 300:
+                r = call("admin", "POST", f"/games/{gid}/ie/naval-battle/cancel")
+            if r.status_code >= 300:
+                find("STUCK", f"the war's naval battle: {r.text[:160]}")
+                return False
+            stats["war_naval_battles"] += 1
+            return True
+        t = war.get("turn_of")
+        actor = t if t in POWERS else war.get("attacker")
+        s_wait = seq().get("waiting") or {}
+        if t and actor not in (s_wait.get("who") or []) and t in POWERS:
+            find("STUCK", f"the war waits for {s_wait.get('who')} but it is {t}'s war impulse")
+        if t is None:
+            m = call(seat[war["attacker"]], "GET", f"/games/{gid}/ie/war", params={"faction": war["attacker"]}).json()
+            o = next((o for o in m.get("options", []) if o["kind"] == "war_end" and o["ok"]), None)
+            if o is None:
+                find("STUCK", "every power in the war passed and nobody may end it")
+                return False
+            take(war["attacker"], o)
+            return True
+        extra = {} if t in POWERS else {"for": t}
+        # ILLEGAL: another power's war action out of turn, in "enforce"
+        other = next((p for p in (war.get("initiative") or []) if p in POWERS and p != actor), None)
+        if other and rnd.random() < 0.2:
+            r = act(other, "war_jno")
+            if r.status_code < 300:
+                find("ILLEGAL", f"{other}: a war action out of turn was accepted")
+            stats["war_probes"] += 1
+        m = call(seat[actor], "GET", f"/games/{gid}/ie/war", params={"faction": actor}).json()
+        opts = [o for o in m.get("options", []) if o["ok"]]
+        imp = war.get("impulse") or {}
+        mine = imp.get("power") == t
+        if mine and (rnd.random() < 0.4 or imp.get("extra")):
+            o = next((o for o in opts if o["kind"] == "war_done"), None)
+            if o:
+                take(actor, o)
+                stats["war_done"] += 1
+                return True
+        counter_mix()
+        ms = gv.get("ie_markers") or []
+        places = sorted({x.get("space") for x in ms if isinstance(x, dict)
+                         and (_pieces.get(x.get("type")) or {}).get("power") == t
+                         and (_pieces.get(x.get("type")) or {}).get("group") in ("army", "ec", "ef", "naval")
+                         and not str(x.get("space") or "").startswith("pd.")})
+        if imp.get("extra"):
+            places = [imp["extra"]["space"]]
+        for place in rnd.sample(places, min(3, len(places))):
+            info = call(seat[actor], "GET", f"/games/{gid}/ie/war/place",
+                        params={"faction": actor, "place": place, **({"for": t} if extra else {})}).json()
+            if not info.get("on"):
+                continue
+            bats = [b for b in info.get("battles", []) if b["ok"]]
+            if bats and rnd.random() < 0.4:
+                b = rnd.choice(bats)
+                r = act(actor, "war_battle", **{"from": place, "to": b["to"]}, **extra)
+                if r.status_code >= 300 and r.status_code < 500:
+                    find("MENU", f"{actor}: a lit war battle {place}->{b['to']} was refused: {r.text[:160]}")
+                else:
+                    stats["war:battle"] += 1
+                return True
+            res = [x for x in info.get("reserves", []) if x["ok"]]
+            if res and rnd.random() < 0.3:
+                r = act(actor, "war_deploy", to=place, picks=res[0]["picks"], **extra)
+                if r.status_code >= 300 and r.status_code < 500:
+                    find("MENU", f"{actor}: a lit deployment to {place} was refused: {r.text[:160]}")
+                else:
+                    stats["war:deploy"] += 1
+                return True
+            if not info.get("modes"):
+                continue
+            kind = rnd.choice(info["modes"])
+            if mine and imp.get("kind") in ("war_rail", "war_naval") and imp["kind"] in info["modes"]:
+                kind = imp["kind"]
+            units = [u for u in info["units"] if (u["group"] == "naval") == (kind == "war_naval")]
+            picks = [u["type"] for u in units for _ in range(u["n"])]
+            if kind == "war_naval":
+                land = [u["type"] for u in info["units"] if u["group"] in ("army", "ec", "ef")]
+                if land and rnd.random() < 0.3:
+                    picks.append(rnd.choice(land))
+            q = {"faction": actor, "kind": kind, "from": place, "picks": json.dumps(picks), **({"for": t} if extra else {})}
+            ts = call(seat[actor], "GET", f"/games/{gid}/ie/war/targets", params=q).json().get("targets") or []
+            bad = [x for x in ts if not x["ok"]]
+            if bad and rnd.random() < 0.4:              # ILLEGAL: what the map refuses stays refused, for the same reason
+                x = rnd.choice(bad)
+                r = act(actor, kind, **{"from": place, "to": x["to"], "picks": picks}, **extra)
+                if r.status_code < 300:
+                    find("ILLEGAL", f"{actor}: a refused {kind} {place}->{x['to']} was accepted ({x['why']})")
+                    return True
+                if r.json().get("detail") != x["why"]:
+                    find("MENU", f"{actor}: {kind} refused with another reason: {r.json().get('detail')} / {x['why']}")
+                stats["war_probes"] += 1
+            good = [x for x in ts if x["ok"]]
+            if not good:
+                continue
+            x = rnd.choice(good)
+            r = act(actor, kind, **{"from": place, "to": x["to"], "picks": picks}, **extra)
+            if r.status_code >= 300 and r.status_code < 500:
+                find("MENU", f"{actor}: a lit {kind} {place}->{x['to']} was refused: {r.text[:160]}")
+            else:
+                stats[f"war:{kind}"] += 1
+            return True
+        for k in ("war_done", "war_pass", "war_jno"):
+            o = next((o for o in opts if o["kind"] == k), None)
+            if o:
+                take(actor, dict(o, args=dict(o["args"], **extra)))
+                stats[f"war:{k}"] += 1
+                return True
+        find("STUCK", f"{t}'s war impulse: nothing it may do ({[o.get('why') for o in m.get('options', [])][:3]})")
+        return False
+
+    if war_only:
+        for _ in range(max_steps):
+            s = seq()
+            check(s)
+            war = s["seq"].get("war") or {}
+            if war.get("stage") != "maneuver":
+                stats["war_stage"] = war.get("stage")
+                break
+            if not war_step(s["seq"]):
+                break
+        else:
+            find("STUCK", f"the war did not end in {max_steps} steps")
+        return dict(stats)
+
     start = game()["current_turn"]
     for _turn in range(turns):
         t = game()["current_turn"]
@@ -335,6 +486,10 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if st.get("pending"):
                 p = st["pending"][0]
                 take(p["who"], {"kind": "event_resolved", "args": {"card": p.get("card")}})
+                continue
+            if (st.get("war") or {}).get("stage") == "maneuver":      # IE-5b: the war's maneuver
+                if not war_step(st):
+                    break
                 continue
             if st.get("war"):           # played by hand until IE-5: the declarer says it is over
                 take(st["war"]["attacker"], {"kind": "war_over", "args": {}})
@@ -465,7 +620,7 @@ def new_game(api, users, seat, enforce: bool = True, name: str = "ie audit") -> 
     if enforce:
         api("admin", "POST", f"/games/{gid}/ie/seq/switch",
             json={"rules": {"order": "enforce", "cp": "enforce", "influence": "enforce", "build": "enforce",
-                             "move": "enforce"}}).raise_for_status()
+                             "move": "enforce", "war": "enforce"}}).raise_for_status()
     return gid
 
 

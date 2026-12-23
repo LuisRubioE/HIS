@@ -74,7 +74,10 @@ def _who(gv, st) -> Optional[str]:
     return None
 
 
-def start(db, game, player, space: str, against: list, came_from: Optional[str], user_id, user_name) -> dict:
+def start(db, game, player, space: str, against: list, came_from: Optional[str], user_id, user_name,
+          no_avoid: bool = False) -> dict:
+    """no_avoid: ships displaced from their port attack and the defenders cannot avoid battle
+    (19.11; IE-5b, games/ie/war_moves.py)."""
     if game.game_type_code != "ie":
         raise ValueError("Naval battles are only available in Imperial Elegy")
     gv = dict(game.game_variables or {})
@@ -101,6 +104,8 @@ def start(db, game, player, space: str, against: list, came_from: Optional[str],
         raise ValueError("Where did the attackers come from?")
     st = {"space": space, "attacker": me, "against": against, "came_from": came_from, "turn": de._current_turn(db, game.id),
           "step": "intercept", "queue": [], "waiting": None, "intercepted": False, "failed_avoid": False, "decl": {}}
+    if no_avoid:
+        st["no_avoid"] = True
     du = N.ships(N.units(board, ms, space, dfn))
     st["main_defender"] = du[0]["power"] if du else against[0]
     if is_box:
@@ -122,7 +127,7 @@ def _next(db, game, gv, st, user_id, user_name) -> dict:
                 st["waiting"] = st["queue"].pop(0)
                 return _park(db, game, gv, st)
             st["step"], st["waiting"] = "avoid", None
-            st["queue"] = [] if st["intercepted"] else sorted(
+            st["queue"] = [] if st["intercepted"] or st.get("no_avoid") else sorted(
                 {N.owner(ms, u["power"]) for u in N.ships(N.units(board, ms, st["space"], dfn))} - {None},
                 key=lambda p: IE_PLAYERS.index(p))
             continue

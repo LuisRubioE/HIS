@@ -17,6 +17,7 @@ const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() 
 const MODES = ['off', 'warn', 'enforce'];
 const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances', build: 'Building (recruit, fleets, forts, EFs)',
   move: 'Movement and pacification',
+  war: 'War: the maneuver (march, rail, battles, the end)',
   vp: 'VP when the rules score (warn: journal; enforce: the VP track)' };
 
 let _busy = false;

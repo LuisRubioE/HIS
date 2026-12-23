@@ -679,6 +679,19 @@ const CastleAPI = {
       + `${to ? `&to=${encodeURIComponent(to)}` : ''}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
     return _request('GET', `/games/${gameId}/ie/move/targets${q}`);
   },
+  // IE-5b: the war's maneuver on the map (ie-war-moves.js; castle/routers/ie_war_moves.py)
+  async ieWar(gameId, faction = null) {
+    return _request('GET', `/games/${gameId}/ie/war${faction ? `?faction=${encodeURIComponent(faction)}` : ''}`);
+  },
+  async ieWarPlace(gameId, place, faction = null) {
+    const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+    return _request('GET', `/games/${gameId}/ie/war/place${q}`);
+  },
+  async ieWarTargets(gameId, { kind, from, picks, to = null }, faction = null) {
+    const q = `?kind=${encodeURIComponent(kind)}&from=${encodeURIComponent(from)}&picks=${encodeURIComponent(JSON.stringify(picks))}`
+      + `${to ? `&to=${encodeURIComponent(to)}` : ''}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+    return _request('GET', `/games/${gameId}/ie/war/targets${q}`);
+  },
   async iePassage(gameId) {
     return _request('GET', `/games/${gameId}/ie/passage`);
   },

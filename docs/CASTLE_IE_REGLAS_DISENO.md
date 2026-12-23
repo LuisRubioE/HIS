@@ -645,6 +645,71 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - el ejemplo del asalto anfibio.
 - **Salida**: tres guerras reales de staging completas sin intervención «a mano» del moderador, salvo las
   previstas.
+- **Avance del 22 de diciembre de 2026** (5b, la maniobra; falta unirla con 5a y 5c y la salida en staging):
+  - **Qué entró.** Con la guerra en `ie_seq["war"]` y su etapa `"maneuver"` (el contrato con 5a: `initiative`,
+    `turn_of`, `budget`, `passed`; 5b añade `impulse`, `knocked_out`, `jno`, `offer` y escribe `result` y la etapa
+    `"ended"`), cada potencia, en el orden de iniciativa, toma una acción de guerra por 1 PC de su presupuesto de
+    guerra (15.0, H-17) o pasa (sólo con presupuesto de 2 o menos); quien no tiene presupuesto pasa sola y, si
+    todas pasan seguidas, la guerra termina. Las acciones son acciones reales del servidor (`POST /ie/action`), con
+    su validador (P1) y una línea de diario cada una: `war_march` (15.2.4, H-23: dos espacios por conexiones
+    despejadas o uno por difíciles o severas; nunca a unidades enemigas, a un fuerte enemigo ni a un espacio
+    neutral; los rebeldes detienen; las menores aliadas mueven con la potencia, H-27; ocupación al terminar sola en
+    un espacio enemigo, H-26), `war_rail` (15.2.5, H-24: la mitad de la industria redondeada hacia arriba, Italia
+    cuenta 1; sólo por espacios amigos; nunca por conexión severa; un CE con su ejército no cuenta; varias pilas en
+    la misma acción hasta agotarla), `war_deploy` (15.2.3, H-22: de la caja de reserva a un espacio propio,
+    controlado u ocupado, del mapa principal con LdC sólo por tierra; entre 1 y 3), `war_naval` (15.2.1, H-20: el
+    movimiento naval de IE-4 que se detiene al entrar en una caja con enemigos; una base naval enemiga vacía se ocupa,
+    sus FE solas se eliminan, y los barcos siguen a una caja adyacente), `war_battle` (15.2.6, H-25, con la batalla
+    terrestre que ya existía: desde un espacio adyacente, contra rebeldes en el mismo espacio, o asalto anfibio
+    desde una caja, I-18, con −1 al atacante y a lo más 2 ejércitos; en un puerto vacío los ejércitos simplemente
+    desembarcan y ocupan; desde el Mediterráneo Oriental a Estambul se rechaza: primero los Dardanelos, I-19; el
+    fuerte de Estambul cuenta en los Dardanelos mientras el Imperio Otomano controla ambos, I-20; con rebeldes y
+    enemigo en el espacio se combate primero al enemigo y no hay ocupación mientras queden rebeldes hostiles, I-16),
+    `war_jno` (15.2.2, H-21), `war_pass`, `war_done` (termina la acción en curso) y `war_end` (15.5, 15.6, H-30,
+    H-31: capital de un beligerante principal ocupada, todos pasaron, rendición, paz negociada o blanca ofrecida por
+    un beligerante principal y aceptada por el otro; escribe `war["result"]` con el ganador, los espacios ocupados,
+    los noqueados y los PC perdidos de los marcadores de operaciones conjuntas). La victoria decisiva del atacante
+    deja a las unidades que avanzaron una batalla gratis o un espacio más (I-13), una vez por impulso. Una batalla
+    cancelada antes de los dados no gasta el impulso. La capital ocupada de un jugador no principal lo deja fuera
+    de la guerra (H-31) y sus aliados en su territorio se desplazan (5.7) cuando hay un solo destino.
+  - **Lo automático** (detrás de `SEQ.auto(gv, "war")`): la batalla naval que empieza al entrar en una caja con
+    enemigos o con puertos que pueden interceptar (J-10), los barcos enemigos desplazados de un puerto al que se
+    marcha, que atacan en la caja sin poder evitar la batalla (J-9), y el fin de la guerra por capital o por pases.
+    Sin `"war"` en `ie_auto` las acciones funcionan igual y el diario dice qué toca hacer en la mesa (la batalla, el
+    desplazamiento, `war_end`). Las partidas sin secuencia, y las guerras que no están en su maniobra (la guerra de
+    IE-1, «a mano»), no cambian.
+  - **Reglas**: grupo nuevo `"war"` (off / warn / enforce, «warn» por defecto, fuera de `DEFAULT_RULES`). Duras: no
+    hay guerra en maniobra, una batalla se está resolviendo, no es una potencia de la guerra, las unidades no están.
+    Al moderador nunca se le rechaza una regla blanda.
+  - **Archivos**: `backend/app/castle/games/ie/war_moves.py` (todo lo de la maniobra), `routers/ie_war_moves.py`
+    (`GET /ie/war`, `/ie/war/place`, `/ie/war/targets`, sólo lectura), `frontend/castle/static/js/ie-war-moves.js`
+    (en el panel del lugar: estado de la guerra, marchar, ferrocarril, movimiento naval con los destinos iluminados
+    desde el servidor, las batallas desde ahí y la reserva). Cambios pequeños en archivos compartidos: `sequence.py`
+    (grupo `"war"` y a quién se espera en la maniobra), `actions.py` (las acciones y el menú), `deck_engine.py`
+    (`ie_land_battle_start(..., war=...)`, el −1 anfibio, el fuerte de Estambul, la defensa sin rebeldes y el aviso
+    al terminar o cancelar), `naval_db.start(..., no_avoid=...)`, `main.py`, `ie-map.js`, `castle-api.js`,
+    `castle-app.js`, `ie-journal.js`, `ie-impulse.js`; `e2e/castle/serve.py` siembra una partida con la guerra en
+    maniobra.
+  - **Pruebas**: `tests/test_ie_war_moves.py` (27: cada acción, los destinos del mapa contra el POST, warn / enforce /
+    moderador, J-9, J-10, I-13, I-16, I-18 a I-20, H-30, H-31, la partida sin `"war"` automático, la partida sin
+    secuencia, los dados con «IE»); el bot de auditoría juega una guerra en maniobra hasta el final (`war_only`) y
+    prueba lo que el mapa rechaza; una revisión de humo del navegador marcha desde el mapa.
+  - **Lecturas blandas y preguntas abiertas** (marcadas READING en el código):
+    - las operaciones navales conjuntas: sólo se lleva la cuenta del marcador (1 PC) y la operación la juega la
+      mesa; el catálogo no da la mecánica;
+    - la rendición se acepta como se hace («el defensor puede rechazar» no dice qué se rechaza);
+    - los impulsos de Italia los toma el beligerante principal de su lado (IE-R2 sigue abierta);
+    - pasar con presupuesto alto sin acción legal (IE-R24); atravesar un espacio enemigo vacío no lo ocupa y las
+      unidades de un espacio marchan juntas a un mismo lugar (IE-R25);
+    - las conexiones entre mapas y el Transiberiano cuentan como lentas para marchar; el ferrocarril no va por las
+      de entre mapas y sí por el Transiberiano;
+    - un espacio sin control se entra con influencia propia o rebelión, como en paz; si no, es neutral;
+    - los barcos desplazados (J-9) van a la primera caja del puerto;
+    - «las unidades que avanzaron» (I-13) son las del atacante en el espacio tras la batalla;
+    - 5a debe llamar `war_moves.maneuver_begins` al poner la etapa `"maneuver"` (H-18: la primera batalla naval
+      donde ya hay barcos enemigos en la misma caja; el despliegue rápido británico queda a la mesa);
+    - los marcadores del presupuesto de guerra del tablero no se mueven; los botones libres de batalla del panel
+      siguen sin gastar el presupuesto; las pérdidas por LdC rota en guerra (K-3) no están.
 
 ### IE-6: Fase Final, no jugadores y estabilidad (L)
 

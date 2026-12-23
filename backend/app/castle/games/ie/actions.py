@@ -32,6 +32,7 @@ from ... import models as cm
 from . import influence as INF
 from . import build as BUILD
 from . import move as MOVE
+from . import war_moves as WAR
 from . import sequence as SEQ
 from . import sequence_db as DB
 
@@ -342,6 +343,8 @@ ACTIONS: Dict[str, Action] = {
 ACTIONS.update({k: Action(w, a, ("action",), INF.KINDS[k][1]) for k, (w, a) in INF.ACTIONS.items()})
 # IE-4: peacetime movement and pacification (move.py)
 ACTIONS.update({k: Action(MOVE.why_not(k), MOVE.apply(k), ("action",), MOVE.LABEL[k]) for k in MOVE.KINDS})
+# IE-5b: the war's maneuver (war_moves.py)
+ACTIONS.update({k: Action(WAR.why_not(k), WAR.apply(k), ("action",), WAR.LABEL[k]) for k in WAR.KINDS})
 
 
 def verdict(c: Ctx, kind: str, args: dict):
@@ -403,6 +406,7 @@ def menu(c: Ctx) -> dict:
                            group=o["kind"]))
     out += BUILD.menu_options(c, _option)
     out += MOVE.menu_options(c, _option)
+    out += WAR.menu_options(c, _option)                 # IE-5b: pass, done, the end of the war
     out.append(_option(c, "chain", {}, ACTIONS["chain"].label))
     out.append(_option(c, "use_chain", {}, ACTIONS["use_chain"].label))
     out.append(_option(c, "industrialize", {}, ACTIONS["industrialize"].label))
