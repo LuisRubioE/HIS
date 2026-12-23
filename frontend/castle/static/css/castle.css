@@ -2653,3 +2653,8 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 }
 #ie-board-section:is(:fullscreen, .map-max) .ie-place-panel .tm-lbl { min-width: 6.5rem; }
 #ie-board-section:is(:fullscreen, .map-max) .ie-acts-nolbl { flex-basis: 6.5rem; }
+
+/* The map's frame takes the map's own proportions (--map-ratio, set by tm-board.js and ie-board.js):
+   when the height limit narrows the map, the frame narrows with it, with no empty bands at the sides */
+:is(#tm-board-canvas, #ie-board-canvas) { max-width: calc(76vh * var(--map-ratio, 100)); margin-inline: auto; }
+:is(:fullscreen, .map-max) :is(#tm-board-canvas, #ie-board-canvas) { max-width: calc((100vh - 3.4rem) * var(--map-ratio, 100)); }

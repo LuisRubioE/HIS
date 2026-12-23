@@ -254,6 +254,21 @@ async function checkPanels(page, code, who) {
   if (MAP[code]) {
     assert.ok(await visible(page, MAP[code]), `${code} map shown`);
     await page.waitForFunction(sel => !!document.querySelector(`${sel} svg`), MAP[code], { timeout: SETTLE_MS });
+    if (code === 'tm' || code === 'ie') {
+      // the frame has the map's own proportions: no empty bands at the sides (castle.css, --map-ratio),
+      // on a wide and low screen too, where the height limit narrows the map
+      const vp = page.viewportSize();
+      await page.setViewportSize({ width: 1900, height: 700 });
+      await page.waitForTimeout(150);
+      const r = await page.evaluate(sel => {
+        const svg = document.querySelector(`${sel} svg`), b = svg.getBoundingClientRect();
+        const [, , w, h] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+        return { box: b.width / b.height, map: w / h };
+      }, MAP[code]);
+      assert.ok(Math.abs(r.box - r.map) / r.map < 0.01, `${code}: the map's frame keeps the map's proportions (${r.box.toFixed(3)} vs ${r.map.toFixed(3)})`);
+      if (process.env.SHOT_DIR) await page.locator(MAP[code]).screenshot({ path: `${process.env.SHOT_DIR}/map-frame-${code}-${who}.png` });
+      await page.setViewportSize(vp);
+    }
   }
   assert.equal(await page.locator('#castle-stale-banner').count(), 0, 'no "new version" banner on a current page');
 }

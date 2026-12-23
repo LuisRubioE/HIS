@@ -147,6 +147,7 @@
     container.style.position = 'relative';
     const vb = def.viewBox;
     const [vx, vy, vw, vh] = vb.split(/\s+/).map(Number);
+    container.style.setProperty('--map-ratio', String(vw / vh));   // the frame keeps the map's proportions (castle.css)
     const root = svg('svg', { class: 'pip-board-svg tm-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
       width: '100%', style: 'display:block;background:#d9c9a3;cursor:grab' }, container);
     const P = places(def);
