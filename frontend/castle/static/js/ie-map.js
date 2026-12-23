@@ -1,7 +1,7 @@
 import { toast } from './toast.js?v=1';
-import { placeActionsSlot, fillPlaceActions } from './ie-place.js?v=1';
+import { placeActionsSlot, fillPlaceActions } from './ie-place.js?v=2';
 import { renderIeVp, ieVpOn } from './ie-vp.js?v=1';
-import { moveClick, renderPassage } from './ie-move.js?v=2';
+import { moveClick, renderPassage } from './ie-move.js?v=3';
 import { warSlot, fillWar, warClick } from './ie-war-moves.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
