@@ -6180,6 +6180,10 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
         mods["def"] = list(mods["def"]) + [(f"Fort in {st['fort_from']} (3.4.1)", _b.fort_level(markers, st["fort_from"]))]
     main_def = st.get("main_defender") or _b.main_defender(board, df)[0]
     after = st.get("step") not in ("att", "def")
+    support = {"att": _b.support_options(board, markers, att, dfn, "att", st["attacker"], dpow - apow),
+               "def": _b.support_options(board, markers, att, dfn, "def", main_def, apow - dpow)}
+    from .games.ie import war_left as _wl            # K-3, Professional Army, trench support (nothing without ie_seq)
+    mods, support = _wl.battle_view(game.game_variables or {}, st, mods, support, af, df)
     return dict(st, modifiers=mods, main_defender=main_def,
                 def_player=_ie_battle_side_player(game, markers, main_def),
                 answering=_ie_battle_who(game, markers, st) if after else None,
@@ -6187,8 +6191,7 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
                 att_force=[{"type": u["type"], "face": u.get("face") or 0} for u in af],
                 def_force=[{"type": u["type"], "face": u.get("face") or 0} for u in df],
                 fort=_b.fort_level(markers, dfn) if att != dfn else 0,
-                support={"att": _b.support_options(board, markers, att, dfn, "att", st["attacker"], dpow - apow),
-                         "def": _b.support_options(board, markers, att, dfn, "def", main_def, apow - dpow)},
+                support=support,
                 elites={"att": _b.elites(board, af), "def": _b.elites(board, df)})
 
 
@@ -6340,6 +6343,8 @@ def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
               att_powers=sorted({u["_power"] for u in af if u["_power"]}),
               def_powers=sorted({u["_power"] for u in df if u["_power"]}),
               step="recoil" if res.get("victor_may_add") else "loss_att")
+    from .games.ie import war_left as _wl            # 28.1: the trench's extra loss (the Great War, "gw" in ie_auto)
+    st, out = _wl.after_roll(gv, st, out)
     gv["ie_last_battle"] = out
     _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle", out)
     return _ie_battle_next(db, game, gv, st, user_id, user_name)

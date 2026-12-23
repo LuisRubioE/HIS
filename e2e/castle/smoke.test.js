@@ -711,6 +711,39 @@ async function checkIePlacePanel(page) {
   await page.locator('.ie-place-panel:not(.hidden) [data-act="close"]').first().click();
 }
 
+// IE, the map in full screen (22 Dec 2026): the "Straits and canals" box (ie-move.js) no longer
+// sits on the map. In the page it is open; with the map in full screen (the .map-max fallback, the
+// same CSS as the Fullscreen API's) it folds to its head by itself and floats at the top right
+// corner, out of the map's flow: the map does not move down. A click on its head opens and folds it.
+async function checkIeStraits(page) {
+  const box = page.locator('#ie-passage');
+  await box.waitFor({ timeout: 20000 });
+  await page.locator('#ie-passage .ie-passage-body').waitFor({ state: 'visible', timeout: 10000 });
+  const canvas = page.locator('#ie-board-canvas');
+  const top = async () => (await canvas.boundingBox()).y;
+  await page.evaluate(() => { document.getElementById('ie-board-section').classList.add('map-max'); document.body.classList.add('map-max-on'); });
+  try {
+    await waitFor(async () => (await box.getAttribute('class') || '').includes('is-folded'), 'IE: the straits box folded in full screen');
+    assert.equal(await page.locator('#ie-passage .ie-passage-body').isVisible(), false, 'IE: folded, only its head shows');
+    const pos = await box.evaluate(n => getComputedStyle(n).position);
+    assert.equal(pos, 'absolute', 'IE: in full screen the straits box floats, out of the map\'s flow');
+    const b = await box.boundingBox();
+    const vw = page.viewportSize().width;
+    assert.ok(b.x + b.width > vw - 40 && b.height < 60, `IE: folded at the top right corner (${JSON.stringify(b)})`);
+    const folded = await top();
+    await page.locator('#ie-passage .ie-passage-head').click();
+    await page.locator('#ie-passage .ie-passage-body').waitFor({ state: 'visible', timeout: 10000 });
+    assert.ok(Math.abs((await top()) - folded) < 2, 'IE: the open box does not push the map down');
+    await page.locator('#ie-passage .ie-passage-head').click();
+    await waitFor(async () => !(await page.locator('#ie-passage .ie-passage-body').isVisible()), 'IE: folded again by its head');
+  } finally {
+    await page.evaluate(() => { document.getElementById('ie-board-section').classList.remove('map-max'); document.body.classList.remove('map-max-on'); });
+  }
+  await page.locator('#ie-passage .ie-passage-head').click();
+  await page.locator('#ie-passage .ie-passage-body').waitFor({ state: 'visible', timeout: 10000 });
+  assert.notEqual(await box.evaluate(n => getComputedStyle(n).position), 'absolute', 'IE: in the page the box is in its place');
+}
+
 // IE-6: a choice the End Phase (or the sequence) leaves open, answered on the page
 // (ie-endphase.js). The Diplomacy of turn 1 closed (the player's checks), Austria has its
 // Metternich's Legacy (33.4) to choose; the moderator sees it in the impulse panel and
@@ -1051,6 +1084,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
         if (code === 'ie') await checkIeBuild(ctx.page, who);
         if (code === 'ie') await checkIePlacePanel(ctx.page);
+        if (code === 'ie') await checkIeStraits(ctx.page);
         if (code === 'ie') await checkIeMove(ctx.page, who);
         if (code === 'ie') await checkIeWarDeclare(ctx.page, who);
         if (code === 'ie') await checkIeCardPictures(ctx.page);

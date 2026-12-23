@@ -850,6 +850,41 @@ de TM), L (varios PR), XL (un bloque de semanas).
     marcador de presupuesto; qué ata una paz negociada; dónde cabe una batalla naval en la maniobra; el grupo «Build»
     durante la guerra (H-19 dice que no hay reclutamiento ni reacondicionamiento; aún no se oculta).
 
+- **Avance del 22 de diciembre de 2026** (lo que quedaba de la guerra; solo en partidas con `ie_seq`; lo automático,
+  detrás de `SEQ.auto(gv, "war")`, y de `"gw"` en la Gran Guerra):
+  - **Qué entró.** Un módulo nuevo, `games/ie/war_left.py`, con ganchos pequeños en la batalla terrestre:
+    1. **K-3 en batalla** (5.6.2): en la maniobra de una guerra del servidor (o en el Paso de Maniobra de la GW), el
+       bando cuya fuerza principal tiene un ejército sin LdC (`loc.broken`) lleva «Broken LoC (5.6.2)» −1 entre sus
+       modificadores, y los ejércitos sin LdC salen de las opciones de apoyo (la declaración que los nombra se
+       rechaza, como cualquier apoyo imposible). Ya no se teclea.
+    2. **Ejército Profesional** (33.2; I-3) no entra aquí: es una característica nacional. La prueba del ejemplo
+       anfibio teclea su +1 como modificador extra, salvo que la batalla ya lo muestre.
+    3. **19.11 tras una batalla terrestre**: si el atacante gana y sus unidades entran en un puerto donde hay barcos
+       del defensor, con `war` automático los barcos se desplazan (tras un asalto anfibio a la caja de la que vino;
+       si no, a la primera caja del puerto) y empiezan allí la batalla naval sin poder evitarla; sin él, queda en
+       `war["j9"]` y en el diario que los mueve la mesa.
+    4. **Las trincheras en batalla** (28.1, 28.1.3), en la Gran Guerra con `gw` automático: una pérdida más para el
+       atacante de un espacio con trincheras (la línea del resultado lo dice) y el apoyo desde un espacio con
+       marcador de batalla de trinchera, a la mitad.
+    5. **La iniciativa con tres o más potencias** (14.3, H-15) ya estaba en `war.py` (`_maneuver`: PC, Alemania
+       primero en el empate, industria, dados que se repiten mientras haya empate, Italia al final); entra una prueba
+       con cuatro potencias e Italia y otra del turno que salta a quien no tiene presupuesto o quedó fuera.
+    6. **El asalto anfibio** (19.10, 19.10.1, I-19) ya estaba en `war_moves._battle` (dos ejércitos, el doble de
+       barcos, puerto vacío, el −1); faltaba el 19.11 de arriba.
+  - **Archivos**: `games/ie/war_left.py` (nuevo); ganchos de una o dos líneas en `deck_engine.py`
+    (`_ie_battle_view`, `_ie_battle_roll`) y en `war_moves.after_land_battle`; `war_loose.py` cambia el texto de su
+    línea de K-3.
+  - **Pruebas**: `tests/test_ie_war_leftovers.py` (18 en total, con las de IE-7), con los ejemplos del reglamento como pruebas de aceptación
+    (sección 9.5): el asalto anfibio de 19.10 con sus dados (4 contra 2, una pérdida cada uno, Francia a París, los
+    barcos franceses al Atlántico Norte y su batalla naval), Verdún de 28.1 (9 contra 8, Machine Guns, +5 decisiva,
+    Hydraulic Recoil, Alemania 2 pérdidas y Francia 3; el apoyo británico rechazado por los dos espacios), la mano de
+    obra de Francia en 20.5 y el ejemplo balcánico de 23.3.3 (abajo, IE-7). K-3 con y sin `war` automático; la vista
+    de la batalla intacta sin secuencia; el asalto con pocos barcos rechazado en «enforce» y sin `war` automático la
+    línea para la mesa.
+  - **Preguntas abiertas** (98 a 100, 105 y 106 en `CASTLE_IE_PREGUNTAS_MESA.md`): el alcance del −1 de K-3; dónde vale
+    el Ejército Profesional (para quien lo automatice); la pérdida de trinchera en la batalla dentro de un espacio; la caja de los barcos
+    desplazados; el final del ejemplo de Verdún (el texto que tenemos se corta).
+
 ### IE-6: Fase Final, no jugadores y estabilidad (L)
 
 - **Entra**:
@@ -1003,6 +1038,45 @@ de TM), L (varios PR), XL (un bloque de semanas).
     auditoría fuerza la GW y juega un turno entero sin hallazgos; prueba de navegador del panel con una
     elección del Estallido. Preguntas nuevas: 75 a 87 de `CASTLE_IE_PREGUNTAS_MESA.md`.
 
+- **Avance del 22 de diciembre de 2026** (lo que la GW aún dejaba a mano y el reglamento hace mecánico; solo en
+  partidas con `ie_seq`; lo automático, detrás de `SEQ.auto(gv, "gw")`; las reglas blandas, en el grupo `gw`, «warn»
+  por defecto):
+  - **Qué entró.** Un módulo nuevo, `games/ie/gw_left.py`, que llama `gw_db`:
+    1. **Voluntad Nacional** (25.6, Q-6): el CE de cada potencia va a su caja de reserva, unido a un ejército de
+       reserva; aumentar una pista que ya está en su tope pone un ejército de reserva de bonificación en esa caja
+       (puede pasar del límite). El Reino Unido (25.6.1): su CE va a uno de sus ejércitos del mapa (elección
+       `gw_ukec`), y cada «ejército de reserva» que gana espera en su caja de eventos bajo el contador de Join Your
+       Country's Army. Sin `gw` automático, la lista de lo que hace la mesa, como antes.
+    2. **Join Your Country's Army** (33.2, Q-29): en el Paso de Planificación del turno 1 de la GW esos ejércitos y
+       el contador van a Londres, aunque el Reino Unido sea neutral.
+    3. **Las cartas de combate de la GW** (26.1, Q-9; IE-303 e IE-304, por su `timing`): jugadas por su evento no se
+       descartan; van boca abajo frente a la potencia contra la que se jugaron (la acción `gw_combat` del panel, o el
+       servidor si la batalla en curso dice quién es). El Paso de Planificación las pone boca arriba en la mano de
+       quien la tiene (el reparto no las cuenta como la carta de la GW), y puede darla a un aliado
+       (`gw_combat_give`). Son públicas: el panel y la página las muestran.
+    4. **Jugar una carta de la GW** en el Paso de Maniobra (27.1, 27.4; problemas blandos del grupo `gw`): un
+       beligerante, con su propio impulso y una por impulso (las de combate y respuesta aparte); un neutral, solo por
+       su evento y después de los beligerantes; una carta de combate boca arriba, solo por su evento (27.2). El
+       moderador nunca se rechaza.
+    5. **El ejemplo balcánico** (23.2, 23.3.2, 23.3.3): con las cartas que amenazan a un estado balcánico al azar
+       (Balkan Wars, IE-053 e IE-100), con `gw` en `ie_auto` el servidor tira el estado amenazado en la tabla de Estados balcánicos (otra
+       vez mientras no sea independiente) y calcula a qué alianza se une cada estado y cuáles necesitan un marcador de
+       aliado nuevo; el respondedor «aliado de…» sale del estado amenazado. Los marcadores los pone la mesa. Sin
+       `gw` automático, la tirada es la de antes (sin estado amenazado).
+  - **Archivos**: `games/ie/gw_left.py` (nuevo); cambios pequeños en `gw_db.py` (la acción `gw_combat`, las
+    elecciones nuevas, los pasos «will», «deal», «combat» y «jyca», la vista), `gw.py` (`roll_crisis`, `independent`,
+    `balkan_sides`), `sequence_db.py` (`check_play` y `note_play` pasan a `gw_left` en la Gran Guerra) e `ie-gw.js`
+    (la línea de las cartas de combate).
+  - **Pruebas**: en `tests/test_ie_war_leftovers.py`: el ejemplo de 23.3.3 con sus dados (Serbia no es
+    independiente, Bulgaria; Bosnia y Grecia amenazan; Rusia responde; Grecia necesita marcador nuevo) y la crisis
+    bosnia; la Voluntad Nacional con el CE en la reserva, la reserva de bonificación, el CE británico, el ejército
+    británico bajo JYCA y su llegada a Londres en el turno 1; lo mismo sin `gw` automático (solo la lista); la carta
+    de combate jugada, colocada frente al enemigo (solo quien la jugó), pública, boca arriba y dada a un aliado; los
+    avisos de 27.1 y 27.4, el rechazo en «enforce» y el moderador; una partida sin secuencia, igual que antes.
+  - **Preguntas abiertas** (101 a 104 en `CASTLE_IE_PREGUNTAS_MESA.md`): el estado amenazado que se amenaza a sí mismo;
+    la fuerza de la reserva de bonificación; cuándo juegan los neutrales; frente a quién va una carta de combate.
+    Siguen abiertas sin decidir las 75 a 87 (IE-R40 incluida).
+
 ### IE-8: puntos de victoria y fin de partida (M; depende de los textos de los NG)
 
 - **Entra**:
@@ -1153,8 +1227,9 @@ porque cita los textos de las cartas.
 4. **Casos grabados por fase**, además de `ie_scripted_3turns.json`, que no se toca: una guerra, una batalla
    naval, la carta de Italia, una crisis y un turno de la GW.
 5. **Los ejemplos del reglamento como pruebas de aceptación**:
-   - ya hechos: 8.7, la batalla terrestre, la batalla naval y la Proyección de Poder del Reino Unido;
-   - pendientes: el asalto anfibio, Verdún, la mano de obra de Francia en 20.5 y el ejemplo balcánico de 23.3.3.
+   - ya hechos: 8.7, la batalla terrestre, la batalla naval y la Proyección de Poder del Reino Unido; desde el 22 de
+     diciembre de 2026 también el asalto anfibio (19.10), Verdún (28.1, hasta las pérdidas: el texto que tenemos se
+     corta), la mano de obra de Francia en 20.5 y el ejemplo balcánico de 23.3.3, en `tests/test_ie_war_leftovers.py`.
 6. **Pruebas de propiedades** (P11) sobre tableros aleatorios.
 7. **Navegador real** con dos o más jugadores en cada fase. La batería de humo de `e2e/castle` gana un caso de
    IE con impulsos.

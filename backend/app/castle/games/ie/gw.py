@@ -109,16 +109,21 @@ def _same_side(ms: list, a: str, b: str) -> bool:
 
 
 def roll_crisis(group: str, die: Callable[[int, str], int], ms: list, allies: Dict[str, str],
-                ic_used: bool = False, drm: int = 0) -> dict:
+                ic_used: bool = False, drm: int = 0, balkan: bool = True) -> dict:
     """23.0: the rows of the group, rolled in order. {"group", "event", "rolls": [...], "ic": bool,
     "gw": bool, "blamed", "target", "appeals_to", "minors": [...], "by_hand": [...], "text"}.
     die(sides, why) is the game's die. ms: the markers (the "†" results read the Alliance Track);
-    allies: minor -> its player ally (Powder Keg's appeal)."""
+    allies: minor -> its player ally (Powder Keg's appeal). balkan: the threatened Balkan state
+    rolled (23.2) and the states' alliances worked out (23.3.2, 23.3.3); False: as before IE-7's
+    leftovers (gw_db passes SEQ.auto(gv, "gw"))."""
     rows = crisis_groups().get(group)
     if not rows:
         raise ValueError(f"No such row on the Crisis table: {group}")
     out = {"group": group, "event": crisis_label(group), "rolls": [], "ic": False, "gw": False, "blamed": None,
            "target": None, "appeals_to": None, "minors": [], "by_hand": [], "drm": drm}
+    threatened = None
+    if balkan and rows[0].get("incident") == "random_balkan_state_threatened_by":
+        threatened = _threatened(die, ms, out)
     for i, row in enumerate(rows):
         d = die(6, f"IE 23.0 Crisis: {row['event']}")
         mod = drm if i == 0 else 0          # READING: the International Conference's +2 on the first roll
@@ -147,18 +152,83 @@ def roll_crisis(group: str, die: Callable[[int, str], int], ms: list, allies: Di
                 st = T.BALKAN_STATES[b]
                 if st == "choice":
                     out["by_hand"].append("a Balkan state of the active player's choice (23.3, Balkan States 1)")
+                elif st == threatened:
+                    # READING: the threatened state rolled as its own threatener: the table decides
+                    out["by_hand"].append(f"{st.title()} rolled as its own threatener (23.3.3)")
                 elif st not in out["minors"]:
                     out["minors"].append(st)
                 roll.setdefault("balkan", []).append(b)
         elif res.startswith("ally_else_"):
             fallback = res[len("ally_else_"):]
-            st = next((m for m in out["minors"] if allies.get(m)), None)
-            out["appeals_to"] = allies.get(st) if st else fallback
+            if threatened is not None:
+                # 23.3.3: the threatened Balkan state appeals to its ally (the fallback without one)
+                out["appeals_to"] = allies.get(threatened) or fallback
+            else:
+                st = next((m for m in out["minors"] if allies.get(m)), None)
+                out["appeals_to"] = allies.get(st) if st else fallback
         else:
             out["by_hand"].append(T.CRISIS_RESULTS.get(res, res))
+    if balkan and not out["ic"]:
+        out["balkan"] = balkan_sides(out, threatened, ms, allies)
     out["gw"] = not out["ic"]
     out["text"] = crisis_text(out)
     return out
+
+
+def independent(ms: list, state: str) -> bool:
+    """A Balkan state is independent while its own people hold its space (4.7.1)."""
+    from .control import control
+    ctl = control(ms)
+    return state in ctl.board.spaces and ctl.owner(state) == state
+
+
+def _threatened(die: Callable[[int, str], int], ms: list, out: dict) -> Optional[str]:
+    """23.2: the Balkan Wars' and Powder Keg's incident, a random independent Balkan state
+    (rerolled until one is). None when the roll gives the active player's choice."""
+    rolls = []
+    for _k in range(30):
+        b = die(6, "IE 23.2 Balkan States table: the threatened state")
+        rolls.append(b)
+        st = T.BALKAN_STATES[b]
+        if st == "choice":
+            out["by_hand"].append("the threatened Balkan state, the active player's choice (23.2, Balkan States 1)")
+            out["threatened_rolls"] = rolls
+            return None
+        if independent(ms, st):
+            out["threatened"] = st
+            out["threatened_rolls"] = rolls
+            if st not in out["minors"]:
+                out["minors"].append(st)
+            return st
+    out["by_hand"].append("no independent Balkan state came up (23.2)")
+    out["threatened_rolls"] = rolls
+    return None
+
+
+def balkan_sides(r: dict, threatened: Optional[str], ms: list, allies: Dict[str, str]) -> Optional[dict]:
+    """23.3.2 and 23.3.3: the alliance each Balkan state drawn in joins, and those whose ally
+    marker a player of that alliance replaces. {"respondent", "join": {state: alliance},
+    "markers": [states]} or None when no Balkan state is drawn in."""
+    states = [m for m in r.get("minors") or [] if m in T.BALKAN_STATES.values()]
+    if not states:
+        return None
+    sd = sides(ms)
+    other = {"ta": "te", "te": "ta"}
+    join: Dict[str, Optional[str]] = {}
+    respondent = None
+    if r.get("group") == "bosnian_crisis":
+        a = side_of(sd, "austria")              # 23.3.2: the alliance opposing Austria-Hungary
+        for st in states:
+            join[st] = other.get(a)
+    elif threatened is not None:
+        respondent = r.get("appeals_to")
+        a = side_of(sd, respondent)            # 23.3.3: the threatened joins the respondent's alliance
+        for st in states:
+            join[st] = a if st == threatened else other.get(a)
+    else:
+        return None
+    markers = [st for st, a in join.items() if a and side_of(sd, allies.get(st)) != a]
+    return {"respondent": respondent, "threatened": threatened, "join": join, "markers": markers}
 
 
 def _result(row: dict, total: int, ms: list) -> str:
@@ -187,8 +257,18 @@ def crisis_text(r: dict) -> str:
         bits.append(f"{name(r['blamed'])} is blamed")
     if r["minors"]:
         bits.append("drawn in: " + ", ".join(m.replace("_", " ").title() for m in r["minors"]))
+    if r.get("threatened"):
+        bits.append(f"{r['threatened'].replace('_', ' ').title()} is threatened (23.2)")
     if r["appeals_to"]:
         bits.append(f"the Balkan state appeals to {name(r['appeals_to'])}")
+    bk = r.get("balkan") or {}
+    for a in ALLIANCES:
+        js = [s.title() for s, x in (bk.get("join") or {}).items() if x == a]
+        if js:
+            bits.append(f"{', '.join(js)} join{'s' if len(js) == 1 else ''} {ALLIANCE_LABEL[a]} (23.3)")
+    if bk.get("markers"):
+        bits.append("a player of the alliance each joins places an ally marker in "
+                    + ", ".join(s.title() for s in bk["markers"]) + " (23.3.3)")
     if r["by_hand"]:
         bits.append("the table decides: " + "; ".join(r["by_hand"]))
     return s + ". The Great War breaks out" + (": " + "; ".join(bits) if bits else "")

@@ -238,6 +238,17 @@ export async function fillMove(host, place, env, info) {
 
 // ── the passages (3.4.1 to 3.4.3): requests, answers, denials ─────────────
 let _pcache = { key: null, data: null };
+let _pfold = null;           // the straits box folded (null: the default, folded only on a full-screen map)
+let _penv = null, _pwatched = null;
+// entering or leaving the full screen (the Fullscreen API, or the .map-max fallback) draws the box again
+function _pwatch(sect, env) {
+  _penv = env;
+  if (!sect || _pwatched === sect) return;
+  _pwatched = sect;
+  const again = () => { if (_pfold === null && _penv) renderPassage(_penv); };
+  document.addEventListener('fullscreenchange', again);
+  new MutationObserver(again).observe(sect, { attributes: true, attributeFilter: ['class'] });
+}
 export async function renderPassage(env) {
   const body = document.getElementById('ie-board-body');
   if (!body) return;
@@ -285,7 +296,21 @@ export async function renderPassage(env) {
   }
   if (!lines.length) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('div'); box.id = 'ie-passage'; box.className = 'pip-city-panel tm-place-panel'; body.prepend(box); }
-  box.innerHTML = `<div class="tm-panel-head"><strong>Straits and canals</strong>${mineToAnswer.length ? ' <span class="text-xs">· your answer is awaited</span>' : ''}</div>` + lines.join('');
+  // folds to its head (a click on it), and floats at the map's corner on a full-screen map (castle.css)
+  const sect = document.getElementById('ie-board-section');
+  _pwatch(sect, env);
+  const full = !!(sect && (sect.classList.contains('map-max') || document.fullscreenElement === sect));
+  const folded = _pfold === null ? (full && !mineToAnswer.length) : _pfold;
+  box.classList.toggle('is-folded', folded);
+  box.innerHTML = `<div class="tm-panel-head ie-passage-head" role="button" tabindex="0" aria-expanded="${!folded}" title="${folded ? 'Show' : 'Fold'} the straits and canals">`
+    + `<span class="ie-passage-fold" aria-hidden="true">${folded ? '▸' : '▾'}</span> <strong>Straits and canals</strong>`
+    + `${mineToAnswer.length ? ' <span class="text-xs">· your answer is awaited</span>' : ''}`
+    + `${folded ? ` <span class="text-xs text-muted">· ${lines.length}</span>` : ''}</div>`
+    + `<div class="ie-passage-body">${lines.join('')}</div>`;
+  const head = box.querySelector('.ie-passage-head');
+  const fold = () => { _pfold = !box.classList.contains('is-folded'); renderPassage(env); };
+  head.addEventListener('click', fold);
+  head.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fold(); } });
   box.querySelectorAll('[data-pa]').forEach(b => b.addEventListener('click', async () => {
     const a = b.dataset.pa;
     const body = { action: a, passage: b.dataset.p || null, id: b.dataset.id ? +b.dataset.id : null, yes: !!b.dataset.yes,

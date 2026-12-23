@@ -96,6 +96,8 @@ function _summary(v, pn) {
   const tr = v.trenches || {};
   lines.push(`<span class="text-muted">Trenches: ${tr.spaces ? `${ESC(tr.spaces)} spaces (every key)` : `none until GW turn ${ESC(tr.from)}`}`
     + `${(tr.battles || []).length ? ` · battle markers: ${tr.battles.map(b => `${ESC(b.name)} (${ESC(b.state)})`).join(', ')}` : ''}</span>`);
+  // 26.1: the combat cards in front of a power (public: who holds which, face down or up)
+  if ((v.combat || []).length) lines.push(`<span class="text-muted">Combat cards: ${v.combat.map(c => `${ESC(c.name || c.nid)} in front of ${ESC(pn(c.holder))} (${c.face_up ? 'face up' : 'face down'})`).join(', ')}</span>`);
   if ((v.suggested || []).length) lines.push(`<span style="color:#b00020">Should surrender (30.1): ${v.suggested.map(pn).map(ESC).join(', ')}</span>`);
   const wt = v.waiting || {};
   if ((wt.who || []).length) lines.push(`<span class="text-muted">Waiting for: ${wt.who.map(pn).map(ESC).join(', ')}${wt.what ? ` — ${ESC(wt.what)}` : ''}</span>`);

@@ -51,18 +51,25 @@ AUTO = "gw"
 SECRET = "ie_gw_orders"
 CRISIS = "ie_crisis"            # game_variables: the last crisis roll (P-1 to P-4)
 IC_USED = "ie_crisis_ic"        # an International Conference happened (once per game)
-KINDS = ("gw_crisis", "gw_start", "gw_step", "gw_action", "gw_trench", "gw_surrender", "gw_bonus", "gw_impulse")
+KINDS = ("gw_crisis", "gw_start", "gw_step", "gw_action", "gw_trench", "gw_surrender", "gw_bonus", "gw_impulse",
+         "gw_combat")
 LABEL = {"gw_crisis": "Roll on the Crisis table (23.0)", "gw_start": "Start the Great War's sequence (IE-7)",
          "gw_step": "Carry the Great War on", "gw_action": "A Great War action (27.5)",
          "gw_trench": "Set a trench battle marker (28.1.1)", "gw_surrender": "A power surrenders (30.1)",
-         "gw_bonus": "Bonus CP for the next Planning Step (29.2.1)", "gw_impulse": "Whose GW impulse it is (25.7.1)"}
-CHOICES = ("gw_side", "gw_will", "gw_order", "gw_give", "gw_neutral")
+         "gw_bonus": "Bonus CP for the next Planning Step (29.2.1)", "gw_impulse": "Whose GW impulse it is (25.7.1)",
+         "gw_combat": "Place a GW combat card in front of a power (26.1)"}
+CHOICES = ("gw_side", "gw_will", "gw_order", "gw_give", "gw_neutral", "gw_ukec", "gw_combat_give")
 T_DRM = int(T.CRISIS_DRM.get("IE-067") or 0)         # International Conference (23.0)
 
 
 def _de():
     from ... import deck_engine
     return deck_engine
+
+
+def _left():
+    from . import gw_left        # the GW's leftovers (25.6, 26.1, 27.1, 27.4, 33.2)
+    return gw_left
 
 
 def _die(db, game):
@@ -277,10 +284,16 @@ def answer(db, game, ch: dict, picks: List[str], uid, uname, by_default: bool = 
     elif kind == "gw_will":
         ms = _markers(game)
         done = [G.boost(ms, who, t) for t in picks]
+        from . import gw_left as LEFT           # 25.6: the bonus reserve placed by the server ("gw" in ie_auto)
+        for r in done:
+            if r.get("maxed"):
+                r["placed"] = LEFT.bonus_reserve(game, ms, who, r["track"])
         _save_markers(db, game, ms)
         bits = []
         for r in done:
-            if r.get("maxed"):
+            if r.get("maxed") and r.get("placed"):
+                bits.append(r["placed"])
+            elif r.get("maxed"):
                 bits.append(f"{r['track']} already at its top: a bonus reserve instead, placed by hand (25.6)")
             elif r.get("missing"):
                 bits.append(f"{r['track']}: no marker on the track, moved by hand")
@@ -305,6 +318,9 @@ def answer(db, game, ch: dict, picks: List[str], uid, uname, by_default: bool = 
             text = f"{G.cap(G.name(who))} gives 1 CP of its budget to {G.name(to)} (26.2): {b[who]} and {b[to]} now"
         else:
             text = f"{G.cap(G.name(who))} keeps its budget ({(gw.get('budget') or {}).get(who)} CP, 26.2)"
+    elif kind in ("gw_ukec", "gw_combat_give"):
+        from . import gw_left as LEFT           # 25.6.1, 26.1
+        text = LEFT.answer(db, game, gw, ch, picks)
     elif kind == "gw_neutral":
         p = picks[0]
         if p in ("join_ta", "join_te"):
@@ -391,7 +407,7 @@ def crisis_apply(c, args: dict) -> dict:
     drm = T_DRM if args.get("conference") and group != "impulsive_ruler" else 0
     rel = _rel(game)
     r = G.roll_crisis(group, _die(db, game), gv.get("ie_markers") or [], rel.allies,
-                      ic_used=bool(gv.get(IC_USED)), drm=drm)
+                      ic_used=bool(gv.get(IC_USED)), drm=drm, balkan=SEQ.auto(gv, "gw"))
     r["turn"] = game.current_turn or 1
     r["by"] = c.power
     text = r["text"]
@@ -567,7 +583,15 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
                 _note(gw, f"empty_{a}", "25.2.2", f"{G.cap(G.ALLIANCE_LABEL[a])} has no player: the empty-alliance "
                                                   "procedure (25.2.2) is the table's")
         cr = gw.get("crisis") or {}
-        if cr.get("minors") or cr.get("by_hand"):
+        bk = cr.get("balkan") or {}
+        if bk.get("join"):
+            # 23.3.2, 23.3.3 (gw.balkan_sides): the alliance each Balkan state joins, from the roll
+            js = "; ".join(f"{st.title()} joins {G.ALLIANCE_LABEL[a]}" if a else f"{st.title()}: the table decides"
+                           for st, a in bk["join"].items())
+            _note(gw, "minors", "25.2.1", f"The Balkan states drawn in by the crisis (23.3): {js}"
+                  + (f"; a player of its alliance places an ally marker in {', '.join(s.title() for s in bk['markers'])}"
+                     if bk.get("markers") else "") + " — the ally markers are placed by hand")
+        elif cr.get("minors") or cr.get("by_hand"):
             _note(gw, "minors", "25.2.1", "Minors join only through the crisis' special results (**) or Minor Power "
                                           f"Entry (25.2.1): {', '.join(m.replace('_', ' ').title() for m in cr.get('minors') or []) or 'as the crisis named'}"
                                           " — their sides are the table's")
@@ -625,9 +649,12 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
                   + ". Draw 3 and keep 1 until 3 are held, before the scoring: by hand, then the VP tab")
     elif s == "will":
         from .victory import track
+        from . import gw_left as LEFT           # 25.6: the EC placed by the server ("gw" in ie_auto)
         for p in _players(game):
             ec, boosts = G.national_will(track(ms, f"{p}_vp") or 0)
-            if ec:
+            if ec and LEFT.will_ec(game, ms, gw, p, ec, new, lines):
+                pass
+            elif ec:
                 _note(gw, f"ec_{p}", "25.6", f"{G.cap(G.name(p))}: {ec} elite corps from its National Will, placed by "
                                              "hand")
             if boosts:
@@ -636,7 +663,10 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
                                    f"{G.cap(G.name(p))}'s National Will (25.6): boost {n} different track"
                                    f"{'s' if n > 1 else ''} of its display by 1 (a track at its top: a bonus reserve)",
                                    [{"id": t, "label": t.title()} for t in G.NW_TRACKS], list(G.NW_TRACKS[:n]), pick=n))
-        _note(gw, "uk_will", "25.6", "The UK's National Will special rule is the table's")
+        if LEFT.uk_will_note(game):
+            _note(gw, "uk_will", "25.6", "The UK's National Will special rule is the table's")
+        else:
+            _save_markers(db, game, ms)
         lines.append("National Will (25.6): ECs and track boosts by VP")
     elif s == "pacification":
         pac = [m for m in ms if ctl.board.group(m) == "pacification" and m.get("space") in ctl.board.spaces]
@@ -722,8 +752,10 @@ def _planning(db, game, gw: dict, uid, uname) -> bool:
     t = int(gw.get("war_turn") or 0)
     if s == "deal":
         dealt, held = [], []
+        from . import gw_left as LEFT           # 26.1: a face-up combat card is no card held
+        skip = LEFT.deal_ignores(gw)
         for p in _players(game):
-            if _hand(db, game, p, "gw"):
+            if [i for i in _hand(db, game, p, "gw") if i.id not in skip]:
                 held.append(p)
                 continue
             try:
@@ -734,8 +766,10 @@ def _planning(db, game, gw: dict, uid, uname) -> bool:
         lines.append("One GW card each, neutrals too (26.0): " + (", ".join(map(G.name, dealt)) or "nobody")
                      + (f"; holding one, no draw: {', '.join(map(G.name, held))}" if held else ""))
     elif s == "combat":
-        _note(gw, "combat", "26.1", "Face-down GW combat cards are turned face up and may be given to an ally (26.1): "
-                                    "by hand")
+        from . import gw_left as LEFT           # 26.1, by the server with "gw" in ie_auto
+        if not LEFT.flip(db, game, gw, new, lines):
+            _note(gw, "combat", "26.1", "Face-down GW combat cards are turned face up and may be given to an ally "
+                                        "(26.1): by hand")
     elif s == "budgets":
         b = G.budgets(_markers(game), {a: [p for p in gw["sides"][a] if p not in (gw.get("surrendered") or [])]
                                        for a in G.ALLIANCES}, gw.get("bonus_cp"))
@@ -749,7 +783,8 @@ def _planning(db, game, gw: dict, uid, uname) -> bool:
             _note(gw, "wb_top", "26.2", "A budget above the track's 7: " + ", ".join(map(G.name, over))
                   + " (the marker stays at 7, the panel holds the number)")
     elif s == "jyca":
-        if t == 1:
+        from . import gw_left as LEFT           # 33.2, by the server with "gw" in ie_auto
+        if t == 1 and not LEFT.jyca(db, game, lines):
             _note(gw, "jyca", "33.2", "Join Your Country's Army: the UK's armies go to London now, even if the UK is "
                                       "neutral (33.2): by hand")
         if t >= T.GW_TRENCHES_FROM:
@@ -1290,6 +1325,7 @@ ACTIONS = {
     "gw_trench": (trench_problems, trench_apply),
     "gw_surrender": (surrender_problems, surrender_apply),
     "gw_bonus": (bonus_problems, bonus_apply),
+    "gw_combat": (lambda c, a: _left().gw_combat_problems(c, a), lambda c, a: _left().gw_combat_apply(c, a)),
     "gw_impulse": (impulse_problems, impulse_apply),
 }
 
@@ -1377,6 +1413,9 @@ def view(c) -> dict:
             for p in WM.initiative(war):
                 if p != war.get("turn_of"):
                     opts.append(_option(c, "gw_impulse", {"power": p}, f"Give the GW impulse to {G.name(p)} (25.7.1)"))
+    left = _left().panel(c, gw, _option)          # 26.1: the combat cards (public) and their options
+    out["combat"] = left["cards"]
+    opts += left["options"]
     out["choices"] = [dict(ch, answer=_option(c, "end_choice", {"id": ch["id"], "picks": list(ch.get("default") or [])},
                                               "Answer with the default"))
                       for ch in _choices(c.game) if c.moderator or ch.get("who") == c.power]

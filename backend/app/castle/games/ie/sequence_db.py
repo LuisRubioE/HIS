@@ -215,6 +215,9 @@ def classify(card, power: str, st: Optional[dict], play_type: str) -> dict:
 def check_play(db, game, player, card, play_type: str, uid: Optional[int]) -> Optional[dict]:
     """Before the card moves: the sequence's verdict. Raises ValueError when refused
     (a group in "enforce", a player); otherwise the context note_play needs."""
+    if (game.game_variables or {}).get("great_war"):
+        from . import gw_left                  # IE-7: a GW card in the Great War's own sequence (27.1, 27.4)
+        return gw_left.check_play(db, game, player, card, play_type, uid)
     if not on(game) or player is None or player.faction not in SEQ.ORDER:
         return None
     st = get(game)
@@ -245,6 +248,10 @@ def sync_probe(db, game, st: Optional[dict]) -> Optional[dict]:
 
 
 def note_play(db, game, player, inst, ctx: Optional[dict], uid, uname) -> None:
+    if ctx and ctx.get("gw"):
+        from . import gw_left                  # IE-7 (26.1, 27.1)
+        gw_left.note_play(db, game, player, inst, ctx, uid, uname)
+        return
     if not ctx or not on(game):
         return
     card = inst.card

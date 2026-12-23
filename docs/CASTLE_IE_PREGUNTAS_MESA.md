@@ -200,6 +200,33 @@ sección 8.
     a mano y el moderador anota los CP de bonificación en el panel. ¿Alguien tiene la tabla?
 87. **Bloqueo (29.1):** ¿qué deja bloqueada a una potencia? Hoy solo se avisa. EE. UU. pierde 1 de estabilidad
     si hay barcos enemigos en el Atlántico Norte (29.1.1), y eso sí lo hace el servidor.
+<!-- agent B -->
+98. **K-3 en batalla (5.6.2):** el −1 se cuenta una vez por bando cuando algún ejército de la fuerza principal
+    no tiene LdC, y solo se mira la LdC de las potencias jugadoras (la de una menor no se traza, igual que en la
+    pérdida de pasos de K-3). ¿Correcto? ¿Y un CE sin ejército en su espacio?
+99. **Ejército Profesional (33.2):** el ejemplo de 19.10 suma el +1 del 1.er Ejército británico junto con el −1
+    del asalto anfibio. ¿Vale en toda batalla terrestre antes de la Gran Guerra, también en la defensa? Hoy lo
+    teclea la mesa.
+100. **La pérdida extra del atacante en una trinchera (28.1):** hoy se suma en toda batalla terrestre contra un
+    espacio con trincheras salvo en la batalla de trinchera dentro de un espacio (28.1.2), que teclea la mesa.
+    ¿Se suma también allí?
+101. **El estado amenazado (23.2):** si la tabla de los Estados balcánicos da el mismo estado como amenazado y
+    como amenazante, hoy queda a mano. ¿Se vuelve a tirar? Y el «1 = a elección» de esa tabla: ¿elige quien
+    jugó la carta?
+102. **La reserva de bonificación (25.6):** hoy es un ejército de reserva a plena fuerza tomado de la reserva de
+    fichas; la del Reino Unido, un ejército británico a plena fuerza que espera en su caja de eventos. ¿A plena
+    fuerza o reducido? ¿Y si no queda ninguna ficha?
+103. **27.4, «después de que todas las potencias beligerantes hayan jugado»:** hoy se lee como el final del
+    Paso de Maniobra (27.7). ¿O es después de cada ronda de impulsos?
+104. **Carta de combate de la GW (26.1):** jugada en una batalla, hoy va boca abajo frente a la potencia principal
+    del otro bando si es jugadora; si no, la nombra quien la jugó. ¿Frente a quién va si el otro bando tiene
+    varias potencias?
+105. **Asalto anfibio y 19.11:** tras ganar, los barcos del defensor en el puerto se desplazan a la caja de la que
+    vino el asalto (como en el ejemplo de 19.10); tras otra batalla, a la primera caja del puerto. ¿Quién elige la
+    caja cuando el puerto da a varias?
+106. **El ejemplo de Verdún (28.1):** el texto que tenemos se corta en «Germany eliminates their reduced army in
+    Belgium and…». La prueba llega hasta las pérdidas (Alemania 2, Francia 3). ¿Alguien tiene el final del
+    ejemplo?
 
 ## Resueltas por el camino
 
