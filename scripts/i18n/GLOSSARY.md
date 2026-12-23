@@ -3,7 +3,7 @@
 One term, one translation, everywhere. A term missing here: choose it, use it always, and report it.
 
 ## How to write
-- **Español**: neutral American Spanish, «tú» (never vosotros, vos or usted): «Elige una carta», «No puedes…». Buttons in the
+- **Español**: neutral, for Spain and the Americas alike, «tú» (never vosotros, vos or usted; no «coger», «ordenador», «computadora»): «Elige una carta», «No puedes…». Buttons in the
   infinitive («Guardar», «Terminar impulso»). Sentence case, not Title Case. Quotes «…». Opening ¿ and ¡. No anglicisms where
   a normal word exists. Journal lines in the past («{0} colocó influencia en {1}»). When a hole may be a power or a player,
   avoid making anything agree with it in gender.

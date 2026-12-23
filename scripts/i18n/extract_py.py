@@ -68,11 +68,21 @@ class V(ast.NodeVisitor):
             return self.flat(n.left) + self.flat(n.right)
         return [n]
 
+    def chosen(self, n):
+        """{'marked' if on else 'cleared'}: words the sentence chooses from (\ue005 before each)."""
+        if isinstance(n, ast.IfExp):
+            for b in (n.body, n.orelse):
+                if isinstance(b, ast.Constant) and isinstance(b.value, str):
+                    self.out.append([self.path, "\ue005" + b.value])
+                else:
+                    self.chosen(b)
+
     def lit(self, n, c):
         if isinstance(n, ast.Constant) and isinstance(n.value, str):
             return n.value
         if isinstance(n, ast.JoinedStr):
             return "".join(self.lit(v, c) for v in n.values)
+        self.chosen(n.value if isinstance(n, ast.FormattedValue) else n)
         self.visit(n.value if isinstance(n, ast.FormattedValue) else n)
         c[0] += 1
         return f"\ue000{c[0] - 1}\ue001"

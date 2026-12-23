@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 let ts; try { ts = require('typescript'); } catch { ts = require(path.join(cp.execSync('npm root -g').toString().trim(), 'typescript')); }
-const { units, norm, number } = require('./htmlunits.js');
+const { units, norm, number, unent } = require('./htmlunits.js');
 const ROOT = path.join(__dirname, '../..');
 const files = cp.execSync('git ls-files -co --exclude-standard frontend backend/app', { cwd: ROOT }).toString().split('\n');
 const { scopeOf } = require('./scopes.js');
@@ -26,9 +26,16 @@ function add(file, s, html) {
   s = s.replace(/^(?:\{\d+\}[\s·:,;()\-–—|/]*)+(?=$)/, ''); if (!human(s, html)) return;
   ((found[sc] ||= new Map()).get(s) || found[sc].set(s, new Set()).get(s)).add(path.basename(file));
 }
+function word(file, s) {
+  const sc = scopeOf(file); s = norm(s); if (!sc || !/^[a-z]{3,}$/.test(s)) return;
+  ((found[sc] ||= new Map()).get(s) || found[sc].set(s, new Set()).get(s)).add(path.basename(file));
+}
 function piece(file, raw) {
+  if (raw[0] === '\uE005') return word(file, raw.slice(1));
   if (/<\/?[a-zA-Z][^>]*>/.test(raw)) units(raw).forEach(u => add(file, u, true));
-  else add(file, number(norm(raw)), false);
+  else if (/^attachment; filename=/.test(raw)) return;
+  else if (/^\s*(?:[\w-]+\s+)*[\w-]+="[^"]*"/.test(raw)) units(`<i ${raw}></i>`).forEach(u => add(file, u, true));       // attributes on their own
+  else add(file, number(norm(unent(raw))), false);
 }
 function js(file) {
   const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -37,9 +44,14 @@ function js(file) {
   const flat = n => n.kind === K.ParenthesizedExpression ? flat(n.expression)
     : n.kind === K.BinaryExpression && n.operatorToken.kind === K.PlusToken ? [...flat(n.left), ...flat(n.right)] : [n];
   let k = 0; const hole = () => `\uE000${k++}\uE001`;
+  // ${on ? 'marked' : 'cleared'}: words the sentence chooses from
+  const chosen = n => {
+    if (n.kind === K.ParenthesizedExpression) chosen(n.expression);
+    else if (n.kind === K.ConditionalExpression) for (const b of [n.whenTrue, n.whenFalse]) { if (isStr(b)) word(file, b.text); else chosen(b); }
+  };
   const lit = n => {
     if (isStr(n)) return n.text;
-    if (n.kind === K.TemplateExpression) return n.head.text + n.templateSpans.map(s => { walk(s.expression); return hole() + s.literal.text; }).join('');
+    if (n.kind === K.TemplateExpression) return n.templateSpans.reduce((t, s) => { if (!/<[^>]*$/.test(t)) chosen(s.expression); walk(s.expression); return t + hole() + s.literal.text; }, n.head.text);
     walk(n); return hole();
   };
   const walk = n => {

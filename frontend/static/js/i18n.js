@@ -77,7 +77,9 @@
       if (!(m = p.re.exec(s))) continue;
       var g = m.groups || {}, vals = Object.keys(g).filter(function (k) { return k[0] === 'p'; }).map(function (k) { return g[k]; });
       if (strict && p.n < 16 && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses
-      if (p.n < 4 && !vals.some(function (v) { return v !== self.text(v, depth + 1); })) continue;       // "{0} and {1}" of two unknown things: a name
+      // "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least; else a sentence would come out half and half
+      if (p.n < 4 && !(vals.some(function (v) { return v !== self.text(v, depth + 1); })
+        && vals.every(function (v) { return v !== self.text(v, depth + 1) || /^[^a-z]*$|^[\p{Lu}\d(][^ ]*( [\p{Lu}\d(][^ ]*)*$/u.test(v); }))) continue;
       return this.fill(p, g, s, depth);
     }
     return null;
@@ -106,7 +108,7 @@
     }
     return hit === null ? raw : lead + hit + tail;
   };
-  var SEP = [/(\s*\n\s*)/, /( · | — | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/];
+  var SEP = [/(\s*\n\s*)/, /( · | — | – | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/];
   Book.prototype.edges = function (key, depth, strict) {
     var r = this.whole(key, depth, strict); if (r !== null) return r;
     var lead = /^[^\p{L}\p{N}<(\uE002]*/u.exec(key)[0], rest = key.slice(lead.length), self = this, out = null;

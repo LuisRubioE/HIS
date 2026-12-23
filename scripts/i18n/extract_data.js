@@ -28,8 +28,9 @@ module.exports = (ROOT, add) => {
     const b = JSON.parse(fs.readFileSync(`${web}/${sc}-board.json`)), each = x => Array.isArray(x) ? x : Object.values(x || {});
     const lists = ['powers', 'aids', 'panels', 'boxes', 'virtualBoxes', 'powerBoards', 'slots'].map(k => each(b[k]));
     for (const it of [...lists.flat(), ...each(b.panels).flatMap(p => each(p && p.slots)), ...each(b.powerBoards).flatMap(p => each(p && p.slots))]) {
-      let n = 0; const s = it && typeof it.name === 'string' ? line(it.name).replace(/\d+/g, () => `{${n++}}`) : '';
-      if (/[A-Za-z]{2}/.test(s)) add(sc, s, sc);
+      for (const part of it && typeof it.name === 'string' ? line(it.name).split(/: | – /) : []) {      // as i18n.js cuts them
+        let n = 0; const s = part.replace(/\d+/g, () => `{${n++}}`); if (/[A-Za-z]{2}/.test(s)) add(sc, s, sc);
+      }
     }
   }
 };

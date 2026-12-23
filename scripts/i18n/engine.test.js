@@ -27,6 +27,8 @@ test('a small pattern does not swallow a sentence', () => {
   assert.equal(b.text('Victory: a major victory for France, 2 options'), 'Victoria: una gran victoria para Francia, 2 opciones');
   assert.equal(b.text('Sword and Buckler'), 'Sword and Buckler');
   assert.equal(b.text('France\'s'), 'Francia');
+  assert.equal(b.text('France is still and sadly in progress'), 'France is still and sadly in progress');
+  assert.equal(b.text('France and Rio Tinto'), 'Francia y Rio Tinto');
 });
 test('capitals, and marks round a text with tags', () => {
   const b = book();

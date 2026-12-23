@@ -1,14 +1,20 @@
 # CASTLE en varios idiomas: decisiones y plan (22 de diciembre de 2026)
 
-Estado: **pensado, no construido**. El responsable pidió pensarlo y no empezarlo todavía; se empieza
-cuando terminen las dos partidas importantes en curso y lo pida.
+Estado: **la fase 1 (español y chino simplificado) se construye desde el 23 de diciembre de 2026**, a petición del
+responsable, para todo el sitio y no solo CASTLE. Cómo funciona: `scripts/i18n/README.md`; términos: `scripts/i18n/GLOSSARY.md`.
+
+Cambios respecto al plan de abajo: no hay función `t(clave)` ni se migra pantalla por pantalla. El inglés sigue siendo la
+fuente en el servidor, el diario y las pruebas, y `frontend/static/js/i18n.js` traduce lo que la página muestra. Así no se
+tocan las partidas en curso. El idioma se elige en las preferencias del jugador y en el registro, no en la cabecera. El
+español usa «tú» (vale en España y en América; «usted» era una propuesta, no una decisión del responsable). Los textos de las cartas
+están ya en el repositorio, con permiso, y sus traducciones también.
 
 ## Decisiones del responsable (22 de diciembre)
 
 - **Fase 1**: español y chino, además del inglés actual, que queda como idioma de reserva.
 - **Chino simplificado primero** (la mayoría de los jugadores son de China continental); **tradicional
   después** (hay jugadores de Taiwán). Son catálogos distintos, no una conversión automática.
-- **Español neutro**, para España y América Latina: sin voseo ni vosotros en la interfaz (usted o
+- **Español neutro**, para España y América Latina: sin voseo ni vosotros en la interfaz («tú» o
   construcciones impersonales), y vocabulario que sirva a ambos lados (evitar «coger», «ordenador», «computadora»
   cuando haya alternativa común).
 - **El material de referencia** (traducciones de términos, ediciones impresas) lo aporta el responsable en
@@ -46,6 +52,4 @@ en español o chino de cada juego: está por investigar.
 
 ## Lo que no entra
 
-- **Los textos de las cartas** no van al repositorio público, en ningún idioma: sus traducciones irían a la base
-  de datos, como los originales.
 - **El chat** no se traduce: es texto de los jugadores.
