@@ -361,7 +361,8 @@ def influence_place_why_not(c, args: dict) -> List[dict]:
                                     f"Conference (12.5.2): yours is in {name(held[0].get('space'))}"))
     if not who:
         out += loc_problems(ms, p, sid, _gv(c))
-    return out
+    from . import national as NAT       # R-2: India uncontrollable after its independence (33.2.2)
+    return out + NAT.india_problems(_gv(c), sid, GROUP)
 
 
 def influence_place_apply(c, args: dict) -> dict:
@@ -411,7 +412,8 @@ def diplomacy_place_why_not(c, args: dict) -> List[dict]:
         out.append(_p("12.5.3", "Unified Italy is won over through the MPIT, not with diplomacy (12.5.3, 22.0)"))
     if sid == "the_south" and not civil_war(ms):
         out.append(_p("12.5.3", "The South takes diplomacy only during the American Civil War (12.5.3)"))
-    return out
+    from . import national as NAT       # R-2: India uncontrollable after its independence (33.2.2)
+    return out + NAT.india_problems(_gv(c), sid, GROUP)
 
 
 def diplomacy_place_apply(c, args: dict) -> dict:
@@ -692,7 +694,9 @@ def au_citizenship_apply(c, args: dict) -> dict:
             + (f" + {CITIZENSHIP_DRM} (stability {stab['from']} → {stab['to']})" if spend else "")
             + f" = {total}, needs {target}: " + ("full citizenship" if ok else "failed"))
     if spend:
-        text += "; Unstable Situation (33.4) rolled next"
+        from . import end_db as END          # IE-6 (N-3): rolled by the server where "end" is in ie_auto
+        text += ("; Unstable Situation (33.4) rolled next" if END.live(c.game) and not c.gv.get("great_war")
+                 else "; the Unstable Situation (33.4) is rolled by hand")
     out = _commit(c, "au_citizenship", AU_COST, ms, text,
                   data={"nat": nat, "die": die, "drm": CITIZENSHIP_DRM if spend else 0, "target": target,
                         "success": ok, "stability": stab})

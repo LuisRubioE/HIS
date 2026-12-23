@@ -46,6 +46,10 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     # declaration and its first choices are asked for here; test_ie_war.py plays each step
     assert stats.get("wars", 0) >= 1 and stats.get("war_probes", 0) >= 1, dict(stats)
     assert sum(v for k, v in stats.items() if k.startswith("war_choice:")) >= 1, dict(stats)
+    # 5.7 and 33.3 (free_edit.py, national.py): a player's hand edit of an influence marker refused
+    # in enforce; the Third Republic's free CP offered at the End Phase's Alliance Resolution, answered
+    assert stats.get("hand_edit_probes", 0) >= 2, dict(stats)
+    assert stats.get("third_republic", 0) == 1 and stats.get("choice:nat_tr_cp", 0) >= 1, dict(stats)
 
 
 def test_the_bot_detonates_the_great_war_and_plays_a_gw_turn_with_no_finding(client, users):

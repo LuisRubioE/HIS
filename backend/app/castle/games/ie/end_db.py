@@ -189,6 +189,9 @@ def answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = 
     if str(c.get("kind") or "").startswith("gw_"):           # IE-7: a choice of the Great War (gw_db.py)
         from . import gw_db as GWDB
         return GWDB.answer(db, game, c, list(picks), uid, uname, by_default)
+    if str(c.get("kind") or "").startswith("nat_"):          # a national characteristic's (national.py)
+        from . import national as NAT
+        return NAT.answer(db, game, c, list(picks), uid, uname, by_default)
     ms = _markers(game)
     out = ES.answer(ms, c, picks)
     _save_markers(db, game, ms)

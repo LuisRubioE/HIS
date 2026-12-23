@@ -249,7 +249,9 @@ function _moderatorControls(seq, apply) {
   for (const [k, t] of [['end', 'The End Phase by itself (ports, excess armies, independence...)'],
     ['move', 'Moves from the map only (no declared moves); builds place pacification markers'],
     ['war', 'Wars by themselves (naval battles on entering a box, the end of the maneuver, the peace)'],
-    ['gw', 'The Great War by itself (a crisis detonates it; the Outbreak, budgets, order, steps and GW turns)']]) {
+    ['gw', 'The Great War by itself (a crisis detonates it; the Outbreak, budgets, order, steps and GW turns)'],
+    ['map', 'Players place influence, diplomacy, ally, control and MPIT markers by the actions (hand edits judged)'],
+    ['nat', 'National characteristics (2-CP pacification, India, City of Light, Third Republic CP, Napoleon\'s Legacy)']]) {
     const a = document.createElement('label');
     a.className = 'text-sm';
     const c = document.createElement('input');

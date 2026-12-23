@@ -507,7 +507,7 @@ def test_a_game_that_had_the_sequence_before_goes_on_as_before(new_game, admin_a
     places no pacification marker. The moderator switches them on (rules {"auto": [...]})."""
     gid = _game(new_game, admin_api, db, {"kind": "piece", "type": "germany_sq", "space": "baltic"})
     g = _gv(db, gid)
-    assert g["ie_auto"] == ["end", "move", "war", "gw"]                           # a new game has them
+    assert g["ie_auto"][:4] == ["end", "move", "war", "gw"]                       # a new game has them
     db.expire_all()
     game = db.get(cm.CastleGame, gid)
     gv = dict(game.game_variables); gv.pop("ie_auto"); game.game_variables = gv

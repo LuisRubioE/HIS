@@ -6036,6 +6036,10 @@ def _ie_alliance_run(db: Session, game: models.CastleGame, user_id: Optional[int
     """Go on with the Alliance Resolution in progress (gv.ie_alliance_res) until a
     player must choose a tie or every power is resolved. auto: ties by a die."""
     from .games.ie import alliances as _al
+    from .games.ie import national as _ie_nat
+    held = _ie_nat.alliance_hold(db, game, user_id, user_name, auto=auto)    # 33.3: France's free CP first
+    if held is not None:
+        return {"pending": None, "hold": held}
     import copy
     gv = dict(game.game_variables or {})
     st = copy.deepcopy(gv.get("ie_alliance_res"))
@@ -6125,6 +6129,8 @@ def ie_alliance_resolution(
     _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolution_start", {
         "reason": reason, "order": [{"power": p, "influence": _al.influence(markers, p)} for p in queue],
         "auto": auto})
+    from .games.ie import national as _ie_nat
+    _ie_nat.third_republic_offer(db, game, user_id, user_name, auto=auto)    # 33.3: before the resolution
     return _ie_alliance_run(db, game, user_id, user_name, auto=auto)
 
 

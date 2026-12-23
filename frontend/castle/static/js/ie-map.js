@@ -217,6 +217,9 @@ function persist(label) {
     } catch (e) {
       S.base = base;
       S.ctx.notify('Map not saved: ' + e.message);
+      // refused by the rules (5.7: a marker the influence actions place): the board goes back
+      // to the server's, so the next save does not carry the refused change again
+      if (e.status === 403 && base) { S.markers = J(base); S.dirty = false; S.moving = null; draw(); renderPanel(); S.ctx.reload(); }
     } finally {
       S.saving--;
       if (same(J(S.markers), S.base)) S.dirty = false;

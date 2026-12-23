@@ -267,7 +267,7 @@ Ties: everyone tied wins (2.3).
 | G-3 | 8.2 | A declaration of war shifts the defender away from the attacker; if both are neutral the defender chooses; a unified Italy attacked by a neutral without aid rolls 1–3 TE / 4–6 TA | war | A/P | none | Balance of Power: no shift for the UK or its joiners (14.2.1) | S |
 | G-4 | 8.3, 16.2 | Harsh terms (2 options on the primary belligerent): both shift away; random if both neutral | war | A | none | — | S |
 | G-5 | 8.4 | At most 3 players per alliance (the defender's forced shift and Italy excepted) | any | L | done in resolution (`alliances.py:88-89`); none for war shifts, the GW and 23.5 | — | S |
-| G-6 | 8.5, 12.7 | MPIT 1–4 CP: add influence to any power's markers, any direction; add only; not removable by 12.6; not limited to once per impulse | Action | L/B | done (IE-2b, the action `mpit`); the free CP of 33.3 and 22.2 still by hand | FR Third Republic 2 free CP (33.3, manual, design doc §34); Italy +2 free CP after unification (22.2) | S |
+| G-6 | 8.5, 12.7 | MPIT 1–4 CP: add influence to any power's markers, any direction; add only; not removable by 12.6; not limited to once per impulse | Action | L/B | done (IE-2b, the action `mpit`); the free CP of 33.3 done 22 Dec (`national.py`, a choice before the Alliance Resolution, with ie_auto "nat"); 22.2 still by hand (text missing) | FR Third Republic 2 free CP (33.3, manual, design doc §34); Italy +2 free CP after unification (22.2) | S |
 | G-7 | 8.5 | After each resolution: marker at the current position = 1, the others 0 | Alliance | A | done: `alliances.py:156-166` | — | S |
 | G-8 | 8.6, 8.6.1 | Resolution: order by total influence, ties by turn order; one kind → automatic; else a die per kind + influence; tie → the player chooses (Italy rerolls); difference ≥10 → double shift; may run 3 times a turn | Action/End | A/P | done: `alliances.py:109-147`, `deck_engine.py:5972-6085`; ties asked, auto-rolled on turn advance | Shifting Alliances, Alliance System (`deck_engine.py:5968`) | S |
 | G-9 | 12.8, 4.2.1 | Minor alliance 3 CP: needs own diplomacy marker; one player per minor; ≤5 minor allies per player | Action | L | done (IE-2b; the 5 allies are the 5 diplomacy counters) | Metternich (33.4); Liberation (13.1.1); Seeking Aid (13.4.2) | S |
@@ -275,7 +275,7 @@ Ties: everyone tied wins (2.3).
 | G-11 | 13.4.1 | Abandoning an attacked minor ally: −1 stability, shift away; Italy +10 neutral MPIT per player who refused | war | A | none | truce exception (14.0) | S |
 | G-12 | 14.0 | Refusing a call to war: aligned +5 neutral MPIT; committed −1 stability and +10 neutral; no penalty if joining would break a truce | war | A | none | — | S |
 | G-13 | 13.5, 16.3, 20.7 | Truces: 1 turn after a white peace, else 2; no attacking or joining against a truce partner; progressed in the End Phase | war/End | L/A | partial: progression done (`end_phase.py:190-206`); exchange and legality none | — | S |
-| G-14 | 33.4 | AU Reforms 3 CP, Expand Citizenship 3 CP (≥3, +1 difficulty per citizenship, optional −1 stability for +2), Incorporate 3 CP | Action | L/A/P | done (IE-2b: Grant Rights, Expand Citizenship with its die, Incorporate; Unstable Situation N-3 still by hand) | Hungarian Obstinacy IE-085 (checked, group influence) | M |
+| G-14 | 33.4 | AU Reforms 3 CP, Expand Citizenship 3 CP (≥3, +1 difficulty per citizenship, optional −1 stability for +2), Incorporate 3 CP | Action | L/A/P | done (IE-2b: Grant Rights, Expand Citizenship with its die, Incorporate; Unstable Situation N-3 rolled by IE-6 with ie_auto "end") | Hungarian Obstinacy IE-085 (checked, group influence) | M |
 
 ### H. Declaring war and the wartime SoP
 
@@ -299,7 +299,7 @@ Ties: everyone tied wins (2.3).
 | H-16 | 14.3 | War budget = card CP + industry; Italy 2; minors alone 0 | war | A | none | Second Empire +1 (33.3) | S |
 | H-17 | 15.0 | Maneuver: 1 CP per impulse in initiative order; pass only with a budget ≤2; all pass consecutively → the war ends | war | L | none | GE Superior Staff Work free deploy in its first impulse (33.1) | M |
 | H-18 | 15.1 | At the start: opposing units already in a naval box fight; then the UK's free naval move | war | A | none | Rapid Deployment (33.2) | S |
-| H-19 | 15.2 | Only the wartime actions (no recruitment or refit) | war | L | none | — | S |
+| H-19 | 15.2 | Only the wartime actions (no recruitment or refit) | war | L | done: moves (`war_loose.panel_move`), builds 22 Dec (`national.build_in_war`: recruit and refit refused, group war; forts, EFs, new ships warn) | — | S |
 | H-20 | 15.2.1 | Wartime naval move: stop on entering a box with enemy units; occupy an empty enemy naval base, then 1 adjacent box and stop; a base with only EFs → EFs eliminated and the base occupied | war | L/A | none (the battle itself, K) | — | M |
 | H-21 | 15.2.2 | Joint naval operations marker; leftover markers removed and their CP lost at the end of the war or GW turn | war | B | none | — | M |
 | H-22 | 15.2.3 | Deploy reserves: ½ industry (min 1, max 3) into own (not ally's) controlled or occupied main-map space with a land-only LoC; they cannot attack, support or move that impulse | war | L | partial: a battle's attacker can hold back freshly deployed armies (`deck_engine.py:6205`); no deploy action | GE Superior Staff Work; Poland +1 reserve (22.5); Italy industry = 1 (15.4.1) | M |
@@ -491,12 +491,12 @@ Ties: everyone tied wins (2.3).
 
 | ID | Rule | Statement | Status | Diff |
 |---|---|---|---|---|
-| R-1 | 33.1 Continental Focus | Until unified, GE: 2 squadrons and 2 dreadnoughts; pacification 2 CP | none | S |
-| R-2 | 33.2 Crown Jewel / India | Only the UK can control India. India independence: displace (not in the GW); eliminate the Indian fort and all Indian armies but 1; the limit becomes 1; India uncontrollable afterwards. India unstable: no +1 card, −1 for Indian armies | partial: the card and the −1 are done (`hand_sizes.py:115-117`, `battle.py:155-162`); the independence effects none; IE-6: independence by a WoI (20.8) eliminates the fort and all Indian armies but one (UK's choice); the limit of 1 and India uncontrollable not yet | M |
-| R-3 | 33.3 City of Light | Max 6 points; −1 each time Paris is occupied; +1 card at ≥4 | partial: the card done; the occupation loss and the cap none | S |
+| R-1 | 33.1 Continental Focus | Until unified, GE: 2 squadrons and 2 dreadnoughts; pacification 2 CP | done 22 Dec with ie_auto "nat" (`national.pacify_cost`, `german_naval_limit`; AU's Continental Power too) | S |
+| R-2 | 33.2 Crown Jewel / India | Only the UK can control India. India independence: displace (not in the GW); eliminate the Indian fort and all Indian armies but 1; the limit becomes 1; India uncontrollable afterwards. India unstable: no +1 card, −1 for Indian armies | partial: the card and the −1 are done (`hand_sizes.py:115-117`, `battle.py:155-162`); the independence effects none; IE-6: independence by a WoI (20.8) eliminates the fort and all Indian armies but one (UK's choice); the limit of 1 and India uncontrollable done 22 Dec as warnings (`national.india_problems`, `india_army_problems`, with ie_auto "nat") | M |
+| R-3 | 33.3 City of Light | Max 6 points; −1 each time Paris is occupied; +1 card at ≥4 | done: the card; the occupation loss 22 Dec (`national.city_of_light`, once per occupation, with ie_auto "nat"); the cap needs nothing (the track is 0 to 4) | S |
 | R-4 | 33.5 TSRR | +1 card, +2 keys, rail 1 army along it | partial: the card and manpower done (`end_phase.py:72-75, 117-119`); key track? (unclear); rail none | S |
 | R-5 | 33.5 Tsarist Repression | +1 card at stability 5 | done: `hand_sizes.py:110` | — |
-| R-6 | 33.6 Europeanization | OT cannot industrialize with its own card | none | S |
+| R-6 | 33.6 Europeanization | OT cannot industrialize with its own card | done (IE-6: the 12.13.1 warning and the 6 of its roll) | S |
 
 ### S. Hidden-information inventory
 

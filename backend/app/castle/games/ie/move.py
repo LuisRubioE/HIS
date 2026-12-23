@@ -570,10 +570,14 @@ def pacify_problems(c, w: World, st: Optional[dict], args: dict) -> Tuple[Option
         why.append("+1 an elite colonial EF")
     chit = next((m for m in w.markers if m.get("space") == sid and m.get("type") == CHIT), None)
     target = CHIT_TARGET.get(int((chit or {}).get("face") or 0), PAC_TARGET) if chit else PAC_TARGET
-    out += _common(c, w, st, "pacify", 1)
-    item = {"kind": "pacify", "space": sid, "cost": 1, "value": value, "drm": drm, "drm_why": why,
+    from . import national as NAT                   # R-1: Continental Focus and Continental Power (2 CP)
+    cost, cost_why = NAT.pacify_cost(c.gv, w.markers, w.p)
+    out += NAT.india_problems(c.gv, sid, "move")      # R-2: India uncontrollable after its independence
+    out += _common(c, w, st, "pacify", cost)
+    item = {"kind": "pacify", "space": sid, "cost": cost, "value": value, "drm": drm, "drm_why": why,
             "target": target, "chit": bool(chit), "owner": own,
-            "text": f"pacify {nm}: 2d6 + {value} (marker){''.join(' ' + x for x in why)} ≥ {target}"}
+            "text": f"pacify {nm}: 2d6 + {value} (marker){''.join(' ' + x for x in why)} ≥ {target}"
+                    + (f"; {cost} CP, {cost_why}" if cost_why else "")}
     return item, out
 
 
@@ -810,7 +814,9 @@ def menu_options(c, option: Callable) -> List[dict]:
     for sid in spaces:
         if w.ctl.owner(sid) == c.power and w.pac_marker(sid) is None:
             continue
-        opt = option(c, "pacify", {"space": sid}, f"Pacify {w.name(sid)}", cp=1, group="pacify")
+        from . import national as NAT
+        opt = option(c, "pacify", {"space": sid}, f"Pacify {w.name(sid)}",
+                     cp=NAT.pacify_cost(c.gv, w.markers, w.p)[0], group="pacify")
         if opt["ok"] and mine:
             out.append(opt)
         elif not refused:

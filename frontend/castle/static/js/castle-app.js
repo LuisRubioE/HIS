@@ -14439,6 +14439,8 @@ function _ieAllianceRow(game, me) {
   const gv = game.game_variables || {};
   if (gv.great_war || !gv.ie_board || !me || me.faction === 'moderator') return '';
   const st = gv.ie_alliance_res;
+  // 33.3: the resolution waits for the Third Republic's free CP (answered in the sequence panel)
+  if (st && st.hold) return `<div class="text-sm" style="margin-top:.4rem">Alliance Resolution: waiting for ${esc(st.hold.power === 'france' ? 'France' : st.hold.power)} to spend its free CP on the MPIT (33.3) in the sequence panel.</div>`;
   if (st && st.pending) {
     const p = st.pending;
     const mine = p.power === me.faction;

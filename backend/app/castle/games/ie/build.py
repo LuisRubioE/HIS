@@ -261,7 +261,8 @@ def army_place_problems(bd: Board, t: str, sid: str) -> List[dict]:
             out.append(_soft("33.2", "Indian armies are raised in India or Bengal (33.2)"))
         elif bd.ctl(sid) != "uk":
             out.append(_soft("33.2", f"The UK does not control {nm} (33.2)"))
-        return out
+        from . import national as NAT               # R-2: one Indian army after India's independence
+        return out + NAT.india_army_problems(bd.gv, bd.markers, bd.pieces)
     if bd.p == "ottoman":
         if sp.get("type") not in KEYS or not bd.is_home(sid) or bd.ctl(sid) != "ottoman":
             out.append(_soft("12.2", f"{nm} is not a home key the Ottoman Empire controls (12.2)"))
@@ -545,7 +546,8 @@ def _ship(bd: Board, args: dict):
         out.append(_soft("12.4", "Dreadnoughts are built once Dreadnought (IE-099) is in force (12.4)"))
     if t.endswith("_nar") and not bd.ever("naval_arms_race"):
         out.append(_soft("4.2", f"The {bd.name(t)} counters come into play with Naval Arms Race (IE-092, 4.2)"))
-    if bd.p == "germany" and not bd.ever("naval_arms_race"):
+    from . import national as NAT                   # R-1: Continental Focus lifts it at unification
+    if bd.p == "germany" and not bd.ever("naval_arms_race") and NAT.german_naval_limit(bd.gv, bd.markers):
         n = bd.on_board(t)
         if n + 1 > GERMAN_NAVAL_LIMIT:
             out.append(_soft("4.2", f"Germany has {GERMAN_NAVAL_LIMIT} {noun}s until Naval Arms Race (IE-092, 4.2)"))
@@ -694,7 +696,11 @@ def problems(c, kind: str, args: dict) -> Tuple[Optional[dict], List[dict]]:
     if item is None:
         return None, out
     st = c.st()
-    if (st or {}).get("war"):
+    from . import national as NAT
+    h19 = NAT.build_in_war(c, kind, item)                    # H-19: a belligerent in its war's maneuver
+    if h19:
+        out.append(h19)
+    elif (st or {}).get("war"):
         out.append(_soft("15.2", "A war is under way: its maneuver has only the wartime actions, no building (15.2)"))
     out += SEQ.spend_problems(st, c.power, kind, item["cost"])
     return item, out
@@ -901,4 +907,6 @@ def place_options(c, place: str, option: Callable) -> List[dict]:
     bd = board_for(c)
     if bd is None or not isinstance(place, str):
         return []
-    return [option(c, kind, args, label, cp=cost, build=True) for kind, args, label, cost in candidates(bd, place)]
+    from . import national as NAT
+    return NAT.panel_build(c, [option(c, kind, args, label, cp=cost, build=True)
+                               for kind, args, label, cost in candidates(bd, place)])

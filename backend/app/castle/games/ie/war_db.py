@@ -232,6 +232,8 @@ def declare(c, args: dict) -> dict:
                                                                      left=SEQ.cp_left(st)))
     gv = dict(c.game.game_variables or {}, ie_seq=st)
     w, ms, lines, stab = WAR.declare(gv, c.power, args, card, DB.players(c.game), len(st.get("wars_done") or []) + 1)
+    from . import national as NAT       # IE-224 Napoleon's Legacy revealed: 2 stability less lost
+    stab = NAT.napoleon(c.db, c.game, c.power, args.get("aim"), stab)
     st = copy.deepcopy(st)
     st["war"] = w
     eng = WAR.Engine(dict(gv, ie_markers=ms, ie_seq=st), _die(c.db, c.game), great_war=bool(gv.get("great_war")))

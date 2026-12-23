@@ -63,6 +63,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
     gw_turns: detonate the Great War and play that many GW turns (IE-7), and stop there."""
     stats = collections.Counter()
     lrnd = random.Random(hash(rnd.getstate()))   # the war's loose ends probe apart: the main deal unchanged
+    prnd = random.Random(hash(rnd.getstate()) + 1)   # the peace's leftovers probe apart too
 
     def find(kind, msg):
         findings.append({"kind": kind, "msg": msg[:300]})
@@ -202,6 +203,55 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         elif r.json().get("detail") != o["why"]:
             find("MENU", f"{f}: {o['kind']} refused with another reason: {r.json().get('detail')} / {o['why']}")
         stats["influence_probes"] += 1
+
+    def probe_hand_edit(t):
+        """ILLEGAL (5.7, free_edit.py): with "map" in ie_auto and the group "influence" in
+        "enforce", a player's hand edit of an influence marker is refused and the board stays as
+        it was; the moderator's is free (and is put back at once)."""
+        g = game()
+        gv = g.get("game_variables") or {}
+        if "map" not in (gv.get("ie_auto") or []) or not isinstance(gv.get("ie_markers"), list):
+            return
+        st = seq()["seq"]
+        o = st.get("impulse") or {}
+        busy = {p.get("who") for p in st.get("pending") or [] if p.get("what") == "event"}
+        if o.get("open") and (o.get("card") or {}).get("use") in ("event", "mandatory"):
+            busy.add(o.get("active"))
+        f = prnd.choice([p for p in POWERS if p not in busy])
+        base = gv["ie_markers"]
+        free = [sp for sp in ("morocco", "persia", "afghanistan", "siam", "korea")
+                if not any(m.get("space") == sp and m.get("type") == f"{f}_infl" for m in base)]
+        if not free:
+            return
+        mine = base + [{"kind": "piece", "type": f"{f}_infl", "space": prnd.choice(free)}]
+        r = call(seat[f], "PATCH", f"/games/{gid}/variables", params={"faction": f},
+                 json={"game_variables": {"ie_markers": mine}, "base": {"ie_markers": base}})
+        if r.status_code < 300:
+            find("ILLEGAL", f"turn {t}: {f}'s hand edit of an influence marker was accepted in enforce")
+        elif (game().get("game_variables") or {}).get("ie_markers") != base:
+            find("INVARIANT", f"turn {t}: a refused hand edit changed the board")
+        stats["hand_edit_probes"] += 1
+
+    def third_republic(t):
+        """33.3 (national.py): France made the Third Republic by the moderator's free board, then
+        France's End Phase Alliance Resolution (20.9) waits for its free CP, answered as a choice."""
+        g = game()
+        gv = g.get("game_variables") or {}
+        if "nat" not in (gv.get("ie_auto") or []) or gv.get("ie_alliance_end_turn") == t:
+            return
+        base = gv.get("ie_markers") or []
+        mine = [dict(m, face=1) if m.get("type") == "france_government" else m for m in base]
+        if not any(m.get("type") == "france_government" for m in mine):
+            mine.append({"kind": "piece", "type": "france_government", "space": "pd.france.events", "face": 1})
+        call("admin", "PATCH", f"/games/{gid}/variables", params={"faction": "moderator"},
+             json={"game_variables": {"ie_markers": mine}, "base": {"ie_markers": base}})
+        r = call(seat["france"], "POST", f"/games/{gid}/ie/alliance-resolution", json={"reason": "end_phase"})
+        if r.status_code >= 300:
+            return
+        if not (r.json().get("hold") or {}).get("power") == "france":
+            find("INVARIANT", f"turn {t}: the Third Republic's free CP were not offered: {r.text[:160]}")
+            return
+        stats["third_republic"] += 1
 
     BUILDS = ("recruit", "fleet", "fort", "ef")
     _pieces = {}
@@ -758,6 +808,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 break
             if rnd.random() < 0.15:
                 probe_out_of_turn(f)
+            if step == 2:
+                probe_hand_edit(t)
             m = menu(f)
             ok = [o for o in m["options"] if o["ok"]]
             if m.get("impulse"):           # an impulse under way: spend, maybe chain or industrialize, end
@@ -776,6 +828,11 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                     continue
                 if rnd.random() < 0.15:
                     probe_influence(f, m)
+                east = [o for o in ok if o["kind"] == "ng_eastern" and o.get("cp", 0) <= left]
+                if east and prnd.random() < 0.5:                  # IE-238's Special (national.py)
+                    take(f, prnd.choice(east))
+                    stats["ng_eastern"] += 1
+                    continue
                 if rnd.random() < war_rate and war_declare(f):
                     continue
                 if left > 0 and rnd.random() < 0.4 and move(f, m):
@@ -834,6 +891,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                     if r.status_code >= 300:
                         find("STUCK", f"turn {t}: {f}'s New Administration redraw: {r.text[:160]}")
         counter_mix()
+        if _turn == turns - 1:                 # the last turn: what it changes leaves the deal before it alone
+            third_republic(t)
         for f in POWERS:
             call(seat[f], "POST", f"/games/{gid}/ie/militarism", params={"faction": f}, json={"kind": "army"})
         check(seq())

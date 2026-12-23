@@ -1015,6 +1015,10 @@ def update_variables(
             changes["catholic_league_activated"] = True
 
         _refuse_map_wipe(old_vars, new_vars, data.game_variables, game_id=game.id, user_id=current_user.id)
+        if game.game_type_code == "ie" and "ie_markers" in data.game_variables:
+            # 5.7: a player's hand edit of the markers the influence actions place (games/ie/free_edit.py)
+            from ..games.ie import free_edit as _ie_free_edit
+            _ie_free_edit.judge(db, game, old_vars, new_vars, current_user.id, current_user.display_name, faction)
         game.game_variables = new_vars
         if game.game_type_code == "tm" and "tm_markers" in data.game_variables:
             # 22.1: a power that lost (or regained) all its home keys, a surrender pending

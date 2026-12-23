@@ -404,10 +404,12 @@ de TM), L (varios PR), XL (un bloque de semanas).
     7. La supremacía naval cuenta solo las unidades en la caja, del jugador y del aliado (no las de sus
        menores aliados).
     8. Colocar diplomacia en un menor aliado de otro jugador avisa (12.8: un jugador por menor).
-  - **Falta**: que el jugador deje de arrastrar estos marcadores a mano con el grupo encendido (5.7; hoy el
+  - ~~**Falta**: que el jugador deje de arrastrar estos marcadores a mano con el grupo encendido (5.7; hoy el
     tablero libre sigue para todos); la Unstable Situation (N-3) tras perder estabilidad en Expand Citizenship
     se tira a mano (el diario lo recuerda); los CP gratis del MPIT de la Tercera República (33.3) y de Italia
-    (22.2); el Metternich's Legacy (B-7).
+    (22.2); el Metternich's Legacy (B-7).~~ **Cerrado el 22 de diciembre** (ver el avance de abajo, «los restos
+    de la paz»), salvo los CP gratis de Italia (22.2): su texto no está en los datos (pregunta 91). N-3 y B-7 ya
+    los hacía IE-6.
 - **Avance del 22 de diciembre de 2026** (parte a, **construir**: reclutamiento, flotas, fuertes y EF; la
   influencia, la diplomacia, el MPIT y las alianzas con menores son la parte b, en paralelo):
   - `games/ie/build.py` (nuevo): cuatro acciones reales del servidor, registradas en `actions.ACTIONS` con un
@@ -848,7 +850,8 @@ de TM), L (varios PR), XL (un bloque de semanas).
     marcadores tras la marcha y una paz negociada ofrecida con sus términos desde el panel (rotas una vez a propósito).
   - **Preguntas abiertas** (70 a 74 en `CASTLE_IE_PREGUNTAS_MESA.md`): el momento y el alcance de K-3; la pista del
     marcador de presupuesto; qué ata una paz negociada; dónde cabe una batalla naval en la maniobra; el grupo «Build»
-    durante la guerra (H-19 dice que no hay reclutamiento ni reacondicionamiento; aún no se oculta).
+    durante la guerra (H-19 dice que no hay reclutamiento ni reacondicionamiento; ~~aún no se oculta~~: desde el
+    22 de diciembre no se ofrece, ver IE-6, «los restos de la paz»).
 
 ### IE-6: Fase Final, no jugadores y estabilidad (L)
 
@@ -927,11 +930,56 @@ de TM), L (varios PR), XL (un bloque de semanas).
     - Nuevas: Japón* en la caja de construcción solo cuando ya está en juego (una ficha suya en el tablero, 3.4.6);
       un ejército de menor que no está en la caja sale de las fichas sin usar; la Tercera República a 1 **o
       menos**; los zuavos vuelven si Argelia es francesa aunque tenga marcador de pacificación.
-  - **No entra todavía**: la tarjeta de Italia y la unificación (L-4 a L-7, con IE-R32); el tope de un ejército
-    indio tras la independencia en `build.py` y que nadie pueda controlar la India; los cambios de estabilidad
-    de la guerra (N-2, IE-5) y los que se hacen a mano en el mapa (el servidor no los ve); R-1 (la pacificación a
-    2 CP), R-3 (la Ciudad de la Luz: el tope y la ocupación de París) y R-4 (el ferrocarril del TSRR), de IE-4 e
-    IE-5; A Compromise Needed (la Dual Monarchy en la mano en el turno 2).
+  - **No entra todavía**: la tarjeta de Italia y la unificación (L-4 a L-7, con IE-R32); ~~el tope de un ejército
+    indio tras la independencia en `build.py` y que nadie pueda controlar la India~~ (hecho el 22 de diciembre,
+    con aviso); los cambios de estabilidad
+    de la guerra (N-2, IE-5) y los que se hacen a mano en el mapa (el servidor no los ve); ~~R-1 (la pacificación a
+    2 CP), R-3 (la Ciudad de la Luz: el tope y la ocupación de París)~~ (hechos el 22 de diciembre; el tope de la
+    Ciudad de la Luz no hace falta: la pista va de 0 a 4) y R-4 (el ferrocarril del TSRR, de IE-5; sus +2 llaves ya
+    cuentan); A Compromise Needed (la Dual Monarchy en la mano en el turno 2).
+- **Avance del 22 de diciembre de 2026, los restos de la paz** (5.7, 33.3, H-19 al construir, R-1 a R-3 y dos
+  habilidades de NG; solo en partidas con `ie_seq`, y lo automático detrás de dos interruptores nuevos de
+  `ie_auto`, «map» y «nat», que las partidas nuevas traen y las que ya tenían la secuencia no: estas juegan como
+  antes hasta que su moderador los marque en el panel):
+  - **El tablero libre (5.7)**, `games/ie/free_edit.py`: el PATCH de `game_variables.ie_markers` de un jugador
+    (no del moderador) se compara con el tablero de antes; si pone, quita o gira un marcador de influencia
+    (`<potencia>_infl`, también su cara de control), de diplomacia (también la de aliado), del MPIT o la
+    ciudadanía de Austria, es un problema del grupo «influence» (12.5): «off», como antes; «warn», se guarda y una
+    línea `ie_seq_warning` dice qué cambió; «enforce», 403 con la razón, y el mapa (`ie-map.js`) vuelve al
+    tablero del servidor. Nada se adivina de la diferencia: no se convierte en acción ni gasta CP. Lectura: la
+    potencia que resuelve un evento a mano queda fuera (pregunta 88).
+  - **N-3**: ya lo hacía IE-6 (Expand Citizenship pagada con estabilidad tira la Unstable Situation con «end» en
+    `ie_auto`); ahora el diario de la acción dice «rolled next» o «rolled by hand» según corresponda.
+  - **La Tercera República (33.3)**, `games/ie/national.py`: con el marcador de gobierno en su cara de Tercera
+    República, cada Resolución de Alianzas (la de la Fase Final o la de un evento) espera primero a Francia: una
+    elección `nat_tr_cp` (+2 a un marcador del MPIT, o +1 y después otro +1; o no gastarlos), y la resolución
+    sigue sola al contestar. Una vez por turno (el marcador pasa a su cara «usada» y `ie_tr_cp_turn` guarda el
+    turno). Si el turno avanza con la elección abierta, toma su valor por defecto (no gastar). El panel de la
+    resolución lo dice («waiting for France»). Los CP de Italia (22.2) siguen a mano (pregunta 91).
+  - **H-19 al construir**: durante la maniobra de su guerra (la misma comprobación que `war_loose.panel_move`),
+    el grupo «Build» del panel no ofrece a un beligerante reclutar ni reacondicionar (problema del grupo «war»);
+    fuertes, FE y barcos nuevos solo avisan aunque «war» esté en «enforce» (pregunta 74 y 89). El moderador ve
+    el panel como antes.
+  - **Características nacionales** (con «nat»): la pacificación a 2 CP de Alemania hasta unificarse y de
+    Austria-Hungría (R-1, `move.py`); el tope naval de Alemania deja de contar al unificarse (R-1, `build.py`);
+    tras la independencia de la India, un ejército indio como máximo y la India sin control posible (R-2, avisos
+    en `build.py`, `influence.py` y `move.py`); París ocupado por un enemigo quita 1 punto de la Ciudad de la Luz,
+    una vez por ocupación, tras cada acción de guerra (R-3). Ya estaban: R-5 (cartas), R-6 (Europeanization), R-4
+    (las llaves del TSRR), B-2 (los zuavos) y B-7 (Metternich).
+  - **NG**: Napoleon's Legacy (IE-224) revelado baja en 2 la pérdida de estabilidad de Francia al declarar una
+    guerra de conquista (`war_db.declare`, con «nat»; la revelación sigue siendo la del panel de NG). Eastern
+    Ambitions (IE-238): una acción nueva, `ng_eastern`, solo en el menú y el panel de Rusia mientras tiene la
+    carta oculta: 3 CP del impulso, la revela y pone el control ruso en Manchuria o Corea (pregunta 94).
+  - **No se automatiza**: los CP gratis de Italia (22.2) y la tirada de unificación de Italia (22.1.5), cuyo
+    texto (dados, resultados) no está en los datos (preguntas 91 y 92); el ferrocarril del TSRR (R-4, de IE-5).
+  - Diario: `ie_nat_tr_cp`, `ie_nat_city_of_light`, `ie_nat_eastern` (y `ie_end_choice` para la elección).
+  - Pruebas: `tests/test_ie_peace_leftovers.py` (18: el tablero libre en «warn», «enforce», para el moderador, sin
+    «map» y sin secuencia; N-3 con y sin «end»; la Tercera República por la API, una vez por turno, sin «nat» y al
+    avanzar el turno; H-19 en «enforce» y «warn» y para un no beligerante; R-1 a R-3; Napoleon's Legacy; Eastern
+    Ambitions). El bot de auditoría prueba un arreglo a mano rechazado en «enforce» y contesta la elección de la
+    Tercera República en el último turno; la prueba de navegador cambia a mano el control de Camerún desde el mapa
+    con «influence» en «enforce», ve el 403 y el tablero del servidor de vuelta (rota una vez a propósito).
+  - **Preguntas abiertas**: 88 a 97 en `CASTLE_IE_PREGUNTAS_MESA.md`.
 
 ### IE-7: Tensión Mundial, Crisis y Gran Guerra (XL; depende de la Tabla de Crisis)
 
@@ -1020,7 +1068,9 @@ de TM), L (varios PR), XL (un bloque de semanas).
     to…, Stability, Scramble for Africa) con 3/2/1 y el salto de puestos de la carta en los empates; 25 de
     logro con sus PV impresos (3 o 4, sacados de las imágenes de las cartas: el catálogo guarda `ops_value` 0)
     y el escalón de «Gain 2 VPs» de las seis cartas de 4. Ninguno queda «a mano»; lo que no es puntuación
-    (revelar Napoleon's Legacy, el Special de Eastern Ambitions) sigue a mano. Las lecturas que las cartas
+    (revelar Napoleon's Legacy, el Special de Eastern Ambitions) ~~sigue a mano~~: desde el 22 de diciembre el
+    efecto de Napoleon's Legacy revelado y el Special de Eastern Ambitions los hace el servidor (ver IE-6, «los
+    restos de la paz»); revelar Napoleon's Legacy sigue siendo del panel de NG. Las lecturas que las cartas
     dejan abiertas están en `victory.READINGS`, cada una con su interruptor (ver abajo).
   - El recuento (O-4): NG, la penalización de estabilidad (`tables.STABILITY_VP`), los PV especiales de las
     hojas (Alemania con 6 llaves coloniales +2; Rusia, The Second Rome: Estambul +2, «at the end of the game

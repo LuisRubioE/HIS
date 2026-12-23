@@ -799,6 +799,35 @@ async function checkIeWarDeclare(page, who) {
   assert.match(await page.locator('.ie-impulse').innerText(), /Waiting for: France/, 'IE: the table waits for France');
 }
 
+// 5.7 (games/ie/free_edit.py; 22 Dec 2026): with the group "influence" in "enforce", a player's
+// hand edit of a control marker on the map (the "Controlled by" choice of a space's panel) is
+// refused by the server, and the page puts the board back as the server has it; the group back.
+async function checkIeHandEdit(page, who, expected) {
+  const gid = M.games.ie.id, me = M.games.ie.player_faction;
+  expected.add(`403 /api/castle/games/${gid}/variables`);       // the refusal this check provokes
+  const gv = async () => (await api(who, 'GET', `/games/${gid}`)).game_variables;
+  const was = ((await gv()).ie_rules || {}).influence || 'warn';
+  await api('admin', 'POST', `/games/${gid}/ie/seq/switch`, { rules: { influence: 'enforce' } });
+  const before = JSON.stringify((await gv()).ie_markers);
+  await page.click('#refresh-game-btn');
+  await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
+  await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
+  const ctl = page.locator('.ie-place-panel #ie-ctl');
+  await ctl.waitFor({ timeout: 20000 });
+  const shown = await ctl.inputValue();
+  const refused = page.waitForResponse(r => /\/variables(\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)
+    && r.request().method() === 'PATCH', { timeout: 20000 });
+  await ctl.selectOption(me);
+  assert.equal((await refused).status(), 403, 'IE: the hand edit refused by the server (5.7)');
+  assert.equal(JSON.stringify((await gv()).ie_markers), before, 'IE: the board unchanged on the server');
+  // the page reloads the game: once it has, the space's panel shows the server's control again
+  await waitFor(async () => {
+    await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
+    return (await page.locator('.ie-place-panel #ie-ctl').inputValue({ timeout: 2000 })) === shown;
+  }, 'IE: the page shows the server\'s board again', 20000, 500);
+  await api('admin', 'POST', `/games/${gid}/ie/seq/switch`, { rules: { influence: was } });
+}
+
 // IE-5a, the moderator's page (after checkIeWarDeclare): France's choice in the war panel, its
 // answers from the server with the cards of France's own hand; the moderator fights for
 // France with the first card offered (P9) and the server takes it out of the hand.
@@ -1052,6 +1081,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeBuild(ctx.page, who);
         if (code === 'ie') await checkIePlacePanel(ctx.page);
         if (code === 'ie') await checkIeMove(ctx.page, who);
+        if (code === 'ie') await checkIeHandEdit(ctx.page, who, ctx.expected);
         if (code === 'ie') await checkIeWarDeclare(ctx.page, who);
         if (code === 'ie') await checkIeCardPictures(ctx.page);
         await checkStaleGuard(ctx.page, ctx, code, who);

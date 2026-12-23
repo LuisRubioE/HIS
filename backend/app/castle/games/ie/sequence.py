@@ -79,8 +79,14 @@ DEFAULT_RULES = {"order": "warn", "cp": "warn", "build": "warn", "saved_card": "
 #   gw     IE-7: what the Great War does by itself (a crisis that detonates it, the Outbreak's
 #          steps, the GW cards dealt, the budgets, the turn order, the move from step to step and
 #          to the next GW turn, the surrenders); without it the moderator carries it on (gw_step)
+#   map    5.7 (free_edit.py): a player's hand edit of the markers the influence actions place
+#          (influence, diplomacy, ally, control, MPIT, Austrian citizenship) is judged as a
+#          problem of the group "influence" (warn: a journal line; enforce: refused)
+#   nat    national characteristics and NG abilities the server applies (national.py): the
+#          pacification at 2 CP (33.1, 33.4), the German naval limit until unification, India
+#          after independence, the City of Light, the Third Republic's free CP, Napoleon's Legacy
 AUTO_KEY = "ie_auto"
-AUTO = ("end", "move", "war", "gw")
+AUTO = ("end", "move", "war", "gw", "map", "nat")
 
 
 def auto(gv: Optional[dict], feature: str) -> bool:

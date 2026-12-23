@@ -200,6 +200,38 @@ sección 8.
     a mano y el moderador anota los CP de bonificación en el panel. ¿Alguien tiene la tabla?
 87. **Bloqueo (29.1):** ¿qué deja bloqueada a una potencia? Hoy solo se avisa. EE. UU. pierde 1 de estabilidad
     si hay barcos enemigos en el Atlántico Norte (29.1.1), y eso sí lo hace el servidor.
+<!-- agent A -->
+88. **El tablero libre con el grupo «influence» encendido (5.7):** un jugador que pone, quita o gira a mano
+    un marcador de influencia, diplomacia, alianza, control o MPIT recibe un aviso en «avisa» y un rechazo
+    en «impide» (el moderador, nunca). Se exceptúa a la potencia que resuelve a mano un evento (su carta
+    jugada como evento, o un evento obligatorio pendiente). ¿Basta esa excepción, o hay otros casos en los
+    que el jugador deba mover esos marcadores a mano?
+89. **H-19 (15.2) al construir:** durante la maniobra de su guerra, un beligerante no recluta ni
+    reacondiciona (se rechaza en «impide» del grupo «war»). Fuertes, FE y barcos nuevos solo avisan, aunque
+    el grupo esté en «impide» (sigue abierta la 74). ¿Los barcos nuevos cuentan como «reclutar»?
+90. **La Tercera República (33.3), «alliance track actions»:** leemos que son las acciones del MPIT (12.7):
+    los 2 CP gratis van +2 a un marcador o +1 a dos, de cualquier potencia, antes de que empiece la
+    Resolución de Alianzas, una vez por turno. Tras usarlos, el marcador de gobierno pasa a su cara «usada»
+    y vuelve a valer el turno siguiente. Si nadie pulsa la resolución y el turno avanza solo, se pierden.
+    ¿Correcto?
+91. **Italia (22.2), CP gratis del MPIT:** el texto no está en los datos de CASTLE. ¿Quién los gasta, cuántos
+    y cuándo? Hoy se hacen a mano.
+92. **La tirada de unificación de Italia (22.1.5):** ¿cuántos dados, qué número hace falta y qué pasa con
+    cada resultado (L-6)? Hoy se tira a mano.
+93. **La India tras su independencia (33.2.2):** «nadie puede controlar la India» lo aplicamos solo al
+    espacio «India» (influencia, diplomacia y pacificación avisan); Bengala y los demás espacios indios no.
+    El Reino Unido conserva un ejército indio como máximo (avisa al construir otro). ¿Correcto?
+94. **Eastern Ambitions (IE-238):** Rusia paga 3 CP del impulso, revela la carta y pone su control en
+    Manchuria o Corea; los demás marcadores de influencia y control de ese espacio salen, las unidades se
+    quedan. ¿Correcto? ¿Se puede usar fuera del propio impulso?
+95. **La Ciudad de la Luz (R-3):** −1 punto cuando un enemigo ocupa París en guerra, una vez por ocupación
+    (si París se libera y se vuelve a ocupar, otra vez). ¿O una vez por guerra?
+96. **Continental Focus (R-1):** el tope naval de Alemania (2 escuadras, 2 acorazados) y la pacificación a
+    2 CP valen hasta que Alemania se unifica (todas las casillas de la unificación alemana con su control).
+    ¿Y si un evento (Naval Arms Race u otro) cambia ese tope?
+97. **Napoleon's Legacy (IE-224):** la pérdida de estabilidad por declarar una guerra de conquista baja en 2
+    solo si la carta ya está revelada al declarar, y nunca se convierte en ganancia (como mucho, 0). La
+    revelación al lanzar la guerra la hace el jugador desde su panel de NG. ¿Correcto?
 
 ## Resueltas por el camino
 

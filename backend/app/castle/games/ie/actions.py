@@ -46,6 +46,7 @@ from . import sequence_db as DB
 from . import war as IEWAR          # IE-5a/5c (WAR is IE-5b's war_moves)
 from . import war_db as WDB
 from . import gw_db as GWDB         # IE-7: the Crisis and the Great War
+from . import national as NAT       # national characteristics and NG abilities
 
 
 class Refused(Exception):
@@ -368,6 +369,7 @@ def _then_peace(fn: Callable, kind: str = "") -> Callable:
         out = fn(c, args)
         WDB.after_war_action(c)
         GWDB.after_war_action(c, kind, args)
+        NAT.city_of_light(c.db, c.game, c.uid, c.uname)        # R-3 (33.3): Paris occupied
         return out
     return run
 
@@ -375,6 +377,8 @@ def _then_peace(fn: Callable, kind: str = "") -> Callable:
 ACTIONS.update({k: Action(WAR.why_not(k), _then_peace(WAR.apply(k), k), ("action",), WAR.LABEL[k]) for k in WAR.KINDS})
 # IE-7: the crisis roll, the Great War's sequence and its own actions (gw_db.py)
 ACTIONS.update({k: Action(w, a, ("action",), GWDB.LABEL[k]) for k, (w, a) in GWDB.ACTIONS.items()})
+# the NG abilities a player chooses to use (national.py): Eastern Ambitions' Special
+ACTIONS.update({k: Action(w, a, ("action",), lb) for k, (w, a, lb) in NAT.ACTIONS.items()})
 
 
 def verdict(c: Ctx, kind: str, args: dict):
@@ -410,7 +414,8 @@ def place_menu(c: Ctx, place: str) -> dict:
     return {"on": True, "power": c.power, "place": place,
             "left": SEQ.cp_left(c.st()) if o and o.get("active") == c.power else None,
             "options": [_option(c, x["kind"], x["args"], x["label"], cp=INF.cost_of(c, x["kind"], x["args"]),
-                                group=x["kind"]) for x in INF.place_options(c, place)]}
+                                group=x["kind"]) for x in INF.place_options(c, place)]
+            + NAT.place_options(c, place, _option)}
 
 
 def _option(c: Ctx, kind: str, args: dict, label: str, **extra) -> dict:
@@ -438,6 +443,7 @@ def menu(c: Ctx) -> dict:
     out += BUILD.menu_options(c, _option)
     out += MOVE.menu_options(c, _option)
     out += WAR.menu_options(c, _option)                 # IE-5b: pass, done, the end of the war
+    out += NAT.menu_options(c, _option)                 # Eastern Ambitions' Special (IE-238)
     out.append(_option(c, "chain", {}, ACTIONS["chain"].label))
     out.append(_option(c, "use_chain", {}, ACTIONS["use_chain"].label))
     out.append(_option(c, "industrialize", {}, ACTIONS["industrialize"].label))
