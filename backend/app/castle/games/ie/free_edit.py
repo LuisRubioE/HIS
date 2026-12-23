@@ -13,8 +13,11 @@ actions of IE-2b (influence.py) place, remove and turn over these markers:
 A player who drags, adds, removes or turns one of them by hand bypasses those actions.
 Such a write is judged as one problem of the group "influence" (sequence.judge): "off",
 as before; "warn", saved, and one journal line (ie_seq_warning, the game's Problems list)
-says what changed; "enforce", refused (403) with the reason. The moderator's seat is
-never judged (P9: the board stays free for the moderator); a site admin is not a moderator.
+says what changed; "enforce", the same since 23 Dec 2026: the rule is a reading (question
+88, whether the table holds a player to the actions or lets the board be fixed by hand), so
+it only warns (sequence.problem reading=True; the refusal below is for a group a later
+decision makes unequivocal). The moderator's seat is never judged (P9: the board stays
+free for the moderator); a site admin is not a moderator.
 
 Never judged either:
   - a game without the sequence (on(game) false, the Great War included), or without the
@@ -119,7 +122,8 @@ def _event_exempt(st: Optional[dict], power: Optional[str]) -> bool:
 
 def judge(db, game, old_vars: dict, new_vars: dict, uid: int, uname: str, faction: Optional[str] = None) -> None:
     """PATCH /variables of an IE game, before it is saved. Raises HTTPException(403) when a
-    player's free edit of these markers is refused ("enforce"); in "warn", one journal line.
+    player's free edit of these markers is refused (an unequivocal rule in "enforce": none since
+    23 Dec 2026, see the module's notes); otherwise one journal line.
     Does nothing where the rules do not reach (see the module's notes)."""
     if game is None or game.game_type_code != "ie" or not DB.on(game):
         return
@@ -136,7 +140,7 @@ def judge(db, game, old_vars: dict, new_vars: dict, uid: int, uname: str, factio
         return
     what = describe(added, taken)
     p = SEQ.problem(RULE, GROUP, "Influence, diplomacy, ally, control and MPIT markers are placed by the "
-                                 f"influence actions of the place's panel (12.5 to 12.9), not by hand: {what}")
+                                 f"influence actions of the place's panel (12.5 to 12.9), not by hand: {what}", reading=True)
     why, warnings = SEQ.judge([p], gv, moderator=False)
     if why:
         from fastapi import HTTPException

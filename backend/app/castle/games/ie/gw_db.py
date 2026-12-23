@@ -78,8 +78,8 @@ def _die(db, game):
     return lambda n, why: rng.die(int(n), why=why)
 
 
-def _soft(rule: str, msg: str) -> dict:
-    return SEQ.problem(rule, GROUP, msg)
+def _soft(rule: str, msg: str, reading: bool = False) -> dict:
+    return SEQ.problem(rule, GROUP, msg, reading=reading)
 
 
 def _hard(rule: str, msg: str) -> dict:
@@ -1202,7 +1202,7 @@ def trench_problems(c, args: dict) -> List[dict]:
         out.append(_soft("28.1", f"{ctl.board.spaces[sp].get('name', sp)} has no trenches now (28.1: the keys, from GW "
                                  "turn 1, never in rebellion)"))
     if not c.moderator and not any(u["power"] == c.power for u in ctl.units(sp)):
-        out.append(_soft("28.1.1", "A trench battle marker is set by a power fighting there"))
+        out.append(_soft("28.1.1", "A trench battle marker is set by a power fighting there", reading=True))
     return out
 
 
@@ -1241,7 +1241,7 @@ def surrender_problems(c, args: dict) -> List[dict]:
         return [_hard("30.1", "Not a power at war")]
     if not any(x == p for x, _w in _surrenders(c.game, gw)):
         return [_soft("30.1", f"{G.cap(G.name(p))} has stability above 0 and its capital"
-                              f"{' and subcapital' if p in G.SUBCAPITAL else ''} free (30.1)")]
+                              f"{' and subcapital' if p in G.SUBCAPITAL else ''} free (30.1)", reading=p == "ottoman")]
     return []
 
 

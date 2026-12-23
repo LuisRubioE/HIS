@@ -101,8 +101,8 @@ END_LABEL = {"capital": "a primary belligerent's capital is occupied", "passes":
              "surrender": "a surrender", "negotiated": "a negotiated peace", "white": "a white peace"}
 
 
-def _soft(rule: str, msg: str) -> dict:
-    return SEQ.problem(rule, GROUP, msg)
+def _soft(rule: str, msg: str, reading: bool = False) -> dict:
+    return SEQ.problem(rule, GROUP, msg, reading=reading)
 
 
 def _hard(rule: str, msg: str) -> dict:
@@ -440,12 +440,38 @@ def _frame(c, args: dict, st: Optional[dict]) -> Tuple[Optional[dict], Optional[
                                                "(15.4.1)")]
         if actor_of(war, who) != c.power:
             out.append(_soft("IE-R2", f"{_cap(_who(who))}'s war impulses are taken by {_who(actor_of(war, who))} "
-                                      "(15.4.1; IE-R2 open: 22.4 says the earliest of its side in the initiative)"))
+                                      "(15.4.1; IE-R2 open: 22.4 says the earliest of its side in the initiative)", reading=True))
     if side_of(war, who) is None and who not in initiative(war):
         return war, None, [_hard("15.0", f"{_cap(_who(who))} is not in this war")]
     if who in (war.get("knocked_out") or []):
         out.append(_soft("15.6", f"{_cap(_who(who))} has been knocked out of the war (15.6)"))
     return war, who, out
+
+
+# READING (questions 62 and 63): the refusals of a place that rest on our reading of the map at war
+# (a cross-map or Trans-Siberian connection slow for a march, or not carrying rail; an uncontrolled
+# space without the power's influence neutral) only warn, even in "enforce".
+_READING_WHY = ("uncontrolled and has no influence", "xmap connection", "tsrr connection")
+
+
+def _many(war: dict) -> bool:
+    """IE-R23 (question 57): the initiative of a war of three or more powers is our reading; the
+    Great War's turn order is its own (25.7, gw_db.py)."""
+    return war.get("kind") != "gw" and len(initiative(war)) > 2
+
+
+def _reading_why(why: Optional[str]) -> bool:
+    return any(k in (why or "") for k in _READING_WHY)
+
+
+def _within(w, frm: str, to: str, n: int) -> bool:
+    """Whether to is at most n land connections from frm, whatever the connections and whoever
+    holds the spaces between: beyond that a march never reaches it, under any reading."""
+    seen, edge = {frm}, {frm}
+    for _ in range(n):
+        edge = {y for x in edge for y in w.b.land.get(x, ())} - seen
+        seen |= edge
+    return to in seen
 
 
 def _impulse(war: dict, who: str, cost: int) -> List[dict]:
@@ -459,7 +485,7 @@ def _impulse(war: dict, who: str, cost: int) -> List[dict]:
         out.append(_soft("15.5", "Every power in the war has passed: the war is over (15.5)"))
     elif t != who:
         out.append(_soft("15.0", f"It is {_who(t)}'s war impulse, not yours (15.0: the war's impulses go in "
-                                 f"initiative order: {order})"))
+                                 f"initiative order: {order})", reading=_many(war)))
     imp = war.get("impulse") or {}
     if imp.get("power") == who:
         out.append(_soft("15.0", f"Your war action ({LABEL.get(imp.get('kind'), imp.get('kind'))}) is under way: one "
@@ -500,7 +526,7 @@ def _arrival(w: WarWorld, frm: str, to: str, units: List[int]) -> List[dict]:
     left = [i for i in w.units_at(frm) if i not in units]
     if any(w.group(w.markers[i].get("type")) == "ec" for i in left) and \
             not any(w.group(w.markers[i].get("type")) == "army" for i in left):
-        out.append(_soft("5.1.3", f"The Elite Corps left in {w.name(frm)} without an army is eliminated (5.1.3)"))
+        out.append(_soft("5.1.3", f"The Elite Corps left in {w.name(frm)} without an army is eliminated (5.1.3)", reading=True))
     return out
 
 
@@ -543,18 +569,18 @@ def _march(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
         cost = 0
         if frm != ex.get("space") or Counter(picks) - Counter(ex.get("units") or []):
             out.append(_soft("18.8", f"The decisive victory's extra is for the units that advanced into "
-                                     f"{w.name(ex.get('space'))}: one more space or a free battle (18.8)"))
+                                     f"{w.name(ex.get('space'))}: one more space or a free battle (18.8)", reading=True))
         dests, refused = w.march_reach(frm, one=True)
     else:
         cost = 1
         dests, refused = w.march_reach(frm)
     if to in refused:
-        out.append(_soft("15.2.4", refused[to]))
+        out.append(_soft("15.2.4", refused[to], reading=_reading_why(refused[to])))
     elif to not in dests:
         out.append(_soft("15.2.4", f"{w.name(to)} is beyond a march from {w.name(frm)}: "
                                    + ("the decisive victory's extra is one space (18.8)" if ex else
                                       "two spaces along clear connections, one along difficult or severe ones "
-                                      "(15.2.4)")))
+                                      "(15.2.4)"), reading=_within(w, frm, to, 1 if ex else 2)))
     out += _arrival(w, frm, to, units)
     out += _impulse(war, who, cost)
     ships = [u for u in w.enemies(to, ("naval",))]
@@ -586,21 +612,21 @@ def _rail(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[dic
         moved = Counter((t, s) for t, s in um.get("moved") or [])
         if any(moved[(t, frm)] for t in picks):
             out.append(_soft("15.0", "A unit that moved in this rail action does not move again in it: one war action "
-                                     "an impulse (15.0)"))
+                                     "an impulse (15.0)", reading=True))
     if _extra(war, who):
         out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle, not a rail move "
-                                 "(18.8): end it first"))
+                                 "(18.8): end it first", reading=True))
     n = _rail_count(w, units)
     cap = rail_capacity(w, who)
     if used + n > cap:
         out.append(_soft("15.2.5", f"Rail moves {cap} arm{'y' if cap == 1 else 'ies'} an action (half the industry, "
-                                   f"rounded up; ECs with an army free, 15.2.5): this makes {used + n}"))
+                                   f"rounded up; ECs with an army free, 15.2.5): this makes {used + n}", reading=who == "russia"))
     dests, refused = w.rail_reach(frm)
     if to in refused:
-        out.append(_soft("15.2.5", refused[to]))
+        out.append(_soft("15.2.5", refused[to], reading=_reading_why(refused[to])))
     elif to not in dests:
         out.append(_soft("15.2.5", f"No rail route from {w.name(frm)} to {w.name(to)} through friendly spaces "
-                                   "(15.2.5)"))
+                                   "(15.2.5)", reading=True))
     out += _arrival(w, frm, to, units)
     out += _impulse(war, who, cost)
     item = {"kind": "war_rail", "power": who, "from": frm, "to": to, "picks": picks, "units": units, "cost": cost,
@@ -627,7 +653,7 @@ def _deploy(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[d
     used = int((um or {}).get("used") or 0)
     if _extra(war, who):
         out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle (18.8): end it "
-                                 "first"))
+                                 "first", reading=True))
     cap = deploy_capacity(w, who)
     if used + len(units) > cap:
         out.append(_soft("15.2.3", f"{_cap(_who(who))} deploys {cap} reserve arm{'y' if cap == 1 else 'ies'} an action "
@@ -645,7 +671,7 @@ def _deploy(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[d
         out.append(_soft("15.2.3", f"{nm} is not on the main map: reserves deploy there only (15.2.3)"))
     if to not in w.land_loc():
         out.append(_soft("15.2.3", f"{nm} traces no LoC by land: reserves deploy to a space with a land-only LoC "
-                                   "(15.2.3)"))
+                                   "(15.2.3)", reading=True))
     out += _arrival(w, frm, to, units)
     out += _impulse(war, who, cost)
     item = {"kind": "war_deploy", "power": who, "from": frm, "to": to, "picks": picks, "units": units, "cost": cost,
@@ -697,10 +723,10 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
         moved = Counter((t, s) for t, s in um.get("moved") or [])
         if any(moved[(t, frm)] for t in picks):
             out.append(_soft("15.0", "A unit that moved in this naval move does not move again in it: one war action "
-                                     "an impulse (15.0)"))
+                                     "an impulse (15.0)", reading=True))
     if _extra(war, who):
         out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle (18.8): end it "
-                                 "first"))
+                                 "first", reading=True))
     if int((um or {}).get("land") or 0) + (0 if hopping else land_n) > MOVE.LAND_PER_NAVAL_MOVE:
         out.append(_soft("12.3", f"A naval move carries {MOVE.LAND_PER_NAVAL_MOVE} land unit (12.3), not "
                                  f"{int((um or {}).get('land') or 0) + land_n}"))
@@ -716,7 +742,7 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
                 from . import passage as PASS
                 for g in loose[to][1]:
                     out.append(_hard(PASS.PASSAGES[g["passage"]]["rule"], g["msg"]) if g["hard"] else
-                               _soft(PASS.PASSAGES[g["passage"]]["rule"], g["msg"]))
+                               _soft(PASS.PASSAGES[g["passage"]]["rule"], g["msg"], reading=True))
             else:
                 k = min([x[0] for x in (costs.get(to), loose.get(to)) if x] or [None]) \
                     if (costs.get(to) or loose.get(to)) else None
@@ -725,11 +751,11 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
                                                   f"reachable by sea from {w.name(frm)}")]
                 out.append(_soft("15.2.1", f"{w.name(to)} is {k} NMP away, or beyond a box with enemy units: a naval "
                                            f"move gives each unit {MOVE.NMP} NMP and stops on entering a box with "
-                                           "enemy units (12.3, 15.2.1)"))
+                                           "enemy units (12.3, 15.2.1)", reading=True))
     if to in w.b.spaces:
         why = w.port_problem(to)
         if why:
-            out.append(_soft("15.2.1", why))
+            out.append(_soft("15.2.1", why, reading=_reading_why(why)))
         ships = len(w.bd.naval_at(to)) if w.bd is not None else 0
         if w.enemies(to, ("naval",)) and groups.count("naval") > BUILD.PORT_STACK:
             out.append(_soft("5.5.4", f"A port is attacked with {BUILD.PORT_STACK} naval units at most (5.5.4)"))
@@ -783,7 +809,7 @@ def _battle(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[d
         if not defenders and not fort and w.stance(to) not in (ENEMY,):
             why = w.land_problem(to)
             if why:
-                out.append(_soft("19.10", why))
+                out.append(_soft("19.10", why, reading=_reading_why(why)))
     else:
         if frm not in w.b.spaces:
             return None, [_hard("15.2.6", "Attack from a land space of the map, or from a naval box (19.10)")]
@@ -815,7 +841,7 @@ def _battle(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[d
         cost = 0
         if amph or frm != ex.get("space"):
             out.append(_soft("18.8", f"The decisive victory's free battle is fought by the units that advanced into "
-                                     f"{w.name(ex.get('space'))} (18.8)"))
+                                     f"{w.name(ex.get('space'))} (18.8)", reading=True))
     else:
         cost = 1
         out += _impulse(war, who, cost)
@@ -839,12 +865,12 @@ def _simple(c, w, war: dict, who: str, kind: str, args: dict) -> Tuple[Optional[
         t = war.get("turn_of")
         if t != who:
             out.append(_soft("15.0", "Every power in the war has passed (15.5)" if t is None else
-                                     f"It is {_who(t)}'s war impulse, not yours (15.0)"))
+                                     f"It is {_who(t)}'s war impulse, not yours (15.0)", reading=t is not None and _many(war)))
         if imp.get("power"):
             out.append(_soft("15.0", "A war action is under way: end it first (15.0)"))
         if budget(war, who) > PASS_MAX:
             out.append(_soft("15.0", f"A power passes its war impulse only with a war budget of {PASS_MAX} or less: "
-                                     f"{_who(who)} has {budget(war, who)} (15.0; IE-R24 open: with no legal action)"))
+                                     f"{_who(who)} has {budget(war, who)} (15.0; IE-R24 open: with no legal action)", reading=True))
         return {"kind": kind, "power": who, "cost": 0, "text": "passed the war impulse"}, out
     if kind == "war_done":
         if imp.get("power") != who or imp.get("battle"):
@@ -854,7 +880,7 @@ def _simple(c, w, war: dict, who: str, kind: str, args: dict) -> Tuple[Optional[
                          f"ended the {LABEL.get(imp.get('kind'), 'war action')}")}, out
     if kind == "war_jno":
         if _extra(war, who):
-            out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle (18.8)"))
+            out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle (18.8)", reading=True))
         out += _impulse(war, who, 1)
         return {"kind": kind, "power": who, "cost": 1,
                 "text": "placed a joint naval operations marker (15.2.2; the joint operation is the table's)"}, out

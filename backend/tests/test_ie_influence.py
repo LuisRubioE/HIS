@@ -15,6 +15,9 @@ import pytest
 from app.castle import models as cm
 from app.castle.games.ie import influence as INF
 from app.castle.games.ie import sequence as S
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 POWERS = list(S.ORDER)
 SEAT = {f: f"p{i + 1}" for i, f in enumerate(POWERS)}
@@ -287,17 +290,20 @@ def test_the_rules_of_12_5_and_12_6(new_game, admin_api, db):
     _impulse(admin_api, gid, "germany", db, cp=6)
     why = lambda place, kind, **a: next(o for o in _place(ge, gid, "germany", place)["options"]
                                         if o["kind"] == kind and all(o["args"].get(k) == v for k, v in a.items()))
-    assert "Africa map until the Berlin Conference" in why("nigeria", "influence_place")["why"]       # 12.5.2
+    o = why("nigeria", "influence_place")                                  # 12.5.2, a reading (question 11): it warns
+    assert o["ok"] and any("Africa map until the Berlin Conference" in w for w in o["warn"])
     assert "one player a space" in why("morocco", "influence_place")["why"]                           # 12.5.1
-    assert "another player's unit" in why("morocco", "influence_remove", owner="france")["why"]       # 12.6
+    o = why("morocco", "influence_remove", owner="france")                 # 12.6, a reading (question 12): it warns
+    assert o["ok"] and any("another player's unit" in w for w in o["warn"])
     assert "named after it" not in str(why("piedmont", "diplomacy_place"))
     assert "one player a space" in why("piedmont", "diplomacy_place")["why"]                          # 12.5.3
     assert not any(o["kind"] == "diplomacy_place" for o in _place(ge, gid, "germany", "manchuria")["options"]
                    if o["ok"])                                                                           # Qing
     # the Berlin Conference lifts the African limit and protects African influence
     admin_api("POST", f"/games/{gid}/ie/effects", json={"key": "berlin_conference", "on": True})
-    assert why("nigeria", "influence_place")["ok"]
-    assert "Berlin Conference" in why("west_africa", "influence_remove", owner="france")["why"]
+    assert why("nigeria", "influence_place")["ok"] and not why("nigeria", "influence_place")["warn"]
+    o = why("west_africa", "influence_remove", owner="france")             # a reading too (question 11)
+    assert o["ok"] and any("Berlin Conference" in w for w in o["warn"])
 
 
 # ── P1: the menu, the map's panel and the POST agree ─────────────────────────

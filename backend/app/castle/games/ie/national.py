@@ -41,7 +41,6 @@ from . import sequence as SEQ
 from . import sequence_db as DB
 
 FEATURE = "nat"
-READING_GROUP = "reading"           # not in SEQ.GROUPS: mode() reads "warn", so it never refuses
 PACIFY_COST_CONTINENTAL = 2
 TR_FREE_CP = 2
 NAPOLEON = "IE-224"
@@ -110,7 +109,7 @@ def india_army_problems(gv: dict, markers: list, pieces: dict) -> List[dict]:
             and not str(m.get("space") or "").startswith(("pd.", "gw.", "mpit.")) and m.get("space"))
     if n >= INDIA_ARMIES_AFTER:
         return [SEQ.problem("33.2.2", "build", f"After India's independence the UK has {INDIA_ARMIES_AFTER} Indian "
-                                              "army at most (33.2.2)")]
+                                              "army at most (33.2.2)", reading=True)]
     return []
 
 
@@ -119,7 +118,7 @@ def india_problems(gv: dict, sid: Optional[str], group: str) -> List[dict]:
     India again (33.2.2). READING: the India space only (Bengal is not named)."""
     if sid != INDIA or not (on(gv) and india_independent(gv)):
         return []
-    return [SEQ.problem("33.2.2", group, "India became independent: nobody can control it again (33.2.2)")]
+    return [SEQ.problem("33.2.2", group, "India became independent: nobody can control it again (33.2.2)", reading=True)]
 
 
 # ── H-19 (15.2): no building in its war's maneuver ───────────────────────────
@@ -136,6 +135,10 @@ def _h19_msg(power: str) -> str:
             "(15.2, H-19)")
 
 
+def _h19_problem(power: str) -> dict:
+    return SEQ.problem("15.2", "war", _h19_msg(power))
+
+
 def build_in_war(c, kind: str, item: dict) -> Optional[dict]:
     """The problem of a build by a belligerent in its server-run war's maneuver (H-19), or None.
     Recruitment and refit are the "war" group's rule; a fort, an EF or a new ship only warn
@@ -144,11 +147,11 @@ def build_in_war(c, kind: str, item: dict) -> Optional[dict]:
     if not LOOSE.belligerent_in_maneuver(c.gv, c.power):
         return None
     if _barred(kind, (item or {}).get("what")):
-        return SEQ.problem("15.2", "war", _h19_msg(c.power))
+        return _h19_problem(c.power)
     if SEQ.mode(c.gv, "war") == "off":
         return None
-    return SEQ.problem("15.2", READING_GROUP, f"{_who(c.power)} is in its war's maneuver: whether it may build "
-                                              "forts, EFs or ships then is not settled (15.2, H-19; a warning only)")
+    return SEQ.problem("15.2", "war", f"{_who(c.power)} is in its war's maneuver: whether it may build "
+                                              "forts, EFs or ships then is not settled (15.2, H-19; a warning only)", reading=True)
 
 
 def panel_build(c, options: List[dict]) -> List[dict]:
@@ -161,7 +164,7 @@ def panel_build(c, options: List[dict]) -> List[dict]:
     out = []
     for o in options:
         if _barred(o.get("kind"), (o.get("args") or {}).get("what")):
-            o = dict(o, ok=False, why=_h19_msg(c.power), warn=[])
+            o = dict(o, ok=False, why=SEQ.judge([_h19_problem(c.power)], c.gv)[0] or _h19_msg(c.power), warn=[])
         out.append(o)
     return out
 

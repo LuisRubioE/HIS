@@ -294,7 +294,7 @@ def test_never_waiting_for_nobody():
 def test_modes_off_warn_enforce_and_the_moderator():
     p = [S.problem("4.3", "order", "x"), S.problem("12.1", "cp", "y")]
     assert S.judge(p, {}) == (None, ["x", "y"])
-    assert S.judge(p, {"ie_rules": {"order": "enforce"}}) == ("x", ["y"])
+    assert S.judge(p, {"ie_rules": {"order": "enforce"}}) == ("x" + S.ENFORCED_TAIL, ["y"])   # P9: the way round
     assert S.judge(p, {"ie_rules": {"order": "enforce"}}, moderator=True) == (None, ["x", "y"])
     assert S.judge(p, {"ie_rules": {"order": "off", "cp": "off"}}) == (None, [])
     assert S.judge([S.problem("", "order", "h", hard=True)], {"ie_rules": {"order": "off"}}, moderator=True)[0] == "h"

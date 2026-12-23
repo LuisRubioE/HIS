@@ -16,6 +16,9 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.castle import models as cm
 from app.castle.games.ie import sequence as S
 from app.castle.games.ie import war_moves as WM
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 POWERS = list(S.ORDER)
 SEAT = {f: f"p{i + 1}" for i, f in enumerate(POWERS)}
@@ -192,6 +195,9 @@ def test_the_targets_and_the_server_agree(new_game, admin_api, db):
             assert r.status_code == 400 and r.json()["detail"] == t["why"], (kind, t, r.text)
             checked += 1
         one = _targets(ge, gid, "germany", kind, frm, picks, to="moscow")["targets"][0]
+        if one["ok"]:                   # a reading (no rail route: question 62): it only warns, as the POST
+            assert one["warn"], (kind, one)
+            continue
         r = _move(ge, gid, "germany", kind, frm, "moscow", picks, ok=False)
         assert r.status_code == 400 and r.json()["detail"] == one["why"], (kind, one, r.text)
     assert checked >= 3
@@ -218,8 +224,10 @@ def test_out_of_turn_warn_notes_enforce_refuses_never_the_moderator(new_game, ad
 def test_pass_only_with_a_small_budget_and_every_power_passing_ends_the_war(new_game, admin_api, db):
     gid = _war_game(new_game, admin_api, db, rules={"war": "enforce"}, budget={"germany": 3, "france": 2})
     ge, fr = _pl("germany"), _pl("france")
-    r = _act(ge, gid, "germany", "war_pass", ok=False)
-    assert r.status_code == 400 and "budget of 2 or less" in r.json()["detail"]
+    # IE-R24 (question 52): a pass with a budget over 2 is a reading, it only warns, even in "enforce"
+    m = ge("GET", f"/games/{gid}/ie/war", params={"faction": "germany"}).json()
+    o = next(o for o in m["options"] if o["kind"] == "war_pass")
+    assert o["ok"] and any("budget of 2 or less" in w for w in o["warn"])
     st = copy.deepcopy(_gv(db, gid)["ie_seq"])
     st["war"]["budget"]["germany"] = 2
     _set(db, gid, ie_seq=st)

@@ -70,3 +70,9 @@ def game_players(code, users, moderator=True):
     if moderator:
         players.append({"faction": "moderator", "user_id": users["admin"]["id"]})
     return players
+
+
+# The rule groups an IE game started with before 23 Dec 2026 ("warn"); a new game stores them in
+# "enforce" now (sequence.NEW_RULES). A test module sets IE_RULES = IE_WARN to have its new games put
+# back in "warn" (tests/conftest.py, new_game).
+IE_WARN = {g: "warn" for g in ("order", "cp", "influence", "build", "move", "war")}

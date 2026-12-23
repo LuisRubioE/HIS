@@ -65,6 +65,22 @@ VERSION = 1
 # (deck_engine._auto_draw_for_players); "counts", a per-game switch, deals the hand
 # size minus the cards kept.
 DEFAULT_RULES = {"order": "warn", "cp": "warn", "build": "warn", "saved_card": "extra"}
+# DEFAULT_RULES is also how a game READS a group it never stored (rules(), mode()): the games that
+# had the sequence before 23 Dec 2026 keep reading "warn" where they stored nothing.
+
+# From assisted to enforced (23 Dec 2026; design, "De asistido a exige"): a game created from now on,
+# or whose moderator switches the sequence on from now on, STORES these groups in "enforce" (the
+# groups it already stored stay as they were). "vp" stays as it is (its "enforce" writes the VP
+# track, another meaning) and "gw" in "warn" (too many open questions). In "enforce" only the
+# unequivocal rules are refused; a problem marked as a reading (problem(..., reading=True): it rests
+# on our interpretation, an open table question or a decision not signed) only warns, as in "warn".
+ENFORCED = ("order", "cp", "influence", "build", "move", "war")
+NEW_RULES = dict(DEFAULT_RULES, **{g: "enforce" for g in ENFORCED})
+# How many of each group's soft rules are readings, of how many (the places in games/ie/*.py that
+# build a soft problem; a "when ..." reading counted as one): the moderator's panel shows it.
+# tests/test_ie_enforce_defaults.py counts them again from the code and fails when they drift.
+READINGS = {"order": (0, 16), "cp": (6, 16), "influence": (8, 27), "build": (9, 34), "move": (8, 18),
+            "war": (31, 75), "gw": (4, 14)}
 
 # What the server now does by itself, per game (22 Dec 2026): a game created from here on, or
 # whose sequence the moderator switches on from here on, has them all; a game that already had
@@ -166,27 +182,48 @@ def save_limit(power: str) -> int:
     return SAVE_LIMIT.get(power, SAVE_LIMIT_DEFAULT)
 
 
-# ── problems: {rule, group, severity: hard | soft, msg} ──────────────────────
+# ── problems: {rule, group, severity: hard | soft, msg, reading?} ────────────
 
-def problem(rule: str, group: str, msg: str, hard: bool = False) -> dict:
-    return {"rule": rule, "group": group, "severity": "hard" if hard else "soft", "msg": msg}
+def problem(rule: str, group: str, msg: str, hard: bool = False, reading: bool = False) -> dict:
+    """A problem of a play. hard: what cannot physically be done, always refused. Soft: a rule,
+    judged by its group's mode. reading (soft only): the rule rests on our reading (an open table
+    question in docs/CASTLE_IE_PREGUNTAS_MESA.md, a decision of section 8 not signed, a READING in
+    the code, a card exception not modelled): it warns even in "enforce", and is never refused."""
+    out = {"rule": rule, "group": group, "severity": "hard" if hard else "soft", "msg": msg}
+    if reading and not hard:
+        out["reading"] = True
+    return out
+
+
+# What a player reads after a refused rule of a group in "enforce" (P9): the way round it.
+ENFORCED_TAIL = " · Enforced rule: if the table rules otherwise, the moderator does it by hand"
 
 
 def judge(problems: Iterable[dict], gv: Optional[dict], moderator: bool = False) -> Tuple[Optional[str], List[str]]:
     """(why it is refused, or None; the warnings to note). Hard problems are always
-    refused. A soft one is refused only in "enforce" and never for the moderator
-    (P9: he does it by hand, and the journal says so); in "warn" it is noted; in
-    "off" nothing."""
+    refused. A soft one is refused only in "enforce", never for the moderator (P9: the
+    moderator does it by hand, and the journal says so) and never when it is a reading
+    (it is noted, as in "warn"); in "warn" it is noted; in "off" nothing. A refusal of a
+    soft rule ends with ENFORCED_TAIL, the way round it."""
     refuse, warnings = None, []
     for p in problems or []:
         m = mode(gv, p.get("group") or "order")
         if p.get("severity") == "hard":
             refuse = refuse or p["msg"]
-        elif m == "enforce" and not moderator:
-            refuse = refuse or p["msg"]
-        elif m != "off":
+        elif m == "off":
+            continue
+        elif m == "enforce" and not moderator and not p.get("reading"):
+            refuse = refuse or p["msg"] + ENFORCED_TAIL
+        else:
             warnings.append(p["msg"])
     return refuse, warnings
+
+
+def notes(problems: Iterable[dict], gv: Optional[dict]) -> List[str]:
+    """What happened already and cannot be refused (P3: a consequence, e.g. the cards kept when
+    the Action Phase closes): every soft problem of a group not "off", whatever its mode."""
+    return [p["msg"] for p in problems or [] if p.get("severity") == "hard"
+            or mode(gv, p.get("group") or "order") != "off"]
 
 
 # ── the order of the impulses (4.3) ──────────────────────────────────────────
@@ -591,16 +628,18 @@ def spend_problems(st: Optional[dict], power: str, kind: str, cp: int) -> List[d
     if kind == "austria_special" and power != "austria":
         out.append(problem("33.4", "cp", "Only Austria-Hungary takes its special action (33.4)"))
     if kind != "other" and not lo <= cp <= hi:
-        out.append(problem("12.1", "cp", f"{name} costs {lo if lo == hi else f'{lo} to {hi}'} CP, not {cp} (12.1)"))
+        # a reading for a recruit (Naval Arms Race's discount, question 6) and a declaration (the cards)
+        out.append(problem("12.1", "cp", f"{name} costs {lo if lo == hi else f'{lo} to {hi}'} CP, not {cp} (12.1)",
+                           reading=kind in ("recruit", "declare_war")))
     if int(led.get("spent") or 0) + cp > int(led.get("total") or 0):
         out.append(problem("12.1", "cp", f"{_cap(label(power))} spends {int(led.get('spent') or 0) + cp} CP in an "
                                          f"impulse that has {int(led.get('total') or 0)} (12.1)"))
     if led.get("single"):
         if any(ln.get("kind") not in ("chain_in",) for ln in led.get("lines") or []):
-            out.append(problem("12.14", "cp", "CP from the CP Chain pay a single action (12.14)"))
+            out.append(problem("12.14", "cp", "CP from the CP Chain pay a single action (12.14)", reading=True))
         if cp > CHAIN_ACTION_MAX:
             out.append(problem("12.14", "cp", f"An action paid with the CP Chain costs {CHAIN_ACTION_MAX} CP at most "
-                                              "(12.14; IE-R8: the whole action counted)"))
+                                              "(12.14; IE-R8: the whole action counted)", reading=True))
     return out
 
 
@@ -637,7 +676,7 @@ def chain_problems(st: Optional[dict], power: str) -> List[dict]:
     if int(led.get("spent") or 0) or led.get("lines"):
         out.append(problem("12.14", "cp", "The card's CP have been spent already: a chained card keeps all of them"))
     if led.get("chain"):
-        out.append(problem("12.14", "cp", "This impulse spends the CP Chain: it cannot add to it"))
+        out.append(problem("12.14", "cp", "This impulse spends the CP Chain: it cannot add to it", reading=True))
     if len((st.get("chains") or {}).get(power) or []) >= CHAIN_MAX:
         out.append(problem("12.14", "cp", f"At most {CHAIN_MAX} cards in the CP Chain (12.14)"))
     return out
@@ -668,9 +707,9 @@ def use_chain_problems(st: Optional[dict], power: str) -> List[dict]:
     if led.get("chain"):
         return [problem("12.14", "cp", "This impulse spends the CP Chain already", hard=True)]
     if (open_impulse(st).get("card") or {}).get("use") == "event":
-        out.append(problem("12.14", "cp", "The CP Chain is spent with a card played for CP (12.14)"))
+        out.append(problem("12.14", "cp", "The CP Chain is spent with a card played for CP (12.14)", reading=True))
     if any(ln.get("kind") == "chain_out" for ln in led.get("lines") or []):
-        out.append(problem("12.14", "cp", "This impulse's card went into the CP Chain"))
+        out.append(problem("12.14", "cp", "This impulse's card went into the CP Chain", reading=True))
     if any(ln.get("kind") == "industrialize" for ln in led.get("lines") or []):
         out.append(problem("12.14", "cp", "The CP Chain never pays for Industrialization (12.14)"))
     return out

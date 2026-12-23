@@ -17,6 +17,9 @@ from app.castle import models as cm
 from app.castle.games.ie import alliances as AL
 from app.castle.games.ie import sequence as S
 from app.castle.games.ie import war as W
+from tests.seeding import IE_WARN  # noqa: E402
+
+IE_RULES = IE_WARN      # written for the "warn" start (tests/conftest.py, new_game)
 
 BOARD = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "static", "data",
                                     "ie-board.json")))

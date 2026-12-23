@@ -91,8 +91,8 @@ LEDGER_KINDS = frozenset(k for k, _l in KINDS.values())
 ONCE_PLACE, ONCE_REMOVE = "influence_place", "influence_remove"
 
 
-def _p(rule: str, msg: str) -> dict:
-    return SEQ.problem(rule, GROUP, msg)
+def _p(rule: str, msg: str, reading: bool = False) -> dict:
+    return SEQ.problem(rule, GROUP, msg, reading=reading)
 
 
 def _hard(rule: str, msg: str) -> dict:
@@ -327,7 +327,7 @@ def loc_problems(markers: list, power: str, sid: str, gv: dict = None) -> List[d
     the group "influence": it warns or refuses as the game says, never the moderator."""
     from . import loc as LOC
     ok, why = LOC.influence_ok(dict(gv or {}, ie_markers=markers), power, sid)
-    return [] if ok else [_p("12.5.1", why)]
+    return [] if ok else [_p("12.5.1", why, reading=True)]
 
 
 def influence_place_why_not(c, args: dict) -> List[dict]:
@@ -358,7 +358,7 @@ def influence_place_why_not(c, args: dict) -> List[dict]:
                 and (space(m.get("space")) or {}).get("map") == "africa"]
         if held:
             out.append(_p("12.5.2", f"One influence marker a player on the Africa map until the Berlin "
-                                    f"Conference (12.5.2): yours is in {name(held[0].get('space'))}"))
+                                    f"Conference (12.5.2): yours is in {name(held[0].get('space'))}", reading=True))
     if not who:
         out += loc_problems(ms, p, sid, _gv(c))
     from . import national as NAT       # R-2: India uncontrollable after its independence (33.2.2)
@@ -405,13 +405,13 @@ def diplomacy_place_why_not(c, args: dict) -> List[dict]:
                                 "one player a space (12.5.3)"))
     elif allies_of(ms, minor):
         out.append(_p("12.8", f"{_cap(power_name(minor))} is allied with {power_name(allies_of(ms, minor)[0][0])} "
-                              "(12.8: one player a minor)"))
+                              "(12.8: one player a minor)", reading=True))
     if minor == "qing":
         out.append(_p("12.5.3", "Never in Qing China's spaces (12.5.3)"))
     if minor == "italy":
         out.append(_p("12.5.3", "Unified Italy is won over through the MPIT, not with diplomacy (12.5.3, 22.0)"))
     if sid == "the_south" and not civil_war(ms):
-        out.append(_p("12.5.3", "The South takes diplomacy only during the American Civil War (12.5.3)"))
+        out.append(_p("12.5.3", "The South takes diplomacy only during the American Civil War (12.5.3)", reading=True))
     from . import national as NAT       # R-2: India uncontrollable after its independence (33.2.2)
     return out + NAT.india_problems(_gv(c), sid, GROUP)
 
@@ -446,9 +446,9 @@ def influence_remove_why_not(c, args: dict) -> List[dict]:
     if who:
         # READING: "another player's unit" is a unit of any player but the one acting
         out.append(_p("12.6", f"{_cap(power_name(who[0]))} has a unit in {name(sid)}: influence is not removed "
-                              "from a space holding another player's unit (12.6)"))
+                              "from a space holding another player's unit (12.6)", reading=True))
     if (space(sid) or {}).get("map") == "africa" and EFF.active(_gv(c), "berlin_conference"):
-        out.append(_p("12.6", "After the Berlin Conference influence in Africa is not removed (12.6, IE-074)"))
+        out.append(_p("12.6", "After the Berlin Conference influence in Africa is not removed (12.6, IE-074)", reading=True))
     return out
 
 
@@ -583,7 +583,7 @@ def minor_alliance_remove_why_not(c, args: dict) -> List[dict]:
         return out + [_hard("12.9", "There is no such ally marker (12.9)")]
     if owner == c.power:
         # READING: 12.9 flips "a player's" ally marker: another player's
-        out.append(_p("12.9", "The action removes another player's alliance with a minor (12.9)"))
+        out.append(_p("12.9", "The action removes another player's alliance with a minor (12.9)", reading=True))
     return out
 
 

@@ -58,6 +58,7 @@ import copy
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import alliances as AL
+from . import sequence as SEQ
 from . import stability as STAB
 from . import tables
 from .control import COLONIAL_HOME, ITALIAN_MINORS, PLAYERS, Board, Control, real
@@ -220,8 +221,16 @@ def _box(b: str) -> str:
 
 # ── declaring war (H-1 to H-9, G-1, G-13) ────────────────────────────────────
 
-def problem(rule: str, msg: str, hard: bool = False) -> dict:
-    return {"rule": rule, "group": GROUP, "severity": "hard" if hard else "soft", "msg": msg}
+def problem(rule: str, msg: str, hard: bool = False, reading: bool = False) -> dict:
+    return SEQ.problem(rule, GROUP, msg, hard=hard, reading=reading)
+
+
+def _event_play(gv: dict) -> bool:
+    """The open impulse's card was played for its event: 12.17.1's World Tension bar is for a war
+    declared by CP or a Home Card, and an event's war (the Balkan Wars...) is exempt; CASTLE does
+    not tell an event that declares war from one that does not, so the bar only warns then."""
+    imp = ((gv.get("ie_seq") or {}).get("impulse") or {}) if isinstance(gv.get("ie_seq"), dict) else {}
+    return bool(imp.get("open")) and (imp.get("card") or {}).get("use") in ("event", "mandatory")
 
 
 def defenders(gv: dict, board: Optional[Board] = None) -> List[str]:
@@ -269,9 +278,9 @@ def target_problems(rel: Relations, attacker: str, defender: str, aim: str, targ
                 out.append(problem("13.1", f"{sname(b, t)} is not the defender's (13.1)"))
             if not (ctl.in_rebellion(t) or sp.get("home") == attacker):
                 out.append(problem("13.1", f"{sname(b, t)} is neither in rebellion nor one of "
-                                           f"{pname(b, attacker)}'s original home spaces (13.1)"))
+                                           f"{pname(b, attacker)}'s original home spaces (13.1)", reading=True))
             if _dual_home(sp):
-                out.append(problem("13.1", f"{sname(b, t)} is a dual home space: never a liberation target (13.1)"))
+                out.append(problem("13.1", f"{sname(b, t)} is a dual home space: never a liberation target (13.1)", reading=True))
         elif aim == "unification":
             if attacker == "germany":
                 if sp.get("unif") != "germany":
@@ -296,7 +305,7 @@ def target_problems(rel: Relations, attacker: str, defender: str, aim: str, targ
     if aim == "conquest" and sum(1 for t in targets if b.is_key(t)) > 1:
         out.append(problem("13.3.1", "A war of conquest targets one key at most (13.3.1)"))
     if aim == "italian_unification" and len(targets) == 2 and targets[1] not in b.land.get(targets[0], ()):
-        out.append(problem("13.2.1", "The two targets of an Italian War of Unification are adjacent (13.2.1; a reading)"))
+        out.append(problem("13.2.1", "The two targets of an Italian War of Unification are adjacent (13.2.1; a reading)", reading=True))
     return out
 
 
@@ -323,11 +332,11 @@ def declare_problems(gv: dict, attacker: str, args: dict, board: Optional[Board]
         return [problem("12.17", "A power cannot declare war on itself", hard=True)]
     if wtt(ms) >= tables.WTT_NO_WAR:
         out.append(problem("12.17.1", f"World Tension is {wtt(ms)}: no war is declared by CP or a Home Card at "
-                                      f"{tables.WTT_NO_WAR} or more (12.17.1)"))
+                                      f"{tables.WTT_NO_WAR} or more (12.17.1)", reading=_event_play(gv)))
     if d in NO_WAR_ON:
         out.append(problem("12.17.1", "No war is ever declared on the United States or the Confederate States (12.17.1)"))
     for rule, why in rel.war_barred(attacker, d):
-        out.append(problem(rule, cap(why.replace(d, pname(b, d))) + f" ({rule})"))
+        out.append(problem(rule, cap(why.replace(d, pname(b, d))) + f" ({rule})", reading=rule == "8.1.2"))
     if upto == "defender":
         return out
     aim = args.get("aim")

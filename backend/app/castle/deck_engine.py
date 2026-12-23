@@ -5437,7 +5437,7 @@ def _ie_initial_setup(
             gv["ie_board"] = True
             gv["ie_markers"] = copy.deepcopy(initial)
             game.game_variables = gv
-    # IE-1: a new game plays with the sequence of play, its rules in "warn"
+    # IE-1: a new game plays with the sequence of play, its rules in "enforce" from 23 Dec 2026
     # (games/ie/sequence.py; the games created before keep playing without it)
     from .games.ie import sequence_db as _ie_seq
     game.game_variables = _ie_seq.new_game(game.game_variables or {}, turn)

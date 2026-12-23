@@ -651,7 +651,10 @@ async function checkIeInfluence(page, who) {
   await page.locator('.ie-place-panel [data-act="close"]').click();
   const hand = (await api(who, 'GET', `/games/${gid}/hand?faction=${me}`))
     .filter(c => c.state === 'in_hand' && !c.card.is_home_card && (c.card.ops_value || 0) > 0
-      && !['mandatory', 'response', 'combat'].includes(c.card.card_type));
+      && !['mandatory', 'response', 'combat'].includes(c.card.card_type))
+    // the most CP: with CP left after the placement, the panel's reason below is IE-R9's, not the ledger's
+    // (in "enforce" the first refused rule is the one said)
+    .sort((a, b) => (b.card.ops_value || 0) - (a.card.ops_value || 0));
   await api(who, 'POST', `/games/${gid}/cards/${hand[0].id}/play?faction=${me}`, { play_type: 'ops' });
   await page.click('#refresh-game-btn');
   await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
@@ -836,7 +839,7 @@ async function checkIeMove(page, who) {
 
 // IE-5a: a war declared from the war panel (ie-war.js), after checkIeMove (Germany's impulse
 // open, CP left). The powers, the aims and the targets come from the server with the POST's
-// verdict: Paris, a capital, is flagged; Alsace-Lorraine is ticked and the war declared. The
+// verdict: Paris, a capital, is refused (with its reason); Alsace-Lorraine is ticked and the war declared. The
 // server has the war in its War Aim Step, France's choice open and one journal line; the
 // panel shows the war and that France must answer.
 async function checkIeWarDeclare(page, who) {
@@ -849,8 +852,10 @@ async function checkIeWarDeclare(page, who) {
   await form.locator('select.ie-war-aim').selectOption('conquest');
   const alsace = form.locator('.ie-war-targets label', { hasText: 'Alsace-Lorraine' });
   await alsace.first().waitFor({ timeout: 20000 });
-  assert.match(await form.locator('.ie-war-targets label', { hasText: /^⚠ Paris$/ }).first().getAttribute('title'),
-    /capital/, 'IE: a capital flagged as a target, with the reason');
+  // "war" in "enforce" (a new game): a capital is refused as a target (13.3.1), still listed with the reason
+  const paris = form.locator('.ie-war-targets label', { hasText: /^Paris$/ }).first();
+  assert.match(await paris.getAttribute('title'), /capital.*the moderator does it by hand/, 'IE: a capital refused as a target, with the reason');
+  assert.ok(await paris.locator('input').isDisabled(), 'IE: the refused target cannot be ticked');
   await alsace.first().locator('input').check();
   await form.locator('button.ie-war-go').click();
   const war = await waitFor(async () => {
@@ -867,33 +872,62 @@ async function checkIeWarDeclare(page, who) {
   assert.match(await page.locator('.ie-impulse').innerText(), /Waiting for: France/, 'IE: the table waits for France');
 }
 
-// 5.7 (games/ie/free_edit.py; 22 Dec 2026): with the group "influence" in "enforce", a player's
-// hand edit of a control marker on the map (the "Controlled by" choice of a space's panel) is
-// refused by the server, and the page puts the board back as the server has it; the group back.
-async function checkIeHandEdit(page, who, expected) {
+// IE, a player's hand edit of a control marker (free_edit.py, 5.7): since 23 Dec 2026 a reading
+// (question 88), so in "enforce" the server takes it and notes it in the journal, never refuses it;
+// the moderator then puts the board back (P9).
+async function checkIeHandEdit(page, who) {
   const gid = M.games.ie.id, me = M.games.ie.player_faction;
-  expected.add(`403 /api/castle/games/${gid}/variables`);       // the refusal this check provokes
   const gv = async () => (await api(who, 'GET', `/games/${gid}`)).game_variables;
-  const was = ((await gv()).ie_rules || {}).influence || 'warn';
-  await api('admin', 'POST', `/games/${gid}/ie/seq/switch`, { rules: { influence: 'enforce' } });
-  const before = JSON.stringify((await gv()).ie_markers);
+  assert.equal(((await gv()).ie_rules || {}).influence, 'enforce', 'IE: a new game has influence in "enforce"');
+  const before = (await gv()).ie_markers;
   await page.click('#refresh-game-btn');
   await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
   await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
   const ctl = page.locator('.ie-place-panel #ie-ctl');
   await ctl.waitFor({ timeout: 20000 });
-  const shown = await ctl.inputValue();
-  const refused = page.waitForResponse(r => /\/variables(\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)
+  const saved = page.waitForResponse(r => /\/variables(\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)
     && r.request().method() === 'PATCH', { timeout: 20000 });
   await ctl.selectOption(me);
-  assert.equal((await refused).status(), 403, 'IE: the hand edit refused by the server (5.7)');
-  assert.equal(JSON.stringify((await gv()).ie_markers), before, 'IE: the board unchanged on the server');
-  // the page reloads the game: once it has, the space's panel shows the server's control again
-  await waitFor(async () => {
-    await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
-    return (await page.locator('.ie-place-panel #ie-ctl').inputValue({ timeout: 2000 })) === shown;
-  }, 'IE: the page shows the server\'s board again', 20000, 500);
-  await api('admin', 'POST', `/games/${gid}/ie/seq/switch`, { rules: { influence: was } });
+  assert.equal((await saved).status(), 200, 'IE: a reading is not refused, even in "enforce"');
+  assert.notEqual(JSON.stringify((await gv()).ie_markers), JSON.stringify(before), 'IE: the edit saved on the server');
+  const log = await api(who, 'GET', `/games/${gid}/log`);
+  assert.ok(log.slice(-5).some(e => e.action_type === 'ie_seq_warning' && /not by hand/.test(e.action_data.warning || '')),
+    'IE: the reading noted in the journal');
+  // the moderator puts the board back
+  const now = (await gv()).ie_markers;
+  await api('admin', 'PATCH', `/games/${gid}/variables?faction=moderator`, { game_variables: { ie_markers: before }, base: { ie_markers: now } });
+  assert.equal(JSON.stringify((await gv()).ie_markers), JSON.stringify(before), 'IE: the board as it was');
+  await page.click('#refresh-game-btn');
+}
+
+// IE, from assisted to enforced (23 Dec 2026): in a new game the groups are in "enforce", and a
+// player's unequivocal breach is refused: after checkIeInfluence Germany's impulse is over, so
+// Germany's card is refused in the impulse panel and by the server, with the same reason and the
+// way round it (the moderator does it by hand, P9). The smoke walks one seat's page through every
+// panel out of the order of play, and checkIeBuild's recruit is over Germany's manpower (7.2), so the
+// moderator then sets "order" and "build" back to "warn" for the rest (the other groups stay).
+async function checkIeEnforced(page, who) {
+  const gid = M.games.ie.id, me = M.games.ie.player_faction;
+  const seq = await api(who, 'GET', `/games/${gid}/ie/seq`);
+  for (const g of ['order', 'cp', 'influence', 'build', 'move', 'war'])
+    assert.equal(seq.rules[g], 'enforce', `IE: a new game has ${g} in "enforce"`);
+  assert.notEqual(seq.seq.impulse.active, me, 'IE: not my impulse');
+  const play = (await api(who, 'GET', `/games/${gid}/ie/impulse/menu?faction=${me}`)).options.find(o => o.kind === 'play');
+  assert.ok(play && !play.ok, 'IE: my card refused out of my impulse');
+  assert.match(play.why, /impulse/, 'IE: the reason');
+  assert.match(play.why, /the moderator does it by hand$/, 'IE: the way round it (P9)');
+  const r = await fetch(`${M.base_url}/api/castle/games/${gid}/ie/action?faction=${me}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${M.users[who].token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: play.kind, args: play.args }) });
+  assert.equal(r.status, 400, 'IE: the server refuses it');
+  assert.equal((await r.json()).detail, play.why, 'IE: the menu and the server say the same (P1)');
+  // the impulse panel lists it among what cannot be done now, with its reason
+  await page.click('#refresh-game-btn');
+  const no = page.locator('.ie-impulse details', { hasText: /Not now \(\d+\)/ }).first();
+  await no.waitFor({ timeout: 20000 });
+  await no.locator('summary').click();
+  await no.getByText(/moderator does it by hand/).first().waitFor({ timeout: 10000 });
+  await api('admin', 'POST', `/games/${gid}/ie/seq/switch`, { rules: { order: 'warn', build: 'warn' } });
 }
 
 // IE-5a, the moderator's page (after checkIeWarDeclare): France's choice in the war panel, its
@@ -1147,11 +1181,12 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeVp(ctx.page, who);
         if (code === 'ie') await checkIeReadyGate(ctx.page, who);
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
+        if (code === 'ie') await checkIeEnforced(ctx.page, who);
         if (code === 'ie') await checkIeBuild(ctx.page, who);
         if (code === 'ie') await checkIePlacePanel(ctx.page);
         if (code === 'ie') await checkIeStraits(ctx.page);
         if (code === 'ie') await checkIeMove(ctx.page, who);
-        if (code === 'ie') await checkIeHandEdit(ctx.page, who, ctx.expected);
+        if (code === 'ie') await checkIeHandEdit(ctx.page, who);
         if (code === 'ie') await checkIeWarDeclare(ctx.page, who);
         if (code === 'ie') await checkIeCardPictures(ctx.page);
         await checkStaleGuard(ctx.page, ctx, code, who);

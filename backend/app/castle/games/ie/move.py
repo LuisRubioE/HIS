@@ -82,8 +82,8 @@ CHIT = "boers"                           # face 0 the Boers (11), face 1 the Gra
 CHIT_TARGET = {0: 11, 1: 12}
 
 
-def _soft(rule: str, msg: str, group: str = GROUP) -> dict:
-    return SEQ.problem(rule, group, msg)
+def _soft(rule: str, msg: str, group: str = GROUP, reading: bool = False) -> dict:
+    return SEQ.problem(rule, group, msg, reading=reading)
 
 
 def _hard(rule: str, msg: str) -> dict:
@@ -393,7 +393,7 @@ def _common(c, w: World, st: Optional[dict], kind: str, cost: int) -> List[dict]
     if LOOSE.belligerent_in_maneuver(c.gv, c.power):
         out.append(LOOSE.peacetime_problem(c.power))             # IE-5: H-19, the "war" group's rule
     elif (st or {}).get("war"):
-        out.append(_soft("15.2", "A war is under way: its maneuver has only the wartime actions (15.2)"))
+        out.append(_soft("15.2", "A war is under way: its maneuver has only the wartime actions (15.2)", reading=True))
     if cost:
         out += SEQ.spend_problems(st, c.power, LEDGER[kind], cost)
     else:
@@ -424,7 +424,7 @@ def _arrival(w: World, frm: str, to: str, units: List[int]) -> List[dict]:
                                           f"{BUILD.PORT_STACK} (5.5.4)"))
         if armies and not w.loc().has_loc(to):
             out.append(_soft("5.6.3", f"An army in {nm} would trace no LoC (5.6): at peace it is displaced at once "
-                                      "(5.6.3)"))
+                                      "(5.6.3)", reading=True))
     if "ec" in groups:
         with_army = armies or any(w.group(w.markers[i].get("type")) == "army" for i in w.units_at(to))
         if not with_army:
@@ -433,7 +433,7 @@ def _arrival(w: World, frm: str, to: str, units: List[int]) -> List[dict]:
     left = [i for i in w.units_at(frm) if i not in units]
     if any(w.group(w.markers[i].get("type")) == "ec" for i in left) and \
             not any(w.group(w.markers[i].get("type")) == "army" for i in left):
-        out.append(_soft("5.1.3", f"The Elite Corps left in {w.name(frm)} without an army is eliminated (5.1.3)"))
+        out.append(_soft("5.1.3", f"The Elite Corps left in {w.name(frm)} without an army is eliminated (5.1.3)", reading=True))
     return out
 
 
@@ -498,7 +498,7 @@ def move_problems(c, w: World, st: Optional[dict], kind: str, args: dict) -> Tup
             if to in loose and loose[to][0] <= NMP:
                 for g in loose[to][1]:
                     out.append(_hard(PASS.PASSAGES[g["passage"]]["rule"], g["msg"]) if g["hard"] else
-                               _soft(PASS.PASSAGES[g["passage"]]["rule"], g["msg"]))
+                               _soft(PASS.PASSAGES[g["passage"]]["rule"], g["msg"], reading=True))
             else:
                 k = min([x[0] for x in (costs.get(to), loose.get(to)) if x] or [None]) \
                     if (costs.get(to) or loose.get(to)) else None
@@ -507,7 +507,7 @@ def move_problems(c, w: World, st: Optional[dict], kind: str, args: dict) -> Tup
                                                 f"reachable by sea from {w.name(frm)}")]
                 out.append(_soft("12.3", f"{w.name(to)} is {k} NMP away; a naval move gives each unit {NMP} NMP "
                                          "(leaving a port 1, European waters 1 for any distance, into or out of a "
-                                         "non-European box 1, into a port 0; 12.3)"))
+                                         "non-European box 1, into a port 0; 12.3)", reading=True))
         if to in w.b.spaces and w.enter_problem(to):
             out.append(_soft("4.9.1", w.enter_problem(to)))
         verb = "moved by sea"
@@ -550,13 +550,13 @@ def pacify_problems(c, w: World, st: Optional[dict], args: dict) -> Tuple[Option
         infl = ctl.influence(sid)
         if infl is None:
             out.append(_soft("12.11", f"{nm} has no influence of yours: you pacify an uncontrolled space with your "
-                                      "influence (12.11)"))
+                                      "influence (12.11)", reading=True))
         elif infl != w.p:
             out.append(_soft("IE-R11", f"{nm} has {w.who(infl)}'s influence: whether a power pacifies a space where "
-                                       "another player has influence is not settled (IE-R11, open)"))
+                                       "another player has influence is not settled (IE-R11, open)", reading=True))
     if ctl.in_rebellion(sid):
         out.append(_soft("12.12.1", f"There are rebels (or a WoI marker) in {nm}: they are defeated before the space "
-                                    "is pacified (12.12.1)"))
+                                    "is pacified (12.12.1)", reading=True))
     o = SEQ.open_impulse(st) or {}
     if sid in ((o.get("once") or {}).get("pacified") or []) and o.get("active") == w.p:
         out.append(_soft("12.11", f"{nm} has been pacified once in this impulse: once a space an impulse (12.11)"))
