@@ -22,6 +22,12 @@ test('whole texts, patterns, and what fills them', () => {
   assert.equal(b.text('⚠ Turn 2: uncontrolled · France'), '⚠ Turno 2: sin control · Francia');
   assert.equal(b.text('France and Lost 2 CP'), 'Francia y 2 CP perdidos');
 });
+test('a small pattern does not swallow a sentence', () => {
+  const b = book(); b.add({ '{0} option{1}': '{0} {1?opciones|opción}', 'Victory': 'Victoria', 'a major victory for {0}': 'una gran victoria para {0}', '{0}\'s': '{0}' }, 0);
+  assert.equal(b.text('Victory: a major victory for France, 2 options'), 'Victoria: una gran victoria para Francia, 2 opciones');
+  assert.equal(b.text('Sword and Buckler'), 'Sword and Buckler');
+  assert.equal(b.text('France\'s'), 'Francia');
+});
 test('capitals, and marks round a text with tags', () => {
   const b = book();
   assert.equal(b.text('FRANCE'), 'FRANCIA');

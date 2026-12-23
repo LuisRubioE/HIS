@@ -21,7 +21,7 @@ module.exports = (ROOT, add) => {
   for (const [sc, list] of Object.entries(cards)) for (const c of list)
     for (const s of [c.name, ...(c.description || '').split('\n'), c.home_card_condition || '', c.available_condition || ''].map(line)) if (/[A-Za-z]{2}/.test(s)) add(sc, s, sc);
   // (the pages also write a power in capitals: i18n.js finds those from these)
-  for (const p of 'Ottoman,Hapsburg,Spain,England,France,HRE,Papacy,Protestant,Muslim,Portugal,Germany,UK,Austria,Russia,Byzantium,Seljuk,Normandy,Jerusalem,Antioch,Artoquids,Fatimids,Moderator,Observer,Nobody,the UK,the Ottomans,Latin,Sunni,Shia,Orthodox,(you),{0} ENVIRONMENT · not the live site'.split(',')) add('castle', p, 'powers');
+  for (const p of 'Ottoman,Hapsburg,Spain,England,France,HRE,Papacy,Protestant,Muslim,Portugal,Germany,UK,Austria,Russia,Byzantium,Seljuk,Normandy,Jerusalem,Antioch,Artoquids,Fatimids,Moderator,Observer,Nobody,the UK,the Ottomans,Latin,Sunni,Shia,Orthodox,(you),clear,difficult,severe,surrenders,liberate,chosen,{0} and {1},{0} or {1},{0}\'s,{0} ENVIRONMENT · not the live site'.split(',')) add('castle', p, 'powers');
   for (const p of ['{0} player', '{0} players', '{0} game', '{0} games']) add('site', p, 'counts');
   const web = path.join(ROOT, 'frontend/castle/static/data');
   for (const sc of ['tm', 'ie', 'cos', 'pip']) {

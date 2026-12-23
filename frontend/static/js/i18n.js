@@ -23,7 +23,7 @@
     Object.keys(dict).forEach(function (k) {
       var v = dict[k]; if (!v) return;
       if (!/\{\d+\}|<\d/.test(k)) { var o = self.exact.get(k); if (!o || rank >= o.r) { self.exact.set(k, { v: v, r: rank }); if (k.length < 60) self.caps.set(k.toUpperCase(), v); } return; }
-      var ws = litWords(k).map(function (w) { return w.toLowerCase(); }); if (!ws.length) return;
+      var ws = litWords(k).map(function (w) { return w.toLowerCase(); }); if (!ws.length && !/'s$/.test(k)) return;
       ws.forEach(function (w) { self.freq.set(w, (self.freq.get(w) || 0) + 1); });
       // a word a hole may lengthen ("card{1}": card, cards) is no use to look it up by
       var solid = litWords(k.replace(/[A-Za-z'’]+(?=\{)/g, ' ').replace(/(\})[A-Za-z'’]+/g, '$1')).map(function (w) { return w.toLowerCase(); });
@@ -37,10 +37,13 @@
     this.cache.clear();
   };
   function compile(p) {
-    var seen = {}, tag = {}, first = true;
+    var seen = {}, tag = {}, first = true, prev = '';
     var src = p.k.split(/(\{\d+\}|<\/?\d+\/?>)/).map(function (x) {
-      var m;
-      if ((m = /^\{(\d+)\}$/.exec(x))) { first = false; if (seen[m[1]]) return '\\k<p' + m[1] + '>'; seen[m[1]] = 1; return '(?<p' + m[1] + '>.*?)'; }
+      var m, before = prev; if (x) prev = x;
+      if ((m = /^\{(\d+)\}$/.exec(x))) {
+        first = false; if (seen[m[1]]) return '\\k<p' + m[1] + '>'; seen[m[1]] = 1;
+        return '(?<p' + m[1] + '>' + (/[a-z]$/.test(before) ? '\\S*?' : '.*?') + ')';          // glued to a word ("card{1}"): its ending
+      }
       if ((m = /^<(\/?)(\d+)(\/?)>$/.exec(x))) {
         first = false;
         if (m[1]) return '<\\/\\k<t' + m[2] + '>>';
@@ -55,7 +58,7 @@
     p.re = new RegExp('^' + src + '$', 'su');
   }
   function capAs(src, out) { return /^\p{Lu}/u.test(src) ? out.replace(/^\p{Ll}/u, function (c) { return c.toUpperCase(); }) : out; }
-  Book.prototype.whole = function (s, depth) {
+  Book.prototype.whole = function (s, depth, strict) {
     var e = this.exact.get(s); if (e) return e.v;
     if (s.length > 1 && !/\p{Ll}/u.test(s) && (e = this.caps.get(s))) return e.toUpperCase();      // GERMANY: Germany, in capitals
     var c0 = s[0], alt = c0.toLowerCase() === c0 ? c0.toUpperCase() : c0.toLowerCase();
@@ -72,8 +75,10 @@
       if (!p.ws.every(function (w) { return seen.has(w) || s.toLowerCase().indexOf(w) >= 0; })) continue;
       if (!p.re) compile(p);
       if (!(m = p.re.exec(s))) continue;
-      if (p.n < 4 && depth > 1) continue;
-      return this.fill(p, m.groups || {}, s, depth);
+      var g = m.groups || {}, vals = Object.keys(g).filter(function (k) { return k[0] === 'p'; }).map(function (k) { return g[k]; });
+      if (strict && p.n < 16 && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses
+      if (p.n < 4 && !vals.some(function (v) { return v !== self.text(v, depth + 1); })) continue;       // "{0} and {1}" of two unknown things: a name
+      return this.fill(p, g, s, depth);
     }
     return null;
   };
@@ -102,22 +107,22 @@
     return hit === null ? raw : lead + hit + tail;
   };
   var SEP = [/(\s*\n\s*)/, /( · | — | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/];
-  Book.prototype.edges = function (key, depth) {
-    var r = this.whole(key, depth); if (r !== null) return r;
+  Book.prototype.edges = function (key, depth, strict) {
+    var r = this.whole(key, depth, strict); if (r !== null) return r;
     var lead = /^[^\p{L}\p{N}<(\uE002]*/u.exec(key)[0], rest = key.slice(lead.length), self = this, out = null;
     for (var i = lead.indexOf(' ') + 1; i > 0 && i < lead.length; i = lead.indexOf(' ', i) + 1)        // some texts begin with their own sign
-      if ((r = this.whole(key.slice(i), depth)) !== null) return lead.slice(0, i) + r;
-    if (lead && rest && (r = this.whole(rest, depth)) !== null) return lead + r;
+      if ((r = this.whole(key.slice(i), depth, strict)) !== null) return lead.slice(0, i) + r;
+    if (lead && rest && (r = this.whole(rest, depth, strict)) !== null) return lead + r;
     // then with less and less of its end: a stop, a number, any sign
     [/[.:,;!?…]+$/, /\s+[+−-]?\d+$/, /[\s.:,;!?…)\]→↓↑▾▸»”"]+$/].some(function (re) {
       var t = re.exec(rest), core = t && rest.slice(0, t.index);
-      if (core && (r = self.whole(core, depth)) !== null) out = lead + r + t[0];
+      if (core && (r = self.whole(core, depth, strict)) !== null) out = lead + r + t[0];
       return out !== null;
     });
     return out;
   };
   Book.prototype.look = function (s, key, depth) {
-    var r = this.edges(key, depth); if (r !== null) return r;
+    var r = this.edges(key, depth, true); if (r !== null) return r;
     for (var i = 0; i < SEP.length; i++) {
       var parts = (i ? key : s).split(SEP[i]); if (parts.length < 2) continue;
       var any = false, self = this;
@@ -127,6 +132,7 @@
       }).join('');
       if (any) return out;
     }
+    if ((r = this.edges(key, depth)) !== null) return r;
     return null;
   };
   if (!isPage) { module.exports = { Book: Book, norm: norm }; return; }
