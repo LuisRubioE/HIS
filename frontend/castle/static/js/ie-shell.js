@@ -232,6 +232,14 @@ export function installIeCardHover(api, isIe) {
   };
   document.addEventListener('mouseover', show);
   document.addEventListener('mousemove', (ev) => { if (cur && tip && !tip.hidden && ev.target === at) place(ev); else show(ev); }, { passive: true });
-  window.addEventListener('scroll', hide, { passive: true, capture: true });
+  // As TM's (castle-app.js _tmCardHover, the moderator's report of 17 Dec 2026): a scroll
+  // anywhere else (the journal or the side column refreshing, a list of the impulse panel)
+  // neither hides the card nor moves it; only a scroll of what holds the hovered card (the
+  // page, the hand's row, the journal it is named in) hides it, since the card is no longer
+  // under the mouse; the next move of the mouse brings it back where the mouse is.
+  window.addEventListener('scroll', (ev) => {
+    const t = ev.target;
+    if (!at || t === document || t === window || (t instanceof Node && t.contains(at))) hide();
+  }, { passive: true, capture: true });
   document.addEventListener('mouseleave', hide);
 }

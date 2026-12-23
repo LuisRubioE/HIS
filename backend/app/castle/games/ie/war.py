@@ -60,7 +60,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from . import alliances as AL
 from . import stability as STAB
 from . import tables
-from .control import CAPITAL, COLONIAL_HOME, ITALIAN_MINORS, PLAYERS, Board, Control, diplomacy, minor_allies, real
+from .control import COLONIAL_HOME, ITALIAN_MINORS, PLAYERS, Board, Control, real
 from .relations import Relations, relations
 
 GROUP = "war"
@@ -403,39 +403,6 @@ def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[s
     return w, ms, lines, stab
 
 
-# ── how a war ended (IE-5b writes it; the moderator may say it by hand) ──────
-
-RESULT_BY = ("surrender", "capital", "passes", "white", "negotiated")
-
-
-def result_problem(res) -> Optional[str]:
-    if not isinstance(res, dict) or res.get("by") not in RESULT_BY:
-        return "Say how the war ended: " + ", ".join(RESULT_BY)
-    if res["by"] == "capital" and res.get("winner") not in ("attacker", "defender"):
-        return "Say which side occupied the enemy capital: attacker or defender"
-    if res["by"] == "surrender" and res.get("surrendered") not in ("attacker", "defender"):
-        return "Say which side surrendered: attacker or defender"
-    if res["by"] == "negotiated":
-        if res.get("winner") not in (None, "attacker", "defender"):
-            return "The winner of a negotiated peace is the attacker, the defender or none"
-        if not isinstance(res.get("options", 0), int) or not 0 <= int(res.get("options", 0)) <= 2:
-            return "A negotiated peace gives 0 to 2 treaty options"
-    return None
-
-
-def clean_result(res: dict) -> dict:
-    return {k: res[k] for k in ("by", "winner", "surrendered", "options") if k in res}
-
-
-def result_text(res: dict) -> str:
-    by = res.get("by")
-    return {"surrender": f"the {res.get('surrendered')} surrendered",
-            "capital": f"the {res.get('winner')} occupied the enemy capital",
-            "passes": "every power passed",
-            "white": "a white peace",
-            "negotiated": "a negotiated peace" + (f" for the {res['winner']}" if res.get("winner") else "")}.get(by, str(by))
-
-
 # ── choices ──────────────────────────────────────────────────────────────────
 
 def war_choices(st: Optional[dict]) -> List[dict]:
@@ -469,6 +436,22 @@ def options_problem(c: dict, picks) -> Optional[str]:
 
 # ── one step of the war at a time ────────────────────────────────────────────
 
+def _complete(w: dict, st: dict) -> None:
+    """In place: the fields 5a sets, for a war written another way (IE-5b's tests write one
+    straight into its maneuver; a war declared in the ledger and staged by hand)."""
+    w.setdefault("id", len(st.get("wars_done") or []) + 1)
+    w.setdefault("k", 0)
+    sides = w.get("sides") if isinstance(w.get("sides"), dict) else {}
+    w["sides"] = {"attacker": list(sides.get("attacker") or [w.get("attacker")]),
+                  "defender": list(sides.get("defender") or ([w["defender"]] if w.get("defender") else []))}
+    prim = w.get("primary") if isinstance(w.get("primary"), dict) else {}
+    w["primary"] = {"attacker": prim.get("attacker") or w.get("attacker"),
+                    "defender": prim.get("defender") or (w.get("defender") if w.get("stage") not in ("declared",) else None)}
+    w.setdefault("cards", {})
+    w.setdefault("targets", [])
+    w.setdefault("att_spaces", [])
+
+
 class Engine:
     """The war's automatic steps and the answers to its choices, on copies of the markers
     and the sequence. die(n, why) gives a die; every roll's why starts with "IE"."""
@@ -479,6 +462,7 @@ class Engine:
         self.ms = copy.deepcopy(gv.get("ie_markers") if isinstance(gv.get("ie_markers"), list) else [])
         self.st = copy.deepcopy(gv.get("ie_seq"))
         self.w = self.st["war"]
+        _complete(self.w, self.st)
         self.die = die
         self.r = readings(gv)
         self.lines: List[Tuple[str, str, dict]] = []
@@ -811,7 +795,7 @@ class Engine:
         card_txt = f" with {card['nid']} ({card['cp']} CP)" if card else ""
         if k == "war_defend":
             if pick == "surrender":
-                w["result"] = {"by": "surrender", "winner": "attacker", "type": "major", "surrendered": "defender"}
+                w["result"] = {"how": "surrender", "by": p, "winner": "attacker", "surrendered": "defender"}
                 w["primary"]["defender"] = p
                 return f"{cap(self.n(p))} surrenders at once (13.6): a major victory for {self.n(w['attacker'])}"
             if pick == "abandon":
@@ -904,7 +888,7 @@ class Engine:
         if home is None:
             return ""
         if sum(1 for m in self.ms if m.get("type") == f"{p}_dipl") >= int((b.pieces.get(f"{p}_dipl") or {}).get("count") or 5):
-            return f"; no diplomacy marker left to mark the alliance (4.2): by hand"
+            return "; no diplomacy marker left to mark the alliance (4.2): by hand"
         self.ms[:] = [m for m in self.ms if not (b.group(m) == "diplomacy" and m.get("space") == home)]
         self.ms.append({"kind": "piece", "type": f"{p}_dipl", "space": home, "face": 1})
         return f"; its ally marker placed in {sname(b, home)}"
@@ -935,7 +919,6 @@ class Engine:
 
     # ── 16.0: the Victory Step ───────────────────────────────────────────────
     def _vic(self, kind: str, winner: Optional[str] = None) -> dict:
-        w = self.w
         if winner is None:
             winner = {"normal": "attacker", "defensive": "defender"}.get(kind)
         return {"type": kind, "winner": winner, "options": VICTORY_OPTIONS.get(kind, 0) if winner else 0}
@@ -943,29 +926,34 @@ class Engine:
     def victory(self) -> Optional[dict]:
         """16.1 (H-32) from how IE-5b says the war ended, war["result"]:
           {"type": major|normal|defensive|negotiated|white, "winner": attacker|defender} as given; or
-          {"by": "surrender", "surrendered": side}: a major victory for the other side (13.6, 15.5);
-          {"by": "capital", "winner": side}: a primary belligerent's capital occupied, major (16.1.1);
-          {"by": "white"} | {"by": "negotiated", "winner": side|None, "options": n};
-          {"by": "passes"} (or nothing): from the map. Normal if the attacker's side occupies every
+          IE-5b's {"how": ..., "by": power, "winner": side} (older tests write "by" for "how"):
+          "surrender": a major victory for the winner (13.6, 15.5);
+          "capital": a primary belligerent's capital occupied, major (16.1.1);
+          "white" | "negotiated" (with "winner" and "options" if the table gives them);
+          "passes" (or nothing): from the map. Normal if the attacker's side occupies every
           target (IE-R4: "control" read as occupy); defensive if the defender's side occupies a space
           the attacker controlled when it declared (IE-R5: at the end of the war), or blockades it
           (17.1); neither, a white peace; both, the moderator rules (None).
         "knocked_out": [powers] (15.6): each gives its knocker's side one option against it."""
         w = self.w
         res = dict(w.get("result") or {})
+        # IE-5b (war_moves._finish) writes "how" (and "by", the power that surrendered or made peace)
+        how = res.get("how") or res.get("by")
         if res.get("type") in VICTORY_OPTIONS:
             v = self._vic(res["type"], res.get("winner"))
             if res["type"] in ("negotiated",) and res.get("options") is not None:
                 v["options"] = int(res["options"])
             return v
-        by = res.get("by")
+        by = how
         if by == "surrender":
-            return self._vic("major", other(res.get("surrendered") or "defender"))
+            return self._vic("major", res.get("winner") or other(res.get("surrendered") or "defender"))
         if by == "capital":
             return self._vic("major", res.get("winner") or "attacker")
         if by == "white":
             return self._vic("white")
         if by == "negotiated":
+            # READING: IE-5b names no winner for a negotiated peace: the options are 0 unless a
+            # winner and their number are in the result (the table's to say, design IE-5)
             v = self._vic("negotiated", res.get("winner"))
             v["options"] = int(res.get("options") or (1 if res.get("winner") else 0))
             return v

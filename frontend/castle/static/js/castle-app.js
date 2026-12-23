@@ -1,7 +1,7 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=129';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=131';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
-import { renderIeMap, ieBusy } from './ie-map.js?v=28';
-import { renderIeImpulse } from './ie-impulse.js?v=8';
+import { renderIeMap, ieBusy } from './ie-map.js?v=30';
+import { renderIeImpulse } from './ie-impulse.js?v=10';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
@@ -12,9 +12,9 @@ import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=5';
-import { renderTmDice } from './tm-dice.js?v=2';
-import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=3';
-import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=4';
+import { renderTmDice } from './tm-dice.js?v=3';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=4';
+import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=6';
 import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=6';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
@@ -10182,7 +10182,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     delete ACTION_GROUPS['Headlines'];
     delete ACTION_GROUPS['Settlements'];
     ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
-    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence', 'ie_move', 'ie_pacify', 'ie_passage', 'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning'];
+    ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence', 'ie_move', 'ie_pacify', 'ie_passage', 'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end', 'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning'];
     ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
   }
   const overlay = el('div', 'overlay');
@@ -11476,6 +11476,9 @@ function _formatLogEntryText(e) {
       return `🕊 ${f(d.faction)} ${esc(d.text || d.kind)} · ${d.cp} CP${d.left != null ? ` · ${d.left} CP left` : ''}`;
     case 'ie_move':             // IE-4 (castle/games/ie/move.py): one line per stack moved
       return `${d.mode === 'naval_move' ? '⚓' : '🚶'} ${f(d.faction)} ${esc(d.text || '')} · ${d.cp ? `${d.cp} CP` : 'no more CP'}${d.left != null ? ` · ${d.left} CP left` : ''}`;
+    case 'ie_war_move': case 'ie_war_battle': case 'ie_war_pass': case 'ie_war_impulse': case 'ie_war_jno': case 'ie_war_end':
+      // IE-5b (castle/games/ie/war_moves.py): the war's maneuver, one line per war action
+      return `${{ ie_war_move: d.mode === 'war_naval' ? '⚓' : d.mode === 'war_rail' ? '🚂' : '🚶', ie_war_battle: '⚔', ie_war_end: '🕊' }[e.action_type] || '⚔'} ${f(d.faction)} ${esc(d.text || '')}${d.cp ? ` · ${d.cp} war CP` : ''}${d.budget != null ? ` · war budget ${d.budget}` : ''}`;
     case 'ie_pacify':
       return `🎲 ${f(d.faction)}: ${esc(d.text || '')} · ${d.cp} CP${d.left != null ? ` · ${d.left} CP left` : ''}`;
     case 'ie_passage': {        // IE-4 (castle/games/ie/passage.py): 3.4.1 to 3.4.3

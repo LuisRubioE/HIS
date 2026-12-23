@@ -98,9 +98,11 @@ function openPop(anchor) {
   const b = anchor.getBoundingClientRect();
   pop.style.top = `${window.scrollY + b.bottom + 6}px`;
   pop.style.left = `${Math.max(8, Math.min(window.scrollX + b.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8))}px`;
-  setTimeout(() => document.addEventListener('click', function off(e) {
+  // at once, not after a timer: a busy page runs a click before a timer (input first), and that
+  // click left the list open for good. The click that opened it stops at the tray (below).
+  document.addEventListener('click', function off(e) {
     if (!pop.contains(e.target)) { closePop(); document.removeEventListener('click', off); }
-  }), 0);
+  });
 }
 function showBig(roll) {
   document.querySelector('.tm-dice-big')?.remove();

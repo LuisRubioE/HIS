@@ -37,9 +37,10 @@ from ... import models as cm
 from . import influence as INF
 from . import build as BUILD
 from . import move as MOVE
+from . import war_moves as WAR
 from . import sequence as SEQ
 from . import sequence_db as DB
-from . import war as WAR
+from . import war as IEWAR          # IE-5a/5c (WAR is IE-5b's war_moves)
 from . import war_db as WDB
 
 
@@ -295,7 +296,7 @@ def war_over_why_not(c: Ctx, args: dict) -> List[dict]:
     out = SEQ.war_over_problems(st)
     if out:
         return out
-    if WAR.staged(st.get("war")) and not c.moderator:
+    if IEWAR.staged(st.get("war")) and not c.moderator:
         return [_hard("The war runs by its steps (IE-5): only the moderator ends it by hand")]
     if not c.moderator and (st.get("war") or {}).get("attacker") != c.power:
         return [_hard("The moderator, or the power that declared the war, says it is over")]
@@ -355,6 +356,17 @@ ACTIONS: Dict[str, Action] = {
 ACTIONS.update({k: Action(w, a, ("action",), INF.KINDS[k][1]) for k, (w, a) in INF.ACTIONS.items()})
 # IE-4: peacetime movement and pacification (move.py)
 ACTIONS.update({k: Action(MOVE.why_not(k), MOVE.apply(k), ("action",), MOVE.LABEL[k]) for k in MOVE.KINDS})
+# IE-5b: the war's maneuver (war_moves.py)
+def _then_peace(fn: Callable) -> Callable:
+    """IE-5c: after a maneuver action, a war it ended goes on to its peace (war_db)."""
+    def run(c: Ctx, args: dict) -> dict:
+        out = fn(c, args)
+        WDB.after_war_action(c)
+        return out
+    return run
+
+
+ACTIONS.update({k: Action(WAR.why_not(k), _then_peace(WAR.apply(k)), ("action",), WAR.LABEL[k]) for k in WAR.KINDS})
 
 
 def verdict(c: Ctx, kind: str, args: dict):
@@ -417,6 +429,7 @@ def menu(c: Ctx) -> dict:
                            group=o["kind"]))
     out += BUILD.menu_options(c, _option)
     out += MOVE.menu_options(c, _option)
+    out += WAR.menu_options(c, _option)                 # IE-5b: pass, done, the end of the war
     out.append(_option(c, "chain", {}, ACTIONS["chain"].label))
     out.append(_option(c, "use_chain", {}, ACTIONS["use_chain"].label))
     out.append(_option(c, "industrialize", {}, ACTIONS["industrialize"].label))

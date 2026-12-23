@@ -123,6 +123,7 @@ def _stability(ms: list, eng_stab: List[dict], great_war: bool) -> tuple:
 
 
 def _commit(db, game, eng: WAR.Engine, uid, uname, first: Optional[tuple] = None) -> None:
+    was = ((DB.get(game) or {}).get("war") or {}).get("stage")
     gv = dict(game.game_variables or {})
     great = bool(gv.get("great_war"))
     stab_lines, au = _stability(eng.ms, eng.stab, great)
@@ -146,6 +147,17 @@ def _commit(db, game, eng: WAR.Engine, uid, uname, first: Optional[tuple] = None
             END.unstable(db, game, uid, uname, why)          # 33.4, where the End Phase's switch is on
     if eng.over:
         DB.sync(db, game, uid, uname)                         # everyone may have passed during the war
+    if was != "maneuver" and (eng.w or {}).get("stage") == "maneuver" and not eng.over:
+        from . import war_moves as WM
+        WM.maneuver_begins(db, game, uid, uname)              # 15.1 (H-18): IE-5b's opening naval battles
+
+
+def after_war_action(c) -> None:
+    """IE-5b's war actions call this after each one (actions.py): a war it ended (the stage
+    "ended") goes on to its peace, where the game has "war" in ie_auto."""
+    w = war(c.game)
+    if w and w.get("stage") == "ended":
+        advance(c.db, c.game, c.uid, c.uname)
 
 
 def advance(db, game, uid, uname, force: bool = False) -> None:
@@ -242,16 +254,9 @@ def step_problems(c, args: dict) -> List[dict]:
         return [WAR.problem("12.17.2", "The moderator carries the war on", hard=True)]
     if WAR.war_choices(st):
         return [WAR.problem("12.17.2", "A choice of the war waits: it is answered first", hard=True)]
-    res = args.get("result")
     if w.get("stage") == "maneuver":
-        if res is None:
-            return [WAR.problem("15.0", "The maneuver is played with the war actions (IE-5b): to end it by hand, "
-                                        "say how it ended", hard=True)]
-        why = WAR.result_problem(res)
-        if why:
-            return [WAR.problem("15.5", why, hard=True)]
-    elif res is not None:
-        return [WAR.problem("15.5", "Only a war in its Maneuver Step is ended so", hard=True)]
+        return [WAR.problem("15.0", "The maneuver is played with the war actions; the moderator ends it with "
+                                    "\"End the war\" (IE-5b, war_end)", hard=True)]
     if w.get("stage") == "over":
         return [WAR.problem("17.0", "The war is over", hard=True)]
     return []
@@ -259,14 +264,6 @@ def step_problems(c, args: dict) -> List[dict]:
 
 def step(c, args: dict) -> dict:
     before = copy.deepcopy(DB.get(c.game).get("war"))
-    if args.get("result") is not None:
-        # the moderator ends the maneuver by hand (until IE-5b plays it, or overruling it): how it ended
-        st = copy.deepcopy(DB.get(c.game))
-        st["war"].update({"stage": "ended", "result": WAR.clean_result(args["result"]), "turn_of": None})
-        DB.save(c.db, c.game, st)
-        DB.log(c.db, c.game, c.uid, c.uname, "ie_war_step",
-               {"text": "The moderator ends the maneuver: " + WAR.result_text(st["war"]["result"]) + " (15.5)",
-                "result": st["war"]["result"]})
     advance(c.db, c.game, c.uid, c.uname, force=True)
     after = WAR.current({"ie_seq": DB.get(c.game)})
     if after == before:
@@ -374,16 +371,7 @@ def view(c) -> dict:
     if c.moderator and w:
         out["step"] = A._option(c, "war_step", {}, "Carry the war on")
         out["over"] = A._option(c, "war_over", {}, "End the war by hand, with no peace")
-        if w.get("stage") == "maneuver":
-            out["results"] = [A._option(c, "war_step", {"result": r}, WAR.cap(WAR.result_text(r)))
-                              for r in MANEUVER_ENDS]
     return out
-
-
-MANEUVER_ENDS = ({"by": "passes"}, {"by": "capital", "winner": "attacker"}, {"by": "capital", "winner": "defender"},
-                 {"by": "surrender", "surrendered": "defender"}, {"by": "surrender", "surrendered": "attacker"},
-                 {"by": "white"})
-
 
 
 def _board():

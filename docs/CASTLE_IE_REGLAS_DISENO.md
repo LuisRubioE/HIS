@@ -645,6 +645,71 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - el ejemplo del asalto anfibio.
 - **Salida**: tres guerras reales de staging completas sin intervención «a mano» del moderador, salvo las
   previstas.
+- **Avance del 22 de diciembre de 2026** (5b, la maniobra; falta unirla con 5a y 5c y la salida en staging):
+  - **Qué entró.** Con la guerra en `ie_seq["war"]` y su etapa `"maneuver"` (el contrato con 5a: `initiative`,
+    `turn_of`, `budget`, `passed`; 5b añade `impulse`, `knocked_out`, `jno`, `offer` y escribe `result` y la etapa
+    `"ended"`), cada potencia, en el orden de iniciativa, toma una acción de guerra por 1 PC de su presupuesto de
+    guerra (15.0, H-17) o pasa (sólo con presupuesto de 2 o menos); quien no tiene presupuesto pasa sola y, si
+    todas pasan seguidas, la guerra termina. Las acciones son acciones reales del servidor (`POST /ie/action`), con
+    su validador (P1) y una línea de diario cada una: `war_march` (15.2.4, H-23: dos espacios por conexiones
+    despejadas o uno por difíciles o severas; nunca a unidades enemigas, a un fuerte enemigo ni a un espacio
+    neutral; los rebeldes detienen; las menores aliadas mueven con la potencia, H-27; ocupación al terminar sola en
+    un espacio enemigo, H-26), `war_rail` (15.2.5, H-24: la mitad de la industria redondeada hacia arriba, Italia
+    cuenta 1; sólo por espacios amigos; nunca por conexión severa; un CE con su ejército no cuenta; varias pilas en
+    la misma acción hasta agotarla), `war_deploy` (15.2.3, H-22: de la caja de reserva a un espacio propio,
+    controlado u ocupado, del mapa principal con LdC sólo por tierra; entre 1 y 3), `war_naval` (15.2.1, H-20: el
+    movimiento naval de IE-4 que se detiene al entrar en una caja con enemigos; una base naval enemiga vacía se ocupa,
+    sus FE solas se eliminan, y los barcos siguen a una caja adyacente), `war_battle` (15.2.6, H-25, con la batalla
+    terrestre que ya existía: desde un espacio adyacente, contra rebeldes en el mismo espacio, o asalto anfibio
+    desde una caja, I-18, con −1 al atacante y a lo más 2 ejércitos; en un puerto vacío los ejércitos simplemente
+    desembarcan y ocupan; desde el Mediterráneo Oriental a Estambul se rechaza: primero los Dardanelos, I-19; el
+    fuerte de Estambul cuenta en los Dardanelos mientras el Imperio Otomano controla ambos, I-20; con rebeldes y
+    enemigo en el espacio se combate primero al enemigo y no hay ocupación mientras queden rebeldes hostiles, I-16),
+    `war_jno` (15.2.2, H-21), `war_pass`, `war_done` (termina la acción en curso) y `war_end` (15.5, 15.6, H-30,
+    H-31: capital de un beligerante principal ocupada, todos pasaron, rendición, paz negociada o blanca ofrecida por
+    un beligerante principal y aceptada por el otro; escribe `war["result"]` con el ganador, los espacios ocupados,
+    los noqueados y los PC perdidos de los marcadores de operaciones conjuntas). La victoria decisiva del atacante
+    deja a las unidades que avanzaron una batalla gratis o un espacio más (I-13), una vez por impulso. Una batalla
+    cancelada antes de los dados no gasta el impulso. La capital ocupada de un jugador no principal lo deja fuera
+    de la guerra (H-31) y sus aliados en su territorio se desplazan (5.7) cuando hay un solo destino.
+  - **Lo automático** (detrás de `SEQ.auto(gv, "war")`): la batalla naval que empieza al entrar en una caja con
+    enemigos o con puertos que pueden interceptar (J-10), los barcos enemigos desplazados de un puerto al que se
+    marcha, que atacan en la caja sin poder evitar la batalla (J-9), y el fin de la guerra por capital o por pases.
+    Sin `"war"` en `ie_auto` las acciones funcionan igual y el diario dice qué toca hacer en la mesa (la batalla, el
+    desplazamiento, `war_end`). Las partidas sin secuencia, y las guerras que no están en su maniobra (la guerra de
+    IE-1, «a mano»), no cambian.
+  - **Reglas**: grupo nuevo `"war"` (off / warn / enforce, «warn» por defecto, fuera de `DEFAULT_RULES`). Duras: no
+    hay guerra en maniobra, una batalla se está resolviendo, no es una potencia de la guerra, las unidades no están.
+    Al moderador nunca se le rechaza una regla blanda.
+  - **Archivos**: `backend/app/castle/games/ie/war_moves.py` (todo lo de la maniobra), `routers/ie_war_moves.py`
+    (`GET /ie/war`, `/ie/war/place`, `/ie/war/targets`, sólo lectura), `frontend/castle/static/js/ie-war-moves.js`
+    (en el panel del lugar: estado de la guerra, marchar, ferrocarril, movimiento naval con los destinos iluminados
+    desde el servidor, las batallas desde ahí y la reserva). Cambios pequeños en archivos compartidos: `sequence.py`
+    (grupo `"war"` y a quién se espera en la maniobra), `actions.py` (las acciones y el menú), `deck_engine.py`
+    (`ie_land_battle_start(..., war=...)`, el −1 anfibio, el fuerte de Estambul, la defensa sin rebeldes y el aviso
+    al terminar o cancelar), `naval_db.start(..., no_avoid=...)`, `main.py`, `ie-map.js`, `castle-api.js`,
+    `castle-app.js`, `ie-journal.js`, `ie-impulse.js`; `e2e/castle/serve.py` siembra una partida con la guerra en
+    maniobra.
+  - **Pruebas**: `tests/test_ie_war_moves.py` (27: cada acción, los destinos del mapa contra el POST, warn / enforce /
+    moderador, J-9, J-10, I-13, I-16, I-18 a I-20, H-30, H-31, la partida sin `"war"` automático, la partida sin
+    secuencia, los dados con «IE»); el bot de auditoría juega una guerra en maniobra hasta el final (`war_only`) y
+    prueba lo que el mapa rechaza; una revisión de humo del navegador marcha desde el mapa.
+  - **Lecturas blandas y preguntas abiertas** (marcadas READING en el código):
+    - las operaciones navales conjuntas: sólo se lleva la cuenta del marcador (1 PC) y la operación la juega la
+      mesa; el catálogo no da la mecánica;
+    - la rendición se acepta como se hace («el defensor puede rechazar» no dice qué se rechaza);
+    - los impulsos de Italia los toma el beligerante principal de su lado (IE-R2 sigue abierta);
+    - pasar con presupuesto alto sin acción legal (IE-R24); atravesar un espacio enemigo vacío no lo ocupa y las
+      unidades de un espacio marchan juntas a un mismo lugar (IE-R25);
+    - las conexiones entre mapas y el Transiberiano cuentan como lentas para marchar; el ferrocarril no va por las
+      de entre mapas y sí por el Transiberiano;
+    - un espacio sin control se entra con influencia propia o rebelión, como en paz; si no, es neutral;
+    - los barcos desplazados (J-9) van a la primera caja del puerto;
+    - «las unidades que avanzaron» (I-13) son las del atacante en el espacio tras la batalla;
+    - 5a debe llamar `war_moves.maneuver_begins` al poner la etapa `"maneuver"` (H-18: la primera batalla naval
+      donde ya hay barcos enemigos en la misma caja; el despliegue rápido británico queda a la mesa);
+    - los marcadores del presupuesto de guerra del tablero no se mueven; los botones libres de batalla del panel
+      siguen sin gastar el presupuesto; las pérdidas por LdC rota en guerra (K-3) no están.
 - **Avance del 22 de diciembre de 2026** (partes **5a** y **5c**: la declaración, la preparación y la paz; la
   maniobra, 5b, va aparte; todo en código y pruebas, solo en partidas con `ie_seq`; falta la salida en staging):
   - `games/ie/war.py` (nuevo, puro) y `games/ie/war_db.py` (nuevo, la base de datos). La guerra vive en
@@ -653,7 +718,8 @@ de TM), L (varios PR), XL (un bloque de semanas).
     `primary`, `sides`, `cards`, `initiative`, `turn_of`, `budget`, `passed`, `att_spaces` (lo que el atacante
     controlaba al declarar, para la victoria defensiva) y `result`. `war.current(gv)` la lee; `war.staged(w)`
     dice si la lleva el servidor. Al llegar a `over` se archiva un resumen en `ie_seq["wars_done"]` y se cierra
-    con el `war_over` de siempre (IE-R19: sigue la potencia después del atacante).
+    con el `war_over` de siempre (IE-R19: sigue la potencia después del atacante). `war_moves.current` (5b) es el
+    mismo `war.current`, una sola fuente.
   - **Declarar** (H-1 a H-9, G-1, G-13): una acción nueva, `war_declare` (`defender`, `aim`, `targets`,
     `beneficiary`), con un solo validador para el panel y el POST (P1). Gasta los CP que le quedan al impulso como
     la línea `declare_war` del libro (IE-1); una guerra ya declarada solo en el libro la completa su atacante sin
@@ -699,30 +765,34 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - **Partidas ya empezadas**: todo lo automático va detrás de `SEQ.auto(gv, "war")`. Una partida sin `war` en
     `ie_auto` (la de staging) no ve ningún cambio solo: declara como antes desde el libro y su guerra se juega a
     mano; si se usa el panel, cada paso espera a que el moderador pulse «Carry the war on» (`war_step`). Con
-    `war` en `ie_auto`, el menú ya no ofrece la línea `declare_war` (se sigue aceptando). Mientras 5b no juegue la
-    maniobra, el moderador la termina diciendo cómo acabó (`war_step` con `result`); `war_over` sigue siendo su
-    salida a mano (archiva la guerra como `by_hand` y quita sus elecciones).
-  - Para 5b: al escribir `stage = "ended"` y `result`, llamar a `war_db.advance(db, game, uid, uname)` (o deja que
-    el moderador pulse); marcar `reserve: true` en las unidades desplegadas desde la reserva.
+    `war` en `ie_auto`, el menú ya no ofrece la línea `declare_war` (se sigue aceptando). `war_over` sigue siendo la
+    salida a mano del moderador (archiva la guerra como `by_hand` y quita sus elecciones).
+  - **La unión con 5b**: al entrar en `maneuver`, war_db llama a `war_moves.maneuver_begins` (15.1, H-18). La
+    maniobra es de 5b (`war_step` la rechaza ahí; el moderador la termina con `war_end`). Tras cada acción de guerra
+    de 5b (`actions.py` las envuelve), si la guerra quedó en `ended` la paz sigue sola con `war` en `ie_auto`; sin
+    él, el moderador pulsa «Carry the war on». La paz lee el `result` de 5b (`how`, `by`, `winner`, `knocked_out`).
+    Las pruebas de 5b que miraban la etapa `ended` aceptan ahora `ended`, `peace` u `over`.
   - Interfaz: `ie-war.js` (nuevo), dentro del panel de la secuencia: la guerra (bandos, etapa, cartas, iniciativa
     y presupuestos, victoria), las decisiones con sus respuestas completas del servidor (las cartas solo las ve
     su dueño y el moderador, P13) y el formulario de declarar (defensor, objetivo y metas con el veredicto de
-    `GET /ie/war/targets`). Rutas: `GET /games/{id}/ie/war` y `GET /games/{id}/ie/war/targets`
-    (`routers/ie_war.py`). Diario: `ie_war_declare` (se come la línea de CP), `ie_war_choice`, `ie_war_step`,
+    `GET /ie/war/declare-targets`). Rutas: `GET /games/{id}/ie/war/panel` y
+    `GET /games/{id}/ie/war/declare-targets` (`routers/ie_war.py`; `GET /ie/war` y `/ie/war/targets` son de 5b). Diario: `ie_war_declare` (se come la línea de CP), `ie_war_choice`, `ie_war_step`,
     `ie_war_over` (Resumen) e `ie_war_warning`.
   - Pruebas: `tests/test_ie_war.py` (23: la declaración y sus metas, cada paso de 5a, las penalizaciones, la
     iniciativa, la paz de cada tipo, las treguas y la reserva, P1 entre panel y POST, avisa/impide/moderador,
     sin `war` en `ie_auto` nada se mueve solo, la guerra del libro igual que antes); el bot de auditoría declara
     guerras desde el panel, prueba metas rechazadas y cartas que no están en la mano, contesta las decisiones,
-    termina la maniobra como moderador y lleva la paz hasta `over`, sin hallazgos; las pruebas de navegador
-    `checkIeWar` y `checkIeWarAnswer` (rotas una vez a propósito para verlas fallar).
+    pasa la maniobra al camino de 5b (`war_step`) y lleva la paz hasta `over`, sin hallazgos; las pruebas de
+    navegador `checkIeWarDeclare` y `checkIeWarAnswer` (rotas una vez a propósito para verlas fallar).
   - **Lecturas tomadas (por confirmar)**: «se aleja» al abandonar (G-11) es un paso en la pista lejos del
     atacante; un atacante neutral empuja al defensor que está en una casilla hacia comprometido (IE-R17,
     literal); solo el primario defensor se desplaza (la excepción del Equilibrio de Poder, 14.2.1, y los que se
     unen, a mano); el defensor puede pelear sin carta (su presupuesto es su industria); las dos metas de la
     unificación italiana son adyacentes entre sí; «en rebelión» es con rebeldes o un marcador de WoI; Italia la
     lleva el primario de su bando (IE-R2); el bloqueo de 17.1 lo decide el primario contrario.
-  - **Abierto** (para el responsable): si los que se unen a la guerra también se desplazan en la pista (8.2,
+  - **Abierto** (para el responsable): las reservas vuelven a casa en la desmovilización solo si la unidad lleva
+    `reserve: true`, y 5b todavía no lo marca al desplegar: hoy es a mano; la paz negociada de 5b no nombra ganador
+    (0 opciones salvo que el resultado diga `winner` y `options`); si los que se unen a la guerra también se desplazan en la pista (8.2,
     14.2); la iniciativa con tres o más potencias (IE-R23) más allá del orden por CP; la paz negociada (sus
     opciones las dice el moderador); la cesión de un espacio sin ocupar (IE-R6: lectura `cession_unoccupied`
     de `war.READINGS`, hoy «all»); las reparaciones al defensor (IE-R3); la tirada de unificación de Italia (22.1.5), a mano.
@@ -883,7 +953,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
     7. El texto del catálogo (el código) y las cartas impresas del módulo difieren en IE-205, IE-213, IE-221 e
        IE-238 (las impresas cuentan bases navales y Two Power Standard pide «la suma de los dos siguientes»):
        manda el catálogo, que parece la versión posterior; confirmar.
-    8. IE-222 no tiene imagen: se le dan 3 PV como a las otras cinco Peace in Our Time.
+    8. ~~IE-222 no tiene imagen: se le dan 3 PV~~ Resuelto (22 dic): la carta impresa dice 3 PV.
     9. El tope de 3 NG puntuables y completar hasta 3 en el estallido (25.5) no se hacen solos: se puntúan los
        NG que haya en la mano.
 
@@ -1014,6 +1084,45 @@ porque cita los textos de las cartas.
   - Pruebas: `tests/test_ie_dice_tray.py`; `e2e/castle/smoke.test.js` (`checkIeShell`, jugador y moderador).
   - Pendiente: imágenes de las cartas de IE (no están en el repositorio); los tipos de línea de las acciones de
     IE-2 en `ie-journal.js` (nivel y plegado de CP).
+- **Avance del 22 de diciembre de 2026, segunda vuelta de pulido** (la página de IE al nivel de la de TM; solo
+  presentación y una ruta de lectura; ninguna regla cambia, nada se escribe solo, y las partidas sin `ie_seq` no
+  ven nada nuevo):
+  - **Un solo panel de acciones por lugar, como en TM.** Antes el panel de un espacio tenía tres ranuras,
+    llenadas por tres módulos con tres peticiones (`ie-move.js` → `GET /ie/move/place`, `ie-build.js` →
+    `GET /ie/place-options`, `ie-influence.js` → `GET /ie/place/menu`), cada una con su cabecera y su «N CP
+    left». Ahora un clic hace **una** petición, `GET /games/{id}/ie/place/actions?place=` (módulo nuevo
+    `games/ie/place_panel.py`: junta las tres respuestas tal cual, sin decidir nada; P1 intacto), y
+    `ie-place.js` las dibuja bajo una sola cabecera «📋 Actions here» con los CP que quedan: los grupos
+    🚶 Move, 🏗 Build, 🕊 Influence, cada acción con su coste; las permitidas con aviso («warn») van con borde
+    discontinuo y sus avisos, una vez cada uno, bajo el grupo; un grupo sin nada posible dice «Not now: el
+    motivo»; y todo lo rechazado queda plegado en «Not possible here (n)», agrupado, con su coste y su porqué.
+    La lógica de cada parte sigue en su módulo (`buildPart`, `influencePart`, `movePart`: qué muestra y qué
+    envía un clic); las tres rutas viejas siguen (el menú del impulso, el bot y las pruebas las usan). En
+    pantalla completa el panel flota sobre el mapa, como el de TM (antes empujaba el mapa fuera de la pantalla).
+  - **El diario, nivel Summary**: entra una línea por cada acción de IE-2 a IE-8 que el servidor escribe y que
+    faltaba: construir (`ie_recruit`, `ie_fleet`, `ie_fort`, `ie_ef`), influencia (`ie_influence`), pasos de
+    estrechos (`ie_passage`), la Fase Final sin secuencia (`ie_end_phase_steps`), el Militarismo
+    (`ie_militarism`), el descarte de la Fase de Preparación (`ie_prep_discard`) y el encendido de la secuencia
+    (`ie_seq_switch`). Lo de detalle (avisos, cadena de CP, pasos de batalla, Resolución de Alianzas) queda en
+    Detailed, ahora listado. `tests/test_ie_journal_levels.py` lee el backend (con `ast`) y exige que cada tipo
+    `ie_*` que escribe tenga su nivel en `ie-journal.js`, y que las acciones de IE-2 a IE-8 estén en Summary: una
+    línea nueva sin nivel hace fallar la prueba.
+  - **La carta al pasar el ratón y el desplazamiento** (el arreglo de TM del 17 de diciembre, `_tmCardHover`):
+    un desplazamiento en otro sitio (el diario o la columna lateral que se refrescan, una lista) ya no esconde ni
+    mueve la carta; solo el desplazamiento de lo que contiene la carta la esconde (ya no está bajo el ratón), y el
+    siguiente movimiento del ratón la trae de vuelta.
+  - **Lo que estaba roto o feo** (capturas como jugador y como moderador): los botones de cada ficha del panel
+    salían uno debajo de otro a todo lo ancho (la rejilla `.tm-acts` del menú de TM se aplicaba también al
+    panel); las filas de influencia del panel del impulso, en la columna estrecha, partían «MPIT» letra a letra;
+    las casillas de CP de «Declare war» y «Other» no dejaban ver el número; la lista de las últimas tiradas
+    (bandeja de dados) a veces no se cerraba con un clic fuera (el clic llegaba antes que el temporizador que lo
+    escuchaba; arreglado en `tm-dice.js`, común a TM e IE).
+  - Pruebas: `tests/test_ie_place_panel.py` (la ruta nueva es exactamente las tres juntas; sin la secuencia,
+    `{"on": false}`), `tests/test_ie_journal_levels.py`; el bot `tests/ie_audit.py` lee el panel como la página
+    (`panel_reads`) y comprueba cada parte contra su ruta; `e2e/castle/smoke.test.js`: `checkIePlacePanel` (un
+    clic, una petición, un panel con sus grupos y los CP dichos una vez), el panel sin impulso propio («Not
+    now», «Not possible here») en `checkIeInfluence`, y en `checkIeCardPictures` la carta que sigue visible al
+    desplazarse otra lista y se esconde al desplazarse la suya.
 
 ## 11. Los relojes en IE
 

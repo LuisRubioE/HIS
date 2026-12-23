@@ -38,8 +38,11 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     # refuses, and pacifies
     assert stats.get("move:redeploy", 0) > 0 and stats.get("move:naval_move", 0) > 0
     assert stats.get("move_probes", 0) > 0 and stats.get("pacify", 0) > 0
+    # the map's one place panel (GET /ie/place/actions) read as the page reads it, each part its own route's
+    assert stats.get("panel_reads", 0) > 0
     # IE-5a/5c: wars declared from the war panel (a target it refuses probed first), their
-    # choices answered with the cards it offers, the maneuver ended by the moderator, the peace
+    # choices answered with the cards it offers, the maneuver played on IE-5b's path, the peace
     assert stats.get("wars", 0) >= 1 and stats.get("war_probes", 0) >= 1, dict(stats)
     assert sum(v for k, v in stats.items() if k.startswith("war_choice:")) >= 2, dict(stats)
-    assert stats.get("war_choice:war_treaty", 0) >= 1 and stats.get("war_ended", 0) >= 1, dict(stats)
+    assert sum(v for k, v in stats.items() if k.startswith("war:")) >= 1, dict(stats)
+    assert stats.get("war_choice:war_treaty", 0) >= 1, dict(stats)

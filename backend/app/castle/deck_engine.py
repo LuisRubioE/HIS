@@ -6166,13 +6166,18 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
     att, dfn = st["att"], st["dfn"]
     hold = set(st.get("hold") or [])               # armies deployed this impulse do not attack (15.2.3)
     af = [u for u in _b.force(board, markers, att, rebels=False if att == dfn else None) if u["type"] not in hold]
-    df = _b.force(board, markers, dfn, rebels=True if att == dfn else None)
+    df = _b.force(board, markers, dfn, rebels=_ie_def_rebels(st))
     mods = _b.modifiers(board, markers, att, dfn, af, df)
     apow = {u["_power"] for u in af}
     dpow = {u["_power"] for u in df}
     from .games.ie import effects as _eff            # Prussian Military Tradition, Dreyfus Affair
     for side, lst in _eff.battle_modifiers(game.game_variables or {}, st.get("turn"), st["attacker"], apow, dpow).items():
         mods[side] = list(mods[side]) + lst
+    # IE-5b (games/ie/war_moves.py): an amphibious assault (19.10), Istanbul's fort in the Dardanelles (3.4.1)
+    if st.get("amphibious"):
+        mods["att"] = list(mods["att"]) + [("Amphibious assault (19.10)", -1)]
+    if st.get("fort_from") and not _b.fort_level(markers, dfn) and _b.fort_level(markers, st["fort_from"]):
+        mods["def"] = list(mods["def"]) + [(f"Fort in {st['fort_from']} (3.4.1)", _b.fort_level(markers, st["fort_from"]))]
     main_def = st.get("main_defender") or _b.main_defender(board, df)[0]
     after = st.get("step") not in ("att", "def")
     return dict(st, modifiers=mods, main_defender=main_def,
@@ -6189,10 +6194,13 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
 
 def ie_land_battle_start(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer, att: str, dfn: str,
-    user_id: int, user_name: str,
+    user_id: int, user_name: str, war: Optional[dict] = None,
 ) -> dict:
     """Start a land battle action (15.2.6, 18.1): the attacking space, the defending one.
-    The attacker then declares support, elite and other modifiers (ie_land_battle_declare)."""
+    The attacker then declares support, elite and other modifiers (ie_land_battle_declare).
+    war: the flags of a war's battle action (games/ie/war_moves.py, IE-5b): amphibious (att
+    is the naval box, 19.10), enemy_only (the rebels there apart, 21.4), fort_from (Istanbul's
+    fort in the Dardanelles, 3.4.1)."""
     if game.game_type_code != "ie":
         raise ValueError("Land battles are only available in Imperial Elegy")
     from .games.ie import battle as _b
@@ -6205,7 +6213,8 @@ def ie_land_battle_start(
     board = _iet.board()
     markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
     me = player.faction
-    if att not in board["by_id"] or dfn not in board["by_id"]:
+    war = {k: v for k, v in (war or {}).items() if k in ("amphibious", "enemy_only", "fort_from") and v}
+    if (att not in board["by_id"] and not war.get("amphibious")) or dfn not in board["by_id"]:
         raise ValueError("Choose two land spaces")
     mine = {me} | _iet.allied_minors(markers, me)
     af = _b.force(board, markers, att, rebels=False if att == dfn else None)
@@ -6215,20 +6224,20 @@ def ie_land_battle_start(
         if not _b.force(board, markers, dfn, rebels=True):
             raise ValueError("A battle within one space is only against rebels there (15.2.6)")
     else:
-        if _b.edge(board, att, dfn) is None:
+        if _b.edge(board, att, dfn) is None and not war.get("amphibious"):
             raise ValueError("The defending space must be adjacent to the attacking one (15.2.6)")
-        df = _b.force(board, markers, dfn)
-        if not df and not _b.fort_level(markers, dfn):
+        df = _b.force(board, markers, dfn, rebels=False if war.get("enemy_only") else None)
+        if not df and not _b.fort_level(markers, dfn) and not war.get("fort_from"):
             raise ValueError("There are no units or fort to attack there")
         if df and all(u["_power"] in mine for u in df):
             raise ValueError("Those are your own units")
     turn = _current_turn(db, game.id)
-    df = _b.force(board, markers, dfn, rebels=True if att == dfn else None)
+    df = _b.force(board, markers, dfn, rebels=True if att == dfn else (False if war.get("enemy_only") else None))
     main_def, choices = _b.main_defender(board, df)
     if not main_def and att != dfn:
         main_def = _ie_control_of_space(markers, dfn)
     st = {"att": att, "dfn": dfn, "attacker": me, "main_defender": main_def, "def_choices": choices,
-          "step": "att", "turn": turn, "decl": {}}
+          "step": "att", "turn": turn, "decl": {}, **war}
     gv["ie_battle"] = st
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
@@ -6237,6 +6246,14 @@ def ie_land_battle_start(
     _log(db, game.id, turn, user_id, user_name, "ie_land_battle_start",
          {"attacker": me, "att": att, "dfn": dfn, "defender": main_def})
     return _ie_battle_view(game, st)
+
+
+def _ie_def_rebels(st: dict) -> Optional[bool]:
+    """The defending force: the rebels only within one space; with a war's enemy_only (21.4,
+    IE-5b), none of them; else all the units there."""
+    if st["att"] == st["dfn"]:
+        return True
+    return False if st.get("enemy_only") else None
 
 
 def _ie_control_of_space(markers: list, sid: str) -> Optional[str]:
@@ -6307,7 +6324,7 @@ def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
     dd = rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: defender")
     from . import ie_tracks as _iet
     board, markers = _iet.board(), [m for m in gv["ie_markers"] if isinstance(m, dict)]
-    df = _b.force(board, markers, st["dfn"], rebels=True if st["att"] == st["dfn"] else None)
+    df = _b.force(board, markers, st["dfn"], rebels=_ie_def_rebels(st))
     def_rebel = bool(df) and all(u["_rebel"] for u in df)       # the attacker is a player's force
     r = _b.roll(ad, dd, total["att"], total["def"], bool(gv.get("ie_machine_guns")), False, def_rebel)
     res = _b.with_recoil(_b.crt(r["diff"]), bool(gv.get("ie_hydraulic_recoil")))
@@ -6349,7 +6366,7 @@ def _ie_battle_units(board, markers, st, side):
         return _b.side_units(board, markers, st["att"], (st["decl"].get("att") or {}).get("support"),
                              False if st["att"] == st["dfn"] else None, set(st.get("hold") or []))
     return _b.side_units(board, markers, st["dfn"], (st["decl"].get("def") or {}).get("support"),
-                         True if st["att"] == st["dfn"] else None)
+                         _ie_def_rebels(st))
 
 
 def _ie_battle_step(db, game, gv, st, answer, user_id, user_name) -> dict:
@@ -6495,6 +6512,8 @@ def _ie_battle_finish(db, game, gv, st, user_id, user_name) -> None:
     _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_done", {
         "att": st["att"], "dfn": st["dfn"], "victor": st["result"]["victor"], "decisive": bool(st["result"].get("decisive")),
         "ec_lost": lost_ec})
+    from .games.ie import war_moves as _wm         # IE-5b: a war's battle action ends (nothing without one)
+    _wm.after_land_battle(db, game, st, user_id, user_name)
 
 
 def ie_land_battle_answer(
@@ -6532,6 +6551,8 @@ def ie_land_battle_cancel(db: Session, game: models.CastleGame, player: Optional
     flag_modified(game, "game_variables")
     db.flush()
     _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_cancelled", {"att": st["att"], "dfn": st["dfn"]})
+    from .games.ie import war_moves as _wm         # IE-5b: a war's battle action called off is not spent
+    _wm.after_land_battle(db, game, st, user_id, user_name, cancelled=True)
 
 
 def ie_effect_from_card(db: Session, game: models.CastleGame, card: models.CastleCard, faction: Optional[str],

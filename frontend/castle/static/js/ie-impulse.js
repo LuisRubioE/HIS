@@ -8,8 +8,8 @@
 //
 // The page passes in its own API object and toast (one module instance each).
 
-import { influenceRows } from './ie-influence.js?v=1';
-import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=1';
+import { influenceRows } from './ie-influence.js?v=2';
+import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=2';
 import { endChoicesBlock } from './ie-endphase.js?v=1';
 import { warBlock } from './ie-war.js?v=1';
 
@@ -17,7 +17,8 @@ const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
 const MODES = ['off', 'warn', 'enforce'];
 const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances', build: 'Building (recruit, fleets, forts, EFs)',
-  move: 'Movement and pacification', war: 'War declarations (aims, targets)',
+  move: 'Movement and pacification',
+  war: 'War: the declaration, the maneuver, the peace',
   vp: 'VP when the rules score (warn: journal; enforce: the VP track)' };
 
 let _busy = false;
@@ -189,7 +190,7 @@ function _spendRow(o, act) {
   if (hi > lo) {
     input = document.createElement('input');
     input.type = 'number'; input.min = String(lo); input.max = String(hi); input.value = String(lo);
-    input.style.width = '3.2em';
+    input.style.cssText = 'width:4.2rem;padding:.15rem .3rem;text-align:center';   // the number readable beside its arrows
     input.setAttribute('aria-label', `${o.label}: CP`);
   }
   const cpLabel = document.createElement('span');

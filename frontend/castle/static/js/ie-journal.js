@@ -4,10 +4,12 @@
 // own line. Presentation only: the lines are the server's journal as it is. tm-journal.js draws
 // it; this file says what IE's journal is made of (its scheme).
 //
-//   Summary   (KEY) the cards played, the passes, what was done with the CP (one line per
-//             action: sequence_db/actions.py "ie_seq_cp_spent"), the ends of the impulses and the
-//             phases, the results of battles, VP and the National Goals revealed, the wars, the
-//             turns, and the players' messages (the map's moves are messages too).
+//   Summary   (KEY) the cards played, the passes, what was done with the CP: one line per
+//             action, as the server writes it (the builds, influence and diplomacy, the moves,
+//             pacifications and passages, a CP declared by hand: "ie_seq_cp_spent"), the ends of
+//             the impulses and the phases, the End Phase's steps and the choices answered, the
+//             results of battles, VP scored and the National Goals revealed, the wars, the turns,
+//             and the players' messages (the map's free moves are messages too).
 //   Detailed  (NORMAL) the summary + the warnings of the rules in "warn", dice, the CP Chain,
 //             Industrialization, the battles step by step, Alliance Resolution, the card draws.
 //   Everything (ALL) every line: the system lines, the tracks worked out from the map, the
@@ -17,7 +19,7 @@ import { impulseSummary } from './tm-journal.js?v=6';
 
 // The same three levels as TM (the same ids: the level chosen is kept per game), said for IE
 const LEVELS = [
-  { id: 1, key: 'key', label: 'Summary', title: 'The card each player played and what they did with its CP (one line per action), the ends of the impulses, battle results, VP and National Goals revealed, wars, phases and messages. The notes typed with a card are left out here' },
+  { id: 1, key: 'key', label: 'Summary', title: 'The card each player played and what they did with its CP (one line per action: builds, influence, moves, pacifications, passages), the ends of the impulses, the End Phase\'s steps and choices, battle results, VP and National Goals revealed, wars, phases and messages. The notes typed with a card are left out here' },
   { id: 2, key: 'normal', label: 'Detailed', title: 'The summary, plus how it went: the rules\' warnings, dice, the CP Chain, Industrialization, the battles step by step, Alliance Resolution, the card draws and the notes typed with the cards' },
   { id: 3, key: 'all', label: 'Everything', title: 'Every line, the technical ones too (tracks worked out from the map, readiness, system)' },
 ];
@@ -29,16 +31,24 @@ const BY_LEVEL = {
     'play_ops', 'play_event', 'forced_card_played', 'player_passed', 'player_unpass',
     'ie_seq_cp_spent', 'ie_seq_impulse_end', 'ie_seq_action_over', 'ie_seq_mandatory_discarded',
     'ie_seq_event_resolved', 'ie_seq_war_over',
+    // what was done with the CP, one line per action (the server's own actions, IE-2a to IE-4)
+    'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef',                // IE-2a, the builds (build.py: "ie_<kind>")
+    'ie_influence',                                              // IE-2b, influence, diplomacy, MPIT, alliances, Austria
+    'ie_move', 'ie_pacify', 'ie_passage',                        // IE-4, moves, pacifications, the straits' asks and answers
+    // the war's maneuver and its end (IE-5b)
+    'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end',
     // IE-5a/5c: a war declared, its choices, its steps and its peace (games/ie/war.py)
     'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over',
-    // the moves and the pacifications (IE-4)
-    'ie_move', 'ie_pacify',
     // the results of battles and of Alliance Resolution, Industrialization
     'ie_land_battle', 'ie_land_battle_done', 'ie_naval_battle', 'ie_naval_done', 'ie_alliance_resolved',
     'ie_industrialization_roll',
     // IE-6: the End Phase with the sequence on (games/ie/end_steps.py), the choices answered
     'ie_end_build', 'ie_end_port', 'ie_end_excess', 'ie_end_independence', 'ie_end_india', 'ie_end_stability',
     'ie_end_choice', 'ie_end_metternich', 'ie_prep_zouaves',
+    // the End Phase without the sequence (its summary line), a player's Militarism choice, the Prep Phase's discard
+    'ie_end_phase_steps', 'ie_militarism', 'ie_prep_discard',
+    // the moderator turns the sequence of play on or off
+    'ie_seq_switch',
     // VP, the National Goals shown, the end of the game
     'turn_vp_recap', 'ie_vp_scored', 'ie_vp_applied', 'ng_revealed', 'ng_unification_taken', 'game_completed', 'game_end_pending', 'game_end_confirmed',
     // wars and the Great War
@@ -47,6 +57,19 @@ const BY_LEVEL = {
     'game_started', 'turn_started', 'ie_seq_phase', 'diplomacy_phase_started', 'diplomacy_phase_completed',
     // what the players write (the map's moves too), and the moderator's undo
     'message', 'moderator_undo',
+  ],
+  [NORMAL]: [
+    // listed for reading (and for tests/test_ie_journal_levels.py: every IE line has its level); any
+    // type not in Summary or Everything is Detailed anyway
+    'ie_seq_warning', 'ie_seq_home_card', 'ie_seq_impulsive_ruler', 'ie_chain_added', 'ie_chain_cleared',
+    'ie_industrialization', 'ie_industrialization_step', 'ie_industrialization_reset', 'ie_auto_industrialization',
+    'ie_new_admin_unlocked', 'ie_combat_tech', 'ie_effect',
+    'ie_land_battle_start', 'ie_land_battle_declared', 'ie_land_battle_cancelled', 'ie_battle_losses', 'ie_battle_retreat',
+    'ie_battle_advance', 'ie_battle_recoil',
+    'ie_naval_start', 'ie_naval_declared', 'ie_naval_cancelled', 'ie_naval_intercept', 'ie_naval_avoid', 'ie_naval_mines',
+    'ie_naval_losses', 'ie_naval_retreat',
+    'ie_alliance_resolution_start', 'ie_alliance_resolution_done', 'ie_alliance_tie',
+    'ie_card_deals', 'ie_cards_drawn', 'ie_prep_stability',
   ],
   [ALL]: [
     'system', 'rng_committed', 'rng_revealed', 'variables_updated', 'hand_sizes_from_map', 'setup_repaired',
@@ -108,8 +131,10 @@ _ph('diplomacy', ['diplomacy_phase_started', 'diplomacy_round_ended', 'diplomacy
   'diplomacy_proposal_declined', 'diplomacy_proposal_added_by_mod', 'diplomacy_proposal_edited_by_mod',
   'diplomacy_self_announce', 'diplomacy_phase_completed', 'ie_card_deals', 'ie_cards_drawn']);
 _ph('action', ['ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_home_card', 'ie_seq_war_over',
-  'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning',
-  'ie_land_battle_start', 'ie_naval_start', 'ie_move', 'ie_pacify', 'ie_passage']);
+  'ie_land_battle_start', 'ie_naval_start', 'ie_move', 'ie_pacify', 'ie_passage',
+  'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_influence',
+  'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end',
+  'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning']);
 _ph('end', ['ie_militarism', 'ie_end_phase_steps', 'ie_end_build', 'ie_end_port', 'ie_end_excess',
   'ie_end_independence', 'ie_end_india', 'ie_industrialization_roll', 'ie_industrialization_step',
   'ie_industrialization_reset', 'ng_drawn', 'ng_selected', 'ie_alliance_resolution_start', 'turn_vp_recap']);

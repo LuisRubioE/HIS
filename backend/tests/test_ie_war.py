@@ -16,7 +16,6 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.castle import models as cm
 from app.castle.games.ie import alliances as AL
 from app.castle.games.ie import sequence as S
-from app.castle.games.ie import stability as STAB
 from app.castle.games.ie import war as W
 
 BOARD = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "static", "data",
@@ -511,7 +510,7 @@ def _act(api, gid, f, kind, ok=True, **args):
 
 
 def _view(api, gid, f):
-    return api("GET", f"/games/{gid}/ie/war", params={"faction": f}).json()
+    return api("GET", f"/games/{gid}/ie/war/panel", params={"faction": f}).json()
 
 
 def _hand(api, gid, f):
@@ -545,7 +544,7 @@ def test_a_war_declared_answered_and_carried_to_its_peace(new_game, admin_api, p
     assert fr_opt["ok"] and any("United States" in x for x in usa["warn"])
     m = ge("GET", f"/games/{gid}/ie/impulse/menu", params={"faction": "germany"}).json()
     assert not any(o["kind"] == "spend" and o["args"].get("action") == "declare_war" for o in m["options"])
-    t = ge("GET", f"/games/{gid}/ie/war/targets", params={"defender": "france", "aim": "conquest",
+    t = ge("GET", f"/games/{gid}/ie/war/declare-targets", params={"defender": "france", "aim": "conquest",
                                                           "faction": "germany"}).json()
     paris = next(o for o in t["targets"] if o["args"]["targets"] == ["paris"])
     alsace = next(o for o in t["targets"] if o["args"]["targets"] == ["alsace_lorraine"])
@@ -697,20 +696,24 @@ def test_a_war_ended_by_hand_is_archived_and_its_choices_dropped(new_game, admin
     assert st["wars_done"][0]["by_hand"] and st["wars_done"][0]["stage"] == "declared"
 
 
-def test_the_moderator_ends_the_maneuver_by_saying_how_it_ended(new_game, admin_api, player_api, db):
+def test_the_maneuver_ends_by_ie_5b_and_the_peace_follows_by_itself(new_game, admin_api, player_api, db):
+    """The hand-over with IE-5b (war_moves.py): its war_end writes the result and the stage
+    "ended"; the peace runs on from there with "war" in ie_auto. The maneuver itself has
+    no war_step."""
     gid, ge, card = _germany_plays(new_game, admin_api, player_api)
+    fr = player_api(SEAT["france"])
     _act(ge, gid, "germany", "war_declare", **DECL)
+    c = W.war_choices(_gvdb(db, gid)["ie_seq"])[0]
+    _act(fr, gid, "france", "end_choice", id=c["id"], picks=["fight"])
+    c = W.war_choices(_gvdb(db, gid)["ie_seq"])[0]
+    _act(fr, gid, "france", "end_choice", id=c["id"], picks=["te"])
     st = _gvdb(db, gid)["ie_seq"]
-    st["war"].update({"stage": "maneuver", "step": None, "turn_of": "germany", "initiative": ["germany", "france"],
-                      "primary": {"attacker": "germany", "defender": "france"}})
-    st["pending"] = [p for p in st["pending"] if not str(p.get("id") or "").startswith("war")]
-    _put(db, gid, ie_seq=st)
-    v = _view(admin_api, gid, "germany")
-    assert [o["args"]["result"]["by"] for o in v["results"]][:2] == ["passes", "capital"] and not v["step"]["ok"]
-    assert _act(admin_api, gid, "germany", "war_step", ok=False, result={"by": "glory"}).status_code == 400
-    _act(admin_api, gid, "germany", "war_step", result={"by": "white"})
+    assert st["war"]["stage"] == "maneuver"
+    assert _act(admin_api, gid, "germany", "war_step", ok=False).status_code == 400
+    _act(admin_api, gid, "germany", "war_end", how="white")
     st = _gvdb(db, gid)["ie_seq"]
     assert st["war"] is None and st["wars_done"][-1]["victory"]["type"] == "white"
+    assert st["wars_done"][-1]["result"]["how"] == "white"
     ms = _gvdb(db, gid)["ie_markers"]
     assert {(m["type"], m.get("face")) for m in ms if m["type"].endswith("_truce")} == {("germany_truce", 0),
                                                                                         ("france_truce", 0)}

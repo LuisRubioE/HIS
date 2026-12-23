@@ -805,6 +805,10 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
         hp = order_of(home_pending)
         if hp:
             return {"phase": title, "who": hp, "what": "Each player chooses its Home Card (11.2)"}
+        from .war_moves import waiting as _war_waiting       # IE-5b: a war in its maneuver
+        ww = _war_waiting(st)
+        if ww:
+            return ww
         if st.get("war"):
             from . import war as _war          # IE-5: a war run by the server waits for whom its stage names
             ww = _war.waiting(st["war"], title)

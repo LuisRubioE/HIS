@@ -1,10 +1,10 @@
 // Imperial Elegy, phase IE-5a and IE-5c: the war panel (backend games/ie/war.py, war_db.py,
-// routers/ie_war.py). It shows the war under way (its sides, its stage, the cards played
+// routers/ie_war.py; the maneuver is ie-war-moves.js). It shows the war under way (its sides, its stage, the cards played
 // for it, the initiative and the budgets of the maneuver, the victory), what this power
 // must decide for it, and, in an impulse with no war, the form that declares one.
 //
 // Everything it offers comes from the server with the POST's own verdict (P1): the powers
-// a war may be declared on, the aims, the targets (GET /ie/war/targets), each answer to a
+// a war may be declared on, the aims, the targets (GET /ie/war/declare-targets), each answer to a
 // war's choice (the cards a player may play come from its own hand, and only the player
 // and the moderator see them, P13). The panel decides nothing; it posts what the server
 // listed (POST /ie/action: war_declare, end_choice, war_step, war_over).
@@ -16,6 +16,9 @@ const STEP = { aim: 'the War Aim Step', aid: 'seeking aid', calls_att: "the atta
   national: 'national characteristics', demob: 'the Demobilization Step', truce: 'the truces' };
 
 let _n = 0;
+// The declaration being filled in, per game: the impulse panel redraws on every write (the
+// live channel), and the form must survive it.
+const _draft = {};
 
 const warnTitle = (o) => (o.warn || []).map(w => w.msg || w).join('\n');
 const mark = (o, text) => ((o.warn || []).length ? '⚠ ' : '') + text;
@@ -25,7 +28,7 @@ const noUpto = (args) => Object.fromEntries(Object.entries(args || {}).filter(([
 // declaration to make). run(fn, okMsg) is the impulse panel's: one request at a time.
 export async function warBlock({ api, gameId, faction, isModerator, isObserver, run }) {
   let v;
-  try { v = await api.ieWar(gameId, faction); }
+  try { v = await api.ieWarPanel(gameId, faction); }
   catch (e) { return null; }
   if (!v || !v.on) return null;
   const w = v.war;
@@ -132,7 +135,7 @@ function _choice(c, { faction, mod, post, pn }) {
   return f;
 }
 
-// The moderator: carry the war on, end its maneuver saying how it ended, or end it by hand.
+// The moderator: carry the war on (5a, 5c; the maneuver's own buttons are ie-war-moves.js), or end it by hand.
 function _moderator(v, w, staged, post) {
   const row = document.createElement('div');
   row.className = 'ie-war-mod';
@@ -146,7 +149,6 @@ function _moderator(v, w, staged, post) {
     return b;
   };
   if (staged && v.step && v.step.ok) row.appendChild(btn(v.step, 'btn-primary btn-sm'));
-  for (const o of v.results || []) row.appendChild(btn(o, 'btn-secondary btn-sm'));
   if (v.over) row.appendChild(btn(v.over, 'btn-ghost btn-sm'));
   return row;
 }
@@ -204,7 +206,7 @@ function _declare(v, { api, gameId, faction, post }) {
     ben.parentElement.style.display = aim.value === 'italian_unification' ? '' : 'none';
     if (!dfn.value || !aim.value) return;
     let t;
-    try { t = await api.ieWarTargets(gameId, dfn.value, aim.value, aim.value === 'italian_unification' ? ben.value || null : null, faction); }
+    try { t = await api.ieWarDeclareTargets(gameId, dfn.value, aim.value, aim.value === 'italian_unification' ? ben.value || null : null, faction); }
     catch (e) { note.textContent = e.message; return; }
     aimOk = t.aim;
     if (!t.aim.ok) { note.textContent = t.aim.why || ''; return; }
@@ -221,13 +223,27 @@ function _declare(v, { api, gameId, faction, post }) {
     }
     if (!(t.targets || []).length) note.textContent = 'No space of the defender to name as a target.';
   };
-  dfn.addEventListener('change', refresh);
-  aim.addEventListener('change', refresh);
-  ben.addEventListener('change', refresh);
+  const keep = () => {
+    _draft[gameId] = { faction, defender: dfn.value, aim: aim.value, beneficiary: ben.value, targets: picked() };
+  };
+  const changed = async () => { keep(); await refresh(); };
+  dfn.addEventListener('change', changed);
+  aim.addEventListener('change', changed);
+  ben.addEventListener('change', changed);
+  list.addEventListener('change', keep);
+  const d0 = _draft[gameId];
+  if (d0 && d0.faction === faction) {
+    dfn.value = d0.defender || ''; aim.value = d0.aim || ''; ben.value = d0.beneficiary || '';
+    refresh().then(() => {
+      for (const i of list.querySelectorAll('input')) if (!i.disabled && (d0.targets || []).includes(i.value)) i.checked = true;
+      go.disabled = !picked().length;
+    });
+  }
   go.addEventListener('click', () => {
     const args = { defender: dfn.value, aim: aim.value, targets: picked() };
     if (aim.value === 'italian_unification' && ben.value) args.beneficiary = ben.value;
     if (aimOk && !aimOk.ok) return;
+    delete _draft[gameId];
     post('war_declare', args, faction, 'War declared');
   });
   return f;
