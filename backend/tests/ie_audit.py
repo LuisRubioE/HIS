@@ -56,13 +56,17 @@ INFLUENCE = {"influence_place", "diplomacy_place", "influence_remove", "diplomac
 
 
 def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: dict, max_steps: int = 400,
-         war_rate: float = 0.1, war_only: bool = False, gw_turns: int = 0) -> dict:
+         war_rate: float = 0.1, war_only: bool = False, gw_turns: int = 0, hook=None) -> dict:
     """Play `turns` turns of game gid. api(who, method, path, **kw) -> response;
     who is "admin" (the moderator) or a seat ("p1".."p6"). Returns the stats.
     war_only: play the war in its maneuver (IE-5b) to its end, and stop there.
-    gw_turns: detonate the Great War and play that many GW turns (IE-7), and stop there."""
+    gw_turns: detonate the Great War and play that many GW turns (IE-7), and stop there.
+    hook(turn, power, seq): called before a power's impulse is played (the recorded cases of
+    tests/make_cases.py stage a naval battle, the Italy card, a crisis there); True when it did
+    something (the bot then reads the game again)."""
     stats = collections.Counter()
     lrnd = random.Random(hash(rnd.getstate()))   # the war's loose ends probe apart: the main deal unchanged
+    nrnd = random.Random(hash(rnd.getstate()) + 1)   # and the Diplomacy's Ready gate (section 11) apart too
 
     def find(kind, msg):
         findings.append({"kind": kind, "msg": msg[:300]})
@@ -162,11 +166,48 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         stats[f"vp_apply:{'ok' if r.status_code < 300 else 'refused'}"] += 1
         stats["vp_views"] += 1
 
+    def negotiation(d) -> None:
+        """Section 11: the Diplomacy's Ready gate (games/ie/negotiation.py). While it holds, the
+        table waits for the players not Ready (never the first announcer alone) and an
+        announcement is refused; every player but one then says Ready (one takes it back and
+        says it again), and the announcements begin."""
+        n = call("admin", "GET", f"/games/{gid}/diplomacy/negotiation").json()
+        if not n.get("enabled") or n.get("over"):
+            return
+        stats["negotiations"] += 1
+        cur = d.get("current_proposer_faction")
+        r = call(seat[cur], "POST", f"/games/{gid}/diplomacy/end-round")
+        if r.status_code < 300:
+            find("ILLEGAL", f"{cur} ended its Diplomacy round while the players negotiate")
+        stats["negotiation_probes"] += 1
+        left = [f for f in n["order"] if f not in n["ready"]]
+        nrnd.shuffle(left)
+        for k, f in enumerate(left[:max(n["needed"] - len(n["ready"]), 0)]):
+            w = seq().get("waiting") or {}
+            want = [x for x in n["order"] if x not in n["ready"]]
+            if sorted(w.get("who") or []) != sorted(want):
+                find("STUCK", f"the negotiation waits for {w.get('who')}, not for the players not Ready {want}")
+            if k == 0 and nrnd.random() < 0.5:
+                call(seat[f], "POST", f"/games/{gid}/diplomacy/ready", json={"faction": f, "ready": True})
+                call(seat[f], "POST", f"/games/{gid}/diplomacy/ready", json={"faction": f, "ready": False})
+                stats["negotiation_unready"] += 1
+            r = call(seat[f], "POST", f"/games/{gid}/diplomacy/ready", json={"faction": f, "ready": True})
+            if r.status_code >= 300:
+                find("STUCK", f"{f} cannot say Ready: {r.text[:120]}")
+                return
+            n = r.json()
+        if not n.get("over"):
+            find("STUCK", f"every player but one is Ready and the negotiation goes on: {n}")
+        w = seq().get("waiting") or {}
+        if w.get("who") != [cur]:
+            find("STUCK", f"the announcements began and the table waits for {w.get('who')}, not {cur}")
+
     def diplomacy():
         for _ in range(20):
             d = call("admin", "GET", f"/games/{gid}/diplomacy").json()
             if d.get("status") != "active":
                 return
+            negotiation(d)
             cur = d.get("current_proposer_faction")
             r = call(seat[cur], "POST", f"/games/{gid}/diplomacy/end-round")
             if r.status_code >= 300:
@@ -477,6 +518,12 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         gv = game().get("game_variables") or {}
         if gv.get("ie_battle"):
             b = call("admin", "GET", f"/games/{gid}/ie/land-battle").json().get("battle") or {}
+            ans = (b["attacker"] if b.get("step") == "att" else (b.get("def_player") or b.get("main_defender"))
+                   if b.get("step") == "def" else (b.get("answering") or b.get("attacker")))
+            bw = (seq().get("waiting") or {}).get("who") or []
+            if ans in POWERS and ans not in bw:          # section 11: the battle's answer, not the war impulse
+                find("STUCK", f"the land battle waits for {ans} ({b.get('step')}) and the table for {bw}")
+            stats["battle_waits"] += 1
             if b.get("step") in ("att", "def"):
                 who = b["attacker"] if b["step"] == "att" else (b.get("def_player") or b.get("main_defender"))
                 r = call("admin", "POST", f"/games/{gid}/ie/land-battle/declare", json={"support": {}, "extra": 0},
@@ -756,6 +803,9 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if not f:
                 find("STUCK", f"no active power in the Action Phase: {json.dumps(st.get('impulse'))[:200]}")
                 break
+            if hook is not None and hook(t, f, st):
+                stats["hooks"] += 1
+                continue
             if rnd.random() < 0.15:
                 probe_out_of_turn(f)
             m = menu(f)

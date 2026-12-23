@@ -50,8 +50,8 @@ const BY_LEVEL = {
     'ie_end_choice', 'ie_end_metternich', 'ie_prep_zouaves',
     // the End Phase without the sequence (its summary line), a player's Militarism choice, the Prep Phase's discard
     'ie_end_phase_steps', 'ie_militarism', 'ie_prep_discard',
-    // the moderator turns the sequence of play on or off
-    'ie_seq_switch',
+    // the moderator turns the sequence of play on or off; the Diplomacy's negotiation ends (Ready gate)
+    'ie_seq_switch', 'ie_negotiation_over', 'ie_negotiation_gate',
     // VP, the National Goals shown, the end of the game
     'turn_vp_recap', 'ie_vp_scored', 'ie_vp_applied', 'ng_revealed', 'ng_unification_taken', 'game_completed', 'game_end_pending', 'game_end_confirmed',
     // wars and the Great War
@@ -80,7 +80,7 @@ const BY_LEVEL = {
     'auto_heal_orphan_card', 'mod_cleared_pending', 'moderator_added', 'player_replaced', 'game_renamed',
     'game_restored', 'game_created', 'deck_reshuffled', 'ie_tracks_from_map', 'ie_turn_marker', 'ng_decks_seeded',
     // the readiness of each power, and the "impulse n" line that says again the card just played
-    'diplomacy_round_ended', 'ie_seq_impulse',
+    'diplomacy_round_ended', 'ie_seq_impulse', 'ie_negotiation_ready',
   ],
 };
 const LOG_LEVEL = {};
@@ -131,7 +131,7 @@ const PHASES = {
 const PHASE_OF = {};
 const _ph = (p, types) => types.forEach(t => { PHASE_OF[t] = p; });
 _ph('prep', ['ie_prep_discard', 'ie_prep_stability', 'ie_prep_zouaves']);
-_ph('diplomacy', ['diplomacy_phase_started', 'diplomacy_round_ended', 'diplomacy_proposal_sent', 'diplomacy_proposal_accepted',
+_ph('diplomacy', ['diplomacy_phase_started', 'ie_negotiation_ready', 'ie_negotiation_over', 'ie_negotiation_gate', 'diplomacy_round_ended', 'diplomacy_proposal_sent', 'diplomacy_proposal_accepted',
   'diplomacy_proposal_declined', 'diplomacy_proposal_added_by_mod', 'diplomacy_proposal_edited_by_mod',
   'diplomacy_self_announce', 'diplomacy_phase_completed', 'ie_card_deals', 'ie_cards_drawn']);
 _ph('action', ['ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_seq_home_card', 'ie_seq_war_over',

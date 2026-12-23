@@ -41,6 +41,8 @@ def _ie_war_game(client, auth, users, game_players, FACTIONS):
     powers = FACTIONS["ie"]
     seat = {f: f"p{i + 1}" for i, f in enumerate(powers)}
     h = lambda f: {"Authorization": f"Bearer {users[seat[f]]['token']}"}
+    # the Diplomacy's Ready gate (games/ie/negotiation.py): the moderator ends the negotiation
+    client.post(f"/api/castle/games/{gid}/diplomacy/negotiation", headers=auth, json={"end": True})
     for _ in range(20):
         d = client.get(f"/api/castle/games/{gid}/diplomacy", headers=auth).json()
         if d.get("status") != "active":

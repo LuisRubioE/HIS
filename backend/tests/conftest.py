@@ -79,13 +79,34 @@ _counter = {"n": 0}
 @pytest.fixture
 def new_game(admin_api, users):
     """Create a game of the given type, the admin as moderator, p1.. as players."""
-    def make(code, moderator=True):
+    def make(code, moderator=True, ie_ready_gate=False):
         _counter["n"] += 1
         players = game_players(code, users, moderator)
         r = admin_api("POST", "/games", json={"game_type_code": code, "name": f"{code} test {_counter['n']}",
                                               "players": players})
+        if code == "ie" and not ie_ready_gate:
+            # IE's Diplomacy Ready gate (games/ie/negotiation.py) is on in a new game with the
+            # sequence; the tests that end the Diplomacy rounds directly have it off (its own
+            # tests ask for it: tests/test_ie_diplomacy_clock.py, the audit bot plays it)
+            _ie_gate_off(r.json()["id"])
         return r.json()
     return make
+
+
+def _ie_gate_off(gid):
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.castle.games.ie import negotiation as _neg
+    s = SessionLocal()
+    try:
+        g = s.get(cm.CastleGame, gid)
+        gv = dict(g.game_variables or {})
+        if _neg.SETTING in gv:
+            gv[_neg.SETTING] = False
+            g.game_variables = gv
+            flag_modified(g, "game_variables")
+            s.commit()
+    finally:
+        s.close()
 
 
 @pytest.fixture

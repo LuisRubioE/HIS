@@ -208,10 +208,13 @@ def avoid_drm(board: dict, markers: list, space: str, came_from: Optional[str], 
 
 # ── losses (19.6, 19.61) ─────────────────────────────────────────────────────
 
-def apply_losses(markers: list, us: List[dict], plan: Dict[str, int], n: int) -> Tuple[list, dict]:
+def apply_losses(markers: list, us: List[dict], plan: Dict[str, int], n: int, forced: bool = False) -> Tuple[list, dict]:
     """A side's step losses in a naval battle: ships only; the majority on
     dreadnoughts while any can take them; non-player ships eliminated only when
-    the player ships are reduced; land units at sea go when no ship is left."""
+    the player ships are reduced; land units at sea go when no ship is left.
+    forced: the server's own plan where no plan meets both 19.6 rules (a reduced minor
+    dreadnought beside full player squadrons): the majority is waived, never the loss (P3;
+    the table's question, docs/CASTLE_IE_PREGUNTAS_MESA.md)."""
     import copy as _c
     ms = _c.deepcopy(markers)
     by = {u["key"]: dict(u, face0=u["face"]) for u in ships(us)}
@@ -245,29 +248,42 @@ def apply_losses(markers: list, us: List[dict], plan: Dict[str, int], n: int) ->
         raise ValueError(f"{n} loss{'es' if n != 1 else ''} to take: {taken} chosen, and ships can still take more")
     dn_start = sum(1 if x["face0"] else 2 for x in by.values() if x["dn"])
     need = min(taken // 2 + 1, dn_start) if dn_start and taken else 0
-    if dn_taken < need:
+    if dn_taken < need and not forced:
         raise ValueError(f"the majority of the losses must be taken by dreadnoughts while any can: {need} of {taken} (19.6)")
     if not any(x["i"] not in gone for x in by.values()):
         land = [u for u in us if u["group"] != "naval"]
         gone |= {u["i"] for u in land}
         rep["also"] += [u["key"] for u in land]
     rep["taken"], rep["short"] = taken, n - taken
+    if forced and dn_taken < need:
+        rep["dn_majority_waived"] = True
     return [m for i, m in enumerate(ms) if i not in gone], rep
 
 
 def auto_plan(us: List[dict], n: int) -> Dict[str, int]:
     """A legal plan: dreadnoughts first for the majority, then the rest, players before
-    non-players, full before reduced."""
-    plan: Dict[str, int] = {}
+    non-players, full before reduced. The first plan in that order that apply_losses accepts
+    (P11, 23 Dec 2026: taking the steps one by one, a minor dreadnought before a full player
+    squadron broke 19.6, and the server's own plan was refused); fewer losses only when no
+    plan of n is legal."""
+    import itertools
     s = sorted(ships(us), key=lambda u: (0 if u["dn"] else 1, 1 if u["minor"] else 0, u["face"]))
-    steps = {u["key"]: (1 if u["face"] else 2) for u in s}
-    for _ in range(n):
-        k = next((u["key"] for u in s if steps[u["key"]] > 0), None)
-        if not k:
-            break
-        plan[k] = plan.get(k, 0) + 1
-        steps[k] -= 1
-    return plan
+    cap = [1 if u["face"] else 2 for u in s]
+    probe = [{} for _ in range(max((u["i"] for u in s), default=-1) + 1)]
+    for forced in (False, True):
+        for t in range(min(n, sum(cap)), 0, -1):
+            for combo in itertools.combinations_with_replacement(range(len(s)), t):
+                if any(combo.count(i) > cap[i] for i in set(combo)):
+                    continue
+                plan: Dict[str, int] = {}
+                for i in combo:
+                    plan[s[i]["key"]] = plan.get(s[i]["key"], 0) + 1
+                try:
+                    apply_losses(probe, us, plan, n, forced=forced)
+                except ValueError:
+                    continue
+                return plan
+    return {}
 
 
 # ── retreat (19.7) ───────────────────────────────────────────────────────────

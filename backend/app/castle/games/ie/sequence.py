@@ -781,9 +781,10 @@ def event_resolved(st: dict, power: str, nid: Optional[str] = None) -> dict:
 # ── whom the table waits for (section 11, castle/waits.py) ────────────────────
 
 def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who: Optional[str] = None,
-            end_who: Iterable[str] = ()) -> Optional[dict]:
+            end_who: Iterable[str] = (), negotiation: Optional[dict] = None) -> Optional[dict]:
     """{"phase", "who", "what"}: never a state with nobody to wait for (section 9),
-    unless the turn is the moderator's to advance."""
+    unless the turn is the moderator's to advance. negotiation: the Diplomacy's Ready gate
+    still holding the announcements (negotiation.waiting: the players not Ready yet)."""
     if not st:
         return None
     ph = st.get("phase")
@@ -802,6 +803,8 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
         return first
     late = _choices_waiting(ch, title)
     if ph in ("prep", "diplomacy"):
+        if negotiation and negotiation.get("who"):
+            return dict(negotiation)
         if diplomacy_who:
             return {"phase": "Diplomacy Phase", "who": [diplomacy_who],
                     "what": f"{_cap(label(diplomacy_who))} announces its card draws (11.1)"}
@@ -838,7 +841,8 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
 def _choices_waiting(ch: List[dict], title: str) -> Optional[dict]:
     if not ch:
         return None
-    who = order_of(p.get("who") for p in ch) + (["moderator"] if any(p.get("who") == "moderator" for p in ch) else [])
+    # a choice of a power nobody plays (Italy, a minor) is the moderator's to answer
+    who = order_of(p.get("who") for p in ch) + (["moderator"] if any(p.get("who") not in ORDER for p in ch) else [])
     return {"phase": title, "who": who,
             "what": ch[0].get("msg") if len(ch) == 1 else f"{len(ch)} choices: {ch[0].get('msg')}; ..."}
 

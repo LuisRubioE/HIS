@@ -1761,11 +1761,19 @@ let _clockTick = null;
 async function _renderClocks(game) {
   const box = document.getElementById('mod-clocks');
   if (!box) return;
-  if (!game || game.game_type_code !== 'tm' || game.status !== 'active' || !_amGameModerator()) { box.hidden = true; box.innerHTML = ''; return; }
+  // TM, and IE with the sequence of play (before it nobody is waited for: games/ie/sequence_db.waiting)
+  const clocked = game && (game.game_type_code === 'tm' || (game.game_type_code === 'ie' && (game.game_variables || {}).ie_seq));
+  if (!clocked || game.status !== 'active' || !_amGameModerator()) { box.hidden = true; box.innerHTML = ''; return; }
   let c;
   try { c = await CastleAPI.moderatorClocks(game.id); } catch (_) { box.hidden = true; return; }
   if (game.id !== currentGameId) return;
-  const who = f => ({ moderator: 'Moderator', muslim: 'Muslim' })[f] || _TM_WHO[f] || f;
+  const who = f => ({ moderator: 'Moderator', muslim: 'Muslim' })[f] || (game.game_type_code === 'tm' ? _TM_WHO[f] : _facLabel(f)) || f;
+  // B-8 (IE): this turn's negotiation time, next to the clocks; the designer's group caps the
+  // Diplomacy at 10 minutes (11.2 note): shown only, nothing is cut
+  const ng = c.negotiation;
+  const negLine = ng ? `<div class="text-sm ie-neg-time" style="margin-top:.35rem">🗣 Turn ${esc(String(ng.turn))}'s ${ng.kind === 'negotiation' ? 'negotiation (until the players are Ready)' : 'Diplomacy Phase (no Ready gate)'}:
+      <strong>${ng.running ? `<span data-clock-since="${esc(ng.since)}">${_fmtDur(ng.seconds)}</span>` : _fmtDur(ng.seconds)}</strong>${ng.running ? ' and running' : ''}
+      <span class="text-muted text-xs">(the designer suggests ${_fmtDur(ng.suggested)}, 11.2; nothing is cut)</span></div>` : '';
   const skew = Date.now() - Date.parse(c.now);          // the server's clock against this one
   const cur = c.current || [];
   const open = box.open;
@@ -1777,6 +1785,7 @@ async function _renderClocks(game) {
       <tbody>${(c.totals || []).map(t => `<tr><td>${esc(who(t.faction))}</td><td>${_fmtDur(t.total)}</td><td>${t.count}</td><td>${_fmtDur(t.longest)}</td></tr>`).join('') || '<tr><td colspan="4" class="text-muted">Nothing yet.</td></tr>'}</tbody>
     </table>
     <div class="text-sm" style="margin-top:.35rem">${c.last ? `Last: <strong>${esc(who(c.last.faction))}</strong> took ${_fmtDur(c.last.seconds)}${c.last.phase ? ` (${esc(c.last.phase)})` : ''}.` : 'No wait has ended yet.'}</div>
+    ${negLine}
     <div class="text-xs text-muted">A player's clock runs while the table waits for them (an impulse, an answer, a Headline card, the negotiation until they are Ready). Several clocks run at once when the table waits for several players.</div>`;
   box.open = open;
   box.dataset.skew = String(skew);
@@ -11146,9 +11155,14 @@ function _formatLogEntryText(e) {
     case 'tm_action':
       return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : r.choose ? `must retreat; their owner chooses: ${esc(r.choose.join(', '))}` : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
     case 'tm_negotiation_ready':
+    case 'ie_negotiation_ready':
       return `🗣 ${factionTag(d.faction)} ${d.ready ? 'is Ready: done negotiating' : 'is not Ready after all'}`;
     case 'tm_negotiation_over':
       return `🗣 The negotiation is over${d.by_moderator ? ' (the moderator ended it)' : ''}: the announcements of deals begin, in impulse order`;
+    case 'ie_negotiation_over':
+      return `🗣 The negotiation is over${d.by_moderator ? ' (the moderator ended it)' : ''}: the announcements of card draws begin, in turn order (11.1)`;
+    case 'ie_negotiation_gate':
+      return `🗣 The moderator switched ${d.on ? 'on' : 'off'} the Ready gate before the Diplomacy's announcements`;
     case 'game_end_pending':
       return `🏁 The game has ended (${esc(_END_WHY[d.why] || d.why || '')}): it waits for the moderator to confirm the end`;
     case 'game_end_confirmed':
@@ -14085,18 +14099,20 @@ async function renderDiplomacyPanel(game) {
     actionArea = `<div class="diplo-banner text-muted">Waiting for ${_facLabel(currentFac)} to finish their round…</div>`;
   }
 
-  // ── TM: the negotiation first; the announcements wait for every player but one
-  //    to say Ready (games/tm/negotiation.py; the owner, 21 Dec 2026) ──────────
+  // ── TM, and IE with the sequence of play (games/ie/negotiation.py, design section 11):
+  //    the negotiation first; the announcements wait for every player but one to say
+  //    Ready (games/tm/negotiation.py; the owner, 21 Dec 2026) ──────────
   let negBlock = '', negOpen = false;
-  if (game.game_type_code === 'tm') {
+  if (game.game_type_code === 'tm' || (game.game_type_code === 'ie' && (game.game_variables || {}).ie_seq)) {
     let n = null;
     try { n = await CastleAPI.tmNegotiation(game.id); } catch (_) { n = null; }
+    if (n && n.available === false) n = null;
     if (n && n.enabled && !n.over) {
       const mine = (n.order || []).includes(meFac) ? meFac : null;
       const iAmReady = mine && n.ready.includes(mine);
       const chips = (n.order || []).map(f => `<span class="neg-chip ${n.ready.includes(f) ? 'neg-ready' : ''}">${n.ready.includes(f) ? '✓' : '…'} ${_facLabel(f)}</span>`).join(' ');
       negBlock = `<div class="diplo-banner neg-box">
-          <div><strong>🗣 Negotiation.</strong> Negotiate freely (chat, call). Each player says <strong>Ready</strong> when done; the announcements of deals begin, in impulse order, once every player but one is Ready (${n.ready.length} of ${n.needed}).</div>
+          <div><strong>🗣 Negotiation.</strong> Negotiate freely (chat, call). Each player says <strong>Ready</strong> when done; the announcements of ${game.game_type_code === 'ie' ? 'card draws begin, in turn order (11.1)' : 'deals begin, in impulse order'}, once every player but one is Ready (<span data-neg-count>${n.ready.length} of ${n.needed}</span>).</div>
           <div style="margin-top:.35rem">${chips}</div>
           <div style="margin-top:.45rem;display:flex;gap:.4rem;flex-wrap:wrap">
             ${mine ? `<button class="${iAmReady ? 'btn-ghost' : 'btn-primary'} btn-sm" data-neg-ready="${iAmReady ? '0' : '1'}">${iAmReady ? 'Not ready after all' : '✋ Ready: I have finished negotiating'}</button>` : ''}
