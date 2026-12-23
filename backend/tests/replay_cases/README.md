@@ -41,6 +41,11 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 | `tm_scripted_4turns.json` | TM | 1 → 5 | 336 (regenerado el 14 de diciembre, sin tiradas libres de jugadores (en TM solo el moderador); `--seed 1 --turns 4`: el guion juega en el orden de impulsos, 11.0, y termina cada impulso) |
 | `ie_scripted_3turns.json` | IE | 1 → 4 | 204 (regenerado el 13 de diciembre, `--seed 1 --turns 3`: cada potencia elige su Militarism, 20.1, cuando todas han pasado y antes de avanzar el turno) |
 | `ie_seq_3turns.json` | IE | 1 → 4 | 294 (regenerado otra vez el 22 de diciembre con IE-4 y el interruptor `ie_auto`: la partida nace con él, y el bot mueve y pacifica desde el mapa; antes regenerado con IE-6: la Fase Final corre con el último Militarism, mueve fichas y abre elecciones que el bot contesta, entre ellas el Metternich's Legacy del turno 1; creado el 21 de diciembre, `--ie-seq --seed 1 --turns 3`: la secuencia de juego de IE-1 encendida y en "enforce"; el bot de auditoría (`tests/ie_audit.py`) juega cada impulso en el orden 4.3: carta de casa antes de la Acción, cartas por CP o evento con su gasto declarado, cadenas de CP, industrialización, guerras y pases consecutivos que cierran la Fase de Acción) |
+| `ie_seq_war.json` | IE | 1 → 2 | 140 (creado el 23 de diciembre, `--ie-seq --ie-case war --seed 3 --turns 1`: diseño 9.4, una guerra; todos los grupos de reglas en "enforce", el bot declara guerras desde su panel, contesta sus elecciones y juega su maniobra con batallas) |
+| `ie_seq_naval.json` | IE | 1 → 2 | 115 (creado el 23 de diciembre, `--ie-seq --ie-case naval --seed 1 --turns 1`: en el primer impulso el moderador pone dos escuadras de Alemania y dos de Rusia en el Báltico y Alemania libra la batalla naval hasta el final, cada paso contestado por quien la mesa espera) |
+| `ie_seq_italy.json` | IE | 1 → 2 | 111 (creado el 23 de diciembre, `--ie-seq --ie-case italy --seed 1 --turns 1`: la carta de Italia, IE-030, obligatoria, en el catálogo; el moderador la pone en la mano de Alemania y Alemania la juega en su primer impulso, evento y después CP) |
+| `ie_seq_crisis.json` | IE | 1 → 2 | 108 (creado el 23 de diciembre, `--ie-seq --ie-case crisis --seed 1 --turns 1`: la Tensión Mundial en 5 y "gw" fuera de `ie_auto`; la potencia activa tira en la Tabla de Crisis, 23.0, desde el panel de la GW) |
+| `ie_seq_gw.json` | IE | Gran Guerra | 41 (creado el 23 de diciembre, `--ie-seq --ie-case gw --seed 1`: la Gran Guerra detonada, las elecciones del Estallido, la Planificación y la maniobra del turno 0 de la GW hasta el turno 1) |
 | `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 (rebasado el 14 de diciembre: Guillermo II tira su muerte natural en el Invierno del Turno 4) |
 | `pip_full_4turns.json` | PIP | 1 → 5 | 163 (regenerado el 14 de diciembre por la muerte natural de Guillermo II, 1-3 en el Invierno del T4 y segura en el del T5; los Edictos de cada turno con Oración Santa y Brujería, que se anulan y deshacen; el Cónclave de invierno resuelto, y con él el reparto) |
 | `tm_full_4turns.json` | TM | 1 → 5 | 355 (regenerado el 21 de diciembre: con moderador, el fin de partida espera su confirmación; la victoria automática que el guion encuentra en la orden 288 la revierte el moderador y la partida sigue. Idéntico al anterior hasta la orden 287. Antes regenerado el 14 de diciembre, en el orden de impulsos, sin tiradas libres de jugadores y con las lluvias en todo movimiento; antes el 7 de diciembre, `MAKE_CASES_TM_MIX=1 --seed 1 --turns 4 --tm-full`: las correcciones del mapa a mano las hace el moderador (Paso 3), la Fase de Matrimonios es automática y el Titular ejecutado es un impulso con sus CP; además el Espionaje jugado, las Headlines, la Primavera: escolta naval, despliegue, Preparativos de Guerra; y el Invierno con sus tiradas de verdad: comercio, caravanas, recursos que vuelven, colonias que se rellenan) |
@@ -68,6 +73,12 @@ Regenerar uno (por ejemplo tras un cambio de reglas intencionado):
     cd backend && python -m tests.make_cases tm --seed 1 --turns 4 --out tests/replay_cases/tm_scripted_4turns.json
 
 (`MAKE_CASES_DEBUG=1` lista lo que el servidor rechazó y por qué.)
+
+Los casos de IE por fase (diseño 9.4) se generan con `--ie-seq --ie-case war|naval|italy|crisis|gw`;
+el guion se niega a grabar si el bot encuentra algo o si la partida no llegó a lo que el caso
+prueba (entonces se prueba otra semilla). Desde el 23 de diciembre una partida nueva con la
+secuencia nace con la puerta de «Listo» de la Diplomacia (`games/ie/negotiation.py`) y el bot la
+juega; `ie_seq_3turns.json` no se regeneró: su génesis es de antes y se repite idéntico.
 
 El de TM completo juega también las Headlines y la Primavera (`--tm-full`) y
 abre las ramas que el guion por defecto no alcanza (`MAKE_CASES_TM_MIX=1`:

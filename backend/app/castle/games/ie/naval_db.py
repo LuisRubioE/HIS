@@ -293,7 +293,12 @@ def _answer(db, game, gv, st, a: dict, user_id, user_name):
         us = N.units(board, ms, st["space"], att if side == "att" else dfn)
         n = st["mine_hits_taken"] if step == "mine_losses" else st["losses"][side]
         plan = {k: int(v) for k, v in (a.get("plan") or N.auto_plan(us, n)).items() if int(v or 0) > 0}
-        ms, rep = N.apply_losses(ms, us, plan, n)
+        try:
+            ms, rep = N.apply_losses(ms, us, plan, n)
+        except ValueError:
+            if a.get("plan"):
+                raise
+            ms, rep = N.apply_losses(ms, us, plan, n, forced=True)   # the server's plan: never refused (P3)
         gv["ie_markers"] = ms
         de._log(db, game.id, turn, user_id, user_name, "ie_naval_losses", dict(rep, side=side, n=n, mines=step == "mine_losses",
                                                                              auto=not a.get("plan")))

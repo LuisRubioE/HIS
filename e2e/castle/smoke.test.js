@@ -590,6 +590,41 @@ async function checkIeVp(page, who) {
   await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
 }
 
+// Section 11: IE's Diplomacy waits behind the same Ready gate as TM's (games/ie/negotiation.py).
+// The Diplomacy panel shows the negotiation, the seat says Ready from it (its chip turns ✓ and
+// the server has it), and once every player but one is Ready the announcements begin in turn
+// order: the panel names the current announcer and the table waits for it alone.
+async function checkIeReadyGate(page, who) {
+  const g = M.games.ie, gid = g.id, me = g.player_faction;
+  const seat = (f) => `p${g.factions.indexOf(f) + 1}`;
+  await page.click('#refresh-game-btn');
+  const box = page.locator('#diplomacy-section .neg-box');
+  await box.waitFor({ timeout: 20000 }).catch(() => assert.fail('IE: the Diplomacy panel shows the negotiation'));
+  assert.match(await box.innerText(), /card draws begin, in turn order \(11\.1\)/, 'IE: the negotiation says what follows');
+  assert.equal((await api(who, 'GET', `/games/${gid}/ie/seq`)).waiting.who.length, 6, 'IE: the table waits for all six');
+  await box.locator('[data-neg-ready="1"]').click();
+  await waitFor(async () => (await api(who, 'GET', `/games/${gid}/diplomacy/negotiation`)).ready.includes(me), 'Ready on the server');
+  await page.locator('#diplomacy-section .neg-chip.neg-ready').filter({ hasText: 'Germany' }).waitFor({ timeout: 15000 });
+  for (const f of g.factions.filter(f => f !== me).slice(0, 4)) {
+    await api(seat(f), 'POST', `/games/${gid}/diplomacy/ready?faction=${f}`, { faction: f, ready: true });
+  }
+  await page.click('#refresh-game-btn');
+  await page.locator('#diplomacy-section .diplo-title').filter({ hasText: /Current proposer/ }).waitFor({ timeout: 20000 });
+  assert.equal(await page.locator('#diplomacy-section .neg-box').count(), 0, 'IE: the negotiation is over');
+  assert.deepEqual((await api(who, 'GET', `/games/${gid}/ie/seq`)).waiting.who, ['germany'], 'IE: the first announcer, alone');
+}
+
+// B-8: the moderator's clocks in IE, with this turn's negotiation time next to them (after
+// checkIeReadyGate: the negotiation is over, its time stays).
+async function checkIeClocks(page) {
+  const box = page.locator('#mod-clocks:not([hidden])');
+  await box.waitFor({ timeout: 20000 }).catch(() => assert.fail('IE: the moderator sees the clocks'));
+  await box.locator('summary').click();
+  assert.match(await box.locator('.ie-neg-time').innerText(), /Turn 1's negotiation \(until the players are Ready\)/,
+    'IE: the negotiation time next to the clocks');
+  assert.match(await box.locator('.ie-neg-time').innerText(), /nothing is cut/, 'IE: shown, never cut');
+}
+
 // IE-2b: the influence actions from the map (ie-influence.js). The Diplomacy closed and
 // the player's impulse opened by a card played for its CP (the API), a click on Morocco
 // lists "Place influence" with its cost; the click places the marker (the server moves
@@ -1110,6 +1145,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeEffects(ctx.page, who);
         if (code === 'ie') await checkIeShell(ctx.page, who);
         if (code === 'ie') await checkIeVp(ctx.page, who);
+        if (code === 'ie') await checkIeReadyGate(ctx.page, who);
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
         if (code === 'ie') await checkIeBuild(ctx.page, who);
         if (code === 'ie') await checkIePlacePanel(ctx.page);
@@ -1128,6 +1164,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'tm') await checkTmVpAndMap(ctx.page, 'admin');     // step 3: the map's corrections are the moderator's
         if (code === 'tm') await checkTmActingForAPlayer(ctx.page);
         if (code === 'ie') await checkIeShell(ctx.page, 'admin');
+        if (code === 'ie') await checkIeClocks(ctx.page);
         if (code === 'ie') await checkIeVp(ctx.page, 'admin');
         if (code === 'ie') await checkIeEndChoice(ctx.page);
         if (code === 'ie') await checkIeWarAnswer(ctx.page);

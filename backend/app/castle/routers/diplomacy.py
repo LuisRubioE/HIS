@@ -230,13 +230,32 @@ def _active_phase(db: Session, game_id: int, user: his_models.User):
     return game, phase
 
 
+def _neg(game):
+    """The Ready gate's rules and the powers that negotiate: TM's (games/tm/negotiation.py),
+    or IE's with the sequence of play (games/ie/negotiation.py, design section 11); None
+    for the other games."""
+    if game.game_type_code == "tm":
+        from ..games.tm import negotiation as N
+        return N, _faction_order(game)
+    if game.game_type_code == "ie":
+        from ..games.ie import negotiation as N
+        if N.available(game.game_variables or {}):
+            return N, N.order(game)
+    return None
+
+
+def _neg_log(game, kind: str) -> str:
+    return ("ie_" if game.game_type_code == "ie" else "tm_") + kind
+
+
 def _hold_for_negotiation(db: Session, game, phase, user) -> None:
-    """TM: no announcement while the players negotiate (games/tm/negotiation.py);
+    """TM, and IE with the sequence: no announcement while the players negotiate;
     the moderator is never held."""
-    if game.game_type_code != "tm" or _is_moderator(game, user):
+    ng = _neg(game)
+    if ng is None or _is_moderator(game, user):
         return
-    from ..games.tm import negotiation as N
-    why = N.refusal(game.game_variables or {}, phase.turn_number, _faction_order(game))
+    N, order = ng
+    why = N.refusal(game.game_variables or {}, phase.turn_number, order)
     if why:
         raise HTTPException(409, why)
 
@@ -268,11 +287,15 @@ class ReadyIn(BaseModel):
 
 
 def _negotiation_out(game, turn: int) -> dict:
-    from ..games.tm import negotiation as N
-    gv, order = game.game_variables or {}, _faction_order(game)
+    ng = _neg(game)
+    if ng is None:
+        return {"enabled": False, "available": False, "turn": turn, "ready": [], "over": True, "needed": 0,
+                "order": _faction_order(game)}
+    N, order = ng
+    gv = game.game_variables or {}
     st = N.state(gv, turn)
-    return {"enabled": N.enabled(gv), "turn": turn, "ready": st["ready"], "over": st["over"] or not N.enabled(gv),
-            "needed": N.needed(order), "order": order}
+    return {"enabled": N.enabled(gv), "available": True, "turn": turn, "ready": st["ready"],
+            "over": st["over"] or not N.enabled(gv), "needed": N.needed(order), "order": order}
 
 
 @router.get("/negotiation")
@@ -281,7 +304,7 @@ def negotiation_get(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """TM: who has said Ready in the Negotiation Segment (games/tm/negotiation.py)."""
+    """TM, and IE with the sequence: who has said Ready in the negotiation."""
     game = _get_game(db, game_id)
     return _negotiation_out(game, game.current_turn or 1)
 
@@ -302,10 +325,11 @@ def negotiation_ready(
 ):
     """A player has finished negotiating (or takes it back). Once every player but one
     is Ready, the announcements begin."""
-    from ..games.tm import negotiation as N
     game, phase = _active_phase(db, game_id, current_user)
-    if game.game_type_code != "tm" or phase.status != "active":
+    ng = _neg(game)
+    if ng is None or phase.status != "active":
         raise HTTPException(400, "There is no negotiation going on")
+    N, order = ng
     faction = data.faction.strip().lower()
     if faction not in store.actor(game, current_user, db).factions and not _is_moderator(game, current_user):
         raise HTTPException(403, f"You do not play {faction}")
@@ -313,13 +337,14 @@ def negotiation_ready(
     if not N.enabled(gv):
         raise HTTPException(400, "This game does not hold the announcements for the negotiation")
     try:
-        gv2, ended = N.set_ready(gv, phase.turn_number, _faction_order(game), faction, data.ready)
+        gv2, ended = N.set_ready(gv, phase.turn_number, order, faction, data.ready)
     except ValueError as e:
         raise HTTPException(409, str(e))
     _save_gv(db, game, gv2)
-    _append_log_diplomacy(db, game, current_user, "tm_negotiation_ready", {"faction": faction, "ready": data.ready})
+    _append_log_diplomacy(db, game, current_user, _neg_log(game, "negotiation_ready"),
+                          {"faction": faction, "ready": data.ready})
     if ended:
-        _append_log_diplomacy(db, game, current_user, "tm_negotiation_over", {"turn": phase.turn_number})
+        _append_log_diplomacy(db, game, current_user, _neg_log(game, "negotiation_over"), {"turn": phase.turn_number})
     db.commit()
     return _negotiation_out(game, phase.turn_number)
 
@@ -338,10 +363,11 @@ def negotiation_moderate(
 ):
     """The moderator switches the Ready gate on or off for the game, or ends this turn's
     negotiation at once."""
-    from ..games.tm import negotiation as N
     game = _get_game(db, game_id)
-    if game.game_type_code != "tm":
-        raise HTTPException(400, "TM only")
+    ng = _neg(game)
+    if ng is None:
+        raise HTTPException(400, "TM, and IE with the sequence of play, only")
+    N = ng[0]
     if not _is_moderator(game, current_user):
         raise HTTPException(403, "Only the moderator can do this")
     turn = game.current_turn or 1
@@ -352,7 +378,9 @@ def negotiation_moderate(
         gv = N.end(gv, turn)
     _save_gv(db, game, gv)
     if data.end:
-        _append_log_diplomacy(db, game, current_user, "tm_negotiation_over", {"turn": turn, "by_moderator": True})
+        _append_log_diplomacy(db, game, current_user, _neg_log(game, "negotiation_over"), {"turn": turn, "by_moderator": True})
+    elif data.on is not None and game.game_type_code == "ie":
+        _append_log_diplomacy(db, game, current_user, "ie_negotiation_gate", {"on": bool(data.on)})
     db.commit()
     return _negotiation_out(game, turn)
 

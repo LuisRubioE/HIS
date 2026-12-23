@@ -421,6 +421,10 @@ def switch(db, game, turn_on: bool, uid, uname, rules: Optional[dict] = None) ->
         st = SEQ.fresh(game.current_turn or 1, "diplomacy")
         gv[SEQ.KEY] = st
         gv.setdefault(SEQ.AUTO_KEY, list(SEQ.AUTO))
+        from . import negotiation as _neg       # section 11: the Ready gate comes with it
+        row = _diplomacy_row(db, game)
+        gv = _neg.turn_on(gv, game.current_turn or 1, row is not None and row.status == "active"
+                          and bool((row.current_proposer_index or 0) or row.proposals))
     elif turn_on is False:
         gv.pop(SEQ.KEY, None)
     game.game_variables = gv
@@ -456,14 +460,27 @@ def new_game(gv: dict, turn: int) -> dict:
         gv[SEQ.KEY] = SEQ.fresh(turn, "diplomacy")
     gv.setdefault(SEQ.RULES_KEY, dict(SEQ.DEFAULT_RULES))
     gv.setdefault(SEQ.AUTO_KEY, list(SEQ.AUTO))
+    from . import negotiation as _neg           # section 11: the Diplomacy's Ready gate, as TM's
+    gv.setdefault(_neg.SETTING, _neg.default_on())
     return gv
 
 
 # ── whom the table waits for (section 11) ────────────────────────────────────
 
 def waiting(db, game) -> Optional[dict]:
+    from . import wait_who as _ww               # the battles, the negotiation, unseated powers
     if not on(game):
+        if game is None or game.game_type_code != "ie":
+            return None
         from . import gw_db as _gw              # IE-7: the Great War's own sequence, where it runs
-        return _gw.waiting(db, game) if game is not None and game.game_type_code == "ie" else None
+        if not _gw.on(game):
+            return _ww.great_war_unstarted(game)
+        gw = _gw.waiting(db, game)
+        return _ww.normalise((_ww.battle(game, gw["phase"]) if gw else None) or gw, game)
     st = sync_probe(db, game, get(game))
-    return SEQ.waiting(st, home_pending(db, game), diplomacy_who(db, game), end_who(db, game))
+    if st and st.get("phase") == "action":
+        bw = _ww.battle(game, SEQ.PHASE_LABEL["action"])
+        if bw:
+            return _ww.normalise(bw, game)
+    return _ww.normalise(SEQ.waiting(st, home_pending(db, game), diplomacy_who(db, game), end_who(db, game),
+                                     _ww.negotiation(db, game)), game)

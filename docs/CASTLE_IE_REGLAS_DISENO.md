@@ -338,6 +338,66 @@ de TM), L (varios PR), XL (un bloque de semanas).
     y en el turno 1, sin NG en la mano que devolver, no se puede elegir y el turno no avanza. **Arreglado el 22
     de diciembre** (ver «IE-022» más abajo).
   - **Falta**: la salida, dos partidas reales de staging de un turno en «avisa» con los avisos revisados.
+    La lista para la mesa está justo abajo.
+  - **Lista para las dos partidas de prueba de staging** (la salida de IE-1; 23 de diciembre):
+    - *Qué encender.* Una partida nueva de IE en staging: nace con la secuencia, los grupos de reglas en
+      «avisa», `ie_auto` completo (`end`, `move`, `war`, `gw`) y la puerta de «Listo» de la Diplomacia. El
+      moderador no cambia nada al empezar. La segunda partida, igual, con otro moderador y otros jugadores si es
+      posible. Cada partida juega **un turno entero**: Diplomacia, Acción y Fase Final hasta el avance de turno.
+    - *Qué mirar durante el turno.*
+      1. Diplomacia: el panel muestra la negociación, cada jugador dice «Listo» y los anuncios empiezan en orden
+         con todos menos uno listos. Los robos acordados se hacen al cerrar la fase.
+      2. La barra de arriba nombra siempre a quien tiene que actuar. Los relojes del moderador (⏱, solo el
+         moderador los ve) cargan la espera a esa persona, y el tiempo de negociación aparece al lado.
+      3. Fase de Acción: el orden de impulsos, la carta por CP o por evento, los pases y el pase que cierra la fase,
+         la Home Card antes del primer impulso, y los menús del mapa (lo que no se puede, plegado con su porqué).
+      4. Cada acción deja **una** línea legible en el diario, y ninguna línea ni panel revela una mano ajena.
+      5. Fase Final: los Militarismos, sus elecciones (puertos, ejércitos de más, Metternich en el turno 1) y el
+         avance del moderador.
+    - *Qué reportar* (una nota por partida, con el número de partida):
+      1. Cada aviso de la lista de Problemas, marcado como acertado o falso positivo, con la regla que cita.
+      2. Cada vez que la barra o los relojes esperaban a quien no tocaba, con la fase y la hora.
+      3. Cada rechazo que la mesa no entendió y cada cosa que hubo que hacer a mano, con el porqué.
+      4. Cualquier error del servidor (un mensaje «Something went wrong» o una pantalla que no carga).
+      5. El tiempo de Diplomacia que mostró el reloj, para la pregunta de los diez minutos (B-8).
+    - *Criterio de salida.* Ningún error del servidor, ninguna espera mal atribuida sin explicar, y menos del 5 %
+      de falsos positivos por grupo de reglas (sección 12, riesgo 4). Un grupo por encima se apaga en staging hasta
+      corregirlo.
+  - **Avance del 22 de diciembre de 2026** (agente C, la Diplomacia y los relojes):
+    - *La puerta de «Listo» (sección 11, 11.1).* `games/ie/negotiation.py` usa la de TM
+      (`games/tm/negotiation.py`) con sus propias claves (`ie_negotiation_gate`, `ie_negotiation`). Solo existe
+      en las partidas con la secuencia. Está encendida en las nuevas (`sequence_db.new_game`) y al encender la
+      secuencia (si los anuncios ya empezaron, ese turno no se para). La partida de staging que ya tenía la
+      secuencia no la tiene, y su moderador la enciende desde el panel de Diplomacia. Las rutas de ese panel
+      (`routers/diplomacy.py`: `/negotiation`, `/ready`, el freno de los anuncios) ya sirven a IE. El
+      moderador nunca queda frenado. Las potencias sin jugador no cuentan.
+    - *Los relojes.* Mientras se negocia, la mesa espera a los jugadores que no han dicho «Listo»; después, a
+      quien anuncia. `games/ie/wait_who.py` añade lo que `ie_seq` no ve: una batalla terrestre o naval abierta
+      espera al lado al que le toca (la declaración, las pérdidas, la retirada, el avance), no a la potencia del
+      impulso de guerra. Una potencia sin jugador (Italia, una menor, un asiento vacío) es del moderador. La Gran
+      Guerra detonada y no arrancada (sin «gw» en `ie_auto`) espera al moderador. Los relojes de IE se ven en la
+      página para las partidas con la secuencia.
+    - *B-8.* Junto a los relojes, el moderador ve el tiempo de negociación del turno y la sugerencia del autor
+      (10 minutos), sin cortar nada. Sale de las filas de los relojes y de la línea del diario que cierra la
+      negociación; no es estado de la partida.
+    - *P11.* `tests/test_ie_properties.py`: bucles con semilla, porque el entorno no tiene `hypothesis`. Cubre
+      cero pérdidas, fuerzas vacías, retiradas sin espacio, pérdidas navales, tableros aleatorios con peticiones
+      legales e ilegales de jugadores fuera de turno, un lado sin jugador, todos pasan y una guerra con
+      presupuesto 0. Ninguna respuesta 500, y las invariantes del bot se cumplen. La prueba encontró que el plan
+      de pérdidas navales del servidor podía ser rechazado por la propia comprobación (un acorazado menor antes
+      que una escuadra jugadora completa). `naval.auto_plan` ahora busca el primer reparto que la comprobación
+      acepta. Si ninguno cumple las dos reglas de 19.6, el plan del servidor deja de exigir la mayoría en
+      acorazados y nunca deja de tomar la pérdida (P3; pregunta 109).
+    - *9.4, casos grabados por fase.* `make_cases --ie-seq --ie-case war|naval|italy|crisis|gw`:
+      `ie_seq_war.json`, `ie_seq_naval.json`, `ie_seq_italy.json`, `ie_seq_crisis.json` y `ie_seq_gw.json`.
+      `ie_scripted_3turns.json` y `ie_seq_3turns.json` no cambian y se repiten idénticos.
+    - *Pruebas.* `tests/test_ie_diplomacy_clock.py` (la puerta, el moderador, la partida sin puerta y la partida
+      sin secuencia intactas, el tiempo de B-8, a quién espera cada etapa) y `tests/test_ie_properties.py`. El
+      bot de auditoría juega la puerta, prueba un anuncio antes de tiempo y comprueba a quién espera cada batalla.
+      En el navegador, `checkIeReadyGate` y `checkIeClocks` en `e2e/castle/smoke.test.js`. En las pruebas
+      (`conftest.py`, variable `CASTLE_IE_READY_GATE=off`) una partida nace sin la puerta, para las pruebas
+      que cierran la Diplomacia directamente; `new_game("ie", ie_ready_gate=True)` la deja encendida.
+    - *Preguntas abiertas:* 107 a 109 en `docs/CASTLE_IE_PREGUNTAS_MESA.md`.
 
 ### IE-2: las acciones de CP en paz que son comprobaciones puras (L)
 
@@ -1369,6 +1429,8 @@ porque cita los textos de las cartas.
   TM: con todos menos uno listos, empiezan los anuncios.
 - El autor del juego sugiere limitar la Diplomacia a 10 minutos (nota de 11.2, B-8). Propongo mostrar al
   moderador el tiempo de negociación transcurrido, sin cortarla.
+- **Hecho el 22 de diciembre de 2026**: la puerta (`games/ie/negotiation.py`), el tiempo de negociación junto
+  a los relojes y a quién espera cada etapa (`games/ie/wait_who.py`). Ver el avance de IE-1.
 
 ## 12. Riesgos
 

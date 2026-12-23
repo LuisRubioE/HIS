@@ -33,6 +33,9 @@ def main(argv=None) -> int:
                     help="TM: play the Headlines and the Spring (Naval Escort, Troop Deployment) instead of skipping them")
     ap.add_argument("--ie-seq", action="store_true",
                     help="IE: the sequence of play in \"enforce\", played in impulse order by the audit bot (tests/ie_audit.py)")
+    ap.add_argument("--ie-case", choices=["war", "naval", "italy", "crisis", "gw"],
+                    help="IE, with --ie-seq: the phase this case is for (design 9.4): wars declared and played, a naval "
+                         "battle fought, the Italy card played, a crisis rolled, a Great War turn")
     a = ap.parse_args(argv)
 
     url = f"sqlite:///{tempfile.mkdtemp(prefix='castle-script-')}/play.db"
@@ -76,6 +79,13 @@ def main(argv=None) -> int:
                                       card_type="event", deck_type="main", ops_value=2))
                 db.add(_cm.CastleCard(game_type_code="tm", card_natural_id="TM-097", name="War Preparations",
                                       card_type="event", deck_type="main", ops_value=2))
+                db.commit()
+            if a.code == "ie" and a.ie_case == "italy":
+                # the Italy card (IE-030, mandatory: 22.1), as the real catalogue has it
+                from app.castle import models as _cm
+                db.add(_cm.CastleCard(game_type_code="ie", card_natural_id="IE-030", name="Italy", card_type="mandatory",
+                                      deck_type="main", ops_value=2, available_from_turn=1,
+                                      after_event_action="discard", mandatory_event=True))
                 db.commit()
             if a.code == "pip" and os.environ.get("MAKE_CASES_PIP_MIX"):
                 # the two cancel cards of the Edicts: Holy Prayer, then Witchcraft
@@ -612,16 +622,110 @@ def main(argv=None) -> int:
                 act("moderator", "POST", f"/games/{gid}/tm/event", json={"action": "skip"})
                 act(f, "POST", f"/games/{gid}/tm/impulse/done")
 
+        hooked: dict = {}
+
+        def ie_case_setup(case):
+            """IE (design 9.4): the recorded case of one phase. Returns (hook, play's options):
+            the hook stages, through the moderator's and the players' own routes, what the bot
+            would not reach by itself, at the first impulse of turn 1."""
+            def mod_markers(fn):
+                gv = api("admin", "GET", f"/games/{gid}").json().get("game_variables") or {}
+                ms = fn([dict(m) for m in gv.get("ie_markers") or []])
+                act("moderator", "PATCH", f"/games/{gid}/variables",
+                    json={"game_variables": {"ie_markers": ms}})
+
+            def answer_naval():
+                for _ in range(40):
+                    b = (api("admin", "GET", f"/games/{gid}").json().get("game_variables") or {}).get("ie_naval")
+                    if not b:
+                        return True
+                    w = (api("admin", "GET", f"/games/{gid}/ie/seq").json().get("waiting") or {}).get("who") or []
+                    who = next((x for x in w if x in seat), None)
+                    r = act(who or "moderator", "POST", f"/games/{gid}/ie/naval-battle/answer", json={})
+                    if r.status_code >= 300:
+                        raise SystemExit(f"the naval battle's {b.get('step')}: {r.text[:200]}")
+                return False
+
+            def first(t, f, st):
+                return t == 1 and not hooked.get("done") and not (st.get("impulse") or {}).get("open")
+
+            if case == "war":
+                return None, {"war_rate": 0.6}
+            if case == "gw":
+                return None, {"gw_turns": 1, "max_steps": 600}
+            if case == "crisis":
+                # World Tension at 5 (3.7), the Great War left to the table ("gw" off): the roll only
+                api("admin", "POST", f"/games/{gid}/ie/seq/switch", json={"rules": {"auto": ["end", "move", "war"]}})
+                mod_markers(lambda ms: [dict(m, space="wtt.5") if m.get("type") == "wtt" else m for m in ms])
+
+                def crisis(t, f, st):
+                    if not first(t, f, st):
+                        return False
+                    hooked["done"] = True
+                    p = api(seat[f], "GET", f"/games/{gid}/ie/gw/panel", params={"faction": f}).json()
+                    row = next((r for r in (p.get("crisis") or {}).get("rows") or [] if r["ok"] and r["default"]), None) \
+                        or next((r for r in (p.get("crisis") or {}).get("rows") or [] if r["ok"]), None)
+                    if row and act(f, "POST", f"/games/{gid}/ie/action",
+                                   json={"kind": "gw_crisis", "args": {"row": row["row"]}}).status_code < 300:
+                        hooked["crisis_rolled"] = 1
+                    return True
+                return crisis, {}
+            if case == "naval":
+                def naval(t, f, st):
+                    if not first(t, f, st):
+                        return False
+                    hooked["done"] = True
+                    enemy = "russia" if f != "russia" else "germany"
+                    sq = lambda p, n: [{"kind": "piece", "type": f"{p}_sq", "space": "baltic", "face": 0} for _ in range(n)]
+                    mod_markers(lambda ms: [m for m in ms if m.get("space") != "baltic"] + sq(f, 2) + sq(enemy, 2))
+                    r = act(f, "POST", f"/games/{gid}/ie/naval-battle", json={"space": "baltic", "against": [enemy]})
+                    if r.status_code < 300 and answer_naval():
+                        hooked["naval_fought"] = 1
+                    return True
+                return naval, {}
+            if case == "italy":
+                def italy(t, f, st):
+                    if not first(t, f, st):
+                        return False
+                    hooked["done"] = True
+                    from app.castle import models as _cm
+                    _db = SessionLocal()
+                    try:
+                        row = (_db.query(_cm.CastleGameCardInstance).join(_cm.CastleCard)
+                               .filter(_cm.CastleGameCardInstance.game_id == gid,
+                                       _cm.CastleCard.card_natural_id == "IE-030").first())
+                        iid = row.id if row else None
+                    finally:
+                        _db.close()
+                    act("moderator", "POST", f"/games/{gid}/admin/move-card",
+                        json={"instance_id": iid, "target_state": "in_hand", "target_faction": f})
+                    m = api(seat[f], "GET", f"/games/{gid}/ie/impulse/menu", params={"faction": f}).json()
+                    o = next((o for o in m.get("options") or [] if o["kind"] == "play" and o["ok"]
+                              and o["args"].get("instance_id") == iid), None)
+                    if o and act(f, "POST", f"/games/{gid}/ie/action", json={"kind": "play", "args": o["args"]}).status_code < 300:
+                        hooked["italy_played"] = 1
+                    return True
+                return italy, {}
+            return None, {}
+
         if a.code == "ie" and a.ie_seq:
             # IE-1: the sequence on and enforced; the audit bot plays every impulse in order
             from tests import ie_audit
-            api("admin", "POST", f"/games/{gid}/ie/seq/switch",
-                json={"rules": {"order": "enforce", "cp": "enforce"}}).raise_for_status()
+            rules = {"order": "enforce", "cp": "enforce"}
+            if a.ie_case:               # a phase's case: every rule group enforced, as the audit bot's own games
+                from app.castle.games.ie import sequence as _S
+                rules = {g: "enforce" for g in _S.GROUPS}
+            api("admin", "POST", f"/games/{gid}/ie/seq/switch", json={"rules": rules}).raise_for_status()
             found: list = []
-            stats = ie_audit.play(api, gid, a.turns, rnd, found, seat)
-            print(f"IE sequence: turns {stats.get('from')} -> {stats.get('to')}, findings {found or 'none'}", flush=True)
+            hook, kw = ie_case_setup(a.ie_case)
+            stats = ie_audit.play(api, gid, a.turns, rnd, found, seat, hook=hook, **kw)
+            print(f"IE sequence: turns {stats.get('from')} -> {stats.get('to')}, findings {found or 'none'}; {stats}", flush=True)
             if found:                   # a case is recorded only from a clean game
                 raise SystemExit(f"IE sequence findings: {found}")
+            need = {"war": "wars", "naval": "naval_fought", "italy": "italy_played", "crisis": "crisis_rolled",
+                    "gw": "gw_turns"}.get(a.ie_case)
+            if need and not (stats.get(need) or hooked.get(need)):
+                raise SystemExit(f"IE case {a.ie_case}: the play never reached it ({need}); try another seed")
         for turn in range(0 if (a.code == "ie" and a.ie_seq) else a.turns):
             preludes()
             passed = set()

@@ -100,7 +100,15 @@ def clocks(db: Session, game, now: Optional[datetime] = None) -> dict:
                 "seconds": _secs(r.started_at, now)} for r in rows if r.ended_at is None]
     order = [p.faction for p in game.players if p.faction and p.faction != "moderator"]
     totals = sorted(per.values(), key=lambda p: (order.index(p["faction"]) if p["faction"] in order else 99))
+    extra = {}
+    if game.game_type_code == "ie":
+        # B-8: this turn's negotiation time, shown to the moderator (never cut): games/ie/negotiation.py
+        from .games.ie import negotiation as _ieneg
+        gate = _ieneg.enabled(game.game_variables or {})
+        extra["negotiation"] = _ieneg.elapsed(rows, game.current_turn, now, gate,
+                                              _ieneg.over_at(db, game) if gate else None)
     return {
+        **extra,
         "now": now.isoformat(),
         "totals": [dict(p, total=round(p["total"]), longest=round(p["longest"])) for p in totals],
         "last": ({"faction": last.faction, "phase": last.phase, "what": last.what,
