@@ -126,6 +126,35 @@ async function checkIeCardPictures(page) {
   await page.locator('#e2e-ie-ref1').scrollIntoViewIfNeeded();
   await page.locator('#e2e-ie-ref1').hover();
   await page.locator('.ie-card-tip.is-pic:not([hidden]) img[src$="IE-018.webp"]').waitFor({ timeout: 10000 });
+  // the card on hover and a scroll (as TM's, 17 Dec 2026): a list elsewhere that scrolls (the journal
+  // refreshing, a list of a panel) neither hides it nor moves it; a scroll of what holds the card hides
+  // it (it is no longer under the mouse); the next move of the mouse brings it back
+  const tipBox = () => page.locator('.ie-card-tip').evaluate(t => (t.hidden ? null : `${t.style.left},${t.style.top}`));
+  const at0 = await tipBox();
+  await page.evaluate(() => {
+    const d = document.createElement('div');
+    d.id = 'e2e-scroller'; d.style.cssText = 'height:40px;overflow:auto';
+    d.innerHTML = '<div style="height:400px">a list</div>';
+    document.querySelector('#ie-tabs').appendChild(d);
+    d.scrollTop = 120;
+  });
+  await page.waitForTimeout(400);
+  assert.equal(await tipBox(), at0, 'IE: a scroll elsewhere keeps the card where it was');
+  await page.evaluate(() => {
+    const t = document.querySelector('#e2e-ie-ref1');
+    let s = t.parentElement;
+    while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
+    s = s || document.scrollingElement;
+    const was = s.scrollTop;
+    s.scrollTop = was > 0 ? was - 5 : was + 5;
+    if (s.scrollTop === was) s.dispatchEvent(new Event('scroll'));       // no room to scroll: its event all the same
+  });
+  await page.waitForFunction(() => document.querySelector('.ie-card-tip').hidden, null, { timeout: 5000 })
+    .catch(() => assert.fail('IE: a scroll of what holds the card hides it'));
+  await page.locator('#e2e-ie-ref1').hover({ position: { x: 3, y: 3 } });
+  await page.locator('.ie-card-tip.is-pic:not([hidden])').waitFor({ timeout: 10000 })
+    .catch(() => assert.fail('IE: a move brings the card back'));
+  await page.evaluate(() => document.querySelector('#e2e-scroller')?.remove());
   await page.locator('#e2e-ie-ref2').hover();
   await page.waitForFunction(() => {
     const t = document.querySelector('.ie-card-tip');
@@ -558,6 +587,18 @@ async function checkIeInfluence(page, who) {
     const seat = `p${M.games.ie.factions.indexOf(d.current_proposer_faction) + 1}`;   // serve.py: p1.. in order
     await api(seat, 'POST', `/games/${gid}/diplomacy/end-round`);
   }
+  // no impulse of mine yet: the one place panel says so, each kind with why not, all of them folded
+  await page.click('#refresh-game-btn');
+  await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
+  await page.locator('#ie-board-canvas [data-place="morocco"]').first().dispatchEvent('click');
+  await page.locator('.ie-place-panel .ie-acts .ie-acts-head').waitFor({ timeout: 20000 });
+  assert.match(await page.locator('.ie-place-panel .ie-acts-head').innerText(), /Not your impulse/, 'IE: the panel says it is not my impulse');
+  assert.match(await page.locator('.ie-place-panel .ie-acts-grp[data-grp="influence"]').innerText(), /Not now: \S/, 'IE: why not, in a word');
+  const fold = page.locator('.ie-place-panel details.ie-acts-no');
+  assert.match(await fold.locator('summary').innerText(), /Not possible here \(\d+\)/, 'IE: what cannot be done, folded');
+  await fold.locator('summary').click();
+  assert.ok(await fold.locator('li .ie-acts-cp').first().isVisible(), 'IE: each refused option listed, with its cost');
+  await page.locator('.ie-place-panel [data-act="close"]').click();
   const hand = (await api(who, 'GET', `/games/${gid}/hand?faction=${me}`))
     .filter(c => c.state === 'in_hand' && !c.card.is_home_card && (c.card.ops_value || 0) > 0
       && !['mandatory', 'response', 'combat'].includes(c.card.card_type));
@@ -567,7 +608,7 @@ async function checkIeInfluence(page, who) {
   await page.locator('#ie-board-canvas [data-place="morocco"]').first().dispatchEvent('click');
   const btn = page.locator('.ie-place-panel .ie-inf-slot button[data-inf*="influence_place"]');
   await btn.first().waitFor({ timeout: 20000 });
-  assert.match(await btn.first().innerText(), /Place influence · 1 CP/, 'IE: the panel offers influence with its cost');
+  assert.match(await btn.first().innerText(), /Place influence in Morocco · 1 CP/, 'IE: the panel offers influence with its cost');
   assert.ok(await btn.first().isEnabled(), 'IE: influence in an uncontrolled space, in my impulse');
   await btn.first().click();
   await waitFor(async () => (await api(who, 'GET', `/games/${gid}`)).game_variables.ie_markers
@@ -577,7 +618,7 @@ async function checkIeInfluence(page, who) {
   await page.locator('#log-entries').getByText(/placed influence in Morocco/).first().waitFor({ timeout: 10000 });
   // the panel now says why not: one placement an impulse (IE-R9)
   await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
-  await page.locator('.ie-place-panel .ie-inf-slot').getByText(/IE-R9/).first().waitFor({ timeout: 20000 });
+  await page.locator('.ie-place-panel .ie-acts-grp[data-grp="influence"]').getByText(/IE-R9/).first().waitFor({ timeout: 20000 });
   // the impulse panel redraws after each write (the live channel): wait for its rows
   await page.locator('.ie-impulse .ie-inf-row').first().waitFor({ timeout: 20000 })
     .catch(() => assert.fail('IE: the impulse menu has its influence rows'));
@@ -622,6 +663,37 @@ async function checkIeBuild(page, who) {
   // the panel, still open, has the server's new answer: the army is there, a step may go back on it
   await page.locator('.ie-place-panel .ie-build-here .ie-build-do', { hasText: /a step on Germany 3rd Army/ }).first()
     .waitFor({ timeout: 20000 });
+}
+
+// The place panel the TM way (ie-place.js; 23 Dec 2026): after checkIeBuild, Germany's impulse is
+// open. A click on Prussia (its 2nd Army there) asks the server ONCE (GET /ie/place/actions, not the three routes of
+// the moves, the builds and the influence) and shows one panel: one head with the CP left, then
+// the groups Move, Build and Influence, each with its actions and their cost.
+async function checkIePlacePanel(page) {
+  const asked = [];
+  const seen = (r) => {
+    const m = new URL(r.url()).pathname.match(/\/ie\/(place\/actions|place-options|place\/menu|move\/place)$/);
+    if (m) asked.push(m[1]);
+  };
+  if (await page.locator('.ie-place-panel:not(.hidden) [data-act="close"]').count())
+    await page.locator('.ie-place-panel:not(.hidden) [data-act="close"]').first().click();
+  page.on('request', seen);
+  await page.locator('#ie-board-canvas [data-place="prussia"]').first().dispatchEvent('click');
+  const acts = page.locator('.ie-place-panel .ie-acts');
+  await acts.locator('.ie-acts-grp[data-grp="build"] .ie-build-do').first().waitFor({ timeout: 20000 });
+  await page.waitForLoadState('networkidle', { timeout: SETTLE_MS });
+  page.off('request', seen);
+  assert.deepEqual(asked, ['place/actions'], 'IE: one request for the place panel');
+  assert.equal(await acts.count(), 1, 'IE: one actions block in the panel');
+  const groups = await acts.locator('.ie-acts-grp').evaluateAll(ns => ns.map(n => n.dataset.grp));
+  assert.deepEqual(groups, ['move', 'build', 'influence'], 'IE: the actions grouped, as TM\'s');
+  assert.match(await acts.locator('.ie-acts-head').innerText(), /\d+ CP left in your impulse/, 'IE: the CP left, in the head');
+  assert.equal((await page.locator('.ie-place-panel:not(.hidden)').innerText()).match(/CP left in your impulse/g).length, 1,
+    'IE: the CP left said once, not once per kind');
+  assert.match(await acts.locator('.ie-acts-grp[data-grp="build"] .ie-build-do').first().innerText(), /· \d CP$/, 'IE: each action with its cost');
+  assert.ok(await acts.locator('.ie-acts-grp[data-grp="move"] .ie-move-mode').count() > 0, 'IE: the moves in the same panel');
+  if (process.env.SHOT_DIR) await page.locator('.ie-place-panel:not(.hidden)').screenshot({ path: `${process.env.SHOT_DIR}/ie-place-panel.png` });
+  await page.locator('.ie-place-panel:not(.hidden) [data-act="close"]').first().click();
 }
 
 // IE-6: a choice the End Phase (or the sequence) leaves open, answered on the page
@@ -802,6 +874,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeVp(ctx.page, who);
         if (code === 'ie') await checkIeInfluence(ctx.page, who);
         if (code === 'ie') await checkIeBuild(ctx.page, who);
+        if (code === 'ie') await checkIePlacePanel(ctx.page);
         if (code === 'ie') await checkIeMove(ctx.page, who);
         if (code === 'ie') await checkIeCardPictures(ctx.page);
         await checkStaleGuard(ctx.page, ctx, code, who);

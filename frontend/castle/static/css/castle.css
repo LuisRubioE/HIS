@@ -2611,3 +2611,45 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 .ie-card-tip-head span { font-family: monospace; font-size: .7rem; color: var(--ink-faint); }
 .ie-card-tip-kind { font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); margin: .1rem 0 .35rem; }
 .ie-card-tip-text { white-space: pre-line; line-height: 1.35; max-height: 16rem; overflow: hidden; }
+/* ==================================================== IE: one place panel, the TM way (ie-place.js; 23 Dec 2026) */
+/* the counters' buttons on one line (.tm-acts is also the TM action menu's grid) */
+.ie-place-panel .tm-acts, #ie-passage .tm-acts { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-left: auto; font-size: inherit; }
+.ie-acts { margin: .15rem 0; }
+.ie-acts .tm-row { align-items: flex-start; }
+.ie-acts-head { align-items: center !important; background: color-mix(in srgb, var(--rubric, #8b1a1a) 5%, transparent); }
+.ie-acts-grp > .tm-lbl { padding-top: .25rem; }
+.ie-acts-body { flex: 1 1 18rem; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.ie-acts-body .tm-row { border-top: 0; padding: 0; }
+.ie-acts-body .ie-build-here, .ie-acts-body .ie-inf-slot { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.ie-acts-body .ie-move-here { display: flex; flex-direction: column; gap: .25rem; }
+.ie-acts-body .error-msg:empty { display: none; }
+.ie-acts-why { padding-top: .3rem; }
+.ie-inf-mpit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding-right: .4rem; }
+.ie-acts-no { border-top: 1px solid var(--line); padding: .25rem 0 .1rem; font-size: .78rem; }
+.ie-acts-no summary { cursor: pointer; }
+.ie-acts-nogrp { display: flex; gap: .5rem; padding: .2rem 0 0; }
+.ie-acts-nolbl { flex: 0 0 9.5rem; font-weight: 600; color: var(--ink-soft); }
+.ie-acts-nogrp ul { margin: 0; padding-left: 1rem; flex: 1; color: var(--ink-soft); }
+.ie-acts-nogrp li { margin: .1rem 0; }
+.ie-acts-cp { white-space: nowrap; color: var(--ink-faint); }
+.ie-acts-whyno { color: var(--ink-faint); }
+/* the impulse panel's influence rows in the narrow side column: the button whole, the select takes the rest */
+.ie-inf-row { max-width: 100%; }
+.tm-shell-side .ie-inf-row { flex: 1 1 100%; }
+.ie-inf-row > button { white-space: nowrap; flex: 0 0 auto; }
+.ie-inf-row > select { min-width: 0; flex: 1 1 auto; }
+.ie-acts .is-warn { border-style: dashed; border-color: #b7791f; }
+.ie-acts-warn { margin: 0; padding-left: 1rem; font-size: .74rem; color: #8a5a12; list-style: none; }
+.ie-acts-warn li { margin: .05rem 0; text-indent: -1rem; padding-left: 0; }
+/* the IE map in full screen, as TM's: a background, and the place panel floats over the map
+   instead of pushing it out of the screen */
+#ie-board-section:is(:fullscreen, .map-max) { background: var(--bg, #efe6d2); overflow: auto; padding: .6rem; margin: 0 !important; border-radius: 0; }
+#ie-board-section:is(:fullscreen, .map-max) .ie-place-panel {
+  position: absolute; top: 3.2rem; left: .9rem; z-index: 6; width: min(480px, calc(100vw - 2rem));
+  max-height: calc(100vh - 4.5rem); overflow: auto; box-shadow: 0 10px 30px rgba(20, 12, 4, .35);
+}
+@media (max-width: 700px) {
+  #ie-board-section:is(:fullscreen, .map-max) .ie-place-panel { top: auto; bottom: .5rem; left: .5rem; right: .5rem; width: auto; max-height: 45vh; }
+}
+#ie-board-section:is(:fullscreen, .map-max) .ie-place-panel .tm-lbl { min-width: 6.5rem; }
+#ie-board-section:is(:fullscreen, .map-max) .ie-acts-nolbl { flex-basis: 6.5rem; }

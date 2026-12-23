@@ -933,6 +933,45 @@ porque cita los textos de las cartas.
   - Pruebas: `tests/test_ie_dice_tray.py`; `e2e/castle/smoke.test.js` (`checkIeShell`, jugador y moderador).
   - Pendiente: imágenes de las cartas de IE (no están en el repositorio); los tipos de línea de las acciones de
     IE-2 en `ie-journal.js` (nivel y plegado de CP).
+- **Avance del 22 de diciembre de 2026, segunda vuelta de pulido** (la página de IE al nivel de la de TM; solo
+  presentación y una ruta de lectura; ninguna regla cambia, nada se escribe solo, y las partidas sin `ie_seq` no
+  ven nada nuevo):
+  - **Un solo panel de acciones por lugar, como en TM.** Antes el panel de un espacio tenía tres ranuras,
+    llenadas por tres módulos con tres peticiones (`ie-move.js` → `GET /ie/move/place`, `ie-build.js` →
+    `GET /ie/place-options`, `ie-influence.js` → `GET /ie/place/menu`), cada una con su cabecera y su «N CP
+    left». Ahora un clic hace **una** petición, `GET /games/{id}/ie/place/actions?place=` (módulo nuevo
+    `games/ie/place_panel.py`: junta las tres respuestas tal cual, sin decidir nada; P1 intacto), y
+    `ie-place.js` las dibuja bajo una sola cabecera «📋 Actions here» con los CP que quedan: los grupos
+    🚶 Move, 🏗 Build, 🕊 Influence, cada acción con su coste; las permitidas con aviso («warn») van con borde
+    discontinuo y sus avisos, una vez cada uno, bajo el grupo; un grupo sin nada posible dice «Not now: el
+    motivo»; y todo lo rechazado queda plegado en «Not possible here (n)», agrupado, con su coste y su porqué.
+    La lógica de cada parte sigue en su módulo (`buildPart`, `influencePart`, `movePart`: qué muestra y qué
+    envía un clic); las tres rutas viejas siguen (el menú del impulso, el bot y las pruebas las usan). En
+    pantalla completa el panel flota sobre el mapa, como el de TM (antes empujaba el mapa fuera de la pantalla).
+  - **El diario, nivel Summary**: entra una línea por cada acción de IE-2 a IE-8 que el servidor escribe y que
+    faltaba: construir (`ie_recruit`, `ie_fleet`, `ie_fort`, `ie_ef`), influencia (`ie_influence`), pasos de
+    estrechos (`ie_passage`), la Fase Final sin secuencia (`ie_end_phase_steps`), el Militarismo
+    (`ie_militarism`), el descarte de la Fase de Preparación (`ie_prep_discard`) y el encendido de la secuencia
+    (`ie_seq_switch`). Lo de detalle (avisos, cadena de CP, pasos de batalla, Resolución de Alianzas) queda en
+    Detailed, ahora listado. `tests/test_ie_journal_levels.py` lee el backend (con `ast`) y exige que cada tipo
+    `ie_*` que escribe tenga su nivel en `ie-journal.js`, y que las acciones de IE-2 a IE-8 estén en Summary: una
+    línea nueva sin nivel hace fallar la prueba.
+  - **La carta al pasar el ratón y el desplazamiento** (el arreglo de TM del 17 de diciembre, `_tmCardHover`):
+    un desplazamiento en otro sitio (el diario o la columna lateral que se refrescan, una lista) ya no esconde ni
+    mueve la carta; solo el desplazamiento de lo que contiene la carta la esconde (ya no está bajo el ratón), y el
+    siguiente movimiento del ratón la trae de vuelta.
+  - **Lo que estaba roto o feo** (capturas como jugador y como moderador): los botones de cada ficha del panel
+    salían uno debajo de otro a todo lo ancho (la rejilla `.tm-acts` del menú de TM se aplicaba también al
+    panel); las filas de influencia del panel del impulso, en la columna estrecha, partían «MPIT» letra a letra;
+    las casillas de CP de «Declare war» y «Other» no dejaban ver el número; la lista de las últimas tiradas
+    (bandeja de dados) a veces no se cerraba con un clic fuera (el clic llegaba antes que el temporizador que lo
+    escuchaba; arreglado en `tm-dice.js`, común a TM e IE).
+  - Pruebas: `tests/test_ie_place_panel.py` (la ruta nueva es exactamente las tres juntas; sin la secuencia,
+    `{"on": false}`), `tests/test_ie_journal_levels.py`; el bot `tests/ie_audit.py` lee el panel como la página
+    (`panel_reads`) y comprueba cada parte contra su ruta; `e2e/castle/smoke.test.js`: `checkIePlacePanel` (un
+    clic, una petición, un panel con sus grupos y los CP dichos una vez), el panel sin impulso propio («Not
+    now», «Not possible here») en `checkIeInfluence`, y en `checkIeCardPictures` la carta que sigue visible al
+    desplazarse otra lista y se esconde al desplazarse la suya.
 
 ## 11. Los relojes en IE
 
