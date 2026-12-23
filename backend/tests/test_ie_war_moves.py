@@ -499,7 +499,8 @@ def test_a_negotiated_peace_is_offered_and_accepted_and_jno_cp_are_lost(new_game
     w = _war(db, gid)
     assert w["jno"] == {"germany": 1} and w["budget"]["germany"] == 4 and w["turn_of"] == "france"
     out = _act(ge, gid, "germany", "war_end", how="negotiated").json()
-    assert out["offer"] == {"how": "negotiated", "by": "germany"} and _war(db, gid)["stage"] == "maneuver"
+    assert out["offer"] == {"how": "negotiated", "by": "germany", "deal": {"winner": None, "options": 0, "terms": ""}} \
+        and _war(db, gid)["stage"] == "maneuver"            # no terms given: no treaty options (war_loose, H-32)
     m = fr("GET", f"/games/{gid}/ie/war", params={"faction": "france"}).json()
     acc = next(o for o in m["options"] if o["kind"] == "war_end" and o["args"]["how"] == "negotiated")
     assert acc["ok"] and acc["label"].startswith("Accept")
@@ -638,3 +639,4 @@ def test_the_audit_bot_plays_a_war_to_its_end(new_game, admin_api, db, client, u
     assert w["stage"] in ENDED and w["result"]["how"] in ("capital", "passes"), (w.get("stage"), stats)
     assert sum(v for k, v in stats.items() if k.startswith("war:")) >= 5, stats
     assert stats.get("war_probes", 0) > 0, stats
+    assert stats.get("loose_probes", 0) > 0, stats         # the war's loose ends (war_loose)

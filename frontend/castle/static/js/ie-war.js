@@ -50,6 +50,7 @@ export async function warBlock({ api, gameId, faction, isModerator, isObserver, 
   const pn = (p) => (v.names?.powers || {})[p] || p;
 
   if (w) box.appendChild(_summary(v, w, staged, pn));
+  if (v.negotiate) box.appendChild(_negotiate(v.negotiate, { gameId, post, pn }));
   for (const c of v.choices || []) box.appendChild(_choice(c, { faction, mod, post, pn }));
   if (mod && w) box.appendChild(_moderator(v, w, staged, post));
   if (v.declare && !isObserver && (faction || mod)) box.appendChild(_declare(v, { api, gameId, faction: as, post }));
@@ -132,6 +133,46 @@ function _choice(c, { faction, mod, post, pn }) {
     row.appendChild(b);
   }
   f.appendChild(row);
+  return f;
+}
+
+// IE-5 (15.5, H-32): a negotiated peace and its terms, binding: the side that takes treaty
+// options, how many (0 to 2), the rest in words. The other side's offer is accepted as made;
+// different terms are a counter-offer. The server judges both (P1).
+const _peace = {};
+function _negotiate(n, { gameId, post, pn }) {
+  const f = document.createElement('div');
+  f.className = 'ie-war-negotiate text-sm';
+  f.style.cssText = 'margin:.4rem 0;padding-top:.3rem;border-top:1px dashed rgba(0,0,0,.15)';
+  const d = _peace[gameId] || (_peace[gameId] = { winner: '', options: '0', terms: '' });
+  let h = '<div><strong>Negotiated peace</strong> <span class="text-muted">(15.5; its terms are binding, H-32)</span></div>';
+  if (n.theirs) h += `<div class="ie-war-offer">${ESC(pn(n.theirs.by))} offers a negotiated peace${ESC(n.text || '')}</div>`;
+  else if (n.mine) h += `<div class="ie-war-offer text-muted">Your offer${ESC(n.text || '')}: waiting for the other side</div>`;
+  const side = (s) => `the ${s}'s side (${ESC(pn(n.sides[s]))})`;
+  h += `<div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin-top:.25rem">
+    <select class="ie-war-deal-winner" title="The side that takes treaty options (16.2)"><option value="">No treaty options</option>
+      <option value="attacker">Options for ${side('attacker')}</option><option value="defender">Options for ${side('defender')}</option></select>
+    <select class="ie-war-deal-options" title="How many treaty options (16.1)">${[0, 1, 2].map(k => `<option value="${k}">${k} option${k === 1 ? '' : 's'}</option>`).join('')}</select>
+    <input class="ie-war-deal-terms" maxlength="300" placeholder="The rest of the terms, in words" style="flex:1;min-width:12rem"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.25rem"></div>`;
+  f.innerHTML = h;
+  const win = f.querySelector('.ie-war-deal-winner'), opt = f.querySelector('.ie-war-deal-options'), terms = f.querySelector('.ie-war-deal-terms');
+  win.value = d.winner; opt.value = d.options; terms.value = d.terms;
+  win.addEventListener('change', () => { d.winner = win.value; });
+  opt.addEventListener('change', () => { d.options = opt.value; });
+  terms.addEventListener('input', () => { d.terms = terms.value; });
+  const row = f.lastElementChild;
+  const btn = (o, cls, args) => {
+    const b = document.createElement('button');
+    b.className = cls;
+    b.textContent = mark(o, o.label);
+    if (!o.ok) { b.disabled = true; b.title = o.why || ''; } else if ((o.warn || []).length) b.title = warnTitle(o);
+    b.addEventListener('click', () => post(o.kind, args(), null, o.label));
+    return b;
+  };
+  if (n.accept) row.appendChild(btn(n.accept, 'btn-primary btn-sm ie-war-deal-accept', () => n.accept.args));
+  row.appendChild(btn(n.offer, 'btn-secondary btn-sm ie-war-deal-offer',
+    () => ({ how: 'negotiated', winner: win.value || null, options: Number(opt.value || 0), terms: terms.value })));
   return f;
 }
 

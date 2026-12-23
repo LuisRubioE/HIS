@@ -952,10 +952,13 @@ class Engine:
         if by == "white":
             return self._vic("white")
         if by == "negotiated":
-            # READING: IE-5b names no winner for a negotiated peace: the options are 0 unless a
-            # winner and their number are in the result (the table's to say, design IE-5)
+            # H-32 "binding": the terms the two primary belligerents agreed (war_moves' war_end:
+            # winner, options, terms); an older result with a winner and no number gives 1
             v = self._vic("negotiated", res.get("winner"))
-            v["options"] = int(res.get("options") or (1 if res.get("winner") else 0))
+            n = res.get("options")
+            v["options"] = (int(n) if n is not None else 1) if res.get("winner") else 0
+            if res.get("terms"):
+                v["terms"] = str(res["terms"])
             return v
         rel = self.rel()
         att, dfn = self.side_set("attacker"), self.side_set("defender")
@@ -990,7 +993,8 @@ class Engine:
         win = v.get("winner")
         self.line(f"Victory (16.1): {VICTORY_LABEL[v['type']]}"
                   + (f" for {self.n(w['primary'].get(win))}'s side" if win else "")
-                  + (f", {v['options']} treaty option{'s' if v['options'] != 1 else ''}" if v.get("options") else ""),
+                  + (f", {v['options']} treaty option{'s' if v['options'] != 1 else ''}" if v.get("options") else "")
+                  + (f"; the terms agreed, binding (H-32): {v['terms']}" if v.get("terms") else ""),
                   victory=v)
         if v["type"] == "major" and win:
             winp, losp = w["primary"].get(win), w["primary"].get(other(win))
@@ -1193,7 +1197,9 @@ class Engine:
         self.choice(who, "war_treaty", "16.2",
                     f"Treaty (16.2): choose {pick} option{'s' if pick != 1 else ''} against {self.n(loser)}"
                     + (" (an ally knocked out, 15.6)" if knockout else "") + (": each once" if pick > 1 else "")
-                    + ("; territorial cession is compulsory (16.2.1)" if need else ""),
+                    + ("; territorial cession is compulsory (16.2.1)" if need else "")
+                    + (f"; as agreed (binding, H-32): {((w.get('peace') or {}).get('victory') or {}).get('terms')}"
+                       if not knockout and ((w.get("peace") or {}).get("victory") or {}).get("terms") else ""),
                     opts, default, pick=pick, side=win, loser=loser, compulsory=need)
         return 1
 

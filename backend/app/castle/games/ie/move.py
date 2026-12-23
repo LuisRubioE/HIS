@@ -389,7 +389,10 @@ def _resolve_units(w: World, frm: str, picks: List[str]) -> Tuple[Optional[List[
 
 def _common(c, w: World, st: Optional[dict], kind: str, cost: int) -> List[dict]:
     out = []
-    if (st or {}).get("war"):
+    from . import war_loose as LOOSE
+    if LOOSE.belligerent_in_maneuver(c.gv, c.power):
+        out.append(LOOSE.peacetime_problem(c.power))             # IE-5: H-19, the "war" group's rule
+    elif (st or {}).get("war"):
         out.append(_soft("15.2", "A war is under way: its maneuver has only the wartime actions (15.2)"))
     if cost:
         out += SEQ.spend_problems(st, c.power, LEDGER[kind], cost)
@@ -787,7 +790,8 @@ def place_info(c, place: str) -> dict:
                 out["pacify"] = {"kind": "pacify", "args": {"space": place}, "label": f"Pacify {w.name(place)}",
                                  "cp": item["cost"], "ok": why is None, "why": why, "warn": warns,
                                  "target": item["target"], "value": item["value"], "drm": item["drm"]}
-    return out
+    from . import war_loose as LOOSE
+    return LOOSE.panel_move(c, out)          # IE-5 (15.2, H-19): a belligerent in its war's maneuver
 
 
 def menu_options(c, option: Callable) -> List[dict]:

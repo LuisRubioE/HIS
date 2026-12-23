@@ -59,6 +59,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
     who is "admin" (the moderator) or a seat ("p1".."p6"). Returns the stats.
     war_only: play the war in its maneuver (IE-5b) to its end, and stop there."""
     stats = collections.Counter()
+    lrnd = random.Random(hash(rnd.getstate()))   # the war's loose ends probe apart: the main deal unchanged
 
     def find(kind, msg):
         findings.append({"kind": kind, "msg": msg[:300]})
@@ -420,6 +421,38 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             stats[f"move:{kind}"] += 1
         return True
 
+    def loose_probes(war, actor, t, imp, gv) -> None:
+        """The war's loose ends (war_loose), in "enforce": a free naval battle with no war naval
+        move behind it is refused; a negotiated peace's terms out of bounds are refused; the war
+        budget counters sit on the budgets (where "war" is in ie_auto)."""
+        ms = gv.get("ie_markers") or []
+        due = {x[1] for x in (imp.get("moved") or []) if imp.get("power") == t and imp.get("kind") == "war_naval"}
+        opening = {b["box"] for b in (call(seat[actor], "GET", f"/games/{gid}/ie/war",
+                                           params={"faction": actor}).json().get("war") or {}).get("opening") or []}
+        ships = sorted({x.get("space") for x in ms if (_pieces.get(x.get("type")) or {}).get("power") == actor
+                        and (_pieces.get(x.get("type")) or {}).get("group") == "naval"
+                        and not str(x.get("space") or "").startswith("pd.")} - due - opening - {None})
+        if ships and t == actor:
+            sp = lrnd.choice(ships)
+            r = call(seat[actor], "POST", f"/games/{gid}/ie/naval-battle", params={"faction": actor},
+                     json={"space": sp, "against": []})
+            if r.status_code < 300:
+                find("ILLEGAL", f"{actor}: a free naval battle in {sp} with no war naval move was accepted")
+            stats["war_probes"] += 1
+            stats["loose_probes"] += 1
+        pa, pd = war.get("attacker"), war.get("defender")
+        if actor in (pa, pd):
+            r = act(actor, "war_end", how="negotiated", winner="attacker", options=3)
+            if r.status_code < 300:
+                find("ILLEGAL", f"{actor}: a negotiated peace with 3 treaty options was accepted")
+            stats["war_probes"] += 1
+            stats["loose_probes"] += 1
+        if "war" in (game().get("game_variables") or {}).get("ie_auto", []):
+            for p, n in (war.get("budget") or {}).items():
+                wb = [x.get("space") for x in ms if x.get("type") == f"{p}_wb"]
+                if p in POWERS and n and wb and not all(str(w).endswith(f".{n}") for w in wb):
+                    find("INVARIANT", f"{p}'s war budget is {n}, its counter on {wb}")
+
     def war_step(st) -> bool:
         """IE-5b: one step of a war in its maneuver, from the war's own menu and the map's
         panel (each target's verdict is the POST's, P1), with probes of what they refuse.
@@ -434,7 +467,10 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 r = call("admin", "POST", f"/games/{gid}/ie/land-battle/declare", json={"support": {}, "extra": 0},
                          params={"faction": who})
             else:
-                r = call("admin", "POST", f"/games/{gid}/ie/land-battle/answer", json={},
+                # the advance (18.7.1): at least one unit of the main force, when several may
+                keys = [u["key"] for u in (b.get("choices") or {}).get("units") or []][:1]
+                r = call("admin", "POST", f"/games/{gid}/ie/land-battle/answer",
+                         json={"keys": keys} if b.get("step") == "advance" and keys else {},
                          params={"faction": b.get("answering") or b.get("attacker")})
             if r.status_code >= 300:
                 find("STUCK", f"the war's land battle: {r.text[:160]}")
@@ -477,6 +513,9 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         opts = [o for o in m.get("options", []) if o["ok"]]
         imp = war.get("impulse") or {}
         mine = imp.get("power") == t
+        enforce = (seq().get("rules") or {}).get("war") == "enforce"
+        if enforce and lrnd.random() < 0.35:
+            loose_probes(war, actor, t, imp, gv)
         if mine and (rnd.random() < 0.4 or imp.get("extra")):
             o = next((o for o in opts if o["kind"] == "war_done"), None)
             if o:
@@ -499,11 +538,21 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             bats = [b for b in info.get("battles", []) if b["ok"]]
             if bats and rnd.random() < 0.4:
                 b = rnd.choice(bats)
-                r = act(actor, "war_battle", **{"from": place, "to": b["to"]}, **extra)
+                free = not extra and not b.get("amphibious") and b["to"] != place and lrnd.random() < 0.5
+                if free:
+                    # the loose ends (war_loose): the panel's free Land battle button is the war's battle action
+                    before = (war.get("budget") or {}).get(t)
+                    r = call(seat[actor], "POST", f"/games/{gid}/ie/land-battle", params={"faction": actor},
+                             json={"att": place, "dfn": b["to"]})
+                    after = ((seq()["seq"].get("war") or {}).get("budget") or {}).get(t)
+                    if r.status_code < 300 and b.get("cost") and after != (before or 0) - b["cost"]:
+                        find("INVARIANT", f"{actor}: a free land battle {place}->{b['to']} spent {before}->{after}")
+                else:
+                    r = act(actor, "war_battle", **{"from": place, "to": b["to"]}, **extra)
                 if r.status_code >= 300 and r.status_code < 500:
                     find("MENU", f"{actor}: a lit war battle {place}->{b['to']} was refused: {r.text[:160]}")
                 else:
-                    stats["war:battle"] += 1
+                    stats["war:battle" + (":free" if free else "")] += 1
                 return True
             res = [x for x in info.get("reserves", []) if x["ok"]]
             if res and rnd.random() < 0.3:

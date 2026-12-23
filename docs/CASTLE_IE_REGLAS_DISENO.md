@@ -796,6 +796,59 @@ de TM), L (varios PR), XL (un bloque de semanas).
     14.2); la iniciativa con tres o más potencias (IE-R23) más allá del orden por CP; la paz negociada (sus
     opciones las dice el moderador); la cesión de un espacio sin ocupar (IE-R6: lectura `cession_unoccupied`
     de `war.READINGS`, hoy «all»); las reparaciones al defensor (IE-R3); la tirada de unificación de Italia (22.1.5), a mano.
+- **Avance del 22 de diciembre de 2026** (los cabos sueltos de la guerra; solo en partidas con `ie_seq`; lo
+  automático, detrás de `SEQ.auto(gv, "war")`):
+  - **Qué entró.** Un módulo nuevo, `games/ie/war_loose.py`, con seis cabos:
+    1. **Los botones libres de batalla del panel** (`POST /ie/land-battle`, `/ie/naval-battle`) mientras una guerra
+       del servidor está en su maniobra. La batalla terrestre de un beligerante **es** la acción `war_battle` (15.2.6,
+       H-25): pasa por su validador (su turno, su presupuesto, a quién puede atacar) y se juega como esa acción (gasta
+       el PC de guerra, queda en el impulso, una línea `ie_war_battle`), o se rechaza con la razón según el modo del
+       grupo `war`. La naval es parte de un movimiento naval (15.2.1): se acepta donde se detuvo un movimiento naval
+       de guerra de esa potencia (J-10), en una caja donde ya había unidades opuestas al empezar la maniobra (15.1) o
+       donde atacan los barcos desplazados de un puerto (19.11; 5b ahora lo anota en `war["j9"]` cuando la mesa los
+       mueve); si no, o contra quien no es enemigo en esta guerra, es un problema blando del grupo `war`. El moderador
+       nunca se rechaza (sigue siendo la batalla libre de antes, sin gastar presupuesto). Fuera de la maniobra y sin
+       secuencia, igual que antes.
+    2. **K-3** (5.6.2): al empezar el impulso de guerra de una potencia (5b cuenta los impulsos en
+       `war["impulse_no"]`), cada pila suya sin LdC (`loc.broken`) pierde un paso: con `war` en `ie_auto` lo aplica
+       el servidor (el ejército más fuerte primero, `battle.auto_plan`; un ejército reducido se elimina y se lleva su
+       CE, 18.6.2); sin él, una línea `ie_war_loc` dice qué pilas reduce la mesa. El −1 en batalla y el apoyo que no
+       puede dar siguen a mano.
+    3. **Las reservas a casa**: `war_deploy` marca `reserve: true` en cada ejército que despliega, y la
+       desmovilización de 5c (17.0, H-40) ya los devolvía a su caja de reserva.
+    4. **Los marcadores del presupuesto y de la iniciativa** (14.3): con `war` en `ie_auto`, `<potencia>_wb` va a la
+       casilla de su tablero de jugador con el número de su presupuesto (la primera pista de industria, estabilidad,
+       mano de obra, claves coloniales y territoriales con ese número; la que ya ocupa, si la tiene; fuera del mapa con
+       0) y `<potencia>_initiative` a la Pista de Iniciativa en su lugar del orden (Italia cuenta un lugar). Llevan
+       `ie_war` y salen al terminar la maniobra. Uno que ya puso la mesa se toma, nunca se duplica; nada en la Gran
+       Guerra ni en el tablero de la Gran Guerra (`gw.*`, de IE-7).
+    5. **Los movimientos de paz de un beligerante** durante la maniobra de su guerra (15.2, H-19): el grupo «Move» del
+       panel del lugar se muestra rechazado con la razón (marchar, ferrocarril y movimiento naval están en el espacio
+       de la guerra, encima); el problema del POST es ahora del grupo `war` (H-19) y no del `move`. En «warn» el POST
+       sigue aceptando con el aviso; el panel no lo ofrece. Las potencias fuera de la guerra y el moderador, igual.
+    6. **La paz negociada** (15.5; H-32: «negotiated (binding)»): `war_end` con `how: "negotiated"` lleva sus
+       términos: `winner` (el bando que toma opciones de tratado, o ninguno), `options` (0 a 2) y `terms` (el resto,
+       en palabras, 300 caracteres). El otro beligerante principal acepta la oferta tal cual (otros términos son una
+       contraoferta). `_finish` los escribe en `war["result"]`; la victoria de 5c da esas opciones y lleva los
+       términos en su línea del diario y en la elección del tratado. Una paz negociada sin términos sigue dando 0.
+  - **Archivos**: `games/ie/war_loose.py` (nuevo); cambios pequeños en `war_moves.py` (el contador de impulsos en
+    `advance`, la marca `reserve`, `war["j9"]`, los términos en `_end` y `_finish`, el gancho `_loose` tras cada acción,
+    al terminar una batalla terrestre y al empezar la maniobra), `war.py` (las opciones y los términos de la paz
+    negociada), `war_db.py` (`negotiate` en el panel de la guerra), `move.py` (H-19 en `_common` y en `place_info`),
+    `routers/gameplay.py` (las dos rutas de batalla libre llaman a `war_loose` primero), `ie-move.js` (el grupo
+    rechazado), `ie-war.js` (el formulario de la paz negociada), `ie-journal.js` (`ie_war_loc`).
+  - **Pruebas**: `tests/test_ie_war_loose.py` (15: la batalla libre como acción de guerra, fuera de turno en «enforce»
+    y «warn», el moderador, fuera de la maniobra y sin secuencia; la naval libre tras un movimiento naval y en la caja
+    de 15.1; K-3 con y sin `war` automático; las reservas a casa; los marcadores, con el tablero de la Gran Guerra
+    intacto y sin `war` automático; el grupo «Move» rechazado y el POST con la misma razón; los términos de la paz
+    negociada, la contraoferta y el tratado que abre). El bot de auditoría usa a veces el botón libre de batalla
+    (comprueba que gaste el presupuesto), prueba una batalla naval libre sin movimiento detrás y una paz negociada con
+    3 opciones (rechazadas) y que el marcador de presupuesto esté en su número; además ahora contesta el avance de
+    18.7.1 cuando varias unidades pueden avanzar. Navegador: en `checkIeWar` el grupo «Move» rechazado con H-19, los
+    marcadores tras la marcha y una paz negociada ofrecida con sus términos desde el panel (rotas una vez a propósito).
+  - **Preguntas abiertas** (70 a 74 en `CASTLE_IE_PREGUNTAS_MESA.md`): el momento y el alcance de K-3; la pista del
+    marcador de presupuesto; qué ata una paz negociada; dónde cabe una batalla naval en la maniobra; el grupo «Build»
+    durante la guerra (H-19 dice que no hay reclutamiento ni reacondicionamiento; aún no se oculta).
 
 ### IE-6: Fase Final, no jugadores y estabilidad (L)
 

@@ -746,11 +746,14 @@ def ie_land_battle_start(
     db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
 ):
     """A land battle action (15.2.6, 18.0): the acting power attacks dfn from att."""
+    from ..games.ie import war_loose as _wl
     game = _game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
     try:
-        r = deck_engine.ie_land_battle_start(db, game, player, data.att, data.dfn, current_user.id,
-                                             current_user.display_name)
+        # IE-5: a belligerent's battle in its war's maneuver is the war's battle action (or refused)
+        r = _wl.free_land_battle(db, game, player, data.att, data.dfn, current_user.id, current_user.display_name) \
+            or deck_engine.ie_land_battle_start(db, game, player, data.att, data.dfn, current_user.id,
+                                                current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -905,7 +908,10 @@ def ie_naval_start(game_id: int, data: IeNavalStart, faction: Optional[str] = Qu
     from ..games.ie import naval_db as _nd
     game = _game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
+    from ..games.ie import war_loose as _wl
     try:
+        # IE-5: a belligerent's naval battle in its war's maneuver comes from a naval move (or is refused)
+        _wl.free_naval_battle(db, game, player, data.space, data.against, current_user.id, current_user.display_name)
         r = _nd.start(db, game, player, data.space, data.against, data.came_from, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))

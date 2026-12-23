@@ -197,6 +197,8 @@ function render(host, info, env) {
 // pacification that may be done now; a pacification refused goes to "Not possible here".
 // info: the answer of GET /ie/move/place (or the "move" part of /ie/place/actions).
 export function movePart(info, env) {
+  // IE-5 (15.2, H-19): a belligerent in its war's maneuver moves by the war's actions (the War slot)
+  if (info && info.on && info.war_only) return { ok: 0, html: '', no: [info.war_only], wire() {} };
   const on = !!(info && info.on && ((info.units || []).length || (info.pacify && info.pacify.ok)));
   const pac = info && info.on && info.pacify;
   return {
