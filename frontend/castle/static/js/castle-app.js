@@ -275,6 +275,7 @@ qs('#login-form').addEventListener('submit', async (e) => {
 qs('#logout-btn').addEventListener('click', async () => {
   await CastleAPI.logout();
   currentUser = null;
+  if (window.I18N) I18N.account(null);
   qs('#login-email').value = '';
   qs('#login-password').value = '';
   qs('#app-shell').hidden = true;
@@ -13889,6 +13890,7 @@ function showApp() {
   if (currentUser.role === 'admin') qs('#nav-admin').hidden = false;
   // the colour scheme lives on the account, shared with the hub
   if (window.HISTheme) HISTheme.sync(currentUser.theme_pref);
+  if (window.I18N) I18N.account(currentUser.id, currentUser.lang_pref, CastleAPI.setLang);    // and the language (i18n.js)
   const pick = qs('#castle-theme');
   if (pick && window.HISTheme) {
     pick.value = HISTheme.get();

@@ -857,6 +857,7 @@ async function checkAuth() {
   updateNav();
   if (currentUser) {
     if (window.HISTheme) HISTheme.sync(currentUser.theme_pref);
+    if (!resetToken) syncLang();                    // it may reload the page, and the link's token is gone from the address by then
     refreshNavIndicators();
     _startNavPoll();
     if (!currentUser.city) _autoFillCityFromIP();   // fire-and-forget
@@ -865,6 +866,22 @@ async function checkAuth() {
   // Open whatever the address names. "/" is the landing page for guests and
   // the member's own stats when signed in.
   routeFromLocation({ initial: true });
+}
+
+// The language lives on the account, shared with CASTLE (i18n.js).
+function syncLang() {
+  if (window.I18N) I18N.account(currentUser?.id, currentUser?.lang_pref, API.users.setLang);
+}
+
+// The choice of language, in the profile and in the sign-up form.
+function _langChoice(name, onchange) {
+  const now = window.I18N ? I18N.lang : "en";
+  return `
+          <div class="theme-choice" role="radiogroup" aria-label="Language">
+            ${[["en", "English", "en"], ["es", "Español", "es"], ["zh", "简体中文", "zh-Hans"]].map(([v, t, tag]) => `
+              <label class="theme-choice-opt"><input type="radio" name="${name}" value="${v}" ${now === v ? "checked" : ""} onchange="${onchange}">
+                <span translate="no" lang="${tag}">${t}</span></label>`).join("")}
+          </div>`;
 }
 
 // ---- Login ----
@@ -881,6 +898,7 @@ async function handleLogin(e) {
     setToken(data.access_token);
     currentUser = await API.auth.me();
     if (window.HISTheme) HISTheme.sync(currentUser.theme_pref);
+    syncLang();
     updateNav();
     refreshNavIndicators();
     _startNavPoll();
@@ -943,6 +961,7 @@ function handleLogout() {
   API.auth.logout().catch(() => {});   // clear the server-side session cookie
   clearToken();
   currentUser = null;
+  syncLang();
   pendingKarmaForms = [];
   karmaVotes = {};
   currentKarmaGameId = null;
@@ -1284,7 +1303,7 @@ async function loadProfile() {
   const bdVal      = u.birth_date ? u.birth_date.split("T")[0] : "";
 
   c.innerHTML = `
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start;flex-wrap:wrap">
+    <div class="profile-grid" style="gap:1rem">
       <!-- LEFT: Bio & Profile -->
       <div>
         <div class="card">
@@ -1346,6 +1365,15 @@ async function loadProfile() {
         </div>
 
         <div class="card" style="margin-top:1rem">
+          <h3 style="margin-bottom:0.5rem">Language</h3>
+          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem">
+            The language of the pages, here and in CASTLE, and of the emails and notifications you get. Game records stay in English.
+          </p>
+          ${_langChoice("profile-lang", "setLangFromProfile(this.value)")}
+          <div id="profile-lang-result" style="margin-top:0.6rem;font-size:0.85rem;color:var(--text-muted)"></div>
+        </div>
+
+        <div class="card" style="margin-top:1rem">
           <h3 style="margin-bottom:0.5rem">Browser notifications</h3>
           <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem">
             Get a push notification on this device when something happens in a CASTLE game you're part of.
@@ -1375,6 +1403,13 @@ async function loadProfile() {
 
   // Load nearest-cities picker asynchronously
   _loadCityPicker(cityVal, tzVal, tzIanaVal);
+}
+
+function setLangFromProfile(lang) {
+  const out = el("profile-lang-result");
+  if (out) out.textContent = "Saving…";
+  // saved to the account, and then the page loads again in that language
+  window.I18N?.set(lang).then(() => { if (out) out.textContent = ""; });
 }
 
 async function setThemeFromProfile(pref) {
@@ -7132,6 +7167,15 @@ async function loadRegisterPage() {
 
       <div id="reg-alert"></div>
 
+      <!-- The language, first: choosing one shows the rest of the form in it -->
+      <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
+        <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--gold-light);margin:0 0 0.75rem">
+          🌐 Language
+        </p>
+        ${_langChoice("reg-lang", "_onRegLangChange(this.value)")}
+        <p style="color:var(--text-muted);font-size:0.78rem;margin:0.5rem 0 0">The language of the pages and of the emails we send you. You can change it later in your profile.</p>
+      </div>
+
       <!-- Block 1: Public info -->
       <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
         <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--gold-light);margin:0 0 0.75rem">
@@ -7237,7 +7281,36 @@ async function loadRegisterPage() {
       </p>
     </div>`;
 
+  _restoreRegForm();
   _loadRegisterCityPicker();
+}
+
+// Changing the language loads the page again. What is already typed waits in this tab
+// (sessionStorage) for that one load, and is taken out as it is put back.
+const _REG_KEPT = "his_reg_form";
+const _REG_FIELDS = ["reg-fname", "reg-lname", "reg-country", "reg-email", "reg-phone-prefix", "reg-phone-number", "reg-birthdate", "reg-bio"];
+let _regCity = "";       // the city to select again once the list of cities is in
+
+function _onRegLangChange(lang) {
+  if (!window.I18N) return;
+  const kept = { city: el("reg-city-select")?.value || _regCity, prefixTouched: !!el("reg-phone-prefix")?.dataset.touched };
+  _REG_FIELDS.forEach(id => { kept[id] = el(id)?.value || ""; });
+  try { sessionStorage.setItem(_REG_KEPT, JSON.stringify(kept)); } catch { /* private mode */ }
+  I18N.set(lang);
+  if (I18N.chosen() !== lang) try { sessionStorage.removeItem(_REG_KEPT); } catch { /* the same */ }   // the browser keeps no choice: no new load
+}
+
+function _restoreRegForm() {
+  let kept = null;
+  _regCity = "";
+  try { kept = JSON.parse(sessionStorage.getItem(_REG_KEPT)); sessionStorage.removeItem(_REG_KEPT); } catch { /* private mode */ }
+  if (!kept) return;
+  _REG_FIELDS.forEach(id => { if (el(id)) el(id).value = kept[id] || ""; });
+  if (kept.prefixTouched) el("reg-phone-prefix").dataset.touched = 1;
+  _onRegPrefixChange();
+  _updateRegCountryFlag(kept["reg-country"]);
+  _regCity = kept.city || "";
+  if (_regCity) _onRegCityChange({ value: _regCity });
 }
 
 async function _loadRegisterCityPicker() {
@@ -7252,6 +7325,11 @@ async function _loadRegisterCityPicker() {
       : await API.cities.nearest();
     nearest = data.nearest || [];
   } catch { /* geolocation unavailable */ }
+  if (_regCity) {                          // chosen before the page changed language
+    const city = JSON.parse(_regCity);
+    nearest = [city, ...nearest.filter(c => c.id !== city.id)].slice(0, Math.max(nearest.length, 1));
+    _regCity = "";
+  }
 
   let opts = "";
   if (!nearest.length) {
@@ -7400,6 +7478,9 @@ async function submitRegistration() {
   if (cityId)  body.city_id = parseInt(cityId, 10);
   if (bdate)   body.birth_date = bdate;
   if (bio)     body.bio = bio;
+  // for the new account and its welcome email; nothing when no language was ever chosen
+  const lang = document.querySelector('input[name="reg-lang"]:checked')?.value;
+  if (lang && (lang !== "en" || window.I18N?.chosen())) body.lang_pref = lang;
 
   const btn = document.querySelector("#register-content .btn-primary");
   if (btn) { btn.disabled = true; btn.textContent = "Submitting…"; }

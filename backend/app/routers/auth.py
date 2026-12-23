@@ -114,7 +114,7 @@ def forgot_password(request: Request, data: schemas.ForgotPassword, db: Session 
     db.add(reset_token)
     sent = True
     try:
-        send_password_reset_email(user.email, token, user.display_name)
+        send_password_reset_email(user.email, token, user.display_name, user.lang_pref)
     except Exception as e:
         sent = False
         logger.error("Unexpected error sending password reset email to %s: %s", user.email, e)

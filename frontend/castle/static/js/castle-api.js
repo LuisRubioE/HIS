@@ -278,6 +278,7 @@ async function _request0(method, path, body = null) {
       headers['X-Castle-Bundle'] = recipe.map(encodeURIComponent).join(',');
   }
   const opts = { method, headers, credentials: 'include' };
+  if (path === '/me/lang') opts.keepalive = true;      // the page reloads in the new language meanwhile (i18n.js)
   if (body !== null) opts.body = JSON.stringify(body);
   let res;
   const t0 = performance.now();
@@ -319,6 +320,7 @@ const CastleAPI = {
   readOnly: false,
   async me() { return _request('GET', '/me'); },
   async setTheme(theme_pref) { return _request('PUT', '/me/theme', { theme_pref }); },
+  async setLang(lang_pref)   { return _request('PUT', '/me/lang', { lang_pref }); },
   async login(email, password) {
     const res = await fetch('/api/auth/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

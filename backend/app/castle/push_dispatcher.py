@@ -9,13 +9,18 @@ The notification body mirrors the in-game journal (frontend formatLogEntry +
 the special-cased dice_roll / message renders). Plain-text only — push bodies
 are shown by the OS, no HTML.
 
+Each player gets it in the language of their account (app/i18n.py); the journal
+stays as it is, in English.
+
 Failures are swallowed — push must never break gameplay.
 """
 import logging
+import re
 from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from .. import i18n
 from ..push_utils import send_push_to_user, is_configured
 from . import models as castle_models
 
@@ -36,23 +41,25 @@ def _loot_item_label(deck_type: Optional[str]) -> str:
     return "card"
 
 
-def _note(d: dict) -> str:
+def _note(d: dict, own=str) -> str:
     n = (d.get("notes") or "").strip()
-    return f" — {n}" if n else ""
+    return f" — {own(n)}" if n else ""
 
 
-def _describe(action_type: str, data: dict, actor: str) -> str:
+def _describe(action_type: str, data: dict, actor: str, own=str) -> str:
+    """The body, in English. `own` gets what a person wrote (a message, a note, a
+    name), so that a translation can leave it alone."""
     d = data or {}
     fac = _fac(d.get("faction"))
 
     # ── Special renders (handled outside formatLogEntry in the frontend) ─────
     if action_type == "message":
         text = (d.get("text") or "").strip()
-        who = fac or f"[{actor}]"
-        return f"💬 {who}{(': ' + text[:140]) if text else ''}"
+        who = fac or f"[{own(actor)}]"
+        return f"💬 {who}{(': ' + own(text[:140])) if text else ''}"
 
     if action_type == "dice_roll":
-        who = fac or f"[{actor}]"
+        who = fac or f"[{own(actor)}]"
         sides = d.get("sides", "?")
         count = d.get("count", "?")
         results = d.get("results") or []
@@ -60,7 +67,7 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         res_str = ", ".join(str(r) for r in results) if results else "?"
         base = f"{who} rolled {count}d{sides}: {res_str}"
         if comment:
-            base += f" — {comment}"
+            base += f" — {own(comment)}"
         return base
 
     # ── Game lifecycle ───────────────────────────────────────────────────────
@@ -201,16 +208,16 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "play_ops":
         card = d.get("card_name") or "a card"
         ops = d.get("ops_used", "?")
-        return f"{fac} played as ops: {card} ({ops} ops){_note(d)}"
+        return f"{fac} played as ops: {card} ({ops} ops){_note(d, own)}"
     if action_type == "play_event":
         is_mand = d.get("card_type") == "mandatory"
         label = "played MANDATORY event & ops" if is_mand else "played event"
         card = d.get("card_name", "?")
         ops = d.get("ops_used")
         ops_str = f" ({ops} ops)" if ops is not None else ""
-        return f"{fac} {label}: {card}{ops_str}{_note(d)}"
+        return f"{fac} {label}: {card}{ops_str}{_note(d, own)}"
     if action_type == "discard_from_hand":
-        return f"{fac} discarded: {d.get('card_name', '?')}{_note(d)}"
+        return f"{fac} discarded: {d.get('card_name', '?')}{_note(d, own)}"
     if action_type == "tm_hc_auto_discarded":
         card = d.get("card_name", "?")
         return f"🃏 [AUTO] discarded {fac}'s 3rd HC ({card}) — 2 HC/turn limit"
@@ -243,14 +250,14 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         from_f = _fac(d.get("from_faction"))
         to_f = _fac(d.get("to_faction"))
         verb = f"gave a random {item}" if d.get("random") else f"gave a specific {item}"
-        return f"{from_f} {verb} to {to_f}{_note(d)}"
+        return f"{from_f} {verb} to {to_f}{_note(d, own)}"
     if action_type == "show_cards":
         item_type = d.get("item_type")
         item = ("treasure(s)" if item_type == "treasure"
                 else "card(s)/treasure(s)" if item_type == "mixed"
                 else "card(s)")
         how = " (full hand)" if d.get("show_type") == "hand" else ""
-        return f"{_fac(d.get('from_faction'))} privately showed {d.get('count', '?')} {item}{how}{_note(d)}"
+        return f"{_fac(d.get('from_faction'))} privately showed {d.get('count', '?')} {item}{how}{_note(d, own)}"
 
     # ── Turn flow / events ───────────────────────────────────────────────────
     if action_type == "player_passed":
@@ -272,17 +279,17 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "player_unpass":
         return f"{fac} resumed their turn"
     if action_type == "resolve_active_event":
-        return f"Active event resolved: {d.get('card_name', '?')} → {d.get('final_state', '?')}{_note(d)}"
+        return f"Active event resolved: {d.get('card_name', '?')} → {d.get('final_state', '?')}{_note(d, own)}"
 
     # ── Moderation / admin ───────────────────────────────────────────────────
     if action_type == "player_replaced":
-        return f"[MOD] replaced {fac} player: {d.get('old_user_name', '?')} → {d.get('new_user_name', '?')}"
+        return f"[MOD] replaced {fac} player: {own(d.get('old_user_name', '?'))} → {own(d.get('new_user_name', '?'))}"
     if action_type == "game_renamed":
-        return f"[MOD] renamed the table: \"{d.get('old_name', '')}\" → \"{d.get('new_name', '')}\""
+        return f"[MOD] renamed the table: \"{own(d.get('old_name', ''))}\" → \"{own(d.get('new_name', ''))}\""
     if action_type == "game_restored":
         return "[ADMIN] restored this game from the trash"
     if action_type == "moderator_added":
-        return f"[MOD] added {d.get('new_user_name', '?')} as the moderator"
+        return f"[MOD] added {own(d.get('new_user_name', '?'))} as the moderator"
     if action_type == "admin_move_card":
         ff = f" ({d.get('from_faction', '').upper()})" if d.get("from_faction") else ""
         tf = f" ({d.get('to_faction', '').upper()})" if d.get("to_faction") else ""
@@ -443,17 +450,17 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "diplomacy_round_ended":
         return f"🤝 {_fac(d.get('faction'))} ended their diplomatic round"
     if action_type == "diplomacy_proposal_sent":
-        return f"🤝 {_fac(d.get('from_faction'))} → {_fac(d.get('to_faction'))}: {(d.get('text') or '').strip()[:160]}"
+        return f"🤝 {_fac(d.get('from_faction'))} → {_fac(d.get('to_faction'))}: {own((d.get('text') or '').strip()[:160])}"
     if action_type == "diplomacy_self_announce":
-        return f"📢 {_fac(d.get('from_faction'))} announces: {(d.get('text') or '').strip()[:160]}"
+        return f"📢 {_fac(d.get('from_faction'))} announces: {own((d.get('text') or '').strip()[:160])}"
     if action_type == "diplomacy_proposal_accepted":
-        return f"✅ {_fac(d.get('to_faction'))} accepted {_fac(d.get('from_faction'))}'s proposal: {(d.get('text') or '').strip()[:140]}"
+        return f"✅ {_fac(d.get('to_faction'))} accepted {_fac(d.get('from_faction'))}'s proposal: {own((d.get('text') or '').strip()[:140])}"
     if action_type == "diplomacy_proposal_declined":
-        return f"❌ {_fac(d.get('to_faction'))} declined {_fac(d.get('from_faction'))}'s proposal: {(d.get('text') or '').strip()[:140]}"
+        return f"❌ {_fac(d.get('to_faction'))} declined {_fac(d.get('from_faction'))}'s proposal: {own((d.get('text') or '').strip()[:140])}"
     if action_type == "diplomacy_proposal_added_by_mod":
-        return f"🤝 [MOD] added agreement {_fac(d.get('from_faction'))} ↔ {_fac(d.get('to_faction'))}: {(d.get('text') or '').strip()[:140]}"
+        return f"🤝 [MOD] added agreement {_fac(d.get('from_faction'))} ↔ {_fac(d.get('to_faction'))}: {own((d.get('text') or '').strip()[:140])}"
     if action_type == "diplomacy_proposal_edited_by_mod":
-        return f"🤝 [MOD] edited diplomacy text: \"{(d.get('old_text') or '')[:60]}\" → \"{(d.get('new_text') or '')[:60]}\""
+        return f"🤝 [MOD] edited diplomacy text: \"{own((d.get('old_text') or '')[:60])}\" → \"{own((d.get('new_text') or '')[:60])}\""
 
     # ── Toggle changes ───────────────────────────────────────────────────────
     if action_type == "toggle_activated":
@@ -543,6 +550,26 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     return f"{who} {action_type.replace('_', ' ')}"
 
 
+def _describe_in(lang: str, game, entry, actor: str) -> str:
+    """The body in the player's language. What people wrote is out of the text while
+    it is translated and goes back untouched."""
+    kept = []
+
+    def own(s):
+        kept.append(str(s))
+        return f"{i18n.P}{len(kept) - 1}{i18n.Q}"
+
+    scopes = i18n.castle_scopes(game.game_type_code)
+    out = "\n".join(i18n.text(lang, line, scopes) for line in
+                    _describe(entry.action_type, entry.action_data or {}, actor, own).split("\n"))
+    for f in {p.faction for p in game.players if p.faction}:          # [FRANCE] → [FRANCIA]
+        name = f.replace("_", " ").title()
+        there = i18n.text(lang, name, scopes)
+        if there != name:
+            out = re.sub(rf"\b{re.escape(f.upper())}\b", lambda m: there.upper(), out)
+    return re.sub(f"{i18n.P}(\\d+){i18n.Q}", lambda m: kept[int(m[1])], out)
+
+
 def dispatch_castle_push(
     db: Session,
     game: castle_models.CastleGame,
@@ -554,7 +581,8 @@ def dispatch_castle_push(
         return
     try:
         title = f"CASTLE — {game.name}"
-        body  = _describe(entry.action_type, entry.action_data or {}, entry.user_name or "Someone")
+        actor = entry.user_name or "Someone"
+        body  = _describe(entry.action_type, entry.action_data or {}, actor)
         url   = f"/castle/games/{game.id}"
 
         # Targets: every player+moderator in the game with a user_id,
@@ -575,7 +603,8 @@ def dispatch_castle_push(
 
         for uid in target_user_ids:
             try:
-                delivered = send_push_to_user(db, uid, title=title, body=body, url=url, commit=False)   # never commit a game command half way
+                delivered = send_push_to_user(db, uid, title=title, body=body, url=url, commit=False,   # never commit a game command half way
+                                              localize=lambda lang: (title, _describe_in(lang, game, entry, actor)))
                 logger.info("  → user_id=%s delivered=%s", uid, delivered)
             except Exception as e:
                 logger.warning("CASTLE push to user_id=%s failed: %s", uid, e)

@@ -162,6 +162,10 @@ class User(Base):
     # "light" or "dark" pin it. Boards and maps keep their parchment either way.
     theme_pref = Column(String(8), default="auto", nullable=False, server_default="auto")
 
+    # Language of the pages, the notifications and the emails: "en", "es" or "zh".
+    # Empty: never chosen (English, and a browser's own choice is kept).
+    lang_pref = Column(String(8), nullable=True)
+
     # Bumped to revoke all outstanding JWTs for this user (logout-everywhere /
     # password change). Tokens carry the version they were issued under and are
     # rejected when it no longer matches.
@@ -552,6 +556,7 @@ class PendingRegistration(Base):
     reviewed_by_id  = Column(Integer, ForeignKey("users.id"), nullable=True)
     reviewed_at     = Column(DateTime(timezone=True), nullable=True)
     ip_address      = Column(String(45), nullable=True)
+    lang_pref       = Column(String(8), nullable=True)   # goes to the new account (User.lang_pref)
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
 
     city_obj     = relationship("City", foreign_keys=[city_id], lazy="joined")

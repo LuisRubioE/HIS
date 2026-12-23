@@ -97,6 +97,7 @@ def submit_registration(
         birth_date=data.birth_date,
         bio=data.bio,
         ip_address=ip,
+        lang_pref=data.lang_pref,
     )
     db.add(reg)
     db.flush()  # get reg.id before commit
@@ -194,6 +195,7 @@ def review_registration(
             birth_date=reg.birth_date,
             bio=bio,
             city_id=reg.city_id,
+            lang_pref=reg.lang_pref,
             is_active=True,
             role=models.UserRole.player,
         )
@@ -232,7 +234,7 @@ def review_registration(
         set_password_url = f"{app_url}/?reset_token={token_str}"
         sent = True
         try:
-            send_welcome_email(email, f"{first_name} {last_name}", set_password_url)
+            send_welcome_email(email, f"{first_name} {last_name}", set_password_url, reg.lang_pref)
         except Exception as e:
             sent = False
             logger.error("Failed to send welcome email to %s: %s", email, e)

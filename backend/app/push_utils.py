@@ -13,12 +13,12 @@ import os
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Optional
 
 from sqlalchemy.orm import Session
 from pywebpush import webpush, WebPushException
 
-from . import models
+from . import i18n, models
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +61,18 @@ def _send_one(sub: models.PushSubscription, payload: dict) -> tuple[bool, Option
         return False, None
 
 
+def _in_their_language(db: Session, user_id: int, title: str, body: str, localize) -> tuple[str, str]:
+    """The title and body for a member who chose another language; the English if anything fails."""
+    try:
+        lang = db.query(models.User.lang_pref).filter(models.User.id == user_id).scalar()
+        if not lang or lang == "en":
+            return title, body
+        return localize(lang) if localize else (i18n.text(lang, title), i18n.text(lang, body))
+    except Exception as e:
+        logger.warning("Push to user_id=%s goes in English: %s", user_id, e)
+        return title, body
+
+
 def send_push_to_user(
     db: Session,
     user_id: int,
@@ -68,6 +80,7 @@ def send_push_to_user(
     body: str,
     url: Optional[str] = None,
     commit: bool = True,
+    localize: Optional[Callable[[str], tuple[str, str]]] = None,
 ) -> int:
     """Send a push to every active subscription of a user.
     Auto-purges subscriptions that return 404/410. Returns the count delivered.
@@ -77,6 +90,9 @@ def send_push_to_user(
     command, closed the command half way: the values worked out at commit
     (castle/derived.py: VP, an automatic victory) ran before the rest of the
     command, which the journal then showed out of order (14 Dec 2026).
+
+    title and body are English; a member who chose another language gets
+    localize(lang) → (title, body), by default the hub's dictionary (i18n.py).
     """
     if not is_configured():
         logger.warning("Push not configured (VAPID env vars missing). Skipping.")
@@ -88,6 +104,7 @@ def send_push_to_user(
     if not subs:
         return 0
 
+    title, body = _in_their_language(db, user_id, title, body, localize)
     payload = {"title": title, "body": body}
     if url:
         payload["url"] = url

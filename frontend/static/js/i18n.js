@@ -7,7 +7,7 @@
 // an inline tag, {1?a|b} a when the expression is not empty, else b).
 (function () {
   'use strict';
-  var KEY = 'his_lang', LANGS = { en: 'English', es: 'Español', zh: '简体中文' }, HTML_LANG = { en: 'en', es: 'es', zh: 'zh-Hans' };
+  var KEY = 'his_lang', HTML_LANG = { en: 'en', es: 'es', zh: 'zh-Hans' };
   var isPage = typeof window !== 'undefined' && typeof document !== 'undefined';
 
   // ── the texts (pure: node tests use it too) ───────────────────────────────
@@ -119,29 +119,54 @@
   if (!isPage) { module.exports = { Book: Book, norm: norm }; return; }
 
   // ── the choice ────────────────────────────────────────────────────────────
-  function get() { try { var v = localStorage.getItem(KEY); return LANGS[v] ? v : 'en'; } catch (e) { return 'en'; } }
+  function chosen() { try { var v = localStorage.getItem(KEY); return HTML_LANG[v] ? v : null; } catch (e) { return null; } }      // null: nobody chose here
+  function get() { return chosen() || 'en'; }
   function store(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } }
   var lang = get(), book = new Book(), root = document.documentElement, castle = /^\/castle(\/|$)/.test(location.pathname);
-  function set(v, quiet) {
-    if (!LANGS[v] || v === get()) return;
-    store(v);
-    if (!quiet) document.dispatchEvent(new CustomEvent('his-lang', { detail: v }));
-    setTimeout(function () { location.reload(); }, quiet ? 0 : 400);      // time for the account to be told
+  // Someone chose `v`: the page loads again in it, once the account (if there is one) has it
+  function set(v) {
+    if (!HTML_LANG[v] || v === get()) return Promise.resolve();
+    store(v); keep(WAIT, (me ? me.id : '') + ':' + v);
+    var again = function () { if (get() === v) location.reload(); again = function () {}; };      // nothing kept (private mode): no use
+    setTimeout(function () { again(); }, 5000);                    // the save is taking too long: the next page tries again
+    return tell(v).then(function () { again(); });
   }
-  function pickers() {
-    document.querySelectorAll('select[data-lang-pick]').forEach(function (sel) {
-      if (sel.dataset.wired) return; sel.dataset.wired = '1';
-      Object.keys(LANGS).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = LANGS[k]; o.lang = HTML_LANG[k]; sel.appendChild(o); });
-      sel.value = lang; sel.setAttribute('translate', 'no');
-      sel.addEventListener('change', function () { set(sel.value); });
-    });
+
+  // The account keeps the choice too (users.lang_pref; null: never chose). A choice made here waits in WAIT,
+  // "<user id>:<lang>" (no id: made before signing in), until the account has it: while it waits the account's
+  // older answer does not undo it, and it is sent again on the next page if the save was lost with this one.
+  var WAIT = KEY + '_unsaved', me = null;
+  function keep(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function tell(v) {
+    if (!me) return Promise.resolve();
+    var mine = me.id + ':' + v;
+    return Promise.resolve(me.save(v)).then(function () { if (waiting() === mine || waiting() === ':' + v) keep(WAIT, null); }, function () { /* the next page tries again */ });
+  }
+  function waiting() { try { return localStorage.getItem(WAIT) || ''; } catch (e) { return ''; } }
+  // After sign-in (and with no id after signing out): the account's choice, and how to save one, which must survive a reload.
+  function account(id, saved, save) {
+    me = id ? { id: String(id), save: save } : null; if (!me) return;
+    var w = /^(\d*):(\w+)$/.exec(waiting());
+    if (w && w[2] === get() && w[2] !== saved && (w[1] === me.id || !w[1] && !saved)) { tell(w[2]); return; }
+    keep(WAIT, null);
+    sync(saved);
+  }
+  // The page takes the account's language and reloads, at most once in a tab for one choice: window.name lives through
+  // the reload, and a second reload for the same choice needs the browser to have held it in between.
+  function sync(v) {
+    if (!HTML_LANG[v]) return;                         // never chose: the browser's language stays
+    var tag = 'his-lang:' + v;
+    if (v === get()) { if (window.name === tag) window.name = ''; return; }
+    if (window.name === tag) return;
+    store(v); if (get() !== v) return;                 // nothing is kept here (private mode): no use reloading
+    window.name = tag;
+    setTimeout(function () { location.reload(); }, 0);
   }
   var api = window.I18N = {
     lang: lang, set: set, t: function (s) { return lang === 'en' ? s : book.text(String(s)); },
-    sync: function (v) { if (v && LANGS[v] && v !== get()) set(v, true); },       // the account's choice after sign-in
+    chosen: chosen, sync: sync, account: account,
     game: function () {}, protect: function () {},
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pickers); else pickers();
   if (lang === 'en') return;
   root.lang = HTML_LANG[lang];
 

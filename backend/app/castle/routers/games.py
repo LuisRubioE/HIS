@@ -4,7 +4,7 @@ CASTLE game management — create, list, get, log, and all game-level actions.
 from ..rng import rng_for
 import logging
 from datetime import datetime, timezone, timedelta
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -56,6 +56,7 @@ def castle_me(current_user: his_models.User = Depends(get_castle_user)):
         "display_name": current_user.display_name,
         "role": current_user.role,
         "theme_pref": current_user.theme_pref or "auto",
+        "lang_pref": current_user.lang_pref,
     }
 
 
@@ -75,6 +76,22 @@ def castle_set_theme(
     current_user.theme_pref = data.theme_pref
     db.commit()
     return {"theme_pref": current_user.theme_pref}
+
+
+class LangIn(BaseModel):
+    lang_pref: Literal["en", "es", "zh"]
+
+
+@router.put("/me/lang")
+def castle_set_lang(
+    data: LangIn,
+    current_user: his_models.User = Depends(get_castle_user),
+    db: Session = Depends(get_db),
+):
+    """Save the player's language, shared with the hub (pages, notifications, emails)."""
+    current_user.lang_pref = data.lang_pref
+    db.commit()
+    return {"lang_pref": current_user.lang_pref}
 
 
 @router.get("/users", response_model=List[CastleUserOut])
