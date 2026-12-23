@@ -2,10 +2,27 @@
 bot (tests/ie_audit.py) through the players' routes, the sequence in "enforce",
 with no deadlock, no menu option refused (the builds of IE-2a, the moves of IE-4 and the wars
 of IE-5 too), no illegal play accepted and no hand in the public sequence."""
+import hashlib
+import itertools
 import random
 
+import pytest
+
+from app.castle import rng as RNG
 from tests import ie_audit
 from tests.seeding import FACTIONS
+
+SEED_TAG = "ie-audit-1"
+
+
+@pytest.fixture(autouse=True)
+def _fixed_dice(monkeypatch):
+    """The server's dice from fixed seeds: the bot's random source was fixed already, but each
+    game's seed came from `secrets`, so the counts asserted below (a naval move, five builds)
+    held in some runs and not in others (23 Dec 2026: 2 failures in 4 runs on the same commit)."""
+    n = itertools.count()
+    monkeypatch.setattr(RNG, "new_seed",
+                        lambda: hashlib.sha256(f"{SEED_TAG}:{next(n)}".encode()).digest()[:RNG.SEED_BYTES])
 
 
 def test_the_bot_plays_three_turns_with_no_finding(client, users):

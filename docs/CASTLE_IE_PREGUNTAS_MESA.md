@@ -1,4 +1,4 @@
-# Imperial Elegy: preguntas de reglas para la mesa (87)
+# Imperial Elegy: preguntas de reglas para la mesa (97)
 
 Reunidas el 23 de diciembre de 2026 a partir de lo que ya aplica CASTLE (fases IE-1 a IE-8). Cada pregunta
 dice la **lectura que el servidor aplica hoy**. Todas son blandas: avisan, no impiden, salvo que el moderador
