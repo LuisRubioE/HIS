@@ -387,7 +387,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
       de pérdidas navales del servidor podía ser rechazado por la propia comprobación (un acorazado menor antes
       que una escuadra jugadora completa). `naval.auto_plan` ahora busca el primer reparto que la comprobación
       acepta. Si ninguno cumple las dos reglas de 19.6, el plan del servidor deja de exigir la mayoría en
-      acorazados y nunca deja de tomar la pérdida (P3; pregunta 100).
+      acorazados y nunca deja de tomar la pérdida (P3; pregunta 109).
     - *9.4, casos grabados por fase.* `make_cases --ie-seq --ie-case war|naval|italy|crisis|gw`:
       `ie_seq_war.json`, `ie_seq_naval.json`, `ie_seq_italy.json`, `ie_seq_crisis.json` y `ie_seq_gw.json`.
       `ie_scripted_3turns.json` y `ie_seq_3turns.json` no cambian y se repiten idénticos.
@@ -397,7 +397,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
       En el navegador, `checkIeReadyGate` y `checkIeClocks` en `e2e/castle/smoke.test.js`. En las pruebas
       (`conftest.py`, variable `CASTLE_IE_READY_GATE=off`) una partida nace sin la puerta, para las pruebas
       que cierran la Diplomacia directamente; `new_game("ie", ie_ready_gate=True)` la deja encendida.
-    - *Preguntas abiertas:* 98 a 100 en `docs/CASTLE_IE_PREGUNTAS_MESA.md`.
+    - *Preguntas abiertas:* 107 a 109 en `docs/CASTLE_IE_PREGUNTAS_MESA.md`.
 
 ### IE-2: las acciones de CP en paz que son comprobaciones puras (L)
 

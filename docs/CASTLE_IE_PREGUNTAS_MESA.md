@@ -202,13 +202,13 @@ sección 8.
     si hay barcos enemigos en el Atlántico Norte (29.1.1), y eso sí lo hace el servidor.
 
 <!-- agent C -->
-98. **La puerta de «Listo» de la Diplomacia (11.1):** como en TM, los anuncios empiezan cuando todos los
+107. **La puerta de «Listo» de la Diplomacia (11.1):** como en TM, los anuncios empiezan cuando todos los
     jugadores menos uno dicen «Listo». Una potencia sin jugador no cuenta (con cinco jugadores bastan cuatro).
     Los anuncios siguen el orden del panel de Diplomacia (Alemania, Reino Unido, Francia, Austria, Rusia,
     Otomanos). ¿Es ese el orden de turno de 11.1, o cambia con el orden de impulsos de 4.3?
-99. **Diez minutos de Diplomacia (nota de 11.2, B-8):** el moderador ve el tiempo de negociación del turno junto a
+108. **Diez minutos de Diplomacia (nota de 11.2, B-8):** el moderador ve el tiempo de negociación del turno junto a
     sus relojes, y nada se corta. ¿Quiere la mesa un aviso al llegar a los diez minutos, o basta con verlo?
-100. **Pérdidas navales, 19.6:** la mayoría de las pérdidas en acorazados «mientras puedan» choca con «un barco no
+109. **Pérdidas navales, 19.6:** la mayoría de las pérdidas en acorazados «mientras puedan» choca con «un barco no
     jugador solo se elimina cuando los barcos jugadores están reducidos». Ejemplo: un acorazado menor reducido junto
     a escuadras jugadoras completas y una pérdida que tomar. Ningún reparto cumple las dos. Hoy el jugador que reparte
     a mano se ve rechazado, y el plan del servidor (un lado sin jugador, o sin respuesta) deja de exigir la mayoría y
