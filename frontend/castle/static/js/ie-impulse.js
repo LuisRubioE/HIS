@@ -8,8 +8,8 @@
 //
 // The page passes in its own API object and toast (one module instance each).
 
-import { influenceRows } from './ie-influence.js?v=1';
-import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=1';
+import { influenceRows } from './ie-influence.js?v=2';
+import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=2';
 import { endChoicesBlock } from './ie-endphase.js?v=1';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

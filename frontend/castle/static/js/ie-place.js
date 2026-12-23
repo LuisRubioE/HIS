@@ -12,9 +12,9 @@
 // only lays them out. The server judges every option (P1); the page decides nothing.
 // A game without the sequence, the moderator and an observer get nothing here.
 
-import { buildPart } from './ie-build.js?v=1';
-import { influencePart } from './ie-influence.js?v=1';
-import { movePart } from './ie-move.js?v=1';
+import { buildPart } from './ie-build.js?v=2';
+import { influencePart } from './ie-influence.js?v=2';
+import { movePart } from './ie-move.js?v=2';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POWERS = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
