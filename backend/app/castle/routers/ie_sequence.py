@@ -7,6 +7,8 @@ docs/CASTLE_IE_REGLAS_DISENO.md, sections 5 and 7).
   POST /games/{id}/ie/action          {kind, args}: one action of the menu
   GET  /games/{id}/ie/place/menu      ?place=: the actions of one place of the boards (IE-2b, the map's panel)
   GET  /games/{id}/ie/place-options   ?place=: what the acting power may do there (IE-2a: the builds)
+  GET  /games/{id}/ie/place/actions   ?place=: the map's place panel in one answer: moves, builds and
+                                     influence of that place (games/ie/place_panel.py)
   POST /games/{id}/ie/seq/switch      the moderator: the sequence on or off, the rule groups' modes
   GET  /games/{id}/ie/loc?power=     IE-3, read only: the flashpoints, and a power's LoC (games/ie/loc.py)
 """
@@ -99,6 +101,22 @@ def ie_place_options(game_id: int, place: str = Query(..., min_length=1, max_len
     c = IEA.Ctx(db, game, player, current_user.id, current_user.display_name,
                 acting.is_moderator(game, current_user.id))
     return IEA.place_options(c, place)
+
+
+@router.get("/games/{game_id}/ie/place/actions")
+def ie_place_actions(game_id: int, place: str = Query(..., min_length=1, max_length=80),
+                     faction: Optional[str] = Query(None), db: Session = Depends(get_db),
+                     current_user: his_models.User = Depends(get_castle_user)):
+    """The map's place panel in one request: /ie/move/place, /ie/place-options and
+    /ie/place/menu together, each part as its own route gives it (read only)."""
+    from ..games.ie import place_panel as PANEL
+    game = _ie_game(db, game_id, current_user)
+    if not IESEQ.on(game):
+        return {"on": False}
+    player = _player(db, game, current_user, faction)
+    c = IEA.Ctx(db, game, player, current_user.id, current_user.display_name,
+                acting.is_moderator(game, current_user.id))
+    return PANEL.panel(c, place)
 
 
 class IeActionIn(BaseModel):

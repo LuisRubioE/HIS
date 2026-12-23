@@ -181,7 +181,7 @@ function _spendRow(o, act) {
   if (hi > lo) {
     input = document.createElement('input');
     input.type = 'number'; input.min = String(lo); input.max = String(hi); input.value = String(lo);
-    input.style.width = '3.2em';
+    input.style.cssText = 'width:4.2rem;padding:.15rem .3rem;text-align:center';   // the number readable beside its arrows
     input.setAttribute('aria-label', `${o.label}: CP`);
   }
   const cpLabel = document.createElement('span');

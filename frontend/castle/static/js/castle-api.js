@@ -662,6 +662,11 @@ const CastleAPI = {
     const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
     return _request('GET', `/games/${gameId}/ie/place-options${q}`);
   },
+  // The map's place panel in one request: moves, builds and influence of a place (ie-place.js)
+  async iePlaceActions(gameId, place, faction = null) {
+    const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+    return _request('GET', `/games/${gameId}/ie/place/actions${q}`);
+  },
   // IE-8: the VP breakdown and the moderator's "set the track" (castle/routers/ie_vp.py)
   async ieVpView(gameId) {
     return _request('GET', `/games/${gameId}/ie/vp`);

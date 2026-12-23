@@ -5,7 +5,8 @@ that the server accepts, or a hand that leaks. The skeleton of phase IE-1: it pl
 and passes; IE-2b places and removes influence and diplomacy, works the MPIT, makes
 and breaks minor alliances and takes Austria's special actions (all in "enforce");
 IE-2a makes it build (recruit, fleets, forts, EFs) from its menu and from
-the map's place panel; IE-5 will make it declare wars.
+the map's place panel (read as the page reads it, GET /ie/place/actions, against each
+part's own route); IE-5 will make it declare wars.
 
     cd backend && python -m tests.ie_audit --games 2 --turns 3 [--seed 1] [--synthetic]
 
@@ -207,8 +208,20 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if t in _pieces and k > int(_pieces[t].get("count") or 1):
                 find("INVARIANT", f"{k} {t} on the map, {_pieces[t].get('count') or 1} in the counter mix")
 
+    def panel(f, place, part):
+        """The map's place panel as the page asks for it now, in one request (GET
+        /ie/place/actions): its part must be that part's own route's answer (P1)."""
+        q = {"faction": f, "place": place}
+        both = call(seat[f], "GET", f"/games/{gid}/ie/place/actions", params=q).json()
+        route = {"build": "place-options", "move": "move/place"}[part]
+        own = call(seat[f], "GET", f"/games/{gid}/ie/{route}", params=q).json()
+        stats["panel_reads"] += 1
+        if both.get("on") and both.get(part) != own:
+            find("MENU", f"{f}: the place panel's {part} at {place} is not /ie/{route}'s own answer")
+        return own
+
     def place_options(f, place):
-        return call(seat[f], "GET", f"/games/{gid}/ie/place-options", params={"faction": f, "place": place}).json()
+        return panel(f, place, "build")
 
     def build(f, m):
         """IE-2a: a build from the menu, or from a space's panel (the map), the same verdict."""
@@ -282,7 +295,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         if not places:
             return False
         place = rnd.choice(places)
-        info = call(seat[f], "GET", f"/games/{gid}/ie/move/place", params={"faction": f, "place": place}).json()
+        info = panel(f, place, "move")
         if info.get("pacify") and info["pacify"]["ok"] and info["pacify"]["cp"] <= left and rnd.random() < 0.3:
             take(f, info["pacify"])
             stats["pacify"] += 1
