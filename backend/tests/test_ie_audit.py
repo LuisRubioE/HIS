@@ -46,3 +46,23 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     # declaration and its first choices are asked for here; test_ie_war.py plays each step
     assert stats.get("wars", 0) >= 1 and stats.get("war_probes", 0) >= 1, dict(stats)
     assert sum(v for k, v in stats.items() if k.startswith("war_choice:")) >= 1, dict(stats)
+
+
+def test_the_bot_detonates_the_great_war_and_plays_a_gw_turn_with_no_finding(client, users):
+    """IE-7: the Great War forced (detonated from the Great War box), the Outbreak's choices
+    answered from the GW panel (a wrong answer refused first), GW turn 0's Maneuver Step played
+    with IE-5b's war actions and the GW actions, its Winter, up to GW turn 1: no finding."""
+    seat = {f: f"p{i + 1}" for i, f in enumerate(FACTIONS["ie"])}
+
+    def api(who, method, path, **kw):
+        return client.request(method, f"/api/castle{path}",
+                              headers={"Authorization": f"Bearer {users[who]['token']}"}, **kw)
+
+    gid = ie_audit.new_game(api, users, seat, name="ie audit gw pytest")
+    findings: list = []
+    stats = ie_audit.play(api, gid, 0, random.Random(5), findings, seat, max_steps=600, gw_turns=1)
+    assert findings == [], findings
+    assert stats.get("gw_turns") == 1 or stats.get("gw_over"), stats
+    assert sum(v for k, v in stats.items() if k.startswith("choice:gw_")) >= 1, stats
+    assert sum(v for k, v in stats.items() if k.startswith("war:")) >= 3, stats
+    assert stats.get("gw_views", 0) >= 2, stats

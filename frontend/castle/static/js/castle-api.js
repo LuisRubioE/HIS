@@ -695,6 +695,10 @@ const CastleAPI = {
       + `${to ? `&to=${encodeURIComponent(to)}` : ''}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
     return _request('GET', `/games/${gameId}/ie/move/targets${q}`);
   },
+  // IE-7: the crisis and the Great War panel (ie-gw.js; castle/routers/ie_gw.py)
+  async ieGwPanel(gameId, faction = null) {
+    return _request('GET', `/games/${gameId}/ie/gw/panel${faction ? `?faction=${encodeURIComponent(faction)}` : ''}`);
+  },
   // IE-5b: the war's maneuver on the map (ie-war-moves.js; castle/routers/ie_war_moves.py)
   async ieWar(gameId, faction = null) {
     return _request('GET', `/games/${gameId}/ie/war${faction ? `?faction=${encodeURIComponent(faction)}` : ''}`);

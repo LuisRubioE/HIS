@@ -39,6 +39,8 @@ const BY_LEVEL = {
     'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end',
     // IE-5a/5c: a war declared, its choices, its steps and its peace (games/ie/war.py)
     'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over',
+    // IE-7: the crisis roll, the Great War's steps, its choices and actions, the trenches, surrenders, its end (gw_db.py)
+    'ie_gw_crisis', 'ie_gw_step', 'ie_gw_choice', 'ie_gw_action', 'ie_gw_trench', 'ie_gw_surrender', 'ie_gw_over',
     // the results of battles and of Alliance Resolution, Industrialization
     'ie_land_battle', 'ie_land_battle_done', 'ie_naval_battle', 'ie_naval_done', 'ie_alliance_resolved',
     'ie_industrialization_roll',
@@ -70,6 +72,7 @@ const BY_LEVEL = {
     'ie_naval_losses', 'ie_naval_retreat',
     'ie_alliance_resolution_start', 'ie_alliance_resolution_done', 'ie_alliance_tie',
     'ie_card_deals', 'ie_cards_drawn', 'ie_prep_stability',
+    'ie_gw_warning',
   ],
   [ALL]: [
     'system', 'rng_committed', 'rng_revealed', 'variables_updated', 'hand_sizes_from_map', 'setup_repaired',

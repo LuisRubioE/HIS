@@ -44,6 +44,8 @@ game_variables.ie_rules:
           the VP track, "enforce" also moves the VP markers. Not in DEFAULT_RULES either
   war     IE-5a/5c (war.py, war_db.py): declaring a war (12.17.1, 13.0 to 13.4), its aim
           and targets. Not in DEFAULT_RULES either (mode() reads "warn")
+  gw      IE-7 (gw.py, gw_db.py): the crisis roll, the Great War's own rules (trenches, the
+          GW actions, surrenders). Not in DEFAULT_RULES either (mode() reads "warn")
 and two table settings: saved_card (IE-R20) and the prep discard window (IE-R21).
 """
 import copy
@@ -53,7 +55,7 @@ ORDER = ("germany", "uk", "france", "austria", "russia", "ottoman")       # 4.3
 PHASES = ("prep", "diplomacy", "action", "end")
 KEY = "ie_seq"
 RULES_KEY = "ie_rules"
-GROUPS = ("order", "cp", "influence", "build", "vp", "move", "war")
+GROUPS = ("order", "cp", "influence", "build", "vp", "move", "war", "gw")
 MODES = ("off", "warn", "enforce")
 VERSION = 1
 
@@ -74,8 +76,11 @@ DEFAULT_RULES = {"order": "warn", "cp": "warn", "build": "warn", "saved_card": "
 #          units into an uncontrolled space places its pacification marker
 #   war    IE-5: what a war does by itself (a naval battle that starts on entering a box
 #          with enemies, the end of a war's maneuver, the peace's automatic steps)
+#   gw     IE-7: what the Great War does by itself (a crisis that detonates it, the Outbreak's
+#          steps, the GW cards dealt, the budgets, the turn order, the move from step to step and
+#          to the next GW turn, the surrenders); without it the moderator carries it on (gw_step)
 AUTO_KEY = "ie_auto"
-AUTO = ("end", "move", "war")
+AUTO = ("end", "move", "war", "gw")
 
 
 def auto(gv: Optional[dict], feature: str) -> bool:

@@ -12,6 +12,7 @@ import { influenceRows } from './ie-influence.js?v=2';
 import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=2';
 import { endChoicesBlock } from './ie-endphase.js?v=2';
 import { warBlock } from './ie-war.js?v=1';
+import { gwBlock } from './ie-gw.js?v=1';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
@@ -19,7 +20,8 @@ const MODES = ['off', 'warn', 'enforce'];
 const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances', build: 'Building (recruit, fleets, forts, EFs)',
   move: 'Movement and pacification',
   war: 'War: the declaration, the maneuver, the peace',
-  vp: 'VP when the rules score (warn: journal; enforce: the VP track)' };
+  vp: 'VP when the rules score (warn: journal; enforce: the VP track)',
+  gw: 'The Crisis and the Great War (trenches, GW actions, surrenders)' };
 
 let _busy = false;
 export const ieImpulseBusy = () => _busy;
@@ -75,7 +77,7 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   head.className = 'text-sm';
   const lines = [];
   if (seq.great_war) {
-    lines.push('<span class="text-muted">The Great War: the sequence waits for its own phase (IE-7).</span>');
+    lines.push('<span class="text-muted">The Great War: the sequence of play stands still; the Great War panel below runs its own (IE-7).</span>');
   } else {
     const w0 = seq.waiting || {};
     lines.push(`<strong>Turn ${ESC(st.turn)} · ${ESC(w0.phase || CAP(st.phase))}</strong>`);
@@ -103,6 +105,9 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
       isModerator, isObserver, run });
     if (war) box.appendChild(war);
   }
+  // IE-7: the crisis roll (World Tension at 5) and the Great War's own sequence (ie-gw.js)
+  const gwb = await gwBlock({ api, gameId, faction, isModerator, isObserver, run });
+  if (gwb) box.appendChild(gwb);
 
   if (isModerator) {
     box.appendChild(_moderatorControls(seq, (rules, on) => run(() => api.ieSeqSwitch(gameId, on, rules), 'Sequence updated')));
@@ -243,7 +248,8 @@ function _moderatorControls(seq, apply) {
   const auto = {};
   for (const [k, t] of [['end', 'The End Phase by itself (ports, excess armies, independence...)'],
     ['move', 'Moves from the map only (no declared moves); builds place pacification markers'],
-    ['war', 'Wars by themselves (naval battles on entering a box, the end of the maneuver, the peace)']]) {
+    ['war', 'Wars by themselves (naval battles on entering a box, the end of the maneuver, the peace)'],
+    ['gw', 'The Great War by itself (a crisis detonates it; the Outbreak, budgets, order, steps and GW turns)']]) {
     const a = document.createElement('label');
     a.className = 'text-sm';
     const c = document.createElement('input');

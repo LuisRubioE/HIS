@@ -456,6 +456,7 @@ def new_game(gv: dict, turn: int) -> dict:
 
 def waiting(db, game) -> Optional[dict]:
     if not on(game):
-        return None
+        from . import gw_db as _gw              # IE-7: the Great War's own sequence, where it runs
+        return _gw.waiting(db, game) if game is not None and game.game_type_code == "ie" else None
     st = sync_probe(db, game, get(game))
     return SEQ.waiting(st, home_pending(db, game), diplomacy_who(db, game), end_who(db, game))

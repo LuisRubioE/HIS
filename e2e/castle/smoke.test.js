@@ -847,6 +847,37 @@ async function checkIeWar(page) {
     .waitFor({ timeout: 20000 });
 }
 
+// IE-7: the Great War panel (ie-gw.js), in the game serve.py seeds in the Great War's Outbreak.
+// The panel shows the Outbreak, the alliances as the server joined them, and the by-hand
+// checklist; Germany's choice of its alliance's order is in the choices form (the Entente's is
+// not Germany's to see); picking Austria-Hungary first, the server takes it (secret: the
+// journal says "(secret)") and the panel goes on waiting for the Entente.
+async function checkIeGw(page) {
+  const gid = M.games.ie_gw.id;
+  const panel = page.locator('.ie-impulse .ie-gw');
+  await panel.locator('.ie-gw-stage[data-stage="outbreak"]').first().waitFor({ timeout: 20000 });
+  assert.match(await panel.locator('.ie-gw-summary').innerText(), /Triple Alliance: Germany, Austria-Hungary/,
+    'IE GW: the alliances as the server joined them');
+  const pend = ((await api('p1', 'GET', `/games/${gid}/ie/seq`)).seq.pending || []).filter(p => p.kind === 'gw_order');
+  const mine = pend.find(p => p.who === 'germany');
+  const theirs = pend.find(p => p.who !== 'germany');
+  assert.ok(mine && theirs, 'IE GW: both alliances must give their order');
+  assert.equal(await page.locator(`.ie-impulse .ie-end-choices form[data-choice="${theirs.id}"]`).count(), 0,
+    "IE GW: the Entente's choice is not Germany's");
+  const form = page.locator(`.ie-impulse .ie-end-choices form[data-choice="${mine.id}"]`);
+  await form.waitFor({ timeout: 20000 });
+  const austria = mine.options.find(o => o.order[0] === 'austria');
+  await form.locator(`input[value="${austria.id}"]`).check();
+  await form.locator('button[type="submit"]').click();
+  await waitFor(async () => ((await api('p1', 'GET', `/games/${gid}/ie/seq`)).seq.gw.chosen || {}).ta,
+    'IE GW: the Alliance\'s order taken (server)');
+  const log = await api('p1', 'GET', `/games/${gid}/log`);
+  const line = log.find(e => e.action_type === 'ie_gw_choice');
+  assert.ok(line && /has set the order of its players/.test(line.action_data.text), 'IE GW: one journal line');
+  assert.deepEqual(line.action_data.picks, ['(secret)'], 'IE GW: the order stays secret');
+  await page.locator('.ie-impulse .ie-gw-summary', { hasText: /Waiting for: the UK/ }).first().waitFor({ timeout: 20000 });
+}
+
 // PIP: add one unit to a stack through the city panel; the map is saved
 // whole (never emptied) with the stack one stronger.
 async function checkPipMap(page, who) {
@@ -958,6 +989,12 @@ async function checkCosCalendar(page) {
 describe('ie war', () => {
   test('ie: a war\'s march from the map (IE-5b)', async (t) => {
     await onPage(t, 'p1', 'ie_war', async (ctx) => { await checkIeWar(ctx.page); });
+  });
+});
+
+describe('ie great war', () => {
+  test('ie: the Great War panel and an Outbreak choice (IE-7)', async (t) => {
+    await onPage(t, 'p1', 'ie_gw', async (ctx) => { await checkIeGw(ctx.page); });
   });
 });
 

@@ -929,6 +929,9 @@ def problems(c, kind: str, args: dict, st: Optional[dict] = None) -> Tuple[Optio
         item, probs = fn(c, w, war, who, args)
     else:
         item, probs = _simple(c, w, war, who, kind, args)
+    if war.get("kind") == "gw":                     # IE-7: the Great War's own rules (gw_db.py)
+        from . import gw_db as GW
+        probs = GW.gw_problems(c, w, war, who, kind, args) + probs
     # whose turn it is and the budget come first: the reason a player reads (15.0)
     probs = sorted(probs, key=lambda p: p["rule"] not in ("15.0", "15.5"))
     return item, out + probs
@@ -953,6 +956,9 @@ def _save_markers(c, markers: list) -> None:
 
 def _fresh(c) -> Tuple[dict, dict]:
     st = DB.sync(c.db, c.game, c.uid, c.uname)
+    if st is None:                                  # IE-7: the GW's Maneuver Step (the sequence stands still)
+        from . import gw_db as GW
+        st = GW.war_state(c.game)
     if st is None:
         raise ValueError("The sequence is off in this game")
     st = copy.deepcopy(st)
@@ -1033,6 +1039,10 @@ def _log(c, kind: str, item: dict, war: dict, notes: List[str], **extra) -> str:
 def _after(c, st: dict, war: dict, notes: List[str]) -> None:
     """After any war action: the capitals (15.5, 15.6) and everybody passed (15.5). With
     "war" in ie_auto the server ends the war; else the journal says so and war_end does it."""
+    if war.get("kind") == "gw":                     # IE-7: the GW's surrenders and the end of its step
+        from . import gw_db as GW
+        GW.after_action(c, war, notes)
+        return
     gv = c.game.game_variables or {}
     w = WarWorld(gv, war.get("attacker") or c.power, c.game.current_turn or 1, None, war)
     taken, knocked = capitals(w, war)
@@ -1330,6 +1340,9 @@ def after_land_battle(db, game, bst: dict, uid, uname, cancelled: bool = False) 
     DB.save(db, game, st)
     _log(c, "ie_war_battle", item, war, notes, step="done", victor=res.get("victor"), decisive=bool(res.get("decisive")),
          **{"from": att, "to": dfn})
+    if war.get("kind") == "gw":                     # IE-7: the GW's steps after a battle (gw_db.py)
+        from . import gw_db as GW
+        GW.after_land_battle(db, game, uid, uname)
 
 
 def _apply_simple(c, kind: str, args: dict) -> dict:
@@ -1559,6 +1572,8 @@ def menu_options(c, option: Callable) -> List[dict]:
     if imp.get("power") == who and not imp.get("battle"):
         out.append(option(c, "war_done", {}, ("Let the decisive victory's extra go (18.8)" if imp.get("extra")
                                               else f"End the {LABEL.get(imp.get('kind'), 'war action')}"), group="war"))
+    if war.get("kind") == "gw":                     # IE-7: the Great War does not end by 15.5 (31.0)
+        return out
     w = world(c, who)
     taken, _k = capitals(w, war) if w is not None else (None, [])
     if taken:
