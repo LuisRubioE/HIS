@@ -14,7 +14,12 @@ IE-1 holds the sequence's own actions:
   industrialize   the impulse's card into Industrialization (12.13)
   home_card       the Home Card kept for the turn, the other discarded face down (11.2)
   event_resolved  a discarded mandatory event resolved (9.1.4)
-  war_over        a war declared in an impulse is over (IE-R19 says who follows)
+  war_over        a war declared in an impulse is over (IE-R19 says who follows); a war run
+                  by IE-5 is ended so by the moderator only
+war_db.py (IE-5a, 5c) holds
+  war_declare     the defender, the aim and the targets (12.17, 13.0); its CP line is declare_war
+  war_step        the moderator carries a war on (its automatic steps, where ie_auto lacks "war")
+  (a war's choices are end_choice's: end_db hands them to war_db)
 IE-2 adds the CP actions of 12.1 to the same registry. influence.py (IE-2b) holds
 the influence, diplomacy, MPIT, minor alliance and Austrian actions, and the options
 of one place of the boards for the map's panel (place_menu).
@@ -34,6 +39,8 @@ from . import build as BUILD
 from . import move as MOVE
 from . import sequence as SEQ
 from . import sequence_db as DB
+from . import war as WAR
+from . import war_db as WDB
 
 
 class Refused(Exception):
@@ -288,6 +295,8 @@ def war_over_why_not(c: Ctx, args: dict) -> List[dict]:
     out = SEQ.war_over_problems(st)
     if out:
         return out
+    if WAR.staged(st.get("war")) and not c.moderator:
+        return [_hard("The war runs by its steps (IE-5): only the moderator ends it by hand")]
     if not c.moderator and (st.get("war") or {}).get("attacker") != c.power:
         return [_hard("The moderator, or the power that declared the war, says it is over")]
     return []
@@ -309,7 +318,8 @@ def end_choice_why_not(c: Ctx, args: dict) -> List[dict]:
 
 def end_choice_apply(c: Ctx, args: dict) -> dict:
     from . import end_db as END
-    return END.answer(c.db, c.game, args.get("id"), list(args.get("picks") or []), c.uid, c.uname)
+    return END.answer(c.db, c.game, args.get("id"), list(args.get("picks") or []), c.uid, c.uname,
+                      card=args.get("card"))
 
 
 class Action(NamedTuple):
@@ -335,6 +345,9 @@ ACTIONS: Dict[str, Action] = {
     # IE-6: a choice of the End Phase, or of a stability loss (end_steps.py, end_db.py)
     "end_choice": Action(end_choice_why_not, end_choice_apply, ("prep", "diplomacy", "action", "end"),
                          "Answer a choice (IE-6)"),
+    # IE-5a/5c: declaring a war and carrying it on (war.py, war_db.py); its choices are end_choice's
+    "war_declare": Action(WDB.declare_problems, WDB.declare, ("action",), "Declare war (12.17)"),
+    "war_step": Action(WDB.step_problems, WDB.step, ("action",), "Carry the war on (12.17.2)"),
     # IE-2a: the builds of 12.1, real actions on the map (build.py)
     **{k: Action(BUILD.why_not(k), BUILD.apply(k), ("action",), BUILD.LABEL[k]) for k in BUILD.KINDS},
 }
@@ -395,7 +408,8 @@ def menu(c: Ctx) -> dict:
     out.append(_option(c, "pass", {"for_good": True}, "Pass for the rest of the Action Phase"))
     out.append(_option(c, "end_impulse", {}, "End impulse (CP not spent are lost)"))
     for k, (name, lo, hi) in SEQ.ACTIONS.items():
-        if INF.spend_declared_problem(c.gv, k) or k in BUILD.REAL or MOVE.declared(c.gv, k):
+        if INF.spend_declared_problem(c.gv, k) or k in BUILD.REAL or MOVE.declared(c.gv, k) \
+                or (k == "declare_war" and SEQ.auto(c.gv, "war")):      # IE-5: the war panel declares it
             continue                    # IE-2a/IE-2b/IE-4: actions of their own now, no longer declared
         out.append(_option(c, "spend", {"action": k, "cp": lo if lo else 1}, name, low=lo, high=hi))
     for o in INF.candidates(c):

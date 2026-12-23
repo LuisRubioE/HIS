@@ -42,6 +42,8 @@ game_variables.ie_rules:
   vp      IE-8 (victory.py, victory_db.py): at the moments the rules score (the Great
           War's outbreak, the end of turn 7), "warn" journals the computed VP against
           the VP track, "enforce" also moves the VP markers. Not in DEFAULT_RULES either
+  war     IE-5a/5c (war.py, war_db.py): declaring a war (12.17.1, 13.0 to 13.4), its aim
+          and targets. Not in DEFAULT_RULES either (mode() reads "warn")
 and two table settings: saved_card (IE-R20) and the prep discard window (IE-R21).
 """
 import copy
@@ -51,7 +53,7 @@ ORDER = ("germany", "uk", "france", "austria", "russia", "ottoman")       # 4.3
 PHASES = ("prep", "diplomacy", "action", "end")
 KEY = "ie_seq"
 RULES_KEY = "ie_rules"
-GROUPS = ("order", "cp", "influence", "build", "vp", "move")
+GROUPS = ("order", "cp", "influence", "build", "vp", "move", "war")
 MODES = ("off", "warn", "enforce")
 VERSION = 1
 
@@ -229,6 +231,19 @@ BOUNDARIES = {
 }
 
 
+def _drop_war(st: dict) -> None:
+    """IE-5: a war run by the server (war.py) ended by hand before its peace: archived as
+    such, and its choices still open dropped (their ids start with "war")."""
+    w = st.get("war")
+    if isinstance(w, dict) and w.get("stage") and w.get("stage") != "over":
+        st.setdefault("wars_done", []).append({"id": w.get("id"), "attacker": w.get("attacker"),
+                                               "defender": w.get("defender"), "aim": w.get("aim"),
+                                               "targets": w.get("targets"), "sides": w.get("sides"),
+                                               "by_hand": True, "stage": w.get("stage"), "turn": st.get("turn")})
+    if st.get("pending"):
+        st["pending"] = [p for p in st["pending"] if not str(p.get("id") or "").startswith("war")]
+
+
 def cleanup(st: dict, boundary: str) -> Tuple[dict, List[str]]:
     """Clear what ends at this boundary: (new state, what was cleared, for the journal)."""
     if boundary not in BOUNDARIES:
@@ -241,6 +256,8 @@ def cleanup(st: dict, boundary: str) -> Tuple[dict, List[str]]:
         if left:
             done.append(f"{label(imp.get('active'))} lost {left} CP not spent")
         _close_into_log(st)
+    if boundary in ("war", "action"):
+        _drop_war(st)
     if boundary == "war":
         st["war"] = None
         if st.get("impulse"):
@@ -789,6 +806,10 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
         if hp:
             return {"phase": title, "who": hp, "what": "Each player chooses its Home Card (11.2)"}
         if st.get("war"):
+            from . import war as _war          # IE-5: a war run by the server waits for whom its stage names
+            ww = _war.waiting(st["war"], title)
+            if ww:
+                return ww
             return {"phase": title, "who": ["moderator"],
                     "what": f"{_cap(label(st['war'].get('attacker')))}'s war, played by hand (12.17.2)"}
         imp = st.get("impulse") or {}

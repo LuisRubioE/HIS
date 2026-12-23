@@ -1,7 +1,7 @@
 """IE-1 exit test (design section 7): a whole game of three turns played by the audit
 bot (tests/ie_audit.py) through the players' routes, the sequence in "enforce",
-with no deadlock, no menu option refused (the builds of IE-2a and the moves of IE-4 too), no illegal play accepted and no hand
-in the public sequence."""
+with no deadlock, no menu option refused (the builds of IE-2a, the moves of IE-4 and the wars
+of IE-5 too), no illegal play accepted and no hand in the public sequence."""
 import random
 
 from tests import ie_audit
@@ -17,7 +17,7 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
 
     gid = ie_audit.new_game(api, users, seat, name="ie audit pytest")
     findings: list = []
-    stats = ie_audit.play(api, gid, 3, random.Random(7), findings, seat)
+    stats = ie_audit.play(api, gid, 3, random.Random(7), findings, seat, war_rate=0.25)
     assert findings == []
     assert stats["to"] == stats["from"] + 3
     assert stats.get("play:ok", 0) > 20 and stats.get("probes", 0) > 0
@@ -38,3 +38,8 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
     # refuses, and pacifies
     assert stats.get("move:redeploy", 0) > 0 and stats.get("move:naval_move", 0) > 0
     assert stats.get("move_probes", 0) > 0 and stats.get("pacify", 0) > 0
+    # IE-5a/5c: wars declared from the war panel (a target it refuses probed first), their
+    # choices answered with the cards it offers, the maneuver ended by the moderator, the peace
+    assert stats.get("wars", 0) >= 1 and stats.get("war_probes", 0) >= 1, dict(stats)
+    assert sum(v for k, v in stats.items() if k.startswith("war_choice:")) >= 2, dict(stats)
+    assert stats.get("war_choice:war_treaty", 0) >= 1 and stats.get("war_ended", 0) >= 1, dict(stats)

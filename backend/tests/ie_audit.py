@@ -5,7 +5,10 @@ that the server accepts, or a hand that leaks. The skeleton of phase IE-1: it pl
 and passes; IE-2b places and removes influence and diplomacy, works the MPIT, makes
 and breaks minor alliances and takes Austria's special actions (all in "enforce");
 IE-2a makes it build (recruit, fleets, forts, EFs) from its menu and from
-the map's place panel; IE-5 will make it declare wars.
+the map's place panel; IE-5a/5c make it declare wars from the war panel (GET /ie/war:
+the defender, the aim, a target the panel lights up), answer the war's choices with
+the cards the panel offers, end the maneuver as the moderator (until IE-5b plays it)
+and carry the peace to its end.
 
     cd backend && python -m tests.ie_audit --games 2 --turns 3 [--seed 1] [--synthetic]
 
@@ -49,7 +52,8 @@ INFLUENCE = {"influence_place", "diplomacy_place", "influence_remove", "diplomac
              "minor_alliance_remove", "au_grant_rights", "au_citizenship", "au_incorporate"}     # IE-2b
 
 
-def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: dict, max_steps: int = 400) -> dict:
+def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: dict, max_steps: int = 400,
+         war_rate: float = 0.1) -> dict:
     """Play `turns` turns of game gid. api(who, method, path, **kw) -> response;
     who is "admin" (the moderator) or a seat ("p1".."p6"). Returns the stats."""
     stats = collections.Counter()
@@ -235,6 +239,96 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         stats["builds"] += 1
         return True
 
+    def war_view(f, who=None):
+        return call(who or seat[f], "GET", f"/games/{gid}/ie/war", params={"faction": f}).json()
+
+    def war_answer(c) -> bool:
+        """IE-5: a war's choice, answered with one of the whole answers the war panel offers
+        (its cards are the chooser's own hand, P13); a card that is not in the hand first,
+        refused."""
+        f = c["who"] if c["who"] in POWERS else POWERS[0]
+        who = seat[f] if c["who"] in POWERS else "admin"
+        v = war_view(f, who)
+        mine = next((x for x in v.get("choices") or [] if x["id"] == c["id"]), None)
+        if mine is None:
+            find("STUCK", f"{f} must answer {c['kind']} and the war panel does not show it")
+            return False
+        if c.get("card"):
+            bad = call(who, "POST", f"/games/{gid}/ie/action", params={"faction": f},
+                       json={"kind": "end_choice", "args": {"id": c["id"], "picks": [c["options"][0]["id"]],
+                                                            "card": 999999}})
+            if bad.status_code < 300:
+                find("ILLEGAL", f"{f}: {c['kind']} answered with a card not in the hand")
+            stats["war_probes"] += 1
+        ok = [a for a in mine["answers"] if a["ok"]]
+        if not ok:
+            find("STUCK", f"{f}: no answer to {c['kind']} is accepted: {[a['why'] for a in mine['answers']][:2]}")
+            return False
+        a = rnd.choice(ok)
+        r = call(who, "POST", f"/games/{gid}/ie/action", params={"faction": f},
+                 json={"kind": a["kind"], "args": a["args"]})
+        stats[f"war_choice:{c['kind']}"] += 1
+        if r.status_code >= 300:
+            find("MENU", f"{f}: the war panel's answer {a['args']} to {c['kind']} refused: {r.text[:160]}")
+            return False
+        return True
+
+    def war_declare(f) -> bool:
+        """IE-5a: a war declared from the panel: a defender it accepts, an aim, a lit target;
+        a target it refuses probed first (P1)."""
+        v = war_view(f)
+        d = v.get("declare")
+        if not d:
+            return False
+        ds = [o for o in d["defenders"] if o["ok"]]
+        if not ds:
+            return False
+        dfn = rnd.choice(ds)["args"]["defender"]
+        aim = rnd.choice(["conquest", "liberation", "unification"])
+        t = call(seat[f], "GET", f"/games/{gid}/ie/war/targets",
+                 params={"faction": f, "defender": dfn, "aim": aim}).json()
+        if not t.get("aim", {}).get("ok"):
+            return False
+        bad = [o for o in t["targets"] if not o["ok"]]
+        if bad and rnd.random() < 0.5:
+            o = rnd.choice(bad)
+            r = act(f, "war_declare", **o["args"])
+            if r.status_code < 300:
+                find("ILLEGAL", f"{f}: a refused war on {dfn} ({o['args']}) was accepted: {o['why']}")
+            stats["war_probes"] += 1
+        good = [o for o in t["targets"] if o["ok"]]
+        if not good:
+            return False
+        take(f, rnd.choice(good))
+        stats["wars"] += 1
+        return True
+
+    def war_on(w) -> None:
+        """IE-5: a war under way with no choice open. One run by the server: the moderator
+        carries it on, and ends the maneuver by hand (IE-5b's) as the panel offers; one
+        declared in the ledger alone is played by hand, its declarer says it is over."""
+        if w.get("stage") is None:
+            take(w["attacker"], {"kind": "war_over", "args": {}})
+            return
+        v = war_view(POWERS[0], "admin")
+        if w.get("stage") == "maneuver":
+            res = [o for o in v.get("results") or [] if o["ok"]]
+            if not res:
+                find("STUCK", f"the war is in its maneuver and the moderator may not end it: {v.get('results')}")
+                return
+            o = rnd.choice(res)
+            stats["war_ended"] += 1
+        else:
+            o = v.get("step")
+            if not o or not o["ok"]:
+                find("STUCK", f"the war waits ({w.get('stage')}) and the moderator cannot carry it on: {o}")
+                return
+            stats["war_steps"] += 1
+        r = call("admin", "POST", f"/games/{gid}/ie/action", params={"faction": POWERS[0]},
+                 json={"kind": o["kind"], "args": o["args"]})
+        if r.status_code >= 300:
+            find("MENU", f"the war panel's {o['kind']} {o['args']} refused: {r.text[:160]}")
+
     def answer_choices(st) -> bool:
         """IE-6: the choices open (End Phase, stability): each answered as its menu offers it,
         or with other picks the server must accept; wrong picks first, refused (P1). The
@@ -243,6 +337,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         if not ch:
             return False
         c = ch[0]
+        if str(c.get("kind") or "").startswith("war_"):
+            return war_answer(c)
         f = c["who"] if c["who"] in POWERS else POWERS[0]
         who = seat[f] if c["who"] in POWERS else "admin"
         o = None
@@ -336,8 +432,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 p = st["pending"][0]
                 take(p["who"], {"kind": "event_resolved", "args": {"card": p.get("card")}})
                 continue
-            if st.get("war"):           # played by hand until IE-5: the declarer says it is over
-                take(st["war"]["attacker"], {"kind": "war_over", "args": {}})
+            if st.get("war"):           # IE-5: carried on by the moderator; one in the ledger only, by hand
+                war_on(st["war"])
                 continue
             if s.get("home_pending"):
                 for f in s["home_pending"]:
@@ -371,6 +467,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                     continue
                 if rnd.random() < 0.15:
                     probe_influence(f, m)
+                if rnd.random() < war_rate and war_declare(f):
+                    continue
                 if left > 0 and rnd.random() < 0.4 and move(f, m):
                     continue
                 if left > 0 and rnd.random() < 0.6 and build(f, m):
@@ -465,7 +563,7 @@ def new_game(api, users, seat, enforce: bool = True, name: str = "ie audit") -> 
     if enforce:
         api("admin", "POST", f"/games/{gid}/ie/seq/switch",
             json={"rules": {"order": "enforce", "cp": "enforce", "influence": "enforce", "build": "enforce",
-                             "move": "enforce"}}).raise_for_status()
+                             "move": "enforce", "war": "enforce"}}).raise_for_status()
     return gid
 
 

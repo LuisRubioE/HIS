@@ -167,16 +167,22 @@ def problems(game, power: str, moderator: bool, args: dict) -> List[dict]:
     if not moderator and c.get("who") != power:
         who = "the moderator" if c.get("who") == "moderator" else SEQ.label(c.get("who"))
         return [SEQ.problem(c.get("rule") or "", "order", f"This choice is {who}'s", hard=True)]
+    if str(c.get("kind") or "").startswith("war_"):          # IE-5: a war's choice (war_db.py)
+        from . import war_db as WDB
+        return WDB.choice_problems(game, c, args or {})
     why = ES.problems(c, (args or {}).get("picks"))
     if why:
         return [SEQ.problem(c.get("rule") or "", "order", why, hard=True)]
     return []
 
 
-def answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = False) -> dict:
+def answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = False, card=None) -> dict:
     c = find(game, cid)
     if c is None:
         raise ValueError("No such choice waits")
+    if str(c.get("kind") or "").startswith("war_"):          # IE-5: a war's choice (war_db.py)
+        from . import war_db as WDB
+        return WDB.answer(db, game, c, list(picks), card, uid, uname, by_default)
     ms = _markers(game)
     out = ES.answer(ms, c, picks)
     _save_markers(db, game, ms)
@@ -194,6 +200,9 @@ def answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = 
         text += " [by default at the turn advance]"
     DB.log(db, game, uid, uname, "ie_end_choice", {"id": cid, "kind": c.get("kind"), "who": c.get("who"),
                                                    "picks": list(picks), "text": text, "default": by_default})
+    if str(cid).startswith("war"):                           # IE-5: a displacement at a war's peace
+        from . import war_db as WDB
+        WDB.advance(db, game, uid, uname)
     return {"text": text}
 
 
@@ -203,6 +212,8 @@ def defaults(db, game, uid, uname) -> int:
         return 0
     n = 0
     for c in list(choices(game)):
+        if str(c.get("id") or "").startswith("war"):
+            continue                    # a war's choices go with the war (cleared at the turn's boundary)
         answer(db, game, c["id"], list(c.get("default") or []), uid, uname, by_default=True)
         n += 1
     return n
