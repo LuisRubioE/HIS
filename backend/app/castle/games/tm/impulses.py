@@ -180,10 +180,22 @@ def home_limit(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
     return {"card": imp.get("card"), "powers": list(pw)} if pw else None
 
 
+def foreign_war_fought(state: Optional[dict], turn: int, player: str, box: str) -> bool:
+    """20.9: the war on this card was already fought in the player's impulse under way
+    ("in a future impulse" the player may fight it again)."""
+    imp = impulse_of(state, turn)
+    return bool(imp) and imp.get("player") == player and any(
+        s.get("action") == "foreign_war" and s.get("note") == box for s in imp.get("spent") or [])
+
+
 def home_refusal(state: Optional[dict], turn: int, player: str, action: str, powers=None) -> Optional[str]:
     """Why a Home card's CP may not pay for this (11.0), or None. powers: for a build,
     the power of the unit built; for a move, assault, foreign war or naval transport,
     the powers of the land units that take part."""
+    g = grants_of(state, turn, player)
+    if g.get("guanche_only") and action in HOME_WITH_UNIT and "guanche" not in (powers or []) \
+            and not (impulse_of(state, turn) or {}).get("extensions"):
+        return f"the CP of {g.get('only_label') or 'this event'} are only for the Guanche units (21.8)"
     lim = home_limit(state, turn, player)
     if not lim or action not in HOME_BUILDS + HOME_WITH_UNIT:
         return None
@@ -196,6 +208,22 @@ def home_refusal(state: Optional[dict], turn: int, player: str, action: str, pow
                 f"a resource's CP included")
     return (f"with the CP of the Home card {lim['card']}, {ACTIONS[action][0].lower()} needs at least one "
             f"{who} land unit taking part (11.0)")
+
+
+def beltranejos_refusal(gv: dict, turn: int, player: str, action: str, powers) -> Optional[str]:
+    """20.4: after the Peace of Alcaçovas "Beltranejos units on the map may only undertake
+    move, recruit, and assault actions when the Beltranejos Home card is played as an event"
+    (its CP and a resource's that extends that impulse), or None."""
+    if player != "portugal" or not (gv or {}).get("peace_alcacovas") or (gv or {}).get("beltranejos_surrender") \
+            or "beltranejos" not in (powers or []) \
+            or action not in HOME_BUILDS + ("squadron", "move_clear", "move_pass", "assault", "naval_transport"):
+        return None
+    lim = home_limit((gv or {}).get("tm_impulse"), turn, player)
+    imp = impulse_of((gv or {}).get("tm_impulse"), turn) or {}
+    if lim and "beltranejos" in lim["powers"] and imp.get("kind") in ("event", "headline"):
+        return None
+    return ("after the Peace of Alcaçovas the Beltranejos units move, recruit and assault only when "
+            "their Home card is played as an event (20.4)")
 
 
 def _last(state: Optional[dict], turn: int) -> Optional[int]:
@@ -231,6 +259,17 @@ def fleet_of(player: str, powers, turn: int) -> Optional[str]:
     return next((p for p in powers or () if p in NAVIES.get(player, ())), None)
 
 
+def _list(x) -> list:
+    return [] if x is None else [x] if isinstance(x, str) else list(x)
+
+
+def nao_marks(nid: str, frm: str, to: Optional[str] = None) -> List[str]:
+    """What a Nao's attempt leaves on its Naval Move action (16.1, 16.6): that Nao has used
+    its move, and, when it did not get through (to), nobody else of that stack goes there
+    "until a new Naval Move action is undertaken"."""
+    return [f"nao:{nid}"] + ([f"{frm}>{to}"] if to else [])
+
+
 def _repeats_cost_more(e: dict) -> bool:
     """11.0, Limitation: the +1 of a repeated action is for "any card other than a Home card or a
     Mandatory Event for its CP value" (a Mandatory Event's impulse is kind "event")."""
@@ -250,15 +289,16 @@ def _home_cards() -> set:
     return _HOME_CARDS
 
 
-def _joins_naval_move(last: Optional[dict], fleet: Optional[str], start: Optional[str]) -> bool:
+def _joins_naval_move(last: Optional[dict], fleet: Optional[str], start) -> bool:
     """A naval move belongs to the Naval Move action just taken: the last thing the
     impulse spent CP on, by the same navy, and not moving ships that this action
-    already moved (they arrived where this move starts: a second Naval Move)."""
+    already moved (they arrived where this move starts: a second Naval Move). start: a
+    place, or several marks (a Nao's: nao_marks)."""
     if not last or last.get("action") != "naval_move":
         return False
     if fleet and last.get("fleet") and fleet != last["fleet"]:
         return False
-    return not (start and start in (last.get("arrived") or []))
+    return not any(s in (last.get("arrived") or []) for s in _list(start))
 
 
 def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = None, note: str = "",
@@ -297,7 +337,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     moving = action == "naval_move" and (start is not None or arrive is not None)
     if moving and _joins_naval_move(spent[-1] if spent else None, fleet, start):
         last = dict(spent[-1])
-        last["arrived"] = list(last.get("arrived") or []) + ([arrive] if arrive else [])
+        last["arrived"] = list(last.get("arrived") or []) + _list(arrive)
         last["moves"] = int(last.get("moves") or 0) + 1
         if fleet and not last.get("fleet"):
             last["fleet"] = fleet
@@ -326,7 +366,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
         warnings.append(f"{label(player)} spends {used + cp} CP in an impulse that has {total} (11.1)")
     entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": extended, **({"free": True} if free else {})}
     if action == "naval_move":                                 # a Naval Move action opens (16.1)
-        entry.update(fleet=fleet, arrived=[arrive] if arrive else [], moves=1 if moving else 0)
+        entry.update(fleet=fleet, arrived=_list(arrive), moves=1 if moving else 0)
     spent.append(entry)
     e["spent"] = spent
     st["log"][idx] = e
@@ -365,13 +405,13 @@ def _spend_owed(st: dict, player: str, action: str, note: str, auto: bool, fleet
     entry = {"action": action, "cp": 0, "note": note[:120], "auto": auto, "free": True, "by_event": o.get("from")}
     if action == "naval_move" and start is not None and _joins_naval_move(o.get("last"), fleet, start):
         last = dict(o["last"])
-        last["arrived"] = list(last.get("arrived") or []) + ([arrive] if arrive else [])
+        last["arrived"] = list(last.get("arrived") or []) + _list(arrive)
         o["last"] = last
         entry["joins"] = True
     elif int(o.get(action) or 0) > 0:
         o[action] = int(o[action]) - 1
         if action == "naval_move":
-            o["last"] = {"action": action, "fleet": fleet, "arrived": [arrive] if arrive else []}
+            o["last"] = {"action": action, "fleet": fleet, "arrived": _list(arrive)}
             entry["fleet"] = fleet
     else:
         return None
@@ -477,6 +517,17 @@ def grant(state: Optional[dict], turn: int, player: str, source: str, **grants) 
             g[k] = v
     g["from"] = list(g.get("from") or []) + [source]
     st["log"][idx] = dict(st["log"][idx], grants=g)
+    return st
+
+
+def piracy_zone(state: Optional[dict], turn: int, player: str, zone: str) -> Optional[dict]:
+    """A Sea Zone pirated with the event's piracy, in the player's impulse that grants it (16.4)."""
+    if not grants_of(state, turn, player).get("piracy_no_markers"):
+        return state
+    st = dict(state)
+    st["log"] = [dict(e) for e in st["log"]]
+    e = st["log"][_last(st, turn)]
+    e["grants"] = dict(e["grants"], piracy_zones=list(e["grants"].get("piracy_zones") or []) + [zone])
     return st
 
 

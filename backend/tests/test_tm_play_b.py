@@ -87,7 +87,7 @@ def test_a_shared_home_space_is_home_to_both():
     assert "trujillo" in EV.home_spaces(gv, 1, "castile", "spain")
     _own(gv, "algiers", "north_africa")
     assert "algiers" not in EV.home_spaces(gv, 1, "north_africa", "muslim")       # 20.2: not before the Regency
-    assert "algiers" in EV.home_spaces(dict(gv, algiers_regency=True), 1, "north_africa", "muslim")
+    assert "algiers" in EV.home_spaces(dict(gv, algiers_regency=True), 4, "north_africa", "muslim")     # TM-033 is a Turn 4 card
 
 
 # ── B17, B18: alliances of the minors ────────────────────────────────────────

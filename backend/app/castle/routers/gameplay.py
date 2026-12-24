@@ -1835,7 +1835,8 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
     except ValueError as e:
         why = str(e)
     if not why and units is not None:
-        why = tm_imp.home_refusal(st, turn, player, action, units)
+        why = tm_imp.home_refusal(st, turn, player, action, units) \
+            or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units)
         why = why and why[0].upper() + why[1:]
     if why:
         raise HTTPException(400, why)
@@ -1894,6 +1895,12 @@ def _tm_enforce_box_move(game, user, data) -> None:
                                  "back as escorts (the Send Naval Escort action, the Spring's Naval Escort Segment)")
     if naos and not all(expl(x) or tm_moves._colony_at(x) for x in (data.from_, data.to)):
         raise HTTPException(400, "Naos move between the Built Naos box, the Ocean Zones and the settlements (16.1)")
+    turn = game.current_turn or 1
+    if naos and expl(data.from_) and expl(data.to) and (game.game_variables or {}).get("tm_winter_started_turn") != turn:
+        from ..games.tm import exploration as tm_exp       # the Winter's return has its own rule (18.7)
+        why = tm_exp.adjacent_problem(data.from_, data.to, turn)
+        if why:
+            raise HTTPException(400, why)
 
 
 def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
@@ -2194,6 +2201,8 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         # an empty fortified space of the enemy: under siege from now (15.1)
         new_gv = tm_sieges.record(new_gv, data.to, player, powers, None, [], turn, impulses_of(db, game, player))
         res["siege"] = True
+    if tm_eng.guanches(powers):
+        new_gv = tm_eng.guanche_clear(new_gv, data.to)       # 21.8: the control marker of an empty space goes
     deck_engine._tm_save_gv(db, game, new_gv)
     spent = _tm_charge_move(db, game, current_user, gv, chk, data)
     if spent and spent.get("joins"):
@@ -2733,6 +2742,13 @@ def tm_found_settlement(
     if not player or (player not in owned and not mod):
         raise HTTPException(403, "Say for which player the settlement is")
     turn = game.current_turn or 1
+    from ..games.tm import exploration as tm_exp
+    from ..games.tm import impulses as tm_imp
+    where = next((m.get("space") for m in (game.game_variables or {}).get("tm_markers") or []
+                  if isinstance(m, dict) and m.get("kind") == "nao" and m.get("id") == body.nao), None)
+    naval = {"fleet": tm_imp.fleet_of(player, [(tm_exp.nao(body.nao) or {}).get("power")], turn),
+             "start": [x for x in (where, *tm_imp.nao_marks(body.nao, where or "")) if x]}
+    _tm_require_cp(db, game, current_user, player, "naval_move", 1, **naval)      # 16.6: "as its move" in a Naval Move
     gv = _copy.deepcopy(game.game_variables or {})
     try:
         rep = tm_found.found(gv, turn, player, body.nao, body.colony)
@@ -2752,6 +2768,8 @@ def tm_found_settlement(
         "zone_name": tm_mv.place_name(rep["zone"]), "nao": body.nao,
         "nao_name": tm_mv.item_name({"kind": "nao", "id": body.nao}),
         "warnings": rep["warnings"], **({"vp": vp["vp"], "vp_to": vp["player"]} if vp else {})})
+    deck_engine.tm_spend_cp(db, game, player, "naval_move", current_user.id, current_user.display_name, cp=1, auto=True,
+                            note=f"Settlement: {tm_found.name(body.colony)}", **naval)
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"ok": True, "warnings": rep["warnings"], "vp": rep.get("vp")}
@@ -2939,7 +2957,9 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     from ..games.tm import impulses as tm_imp
     power = (tm_exp.nao(picks[0]["item"]["id"]) or {}).get("power")
     fleet = tm_imp.fleet_of(player, [power] if power else [], turn)
-    _tm_require_cp(db, game, user, player, "naval_move", 1, fleet=fleet, start=data.from_)
+    ids = [p["item"]["id"] for p in picks]
+    marks = [data.from_, f"{data.from_}>{data.to}"] + [m for n in ids for m in tm_imp.nao_marks(n, data.from_)]
+    _tm_require_cp(db, game, user, player, "naval_move", 1, fleet=fleet, start=marks)
     b = deck_engine._TmBoard(game, turn)
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
              "overseas": _tm_flag_card_played(db, game, natural_id="TM-028"),
@@ -2956,7 +2976,10 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     from ..games.tm import moves as tm_moves
     deck_engine.tm_spend_cp(db, game, player, "naval_move", user.id, user.display_name, cp=1, auto=True,   # 16.1
                             note=f"Nao: {tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}",
-                            fleet=fleet, start=data.from_, arrive=data.to)
+                            fleet=fleet, start=marks,
+                            # 16.6: those that did not get through have used their move, and the others wait
+                            arrive=[data.to] if left else
+                            [m for n in ids for m in tm_imp.nao_marks(n, data.from_)] + [f"{data.from_}>{data.to}"])
     if rep.get("cartography"):
         deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_cartography", dict(rep["cartography"], how="terra_incognita"))
     _tm_record_warnings(db, game, user, rep["warnings"], "Nao", data.from_, data.to)
@@ -4711,6 +4734,14 @@ class _TmForeignWarIn(BaseModel):
     two_cp: bool = False              # Ottoman-Venetian War: a Christian spends 2 CP for the Great Captain's 2 dice
 
 
+def _tm_fw_once(game, user, player: Optional[str], box: str) -> None:
+    """20.9: a war not won is fought again "in a future impulse", never twice in one."""
+    from ..games.tm import impulses as tm_imp
+    if player and _tm_enforced(game, user) and tm_imp.foreign_war_fought(
+            (game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player, box):
+        raise HTTPException(400, "You have already fought that war in this impulse: again only in a future one (20.9)")
+
+
 @router.post("/games/{game_id}/tm/foreign-war")
 def tm_foreign_war(
     game_id: int, body: _TmForeignWarIn, faction: Optional[str] = Query(None),
@@ -4733,6 +4764,7 @@ def tm_foreign_war(
     player = tm_eng.player_of(w["power"]) if w else None
     if w and not (mod or player in owned):
         raise HTTPException(403, "You do not fight that war")
+    _tm_fw_once(game, current_user, player, body.box)
     _tm_require_cp(db, game, current_user, player, "foreign_war",
                    units=tm_eng.land_unit_powers_at(game.game_variables or {}, body.box))
     try:
@@ -4888,7 +4920,8 @@ def tm_cartography(
     b = deck_engine._TmBoard(game, turn)
     p = data.player
     from ..games.tm import impulses as tm_imp
-    _tm_require_cp(db, game, current_user, p, "naval_move", 1, start=data.zone,
+    marks = [data.zone] + (tm_imp.nao_marks(data.nao, data.zone) if data.nao else [])
+    _tm_require_cp(db, game, current_user, p, "naval_move", 1, start=marks,
                    fleet=tm_imp.fleet_of(p, [(tm_exp.nao(data.nao) or {}).get("power")] if data.nao else [], turn))
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(p) or {}).get("tech")),
              "pilot": deck_engine._tm_pilot_for(gv, turn) == p,
@@ -4909,7 +4942,8 @@ def tm_cartography(
     power = (tm_exp.nao(data.nao) or {}).get("power") if data.nao else None
     deck_engine.tm_spend_cp(db, game, p, "naval_move", current_user.id, current_user.display_name,
                             cp=1, auto=True, note=f"Cartography roll in {rep['zone_name']}",   # 16.1, 16.6
-                            fleet=tm_imp.fleet_of(p, [power] if power else [], turn), start=data.zone)
+                            fleet=tm_imp.fleet_of(p, [power] if power else [], turn), start=marks,
+                            arrive=tm_imp.nao_marks(rep["nao"], data.zone))      # its movement is used (16.6)
     db.commit()
     return rep
 
@@ -5396,6 +5430,10 @@ def _tm_dipl_actor(db, game_id, faction, user):
     f = (faction or "").strip().lower()
     if f not in tm_diplomacy.ORDER or not _tm_plays(game, user, f):
         raise HTTPException(403, "You do not play that power")
+    from ..games.tm.events import surrender_hold
+    why = surrender_hold(game.game_variables or {})
+    if why and not acting.is_moderator(game, user.id):
+        raise HTTPException(409, why)
     return game, f, tm_diplomacy
 
 

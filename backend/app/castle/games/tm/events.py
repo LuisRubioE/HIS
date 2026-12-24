@@ -1652,14 +1652,15 @@ def _jews(port, player):
     ids = [t["id"] for t in taken if t["id"]]
     if len(ids) < 2 or not getattr(port, "hand_cards", None):
         return None
-    return _form("Jews Expelled", [_hand_pick("keep", "Keep this one (the other is discarded)", player, only=ids)]) | {"data": {"ids": ids}}
+    return _form("Jews Expelled", [_hand_pick("keep", "Keep this one (the other is discarded)", player, only=ids,
+                                                resources=bool(getattr(port, "payables", None)))]) | {"data": {"ids": ids}}
 
 
 def _jews_finish(port, player, p, answers):
     keep = _hand_chosen(port, p, answers, "keep")[0]
     for cid in p["data"]["ids"]:
         if cid != keep:
-            port.discard_card(player, cid)
+            getattr(port, "discard_payable", port.discard_card)(player, cid)      # a card, or a resource (6.3)
     port.log("tm_event", {"nid": "TM-123", "player": player, "note": "one card kept, the other discarded"})
     return None
 
@@ -1956,6 +1957,7 @@ def _gomera(port, player):
     survivors = [q for q in E.land_at(gv, "la_gomera") if q not in ("guanche", "independent")]
     if survivors:
         rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), "la_gomera", survivors)]
+    _grant(gv, port, player, "Guanche Rebellion on La Gomera", guanche_move=True)     # its 3 CP may move them or attack with them
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -2010,7 +2012,7 @@ def _pride_begin(port, player):
     if not any(all(E.player_of(q) is None for q in E.land_at(gv, s)) for s in indep):
         port.log("tm_event", {"nid": "TM-019", "player": player, "note": "every independent Canary space holds a major power's units"})
         return None
-    ok = _grant(gv, port, player, "Island People's Pride", guanche_ok=True,
+    ok = _grant(gv, port, player, "Island People's Pride", guanche_ok=True, guanche_only=True,
                 only=["guanche", "move_clear", "move_pass", "assault"], only_label="Island People's Pride")
     port.save_gv(gv)
     setter = getattr(port, "event_cp", None)
@@ -2129,7 +2131,7 @@ def home_spaces(gv, turn: int, home, player: str, besieged: bool = False) -> Lis
     ours = lambda s, sp: any(h in homes and not (h == "north_africa" and s == "algiers" and not gv.get("algiers_regency"))
                              for h in (sp.get("home"), sp.get("home2")) if h)
     return [s for s, sp in de._tm_board_def()["spaces"].items()
-            if ours(s, sp) and b.player_of(b.controller(s)) == player
+            if ours(s, sp) and b.in_play(s) and b.player_of(b.controller(s)) == player      # 20.2: the Berber spaces from Turn 4
             and (besieged or (s not in sg and not _enemy_in(gv, s, player)))]
 
 
@@ -3122,6 +3124,101 @@ def _morisco_finish(port, player, p, answers):
     return None
 
 
+# 22.1 the Nasrid surrender: the Muslim's evacuation (up to four regulars or cavalry, and
+# Boabdil, to a North African home key; the other Nasrid units leave the game) and, when
+# Malaga or Almeria was still Nasrid, the Morisco Uprising (20.1 a, b, c) with one Morisco
+# regular at least in the key still held. Asked as a form after the next deal; until it is
+# answered nobody else goes on (surrender_hold). A game in the middle of an evacuation begun
+# before this form keeps the notice on the Muslim's board (tm_nasrid_evacuation without "form").
+SURRENDER = "TM-001/surrender"
+SURRENDER_TITLE = "The Nasrid Kingdom surrenders"
+
+
+def surrender_due(port) -> Optional[dict]:
+    if not ((port.gv().get("tm_nasrid_evacuation") or {}).get("form")):
+        return None
+    return on_play(port, SURRENDER, SURRENDER_TITLE, "muslim")
+
+
+def surrender_hold(gv) -> Optional[str]:
+    """Why the others wait, while the Muslim's answer to the surrender is due."""
+    if (pending(gv) or {}).get("nid") != SURRENDER:
+        return None
+    return "The Nasrid Kingdom has surrendered (22.1): first the Muslim player answers its form on the map"
+
+
+def _surrender_units(gv) -> list:
+    """The Nasrid regulars and cavalry on the map, one option per unit."""
+    return [o for s in sorted(de._tm_board_def()["spaces"]) for o in _slots_of(gv, s, ["nasrid"])
+            if o["value"].split("|")[2:4] in (["inf", "R"], ["cav", ""])]
+
+
+def _surrender_begin(port, player):
+    gv = port.gv()
+    b = _board(gv, port.turn())
+    keys = [k for k in de._TM_NA_HOME_KEYS if b.in_play(k) and b.player_of(b.controller(k)) == "muslim"]
+    if not keys:                    # nowhere to go: the notice and the moderator, as before
+        port.log("tm_event", {"nid": SURRENDER, "player": player, "note": "no friendly North African home key (22.1)"})
+        return None
+    units = _surrender_units(gv)
+    fields = [_pick("key", "The North African home key they go to (Boabdil too, unless he is a captive)", _space_opts(keys))]
+    if units:
+        fields.append(_pick("units", "The Nasrid regulars or cavalry that go there (one box per unit)", units, 0, min(4, len(units))))
+    return _form(SURRENDER_TITLE, fields, "22.1: every other Nasrid unit leaves the game.") \
+        | {"data": {"step": "evacuation", "held": list((gv.get("tm_nasrid_evacuation") or {}).get("morisco_keys") or [])}}
+
+
+def _surrender_finish(port, player, p, answers):
+    if p["data"].get("step") == "moriscos":
+        reg = _chosen(answers, _field(p, "reg"))
+        held = p["data"].get("held") or []
+        if not set(reg) & set(held):
+            raise Refused(f"One Morisco regular at least goes to {' or '.join(mv.place_name(k) for k in held)}, "
+                          "still held by the Nasrids (22.1)")
+        return _morisco_finish(port, player, p, answers)
+    gv = port.gv()
+    key = _chosen(answers, _field(p, "key"))[0]
+    picks = _chosen(answers, _field(p, "units")) if any(f["key"] == "units" for f in p["form"]["fields"]) else []
+    if set(picks) - {o["value"] for o in _surrender_units(gv)}:
+        raise Refused("The map has changed: choose again")
+    per: Dict[tuple, int] = {}
+    for v in picks:
+        sid, rest = v.split("|", 1)
+        c = (sid, rest.rsplit("|", 1)[0])
+        per[c] = per.get(c, 0) + 1
+    # the units that go leave the map first, then every other Nasrid unit leaves the game
+    away = {}
+    try:
+        for (sid, cls), n in sorted(per.items()):
+            gv = E.relocate(gv, sid, "tm_evacuation", [{"cls": cls, "n": n}])
+            away[cls] = away.get(cls, 0) + n
+        gone = [m for m in _ms(gv) if m.get("kind") == "unit" and E._power(m) == "nasrid" and m.get("space") != "tm_evacuation"]
+        gv["tm_markers"] = [m for m in _ms(gv) if m not in gone]
+        for cls, n in sorted(away.items()):
+            gv = E.relocate(gv, "tm_evacuation", key, [{"cls": cls, "n": n}])
+    except E.Refused as e:
+        raise Refused(str(e))
+    boab = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") == "boabdil"), None)
+    captive = str((boab or {}).get("space") or "").startswith("dungeon.")
+    if boab is None:
+        _ms(gv).append({"kind": "leader", "id": "boabdil", "space": key})
+    elif not captive:
+        boab["space"] = key
+    gv.pop("tm_nasrid_evacuation", None)
+    port.save_gv(gv)
+    port.log("tm_nasrid_evacuation_done", {"key": mv.place_name(key), "kept": len(picks),
+                                           "removed": sum(int(m.get("v") or 1) for m in gone), "boabdil": not captive})
+    held = p["data"].get("held") or []
+    if not held:
+        return None
+    form = _morisco_begin(port, player) or _form("Morisco Uprising", [])
+    fields = [f for f in form["fields"] if f["key"] == "up"]
+    reg = _space_opts(set(held) | set(_morisco_spaces(port.gv(), port.turn())))
+    names = " or ".join(mv.place_name(k) for k in held)
+    fields.insert(0, _pick("reg", f"Two Morisco regulars in (one or two spaces, {names} at least)", reg, 1, min(2, len(reg))))
+    return dict(form, title="Morisco Uprising", fields=fields, who="muslim", data={"step": "moriscos"})
+
+
 # TM-034 Death of Ferrante of Naples (21.7)
 NAPLES_SPAIN = ("seminara", "taranto", "atella")
 NAPLES_FRANCE = ("l_aquila", "gaeta", "pescara")
@@ -3224,6 +3321,7 @@ HANDLERS.update({
     "TM-094": H(_shortage_begin, _shortage_finish),
     "TM-069": H(_rebel_begin, _rebel_finish),
     "TM-125": H(_morisco_begin, _morisco_finish),
+    SURRENDER: H(_surrender_begin, _surrender_finish, cp=None),
     "TM-034": H(_ferrante, _ferrante_finish),
 })
 REGISTRY.update({
@@ -4531,13 +4629,20 @@ def _boarding_finish(port, player, p, answers):
         orig = m.get("orig") or m.get("ctype")
         if orig == NAVAL_CTYPE[player]:               # recaptured: its own again
             m["ctype"] = orig
+            m.pop("lent_to", None)
             m.pop("boarded", None)
             m.pop("orig", None)
             port.save_gv(gv)
             port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"a {mv.cls_label(before)} in {mv.place_name(m['space'])} recaptured"})
             return None
         m.pop("lent_to", None)                        # a lent squadron taken is the captor's (18.4)
-        m["ctype"], m["boarded"], m["orig"] = NAVAL_CTYPE[player], player, orig
+        m["boarded"], m["orig"] = player, orig
+        new = NAVAL_CTYPE[player]
+        cat = de._tm_board_def()["catalog"]
+        if sum(1 for x in _ms(gv) if x.get("kind") == "unit" and x.get("ctype") == new) < int((cat.get(new) or {}).get("count") or 0):
+            m["ctype"] = new
+        else:                                         # no counter of his left: its own, the captor's to command (as on loan)
+            m["ctype"], m["lent_to"] = orig, cat[new]["power"]
         m["face"] = "S"
         what = f"a {mv.cls_label(before)} in {mv.place_name(m['space'])}"
     port.save_gv(gv)
@@ -5550,6 +5655,8 @@ REGISTRY.update({
                          "spaces and the Papacy's spaces allied to France for the rest of the turn, and the 2 CP."),
     SPLIT_LATER: _e("auto", "Spain shows three cards to France, who keeps one (Isabella Dies, Crown of Castile Split)."),
     ALC_LATER: _e("auto", "Spain's card of war reparations to Portugal (Peace of Alcaçovas)."),
+    SURRENDER: _e("auto", "The units and Boabdil to a North African home key, the other Nasrid units out of the game, and the "
+                          "Morisco Uprising when Malaga or Almeria was still Nasrid (22.1)."),
     "TM-038": _e("auto", "The new ruler (Charisma, Administrative Value), the card drawn by its player, and in the next Card Draw "
                          "Phase, if Ferdinand II still rules Spain, the three cards Spain shows France (in private), who keeps one."),
     REN_LATER: _e("auto", "France's choice after Italian Renaissance's new impulse."),

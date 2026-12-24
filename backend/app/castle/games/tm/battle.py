@@ -751,6 +751,8 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
             gv = E.remove_units(gv, sid, [p for p in outside if p.get("cls")])
             captured = [p["item"]["id"] for p in outside if p.get("item")]
             captor = b["att"]["player"] if lose == "def" else _lead_def(st)
+            if lose == "def" and E.guanches(b["att"]["powers"]):
+                captor = None                         # 14.1 step 9: the independents take no prisoners
             gv = E.capture(gv, captured, captor)
     # PR 9c: the formation lost a field battle in this impulse (13.1: it does not move again; 13.3: it avoids battle freely)
     from .impulses import mark_lost
@@ -832,6 +834,8 @@ def _siege(port, st: dict) -> dict:
                                            "place": mv.place_name(sid)})
                 return st
     st["step"], st["waiting"], st["pending"] = "done", [], None
+    if b["winner"] == "att" and E.guanches(b["att"]["powers"]):
+        port.save_gv(dict(E.guanche_clear(gv, sid), tm_engagement=st))      # 21.8: the control marker goes
     port.log("tm_engage_end", {"id": st["id"], "result": f"battle won by the {'attacker' if b['winner'] == 'att' else 'defender'}"})
     return st
 

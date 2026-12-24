@@ -1024,7 +1024,8 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
                     ms = [m for m in ms if not (m.get("kind") == "control" and m.get("space") == sid and m.get("power") == "nasrid")]
             info["genoa"] = True
         gv["tm_markers"] = ms
-        gv["tm_nasrid_evacuation"] = {"turn": ended, "morisco_keys": [k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"]}
+        gv["tm_nasrid_evacuation"] = {"turn": ended, "morisco_keys": [k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"],
+                                      "form": True}          # asked after the next deal (events.surrender_due)
     gv["nasrids_surrender"] = True
     gv["nasrids_surrender_turn"] = ended
     _tm_save_gv(db, game, gv)
@@ -1046,6 +1047,9 @@ def tm_nasrid_evacuation_done(db: Session, game: models.CastleGame, key: str,
     ev = gv.get("tm_nasrid_evacuation")
     if not ev:
         raise ValueError("No Nasrid evacuation is pending")
+    from .games.tm import events as _tev
+    if _tev.surrender_hold(gv):
+        raise ValueError("Answer the form of the Nasrid surrender on the map (22.1)")
     if key not in _TM_NA_HOME_KEYS:
         raise ValueError("Choose a North African home key")
     d = _tm_board_def()
@@ -1540,7 +1544,9 @@ def tm_replacement_options(game: models.CastleGame) -> dict:
         for pw in powers:
             if pw in gone:
                 continue
-            keys = [sid for sid, sp in d["spaces"].items() if sp.get("type") == "key" and pw in (sp.get("home"), sp.get("home2"))
+            # Paris has "the same characteristics as a French home key" (20.7)
+            keys = [sid for sid, sp in d["spaces"].items() if (sp.get("type") == "key" or sid == "paris")
+                    and pw in (sp.get("home"), sp.get("home2"))
                     and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest]
             if keys:
                 kinds = ["regular", "cavalry"] if pw == "nasrid" else ["regular"]
@@ -1983,6 +1989,8 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         models.CastleGameCardInstance.deck_type != "ng",
     ).count()
     if in_hand == 0:
+        if _tm_impulse_open_of(db, game, player.faction):
+            return              # TM 11.0: his last card still gives its CP or event; he passes when the impulse ends
         player.passed_current_turn = True
         if game.game_type_code == "ie" and _iseq_on(game):
             player.extra_state = dict(player.extra_state or {}, auto_passed=turn)     # _ie_wake
@@ -1995,6 +2003,15 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
             from .games.ie import sequence_db as _ie_seq
             _ie_seq.on_auto_pass(db, game, player, user_id, user_name)
         tm_winter_start(db, game, user_id, user_name)
+
+
+def _tm_impulse_open_of(db, game, faction: str) -> bool:
+    """TM: the player's own impulse is still under way (tm_end_impulse looks at his hand again)."""
+    if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
+        return False
+    from .games.tm import impulses as _imp
+    o = _imp.open_impulse((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1)
+    return bool(o) and o.get("player") == faction
 
 
 def _iseq_on(game) -> bool:
@@ -2351,7 +2368,7 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
             pl = b.player_of(pw)
             if pl == "spain":
                 continue
-            if _tm_at_war(ms, "spain", pw) or (pl and _tm_at_war(ms, "spain", pl)):
+            if _tm_at_war(ms, "spain", pw) or (pl and _tm_at_war(ms, "spain", pl)) or (pw == "nasrid" and b.gv.get("muley_hacen_zahara")):
                 return True
         return False
 
@@ -8025,6 +8042,7 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
     passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     out_of_turn = bool(card) and _imp.out_of_turn_card(card.card_natural_id, card.card_type)
     gv = dict(game.game_variables or {})
+    before = (_imp.open_impulse(gv.get("tm_impulse"), turn) or {}).get("player")
     if card is not None and (card.deck_type or "") in ("naval", "caravan"):
         # 11.0: a resource extends the impulse in which the player played a card
         st, warnings = _imp.extend(gv.get("tm_impulse"), turn, player.faction, card.name, cp)
@@ -8037,6 +8055,10 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
+    if before and before != player.faction and not _tm_impulse_open_of(db, game, before):
+        # another player goes on without the last one having ended his impulse: his empty hand passes now
+        _auto_pass_if_hand_empty(db, game, next((p for p in game.players if p.faction == before and p.status == "confirmed"), None),
+                                 turn, user_id, user_name)
     if warnings:
         from . import client_events
         for w in warnings:
@@ -10137,6 +10159,11 @@ def _advance_turn(
                 from .games.tm import events as _tev
                 from .games.tm.events_db import EventPort as _EvPort
                 _tev.castile_split_due(_EvPort(db, game, user_id, user_name))
+            if ((game.game_variables or {}).get("tm_nasrid_evacuation") or {}).get("form"):
+                # 22.1: the Muslim's evacuation and the Morisco Uprising, before anyone goes on
+                from .games.tm import events as _tev
+                from .games.tm.events_db import EventPort as _EvPort
+                _tev.surrender_due(_EvPort(db, game, user_id, user_name))
     # End-of-turn recap: how many regular cards each player was just dealt
     # (mirrors the VP recap; home cards excluded). When the deal is deferred
     # until the Pope election, skip it here — an all-zero recap is misleading;
@@ -11269,6 +11296,13 @@ def _tm_hand_count(db: Session, game: models.CastleGame, player: models.CastleGa
             .count())
 
 
+def _tm_hand_left(db: Session, game: models.CastleGame, player: models.CastleGamePlayer) -> int:
+    """Everything in the player's hand, resources too (what _auto_pass_if_hand_empty counts)."""
+    return (db.query(models.CastleGameCardInstance)
+            .filter(models.CastleGameCardInstance.game_id == game.id, models.CastleGameCardInstance.state == "in_hand",
+                    models.CastleGameCardInstance.held_by_player_id == player.id).count())
+
+
 def _tm_phase_over_if_all_passed(db: Session, game: models.CastleGame, user_id, user_name: str) -> None:
     """11.0: once every player has passed in consecutive impulses (some for this impulse
     only, some for good), the Action Phase is over: all are passed, the Winter may start."""
@@ -11313,6 +11347,11 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
         raise ValueError(why)
     left = _imp.cp_left(gv.get("tm_impulse"), turn, player.faction)
     st = _imp.close(gv.get("tm_impulse"), turn, player.faction)
+    if st.get("current") == player.faction and not _tm_hand_left(db, game, player) \
+            and not _imp.grants_of(st, turn, player.faction).get("draw_after"):
+        # only he is left and his hand is empty (TM-080 draws him a card): he passes (below), nobody is up next
+        st["current"] = _imp.next_after(player.faction, {p.faction for p in game.players if p.status == "confirmed"
+                                                         and p.passed_current_turn} | {player.faction})
     gv["tm_impulse"] = st
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, user_id, user_name, "tm_impulse_done",
@@ -11320,9 +11359,9 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
     if gv.get("tm_renaissance"):             # TM-080: the card after its 2 CP; France's choice after the new impulse
         from .games.tm.events_db import EventPort as _EvPort
         _tev.renaissance_draw(_EvPort(db, game, user_id, user_name))
-        _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)       # nothing left to draw
-        if (_imp.impulse_of(st, turn) or {}).get("bonus"):
-            _tev.renaissance_due(_EvPort(db, game, user_id, user_name), ended=True)
+    _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)       # put off while his impulse lasted
+    if gv.get("tm_renaissance") and (_imp.impulse_of(st, turn) or {}).get("bonus"):
+        _tev.renaissance_due(_EvPort(db, game, user_id, user_name), ended=True)
     tm_open_gate(db, game)
     tm_run_pass_plans(db, game)
     return (game.game_variables or {}).get("tm_impulse") or st
@@ -11409,6 +11448,8 @@ def tm_pass(db: Session, game: models.CastleGame, player: models.CastleGamePlaye
     o = _imp.open_impulse(st, turn) if st.get("turn") == turn else None
     if o and o.get("player") == player.faction:
         tm_end_impulse(db, game, player, user_id, user_name)       # the impulse he played ends
+        if player.passed_current_turn:
+            return {"result": "passed"}                            # his hand is empty: passed with it
         gv = dict(game.game_variables or {})
     elif _tm_pass_turn_free(game, gv, turn, player.faction):
         end_turn(db, game, player, user_id, user_name, once=once)
@@ -11699,6 +11740,8 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     why = _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
                         player.faction, for_good, resource=resource)
+    if why is None and play_type == "ops" and card.card_natural_id == "TM-004" and (game.game_variables or {}).get("peace_alcacovas"):
+        return "After the Peace of Alcaçovas this Home card is played as an event or for the Headline, never for CP (20.4)"
     if why is None and not resource:
         why = tm_forced_espionage(db, game, player, card, play_type)
     if why is None and play_type == "event" and not resource and not _is_mandatory(card):

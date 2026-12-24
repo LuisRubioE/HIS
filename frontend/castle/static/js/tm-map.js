@@ -140,10 +140,12 @@ function remake(cls, plan) {
   const sets = solve(kinds, avail, plan.map(p => p.total));
   if (!sets) return remakeAnywhere(cls, plan);
   const next = S.markers.filter(m => !current.includes(m));
+  const taken = lentCt ? current.filter(m => m.boarded && m.orig) : [];       // TM-049: captured, its own counter
   plan.forEach((p, i) => sets[i].forEach(({ ct, v }) => {
     const m = { kind: 'unit', space: p.place, ctype: ct, v };
     if (face) m.face = face;
     if (lentCt) m.lent_to = power;
+    if (taken.length) { const b = taken.pop(); m.boarded = b.boarded; m.orig = b.orig; }
     next.push(m);
   }));
   return next;
@@ -633,7 +635,7 @@ function picksHere() { return _moving && _moving.from === S.place ? _moving.pick
 // through the server as any other.
 function movablePicks(place, cat) {
   const me = S.ctx.faction?.();
-  const mine = (power) => !me || me === 'moderator' || playerOf(power) === me;
+  const mine = (power) => !me || me === 'moderator' || playerOf(power) === me || (power === 'guanche' && guanchePlayer() === me);
   const out = [];
   const here = S.markers.filter(m => m.space === place);
   [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort().forEach(cls => {
@@ -646,6 +648,12 @@ function movablePicks(place, cat) {
     if (pickCat(p) === cat && mine(pw)) out.push(p);
   });
   return out;
+}
+// 21.8: the player of the impulse whose event gives the Guanches (backend engagement.guanche_player)
+function guanchePlayer() {
+  const last = (((S.game?.game_variables || {}).tm_impulse || {}).log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const g = last && !last.done && last.grants;
+  return g && (g.guanche_ok || g.guanche_move) ? last.player : null;
 }
 function findPick(key) { return picksHere().find(p => (p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id) === key); }
 function pickKey(p) { return p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id; }
@@ -1454,7 +1462,7 @@ const INFL_START = { papacy: { portugal: 1 }, navarre: { spain: 1 }, venice: { m
 // in the range kills; N not yet in play).
 const BRIDES = { isabella: ['afonso', 'manuel'], john: ['margaret'], joanna: ['philip'], maria: ['manuel'], catherine: ['arthur', 'henry'] };
 const DEATH = { isabella: { 3: [1, 1], 4: [1, 1], 5: [1, 5], 6: [1, 5] }, afonso: { 3: [1, 1], 4: [1, 5], 5: [1, 5], 6: [1, 5] },
-  john: { 4: [1, 4], 5: [1, 4], 6: [1, 5] }, philip: { 4: [1, 1], 5: [1, 1], 6: [1, 4] }, arthur: { 4: [1, 4], 5: [1, 4], 6: [1, 5] } };
+  john: { 4: [1, 1], 5: [1, 4], 6: [1, 5] }, philip: { 4: [1, 1], 5: [1, 1], 6: [1, 4] }, arthur: { 4: [1, 4], 5: [1, 4], 6: [1, 5] } };
 
 let _sel = null, _slot = null;
 function turnNow() { return S.game.current_turn || 1; }
@@ -3540,7 +3548,8 @@ function surrenderBlock(p, gv, ro) {
   (STATUS_ON_CARD[p] || []).forEach(pw => (st[pw] || []).forEach(code => {
     h += `<div class="tm-surrender warn">⚠ ${statusText(pw, code, gv)}</div>`;
   }));
-  if (p === 'muslim' && gv.tm_nasrid_evacuation) {
+  // the server asks it with the event's form (22.1); this notice is for a game already in it, or done by hand
+  if (p === 'muslim' && gv.tm_nasrid_evacuation && gv.tm_event?.nid !== 'TM-001/surrender') {
     const ev = gv.tm_nasrid_evacuation, mk = (ev.morisco_keys || []).map(k => spaceOf(k)?.name || k);
     const keys = ['fez', 'marrakech', 'tangier', 'tlemcen'].filter(k => playerOf(controllerOf(k)) === 'muslim');
     h += `<div class="tm-surrender todo"><strong>Nasrid surrender, your step:</strong> on the map, move up to four Nasrid land units (regulars or cavalry) to a North African home key, then confirm. Boabdil goes to that key (unless he is a captive); every other Nasrid unit leaves the game.

@@ -7508,8 +7508,9 @@ async function refreshHand() {
   renderShownByMeUnderHand(game);
   renderDeckState(deckState);
 
-  // Auto-pass if hand is now empty (and not already passed)
-  if (activeFaction && activeFaction !== 'moderator') {
+  // Auto-pass if hand is now empty (and not already passed). Not in TM: the server passes him when
+  // the impulse of his last card ends (11.0); passing here threw that card's CP away
+  if (activeFaction && activeFaction !== 'moderator' && game.game_type_code !== 'tm') {
     const myPlayer = game.players.find(p => p.faction === activeFaction);
     if (myPlayer && !myPlayer.passed_current_turn && hand.length === 0) {
       try {

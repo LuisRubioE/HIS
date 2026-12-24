@@ -12,8 +12,8 @@ def _gv(empty=(), **extra):
     return dict({"tm_board": True, "tm_markers": ms}, **extra)
 
 
-def _homes(gv, player):
-    return dict(A._home_spaces(gv, 3, player))
+def _homes(gv, player, turn=3):
+    return dict(A._home_spaces(gv, turn, player))
 
 
 def test_castile_recruits_in_a_beltranejo_space_it_holds():
@@ -27,9 +27,10 @@ def test_the_nasrids_in_zahara_and_north_africa_in_algiers_only_after_the_regenc
     de._tm_set_control(gv["tm_markers"], D, "zahara", "nasrid")
     assert _homes(gv, "muslim").get("zahara") == "nasrid"
     de._tm_set_control(gv["tm_markers"], D, "algiers", "north_africa")
-    assert "algiers" not in _homes(gv, "muslim")
+    assert "algiers" not in _homes(gv, "muslim", 4)
     gv["algiers_regency"] = True
-    assert _homes(gv, "muslim").get("algiers") == "north_africa"
+    assert _homes(gv, "muslim", 4).get("algiers") == "north_africa"      # TM-033 is a Turn 4 card
+    assert "oran" not in _homes(gv, "muslim") and _homes(gv, "muslim", 4).get("oran") == "north_africa"   # 20.2
 
 
 def test_no_catalan_recruits_after_the_surrender():

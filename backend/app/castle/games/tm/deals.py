@@ -187,7 +187,7 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
         if k == "peace":
             if rel != "war":
                 raise Refused(f"{_name(a)} and {_name(b)} are not at war")
-            if DIP.cost_raw(a, b) == "WAR":
+            if DIP.cost_raw(a, b) == "WAR" or DIP.zahara_war(gv, a, b):
                 raise Refused(f"The war between {_name(a)} and {_name(b)} never ends")
             if {a, b} == PS and _first_war(gv):
                 if turn < 3:
@@ -199,6 +199,8 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
                     ms.append({"kind": "piece", "type": "war_at_sea", "space": "dip.portugal.spain", "src": "alcacovas"})
             DIP._set_relation(gv, a, b, None)
             return
+        if DIP.zahara_war(gv, a, b):
+            raise Refused(f"The war between {_name(a)} and {_name(b)} never ends")
         if rel == "war":
             raise Refused(f"{_name(a)} and {_name(b)} are at war: make the peace first in this deal (9.2)")
         if rel == "allied":
@@ -403,7 +405,10 @@ def end_loans(ms: list) -> int:
     n = 0
     for m in ms:
         if m.get("kind") == "unit" and m.get("lent_to"):
-            m.pop("lent_to", None)
+            if m.get("boarded") and m.get("space") != "turn_track":
+                continue                              # TM-049: captured, not lent: "until eliminated or recaptured"
+            for k in ("lent_to", "boarded", "orig"):
+                m.pop(k, None)
             n += 1
     return n
 
@@ -609,7 +614,7 @@ def _ship(gv, frm, to, t) -> None:
     m = next(m for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") == sid and m.get("orig") == orig and m.get("boarded"))
     m["ctype"] = orig
     m["face"] = "S"
-    for k in ("boarded", "orig"):
+    for k in ("boarded", "orig", "lent_to"):
         m.pop(k, None)
 
 

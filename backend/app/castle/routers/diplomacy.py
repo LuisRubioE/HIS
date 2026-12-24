@@ -251,6 +251,11 @@ def _neg_log(game, kind: str) -> str:
 def _hold_for_negotiation(db: Session, game, phase, user) -> None:
     """TM, and IE with the sequence: no announcement while the players negotiate;
     the moderator is never held."""
+    if game.game_type_code == "tm" and not _is_moderator(game, user):
+        from ..games.tm.events import surrender_hold
+        why = surrender_hold(game.game_variables or {})
+        if why:
+            raise HTTPException(409, why)
     ng = _neg(game)
     if ng is None or _is_moderator(game, user):
         return
