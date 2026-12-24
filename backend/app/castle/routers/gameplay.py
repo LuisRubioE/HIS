@@ -325,15 +325,14 @@ def play_card(
                .filter(castle_models.CastleActionLog.game_id == game.id,
                        castle_models.CastleActionLog.sequence_number > takeback["seq"])
                .order_by(castle_models.CastleActionLog.sequence_number).all())
-        play_line = next((e for e in new if e.action_type == "play_ops"), None)
         out = tm_undo.card_takeback(
             takeback["gv"], dict(game.game_variables or {}), player=player.faction,
             turn=game.current_turn or 1, cp=0, new_logs=[e.action_type for e in new],
             card={"id": inst.id, "name": inst.card.name, "holder": player.id, "state_after": inst.state,
-                  # whether it had ever been played (Sagres and the like ask); not the time itself,
-                  # which would make the game variables differ from one replay to the next
-                  "was_played": takeback["was_played"],
-                  "seq": play_line.sequence_number if play_line else None})
+                  # whether it had ever been played (Sagres and the like ask); not the time itself, nor
+                  # the journal line's number, which would make the game variables differ from one
+                  # replay to the next
+                  "was_played": takeback["was_played"]})
         if out is not None:
             deck_engine._tm_save_gv(db, game, out)
 
@@ -4540,10 +4539,11 @@ def tm_actions_undo(
         # A card played for CP goes back to the hand, while the game shows nothing
         # since its play but table talk.
         inst = db.get(castle_models.CastleGameCardInstance, card["id"])
-        later = (db.query(castle_models.CastleActionLog.action_type)
-                 .filter(castle_models.CastleActionLog.game_id == game.id,
-                         castle_models.CastleActionLog.sequence_number > (card.get("seq") or 0))
-                 .all())
+        L = castle_models.CastleActionLog
+        play = (db.query(L.sequence_number).filter(L.game_id == game.id, L.action_type == "play_ops",
+                                                   L.card_instance_id == card["id"])
+                .order_by(L.sequence_number.desc()).first())
+        later = (db.query(L.action_type).filter(L.game_id == game.id, L.sequence_number > (play[0] if play else 0)).all())
         if (inst is None or inst.game_id != game.id or inst.state != card["state_after"]
                 or any(t not in ("message", "tm_impulse_warning") for (t,) in later)):
             raise HTTPException(400, "Something has happened in the game since that card: it can no longer be taken back")
