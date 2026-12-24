@@ -228,6 +228,8 @@ def draw_card(
     game   = _game_or_404(db, game_id)
     from .. import acting as _acting
     _acting.tm_manual_only_moderator(game, current_user.id, "draw cards")
+    if data.deck_type == "gw" and deck_engine._ie_gw_on(game) and not _ie_is_mod(db, game, current_user):
+        raise HTTPException(400, "The Great War's cards are dealt in the Planning Step, one a player (26.0: a hand of 1)")
     player = _get_player(db, game_id, current_user.id, faction)
 
     try:
@@ -758,9 +760,11 @@ def ie_land_battle_start(
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         # IE-5: a belligerent's battle in its war's maneuver is the war's battle action (or refused)
-        r = _wl.free_land_battle(db, game, player, data.att, data.dfn, current_user.id, current_user.display_name) \
-            or deck_engine.ie_land_battle_start(db, game, player, data.att, data.dfn, current_user.id,
-                                                current_user.display_name)
+        r = _wl.free_land_battle(db, game, player, data.att, data.dfn, current_user.id, current_user.display_name)
+        if not r:
+            _wl.peace_battle(db, game, player, data.dfn, current_user.id, current_user.display_name)    # 12.16
+            r = deck_engine.ie_land_battle_start(db, game, player, data.att, data.dfn, current_user.id,
+                                                 current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -919,6 +923,7 @@ def ie_naval_start(game_id: int, data: IeNavalStart, faction: Optional[str] = Qu
     try:
         # IE-5: a belligerent's naval battle in its war's maneuver comes from a naval move (or is refused)
         _wl.free_naval_battle(db, game, player, data.space, data.against, current_user.id, current_user.display_name)
+        _wl.peace_battle(db, game, player, data.space, current_user.id, current_user.display_name, naval=True)
         r = _nd.start(db, game, player, data.space, data.against, data.came_from, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))

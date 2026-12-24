@@ -1245,8 +1245,10 @@ de TM), L (varios PR), XL (un bloque de semanas).
        la historia).
     5. La penalización de estabilidad y los PV especiales cuentan también en el estallido de la GW
        (`specials_at_gw`); la hoja rusa lo dice de Estambul, las reglas de las otras no están en el repositorio.
-    6. O-5 y O-6 leídos del resumen del catálogo (el texto de 2.2.2 y 2.2.3 no está en el repositorio): el
-       bono 4 − turno de la GW a los miembros no eliminados de la alianza ganadora frente a los neutrales; tras
+    6. ~~O-5 y O-6 leídos del resumen del catálogo~~ Resuelto (24 dic) por el texto de 2.2.2 y 2.2.3: sin
+       neutrales, la alianza ganadora gana como equipo, sean cuales sean sus PV; con neutrales, sus miembros suman
+       4 − turno de la GW (puede ser cero o negativo) y se compara el mejor de la alianza con el mejor neutral: si
+       gana el primero, gana toda la alianza; si gana el neutral, gana él solo. Los eliminados pierden siempre. Tras
        el turno 5, el neutral con más PV y, sin neutrales, la estabilidad más alta.
     7. El texto del catálogo (el código) y las cartas impresas del módulo difieren en IE-205, IE-213, IE-221 e
        IE-238 (las impresas cuentan bases navales y Two Power Standard pide «la suma de los dos siguientes»):
@@ -1292,7 +1294,7 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R38 a IE-R42 | Acción extra de la GW; trincheras en el turno 0; estados de la trinchera; capital otomana tras Second Rome; orden de la GW con el Reino Unido neutral | 7 | Por decidir con la fase |
 | IE-R43 | Tamaño de los mazos de NG | — | **Resuelto**: 8 por potencia y 9 Austria, en el reglamento y en los datos |
 | IE-R44 | Erratas de referencias cruzadas | — | Solo documentación |
-| IE-R45 | Ambigüedades que dependen del texto de las cartas | 0 | Los textos ya están: se listan al clasificar las cartas en IE-0. **Las de los NG, en IE-8 (22 dic)**: nueve lecturas con su interruptor en `victory.READINGS`, listadas en el avance de IE-8; sin firmar |
+| IE-R45 | Ambigüedades que dependen del texto de las cartas | 0 | Los textos ya están: se listan al clasificar las cartas en IE-0. **Las de los NG, en IE-8 (22 dic)**: nueve lecturas con su interruptor en `victory.READINGS`, listadas en el avance de IE-8; sin firmar, salvo la sexta (2.2.2 y 2.2.3), que resuelve el texto del reglamento (24 dic) |
 
 ### 8.1 Contraste con el reglamento, las cartas y el módulo Vassal (21 de diciembre)
 
@@ -1693,3 +1695,35 @@ Un agente jugó las cartas con el catálogo real. Corregido (una prueba por cada
 - **«Playable by»:** el evento que no es de esa potencia solo se juega por sus CP.
 - **Mano inicial del Reino Unido:** 4 cartas (33.2.2), no 3. Solo partidas nuevas.
 - **Preguntas nuevas:** 112 y 113.
+
+## La guerra, las batallas navales y la Gran Guerra tras las partidas de prueba (24 de diciembre de 2026)
+
+Lo que hallaron los jugadores de prueba, contrastado con el reglamento. Pruebas: `tests/test_ie_war_findings.py`.
+Lo automático va detrás de `ie_auto` («war» o «gw»); lo que rechaza al jugador solo avisa en «avisa», y al moderador
+nunca se le rechaza.
+
+- **El fin de la guerra (15.5, 16.0)**: una guerra que acaba en una batalla terrestre sigue sola a su paz, y el
+  impulso no se cierra (problema blando del grupo `order`) mientras su guerra esté en curso (12.17.2).
+- **El turno de la GW (27.7)**: quedarse sin cartas no es pasar y ningún jugador avanza el turno; lo hace el Paso
+  de Invierno. Nadie roba cartas GW por su cuenta (26.0) y quien se rindió no recibe carta (30.1).
+- **Trincheras (28.1)**: ganar en un espacio con trincheras no obliga a retirarse, no quita el fuerte y no da la
+  batalla extra de 18.8: queda el marcador (28.1.1, 28.1.4). La batalla dentro de un mismo espacio (28.1.2) no la
+  juega el servidor: se ataca desde el espacio vecino, con un aviso. El nivel que pierde el fuerte (28.2) sigue a mano.
+- **Estabilidad en la GW (30.0)**: el servidor resta o devuelve los niveles por llaves perdidas o recuperadas,
+  derrotas decisivas de dos o más unidades y acorazados perdidos; sin «gw» en `ie_auto`, una línea lo recuerda. Una
+  partida que ya estaba en la GW parte de las llaves que tenga perdidas en ese momento, sin cambios.
+- **Fin de la GW (31.0, 2.2.2)**: también cuando a una alianza le queda una sola potencia y no hay neutrales.
+- **Bandos**: el jugador que ayuda a un menor atacado es el beligerante principal (13.3); solo apoyan los ejércitos
+  amigos (18.3); el ejército vencido se retira también a espacios de un aliado (18.7); los aliados de la guerra
+  interceptan y prestan sus puertos, y cuenta quien ocupa el puerto (19.2). El ejército de un menor en rebelión es
+  enemigo de los beligerantes (21.2).
+- **Tratados**: a un aliado eliminado solo se le piden los objetivos que son suyos (16.1.6), y una llave colonial es
+  la que no tiene camino por tierra a su capital (16.2.5).
+- **La declaración por evento (14.3)**: la carta da a la guerra sus CP impresos y declarar no le cuesta CP.
+- **Movimiento naval (15.2.1, 19.1, 19.2)**: no se atraviesa sin parar una caja donde se pueda interceptar; si no
+  hay batalla se sigue con el mismo movimiento; tras una batalla evitada no se sigue.
+- **Alemania (33.1)**: su primer Desplegar Reservas de la guerra, o del turno 0 de la GW, es gratis.
+- **Batallas en paz (12.16)**: con la secuencia encendida, fuera de una guerra y de la GW, solo se ataca a rebeldes,
+  por tierra y en el propio impulso. Una guerra llevada a mano (solo en el libro de CP) queda libre. El CP no se cobra
+  solo.
+

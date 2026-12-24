@@ -785,6 +785,8 @@ class Engine:
             if p == "france" and STAB.government(self.ms) == 0:
                 b += SECOND_EMPIRE_BONUS       # 33.3, the Second Empire
             budget[p] = b
+        if "germany" in out:
+            w["ge_free"] = {"used": 0}                   # 33.1 Superior Staff Work: war_moves._deploy
         w.update({"stage": "maneuver", "step": None, "initiative": out, "budget": budget, "passed": [],
                   "turn_of": out[0] if out else None})
         if "italy" in out:
@@ -1013,13 +1015,30 @@ class Engine:
         return True
 
     # ── 16.2: the treaty ─────────────────────────────────────────────────────
+    def _targets_of(self, loser: str) -> List[str]:
+        """The targets a territorial cession takes from loser: all of them from the primary
+        belligerent; from an ally knocked out, only those it controls (16.1.6)."""
+        w = self.w
+        tg = list(w.get("targets") or [])
+        if loser in (w["primary"].get("defender"), None):
+            return tg
+        ctl = self.rel().ctl
+        return [t for t in tg if ctl.controller(t) == loser]
+
+    def _overland(self, p: str) -> Optional[set]:
+        """16.2.5: the spaces joined by land to p's capital through its own spaces; None where
+        p does not control its capital (nothing to trace to)."""
+        from ... import ie_tracks as IT
+        reach = IT.land_reach(self.ms, p)
+        return reach or None
+
     def treaty_options(self, win: str, loser: str, n: int) -> List[dict]:
         w = self.w
         rel = self.rel()
         ctl, b = rel.ctl, self.b
         winside = self.side_set(win)
         out: List[dict] = []
-        tg = list(w.get("targets") or [])
+        tg = self._targets_of(loser)
         if win == "attacker" and tg:
             label = "liberate" if w.get("aim") == "liberation" else "take control of"
             out.append({"id": "territorial", "label": f"Territorial cession: {label} " + ", ".join(sname(b, t) for t in tg)})
@@ -1047,11 +1066,16 @@ class Engine:
                 own_home = ctl.is_home(w["primary"].get("defender") or "", s) and ctl.holder(s) in self.side_set("attacker")
                 if enemy_key or own_home:
                     out.append({"id": f"righteous:{s}", "label": f"Righteous defense: {sname(b, s)}"})
+        home = self._overland(loser)
         for s in sorted(b.spaces):
             sp = b.spaces[s]
             if ctl.controller(s) != loser:
                 continue
-            colonial_key = b.is_key(s) and sp.get("map") not in (None, "main")
+            # 16.2.5: a key with no contiguous overland LoC to its player's capital, on any map
+            # (Germany's own lands count as territorial from the start, as on its keys track: ie_tracks)
+            own_land = loser == "germany" and sp.get("unif") == "germany"
+            colonial_key = b.is_key(s) and not own_land and (s not in home if home else
+                                                             sp.get("map") not in (None, "main"))
             if s in COLONIAL_HOME:
                 if ctl.occupier(s) in winside:
                     out.append({"id": f"colonial:{s}", "label": f"Colonial cession: {sname(b, s)} (occupied)"})
@@ -1093,7 +1117,7 @@ class Engine:
         rel = self.rel()
         ctl = rel.ctl
         if kind == "territorial":
-            tg = list(w.get("targets") or [])
+            tg = self._targets_of(loser)
             if self.r["cession_unoccupied"] == "occupied":
                 tg = [t for t in tg if ctl.occupier(t) in self.side_set("attacker") or rel._liberated_by(w["attacker"], t)]
             if w.get("aim") == "liberation":

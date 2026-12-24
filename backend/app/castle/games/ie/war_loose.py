@@ -159,6 +159,74 @@ def free_naval_battle(db, game, player, space: str, against: list, uid, uname) -
         DB.save(db, game, st)
 
 
+# ── 1b. a battle at peace (12.16) ────────────────────────────────────────────
+
+def peace_battle_problems(c, dfn: str, naval: bool = False) -> List[dict]:
+    """A battle outside a war (page finding 6): at peace a power fights only rebels, by land, as
+    a CP action of its own impulse (12.16; the CP is the ledger's line "Land battle against
+    rebels"). Nothing in a war played by hand (declared in the ledger alone), in the Great War,
+    or for a belligerent in its war's maneuver (free_land_battle, naval_problems)."""
+    gv = c.gv
+    st = c.st()
+    if st is None or gv.get("great_war"):
+        return []
+    from . import war as WAR
+    war = st.get("war")
+    if war and not WAR.staged(war):
+        return []
+    if belligerent_in_maneuver(gv, c.power):
+        return []
+    from .relations import relations
+    rel = relations(gv)
+    sp = (rel.board.spaces.get(dfn) or rel.board.seas.get(dfn) or {}).get("name") or dfn
+    out: List[dict] = []
+    if naval:
+        out.append(SEQ.problem("12.17", GROUP, f"{_cap(_who(c.power))} fights no naval battle in {sp} outside a "
+                                               "war's maneuver: declare a war first (12.17, 19.0)"))
+    else:
+        us = [u for u in rel.ctl.units(dfn) if u["group"] in ("army", "ec", "ef") and u["power"] != c.power
+              and u["power"] not in rel.allied_minors(c.power)]
+        if not us or not all(rel.rebel_unit(u, dfn) for u in us):
+            out.append(SEQ.problem("12.16", GROUP, f"At peace a power attacks only rebels, and {sp} is not held by rebels "
+                                                   "alone (12.16): declare a war first (12.17)"))
+    if not out:
+        o = SEQ.open_impulse(st)
+        if not o or o.get("active") != c.power:
+            out.append(SEQ.problem("12.16", GROUP, "An attack on rebels is an action of 1 CP in your own impulse (12.16)"))
+    return out
+
+
+def peace_battle(db, game, player, dfn: str, uid, uname, naval: bool = False) -> None:
+    """The free battle routes, outside a war: refused (ValueError) with the reason, or its
+    warnings noted. The moderator is never refused."""
+    if player is None or not DB.on(game):
+        return
+    from .actions import Ctx
+    mod = DB.is_moderator(game, uid)
+    c = Ctx(db, game, player, uid, uname, mod)
+    why, warns = SEQ.judge(peace_battle_problems(c, dfn, naval), c.gv, mod)
+    if why:
+        raise ValueError(why)
+    DB.warn(db, game, uid, uname, c.power, warns, "Naval battle (19.0)" if naval else "Land battle (12.16)")
+
+
+def free_battles(c, place: str) -> dict:
+    """For the place panel: why its free battle buttons cannot be used here now, as the routes
+    would say (None: they can). In a war's maneuver a belligerent's battles are in the War slot."""
+    if c.moderator or c.st() is None:
+        return {"land": None, "naval": None}
+    if belligerent_in_maneuver(c.gv, c.power):
+        return {"land": "In your war's maneuver a land battle is the war's battle action (15.2.6): use the War slot",
+                "naval": SEQ.judge(naval_problems(c, place, []), c.gv, False)[0]}
+    from .relations import relations
+    b = relations(c.gv).board
+    near = [place] + sorted(b.land.get(place, ())) if place in b.spaces else [place]
+    each = [SEQ.judge(peace_battle_problems(c, s), c.gv, False)[0] for s in near]
+    land = None if any(w is None for w in each) else each[0] if "12.16)" in (each[0] or "") and "impulse" in each[0] \
+        else "At peace a power attacks only rebels, and there are none alone here or next door (12.16)"
+    return {"land": land, "naval": SEQ.judge(peace_battle_problems(c, place, True), c.gv, False)[0]}
+
+
 # ── 2. K-3: broken LoCs at the start of a war impulse (5.6.2) ────────────────
 
 def _save_markers(db, game, markers: list) -> None:

@@ -754,7 +754,8 @@ def _planning(db, game, gw: dict, uid, uname) -> bool:
         dealt, held = [], []
         from . import gw_left as LEFT           # 26.1: a face-up combat card is no card held
         skip = LEFT.deal_ignores(gw)
-        for p in _players(game):
+        out = set(gw.get("surrendered") or [])  # 30.1: a power that surrendered is out of the game
+        for p in [x for x in _players(game) if x not in out]:
             if [i for i in _hand(db, game, p, "gw") if i.id not in skip]:
                 held.append(p)
                 continue
@@ -808,6 +809,10 @@ def _planning(db, game, gw: dict, uid, uname) -> bool:
                                    "it traces a LoC to? (26.2)", opts, ["keep"]))
     elif s == "close":
         war = _new_war(gw)
+        first = not isinstance(gw.get("keys"), dict)
+        gw["keys"] = _stab_keys(game, gw)            # 30.0: the keys whose loss costs stability
+        if first:
+            gw["keys_lost"] = _keys_lost(game, gw["keys"])
         _mark(gw, s)
         gw["maneuver_over"] = False
         _stage(db, game, gw, "maneuver", uid, uname,
@@ -828,7 +833,9 @@ def _planning(db, game, gw: dict, uid, uname) -> bool:
 def _new_war(gw: dict) -> dict:
     out = list(gw.get("surrendered") or [])
     init = [p for p in gw.get("order") or [] if p not in out and int((gw.get("budget") or {}).get(p) or 0) > 0]
-    return {"kind": "gw", "stage": "maneuver", "attacker": None, "defender": None,
+    # 33.1 Superior Staff Work: a free deployment in Germany's first impulse of the GW (GW turn 0's)
+    ge = {"ge_free": {"used": 0}} if "germany" in init and not int(gw.get("war_turn") or 0) else {}
+    return {"kind": "gw", "stage": "maneuver", "attacker": None, "defender": None, **ge,
             "sides": {"attacker": list(gw["sides"]["ta"]), "defender": list(gw["sides"]["te"])},
             "initiative": init, "turn_of": init[0] if init else None,
             "budget": {p: int((gw.get("budget") or {}).get(p) or 0) for p in init}, "passed": [], "impulse": None,
@@ -928,6 +935,12 @@ def _winter(db, game, gw: dict, uid, uname) -> bool:
     return True
 
 
+def _standing(gw: dict) -> Dict[str, List[str]]:
+    """The alliances without the powers that surrendered (30.1: they are out of the game)."""
+    gone = set(gw.get("surrendered") or [])
+    return {a: [p for p in gw["sides"].get(a) or [] if p not in gone] for a in G.ALLIANCES}
+
+
 def _next_neutral(db, game) -> None:
     gw = state(game)
     q = list((gw.get("winter") or {}).get("queue") or [])
@@ -938,7 +951,8 @@ def _next_neutral(db, game) -> None:
     from .loc import Loc
     net = Loc(rel, p).network
     opts = [{"id": "stay", "label": "Stay neutral"}]
-    opts += [{"id": f"join_{a}", "label": f"Join {G.ALLIANCE_LABEL[a]}"} for a in G.ALLIANCES]
+    opts += [{"id": f"join_{a}", "label": f"Join {G.ALLIANCE_LABEL[a]}"}
+             for a in G.allowed_alliances(_standing(gw))]      # 29.3: never the one with more players, nor with 3
     for q2 in [x for x in _belligerents(gw) if x in G.PLAYERS]:
         if any(rel.ctl.holder(s) == q2 for s in net if s in rel.board.spaces):
             opts.append({"id": f"give:{q2}", "label": f"Stay neutral and give 1 CP to {G.name(q2)}"})
@@ -1005,7 +1019,9 @@ def _alliance_defeated(db, game, gw: dict, a: str, uid, uname) -> None:
     gw["result"] = dict(r, how="alliance", winner=win)
     _save(db, game, gw, war=None)
     text = (f"{G.cap(G.ALLIANCE_LABEL[a])} is defeated: {G.ALLIANCE_LABEL[win]} wins the Great War (31.0, 2.2.2): "
-            f"+{r['bonus']} VP to its members; " + ", ".join(f"{G.name(p)} {v}" for p, v in r["scores"].items())
+            + ("no neutral player: its members win as a team, whatever their VP" if r["by"] == "team" else
+               f"{r['bonus']:+d} VP to its members (4 minus the GW turn); "
+               + ", ".join(f"{G.name(p)} {v}" for p, v in r["scores"].items()))
             + " → " + ", ".join(map(G.name, r["winners"])))
     _line(db, game, uid, uname, "ie_gw_over", text, result=r)
     from ... import game_end
@@ -1033,7 +1049,125 @@ def gw_problems(c, w, war: dict, who: str, kind: str, args: dict) -> List[dict]:
         if to in set(G.trench_spaces(w.ctl, t)) and frm in w.b.spaces and frm != to:
             if not G.full_strength_army(w.markers, w.ctl, frm, w.ours):
                 out.append(_soft("28.1", f"{w.name(to)} has trenches: attacking it needs a full-strength army (28.1)"))
+            if any(x["space"] == to for x in G.trench_battles(w.markers)):
+                # the server fights no battle within one space but against rebels: the attack from next door stays open
+                out.append(_soft("28.1.2", f"{w.name(to)} is in a trench battle: only the units in it start a battle "
+                                           "there (28.1.2); CASTLE does not fight it within the space yet, so an "
+                                           "attack from next door stands for it if the table agrees", reading=True))
     return out
+
+
+# ── 30.0: stability in the Great War ─────────────────────────────────────────
+
+STAB_TOP = 6
+
+
+def _stab(db, game, p: str, delta: int, why: str) -> str:
+    """One change of 30.0: applied with "gw" in ie_auto, else a line that says it is due."""
+    who, sign = G.cap(G.name(p)), f"{delta:+d}".replace("-", "−")
+    if auto_on(game):
+        ms = _markers(game)
+        m = G._one(ms, f"{p}_stability")
+        v = G.at(m)
+        if v is not None:
+            new = max(0, min(STAB_TOP, v + delta))
+            m["space"] = m["space"].rsplit(".", 1)[0] + f".{new}"
+            _save_markers(db, game, ms)
+            return f"{who}'s stability {v} → {new}: {why} (30.0)"
+    return f"{who}: {sign} stability, {why} (30.0): by hand"
+
+
+def _stab_keys(game, gw: dict) -> Dict[str, List[str]]:
+    """{power: its keys whose loss costs stability}: the territorial keys it controls on the main
+    map and its home keys on the Asia and Africa submaps (Italy: its home keys, 32.2)."""
+    from . import victory as V
+    ms = (game.game_variables or {}).get("ie_markers") or []
+    scene = V.Scene(ms, great_war=True)
+    ctl = scene.ctl
+    where = lambda s: (ctl.board.spaces.get(s) or {}).get("map") or "main"  # noqa: E731
+    old = gw.get("keys") or {}
+    out = {}
+    for p in [x for x in _belligerents(gw) if x in G.PLAYERS or x == "italy"]:
+        ks = {k for k in ctl.home_keys(p) if p == "italy" or where(k) in ("asia", "africa")}
+        if p in G.PLAYERS:
+            ks |= {k for k, kind in scene.key_kinds(p).items() if kind == "t" and where(k) == "main"}
+        out[p] = sorted(ks | set(old.get(p) or []))
+    return out
+
+
+def _keys_lost(game, keys: Dict[str, List[str]]) -> Dict[str, List[str]]:
+    rel = _rel(game)
+    out = {}
+    for p, ks in keys.items():
+        lost = []
+        for k in ks:
+            occ, own = rel.ctl.occupier(k), rel.ctl.controller(k)
+            if (occ and rel.relation(p, occ) == "enemy") or (own and own != p and rel.relation(p, own) == "enemy"):
+                lost.append(k)
+        out[p] = lost
+    return out
+
+
+def _key_stability(db, game, gw: dict) -> List[str]:
+    """30.0: −1 for each key lost since the last action, +1 for each recaptured. A Great War
+    whose keys were not followed yet (a game under way) starts from what it finds: no change."""
+    if not isinstance(gw.get("keys"), dict):
+        gw["keys"] = _stab_keys(game, gw)
+        gw["keys_lost"] = _keys_lost(game, gw["keys"])
+        return []
+    gone = set(gw.get("surrendered") or [])
+    was, now = gw.get("keys_lost") or {}, _keys_lost(game, gw["keys"])
+    gw["keys_lost"] = now
+    names = _ctl(game).board.spaces
+    out = []
+    for p in now:
+        if p in gone:
+            continue
+        for k in [k for k in now[p] if k not in (was.get(p) or [])]:
+            out.append(_stab(db, game, p, -1, f"{(names.get(k) or {}).get('name') or k} lost"))
+        for k in [k for k in was.get(p) or [] if k not in now[p]]:
+            out.append(_stab(db, game, p, 1, f"{(names.get(k) or {}).get('name') or k} recaptured"))
+    return out
+
+
+def battle_stability(db, game, bst: dict, naval: bool = False) -> List[str]:
+    """30.0: a decisive defeat of a force of two armies (support included) or two naval units
+    costs its lead attacker or defender 1 stability; each dreadnought lost costs its power 1."""
+    out = []
+    res = bst.get("result") or {}
+    if res.get("decisive") and res.get("victor") in ("att", "def"):
+        side = "def" if res["victor"] == "att" else "att"
+        p = bst.get("main_defender") if side == "def" else bst.get("attacker")
+        if int((bst.get("strength") or {}).get(side) or 0) >= 2 and p in G.PLAYERS + ("italy", "usa"):
+            out.append(_stab(db, game, p, -1, "a defeat in a decisive battle"))
+    if naval and isinstance(bst.get("dn"), dict):
+        from ... import ie_tracks as T
+        from . import naval as N
+        now = N.dreadnoughts(T.board(), _markers(game))
+        for p, n in sorted(bst["dn"].items()):
+            lost = n - now.get(p, 0)
+            if lost > 0 and p in G.PLAYERS + ("italy", "usa"):
+                out.append(_stab(db, game, p, -lost, "a dreadnought lost" if lost == 1 else f"{lost} dreadnoughts lost"))
+    return out
+
+
+def after_naval_battle(db, game, nst: dict, uid, uname) -> None:
+    """naval_db's battle is over in the Great War: 30.0, and what follows it (30.1, 31.0)."""
+    if not maneuver_on(game):
+        return
+    lines = battle_stability(db, game, nst, naval=True)
+    if not lines:
+        return
+    from .actions import Ctx
+    from . import war_moves as WM
+    c = Ctx(db, game, _player(game, nst.get("attacker")), uid, uname, False)
+    war = copy.deepcopy(DB.get(game)["war"])
+    after_action(c, war, lines)
+    st = copy.deepcopy(DB.get(game))
+    st["war"] = war
+    DB.save(db, game, st)
+    _line(db, game, uid, uname, "ie_gw_stability", "; ".join(lines), faction=nst.get("attacker"), space=nst.get("space"))
+    _after_any(db, game, uid, uname)
 
 
 def after_action(c, war: dict, notes: List[str]) -> None:
@@ -1047,6 +1181,7 @@ def after_action(c, war: dict, notes: List[str]) -> None:
     _wb_markers(db, game, {p: v for p, v in (war.get("budget") or {}).items()})
     from . import war_moves as WM
     auto = auto_on(game)
+    notes += _key_stability(db, game, gw)            # 30.0, before the surrenders it may bring
     for p, why in _surrenders(game, gw):
         if auto:
             _surrender(gw, war, p)
@@ -1084,12 +1219,18 @@ def _surrender(gw: dict, war: Optional[dict], p: str) -> None:
 
 
 def _defeated(gw: dict) -> Optional[str]:
+    """31.0: the alliance defeated: all its players surrendered, or one power (Italy and the
+    US counted) left in it after a surrender and no neutral player."""
     gone = set(gw.get("surrendered") or [])
     for a in G.ALLIANCES:
         mem = G.players_of(gw["sides"], a)
         if mem and all(p in gone for p in mem):
             return a
-    return None
+    if [p for p in gw.get("neutral") or [] if p not in gone]:
+        return None
+    last = [a for a in G.ALLIANCES if any(p in gone for p in G.players_of(gw["sides"], a))
+            and len([p for p in gw["sides"].get(a) or [] if p not in gone]) == 1]
+    return last[0] if len(last) == 1 else None             # both at once: the moderator rules
 
 
 def after_war_action(c, kind: str, args: dict) -> None:
@@ -1098,12 +1239,17 @@ def after_war_action(c, kind: str, args: dict) -> None:
     if not on(c.game):
         return
     gw = state(c.game)
+    auto = auto_on(c.game)
     if kind == "war_battle" and (args or {}).get("to") in set(G.trench_spaces(_ctl(c.game), gw.get("war_turn") or 0)):
         sp = _ctl(c.game).board.spaces.get(args["to"], {}).get("name", args["to"])
         _line(c.db, c.game, c.uid, c.uname, "ie_gw_trench",
-              f"A battle on {sp}, a trench space (28.1): +1 loss to the attacker, the supporters halved, a decisive "
-              "result costs only stability (28.1.2 to 28.1.4): applied by hand; set its trench battle marker from the "
-              "GW panel (28.1.1)", faction=c.power, space=args["to"])
+              (f"A battle on {sp}, a trench space (28.1): CASTLE adds the attacker's extra loss, halves the support from "
+               "a trench battle (28.1.3), and if the attacker wins leaves the defender in the space with a trench "
+               "battle marker (28.1.1)" if auto else
+               f"A battle on {sp}, a trench space (28.1): +1 loss to the attacker, the supporters in a trench battle "
+               "halved (28.1.3), the defender does not retreat and its fort stands (28.1.1), a decisive result costs "
+               "only stability (28.1.4): applied by hand; set its trench battle marker from the GW panel (28.1.1)"),
+              faction=c.power, space=args["to"])
     _after_any(c.db, c.game, c.uid, c.uname)
 
 

@@ -461,10 +461,12 @@ def friendly_powers(markers: list, powers: Set[str]) -> Set[str]:
     return out
 
 
-def retreat_options(board: dict, markers: list, dfn: str, def_powers: Set[str], att_powers: Set[str]) -> List[str]:
-    """18.7: one space, friendly controlled or occupied, with no enemy unit."""
-    friends = friendly_powers(markers, def_powers)
-    enemies = friendly_powers(markers, att_powers) - friends
+def retreat_options(board: dict, markers: list, dfn: str, def_powers: Set[str], att_powers: Set[str],
+                    side: Optional[Set[str]] = None, foes: Optional[Set[str]] = None) -> List[str]:
+    """18.7: one space, friendly controlled or occupied, with no enemy unit. side, foes: the
+    war's two sides as the defender sees them (4.9.4: its allies in the war included)."""
+    friends = friendly_powers(markers, def_powers) | set(side or ())
+    enemies = (friendly_powers(markers, att_powers) | set(foes or ())) - friends
     out = []
     for (a, b), _k in _edges(board).items():
         if a != dfn or b not in board["by_id"]:
@@ -482,9 +484,10 @@ def retreat_options(board: dict, markers: list, dfn: str, def_powers: Set[str], 
 
 
 def apply_retreat(board: dict, markers: list, dfn: str, units: List[dict], dest: Dict[str, Optional[str]],
-                  options: List[str]) -> Tuple[list, dict]:
+                  options: List[str], keep_fort: bool = False) -> Tuple[list, dict]:
     """Every unit of the defending force leaves: to its chosen space, or eliminated
-    with no space (rebels never retreat, 21.2); the fort there falls (18.7)."""
+    with no space (rebels never retreat, 21.2); the fort there falls (18.7), unless it is the
+    attacker's own (keep_fort: the Defender of a trench battle wins its space back, 28.1.1)."""
     import copy as _c
     ms = _c.deepcopy(markers)
     gone, moved = set(), {}
@@ -497,7 +500,7 @@ def apply_retreat(board: dict, markers: list, dfn: str, units: List[dict], dest:
             raise ValueError(f"{u['type']}: choose one of {', '.join(options)}")
         ms[u["i"]]["space"] = to
         moved.setdefault(to, []).append(u["key"])
-    fort = [i for i, m in enumerate(ms) if m.get("space") == dfn and m.get("type") == "fort"]
+    fort = [] if keep_fort else [i for i, m in enumerate(ms) if m.get("space") == dfn and m.get("type") == "fort"]
     gone |= set(fort)
     out = [m for i, m in enumerate(ms) if i not in gone]
     return lone_ecs(board, out, set(moved) | {dfn}), {"moved": moved, "eliminated": len([i for i in gone if i not in fort]),
