@@ -129,7 +129,7 @@ def pass_over_admin(game_type: str, *, admin: Optional[int], kept: int, court_in
     """Passing with more cards than the admin limit allows: (why not, or None;
     the Court Intrigues excess). PIP-103 Court Intrigues: a power under it with
     no card worth 2 CP or more passes anyway, taking a -1 card marker per card
-    above its rating. Otherwise PIP plays down to the limit and the other games
+    above its rating. Otherwise PIP and TM play down to the limit and the other games
     discard down to it."""
     if admin is None or kept <= admin:
         return None, 0
@@ -144,5 +144,8 @@ def pass_over_admin(game_type: str, *, admin: Optional[int], kept: int, court_in
         return (f"Your admin limit is {admin} card(s) in hand to pass, but you have "
                 f"{kept}. Play {excess} more before passing (a card aligned to another "
                 f"power fires its event when played)."), 0
+    if game_type == "tm":                                    # TM 11.0: no discard, a card a impulse is played
+        return (f"Your admin limit is {admin} card(s) in hand to pass, but you have "
+                f"{kept}. Play {excess} more before passing (11.0)."), 0
     return (f"Your admin limit is {admin} card(s) in hand to pass, "
             f"but you have {kept}. Discard {excess} before passing."), 0

@@ -81,7 +81,7 @@ class DbPort:
         return inst.card.name
 
 
-    # ── piracy (games/tm/piracy.py): the target's hand, never its resources (6.3) ──
+    # ── piracy (games/tm/piracy.py): the target's hand, cards or resources (6.3) ──
     def _hand(self, faction: str):
         pl = self._player(faction)
         if pl is None:
@@ -106,8 +106,28 @@ class DbPort:
         """A card in hand other than the Home Card (the Combat card window, windows.ALWAYS)."""
         return any(i.card is not None and not i.card.is_home_card and (i.card.card_type or "") != "home" for i in self._hand(faction))
 
+    def _resources(self, faction: str):
+        """The CP resources in the player's Warehouse: part of the hand for a random draw (6.3)."""
+        pl = self._player(faction)
+        if pl is None:
+            return []
+        return (self.db.query(m.CastleGameCardInstance)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "in_hand",
+                        m.CastleGameCardInstance.held_by_player_id == pl.id,
+                        m.CastleGameCardInstance.deck_type.in_(("naval", "caravan")))
+                .order_by(m.CastleGameCardInstance.id).all())
+
+    def _draw_pile(self, faction: str) -> list:
+        """6.3: "If the target has more cards than resources, draw randomly from the cards";
+        with "more resources than cards, or an equal number", from the resources. Only the cards
+        that may be drawn count (6.1: never the Home cards or the Papal Bull)."""
+        cards = [i for i in self._hand(faction) if self._drawable(i)]
+        res = self._resources(faction)
+        return cards if len(cards) > len(res) else res
+
     def hand_size(self, faction: str) -> int:
-        return len(self._hand(faction))
+        """How many draws the hand can give (16.4: no award without benefit)."""
+        return sum(1 for i in self._hand(faction) if self._drawable(i)) + len(self._resources(faction))
 
     def draw_to_hand(self, faction: str, deck_type: str) -> bool:
         """The next card of a deck (main, or the naval resource pool) to a player's hand,
@@ -128,19 +148,21 @@ class DbPort:
         return True
 
     def steal_card(self, from_faction: str, to_faction: str) -> bool:
-        """A card of from_faction's hand, drawn at random (the verifiable dice), to to_faction's.
+        """A card or a resource (6.3, _draw_pile) of from_faction's hand, drawn at random (the verifiable dice), to to_faction's.
         6.1: "Home Cards can never be taken from a power's hand when a random draw is
         required (either by Event card play, diplomatic agreement, or piracy)", nor the
         Papal Bull ("This card may never be drawn by another player"); nor a card set
         down for the Headlines (the audit of 16 Dec 2026: TM-127 took a Home card, and
         giving it back then failed with a server error)."""
-        cards = [i for i in self._hand(from_faction) if self._drawable(i)]
+        cards = self._draw_pile(from_faction)
         to = self._player(to_faction)
         if not cards or to is None:
             return False
         if self._rng is None:
             self._rng = rng_for(self.db, self.game)
-        inst = self._rng.choice(cards, key=lambda i: i.id, why=f"TM 16.4 piracy: a card from {from_faction}'s hand")
+        inst = self._rng.choice(cards, key=lambda i: i.id, why=f"TM 16.4 piracy: a card from {from_faction}'s hand"
+                                if getattr(cards[0], "deck_type", None) not in ("naval", "caravan")
+                                else f"TM 6.3: a resource from {from_faction}'s hand")
         inst.held_by_player_id = to.id
         self.db.flush()
         return inst.id                                     # truthy: which card (events.py keeps track of it)
@@ -196,7 +218,7 @@ class DbPort:
 def impulses_of(db, game, faction: str) -> int:
     """The player's impulses this turn: from the impulse record (PR 9), else from the journal."""
     from .impulses import count_for
-    n = count_for((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, faction)
+    n = count_for((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, faction, extra=True)
     if n is not None:
         return n
     rows = (db.query(m.CastleActionLog.action_data)

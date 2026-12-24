@@ -134,13 +134,28 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     return False
 
 
+# what is wrong when a requirement is not met: the refusal and the warning say the fact, not the rule
+UNMET = {"siege": "the space is not under siege by this power (15.1)",
+         "previous": "the siege began in this same impulse: assault it in a later one (15.1)",
+         "once": "this space has already been assaulted in this impulse (15.1)",
+         "loc": "there is no line of communication to the space (12.1)",
+         "blockade": "the controller has a naval unit in an adjacent Sea Zone (15.1)",
+         "blockade_port": "you need more squadrons in the adjacent Sea Zones than the defender has in the port (15.1)",
+         "units": "no land units to assault with"}
+
+
 def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: int) -> List[dict]:
-    """Every requirement of 15.1: [{code, ok, text, refuse}]."""
+    """Every requirement of 15.1: [{code, ok, text, refuse}]; the text of one not met says why."""
+    out = _requirements(gv, turn, sid, player, powers, picks, impulse)
+    return [r if r["ok"] or r["code"] not in UNMET else dict(r, text=UNMET[r["code"]]) for r in out]
+
+
+def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: int) -> List[dict]:
     out = []
     siege = SG.sieges(gv).get(sid)
     alcacovas = bool(gv.get("peace_alcacovas")) and set(powers) <= {"beltranejos"}
     morisco = bool(gv.get("nasrids_surrender")) and set(powers) <= {"morisco"}
-    ok = bool(siege) and siege.get("besieger") == player
+    ok = bool(siege) and (siege.get("besieger") == player or E.guanches(powers) and "guanche" in (siege.get("powers") or []))
     out.append({"code": "siege", "ok": ok or alcacovas, "refuse": True,
                 "text": "the space must be under siege by this power (15.1)"})
     guanche = set(powers) <= {"guanche"}           # 15.1, 21.8: the Guanches assault without a siege first
@@ -152,7 +167,7 @@ def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: 
         done = impulse in (siege.get("assaults") or []) and siege.get("assault_turn") == turn
         out.append({"code": "once", "ok": not done or alcacovas, "refuse": False, "hard": True,
                     "text": "one assault per space per impulse (15.1)"})
-    out.append({"code": "loc", "ok": has_loc(gv, turn, powers, sid), "refuse": False,
+    out.append({"code": "loc", "ok": guanche or has_loc(gv, turn, powers, sid), "refuse": False,   # 21.8: they need none
                 "text": "a line of communication to the space (12.1)"})
     ctrl = E.board(gv, turn).controller(sid)
     spc = de._tm_board_def()["spaces"].get(sid) or {}
@@ -514,7 +529,7 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
             m["space"] = "turn_track"
             away.append(mv.cls_short(sp._cls(m), int(m.get("v") or 1)))
     gv["tm_markers"] = ms
-    if caught and st.get("maximilian"):
+    if caught and (st.get("maximilian") or E.guanches(b["att"]["powers"])):
         # independents take no prisoners: the leaders go to the Turn Track (14 step 9)
         gv["tm_markers"] = [dict(m, space="turn_track") if m.get("kind") == "leader" and m.get("id") in caught and m.get("space") == sid
                             else m for m in gv["tm_markers"]]

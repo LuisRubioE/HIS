@@ -305,6 +305,20 @@ def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
     return cards
 
 
+def may_answer(st: dict, player: str) -> tuple:
+    """fits, less the cards the window as it stands refuses this player: The Alhambra of Granada
+    is for a Nasrid defender alone, Leadership for a side in the battle (assault.answer)."""
+    cards = fits(st["step"], player)
+    b = st.get("battle")
+    if st["step"] != "a_after" or not b:
+        return cards
+    offered = (st.get("pending") or {}).get("cards")
+    dfn = list((b.get("def") or {}).get("players") or [])
+    sides = [(b.get("att") or {}).get("player")] + dfn
+    return tuple(c for c in cards if (offered is None or c in offered)
+                 and (c != "TM-001" or player in dfn) and (c != "TM-051" or player in sides))
+
+
 def matches_combat(gv: dict, st: dict, player: str, rule: dict, holds: Callable[[str, str], bool]) -> bool:
     if not matches(gv, st, player, rule):
         return False
@@ -340,7 +354,7 @@ def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool],
         return False
     if mode == "ask":
         return True
-    return any(holds(player, c) for c in fits(step, player))
+    return any(holds(player, c) for c in may_answer(st, player))
 
 
 def screen(gv: dict, st: dict, holds: Callable[[str, str], bool],

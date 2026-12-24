@@ -114,15 +114,17 @@ class EventPort(DbPort):
         """The main deck's discard pile (public), with what 6.2 needs to know of each card."""
         from ... import models as m
         turn = self.turn()
-        mine = {(r.action_data or {}).get("card_natural_id") for r in self.db.query(m.CastleActionLog).filter(
+        logs = [(r.action_type, r.action_data or {}) for r in self.db.query(m.CastleActionLog).filter(
             m.CastleActionLog.game_id == self.game.id, m.CastleActionLog.turn_number == turn,
-            m.CastleActionLog.action_type.in_(("play_event", "play_ops"))).all()
-            if (r.action_data or {}).get("faction") == faction}
+            m.CastleActionLog.action_type.in_(("play_event", "play_ops", "tm_response_played", "tm_engage_card", "tm_naval_card"))).all()]
+        mine = {d.get("card_natural_id") for _t, d in logs if d.get("faction") == faction}
+        # the cards played in a battle, a siege or at sea are journalled by their name
+        named = {d.get("card") for t, d in logs if t in ("tm_engage_card", "tm_naval_card") and d.get("player") == faction}
         rows = (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
                 .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "discarded",
                         m.CastleGameCardInstance.deck_type == "main").all())
         return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "mandatory": de._is_mandatory(i.card),
-                 "mine_this_turn": i.card.card_natural_id in mine} for i in rows]
+                 "mine_this_turn": i.card.card_natural_id in mine or i.card.name in named} for i in rows]
 
     def retrieve(self, inst_id: int, faction: str):
         from ... import models as m
@@ -170,9 +172,9 @@ class EventPort(DbPort):
         return inst.card.name
 
     def random_card(self, faction: str):
-        """A card of a player's hand drawn at random (the verifiable dice); it stays there."""
+        """A card (or a resource, 6.3) of a player's hand drawn at random (the verifiable dice); it stays there."""
         from ...rng import rng_for
-        cards = self._hand(faction)
+        cards = self._draw_pile(faction)
         if not cards:
             return None
         if self._rng is None:
@@ -199,6 +201,12 @@ class EventPort(DbPort):
         inst = self._inst(inst_id)
         if inst is None or self._player(frm) is None or self._player(to) is None:
             raise Refused("That card is not there any more")
+        if inst.deck_type in ("naval", "caravan"):            # a resource drawn in place of a card (6.3)
+            if inst.state != "in_hand" or inst.held_by_player_id != self._player(frm).id:
+                raise Refused("That card is not there any more")
+            inst.held_by_player_id = self._player(to).id
+            self.db.flush()
+            return inst.card.name
         try:
             de.give_card(self.db, self.game, self._player(frm), self._player(to), inst, self.uid, self.uname, notes="card event")
         except ValueError as e:          # a refusal for the player, never a server error

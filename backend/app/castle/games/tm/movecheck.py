@@ -130,6 +130,8 @@ def _on_side(gv, powers, other: Optional[str]) -> bool:
 def _enemy(gv, powers, other: Optional[str], sid: Optional[str] = None) -> bool:
     """At war with other; in a Papal home space (sid), also the Papacy addendum's war there only."""
     from . import papal_front as PF
+    if E.guanches(powers) and other not in INDEPENDENT:
+        return True                                   # 21.8: every power in the Canaries
     return bool(other) and any(E.at_war(gv, p, other) or PF.front(gv, p, other, sid) for p in powers)
 
 
@@ -184,6 +186,8 @@ def formation_problem(units: list, leaders: list) -> Optional[str]:
                                       for l, ps in sp.MULTI.items() if {a, b} <= ps}))
             return (f"{mv.power_name(a)} and {mv.power_name(b)} units together only under a leader who "
                     f"commands both ({names}) (5.1)")
+    if "guanche" in powers and (len(powers) > 1 or any(x != "bencomo" for x in lids)):
+        return "the Guanches form no formation with other units or leaders (21.8)"
     n, cav = sp._count(units)
     lim, bonus = sp.formation_limit(leaders, units)
     if n > lim + (bonus if cav else 0):
@@ -249,6 +253,24 @@ def hard(warnings) -> List[str]:
     return [str(w) for w in warnings or [] if isinstance(w, Hard)]
 
 
+def _guanche_move(gv, frm: str, to: str, units: list, leaders: list) -> List[str]:
+    """21.8: the special rules of the Guanches' moves."""
+    warn = []
+    if _space(to).get("zone") != "Canarias":
+        warn.append(Hard("the Guanches never leave the Canary Islands (21.8)"))
+    n = E.n_units(units)
+    total = sum(E.n_units(f["units"]) for q, f in E.land_at(gv, frm).items() if q == "guanche")
+    if leaders and not units:
+        warn.append(Hard("Bencomo never moves alone (21.8)"))
+    elif n < 2 and total > 1:
+        warn.append(Hard("the Guanches move at least two units together, unless there is only one in the space (21.8)"))
+    if units and any(m.get("kind") == "leader" and m.get("id") == "bencomo" and m.get("space") == frm for m in E._ms(gv)):
+        with_him, others = (n, total - n) if leaders else (total - n, n)
+        if with_him < others or not with_him:
+            warn.append(Hard("Bencomo goes with the larger part of his stack and is never left alone (21.8)"))
+    return warn
+
+
 def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str], List[str], Optional[int]]:
     warn, notes, cost = [], [], None
     units, leaders = E.picked(gv, frm, picks)
@@ -308,6 +330,8 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard(f"a naval transport may not end in a port with enemy naval units ({mv.place_name(to)}, 16.3)"))
     else:
         warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (13.1)"))
+    if "guanche" in powers:
+        warn += _guanche_move(gv, frm, to, units, leaders)
     if units:
         why = formation_problem(units, leaders)
         if why:
@@ -378,7 +402,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             and impulse is not None and impulse <= int(siege.get("since_impulse") or 0):
         warn.append(Hard("besiegers may not move in the impulse they laid the siege (13.1)"))
     from .impulses import lost_here                   # PR 9c
-    if lost_here(gv.get("tm_impulse"), turn, frm, powers):
+    lost = lost_here(gv.get("tm_impulse"), turn, frm, powers)
+    # the units there that lost nothing may still go (the markers do not say which is which)
+    if lost and E.n_units(units) > sum(E.n_units(f["units"]) for q, f in E.land_at(gv, frm).items() if q in powers) - lost:
         warn.append(Hard("units of a formation that lost a field battle earlier in this impulse may not move (13.1)"))
     return warn, notes, cost
 

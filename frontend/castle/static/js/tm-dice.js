@@ -52,12 +52,15 @@ function esc(s) {
 }
 // "TM 14 field battle: attacker" -> "Field battle: attacker"; "TM-014 ..." stays as it is;
 // "IE 18.4 land battle ..." -> "Land battle ..."
+// The names the server keeps as ids in a roll's reason ("Intervention in florence: france", "Militia: disband:portugal")
+const NAMED = /\b(?:disband:)?(muslim|portugal|spain|france|castile|aragon|catalonia|granada|navarre|naples|florence|venice|genoa|milan|papacy|burgundy|brittany|england)\b/g;
 export function rollLabel(why) {
   let s = String(why || '').replace(/^(TM|IE)\s+/, '').replace(/^\d+(\.\d+)*:?\s+/, '');
   // IE names a battle's places and a power by their ids: "land battle berlin → saxony: attacker"
   if (/^IE\s/.test(why || '')) s = s.replace(/^(land battle )([a-z_]+)( → )([a-z_]+)/, (m, a, x, b, y) => a + iePlaceName(x) + b + iePlaceName(y))
     .replace(/^((?:naval battle|mines) in |avoid battle from )([a-z_]+)/, (m, a, x) => a + iePlaceName(x))
     .replace(/^(Alliance Resolution: |interception from )([a-z]+)/, (m, a, p) => a + (IE_JOURNAL.label[p] || p));
+  s = s.replace(NAMED, (m, n) => n[0].toUpperCase() + n.slice(1));
   return s ? s[0].toUpperCase() + s.slice(1) : 'Roll';
 }
 export function dieHtml(v, cls = '', delay = 0, sides = 6) {

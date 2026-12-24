@@ -309,7 +309,7 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 - **El detonante**: el botón «☠ Piracy…» del panel del mapa (`POST /tm/piracy`): la zona y el objetivo (un jugador). Se rechaza solo lo imposible (sin barcos propios en la zona, o sin puerto del objetivo en ella). **Avisan** (G3): no estar en guerra (salvo los corsarios del musulmán, o Francia con Casanove y escuadras), repetir en la zona en el turno, un tercer jugador en la zona, una cuarta piratería en el turno, Sevilla sin Jerez (16.8). El servidor coloca el marcador de piratería en la zona, salvo si es por Barbary Pirates of Tlemcen o Algiers Regency (casilla en el diálogo); el Invierno ya los retira (18.9). Torrential Rains la prohíbe.
 - **Los dados del objetivo**: 2 por cada barco suyo en la zona (solo en los dos casos de paz, cuando la comparten); 1 por escuadra (no corsario) suya o de una potencia en guerra con el pirata, en un puerto sin Peste o una zona junto a la zona; 1 por fortaleza (no llave) de ellos en la zona, sin revuelta ni asedio; 1 contra el musulmán por una Orden Militar en un puerto de la zona. Los impactos: primero los corsarios del musulmán, uno cada uno; luego una escuadra cada dos; uno suelto, otra escuadra. Al Turn Track, y con ellos los líderes navales si no queda barco.
 - **Los dados del pirata**: 1 (un solo barco, o un solo puerto del objetivo en la zona) o 2, más la piratería de los líderes navales presentes. Contra una potencia en paz, hace falta que quede un corsario (o Casanove con escuadras).
-- **Las recompensas**, que elige el atacado: un barco suyo en la zona o junto a ella (al Turn Track); una carta de su mano robada al azar con los dados verificables (nunca un recurso, 6.3; el diario no dice cuál: el pirata la ve en su mano, y no puede jugarla este impulso); 1 PV (en el registro de corsarios si es piratería con corsarios, hasta 12; si no, una ficha de PV de piratería, hasta 6); una Orden Militar retirada (si el objetivo es España y hay una junto a la zona). Solo las de algún provecho, y repartidas lo más igualado posible: ninguna por segunda vez hasta dar todas las posibles una vez. Si solo cabe una, o el objetivo no tiene jugador, el servidor las da solo.
+- **Las recompensas**, que elige el atacado: un barco suyo en la zona o junto a ella (al Turn Track); una carta de su mano robada al azar con los dados verificables (6.3: si tiene tantos recursos como cartas, o más, se roba un recurso; nunca una carta Home, 6.1; el diario no dice cuál: el pirata la ve en su mano, y no puede jugarla este impulso); 1 PV (en el registro de corsarios si es piratería con corsarios, hasta 12; si no, una ficha de PV de piratería, hasta 6); una Orden Militar retirada (si el objetivo es España y hay una junto a la zona). Solo las de algún provecho, y repartidas lo más igualado posible: ninguna por segunda vez hasta dar todas las posibles una vez. Si solo cabe una, o el objetivo no tiene jugador, el servidor las da solo.
 - **Interpretaciones (para confirmar)**: el objetivo es un jugador (sus potencias juntas: el texto dice «una potencia mayor», pero España, por ejemplo, es Castilla y Aragón con una sola flota); «la piratería de cualquier líder naval presente» se suma; la piratería del musulmán con algún corsario en la pila cuenta en el registro de corsarios, sin él en fichas de PV.
 - **De paso, en la página**: el enlace naval de Sevilla con el golfo de Cádiz sale como «port (only with Jerez, 16.8)» en el desplegable de destinos.
 - Comprobado: 18 pruebas sobre el mapa real con dados fijos (las bajas de los piratas; el reparto justo; lo que se rechaza y lo que avisa; el marcador y el caso por evento; los dados del objetivo: fortalezas sí, llaves no, escuadras sí, corsarios no, la Orden Militar; los piratas hundidos; el reparto aceptado y el rechazado; el registro de corsarios con su tope de 12; Torrential Rains; la ruta). En un navegador real: el jugador español inicia la piratería desde su página, el diálogo, el marcador colocado; con barcos portugueses al lado, sus dados hunden una escuadra; sin ellos, el atacado elige en el diálogo de recompensas y el servidor roba la carta al azar.
@@ -1846,3 +1846,33 @@ Devuelve **solo dados** (d6) de las tiradas de las reglas («TM …»), agrupado
 publica el diario. Las barajadas y las elecciones al azar del flujo siguen privadas mientras dura la partida, como
 manda la verificación de dados (Fase 0, 4.3). Archivos: `tm-dice.js`, la ruta en `gameplay.py`,
 `tests/test_tm_dice_tray.py` y un caso en el humo.
+
+## 66. TM: lo que encontró jugar partidas enteras en la página (24 de diciembre)
+
+Cada punto se comprobó contra el código, el reglamento o el texto de la carta; las reglas tienen su prueba en
+`tests/test_tm_play_findings.py`.
+
+**Reglas.**
+- Piratería: la casilla «by an event» daba a cualquiera piratería gratis, sin marcador y fuera de su impulso. Ahora el
+  marcador solo lo evita el permiso `piracy_no_markers` del impulso (Barbary Pirates of Tlemcen, Algiers Regency) o el
+  paso de Argel del Invierno (`deck_engine.tm_piracy_unmarked`), y los PC se gastan siempre. «A mano», sin PC ni
+  marcador, queda para el moderador y para las partidas sin reglas exigidas.
+- 11.0: repetir una acción con los PC de un recurso no cuesta +1 cuando la carta del impulso era una Home card.
+- 14, paso 8: una carga anulada por Arquebusiers (TM-042) no obliga a perder caballería primero.
+- 16.4, paso 3: el pirata elige qué escuadras pierde cuando tiene de varias potencias (paso `p_losses`).
+- TM-098 ofrece la guerra gratis aunque no haya asentamiento que tomar; TM-084 admite los espacios estratégicos;
+  TM-070 lo resuelve Francia (11.0: «the player listed on the card resolves the action»); TM-008 solo ofrece las
+  guerras extranjeras en juego.
+- 18.5: el plan inicial de vuelta a casa propone una llave sin desgaste, si la hay.
+- La ventana `a_after` del asalto ya no se detiene por una carta que rechazaría (`windows.may_answer`).
+
+**A quién se espera** (la barra y los relojes usan lo mismo): en el Invierno se nombra a quien tiene un paso abierto; en
+una guerra a un menor, al ganador de la tirada, no a quien declaró.
+
+**Página.** «Show me ↓» en todas las fases y sin quedar bajo las barras fijas (`tmScrollTo`); el despliegue de Spring
+empieza en «No deployment»; declarar la guerra pide confirmación y dice los PC que se pierden, igual que cerrar el
+impulso del Headline; el asalto no se ofrece en el impulso en que empezó el asedio (15.1); el botón Pass espera a la
+Action Phase; el observador ve los VP, los controles del diario y los dados (`/tm/last-roll` lo lee quien pueda abrir la
+partida, como el diario).
+
+Los estados guardados sin los campos nuevos (`met`, `defence`) se cargan igual que antes.

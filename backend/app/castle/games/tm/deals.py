@@ -187,7 +187,7 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
         if k == "peace":
             if rel != "war":
                 raise Refused(f"{_name(a)} and {_name(b)} are not at war")
-            if DIP.cost_raw(a, b) == "WAR":
+            if DIP.cost_raw(a, b) == "WAR" or DIP.zahara_war(gv, a, b):
                 raise Refused(f"The war between {_name(a)} and {_name(b)} never ends")
             if {a, b} == PS and _first_war(gv):
                 if turn < 3:
@@ -199,6 +199,8 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
                     ms.append({"kind": "piece", "type": "war_at_sea", "space": "dip.portugal.spain", "src": "alcacovas"})
             DIP._set_relation(gv, a, b, None)
             return
+        if DIP.zahara_war(gv, a, b):
+            raise Refused(f"The war between {_name(a)} and {_name(b)} never ends")
         if rel == "war":
             raise Refused(f"{_name(a)} and {_name(b)} are at war: make the peace first in this deal (9.2)")
         if rel == "allied":
@@ -403,7 +405,10 @@ def end_loans(ms: list) -> int:
     n = 0
     for m in ms:
         if m.get("kind") == "unit" and m.get("lent_to"):
-            m.pop("lent_to", None)
+            if m.get("boarded") and m.get("space") != "turn_track":
+                continue                              # TM-049: captured, not lent: "until eliminated or recaptured"
+            for k in ("lent_to", "boarded", "orig"):
+                m.pop(k, None)
             n += 1
     return n
 
@@ -609,7 +614,7 @@ def _ship(gv, frm, to, t) -> None:
     m = next(m for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") == sid and m.get("orig") == orig and m.get("boarded"))
     m["ctype"] = orig
     m["face"] = "S"
-    for k in ("boarded", "orig"):
+    for k in ("boarded", "orig", "lent_to"):
         m.pop(k, None)
 
 
@@ -657,7 +662,7 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
     terms = check(gv, turn, frm, to, terms)
     book = _book(gv, turn)
     done, notes, later = [], [], []
-    alcacovas = False
+    alcacovas = papacy_lost = False
     for t in terms:
         if t["kind"] == "peace" and {t["a"], t["b"]} == PS and _first_war(gv):
             alcacovas = True
@@ -673,6 +678,7 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
                 n = _papacy_off(gv, turn, next(iter(chr_)))
                 if n:
                     notes.append(n)
+                    papacy_lost = True
         if t["kind"] in ("cards", "resources"):
             later.append(t)
     gv[KEY] = book
@@ -680,6 +686,10 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
     if alcacovas:
         port.sign_alcacovas(frm)
         notes.append("the Peace of Alcaçovas is signed: its immediate effects are applied (20.4)")
+    if papacy_lost:                                       # 21.7 Muslim Alliance: at once
+        draw = getattr(port, "draw_to_hand", None)
+        if draw and draw("muslim", "main"):
+            notes.append("the Muslim player draws a card (21.7)")
     for t in later:
         got = port.random_give(t["from"], t["to"], t["kind"] == "resources", t["n"])
         if got < t["n"]:

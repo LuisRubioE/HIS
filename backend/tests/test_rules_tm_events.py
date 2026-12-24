@@ -118,7 +118,9 @@ def test_consolidating_royal_power():
             m["space"] = "noble.bourbon.4"
     port = FakeEv(gv)
     _play(port, "TM-070", "spain")
-    EV.answer(port, "spain", {"mode": "one", "houses": ["bourbon"]})
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "spain", {"mode": "one", "houses": ["bourbon"]})       # 11.0: the player the card names
+    EV.answer(port, "france", {"mode": "one", "houses": ["bourbon"]})
     assert _level(port, "bourbon") == 5 and "noble_vp_bourbon" in _vp(port, "france")
     assert not any(m.get("type") == "noble_vp_bourbon" for m in port._gv["tm_markers"])
     assert port.cps == [("spain", 3)]
@@ -919,7 +921,8 @@ def test_settlement_surrenders_and_without_declaration():
     assert port._gv["colonies"]["cape_verde"]["owner"] == "portugal"
     assert ("colony_take", {"name": "cape_verde", "state": "in_hand", "to": "portugal"}) in port.journal
     port = FakeCols(_cols(_gv()))
-    assert _play(port, "TM-098", "portugal") is None                                  # nothing explored
+    p = _play(port, "TM-098", "portugal")                                             # nothing explored: only the war
+    assert [f["key"] for f in p["form"]["fields"]] == ["war"]
     port = FakeCols(_cols(_gv(), explored=("ocean_1",)))
     _play(port, "TM-093", "portugal")
     EV.answer(port, "portugal", {"colony": "cape_verde", "pool": "no"})               # no counter left: removed

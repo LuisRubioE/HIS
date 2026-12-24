@@ -107,6 +107,11 @@ def requirements(gv, turn, zone: str, player: str, target: str, event: bool) -> 
     if "seville" in ports and not C.river_open(gv, turn, "seville", powers):
         out.append({"code": "seville", "ok": len(ports) > 1, "refuse": False,
                     "text": "Seville only with Jerez held by you or a power that lets you through (16.8)"})
+    if event:
+        from . import impulses as IMP
+        done = IMP.grants_of(gv.get("tm_impulse"), turn, player).get("piracy_zones") or []
+        out.append({"code": "event_once", "ok": zone not in done, "refuse": True,
+                    "text": "a Sea Zone only once during the event (16.4)"})
     if not event:
         here = _markers(gv, zone)
         out.append({"code": "once", "ok": not any(m.get("type") == MARKER.get(player) for m in here), "refuse": True,
@@ -220,6 +225,9 @@ def start(port, zone: str, target: str, player: str, event: bool = False) -> dic
     if not event:
         gv = copy.deepcopy(gv)
         gv["tm_markers"] = E._ms(gv) + [{"kind": "piece", "type": MARKER[player], "space": zone}]
+    else:                                             # 16.4: the event leaves no marker, but a zone only once
+        from . import impulses as IMP
+        gv = dict(gv, tm_impulse=IMP.piracy_zone(gv.get("tm_impulse"), turn, player, zone))
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_piracy_start", {"id": st["id"], "player": player, "target": target, "target_name": mv.power_name(target),
                                  "zone": mv.place_name(zone),
@@ -260,7 +268,30 @@ def _roll(port, st: dict) -> dict:
     sq = sum(e["S"] for e in mine.values())
     cor = sum(e["C"] for e in mine.values())
     ks, kc = pirate_losses(sq, cor, hits, player == "muslim")
-    picks = []
+    avail = [{"cls": f"{q}|ns|S", "n": e["S"]} for q, e in sorted(mine.items(), key=lambda kv: -kv[1]["S"]) if e["S"]]
+    st["defence"] = {"dice": d, "hits": hits, "from": dd, "ks": ks, "kc": kc}
+    if 0 < ks < sq and len(avail) > 1:                   # 16.4 step 3: "chosen by active player"
+        st["step"], st["waiting"] = "p_losses", [player]
+        st["pending"] = {"ask": "n_losses", "n": ks, "avail": avail}
+        return st
+    return _after_defence(port, st, None)
+
+
+def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
+    """16.4 steps 3 to 7: the pirates' losses (chosen: the squadrons, when their player had a choice),
+    then the piracy dice."""
+    gv = port.gv()
+    turn, zone, player, target = st["turn"], st["to"], st["mover"], st["target"]
+    pp = player_powers(player)
+    tp = target_powers(target)
+    tpl = st.get("target_player") or target_player(target)
+    mine = {q: e for q, e in N.ships(gv, zone).items() if q in pp}
+    peacetime = not any(N.naval_war(gv, q, t) for q in mine for t in tp)
+    r = st.pop("defence")
+    d, hits, dd, ks, kc = r["dice"], r["hits"], r["from"], r["ks"], r["kc"]
+    picks = [{"cls": p["cls"], "n": int(p["n"])} for p in chosen or [] if int(p.get("n") or 0)]
+    if picks:
+        ks = 0
     for q, e in sorted(mine.items(), key=lambda kv: -kv[1]["S"]):
         k = min(ks, e["S"])
         if k:
@@ -347,6 +378,13 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         name = port.play_out(player, "TM-059")
         port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name, "effect": "2 CP lost; no piracy this impulse"})
         return _end(port, st, "Torrential Rains: the piracy is prohibited")
+    if st["step"] == "p_losses":
+        ctx, picks = st["pending"], data.get("picks") or []
+        n = sum(int(p.get("n") or 0) for p in picks if p.get("cls"))
+        if action != "losses" or n != ctx["n"] or not E._within(ctx["avail"], picks):
+            raise E.Refused(f"Choose {ctx['n']} squadron{'s' if ctx['n'] != 1 else ''} among yours there")
+        st["waiting"], st["pending"] = [], None
+        return _after_defence(port, st, picks)
     if st["step"] == "p_awards":
         if action != "awards":
             raise E.Refused("Choose the awards")

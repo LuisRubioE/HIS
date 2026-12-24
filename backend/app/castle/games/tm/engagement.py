@@ -310,12 +310,41 @@ def power_player(gv, power: Optional[str]) -> Optional[str]:
     return minor_player(gv, [power])
 
 
+def guanche_player(gv) -> Optional[str]:
+    """21.8: "During that impulse, the Guanche units are controlled by the player that
+    played one of these events": the player of the impulse under way whose event says so."""
+    from . import impulses as IMP
+    st = (gv or {}).get("tm_impulse") or {}
+    o = IMP.open_impulse(st, st.get("turn"))
+    g = (o or {}).get("grants") or {}
+    return o["player"] if g.get("guanche_ok") or g.get("guanche_move") else None
+
+
+def guanches(powers) -> bool:
+    """A formation of Guanches alone (21.8)."""
+    return bool(powers) and set(powers) <= {"guanche"}
+
+
+def guanche_clear(gv: dict, sid: str) -> dict:
+    """21.8: the Guanches "remove control markers from other Powers in Canary Islands spaces at
+    no cost when entering an unoccupied space controlled by another power (even fortified
+    spaces)", or on winning the field battle there."""
+    if (de._tm_board_def()["spaces"].get(sid) or {}).get("zone") != "Canarias":
+        return gv
+    here = [q for q, f in land_at(gv, sid).items() if f["units"]]
+    if here != ["guanche"] or not any(m.get("kind") == "control" and m.get("space") == sid for m in _ms(gv)):
+        return gv
+    return dict(gv, tm_markers=[m for m in _ms(gv) if not (m.get("kind") == "control" and m.get("space") == sid)])
+
+
 def mover_player(gv, picks: list) -> Optional[str]:
     """The player moving these picks; Borgia (an independent leader) is the player's he serves (TM-120)."""
     for q in mover_powers(picks):
         pl = power_player(gv, q)
         if pl:
             return pl
+        if q == "guanche":
+            return guanche_player(gv)
     if any((p.get("item") or {}).get("id") == "borgia" for p in picks):
         return (gv or {}).get("tm_borgia_by")
     return None
@@ -338,6 +367,8 @@ def _enemy_of(gv, powers, q, sid: Optional[str] = None) -> bool:
     Nasrids fight without a war (20.1)."""
     if q in INDEPENDENT_POWERS and not all(p in INDEPENDENT_POWERS for p in powers):
         return True
+    if guanches(powers) and q not in INDEPENDENT_POWERS:
+        return True                                 # 21.8: the Guanches fight whoever is in their islands
     return any(at_war(gv, p, q) or gibraltar_fight(gv, p, q, sid) for p in powers)
 
 
@@ -449,6 +480,7 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
           "cost": cost if cost is not None else 2 if edge(frm, to) == "pass" else 1,
           "step": "rains", "waiting": [p for p in port.players() if p != mover], "notes": [],
           "cands": None, "ci": 0, "iwin": None, "tried": [], "avoiders": None, "ai": 0, "pending": None}
+    st["met"] = any(not _besieged(gv, to, q) for q in defenders_in(gv, to, powers))
     if warnings is None and n_units(units) > limit:
         st["notes"].append(f"formation of {n_units(units)} units over its limit of {limit} (5.1)")
     if transport:
@@ -777,6 +809,8 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
     st = dict(st)
     if not outside:
         st["step"], st["waiting"], st["pending"] = "done", [], None
+        if guanches(st["powers"]):
+            gv = guanche_clear(gv, to)                # 21.8
         from . import sieges as SG
         if to not in sieges(gv) and SG.besiegeable(gv, st["turn"], to, st["powers"]) \
                 and any(f["units"] for q, f in land_at(gv, to).items() if q in st["powers"]):
@@ -784,7 +818,8 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
             gv = SG.record(gv, to, st["mover"], st["powers"], None, [], st["turn"], _impulses(port, st["mover"]), since=st["id"])
             port.log("tm_siege_start", {"place": mv.place_name(to), "besieger": st["mover"], "inside": 0})
         port.save_gv(dict(gv, tm_engagement=st))
-        port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
+        if st.get("met", True):        # met: somebody stood there when the move began (absent: a state of before)
+            port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
         return
     ctrl = board(gv, st["turn"]).controller(to)
     holder = next((q for q in outside if q == ctrl or friendly(gv, q, ctrl)), None)

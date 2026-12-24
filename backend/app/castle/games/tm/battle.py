@@ -103,6 +103,12 @@ def side_dice(f: dict, role: str, strategic: bool, charge: bool, mine: list, the
     return {"n": n + extra, "src": 0 if only_six else four, "min": 6 if only_six else 5, "charge": ch, "extra": extra}
 
 
+def _charged(b: dict, side: str) -> bool:
+    """14 step 8: "If your side received any extra dice from a cavalry charge": not when the
+    opponent's Arquebusiers (TM-042) took them away."""
+    return bool(b["charge"][side]) and "TM-042" not in ((b.get("cards") or {}).get("def" if side == "att" else "att") or [])
+
+
 def hits(dice: list, d: dict) -> int:
     if d["min"] == 6:
         return sum(1 for x in dice if x == 6)
@@ -500,7 +506,7 @@ def _roll(port, st: dict) -> dict:
         b["roll"] = r
         other = "def" if surprise == "att" else "att"
         port.log("tm_battle_surprise", {"id": st["id"], "side": surprise, "dice": dice, "hits": h})
-        _queue_losses(port, st, other, h, first_cav=b["charge"][other], then="b_roll")
+        _queue_losses(port, st, other, h, first_cav=_charged(b, other), then="b_roll")
         return st
     if surprise:
         other = "def" if surprise == "att" else "att"
@@ -578,11 +584,13 @@ def _casualties(port, st: dict) -> dict:
         b["notes"].append("both sides eliminated: the side with more dice keeps one unit")
     port.log("tm_battle_result", {"id": st["id"], "winner": b["winner"], "attacker_hits": ah, "defender_hits": dh})
     st["loss_queue"] = []
-    free = not b.get("relief")          # 14 step 8 (printed): no distribution rules with relief forces
+    # 14 step 8 (printed): with relief forces neither "at least half regulars or cavalry" nor the split
+    # between powers ("the two requirements above"); the first cavalry loss after a charge stays
+    free = not b.get("relief")
     if to_def > 0:
-        _queue_losses(port, st, "def", to_def, b["charge"]["def"] and free, then="b_capture", half=free)
+        _queue_losses(port, st, "def", to_def, _charged(b, "def"), then="b_capture", half=free)
     if to_att > 0:
-        _queue_losses(port, st, "att", to_att, b["charge"]["att"] and free, then="b_capture", half=free)
+        _queue_losses(port, st, "att", to_att, _charged(b, "att"), then="b_capture", half=free)
     if not st.get("loss_queue"):
         st["step"] = "b_capture"
     return st
@@ -743,6 +751,8 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
             gv = E.remove_units(gv, sid, [p for p in outside if p.get("cls")])
             captured = [p["item"]["id"] for p in outside if p.get("item")]
             captor = b["att"]["player"] if lose == "def" else _lead_def(st)
+            if lose == "def" and E.guanches(b["att"]["powers"]):
+                captor = None                         # 14.1 step 9: the independents take no prisoners
             gv = E.capture(gv, captured, captor)
     # PR 9c: the formation lost a field battle in this impulse (13.1: it does not move again; 13.3: it avoids battle freely)
     from .impulses import mark_lost
@@ -824,6 +834,8 @@ def _siege(port, st: dict) -> dict:
                                            "place": mv.place_name(sid)})
                 return st
     st["step"], st["waiting"], st["pending"] = "done", [], None
+    if b["winner"] == "att" and E.guanches(b["att"]["powers"]):
+        port.save_gv(dict(E.guanche_clear(gv, sid), tm_engagement=st))      # 21.8: the control marker goes
     port.log("tm_engage_end", {"id": st["id"], "result": f"battle won by the {'attacker' if b['winner'] == 'att' else 'defender'}"})
     return st
 

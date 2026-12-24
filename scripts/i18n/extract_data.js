@@ -63,7 +63,7 @@ module.exports = (ROOT, add) => {
     "{0}: event then its CP (mandatory)", "event then its CP (mandatory)", "{0} (a second International Conference is rolled again)",
     "(a second International Conference is rolled again)", "Balkan States table", "Balkan States table: the threatened state", "Who chooses first: {0}",
     "Land battle {0} → {1}: attacker", "Land battle {0} → {1}: defender", "Naval battle in {0}: attacker", "Naval battle in {0}: defender", "{0} (1 step) in {1}",
-    "{0} (2 steps) in {1}", "{0} (1 step)", "Australia and New Zealand", "{0} [HC]", "{0} · {1} war CP", "{0} · {1} war CP · war budget {2}", "{0} occupied by {1} (15.3) · {2} war CP · war budget {3}", "Dreadnought", "10 or more ahead: two shifts", "Power projection", "capped at 2 × {0} naval units", "Alliance Resolution: {0} Triple Entente",
+    "{0} (2 steps) in {1}", "{0} (1 step)", "Australia and New Zealand", "{0} [HC]", "{0} · {1} war CP", "{0} · {1} war CP · war budget {2}", "{0} occupied by {1} (15.3) · {2} war CP · war budget {3}", "Dreadnought", "10 or more ahead: two shifts", "Industrialization: {0}", "Power projection", "capped at 2 × {0} naval units", "Alliance Resolution: {0} Triple Entente",
     "Alliance Resolution: {0} Triple Alliance", "Alliance Resolution: {0} Neutrality",
   ]) add('ie', p, 'ie');
   const POWERS = ['Germany', 'the UK', 'France', 'Austria-Hungary', 'Russia', 'the Ottoman Empire', 'Italy'];

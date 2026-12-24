@@ -1024,7 +1024,8 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
                     ms = [m for m in ms if not (m.get("kind") == "control" and m.get("space") == sid and m.get("power") == "nasrid")]
             info["genoa"] = True
         gv["tm_markers"] = ms
-        gv["tm_nasrid_evacuation"] = {"turn": ended, "morisco_keys": [k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"]}
+        gv["tm_nasrid_evacuation"] = {"turn": ended, "morisco_keys": [k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"],
+                                      "form": True}          # asked after the next deal (events.surrender_due)
     gv["nasrids_surrender"] = True
     gv["nasrids_surrender_turn"] = ended
     _tm_save_gv(db, game, gv)
@@ -1046,6 +1047,9 @@ def tm_nasrid_evacuation_done(db: Session, game: models.CastleGame, key: str,
     ev = gv.get("tm_nasrid_evacuation")
     if not ev:
         raise ValueError("No Nasrid evacuation is pending")
+    from .games.tm import events as _tev
+    if _tev.surrender_hold(gv):
+        raise ValueError("Answer the form of the Nasrid surrender on the map (22.1)")
     if key not in _TM_NA_HOME_KEYS:
         raise ValueError("Choose a North African home key")
     d = _tm_board_def()
@@ -1367,7 +1371,9 @@ def tm_watch_autowin(db: Session, game: models.CastleGame, user_id: Optional[int
     winners = [pl for pl in tm_autowin_players(game) if not _tm_overruled(gv, "automatic", turn, pl)]
     if not winners:
         return None
-    vp = {p.faction: int(p.current_vp or 0) for p in game.players if p.faction in _TM_PLAYERS}
+    from .tm_vp import totals as _vp_totals
+    now = _vp_totals(gv, turn)               # with the capture that wins: current_vp is not refreshed yet
+    vp = {p.faction: int(now.get(p.faction, p.current_vp) or 0) for p in game.players if p.faction in _TM_PLAYERS}
     if len(winners) > 1:   # two at once: the one with the most VP
         best = max(vp.get(w, 0) for w in winners)
         winners = [w for w in winners if vp.get(w, 0) == best]
@@ -1538,7 +1544,9 @@ def tm_replacement_options(game: models.CastleGame) -> dict:
         for pw in powers:
             if pw in gone:
                 continue
-            keys = [sid for sid, sp in d["spaces"].items() if sp.get("type") == "key" and pw in (sp.get("home"), sp.get("home2"))
+            # Paris has "the same characteristics as a French home key" (20.7)
+            keys = [sid for sid, sp in d["spaces"].items() if (sp.get("type") == "key" or sid == "paris")
+                    and pw in (sp.get("home"), sp.get("home2"))
                     and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest]
             if keys:
                 kinds = ["regular", "cavalry"] if pw == "nasrid" else ["regular"]
@@ -1967,6 +1975,13 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
     # pre-game cards before any hand is dealt — an empty hand is no pass there.
     if _pip_opening_active(game):
         return
+    # TM-080 Italian Renaissance played as the last card: one is drawn once its 2 CP are done
+    # (tm_end_impulse looks again).
+    if game.game_type_code == "tm" and any(
+            (e.get("grants") or {}).get("draw_after") and e.get("player") == player.faction
+            for e in ((game.game_variables or {}).get("tm_impulse") or {}).get("log") or []
+            if ((game.game_variables or {}).get("tm_impulse") or {}).get("turn") == turn):
+        return
     in_hand = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleGameCardInstance.state == "in_hand",
@@ -1974,6 +1989,8 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         models.CastleGameCardInstance.deck_type != "ng",
     ).count()
     if in_hand == 0:
+        if _tm_impulse_open_of(db, game, player.faction):
+            return              # TM 11.0: his last card still gives its CP or event; he passes when the impulse ends
         player.passed_current_turn = True
         if game.game_type_code == "ie" and _iseq_on(game):
             player.extra_state = dict(player.extra_state or {}, auto_passed=turn)     # _ie_wake
@@ -1986,6 +2003,15 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
             from .games.ie import sequence_db as _ie_seq
             _ie_seq.on_auto_pass(db, game, player, user_id, user_name)
         tm_winter_start(db, game, user_id, user_name)
+
+
+def _tm_impulse_open_of(db, game, faction: str) -> bool:
+    """TM: the player's own impulse is still under way (tm_end_impulse looks at his hand again)."""
+    if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
+        return False
+    from .games.tm import impulses as _imp
+    o = _imp.open_impulse((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1)
+    return bool(o) and o.get("player") == faction
 
 
 def _iseq_on(game) -> bool:
@@ -2342,7 +2368,7 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
             pl = b.player_of(pw)
             if pl == "spain":
                 continue
-            if _tm_at_war(ms, "spain", pw) or (pl and _tm_at_war(ms, "spain", pl)):
+            if _tm_at_war(ms, "spain", pw) or (pl and _tm_at_war(ms, "spain", pl)) or (pw == "nasrid" and b.gv.get("muley_hacen_zahara")):
                 return True
         return False
 
@@ -3220,9 +3246,17 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
                 units[mk.get("space")] = units.get(mk.get("space"), 0) + int(mk.get("v") or 1)
         spots = sorted((rank.get(sp.get("type"), 4), -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
                        if pw in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and b.controller(sid) == pw)
+        # never under siege, in Unrest or beside enemy units without asking
+        from .games.tm.actions import _enemy_in
+        g0 = game.game_variables or {}
+        bad = set(g0.get("tm_sieges") or {}) | {mk.get("space") for mk in b.markers
+                                                if mk.get("kind") == "status" and mk.get("type") == "unrest"}
+        held = bool(spots)
+        spots = [x for x in spots if x[2] not in bad and not _enemy_in(g0, x[2], faction)]
         inst.state, inst.held_by_player_id = "discarded", None
         if not spots:
-            info["effect"] = "lost: no controlled home space"
+            info["effect"] = ("not placed: every controlled home space is under siege or in Unrest (the moderator places them)"
+                              if held else "lost: no controlled home space")
         else:
             where = spots[0][2]
             gv = dict(game.game_variables or {})
@@ -7952,6 +7986,20 @@ def _tm_headline_player(game: models.CastleGame) -> Optional[str]:
     return _imp.headline_player((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1)
 
 
+def tm_piracy_unmarked(game: models.CastleGame, faction: Optional[str]) -> bool:
+    """Whether this player's piracy places no marker and ignores the once-a-zone limits now: by
+    the CP of Barbary Pirates of Tlemcen or Algiers Regency (the impulse's grant), or in the
+    Winter's Algiers Regency step (18.1). Their CP are spent all the same."""
+    from .games.tm import impulses as _imp
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    if _imp.grants_of(gv.get("tm_impulse"), turn, faction).get("piracy_no_markers"):
+        return True
+    if faction != "muslim" or gv.get("tm_winter_started_turn") != turn:
+        return False
+    st = _tm_res_state(gv, turn)
+    return bool(st.get("algiers")) and not (st.get("done") or {}).get("algiers:muslim")
+
+
 def tm_cp_open_for(db: Session, game: models.CastleGame, faction: str) -> bool:
     """Whether this player may spend CP through the server now: in the Action Phase, or in
     the open impulse of its own Headline Event (10)."""
@@ -7994,6 +8042,7 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
     passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     out_of_turn = bool(card) and _imp.out_of_turn_card(card.card_natural_id, card.card_type)
     gv = dict(game.game_variables or {})
+    before = (_imp.open_impulse(gv.get("tm_impulse"), turn) or {}).get("player")
     if card is not None and (card.deck_type or "") in ("naval", "caravan"):
         # 11.0: a resource extends the impulse in which the player played a card
         st, warnings = _imp.extend(gv.get("tm_impulse"), turn, player.faction, card.name, cp)
@@ -8006,6 +8055,10 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
+    if before and before != player.faction and not _tm_impulse_open_of(db, game, before):
+        # another player goes on without the last one having ended his impulse: his empty hand passes now
+        _auto_pass_if_hand_empty(db, game, next((p for p in game.players if p.faction == before and p.status == "confirmed"), None),
+                                 turn, user_id, user_name)
     if warnings:
         from . import client_events
         for w in warnings:
@@ -8016,6 +8069,8 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
     if gv.get("tm_renaissance") and not out_of_turn:
         from .games.tm import events as _tev
         from .games.tm.events_db import EventPort as _EvPort
+        if not (card is not None and (card.deck_type or "") in ("naval", "caravan")):
+            _tev.renaissance_draw(_EvPort(db, game, user_id, user_name))     # the new card played before ending the 2 CP
         _tev.renaissance_due(_EvPort(db, game, user_id, user_name))
     # 20.7 step 2: Maximilian's attack goes on at the start of each impulse of the event's player
     is_extension = card is not None and (card.deck_type or "") in ("naval", "caravan")
@@ -8976,6 +9031,8 @@ def _apply_ruler_succession(
     gv["rulers"] = rulers
     game.game_variables = gv
     db.flush()
+    if old_ruler is None and game.game_type_code == "tm":     # not changed yet since the start
+        old_ruler = TM_INITIAL_RULERS.get(faction)
     _log(db, game.id, turn, user_id, user_name, "ruler_succession", {
         "faction": faction,
         "old_ruler": old_ruler,
@@ -10102,6 +10159,11 @@ def _advance_turn(
                 from .games.tm import events as _tev
                 from .games.tm.events_db import EventPort as _EvPort
                 _tev.castile_split_due(_EvPort(db, game, user_id, user_name))
+            if ((game.game_variables or {}).get("tm_nasrid_evacuation") or {}).get("form"):
+                # 22.1: the Muslim's evacuation and the Morisco Uprising, before anyone goes on
+                from .games.tm import events as _tev
+                from .games.tm.events_db import EventPort as _EvPort
+                _tev.surrender_due(_EvPort(db, game, user_id, user_name))
     # End-of-turn recap: how many regular cards each player was just dealt
     # (mirrors the VP recap; home cards excluded). When the deal is deferred
     # until the Pope election, skip it here — an all-zero recap is misleading;
@@ -11234,6 +11296,13 @@ def _tm_hand_count(db: Session, game: models.CastleGame, player: models.CastleGa
             .count())
 
 
+def _tm_hand_left(db: Session, game: models.CastleGame, player: models.CastleGamePlayer) -> int:
+    """Everything in the player's hand, resources too (what _auto_pass_if_hand_empty counts)."""
+    return (db.query(models.CastleGameCardInstance)
+            .filter(models.CastleGameCardInstance.game_id == game.id, models.CastleGameCardInstance.state == "in_hand",
+                    models.CastleGameCardInstance.held_by_player_id == player.id).count())
+
+
 def _tm_phase_over_if_all_passed(db: Session, game: models.CastleGame, user_id, user_name: str) -> None:
     """11.0: once every player has passed in consecutive impulses (some for this impulse
     only, some for good), the Action Phase is over: all are passed, the Winter may start."""
@@ -11278,10 +11347,21 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
         raise ValueError(why)
     left = _imp.cp_left(gv.get("tm_impulse"), turn, player.faction)
     st = _imp.close(gv.get("tm_impulse"), turn, player.faction)
+    if st.get("current") == player.faction and not _tm_hand_left(db, game, player) \
+            and not _imp.grants_of(st, turn, player.faction).get("draw_after"):
+        # only he is left and his hand is empty (TM-080 draws him a card): he passes (below), nobody is up next
+        st["current"] = _imp.next_after(player.faction, {p.faction for p in game.players if p.status == "confirmed"
+                                                         and p.passed_current_turn} | {player.faction})
     gv["tm_impulse"] = st
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, user_id, user_name, "tm_impulse_done",
          {"faction": player.faction, "next": st.get("current"), "cp_left": left})
+    if gv.get("tm_renaissance"):             # TM-080: the card after its 2 CP; France's choice after the new impulse
+        from .games.tm.events_db import EventPort as _EvPort
+        _tev.renaissance_draw(_EvPort(db, game, user_id, user_name))
+    _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)       # put off while his impulse lasted
+    if gv.get("tm_renaissance") and (_imp.impulse_of(st, turn) or {}).get("bonus"):
+        _tev.renaissance_due(_EvPort(db, game, user_id, user_name), ended=True)
     tm_open_gate(db, game)
     tm_run_pass_plans(db, game)
     return (game.game_variables or {}).get("tm_impulse") or st
@@ -11359,12 +11439,17 @@ def tm_pass(db: Session, game: models.CastleGame, player: models.CastleGamePlaye
     if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
         end_turn(db, game, player, user_id, user_name, once=once)
         return {"result": "passed"}
+    why = tm_forced_espionage(db, game, player, None, "pass")
+    if why:
+        raise ValueError(why)
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
     st = gv.get("tm_impulse") or {}
     o = _imp.open_impulse(st, turn) if st.get("turn") == turn else None
     if o and o.get("player") == player.faction:
         tm_end_impulse(db, game, player, user_id, user_name)       # the impulse he played ends
+        if player.passed_current_turn:
+            return {"result": "passed"}                            # his hand is empty: passed with it
         gv = dict(game.game_variables or {})
     elif _tm_pass_turn_free(game, gv, turn, player.faction):
         end_turn(db, game, player, user_id, user_name, once=once)
@@ -11376,8 +11461,8 @@ def tm_pass(db: Session, game: models.CastleGame, player: models.CastleGamePlaye
     admin = _admin_limit(game, player.faction)
     if admin is not None and _admin_passable_count(db, game, player) > admin:
         kept = _admin_passable_count(db, game, player)
-        raise ValueError(f"Your admin limit is {admin} card(s) in hand to pass, but you have "
-                         f"{kept}. Discard {kept - admin} before passing.")
+        raise ValueError(_cards.pass_over_admin("tm", admin=admin, kept=kept, court_intrigues_on_me=False,
+                                                holds_card_worth_2=False)[0])
     plan = dict(gv.get("tm_pass_plan") or {})
     plan[player.faction] = "once" if once else "good"
     gv["tm_pass_plan"] = plan
@@ -11505,8 +11590,8 @@ def tm_moment_problem(gv: dict, turn: int) -> Optional[str]:
     """Why the impulse may not go on now: a moment after an action is open."""
     g = tm_gate(gv, turn)
     if g and g.get("kind") == "action":
-        return ("A moment for response cards after your last action: other players may still play one "
-                "(Mercenary Militias, an immediate assault, Boarding and Capture). Your impulse goes on as soon as they let it")
+        return ("A moment for response cards after your last action: other players may still play one. "
+                "Your impulse goes on as soon as they let it")
     return None
 
 
@@ -11556,7 +11641,10 @@ def tm_open_gate(db: Session, game: models.CastleGame) -> None:
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
     st = gv.get("tm_impulse") or {}
-    if st.get("turn") != turn or _imp.open_impulse(st, turn) or not st.get("current"):
+    if st.get("turn") != turn:                   # the first impulse of the Action Phase, nothing taken yet
+        st = _imp.fresh(turn, {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn})
+        gv["tm_impulse"] = st                    # saved only if somebody wants the moment (below)
+    if _imp.open_impulse(st, turn) or not st.get("current"):
         return
     nxt = st["current"]
     old = gv.get(GATE) or {}
@@ -11633,6 +11721,11 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
                                 player.faction, for_good)
             if why:
                 return "Out of your own impulse this card is played for its event, not for CP (11.0): " + why
+            return tm_forced_espionage(db, game, player, card, play_type)
+        # its event out of its moment did nothing and spent the card (or, TM-058, took the CP away from
+        # the impulse under way): refused, as the hand's own buttons say
+        if play_type == "event" and _tm_in_action_phase(db, game):
+            return tm_response_problem(db, game, player, card)
         return None
     resource = (deck_type or "") in ("naval", "caravan")
     if not _tm_in_action_phase(db, game):
@@ -11642,11 +11735,15 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     if g and g.get("next") == player.faction and g.get("kind") == "action":
         return tm_moment_problem(game.game_variables or {}, game.current_turn or 1)
     if g and g.get("next") == player.faction and not resource:
-        return ("A moment before your impulse begins: other players may still answer it "
-                "(Strategic Foresight, Holy Inquisition). It begins as soon as they let it")
+        return ("A moment before your impulse begins: other players may still play a response card. "
+                "It begins as soon as they let it")
     for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     why = _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
                         player.faction, for_good, resource=resource)
+    if why is None and play_type == "ops" and card.card_natural_id == "TM-004" and (game.game_variables or {}).get("peace_alcacovas"):
+        return "After the Peace of Alcaçovas this Home card is played as an event or for the Headline, never for CP (20.4)"
+    if why is None and not resource:
+        why = tm_forced_espionage(db, game, player, card, play_type)
     if why is None and play_type == "event" and not resource and not _is_mandatory(card):
         # the event's own condition (the owner's request of 21 Dec 2026): refused before the
         # card is spent, not logged "not playable" after. A Mandatory Event is played anyway.
@@ -11654,6 +11751,65 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
         if cond:
             return f"{card.name}: its event cannot happen now ({cond}). Play it for CP"
     return why
+
+
+def tm_forced_espionage(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+                        card: Optional[models.CastleCard], play_type: str) -> Optional[str]:
+    """TM-074: the Espionage received before the Headlines "must" be played "either for CP during
+    their first impulse or as a card to accompany their headline event": while it is still in the
+    hand, the player's first impulse of the Action Phase is that card for CP. card None: a pass."""
+    f = (game.game_variables or {}).get("tm_espionage_forced") or {}
+    turn = game.current_turn or 1
+    if f.get("turn") != turn or f.get("faction") != player.faction or not _tm_in_action_phase(db, game):
+        return None
+    from .games.tm import impulses as _imp
+    if _imp.count_for((game.game_variables or {}).get("tm_impulse"), turn, player.faction):
+        return None                              # the first impulse is over
+    inst = db.query(models.CastleGameCardInstance).filter_by(id=f.get("instance_id"), game_id=game.id, state="in_hand",
+                                                             held_by_player_id=player.id).first()
+    if inst is None or (card is not None and card.id == inst.card_id and play_type == "ops"):
+        return None
+    return "Your first impulse is the Espionage card you received: play it for its CP (TM-074)"
+
+
+def tm_response_problem(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+                        card: models.CastleCard) -> Optional[str]:
+    """Why a Response or Combat card's event may not be played from the hand now, or None."""
+    from .games.tm import impulses as _imp
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    nid = card.card_natural_id
+    action = _tm_in_action_phase(db, game)
+    g = tm_gate(gv, turn) if action else None
+    own = "Cards are played in the Action Phase (11.0)"
+    if action:
+        for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
+        own = _imp.may_play(gv.get("tm_impulse"), turn, player.faction, for_good)
+        if own is None and g and g.get("next") == player.faction:
+            own = "a moment before your impulse: the others may still answer it"
+    mode = TM_HAND_MOMENT_CARDS.get(nid)
+    enters = {"TM-060": 2, "TM-061": 3}.get(nid)
+    if not action:
+        return "Response cards are played in the Action Phase"
+    if enters and turn < enters:
+        return f"{card.name} may be played from Turn {enters}"
+    if mode is None:
+        return "Played in its own moment: " + TM_PANEL_OF.get(
+            nid, "in the battle or naval combat panel on the map, when its window opens")
+    if g and g.get("next") != player.faction and (mode == "any" or g.get("kind") != "action"):
+        if not tm_gate_playable(db, game, gv, g["next"])(player.faction, nid):
+            return {"TM-060": "only just before a Christian player's impulse",
+                    "TM-049": "no Nao or squadron of an opponent shares a zone with one of yours"}.get(
+                nid, "it cannot be played in this moment")
+        return None
+    if mode == "any" and own is None:
+        return None                                          # in his own impulse, at any time
+    if mode == "before" and own is None:
+        return "Played just before another player's impulse begins, not in yours"
+    return ("Out of your impulse, played only in a moment for it: "
+            + ("before another player's impulse begins" if mode == "before"
+               else "before an impulse begins or after another player's action")
+            + " (CASTLE pauses there if you ask it to: Response cards management)")
 
 
 def tm_event_problem(game: models.CastleGame, faction: Optional[str], nid: Optional[str]) -> Optional[str]:
@@ -11699,7 +11855,6 @@ def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleG
     turn = game.current_turn or 1
     action = _tm_in_action_phase(db, game)
     g = tm_gate(gv, turn) if action else None
-    playable = tm_gate_playable(db, game, gv, g["next"]) if g else None
     out: Dict[int, dict] = {}
     for inst in insts:
         card = inst.card
@@ -11717,33 +11872,21 @@ def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleG
             own = _imp.may_play(gv.get("tm_impulse"), turn, player.faction, for_good)
             if own is None and g and g.get("next") == player.faction:
                 own = "a moment before your impulse: the others may still answer it"
-        ops = own
-        mode = TM_HAND_MOMENT_CARDS.get(nid)
-        event = None
-        enters = {"TM-060": 2, "TM-061": 3}.get(nid)
-        if not action:
-            event = "Response cards are played in the Action Phase"
-        elif enters and turn < enters:
-            event = f"{card.name} may be played from Turn {enters}"
-        elif mode is None:
-            event = "Played in its own moment: " + TM_PANEL_OF.get(
-                nid, "in the battle or naval combat panel on the map, when its window opens")
-        elif g and g.get("next") != player.faction and (mode == "any" or g.get("kind") != "action"):
-            if not playable(player.faction, nid):
-                event = {"TM-060": "only just before a Christian player's impulse",
-                         "TM-049": "no Nao or squadron of an opponent shares a zone with one of yours"}.get(
-                    nid, "it cannot be played in this moment")
-        elif mode == "any" and own is None:
-            event = None                                     # in his own impulse, at any time
-        elif mode == "before" and own is None:
-            event = "Played just before another player's impulse begins, not in yours"
-        else:
-            event = ("Out of your impulse, played only in a moment for it: "
-                     + ("before another player's impulse begins" if mode == "before"
-                        else "before an impulse begins or after another player's action")
-                     + " (CASTLE pauses there if you ask it to: Response cards management)")
-        out[inst.id] = {"ops": ops, "event": event}
+        ops = own or tm_forced_espionage(db, game, player, card, "ops")
+        out[inst.id] = {"ops": ops, "event": tm_response_problem(db, game, player, card)}
     return out
+
+
+def _tm_winter_waiting(game: models.CastleGame, out) -> dict:
+    """The Winter: every player whose next step (rule 18's order) is open now (a required event of
+    18.1 is asked before: tm_waiting); nobody named when only the end of the turn is left."""
+    who = {it.get("actor") for it in tm_resources_items(game) if it.get("actor") and not it.get("done")}
+    who |= set(tm_replacements_pending(game) or [])              # 18.6
+    if tm_nasrid_choice_pending(game):                           # 22.1
+        who.add("spain")
+    if not who:
+        return out("Winter", [], "the end of the turn")
+    return out("Winter", [f for f in _TM_PLAYERS if f in who], "the Winter steps (Winter panel)")
 
 
 def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
@@ -11755,9 +11898,9 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
     turn = game.current_turn or 1
     gv = game.game_variables or {}
     out = lambda phase, who, what: {"phase": phase, "who": [w for w in who if w], "what": what}
-    if gv.get("tm_winter_started_turn") == turn:
-        return out("Winter", [], "the Winter steps (Winter panel), then the end of the turn")
     pend = _tev.pending(gv)
+    if not pend and gv.get("tm_winter_started_turn") == turn:
+        return _tm_winter_waiting(game, out)
     if pend:
         return out("Event", [_tev.asks(pend)],
                    f"an answer to “{pend.get('name') or pend.get('nid')}”")
@@ -11791,9 +11934,22 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
         dv = None
     if dv and dv.get("stage") not in (None, "done"):
         if dv.get("stage") == "war":
-            return out("Diplomacy", [(dv.get("war") or {}).get("current")], "a declaration of war, or none (9.4)")
-        return out("Diplomacy", sorted({c.get("owner") for c in dv.get("captives") or [] if c.get("status") == "open"}),
-                   "the ransom of captured leaders (9.2)")
+            war = dv.get("war") or {}
+            if war.get("step") == "intervene":           # the winner of the roll decides, not the declarer
+                return out("Diplomacy", [(war.get("cur") or {}).get("winner")], "to intervene in the war on a minor power, or not (9.4)")
+            if war.get("step") == "muslim_join":
+                return out("Diplomacy", ["muslim"], "whether the other Muslim power joins the war (9.4)")
+            return out("Diplomacy", [war.get("current")], "a declaration of war, or none (9.4)")
+        caps = dv.get("captives") or []
+        who = sorted({c.get("owner") for c in caps if c.get("status") == "open"})
+        if not who:                              # nobody left to answer for: the captors' rolls for a benefit
+            seated = {p.faction for p in game.players if p.status == "confirmed"}
+            who = sorted({c.get("captor") for c in caps if c.get("status") == "kept" and c.get("captor") in seated
+                          and not c.get("no_roll") and (not c.get("roll") or (
+                              isinstance(c["roll"], dict) and c["roll"].get("ok") and not c["roll"].get("choice")))})
+            if who:
+                return out("Diplomacy", who, "the captor's roll for a benefit (9.3)")
+        return out("Diplomacy", who, "the ransom of captured leaders (9.3)")
     hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first()
     if hp and hp.status == "pending":
         esp = gv.get("tm_espionage") or {}
@@ -11801,7 +11957,7 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
             return out("Headlines", [esp.get("by")], f"Espionage: the card to keep from {_imp.label(esp.get('target'))}'s hand")
         done = {sub.player.faction for sub in hp.submissions if sub.player}
         return out("Headlines", [p.faction for p in game.players if p.status == "confirmed"
-                                 and p.faction in _imp.ORDER and p.faction not in done], "their Headline and Support cards")
+                                 and p.faction in _imp.ORDER and p.faction not in done], "the Headline and Support cards")
     if hp and hp.status == "revealed":
         es = hp.extra_state or {}
         who = es.get("waiting") or es.get("current_rank_faction")
@@ -11821,15 +11977,14 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
     st = gv.get("tm_impulse") or {}
     g = tm_gate(gv, turn)
     if g and g.get("kind") == "action":
-        return dict(out("Action Phase", [], f"response cards after {_imp.label(g['next'])}'s last action "
-                                            "(Mercenary Militias, an immediate assault, Boarding and Capture)"), gate=True)
+        return dict(out("Action Phase", [], f"response cards after {_imp.label(g['next'])}'s last action"), gate=True)
     if g:                                        # whom it waits for is private (windows.public)
-        return dict(out("Action Phase", [], f"response cards before {_imp.label(g['next'])}'s impulse begins "
-                                            "(Strategic Foresight, Holy Inquisition)"), gate=True)
+        return dict(out("Action Phase", [], f"response cards before {_imp.label(g['next'])}'s impulse begins"), gate=True)
     e = _imp.open_impulse(st, turn)
     if e:
+        left = _imp.cp_left(st, turn, e["player"])
         return out("Action Phase", [e.get("player")],
-                   f"the end of the impulse ({_imp.cp_left(st, turn, e['player'])} CP left)")
+                   f"the rest of the impulse ({left} CP left)" if left else "the end of the impulse (no CP left)")
     if st.get("turn") == turn and st.get("current"):
         return out("Action Phase", [st["current"]], "an impulse: a card, or a pass")
     if all(p.passed_current_turn for p in game.players if p.status == "confirmed" and p.faction in _imp.ORDER):

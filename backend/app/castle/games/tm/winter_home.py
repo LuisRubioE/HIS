@@ -74,6 +74,9 @@ SPECIAL = {"atella": (("castile", "aragon"), "naples_dissolved"),
            "l_aquila": (("france",), "naples_dissolved"),
            "otranto": (("north_africa",), "otranto_seized")}
 LIMIT = 4
+# 20.2: the Ottoman regulars are the North African power's reinforcements ("the same color
+# as the North African units"): they winter where the North Africans do
+AS_POWER = {"ottoman": "north_africa"}
 # the default losses to attrition: the cheapest first
 LOSS_ORDER = ("inf|M", "inf|R", "reg|", "order|", "cav|", "art|")
 
@@ -104,6 +107,7 @@ def _is_key(sid) -> bool:
 
 def _home(sid, power) -> bool:
     sp = _sp(sid)
+    power = AS_POWER.get(power, power)
     return power in (sp.get("home"), sp.get("home2"))
 
 
@@ -112,6 +116,7 @@ def _holds(gv, b, sid: str, power: str) -> bool:
     still the minor's (an activated minor's spaces carry its ally's markers: minors.apply);
     the Papacy review of 16 Dec 2026 found the Papal units in Rome sent to the ally's keys."""
     c = _ctrl(b, sid)
+    power = AS_POWER.get(power, power)
     if c == power:
         return True
     if c and E.player_of(power) is None and _home(sid, power):
@@ -156,6 +161,7 @@ def own_space(gv, turn, power: str, sid: str, leaders: Tuple[str, ...] = ()) -> 
     b = E.board(gv, turn)
     c = _ctrl(b, sid)
     sp = _sp(sid)
+    power = AS_POWER.get(power, power)
     if not c or not b.in_play(sid):
         return False, None
     if _holds(gv, b, sid, power):
@@ -205,7 +211,7 @@ def special_stay(gv, power: str, sid: str, leaders: List[dict]) -> int:
     if _sp(sid).get("zone") == "Canarias":
         return 10 ** 6
     x = SPECIAL.get(sid)
-    if x and power in x[0] and (gv or {}).get(x[1]):
+    if x and AS_POWER.get(power, power) in x[0] and (gv or {}).get(x[1]):
         return max([SP.formation_limit([l], [])[0] for l in leaders] or [LIMIT])
     return 0
 
@@ -315,6 +321,7 @@ def _leaders_at(gv, sid: str, player: str) -> List[dict]:
 
 
 def _leader_ok(m, power) -> bool:
+    power = AS_POWER.get(power, power)
     return E._power(m) == power or power in SP.MULTI.get(m.get("id"), set())
 
 
@@ -489,10 +496,12 @@ def _dry_run(gv, turn: int, player: str, opt: dict) -> Optional[str]:
 def _default(s: dict, room: Dict[str, int], keep: Optional[int] = None) -> Dict[str, Dict[str, int]]:
     """Stay where allowed (keep: fewer, when another power of the player's already keeps the
     one unit of a strategic space); the rest to the nearest spaces while they have room,
-    then the first home key (none: eliminated). room is spent as it goes."""
+    then a home key (none: eliminated), each reached without attrition when there is one. room is spent as it goes."""
     plan, left = {}, s["stay"] if keep is None else min(keep, s["stay"])
     near = [x for x in s["nearest"] if x not in s["needs_leader"]]
-    home = (s["home"] or ["eliminated"])[0]
+    safe = s.get("safe") or {}           # a key reached without attrition before one that costs units
+    home = next((x for x in s["home"] if safe.get(x, True)), (s["home"] or ["eliminated"])[0])
+    near = [x for x in near if safe.get(x, True)] + ([x for x in near if not safe.get(x, True)] if not safe.get(home, True) or home == "eliminated" else [])
     for c, n in sorted(s["classes"].items(), key=lambda kv: _loss_key(kv[0]), reverse=True):
         k = min(n, left)
         left -= k

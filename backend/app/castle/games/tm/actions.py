@@ -43,6 +43,7 @@ not an action of the impulse (9.4).
 """
 import contextvars
 import copy
+import unicodedata
 from typing import Dict, List, Optional
 
 from ... import deck_engine as de
@@ -150,7 +151,7 @@ def _home_spaces0(gv, turn, player, ports=False) -> List[tuple]:
                 home = "castile"          # 22.1: Castilian home spaces from then on
             elif any(m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid" for m in ms):
                 continue                  # 20.1: a Nasrid marker, the home property is lost (no recruits)
-        if b.player_of(b.controller(s)) != player:
+        if b.player_of(b.controller(s)) != player or not b.in_play(s):      # 20.2: the Berber spaces from Turn 4
             continue
         # 2.4: a space split between two home powers is a home space for whichever of them holds it
         # (Zahara and Gibraltar, the Catalan and Beltranejo spaces; Algiers for North Africa after the Regency)
@@ -181,8 +182,13 @@ def _alhama(gv, turn, player) -> List[tuple]:
     return [("alhama", "castile")]
 
 
+def _by_name(o: dict) -> str:
+    """Ávila among the A, not after the Z."""
+    return "".join(c for c in unicodedata.normalize("NFD", o["label"]) if not unicodedata.combining(c)).lower()
+
+
 def _opts(pairs, tag=None) -> list:
-    return [{"value": s, "label": mv.place_name(s) + (f" ({tag(p)})" if tag else "")} for s, p in pairs]
+    return sorted(({"value": s, "label": mv.place_name(s) + (f" ({tag(p)})" if tag else "")} for s, p in pairs), key=_by_name)
 
 
 # ── where else units are raised: Foreign War cards, allied minors, Threat to Rome ──
@@ -346,7 +352,8 @@ def _targets(gv, turn: int, player: str, action: str) -> List[tuple]:
 def _home_card_ok(gv, turn: int, player: str, action: str, pairs: List[tuple]) -> List[tuple]:
     """11.0: with a Home card's CP, only the units of its power are recruited."""
     st = gv.get("tm_impulse")
-    return [(s, p) for s, p in pairs if not IMP.home_refusal(st, turn, player, action, [p])]
+    return [(s, p) for s, p in pairs if not IMP.home_refusal(st, turn, player, action, [p])
+            and not IMP.beltranejos_refusal(gv, turn, player, action, [p])]
 
 
 def _target_power(gv, turn: int, player: str, action: str, choice: Optional[str]) -> Optional[str]:
@@ -544,7 +551,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             if not A.has_loc(gv, turn, pw, s):
                 continue
             out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else "")})
-        return sorted(out, key=lambda o: o["label"])
+        return sorted(out, key=_by_name)
     if action == "unrest":
         sps = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"}
                      | (E.uprising_spaces(gv) if player == "spain" else set()))      # 20.1: Spain (only) removes them
@@ -646,7 +653,7 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                     why = (f"{wars} is under its minimum: your first recruits must go there (20.9), "
                            f"and {why}")
             elif all(o.get("full") for o in ch):
-                why = ch[0]["full"]
+                why = "; ".join(dict.fromkeys(o["full"] for o in ch))      # each power its own reason
             if key == "nao":
                 built = _naos_built_this_turn(st, turn, player)
                 if turn < 3 and player != "portugal":

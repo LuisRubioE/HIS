@@ -28,13 +28,22 @@ state = rules.state
 active = rules.active
 
 
+def _then_gate(db: Session, game, out):
+    """The deployments over, the Action Phase begins: a moment before its first impulse for
+    whoever asked for one (TM-058, TM-060), as before every other (deck_engine.tm_open_gate)."""
+    if not rules.active(game):
+        from . import deck_engine
+        deck_engine.tm_open_gate(db, game)
+    return out
+
+
 def start(db: Session, game: models.CastleGame, uid=None, uname="system"):
     """Called when the Headlines end."""
-    return rules.start(DbPort(db, game), uid, uname)
+    return _then_gate(db, game, rules.start(DbPort(db, game), uid, uname))
 
 
 def naval_move(db: Session, game, player: str, frm: Optional[str], to: Optional[str], uid=None, uname="") -> dict:
-    return rules.naval_move(DbPort(db, game), player, frm, to, uid, uname)
+    return _then_gate(db, game, rules.naval_move(DbPort(db, game), player, frm, to, uid, uname))
 
 
 def play_war_preparations(db: Session, game, player: str, power: str, key: str, uid=None, uname="") -> dict:
@@ -42,11 +51,11 @@ def play_war_preparations(db: Session, game, player: str, power: str, key: str, 
 
 
 def deploy_all(db: Session, game, player: str, plans: list, uid=None, uname="") -> dict:
-    return rules.deploy_all(DbPort(db, game), player, plans, uid, uname)
+    return _then_gate(db, game, rules.deploy_all(DbPort(db, game), player, plans, uid, uname))
 
 
 def skip_all(db: Session, game, uid=None, uname="") -> dict:
-    return rules.skip_all(DbPort(db, game), uid, uname)
+    return _then_gate(db, game, rules.skip_all(DbPort(db, game), uid, uname))
 
 
 def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
