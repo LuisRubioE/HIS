@@ -473,6 +473,31 @@ async function checkTmActingForAPlayer(page) {
   assert.equal(await picker(), 1, 'on his own seat the moderator has the picker');
 }
 
+// TM: a new Pope's journal line (its "returned" is a list) once stopped the whole page's drawing;
+// and one line that cannot be written costs that line, not the page.
+async function checkTmBadJournalLine(page, who) {
+  const gid = M.games.tm.id;
+  const line = (id, action_data) => ({ id, game_id: gid, turn: 1, user_id: null, user_name: 'test', action_type: 'tm_event',
+    action_data, card_instance_id: null, created_at: new Date(Date.now() - 1000).toISOString() });
+  const log = new RegExp(`/api/castle/games/${gid}/log(\\?|$)`), bundle = new RegExp(`/api/castle/games/${gid}/bundle(\\?|$)`);
+  await page.route(bundle, r => r.fulfill({ json: { __castle_bundle: {} } }));
+  await page.route(log, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.push(line(9000001, { nid: 'TM-015', player: 'spain', deactivated: [], returned: ['Perugia', 'Bologna'] }));
+    body.push(line(9000002, { nid: 'TM-015', player: 'spain', infl: 5, returned: [], stolen: 7, captured: {}, control: 3 }));
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.reload();
+  await settle(page, 'tm', who);
+  await page.waitForFunction(() => /Christian control off Perugia, Bologna/.test(document.querySelector('#log-section, #game-log, main, body').textContent),
+    null, { timeout: 15000 });
+  await page.unroute(log);
+  await page.unroute(bundle);
+  await page.reload();
+  await settle(page, 'tm', who);
+}
+
 // TM, step 3: a player's page no longer sets control (or edits the board) by hand;
 // the panel still opens, without the picker.
 async function checkTmPlayerClosed(page) {
@@ -1213,6 +1238,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         await checkPanels(ctx.page, code, who);
         await checkChat(ctx.page, code, who);
         if (code === 'tm') await checkTmPlayerClosed(ctx.page);
+        if (code === 'tm') await checkTmBadJournalLine(ctx.page, who);
         if (code === 'pip') await checkPipMap(ctx.page, who);
         if (code === 'cos') await checkCosCalendar(ctx.page);
         if (code === 'ie') await checkIeEffects(ctx.page, who);
