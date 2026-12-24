@@ -10547,8 +10547,19 @@ const ACTION_EMOJI = {
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
 
+const _badLogLines = new Set();
 function formatLogEntry(e) {
-  const html = _tmTagCardsInLog(e, _pipTagCardsInLog(e, _formatLogEntryText(e)));
+  let text;
+  try {
+    text = _formatLogEntryText(e);
+  } catch (err) {                       // one line that cannot be written must not stop the page's drawing
+    if (!_badLogLines.has(e.id)) {
+      _badLogLines.add(e.id);
+      reportClientEvent('js_error', `Journal line ${e.action_type}: ${err && err.message || err}`, _curGameId());
+    }
+    text = `${factionTag((e.action_data || {}).faction)} ${esc(String(e.action_type || '').replace(/_/g, ' '))}`;
+  }
+  const html = _tmTagCardsInLog(e, _pipTagCardsInLog(e, text));
   return currentGame?.game_type_code === 'ie' ? ieTagCard(e, html) : html;      // the card's text on hover
 }
 function _formatLogEntryText(e) {
@@ -11282,12 +11293,12 @@ function _formatLogEntryText(e) {
       if (d.skipped) return `🕊 ${esc(d.minor)}: no status check (${esc(d.skipped)})`;
       if ((d.infl || []).length) parts.push('influence ' + d.infl.map(c => `${esc(c.minor)} ${factionTag(c.player)} ${c.from}→${c.to}`).join(', '));
       if ((d.deactivated || []).length) parts.push('deactivated ' + d.deactivated.map(x => esc(x.minor) + ((x.moved || []).length ? ` (${x.moved.map(esc).join(', ')} back to it)` : '')).join(', '));
-      if ((d.returned || []).length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
+      if (Array.isArray(d.returned) && d.returned.length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
       if ((d.displaced || []).length) parts.push(`displaced: ${d.displaced.map(esc).join(', ')}`);
       if (d.eliminated) parts.push(`eliminated: ${esc(d.eliminated)}`);
       if (d.ferdinand) parts.push(`Ferdinand to ${esc(d.ferdinand)}`);
       if ((d.roussillon || []).length) parts.push(`Roussillon to Aragon: ${d.roussillon.map(esc).join(', ')}`);
-      Object.entries(d.returned || {}).forEach(([q, xs]) => parts.push(`${f(q)} gives back ${xs.map(esc).join(', ')}`));
+      if (!Array.isArray(d.returned)) Object.entries(d.returned || {}).forEach(([q, xs]) => parts.push(`${f(q)} gives back ${xs.map(esc).join(', ')}`));
       if (d.vp_to) parts.push(`${f(d.vp_to)} +${d.vp} Barcelona VP`);
       if (d.peace) parts.push('Spain and France at peace');
       if (d.excommunicated) parts.push(`${f(d.excommunicated)} ${d.discarded ? 'discards a card at random' : 'has no card to discard'}`);
