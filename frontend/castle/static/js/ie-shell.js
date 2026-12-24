@@ -78,7 +78,7 @@ export async function renderIeWaiting(bar, game, ctx) {
   else if (mine) {
     // the moderator's turn (the Diplomacy closes, the End Phase): his tools are in the side column
     bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-ie-goto>Show me ↓</button>');
-    bar.querySelector('[data-ie-goto]').addEventListener('click', () => ieGoTo(panelFor(seq)));
+    bar.querySelector('[data-ie-goto]').addEventListener('click', () => ieGoTo(battleBox(game) || panelFor(seq)));
   }
   // a choice of mine that does not hold the table up (Metternich's Legacy, 33.4): said here too
   const owed = !mine && me ? ((seq.seq || {}).pending || []).filter(p => p.what === 'choice' && p.who === me).length : 0;
@@ -92,6 +92,12 @@ export async function renderIeWaiting(bar, game, ctx) {
 // (the impulse, the Home Card, the End Phase) in the impulse's panel.
 const panelFor = (seq) => (((seq.seq || {}).phase === 'diplomacy' || (seq.seq || {}).phase === 'prep')
   && document.querySelector('#diplomacy-section:not([hidden])') ? 'diplomacy-section' : 'ie-impulse');
+
+// The panel of the battle under way, if one is (ie-map.js draws them).
+const battleBox = (game) => {
+  const gv = game.game_variables || {}, open = (b) => b && b.step && b.step !== 'done';
+  return open(gv.ie_battle) ? 'ie-battle' : open(gv.ie_naval) ? 'ie-naval' : null;
+};
 
 // My impulse in the top bar: the CP still to spend, the way to the actions and the end of the
 // impulse; before a card is played, the way to the hand. Every option comes from the server's
@@ -128,6 +134,9 @@ async function impulseStrip(bar, game, ctx, seq) {
       } catch (e) { ctx.toast(e.message, 'error'); } finally { _busy = false; }
       await ctx.reload();
     });
+  } else if (battleBox(game)) {               // a battle waits for an answer: its panel, not the hand
+    strip.innerHTML = ' <button type="button" class="btn-primary btn-sm" data-ie-acts>Show me ↓</button>';
+    strip.querySelector('[data-ie-acts]').addEventListener('click', () => ieGoTo(battleBox(game)));
   } else if (phase === 'action' && (opt('play') || opt('pass'))) {
     strip.innerHTML = ' <button type="button" class="btn-primary btn-sm" data-ie-hand>Play a card ↓</button>'
       + ' <button type="button" class="btn-ghost btn-sm" data-ie-acts>Options ↓</button>';

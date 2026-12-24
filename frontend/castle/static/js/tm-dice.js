@@ -6,6 +6,8 @@
 // IE has the same tray (22 Dec 2026): GET /games/{id}/last-roll, the rules' dice ("IE ...") and
 // the free dice roller's (any number of sides: a die over 6 shows its number).
 
+import { IE_JOURNAL, iePlaceName } from './ie-journal.js?v=11';       // the same version as castle-app.js
+
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const STYLE = `
 .tm-dice { order: 3; display: inline-flex; align-items: center; gap: .35rem; margin-left: .5rem; cursor: pointer;
@@ -52,6 +54,10 @@ function esc(s) {
 // "IE 18.4 land battle ..." -> "Land battle ..."
 export function rollLabel(why) {
   let s = String(why || '').replace(/^(TM|IE)\s+/, '').replace(/^\d+(\.\d+)*:?\s+/, '');
+  // IE names a battle's places and a power by their ids: "land battle berlin → saxony: attacker"
+  if (/^IE\s/.test(why || '')) s = s.replace(/^(land battle )([a-z_]+)( → )([a-z_]+)/, (m, a, x, b, y) => a + iePlaceName(x) + b + iePlaceName(y))
+    .replace(/^((?:naval battle|mines) in |avoid battle from )([a-z_]+)/, (m, a, x) => a + iePlaceName(x))
+    .replace(/^(Alliance Resolution: |interception from )([a-z]+)/, (m, a, p) => a + (IE_JOURNAL.label[p] || p));
   return s ? s[0].toUpperCase() + s.slice(1) : 'Roll';
 }
 export function dieHtml(v, cls = '', delay = 0, sides = 6) {

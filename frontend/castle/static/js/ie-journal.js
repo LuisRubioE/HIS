@@ -233,6 +233,44 @@ const LABEL = { germany: 'Germany', uk: 'UK', france: 'France', austria: 'Austri
 // the counters' colours (ie-board.json); Russia's white darkened to be seen on the page
 const COLOR = { germany: '#4a4a4a', uk: '#b3262b', france: '#1f6fb0', austria: '#d9a514', russia: '#9b9480', ottoman: '#1d7a3a' };
 
+// A counter's name from its type, as ie-board.json has it (the journal is drawn before the map's
+// data is read, and "uk army 1" is no name). backend/tests/test_ie_page_findings.py compares the two.
+// One word a piece, "_" for a space: the whole names are already in the dictionaries (scripts/i18n).
+const table = (t) => Object.fromEntries(t.split(',').map(x => x.split(':')).map(([k, v]) => [k, v.replace(/_/g, ' ')]));
+const RESERVE = { germany: 6, uk: 99, france: 6, austria: 6, russia: 7, ottoman: 5, italy: 4, poland: 4 };
+const MINOR = table('belgium:Belgian,netherlands:Dutch,denmark:Danish,hanover:Hanoverian,saxony:Saxon,bavaria:Bavarian,piedmont:Piedmontese,'
+  + 'tuscany:Tuscan,papal:Papal,naples:Neapolitan,romania:Romanian,greece:Greek,serbia:Serbian,bosnia:Bosnian,bulgaria:Bulgarian,egypt:Egyptian,'
+  + 'persia:Persian,china:Chinese,japan:Japanese,poland:Polish,italy:Italian,usa:US,generic:Minor_power,ethiopia:Ethiopian,zulu:Zulu,mahdi:Mahdist,boxer:Boxer');
+const KIND = table('army:Army,sq:squadron,dn:dreadnought,ec:Elite_Corps,ef:Expeditionary_Force,colef:elite_colonial_EF,nar:(Naval_Arms_Race)');
+const SPECIAL = table('uk_army_1:United_Kingdom_1st_Army_(British),uk_cw:UK_Commonwealth_Army,france_zouave:Zouaves,'
+  + 'ottoman_ec_yt:Ottoman_Elite_Corps_(Young_Turks),m_irish_army:Irish_rebels,m_sepoy_army:Sepoy_rebels');
+const REBEL = ['ethiopia', 'zulu', 'mahdi', 'boxer'];
+const nth = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const words = (...w) => w.filter(Boolean).join(' ');
+export function ieUnitName(type) {
+  const t = String(type || '');
+  if (SPECIAL[t]) return SPECIAL[t];
+  const power = (p) => p === 'uk' ? table('uk:United_Kingdom').uk : LABEL[p];
+  let m = /^uk_indian_(\d)$/.exec(t);
+  if (m) return words('UK', nth(+m[1]), 'Indian', KIND.army);
+  m = /^ottoman_army_(7|8|9|10)$/.exec(t);
+  if (m) return words('Ottoman', nth(+m[1]), KIND.army, +m[1] > 8 ? '(Arab' : '(Arab)', +m[1] > 8 && 'reserve)');
+  m = /^([a-z]+)_army_(\d+)$/.exec(t);
+  if (m && power(m[1])) return words(power(m[1]), nth(+m[2]), KIND.army, +m[2] >= RESERVE[m[1]] && '(reserve)');
+  m = /^m_([a-z]+)_army(?:_(\d))?$/.exec(t);
+  if (m && MINOR[m[1]]) return m[1] === 'generic' ? words(MINOR.generic, 'army')
+    : words(MINOR[m[1]], KIND.army, REBEL.includes(m[1]) && '(rebels)', m[2] && nth(+m[2]), +m[2] >= (RESERVE[m[1]] || 99) && '(reserve)');
+  m = /^(m_)?([a-z]+)_(sq|dn|ec|ef|colef)(_nar)?$/.exec(t);
+  const who = m && (m[1] || m[2] === 'italy' ? MINOR[m[2]] : m[4] && m[2] === 'ottoman' ? 'Ottoman' : power(m[2]));
+  if (who) return words(who, KIND[m[3]], m[4] && KIND.nar);
+  return t.replace(/^m_/, '').replace(/_/g, ' ');
+}
+// a place's name from its id, the few that are not the id in capitals
+const PLACE = table('australia:Australia_and_New_Zealand,alsace_lorraine:Alsace-Lorraine,st_petersburg:St._Petersburg,bosnia:Bosnia-Herzegovina,'
+  + 'schleswig:Schleswig-Holstein,shandong:Shandong_Peninsula,baltic:Baltic_Sea,west_med:Western_Mediterranean,east_med:Eastern_Mediterranean,'
+  + 'indian:Indian_Ocean,pacific:Pacific_Ocean,sc_pacific:South_&_Central_Pacific,build_box:End_Phase_Build_Box');
+export const iePlaceName = (id) => PLACE[id] || String(id || '?').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
 export const IE_JOURNAL = {
   levels: LEVELS, levelOf: ieLevelOf, group: groupIeJournal, label: LABEL, color: COLOR,
   phaseLabel: (p) => (PHASES[p] || { label: p }).label,

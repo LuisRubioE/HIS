@@ -14,7 +14,7 @@ import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=5';
 import { renderTmDice } from './tm-dice.js?v=3';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=4';
-import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=11';
+import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=11';
 import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=6';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
@@ -1731,6 +1731,7 @@ const _END_WHY = {
   tm_automatic_victory: 'an Automatic Military Victory (22.2)',
   great_war_ended: 'the end of the Great War',
   max_turns_reached: 'the end of the last turn',
+  great_war_won: 'the end of the Great War',
 };
 function _renderEndPending(game) {
   const bar = document.getElementById('end-pending-bar');
@@ -10562,6 +10563,7 @@ function formatLogEntry(e) {
   const html = _tmTagCardsInLog(e, _pipTagCardsInLog(e, text));
   return currentGame?.game_type_code === 'ie' ? ieTagCard(e, html) : html;      // the card's text on hover
 }
+const _toggleName = (t) => String(t || '').replace(/_/g, ' ').replace(/\b(ii|iii|iv)\b/g, x => x.toUpperCase()).replace(/\b[a-z]/g, c => c.toUpperCase());
 function _formatLogEntryText(e) {
   const d = e.action_data || {};
   const f  = factionTag;
@@ -10920,7 +10922,7 @@ function _formatLogEntryText(e) {
       return `${f(d.faction || '')} manually activated <strong>'${tname}'</strong>.${cname ? ` Card${cname} has been removed from the game.` : ''}${from}${comp}`;
     }
     case 'toggle_deactivated':       return `${f(d.faction || '')} deactivated <strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong>`;
-    case 'toggle_auto_activated':    return `<strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
+    case 'toggle_auto_activated':    return `<strong>'${esc(_toggleName(d.toggle))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
     case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
     case 'toggle_compensation_draw': return `[AUTO] ${f(d.faction)} drew a replacement card`;
     case 'draw_cp_resource':         return `${d.reason ? `⚙️ Card Draw (8.4): ${esc(d.reason)}: ` : ''}${f(d.faction)} drew a CP resource to the Warehouse${(d.skipped||[]).length ? ` (${d.skipped.length} non-CP back to the pool)` : ''}`;
@@ -11788,7 +11790,7 @@ function _formatLogEntryText(e) {
     case 'diplomacy_proposal_edited_by_mod':
       return `🤝 [MOD] edited diplomacy text: "${esc((d.old_text || '').slice(0, 60))}" → "${esc((d.new_text || '').slice(0, 60))}"`;
 
-    default: return e.action_type.replace(/_/g, ' ');
+    default: return typeof d.text === 'string' && d.text ? esc(d.text) : e.action_type.replace(/_/g, ' ');
   }
 }
 
@@ -14594,10 +14596,9 @@ function _ieAllianceRow(game, me) {
     </div>`;
 }
 
-function _ieSp(id) { return String(id || '?').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); }
+const _ieSp = iePlaceName;
 
 function _ieUnit(key) {
   const [sp, t] = String(key || '').split('|');
-  const name = String(t || '?').replace(/^m_/, '').replace(/_(\d+)$/, ' $1').replace(/_/g, ' ');
-  return esc(`${name} (${_ieSp(sp)})`);
+  return esc(`${ieUnitName(t)} (${_ieSp(sp)})`);
 }

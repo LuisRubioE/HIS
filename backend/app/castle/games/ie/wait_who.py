@@ -16,11 +16,18 @@ Readings only: nothing here changes the game.
 from typing import List, Optional
 
 from . import negotiation as NEG
+from . import sequence as SEQ
 
 
 def seated(game) -> List[str]:
     return [p.faction for p in game.players if p.faction and p.faction != "moderator"
             and (p.status or "confirmed") == "confirmed"]
+
+
+def _place(sid) -> str:
+    from . import control
+    b = control.real()
+    return (b.spaces.get(sid) or b.seas.get(sid) or {}).get("name") or str(sid or "?").replace("_", " ").title()
 
 
 def negotiation(db, game) -> Optional[dict]:
@@ -49,7 +56,7 @@ def battle(game, title: str) -> Optional[dict]:
             who = None
         side = "attacker" if who and who == st.get("attacker") else "defender"
         return {"phase": title, "who": [who or "moderator"],
-                "what": f"The land battle in {st.get('dfn')}: the {side}'s answer ({step}, 18.1)"}
+                "what": f"The land battle in {_place(st.get('dfn'))}: the {side}'s answer ({step}, 18.1)"}
     nb = gv.get("ie_naval")
     if isinstance(nb, dict) and nb.get("step") not in (None, "done"):
         from . import naval_db
@@ -58,7 +65,7 @@ def battle(game, title: str) -> Optional[dict]:
         except Exception:      # noqa: BLE001
             who = None
         return {"phase": title, "who": [who or "moderator"],
-                "what": f"The naval battle in {nb.get('space')}: {who or 'the moderator'}'s answer ({nb.get('step')}, 19.0)"}
+                "what": f"The naval battle in {_place(nb.get('space'))}: {SEQ.label(who) if who else 'the moderator'}'s answer ({nb.get('step')}, 19.0)"}
     return None
 
 

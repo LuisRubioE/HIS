@@ -42,7 +42,7 @@ test('two holes side by side, a sign, a list, units: the reading that leaves lea
   const b = new m.exports.Book(); b.add({ 'added {0} to {1} {2} influence': 'añadió {0} a la influencia {2} de {1}', '{0}\'s': '{0}', 'United Kingdom': 'Reino Unido', 'Neutral': 'Neutral', 'Italy': 'Italia',
     '{0} infl{1}': '{0} infl.{1}', '{0} influence in {1}': 'influencia de {0} en {1}', '{0} and {1}': '{0} y {1}', 'France': 'Francia', '{0}\'s war is under way': 'La guerra de {0} está en curso', 'moved {0} by sea': 'movió por mar {0}',
     'moved {0}': 'movió {0}', 'France squadron': 'Escuadra de Francia' }, 0);
-  assert.equal(b.text('added 1 to United Kingdom\'s neutral influence'), 'añadió 1 a la influencia Neutral de Reino Unido');
+  assert.equal(b.text('added 1 to United Kingdom\'s neutral influence'), 'añadió 1 a la influencia Neutral del Reino Unido');
   assert.equal(b.text('+ France influence in Korea'), '+ Influencia de Francia en Korea');
   assert.equal(b.text('France and Italy'), 'Francia e Italia');
   assert.equal(b.text('CP: France\'s war is under way'), 'CP: La guerra de Francia está en curso');
@@ -57,6 +57,13 @@ test('capitals, and marks round a text with tags', () => {
   assert.equal(b.text('💎 Left 2 cards (in all).'), '💎 2 cartas (en total) fuera.');
   assert.equal(b.text('France → Pass'), 'Francia → Pasar');
   assert.equal(b.edges('• Now <1>France</1> plays <2>x</2>.', 0), '• <2>x</2>: juega <1>Francia</1>.');
+});
+test('the journal: who, then what; "{0} left" takes only its own', () => {
+  const b = book(); b.add({ '{0} CP left': 'quedan {0} CP', '{0} left': 'quedan {0}', 'built {0} in {1}': 'construyó {0} en {1}', 'a fort': 'un fuerte', '{0} CP': '{0} CP',
+    'die {0}: {1}': 'dado {0}: {1}', 'success': 'éxito', 'in an ocean': 'en un océano', 'no port': 'sin puerto', '{0}\'s capital': 'la capital de {0}', 'United Kingdom': 'Reino Unido' }, 0);
+  assert.equal(b.text('🔨 [FRANCE] built a fort in Toledo · 1 CP · 2 CP left'), '🔨 [FRANCIA] construyó un fuerte en Toledo · 1 CP · quedan 2 CP');
+  assert.equal(b.text('die 4 +1 (in an ocean) +1 (no port): success'), 'dado 4 +1 (en un océano) +1 (sin puerto): éxito');
+  assert.equal(b.text('United Kingdom\'s capital'), 'La capital del Reino Unido');
 });
 test('what has no translation, and names, stay as they are', () => {
   const b = book(); b.names.add('France Dupont');

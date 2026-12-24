@@ -90,6 +90,7 @@
   }
   function capAs(src, out) { return /^\p{Lu}/u.test(src) ? out.replace(/^\p{Ll}/u, function (c) { return c.toUpperCase(); }) : out; }
   var LINK = /^(and|or|in|at|of|to|on|for|the|by|as|vs|is|a|an|no|not|per)$/;
+  var TAIL = /^\{\d+\}[^{}]*$/;                       // "{0} left": what comes before is not all its own
   var NAME = /^[^a-z]*$|^[\p{Lu}\d(][^ ]*( [\p{Lu}\d(][^ ]*)*$/u;
   // of a text left in English; a name is little (it may be a word that opens a sentence), a number nothing
   function letters(x) { var n = x.replace(/<[^>]*>|[^A-Za-z]/g, '').length; return NAME.test(x.trim()) ? n / 10 : n; }
@@ -116,7 +117,7 @@
       if (!p.re) compile(p);
       if (!(m = p.re.exec(s))) continue;
       var g = m.groups || {}, vals = Object.keys(g).filter(function (k) { return k[0] === 'p'; }).map(function (k) { return g[k]; });
-      if (p.n < (strict ? 16 : 8) && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses ("{0} left": "built a fort · 1 CP · 2 CP left")
+      if (p.n < (strict ? 16 : TAIL.test(p.k) ? 8 : 0) && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses ("{0} left": "built a fort · 1 CP · 2 CP left")
       // "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least; else a sentence would come out half and half
       if (p.n < 4 && !((!p.ws.every(function (w) { return LINK.test(w); }) || vals.some(function (v) { return v !== self.text(v, depth + 1); }))
         && vals.every(function (v) { return v !== self.text(v, depth + 1) || NAME.test(v); }))) continue;
@@ -149,7 +150,8 @@
       return a !== undefined ? (v ? a : b) : self.text(v, depth + 1);
     });
     this.kept = left;
-    out = out.replace(/([a-záéíóúñ]) y (?=(?:[IiÍí]|[Hh][iIíÍ](?!e)))/g, '$1 e ').replace(/的的/g, '的');         // "Rusia e Imperio otomano"; Chinese: one 的
+    out = out.replace(/([a-záéíóúñ]) y (?=(?:[IiÍí]|[Hh][iIíÍ](?!e)))/g, '$1 e ')
+      .replace(/(^|[^\p{L}])([Dd]e|[Aa]) (?=(?:Imperio otomano|Reino Unido)(?!\p{L}))/gu, function (x, a, b) { return a + b + 'l '; }).replace(/的的/g, '的');         // "de Imperio otomano": del; "Rusia e Imperio otomano"; Chinese: one 的
     return capAs(s, out);
   };
   // one text: whole, then without its edges (marks, final stop), then sentence by sentence
@@ -167,7 +169,7 @@
     }
     return hit === null ? raw : lead + hit + tail;
   };
-  var SEP = [/(\s*\n\s*)/, /( · | — | – | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/, /( \+ )/];
+  var SEP = [/(\s*\n\s*)/, /( · )/, /( · | — | – | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/, /( \+ )/];
   // the text without what surrounds it (signs before, a stop, a number, brackets): the way that leaves least in English
   Book.prototype.edges = function (key, depth, strict) {
     var self = this, best = null, least = Infinity, m;
@@ -189,6 +191,8 @@
       var inner = '(' + m[2] + ')', said = this.text(inner, depth + 1), kept;
       r = this.edges(m[1], depth, strict); kept = this.kept;
       if (r === null && said !== inner && NAME.test(m[1])) { r = m[1]; kept = letters(r); }        // "Barcelona (Catalonia)"
+      var more = r === null && /\)/.test(m[1]) ? this.text(m[1], depth + 1) : m[1];
+      if (more !== m[1]) { r = more; kept = this.rest(m[1]); }        // "4 +1 (…) +1 (…)"
       if (r !== null) keep(lead + r + ' ' + said + m[3], kept + (said === inner ? letters(m[2]) : this.rest(inner)));
     }
     if ((m = /^\(((?:[^()]|\([^()]*\))+)\)$/.exec(key)) && (r = this.text(m[1], depth + 1)) !== m[1]) keep('(' + r + ')', this.rest(m[1]));
