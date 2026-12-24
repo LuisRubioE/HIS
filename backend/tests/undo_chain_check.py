@@ -56,7 +56,10 @@ def undo_all(url: str) -> int:
             snap = (db.query(m.CastleSnapshot).filter_by(game_id=g.id).order_by(m.CastleSnapshot.command_seq).first())
             now = parts(state_document(db, db.get(m.CastleGame, g.id)))
             want = parts(snap.state)
-            diff = sorted(k for k in set(now) | set(want) if k != "rng" and now.get(k) != want.get(k))
+            # the dice stay used, and the players' private settings stay as they are now
+            # (game_types undo_keep_keys: response windows, planned passes, battle orders)
+            stay = {"rng"} | {f"gv.{k}" for k in U._keep_keys(g)}
+            diff = sorted(k for k in set(now) | set(want) if k not in stay and now.get(k) != want.get(k))
             out[g.id] = {"undone": len(seqs), "differs": diff}
             rc = rc or (1 if diff else 0)
         except U.Refused as e:

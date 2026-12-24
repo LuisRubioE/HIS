@@ -294,6 +294,19 @@ sección 8.
     ejércitos nuevos». CASTLE lo aplica al reclutamiento; para levantar un ejército de reserva solo avisa. ¿Es la
     reserva un ejército nuevo?
 
+<!-- partidas enteras jugadas el 24 de diciembre -->
+114. **La alianza y el neutral empatan (2.2.2, 2.3):** la alianza gana la Gran Guerra y su mejor jugador empata a PV con
+    el mejor neutral. ¿Comparte la victoria toda la alianza con el neutral, o solo el miembro empatado? Hoy, toda.
+115. **Una flota que gana tras ser interceptada (19.1, 19.8):** ¿puede seguir su movimiento por aguas europeas, o solo
+    entrar en un puerto amigo adyacente? Hoy lo segundo, y solo avisa.
+116. **La pérdida extra del atacante en trincheras (28.1):** ¿se aplica también cuando quien ataca es el Defensor,
+    dentro de su propia casilla con trincheras?
+117. **Solo queda el fuerte (28.1.4):** si en una batalla de trincheras no queda más que el fuerte, ¿se considera
+    eliminada la fuerza principal de la defensa?
+118. **Las minas y las cartas de combate (19.0):** ¿se resuelven las minas antes o después de declarar las cartas?
+119. **Unidades desplazadas al acabar una guerra:** cuando hay varias casillas legales, ¿quién elige a cuál van?
+120. **Guerra de liberación:** ¿pueden los rebeldes amigos apoyar la batalla del liberador?
+
 ## Resueltas por el camino
 
 - **IE-222 Peace in Our Time (Francia):** 3 PV, misma imagen que las de Alemania y el Reino Unido. Lo
