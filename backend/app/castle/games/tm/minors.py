@@ -146,7 +146,8 @@ def transfer_spaces(markers: list, board, d: dict, m: str, from_power: Optional[
         first = next((x for x in markers if x.get("kind") == "control" and x.get("space") == sid), None)
         if sp.get("home") != m and (first or {}).get("power") != m:
             continue
-        if norm(board.controller(sid)) != frm:
+        now = board.controller(sid)
+        if norm(now) != frm and not (to_power and now == m):   # 21.2 step 3: its own spaces with no marker too
             continue
         de._tm_set_control(markers, d, sid, to)
         moved.append(sp.get("name", sid))

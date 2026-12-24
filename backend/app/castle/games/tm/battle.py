@@ -578,11 +578,13 @@ def _casualties(port, st: dict) -> dict:
         b["notes"].append("both sides eliminated: the side with more dice keeps one unit")
     port.log("tm_battle_result", {"id": st["id"], "winner": b["winner"], "attacker_hits": ah, "defender_hits": dh})
     st["loss_queue"] = []
-    free = not b.get("relief")          # 14 step 8 (printed): no distribution rules with relief forces
+    # 14 step 8 (printed): with relief forces neither "at least half regulars or cavalry" nor the split
+    # between powers ("the two requirements above"); the first cavalry loss after a charge stays
+    free = not b.get("relief")
     if to_def > 0:
-        _queue_losses(port, st, "def", to_def, b["charge"]["def"] and free, then="b_capture", half=free)
+        _queue_losses(port, st, "def", to_def, b["charge"]["def"], then="b_capture", half=free)
     if to_att > 0:
-        _queue_losses(port, st, "att", to_att, b["charge"]["att"] and free, then="b_capture", half=free)
+        _queue_losses(port, st, "att", to_att, b["charge"]["att"], then="b_capture", half=free)
     if not st.get("loss_queue"):
         st["step"] = "b_capture"
     return st

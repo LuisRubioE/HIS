@@ -604,7 +604,8 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
         **({"drew": drew} if warprep else {})})
     # the Muslim may bring in his other power (9.4 1a); the minors resolve (step 4)
     muslim_hit = sorted({t for _b, t in seen if t in ("nasrid", "north_africa")})
-    w["queue"] = [t for _b, t in sorted(seen) if t in MINORS]
+    # 9.4 step 4: "the order of resolution is chosen by the active player": the order he declared them in
+    w["queue"] = list(dict.fromkeys(dc["target"] for dc in decls if dc["target"] in MINORS))
     w["declarer"] = player
     w["by_of"] = {t: b for b, t in seen}
     if muslim_hit and player != "muslim":

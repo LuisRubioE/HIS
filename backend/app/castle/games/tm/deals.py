@@ -657,7 +657,7 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
     terms = check(gv, turn, frm, to, terms)
     book = _book(gv, turn)
     done, notes, later = [], [], []
-    alcacovas = False
+    alcacovas = papacy_lost = False
     for t in terms:
         if t["kind"] == "peace" and {t["a"], t["b"]} == PS and _first_war(gv):
             alcacovas = True
@@ -673,6 +673,7 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
                 n = _papacy_off(gv, turn, next(iter(chr_)))
                 if n:
                     notes.append(n)
+                    papacy_lost = True
         if t["kind"] in ("cards", "resources"):
             later.append(t)
     gv[KEY] = book
@@ -680,6 +681,10 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
     if alcacovas:
         port.sign_alcacovas(frm)
         notes.append("the Peace of Alcaçovas is signed: its immediate effects are applied (20.4)")
+    if papacy_lost:                                       # 21.7 Muslim Alliance: at once
+        draw = getattr(port, "draw_to_hand", None)
+        if draw and draw("muslim", "main"):
+            notes.append("the Muslim player draws a card (21.7)")
     for t in later:
         got = port.random_give(t["from"], t["to"], t["kind"] == "resources", t["n"])
         if got < t["n"]:

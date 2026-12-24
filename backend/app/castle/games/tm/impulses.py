@@ -74,6 +74,12 @@ def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, 
     st["log"].append({"n": st["n"], "player": player, "kind": kind, "card": card, "cp": int(cp or 0),
                       "out_of_order": bool(warnings), **({"bonus": True} if bonus else {}),
                       **({"home": list(home)} if home else {})})
+    if kind in ("ops", "event") and (st.get("owed") or {}).get(player):
+        # free naval moves another player's event gave him, not used yet (TM-067)
+        o = st["owed"][player]
+        st["owed"] = {k: v for k, v in st["owed"].items() if k != player}
+        if int(o.get("naval_move") or 0) > 0:
+            st["log"][-1]["grants"] = {"naval_move": int(o["naval_move"]), "from": [o.get("from")]}
     st["passes"] = int(st.get("passes") or 0) + 1 if kind == "pass" else 0
     st["current"] = next_after(player, set(passed))
     return st, warnings
@@ -259,6 +265,9 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     if cp < 0 or cp > 10:
         raise ValueError("Between 0 and 10 CP")
     if imp is None or imp.get("player") != player:
+        entry = _spend_owed(st, player, action, note, auto, fleet, start, arrive)
+        if entry is not None:
+            return st, entry, warnings
         warnings.append(f"{label(player)} spends {cp} CP on {label_.lower()} outside its own impulse (11.1)")
         entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "outside": True}
         return st, entry, warnings
@@ -303,6 +312,53 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     e["spent"] = spent
     st["log"][idx] = e
     return st, entry, warnings
+
+
+# ── free actions an event played by another player gives (TM-067 Albuquerque) ──
+# state.owed {player: {action: left, "from": the card, "last": the Naval Move open (16.1)}}:
+# usable at once, in the other player's impulse; what is left when the player's own
+# impulse begins joins that impulse's grants (note). Absent in the games before it.
+
+def owe(state: Optional[dict], turn: int, player: str, source: str, action: str, n: int) -> Optional[dict]:
+    """Free actions for a player whose impulse it is not; None if no impulse record is kept this turn."""
+    if not state or state.get("turn") != turn:
+        return None
+    st = dict(state)
+    mine = dict((st.get("owed") or {}).get(player) or {})
+    mine[action] = int(mine.get(action) or 0) + int(n)
+    mine["from"] = source
+    st["owed"] = dict(st.get("owed") or {}, **{player: mine})
+    return st
+
+
+def _owed_pays(state: Optional[dict], turn: int, player: str, action: str) -> bool:
+    if not state or state.get("turn") != turn:
+        return False
+    o = (state.get("owed") or {}).get(player) or {}
+    return int(o.get(action) or 0) > 0 or bool(o.get("last") and action == "naval_move")
+
+
+def _spend_owed(st: dict, player: str, action: str, note: str, auto: bool, fleet, start, arrive) -> Optional[dict]:
+    """In place: the action paid with one the player was given, or a ship joining the
+    Naval Move just taken with it; None when it gave none (or none is left)."""
+    o = dict((st.get("owed") or {}).get(player) or {})
+    if not o:
+        return None
+    entry = {"action": action, "cp": 0, "note": note[:120], "auto": auto, "free": True, "by_event": o.get("from")}
+    if action == "naval_move" and start is not None and _joins_naval_move(o.get("last"), fleet, start):
+        last = dict(o["last"])
+        last["arrived"] = list(last.get("arrived") or []) + ([arrive] if arrive else [])
+        o["last"] = last
+        entry["joins"] = True
+    elif int(o.get(action) or 0) > 0:
+        o[action] = int(o[action]) - 1
+        if action == "naval_move":
+            o["last"] = {"action": action, "fleet": fleet, "arrived": [arrive] if arrive else []}
+            entry["fleet"] = fleet
+    else:
+        return None
+    st["owed"] = dict(st.get("owed") or {}, **{player: o})
+    return entry
 
 
 def extend(state: Optional[dict], turn: int, player: str, card: str, cp: int) -> Tuple[dict, List[str]]:
@@ -413,11 +469,14 @@ def grants_of(state: Optional[dict], turn: int, player: str) -> dict:
 
 # ── what happened earlier in the impulse (PR 9c) ─────────────────────────────
 
-def count_for(state: Optional[dict], turn: int, player: str) -> Optional[int]:
-    """The player's impulses this turn (cards played and passes), or None if not kept."""
+def count_for(state: Optional[dict], turn: int, player: str, extra: bool = False) -> Optional[int]:
+    """The player's impulses this turn (cards played and passes), or None if not kept.
+    extra: Strategic Foresight's CP (TM-058) counted too, for what 15.1 bars only "in the
+    same impulse": the siege laid in the impulse before may be assaulted with them."""
     if not state or state.get("turn") != turn:
         return None
-    return sum(1 for e in state.get("log") or [] if e.get("player") == player and e.get("kind") in ("ops", "event", "pass"))
+    kinds = ("ops", "event", "pass") + (("anticipation",) if extra else ())
+    return sum(1 for e in state.get("log") or [] if e.get("player") == player and e.get("kind") in kinds)
 
 
 def mark_lost(state: Optional[dict], turn: int, space: str, powers, units: int) -> Optional[dict]:
@@ -478,8 +537,11 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
     player who just played a response card may do what it says, out of turn."""
     imp = impulse_of(state, turn)
     if imp is None or imp.get("player") != player:
-        if responded(state, turn, player):
+        if responded(state, turn, player) or _owed_pays(state, turn, player, action):
             return None
+        if state and state.get("turn") == turn and state.get("current") == player and not open_impulse(state, turn) \
+                and headline_player(state, turn) is None:
+            return "Play a card first: your impulse has no CP until you do (11.0, 11.1)"
         who = label(imp.get("player")) + "'s" if imp else "nobody's"
         return f"It is {who} impulse, not yours: you act in your own impulse, or with a response card (11.0)"
     if imp.get("done"):
@@ -531,6 +593,8 @@ def close(state: Optional[dict], turn: int, player: str) -> dict:
     if e.get("done"):
         raise ValueError(f"{label(player)} has already ended this impulse")
     st["log"][_last(st, turn)] = dict(e, done=True)
+    if (e.get("grants") or {}).get("new_impulse") and not e.get("bonus_taken"):
+        st["current"] = player            # Italian Renaissance (TM-080): his brand new impulse comes next
     return st
 
 
