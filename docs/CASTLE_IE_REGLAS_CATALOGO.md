@@ -436,7 +436,7 @@ Ties: everyone tied wins (2.3).
 | O-2 | 2.4.1 | NGs secret until the GW or the end of the game; players may lie about them | any | H | done: `secret=True` (`deck_engine.py:5483-5515`); revealed at the GW (`:6695`) and at game end (commit 6f8a00c) | "a card or national characteristic instructs" (Blood and Iron: face up) | S |
 | O-3 | 2.4.2 | Achievement NG 3 or 4 VP; ranked NG 3/2/1 with tie-skipping; only the selector scores | end/GW | A | none (the NG's VP is shown from `ops_value`; scoring by hand) | Per-NG conditions (card texts; "the GW does not occur" NGs) | L |
 | O-4 | 2.2.1 | End of turn 7: reveal and total VP (stability penalty, GE and RU special VP, event penalties) | end | A | partial: NGs revealed; no totals | Extreme Militarism −1 VP; Second Rome 2 VP | M |
-| O-5 | 2.2.2 | An alliance wins the GW: compare with neutrals; bonus 4 − GW turn; eliminated players lose | GW end | A | none | — | S |
+| O-5 | 2.2.2 | An alliance wins the GW: with no neutral it wins as a team; else its best VP + (4 − GW turn) against the best neutral's; eliminated players lose | GW end | A | none | — | S |
 | O-6 | 2.2.3, 31.0 | End of GW turn 5: the neutral with the most VP, else the highest stability | GW end | A | none (the game simply ends, `deck_engine.py:6838-6858`) | — | S |
 | O-7 | 2.2.4 | Auto-victory on N territorial keys (from the display) | any | A | none (threshold data missing) | — | S |
 | O-8 | 2.3 | Ties: everyone tied wins | end | A | none | — | S |
@@ -478,7 +478,7 @@ Ties: everyone tied wins (2.3).
 | Q-21 | 29.1, 29.1.1 | Blockade each year (not GW turn 0): −1 max industry (not below 3); the US −1 stability if the North Atlantic holds enemies | GW | A | none | TSRR | S |
 | Q-22 | 29.2, 29.2.1 | Colonial War rolls per continent (modifiers, results, a whole continent → the other side's roll is 0); UK and RU stability; bonus CP shared out | GW | A/P | none | — | M |
 | Q-23 | 29.3 | Neutrals may join (roll for who chooses first; limits), get a free redeploy and deploy, a turn-order slot, bonus-impulse adjustments; or a free redeploy and 1 CP to a belligerent they can trace a LoC to | GW | P/L/A | none | — | M |
-| Q-24 | 30.0 | GW stability changes (territorial or home colonial key lost or retaken; decisive defeat with ≥2 armies or ≥2 ships; dreadnought lost) | GW | A | none | Scorched Earth; Local Autonomy | M |
+| Q-24 | 30.0 | GW stability changes (territorial or home colonial key lost or retaken; decisive defeat with ≥2 armies or ≥2 ships; dreadnought lost) | GW | A | done (24 Dec, `gw_db.py`, with "gw" in `ie_auto`) | Scorched Earth; Local Autonomy | M |
 | Q-25 | 30.1 | Surrender at stability 0 or with the capital occupied (AU, RU, OT need capital and subcapital); minors reassigned; markers removed; bonus impulses; marching and railing through an eliminated power's spaces | GW | A/P | none | Ankara becomes OT capital after the Second Rome | M |
 | Q-26 | 30.2, 32.1, 32.2 | The US and Italy: stability 3, manpower 3, CP; surrender rules; the US enters through the South; Mexico and Canada first | GW | A | none | — | M |
 | Q-27 | 31.0 | GW end conditions | GW | A | none | — | S |

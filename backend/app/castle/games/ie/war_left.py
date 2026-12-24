@@ -65,6 +65,98 @@ def _broken(gv: dict, powers) -> set:
     return out
 
 
+# ── the war's sides in a battle (18.3, 18.7, 19.1, 4.9.4) ────────────────────
+
+def lineup(gv: dict, power: Optional[str]) -> Optional[Tuple[set, set]]:
+    """(the powers of its side, its enemies) for a power of the server-run war (or the Great
+    War) whose maneuver is under way, the minors allied to each side's players included; None
+    outside it, or for a power that is not in the war."""
+    if not power or not isinstance(gv, dict) or _war(gv) is None:
+        return None
+    from .relations import ENEMY, FRIEND, REBELS, SELF, relations
+    rel = relations(gv)
+    if not rel.belligerent(power):
+        return None
+    every = {pc.get("power") for pc in rel.board.pieces.values()} - {None, REBELS}
+    ours = {q for q in every if rel.relation(power, q) in (SELF, FRIEND)}
+    return ours, {q for q in every if rel.relation(power, q) == ENEMY}
+
+
+def mixed(gv: dict, power: str, att: str, dfn: str) -> dict:
+    """Both sides may stand in one space (a trench battle, 28.1.1): the powers there that are no
+    part of the attacking (not_att) or the defending (not_def) force; {} otherwise."""
+    side = lineup(gv, power) if att != dfn else None
+    if side is None:
+        return {}
+    from ... import ie_tracks as T
+    from . import battle as B
+    board, ms = T.board(), [m for m in gv.get("ie_markers") or [] if isinstance(m, dict)]
+    here = {k: {B.power_of(board, u) for u in B.units(board, ms, s)} for k, s in (("not_att", att), ("not_def", dfn))}
+    out = {"not_att": sorted((here["not_att"] & side[1])), "not_def": sorted(here["not_def"] & side[0])}
+    out = {k: v for k, v in out.items() if v}
+    if out.get("not_def") and B.fort_level(ms, dfn):
+        from .control import control
+        if control(ms).holder(dfn) in side[0]:
+            out["own_fort"] = True                     # the fort is the attacker's own: it does not defend
+    return out
+
+
+def _may_support(gv: dict, st: dict, power: Optional[str]) -> set:
+    """Whose armies may support this main power: its side in the war; at peace, itself, its
+    allied minors (or the player its minor is allied to), and against rebels its alliance's
+    members too (21.3)."""
+    if not power:
+        return set()
+    side = lineup(gv, power)
+    if side is not None:
+        return side[0]
+    from . import battle as B
+    from .relations import REBELS, relations
+    ms = [m for m in gv.get("ie_markers") or [] if isinstance(m, dict)]
+    ours = {power}
+    if REBELS in (st.get("main_defender"), power) or st.get("att") == st.get("dfn"):
+        rel = relations(gv)
+        mine = rel.alliance(power)[0]
+        ours |= {q for q in PLAYERS if mine and rel.alliance(q)[0] == mine}
+    return B.friendly_powers(ms, ours)
+
+
+def own_side(gv: dict, st: dict, main_def: Optional[str], support: Dict[str, list]) -> Dict[str, list]:
+    """18.3, 4.9.4: only friendly armies support a side. The rule group "war": in "enforce"
+    another power's armies are not offered; in "warn" they are, marked (not_friendly) and noted
+    in the journal when they are declared; a game without the sequence: as before."""
+    mode = SEQ.mode(gv, "war") if isinstance(gv, dict) and SEQ.state(gv) else "off"
+    if mode not in ("enforce", "warn"):
+        return support
+    out = {}
+    for side, main in (("att", st.get("attacker")), ("def", main_def)):
+        ok = _may_support(gv, st, main)
+        rows = []
+        for o in support.get(side) or []:
+            good = [a for a in o["armies"] if a.get("power") in ok]
+            if len(good) == len(o["armies"]):
+                rows.append(o)
+            elif mode == "warn":
+                rows.append(dict(o, not_friendly=[a["type"] for a in o["armies"] if a.get("power") not in ok]))
+            elif good:
+                rows.append(dict(o, armies=good, max=min(int(o["max"]), len(good))))
+        out[side] = rows
+    return out
+
+
+def support_warnings(db, game, options: List[dict], detail: List[dict], power: Optional[str], uid, uname) -> None:
+    """In "warn": the declared armies that are not on the side they support."""
+    by = {o["space"]: set(o.get("not_friendly") or []) for o in options}
+    bad = [t for d in detail for t in d.get("armies") or [] if t in by.get(d.get("space"), ())]
+    if not bad:
+        return
+    from ... import ie_tracks as T
+    from . import sequence_db as DB
+    pcs = T.board()["pieces"]
+    DB.warn(db, game, uid, uname, power, [f"{(pcs.get(t) or {}).get('name') or t} is not on this side: only friendly "
+                                          "armies support a battle (18.3, 4.9.4)" for t in bad], "Land battle (18.3)")
+
+
 # ── 1 to 3: the battle's view (deck_engine._ie_battle_view) ──────────────────
 
 def battle_view(gv: dict, st: dict, mods: Dict[str, list], support: Dict[str, list], af: List[dict],
@@ -132,6 +224,54 @@ def after_roll(gv: dict, st: dict, out: dict) -> Tuple[dict, dict]:
     st = dict(st, losses=dict(st["losses"], att=int(st["losses"]["att"]) + 1), trench=why)
     out = dict(out, trench=why)
     return st, out
+
+
+# ── 28.1.1, 28.1.4: a battle for a trench space won ──────────────────────────
+
+def trench_won(gv: dict, st: dict) -> dict:
+    """The attacker won a battle for a trench space (the Great War, "gw" in ie_auto) and units
+    of the main defense force are left there: the marker's state after it (28.1.1), and whether
+    the defender stays (trench_hold: no retreat, the fort stands, no 18.8 extra) or, the
+    advantage already the winner's, retreats as after any battle. The state's Defender is the
+    side that holds the space (controls or occupied it before the trench battle)."""
+    if not trench_loss(gv, st):
+        return st
+    from ... import ie_tracks as T
+    from . import battle as B
+    from . import gw as G
+    from .control import control
+    dfn = st["dfn"]
+    board, ms = T.board(), [m for m in gv.get("ie_markers") or [] if isinstance(m, dict)]
+    left = [u for u in B.keyed(board, ms, dfn) if u["power"] in set(st.get("def_powers") or [])]
+    side = lineup(gv, st.get("attacker"))
+    if side is None:
+        return st
+    role = "defender" if control(ms).holder(dfn) in side[0] else "attacker"
+    st = dict(st, keep_fort=True) if role == "defender" else st
+    if not left:
+        return st                                      # 28.1.4: the main defense force eliminated: a normal victory
+    now = next((t["state"] for t in G.trench_battles(ms) if t["space"] == dfn), None)
+    if now == role:
+        return st                                      # the advantage was the winner's: the loser retreats
+    new = role if now in (None, "deadlock") else "deadlock"
+    return dict(st, trench_hold=new, step="advance")
+
+
+def trench_marker(markers: list, sid: str, state: Optional[str]) -> bool:
+    """In place: the space's trench battle marker in this state (None: off). Whether it could."""
+    from . import gw as G
+    m = next((x for x in markers if x.get("type") == "trench_battle" and x.get("space") == sid), None)
+    if state is None:
+        if m is not None:
+            markers[:] = [x for x in markers if x is not m]
+        return m is not None
+    if m is None:
+        if len(G.trench_battles(markers)) >= G.TRENCH_MAX:
+            return False
+        markers.append({"kind": "piece", "type": "trench_battle", "space": sid, "face": G.TRENCH_STATES.index(state)})
+    else:
+        m["face"] = G.TRENCH_STATES.index(state)
+    return True
 
 
 # ── 4. 19.11 after a land battle won ─────────────────────────────────────────

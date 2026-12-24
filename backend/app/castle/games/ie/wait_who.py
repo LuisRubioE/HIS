@@ -16,25 +16,11 @@ Readings only: nothing here changes the game.
 from typing import List, Optional
 
 from . import negotiation as NEG
-from . import sequence as SEQ
 
 
 def seated(game) -> List[str]:
     return [p.faction for p in game.players if p.faction and p.faction != "moderator"
             and (p.status or "confirmed") == "confirmed"]
-
-
-# what the step of a battle asks for, in words (the battle's own names are codes)
-STEP = {"att": "the attack", "def": "the defence", "decl_att": "the attack", "decl_def": "the defence", "victor": "the added loss",
-        "recoil": "the added loss", "loss_att": "the attacker's losses", "loss_def": "the defender's losses",
-        "retreat": "the retreat", "advance": "the advance", "intercept": "the interception", "avoid": "avoiding battle",
-        "mines_choice": "the mines' losses", "mine_losses": "the mines' losses"}
-
-
-def _place(sid) -> str:
-    from . import control
-    b = control.real()
-    return (b.spaces.get(sid) or b.seas.get(sid) or {}).get("name") or str(sid or "?").replace("_", " ").title()
 
 
 def negotiation(db, game) -> Optional[dict]:
@@ -43,6 +29,25 @@ def negotiation(db, game) -> Optional[dict]:
     if row is not None and row.status != "active":    # no row yet: the panel not opened, the players negotiate
         return None
     return NEG.waiting(game.game_variables or {}, game.current_turn or 1, NEG.order(game))
+
+
+LAND_STEP = {"att": "declaration", "def": "declaration", "recoil": "choice of the extra loss (Hydraulic Recoil)",
+             "loss_att": "losses", "loss_def": "losses", "retreat": "retreat", "advance": "advance"}
+NAVAL_STEP = {"intercept": "interception", "avoid": "choice to avoid battle", "mines_choice": "answer to the mines",
+              "mine_losses": "losses to mines", "decl_att": "declaration", "decl_def": "declaration",
+              "recoil": "choice of the extra loss (Hydraulic Recoil)", "loss_att": "losses", "loss_def": "losses",
+              "retreat": "retreat"}
+
+
+def _place(sid: Optional[str]) -> str:
+    from .control import real
+    b = real()
+    return (b.spaces.get(sid) or b.seas.get(sid) or {}).get("name") or str(sid or "?")
+
+
+def _power(p: Optional[str]) -> str:
+    from . import sequence as SEQ
+    return SEQ.label(p) if p in SEQ.LABEL else p.replace("_", " ").title() if p else "the moderator"
 
 
 def battle(game, title: str) -> Optional[dict]:
@@ -63,7 +68,7 @@ def battle(game, title: str) -> Optional[dict]:
             who = None
         side = "attacker" if who and who == st.get("attacker") else "defender"
         return {"phase": title, "who": [who or "moderator"],
-                "what": f"The land battle in {_place(st.get('dfn'))}: the {side}'s answer ({STEP.get(step, step)}, 18.1)"}
+                "what": f"The land battle in {_place(st.get('dfn'))}: the {side}'s {LAND_STEP.get(step, 'answer')} (18.1)"}
     nb = gv.get("ie_naval")
     if isinstance(nb, dict) and nb.get("step") not in (None, "done"):
         from . import naval_db
@@ -72,7 +77,8 @@ def battle(game, title: str) -> Optional[dict]:
         except Exception:      # noqa: BLE001
             who = None
         return {"phase": title, "who": [who or "moderator"],
-                "what": f"The naval battle in {_place(nb.get('space'))}: {SEQ.label(who) if who else 'the moderator'}'s answer ({STEP.get(nb.get('step'), nb.get('step'))}, 19.0)"}
+                "what": f"The naval battle in {_place(nb.get('space'))}: {_power(who)}'s "
+                        f"{NAVAL_STEP.get(nb.get('step'), 'answer')} (19.0)"}
     return None
 
 

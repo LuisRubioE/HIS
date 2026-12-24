@@ -1949,7 +1949,7 @@ def _auto_draw_for_players(
             models.CastleGameCardInstance.held_by_player_id == player.id,
             models.CastleGameCardInstance.deck_type != "ng",
         ).count()
-        if total_in_hand == 0 and not player.passed_current_turn:
+        if total_in_hand == 0 and not player.passed_current_turn and not _ie_gw_on(game):
             player.passed_current_turn = True
             db.flush()
             _log(db, game.id, turn, user_id, user_name, "player_passed", {
@@ -1963,6 +1963,15 @@ def _auto_draw_for_players(
     return drawn_counts
 
 
+def _ie_gw_on(game) -> bool:
+    """IE's Great War with its own sequence (IE-7): nobody passes by an empty hand, and only its
+    Winter Step, or the moderator, ends the turn (27.7)."""
+    if game.game_type_code != "ie":
+        return False
+    from .games.ie import gw_db as _gw
+    return _gw.on(game)
+
+
 def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None:
     """Auto-pass a player the moment they run out of cards in hand — with no card
     they can't take an impulse, so they'd only have to pass manually. Counts the
@@ -1974,6 +1983,9 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
     # PIP Turn 1 opening (Civitate, diplomacy, Macedonian): Normandy plays its
     # pre-game cards before any hand is dealt — an empty hand is no pass there.
     if _pip_opening_active(game):
+        return
+    # IE's Great War: a power without cards still has its war budget (27.7); the turn's end is the Winter Step's
+    if _ie_gw_on(game):
         return
     # TM-080 Italian Renaissance played as the last card: one is drawn once its 2 CP are done
     # (tm_end_impulse looks again).
@@ -6142,11 +6154,11 @@ def _ie_alliance_run(db: Session, game: models.CastleGame, user_id: Optional[int
         rolls = pend.get("rolls") if pend.get("power") == p else None
         pick = choice if pend.get("power") == p else None
         if rolls and auto and pick is None:
-            pick = rng.choice(pend["ask"], why=f"IE 8.6 Alliance Resolution: {p} tie settled at the turn advance")
+            pick = rng.choice(pend["ask"], why=f"IE 8.6 Alliance Resolution: {_al.label(p)}'s tie settled at the turn advance")
         out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=rolls)
         if out.get("ask"):
             if auto:
-                pick = rng.choice(out["ask"], why=f"IE 8.6 Alliance Resolution: {p} tie settled at the turn advance")
+                pick = rng.choice(out["ask"], why=f"IE 8.6 Alliance Resolution: {_al.label(p)}'s tie settled at the turn advance")
                 out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=out["rolls"])
                 out["by_die"] = True
             else:
@@ -6259,9 +6271,11 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
     markers = [m for m in (game.game_variables or {}).get("ie_markers") or [] if isinstance(m, dict)]
     att, dfn = st["att"], st["dfn"]
     hold = set(st.get("hold") or [])               # armies deployed this impulse do not attack (15.2.3)
-    af = [u for u in _b.force(board, markers, att, rebels=False if att == dfn else None) if u["type"] not in hold]
-    df = _b.force(board, markers, dfn, rebels=_ie_def_rebels(st))
+    af = [u for u in _ie_force(board, markers, st, "att") if u["type"] not in hold]
+    df = _ie_force(board, markers, st, "def")
     mods = _b.modifiers(board, markers, att, dfn, af, df)
+    if st.get("own_fort"):                         # a trench battle: the attacker's own fort (28.1.1)
+        mods["def"] = [x for x in mods["def"] if not str(x[0]).startswith("Fort (level")]
     apow = {u["_power"] for u in af}
     dpow = {u["_power"] for u in df}
     from .games.ie import effects as _eff            # Prussian Military Tradition, Dreyfus Affair
@@ -6277,14 +6291,15 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
     support = {"att": _b.support_options(board, markers, att, dfn, "att", st["attacker"], dpow - apow),
                "def": _b.support_options(board, markers, att, dfn, "def", main_def, apow - dpow)}
     from .games.ie import war_left as _wl            # K-3, Professional Army, trench support (nothing without ie_seq)
+    support = _wl.own_side(game.game_variables or {}, st, main_def, support)          # 18.3, 4.9.4: friendly armies only
     mods, support = _wl.battle_view(game.game_variables or {}, st, mods, support, af, df)
     return dict(st, modifiers=mods, main_defender=main_def,
                 def_player=_ie_battle_side_player(game, markers, main_def),
                 answering=_ie_battle_who(game, markers, st) if after else None,
-                choices=_ie_battle_choices(markers, st) if after else {},
+                choices=_ie_battle_choices(markers, st, game.game_variables or {}) if after else {},
                 att_force=[{"type": u["type"], "face": u.get("face") or 0} for u in af],
                 def_force=[{"type": u["type"], "face": u.get("face") or 0} for u in df],
-                fort=_b.fort_level(markers, dfn) if att != dfn else 0,
+                fort=_b.fort_level(markers, dfn) if att != dfn and not st.get("own_fort") else 0,
                 support=support,
                 elites={"att": _b.elites(board, af), "def": _b.elites(board, df)})
 
@@ -6314,7 +6329,10 @@ def ie_land_battle_start(
     if (att not in board["by_id"] and not war.get("amphibious")) or dfn not in board["by_id"]:
         raise ValueError("Choose two land spaces")
     mine = {me} | _iet.allied_minors(markers, me)
-    af = _b.force(board, markers, att, rebels=False if att == dfn else None)
+    from .games.ie import war_left as _wl         # the Great War: both sides in one space (28.1.1)
+    war.update(_wl.mixed(gv, me, att, dfn))
+    base = {"att": att, "dfn": dfn, **war}
+    af = _ie_force(board, markers, base, "att")
     if not any(u["_power"] in mine for u in af):
         raise ValueError("The attacking space must contain a unit of yours (15.2.6)")
     if att == dfn:
@@ -6323,13 +6341,13 @@ def ie_land_battle_start(
     else:
         if _b.edge(board, att, dfn) is None and not war.get("amphibious"):
             raise ValueError("The defending space must be adjacent to the attacking one (15.2.6)")
-        df = _b.force(board, markers, dfn, rebels=False if war.get("enemy_only") else None)
+        df = _ie_force(board, markers, base, "def")
         if not df and not _b.fort_level(markers, dfn) and not war.get("fort_from"):
             raise ValueError("There are no units or fort to attack there")
         if df and all(u["_power"] in mine for u in df):
             raise ValueError("Those are your own units")
     turn = _current_turn(db, game.id)
-    df = _b.force(board, markers, dfn, rebels=True if att == dfn else (False if war.get("enemy_only") else None))
+    df = _ie_force(board, markers, base, "def")
     main_def, choices = _b.main_defender(board, df)
     if not main_def and att != dfn:
         main_def = _ie_control_of_space(markers, dfn)
@@ -6351,6 +6369,18 @@ def _ie_def_rebels(st: dict) -> Optional[bool]:
     if st["att"] == st["dfn"]:
         return True
     return False if st.get("enemy_only") else None
+
+
+def _ie_force(board: dict, markers: list, st: dict, side: str) -> list:
+    """A battle's main force on the map now. not_att, not_def: the powers of the other side in
+    the same space (a trench battle's, 28.1.1; war_left.mixed), which are no part of it."""
+    from .games.ie import battle as _b
+    if side == "att":
+        f = _b.force(board, markers, st["att"], rebels=False if st["att"] == st["dfn"] else None)
+    else:
+        f = _b.force(board, markers, st["dfn"], rebels=_ie_def_rebels(st))
+    out = set(st.get("not_att" if side == "att" else "not_def") or [])
+    return [u for u in f if u["_power"] not in out] if out else f
 
 
 def _ie_control_of_space(markers: list, sid: str) -> Optional[str]:
@@ -6384,6 +6414,8 @@ def ie_land_battle_declare(
         raise ValueError("It is the " + ("attacker's" if side == "att" else "defender's") + " declaration")
     main_power = st["attacker"] if side == "att" else st["main_defender"]
     sup, detail = _b.check_support(view["support"][side], decl.get("support") or {}, main_power)
+    from .games.ie import war_left as _wl            # "warn": another side's army in support is noted (18.3, 4.9.4)
+    _wl.support_warnings(db, game, view["support"][side], detail, main_power, user_id, user_name)
     elite = decl.get("elite") or None
     if elite and elite not in {e["type"] for e in view["elites"][side]}:
         raise ValueError("Only an EC, an elite colonial EF or the Zouaves in the main force can be committed (18.2.1)")
@@ -6421,15 +6453,14 @@ def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
     dd = rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: defender")
     from . import ie_tracks as _iet
     board, markers = _iet.board(), [m for m in gv["ie_markers"] if isinstance(m, dict)]
-    df = _b.force(board, markers, st["dfn"], rebels=_ie_def_rebels(st))
+    df = _ie_force(board, markers, st, "def")
     def_rebel = bool(df) and all(u["_rebel"] for u in df)       # the attacker is a player's force
     r = _b.roll(ad, dd, total["att"], total["def"], bool(gv.get("ie_machine_guns")), False, def_rebel)
     res = _b.with_recoil(_b.crt(r["diff"]), bool(gv.get("ie_hydraulic_recoil")))
     out = dict(r, result=res, totals=total, modifiers=view["modifiers"], decl=st["decl"], att=st["att"], dfn=st["dfn"],
                attacker=st["attacker"], defender=st["main_defender"], machine_guns=bool(gv.get("ie_machine_guns")),
                hydraulic_recoil=bool(gv.get("ie_hydraulic_recoil")))
-    af = [u for u in _b.force(board, markers, st["att"], rebels=False if st["att"] == st["dfn"] else None)
-          if u["type"] not in set(st.get("hold") or [])]
+    af = [u for u in _ie_force(board, markers, st, "att") if u["type"] not in set(st.get("hold") or [])]
     ef_only = lambda f: bool(f) and not any(u["_group"] == "army" for u in f)
     st = dict(st, result=res, losses={"att": res["att"], "def": res["def"]},
               ef_only={"att": ef_only(af), "def": ef_only(df)},
@@ -6437,6 +6468,10 @@ def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
               att_powers=sorted({u["_power"] for u in af if u["_power"]}),
               def_powers=sorted({u["_power"] for u in df if u["_power"]}),
               step="recoil" if res.get("victor_may_add") else "loss_att")
+    if gv.get("great_war"):                          # 30.0: a decisive defeat of two armies or more, support included
+        st["strength"] = {s: sum(u["_group"] == "army" for u in f)
+                          + sum(len(x.get("armies") or []) for x in (st["decl"].get(s) or {}).get("support") or [])
+                          for s, f in (("att", af), ("def", df))}
     from .games.ie import war_left as _wl            # 28.1: the trench's extra loss (the Great War, "gw" in ie_auto)
     st, out = _wl.after_roll(gv, st, out)
     gv["ie_last_battle"] = out
@@ -6461,11 +6496,14 @@ def _ie_battle_who(game, markers, st) -> Optional[str]:
 
 def _ie_battle_units(board, markers, st, side):
     from .games.ie import battle as _b
+    out = set(st.get("not_att" if side == "att" else "not_def") or [])
     if side == "att":
-        return _b.side_units(board, markers, st["att"], (st["decl"].get("att") or {}).get("support"),
-                             False if st["att"] == st["dfn"] else None, set(st.get("hold") or []))
-    return _b.side_units(board, markers, st["dfn"], (st["decl"].get("def") or {}).get("support"),
-                         _ie_def_rebels(st))
+        us = _b.side_units(board, markers, st["att"], (st["decl"].get("att") or {}).get("support"),
+                           False if st["att"] == st["dfn"] else None, set(st.get("hold") or []))
+    else:
+        us = _b.side_units(board, markers, st["dfn"], (st["decl"].get("def") or {}).get("support"),
+                           _ie_def_rebels(st))
+    return [u for u in us if not (u["main"] and u["power"] in out)] if out else us
 
 
 def _ie_battle_step(db, game, gv, st, answer, user_id, user_name) -> dict:
@@ -6497,6 +6535,9 @@ def _ie_battle_step(db, game, gv, st, answer, user_id, user_name) -> dict:
             gv["ie_markers"] = markers
             _log(db, game.id, turn, user_id, user_name, "ie_battle_losses", dict(rep, side=side, n=n, auto=answer.get("plan") is None))
         st["step"] = "loss_def" if side == "att" else ("retreat" if st["result"]["victor"] == "att" else "done")
+        if st["step"] == "retreat":
+            from .games.ie import war_left as _wl    # 28.1.1: a trench battle won, the defender may stay in the space
+            st = _wl.trench_won(gv, st)
         return st
     if step == "retreat":
         units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or u["rebel"])
@@ -6504,9 +6545,10 @@ def _ie_battle_step(db, game, gv, st, answer, user_id, user_name) -> dict:
         if st["att"] == st["dfn"]:
             opts = []
         else:
-            opts = _b.retreat_options(board, markers, st["dfn"], set(st["def_powers"]), set(st["att_powers"]))
+            opts = _ie_retreat_options(gv, board, markers, st)
         dest = answer.get("dest") or ({u["key"]: opts[0] for u in units} if opts else {})
-        markers, rep = _b.apply_retreat(board, markers, st["dfn"], units, dest, opts)
+        markers, rep = _b.apply_retreat(board, markers, st["dfn"], units, dest, opts,
+                                        keep_fort=bool(st.get("keep_fort")))
         gv["ie_markers"] = markers
         _log(db, game.id, turn, user_id, user_name, "ie_battle_retreat", dict(rep, dfn=st["dfn"], auto=not answer.get("dest")))
         st["step"] = "advance" if st["att"] != st["dfn"] else "done"
@@ -6539,7 +6581,7 @@ def _ie_battle_next(db, game, gv, st, user_id, user_name) -> dict:
             break
         markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
         if _ie_battle_who(game, markers, st) is not None:
-            if _ie_battle_trivial(markers, st):
+            if _ie_battle_trivial(markers, st, gv):
                 pass                                   # nothing to choose: the server does it
             else:
                 gv["ie_battle"] = st
@@ -6553,7 +6595,16 @@ def _ie_battle_next(db, game, gv, st, user_id, user_name) -> dict:
     return {"done": gv.get("ie_last_battle")}
 
 
-def _ie_battle_choices(markers, st) -> dict:
+def _ie_retreat_options(gv, board, markers, st) -> list:
+    """18.7: the spaces the defender may retreat to; in a war, those of its whole side (4.9.4)."""
+    from .games.ie import battle as _b
+    from .games.ie import war_left as _wl
+    side = _wl.lineup(gv, st.get("main_defender"))
+    return _b.retreat_options(board, markers, st["dfn"], set(st["def_powers"]), set(st["att_powers"]),
+                              *(side or (None, None)))
+
+
+def _ie_battle_choices(markers, st, gv=None) -> dict:
     """What the current step offers its player (also for the page)."""
     from .games.ie import battle as _b
     from . import ie_tracks as _iet
@@ -6569,8 +6620,7 @@ def _ie_battle_choices(markers, st) -> dict:
     if step == "retreat":
         units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or u["rebel"])
                  and _b.power_of(board, markers[u["i"]]) in set(st["def_powers"]) | {None}]
-        opts = [] if st["att"] == st["dfn"] else _b.retreat_options(board, markers, st["dfn"], set(st["def_powers"]),
-                                                                    set(st["att_powers"]))
+        opts = [] if st["att"] == st["dfn"] else _ie_retreat_options(gv, board, markers, st)
         return {"units": [{k: u[k] for k in ("key", "type", "group", "face", "rebel")} for u in units], "options": opts}
     if step == "advance":
         units = [u for u in _b.keyed(board, markers, st["att"])
@@ -6579,12 +6629,13 @@ def _ie_battle_choices(markers, st) -> dict:
     return {}
 
 
-def _ie_battle_trivial(markers, st) -> bool:
+def _ie_battle_trivial(markers, st, gv=None) -> bool:
     step = st["step"]
     if step in ("loss_att", "loss_def"):
-        return not st["losses"][step[-3:]] or not _ie_battle_choices(markers, st)["units"]
+        # no loss, or no unit that may take one (a fort alone with support: 18.6, the main force takes the first)
+        return not st["losses"][step[-3:]] or not _ie_battle_choices(markers, st)["suggest"]
     if step == "retreat":
-        c = _ie_battle_choices(markers, st)
+        c = _ie_battle_choices(markers, st, gv)
         # within one space (rebels), nobody left, nowhere to go (all eliminated) or one place for all
         return st["att"] == st["dfn"] or not c["units"] or len(c["options"]) <= 1
     if step == "advance":
@@ -12218,6 +12269,11 @@ def advance_turn_manually(
     from .game_end import pending as _end_pending
     if _end_pending(game):
         raise ValueError("The game has ended: its moderator confirms the end, or undoes the decision that ended it")
+    if _ie_gw_on(game):
+        from .games.ie import sequence_db as _ie_mod
+        if not _ie_mod.is_moderator(game, user_id):
+            raise ValueError("In the Great War the turn ends by itself after the Winter Step (27.7, 29.0); only the "
+                             "moderator may advance it by hand")
     confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
     if not all(p.passed_current_turn for p in confirmed):
         raise ValueError("All players must pass before the turn can advance")

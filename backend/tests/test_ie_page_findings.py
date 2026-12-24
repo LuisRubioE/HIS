@@ -116,14 +116,14 @@ def test_a_waiting_battle_says_where_and_for_what():
         w = W.battle(_G({key: box}), "x")
         if w is None:
             continue
-        assert "north_atlantic" not in w["what"] and "North Atlantic" in w["what"] and "the attack" in w["what"], w
+        assert "north_atlantic" not in w["what"] and "North Atlantic" in w["what"] and "declaration" in w["what"], w
         assert "decl_" not in w["what"] and "(att," not in w["what"]
 
 
 def test_every_step_of_a_battle_has_its_words():
     here = os.path.join(os.path.dirname(W.__file__), "naval_db.py")
     steps = set(re.findall(r'st\["step"\] = "([a-z_]+)"', open(here).read())) - {"done"}
-    assert steps and steps <= set(W.STEP), steps - set(W.STEP)
+    assert steps and steps <= set(W.NAVAL_STEP), steps - set(W.NAVAL_STEP)
 
 
 def test_the_pages_names_of_units_and_places_are_the_maps(tmp_path):

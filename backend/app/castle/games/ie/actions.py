@@ -191,6 +191,11 @@ def _live(c: Ctx) -> dict:
 
 def end_impulse_why_not(c: Ctx, args: dict) -> List[dict]:
     out = SEQ.end_impulse_problems(c.st(), c.power)
+    war = (c.st() or {}).get("war")
+    from . import war as WAR
+    if not out and WAR.staged(war):
+        out.append(SEQ.problem("12.17.2", "order", f"{WAR.cap(SEQ.label(war.get('attacker')))}'s war is under way: the "
+                                                   "impulse ends when the war is over (12.17.2, 16.0)"))
     if not out and DB.crisis_due(c.game):
         out.append(SEQ.problem("23.0", "order", DB.CRISIS_DUE))
     return out

@@ -82,6 +82,17 @@ def ships(us: List[dict]) -> List[dict]:
     return [u for u in us if u["group"] == "naval"]
 
 
+def dreadnoughts(board: dict, markers: list) -> Dict[str, int]:
+    """How many dreadnoughts each power has on the map."""
+    out: Dict[str, int] = {}
+    for m in markers:
+        t = m.get("type") or ""
+        if t.endswith(("_dn", "_dn_nar")) and (m.get("space") in board["by_id"] or is_box(board, m.get("space"))):
+            p = (board["pieces"].get(t) or {}).get("power")
+            out[p] = out.get(p, 0) + 1
+    return out
+
+
 def firepower(own: List[dict], enemy: List[dict]) -> int:
     """5.2: squadron 2 (1 reduced), dreadnought 3 (2 reduced); an enemy dreadnought
     halves the total of the squadrons, rounded up."""
@@ -92,9 +103,17 @@ def firepower(own: List[dict], enemy: List[dict]) -> int:
     return sq + dn
 
 
+def holder(board: dict, markers: list, sid: str) -> Optional[str]:
+    """Who holds a port: its occupier, else its controller (4.9.4)."""
+    pcs = board["pieces"]
+    occ = next((pcs[m["type"]].get("power") for m in markers if m.get("space") == sid
+                and (pcs.get(m.get("type")) or {}).get("group") == "occupied"), None)
+    return occ or _ie_control_of(markers, sid)
+
+
 def ports_of(board: dict, markers: list, box: str, side: Set[str]) -> int:
-    """The ports on a naval box a side controls (its allies' count: 19.0 example)."""
-    return sum(1 for p in box_ports(board, box) if _ie_control_of(markers, p) in side)
+    """The ports on a naval box a side controls or occupies (its allies' count: 19.0 example)."""
+    return sum(1 for p in box_ports(board, box) if holder(board, markers, p) in side)
 
 
 def area_box(board: dict, space: str, came_from: Optional[str]) -> Optional[str]:
@@ -185,7 +204,7 @@ def avoid_destinations(board: dict, markers: list, space: str, came_from: Option
                        enemy: Set[str]) -> List[str]:
     """19.2: a friendly port or a naval box with no enemy units, not where the attackers came from."""
     if is_box(board, space):
-        cand = [p for p in box_ports(board, space) if _ie_control_of(markers, p) in side] + box_neighbours(board, space)
+        cand = [p for p in box_ports(board, space) if holder(board, markers, p) in side] + box_neighbours(board, space)
     else:
         cand = list((board["by_id"].get(space) or {}).get("ports") or [])
     return [c for c in cand if c != came_from and not ships(units(board, markers, c, enemy))

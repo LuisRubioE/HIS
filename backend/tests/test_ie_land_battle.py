@@ -11,6 +11,9 @@ from app.castle import ie_tracks as T
 from app.castle import models as cm
 from app.castle.games.ie import battle as B
 from tests.conftest import FACTIONS
+from tests.seeding import IE_WARN
+
+IE_RULES = IE_WARN      # the battles themselves, started at peace: 12.16 only warns (test_ie_war_findings.py refuses)
 
 BOARD = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "static", "data",
                                     "ie-board.json")))

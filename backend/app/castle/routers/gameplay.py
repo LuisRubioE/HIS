@@ -228,6 +228,8 @@ def draw_card(
     game   = _game_or_404(db, game_id)
     from .. import acting as _acting
     _acting.tm_manual_only_moderator(game, current_user.id, "draw cards")
+    if data.deck_type == "gw" and deck_engine._ie_gw_on(game) and not _ie_is_mod(db, game, current_user):
+        raise HTTPException(400, "The Great War's cards are dealt in the Planning Step, one a player (26.0: a hand of 1)")
     player = _get_player(db, game_id, current_user.id, faction)
 
     try:
@@ -325,15 +327,14 @@ def play_card(
                .filter(castle_models.CastleActionLog.game_id == game.id,
                        castle_models.CastleActionLog.sequence_number > takeback["seq"])
                .order_by(castle_models.CastleActionLog.sequence_number).all())
-        play_line = next((e for e in new if e.action_type == "play_ops"), None)
         out = tm_undo.card_takeback(
             takeback["gv"], dict(game.game_variables or {}), player=player.faction,
             turn=game.current_turn or 1, cp=0, new_logs=[e.action_type for e in new],
             card={"id": inst.id, "name": inst.card.name, "holder": player.id, "state_after": inst.state,
-                  # whether it had ever been played (Sagres and the like ask); not the time itself,
-                  # which would make the game variables differ from one replay to the next
-                  "was_played": takeback["was_played"],
-                  "seq": play_line.sequence_number if play_line else None})
+                  # whether it had ever been played (Sagres and the like ask); not the time itself, nor
+                  # the journal line's number, which would make the game variables differ from one
+                  # replay to the next
+                  "was_played": takeback["was_played"]})
         if out is not None:
             deck_engine._tm_save_gv(db, game, out)
 
@@ -758,9 +759,11 @@ def ie_land_battle_start(
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         # IE-5: a belligerent's battle in its war's maneuver is the war's battle action (or refused)
-        r = _wl.free_land_battle(db, game, player, data.att, data.dfn, current_user.id, current_user.display_name) \
-            or deck_engine.ie_land_battle_start(db, game, player, data.att, data.dfn, current_user.id,
-                                                current_user.display_name)
+        r = _wl.free_land_battle(db, game, player, data.att, data.dfn, current_user.id, current_user.display_name)
+        if not r:
+            _wl.peace_battle(db, game, player, data.dfn, current_user.id, current_user.display_name)    # 12.16
+            r = deck_engine.ie_land_battle_start(db, game, player, data.att, data.dfn, current_user.id,
+                                                 current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -919,6 +922,7 @@ def ie_naval_start(game_id: int, data: IeNavalStart, faction: Optional[str] = Qu
     try:
         # IE-5: a belligerent's naval battle in its war's maneuver comes from a naval move (or is refused)
         _wl.free_naval_battle(db, game, player, data.space, data.against, current_user.id, current_user.display_name)
+        _wl.peace_battle(db, game, player, data.space, current_user.id, current_user.display_name, naval=True)
         r = _nd.start(db, game, player, data.space, data.against, data.came_from, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -4540,10 +4544,11 @@ def tm_actions_undo(
         # A card played for CP goes back to the hand, while the game shows nothing
         # since its play but table talk.
         inst = db.get(castle_models.CastleGameCardInstance, card["id"])
-        later = (db.query(castle_models.CastleActionLog.action_type)
-                 .filter(castle_models.CastleActionLog.game_id == game.id,
-                         castle_models.CastleActionLog.sequence_number > (card.get("seq") or 0))
-                 .all())
+        L = castle_models.CastleActionLog
+        play = (db.query(L.sequence_number).filter(L.game_id == game.id, L.action_type == "play_ops",
+                                                   L.card_instance_id == card["id"])
+                .order_by(L.sequence_number.desc()).first())
+        later = (db.query(L.action_type).filter(L.game_id == game.id, L.sequence_number > (play[0] if play else 0)).all())
         if (inst is None or inst.game_id != game.id or inst.state != card["state_after"]
                 or any(t not in ("message", "tm_impulse_warning") for (t,) in later)):
             raise HTTPException(400, "Something has happened in the game since that card: it can no longer be taken back")

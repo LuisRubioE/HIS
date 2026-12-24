@@ -25,4 +25,6 @@ def panel(c, place: str) -> dict:
            "influence": IEA.place_menu(c, place)}
     # the CP left in the power's impulse (None: not its impulse), the same in every part
     out["left"] = next((out[k].get("left") for k in PARTS if out[k].get("on") and out[k].get("left") is not None), None)
+    from . import war_loose as LOOSE       # whether the free battle buttons can be used here (12.16, 15.2.6)
+    out["free_battle"] = LOOSE.free_battles(c, place)
     return out

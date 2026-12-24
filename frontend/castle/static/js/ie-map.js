@@ -633,7 +633,15 @@ function renderPanel() {
   } else { S.ctrl?.targets([]); S.pctrl?.highlight([]); }
   // IE-2a, IE-2b, IE-4: what the acting power may do here, one request (ie-place.js)
   fillPlaceActions(box.querySelector('.ie-acts'), place, { api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: ro,
-    reload: () => S.ctx.reload(), targets: (ids) => { if (_tab === 'map') S.ctrl?.targets(ids); }, confirm: S.ctx.confirmIrreversible });
+    reload: () => S.ctx.reload(), targets: (ids) => { if (_tab === 'map') S.ctrl?.targets(ids); }, confirm: S.ctx.confirmIrreversible,
+    // the free battle buttons, disabled with the server's reason (12.16, 15.2.6)
+    freeBattle: (why) => [['battle', why.land], ['naval', why.naval]].forEach(([act, w]) => {
+      const b = box.querySelector(`[data-act="${act}"]`);
+      if (!b || !w) return;
+      b.disabled = true;
+      b.title = w;
+      b.closest('.tm-row').insertAdjacentHTML('beforeend', `<span class="text-xs text-muted" style="flex-basis:100%">${ESC(w)}</span>`);
+    }) });
   // IE-5b: the war's maneuver from here, from the server (ie-war-moves.js)
   fillWar(box.querySelector('.ie-war-here'), place, { api: S.ctx.api, game: S.game, faction: S.ctx.faction(), readOnly: ro,
     reload: () => S.ctx.reload(), targets: (ids) => { if (_tab === 'map') S.ctrl?.targets(ids); }, confirm: S.ctx.confirmIrreversible });
@@ -886,7 +894,7 @@ async function renderBattle() {
       if (armies.length > 1) h += `<div class="tm-row text-xs"><span class="tm-lbl">Not attacking</span>${armies.map(u => `<label><input type="checkbox" data-hold="${ESC(u.type)}"> ${ESC(pieceDef(u.type).name)}</label>`).join(' ')}<span class="text-muted">(deployed from reserve this impulse, 15.2.3)</span></div>`;
     }
     h += opts.map(o => `<div class="tm-row text-xs"><span class="tm-lbl">${ESC(placeName(o.space))}</span>
-      ${o.armies.map(a => `<label title="${a.fp} FP"><input type="checkbox" data-sup="${ESC(o.space)}" value="${ESC(a.type)}"> ${ESC(pieceDef(a.type).name)}${a.fp === 1 ? ' (reduced)' : ''}${a.power !== (side === 'att' ? v.attacker : v.main_defender) ? ` <span class="text-muted">(half: not ${ESC(powerName(side === 'att' ? v.attacker : v.main_defender))})</span>` : ''}</label>`).join(' ')}
+      ${o.armies.map(a => `<label title="${a.fp} FP${(o.not_friendly || []).includes(a.type) ? ' · not a friendly army in this war: only friendly armies support (18.3)' : ''}"><input type="checkbox" data-sup="${ESC(o.space)}" value="${ESC(a.type)}"> ${ESC(pieceDef(a.type).name)}${a.fp === 1 ? ' (reduced)' : ''}${(o.not_friendly || []).includes(a.type) ? ' <span class="text-xs" style="color:#b00020">⚠ not friendly</span>' : ''}${a.power !== (side === 'att' ? v.attacker : v.main_defender) ? ` <span class="text-muted">(half: not ${ESC(powerName(side === 'att' ? v.attacker : v.main_defender))})</span>` : ''}</label>`).join(' ')}
       <span class="text-muted">${o.both ? 'all may support' : 'one army at most'}${o.why_half.length ? ' · half: ' + ESC(o.why_half.join(', ')) : ''}</span></div>`).join('')
       || '<div class="tm-row text-xs text-muted">No army can support this side.</div>';
     const el = v.elites[side] || [];

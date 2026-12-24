@@ -656,10 +656,9 @@ def auto_victory(s: Scene) -> Dict[str, dict]:
 
 
 def gw_turn5_winner(vp: Dict[str, int], sides: Dict[str, Optional[str]], stability: Dict[str, int]) -> dict:
-    """O-6 (2.2.3, 31.0): the GW ends after GW turn 5 with no alliance defeated: "the
-    neutral with the most VP, else the highest stability" (catalogue). Read: among the
-    neutral players, the most VP (ties: all of them, 2.3); with no neutral player, the
-    highest stability (ties: all). An open reading (IE-R45)."""
+    """O-6 (2.2.3, 31.0): the GW ends after GW turn 5 with no alliance defeated: the
+    neutral player with the most VP (ties: all of them, 2.3); with no neutral player, the
+    highest stability (ties: all)."""
     neutrals = [p for p in vp if sides.get(p) is None]
     if neutrals:
         return {"by": "vp_among_neutrals", "winners": tied_top({p: vp[p] for p in neutrals})}
@@ -668,21 +667,26 @@ def gw_turn5_winner(vp: Dict[str, int], sides: Dict[str, Optional[str]], stabili
 
 def gw_alliance_winner(vp: Dict[str, int], sides: Dict[str, Optional[str]], winner: str, gw_turn: int,
                        eliminated: Iterable[str] = ()) -> dict:
-    """O-5 (2.2.2): an alliance wins the GW. The catalogue: "compare with neutrals; bonus
-    4 - GW turn; eliminated players lose". Read: each member of the winning alliance not
-    eliminated adds 4 - GW turn (never below 0) to its VP; the neutrals keep theirs; the
-    most VP wins (ties: all, 2.3). An open reading (IE-R45)."""
-    bonus = max(0, 4 - int(gw_turn))
-    out = {}
+    """O-5 (2.2.2): an alliance wins the GW; eliminated players lose. With no neutral player
+    its members win as a team, whatever their VP (by "team"). With neutrals each member adds
+    4 - GW turn to its VP (it may be zero or negative); if the best member has more than the
+    best neutral the whole alliance wins (by "alliance"), if a neutral has more it wins
+    alone (by "neutral"); level, they win together (2.3)."""
+    bonus = 4 - int(gw_turn)
     gone = set(eliminated)
-    for p, v in vp.items():
-        if p in gone:
-            continue
-        if sides.get(p) == winner:
-            out[p] = v + bonus
-        elif sides.get(p) is None:
-            out[p] = v
-    return {"bonus": bonus, "scores": out, "winners": tied_top(out)}
+    team = [p for p in vp if p not in gone and sides.get(p) == winner]
+    neutrals = [p for p in vp if p not in gone and sides.get(p) is None]
+    out = {p: vp[p] + bonus for p in team}
+    out.update({p: vp[p] for p in neutrals})
+    if not neutrals or not team:
+        return {"bonus": bonus, "scores": out, "winners": team or tied_top(out), "by": "team"}
+    best, rival = max(out[p] for p in team), max(out[p] for p in neutrals)
+    top = [p for p in neutrals if out[p] == rival]
+    if best > rival:
+        return {"bonus": bonus, "scores": out, "winners": team, "by": "alliance"}
+    if rival > best:
+        return {"bonus": bonus, "scores": out, "winners": top, "by": "neutral"}
+    return {"bonus": bonus, "scores": out, "winners": team + top, "by": "tie"}
 
 
 def classify() -> Dict[str, List[str]]:

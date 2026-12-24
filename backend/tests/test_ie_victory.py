@@ -440,11 +440,15 @@ def test_gw_turn5_winner():
 
 
 def test_gw_alliance_winner():
+    """2.2.2: with neutrals, the best of the winning alliance (4 - GW turn added) against the best neutral."""
     sides = {"germany": "ta", "uk": None, "france": "te", "austria": "ta", "russia": "te", "ottoman": "ta"}
     vp = {"germany": 5, "uk": 7, "france": 9, "austria": 3, "russia": 2, "ottoman": 4}
     r = V.gw_alliance_winner(vp, sides, "ta", 1)
     assert r["bonus"] == 3 and r["scores"] == {"germany": 8, "uk": 7, "austria": 6, "ottoman": 7}
-    assert r["winners"] == ["germany"]
-    r = V.gw_alliance_winner(vp, sides, "ta", 1, eliminated=["germany"])
-    assert r["winners"] == ["ottoman", "uk"]
-    assert V.gw_alliance_winner(vp, sides, "te", 5)["bonus"] == 0
+    assert r["winners"] == ["germany", "austria", "ottoman"] and r["by"] == "alliance"      # the alliance, not one player
+    r = V.gw_alliance_winner(vp, sides, "ta", 2)
+    assert r["winners"] == ["germany", "austria", "ottoman", "uk"] and r["by"] == "tie"     # level at 7 (2.3)
+    r = V.gw_alliance_winner(vp, sides, "ta", 3, eliminated=["germany"])
+    assert r["winners"] == ["uk"] and r["by"] == "neutral"
+    r = V.gw_alliance_winner(vp, sides, "te", 5)
+    assert r["bonus"] == -1 and r["scores"]["france"] == 8 and r["winners"] == ["france", "russia"]

@@ -28,6 +28,13 @@ def _ms(gv):
 
 
 def sides(gv, st):
+    """(the attacker's side, the defender's): in a server-run war every power of each side, the
+    allies in the war too (they intercept, and their ports count: 19.1, 19.5, 4.9.4); else the
+    powers named and their allied minors."""
+    from .war_left import lineup
+    war = lineup(gv, st["attacker"])
+    if war is not None and set(st["against"]) & war[1]:
+        return war
     ms = _ms(gv)
     att = LB.friendly_powers(ms, {st["attacker"]})
     dfn = LB.friendly_powers(ms, set(st["against"])) - att
@@ -99,13 +106,15 @@ def start(db, game, player, space: str, against: list, came_from: Optional[str],
         against = sorted({N.owner(ms, u["power"]) or u["power"] for u in N.ships(N.units(board, ms, space, here))})
     if not against:
         raise ValueError("Say against whom: there are no enemy ships there")
-    dfn = LB.friendly_powers(ms, set(against)) - att
+    att, dfn = sides(gv, {"attacker": me, "against": against})
     if came_from and came_from != space and not N.is_box(board, came_from) and came_from not in board["by_id"]:
         raise ValueError("Where did the attackers come from?")
     st = {"space": space, "attacker": me, "against": against, "came_from": came_from, "turn": de._current_turn(db, game.id),
           "step": "intercept", "queue": [], "waiting": None, "intercepted": False, "failed_avoid": False, "decl": {}}
     if no_avoid:
         st["no_avoid"] = True
+    if gv.get("great_war"):
+        st["dn"] = N.dreadnoughts(board, ms)              # 30.0: the dreadnoughts lost in it
     du = N.ships(N.units(board, ms, space, dfn))
     st["main_defender"] = du[0]["power"] if du else against[0]
     if is_box:
@@ -233,6 +242,9 @@ def _roll(db, game, gv, st, user_id, user_name):
         loser = "def" if res["victor"] == "att" else "att"
         res[loser] *= 2
     st["result"], st["losses"] = res, {"att": res["att"], "def": res["def"]}
+    if gv.get("great_war"):                               # 30.0: a decisive defeat of two naval units or more
+        st["strength"] = {"att": len(N.ships(N.units(board, ms, st["space"], att))),
+                          "def": len(N.ships(N.units(board, ms, st["space"], dfn)))}
     out = dict(r, result=res, totals=total, modifiers=v["modifiers"], decl=st["decl"], space=st["space"],
                attacker=st["attacker"], defender=st["main_defender"])
     gv["ie_last_naval"] = out
@@ -275,6 +287,7 @@ def _answer(db, game, gv, st, a: dict, user_id, user_name):
             mine = [u for u in N.units(board, ms, st["space"], dfn) if N.owner(ms, u["power"]) == st["waiting"]]
             if ok:
                 gv["ie_markers"] = N.move_all(ms, mine, to)
+                st["avoided"] = True
             else:
                 st["failed_avoid"] = True
             de._log(db, game.id, turn, user_id, user_name, "ie_naval_avoid",
@@ -371,4 +384,6 @@ def _finish(db, game, gv, st, user_id, user_name, why) -> dict:
     de._log(db, game.id, st["turn"], user_id, user_name, "ie_naval_done",
             {"space": st["space"], "why": why, "victor": (st.get("result") or {}).get("victor"),
              "decisive": bool((st.get("result") or {}).get("decisive"))})
+    from . import war_moves as WM                  # the naval move that brought it on (19.2, 19.8); the GW's 30.0
+    WM.after_naval(db, game, st, why, user_id, user_name)
     return {"done": gv.get("ie_last_naval"), "why": why}

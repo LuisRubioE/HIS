@@ -11,6 +11,13 @@ import { toast } from './toast.js?v=1';
 const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
 const NAME = { germany: 'Germany', uk: 'United Kingdom', france: 'France', austria: 'Austria-Hungary',
   russia: 'Russia', ottoman: 'Ottoman Empire' };
+// how an alliance's victory is judged (2.2.2; victory.gw_alliance_winner); b: 4 − the GW turn
+const GW_BY = {
+  team: () => 'no neutral: the alliance wins as a team',
+  alliance: (b) => `${b} VP each: its best member beats the best neutral`,
+  neutral: (b) => `${b} VP each for the alliance: a neutral has more`,
+  tie: (b) => `${b} VP each for the alliance: level with a neutral, they win together`,
+};
 const SIDE = { ta: 'Triple Alliance', te: 'Triple Entente' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sgn = (n) => `${n > 0 ? '+' : ''}${n}`;
@@ -68,7 +75,7 @@ export async function renderIeVp(host, game, ctx) {
   if (v.gw) {
     const t5 = v.gw.turn5;
     h += `<p class="text-xs text-muted">If the Great War ends after GW turn 5 (2.2.3): ${t5.winners.map(p => esc(NAME[p])).join(', ') || '—'} (${t5.by === 'stability' ? 'no neutral: highest stability' : 'most VP among the neutrals'}).
-      ${Object.entries(v.gw.if_won).map(([a, r]) => `If the ${SIDE[a]} wins now (2.2.2, +${r.bonus} VP): ${r.winners.map(p => esc(NAME[p])).join(', ') || '—'}.`).join(' ')}</p>`;
+      ${Object.entries(v.gw.if_won).map(([a, r]) => `If the ${SIDE[a]} wins now (2.2.2): ${r.winners.map(p => esc(NAME[p])).join(', ') || '—'}${GW_BY[r.by] ? ` (${GW_BY[r.by](r.bonus > 0 ? `+${r.bonus}` : `${r.bonus}`.replace('-', '−'))})` : ''}.`).join(' ')}</p>`;
   }
   h += `<div class="pip-vp-grid">${ORDER.map(p => card(p, v.powers[p])).join('')}</div>`;
   if (v.can_apply) h += `<div class="tm-row" style="margin-top:.5rem"><button type="button" class="btn-secondary btn-sm" data-ie-vp-apply>Set the VP track to the computed VP</button>
