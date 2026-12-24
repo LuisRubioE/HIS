@@ -1655,6 +1655,13 @@ def tm_resources_roll(
             raise HTTPException(400, "18.5: these units must go home first: " + ", ".join(
                 f"{n} in {tm_moves.place_name(sid)}" for sid, n in left)
                 + " (send them with the panel, or move them by hand)")
+    if it.get("kind") == "fleet" and "plan" not in opts and _tm_enforced(game, current_user):
+        # 18.7 the same: squadrons at sea or in a port that is not theirs to winter in go to the nearest one
+        from ..games.tm import winter_fleet as tm_wf
+        left = tm_wf.options(game.game_variables or {}, game.current_turn or 1, it["player"])["fleets"]
+        if left:
+            raise HTTPException(400, "18.7: these squadrons must return to port first: " + ", ".join(
+                f"{f['n']} in {f['space_name']}" for f in left) + " (send them with the panel, or move them by hand)")
     try:
         res = deck_engine.tm_resources_roll(db, game, data.key, opts, current_user.id, current_user.display_name)
     except ValueError as e:

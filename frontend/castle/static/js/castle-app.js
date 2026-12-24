@@ -11040,7 +11040,7 @@ function _formatLogEntryText(e) {
       ? `[AUTO] passed ${f(d.faction)}'s turn (empty hand)`
       : (d.once ? `${f(d.faction)} passes this impulse (11.0)` : `${f(d.faction)} passed their turn`) + (d.planned ? ' (decided ahead)' : '');
     case 'tm_impulse_gate': return d.after_action
-      ? `⏸ A moment for response cards after ${f(d.next)}'s last action (Mercenary Militias, an immediate assault, Boarding and Capture)`
+      ? `⏸ A moment for response cards after ${f(d.next)}'s last action`
       : `⏳ A moment for response cards before ${f(d.next)}'s impulse begins`;
     case 'tm_passage_asked': return `⚓ ${f(d.asker)} asks ${(d.holders || []).map(f).join(' or ')} for passage through ${esc(d.name || d.passage || '')}`;
     case 'tm_passage_answered': return `⚓ ${f(d.by)} ${d.yes ? '<strong>grants</strong>' : 'refuses'} ${f(d.asker)} passage through ${esc(d.name || d.passage || '')}${d.yes ? ' (for this turn)' : ''}`;

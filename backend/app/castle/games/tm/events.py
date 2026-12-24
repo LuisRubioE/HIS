@@ -2120,11 +2120,17 @@ def is_port(sid: str) -> bool:
 
 
 def home_spaces(gv, turn: int, home, player: str, besieged: bool = False) -> List[str]:
+    from .actions import _enemy_in
     homes = (home,) if isinstance(home, str) else tuple(home)
     b = _board(gv, turn)
     sg = E.sieges(gv)
+    # 2.4: a space split between two home powers is a home space of both, whoever its first colour is
+    # (Algiers for North Africa only after the Regency); 17.2: never where enemy units are
+    ours = lambda s, sp: any(h in homes and not (h == "north_africa" and s == "algiers" and not gv.get("algiers_regency"))
+                             for h in (sp.get("home"), sp.get("home2")) if h)
     return [s for s, sp in de._tm_board_def()["spaces"].items()
-            if sp.get("home") in homes and b.player_of(b.controller(s)) == player and (besieged or s not in sg)]
+            if ours(s, sp) and b.player_of(b.controller(s)) == player
+            and (besieged or (s not in sg and not _enemy_in(gv, s, player)))]
 
 
 def _slots(slots: list, spaces: List[str]) -> list:
@@ -2166,8 +2172,8 @@ def _alhambra_finish(port, player, p, answers):
         return None
     opt = _chosen(answers, _field(p, "option"))[0]
     if opt == "units":
-        sp = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "nasrid" and _board(gv, port.turn()).controller(s) == "nasrid"
-              and s not in E.sieges(gv)]
+        b = _board(gv, port.turn())
+        sp = [s for s in home_spaces(gv, port.turn(), "nasrid", "muslim") if b.controller(s) == "nasrid"]
         if not sp:
             port.log("tm_event", {"nid": "TM-001", "player": player, "note": "no Nasrid home space to add them to"})
             return None
@@ -2396,7 +2402,10 @@ def _tanto_finish(port, player, p, answers):
 def _units_card(nid, title, opts, plans):
     """opts: [(value, label)]; plans[value] = (power, home, player, slots, cp, extra) or a callable for the others."""
     def begin(port, player):
-        return _option(title, opts)
+        # the Council's card and 3 CP only while Catalonia holds Barcelona: not offered otherwise
+        now = [o for o in opts if not (nid == "TM-009" and o[0] == "a"
+                                       and _board(port.gv(), port.turn()).controller("barcelona") != "catalonia")]
+        return _option(title, now)
 
     def finish(port, player, p, answers):
         gv = port.gv()
@@ -3487,7 +3496,7 @@ def _seadog(port, player):
     ok = _grant(gv, port, player, "Sea Dog", naval_move=2, nao_settlement=True, mapping=1)
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-092", "player": player, "units": [f"{len(back)} naval unit{'s' if len(back) != 1 else ''} back from the Turn Track to the pool"],
-                          "note": "2 free naval moves, a Nao built may go straight into a settlement, +1 on Terra Incognita rolls (the action menu)"
+                          "note": "2 free naval moves, a Nao built may go straight into a settlement, +1 on Mapping rolls (the action menu)"
                           if ok else "2 naval moves; a Nao built may go to a settlement; +1 on Mapping rolls: by hand (no impulse of yours)"})
     return None
 
@@ -4044,15 +4053,28 @@ def _albuq_begin(port, player):
                                                       ("infl", "Portugal +1 influence with Florence or Naples, and optionally its status check")])
 
 
+def _albuq_moves(gv, port) -> str:
+    """In place: "Portugal then takes 2 naval moves", whoever plays the card: in Portugal's
+    own impulse its grants; in another's, moves it may take at once (impulses.owe)."""
+    from . import impulses as IMP
+    card = "Albuquerque, Lion of the Seas"
+    if _grant(gv, port, "portugal", card, naval_move=2):
+        return "then 2 free naval moves for Portugal (in the action menu)"
+    st = IMP.owe(gv.get("tm_impulse"), port.turn(), "portugal", card, "naval_move", 2)
+    if st is None:
+        return "then 2 naval moves for Portugal, by hand"
+    gv["tm_impulse"] = st
+    return "then 2 free naval moves for Portugal, which it takes now on the map (what is left waits for its next impulse)"
+
+
 def _albuq_finish(port, player, p, answers):
     gv = port.gv()
     if p["data"].get("step") == "infl":
         m = _chosen(answers, _field(p, "minor"))[0]
         ch = shift_infl(gv, m, "portugal", 1)
-        ok = _grant(gv, port, "portugal", "Albuquerque, Lion of the Seas", naval_move=2)
+        note = _albuq_moves(gv, port)
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-067", "player": player, "infl": [ch],
-                              "note": "then 2 free naval moves for Portugal (in the action menu)" if ok else "then 2 naval moves for Portugal, by hand"})
+        port.log("tm_event", {"nid": "TM-067", "player": player, "infl": [ch], "note": note})
         if _wants(p, answers):
             check(port, m, "event", "portugal")
         return None
@@ -4069,8 +4091,7 @@ def _albuq_finish(port, player, p, answers):
             where = settle[0] if settle else "built_naos"
             _ms(gv).append({"kind": "nao", "id": ids[0], "space": where})
             rep["units"] = ["a Portuguese Nao in " + ("the Built Naos box" if where == "built_naos" else mv.place_name(where))]
-        ok = _grant(gv, port, "portugal", "Albuquerque, Lion of the Seas", naval_move=2)
-        rep["note"] = "then 2 free naval moves for Portugal (in the action menu)" if ok else "then 2 naval moves for Portugal, by hand"
+        rep["note"] = _albuq_moves(gv, port)
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
@@ -4663,13 +4684,29 @@ def _holywar(port, player):
                               "note": "in a field battle or assault of these CP, the Muslim may trade one of his infantry or "
                                       "cavalry units for an opposing one of the same type, before or after the combat"})
     f = _war_field(port.gv(), port.turn(), "muslim", majors_only=False, label="The Muslim declares war for free on (optional)")
-    return _form("Holy War", [f]) | {"who": "muslim"} if f else None
+    if not f:
+        return None
+    by_target = {}
+    for o in f["options"]:
+        by_target.setdefault(o["value"].split("|")[1], set()).add(o["value"].split("|")[0])
+    both = any(len(x) > 1 for x in by_target.values())
+    if both:
+        f["max"] = 2                       # 9.4, special case b): "with both of his powers"
+    return _form("Holy War", [f], text="You may declare it with both of your powers, on the same target (9.4)." if both else "") \
+        | {"who": "muslim"}
 
 
 def _holywar_finish(port, player, p, answers):
     if (p.get("data") or {}).get("step") == "intervene":
         return _intervene_finish(port, p, answers)
-    return _minor_step4(port, "muslim", _declare_if(port, "muslim", p, answers, "Holy War"))
+    f = next((f for f in p["form"]["fields"] if f["key"] == "war"), None)
+    picks = _chosen(answers, f) if f else []
+    if len({v.split("|")[1] for v in picks}) > 1:
+        raise Refused("One declaration of war: both powers against the same target (9.4)")
+    wars = [free_war(port, "muslim", v, "Holy War") for v in sorted(picks)]
+    if not wars:
+        return None
+    return _minor_step4(port, "muslim", dict(wars[0], **({"also": wars[1]["by"]} if len(wars) > 1 else {})))
 
 
 # TM-080 Italian Renaissance: "Take 2 CP of actions. When complete, draw a card from the
@@ -4690,30 +4727,54 @@ def _renaissance_form():
 
 
 def _renaissance_begin(port, player):
-    drawn = _draw(port, player, "main")
+    from . import impulses as IMP
     gv = port.gv()
-    if _grant(gv, port, player, "Italian Renaissance", new_impulse=True):
-        from . import impulses as IMP
+    # "Take 2 CP of actions. When complete, draw a card": drawn when the impulse of the 2 CP ends,
+    # or when the new card is played (renaissance_draw); at once as a headline
+    o = IMP.open_impulse(gv.get("tm_impulse"), port.turn())
+    later = bool(o and o.get("player") == player)
+    drawn = 0 if later else _draw(port, player, "main")
+    gv = port.gv()
+    if _grant(gv, port, player, "Italian Renaissance", new_impulse=True, **({"draw_after": True} if later else {})):
         imp = IMP.impulse_of(gv.get("tm_impulse"), port.turn()) or {}
         gv[REN] = {"turn": port.turn(), "player": player, "n": int(imp.get("n") or 0)}
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-080", "player": player, "drawn": drawn,
-                              "note": "2 CP of actions; then play any card from your hand as a brand new impulse. "
-                                      "France chooses its nobles' loyalty after that impulse"})
+        port.log("tm_event", {"nid": "TM-080", "player": player, **({} if later else {"drawn": drawn}),
+                              "note": ("2 CP of actions; when they are done (End impulse), a card drawn and any card of the hand "
+                                       "played as a brand new impulse" if later else
+                                       "2 CP of actions; then play any card from your hand as a brand new impulse")
+                                      + ". France chooses its nobles' loyalty after that impulse"})
         return None
     port.log("tm_event", {"nid": "TM-080", "player": player, "drawn": drawn, "note": "now play any card as a new impulse"})
     return _renaissance_form()
 
 
-def renaissance_due(port) -> Optional[dict]:
-    """After the new impulse of Italian Renaissance (the next impulse has started): France's choice."""
+def renaissance_draw(port) -> None:
+    """TM-080: the card drawn once the 2 CP are done (the impulse ended, or the new card played)."""
+    gv = port.gv()
+    st = gv.get("tm_impulse") or {}
+    log = list(st.get("log") or [])
+    i = next((i for i, e in enumerate(log) if (e.get("grants") or {}).get("draw_after")), None)
+    if st.get("turn") != port.turn() or i is None:
+        return
+    who = log[i].get("player")
+    log[i] = dict(log[i], grants={k: v for k, v in log[i]["grants"].items() if k != "draw_after"})
+    port.save_gv(dict(gv, tm_impulse=dict(st, log=log)))
+    port.log("tm_event", {"nid": "TM-080", "player": who, "drawn": _draw(port, who, "main"),
+                          "note": "the 2 CP are done: a card drawn"})
+
+
+def renaissance_due(port, ended: bool = False) -> Optional[dict]:
+    """After the new impulse of Italian Renaissance: France's choice. Asked when that impulse
+    ends (ended), or else when the next one has started."""
     gv = port.gv()
     r = gv.get(REN)
     if not r:
         return None
     st = gv.get("tm_impulse") or {}
     last = next((e for e in reversed(st.get("log") or []) if e.get("kind") != "response"), None)
-    if st.get("turn") == r.get("turn") and (not last or int(last.get("n") or 0) <= int(r.get("n") or 0) or last.get("bonus")):
+    if st.get("turn") == r.get("turn") and (not last or int(last.get("n") or 0) <= int(r.get("n") or 0)
+                                         or (last.get("bonus") and not ended)):
         return None
     gv.pop(REN, None)
     port.save_gv(gv)
@@ -4900,7 +4961,7 @@ def _minor_step4(port, player: str, war: Optional[dict]) -> Optional[dict]:
     best = max(r["total"] for r in rolls)
     winner = next(q for q in L["act"] if any(r["faction"] == q and r["total"] == best for r in rolls))
     port.log("tm_minor_dow_resolved", {"minor": DIP.NAMES[m], "rolls": rolls, "winner": winner, "declarer": player})
-    against = DIP.NAMES.get(war["by"], war["by"])
+    against = " and ".join(DIP.NAMES.get(q, q) for q in (war["by"], war.get("also")) if q)
     from .ov_war import venice_barred
     if venice_barred(gv, m, winner):                     # 20.9: no Muslim alliance with Venice during the war
         gv = port.gv()
@@ -4913,7 +4974,8 @@ def _minor_step4(port, player: str, war: Optional[dict]) -> Optional[dict]:
         {"value": "intervene", "label": f"Intervention: {DIP.NAMES[m]} becomes your ally, at war with {against}"},
         {"value": "isolate", "label": f"Isolation: {DIP.NAMES[m]} stays inactive, alone against {against}"}])],
         text="Either way everybody loses their influence on it this turn.") | {
-        "who": winner, "data": {"step": "intervene", "minor": m, "winner": winner, "by": war["by"]}}
+        "who": winner, "data": {"step": "intervene", "minor": m, "winner": winner, "by": war["by"],
+                                **({"also": war["also"]} if war.get("also") else {})}}
 
 
 def _intervene_finish(port, p, answers) -> None:
@@ -4924,10 +4986,14 @@ def _intervene_finish(port, p, answers) -> None:
     gv, moved, displaced = port.gv(), [], []
     if yes:
         gv, moved, displaced = DIP.intervention(gv, port.turn(), m, winner, dt["by"])
+        if dt.get("also"):                 # Holy War declared with both Muslim powers (9.4 b)
+            gv, more, d2 = DIP.intervention(gv, port.turn(), m, winner, dt["also"])
+            moved, displaced = moved + more, displaced + d2
     _entry(gv, m)["resolved"] = True
     port.save_gv(gv)
     port.log("tm_minor_intervention", {"faction": winner, "minor": DIP.NAMES[m], "intervene": yes,
-                                       "against": DIP.NAMES.get(dt["by"], dt["by"]), "spaces": moved,
+                                       "against": " and ".join(DIP.NAMES.get(q, q) for q in (dt["by"], dt.get("also")) if q),
+                                       "spaces": moved,
                                        **({"displaced": displaced} if displaced else {})})
     return None
 

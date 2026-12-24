@@ -134,8 +134,23 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     return False
 
 
+# what is wrong when a requirement is not met: the refusal and the warning say the fact, not the rule
+UNMET = {"siege": "the space is not under siege by this power (15.1)",
+         "previous": "the siege began in this same impulse: assault it in a later one (15.1)",
+         "once": "this space has already been assaulted in this impulse (15.1)",
+         "loc": "there is no line of communication to the space (12.1)",
+         "blockade": "the controller has a naval unit in an adjacent Sea Zone (15.1)",
+         "blockade_port": "you need more squadrons in the adjacent Sea Zones than the defender has in the port (15.1)",
+         "units": "no land units to assault with"}
+
+
 def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: int) -> List[dict]:
-    """Every requirement of 15.1: [{code, ok, text, refuse}]."""
+    """Every requirement of 15.1: [{code, ok, text, refuse}]; the text of one not met says why."""
+    out = _requirements(gv, turn, sid, player, powers, picks, impulse)
+    return [r if r["ok"] or r["code"] not in UNMET else dict(r, text=UNMET[r["code"]]) for r in out]
+
+
+def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: int) -> List[dict]:
     out = []
     siege = SG.sieges(gv).get(sid)
     alcacovas = bool(gv.get("peace_alcacovas")) and set(powers) <= {"beltranejos"}
