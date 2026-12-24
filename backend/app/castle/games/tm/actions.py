@@ -43,6 +43,7 @@ not an action of the impulse (9.4).
 """
 import contextvars
 import copy
+import unicodedata
 from typing import Dict, List, Optional
 
 from ... import deck_engine as de
@@ -181,8 +182,13 @@ def _alhama(gv, turn, player) -> List[tuple]:
     return [("alhama", "castile")]
 
 
+def _by_name(o: dict) -> str:
+    """Ávila among the A, not after the Z."""
+    return "".join(c for c in unicodedata.normalize("NFD", o["label"]) if not unicodedata.combining(c)).lower()
+
+
 def _opts(pairs, tag=None) -> list:
-    return [{"value": s, "label": mv.place_name(s) + (f" ({tag(p)})" if tag else "")} for s, p in pairs]
+    return sorted(({"value": s, "label": mv.place_name(s) + (f" ({tag(p)})" if tag else "")} for s, p in pairs), key=_by_name)
 
 
 # ── where else units are raised: Foreign War cards, allied minors, Threat to Rome ──
@@ -544,7 +550,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             if not A.has_loc(gv, turn, pw, s):
                 continue
             out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else "")})
-        return sorted(out, key=lambda o: o["label"])
+        return sorted(out, key=_by_name)
     if action == "unrest":
         sps = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"}
                      | (E.uprising_spaces(gv) if player == "spain" else set()))      # 20.1: Spain (only) removes them
@@ -646,7 +652,7 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                     why = (f"{wars} is under its minimum: your first recruits must go there (20.9), "
                            f"and {why}")
             elif all(o.get("full") for o in ch):
-                why = ch[0]["full"]
+                why = "; ".join(dict.fromkeys(o["full"] for o in ch))      # each power its own reason
             if key == "nao":
                 built = _naos_built_this_turn(st, turn, player)
                 if turn < 3 and player != "portugal":

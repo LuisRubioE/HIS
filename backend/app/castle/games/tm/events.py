@@ -452,10 +452,13 @@ def _settlements(gv) -> int:
 # first, then exactly as many houses as it takes. An answer with both at once
 # (an older page, the tests) is still taken in one go.
 
-def _houses_two_steps(title, nid, ways: dict, shift: dict):
-    """ways {mode: (label, houses)}; shift {mode: levels} (+ toward France)."""
+def _houses_two_steps(title, nid, ways: dict, shift: dict, who: Optional[str] = None):
+    """ways {mode: (label, houses)}; shift {mode: levels} (+ toward France). who: the player the card
+    names (11.0: "the player listed on the card resolves the action, not the active player")."""
+    asked = {"who": who} if who else {}
+
     def begin(port, player):
-        return _form(title, [_pick("mode", "Loyalty", [{"value": k, "label": v[0]} for k, v in ways.items()])])
+        return _form(title, [_pick("mode", "Loyalty", [{"value": k, "label": v[0]} for k, v in ways.items()])]) | asked
 
     def finish(port, player, p, answers):
         keys = {f["key"] for f in p["form"]["fields"]}
@@ -465,7 +468,7 @@ def _houses_two_steps(title, nid, ways: dict, shift: dict):
             n = min(ways[mode][1], len(opts))
             hf = _pick("houses", f"Houses: {n} ({ways[mode][0]})", opts, n, n)
             if (answers or {}).get("houses") in (None, "", []):
-                return dict(_form(title, [hf]), data={"mode": mode})
+                return dict(_form(title, [hf]), data={"mode": mode}, **asked)
             hs = _chosen(answers, hf)
         else:
             mode = (p.get("data") or {}).get("mode")
@@ -490,7 +493,7 @@ def _consolidate_begin(port, player):
 
 _consolidate_steps = _houses_two_steps("Consolidation of Power", "TM-070",
                                        {"three": ("3 houses, 1 level each", 3), "one": ("1 house, 2 levels", 1)},
-                                       {"three": 1, "one": 2})
+                                       {"three": 1, "one": 2}, who="france")
 _consolidate_finish = _consolidate_steps[1]
 _intrigues_begin, _intrigues_finish = _houses_two_steps(
     "French Court Intrigue", "TM-077",
@@ -2441,7 +2444,10 @@ def _units_card(nid, title, opts, plans):
             slots = slots(gv)
         if cp:
             p["data"]["cp"] = cp
-        fields = _slots(slots, sp + (["war_burgundy", "war_brittany"] if nid == "TM-008" else []))
+        if nid == "TM-008":                                   # "or foreign war": the ones being fought
+            from . import foreign_war as FW
+            sp = sp + [w for w in ("war_burgundy", "war_brittany") if FW.independents_left(gv, w)]
+        fields = _slots(slots, sp)
         if nid == "TM-008":
             fields = [_pick("house", "Loyalty +1 for", _house_opts())] + fields
         return _form(title, fields) | {"data": {"step": opt, "power": power}}
@@ -3705,7 +3711,11 @@ def _take_settlement(nid: str, zones):
         names = unfortified_settlements(gv, owners=[q for q in PLAYERS if q != player], zones=ok)
         if not names:
             port.log("tm_event", {"nid": nid, "player": player, "note": "no unfortified opponent settlement in a zone you explored"})
-            return None
+            f = _war_field(gv, port.turn(), player) if nid == "TM-098" else None
+            if not f:
+                return None
+            # "Then declare war on a major power at no CP cost if desired": with no settlement too
+            return _form(REG_TITLE[nid], [f], text="There is no settlement to take. You may still declare war (9.4), at no CP cost.")
         fields = [_pick("colony", "The settlement", _col_opts(gv, names)),
                   _pick("pool", "Do you still have a settlement counter in your force pool? (if not, it is simply removed)",
                         [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}])]
@@ -3718,6 +3728,12 @@ def _take_settlement(nid: str, zones):
                           "its resource goes to your Player Card either way.")
 
     def finish(port, player, p, answers):
+        if not any(f["key"] == "colony" for f in p["form"]["fields"]):        # TM-098: only the war
+            w = _declare_if(port, player, p, answers, REG_TITLE[nid])
+            if w:
+                port.log("tm_event", {"nid": nid, "player": player,
+                                      "note": f"war declared on {DIP.NAMES.get(w['target'], w['target'])}"})
+            return None
         n = _chosen(answers, _field(p, "colony"))[0]
         before = (_colonies(port.gv()).get(n) or {}).get("owner")
         label = _col_label(port.gv(), n)
@@ -4145,8 +4161,11 @@ def _raids_begin(port, player):
     b = _board(gv, port.turn())
     nas = [s for s in de._tm_board_def()["spaces"] if b.controller(s) == "nasrid"]
     opts = sorted({n for s in nas for n in E.neighbours(s, passes=True)
-                   if b.controller(n) != "nasrid" and (de._tm_board_def()["spaces"].get(n) or {}).get("type") == "simple" and not E.land_at(gv, n)})
+                   if b.controller(n) != "nasrid" and (de._tm_board_def()["spaces"].get(n) or {}).get("type") in ("simple", "strategic")
+                   and not E.fortified(gv, n) and not E.land_at(gv, n)})             # 2.1: a strategic space is unfortified
     if not opts:
+        port.log("tm_event", {"nid": "TM-084", "player": "muslim",
+                              "note": "no unoccupied, unfortified space next to a Nasrid one: no space is taken"})
         return None
     return _form("Nasrid Raids", [_pick("space", "The Nasrids take control of", _space_opts(opts))]) | {"who": "muslim"}
 

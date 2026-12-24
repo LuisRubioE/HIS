@@ -489,10 +489,12 @@ def _dry_run(gv, turn: int, player: str, opt: dict) -> Optional[str]:
 def _default(s: dict, room: Dict[str, int], keep: Optional[int] = None) -> Dict[str, Dict[str, int]]:
     """Stay where allowed (keep: fewer, when another power of the player's already keeps the
     one unit of a strategic space); the rest to the nearest spaces while they have room,
-    then the first home key (none: eliminated). room is spent as it goes."""
+    then a home key (none: eliminated), each reached without attrition when there is one. room is spent as it goes."""
     plan, left = {}, s["stay"] if keep is None else min(keep, s["stay"])
     near = [x for x in s["nearest"] if x not in s["needs_leader"]]
-    home = (s["home"] or ["eliminated"])[0]
+    safe = s.get("safe") or {}           # a key reached without attrition before one that costs units
+    home = next((x for x in s["home"] if safe.get(x, True)), (s["home"] or ["eliminated"])[0])
+    near = [x for x in near if safe.get(x, True)] + ([x for x in near if not safe.get(x, True)] if not safe.get(home, True) or home == "eliminated" else [])
     for c, n in sorted(s["classes"].items(), key=lambda kv: _loss_key(kv[0]), reverse=True):
         k = min(n, left)
         left -= k

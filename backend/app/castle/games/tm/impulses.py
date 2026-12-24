@@ -225,6 +225,25 @@ def fleet_of(player: str, powers, turn: int) -> Optional[str]:
     return next((p for p in powers or () if p in NAVIES.get(player, ())), None)
 
 
+def _repeats_cost_more(e: dict) -> bool:
+    """11.0, Limitation: the +1 of a repeated action is for "any card other than a Home card or a
+    Mandatory Event for its CP value" (a Mandatory Event's impulse is kind "event")."""
+    return e.get("kind") == "ops" and not e.get("home") and e.get("card") not in _home_cards()
+
+
+_HOME_CARDS: set = set()
+
+
+def _home_cards() -> set:
+    """The names of the Home cards, as the impulse's entry keeps them (from the catalogue, so a
+    game under way needs nothing new in its state)."""
+    if not _HOME_CARDS:
+        from ...catalog_code import rows
+        _HOME_CARDS.update(_HOME_NAMES)
+        _HOME_CARDS.update(r["name"] for r in rows("tm") if r["is_home_card"] == "TRUE")
+    return _HOME_CARDS
+
+
 def _joins_naval_move(last: Optional[dict], fleet: Optional[str], start: Optional[str]) -> bool:
     """A naval move belongs to the Naval Move action just taken: the last thing the
     impulse spent CP on, by the same navy, and not moving ships that this action
@@ -281,7 +300,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     if action in AT_LEAST and cp < base:
         warnings.append(f"{label_}: {cp} CP; it costs {base} at least (16.3)")
     if extended and base is not None and action not in AT_LEAST and any(s["action"] == action and not s.get("ext") for s in spent) \
-            and cp < base + 1 and e.get("kind") == "ops":
+            and cp < base + 1 and _repeats_cost_more(e):
         warnings.append(f"{label_}: repeated with the resource's CP it costs {base + 1}, not {cp} (11.0)")
     total = int(e.get("cp") or 0) + sum(int(x.get("cp") or 0) for x in (e.get("extensions") or []))
     used = sum(int(s.get("cp") or 0) for s in spent)
@@ -500,7 +519,7 @@ def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: O
     if base is None or imp is None:
         return base
     spent = imp.get("spent") or []
-    if imp.get("extensions") and imp.get("kind") == "ops" and any(s["action"] == action and not s.get("ext") for s in spent):
+    if imp.get("extensions") and _repeats_cost_more(imp) and any(s["action"] == action and not s.get("ext") for s in spent):
         return base + 1
     return base
 

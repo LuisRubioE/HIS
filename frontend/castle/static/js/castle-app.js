@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=135';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=171';
 import { renderIeMap, ieBusy } from './ie-map.js?v=33';
 import { renderIeImpulse } from './ie-impulse.js?v=17';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
@@ -1172,7 +1172,7 @@ function _tmResKit(r, game) {
     const act = !locked && !isObserver && it.actor && (isMod || it.actor === me);
     const hand = act && !MANUAL[it.kind] ? `<button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button>` : '';
     const wrap = (what, ctl) => `<span class="text-xs">${what}</span>${act ? `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl} ${hand}</div>`
-      : locked ? '<div class="text-muted text-xs">Not yet: finish the steps above first.</div>' : `<div class="text-muted text-xs">Waiting for ${P(it.actor)}.</div>`}`;
+      : locked ? '<div class="text-muted text-xs">Not yet: finish the steps above first.</div>' : `<div class="text-muted text-xs">${it.actor ? `Waiting for ${P(it.actor)}.` : 'CASTLE rolls it once every player has placed Naos and squadrons.'}</div>`}`;
     if (it.kind === 'fleet' && it.fleet) return wrap(_tmFleetForm(it.fleet, i), `<button class="btn-primary btn-sm" data-roll="${i}">Carry out 18.7</button>`);
     if (it.kind === 'home' && it.home) return wrap(_tmHomeForm(it.home, i), `<button class="btn-primary btn-sm" data-roll="${i}">Carry out 18.5</button>`);
     if (MANUAL[it.kind]) return wrap(brief ? '' : MANUAL[it.kind][0], `<button class="btn-primary btn-sm" data-roll="${i}">${MANUAL[it.kind][1]}</button>`);
@@ -1490,7 +1490,7 @@ function _tmCtx(game) {
 }
 // A choice among a few buttons, in a small dialog: resolves with the value of the
 // button pressed, or null (Cancel, Escape, a click outside).
-function _choiceDialog({ title, html, options }) {
+function _choiceDialog({ title, html, options, cancel = true, ask = null }) {
   return new Promise((resolve) => {
     const back = document.createElement('div');
     back.className = 'castle-choice-back';
@@ -1503,8 +1503,9 @@ function _choiceDialog({ title, html, options }) {
       <div class="text-sm" style="margin-bottom:.8rem">${html || ''}</div>
       <div class="flex gap-sm" style="flex-wrap:wrap;justify-content:flex-end">
         ${options.map((o, k) => `<button class="${o.primary ? 'btn-primary' : 'btn-secondary'} btn-sm" data-k="${k}" ${o.title ? `title="${esc(o.title)}"` : ''}>${esc(o.label)}</button>`).join('')}
-        <button class="btn-ghost btn-sm" data-k="-1">Cancel</button>
+        ${cancel ? '<button class="btn-ghost btn-sm" data-k="-1">Cancel</button>' : ''}
       </div>`;
+    if (ask) back.dataset.ask = ask;
     back.appendChild(box);
     const done = (v) => { document.removeEventListener('keydown', onKey); back.remove(); resolve(v); };
     const onKey = (e) => { if (e.key === 'Escape') done(null); };
@@ -1589,18 +1590,32 @@ async function _tmRenderWaiting(game) {
   _yourTurnCue(game, mine);
   // the panel that asks is on the Map tab, above the map: take the player there
   const panel = { Event: 'tm-event', Battle: 'tm-engage' }[w.phase];
+  // the other phases' panels, below the map or in the page's foot (no pop-up: they stay in sight)
+  const askKey = `castle-tm-ask-${game.id}-${game.current_turn || 0}-${activeFaction}-${w.phase}-${w.what || ''}`;
+  // the pop-up of a question answered meanwhile (in another page, or by the moderator) goes away
+  document.querySelectorAll('.castle-choice-back[data-ask]').forEach(x => { if (!mine || x.dataset.ask !== askKey) x.querySelector('[data-k="0"]')?.click(); });
+  const below = !panel && ({ Winter: ['tm-winter-panel'], Headlines: ['tm-esp-section', 'headlines-section'],
+    Diplomacy: ['diplomacy-section', 'tm-dipl-section'], Spring: ['tm-spring-section'] }[w.phase] || []);
+  if (mine && below && below.length) {
+    bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-goto>Show me ↓</button>');
+    bar.querySelector('[data-goto]').addEventListener('click', () => {
+      const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.offsetParent && e.childElementCount);
+      if (!x) return;
+      tmScrollTo(x); x.classList.add('tm-flash'); setTimeout(() => x.classList.remove('tm-flash'), 2200);
+    });
+  }
   if (mine && panel) {
     bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-goto>Show me ↓</button>');
     bar.querySelector('[data-goto]').addEventListener('click', () => tmGoTo(panel));
     // the question comes to the front once (the table, 14 Dec 2026: the form above the map went unseen)
-    const key = `castle-tm-ask-${game.id}-${game.current_turn || 0}-${activeFaction}-${w.phase}-${w.what || ''}`;
+    const key = askKey;
     let seen = false;
     try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (_) { /* private mode */ }
     if (!seen) {
       _choiceDialog({
         title: w.phase === 'Battle' ? '⚔️ The battle waits for you' : '📜 Your answer is needed',
         html: `<p><strong>${esc(w.what || '')}</strong></p><p>The question is on the Map tab, just above the map.</p>`,
-        options: [{ label: 'Later', value: 'later' }, { label: 'Take me there', value: 'go', primary: true }],
+        options: [{ label: 'Later', value: 'later' }, { label: 'Take me there', value: 'go', primary: true }], cancel: false, ask: askKey,
       }).then(v => { if (v === 'go') tmGoTo(panel); });
     }
   }
@@ -1645,13 +1660,17 @@ async function _tmImpulseStrip(game, bar) {
   const b = m.budget || { total: 0, left: 0 };      // no budget yet: no card played in this impulse
   const strip = document.createElement('span');
   strip.className = 'tm-imp-strip';
-  if (!b.total) {
+  // an impulse open with no CP (an event that gives none): it is there to be ended, not a card to play
+  const st = (game.game_variables || {}).tm_impulse || {};
+  const last = st.turn === (game.current_turn || 1) ? (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0] : null;
+  const open = !!(last && last.player === activeFaction && !last.done && ['ops', 'event', 'anticipation'].includes(last.kind));
+  if (!b.total && !open) {
     strip.innerHTML = ' <button type="button" class="btn-primary btn-sm" data-hand>Play a card ↓</button>';
     strip.querySelector('[data-hand]').addEventListener('click', () =>
       qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   } else {
     const card = m.undo && m.undo.card;
-    strip.innerHTML = ` <span class="tm-imp-cp" title="Command Points left in this impulse">${b.left} of ${b.total} CP left</span>
+    strip.innerHTML = ` ${b.total ? `<span class="tm-imp-cp" title="Command Points left in this impulse">${b.left} of ${b.total} CP left</span>` : ''}
       <button type="button" class="btn-primary btn-sm" data-acts>Actions ↓</button>
       ${card ? `<button type="button" class="btn-ghost btn-sm" data-takeback title="You have done nothing with it yet: it goes back to your hand. The others have seen it in the journal.">↩ Take back ${esc(card.name || 'the card')}</button>` : ''}
       <button type="button" class="btn-ghost btn-sm" data-end>End impulse</button>`;
@@ -3542,6 +3561,7 @@ function renderHand(cards, game) {
   // ── Winter Instructions + Forced Events panel ────────────────────────────
   if (allPassed && !isObserver) {
     const winterDiv = el('div', 'panel mb');
+    if (game.game_type_code === 'tm') winterDiv.id = 'tm-winter-panel';
     winterDiv.style.cssText = 'border-color:var(--accent);margin-top:1rem';
     const gtype = game.game_type_code;
     const turn = game.current_turn ?? 1;
@@ -7135,7 +7155,7 @@ function _tmHandDock(cards, game) {
       t.title = idle ? `${c.name}: not playable now` : c.name;
       // the printed card: TM's (img/tm-cards), IE's (img/ie-cards, ie-shell.js ieCardPic). The hand
       // is the viewer's own: the server sends no other player's cards.
-      const pic = /^TM-\d+$/.test(nid) ? `/castle/static/img/tm-cards/${nid}.webp` : ieCardPic(nid);
+      const pic = /^TM-\d+$/.test(nid) && +nid.slice(3) <= TM_CARD_PICS ? `/castle/static/img/tm-cards/${nid}.webp` : ieCardPic(nid);
       t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${esc(c.name)}</span></span>
         <span class="tm-dock-name">${esc(c.name)}</span><span class="tm-dock-kind">${esc(_tmDockKind(c))}</span>`;
       const im = t.querySelector('img');
@@ -7250,7 +7270,7 @@ function buildHandCard(inst, game) {
 
   let resourceBtnLabel = null;
   if (cardType === 'treasure') resourceBtnLabel = 'Use Treasure';
-  else if (cardType === 'naval') resourceBtnLabel = 'Use Naval';
+  else if (cardType === 'naval') resourceBtnLabel = 'Use naval resource';
   else if (cardType === 'caravan') resourceBtnLabel = 'Use Caravan';
 
   // TM, a player's own hand (the rules enforced): the server says what he may do now
@@ -9661,10 +9681,24 @@ async function renderTmDiplomacySegments(game) {
     if (p) p.textContent = wp ? 'all (War Preparations)' : paid;
   };
   sec.querySelectorAll('.tmd-dow, .tmd-pay').forEach(x => x.addEventListener('change', recalc));
-  qs('.tmd-declare', sec)?.addEventListener('click', () => {
+  qs('.tmd-declare', sec)?.addEventListener('click', async () => {
     const decls = [...sec.querySelectorAll('.tmd-dow:checked')].map(x => ({ by: x.dataset.by, target: x.dataset.t }));
     if (!decls.length) return err({ message: 'Tick at least one declaration, or press "No declarations".' });
-    act('declare', { decls, pay_ids: [...sec.querySelectorAll('.tmd-pay:checked')].map(x => +x.value) });
+    recalc();
+    const pays = [...sec.querySelectorAll('.tmd-pay:checked')];
+    const cost = +(qs('.tmd-cost', sec)?.textContent || 0), paid = pays.reduce((a, x) => a + +x.dataset.cp, 0);
+    const wp = pays.some(x => x.dataset.wp === '1');
+    const over = wp ? 0 : paid - cost;
+    if (!wp && paid < cost) return err({ message: `It costs ${cost} CP; the cards chosen give ${paid}.` });
+    const v = await _choiceDialog({
+      title: 'Declare war?',
+      html: `<p>${decls.map(d => `<strong>${esc(nm(d.by))}</strong> → <strong>${esc(nm(d.target))}</strong>`).join('<br>')}</p>
+        <p>${wp ? 'War Preparations pays for all of it.' : `Cost ${cost} CP, paid with ${paid} CP.`}</p>
+        ${over > 0 ? `<p><strong>${over} CP of the cards chosen are lost.</strong></p>` : ''}<p>It cannot be undone.</p>`,
+      options: [{ label: 'Declare war', value: 'yes', primary: true }],
+    });
+    if (v !== 'yes') return;
+    act('declare', { decls, pay_ids: pays.map(x => +x.value) });
   });
   qs('.tmd-nodow', sec)?.addEventListener('click', () => act('declare', { decls: [] }));
   sec.querySelectorAll('.tmd-join').forEach(b => b.addEventListener('click', () => act('muslim-join', { yes: b.dataset.y === '1' })));
@@ -9827,6 +9861,8 @@ async function renderTmSpring(game) {
         ld: Object.fromEntries([...itemsBox.querySelectorAll('.tms-ld')].map(x => [x.value, x.checked])) };
     };
     const dr = _tmSpringDraft[dk];
+    // nothing moves unless its player says so (it began with every unit and the first place chosen)
+    if (!dr) { skip.checked = true; skip.dispatchEvent(new Event('change')); }
     if (dr) {
       const ki = row.keys.findIndex(k => k.id === dr.key);
       if (ki >= 0 && String(ki) !== keySel.value) { keySel.value = String(ki); fillItems(); }
@@ -10812,7 +10848,7 @@ function _formatLogEntryText(e) {
     case 'tm_dow': return `⚔️ ${f(d.faction)} declares war: ${(d.wars || []).map(x => `${esc(x.by)} → <strong>${esc(x.target)}</strong>`).join(', ')} (${d.cost} CP; paid with ${esc((d.paid || []).join(', ') || 'nothing')}${d.war_preparations ? `, War Preparations${d.drew ? ', and a card drawn' : ''}` : ''})`;
     case 'tm_dow_none': return `${f(d.faction)} declares no war${d.auto ? ' (none possible)' : ''}`;
     case 'tm_dow_muslim_join': return `${f('muslim')} ${d.join ? 'brings' : 'does not bring'} ${esc(d.power)} into the war against ${esc(d.against)}`;
-    case 'tm_minor_dow_resolved': return `🤝 War on ${esc(d.minor)}: ${(d.rolls || []).map(r => `${esc(r.faction)} ${r.die}+${r.infl}=${r.total}`).join(' · ') || 'nobody rolls'}${d.winner ? ` → ${f(d.winner)} wins` : ''}`;
+    case 'tm_minor_dow_resolved': return `🤝 War on ${esc(d.minor)}: ${(d.rolls || []).map(r => `${f(r.faction)} ${r.die}+${r.infl}=${r.total}`).join(' · ') || 'nobody rolls'}${d.winner ? ` → ${f(d.winner)} wins` : ''}`;
     case 'tm_minor_intervention': return d.barred ? `${f(d.faction)} wins, but cannot intervene: during the Ottoman-Venetian War Venice cannot ally with the Muslim (20.9); Venice stays isolated against ${esc(d.against)}` : `${f(d.faction)} ${d.intervene ? `intervenes: ${esc(d.minor)} becomes its ally, at war with ${esc(d.against)}${(d.spaces || []).length ? ` (${esc(d.spaces.join(', '))} pass to it)` : ''}${(d.displaced || []).length ? `; displaced (12.5): ${esc(d.displaced.join('; '))}` : ''}` : `leaves ${esc(d.minor)} isolated against ${esc(d.against)}`}`;
     case 'tm_response_pause':
       return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}${d.card_name ? ' ' + esc(d.card_name) : ''}: paused for a possible response card`;
@@ -10988,8 +11024,8 @@ function _formatLogEntryText(e) {
     case 'tm_impulse_extended': return d.kind === 'mesta'
       ? `🐑 ${f(d.faction)} extends its impulse with the extra Mesta roll (20.9; ${d.militia} militia in Brittany): ${(d.trade || {}).dice ? `${(d.trade.dice || []).join('+')}${(d.trade.mods || []).length ? ` +${d.trade.mods.reduce((t, x) => t + x[1], 0)}` : ''} = ${d.trade.total}, ` : ''}${(d.trade || {}).won ? `${d.trade.won} resource${d.trade.won > 1 ? 's' : ''}` : 'no resource'}`
       : `🏝 ${f(d.faction)} extends its impulse by moving ${esc(d.leader_name || d.leader)} from ${esc(d.from_name || d.from || '')} to ${esc(d.to_name || d.to)}, at no cost (16.3)`;
-    case 'tm_impulse_done':  return `✔ ${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
-    case 'tm_action_phase_over': return `⏹ Every player has passed in a row: the Action Phase is over (11.0)`;
+    case 'tm_impulse_done':  return `${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
+    case 'tm_action_phase_over': return `Every player has passed in a row: the Action Phase is over (11.0)`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
     case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
@@ -11261,6 +11297,7 @@ function _formatLogEntryText(e) {
       if ((d.control || []).length) parts.push(`control of ${d.control.map(esc).join(', ')}`);
       if ((d.unrest || []).length) parts.push(`unrest in ${d.unrest.map(esc).join(', ')}`);
       if ((d.units || []).length) parts.push(d.units.map(esc).join(', '));
+      if (nob) parts.push(`loyalty ${nob}`);
       if (d.war) parts.push(esc(d.war));
       if (d.vp_to) parts.push(`${factionTag(d.vp_to)} +${d.vp || 1} VP`);
       if (d.vp && !d.vp_to) parts.push(`+${d.vp} VP`);
@@ -13061,15 +13098,24 @@ async function renderHeadlinesPanel(game) {
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
     qs('#headlines-end-impulse-btn', section)?.addEventListener('click', async (ev) => {
-      ev.currentTarget.disabled = true;
+      const btn = ev.currentTarget;
+      const last = (((game.game_variables || {}).tm_impulse || {}).log || []).filter(e => e.kind !== 'response').slice(-1)[0] || {};
+      const left = last.kind === 'headline' ? Math.max(0, (last.cp || 0) - (last.spent || []).reduce((t, x) => t + (x.cp || 0), 0)) : 0;
+      if (left) {
+        const v = await _choiceDialog({ title: 'End the headline impulse?',
+          html: `<p>${left} CP of this impulse are still unspent: they are lost when it ends (11.1).</p>`,
+          options: [{ label: 'End it', value: 'yes', primary: true }] });
+        if (v !== 'yes') return;
+      }
+      btn.disabled = true;
       try { await CastleAPI.tmEndHeadlineImpulse(currentGameId); await loadGameDetail(currentGameId); }
-      catch (e) { ev.currentTarget.disabled = false; const x = qs('#headlines-end-error', section); if (x) x.textContent = e.message; }
+      catch (e) { btn.disabled = false; const x = qs('#headlines-end-error', section); if (x) x.textContent = e.message; }
     });
     section.querySelectorAll('[data-headlines-tradeoff]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const accept = btn.dataset.headlinesTradeoff === 'accept';
         const label = accept
-          ? `Accept the tradeoff? You will lose ${btn.dataset.cost} admin this turn and gain ${btn.dataset.cost} VP.`
+          ? `Accept the tradeoff? You will lose ${btn.dataset.cost} admin this turn and gain 1 VP.`
           : 'Decline the admin/VP tradeoff?';
         if (!confirm(label)) return;
         section.querySelectorAll('[data-headlines-tradeoff]').forEach(b => b.disabled = true);

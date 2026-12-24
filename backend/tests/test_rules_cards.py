@@ -84,6 +84,8 @@ def test_passing_over_the_admin_limit():
     assert C.pass_over_admin("tm", admin=None, kept=9, court_intrigues_on_me=False, holds_card_worth_2=False) == (None, 0)
     assert C.pass_over_admin("tm", admin=2, kept=2, court_intrigues_on_me=False, holds_card_worth_2=False) == (None, 0)
     why, _ = C.pass_over_admin("tm", admin=1, kept=3, court_intrigues_on_me=False, holds_card_worth_2=False)
+    assert why.endswith("Play 2 more before passing (11.0).")            # TM: nothing is discarded to pass
+    why, _ = C.pass_over_admin("vq", admin=1, kept=3, court_intrigues_on_me=False, holds_card_worth_2=False)
     assert why.endswith("Discard 2 before passing.")
     why, _ = C.pass_over_admin("pip", admin=1, kept=3, court_intrigues_on_me=False, holds_card_worth_2=False)
     assert "Play 2 more before passing" in why

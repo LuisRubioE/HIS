@@ -1834,6 +1834,15 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
         raise HTTPException(400, why)
 
 
+def _tm_require_piracy(db, game, user, player: str, cp: Optional[int] = None) -> None:
+    """Piracy is an action (16.4, 16.5): the CP of the player's impulse, and never outside one but
+    in the Winter's Algiers Regency step (18.1), whose 6 CP the player counts."""
+    if _tm_enforced(game, user) and not deck_engine.tm_cp_open_for(db, game, player) \
+            and not deck_engine.tm_piracy_unmarked(game, player):
+        raise HTTPException(400, "Piracy is an action of your own impulse (16.4)")
+    _tm_require_cp(db, game, user, player, "piracy", cp)
+
+
 def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> None:
     """A player's move, the rules enforced: what the rules leave no doubt about is
     refused (movecheck.Hard), and the move's CP must be in its impulse."""
@@ -2261,7 +2270,7 @@ def tm_engagement_mine(
         from ..games.tm.engagement_db import DbPort as _EngPort
         port = _EngPort(db, game, current_user.id, current_user.display_name)
         turn = game.current_turn or 1
-        held = [c for c in W.fits(st["step"], f) if turn >= W.ENTERS.get(c, 1) and port.holds(f, c)]
+        held = [c for c in W.may_answer(st, f) if turn >= W.ENTERS.get(c, 1) and port.holds(f, c)]
         may = may and bool(held)
     out = {"window": W.is_window(st), "asked": bool(f and f in waiting),
            # not asked, but may still play a card he holds into the open window (14 Dec 2026)
@@ -2524,6 +2533,11 @@ def _last_rolls(db: Session, game, n: int) -> dict:
     return {"rolls": out}
 
 
+def _place_name(pid: str) -> str:
+    from ..games.tm.moves import place_name
+    return place_name(pid)
+
+
 @router.get("/games/{game_id}/tm/last-roll")
 def tm_last_roll(
     game_id: int, n: int = Query(5, ge=1, le=20),
@@ -2532,7 +2546,10 @@ def tm_last_roll(
 ):
     """The latest rolls of the game, for the dice tray (the owner, 22 Dec 2026: "the dice are
     lost in the journal")."""
-    return _last_rolls(db, _tm_participant(db, game_id, current_user), n)
+    game = _game_or_404(db, game_id)       # an observer too: the journal shows every roll to whoever may open the game
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    return _last_rolls(db, game, n)
 
 
 @router.get("/games/{game_id}/last-roll")
@@ -2639,7 +2656,7 @@ def tm_assault(
 class _TmPiracyIn(BaseModel):
     zone: str
     target: str
-    event: bool = False          # by Barbary Pirates of Tlemcen or Algiers Regency: no piracy marker
+    event: bool = False          # by hand (the moderator): no piracy marker and no CP
 
 
 @router.post("/games/{game_id}/tm/piracy")
@@ -2661,12 +2678,13 @@ def tm_piracy(
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
     if not player or (player not in owned and not mod) or player not in tm_piracy_rules.MARKER:
         raise HTTPException(403, "Say for which player the piracy is")
-    from ..games.tm import impulses as _imp
-    # Barbary Pirates of Tlemcen and Algiers Regency: no marker, no once-a-zone limit, but their CP are spent
-    no_markers = bool(body.event) or bool(_imp.grants_of((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
-                                                          player).get("piracy_no_markers"))
-    if not body.event:
-        _tm_require_cp(db, game, current_user, player, "piracy")
+    # Barbary Pirates of Tlemcen and Algiers Regency: no marker, no once-a-zone limit, but their CP
+    # are spent. Said by hand (event: neither marker nor CP) only where the rules do not refuse:
+    # the moderator, or a game with them off
+    by_hand = bool(body.event) and not _tm_enforced(game, current_user)
+    no_markers = by_hand or deck_engine.tm_piracy_unmarked(game, player)
+    if not by_hand:
+        _tm_require_piracy(db, game, current_user, player)
     try:
         st = tm_piracy_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.zone,
                                    body.target, player, event=no_markers)
@@ -2674,9 +2692,9 @@ def tm_piracy(
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
                         "Piracy", body.zone, body.zone)
-    if not body.event:
+    if not by_hand:
         deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
-                                note=body.zone)
+                                note=_place_name(body.zone))
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
@@ -2790,17 +2808,18 @@ def tm_nao_piracy(
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
     if not player or (player not in owned and not mod):
         raise HTTPException(403, "Say for which player the piracy is")
-    if not body.event:
-        _tm_require_cp(db, game, current_user, player, "piracy", tm_op.piracy_cp(game.game_variables or {}, player, body.target))
+    by_hand = bool(body.event) and not _tm_enforced(game, current_user)      # as in tm_piracy
+    if not by_hand:
+        _tm_require_piracy(db, game, current_user, player, tm_op.piracy_cp(game.game_variables or {}, player, body.target))
     try:
         st = tm_op.start(_EngPort(db, game, current_user.id, current_user.display_name), body.nao, body.target, player,
-                         event=body.event)
+                         event=by_hand or deck_engine.tm_piracy_unmarked(game, player))
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or [], "Piracy", st.get("to") or "", st.get("to") or "")
-    if not body.event:
+    if not by_hand:
         deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
-                                cp=tm_op.piracy_cp(game.game_variables or {}, player, body.target), note=body.nao)
+                                cp=tm_op.piracy_cp(game.game_variables or {}, player, body.target), note=_place_name(st.get("to") or ""))
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}

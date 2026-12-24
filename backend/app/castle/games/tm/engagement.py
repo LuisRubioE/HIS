@@ -449,6 +449,7 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
           "cost": cost if cost is not None else 2 if edge(frm, to) == "pass" else 1,
           "step": "rains", "waiting": [p for p in port.players() if p != mover], "notes": [],
           "cands": None, "ci": 0, "iwin": None, "tried": [], "avoiders": None, "ai": 0, "pending": None}
+    st["met"] = any(not _besieged(gv, to, q) for q in defenders_in(gv, to, powers))
     if warnings is None and n_units(units) > limit:
         st["notes"].append(f"formation of {n_units(units)} units over its limit of {limit} (5.1)")
     if transport:
@@ -784,7 +785,8 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
             gv = SG.record(gv, to, st["mover"], st["powers"], None, [], st["turn"], _impulses(port, st["mover"]), since=st["id"])
             port.log("tm_siege_start", {"place": mv.place_name(to), "besieger": st["mover"], "inside": 0})
         port.save_gv(dict(gv, tm_engagement=st))
-        port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
+        if st.get("met", True):        # met: somebody stood there when the move began (absent: a state of before)
+            port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
         return
     ctrl = board(gv, st["turn"]).controller(to)
     holder = next((q for q in outside if q == ctrl or friendly(gv, q, ctrl)), None)
