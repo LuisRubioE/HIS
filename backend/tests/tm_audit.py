@@ -1673,7 +1673,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     r_ = impulse(f, forced=c)        # an impulse of its own, ended as any other
                     last_pass[f] = f"asked to play {names} first; " + last_pass.pop(f + ":forced", "") + " | " + (getattr(r_, "text", "") or "")[:200]
                     return "played"
-                m = re.search(r"Discard (\d+) before passing", r.text)
+                m = re.search(r"(?:Discard|Play) (\d+)(?: more)? before passing", r.text)
                 if m and cards:
                     for c in [c for c in cards if not c.get("card", {}).get("is_home_card")][:int(m.group(1))]:
                         act(f, "POST", f"/games/{gid}/cards/{c['id']}/discard-hand")

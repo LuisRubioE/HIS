@@ -1846,3 +1846,33 @@ Devuelve **solo dados** (d6) de las tiradas de las reglas («TM …»), agrupado
 publica el diario. Las barajadas y las elecciones al azar del flujo siguen privadas mientras dura la partida, como
 manda la verificación de dados (Fase 0, 4.3). Archivos: `tm-dice.js`, la ruta en `gameplay.py`,
 `tests/test_tm_dice_tray.py` y un caso en el humo.
+
+## 66. TM: lo que encontró jugar partidas enteras en la página (24 de diciembre)
+
+Cada punto se comprobó contra el código, el reglamento o el texto de la carta; las reglas tienen su prueba en
+`tests/test_tm_play_findings.py`.
+
+**Reglas.**
+- Piratería: la casilla «by an event» daba a cualquiera piratería gratis, sin marcador y fuera de su impulso. Ahora el
+  marcador solo lo evita el permiso `piracy_no_markers` del impulso (Barbary Pirates of Tlemcen, Algiers Regency) o el
+  paso de Argel del Invierno (`deck_engine.tm_piracy_unmarked`), y los PC se gastan siempre. «A mano», sin PC ni
+  marcador, queda para el moderador y para las partidas sin reglas exigidas.
+- 11.0: repetir una acción con los PC de un recurso no cuesta +1 cuando la carta del impulso era una Home card.
+- 14, paso 8: una carga anulada por Arquebusiers (TM-042) no obliga a perder caballería primero.
+- 16.4, paso 3: el pirata elige qué escuadras pierde cuando tiene de varias potencias (paso `p_losses`).
+- TM-098 ofrece la guerra gratis aunque no haya asentamiento que tomar; TM-084 admite los espacios estratégicos;
+  TM-070 lo resuelve Francia (11.0: «the player listed on the card resolves the action»); TM-008 solo ofrece las
+  guerras extranjeras en juego.
+- 18.5: el plan inicial de vuelta a casa propone una llave sin desgaste, si la hay.
+- La ventana `a_after` del asalto ya no se detiene por una carta que rechazaría (`windows.may_answer`).
+
+**A quién se espera** (la barra y los relojes usan lo mismo): en el Invierno se nombra a quien tiene un paso abierto; en
+una guerra a un menor, al ganador de la tirada, no a quien declaró.
+
+**Página.** «Show me ↓» en todas las fases y sin quedar bajo las barras fijas (`tmScrollTo`); el despliegue de Spring
+empieza en «No deployment»; declarar la guerra pide confirmación y dice los PC que se pierden, igual que cerrar el
+impulso del Headline; el asalto no se ofrece en el impulso en que empezó el asedio (15.1); el botón Pass espera a la
+Action Phase; el observador ve los VP, los controles del diario y los dados (`/tm/last-roll` lo lee quien pueda abrir la
+partida, como el diario).
+
+Los estados guardados sin los campos nuevos (`met`, `defence`) se cargan igual que antes.
