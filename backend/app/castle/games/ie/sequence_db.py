@@ -195,8 +195,9 @@ def _close_action(db, game, st: dict, uid, uname) -> dict:
 def classify(card, power: str, st: Optional[dict], play_type: str) -> dict:
     """What a play is in the sequence: {use, response, impulsive}. A response or
     combat card (as the registry types it, or the catalogue when the registry has
-    no entry) played outside the player's own impulse is not an impulse; the
-    Impulsive Ruler never is (9.1.5)."""
+    no entry) played for its event outside the player's own impulse is not an
+    impulse; for its CP it is one, like any card (9.1.2 and 9.1.3 speak of the
+    events alone). The Impulsive Ruler never is (9.1.5)."""
     from . import cards as CARDS
     de = _de()
     nid = card.card_natural_id
@@ -208,7 +209,7 @@ def classify(card, power: str, st: Optional[dict], play_type: str) -> dict:
     timings = CARDS.timings(reg) if reg else ()
     out_of_turn = (set(timings) & {"response", "combat"}) if reg else {(card.card_type or "").lower()} & {"response", "combat"}
     own = SEQ.active(st) == power and not SEQ.open_impulse(st)
-    if out_of_turn and not ("impulse" in timings and own):
+    if out_of_turn and use != "cp" and not ("impulse" in timings and own):
         return {"use": use, "response": True, "impulsive": False}
     return {"use": use, "response": False, "impulsive": False}
 
@@ -221,16 +222,51 @@ def check_play(db, game, player, card, play_type: str, uid: Optional[int]) -> Op
         return gw_left.check_play(db, game, player, card, play_type, uid)
     if not on(game) or player is None or player.faction not in SEQ.ORDER:
         return None
-    st = get(game)
-    probe = sync_probe(db, game, st)
-    cl = classify(card, player.faction, probe, play_type)
-    if cl["response"]:
-        return dict(cl, warnings=[])
-    probs = SEQ.play_problems(probe, player.faction, cl["use"], home_pending(db, game), diplomacy_open(db, game))
-    why, w = SEQ.judge(probs, game.game_variables or {}, is_moderator(game, uid))
+    why, w, cl = _verdict(game, player, card, play_type, uid, sync_probe(db, game, get(game)),
+                          home_pending(db, game), diplomacy_open(db, game))
     if why:
         raise ValueError(why)
     return dict(cl, warnings=w)
+
+
+def _verdict(game, player, card, play_type: str, uid: Optional[int], probe: Optional[dict],
+             pending: List[str], dip_open: bool):
+    """(why it is refused or None, the warnings, what the play is): the one judgement of a
+    card, for the play itself (check_play) and for the buttons of the hand (hand_options)."""
+    cl = classify(card, player.faction, probe, play_type)
+    if cl["response"]:
+        return None, [], cl
+    probs = SEQ.play_problems(probe, player.faction, cl["use"], pending, dip_open)
+    why, w = SEQ.judge(probs, game.game_variables or {}, is_moderator(game, uid))
+    return why, w, cl
+
+
+def hand_options(db, game, player, insts, uid: Optional[int]) -> Dict[int, dict]:
+    """For a player's own hand: {instance id: {"ops": why or None, "event": why or None}}, None
+    meaning the player may (the owner's request of 24 Dec 2026: IE's hand offers only what can be
+    played now, as TM's does). Only where the order of play is enforced: with a warning, or off,
+    every button stays. The same judgement as the play, so no button the server would take is
+    hidden: a response or combat card keeps its event, whose moment is on the card and the
+    server does not know (A-12, A-13). Read only."""
+    if (not on(game) or player is None or player.faction not in SEQ.ORDER or is_moderator(game, uid)
+            or SEQ.mode(game.game_variables or {}, "order") != "enforce"):
+        return {}
+    from ..common import cards as _cards
+    de = _de()
+    probe, pending, dip_open = sync_probe(db, game, get(game)), home_pending(db, game), diplomacy_open(db, game)
+    out: Dict[int, dict] = {}
+    for inst in insts:
+        card = inst.card
+        if card is None or inst.state != "in_hand" or inst.deck_type == "ng":
+            continue
+        o = {}
+        for t in ("ops", "event"):
+            why = _cards.play_type_problem(t, name=card.name, mandatory=de._is_mandatory(card), forced_dual=False,
+                                           aligned_faction=None, card_type=card.card_type)
+            why = why or _verdict(game, player, card, t, uid, probe, pending, dip_open)[0]
+            o[t] = why.replace(SEQ.ENFORCED_TAIL, "") if why else None
+        out[inst.id] = o
+    return out
 
 
 def sync_probe(db, game, st: Optional[dict]) -> Optional[dict]:

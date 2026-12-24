@@ -280,6 +280,9 @@ sección 8.
     11 a 13, 15, 18, 26, 27, 29 a 31, 52, 54, 55, 57, 62, 63, 65, 73, 74, 83, 84, 88, 89, 93, 96, 103 y 104. ¿Cuáles
     firma la mesa tal como están, para que pasen a rechazarse? La lista completa, por grupo, está en el documento de
     diseño, sección «De asistido a exige».
+111. **Impulsive Ruler (IE-105) por sus CP:** la carta dice que puede jugarse por CP con tres cartas o menos en la mano,
+    contándola a ella, y que entonces el evento no ocurre. Hoy CASTLE no deja: la trata como cualquier evento
+    obligatorio, y el moderador tendría que hacerlo a mano. ¿Cuenta la Home Card entre esas tres cartas?
 
 ## Resueltas por el camino
 

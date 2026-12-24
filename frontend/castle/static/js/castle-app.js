@@ -7127,7 +7127,7 @@ function _tmHandDock(cards, game) {
     for (const inst of these) {
       const c = inst.card, nid = c.card_natural_id || '', id = String(inst.id);
       ids.add(id);
-      const tp = activeFaction !== 'moderator' ? inst.tm_play : null;
+      const tp = activeFaction !== 'moderator' ? (inst.tm_play || inst.ie_play) : null;
       const idle = !!(tp && tp.ops && tp.event);       // nothing it can do now
       const t = el('button', `tm-dock-card k-${g}${idle ? ' is-idle' : ''}`);
       t.type = 'button'; t.dataset.instId = id; t.setAttribute('aria-expanded', 'false');
@@ -7259,10 +7259,16 @@ function buildHandCard(inst, game) {
   // response card, in a moment open for it. No Give, Show or Discard: what obliges
   // them (an event, a deal) asks in its own panel. The moderator keeps every button.
   const tmp = (game.game_type_code === 'tm' && activeFaction !== 'moderator' && inst.tm_play) ? inst.tm_play : null;
-  const tmOpsOk = !tmp || !tmp.ops;
+  // IE, the same where the order of play is enforced (sequence_db.hand_options): only the
+  // buttons of the play. Give, Show and Discard stay: IE has no other place for them yet
+  // (a card given in a deal, a mandatory event discarded). When nothing can be played, why.
+  const iep = (game.game_type_code === 'ie' && activeFaction !== 'moderator' && inst.ie_play) ? inst.ie_play : null;
+  const now = tmp || iep;
+  const tmOpsOk = !now || !now.ops;
   let tmEventBtn = 'show';
-  if (tmp && tmp.event) tmEventBtn = tmp.ops ? 'hide' : 'disabled';
-  const tmEventWhy = tmp?.event || '';
+  if (now && now.event) tmEventBtn = now.ops ? 'hide' : 'disabled';
+  const ieNot = iep && iep.ops && iep.event ? iep.event : '';
+  const tmEventWhy = now?.event || '';
   const tmWhen = tmp && tmp.event && tmp.ops && (cardType === 'response' || cardType === 'combat') ? tmp.event : '';
   const showOps = !isMandatory && !isForcedDual && !isResource && tmOpsOk;
   const showEvent = !!playLabel && tmEventBtn !== 'hide';
@@ -7282,6 +7288,7 @@ function buildHandCard(inst, game) {
     </div>
     ${c.description ? `<p class="hand-card-desc"${_hlCard(c.card_natural_id)}>${esc(c.description)}</p>` : ''}
     ${tmWhen ? `<p class="text-muted text-xs hand-card-when">When: ${esc(tmWhen)}</p>` : ''}
+    ${ieNot ? `<p class="text-muted text-xs hand-card-when">${esc(ieNot)}</p>` : ''}
     <div class="hand-card-actions"${anyBtn ? '' : ' hidden'}>
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
       ${showOps ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}

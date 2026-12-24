@@ -182,6 +182,8 @@ class CastleCardInstanceOut(BaseModel):
     # TM, a player's own hand: what his buttons may offer now ({"ops": why or None,
     # "event": why or None}; None = he may). Absent for the moderator and other games.
     tm_play: Optional[dict] = None
+    # IE: the same, only where the order of play is enforced (sequence_db.hand_options).
+    ie_play: Optional[dict] = None
 
     model_config = {"from_attributes": True}
 

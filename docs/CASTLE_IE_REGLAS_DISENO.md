@@ -333,7 +333,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
     caso grabado nuevo `ie_seq_3turns.json` (`make_cases ie --ie-seq`, 247 órdenes; el guion se niega a grabar si el bot encuentra algo).
   - Lecturas que quedan abiertas, con el comportamiento elegido y su interruptor: IE-R19 e IE-R20 (sección 8);
     el tope de 4 CP del CP Chain cuenta la acción entera y solo avisa (IE-R8); una carta de respuesta o de
-    combate jugada fuera de turno no es un impulso; IE-105 sigue sin dejar pasar con ella en la mano, como hoy.
+    combate jugada **por su evento** fuera de turno no es un impulso (por sus CP sí lo es, como cualquier carta); IE-105 sigue sin dejar pasar con ella en la mano, como hoy.
   - El bot encontró con el catálogo real un fallo que **ya existía** y que IE-1 no toca (son partidas sin la
     secuencia también): con New Administration (IE-022) jugada y su segunda elección pendiente, la elección de
     NG de un turno 1, 3 o 5 se toma como esa segunda elección y no cuenta para el turno (hay que robar otra vez);
@@ -1664,3 +1664,15 @@ La Crisis por debajo de 5 es inequívoca.
   - la prueba de humo comprueba en la partida nueva que la carta de Alemania fuera de su impulso se rechaza con la
     salida, igual en el menú que en el servidor.
 - **Preguntas nuevas:** 110 (en `CASTLE_IE_PREGUNTAS_MESA.md`).
+
+### La mano ofrece solo lo jugable (24 de diciembre de 2026)
+
+- Donde el grupo `order` está en «impide», la mano de un jugador muestra solo las jugadas que el servidor aceptaría
+  ahora: por CP, por evento o ninguna; en este último caso la carta sale apagada y dice por qué. En «avisa» u «off» no
+  cambia nada, y el moderador conserva todos los botones.
+- Los botones y la jugada usan **el mismo juicio** (`sequence_db._verdict`; `hand_options` para la mano, `check_play`
+  para la jugada). Una prueba compara una respuesta con la otra (`tests/test_ie_hand_options.py`).
+- Las cartas de respuesta y de combate conservan siempre su evento: el servidor no conoce su momento (A-12, A-13).
+- Give, Show y Discard siguen en la mano, a diferencia de TM: IE no tiene todavía otro sitio para ellos.
+- **Corregido de paso:** una carta solo de respuesta o de combate (New Rifles y otras) jugada por sus CP en el propio
+  impulso se anotaba como respuesta: ni ocupaba el impulso ni daba los CP. 9.1.2 y 9.1.3 hablan de sus eventos.

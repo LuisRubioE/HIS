@@ -171,6 +171,13 @@ def get_hand(
         for i in insts:
             if i.id in opts:
                 i.tm_play = opts[i.id]
+    # IE: the same, where the order of play is enforced (sequence_db.hand_options)
+    if game.game_type_code == "ie" and not moderator:
+        from ..games.ie import sequence_db as ie_seq
+        opts = ie_seq.hand_options(db, game, player, insts, current_user.id)
+        for i in insts:
+            if i.id in opts:
+                i.ie_play = opts[i.id]
     return insts
 
 

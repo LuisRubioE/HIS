@@ -634,6 +634,33 @@ async function checkIeClocks(page) {
   assert.match(await box.locator('.ie-neg-time').innerText(), /nothing is cut/, 'IE: shown, never cut');
 }
 
+// The hand offers only what can be played now (sequence_db.hand_options, enforced in a new
+// game): each card's buttons are the server's answer; a card with nothing to play is greyed
+// and says why. can: whether an ordinary card may be played now.
+async function checkIeHandNow(page, who, can) {
+  const hand = (await api(who, 'GET', `/games/${M.games.ie.id}/hand`)).filter(c => c.deck_type !== 'ng');
+  assert.ok(hand.length && hand.every(c => c.ie_play), 'IE: the server says what each card may do');
+  const usual = hand.filter(c => !['mandatory', 'response', 'combat'].includes(c.card.card_type));
+  assert.ok(usual.length && usual.every(c => (c.ie_play.ops === null) === can), `IE: an ordinary card may ${can ? '' : 'not '}be played now`);
+  const want = hand.map(c => `${c.id}:${!!(c.ie_play.ops && c.ie_play.event)}:${c.ie_play.ops ? 0 : 1}`).sort().join(' ');
+  const seen = () => page.evaluate(() => [...document.querySelectorAll('#hand-section .tm-dock-card')].map(t => {
+    const full = document.querySelector(`#hand-section .tm-dock-full[data-inst-id="${t.dataset.instId}"]`);
+    return `${t.dataset.instId}:${t.classList.contains('is-idle')}:${full.querySelectorAll('.ops-btn').length}`;
+  }).sort().join(' '));
+  await waitFor(async () => (await seen()) === want, 'IE: the hand offers what the server allows', 20000);
+  if (!can) {
+    const why = page.locator(`#hand-section .tm-dock-full[data-inst-id="${usual[0].id}"]`);
+    assert.match(await why.locator('.hand-card-when').textContent(), /one card an impulse/, 'IE: why not now');
+    assert.equal(await why.locator('.event-btn').count(), 0, 'IE: no event button either');
+    assert.equal(await why.locator('.discard-btn').count(), 1, 'IE: Discard stays');
+    if (process.env.SHOT_DIR) {
+      await page.locator(`#hand-section .tm-dock-card[data-inst-id="${usual[0].id}"]`).click();
+      await page.screenshot({ path: `${process.env.SHOT_DIR}/ie-${who}-hand-now.png` });
+      await page.keyboard.press('Escape');
+    }
+  }
+}
+
 // IE-2b: the influence actions from the map (ie-influence.js). The Diplomacy closed and
 // the player's impulse opened by a card played for its CP (the API), a click on Morocco
 // lists "Place influence" with its cost; the click places the marker (the server moves
@@ -648,6 +675,7 @@ async function checkIeInfluence(page, who) {
   }
   // no impulse of mine yet: the one place panel says so, each kind with why not, all of them folded
   await page.click('#refresh-game-btn');
+  await checkIeHandNow(page, who, true);
   await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
   await page.locator('#ie-board-canvas [data-place="morocco"]').first().dispatchEvent('click');
   await page.locator('.ie-place-panel .ie-acts .ie-acts-head').waitFor({ timeout: 20000 });
@@ -666,6 +694,7 @@ async function checkIeInfluence(page, who) {
     .sort((a, b) => (b.card.ops_value || 0) - (a.card.ops_value || 0));
   await api(who, 'POST', `/games/${gid}/cards/${hand[0].id}/play?faction=${me}`, { play_type: 'ops' });
   await page.click('#refresh-game-btn');
+  await checkIeHandNow(page, who, false);
   await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
   await page.locator('#ie-board-canvas [data-place="morocco"]').first().dispatchEvent('click');
   const btn = page.locator('.ie-place-panel .ie-inf-slot button[data-inf*="influence_place"]');
