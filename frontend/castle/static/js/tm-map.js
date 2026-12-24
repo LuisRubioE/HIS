@@ -1936,7 +1936,7 @@ function popWinAlert(me) {
     try { localStorage.setItem(seenKey, JSON.stringify([...all])); } catch (_) { /* private mode */ }
   };
   const [box, close] = modal(`<div id="tm-win-pop"><div class="section-title" style="margin-bottom:.4rem">⚠ A response card set to never</div>
-    <div class="text-xs" style="max-width:34rem">${winAlertsByCard(fresh).filter(a => !muted.includes(a.card)).map(a => `You hold <strong>${ESC(a.name)}</strong>. Its card window${a.labels.length > 1 ? 's' : ''} (<em>${a.labels.map(ESC).join('</em>; <em>')}</em>) ${a.labels.length > 1 ? 'are' : 'is'} set to <strong>never</strong>, so the game will not stop for you to play it.
+    <div class="text-xs" style="max-width:34rem">${winAlertsByCard(fresh).filter(a => !muted.includes(a.card)).map(a => `<strong>${ESC(a.name)}</strong><br>You hold this card, and in the moments below you are set to “never”: the game will not stop for you to play it.<br><em>${a.labels.map(ESC).join('</em><br><em>')}</em>
       <br><label class="text-muted"><input type="checkbox" data-win-mute-pop="${ESC(a.card)}"> Keep it at never and don't warn me about this card again</label>`).join('<br>')}
     <br><br>Do you want to change it? You can ask to be asked only when you hold it, always, or only in some moves (who moves, where, how big).</div>
     <div style="margin-top:.7rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel id="tm-win-keep">Keep never</button> <button class="btn-primary btn-sm" id="tm-win-change">Change it…</button></div></div>`);
@@ -2022,7 +2022,7 @@ function openPiracy(pre = null) {     // pre: {zone} or {nao}, from the radial m
   const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(unitPower(m)) === pl
     && (S.def.seas || []).some(z => z.id === m.space && !String(z.id).startsWith('ocean_'))).map(m => m.space))];
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">☠ Initiate Piracy (16.4, 16.5)</div>
-    <div class="text-muted text-xs" style="margin-bottom:.5rem">The server rolls the target's dice against your ships, then yours; the target chooses the awards. Out-of-the-rules declarations (not at war, the marker limits) are allowed but noted.</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">The server rolls the target's dice against your ships, then yours; the target chooses the awards. A declaration against the rules (not at war, the marker limits) is refused.</div>
     ${players.length > 1 ? `<div class="text-xs">Pirate <select id="tm-pi-who">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
     <div class="tm-row text-xs"><span class="tm-lbl">Where</span><select id="tm-pi-mode"><option value="main">Main map: squadrons or corsairs in a Sea Zone (16.4)</option><option value="nao">Exploration Map: a Nao in an Ocean Zone (16.5)</option></select></div>
     <div class="tm-row text-xs" id="tm-pi-zone-row"><span class="tm-lbl">Sea Zone</span><select id="tm-pi-zone"></select></div>

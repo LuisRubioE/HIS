@@ -1567,6 +1567,15 @@ async function _confirmIrreversible(game, what) {
 const _TM_WHO = { muslim: 'the Muslim player', portugal: 'Portugal', spain: 'Spain', france: 'France', moderator: 'the moderator' };
 
 // TM, the top of the page: whom the table waits for, and for what (the table's request, 14 Dec 2026).
+// Nobody can pass before the Action Phase (the server refuses it): the button says so instead of offering it
+let _tmPhase = { game: null, phase: null };
+function _tmPassButton() {
+  const btn = qs('#pass-btn');
+  if (!btn || !currentGame || currentGame.game_type_code !== 'tm') return;
+  const early = _tmPhase.game === currentGame.id && ['Diplomacy', 'Headlines', 'Spring'].includes(_tmPhase.phase);
+  if (early) { btn.disabled = true; btn.title = 'Passing begins with the Action Phase (11.0)'; btn.dataset.early = '1'; }
+  else if (btn.dataset.early) { btn.disabled = false; btn.title = ''; delete btn.dataset.early; }
+}
 async function _tmRenderWaiting(game) {
   const bar = qs('#tm-waiting-bar');
   if (!bar) return;
@@ -1575,6 +1584,8 @@ async function _tmRenderWaiting(game) {
   let w = null;
   try { w = await CastleAPI.tmWaiting(game.id, activeFaction); } catch (_) { w = null; }
   if (game.id !== currentGameId) return;
+  _tmPhase = { game: game.id, phase: w && w.phase };
+  _tmPassButton();
   if (!w || !w.phase) { bar.hidden = true; _yourTurnCueOff(); return; }
   const who = w.who || [];
   if (String(who) !== String(_tmWho)) { _tmWho = who.slice(); _tmPills(game); }
@@ -3464,6 +3475,7 @@ function renderHand(cards, game) {
       ` : `<em class="text-muted text-xs" style="align-self:center">Moderator view</em>${_ieNgMustDraw ? '' : actionBtnHtml}`}
     </div>`;
   sec.appendChild(header);
+  if (_isTMHand) _tmPassButton();
 
   // Moderator: faction hand viewer
   if (isModerator) {
