@@ -331,11 +331,10 @@ def owe(state: Optional[dict], turn: int, player: str, source: str, action: str,
     return st
 
 
-def _owed_pays(state: Optional[dict], turn: int, player: str, action: str) -> bool:
-    if not state or state.get("turn") != turn:
+def _owed_pays(state: Optional[dict], turn: int, player: str, action: str, fleet=None, start=None) -> bool:
+    if not state or state.get("turn") != turn or not (state.get("owed") or {}).get(player):
         return False
-    o = (state.get("owed") or {}).get(player) or {}
-    return int(o.get(action) or 0) > 0 or bool(o.get("last") and action == "naval_move")
+    return _spend_owed(dict(state), player, action, "", False, fleet, start, None) is not None
 
 
 def _spend_owed(st: dict, player: str, action: str, note: str, auto: bool, fleet, start, arrive) -> Optional[dict]:
@@ -537,7 +536,7 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
     player who just played a response card may do what it says, out of turn."""
     imp = impulse_of(state, turn)
     if imp is None or imp.get("player") != player:
-        if responded(state, turn, player) or _owed_pays(state, turn, player, action):
+        if responded(state, turn, player) or _owed_pays(state, turn, player, action, fleet, start):
             return None
         if state and state.get("turn") == turn and state.get("current") == player and not open_impulse(state, turn) \
                 and headline_player(state, turn) is None:

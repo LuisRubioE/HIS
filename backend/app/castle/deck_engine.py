@@ -1969,6 +1969,13 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
     # pre-game cards before any hand is dealt — an empty hand is no pass there.
     if _pip_opening_active(game):
         return
+    # TM-080 Italian Renaissance played as the last card: one is drawn once its 2 CP are done
+    # (tm_end_impulse looks again).
+    if game.game_type_code == "tm" and any(
+            (e.get("grants") or {}).get("draw_after") and e.get("player") == player.faction
+            for e in ((game.game_variables or {}).get("tm_impulse") or {}).get("log") or []
+            if ((game.game_variables or {}).get("tm_impulse") or {}).get("turn") == turn):
+        return
     in_hand = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleGameCardInstance.state == "in_hand",
@@ -11299,6 +11306,7 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
     if gv.get("tm_renaissance"):             # TM-080: the card after its 2 CP; France's choice after the new impulse
         from .games.tm.events_db import EventPort as _EvPort
         _tev.renaissance_draw(_EvPort(db, game, user_id, user_name))
+        _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)       # nothing left to draw
         if (_imp.impulse_of(st, turn) or {}).get("bonus"):
             _tev.renaissance_due(_EvPort(db, game, user_id, user_name), ended=True)
     tm_open_gate(db, game)
