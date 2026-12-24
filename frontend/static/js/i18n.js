@@ -191,8 +191,8 @@
       var inner = '(' + m[2] + ')', said = this.text(inner, depth + 1), kept;
       r = this.edges(m[1], depth, strict); kept = this.kept;
       if (r === null && said !== inner && NAME.test(m[1])) { r = m[1]; kept = letters(r); }        // "Barcelona (Catalonia)"
-      var more = r === null && /\)/.test(m[1]) ? this.text(m[1], depth + 1) : m[1];
-      if (more !== m[1]) { r = more; kept = this.rest(m[1]); }        // "4 +1 (…) +1 (…)"
+      var one = /^(.*\))( [+−-]\d+)$/.exec(m[1]), more = r === null && one ? this.text(one[1], depth + 1) : null;        // "4 +1 (…) +1 (…)"
+      if (more !== null && more !== one[1]) { r = more + one[2]; kept = this.rest(one[1]); }
       if (r !== null) keep(lead + r + ' ' + said + m[3], kept + (said === inner ? letters(m[2]) : this.rest(inner)));
     }
     if ((m = /^\(((?:[^()]|\([^()]*\))+)\)$/.exec(key)) && (r = this.text(m[1], depth + 1)) !== m[1]) keep('(' + r + ')', this.rest(m[1]));

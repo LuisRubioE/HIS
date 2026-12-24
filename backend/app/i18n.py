@@ -307,8 +307,9 @@ class Book:
                 kept = self.kept
                 if r is None and _NAME.fullmatch(m[1]) and self.text(m[2], depth + 1) != m[2]:      # "Barcelona (Catalonia)"
                     r, kept = m[1], _letters(m[1])
-                if r is None and ")" in m[1] and self.text(m[1], depth + 1) != m[1]:           # "4 +1 (…) +1 (…)"
-                    r, kept = self.text(m[1], depth + 1), self.english(m[1], depth + 1)
+                one = re.fullmatch(r"(.*\))( [+−-]\d+)", m[1]) if r is None else None        # "4 +1 (…) +1 (…)"
+                if one and self.text(one[1], depth + 1) != one[1]:
+                    r, kept = self.text(one[1], depth + 1) + one[2], self.english(one[1], depth + 1)
                 if r is not None:
                     keep(f"{lead}{r} {self.text(m[2], depth + 1)}{m[3]}", kept + self.english(m[2], depth + 1))
             m = re.fullmatch(r"\(((?:[^()]|\([^()]*\))+)\)", key)
