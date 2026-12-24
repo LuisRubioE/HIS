@@ -141,14 +141,22 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   * la cuenta de relaciones positivas (los VP políticos);
   * al subir una relación, sus rivales positivas bajan a 0; a −2 se rompe la
     alianza o el vasallaje.
-* Fin de año (interinato del turno 6), un botón y el servidor: las treguas que
-  expiraban se van, las demás descuentan un año (a 0 pasan a expirar); se añaden
-  los chequeos automáticos (−1 de cada mayor con su califa, −1 de cada señor con
-  su vasallo mayor); cada chequeo se tira con 2d6 + relación + marcadores:
-  13 o más +2, 9 a 12 +1, 2 a 4 −1, 1 o menos −2, y desde 0 solo con total par.
-  Una vez por año (409 si se repite).
+* Resolver las relaciones (Daniel, 24 dic. 2026): en cada interinato, después
+  del Bureaucratic Upkeep, un botón y el servidor. Cada pareja tiene un solo
+  chequeo con un modificador neto (+1 por cada chequeo para mejorar, −1 por
+  cada uno para empeorar, 0 los neutrales) y se tira una vez con 2d6 +
+  relación + modificador: 13 o más +2, 9 a 12 +1, 2 a 4 −1, 1 o menos −2, y
+  desde 0 solo con total par. Una vez por interinato (409 si se repite).
+  * Al cerrar el interinato del turno 6 CASTLE pone los chequeos para empeorar
+    de cada mayor con su califa y de cada señor con su vasallo mayor: se tiran
+    en el interinato siguiente.
+  * Partidas anteriores: los tres tipos de chequeo del 18 de diciembre se suman
+    en uno; la que ya tiró su fin de año no lo vuelve a tirar.
+  * Las treguas son temporizadores que bajan en cada interinato; ya no
+    «expiran» (Daniel, 24 dic.).
 * Rutas: `POST /cos/relations` (set, check, uncheck, truce, bond),
-  `POST /cos/relations/year-end`, `GET /cos/relations/board`,
+  `POST /cos/relations/resolve` (antes `year-end`, que sigue valiendo),
+  `GET /cos/relations/board`,
   `GET /cos/relations/effects`. El guardado general de variables no toca
   `cos_rel`.
 * Página: la tabla en colores bajo los tableros, con marcas de tregua (T, t),
@@ -278,8 +286,7 @@ panel `cos-move.js`.
   * Un cruce que no se puede pagar termina el movimiento (como si el guardián
     dijera "ya no"), en lugar de dejar probar otro más barato, que filtraría
     información.
-  * Las mitades y los tercios se redondean hacia abajo. (Que el d10 se lee de 1
-    a 10 lo confirma el Off-board Support: −40 a +50.)
+  * Las mitades y los tercios se redondean hacia abajo.
 
 ## 9. Proxies, Ruling Player y reglas opcionales del Año Nuevo (CoS 7, hecho)
 `castle/games/cos/year.py`, `decks.flip_top`; panel del año.
@@ -321,12 +328,11 @@ panel `cos-move.js`.
 * La lista de pasos del interinato (los comunes, los de la estación y el avance
   de turno) aparece en el panel; cualquiera de la partida marca un paso como
   hecho, todos lo ven y queda en el diario.
-* Off-board Support (Year End): el servidor tira 1d10 por cada potencia mayor,
-  (d−5)×10 para Bizancio y los Fatimíes y (d−5)×5 para las demás, y lo aplica
+* Off-board Support (Year End): el servidor tira (2d6−8)×10 para Bizancio y los
+  Fatimíes y (1d6−3)×10 para las demás (Guidebook v20261201), y lo aplica
   a su tesorería; una tesorería no baja de 0 y lo que se queda debiendo se
   indica (la regla permite pagarlo licenciando unidades, 5 econ cada una). Una
-  vez por año. El rango de la regla (−40 a +50) confirma que el d10 se lee de
-  1 a 10.
+  vez por año.
 * Construction (paso 3 de cada interinato; `games/cos/construction.py`): un
   botón en el panel de control del mapa quita una ficha de obra y una de
   demolición de cada lugar que no esté asediado, y añade una brecha por cada
@@ -405,7 +411,7 @@ Interim Turn 3 (Local Trade) y Turn 5 (Harvest).
   mano).
 * Local Trade: capital, su DV +1 (regla 2.3.4: la capital gana +1 DV); cada
   centro propio no sitiado, la capital también, 2; −1 por barrio italiano,
-  devastación y disturbio en cualquier localización propia; +1 si Developed.
+  devastación y disturbio en cualquier localización propia; +1 si Public Works (antes «Developed»).
   Asedio y Developed los marca el jugador (no están en el mapa). Se cobra al
   tesoro una vez al año. Contrastado con las Finanzas impresas en gris en los
   seis tableros de facción (Capital DV, Unbesieged RC ×2, Dev/Unr/IT Qtr ×−1):
@@ -555,7 +561,7 @@ lectura nuestra. «Cambio» = CASTLE hacía otra cosa y ya hace lo de Daniel.
 | 15 | VP políticos | Toda relación positiva | D | Ya así |
 | 16 | Pistas cívicas; pista selyúcida | 16 a 20 y 26 a 30 (cajas de cinco); la primera casilla selyúcida es 0 a 1 (en la pista de títulos, como ya hacía CASTLE) | D, T | Ya así |
 | 17 | Mitad de Feudal Economy | Redondeo hacia arriba | D | Ya así |
-| 18, 34 | Tesorerías | Las de los tableros: Bizancio 100, fatimíes 95, selyúcidas 18, Antioquía 30, Jerusalén 17, Artoquids 10 (la guía de escenarios aún dice 100/80/60) | D, T | Cambio |
+| 18, 34 | Tesorerías | Las de los tableros (entonces 100, 95, 18, 30, 17 y 10; desde v20261201, 80 y 20: abajo) | D, T | Cambio |
 | 19 | Velocidad oculta | El movimiento termina | D | Ya así |
 | 20 | Pass Time el primer año | Los tableros dan CP: sin excepción | D | Cambio |
 | 21 | Proxies y los 5 CP | No son potencias | D | Ya así |
@@ -618,13 +624,49 @@ Preguntas nuevas para Daniel (enviadas el 4 de diciembre con la respuesta):
 * 47. «Developed»: la ficha +1 tiene un +2 al dorso. ¿Un +2 da +2 econ?
   CASTLE cuenta cualquier ficha +1 como Developed (+1).
 * 48. Economías Feudal y Nomad: ¿la mitad se aplica a un Local Trade negativo?
-  CASTLE divide solo un ingreso positivo.
+  Contestada: sí, y el DV de la capital y su +1 no se dividen (v20261201).
 * 49. ¿Qué cultura lleva Kahta, y qué es la S de Buissera?
 * 50. Pass Time no tiene fin de año: ¿se comprueba la victoria al acabar el
   periodo de paz, o en el siguiente fin de año? CASTLE espera al siguiente.
 * 51. Barrios italianos: en la foto de TTS deducimos Génova = blanca con cruz
   roja, Pisa = roja con cruz blanca y Venecia = marrón con cruz roja.
   ¿Correcto? ¿Y para qué sirve la ficha sin edificio?
+
+### Las respuestas del 24 de diciembre de 2026 y el reglamento v20270101
+Lo de Daniel:
+* Relaciones: una sola resolución por pareja y por interinato (sección 4).
+* Unrest, Devastation y Depletion, del tamaño de los marcadores de control.
+* Topes de piezas: los de TTS. 20 de Unrest, Devastation y Depletion por
+  jugador (120 de cada uno); religiones: armenia 35, latina 35, ortodoxa 85,
+  chií 55, suní 85, menores sin tope. Nobles y unidades, una vez.
+* Marcadores de pila: 9 copias por número; la novena señala, en el tablero de
+  nobles, al noble que tiene ese título.
+* Huecos de nobles: Bizancio 15, Antioquía 7, Fatimíes 10, selyúcidas 10,
+  Artoquids 6, Jerusalén 6, y 6 por potencia menor (3, o 6 si se juega como
+  mayor). El tablero común de las menores queda solo en las partidas que ya lo
+  usaban, y un noble en un hueco que ya no existe se puede mover y quitar.
+
+Del reglamento y los tableros de diciembre (v20261201, igual en v20270101),
+que hasta ahora CASTLE solo tenía en parte:
+* Local Trade de las economías Feudal y Nomad: el DV de la capital y su +1
+  enteros; el resto a la mitad, hacia arriba, también si es negativo.
+* Foreign Trade: entero para todas.
+* Salarios de las feudales: solo mercenarios, barcos, depósitos y embajadas.
+  Los barcos, por los tableros: el reglamento no los nombra.
+* Off-board Support con d6 (sección 10). Developed se llama Public Works.
+* Split Damage (12.2.3): una pila contra dos o tres reparte sus resultados.
+* 1110: tesorerías 80 (Bizancio, Fatimíes) y 20 (las demás); CP 5, 12, 11, 10,
+  12 y 2 (Bizancio, selyúcidas, Antioquía, Artoquids, Jerusalén, Fatimíes), y
+  los números nuevos de Unrest, Devastation y Depletion.
+* Los 51 marcadores de control de las ocho menores que faltaban, del montaje de
+  TTS: el despliegue de 1110 pone 999 piezas.
+
+Las reglas valen también para las partidas en curso; tesorerías, CP y
+despliegue, solo para las nuevas.
+
+Por preguntar a Daniel: Egipto tiene 7 números de pila (63 marcadores) y él
+dice 72; dice 12 menores y en TTS hay marcadores de pila para 9; los números 1
+a 3 de los Danishmends tienen 8 copias en TTS; si las feudales pagan barcos.
 
 ## 16. Pendiente
 * Las respuestas de Daniel a las preguntas 43 a 51.

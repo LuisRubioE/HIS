@@ -152,7 +152,7 @@ def run(gv: dict, besieged: Iterable[str] = (), repairs: Iterable[str] = ()) -> 
                 if lid in repairs:
                     notes.append("the repair is done")
                 elif r["developing"]:
-                    notes.append("Public Works complete: the +1 raises its DV by 1 (Developed)")
+                    notes.append("Public Works complete: the +1 raises its DV by 1")
                 elif r["fort"]:
                     notes.append("fortifications complete: they take effect now")
                 else:

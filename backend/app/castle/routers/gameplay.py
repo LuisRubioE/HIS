@@ -3577,30 +3577,40 @@ def cos_relations_ops(
     return {"relations": st, "refused": refused}
 
 
-@router.post("/games/{game_id}/cos/relations/year-end")
-def cos_relations_year_end(
+def _cos_rel_done(game, cos: dict) -> bool:
+    """Whether this interim's checks are rolled. Games before 24 Dec 2026 rolled
+    them once a year and noted only the year (rel_year_end)."""
+    turn, t = game.current_turn or 1, int(cos.get("turn_in_year") or 1)
+    return cos.get("rel_resolved") == [turn, t] or (t == 6 and cos.get("rel_year_end") == turn)
+
+
+@router.post("/games/{game_id}/cos/relations/resolve")
+@router.post("/games/{game_id}/cos/relations/year-end", include_in_schema=False)      # pages loaded before 24 Dec 2026
+def cos_relations_resolve(
     game_id: int, faction: Optional[str] = Query(None), again: bool = Query(False),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Castles of Sand, interim of turn 6: the automatic checks are added and
-    every check marker is rolled (2d6) by the server. (Truce timers tick at the
-    end of every interim.)"""
+    """Castles of Sand, Resolve Relations: in every interim, after the
+    Bureaucratic Upkeep, every check marker is rolled (2d6) by the server, once."""
     import copy as _copy
     from ..games.cos import relations as COSR
     game = _cos_locked(db, game_id, current_user)
     gv = _copy.deepcopy(game.game_variables or {})
     cos = gv.setdefault("cos", {})
-    turn = game.current_turn or 1
-    if cos.get("rel_year_end") == turn and not again:
-        raise HTTPException(409, "The relations of this year are already resolved")
+    turn, t = game.current_turn or 1, int(cos.get("turn_in_year") or 1)
+    if not again:
+        if cos.get("stage") != "interim":
+            raise HTTPException(409, "Relations are resolved in the interim, after the Bureaucratic Upkeep")
+        if _cos_rel_done(game, cos):
+            raise HTTPException(409, "The relations of this interim are already resolved")
     rng = rng_for(db, game)
-    st, lines, rolls = COSR.year_end(gv, lambda why: rng.dice(2, 6, why=why))
+    st, lines, rolls = COSR.resolve(gv, lambda why: rng.dice(2, 6, why=why))
     gv[COSR.KEY] = st
-    cos["rel_year_end"] = turn
+    cos["rel_resolved"] = [turn, t]
     game.game_variables = gv
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
-                     "cos_relations_year_end", {"faction": faction, "lines": lines, "rolls": rolls})
+                     "cos_relations_resolved", {"faction": faction, "turn": t, "lines": lines, "rolls": rolls})
     db.commit()
     return {"relations": st, "lines": lines, "rolls": rolls}
 
@@ -3617,12 +3627,13 @@ def cos_relations_board(
     if game.game_type_code != "cos":
         raise HTTPException(400, "Only in Castles of Sand")
     st = COSR.state(game.game_variables or {})
+    cos = (game.game_variables or {}).get("cos") or {}
     caps = {a: {b: COSR.limit(st, a, b)[0] for b in COSR.EVERYONE if b != a} for a in COSR.POWERS}
     return {"rows": COSR.POWERS, "majors": COSR.MAJORS, "cols": COSR.EVERYONE,
             "groups": {"major": COSR.MAJORS, "minor": COSR.MINORS, "intervening": COSR.INTERVENING, "religion": COSR.RELIGIONS},
             "labels": COSR.LABELS, "state": st, "caps": caps,
             "summary": {a: COSR.summary(st, a) for a in COSR.POWERS},
-            "year_end_done": (game.game_variables or {}).get("cos", {}).get("rel_year_end") == (game.current_turn or 1)}
+            "interim": cos.get("stage") == "interim", "resolved": _cos_rel_done(game, cos)}
 
 
 @router.get("/games/{game_id}/cos/relations/effects")
@@ -3831,7 +3842,11 @@ def cos_year(
         elif act == "end_interim":
             from ..games.cos import relations as COSR
             t = gv.get("cos", {}).get("turn_in_year")
-            lines = YEAR.end_interim(gv, seated)
+            if int(t or 1) == 6 and gv["cos"].get("rel_year_end") != turn:      # else: rolled with the year's, as until 24 Dec 2026
+                lines = COSR.year_end_checks(gv)
+            else:
+                lines = []
+            lines = YEAR.end_interim(gv, seated) + lines
             # Progress Timers, every interim: the truce timers tick down (Daniel Hartsig, 4 Dec 2026)
             lines += COSR.advance_timers(gv)
             from ..games.cos import timers as COST
@@ -4442,13 +4457,13 @@ def cos_upkeep(
         before = int(tr.get(me.faction) or 0)
         name = COSC.owner_name(me.faction)
         if body.action == "wages":
-            w = COSU.wages(body.counts or {}, body.unpaid, body.baggage, before)
+            w = COSU.wages(body.counts or {}, body.unpaid, body.baggage, before, power=me.faction)
             tr[me.faction] = before - w["charge"]
             lines = COSU.wages_lines(name, w, before, tr[me.faction])
             log("cos_wages", {"faction": me.faction, **w, "before": before, "after": tr[me.faction], "lines": lines})
             out = {"wages": w}
         else:
-            t = COSU.foreign_trade(body.imports, body.exports, body.pilgrims, body.bonus, power=me.faction)
+            t = COSU.foreign_trade(body.imports, body.exports, body.pilgrims, body.bonus)
             tr[me.faction] = before + t["total"]
             line = COSU.foreign_line(name, t, before, tr[me.faction])
             log("cos_foreign_trade", {"faction": me.faction, **t, "before": before, "after": tr[me.faction],

@@ -102,12 +102,15 @@ def _place(b: str, x, y) -> Tuple[float, float]:
     return round(min(max(x, 0.0), bd["w"]), 1), round(min(max(y, 0.0), bd["h"]), 1)
 
 
-# How many of a piece the game has (Daniel Hartsig, 18 Dec 2026: "the repeated units
-# did represent a unit cap (nobles and units are not unlimited)"). Each piece of the
-# counter sheets is one physical counter, so it is on the boards once at most; a stack
-# marker number goes up to 8 times (3 regional centres and 5 other locations of a
-# titled land). The other pieces have no cap yet.
-CAP_BY_GROUP = {"a1": 1, "b1": 1, "b2": 1, "c1": 1, "militia": 1, "stacks": 8}
+# How many of a piece the game has (Daniel Hartsig, 18 and 24 Dec 2026: "the repeated
+# units did represent a unit cap", "in general, go with TTS for caps"). Each piece of the
+# counter sheets is one physical counter, so it is on the boards once at most (the sheets
+# repeat a counter as often as TTS has it). Of each stack marker number there are 9: 8 for
+# the titled land (3 regional centres and 5 other locations) and one that tags its noble,
+# on a Noble board. The militia, the depletion, devastation and unrest (20 a player) and
+# the religion markers are in cos-caps.json, built by scripts/cos/cos_tts_setup.py. The
+# other pieces have no cap.
+CAP_BY_GROUP = {"a1": 1, "b1": 1, "b2": 1, "c1": 1, "militia": 1, "stacks": 9}
 
 
 _CAPS_PATH = os.path.join(os.path.dirname(_DEF_PATH), "cos-caps.json")
@@ -115,20 +118,11 @@ _CAPS_PATH = os.path.join(os.path.dirname(_DEF_PATH), "cos-caps.json")
 
 @lru_cache(maxsize=1)
 def _caps() -> Dict[str, int]:
-    """One of each counter of the sheets (the sheets repeat a counter as often as
-    the game has it, and the catalogue keeps the repeats as ids of their own);
-    the militia as many as the designer's TTS module has of each (the catalogue
-    has one id a kind): cos-caps.json, built by scripts/cos/cos_tts_setup.py."""
     out = {pid: n for g in definition()["groups"] for pid in g["p"]
            for n in [CAP_BY_GROUP.get(g["id"])] if n}
-    try:
-        with open(_CAPS_PATH, encoding="utf-8") as f:
-            for pid, n in (json.load(f).get("militia") or {}).items():
-                if pid in out and isinstance(n, int) and n > 0:
-                    out[pid] = n
-    except FileNotFoundError:
-        pass
-    return out
+    with open(_CAPS_PATH, encoding="utf-8") as f:
+        caps = json.load(f)
+    return {**out, **caps["militia"], **caps["tokens"]}
 
 
 def cap(pid: str) -> Optional[int]:
@@ -224,23 +218,22 @@ _FERVOR_BOX_X = [1165.6, 1205.3, 1245.0, 1284.8, 1324.5]      # Calm, 2, 3, 4, W
 _YEAR_1110 = (1597.5, 2273.0)
 _PLAYER_TURN_1 = (1520.5, 2390.5)
 
-# 9.1, the Italian Quarters, by location (two scenario places are not on the 2026 map)
+# 11.1, the Italian Quarters, by location (Scenarios guide v20261201; the TTS module has the same)
 ITALIAN_QUARTERS = {
     "pisa": [("antioch", 1), ("lattikeh", 1)],
-    "genoa": [("jableh", 2), ("gibelet", 2), ("tripoli", 1), ("ceasarea", 1), ("acre", 1), ("arsuf", 1)],
+    "genoa": [("jableh", 1), ("tortosa", 1), ("tripoli", 1), ("acre", 1), ("ceasarea", 1)],
     "venice": [("constantinople", 1), ("acre", 1), ("alexandria", 1), ("callipoli", 1), ("abydos", 1), ("smyrna", 1)],
 }
 
-# The 1110 treasuries and Command Points printed on the 2026 faction boards
-# (Daniel Hartsig, 4 Dec 2026: the boards are right; the Scenarios guide still
-# lists 100/80/60).
-TREASURY_1110 = {"byzantium": 100, "fatimids": 95, "seljuk": 18, "antioch": 30, "jerusalem": 17, "artoquids": 10}
-CP_1110 = {"byzantium": 5, "seljuk": 13, "antioch": 11, "artoquids": 11, "jerusalem": 11, "fatimids": 2}
+# The 1110 treasuries and Command Points printed on the v20261201 faction boards;
+# the Scenarios guide v20261201 has the same treasuries.
+TREASURY_1110 = {"byzantium": 80, "fatimids": 80, "seljuk": 20, "antioch": 20, "jerusalem": 20, "artoquids": 20}
+CP_1110 = {"byzantium": 5, "seljuk": 12, "antioch": 11, "artoquids": 10, "jerusalem": 12, "fatimids": 2}
 
 # What the guide asks for that the server cannot do for the players: which unit
 # or noble counter is meant is not said, or the players choose, or the TTS
 # module keeps it off the boards. Shown under the map as a list that anyone can
-# tick off (cos.setup_done). From the Scenarios guide v20261101 (3 Dec 2026).
+# tick off (cos.setup_done). From the Scenarios guide v20261201 (17 Dec 2026).
 MERCENARIES_1110 = {
     "Anatolian": "one each of Cuman Veteran Professional Missile Cavalry (Sunni), Turkoman Professional Missile "
                  "Cavalry (Sunni), Turkoman Professional Missile Cavalry (other), Norman Veteran Heavy Cavalry (Latin), "
@@ -254,18 +247,19 @@ MERCENARIES_1110 = {
              "Infantry (Armenian), Merchants Militia Naval (no religion); two Sudanese Veteran Professional Infantry (Other)",
 }
 TODO_1110 = [
-    "Byzantium: 14 depletion, 10 devastation and 7 unrest in owned locations, half of them in Areas 5, 6, 8 and 9.",
-    "Seljuks of Rum: 3 depletion, 2 unrest and 1 devastation in owned locations.",
-    "Antioch: 4 devastation, 3 depletion and 2 unrest in owned locations.",
-    "Jerusalem: 3 depletion, 2 unrest and 1 devastation in owned locations.",
-    "Fatimids: 6 depletion, 4 unrest and 3 devastation in owned locations.",
-    "NPP locations: the Seljuks, Antioch, the Artoquids and the Fatimids each put 2 devastation, 2 depletion and "
-    "2 unrest on the NPP locations of their theater.",
+    "Byzantium: 12 depletion, 8 devastation and 4 unrest in owned locations.",
+    "Seljuks of Rum: 3 depletion, 2 devastation and 1 unrest in owned locations.",
+    "Antioch: 6 depletion, 4 devastation and 2 unrest in owned locations.",
+    "Jerusalem: 3 depletion, 2 devastation and 1 unrest in owned locations.",
+    "Fatimids: 3 depletion, 2 devastation and 1 unrest in owned locations within LOC8 of Jerusalem's locations, and "
+    "3 depletion, 2 devastation and 1 unrest in owned delta locations.",
+    "NPP locations: the Seljuks, the Artoquids and the Fatimids each put 3 depletion, 2 devastation and 1 unrest "
+    "on the NPP locations of their theater.",
     "Nobles: their counters are on the map as in the TTS set-up; there each noble's card, with its units, its econ "
     "and its stack marker, lies in front of its player, off these boards: give each noble its units and econ.",
     "Damascus besieges Baalbek (the breach is placed): at Baalbek the NPP defense and the Damascus siege force, a Levant "
-    "noble with the Head card and a Damascus engineer with weapons; in Damascus a Levant noble with the Area 21 title; "
-    "units and econ as for Activating a Minor Power.",
+    "noble with the Faction Head, its capital units and a Damascus engineer with weapons; in Damascus a Levant noble with "
+    "the Damascus title and its title unit; units and econ as for Activating a Minor Power.",
     "Holy Warriors (the Crusade 1 markers are placed, Beirut and Sidon): the King of Norway in Mediterranean Powers #3 "
     "with 2 European professional naval units, 1 European professional heavy infantry, 2 European militia infantry "
     "and 25 econ.",

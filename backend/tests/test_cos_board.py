@@ -4,6 +4,7 @@ import os
 
 from app.castle import models as cm
 from app.castle.games.cos import board as COSB
+from app.castle.games.cos.relations import MINORS
 
 _STATIC = os.path.join(os.path.dirname(COSB._DEF_PATH), "..", "img")
 
@@ -12,7 +13,8 @@ def test_the_definition_has_the_boards_the_locations_and_the_pictures():
     d = COSB.definition()
     pictured = {k for k, b in d["boards"].items() if not b.get("virtual")}
     assert pictured == {"map", "trade", "jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"}
-    assert set(d["boards"]) - pictured == {f"nobles-{p}" for p in pictured - {"map", "trade"}} | {"nobles-minors"}
+    assert set(d["boards"]) - pictured == {f"nobles-{p}" for p in pictured - {"map", "trade"}} | \
+        {f"nobles-{m}" for m in MINORS} | {"nobles-minors"}
     assert (d["boards"]["map"]["w"], d["boards"]["map"]["h"]) == (2016, 3168)
     locs = d["locations"]
     assert len(locs) == 242 and len({l["id"] for l in locs}) == 242
@@ -48,7 +50,7 @@ def _game(new_game, db):
 
 # the TTS set-up (setup_1110_tts.json, from the 17 Dec 2026 save) plus the
 # three fervor markers the server places itself
-N_1110 = 947
+N_1110 = 999
 
 
 def test_a_new_game_has_the_1110_markers(new_game, db):
@@ -58,8 +60,8 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     assert st["seq"] == len(st["pieces"]) == N_1110
     assert sorted(m["id"] for m in st["pieces"]) == list(range(1, N_1110 + 1))
     on = collections.Counter(m["b"] for m in st["pieces"])
-    assert on == {"map": 650, "trade": 71, "byzantium": 44, "seljuk": 41, "fatimids": 39, "artoquids": 36,
-                  "antioch": 34, "jerusalem": 32}
+    assert on == {"map": 652, "trade": 98, "byzantium": 49, "seljuk": 44,
+                  "fatimids": 44, "artoquids": 39, "antioch": 37, "jerusalem": 36}
     d = COSB.definition()
     for m in st["pieces"]:
         assert m["p"] in d["pieces"], m
@@ -107,18 +109,20 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     # the Agreement Board: the agreements' flags and the bonus markers
     trade = collections.Counter(m["p"] for m in st["pieces"] if m["b"] == "trade")
     assert trade["plus-1-tile"] == 21 and trade["ctl-fatimids"] == 16
-    # a flag the catalogue has no picture for still hides the one under it:
-    # Tripoli keeps its printed owner
+    # the minors' flags are in the catalogue (24 Dec 2026): 51 on the boards, and none
+    # changes the owner printed under it
+    assert sum(v for p, v in n.items() if p[4:] in MINORS and p != "ctl-danishmends") == 51
     from app.castle.games.cos import control as COSC
-    assert COSC.control(gv)["tripoli"]["owner"] == "tripoli"
-    # the treasuries printed on the 2026 faction boards (Daniel Hartsig: the boards are right)
-    assert gv["cos"]["treasury"] == {"byzantium": 100, "fatimids": 95, "seljuk": 18,
-                                     "antioch": 30, "jerusalem": 17, "artoquids": 10}
+    ctl = COSC.control(gv)
+    assert ctl["tripoli"]["owner"] == "tripoli" and all(c["owner"] == c["printed"] for c in ctl.values() if c["owner"])
+    # the treasuries of the v20261201 faction boards and Scenarios guide
+    assert gv["cos"]["treasury"] == {"byzantium": 80, "fatimids": 80, "seljuk": 20,
+                                     "antioch": 20, "jerusalem": 20, "artoquids": 20}
     # the Command Points printed on each faction board for 1110
-    assert gv["cos"]["cp"] == {"byzantium": 5, "seljuk": 13, "antioch": 11, "artoquids": 11, "jerusalem": 11, "fatimids": 2}
+    assert gv["cos"]["cp"] == {"byzantium": 5, "seljuk": 12, "antioch": 11, "artoquids": 10, "jerusalem": 12, "fatimids": 2}
     todo = gv["cos"]["setup_todo"]
     assert gv["cos"]["setup_done"] == [] and len(todo) == 11
-    assert any("King of Norway" in t for t in todo)
+    assert any("King of Norway" in t for t in todo) and todo[0].startswith("Byzantium: 12 depletion, 8 devastation and 4 unrest")
     assert any(t.startswith("Available mercenaries by theater") and "Sinai: one each of Sudanese" in t for t in todo)
     assert any("5 on each embassy" in t for t in todo) and not any("Kara" in t for t in todo)
     assert any(t.startswith("Nobles:") and "off these boards" in t for t in todo)
@@ -146,7 +150,7 @@ def test_the_tts_set_up_without_the_module_pieces():
     assert (n["iq-pisa"], n["iq-genoa"], n["iq-venice"]) == (2, 5, 6) and rep["placed"] == 22
     where = {m["p"]: COSB.where("map", m["x"], m["y"]) for m in gv["cos_board"]["pieces"]}
     assert (where["holy-war-crusade-1"], where["holy-war-crusade-1-secondary"]) == ("Beirut", "Sidon")
-    assert any("gibelet" in t.lower() and "arsuf" in t.lower() for t in gv["cos"]["setup_todo"])
+    assert rep["missing_places"] == []            # the v20261201 guide's places are all on the map
 
 
 def _free_a1() -> str:
@@ -176,7 +180,7 @@ def test_pieces_are_placed_moved_flipped_and_taken_off(new_game, db, player_api)
         {"op": "move", "id": a["id"], "x": 99999, "y": -5},
         {"op": "flip", "id": fort["id"]},
         {"op": "flip", "id": a["id"]},                       # a unit chit has one side
-        {"op": "remove", "id": 999},
+        {"op": "remove", "id": 99999},
     ]}).json()
     assert r["refused"] == [f"{free.upper()} has one side", "That piece is no longer there"]
     moved = next(m for m in r["board"]["pieces"] if m["id"] == a["id"])
@@ -223,7 +227,7 @@ def test_the_treasury(new_game, db, player_api):
     assert r["treasury"]["byzantium"] == 85
     db.expire_all()
     log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_treasury").one()
-    assert (log.action_data["before"], log.action_data["after"]) == (100, 85)
+    assert (log.action_data["before"], log.action_data["after"]) == (80, 85)
     assert api("POST", f"/games/{g['id']}/cos/treasury", ok=False, json={"power": "mongols", "value": 1}).status_code == 400
     assert api("POST", f"/games/{g['id']}/cos/treasury", ok=False, json={"power": "seljuk", "value": -1}).status_code == 422
 
@@ -243,17 +247,23 @@ def test_the_set_up_list_is_ticked_off_for_all(new_game, db, player_api):
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_setup_item").count() == 3
 
 
-def test_a_counter_is_on_the_boards_once_and_a_stack_marker_8_times():
-    """Daniel Hartsig, 18 Dec 2026: nobles and units are not unlimited; a stack
-    marker number goes up to 8 times."""
+def test_a_counter_is_on_the_boards_once_and_a_stack_marker_9_times():
+    """Daniel Hartsig, 18 and 24 Dec 2026: nobles and units are not unlimited; a stack
+    marker number has 9 copies, the last for its noble."""
     gv = {}
     st, lines, bad = COSB.apply_ops(gv, [{"op": "add", "p": "a1-020", "b": "map", "x": 500, "y": 500},
                                       {"op": "add", "p": "a1-020", "b": "map", "x": 520, "y": 500},
                                       {"op": "add", "p": "a1-021", "b": "map", "x": 540, "y": 500}])
     assert [m["p"] for m in st["pieces"]] == ["a1-020", "a1-021"] and len(bad) == 1 and "already" in bad[0]
-    ops = [{"op": "add", "p": "byz-1", "b": "map", "x": 600 + k, "y": 600} for k in range(9)]
+    ops = [{"op": "add", "p": "byz-1", "b": "map", "x": 600 + k, "y": 600} for k in range(10)]
     st, _, bad = COSB.apply_ops({COSB.KEY: st}, ops)
-    assert sum(m["p"] == "byz-1" for m in st["pieces"]) == 8 and len(bad) == 1
+    assert sum(m["p"] == "byz-1" for m in st["pieces"]) == 9 and len(bad) == 1
+    # 20 depletion, devastation and unrest a player; the religions up to their WIN box
+    from app.castle.games.cos import vp as V
+    assert COSB.cap("unrest") == COSB.cap("devastation") == COSB.cap("depletion") == 6 * 20
+    win = {f: V.TRACKS[f]["religious"][-1][0] for f in ("jerusalem", "byzantium", "fatimids", "seljuk")}
+    assert [COSB.cap(f"rel-{r}") for r in ("latin", "orthodox", "shia", "sunni", "armenian", "minor")] == [
+        win["jerusalem"], win["byzantium"], win["fatimids"], win["seljuk"], 35, None]
     # taken off, it may be placed again; econ has no cap
     one = next(m for m in st["pieces"] if m["p"] == "a1-020")
     st, _, bad = COSB.apply_ops({COSB.KEY: st}, [{"op": "remove", "id": one["id"]},

@@ -1,4 +1,6 @@
 """Castles of Sand: the Noble boards (games/cos/nobles.py)."""
+import os
+
 import pytest
 
 from app.castle.games.cos import nobles as N
@@ -46,7 +48,7 @@ def test_given_stats_win_and_a_null_noble_has_none():
 
 @pytest.mark.parametrize("op", [
     {"op": "seat", "board": "nobles-rome", "slot": 1, "name": "X"},
-    {"op": "seat", "board": "nobles-antioch", "slot": 13, "name": "X"},
+    {"op": "seat", "board": "nobles-antioch", "slot": 8, "name": "X"},
     {"op": "seat", "board": "nobles-antioch", "slot": 1, "name": " "},
     {"op": "mod", "board": "nobles-antioch", "slot": 1, "name": "X"},
     {"op": "seat", "board": "nobles-antioch", "slot": 1, "name": "X", "stats": {"Q": 1}},
@@ -55,6 +57,32 @@ def test_given_stats_win_and_a_null_noble_has_none():
 def test_refusals(op):
     st, lines, refused = N.apply_ops({}, [op])
     assert refused and not lines
+
+
+def test_the_slots_of_each_power_and_the_old_boards():
+    """Daniel Hartsig, 24 Dec 2026: 3 nobles + the titles before the power wins; a
+    minor 6 (3, or 6 when played as a major power). Older games lose nobody."""
+    n = {b.split("-", 1)[1]: g["slots"] for b, g in N.boards().items()}
+    assert {k: n.pop(k) for k in N.SLOTS} == {"byzantium": 15, "antioch": 7, "fatimids": 10, "seljuk": 10,
+                                                      "artoquids": 6, "jerusalem": 6}
+    assert n.pop("minors") == 18 and len(n) == 9 and set(n.values()) == {6}
+    # a noble in the 12th slot of a board that has 7 now: its cards change, it leaves, no one follows
+    old = {N.KEY: {"nobles-antioch": {"12": {"name": "Tancred", "base": None, "owner": None, "mods": [], "note": ""}}}}
+    st, _, bad = N.apply_ops(old, [{"op": "note", "board": "nobles-antioch", "slot": 12, "note": "Regent"},
+                                   {"op": "clear", "board": "nobles-antioch", "slot": 12},
+                                   {"op": "seat", "board": "nobles-antioch", "slot": 12, "name": "Roger"}])
+    assert st["nobles-antioch"] == {} and len(bad) == 1
+
+
+def test_the_page_has_the_same_slots():
+    import re
+    js = open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "static", "js", "cos-map.js"),
+              encoding="utf-8").read()
+    m = re.search(r"slots: \{([^}]*)\}, minor: (\d+), shared: (\d+)", js)
+    assert {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", m[1])} == N.SLOTS
+    assert (int(m[2]), int(m[3])) == (N.MINOR_SLOTS, N.SHARED_SLOTS)
+    g = re.search(r"CAP_BY_GROUP = \{([^}]*)\}", js)[1]
+    assert {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", g)} == COSB.CAP_BY_GROUP
 
 
 def test_the_boards_take_pieces():
@@ -69,9 +97,9 @@ def test_the_route_saves_and_logs(new_game, db, player_api):
     api = player_api("p1")
     r = api("POST", f"/games/{gid}/cos/nobles", params={"faction": "jerusalem"},
             json={"ops": [{"op": "seat", "board": "nobles-jerusalem", "slot": 1, "name": "Eastern Noble (P7 S5 T2)"},
-                          {"op": "mod", "board": "nobles-jerusalem", "slot": 9, "name": "X"}]}).json()
+                          {"op": "mod", "board": "nobles-jerusalem", "slot": 5, "name": "X"}]}).json()
     assert r["nobles"]["nobles-jerusalem"]["1"]["base"] == {"P": 7, "S": 5, "T": 2}
-    assert r["refused"] == ["Jerusalem: nobles, slot 9 is empty"]
+    assert r["refused"] == ["Jerusalem: nobles, slot 5 is empty"]
     db.expire_all()
     assert db.get(cm.CastleGame, gid).game_variables[N.KEY]["nobles-jerusalem"]["1"]["name"].startswith("Eastern")
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_nobles").count() == 1

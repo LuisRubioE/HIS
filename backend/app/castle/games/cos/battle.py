@@ -400,10 +400,9 @@ def resolve(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str],
     non-veteran suffers a rout on a skull. Advantage dice: each sword inflicts a
     rout; each shield cancels a rout suffered or turns a shatter into a rout (in
     the order the side chose). Routs suffered beyond one per committed unit
-    become shatters. When two or three stacks face one, their dice and their
-    damage are pooled; the receiving players share the routs, and the inflicting
-    player chooses where each shatter falls (provisional: the Guidebook does not
-    say). Assigning them, captures, stolen econ, breaking and pursuit stay with
+    become shatters. When two or three stacks face one, the single stack divides
+    its results among them as it likes (Split Damage, 12.2.3); what the two or
+    three inflict on it adds up. Assigning them, captures, stolen econ, breaking and pursuit stay with
     the players."""
     b = _battle(gv)
     rec = b.get("revealed")

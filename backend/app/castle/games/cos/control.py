@@ -20,11 +20,12 @@ locations whose blocks are printed in the same group.
 
 Local Trade (Interim Turn 3): the capital earns its DV (+1, it is a capital),
 each owned regional centre that is not besieged 2; -1 for each Italian Quarter,
-devastation and unrest in these locations; +1 for each "Developed" one.
+devastation and unrest in these locations; +1 for each Public Works.
 Harvest (Turn 5): Good and Poor Harvest tokens cancel 1:1 in an area; then an
 area with Good Harvest gives 1 econ per owned, unbesieged location to its
 major power owner; an area with no Poor Harvest loses all its depletion.
-Sieges and "Developed" are not on the map: the players say which.
+Sieges are not on the map: the players say which, and Public Works too when the
++1 tile is not on the location.
 """
 import math
 from collections import Counter, defaultdict
@@ -41,10 +42,14 @@ HARVEST_REACH = 160.0     # a harvest token belongs to the area of the nearest l
 MAJORS = list(COS.ORDER)
 CTL_PIECE = {"byzantium": "ctl-byzantium", "seljuk": "ctl-seljuk", "antioch": "ctl-antioch",
              "artoquids": "ctl-artoquids", "jerusalem": "ctl-jerusalem", "fatimids": "ctl-fatimids",
-             "danishmends": "ctl-danishmends", "hospitallers": "ctl-hospitallers", "templars": "ctl-templars",
+             "danishmends": "ctl-danishmends",
+             # the other eight minors: their flags are in the TTS module (24 Dec 2026)
+             **{m: f"ctl-{m}" for m in ("aleppo", "damascus", "edessa", "hethumids", "mosul", "rubenids", "tripoli",
+                                        "vasilids")},
+             "hospitallers": "ctl-hospitallers", "templars": "ctl-templars",
              "nizari": "ctl-nizari", "independent": "ctl-independent",
              # an Italian Quarter can revolt: its plain flag is its control token
-             "venice": "ctl-venice", "genoa": "ctl-genoa", "pisa": "ctl-pisa"}   # these seven: Daniel Hartsig, 4 Dec 2026
+             "venice": "ctl-venice", "genoa": "ctl-genoa", "pisa": "ctl-pisa"}   # the last seven: Daniel Hartsig, 4 Dec 2026
 RELIGIONS = ["latin", "orthodox", "armenian", "sunni", "shia", "minor"]
 CULTURES = ["arab", "armenian", "byzantine", "frank", "persian", "turk"]
 UNCONTROLLED = {"plains": "uncontrolled-plains", "marsh": "uncontrolled-marsh",
@@ -66,19 +71,19 @@ CUL_NAMES = {"arab": "Arab", "armenian": "Armenian", "byzantine": "Byzantine", "
 POWER_RELIGION = {"jerusalem": "latin", "antioch": "latin", "artoquids": "sunni", "fatimids": "shia",
                   "byzantium": "orthodox", "seljuk": "sunni"}
 TRADE_MINUS = ("iq-venice", "iq-genoa", "iq-pisa", "devastation", "unrest")
-# Developed (Daniel Hartsig, 4 Dec 2026): a +1 marker on the location's DV.
+# Public Works, "Developed" until the Guidebook v20261201 (Daniel Hartsig, 4 Dec 2026): a +1 marker on the location's DV.
 # Build Public Works places it "topped by 9 build tokens": with construction
 # tiles still on the location it is not developed yet.
 DEVELOP = ("plus-1-tile",)
-# Power abilities printed on the faction boards: "Trade income is halved and
-# harvest never produces econ" (Feudal Economy: Jerusalem, Antioch; Nomad
-# Economy: the Seljuks). Halves round up (Guidebook: "round up from 1/2").
+# Power abilities printed on the faction boards (v20261201): "Regional Center trade
+# income is halved and harvest never produces econ" (Feudal Economy: Jerusalem,
+# Antioch; Nomad Economy: the Seljuks). Halves round up (Guidebook: "round up from 1/2").
 HALF_TRADE = {"jerusalem": "Feudal Economy", "antioch": "Feudal Economy", "seljuk": "Nomad Economy"}
 
 
 def halve_trade(power: str, gross: int) -> int:
-    """Trade income after the power's economy: halved for the Feudal and Nomad
-    economies, a Local Trade below 0 too (Daniel Hartsig, 4 Dec 2026: "off
+    """The Regional Center income after the power's economy: halved for the Feudal and
+    Nomad economies, below 0 too (Daniel Hartsig, 4 Dec 2026: "off
     loading the local economy also means off loading the risks"). Halves round
     up, to the next higher whole number (rules, Rounding): 3 → 2, −3 → −1."""
     if power in HALF_TRADE:
@@ -225,8 +230,11 @@ def local_trade(gv: dict, power: str, besieged: Iterable[str] = (), developed: I
     """Interim Turn 3, Local Trade, for one power: the capital earns its DV
     (+1 for being a capital), each owned Regional Center not besieged earns 2
     (the capital is one too), less 1 per Italian Quarter, devastation and
-    unrest in the power's locations, plus 1 per Developed centre or capital
-    (a +1 tile on it, or ticked by the player). The total may be below 0
+    unrest in the power's locations, plus 1 per Public Works in a centre or the
+    capital (a +1 tile on it, or ticked by the player). The Feudal and Nomad
+    economies halve all of it but the capital's DV (Guidebook v20270101; the
+    boards' Finances: Capital DV x1, Unbesieged RC x1, Dev/Unr/IT Qtr /-2, Public
+    Works /2). The total may be below 0
     (Daniel Hartsig, 4 Dec 2026). Checked against the faction boards' 1110 finances (Capital DV, Unbesieged
     RC x2, Dev/Unr/IT Qtr x-1): Jerusalem 4 + 4x2 - 3 IQ."""
     if power not in MAJORS:
@@ -262,9 +270,10 @@ def local_trade(gv: dict, power: str, besieged: Iterable[str] = (), developed: I
         rows.append(row)
     rows.sort(key=lambda r: (not r["capital"], not r["centre"], r["name"]))
     gross = sum(r["net"] for r in rows)
-    total = halve_trade(power, gross)
+    whole = sum(int(r["dv"] or 0) + 1 for r in rows if r["capital"])       # the capital's DV is never halved
+    total = whole + halve_trade(power, gross - whole)
     cap = capital(power)
-    return {"power": power, "rows": rows, "gross": gross, "total": total, "halved": HALF_TRADE.get(power)
+    return {"power": power, "rows": rows, "gross": gross, "whole": whole, "total": total, "halved": HALF_TRADE.get(power)
             if total != gross else None,
             "capital": cap["id"] if cap else None,
             "capital_held": bool(cap and ctl[cap["id"]]["owner"] == power)}

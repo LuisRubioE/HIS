@@ -63,11 +63,15 @@ def test_foreign_trade():
     t = U.foreign_trade(imports=2, exports=1, pilgrims=1, bonus=3)
     assert t["total"] == 2 + 2 + 3 + 3
     assert U.foreign_line("Antioch", t, 10, 20).startswith("Antioch collects Foreign Trade: 10 econ (10 → 20)")
-    # Feudal and Nomad economies: trade income halved, rounded up
-    h = U.foreign_trade(imports=2, exports=1, pilgrims=1, bonus=2, power="seljuk")
-    assert h["gross"] == 9 and h["total"] == 5 and h["halved"] == "Nomad Economy"
-    assert "9 halved by its Nomad Economy" in U.foreign_line("Seljuks", h, 0, 5)
-    assert U.foreign_trade(imports=3, power="byzantium")["total"] == 3
+
+
+def test_a_feudal_economy_pays_only_its_mercenaries_ships_depots_and_embassies():
+    """Faction boards v20261201, Feudal Economy; Guidebook v20270101, Pay Wages."""
+    w = U.wages({"army": 2, "naval": 1, "embassies": 1}, None, 0, 100, power="antioch")
+    assert w["bill"] == 2 + 5 + 5 and w["rows"][0]["label"] == "mercenary unit"
+    with pytest.raises(ValueError, match="siege weapons"):
+        U.wages({"army": 2, "siege": 1}, None, 0, 100, power="jerusalem")
+    assert U.wages({"army": 2, "siege": 1}, None, 0, 100, power="seljuk")["bill"] == 3
 
 
 def test_the_route_rolls_charges_and_credits_once_a_year(new_game, db, player_api):
@@ -90,7 +94,7 @@ def test_the_route_rolls_charges_and_credits_once_a_year(new_game, db, player_ap
     assert up("jerusalem", action="wages", counts={"army": 1}).status_code == 400          # once a year
     assert up("antioch", action="wages", counts={"army": 999, "naval": 999}).status_code == 400           # its treasury is short
     r = up("jerusalem", action="foreign", imports=1, exports=2, pilgrims=1, bonus=2)
-    assert r.status_code == 200 and r.json()["treasury"]["jerusalem"] == 15 + 5      # 1 + 4 + 3 + 2, halved
+    assert r.status_code == 200 and r.json()["treasury"]["jerusalem"] == 15 + 10     # 1 + 4 + 3 + 2, whole for every economy
     assert up("jerusalem", action="foreign", imports=1).status_code == 400
     assert up("jerusalem", action="loot").status_code == 400
 

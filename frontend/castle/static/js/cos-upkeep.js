@@ -7,6 +7,7 @@ const alert = (m) => toast(m, 'notice');
 // (POST /cos/upkeep, castle/games/cos/upkeep.py). CASTLE cannot read armies,
 // depots or agreements from the map, so each power says what it has.
 
+let ME = null;  // the power whose wages the page shows
 let S = null;   // { gid, open, saving, last, f: {stack, units, hostile:Set}, w: {...}, t: {...} }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -54,6 +55,7 @@ function html(game, ctx) {
   const ro = ctx.readOnly();
   const me = ctx.faction();
   const mine = MAJORS.includes(me) && !ro ? me : null;
+  ME = mine;
   return `${S.last ? `<div class="cos-up-last">${esc(S.last)}</div>` : ''}
     ${attritionHtml(ro)}
     ${mine ? wagesHtml(game, mine) + tradeHtml(game, mine) : '<p class="text-muted text-xs">Wages and Foreign Trade are each power\'s own: open the page as that power.</p>'}`;
@@ -84,7 +86,9 @@ function attritionPreview() {
 function wagesBill() {
   const w = S.w;
   let bill = 0, units = 0;
-  const rows = WAGES.map(([k, label, rate]) => {
+  const feudal = FEUDAL.includes(ME);
+  const rows = WAGES.filter(([k]) => !(feudal && k === 'siege')).map(([k, name, rate]) => {
+    const label = feudal && k === 'army' ? 'Mercenary units' : name;
     const count = num(w.counts[k]);
     const unpaid = Math.min(count, num(w.unpaid[k]));
     const cost = (count - unpaid) * rate;
@@ -98,8 +102,7 @@ function wagesBill() {
 
 function halfText(r) {
   if (!r.unpaid) return '';
-  const n = r.unpaid;
-  return `${n % 2 ? `${(n - 1) / 2} or ${(n + 1) / 2}` : n / 2} ${TREASURY_ONLY.includes(r.k) ? 'back to the pool' : 'disbanded'}`;
+  return `${Math.ceil(r.unpaid / 2)} ${TREASURY_ONLY.includes(r.k) ? 'back to the pool' : 'disbanded'}`;
 }
 
 function wagesSum(b, tr) {
@@ -107,18 +110,11 @@ function wagesSum(b, tr) {
     <strong>${b.charge}</strong> from the treasury (${tr} → ${tr - b.charge})${b.charge > tr ? ' <span style="color:var(--rubric)">: the treasury cannot pay this</span>' : ''}.`;
 }
 
-// Faction boards: "Trade income is halved" for the Feudal (Jerusalem, Antioch)
-// and Nomad (Seljuks) economies, rounded up. Mirrors control.halve_trade.
-const HALF_TRADE = { jerusalem: 'Feudal Economy', antioch: 'Feudal Economy', seljuk: 'Nomad Economy' };
-let ME = null;
-function tradeGross() {
-  return TRADE.reduce((a, [k, , r]) => a + num(S.t[k]) * r, 0);
-}
-function tradeTotal() {
-  const g = tradeGross();
-  return HALF_TRADE[ME] && g > 0 ? Math.ceil(g / 2) : g;
-}
-const halfNote = () => (HALF_TRADE[ME] ? ` (${tradeGross()} halved by your ${HALF_TRADE[ME]}, rounded up)` : '');
+// Every economy collects Foreign Trade whole: the Feudal and Nomad ones halve only
+// their Regional Centers (Guidebook v20270101).
+const tradeTotal = () => TRADE.reduce((a, [k, , r]) => a + num(S.t[k]) * r, 0);
+// The Feudal economies pay no army units but mercenaries, and no siege weapons. Mirrors upkeep.FEUDAL.
+const FEUDAL = ['jerusalem', 'antioch'];
 
 function wagesHtml(game, me) {
   const st = state(game);
@@ -136,13 +132,13 @@ function wagesHtml(game, me) {
   return `<div class="cos-ctl-box"><strong>Pay Wages, ${esc(NAME[me])}</strong>
     <span class="text-muted text-xs">(Interim Turn 4. Count every army unit, siege weapon and naval unit of your stacks,
       and your depots and owned embassies. Half of what goes unpaid is disbanded or returns to its pool)</span>
-    ${me === 'jerusalem' || me === 'antioch' ? '<p class="text-xs"><strong>Feudal Economy:</strong> only mercenary units, naval units, embassies and depots require maintenance: count only your mercenary army units.</p>' : ''}
+    ${FEUDAL.includes(me) ? '<p class="text-xs"><strong>Feudal Economy:</strong> only mercenary units, naval units, embassies and depots require maintenance: count only your mercenary army units.</p>' : ''}
     <table class="cos-ctl-table"><thead><tr><th></th><th>You have</th><th>Unpaid</th><th>Rate</th><th>Econ</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table>
     <label class="text-xs">Paid by the stacks from baggage or local draws (units only):
       <input id="cos-up-bag" type="number" min="0" max="${b.units}" value="${num(S.w.baggage) || ''}" style="width:5rem"></label>
     <div class="text-xs"><span id="cos-up-wsum">${wagesSum(b, tr)}</span>
-      Odd numbers unpaid: the Guidebook does not say how to round the half.</div>
+      Half of an odd number unpaid rounds up.</div>
     <button class="btn-primary btn-sm" id="cos-up-wages" ${done || over || !b.rows.some(r => r.count) ? 'disabled' : ''} data-done="${done ? 1 : ''}">${done ? 'Wages paid this year' : `Pay ${b.charge} econ from the treasury`}</button>
   </div>`;
 }
@@ -152,7 +148,6 @@ function tradeHtml(game, me) {
   const done = (st.upkeep.foreign || {})[me] === st.turn;
   if (done) return `<div class="cos-ctl-box"><strong>Foreign Trade, ${esc(NAME[me])}</strong>
     <span class="text-xs">Collected this year: the journal has the sum.</span></div>`;
-  ME = me;
   const total = tradeTotal();
   const tr = Number(st.treasury[me] || 0);
   return `<div class="cos-ctl-box"><strong>Foreign Trade, ${esc(NAME[me])}</strong>
@@ -160,7 +155,7 @@ function tradeHtml(game, me) {
     <table class="cos-ctl-table"><tbody>${TRADE.map(([k, label, r]) => `<tr><td>${esc(label)}</td>
       <td><input type="number" class="cos-up-t" data-k="${k}" min="0" max="999" value="${num(S.t[k]) || ''}" style="width:4.5rem"></td>
       <td>${k === 'bonus' ? '' : `× ${r}`}</td><td><strong class="cos-up-tpart" data-k="${k}">${num(S.t[k]) * r}</strong></td></tr>`).join('')}</tbody></table>
-    <div class="text-xs" id="cos-up-tsum" data-tr="${tr}">Foreign Trade <strong>${total}</strong> econ into the treasury (${tr} → ${tr + total})${halfNote()}.</div>
+    <div class="text-xs" id="cos-up-tsum" data-tr="${tr}">Foreign Trade <strong>${total}</strong> econ into the treasury (${tr} → ${tr + total}).</div>
     <button class="btn-primary btn-sm" id="cos-up-trade" ${done ? 'disabled' : ''}>${done ? 'Collected this year' : `Collect ${total} econ`}</button>
   </div>`;
 }
@@ -193,7 +188,7 @@ function wire(host, game, ctx) {
     TRADE.forEach(([k, , r]) => { q(`.cos-up-tpart[data-k="${k}"]`).textContent = num(S.t[k]) * r; });
     const sum = q('#cos-up-tsum');
     const tr = Number(sum.dataset.tr), total = tradeTotal();
-    sum.innerHTML = `Foreign Trade <strong>${total}</strong> econ into the treasury (${tr} → ${tr + total})${halfNote()}.`;
+    sum.innerHTML = `Foreign Trade <strong>${total}</strong> econ into the treasury (${tr} → ${tr + total}).`;
     const btn = q('#cos-up-trade');
     if (!btn.disabled) btn.textContent = `Collect ${total} econ`;
   };

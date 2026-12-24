@@ -17,12 +17,16 @@ const IMG = '/castle/static/img/';
 const TABS = ['map', 'jerusalem', 'antioch', 'artoquids', 'fatimids', 'byzantium', 'seljuk', 'trade', 'nobles'];
 const TAB_LABEL = { map: 'Map', jerusalem: 'Jerusalem', antioch: 'Antioch', artoquids: 'Artoquids', fatimids: 'Fatimids',
   byzantium: 'Byzantium', seljuk: 'Seljuks', trade: 'Agreements', nobles: 'Nobles' };
-// The Noble boards (Daniel Hartsig, 18 Dec 2026): a grid of slots a power, one
-// board for all the minors; no picture. KEEP IN SYNC with games/cos/nobles.py.
+// The Noble boards (Daniel Hartsig, 18 and 24 Dec 2026): a grid of slots a power, no
+// picture; 'nobles-minors' is the one all the minors shared before, shown where it was
+// used. KEEP IN SYNC with games/cos/nobles.py.
 const MAJORS = ['jerusalem', 'antioch', 'artoquids', 'fatimids', 'byzantium', 'seljuk'];
-const NOB = { cols: 3, w: 300, h: 230, slots: { major: 12, minors: 18 }, head: 96 };
+const NOB = { cols: 3, w: 300, h: 230, slots: { byzantium: 15, antioch: 7, fatimids: 10, seljuk: 10, artoquids: 6, jerusalem: 6 }, minor: 6, shared: 18, head: 96 };
+const SHARED = 'nobles-minors';
 const isNobles = (b) => typeof b === 'string' && b.startsWith('nobles-');
-const boardTabs = () => TABS.filter(t => t !== 'nobles').concat(MAJORS.map(p => `nobles-${p}`), ['nobles-minors']);
+const boardTabs = () => TABS.filter(t => t !== 'nobles').concat(nobleBoards());
+const nobleBoards = () => [...MAJORS, ...MINOR_IDS].map(p => `nobles-${p}`)
+  .concat(S && (S.tab === SHARED || Object.keys(nobles()[SHARED] || {}).length || S.pieces.some(m => m.b === SHARED)) ? [SHARED] : []);
 const boardLabel = (t) => TAB_LABEL[t] || _def.boards[t]?.name || t;
 const REACH = { major: 40, minor: 17 };     // a location's radius, for snapping and names
 
@@ -39,16 +43,17 @@ function svg(tag, attrs, parent) {
 
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/cos-board.json?v=6');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/cos-board.json?v=7');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('CoS board ' + r.status);
     _def = await r.json();
-    // the militia's caps: as many as the TTS module has of each (board.py _caps)
-    try { const c = await fetch('/castle/static/data/cos-caps.json?v=1'); _def.capsTts = c.ok ? await c.json() : {}; }
+    // how many the game has of the militia, the tokens and the religion markers (board.py _caps)
+    try { const c = await fetch('/castle/static/data/cos-caps.json?v=2'); _def.capsTts = c.ok ? await c.json() : {}; }
     catch (e) { _def.capsTts = {}; }
     _def.byLoc = Object.fromEntries(_def.locations.map(l => [l.id, l]));
     const geom = (name, n) => ({ name, virtual: 'nobles', slots: n, w: NOB.cols * NOB.w, h: Math.ceil(n / NOB.cols) * NOB.h });
-    MAJORS.forEach(p => { _def.boards[`nobles-${p}`] = geom(`${p === 'seljuk' ? 'Seljuks of Rum' : TAB_LABEL[p]}: nobles`, NOB.slots.major); });
-    _def.boards['nobles-minors'] = geom('Minor powers: nobles', NOB.slots.minors);
+    MAJORS.forEach(p => { _def.boards[`nobles-${p}`] = geom(`${p === 'seljuk' ? 'Seljuks of Rum' : TAB_LABEL[p]}: nobles`, NOB.slots[p]); });
+    MINOR_IDS.forEach(p => { _def.boards[`nobles-${p}`] = geom(`${MINOR_LABEL[p]}: nobles`, NOB.minor); });
+    _def.boards[SHARED] = geom('Minor powers: nobles', NOB.shared);
   }
   return _def;
 }
@@ -69,8 +74,15 @@ function nearLocation(x, y) {
 function slotAt(b, x, y) {
   const bd = _def.boards[b]; if (!bd || !bd.slots) return null;
   const k = Math.floor(y / NOB.h) * NOB.cols + Math.floor(x / NOB.w) + 1;
-  return k >= 1 && k <= bd.slots ? k : null;
+  return k >= 1 && k <= slotsOf(b) ? k : null;
 }
+// A board shows its slots, and any further one still in use (they were 12 a major until 24 Dec 2026)
+function slotsOf(b) {
+  const n = _def.boards[b].slots, shown = Math.ceil(n / NOB.cols);
+  const row = Math.max(0, ...S.pieces.filter(m => m.b === b).map(m => Math.ceil(m.y / NOB.h)));
+  return Math.max(n, ...Object.keys(nobles()[b] || {}).map(Number), row > shown ? row * NOB.cols : 0);
+}
+const boardH = (b) => (isNobles(b) ? Math.ceil(slotsOf(b) / NOB.cols) * NOB.h : _def.boards[b].h);
 function whereText(m) {
   if (isNobles(m.b)) {
     const k = slotAt(m.b, m.x, m.y), nb = k && nobles()[m.b]?.[k];
@@ -163,14 +175,14 @@ function showTab(tab) {
 }
 
 // The game's counters are not unlimited (Daniel Hartsig, 18 Dec 2026): one of each
-// counter of the sheets, 8 of each stack marker, the militia as in TTS (cos-caps.json). KEEP IN SYNC with board.py CAP_BY_GROUP.
-const CAP_BY_GROUP = { a1: 1, b1: 1, b2: 1, c1: 1, militia: 1, stacks: 8 };
+// counter of the sheets, 9 of each stack marker (8 for the land, 1 for its noble), the rest in cos-caps.json. KEEP IN SYNC with board.py CAP_BY_GROUP.
+const CAP_BY_GROUP = { a1: 1, b1: 1, b2: 1, c1: 1, militia: 1, stacks: 9 };
 let _capOf = null;
 function capOf(pid) {
   if (!_capOf) {
     _capOf = {};
     _def.groups.forEach(g => { const n = CAP_BY_GROUP[g.id]; if (n) g.p.forEach(p => { _capOf[p] = n; }); });
-    Object.entries((_def.capsTts || {}).militia || {}).forEach(([p, n]) => { if (p in _capOf && n > 0) _capOf[p] = n; });
+    Object.assign(_capOf, (_def.capsTts || {}).militia, (_def.capsTts || {}).tokens);
   }
   return _capOf[pid] ?? null;
 }
@@ -209,7 +221,7 @@ function renderBoard() {
   canvas.innerHTML = '';
   canvas.style.position = 'relative';
   const b = _def.boards[S.tab];
-  const vb = `0 0 ${b.w} ${b.h}`;
+  const vb = `0 0 ${b.w} ${boardH(S.tab)}`;
   const root = svg('svg', { class: 'pip-board-svg cos-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
     width: '100%', style: 'display:block;background:#e9dfc6;cursor:grab' }, canvas);
   const small = S.tab === 'map' && (canvas.clientWidth || 0) * (window.devicePixelRatio || 1) < 1800 && b.image.small;
@@ -258,8 +270,8 @@ function drawSlots() {
   if (!S || !S.view || !S.view.slots) return;
   const g = S.view.slots; g.innerHTML = '';
   const b = _def.boards[S.tab]; if (!b || !b.slots) return;
-  const st = nobles()[S.tab] || {};
-  for (let k = 1; k <= b.slots; k++) {
+  const st = nobles()[S.tab] || {}, minor = MINOR_IDS.includes(S.tab.slice(7));
+  for (let k = 1, n = slotsOf(S.tab); k <= n; k++) {
     const x = ((k - 1) % NOB.cols) * NOB.w, y = Math.floor((k - 1) / NOB.cols) * NOB.h;
     const nb = st[k];
     svg('rect', { x: x + 5, y: y + 5, width: NOB.w - 10, height: NOB.h - 10, rx: 10, class: `cos-slot${nb ? ' cos-slot-full' : ''}` }, g);
@@ -267,7 +279,7 @@ function drawSlots() {
     const t = (tx, ty, txt, cls, size) => { const e = svg('text', { x: tx, y: ty, class: cls, 'font-size': size }, g); e.textContent = txt; return e; };
     t(x + 16, y + 28, `${k}.`, 'cos-slot-n', 16);
     const nx = x + (k >= 10 ? 50 : 40);
-    if (!nb) { t(nx, y + 28, 'empty', 'cos-slot-empty', 15); continue; }
+    if (!nb) { t(nx, y + 28, minor && k > 3 ? 'if played as a major power' : 'empty', 'cos-slot-empty', 15); continue; }
     t(nx, y + 28, clip(nb.name.replace(/\s*\(P[^)]*\)\s*$/i, ''), 26), 'cos-slot-name', 17);
     const tot = totalsOf(nb);
     t(x + 16, y + 56, tot ? `P ${tot.P}   S ${tot.S}   T ${tot.T}` : 'no stats', 'cos-slot-stats', 19);
@@ -550,16 +562,17 @@ function renderExtra() {
 // ── the Noble boards: who sits where, the cards on them ─────────────────────
 function renderNobles(box, b, ro) {
   const st = nobles()[S.tab] || {};
-  const minors = S.tab === 'nobles-minors';
+  const minors = S.tab === SHARED;
   const open = new Set(S.nobOpen || []);
   const full = Object.keys(st).map(Number).sort((a, c) => a - c);
   const empty = []; for (let k = 1; k <= b.slots; k++) if (!st[k]) empty.push(k);
   const statIn = (pfx) => ['P', 'S', 'T'].map(k => `<label class="cos-nob-stat">${k}<input type="number" min="-20" max="20" step="1" data-${pfx}="${k}"></label>`).join('');
   const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
   box.innerHTML = `<div class="cos-nobles">
-    <div class="cos-nob-head"><label>Board <select id="cos-nob-board">${MAJORS.map(p => `nobles-${p}`).concat(['nobles-minors'])
+    <div class="cos-nob-head"><label>Board <select id="cos-nob-board">${nobleBoards()
       .map(t => `<option value="${t}"${t === S.tab ? ' selected' : ''}>${esc(_def.boards[t].name)}</option>`).join('')}</select></label>
       <span class="text-muted text-xs">A noble's units and econ go in its slot, under the line: pick them on the right, or send a piece here from the map.
+        The 9th copy of a stack marker goes there too, to mark the noble that holds that title.
         The stats are read from the card's name, like "Eastern Noble (P7 S5 T2)"; the numbers, when given, win.</span></div>
     ${full.map(k => { const nb = st[k], tot = totalsOf(nb);
       return `<details class="cos-nob" data-slot="${k}"${open.has(k) ? ' open' : ''}><summary><strong>${k}. ${esc(nb.name)}</strong>

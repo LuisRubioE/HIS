@@ -28,6 +28,16 @@
   "militia-slice81": 5,
   "militia-slice97": 3
  },
+ "tokens": {
+  "depletion": 120,
+  "devastation": 120,
+  "rel-armenian": 35,
+  "rel-latin": 35,
+  "rel-orthodox": 85,
+  "rel-shia": 55,
+  "rel-sunni": 85,
+  "unrest": 120
+ },
  "units_seen": {
   "a1-016": 4,
   "a1-019": 3,

@@ -112,7 +112,7 @@ def main(argv=None) -> int:
                 anyone(action="step", n=i)
             if t == 6:
                 anyone(action="offboard")
-                call(seat["byzantium"], "POST", f"{g}/cos/relations/year-end", params={"faction": "byzantium"})
+            call(seat["byzantium"], "POST", f"{g}/cos/relations/resolve", params={"faction": "byzantium"})
             return anyone(action="end_interim")
 
         def end_year():

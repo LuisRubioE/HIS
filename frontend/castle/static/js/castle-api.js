@@ -920,9 +920,9 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cos/relations${q}`, { ops });
   },
-  async cosRelationsYearEnd(gameId, faction = null) {
+  async cosRelationsResolve(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/cos/relations/year-end${q}`);
+    return _request('POST', `/games/${gameId}/cos/relations/resolve${q}`);
   },
   async cosRelationsBoard(gameId) {
     return _request('GET', `/games/${gameId}/cos/relations/board`);

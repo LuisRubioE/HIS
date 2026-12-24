@@ -77,7 +77,7 @@ def test_a_year_from_bids_to_the_next_new_year(new_game, db, player_api):
             api["antioch"]("POST", f"{url}/cos/year", json={"action": "step", "n": i})
         if t == 6:
             api["byzantium"]("POST", f"{url}/cos/year", json={"action": "offboard"})
-            api["byzantium"]("POST", f"{url}/cos/relations/year-end", params={"faction": "byzantium"})
+        api["byzantium"]("POST", f"{url}/cos/relations/resolve", params={"faction": "byzantium"})
         c = api["seljuk"]("POST", f"{url}/cos/year", json={"action": "end_interim"}).json()["cos"]
     assert c["stage"] == "year_end"
 

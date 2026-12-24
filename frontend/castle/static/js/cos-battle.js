@@ -55,7 +55,7 @@ export function cosBattleBusy() {
 async function locations() {
   if (S.locs) return S.locs;
   try {
-    const r = await fetch('/castle/static/data/cos-board.json?v=6');
+    const r = await fetch('/castle/static/data/cos-board.json?v=7');
     S.locs = r.ok ? (await r.json()).locations.map(l => l.name).sort() : [];
   } catch (e) { S.locs = []; }
   return S.locs;
@@ -161,7 +161,7 @@ function rolledHtml(r) {
       : g.empty ? ': no tactic on one side, no dice.' : `<ul>${sidesHtml(g.sides)}</ul>`}</li>`).join('')
     : sidesHtml(r.sides);
   return `<div class="cos-bt-result"><strong>The dice</strong><ul>${powers}</ul><ul>${sides}</ul>
-    ${groups ? '<p class="text-muted text-xs">Each pair fights on its own. Where two or three stacks face one, the damage is pooled: the receivers share the routs and the inflicter chooses where each shatter falls (provisional).</p>' : ''}
+    ${groups ? '<p class="text-muted text-xs">Each pair fights on its own. Where one stack faces two or three, it divides its results among them as it likes (Split Damage).</p>' : ''}
     <p class="text-muted text-xs">Receivers assign the routs (max 1 per committed unit); inflicters choose each shatter: rout a committed unit, shatter a routed one, steal 1/4 of the baggage econ, rout one in reserve, or try to capture a personality (advantage dice: E disbands, sword injures, all shields escape).</p></div>`;
 }
 

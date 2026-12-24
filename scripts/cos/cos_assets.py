@@ -114,8 +114,8 @@ for f in sorted(glob.glob(os.path.join(FA, 'Culture - *.png'))) + sorted(glob.gl
 
 GT = os.path.join(TTS, '03 Game Tokens')
 g = grp('tokens', 'Econ, depletion, unrest and other tokens')
-for b, s in (('Econ 1', 20), ('Econ 3', 22), ('Econ 5', 24), ('Econ 10', 26), ('Depletion 1', 26), ('Devastation 1', 26),
-             ('Unrest 1', 26), ('Invested', 28), ('Turn Token', 32), ('Bagdad Policy Token', 32)):
+for b, s in (('Econ 1', 20), ('Econ 3', 22), ('Econ 5', 24), ('Econ 10', 26), ('Depletion 1', 16), ('Devastation 1', 16),
+             ('Unrest 1', 16), ('Invested', 28), ('Turn Token', 32), ('Bagdad Policy Token', 32)):
     f = glob.glob(os.path.join(GT, b + '.*'))[0]
     add(g, slug(b.replace(' 1', '') if b.endswith(' 1') and not b.startswith('Econ') else b).replace('bagdad', 'baghdad'),
         b.replace('Bagdad', 'Baghdad'), [f], s)
@@ -151,6 +151,16 @@ for key, col, lab, name in (('byzantium', '#800001', 'B', 'Byzantine control'), 
                             ('jerusalem', '#0b4fd8', 'J', 'Jerusalem control'), ('fatimids', '#006401', 'F', 'Fatimid control'),
                             ('danishmends', '#5a5a5a', 'D', 'Danishmend control')):
     pieces[f'ctl-{key}'] = {'n': name, 'draw': {'bg': col, 'fg': '#fff', 't': lab}, 's': 16}; g['p'].append(f'ctl-{key}')
+# the other minors, in the colours of their flags in the TTS module (24 Dec 2026)
+for key, col, fg, lab, name in (('aleppo', '#c4161c', '#111', 'Al', 'Aleppo control'),
+                                ('damascus', '#151515', '#ffd21f', 'Da', 'Damascus control'),
+                                ('edessa', '#1c5b2b', '#ffd21f', 'Ed', 'Edessa control'),
+                                ('hethumids', '#f2c200', '#b3121d', 'He', "Het'umid control"),
+                                ('mosul', '#ffe14a', '#111', 'Mo', 'Mosul control'),
+                                ('rubenids', '#fafafa', '#b3121d', 'Ru', 'Rubenid control'),
+                                ('tripoli', '#b3121d', '#fff', 'Tr', 'Tripoli control'),
+                                ('vasilids', '#22408f', '#fff', 'Va', 'Vasilid control')):
+    pieces[f'ctl-{key}'] = {'n': name, 'draw': {'bg': col, 'fg': fg, 't': lab}, 's': 16}; g['p'].append(f'ctl-{key}')
 for key, col, lab, name in (('venice', '#b8860b', 'V', 'Venetian Quarter'), ('genoa', '#c0392b', 'G', 'Genoese Quarter'),
                             ('pisa', '#1f6fb2', 'P', 'Pisan Quarter')):
     pieces[f'iq-{key}'] = {'n': name, 'draw': {'bg': '#f6f0dc', 'fg': col, 't': lab, 'ring': col}, 's': 26}; g['p'].append(f'iq-{key}')

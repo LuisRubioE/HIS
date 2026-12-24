@@ -92,8 +92,8 @@ def test_local_trade():
     assert [(r["id"], r["base"], len(r["minus"])) for r in t["rows"]] == [
         ("jerusalem", 6, 0), ("acre", 2, 2), ("hebron", 2, 0), ("tiberias", 2, 0), ("ceasarea", 0, 1)]
     assert t["gross"] == 9 and t["capital_held"]
-    # Feudal Economy: trade income is halved, rounded up; Byzantium's is not
-    assert t["total"] == 5 and t["halved"] == "Feudal Economy"
+    # Feudal Economy: all but the capital's DV is halved, 4 + 5 / 2, rounded up; Byzantium's is not
+    assert t["whole"] == 4 and t["total"] == 7 and t["halved"] == "Feudal Economy"
     assert C.local_trade(gv, "byzantium")["total"] == C.local_trade(gv, "byzantium")["gross"]
     hebron = B.location("hebron")
     _add(gv, "devastation", hebron["x"] + 4, hebron["y"] + 4)
@@ -129,7 +129,7 @@ def test_developed_is_a_plus_one_tile_and_trade_may_go_below_zero():
         _add(gv, ("devastation", "unrest")[k % 2], jer["x"] - 8 + 3 * (k % 5), jer["y"] + 6 + 2 * (k // 5))
     t = C.local_trade(gv, "jerusalem", besieged=["acre", "hebron", "tiberias"])
     assert row(t, "jerusalem")["net"] == 3 + 1 + 2 + 1 - 10 and t["gross"] == -3 - 1      # and Ceasarea's quarter
-    assert t["total"] == -2                       # a loss is halved too (Daniel Hartsig, 4 Dec 2026)
+    assert t["total"] == 4 - 4                     # 4 of the capital's DV, and -8 halved ("even if negative")
 
 
 def test_harvest():
@@ -167,7 +167,7 @@ def test_the_routes(new_game, db, player_api):
     ctl = lambda api, f, ok=True, **b: api("POST", f"/games/{gid}/cos/control", params={"faction": f}, json=b, ok=ok)
     v = jer("GET", f"/games/{gid}/cos/control").json()
     assert v["locations"]["hazart"]["owner"] == "aleppo" and v["trade"]["jerusalem"]["gross"] == 9
-    assert v["trade"]["jerusalem"]["total"] == 5                  # Feudal Economy: halved, rounded up
+    assert v["trade"]["jerusalem"]["total"] == 7                  # Feudal Economy: 4 + 5 / 2, rounded up
     v = ctl(ant, "antioch", action="set", location="hazart", what="owner", value="antioch").json()
     assert v["locations"]["hazart"]["owner"] == "antioch" and v["powers"]["antioch"]["locations"] == 16
     assert ctl(ant, "antioch", ok=False, action="set", location="hazart", what="owner",
@@ -176,7 +176,7 @@ def test_the_routes(new_game, db, player_api):
     before = gv["cos"]["treasury"]["jerusalem"]
     v = ctl(jer, "jerusalem", action="trade", besieged=["tiberias"]).json()
     gv = jer("GET", f"/games/{gid}").json()["game_variables"]
-    assert gv["cos"]["treasury"]["jerusalem"] == before + 4 and v["trade_done"] == ["jerusalem"]   # 7 halved
+    assert gv["cos"]["treasury"]["jerusalem"] == before + 6 and v["trade_done"] == ["jerusalem"]   # 4 + 3 / 2
     assert ctl(jer, "jerusalem", ok=False, action="trade").status_code == 400            # once a year
     # a Local Trade below 0 that the treasury cannot pay: 0 and civil war
     api_ant = ant

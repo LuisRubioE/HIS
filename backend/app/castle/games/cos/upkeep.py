@@ -39,6 +39,7 @@ WAGE_RATES = {"army": 1, "siege": 1, "naval": 5, "depots": 5, "embassies": 5}
 WAGE_LABEL = {"army": "army unit", "siege": "siege weapon", "naval": "naval unit", "depots": "depot",
               "embassies": "embassy"}
 TREASURY_ONLY = ("depots", "embassies")
+FEUDAL = ("jerusalem", "antioch")
 TRADE_RATES = {"imports": 1, "exports": 2, "pilgrims": 3}
 MAX = 999
 
@@ -90,8 +91,10 @@ def attrition_text(stack: str, a: dict) -> str:
 
 # ── wages ───────────────────────────────────────────────────────────────────
 def wages(counts: Dict[str, int], unpaid: Optional[Dict[str, int]] = None, baggage: int = 0,
-          treasury: int = 0) -> dict:
-    """Pay Wages/Maintenance for one power. ``counts`` are what it has,
+          treasury: int = 0, power: Optional[str] = None) -> dict:
+    """Pay Wages/Maintenance for one power. A Feudal economy (Jerusalem, Antioch)
+    pays only its mercenary units, naval units, depots and embassies (faction
+    boards v20261201): it counts only those. ``counts`` are what it has,
     ``unpaid`` what it leaves unpaid, ``baggage`` the econ the stacks pay from
     their baggage or local draws; the treasury pays the rest."""
     counts = {k: _n((counts or {}).get(k), f"Number of {WAGE_LABEL[k]}s") for k in WAGE_RATES}
@@ -100,6 +103,9 @@ def wages(counts: Dict[str, int], unpaid: Optional[Dict[str, int]] = None, bagga
     for k in WAGE_RATES:
         if unpaid[k] > counts[k]:
             raise ValueError(f"More unpaid {WAGE_LABEL[k]}s than there are")
+    feudal = power in FEUDAL
+    if feudal and counts["siege"]:
+        raise ValueError("A Feudal economy pays no siege weapons: count only mercenary units, naval units, depots and embassies")
     rows, bill, units_bill = [], 0, 0
     for k, rate in WAGE_RATES.items():
         paid = counts[k] - unpaid[k]
@@ -108,7 +114,7 @@ def wages(counts: Dict[str, int], unpaid: Optional[Dict[str, int]] = None, bagga
         if k not in TREASURY_ONLY:
             units_bill += cost
         lost = unpaid[k] / 2
-        rows.append({"kind": k, "label": WAGE_LABEL[k], "rate": rate, "count": counts[k], "unpaid": unpaid[k],
+        rows.append({"kind": k, "label": "mercenary unit" if feudal and k == "army" else WAGE_LABEL[k], "rate": rate, "count": counts[k], "unpaid": unpaid[k],
                      "paid": paid, "cost": cost, "lose_low": ceil(lost), "lose_high": ceil(lost)})
     if baggage > units_bill:
         raise ValueError(f"Baggage and local draws pay only the units ({units_bill} econ): "
@@ -136,23 +142,17 @@ def wages_lines(name: str, w: dict, before: int, after: int) -> List[str]:
 
 
 # ── foreign trade ───────────────────────────────────────────────────────────
-def foreign_trade(imports: int = 0, exports: int = 0, pilgrims: int = 0, bonus: int = 0,
-                  power: Optional[str] = None) -> dict:
-    """Foreign Trade; ``power`` halves it for the Feudal and Nomad economies
-    ("Trade income is halved", faction boards; rounded up)."""
-    from .control import HALF_TRADE, halve_trade
+def foreign_trade(imports: int = 0, exports: int = 0, pilgrims: int = 0, bonus: int = 0) -> dict:
+    """Foreign Trade: every economy collects it whole (the Feudal and Nomad ones
+    halve only the income of their Regional Centers: Guidebook v20270101, boards v20261201)."""
     v = {"imports": _n(imports, "Import agreements"), "exports": _n(exports, "Export agreements"),
          "pilgrims": _n(pilgrims, "Pilgrimage sites matched by a pilgrim import"),
          "bonus": _n(bonus, "Route bonuses")}
     parts = {k: v[k] * r for k, r in TRADE_RATES.items()}
-    gross = sum(parts.values()) + v["bonus"]
-    total = halve_trade(power, gross) if power else gross
-    return {**v, "parts": parts, "gross": gross, "total": total,
-            "halved": HALF_TRADE.get(power) if total != gross else None}
+    return {**v, "parts": parts, "total": sum(parts.values()) + v["bonus"]}
 
 
 def foreign_line(name: str, t: dict, before: int, after: int) -> str:
     bits = [f"{_plural(t['imports'], 'import')} × 1", f"{_plural(t['exports'], 'export')} × 2",
             f"{_plural(t['pilgrims'], 'pilgrimage')} × 3", f"route bonuses {t['bonus']}"]
-    half = f"; {t['gross']} halved by its {t['halved']}, rounded up" if t.get("halved") else ""
-    return f"{name} collects Foreign Trade: {t['total']} econ ({before} → {after}): {', '.join(bits)}{half}"
+    return f"{name} collects Foreign Trade: {t['total']} econ ({before} → {after}): {', '.join(bits)}"

@@ -9,17 +9,21 @@ const alert = (m) => toast(m, 'notice');
 // a relation means: the caps from rivalries and religions, friend or foe, the
 // aggression allowed, truce, trade, alliance, reactions
 // (castle/games/cos/relations.py). Changes go one by one through
-// POST /cos/relations; the year's checks are rolled by the server (2d6).
+// POST /cos/relations; every interim the server rolls the checks (2d6).
 
 let S = null;   // { gid, ctx, game, key, board, sel: [a, b], effects, saving, last }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (v) => v == null ? '' : v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0';
-// A pair's checks (Daniel Hartsig, 18 Dec 2026): {n: drm, up: drm, down: drm}; an older
-// game's number is a neutral check with that modifier.
-const CHECK = { n: ['neutral', '↕'], up: ['increase', '↑'], down: ['decrease', '↓'] };
-const checksOf = (st, a, o) => { const v = ((st.checks || {})[a] || {})[o]; return v == null ? {} : typeof v === 'number' ? { n: v } : v; };
-const checkText = (c) => Object.entries(c).map(([k, d]) => `${CHECK[k][1]}${d ? fmt(d) : ''}`).join(' ');
+// A power's check on another: one net modifier (Daniel Hartsig, 24 Dec 2026). The three
+// kinds of a game of 18 to 24 December add up, as relations.py checks_of does.
+const checkOf = (st, a, o) => {
+  const v = ((st.checks || {})[a] || {})[o];
+  if (v == null || typeof v === 'number') return v ?? null;
+  const k = Object.keys(v);
+  return k.length ? k.reduce((n, x) => n + v[x], 0) + ('up' in v ? 1 : 0) - ('down' in v ? 1 : 0) : null;
+};
+const checkText = (n) => `✓${n ? fmt(n) : ''}`;
 const pairKey = (a, b) => [a, b].sort().join('|');
 const GROUP_LABEL = { major: 'Major powers', minor: 'Minor powers', intervening: 'Intervening powers', religion: 'Religions' };
 
@@ -33,7 +37,7 @@ export async function renderCosRelations(game, ctx) {
   if (!game || game.game_type_code !== 'cos') { host.hidden = true; host.innerHTML = ''; S = null; return; }
   host.hidden = false;
   const gv = game.game_variables || {};
-  const key = JSON.stringify([gv.cos_rel || null, (gv.cos || {}).rel_year_end ?? null, game.current_turn]);
+  const key = JSON.stringify([gv.cos_rel || null, (gv.cos || {}).rel_resolved || null, (gv.cos || {}).stage || null, game.current_turn, (gv.cos || {}).turn_in_year ?? null]);
   if (!S || S.gid !== game.id) {
     S = { gid: game.id, ctx, game, key: null, board: null, sel: null, effects: null, saving: 0, last: null, open: false };
     host.innerHTML = `<details class="cos-rel" id="cos-rel-details"><summary>Relationship Board</summary>
@@ -62,37 +66,37 @@ async function refresh() {
   if (S.sel) await showCell(...S.sel);
 }
 
-// ── above the table: the legend, the checks waiting, the year's end ─────────
+// ── above the table: the legend, the checks waiting, their roll ─────────────
 function renderTop() {
   const box = document.getElementById('cos-rel-top');
   const b = S.board, ro = S.ctx.readOnly();
   const L = (x) => b.labels[x] || x;
   const checks = [];
   for (const [a, row] of Object.entries(b.state.checks || {}))
-    for (const o of Object.keys(row)) { const c = checksOf(b.state, a, o); if (Object.keys(c).length) checks.push(`${L(a)} → ${L(o)} ${checkText(c)}`); }
-  const order = b.state.check_order || ['n', 'up', 'down'];
-  const orders = [['n', 'up', 'down'], ['n', 'down', 'up'], ['up', 'down', 'n'], ['down', 'up', 'n'], ['up', 'n', 'down'], ['down', 'n', 'up']];
+    for (const o of Object.keys(row)) { const c = checkOf(b.state, a, o); if (c != null) checks.push(`${L(a)} → ${L(o)}${c ? ` ${fmt(c)}` : ''}`); }
   box.innerHTML = `
     <div class="cos-rel-legend">
       <span class="cos-rel-v v2">+2</span><span class="cos-rel-v v1">+1</span><span class="cos-rel-v v0">0</span><span class="cos-rel-v vm1">−1</span><span class="cos-rel-v vm2">−2</span>
-      <span>T truce (its timer in turns) · A allied · V vassal (♛ overlord) · checks: ↕ neutral, ↑ increase, ↓ decrease (with their modifiers) · a red frame: over its limit</span>
+      <span>T truce (its timer in turns) · A allied · V vassal (♛ overlord) · ✓ a check, with its modifier · a red frame: over its limit</span>
     </div>
-    <div class="cos-rel-checks">${checks.length ? `Checks to roll at the year's end: ${checks.map(esc).join('; ')}` : 'No checks on the board.'}
-      <label class="text-xs" title="A pair with several checks rolls them one after the other, in this order (provisional: the designer is to settle it)">Order ${ro ? esc(order.map(k => CHECK[k][0]).join(', '))
-        : `<select id="cos-rel-order">${orders.map(o => `<option value="${o.join(',')}"${o.join() === order.join() ? ' selected' : ''}>${o.map(k => CHECK[k][0]).join(', ')}</option>`).join('')}</select>`}</label>
-      ${ro ? '' : b.year_end_done
-        ? '<span class="text-muted"> · This year\'s relations are resolved.</span>'
-        : ' <button class="btn-ghost btn-sm" id="cos-rel-yearend" title="Interim of turn 6: the automatic checks with the caliphs and the vassals are added, every check is rolled (2d6)">Resolve the year\'s end</button>'}
+    <div class="cos-rel-checks">${checks.length ? `Checks to roll: ${checks.map(esc).join('; ')}` : 'No checks on the board.'}
+      ${ro ? '' : !b.interim ? '<span class="text-muted">They are rolled in the interim, after the Bureaucratic Upkeep.</span>'
+        : b.resolved ? '<span class="text-muted">The relations of this interim are resolved.</span>'
+        : S.asking ? `<span class="cos-rel-ask">Roll every check now (2d6)? Once an interim. <button class="btn-primary btn-sm" id="cos-rel-resolve">Roll</button>
+            <button class="btn-ghost btn-sm" id="cos-rel-notyet">Not yet</button></span>`
+        : '<button class="btn-ghost btn-sm" id="cos-rel-ask" title="Every interim, after the Bureaucratic Upkeep: 2d6 + the relation + the modifiers">Resolve the relations</button>'}
     </div>`;
-  const ord = box.querySelector('#cos-rel-order');
-  if (ord) ord.onchange = () => send([{ op: 'check_order', order: ord.value.split(',') }]);
-  const ye = box.querySelector('#cos-rel-yearend');
-  if (ye) ye.onclick = async () => {
-    if (!confirm('Resolve the relations of the year\'s end? Truces count down and every check is rolled (2d6). This is done once a year.')) return;
-    ye.disabled = true;
+  const ask = (v) => () => { S.asking = v; renderTop(); };
+  const a1 = box.querySelector('#cos-rel-ask'), a0 = box.querySelector('#cos-rel-notyet');
+  if (a1) a1.onclick = ask(true);
+  if (a0) a0.onclick = ask(false);
+  const go = box.querySelector('#cos-rel-resolve');
+  if (go) go.onclick = async () => {
+    go.disabled = true;
+    S.asking = false;
     S.saving++;
     try {
-      const r = await S.ctx.api.cosRelationsYearEnd(S.gid, S.ctx.faction());
+      const r = await S.ctx.api.cosRelationsResolve(S.gid, S.ctx.faction());
       S.last = r.lines || [];
     } catch (e) { alert(e.message || e); }
     finally { S.saving--; }
@@ -116,13 +120,13 @@ function cellHtml(a, o) {
   const k = pairKey(a, o);
   const tr = (st.status || {})[k];
   const bond = (st.bonds || {})[k];
-  const chk = checksOf(st, a, o);
+  const chk = checkOf(st, a, o);
   const cap = ((b.caps || {})[a] || {})[o];
   const over = v != null && cap != null && v > cap;
   const marks = [];
   if (tr) marks.push(tr.kind === 'expiring' ? 'T0' : `T${tr.left}`);
   if (bond) marks.push(bond.kind === 'ally' ? 'A' : bond.overlord === a ? '♛' : 'V');
-  if (Object.keys(chk).length) marks.push(checkText(chk));
+  if (chk != null) marks.push(checkText(chk));
   const cls = v == null ? 'none' : v >= 0 ? `v${v}` : `vm${-v}`;
   const sel = S.sel && S.sel[0] === a && S.sel[1] === o;
   const title = `${b.labels[a]} – ${b.labels[o]}: ${v == null ? 'no relations yet' : fmt(v)}${cap != null && cap < 2 ? ` (limit ${fmt(cap)})` : ''}`;
@@ -169,7 +173,7 @@ function renderCell() {
   const L = (x) => b.labels[x] || x;
   const ro = S.ctx.readOnly();
   const bothPowers = b.rows.includes(o);
-  const chk = checksOf(b.state, a, o);
+  const chk = checkOf(b.state, a, o);
   const tr = (b.state.status || {})[pairKey(a, o)] || null;
   const rows = [
     ['Relation', e.value == null ? 'none yet' : fmt(e.value)],
@@ -186,11 +190,10 @@ function renderCell() {
     ${(e.notes || []).length ? `<ul class="cos-rel-notes">${e.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     ${ro ? '' : `<div class="cos-rel-ctl">
       <span>Set:</span>${[-2, -1, 0, 1, 2].map(v => `<button class="btn-ghost btn-sm${e.value === v ? ' active' : ''}" data-set="${v}">${fmt(v)}</button>`).join('')}
-      <div class="cos-rel-chk">${Object.entries(CHECK).map(([k, [name, sym]]) => `<span class="cos-rel-chk1" title="${k === 'n' ? 'The relation may go up or down' : k === 'up' ? 'The relation stays or goes up' : 'The relation stays or goes down'}">
-        ${sym} ${name} check${k in chk ? ` <strong>${chk[k] ? fmt(chk[k]) : '±0'}</strong>
-          <button class="btn-ghost btn-sm" data-chk="${k}" data-d="1" title="Die roll modifier +1">+1</button><button class="btn-ghost btn-sm" data-chk="${k}" data-d="-1" title="Die roll modifier −1">−1</button>
-          <button class="btn-ghost btn-sm" data-unchk="${k}" title="Take this check off">✕</button>`
-          : ` <button class="btn-ghost btn-sm" data-chk="${k}" data-d="0">Place</button>`}</span>`).join('')}</div>
+      <div class="cos-rel-chk"><span class="cos-rel-chk1" title="Rolled once in the next interim: 2d6 + the relation + the modifiers. +1 for each check to improve, −1 for each check to degrade">
+        Check: <strong>${chk == null ? 'none' : chk ? fmt(chk) : '0'}</strong>
+        <button class="btn-ghost btn-sm" data-chk="1">Check to improve (+1)</button><button class="btn-ghost btn-sm" data-chk="-1">Check to degrade (−1)</button>
+        ${chk == null ? '<button class="btn-ghost btn-sm" data-chk="0">Neutral check</button>' : '<button class="btn-ghost btn-sm" data-unchk title="Take the check off">✕</button>'}</span></div>
       ${bothPowers ? `<label>Truce <select data-act="truce">
           <option value="">none</option><option value="truce"${tr ? ' selected' : ''}>truce</option></select></label>
         <label title="The truce timer: it ticks down at the end of every interim and the truce ends when it runs out (6 = one year)">timer <input type="number" min="1" max="60" data-act="left" value="${tr?.left || 6}"></label>
@@ -202,8 +205,8 @@ function renderCell() {
   box.querySelector('[data-act=close]').onclick = () => { S.sel = null; box.hidden = true; renderTable(); };
   if (ro) return;
   box.querySelectorAll('[data-set]').forEach(btn => btn.onclick = () => send([{ op: 'set', a, b: o, v: Number(btn.dataset.set) }]));
-  box.querySelectorAll('[data-chk]').forEach(btn => btn.onclick = () => send([{ op: 'check', a, b: o, t: btn.dataset.chk, d: Number(btn.dataset.d) }]));
-  box.querySelectorAll('[data-unchk]').forEach(btn => btn.onclick = () => send([{ op: 'uncheck', a, b: o, t: btn.dataset.unchk }]));
+  box.querySelectorAll('[data-chk]').forEach(btn => btn.onclick = () => send([{ op: 'check', a, b: o, d: Number(btn.dataset.chk) }]));
+  box.querySelectorAll('[data-unchk]').forEach(btn => btn.onclick = () => send([{ op: 'uncheck', a, b: o }]));
   const tsel = box.querySelector('select[data-act=truce]');
   if (tsel) {
     const left = box.querySelector('input[data-act=left]');

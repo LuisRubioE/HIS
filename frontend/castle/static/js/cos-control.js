@@ -56,7 +56,7 @@ export async function renderCosControl(game, ctx) {
 
 // Mirrors control.local_trade: the capital earns DV + 1, and 2 more as a
 // regional centre when not besieged; a besieged centre earns nothing. A +1
-// tile on the location (no build tokens left on it) makes it Developed.
+// tile on the location (no build tokens left on it) is a Public Works.
 const isDev = (r) => r.centre && (r.developed_tile || S.developed.has(r.id));
 function tradeNet(r) {
   const bes = r.centre && S.besieged.has(r.id);
@@ -65,14 +65,14 @@ function tradeNet(r) {
   return base - r.minus.length + (isDev(r) ? 1 : 0);
 }
 
-// Faction boards: "Trade income is halved" (Feudal Economy: Jerusalem, Antioch;
-// Nomad Economy: the Seljuks), rounded up; a loss is not halved. Mirrors
-// control.halve_trade.
+// Faction boards: "Regional Center trade income is halved" (Feudal Economy: Jerusalem,
+// Antioch; Nomad Economy: the Seljuks): all but the capital's DV, below 0 too, rounded
+// up. Mirrors control.local_trade.
 const HALF_TRADE = { jerusalem: 'Feudal Economy', antioch: 'Feudal Economy', seljuk: 'Nomad Economy' };
 const tradeGross = (t) => t.rows.reduce((a, r) => a + tradeNet(r), 0);     // may be below 0 (Daniel Hartsig)
 function tradeTotal(t) {
   const g = tradeGross(t);
-  return HALF_TRADE[t.power] && g > 0 ? Math.ceil(g / 2) : g;
+  return HALF_TRADE[t.power] ? t.whole + Math.ceil((g - t.whole) / 2) : g;
 }
 
 function html(ctx) {
@@ -105,16 +105,16 @@ function tradeHtml(p) {
   const lines = t.rows.map(r => `<li data-id="${esc(r.id)}">${esc(r.name)}: ${r.capital ? `DV ${r.dv} +1 capital, +2 centre` : r.centre ? '2' : 'not a centre'}
       ${r.minus.length ? ` −${r.minus.length} (${esc(r.minus.join(', '))})` : ''}
       ${r.centre ? `<label class="text-xs"><input type="checkbox" class="cos-ctl-bes" ${S.besieged.has(r.id) ? 'checked' : ''}> besieged</label>
-      ${r.developed_tile ? '<span class="text-xs">developed (+1 tile on the map)</span>'
-        : `<label class="text-xs" title="Developed: a +1 marker on the location's DV. CASTLE sees a +1 tile placed at the lower right of the location; tick it if the tile is elsewhere">
-          <input type="checkbox" class="cos-ctl-dev" ${S.developed.has(r.id) ? 'checked' : ''}> developed (+1)</label>${r.developing ? ' <span class="text-xs text-muted">(+1 tile under build tokens: not yet)</span>' : ''}`}` : ''}
+      ${r.developed_tile ? '<span class="text-xs">Public Works (+1 tile on the map)</span>'
+        : `<label class="text-xs" title="Public Works: a +1 marker on the location's DV. CASTLE sees a +1 tile placed at the lower right of the location; tick it if the tile is elsewhere">
+          <input type="checkbox" class="cos-ctl-dev" ${S.developed.has(r.id) ? 'checked' : ''}> Public Works (+1)</label>${r.developing ? ' <span class="text-xs text-muted">(+1 tile under build tokens: not yet)</span>' : ''}`}` : ''}
       → <strong>${tradeNet(r)}</strong></li>`).join('');
   return `<div class="cos-ctl-box"><strong>Your Local Trade</strong> <span class="text-muted text-xs">(Interim Turn 3: the capital earns its DV + 1;
-      each owned regional centre not besieged, the capital too, 2; −1 per Italian Quarter, devastation and unrest in your locations; +1 if Developed.
+      each owned regional centre not besieged, the capital too, 2; −1 per Italian Quarter, devastation and unrest in your locations; +1 per Public Works.
       As on the faction board's Finances. It may be below 0: a treasury that cannot pay stops at 0 and the power suffers Civil War)</span>
     ${t.capital_held ? '' : `<p class="text-xs"><strong>Your capital is not yours:</strong> it earns nothing.</p>`}
     <ul class="cos-ctl-list">${lines || '<li>No regional centre</li>'}</ul>
-    ${HALF_TRADE[p] && tradeGross(t) > 0 ? `<p class="text-xs">${tradeGross(t)} econ, halved by your ${HALF_TRADE[p]} (rounded up): <strong>${tradeTotal(t)}</strong>. Your harvest never produces econ.</p>` : ''}
+    ${HALF_TRADE[p] ? `<p class="text-xs">Your ${HALF_TRADE[p]} halves all but the capital's DV (rounded up): ${t.whole} + ${tradeGross(t) - t.whole} / 2 = <strong>${tradeTotal(t)}</strong>. Your harvest never produces econ.</p>` : ''}
     <button class="btn-primary btn-sm" id="cos-ctl-trade" ${done ? 'disabled' : ''}>${done ? 'Collected this year' : tradeTotal(t) < 0 ? `Pay ${-tradeTotal(t)} econ of Local Trade from the treasury` : `Collect ${tradeTotal(t)} econ into the treasury`}</button></div>`;
 }
 

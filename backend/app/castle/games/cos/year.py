@@ -123,6 +123,8 @@ INTERIM_COMMON = [
     "Move All Convoys (1d10 on land, 3d10 on water; the ruling player may call one movement event each)",
     "Replenish Stockpiles: desertion, foraging, stabilize, off-board supply, on-board supply",
     "Bureaucratic Upkeep: each player gains 5 CP (done by CASTLE) and may refresh council tokens for 5 CP each",
+    "Resolve Relations: every check on the Relationship Board is rolled once, 2d6 + the relation + its modifiers "
+    "(rolled by CASTLE with the button on that board)",
 ]
 INTERIM_SEASON = {
     1: ["Recruit (check the Agreement Board for bonuses): disband captured NPP nobles; titles and nobles; "
@@ -134,8 +136,9 @@ INTERIM_SEASON = {
         "Prepare for Trade: tally next turn's trade income"],
     3: ["Contract and Expand Routes on the Agreement Board, right to left",
         "Local Trade: the capital earns its DV + 1, and it and each owned unbesieged regional center 2; −1 per "
-        "Italian Quarter, devastation and unrest in owned locations; +1 per Developed (a +1 tile on its DV); it may "
-        "be below 0; halved for the Feudal and Nomad economies (counted and collected in the Map control panel)",
+        "Italian Quarter, devastation and unrest in owned locations; +1 per Public Works (a +1 tile on its DV); it may "
+        "be below 0; the Feudal and Nomad economies halve all but the capital's DV (counted and collected in the Map "
+        "control panel)",
         "Foreign Trade: 1× each import, 2× each export, 3× each pilgrimage site per matching pilgrim import, "
         "plus route bonuses",
         "Strengthen Routes: complete routes gain a +1 marker (max two)"],
@@ -143,22 +146,25 @@ INTERIM_SEASON = {
         "Despawn NPPs not in a Holy War stack, a siege, an event or an allied stack",
         "Return to the Fields: major powers may disband units freely; militia kept add Poor Harvest tokens",
         "Pay Wages/Maintenance: 1 econ per army unit and siege weapon, 5 per naval unit; 5 per depot and "
-        "embassy; half of the unpaid are disbanded"],
+        "embassy; the Feudal economies pay only mercenary and naval units, depots and embassies; half of the unpaid "
+        "are disbanded"],
     5: ["Weather: the ruling player places 3 + 3 Good Harvest tokens, then 3 + 3 Poor Harvest tokens",
         "Harvest: tokens cancel 1:1; 2+ Poor: 2 devastation and 2 unrest; no Poor: remove all depletion; "
         "Good: each owned unbesieged location gives 1 econ (never to the Feudal and Nomad economies); 2+ Good: remove 2 devastation and 2 unrest"],
     6: ["Discard this year's events (those with a timer stay; resolved unique events leave play)",
         "Populate: return this year's turn-track units; each player converts a location's religion; "
         "mercenaries to each theater",
-        "Off-board Support: (1d10−5)×10 for Byzantium and the Fatimids, (1d10−5)×5 for the others "
-        "(rolled by CASTLE with the button below)",
-        "Relations: resolve the year end on the Relationship Board (alliances, caliphs, checks)",
+        "Off-board Support: (2d6−8)×10 for Byzantium and the Fatimids, (1d6−3)×10 for the others "
+        "(rolled by CASTLE with the button below); a power may instead recruit, or disband, a unit next to its "
+        "peripheral areas for every 5 econ gained, or owed",
+        "Relations: major powers may remove alliances (a check to degrade with each); the checks to degrade with the "
+        "caliphs and the major vassals are placed by CASTLE when the interim ends, for the next interim",
         "Fervor at War!: initiate that religion's Holy War"],
 }
 INTERIM_ADVANCE = "Advance Player Turn: the next dominant player (done by CASTLE)"
 YEAR_END_ADVANCE = ("Check for Victory, then Advance Player Turn: the power with the most VP over 20 wins "
                     "(done by CASTLE when the interim ends)")
-OFFBOARD = {"byzantium": 10, "fatimids": 10}       # (1d10 - 5) x this; 5 for the others
+OFFBOARD = {"byzantium": (2, 8), "fatimids": (2, 8)}     # (this many d6 - this) x 10; (1, 3) for the others
 
 
 def interim_steps(t: int) -> List[str]:
@@ -634,7 +640,7 @@ def toggle_step(gv: dict, i: int) -> Tuple[List[str], bool]:
     """Tick (or untick) a step of the interim, for everyone to see."""
     cos = _cos(gv)
     _need(cos, "interim")
-    steps = interim_steps(int(cos.get("turn_in_year") or 1))
+    steps = cos.get("interim_steps") or interim_steps(int(cos.get("turn_in_year") or 1))    # as the interim began
     if not isinstance(i, int) or not 0 <= i < len(steps):
         raise ValueError("No such step")
     done = list(cos.get("interim_done") or [])
@@ -644,8 +650,8 @@ def toggle_step(gv: dict, i: int) -> Tuple[List[str], bool]:
 
 
 def offboard(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str], Dict[str, dict]]:
-    """Year End, Off-board Support: (1d10 - 5) x 10 for Byzantium and the
-    Fatimids, x 5 for the others, into each major power's treasury. A treasury
+    """Year End, Off-board Support: (2d6 - 8) x 10 for Byzantium and the
+    Fatimids, (1d6 - 3) x 10 for the others (Guidebook v20270101), into each major power's treasury. A treasury
     cannot go below 0: a power that owes more than it holds goes to 0 and
     suffers CIVIL WAR (Daniel Hartsig, 4 Dec 2026)."""
     cos = _cos(gv)
@@ -657,15 +663,17 @@ def offboard(gv: dict, dice: Callable[[int, int], List[int]]) -> Tuple[List[str]
     tr = cos.setdefault("treasury", {})
     out, lines = {}, []
     for f in COS.ORDER:
-        d = int(dice(1, 10)[0])
-        amount = (d - 5) * OFFBOARD.get(f, 5)
+        n, less = OFFBOARD.get(f, (1, 3))
+        rolled = [int(x) for x in dice(n, 6)]
+        d = sum(rolled)
+        amount = (d - less) * 10
         before = int(tr.get(f) or 0)
         after = max(0, before + amount)
         tr[f] = after
         owed = max(0, -(before + amount))
-        out[f] = {"die": d, "amount": amount, "before": before, "after": after, "owed": owed,
+        out[f] = {"die": d, "dice": rolled, "amount": amount, "before": before, "after": after, "owed": owed,
                   "civil_war": bool(owed)}
-        lines.append(f"{_label(f)} {d}: {amount:+d} econ ({before} → {after})" + (f", {owed} short" if owed else ""))
+        lines.append(f"{_label(f)} {'+'.join(map(str, rolled))}: {amount:+d} econ ({before} → {after})" + (f", {owed} short" if owed else ""))
     cos["offboard_done"] = True
     war = [f"{_label(f)} cannot pay {v['owed']} econ: the treasury stops at 0 and {_label(f)} suffers CIVIL WAR "
            "(Guidebook, Civil War: resolve it on the board)" for f, v in out.items() if v["owed"]]

@@ -1,15 +1,15 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=136';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=137';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=172';
 import { renderIeMap, ieBusy } from './ie-map.js?v=34';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
-import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
+import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=5';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=10';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=11';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=3';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=7';
-import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=4';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=8';
+import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=5';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=5';
 import { renderTmDice } from './tm-dice.js?v=4';
@@ -11192,7 +11192,11 @@ function _formatLogEntryText(e) {
       const ls = (d.lines || []).map(esc).join('; ');
       return `🤝 ${d.faction ? `${f(d.faction)}: ` : ''}${ls || 'no change'}${d.more ? ` and ${d.more} more` : ''}`;
     }
-    case 'cos_relations_year_end': {
+    case 'cos_relations_resolved': {
+      const ls = (d.lines || []).map(esc).join('; ');
+      return `🤝 Relations resolved, turn ${d.turn ?? '?'}: ${(d.rolls || []).length} checks rolled (2d6). ${ls || 'Nothing changed.'} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+    }
+    case 'cos_relations_year_end': {      // once a year, until 24 Dec 2026
       const ls = (d.lines || []).map(esc).join('; ');
       return `🤝 The year's end, relations: ${(d.rolls || []).length} checks rolled (2d6). ${ls || 'Nothing changed.'} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
     }

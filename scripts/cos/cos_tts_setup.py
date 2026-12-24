@@ -30,7 +30,7 @@ How a TTS object is read
   draws all the copies with one picture: when the save has a picture more than
   once, the next copy takes a look-alike counter of the catalogue (one the
   module has no picture of, so a repeat, not another counter), if one is left.
-  Stack markers: at most 8 of each.
+  Stack markers: at most 8 of each on these boards (the 9th tags its noble).
 """
 import hashlib
 import json
@@ -52,12 +52,15 @@ PDF_W = 3.91        # table units per unit of scale, Custom_PDF
 MATCH = 0.002       # catalogue picture: mean square difference at 32 x 32
 LOOKALIKE = 0.012   # a repeat of the same counter on the sheets, at 32 x 32
 UNIT_GROUPS = ("a1", "b1", "b2", "c1", "militia")
-STACK_CAP = 8
+STACK_CAP = 8       # on the map and the power boards; the 9th is on a Noble board
+# Not read from the save: 20 of each a player, and the religion markers up to the WIN
+# box of the Religious VP track (Daniel Hartsig, 24 Dec 2026; no cap for the minor religions)
+TOKEN_CAPS = {"depletion": 120, "devastation": 120, "unrest": 120, "rel-armenian": 35, "rel-latin": 35,
+              "rel-orthodox": 85, "rel-shia": 55, "rel-sunni": 85}
 
 # Pictures of the module the catalogue draws rather than shows (TTS folder
 # "Archive/02 Factions": "<power> Flag", "Religions", "<city> Quarter Token").
-# ctl-<npp> pieces the catalogue does not have yet are written all the same:
-# set_up_1110 leaves out a piece the catalogue does not know.
+# A piece the catalogue does not know is written all the same: set_up_1110 leaves it out.
 KNOWN_BY_HASH = {   # the first 16 hex digits of sha1(picture address) -> catalogue piece
     "b7aab07df0c0307d": "ctl-antioch", "c63a6c7a4c0ba3ec": "ctl-byzantium", "fa3fad24de41feb4": "ctl-fatimids",
     "c63322ab58bf9a18": "ctl-jerusalem", "907cae560a2ac055": "ctl-artoquids", "9b6616a44850d8f8": "ctl-seljuk",
@@ -345,6 +348,7 @@ def main():
 
     # the copies of each counter in the save, for the caps of the pieces
     caps = {"militia": {p: copies[p] for p in sorted(copies) if group.get(p) == "militia"},
+            "tokens": TOKEN_CAPS,
             "units_seen": {p: copies[p] for p in sorted(copies)
                            if group.get(p) in UNIT_GROUPS and group.get(p) != "militia" and copies[p] > 1}}
     with open(os.path.join(repo, "frontend/castle/static/data/cos-caps.json"), "w", encoding="utf-8") as fh:

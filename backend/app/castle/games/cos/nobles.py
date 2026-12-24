@@ -1,4 +1,4 @@
-"""Castles of Sand: the Noble boards, one per major power and one for the minors.
+"""Castles of Sand: the Noble boards, one per power.
 
 On the table (and in TTS) a Noble card is played in front of its player, the
 cards that change it (faction cards, title cards, events assigned to it) go
@@ -12,7 +12,9 @@ Each board is a grid of slots. A slot holds a noble: its name, its printed
 stats (P, S, T; a "Null" noble has none) and the adjustments, each a card's name
 and what it adds; the page shows the totals. The units and econ are ordinary
 pieces of the boards (board.py), placed on a Noble board inside the slot's
-frame: the board ids are "nobles-<power>" and "nobles-minors".
+frame: the board ids are "nobles-<power>". The 9th copy of a stack marker goes
+there too: it tags the noble that holds that title. Until 24 December 2026 all the
+minors shared one board, "nobles-minors": it stays for the games that used it.
 
 Nothing is enforced: the players keep it as they keep the table.
 
@@ -23,15 +25,17 @@ State: game_variables.cos_nobles = {board id: {slot number (str): slot}}
 import re
 from typing import Dict, List, Optional, Tuple
 
+from . import relations as RELATIONS
 from . import setup as COS
 
 KEY = "cos_nobles"
 STATS = ("P", "S", "T")
 COLS, SLOT_W, SLOT_H = 3, 300, 230
-# "an upper limit of nobles for each player - 3 + their maximum number of titles
-# before they autowin + the rare occasional noble granted by an event". The title
-# count is not settled here yet: 12 slots a major, 18 for all the minors together.
-SLOTS = {"major": 12, "minors": 18}
+# 3 nobles + the most titles before the power wins (Daniel Hartsig, 24 Dec 2026). A
+# minor has 3, and 6 when it is played as a major power.
+SLOTS = {"byzantium": 15, "antioch": 7, "fatimids": 10, "seljuk": 10, "artoquids": 6, "jerusalem": 6}
+MINOR_SLOTS = 6
+SHARED, SHARED_SLOTS = "nobles-minors", 18
 _STAT = re.compile(r"P\s*([+-]?\d+)\s*S\s*([+-]?\d+)\s*T\s*([+-]?\d+)", re.I)
 
 
@@ -39,8 +43,10 @@ def boards() -> Dict[str, dict]:
     """The Noble boards, as board.py's definition lists boards (no picture)."""
     out = {}
     for p in COS.ORDER:
-        out[f"nobles-{p}"] = _geom(f"{COS.LABELS[p]}: nobles", SLOTS["major"])
-    out["nobles-minors"] = _geom("Minor powers: nobles", SLOTS["minors"])
+        out[f"nobles-{p}"] = _geom(f"{COS.LABELS[p]}: nobles", SLOTS[p])
+    for p in RELATIONS.MINORS:
+        out[f"nobles-{p}"] = _geom(f"{RELATIONS.LABELS[p]}: nobles", MINOR_SLOTS)
+    out[SHARED] = _geom("Minor powers: nobles", SHARED_SLOTS)
     return out
 
 
@@ -116,10 +122,11 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
             kind, b, n = op.get("op"), op.get("board"), op.get("slot")
             if b not in geo:
                 raise ValueError(f"No Noble board {b!r}")
-            if not isinstance(n, int) or not 1 <= n <= geo[b]["slots"]:
-                raise ValueError(f"No slot {n!r} on {geo[b]['name']}")
             slots = st.setdefault(b, {})
             cur = slots.get(str(n))
+            # a noble seated when the board had more slots (until 24 Dec 2026) keeps its place
+            if not isinstance(n, int) or not (1 <= n <= geo[b]["slots"] or cur):
+                raise ValueError(f"No slot {n!r} on {geo[b]['name']}")
             where = f"{geo[b]['name']}, slot {n}"
             if kind == "seat":
                 if cur:
@@ -128,7 +135,7 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
                 if not name:
                     raise ValueError("Name the noble")
                 owner = op.get("owner") or None
-                if b == "nobles-minors" and owner is not None and not isinstance(owner, str):
+                if b == SHARED and owner is not None and not isinstance(owner, str):
                     raise ValueError("Bad owner")
                 slots[str(n)] = {"name": name, "base": _stats(op.get("stats"), name, False),
                                  "owner": (owner or "")[:40] or None, "mods": [], "note": ""}

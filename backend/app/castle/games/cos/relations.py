@@ -18,13 +18,12 @@ State: game_variables.cos_rel =
    "status": {"a|b": {"kind": "truce", "left": n}},   n: the truce timer, in turns
                                                  ("expiring" is an old game's 0)
    "bonds":  {"a|b": {"kind": "ally"} | {"kind": "vassal", "overlord": a}},
-   "checks": {power: {other: {kind: drm}}},      the checks to roll at the year's end
-   "check_order": ["n", "up", "down"]}            the order a pair's checks are rolled in
-A pair may have one check of each kind (Daniel Hartsig, 18 Dec 2026): "n" a
-neutral check (the relation may go up or down), "up" a check to increase it (it
-stays or goes up), "down" a check to decrease it (it stays or goes down); each
-accrues die roll modifiers. An older game's net marker (an int) is a neutral
-check with that modifier.
+   "checks": {power: {other: drm}}}              the checks to roll in the next interim
+A power has at most one check on another, with one net modifier: +1 for each
+check to improve, -1 for each check to degrade, 0 for a neutral check. Every
+check is rolled once, in each interim after the Bureaucratic Upkeep (Guidebook
+v20270101 and Daniel Hartsig, 24 Dec 2026). Games of 18 to 24 December kept up to
+three checks on a pair ({"n": drm, "up": drm, "down": drm}): checks_of adds them up.
 The 1110 values are the workbook's (relations_1110.json).
 """
 import copy
@@ -289,32 +288,35 @@ def _fmt(v) -> str:
     return "—" if v is None else (f"+{v}" if v > 0 else str(v))
 
 
-CHECK_KINDS = {"n": "neutral", "up": "increase", "down": "decrease"}
-CHECK_ORDER = ["n", "up", "down"]      # provisional: Daniel Hartsig is to settle the order
-
-
-def checks_of(st: dict, a: str, b: str) -> Dict[str, int]:
-    """A pair's checks, {kind: drm}; an older game's int is a neutral check."""
+def checks_of(st: dict, a: str, b: str) -> Optional[int]:
+    """The net modifier of a's check on b, None without a check. The three kinds
+    of an older game add up: their modifiers, +1 for the check to increase and
+    -1 for the check to decrease."""
     v = ((st.get("checks") or {}).get(a) or {}).get(b)
-    if v is None:
-        return {}
-    if isinstance(v, int):
-        return {"n": v}
-    return {k: int(d) for k, d in v.items() if k in CHECK_KINDS}
+    if v is None or isinstance(v, int):
+        return v
+    v = {k: int(d) for k, d in v.items() if k in ("n", "up", "down")}
+    return sum(v.values()) + ("up" in v) - ("down" in v) if v else None
 
 
-def _check_text(kind: str, drm: int) -> str:
-    return f"{CHECK_KINDS[kind]} check" + (f" {drm:+d}" if drm else "")
+CHECK_NAME = {1: "a check to improve", 0: "a neutral check", -1: "a check to degrade"}
+
+
+def _check(st: dict, a: str, b: str, d: int) -> int:
+    """Place a's check on b, or add d to the one there; its net modifier."""
+    net = (checks_of(st, a, b) or 0) + d
+    st["checks"].setdefault(a, {})[b] = net
+    return net
 
 
 def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
     """Apply changes to a copy of the board; return (state, journal lines, refusals).
 
       {"op": "set",    "a": power, "b": other, "v": -2..2}
-      {"op": "check",  "a": power, "b": other, "t": "n"|"up"|"down", "d": +1 | 0 | -1}
-                                     place that check (if not there) and add d to its modifier
-      {"op": "uncheck","a": power, "b": other, "t": kind or None}  take that check (or all) off
-      {"op": "check_order", "order": ["n", "up", "down"] in any order}
+      {"op": "check",  "a": power, "b": other, "d": +1 | 0 | -1}
+                                     a check to improve, neutral or to degrade: place the
+                                     marker (if not there) and add d to its modifier
+      {"op": "uncheck","a": power, "b": other}      take the check off
       {"op": "truce",  "a": power, "b": other, "kind": "truce"|"expiring"|None, "left": n}
       {"op": "bond",   "a": power, "b": other, "kind": "ally"|"vassal"|None, "overlord": a|b}
     """
@@ -327,13 +329,6 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
             if not isinstance(op, dict):
                 raise ValueError("Bad operation")
             kind, a, b = op.get("op"), op.get("a"), op.get("b")
-            if kind == "check_order":
-                order = op.get("order")
-                if not isinstance(order, list) or sorted(order) != sorted(CHECK_KINDS):
-                    raise ValueError("The order lists n, up and down once each")
-                st["check_order"] = list(order)
-                lines.append("A pair's checks are rolled in this order: " + ", ".join(CHECK_KINDS[k] for k in order))
-                continue
             if a not in POWERS:
                 raise ValueError(f"{a!r} has no relations to change")
             if b not in EVERYONE or b == a:
@@ -344,29 +339,15 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
                     raise ValueError("A relation is -2 to +2")
                 _set(st, a, b, v, lines)
             elif kind == "check":
-                t = op.get("t") or "n"
                 d = op.get("d", 0)
-                if t not in CHECK_KINDS:
-                    raise ValueError("A check is neutral (n), to increase (up) or to decrease (down)")
-                if d not in (1, 0, -1):
-                    raise ValueError("A modifier is added +1 or -1 at a time")
-                cur = checks_of(st, a, b)
-                cur[t] = cur.get(t, 0) + d
-                st["checks"].setdefault(a, {})[b] = cur
-                lines.append(f"{label(a)} checks relations with {label(b)}: {_check_text(t, cur[t])}")
+                if isinstance(d, bool) or d not in (1, 0, -1):
+                    raise ValueError("A check is to improve (+1), neutral (0) or to degrade (-1)")
+                net = _check(st, a, b, d)
+                lines.append(f"{label(a)} checks relations with {label(b)}: {CHECK_NAME[d]} (modifier {_fmt(net)})")
             elif kind == "uncheck":
-                t = op.get("t")
-                cur = checks_of(st, a, b)
-                gone = [k for k in cur if t in (None, k)]
-                for k in gone:
-                    cur.pop(k)
-                if cur:
-                    st["checks"].setdefault(a, {})[b] = cur
-                else:
-                    st["checks"].get(a, {}).pop(b, None)
-                if gone:
-                    lines.append(f"{label(a)}: the {' and '.join(CHECK_KINDS[k] for k in gone)} check on {label(b)} "
-                                 f"{'is' if len(gone) == 1 else 'are'} taken off")
+                if checks_of(st, a, b) is not None:
+                    st["checks"][a].pop(b)
+                    lines.append(f"{label(a)}: the check on {label(b)} is taken off")
             elif kind == "truce":
                 if b not in POWERS:
                     raise ValueError("Truces are between powers")
@@ -412,7 +393,7 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
     return st, lines, refused
 
 
-# ── the year's end (Guidebook, Interim, Year End, Relations) ─────────────────
+# ── the interim (Guidebook, Interim: Resolve Relations; Year End, Relations) ──
 
 def outcome(total: int, current: int) -> int:
     """How far a check moves a relation: 9-12 +1, 13+ +2, 2-4 -1, 1 or less -2;
@@ -462,44 +443,43 @@ def long_peace(gv: dict) -> List[str]:
     return lines
 
 
-def year_end(gv: dict, roll2d6) -> Tuple[dict, List[str], List[dict]]:
-    """The interim of turn 6: the automatic checks are added (Shia and Sunni
-    majors with their caliph, majors with their major-power vassals), then
-    every check is rolled: 2d6 + the relation + the markers. ``roll2d6(why)``
-    returns the two dice. (Truce timers tick in every interim: advance_timers.)"""
+def resolve(gv: dict, roll2d6) -> Tuple[dict, List[str], List[dict]]:
+    """Resolve Relations, in every interim after the Bureaucratic Upkeep: each
+    check is rolled once, 2d6 + the relation + its net modifier, and taken off.
+    ``roll2d6(why)`` returns the two dice."""
     st = copy.deepcopy(state(gv))
     lines, rolls = [], []
-    def add_neutral(x, y, drm):
-        cur = checks_of(st, x, y)
-        cur["n"] = cur.get("n", 0) + drm
-        st["checks"].setdefault(x, {})[y] = cur
-    for maj, cal in CALIPH_OF.items():
-        add_neutral(maj, cal, -1)
-    for key, bond in st["bonds"].items():
-        if bond.get("kind") == "vassal":
-            a, b = key.split("|")
-            if a in MAJORS and b in MAJORS:
-                ov = bond["overlord"]
-                add_neutral(ov, b if ov == a else a, -1)
-    order = st.get("check_order") or CHECK_ORDER
     for a in POWERS:
         for b in sorted(st["checks"].get(a) or {}):
-            pending = checks_of(st, a, b)
-            for t in [k for k in order if k in pending]:
-                mods = pending[t]
-                cur = get(st, a, b)
-                if cur is None:
-                    continue
-                dice = list(roll2d6(f"CoS relations check {a}-{b}"))
-                total = sum(dice) + cur + mods
-                step = outcome(total, cur)
-                step = max(step, 0) if t == "up" else min(step, 0) if t == "down" else step
-                new = max(-2, min(2, cur + step))
-                rolls.append({"a": a, "b": b, "kind": t, "dice": dice, "current": cur, "mods": mods, "total": total, "new": new})
-                how = f"{CHECK_KINDS[t]} check: {dice[0]}+{dice[1]}{cur:+d}{mods:+d} = {total}"
-                if new != cur:
-                    _set(st, a, b, new, lines, how)
-                else:
-                    lines.append(f"{label(a)}–{label(b)} stays {_fmt(cur)} ({how})")
+            mods, cur = checks_of(st, a, b), get(st, a, b)
+            if mods is None or cur is None:
+                continue
+            dice = list(roll2d6(f"CoS relations check {a}-{b}"))
+            total = sum(dice) + cur + mods
+            new = max(-2, min(2, cur + outcome(total, cur)))
+            rolls.append({"a": a, "b": b, "dice": dice, "current": cur, "mods": mods, "total": total, "new": new})
+            how = f"{dice[0]}+{dice[1]}{cur:+d}{mods:+d} = {total}"
+            if new != cur:
+                _set(st, a, b, new, lines, how)
+            else:
+                lines.append(f"{label(a)}–{label(b)} stays {_fmt(cur)} ({how})")
     st["checks"] = {}
+    st.pop("check_order", None)          # an older game's order of the three kinds
     return st, lines, rolls
+
+
+def year_end_checks(gv: dict) -> List[str]:
+    """Year End, Relations: a check to degrade between each Shia and Sunni major
+    and its caliph, and between each major and its major-power vassals. They are
+    placed after this interim's checks are rolled, so the next interim rolls them."""
+    st = copy.deepcopy(state(gv))
+    todo = list(CALIPH_OF.items())
+    for key, bond in sorted(st["bonds"].items()):
+        a, b = key.split("|")
+        if bond.get("kind") == "vassal" and a in MAJORS and b in MAJORS:
+            ov = bond["overlord"]
+            todo.append((ov, b if ov == a else a))
+    for a, b in todo:
+        _check(st, a, b, -1)
+    gv[KEY] = st
+    return ["Year End, checks to degrade for the next interim: " + ", ".join(f"{label(a)}–{label(b)}" for a, b in todo)]

@@ -118,8 +118,8 @@ def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):
                     api["antioch"]("POST", f"{url}/cos/year", json={"action": "step", "n": i})
                 if t == 6:
                     api["byzantium"]("POST", f"{url}/cos/year", json={"action": "offboard"})
-                    r = api["byzantium"]("POST", f"{url}/cos/relations/year-end", params={"faction": "byzantium"})
-                    assert r.status_code == 200, r.text
+                r = api["byzantium"]("POST", f"{url}/cos/relations/resolve", params={"faction": "byzantium"})
+                assert r.status_code == 200, r.text
                 if len(played) >= YEARS and turn >= 12 and t == 2 and not win:
                     # Jerusalem holds its 4th title: the WIN box of its campaign track
                     api["jerusalem"]("POST", f"{url}/cos/vp", params={"faction": "jerusalem"},

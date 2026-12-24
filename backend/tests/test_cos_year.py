@@ -1,5 +1,7 @@
 """Castles of Sand: the year — secret bids, order picks, face-down Main Events,
 the player phases and interims (castle/games/cos/year.py)."""
+import pytest
+
 from app.castle import models as cm
 from app.castle.games.cos import year as YEAR
 from app.castle.games.cos import setup as COS
@@ -23,19 +25,19 @@ def test_a_whole_year(new_game, db, player_api):
     no = lambda f, **b: api[f]("POST", f"/games/{gid}/cos/year", params={"faction": f}, json=b, ok=False)
     cos = api["jerusalem"]("GET", f"/games/{gid}").json()["game_variables"]["cos"]
     assert cos["stage"] == "bid" and cos["order"] == ORDER
-    assert cos["cp"] == {"jerusalem": 11, "antioch": 11, "artoquids": 11, "fatimids": 2, "byzantium": 5, "seljuk": 13}
+    assert cos["cp"] == {"jerusalem": 12, "antioch": 11, "artoquids": 10, "fatimids": 2, "byzantium": 5, "seljuk": 12}
 
     # the sets' opening choice comes before the bids
     for f, ids in (cos.get("offers") or {}).items():
         api[f]("POST", f"/games/{gid}/cos/keep-offer", params={"faction": f}, json={"keep": ids[0]})
 
-    # CP by hand (a card's cost, a gain): Jerusalem 11 + 10, Byzantium 5 + 6
+    # CP by hand (a card's cost, a gain): Jerusalem 12 + 10, Byzantium 5 + 6
     y("jerusalem", action="cp", n=10, why="test")
     y("byzantium", action="cp", n=6)
     assert no("seljuk", action="cp", n=-14).status_code == 400
 
     # the bids are secret until all are in
-    assert no("jerusalem", action="bid", n=22).status_code == 400
+    assert no("jerusalem", action="bid", n=23).status_code == 400
     r = y("jerusalem", action="bid", n=7).json()
     assert r["mine"]["bid"] == 7 and r["cos"]["bids_in"] == ["jerusalem"]
     gv = api["antioch"]("GET", f"/games/{gid}").json()["game_variables"]
@@ -50,7 +52,7 @@ def test_a_whole_year(new_game, db, player_api):
     r = y("seljuk", action="bid", n=0).json()
     c = r["cos"]
     assert c["stage"] == "order" and c["bids"]["jerusalem"] == 7 and c["bids"]["byzantium"] == 5
-    assert c["cp"]["jerusalem"] == 14 and c["cp"]["byzantium"] == 6
+    assert c["cp"]["jerusalem"] == 15 and c["cp"]["byzantium"] == 6
     assert c["picks"]["queue"] == ["jerusalem", "byzantium", "antioch", "artoquids", "fatimids", "seljuk"]
     db.expire_all()
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_bid").count() == 7
@@ -77,7 +79,7 @@ def test_a_whole_year(new_game, db, player_api):
         assert r["mine"]["main"]["name"] == cards[0].card.name
     c = r["cos"]
     assert c["stage"] == "player" and c["dominant"] == c["active"] == "jerusalem" and c["turn_in_year"] == 1
-    assert c["cp"]["jerusalem"] == 14 + chosen["jerusalem"].card.ops_value // 2           # Feudal Economy: half
+    assert c["cp"]["jerusalem"] == 15 + chosen["jerusalem"].card.ops_value // 2           # Feudal Economy: half
     assert "cos_secret" not in api["byzantium"]("GET", f"/games/{gid}").json()["game_variables"]
     bad = _main_cards(db, gid, "jerusalem")
     assert no("jerusalem", action="main", card=bad[-1].id).status_code == 400          # not at this stage
@@ -309,13 +311,18 @@ def test_off_board_support():
     gv = {"cos": {"order": list(ORDER), "cp": {f: 0 for f in ORDER}, "stage": "interim", "turn_in_year": 6,
                   "treasury": {"jerusalem": 60, "antioch": 60, "artoquids": 60, "fatimids": 100, "byzantium": 10,
                                "seljuk": 80}}}
-    rolls = iter([10, 5, 1, 7, 1, 6])                       # in the order of the powers
-    lines, res = YEAR.offboard(gv, lambda c, s: [next(rolls)])
-    assert res["jerusalem"]["amount"] == 25 and res["antioch"]["amount"] == 0
-    assert res["artoquids"]["amount"] == -20 and res["fatimids"]["amount"] == 20       # x10
+    # (2d6 - 8) x 10 for Byzantium and the Fatimids, (1d6 - 3) x 10 for the others (Guidebook v20270101)
+    rolls = iter([[6], [3], [1], [6, 4], [3, 1], [4]])      # in the order of the powers
+    def dice(n, sides):
+        r = next(rolls)
+        assert (len(r), sides) == (n, 6)
+        return r
+    lines, res = YEAR.offboard(gv, dice)
+    assert res["jerusalem"]["amount"] == 30 and res["antioch"]["amount"] == 0
+    assert res["artoquids"]["amount"] == -20 and res["fatimids"]["amount"] == 20
     # owing more than it holds: the treasury stops at 0 and the power suffers civil war
-    assert res["byzantium"] == {"die": 1, "amount": -40, "before": 10, "after": 0, "owed": 30, "civil_war": True}
-    assert gv["cos"]["treasury"]["seljuk"] == 85 and "30 short" in lines[0]
+    assert res["byzantium"] == {"die": 4, "dice": [3, 1], "amount": -40, "before": 10, "after": 0, "owed": 30, "civil_war": True}
+    assert gv["cos"]["treasury"]["seljuk"] == 90 and "30 short" in lines[0]
     assert len(lines) == 2 and "Byzantium cannot pay 30" in lines[1] and "CIVIL WAR" in lines[1]
     try:
         YEAR.offboard(gv, lambda c, s: [5])
@@ -359,3 +366,14 @@ def test_neutralizing_an_event():
     gv["cos"]["cp"]["jerusalem"] = 23
     YEAR.neutralize(gv, "jerusalem", "cp", 3)              # always 20 (Command Points: nullify a Main Event)
     assert gv["cos"]["cp"]["jerusalem"] == 3
+
+
+def test_a_game_in_the_middle_of_an_interim_keeps_its_own_steps():
+    """A step added to the interim later does not move the ticks of a game that
+    is in one: its list is the one it was given."""
+    old = ["one", "two", "End of the interim"]
+    gv = {"cos": {"order": list(ORDER), "stage": "interim", "turn_in_year": 2, "interim_steps": old}}
+    assert YEAR.toggle_step(gv, 1) == (["Done: two"], True)
+    assert gv["cos"]["interim_steps"] == old and gv["cos"]["interim_done"] == [1]
+    with pytest.raises(ValueError):
+        YEAR.toggle_step(gv, 7)
