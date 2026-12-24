@@ -138,7 +138,10 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   const act = (o, args) => run(() => api.ieAction(gameId, o.kind, args || o.args, faction), o.label);
   // IE-2b: the influence actions, one row per kind (ie-influence.js); the rest as buttons
   const inf = influenceRows(menu.options || [], act);
-  const rest = (menu.options || []).filter(o => !inf.taken.has(o) && o.kind !== 'end_choice');
+  // (a negotiated peace has its form, with the terms, in the war's box above)
+  const deal = !!box.querySelector('.ie-war-negotiate');
+  const rest = (menu.options || []).filter(o => !inf.taken.has(o) && o.kind !== 'end_choice'
+    && !(deal && o.kind === 'war_end' && (o.args || {}).how === 'negotiated'));
   const ok = rest.filter(o => o.ok);
   const no = rest.filter(o => !o.ok).concat(inf.refused);
 

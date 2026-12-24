@@ -24,6 +24,13 @@ def seated(game) -> List[str]:
             and (p.status or "confirmed") == "confirmed"]
 
 
+# what the step of a battle asks for, in words (the battle's own names are codes)
+STEP = {"att": "the attack", "def": "the defence", "decl_att": "the attack", "decl_def": "the defence", "victor": "the added loss",
+        "recoil": "the added loss", "loss_att": "the attacker's losses", "loss_def": "the defender's losses",
+        "retreat": "the retreat", "advance": "the advance", "intercept": "the interception", "avoid": "avoiding battle",
+        "mines_choice": "the mines' losses", "mine_losses": "the mines' losses"}
+
+
 def _place(sid) -> str:
     from . import control
     b = control.real()
@@ -56,7 +63,7 @@ def battle(game, title: str) -> Optional[dict]:
             who = None
         side = "attacker" if who and who == st.get("attacker") else "defender"
         return {"phase": title, "who": [who or "moderator"],
-                "what": f"The land battle in {_place(st.get('dfn'))}: the {side}'s answer ({step}, 18.1)"}
+                "what": f"The land battle in {_place(st.get('dfn'))}: the {side}'s answer ({STEP.get(step, step)}, 18.1)"}
     nb = gv.get("ie_naval")
     if isinstance(nb, dict) and nb.get("step") not in (None, "done"):
         from . import naval_db
@@ -65,7 +72,7 @@ def battle(game, title: str) -> Optional[dict]:
         except Exception:      # noqa: BLE001
             who = None
         return {"phase": title, "who": [who or "moderator"],
-                "what": f"The naval battle in {_place(nb.get('space'))}: {SEQ.label(who) if who else 'the moderator'}'s answer ({nb.get('step')}, 19.0)"}
+                "what": f"The naval battle in {_place(nb.get('space'))}: {SEQ.label(who) if who else 'the moderator'}'s answer ({STEP.get(nb.get('step'), nb.get('step'))}, 19.0)"}
     return None
 
 
