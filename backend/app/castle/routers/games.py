@@ -508,8 +508,10 @@ def get_game_log(
     # Determine the requesting user's factions (can have multiple)
     my_factions = {p.faction for p in game.players if p.user_id == current_user.id and p.faction}
     is_mod = "moderator" in my_factions
-    # Redact card names from draw_card entries the user didn't draw themselves
-    _SECRET_TYPES = {"draw_card"}
+    # Card names only those who held the card may read: who drew it, who gave and who got it, and the
+    # owner of a settlement whose resource lies face down (TM 16.6). The page writes "a card" for all.
+    _SECRET_TYPES = {"draw_card": ("faction",), "give_card": ("from_faction", "to_faction"),
+                     "colony_refill": ("faction",)}
     result = []
     from ..rng import SEAL_LOG_TYPES, seal_public
     hide_seal = current_user.role != his_models.UserRole.admin and not seal_public()   # rollout gate: commitments only, never seeds
@@ -523,9 +525,11 @@ def get_game_log(
             if "to_user_id" in d or "to_faction" in d:
                 entry = _log_copy(entry, {k: v for k, v in d.items() if k not in ("to_user_id", "to_faction")})
         if entry.action_type in _SECRET_TYPES and not is_mod:
-            entry_faction = (entry.action_data or {}).get("faction")
-            if entry_faction not in my_factions:
-                data = dict(entry.action_data or {})
+            data = dict(entry.action_data or {})
+            may = {data.get(k) for k in _SECRET_TYPES[entry.action_type]}
+            if entry.action_type == "colony_refill" and data.get("owner_faction"):
+                may = {data["owner_faction"]}                # whoever pressed the button is not its owner
+            if not my_factions & may:
                 data.pop("card_name", None)
                 data.pop("card_natural_id", None)
                 entry = _log_copy(entry, data)

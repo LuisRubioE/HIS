@@ -129,13 +129,13 @@ def test_a_repaired_game_matches_a_correct_one(broken_game, new_game, admin_api,
 
 
 def test_starting_hand_follows_the_setup_table(broken_game, admin_api, db):
-    """IE's browser works hand sizes out from the boards (UK 4 at the start):
-    the starting hand still follows the set-up table (UK 3), and the hand size
-    for the next turns is left as the browser set it."""
+    """IE: the starting hand follows the set-up table (UK 4: India Stable, 33.2.2)
+    whatever the hand size says, and the size is then what the map gives."""
     g = broken_game("ie")
-    admin_api("PATCH", f"/games/{g['id']}/variables", json={"hand_sizes": {"uk": 4}})
+    _players(db, g["id"])["uk"].cards_next_turn = 1
+    db.commit()
     _repair(admin_api, g["id"], True)
     db.expire_all()
     uk = _players(db, g["id"])["uk"]
-    assert _in_hand(db, g["id"], uk.id) == 1 + 3        # home card + the set-up's 3
+    assert _in_hand(db, g["id"], uk.id) == 1 + 4        # home card + the set-up's 4
     assert uk.cards_next_turn == 4
