@@ -410,7 +410,7 @@
 "no neutral: highest stability",
 "most VP among the neutrals",
 "If the {0} wins now (2.2.2): {1}{2}.",
-"If the Great War ends after GW turn 5 (2.2.3): {0} ({1}). {2}",
+"If the Great War ends after GW turn 5 (2.2.3): {0} ({1}).",
 "Set the VP track to the computed VP",
 "Moderator; once no National Goal is secret (the track is public). Undo reverts it.",
 "VP track: {0}",

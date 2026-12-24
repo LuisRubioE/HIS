@@ -411,7 +411,7 @@
 "no neutral: highest stability":"ningún neutral: la mayor estabilidad",
 "most VP among the neutrals":"más PV entre los neutrales",
 "If the {0} wins now (2.2.2): {1}{2}.":"Si gana ahora la {0} (2.2.2): {1}{2}.",
-"If the Great War ends after GW turn 5 (2.2.3): {0} ({1}). {2}":"Si la Gran Guerra termina tras el turno 5 de la GW (2.2.3): {0} ({1}). {2}",
+"If the Great War ends after GW turn 5 (2.2.3): {0} ({1}).":"Si la Gran Guerra termina tras el turno 5 de la GW (2.2.3): {0} ({1}).",
 "Set the VP track to the computed VP":"Poner la pista de PV en los PV calculados",
 "Moderator; once no National Goal is secret (the track is public). Undo reverts it.":"Moderador; cuando ya no quede ningún objetivo nacional secreto (la pista es pública). Deshacer lo revierte.",
 "VP track: {0}":"Pista de PV: {0}",

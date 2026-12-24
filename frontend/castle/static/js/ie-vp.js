@@ -74,8 +74,8 @@ export async function renderIeVp(host, game, ctx) {
     .map(p => `${esc(NAME[p])} ${v.auto_victory[p].keys}/${v.auto_victory[p].need}`).join(' · ')}${auto.length ? ` — <strong>reached by ${auto.map(p => esc(NAME[p])).join(', ')}</strong>` : ''}</p>`;
   if (v.gw) {
     const t5 = v.gw.turn5;
-    h += `<p class="text-xs text-muted">If the Great War ends after GW turn 5 (2.2.3): ${t5.winners.map(p => esc(NAME[p])).join(', ') || '—'} (${t5.by === 'stability' ? 'no neutral: highest stability' : 'most VP among the neutrals'}).
-      ${Object.entries(v.gw.if_won).map(([a, r]) => `If the ${SIDE[a]} wins now (2.2.2): ${r.winners.map(p => esc(NAME[p])).join(', ') || '—'}${GW_BY[r.by] ? ` (${GW_BY[r.by](r.bonus > 0 ? `+${r.bonus}` : `${r.bonus}`.replace('-', '−'))})` : ''}.`).join(' ')}</p>`;
+    h += `<p class="text-xs text-muted">If the Great War ends after GW turn 5 (2.2.3): ${t5.winners.map(p => esc(NAME[p])).join(', ') || '—'} (${t5.by === 'stability' ? 'no neutral: highest stability' : 'most VP among the neutrals'}).</p>
+      ${Object.entries(v.gw.if_won).map(([a, r]) => `<p class="text-xs text-muted">If the ${SIDE[a]} wins now (2.2.2): ${r.winners.map(p => esc(NAME[p])).join(', ') || '—'}${GW_BY[r.by] ? ` (${GW_BY[r.by](r.bonus > 0 ? `+${r.bonus}` : `${r.bonus}`.replace('-', '−'))})` : ''}.</p>`).join('')}`;
   }
   h += `<div class="pip-vp-grid">${ORDER.map(p => card(p, v.powers[p])).join('')}</div>`;
   if (v.can_apply) h += `<div class="tm-row" style="margin-top:.5rem"><button type="button" class="btn-secondary btn-sm" data-ie-vp-apply>Set the VP track to the computed VP</button>
