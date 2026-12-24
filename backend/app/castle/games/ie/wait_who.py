@@ -31,6 +31,25 @@ def negotiation(db, game) -> Optional[dict]:
     return NEG.waiting(game.game_variables or {}, game.current_turn or 1, NEG.order(game))
 
 
+LAND_STEP = {"att": "declaration", "def": "declaration", "recoil": "choice of the extra loss (Hydraulic Recoil)",
+             "loss_att": "losses", "loss_def": "losses", "retreat": "retreat", "advance": "advance"}
+NAVAL_STEP = {"intercept": "interception", "avoid": "choice to avoid battle", "mines_choice": "answer to the mines",
+              "mine_losses": "losses to mines", "decl_att": "declaration", "decl_def": "declaration",
+              "recoil": "choice of the extra loss (Hydraulic Recoil)", "loss_att": "losses", "loss_def": "losses",
+              "retreat": "retreat"}
+
+
+def _place(sid: Optional[str]) -> str:
+    from .control import real
+    b = real()
+    return (b.spaces.get(sid) or b.seas.get(sid) or {}).get("name") or str(sid or "?")
+
+
+def _power(p: Optional[str]) -> str:
+    from . import sequence as SEQ
+    return SEQ.label(p) if p in SEQ.LABEL else p.replace("_", " ").title() if p else "the moderator"
+
+
 def battle(game, title: str) -> Optional[dict]:
     gv = game.game_variables or {}
     st = gv.get("ie_battle")
@@ -49,7 +68,7 @@ def battle(game, title: str) -> Optional[dict]:
             who = None
         side = "attacker" if who and who == st.get("attacker") else "defender"
         return {"phase": title, "who": [who or "moderator"],
-                "what": f"The land battle in {st.get('dfn')}: the {side}'s answer ({step}, 18.1)"}
+                "what": f"The land battle in {_place(st.get('dfn'))}: the {side}'s {LAND_STEP.get(step, 'answer')} (18.1)"}
     nb = gv.get("ie_naval")
     if isinstance(nb, dict) and nb.get("step") not in (None, "done"):
         from . import naval_db
@@ -58,7 +77,8 @@ def battle(game, title: str) -> Optional[dict]:
         except Exception:      # noqa: BLE001
             who = None
         return {"phase": title, "who": [who or "moderator"],
-                "what": f"The naval battle in {nb.get('space')}: {who or 'the moderator'}'s answer ({nb.get('step')}, 19.0)"}
+                "what": f"The naval battle in {_place(nb.get('space'))}: {_power(who)}'s "
+                        f"{NAVAL_STEP.get(nb.get('step'), 'answer')} (19.0)"}
     return None
 
 

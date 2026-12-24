@@ -23,6 +23,7 @@ import re
 from typing import Callable, Dict, List, Optional, Tuple
 
 from ...hand_sizes import IE_PLAYERS
+from .sequence import label
 
 KINDS = ("te", "ta", "neutral")
 NAMES = {"te": "Triple Entente", "ta": "Triple Alliance", "neutral": "Neutrality"}
@@ -126,7 +127,7 @@ def resolve(markers: list, p: str, die: Callable[[str], int], choice: Optional[s
         if not rolls:
             rolls = {}
             for k in have:
-                d = die(f"IE 8.6 Alliance Resolution: {p} {NAMES[k]}")
+                d = die(f"IE 8.6 Alliance Resolution: {label(p)}, {NAMES[k]}")
                 rolls[k] = {"die": d, "total": d + inf[k]}
         tops = sorted((r["total"] for r in rolls.values()), reverse=True)
         best = [k for k in have if rolls[k]["total"] == tops[0]]

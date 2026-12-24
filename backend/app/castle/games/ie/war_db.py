@@ -174,15 +174,30 @@ def advance(db, game, uid, uname, force: bool = False) -> None:
 
 # ── declaring (the action war_declare) ───────────────────────────────────────
 
-def _impulse_card(st: dict, power: str, w: Optional[dict]) -> dict:
+def _printed(db, nid: Optional[str]) -> int:
+    """The CP value printed on the card (the catalogue's)."""
+    from ... import models as cm
+    if not nid:
+        return 0
+    card = db.query(cm.CastleCard).filter(cm.CastleCard.game_type_code == "ie",
+                                          cm.CastleCard.card_natural_id == nid).first()
+    return int((card.ops_value if card else 0) or 0)
+
+
+def _impulse_card(db, st: dict, power: str, w: Optional[dict]) -> dict:
+    """The card the war is declared with. Its CP value counts for the war budget and the
+    initiative (14.3, 15.4) also where it was played for its event (Otto von Bismarck,
+    Russo-Turkish Wars: "using this card's CP value"), which gives the impulse no CP."""
+    def row(nid, name, cp, use):
+        return {"nid": nid, "name": name, "cp": int(cp or 0) or (_printed(db, nid) if use == "event" else 0)}
     o = SEQ.open_impulse(st)
     if o and o.get("active") == power and o.get("card"):
         cd = o["card"]
-        return {"nid": cd.get("nid"), "name": cd.get("name"), "cp": int(cd.get("cp") or 0)}
+        return row(cd.get("nid"), cd.get("name"), cd.get("cp"), cd.get("use"))
     n = (w or {}).get("n")
     e = next((e for e in reversed(st.get("log") or []) if e.get("n") == n and e.get("player") == power
-              and e.get("kind") in ("cp", "mandatory", "event")), None)
-    return {"nid": (e or {}).get("card"), "name": (e or {}).get("name"), "cp": int((e or {}).get("cp") or 0)}
+              and e.get("kind") in ("cp", "mandatory", "event")), None) or {}
+    return row(e.get("card"), e.get("name"), e.get("cp"), e.get("kind"))
 
 
 def _legacy(st: Optional[dict], power: str) -> bool:
@@ -191,8 +206,23 @@ def _legacy(st: Optional[dict], power: str) -> bool:
     return bool(w) and not WAR.staged(w) and w.get("attacker") == power
 
 
+def _by_event(st: Optional[dict]) -> bool:
+    """The open impulse's card was played for an event that may declare a war (the registry's
+    "war" tag): the declaration costs no CP."""
+    from .cards import REGISTRY
+    cd = (SEQ.open_impulse(st) or {}).get("card") or {}
+    c = REGISTRY.get(cd.get("nid"))
+    return cd.get("use") == "event" and c is not None and "war" in c.tags
+
+
 def declare_cp(st: Optional[dict]) -> int:
-    return max(1, SEQ.cp_left(st))
+    """What a declaration takes: all the CP left (12.17; 0 when none is left)."""
+    return SEQ.cp_left(st)
+
+
+def _declare_cost(st: Optional[dict]) -> int:
+    """The CP the ledger notes: all those left, at least 1 (12.17) but for an event's war."""
+    return SEQ.cp_left(st) or (0 if _by_event(st) else 1)
 
 
 def declare_problems(c, args: dict) -> List[dict]:
@@ -207,7 +237,8 @@ def declare_problems(c, args: dict) -> List[dict]:
             w = st["war"]
             return [WAR.problem("12.17.2", f"{WAR.cap(SEQ.label(w.get('attacker')))}'s war is under way: one war at a time",
                                 hard=True)]
-        out += SEQ.spend_problems(st, c.power, "declare_war", declare_cp(st))
+        cost = _declare_cost(st)
+        out += [p for p in SEQ.spend_problems(st, c.power, "declare_war", cost) if cost or p["severity"] == "hard"]
         if any(p["severity"] == "hard" for p in out):
             return out
     upto = args.get("_upto") or "targets"
@@ -222,9 +253,9 @@ def declare(c, args: dict) -> dict:
         raise ValueError("A preview is not a declaration")
     st = DB.sync(c.db, c.game, c.uid, c.uname)
     legacy = _legacy(st, c.power)
-    card = _impulse_card(st, c.power, st.get("war"))
+    card = _impulse_card(c.db, st, c.power, st.get("war"))
     if not legacy:
-        cp = declare_cp(st)
+        cp = _declare_cost(st)
         st, line = SEQ.spend(st, c.power, "declare_war", cp, f"war on {args.get('defender')}")
         DB.save(c.db, c.game, st)
         DB.log(c.db, c.game, c.uid, c.uname, "ie_seq_cp_spent", dict(line, faction=c.power,

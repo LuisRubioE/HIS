@@ -239,10 +239,16 @@ class Relations:
         return self.belligerent(p) and self.space_relation(p, sid) == ENEMY
 
     def enemy_units(self, p: str, where: str) -> List[dict]:
-        """The units in a space or box that are p's enemies (rebels counted where hostile)."""
-        return [u for u in self.ctl.units(where)
-                if u["power"] and self.relation(p, u["power"], space=where) == ENEMY
-                and (u["power"] != REBELS or self.belligerent(p))]
+        """The units in a space or box that are p's enemies (rebels counted where hostile: a
+        minor's own army in rebellion too, 21.2)."""
+        out = []
+        for u in self.ctl.units(where):
+            if not u["power"]:
+                continue
+            reb = self.rebel_unit(u, where)
+            if self.relation(p, REBELS if reb else u["power"], space=where) == ENEMY and (not reb or self.belligerent(p)):
+                out.append(u)
+        return out
 
     # ── declaring war (8.1.2, 13.4, 13.5; G-1) ───────────────────────────────
     def war_barred(self, a: str, b: str) -> List[Tuple[str, str]]:

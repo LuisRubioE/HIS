@@ -678,7 +678,9 @@ def main(argv=None) -> int:
                     enemy = "russia" if f != "russia" else "germany"
                     sq = lambda p, n: [{"kind": "piece", "type": f"{p}_sq", "space": "baltic", "face": 0} for _ in range(n)]
                     mod_markers(lambda ms: [m for m in ms if m.get("space") != "baltic"] + sq(f, 2) + sq(enemy, 2))
-                    r = act(f, "POST", f"/games/{gid}/ie/naval-battle", json={"space": "baltic", "against": [enemy]})
+                    # the moderator starts it: at peace a player fights no naval battle (12.17), refused in "enforce"
+                    r = act("moderator", "POST", f"/games/{gid}/ie/naval-battle", params={"faction": f},
+                            json={"space": "baltic", "against": [enemy]})
                     if r.status_code < 300 and answer_naval():
                         hooked["naval_fought"] = 1
                     return True
