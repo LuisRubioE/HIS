@@ -11,7 +11,7 @@
 import { influenceRows } from './ie-influence.js?v=2';
 import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=2';
 import { endChoicesBlock } from './ie-endphase.js?v=2';
-import { warBlock } from './ie-war.js?v=2';
+import { warBlock } from './ie-war.js?v=3';
 import { gwBlock } from './ie-gw.js?v=2';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

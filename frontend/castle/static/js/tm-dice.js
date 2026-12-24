@@ -6,7 +6,7 @@
 // IE has the same tray (22 Dec 2026): GET /games/{id}/last-roll, the rules' dice ("IE ...") and
 // the free dice roller's (any number of sides: a die over 6 shows its number).
 
-import { IE_JOURNAL, iePlaceName } from './ie-journal.js?v=11';       // the same version as castle-app.js
+import { IE_JOURNAL, iePlaceName } from './ie-journal.js?v=12';       // the same version as castle-app.js
 
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const STYLE = `
@@ -150,8 +150,8 @@ function draw(fresh) {
 // (force: now, after a roll of the free dice roller, which does not render the game again).
 export function renderTmDice(game, api, { force = false } = {}) {
   const code = game && game.game_type_code;
-  const fetchRolls = !api || api.readOnly ? null :      // an observer has the journal; the tray is the players' (403)
-    code === 'tm' ? api.tmLastRoll : code === 'ie' ? api.lastRoll : null;
+  // TM's rolls are read by an observer too, as the journal is; IE's tray is its players' (403)
+  const fetchRolls = !api ? null : code === 'tm' ? api.tmLastRoll : code === 'ie' && !api.readOnly ? api.lastRoll : null;
   if (!fetchRolls) {
     document.getElementById('tm-dice')?.remove();
     return;

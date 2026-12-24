@@ -26,7 +26,7 @@ module.exports = (ROOT, add) => {
   for (const p of ['{0} player', '{0} players', '{0} game', '{0} games']) add('site', p, 'counts');
   // the server joins these two halves (games/ie/build.py: verb + text)
   for (const v of 'Recruit,recruited,Rebuild,rebuilt,Raise,raised,Build,built,Refit,refitted,Upgrade,upgraded,Move,moved'.split(',')) add('ie', v + ' {0}', 'verbs');
-  for (const p of ['Card draw', 'the Muslim player', '{0} by sea']) add('tm', p, 'tm');
+  for (const p of ['Card draw', 'the Muslim player', '{0} by sea', 'Málaga or Almería', '{0}: {1} cavalry {2}', '{0}: {1} regulars {2}']) add('tm', p, 'tm');
   // a removed or placed counter: "2 Castile regulars"
   for (const u of ['regulars', 'militia', 'cavalry', 'artillery']) add('tm', `{0} {1} ${u}`, 'tm');
   for (const p of ['{0} of {1} ready', 'the rest of the game', 'rest of the game', 'the next', 'played', 'for {0} CP', 'this turn', 'turn {0} and the next', 'this turn and the next', 'new = {0}']) add('ie', p, 'ie');

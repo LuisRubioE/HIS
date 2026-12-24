@@ -120,8 +120,9 @@ def test_prussian_military_tradition_in_a_land_battle(new_game, admin_api, playe
     gid = _setup(new_game, admin_api, _ms(ARMY("germany_army_1", "berlin"), ARMY("m_saxony_army", "saxony")))
     ge = _api(player_api, "germany")
     ge("POST", f"/games/{gid}/ie/effects", json={"key": "prussian_military_tradition", "on": True, "power": "germany"})
-    v = ge("POST", f"/games/{gid}/ie/land-battle", json={"att": "berlin", "dfn": "saxony"},
-           params={"faction": "germany"}).json()
+    # at peace: the moderator starts it (12.16 refuses the player)
+    v = admin_api("POST", f"/games/{gid}/ie/land-battle", json={"att": "berlin", "dfn": "saxony"},
+                  params={"faction": "germany"}).json()
     assert ("Prussian Military Tradition", 1) in [tuple(x) for x in v["modifiers"]["att"]]
 
 
