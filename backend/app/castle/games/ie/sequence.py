@@ -79,7 +79,7 @@ NEW_RULES = dict(DEFAULT_RULES, **{g: "enforce" for g in ENFORCED})
 # How many of each group's soft rules are readings, of how many (the places in games/ie/*.py that
 # build a soft problem; a "when ..." reading counted as one): the moderator's panel shows it.
 # tests/test_ie_enforce_defaults.py counts them again from the code and fails when they drift.
-READINGS = {"order": (0, 16), "cp": (6, 16), "influence": (8, 27), "build": (9, 34), "move": (8, 18),
+READINGS = {"order": (0, 21), "cp": (6, 16), "influence": (8, 27), "build": (10, 35), "move": (8, 18),
             "war": (31, 75), "gw": (4, 14)}
 
 # What the server now does by itself, per game (22 Dec 2026): a game created from here on, or
@@ -747,7 +747,7 @@ def industrialize_problems(st: Optional[dict], power: str) -> List[dict]:
         out.append(problem("12.13", "cp", "Industrialization takes the whole card: its CP are spent already (12.13)"))
     if (st.get("industrialized") or {}).get(power):
         out.append(problem("12.13", "cp", "One card a turn goes into Industrialization (12.13)"))
-    if power == "ottoman" and card.get("nid") != "IE-011":
+    if power == "ottoman" and card.get("nid") not in ("IE-011", "IE-027"):      # IE-027: "including OT"
         out.append(problem("12.13.1", "cp", "The Ottoman Empire industrializes through Modernization (12.13.1)"))
     return out
 
@@ -872,8 +872,12 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
         imp = st.get("impulse") or {}
         a = imp.get("active")
         if a:
-            return {"phase": title, "who": [a], "what": (f"{_cap(label(a))} spends the impulse's CP"
-                                                         if imp.get("open") else f"{_cap(label(a))}'s impulse")}
+            what = f"{_cap(label(a))}'s impulse"
+            if imp.get("open"):
+                what = f"{_cap(label(a))} spends the impulse's CP"
+                if (imp.get("card") or {}).get("use") == "event" and not cp_left(st):
+                    what = f"{_cap(label(a))} carries out its event, then ends the impulse"
+            return {"phase": title, "who": [a], "what": what}
         return late or {"phase": title, "who": ["moderator"], "what": "Every player has passed"}
     if ph == "end":
         ew = order_of(end_who)

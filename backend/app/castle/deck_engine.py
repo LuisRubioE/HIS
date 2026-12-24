@@ -350,6 +350,29 @@ def _resolve_home_card_player(
     return None
 
 
+def _ie_wilhelm_ii(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str) -> None:
+    """IE-082 Wilhelm II, played in the turn that ends: "At the end of this turn remove the German
+    home card Otto von Bismarck from the game". By itself where the End Phase is (ie_auto
+    "end"); elsewhere the journal reminds the table when it is due."""
+    from .games.ie import effects as _eff, sequence as _iseq
+    gv = game.game_variables or {}
+    if not _eff.active(gv, "wilhelm_ii", turn):
+        return
+    inst = (db.query(models.CastleGameCardInstance).join(models.CastleCard)
+            .filter(models.CastleGameCardInstance.game_id == game.id,
+                    models.CastleCard.card_natural_id == "IE-001",
+                    models.CastleGameCardInstance.state != "removed").first())
+    if inst is None:
+        return
+    auto = _iseq.auto(gv, "end")
+    if auto:
+        inst.state, inst.held_by_player_id = "removed", None
+        db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_card_removed", {
+        "card_name": inst.card.name, "card_natural_id": "IE-001", "why": "Wilhelm II (IE-082)",
+        **({} if auto else {"by_hand": True})}, card_instance_id=inst.id)
+
+
 def _deal_home_cards(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
@@ -1952,6 +1975,8 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
     ).count()
     if in_hand == 0:
         player.passed_current_turn = True
+        if game.game_type_code == "ie" and _iseq_on(game):
+            player.extra_state = dict(player.extra_state or {}, auto_passed=turn)     # _ie_wake
         db.flush()
         _log(db, game.id, turn, user_id, user_name, "player_passed", {
             "faction": player.faction, "auto": True,
@@ -1961,6 +1986,27 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
             from .games.ie import sequence_db as _ie_seq
             _ie_seq.on_auto_pass(db, game, player, user_id, user_name)
         tm_winter_start(db, game, user_id, user_name)
+
+
+def _iseq_on(game) -> bool:
+    from .games.ie import sequence_db as _ie_seq
+    return _ie_seq.on(game)
+
+
+def _ie_wake(db, game, player, user_id, user_name) -> None:
+    """IE 12.0 ("there is no hard passing"): a power passed by CASTLE because its hand was
+    empty, that then receives a card in the Action Phase, plays on. One that passed by itself
+    stays passed until it resumes."""
+    if game.game_type_code != "ie" or player is None or not player.passed_current_turn:
+        return
+    turn = _current_turn(db, game.id)
+    if (player.extra_state or {}).get("auto_passed") != turn:
+        return
+    from .games.ie import sequence_db as _ie_seq
+    if not _ie_seq.on(game) or (_ie_seq.get(game) or {}).get("phase") != "action":
+        return
+    player.extra_state = {k: v for k, v in (player.extra_state or {}).items() if k != "auto_passed"}
+    unpass_turn(db, game, player, user_id, user_name)
 
 
 # ── TM-specific constants ────────────────────────────────────────────────────
@@ -3766,7 +3812,8 @@ _INITIAL_VP_BY_GAME = {
 _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
-    "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
+    # IE: what the set-up's map gives (10.2; the UK's fourth is India Stable, 33.2.2)
+    "ie": {"germany": 3, "uk": 4, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
     # PIP turn-1 hand = cards from keys + ruler bonus cards, from the starting
     # board (initialMarkers in pip-board.json):
     #   seljuk 0 keys(1)+Tughril(+4)=5 · byzantium 7 keys(5)+Theodora(0)=5
@@ -5508,10 +5555,13 @@ def _ie_seed_ng_decks(
         models.CastleCard.deck_type == "ng",
     ).all()
     seeded = 0
+    from .games.ie import cards as _ie_cards
     for card in ng_cards:
         owner = players_by_faction.get(card.home_card_faction)
         if owner is None:
             continue  # faction not in this game
+        if (_ie_cards.get(card.card_natural_id) or _ie_cards.NONE).req == "scenario_1870_or_1880":
+            continue  # 2.4: IE-231 is Austria's ninth, not used in the 1850 Campaign (the only one CASTLE sets up)
         db.add(models.CastleGameCardInstance(
             game_id=game.id,
             card_id=card.id,
@@ -5876,10 +5926,14 @@ def ie_industrialize(
     for f in _ind.order(invested):
         pl = players[f]
         extra = dict(pl.extra_state or {})
-        auto = bool(extra.get("auto_industrialization"))
+        # IE-021, IE-027: the card's own industrialization is automatic
+        by_card = extra.pop("industrialization_card", None)
+        auto = bool(extra.get("auto_industrialization")) or bool(by_card)
         bonus = (1 if f in dom else 0) + _eff.industrialization_bonus(gv, turn, f)
         die = None if auto else rng.die(why=f"IE 20.6 Industrialization: {f}")
         r = _ind.roll_one(f, invested[f], auto, bonus, die)
+        if by_card:
+            r["card"] = by_card
         moved = None
         if r["success"]:
             extra["auto_industrialization"] = False
@@ -7809,6 +7863,7 @@ def draw_card(
         "deck_type": deck_type,
         "faction": player.faction,
     }, card_instance_id=inst.id)
+    _ie_wake(db, game, player, user_id, user_name)
 
     return inst
 
@@ -8115,6 +8170,10 @@ def play_card(
         game.game_type_code, play_type, card_type=card.card_type, deck_type=card.deck_type,
         after_event_action=card.after_event_action, natural_id=card.card_natural_id, home=_is_home(card),
         turn=turn, faction=player.faction, pip_disposition=pip_disposition, pip_target=pip_target)
+    if game.game_type_code == "ie":
+        from .games.ie import sequence_db as _ie_seq
+        if _ie_seq.leaves_the_game(game, card, play_type):
+            new_state = "removed"
     if game.game_type_code == "pip" and new_state == "in_play" and pip_target:
         gv = dict(game.game_variables or {})
         meta = dict(gv.get("pip_table_meta") or {})
@@ -8315,7 +8374,9 @@ def play_card(
 
     # Playing a card can empty the hand — pass automatically then (mirrors the
     # deal-time auto-pass), so a player with no cards doesn't stall End Turn.
-    _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)
+    # IE: not yet if the event draws a card (the end of the impulse looks again).
+    if not (_ie_ctx is not None and play_type == "event" and _ie_seq.event_draws(card)):
+        _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)
     return card_instance
 
 
@@ -8394,6 +8455,7 @@ def give_card(
         "notes": notes,
     }, card_instance_id=card_instance.id)
 
+    _ie_wake(db, game, to_player, user_id, user_name)
     # Giving away your last card empties the giver's hand → auto-pass them.
     _auto_pass_if_hand_empty(db, game, from_player, turn, user_id, user_name)
     return card_instance
@@ -8606,6 +8668,10 @@ def retrieve_from_discard(
         "deck_type": card_instance.deck_type,
         "from_pile": from_pile,
     })
+    if game.game_type_code == "ie":
+        from .games.ie import sequence_db as _ie_seq
+        _ie_seq.note_taken_back(db, game, player, card_instance)
+        _ie_wake(db, game, player, user_id, user_name)
     return card_instance
 
 
@@ -9983,6 +10049,15 @@ def _advance_turn(
             models.CastleCard.is_home_card == False,  # noqa: E712
         ).all()
     )
+    if game.game_type_code == "ie":
+        from .games.ie import sequence_db as _ie_seq
+        _ie_wilhelm_ii(db, game, old_turn, user_id, user_name)
+        out_for_good = [i for i in recycled if _ie_seq.leaves_the_deck(game, i.card)]
+        for inst in out_for_good:                    # IE-079: its spaces are no longer Ottoman
+            inst.state, inst.held_by_player_id = "removed", None
+            _log(db, game.id, new_turn, user_id, user_name, "ie_card_removed", {
+                "card_name": inst.card.name, "card_natural_id": inst.card.card_natural_id}, card_instance_id=inst.id)
+        recycled = [i for i in recycled if i not in out_for_good]
     for inst in recycled:
         inst.state = "in_deck"
         inst.held_by_player_id = None
@@ -12005,6 +12080,13 @@ def advance_turn_manually(
         # IE-6: a choice of the End Phase (or of a stability loss) still open
         raise ValueError("A choice is still open before the turn ends; waiting for: "
                          + ", ".join(w.replace("_", " ").title() if w != "uk" else "UK" for w in who))
+    if game.game_type_code == "ie":
+        from .games.ie import sequence_db as _ie_seq
+        if _ie_seq.on(game) and _ie_seq.crisis_due(game):      # 23.0: never lost without a word
+            if _ie_seq.SEQ.mode(game.game_variables or {}, "order") == "enforce":
+                raise ValueError("World Tension is at 5: the Crisis roll (23.0) comes before the turn ends "
+                                 "(the Crisis box, under the hand)")
+            _ie_seq.warn(db, game, user_id, user_name, None, [_ie_seq.CRISIS_DUE])
     turn = _current_turn(db, game.id)
     return _advance_turn(db, game, user_id, user_name, turn)
 

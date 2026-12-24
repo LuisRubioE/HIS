@@ -149,7 +149,7 @@ REGISTRY: Dict[str, Card] = {
     "IE-048": C("Multicultural Empire", "event", req="option_1_after_dual_monarchy",
                 tags=("nationality", "stability")),
     "IE-049": C("South German Confederation", "event", req="bavaria_independent_austrian_ally", remove=True,
-                tags=("minor_power", "control", "home_space")),
+                tags=("minor_power", "control", "home_space", "lasting")),
     "IE-050": C("Reforms of the 1860s", "event", remove=True, tags=("stability", "card_marker")),
     "IE-051": C("Polish Revolt", "event", tags=("rebels", "woi", "stability", "discard")),
     "IE-052": C("Eastern Orthodoxy", "event", tags=("minor_power",), bends=("G-9",)),
@@ -345,12 +345,21 @@ REGISTRY.update({
 })
 
 
+NONE = Card("", "event")           # no entry: nothing special
+
+
 def get(nid: Optional[str]) -> Optional[Card]:
     return REGISTRY.get(nid or "")
 
 
 def timings(card: Card) -> Tuple[str, ...]:
     return card.timing if isinstance(card.timing, tuple) else (card.timing,)
+
+
+def industrializes_alone(nid: Optional[str], power: str) -> bool:
+    """The card put into Industrialization raises the industry with no roll: IE-021 National
+    Railroad (not the OT's), IE-027 Foreign Investment as the OT's or Russia's."""
+    return (nid == "IE-021" and power != "ottoman") or (nid == "IE-027" and power in ("ottoman", "russia"))
 
 
 def may_play(card: Card, power: str) -> bool:

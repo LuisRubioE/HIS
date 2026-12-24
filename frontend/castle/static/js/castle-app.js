@@ -10221,7 +10221,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   if (currentGame?.game_type_code === 'ie') {
     delete ACTION_GROUPS['Headlines'];
     delete ACTION_GROUPS['Settlements'];
-    ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
+    ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked', 'ie_card_removed'];
     ACTION_GROUPS['Sequence of play'] = ['ie_seq_phase', 'ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_seq_warning', 'ie_seq_action_over', 'ie_seq_mandatory_discarded', 'ie_seq_event_resolved', 'ie_seq_home_card', 'ie_seq_war_over', 'ie_seq_impulsive_ruler', 'ie_seq_switch', 'ie_influence', 'ie_move', 'ie_pacify', 'ie_passage', 'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end', 'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning', 'ie_gw_crisis', 'ie_gw_step', 'ie_gw_choice', 'ie_gw_action', 'ie_gw_trench', 'ie_gw_surrender', 'ie_gw_over', 'ie_gw_warning'];
     ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
   }
@@ -11543,7 +11543,10 @@ function _formatLogEntryText(e) {
     case 'ie_seq_war_over':
       return `${f(d.faction)}'s war is over${d.next ? ` — next impulse: ${f(d.next)}` : ''}`;
     case 'ie_seq_impulsive_ruler':
-      return `${f(d.faction)} draws a card (Impulsive Ruler)`;
+      return `${f(d.faction)} draws a card (Impulsive Ruler); World Tension goes up by 1, by hand`;
+    case 'ie_card_removed':
+      if (d.by_hand) return `${esc(d.why || '')}: ${esc(d.card_name || '')} (${esc(d.card_natural_id || '')}) leaves the game now, by hand`;
+      return `${esc(d.card_name || '')} (${esc(d.card_natural_id || '')}) leaves the game${d.why ? `: ${esc(d.why)}` : ''}`;
     case 'ie_seq_switch':
       return d.on === false ? 'The moderator switched the sequence of play off'
         : `The moderator ${d.on ? 'switched the sequence of play on' : 'changed the sequence rules'}: order ${esc(d.rules?.order)}, CP ${esc(d.rules?.cp)}, held card ${esc(d.rules?.saved_card)}`;
@@ -11553,6 +11556,7 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} this turn's Industrialization CP (now ${d.total})`;
     case 'ie_industrialization_roll': {
       const ind = d.industry ? ` · industry ${d.industry.from ?? '?'} → ${d.industry.to}${d.industry.to === d.industry.top && d.industry.from === d.industry.top ? ' (already at the top)' : ''}` : '';
+      if (d.card) return `${f(d.faction)} industrializes automatically (${esc(d.card)}, ${d.cp} CP played)${ind}`;
       if (d.auto) return `${f(d.faction)} industrializes automatically (auto chit, ${d.cp} CP played)${ind}; the chit is discarded`;
       return `${f(d.faction)} Industrialization: die ${d.die} + ${d.cp} CP${d.bonus ? ' + 1 (Power Projection)' : ''} = ${d.total} (needs ${d.target}): `
         + (d.success ? `success${ind}` : 'failure; it takes the auto industrialization chit') + (d.reason === 'turn_advance' ? ' [run at the turn advance]' : '');

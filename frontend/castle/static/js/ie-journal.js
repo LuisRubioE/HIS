@@ -66,7 +66,7 @@ const BY_LEVEL = {
   [NORMAL]: [
     // listed for reading (and for tests/test_ie_journal_levels.py: every IE line has its level); any
     // type not in Summary or Everything is Detailed anyway
-    'ie_seq_warning', 'ie_seq_home_card', 'ie_seq_impulsive_ruler', 'ie_chain_added', 'ie_chain_cleared',
+    'ie_seq_warning', 'ie_seq_home_card', 'ie_seq_impulsive_ruler', 'ie_card_removed', 'ie_chain_added', 'ie_chain_cleared',
     'ie_industrialization', 'ie_industrialization_step', 'ie_industrialization_reset', 'ie_auto_industrialization',
     'ie_new_admin_unlocked', 'ie_combat_tech', 'ie_effect',
     'ie_land_battle_start', 'ie_land_battle_declared', 'ie_land_battle_cancelled', 'ie_battle_losses', 'ie_battle_retreat',

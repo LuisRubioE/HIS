@@ -7,6 +7,7 @@ Every hook does nothing in a game without game_variables.ie_seq: the games that
 were going on before IE-1 play exactly as before (design section 6), and so do
 the recorded cases (tests/replay_cases), whose genesis has no ie_seq.
 """
+import copy
 from typing import Dict, List, Optional
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -131,9 +132,29 @@ def diplomacy_who(db, game) -> Optional[str]:
     return order[i] if 0 <= i < len(order) else None
 
 
+def goals_who(db, game) -> List[str]:
+    """The powers that still owe their National Goal (turns 1, 3 and 5): the turn does not end before."""
+    de, turn = _de(), game.current_turn or 1
+    return SEQ.order_of(de.ie_ng_players_pending(db, game, turn)) if turn in de.IE_NG_DRAW_TURNS else []
+
+
+def crisis_due(game) -> bool:
+    """World Tension is at 5 and the Crisis has not been rolled (23.0): a roll brings it down, or
+    the Great War. Not while one already rolled waits to be detonated by hand."""
+    from . import gw_db as _gw
+    gv = game.game_variables or {}
+    if gv.get("great_war") or not _gw.map_on(gv) or _gw.wtt(gv) < 5:
+        return False
+    last = gv.get(_gw.CRISIS) or {}
+    return not (last.get("gw") and last.get("turn") == (game.current_turn or 1))
+
+
+CRISIS_DUE = "World Tension is at 5: the active player rolls on the Crisis table (23.0) before going on"
+
+
 def end_who(db, game) -> List[str]:
     try:
-        return list(_de()._ie_militarism_missing(db, game))
+        return list(_de()._ie_militarism_missing(db, game)) or goals_who(db, game)
     except Exception:          # noqa: BLE001 - a reading only
         return []
 
@@ -232,14 +253,101 @@ def check_play(db, game, player, card, play_type: str, uid: Optional[int]) -> Op
     return dict(cl, warnings=w)
 
 
+def event_draws(card) -> bool:
+    """Whether the event's text lets a player draw (its draw is made by hand, after the event)."""
+    from . import cards as CARDS
+    return "draw" in (CARDS.get(card.card_natural_id) or CARDS.NONE).tags
+
+
+def _controls(game, spaces) -> set:
+    from . import control as C
+    from . import gw_db as _gw
+    gv = game.game_variables or {}
+    if not _gw.map_on(gv):
+        return {None}
+    ctl = C.Control([m for m in gv["ie_markers"] if isinstance(m, dict)], C.real())
+    return {ctl.controller(s) for s in spaces}
+
+
+def leaves_the_deck(game, card) -> bool:
+    """IE-079 Loose Grip: "Remove from the game if Tunisia and Libya are no longer Ottoman controlled"."""
+    return card is not None and card.card_natural_id == "IE-079" \
+        and not _controls(game, ("tunisia", "tripoli", "benghazi")) & {"ottoman", None}
+
+
+def leaves_the_game(game, card, play_type: str) -> bool:
+    """The three cards the catalogue marks "sometimes": IE-069 "if played during or after turn 5",
+    IE-070 "if played for CP and Italy is unified", IE-079 (leaves_the_deck)."""
+    nid = card.card_natural_id
+    if nid == "IE-069":
+        return (game.current_turn or 1) >= 5
+    if nid == "IE-070":
+        from . import control as C
+        ms = (game.game_variables or {}).get("ie_markers")
+        return play_type == "ops" and isinstance(ms, list) and C.flag(ms, "italy_unified")
+    return leaves_the_deck(game, card)
+
+
+def note_taken_back(db, game, player, inst) -> None:
+    """IE-002: "Take any response or combat card from the discard pile. It cannot be played this
+    impulse": the card taken back in that impulse is noted (card_problems)."""
+    st = get(game) if on(game) else None
+    o = SEQ.open_impulse(st)
+    if not o or o.get("active") != player.faction or (o.get("card") or {}).get("nid") != "IE-002":
+        return
+    st = copy.deepcopy(st)
+    st["impulse"].setdefault("once", {})["held_back"] = inst.card.card_natural_id
+    save(db, game, st)
+
+
+def card_problems(game, power: str, card, play_type: str, probe: Optional[dict]) -> List[dict]:
+    """What the card itself forbids: "Playable by", "Cannot be played by", IE-061 after Dreadnought
+    (its event; for CP any power plays it, and a mandatory event is anybody's), and IE-002's card."""
+    from . import cards as CARDS
+    from . import effects as EFF
+    out: List[dict] = []
+    nid = card.card_natural_id
+    reg = CARDS.get(nid) or CARDS.NONE
+    gv = game.game_variables or {}
+    if ((SEQ.open_impulse(probe) or {}).get("once") or {}).get("held_back") == nid and SEQ.active(probe) == power:
+        out.append(SEQ.problem("9.1.3", "order", f"{card.name} was taken back with German General Staff: it cannot be "
+                                                 "played this impulse"))
+    if play_type != "event" or _de()._is_mandatory(card) or reg.kind in ("home", "ng", "gw"):
+        return out
+    if not CARDS.may_play(reg, power):
+        out.append(SEQ.problem("9.0", "order", f"The event of {card.name} is not for {SEQ.label(power)} (see the card): "
+                                               "it may be played for its CP"))
+    elif power == "germany" and reg.req == CARDS.GE_AFTER_UNIFICATION and isinstance(gv.get("ie_markers"), list):
+        from . import national as NAT
+        if not NAT.germany_unified(gv["ie_markers"]):
+            out.append(SEQ.problem("9.0", "order", f"Germany plays the event of {card.name} only once it is unified "
+                                                   "(see the card): it may be played for its CP"))
+    if nid == "IE-061" and EFF.active(gv, "dreadnought", game.current_turn or 1):
+        out.append(SEQ.problem("9.0", "order", "Ironclads cannot be used after Dreadnought (see the card): it may be "
+                                               "played for its CP"))
+    return out
+
+
+# IE-006 Aux Armes: "Take either the French Intervention or Papal Influence card from the discard
+# pile. You may play it immediately": the one card played inside another card's impulse.
+AUX_ARMES = ("IE-046", "IE-070")
+
+
+def may_follow(probe: Optional[dict], power: str, nid: Optional[str]) -> bool:
+    o = SEQ.open_impulse(probe)
+    c = (o or {}).get("card") or {}
+    return bool(o and o.get("active") == power and c.get("nid") == "IE-006" and c.get("use") == "event"
+                and nid in AUX_ARMES)
+
+
 def _verdict(game, player, card, play_type: str, uid: Optional[int], probe: Optional[dict],
              pending: List[str], dip_open: bool):
     """(why it is refused or None, the warnings, what the play is): the one judgement of a
     card, for the play itself (check_play) and for the buttons of the hand (hand_options)."""
     cl = classify(card, player.faction, probe, play_type)
-    if cl["response"]:
-        return None, [], cl
-    probs = SEQ.play_problems(probe, player.faction, cl["use"], pending, dip_open)
+    probs = card_problems(game, player.faction, card, play_type, probe)
+    if not cl["response"] and not may_follow(probe, player.faction, card.card_natural_id):
+        probs = SEQ.play_problems(probe, player.faction, cl["use"], pending, dip_open) + probs
     why, w = SEQ.judge(probs, game.game_variables or {}, is_moderator(game, uid))
     return why, w, cl
 
@@ -525,5 +633,12 @@ def waiting(db, game) -> Optional[dict]:
         bw = _ww.battle(game, SEQ.PHASE_LABEL["action"])
         if bw:
             return _ww.normalise(bw, game)
-    return _ww.normalise(SEQ.waiting(st, home_pending(db, game), diplomacy_who(db, game), end_who(db, game),
-                                     _ww.negotiation(db, game)), game)
+    w = SEQ.waiting(st, home_pending(db, game), diplomacy_who(db, game), end_who(db, game),
+                    _ww.negotiation(db, game))
+    if w and st.get("phase") in ("action", "end") and not st.get("war") and crisis_due(game):
+        # 23.0: whoever is acting rolls it; once the impulses are over, whoever the moderator says
+        w = dict(w, who=[SEQ.active(st)] if st["phase"] == "action" and SEQ.active(st) else ["moderator"], what=CRISIS_DUE)
+    elif w and st.get("phase") == "end" and w["who"] == goals_who(db, game) \
+            and not _de()._ie_militarism_missing(db, game):
+        w = dict(w, what="Each power chooses its National Goal (turns 1, 3 and 5)")
+    return _ww.normalise(w, game)

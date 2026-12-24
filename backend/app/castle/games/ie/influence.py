@@ -616,6 +616,13 @@ def _obstinacy(c) -> List[dict]:
     return []
 
 
+PEOPLE = {"polish": "Poles"}          # the rest take an s: Czechs, Croats, Romanians...
+
+
+def people(nat) -> str:
+    return PEOPLE.get(str(nat), f"{str(nat).capitalize()}s")
+
+
 def _nat(args: dict) -> Optional[str]:
     n = args.get("nat")
     return n if n in NATIONALITIES else None
@@ -633,7 +640,7 @@ def au_grant_rights_why_not(c, args: dict) -> List[dict]:
         return out + [_hard("33.4", "Choose a nationality of the Austrian display")]
     have = citizenship(ms)
     if nat in have:
-        return out + [_hard("33.4", f"The {nat.capitalize()}s have {'full citizenship' if have[nat] else 'rights'} already")]
+        return out + [_hard("33.4", f"The {people(nat)} have {'full citizenship' if have[nat] else 'rights'} already")]
     if sum(1 for m in ms if m.get("type") == "austria_citizenship") >= _count("austria_citizenship"):
         return out + [_hard("4.2", "Every rights marker is in use")]
     return out + _obstinacy(c)
@@ -643,7 +650,7 @@ def au_grant_rights_apply(c, args: dict) -> dict:
     nat = _nat(args)
     ms = markers_of(_gv(c))
     ms.append({"kind": "piece", "type": "austria_citizenship", "space": f"pd.austria.citizenship.{nat}"})
-    return _commit(c, "au_grant_rights", AU_COST, ms, f"granted the {nat.capitalize()}s rights (Grant Rights, 33.4)",
+    return _commit(c, "au_grant_rights", AU_COST, ms, f"granted the {people(nat)} rights (Grant Rights, 33.4)",
                    data={"nat": nat})
 
 
@@ -663,9 +670,9 @@ def au_citizenship_why_not(c, args: dict) -> List[dict]:
         return out + [_hard("33.4", "Choose a nationality of the Austrian display")]
     have = citizenship(ms)
     if have.get(nat) == 1:
-        return out + [_hard("33.4", f"The {nat.capitalize()}s have full citizenship already")]
+        return out + [_hard("33.4", f"The {people(nat)} have full citizenship already")]
     if nat not in have:
-        return out + [_hard("33.4", f"The {nat.capitalize()}s have no rights yet: Grant Rights first (33.4)")]
+        return out + [_hard("33.4", f"The {people(nat)} have no rights yet: Grant Rights first (33.4)")]
     if args.get("stability"):
         s = stability(ms, "austria")
         if s is None or s <= 0:
@@ -684,13 +691,13 @@ def au_citizenship_apply(c, args: dict) -> dict:
         was = stability(ms, "austria")
         m["space"] = f"pd.austria.stability.{was - 1}"
         stab = {"from": was, "to": was - 1}
-    die = _rng.rng_for(c.db, c.game).die(why=f"IE 33.4 Expand Citizenship: the {nat.capitalize()}s")
+    die = _rng.rng_for(c.db, c.game).die(why=f"IE 33.4 Expand Citizenship: the {people(nat)}")
     total = die + (CITIZENSHIP_DRM if spend else 0)
     ok = total >= target
     if ok:
         _set_face(next(x for x in ms if x.get("type") == "austria_citizenship"
                        and x.get("space") == f"pd.austria.citizenship.{nat}"), 1)
-    text = (f"Expand Citizenship (33.4) for the {nat.capitalize()}s: die {die}"
+    text = (f"Expand Citizenship (33.4) for the {people(nat)}: die {die}"
             + (f" + {CITIZENSHIP_DRM} (stability {stab['from']} → {stab['to']})" if spend else "")
             + f" = {total}, needs {target}: " + ("full citizenship" if ok else "failed"))
     if spend:
@@ -810,9 +817,9 @@ def _label(kind: str, args: dict, ms: list, me: str) -> str:
     if kind == "minor_alliance_remove":
         return f"Remove {power_name(owner)}'s alliance with {power_name(minor_of(ms, sid) or sid)}"
     if kind == "au_grant_rights":
-        return f"Grant the {str(args.get('nat')).capitalize()}s rights"
+        return f"Grant the {people(args.get('nat'))} rights"
     if kind == "au_citizenship":
-        return f"Expand citizenship to the {str(args.get('nat')).capitalize()}s" + (" (−1 stability for +2)" if args.get("stability") else "")
+        return f"Expand citizenship to the {people(args.get('nat'))}" + (" (−1 stability for +2)" if args.get("stability") else "")
     if kind == "au_incorporate":
         return f"Incorporate {power_name(args.get('minor'))}"
     return kind

@@ -37,6 +37,7 @@ sequence.judge turns them into a refusal or warnings by the game's rule modes.
 from typing import Callable, Dict, List, NamedTuple, Optional
 
 from ... import models as cm
+from . import cards as CARDS
 from . import influence as INF
 from . import build as BUILD
 from . import move as MOVE
@@ -119,9 +120,11 @@ def play_why_not(c: Ctx, args: dict) -> List[dict]:
         return [_hard(why, "9.1.4")]
     st = c.st()
     cl = DB.classify(card, c.power, st, play_type)
-    if cl["response"]:
-        return []
-    return SEQ.play_problems(st, c.power, cl["use"], DB.home_pending(c.db, c.game), DB.diplomacy_open(c.db, c.game))
+    out = DB.card_problems(c.game, c.power, card, play_type, st)
+    if cl["response"] or DB.may_follow(st, c.power, card.card_natural_id):
+        return out
+    return SEQ.play_problems(st, c.power, cl["use"], DB.home_pending(c.db, c.game),
+                             DB.diplomacy_open(c.db, c.game)) + out
 
 
 def play_apply(c: Ctx, args: dict) -> dict:
@@ -182,7 +185,10 @@ def _live(c: Ctx) -> dict:
 
 
 def end_impulse_why_not(c: Ctx, args: dict) -> List[dict]:
-    return SEQ.end_impulse_problems(c.st(), c.power)
+    out = SEQ.end_impulse_problems(c.st(), c.power)
+    if not out and DB.crisis_due(c.game):
+        out.append(SEQ.problem("23.0", "order", DB.CRISIS_DUE))
+    return out
 
 
 def end_impulse_apply(c: Ctx, args: dict) -> dict:
@@ -194,7 +200,10 @@ def end_impulse_apply(c: Ctx, args: dict) -> dict:
     _save(c, st)
     DB.log(c.db, c.game, c.uid, c.uname, "ie_seq_impulse_end", {"faction": c.power, "card": card, "lost": left,
                                                                "next": SEQ.active(st)})
+    # an event that draws left the hand open (deck_engine.play_card): empty still, it passes now
+    _de()._auto_pass_if_hand_empty(c.db, c.game, c.player, c.game.current_turn or 1, c.uid, c.uname)
     DB.sync(c.db, c.game, c.uid, c.uname)
+    st = DB.get(c.game) or st
     return {"next": SEQ.active(st)}
 
 
@@ -249,6 +258,9 @@ def industrialize_why_not(c: Ctx, args: dict) -> List[dict]:
 def industrialize_apply(c: Ctx, args: dict) -> dict:
     st, cp = SEQ.industrialize(_live(c), c.power)
     _save(c, st)
+    nid = (st.get("industrialized") or {}).get(c.power)
+    if CARDS.industrializes_alone(nid, c.power):
+        c.player.extra_state = dict(c.player.extra_state or {}, industrialization_card=nid)
     if cp:
         _de().ie_add_industrialization(c.db, c.game, c.player, cp, c.uid, c.uname)
     return {"industrialization": cp}

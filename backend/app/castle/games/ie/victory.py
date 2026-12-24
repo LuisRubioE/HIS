@@ -214,8 +214,11 @@ def m_flashpoints(s: Scene, p: str) -> int:
 
 def m_alliances(s: Scene, p: str) -> int:
     """Look to Berlin / London / Paris / Vienna / St. Petersburg / Istanbul: "Have the
-    most minor power alliances." """
-    return sum(1 for pl in s.allies.values() if pl == p)
+    most minor power alliances." IE-049 South German Confederation: "As long as AU controls
+    Bavaria, AU is still treated as being allied to the Bavaria minor power for the purpose of NGs". """
+    bavaria = (p == "austria" and "south_german_confederation" in s.effects
+               and "bavaria" not in s.allies and s.ctrl("bavaria") == "austria")
+    return sum(1 for pl in s.allies.values() if pl == p) + int(bavaria)
 
 
 def m_stability(s: Scene, p: str) -> int:

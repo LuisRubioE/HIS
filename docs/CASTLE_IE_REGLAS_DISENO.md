@@ -1676,3 +1676,20 @@ La Crisis por debajo de 5 es inequívoca.
 - Give, Show y Discard siguen en la mano, a diferencia de TM: IE no tiene todavía otro sitio para ellos.
 - **Corregido de paso:** una carta solo de respuesta o de combate (New Rifles y otras) jugada por sus CP en el propio
   impulso se anotaba como respuesta: ni ocupaba el impulso ni daba los CP. 9.1.2 y 9.1.3 hablan de sus eventos.
+
+### Lo que encontraron las partidas de prueba: cartas y secuencia (24 de diciembre de 2026)
+
+Un agente jugó las cartas con el catálogo real. Corregido (una prueba por cada punto en `tests/test_ie_play_findings.py`):
+
+- **Pase automático (12.0):** no llega mientras queda por robar la carta de un evento que roba; se mira al cerrar el
+  impulso. Quien CASTLE pasó por tener la mano vacía vuelve a jugar si recibe una carta. Quien pasó por sí mismo, no.
+- **Tensión Mundial en 5 (23.0):** la barra espera la tirada de Crisis; el impulso y el turno no se cierran sin ella
+  («impide») o dejan aviso («avisa»).
+- **IE-021 e IE-027** en Industrialización tienen éxito sin tirar. IE-027 delante de otra potencia sigue a mano.
+- **IE-069, IE-070, IE-079 e IE-231** salen del juego, o no entran, cuando su texto lo dice. **IE-082** retira a Bismarck
+  al acabar el turno donde la Fase Final es automática; en las demás partidas lo recuerda el diario.
+- **IE-006** deja jugar en el acto la carta recuperada; **IE-002** no.
+- **IE-016:** sus CP no reclutan ejércitos nuevos. **IE-049:** Baviera bajo Austria cuenta como aliada en los objetivos.
+- **«Playable by»:** el evento que no es de esa potencia solo se juega por sus CP.
+- **Mano inicial del Reino Unido:** 4 cartas (33.2.2), no 3. Solo partidas nuevas.
+- **Preguntas nuevas:** 112 y 113.

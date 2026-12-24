@@ -446,6 +446,15 @@ def _item(args: dict, **kw) -> dict:
     return dict({"kind": args["kind"], "what": args.get("what")}, **kw)
 
 
+def liberal_reforms_problems(bd: Board, reserve: bool = False) -> List[dict]:
+    """IE-016 Liberal Reforms: "The CP from this card cannot be used to build new armies" (steps for
+    an army that is there may be; whether a reserve army is one of those "new armies", a reading)."""
+    card = (SEQ.open_impulse(SEQ.state(bd.gv)) or {}).get("card") or {}
+    if card.get("nid") != "IE-016":
+        return []
+    return [_soft("9.1.4", "The CP of Liberal Reforms cannot be used to build new armies (see the card)", reading=reserve)]
+
+
 def _army(bd: Board, args: dict):
     sid = _space(bd, args.get("space"))
     steps = _steps(args)
@@ -462,7 +471,8 @@ def _army(bd: Board, args: dict):
     item = _item(args, space=sid, counter=t, steps=steps, cost=steps,
                  text=f"{bd.name(t)} ({steps} step{'s' if steps > 1 else ''}) in {bd.place(sid)}",
                  verb=("Recruit", "recruited"))
-    return item, army_place_problems(bd, t, sid) + manpower_problems(bd, t) + stacking_problems(bd, sid)
+    return item, (army_place_problems(bd, t, sid) + manpower_problems(bd, t) + stacking_problems(bd, sid)
+                  + liberal_reforms_problems(bd))
 
 
 def _step(bd: Board, args: dict):
@@ -505,7 +515,7 @@ def _reserve(bd: Board, args: dict):
     if n + 1 > lim:
         out.append(_soft("7.3", f"{_cap(bd.who)} has {n} reserve arm{'ies' if n != 1 else 'y'}; at most "
                                 f"{lim} ({why}; 7.3)", reading=bd.p == "ottoman"))
-    return item, out
+    return item, out + liberal_reforms_problems(bd, reserve=True)
 
 
 def _ec(bd: Board, args: dict):

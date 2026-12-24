@@ -283,6 +283,12 @@ sección 8.
 111. **Impulsive Ruler (IE-105) por sus CP:** la carta dice que puede jugarse por CP con tres cartas o menos en la mano,
     contándola a ella, y que entonces el evento no ocurre. Hoy CASTLE no deja: la trata como cualquier evento
     obligatorio, y el moderador tendría que hacerlo a mano. ¿Cuenta la Home Card entre esas tres cartas?
+112. **Tanzimat Reforms (IE-011) y sus propios CP:** 12.13.1 y la carta dejan al Imperio otomano industrializar con lo
+    que Tanzimat permite. ¿Pueden ir a Industrialización los 3 CP de la propia carta, o solo la carta que regala otra
+    potencia? Hoy se aceptan los dos.
+113. **Liberal Reforms (IE-016) y los ejércitos de reserva:** «los CP de esta carta no pueden usarse para construir
+    ejércitos nuevos». CASTLE lo aplica al reclutamiento; para levantar un ejército de reserva solo avisa. ¿Es la
+    reserva un ejército nuevo?
 
 ## Resueltas por el camino
 

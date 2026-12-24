@@ -43,6 +43,9 @@ EFFECTS: List[dict] = [
      "text": "Every player may build dreadnoughts. Ironclads (IE-061) can no longer be used."},
     {"key": "young_turks", "card": "IE-106", "name": "The Young Turks", "span": "game", "applied": True,
      "text": "Turkish manpower +1 (applied in the End Phase). The OT player may field 2 ECs."},
+    {"key": "south_german_confederation", "card": "IE-049", "name": "South German Confederation", "span": "game",
+     "applied": True,
+     "text": "While Austria controls Bavaria it still counts as its ally for the National Goals."},
     {"key": "extreme_militarism", "card": "IE-110", "name": "Extreme Militarism", "span": "game", "applied": False,
      "who": True,
      "text": "The player's reserve armies box holds one more army. −1 VP to that player if the Great War "

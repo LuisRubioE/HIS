@@ -79,6 +79,8 @@ el guion se niega a grabar si el bot encuentra algo o si la partida no llegó a 
 prueba (entonces se prueba otra semilla). Desde el 23 de diciembre una partida nueva con la
 secuencia nace con la puerta de «Listo» de la Diplomacia (`games/ie/negotiation.py`) y el bot la
 juega; `ie_seq_3turns.json` no se regeneró: su génesis es de antes y se repite idéntico.
+El 24 de diciembre los cinco casos `ie_seq_*` con la mano vacía en algún turno se rehicieron con `--rebase-to`: el
+pase automático deja ahora la marca `auto_passed` en el jugador (para despertarlo si recibe una carta).
 
 El de TM completo juega también las Headlines y la Primavera (`--tm-full`) y
 abre las ramas que el guion por defecto no alcanza (`MAKE_CASES_TM_MIX=1`:
