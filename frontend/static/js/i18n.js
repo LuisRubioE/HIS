@@ -73,7 +73,7 @@
       var m, before = prev; if (x) prev = x;
       if ((m = /^\{(\d+)\}$/.exec(x))) {
         first = false; if (seen[m[1]]) return '\\k<p' + m[1] + '>'; seen[m[1]] = 1;
-        return '(?<p' + m[1] + '>' + (/[a-z]$/.test(before) ? "[a-z'’]*?|[^A-Za-z].*?" : '.*?') + ')';          // glued to a word ("card{1}"): its ending, or what follows it
+        return '(?<p' + m[1] + '>' + (/[a-z]$/.test(before) ? "[a-z'’]{0,3}|[^A-Za-z].*?" : '.*?') + ')';          // glued to a word ("card{1}"): its ending, or what follows it
       }
       if ((m = /^<(\/?)(\d+)(\/?)>$/.exec(x))) {
         first = false;
@@ -108,7 +108,9 @@
     });
     (this.byWord.get('*') || []).forEach(function (p) { cand.push(p); });
     cand.sort(function (a, b) { return b.n - a.n || b.r - a.r; });
-    for (var i = 0; i < cand.length; i++) {
+    var best = null, least = Infinity, tried = 0;
+    function take(v) { if (self.kept < least) { least = self.kept; best = v; } return least === 0; }
+    for (var i = 0; i < cand.length && tried < 6; i++) {
       var p = cand[i], m;
       if (!fits(p, low)) continue;
       if (!p.re) compile(p);
@@ -118,25 +120,42 @@
       // "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least; else a sentence would come out half and half
       if (p.n < 4 && !((!p.ws.every(function (w) { return LINK.test(w); }) || vals.some(function (v) { return v !== self.text(v, depth + 1); }))
         && vals.every(function (v) { return v !== self.text(v, depth + 1) || NAME.test(v); }))) continue;
-      return this.fill(p, g, s, depth);
+      tried++;
+      if (take(this.fill(p, g, s, depth))) break;
+      // "{0} {1} influence", two holes side by side: "United | Kingdom's neutral", or "United Kingdom's | neutral"
+      if (s.length < 200 && splits(p).some(function (re) { m = re.exec(s); return m && take(self.fill(p, m.groups, s, depth)); })) break;
     }
-    return null;
+    this.kept = best === null ? 0 : least;
+    return best;
   };
+  function splits(p) {
+    if (!p.alt) {
+      p.alt = [];
+      if (/\{\d+\} \{\d+\}/.test(p.k)) [1, 2, 3].forEach(function (n) {
+        var src = p.re.source.replace(/\.\*\?(?=\) \(\?<p)/, '\\S+(?: \\S+){' + n + '}');
+        if (src !== p.re.source) p.alt.push(new RegExp(src, 'su'));
+      });
+    }
+    return p.alt;
+  }
   Book.prototype.fill = function (p, g, s, depth) {
-    var self = this, left = 0;
+    var self = this, left = p.k.charAt(0) === '{' && /^[^\p{L}\p{N}<(]+ /u.test(s) ? 1 : 0;       // "+ France influence": the sign is not the hole's
     Object.keys(g).forEach(function (k) { if (k[0] === 'p' && g[k]) left += self.text(g[k], depth + 1) === g[k] ? letters(g[k]) : self.rest(g[k]); });
+    // "IE card 19: CP: Germany's war is under way": the hole before "'s war" took in clauses that are not its own
+    Object.keys(g).forEach(function (k) { if (k[0] === 'p' && g[k] && p.k.indexOf('{' + k.slice(1) + "}'s") >= 0 && /: |; |[.!?] /.test(g[k])) left += 3; });
     var out = p.v.replace(/\{(\d+)(?:\?([^|}]*)\|([^}]*))?\}|<(\/?)(\d+)(\/?)>/g, function (all, n, a, b, c, t, d) {
       if (t !== undefined) return g['t' + t] === undefined ? all : '<' + c + g['t' + t] + d + '>';
       var v = g['p' + n]; if (v === undefined) return '';
       return a !== undefined ? (v ? a : b) : self.text(v, depth + 1);
     });
     this.kept = left;
+    out = out.replace(/([a-záéíóúñ]) y (?=(?:[IiÍí]|[Hh][iIíÍ](?!e)))/g, '$1 e ').replace(/的的/g, '的');         // "Rusia e Imperio otomano"; Chinese: one 的
     return capAs(s, out);
   };
   // one text: whole, then without its edges (marks, final stop), then sentence by sentence
   Book.prototype.text = function (raw, depth) {
     depth = depth || 0;
-    if (depth > 6 || !/[A-Za-z]{2}/.test(raw)) return raw;
+    if (depth > 8 || !/[A-Za-z]{2}/.test(raw)) return raw;
     var lead = /^[\s\u00a0]*/.exec(raw)[0], tail = /[\s\u00a0]*$/.exec(raw.slice(lead.length))[0];
     var s = raw.slice(lead.length, raw.length - tail.length), key = norm(s);
     if (key.charAt(0) === P && key.indexOf(Q) === key.length - 1 || this.names.has(key)) return raw;
@@ -148,7 +167,7 @@
     }
     return hit === null ? raw : lead + hit + tail;
   };
-  var SEP = [/(\s*\n\s*)/, /( · | — | – | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/];
+  var SEP = [/(\s*\n\s*)/, /( · | — | – | → | \| |; )/, /([.!?] )(?=[\p{Lu}<{(“"])/u, /(: )/, /(, )/, /( \+ )/];
   // the text without what surrounds it (signs before, a stop, a number, brackets): the way that leaves least in English
   Book.prototype.edges = function (key, depth, strict) {
     var self = this, best = null, least = Infinity, m;
@@ -160,17 +179,20 @@
       if ((r = this.whole(key.slice(i), depth, strict)) !== null && keep(lead.slice(0, i) + r, this.kept)) return end();
     if (lead && rest && (r = this.whole(rest, depth, strict)) !== null && keep(lead + r, this.kept)) return end();
     // then with less and less of its end: a stop, a number, any sign
-    [/[.:,;!?…]+$/, /\s+[+−-]?\d+$/, /[\s.:,;!?…)\]→↓↑▾▸»”"]+$/].some(function (re) {
+    [/[.:,;!?…]+$/, /\s+[+−×-]?\d+(\/\d+)?$/, /\s·$/, /[\s.:,;!?…)\]→↓↑▾▸»”"]+$/].some(function (re) {
       var t = re.exec(rest), core = t && rest.slice(0, t.index);
       return core && (r = self.whole(core, depth, strict)) !== null && keep(lead + (r.slice(-1) === t[0].charAt(0) ? r.slice(0, -1) : r) + t[0], self.kept);
     });
     if (least === 0) return end();
     // "Ready (2 of 5)": the text and what it says between brackets; "the Ottoman Empire": the Ottoman Empire's name
-    if ((m = /^(.*\S) \(([^()]+)\)([.:,;]?)$/.exec(rest)) && (r = this.edges(m[1], depth, strict)) !== null) {
-      var kept = this.kept, inner = '(' + m[2] + ')', said = this.text(inner, depth + 1);
-      keep(lead + r + ' ' + said + m[3], kept + (said === inner ? letters(m[2]) : this.rest(inner)));
+    if ((m = /^(.*?\S) \(((?:[^()]|\([^()]*\))+)\)([.:,;]?)$/.exec(rest))) {
+      var inner = '(' + m[2] + ')', said = this.text(inner, depth + 1), kept;
+      r = this.edges(m[1], depth, strict); kept = this.kept;
+      if (r === null && said !== inner && NAME.test(m[1])) { r = m[1]; kept = letters(r); }        // "Barcelona (Catalonia)"
+      if (r !== null) keep(lead + r + ' ' + said + m[3], kept + (said === inner ? letters(m[2]) : this.rest(inner)));
     }
-    if ((m = /^\(([^()]+)\)$/.exec(key)) && (r = this.text(m[1], depth + 1)) !== m[1]) keep('(' + r + ')', this.rest(m[1]));
+    if ((m = /^\(((?:[^()]|\([^()]*\))+)\)$/.exec(key)) && (r = this.text(m[1], depth + 1)) !== m[1]) keep('(' + r + ')', this.rest(m[1]));
+    if ((m = /^(\d+[A-Z]{0,3} )(\D+)$/.exec(rest)) && (r = this.whole(m[2], depth, strict)) !== null) keep(lead + m[1] + r, this.kept);        // "2R Castile"
     if (/^the /.test(rest) && (m = this.exact.get(rest.slice(4)))) keep(lead + m.v, 0);
     return end();
   };
@@ -401,7 +423,7 @@
     return (loaded[scope] = fetch('/static/i18n/' + lang + '/' + scope + '.json?v=' + VERSION).then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) { book.add(d, rank); gen++; }).catch(function () { delete loaded[scope]; }));
   }
-  var VERSION = '3';
+  var VERSION = '4';
   api.protect = function (names) { (names || []).forEach(function (n) { n = n && norm(String(n)); if (n && !book.names.has(n)) { book.names.add(n); book.cache.clear(); } }); };
   api.game = function (code) {
     if (!/^(tm|ie|cos|pip)$/.test(code || '')) return;

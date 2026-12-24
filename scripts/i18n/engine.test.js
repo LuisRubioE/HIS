@@ -38,6 +38,18 @@ test('a sentence is cut where its pieces are known, and tags and signs teach the
   assert.equal(b.text('— drag it to pan'), '— arrastra it');
   assert.equal(b.text('Waiting for France'), 'Esperando a Francia');
 });
+test('two holes side by side, a sign, a list, units: the reading that leaves least in English', () => {
+  const b = new m.exports.Book(); b.add({ 'added {0} to {1} {2} influence': 'añadió {0} a la influencia {2} de {1}', '{0}\'s': '{0}', 'United Kingdom': 'Reino Unido', 'Neutral': 'Neutral', 'Italy': 'Italia',
+    '{0} infl{1}': '{0} infl.{1}', '{0} influence in {1}': 'influencia de {0} en {1}', '{0} and {1}': '{0} y {1}', 'France': 'Francia', '{0}\'s war is under way': 'La guerra de {0} está en curso', 'moved {0} by sea': 'movió por mar {0}',
+    'moved {0}': 'movió {0}', 'France squadron': 'Escuadra de Francia' }, 0);
+  assert.equal(b.text('added 1 to United Kingdom\'s neutral influence'), 'añadió 1 a la influencia Neutral de Reino Unido');
+  assert.equal(b.text('+ France influence in Korea'), '+ Influencia de Francia en Korea');
+  assert.equal(b.text('France and Italy'), 'Francia e Italia');
+  assert.equal(b.text('CP: France\'s war is under way'), 'CP: La guerra de Francia está en curso');
+  assert.equal(b.text('moved France squadron ×2 by sea'), 'movió por mar Escuadra de Francia ×2');
+  assert.equal(b.text('Lyon (France)'), 'Lyon (Francia)');
+  assert.equal(b.text('2R France + 1M France'), '2R Francia + 1M Francia');
+});
 test('capitals, and marks round a text with tags', () => {
   const b = book();
   assert.equal(b.text('FRANCE'), 'FRANCIA');

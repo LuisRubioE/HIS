@@ -2391,7 +2391,7 @@ body.map-max-on { overflow: hidden; }
 .mod-clocks-table { width: auto; margin-top: .4rem; border-collapse: collapse; font-size: .85rem; }
 .mod-clocks-table th, .mod-clocks-table td { padding: .15rem .6rem .15rem 0; text-align: left; }
 .mod-clocks-table th { font-weight: 600; border-bottom: 1px solid var(--line, #ccc); }
-.neg-chip { display: inline-block; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--line, #ccc); font-size: .8rem; margin: .1rem .1rem 0 0; }
+.neg-chip { display: inline-block; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--line, #ccc); font-size: .8rem; text-transform: uppercase; margin: .1rem .1rem 0 0; }
 .neg-chip.neg-ready { border-color: #2e7d32; background: #eef8ee; }
 
 /* The live channel's state (castle-app.js _liveStatus): green when changes arrive as they happen. */

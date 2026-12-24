@@ -609,7 +609,7 @@ async function checkIeReadyGate(page, who) {
   await page.click('#refresh-game-btn');
   const box = page.locator('#diplomacy-section .neg-box');
   await box.waitFor({ timeout: 20000 }).catch(() => assert.fail('IE: the Diplomacy panel shows the negotiation'));
-  assert.match(await box.innerText(), /card draws begin, in turn order \(11\.1\)/, 'IE: the negotiation says what follows');
+  assert.match(await box.innerText(), /announcements of card draws, in turn order \(11\.1\), begin once/, 'IE: the negotiation says what follows');
   assert.equal((await api(who, 'GET', `/games/${gid}/ie/seq`)).waiting.who.length, 6, 'IE: the table waits for all six');
   await box.locator('[data-neg-ready="1"]').click();
   await waitFor(async () => (await api(who, 'GET', `/games/${gid}/diplomacy/negotiation`)).ready.includes(me), 'Ready on the server');

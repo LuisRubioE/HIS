@@ -1,7 +1,7 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=135';
 import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmShowBoard } from './tm-map.js?v=171';
 import { renderIeMap, ieBusy } from './ie-map.js?v=33';
-import { renderIeImpulse } from './ie-impulse.js?v=16';
+import { renderIeImpulse } from './ie-impulse.js?v=17';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=13';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=4';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
@@ -14134,7 +14134,7 @@ async function renderDiplomacyPanel(game) {
       const iAmReady = mine && n.ready.includes(mine);
       const chips = (n.order || []).map(f => `<span class="neg-chip ${n.ready.includes(f) ? 'neg-ready' : ''}">${n.ready.includes(f) ? '✓' : '…'} ${_facLabel(f)}</span>`).join(' ');
       negBlock = `<div class="diplo-banner neg-box">
-          <div><strong>🗣 Negotiation.</strong> Negotiate freely (chat, call). Each player says <strong>Ready</strong> when done; the announcements of ${game.game_type_code === 'ie' ? 'card draws begin, in turn order (11.1)' : 'deals begin, in impulse order'}, once every player but one is Ready (<span data-neg-count>${n.ready.length} of ${n.needed}</span>).</div>
+          <div><strong>🗣 Negotiation.</strong> Negotiate freely (chat, call). Each player says <strong>Ready</strong> when done. ${game.game_type_code === 'ie' ? 'The announcements of card draws, in turn order (11.1), begin' : 'The announcements of deals, in impulse order, begin'} once every player but one is Ready (<span data-neg-count>${n.ready.length} of ${n.needed}</span>).</div>
           <div style="margin-top:.35rem">${chips}</div>
           <div style="margin-top:.45rem;display:flex;gap:.4rem;flex-wrap:wrap">
             ${mine ? `<button class="${iAmReady ? 'btn-ghost' : 'btn-primary'} btn-sm" data-neg-ready="${iAmReady ? '0' : '1'}">${iAmReady ? 'Not ready after all' : '✋ Ready: I have finished negotiating'}</button>` : ''}

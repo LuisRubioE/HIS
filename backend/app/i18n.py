@@ -21,8 +21,8 @@ _WORD = re.compile(r"[A-Za-z][A-Za-z'’]+")
 _TOKEN = re.compile(r"(\{\d+\}|</?\d+/?>)")
 _FILL = re.compile(r"\{(\d+)(?:\?([^|}]*)\|([^}]*))?\}|<(/?)(\d+)(/?)>")
 _LU = "".join(c for c in map(chr, range(0x10000)) if unicodedata.category(c) == "Lu")
-_SEP = [re.compile(x) for x in (r"(\s*\n\s*)", r"( · | — | – | → | \| |; )", rf"([.!?] )(?=[{_LU}<{{(“\"])", r"(: )", r"(, )")]
-_TAILS = [re.compile(x) for x in (r"[.:,;!?…]+$", r"\s+[+−-]?\d+$", r"[\s.:,;!?…)\]→↓↑▾▸»”\"]+$")]
+_SEP = [re.compile(x) for x in (r"(\s*\n\s*)", r"( · | — | – | → | \| |; )", rf"([.!?] )(?=[{_LU}<{{(“\"])", r"(: )", r"(, )", r"( \+ )")]
+_TAILS = [re.compile(x) for x in (r"[.:,;!?…]+$", r"\s+[+−×-]?\d+(/\d+)?$", r"\s·$", r"[\s.:,;!?…)\]→↓↑▾▸»”\"]+$")]
 _CAP = rf"[{_LU}\d(][^ ]*"
 _NAME = re.compile(rf"[^a-z]*|{_CAP}(?: {_CAP})*")
 _LINK = re.compile(r"and|or|in|at|of|to|on|for|the|by|as|vs|is|a|an|no|not|per")
@@ -77,10 +77,11 @@ def _lessons(k: str, v: str):
 
 
 class _Pattern:
-    __slots__ = ("k", "v", "r", "ws", "solid", "n", "re", "parts")
+    __slots__ = ("k", "v", "r", "ws", "solid", "n", "re", "parts", "alt")
 
     def __init__(self, k, v, r, ws):
         self.k, self.v, self.r, self.ws, self.n, self.re = k, v, r, ws, len("".join(ws)), None
+        self.alt = None
         # a word a hole may lengthen ("card{1}": card, cards) is no use to look it up by
         self.solid = _words(re.sub(r"(\})[A-Za-z'’]+", r"\1", re.sub(r"[A-Za-z'’]+(?=\{)", " ", k)))
         self.parts = _TOKEN.split(k.lower())[::2]
@@ -107,7 +108,7 @@ class _Pattern:
                 m = re.fullmatch(r"\{(\d+)\}", x)
                 if m:
                     first = False
-                    hole = r"[a-z'’]*?|[^A-Za-z].*?" if re.search(r"[a-z]$", before) else ".*?"      # glued to a word: its ending
+                    hole = r"[a-z'’]{0,3}|[^A-Za-z].*?" if re.search(r"[a-z]$", before) else ".*?"      # glued to a word: its ending
                     src += f"(?P=p{m[1]})" if m[1] in holes else f"(?P<p{m[1]}>{hole})"
                     holes.add(m[1])
                     continue
@@ -128,6 +129,16 @@ class _Pattern:
                 src += e
             self.re = re.compile(src, re.S)
         return self.re.fullmatch(s)
+
+    def splits(self):
+        if self.alt is None:
+            self.alt = []
+            if re.search(r"\{\d+\} \{\d+\}", self.k):
+                for n in (1, 2, 3):
+                    src = re.sub(r"\.\*\?(?=\)(?:\\)? \(\?P<p)", lambda _: r"\S+(?: \S+){%d}" % n, self.re.pattern, count=1)
+                    if src != self.re.pattern:
+                        self.alt.append(re.compile(src, re.S))
+        return self.alt
 
 
 class Book:
@@ -179,7 +190,10 @@ class Book:
         low = s.lower()
         cand = [p for w in [*dict.fromkeys(w.lower() for w in _WORD.findall(s)), "*"] for p in self.by_word.get(w, ())]
         cand.sort(key=lambda p: (-p.n, -p.r))
+        best, least, tried = None, _INF, 0
         for p in cand:
+            if tried == 6:
+                break
             m = p.match(s) if p.fits(low) else None
             if not m:
                 continue
@@ -193,11 +207,29 @@ class Book:
                 if not ((any(new) or not all(_LINK.fullmatch(w) for w in p.ws))
                         and all(n or _NAME.fullmatch(v) for n, v in zip(new, vals))):
                     continue
-            return self._fill(p, g, s, depth)
-        return None
+            tried += 1
+            v = self._fill(p, g, s, depth)
+            if self.kept < least:
+                best, least = v, self.kept
+            # "{0} {1} influence", two holes side by side: "United | Kingdom's neutral", or "United Kingdom's | neutral"
+            for x in p.splits() if least > 0 and len(s) < 200 else ():
+                m = x.fullmatch(s)
+                v = self._fill(p, m.groupdict(), s, depth) if m else None
+                if m and self.kept < least:
+                    best, least = v, self.kept
+                if least == 0:
+                    break
+            if least == 0:
+                break
+        self.kept = 0 if best is None else least
+        return best
 
     def _fill(self, p, g, s, depth):
         left = sum(self.english(v, depth + 1) for k, v in g.items() if k[0] == "p" and v)
+        left += 1 if p.k[0] == "{" and " " in s[:_opening(s, "<(")] else 0        # "+ France influence": the sign is not the hole's
+        # "IE card 19: CP: Germany's war is under way": the hole before "'s war" took in clauses not its own
+        left += 3 * sum(1 for k, v in g.items() if k[0] == "p" and v and "{" + k[1:] + "}'s" in p.k
+                        and re.search(r": |; |[.!?] ", v))
 
         def put(m):
             if m[5] is not None:
@@ -207,13 +239,14 @@ class Book:
             if v is None:
                 return ""
             return (m[2] if v else m[3]) if m[2] is not None else self.text(v, depth + 1)
-        out = _cap_as(s, _FILL.sub(put, p.v))
+        # Spanish: "Rusia e Imperio otomano"; Chinese: one 的
+        out = re.sub(r"([a-záéíóúñ]) y (?=[IiÍí]|[Hh][iIíÍ](?!e))", r"\1 e ", _FILL.sub(put, p.v)).replace("的的", "的")
         self.kept = left
-        return out
+        return _cap_as(s, out)
 
     def text(self, raw: str, depth: int = 0) -> str:
         """One text: whole, then without its edges (marks, final stop), then sentence by sentence."""
-        if depth > 6 or not re.search(r"[A-Za-z]{2}", raw):
+        if depth > 8 or not re.search(r"[A-Za-z]{2}", raw):
             return raw
         s = raw.strip()
         at = raw.index(s)
@@ -264,15 +297,21 @@ class Book:
                 r = self.whole(rest[:t.start()], depth, strict) if t and t.start() else None
                 if r is not None and keep(lead + (r[:-1] if r[-1:] == t[0][0] else r) + t[0], self.kept):
                     return
-            m = re.fullmatch(r"(.*\S) (\([^()]+\))([.:,;]?)", rest)      # "Ready (2 of 5)"
+            m = re.fullmatch(r"(.*?\S) (\((?:[^()]|\([^()]*\))+\))([.:,;]?)", rest)      # "Ready (2 of 5)"
             if m:
                 r = self.edges(m[1], depth, strict)
                 kept = self.kept
+                if r is None and _NAME.fullmatch(m[1]) and self.text(m[2], depth + 1) != m[2]:      # "Barcelona (Catalonia)"
+                    r, kept = m[1], _letters(m[1])
                 if r is not None:
                     keep(f"{lead}{r} {self.text(m[2], depth + 1)}{m[3]}", kept + self.english(m[2], depth + 1))
-            m = re.fullmatch(r"\(([^()]+)\)", key)
+            m = re.fullmatch(r"\(((?:[^()]|\([^()]*\))+)\)", key)
             if m and self.text(m[1], depth + 1) != m[1]:
                 keep(f"({self.text(m[1], depth + 1)})", self.english(m[1], depth + 1))
+            m = re.fullmatch(r"(\d+[A-Z]{0,3} )(\D+)", rest)                 # "2R Castile"
+            r = self.whole(m[2], depth, strict) if m else None
+            if r is not None:
+                keep(lead + m[1] + r, self.kept)
             if rest.startswith("the ") and rest[4:] in self.exact:
                 keep(lead + self.exact[rest[4:]][0], 0)
         tries()

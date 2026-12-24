@@ -265,7 +265,7 @@ function _moderatorControls(seq, apply) {
   note.className = 'text-sm text-muted ie-readings-note';
   note.style.cssText = 'flex-basis:100%';
   const counts = Object.entries(seq.readings || {}).filter(([, v]) => v && v[0])
-    .map(([g, v]) => `${g} ${v[0]} of ${v[1]}`).join(', ');
+    .map(([g, v]) => `${g} ${v[0]}/${v[1]}`).join(', ');
   note.textContent = 'Readings (rules that rest on our interpretation or an open table question) only warn, even in enforce'
     + (counts ? ` (${counts}).` : '.');
   wrap.appendChild(note);
