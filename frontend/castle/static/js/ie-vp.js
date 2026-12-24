@@ -75,11 +75,12 @@ export async function renderIeVp(host, game, ctx) {
     <span class="text-xs text-muted">Moderator; once no National Goal is secret (the track is public). Undo reverts it.</span></div>`;
   host.innerHTML = h;
   host.querySelector('[data-ie-vp-apply]')?.addEventListener('click', async (ev) => {
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget;      // null after an await
+    btn.disabled = true;
     try {
       const out = await ctx.api.ieVpApply(game.id);
       toast((out.moved || []).length ? `VP track: ${out.moved.join('; ')}` : 'The VP track already shows the computed VP', 'info');
       ctx.reload();
-    } catch (e) { toast(e.message, 'error'); ev.currentTarget.disabled = false; }
+    } catch (e) { toast(e.message, 'error'); btn.disabled = false; }
   });
 }

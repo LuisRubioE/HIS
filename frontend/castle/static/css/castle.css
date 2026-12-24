@@ -1383,7 +1383,9 @@ td > .faction-artoquids::before, td > .faction-fatimids::before {
 #screen-game.observer-ro [id$="-toggle"],
 #screen-game.observer-ro .pip-tab,
 #screen-game.observer-ro .tm-aid-btn,
-#screen-game.observer-ro .pip-zoom-controls button { display: inline-flex !important; }
+#screen-game.observer-ro .tmj-level,
+#screen-game.observer-ro .ie-place-panel [data-act="close"],
+#screen-game.observer-ro .pip-zoom-controls button { display: inline-flex !important; align-items: center; justify-content: center; }
 /* Reading the history is not touching the game: the "Show full log" button
    stays for observers (its modal mounts on <body>, outside this rule). */
 #screen-game.observer-ro .log-expand-btn { display: block !important; }
@@ -2596,6 +2598,27 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 .tm-shell-side #ie-impulse { margin: 0 !important; }
 .tm-shell-side #ie-impulse:empty { display: none; }
 .tm-shell-side #ie-impulse > .ie-impulse { margin: 0 !important; padding: .55rem .65rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); }
+/* what the End Phase asks of a power (ie-impulse.js _endPhaseAsks) */
+.ie-end-asks-row { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0; }
+/* a long row (Power projection and its boxes) keeps its number at its own side of the text */
+.pip-vp-cardsrow > strong { flex: 0 0 auto; margin-left: .5rem; }
+.pip-vp-cardsrow > span { min-width: 0; }
+/* what the page scrolls to stops under the top bar, not behind it */
+.tm-shell :is(#ie-impulse, #hand-section, #ie-tabs) { scroll-margin-top: calc(var(--tm-bar-h, 2.6rem) + .5rem); }
+.ie-impulse > .error-msg:empty { display: none; }
+#dice-sides { width: auto; min-width: 6.2rem; }
+/* on a phone the masthead starts where the page does (main's padding is smaller there), and the boards'
+   row is one line that scrolls sideways: three lines of it stuck to the top hid a fifth of the screen */
+@media (max-width: 640px) { .tm-shell .game-head { margin-top: -1.6rem; } }
+@media (max-width: 700px) {
+  .tm-shell :is(#tm-tabs, #ie-tabs) .pip-tabbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tm-shell :is(#tm-tabs, #ie-tabs) .pip-tabbar > * { flex: 0 0 auto; white-space: nowrap; }
+}
+/* on a phone the tray takes the row it needs and no more */
+@media (max-width: 700px) {
+  .tm-dice { margin-left: 0 !important; max-width: 100% !important; min-width: 0; flex-wrap: wrap; row-gap: .15rem; }
+  .tm-dice-big { bottom: auto !important; top: calc(var(--tm-bar-h, 2.6rem) + .5rem); }
+}
 /* six powers in the masthead: a little tighter than TM's four */
 .ie-shell .tm-pill { padding: .2rem .45rem .2rem .4rem; gap: .32rem; font-size: .82rem; }
 .ie-shell .tm-pill-user { max-width: 6.5rem; }

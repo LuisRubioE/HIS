@@ -28,6 +28,8 @@ const noUpto = (args) => Object.fromEntries(Object.entries(args || {}).filter(([
 // declaration to make). run(fn, okMsg) is the impulse panel's: one request at a time.
 export async function warBlock({ api, gameId, faction, isModerator, isObserver, run }) {
   let v;
+  // the moderator, with no impulse under way, reads it through any seat: it judges everything (P9)
+  if (isModerator && !POWERS.includes(faction)) faction = POWERS[0];
   try { v = await api.ieWarPanel(gameId, faction); }
   catch (e) { return null; }
   if (!v || !v.on) return null;

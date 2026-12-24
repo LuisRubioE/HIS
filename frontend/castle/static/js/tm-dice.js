@@ -141,7 +141,8 @@ function draw(fresh) {
 // (force: now, after a roll of the free dice roller, which does not render the game again).
 export function renderTmDice(game, api, { force = false } = {}) {
   const code = game && game.game_type_code;
-  const fetchRolls = !api ? null : code === 'tm' ? api.tmLastRoll : code === 'ie' ? api.lastRoll : null;
+  const fetchRolls = !api || api.readOnly ? null :      // an observer has the journal; the tray is the players' (403)
+    code === 'tm' ? api.tmLastRoll : code === 'ie' ? api.lastRoll : null;
   if (!fetchRolls) {
     document.getElementById('tm-dice')?.remove();
     return;

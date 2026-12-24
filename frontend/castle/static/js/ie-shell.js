@@ -80,6 +80,12 @@ export async function renderIeWaiting(bar, game, ctx) {
     bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-ie-goto>Show me ↓</button>');
     bar.querySelector('[data-ie-goto]').addEventListener('click', () => ieGoTo(panelFor(seq)));
   }
+  // a choice of mine that does not hold the table up (Metternich's Legacy, 33.4): said here too
+  const owed = !mine && me ? ((seq.seq || {}).pending || []).filter(p => p.what === 'choice' && p.who === me).length : 0;
+  if (owed) {
+    bar.insertAdjacentHTML('beforeend', ' <span class="tm-imp-strip"><strong>· You have a choice to make</strong> <button type="button" class="btn-ghost btn-sm" data-ie-owed>Show me ↓</button></span>');
+    bar.querySelector('[data-ie-owed]').addEventListener('click', () => ieGoTo('ie-impulse'));
+  }
   return current() ? who : null;
 }
 // Where the question is: the Diplomacy's announcements are in the hand's column; the rest
@@ -102,24 +108,24 @@ async function impulseStrip(bar, game, ctx, seq) {
   if (imp) {
     const end = opt('end_impulse');
     strip.innerHTML = ` <span class="tm-imp-cp" title="Command Points left in this impulse">${esc(imp.left)} of ${esc(imp.cp)} CP left</span>
-      <button type="button" class="btn-primary btn-sm" data-ie-acts>Actions ↓</button>
-      ${end ? `<button type="button" class="btn-ghost btn-sm" data-ie-end title="${esc(end.label || '')}">End impulse</button>` : ''}`;
+      <button type="button" class="${end && !(+imp.left > 0) ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ie-acts>Actions ↓</button>
+      ${end ? `<button type="button" class="${+imp.left > 0 ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ie-end title="${esc(end.label || '')}">End impulse</button>` : ''}`;
     strip.querySelector('[data-ie-acts]').addEventListener('click', () => ieGoTo('ie-impulse'));
     strip.querySelector('[data-ie-end]')?.addEventListener('click', async (ev) => {
       if (_busy) return;
+      const btn = ev.currentTarget;      // null after an await
       if (+imp.left > 0) {
         const v = await ctx.choice({ title: 'End the impulse?',
           html: `<p><strong>${esc(imp.left)} CP</strong> of this impulse are not spent: they are lost (12.0).</p>`,
           options: [{ label: 'End impulse', value: 'end', primary: true }] });
         if (v !== 'end') return;
       }
-      _busy = true; ev.currentTarget.disabled = true;
+      _busy = true; btn.disabled = true;
       try {
         const out = await ctx.api.ieAction(game.id, end.kind, end.args || {}, ctx.faction);
         const warns = (out && out.warnings) || [];
         ctx.toast(warns.length ? warns.map(x => x.msg || x).join(' · ') : 'Impulse ended', warns.length ? 'notice' : 'info');
-      } catch (e) { ctx.toast(e.message, 'error'); }
-      _busy = false;
+      } catch (e) { ctx.toast(e.message, 'error'); } finally { _busy = false; }
       await ctx.reload();
     });
   } else if (phase === 'action' && (opt('play') || opt('pass'))) {

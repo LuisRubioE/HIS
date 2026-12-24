@@ -154,6 +154,7 @@ const phaseOf = (e) => {
   return PHASE_OF[e.action_type] || null;
 };
 
+const WAR_LINE = /^ie_(war_|land_|naval_|battle_|seq_war_)/;
 const PLAY = new Set(['play_ops', 'play_event']);
 const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];   // 4.3
 // Response and Combat cards are played out of turn: never an impulse (IE-1's reading)
@@ -167,11 +168,16 @@ export function groupIeJournal(entries, { isStruck = () => false } = {}) {
   let seqOn = false;                        // the game plays with the sequence: its phase lines say it
   const open = (g) => { groups.push(g); cur = g; return g; };
   const phaseGroup = (p) => open({ id: `t${turn}-${p}`, turn, phase: p, kind: 'phase', lines: [] });
-  for (const e of entries) {
+  // with the sequence on, the server writes "impulse n" after the card that takes one: a card
+  // without it is a response (the UK's Balance of Power is a home card, and one)
+  const counted = (i, f) => entries.slice(i + 1, i + 6).some(x => x.action_type === 'ie_seq_impulse' && (x.action_data || {}).faction === f);
+  let war = null;                           // the impulse a war under way belongs to: its lines stay there
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
     const d = e.action_data || {};
     const t = e.turn_number || turn || 1;
     if (t !== turn) {                       // a new turn starts with its Prep Phase
-      turn = t; phase = 'prep'; imp = null; impN = 0; waiting = false; round = 0; prevIdx = null;
+      turn = t; phase = 'prep'; imp = null; impN = 0; waiting = false; round = 0; prevIdx = null; war = null;
       phaseGroup('prep');
     }
     const struck = isStruck(e.sequence_number);
@@ -185,7 +191,7 @@ export function groupIeJournal(entries, { isStruck = () => false } = {}) {
     let start = false;
     if (phase === 'action' && !struck) {
       if (PLAY.has(e.action_type)) {
-        const oot = outOfTurn(d);
+        const oot = seqOn ? !counted(i, d.faction) : outOfTurn(d);
         if (oot) start = false;
         else if (!imp || imp.closed || imp.faction !== d.faction) start = true;
         // the same power's second card in an open impulse: a new impulse without the sequence
@@ -213,7 +219,9 @@ export function groupIeJournal(entries, { isStruck = () => false } = {}) {
       waiting = false;
       phaseGroup(phase);
     }
-    cur.lines.push(e);
+    if (e.action_type === 'ie_war_declare' && imp) war = imp;
+    (war && WAR_LINE.test(e.action_type) ? war : cur).lines.push(e);
+    if (e.action_type === 'ie_war_over' || e.action_type === 'ie_seq_war_over') war = null;
     const end = !struck && ENDS[e.action_type];
     if (end && PHASES[end].rank > PHASES[phase].rank) { phase = end; imp = null; waiting = true; }
   }

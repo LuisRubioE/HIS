@@ -16,6 +16,7 @@ import { gwBlock } from './ie-gw.js?v=2';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
+const NAMES = { uk: 'the UK', austria: 'Austria-Hungary', ottoman: 'the Ottoman Empire' };
 const MODES = ['off', 'warn', 'enforce'];
 const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influence and alliances', build: 'Building (recruit, fleets, forts, EFs)',
   move: 'Movement and pacification',
@@ -26,7 +27,7 @@ const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influenc
 let _busy = false;
 export const ieImpulseBusy = () => _busy;
 
-export async function renderIeImpulse(box, { api, toast, gameId, faction, isModerator, isObserver, reload }) {
+export async function renderIeImpulse(box, { api, toast, gameId, faction, isModerator, isObserver, reload, chooseGoal }) {
   let seq;
   try { seq = await api.ieSeq(gameId); }
   catch (e) { box.remove(); return; }
@@ -39,8 +40,9 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   title.className = 'section-title';
   title.textContent = 'Sequence of play';
   box.appendChild(title);
-  const err = document.createElement('p');
+  const err = document.createElement('p');      // right under the title: a refusal is seen, whatever the panel's length
   err.className = 'error-msg';
+  box.appendChild(err);
 
   const run = async (fn, okMsg) => {
     if (_busy) return;
@@ -49,14 +51,18 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     try {
       const out = await fn();
       const warns = (out && out.warnings) || [];
+      // a roll (12.11): the toast says how it came out, not only what was ordered
+      if (out && typeof out.success === 'boolean' && okMsg) okMsg = `${okMsg}: ${out.success ? 'success' : 'failed'} (${out.total}, needs ${out.target})`;
       if (warns.length) toast(warns.map(w => w.msg || w).join(' · '), 'notice');
       else if (okMsg) toast(okMsg, 'info');
       _busy = false;
       await reload();
+      _keepInView();
     } catch (e) {
       _busy = false;
-      err.textContent = e.message;
       box.querySelectorAll('button, select, input').forEach(b => { b.disabled = false; });
+      err.textContent = e.message;
+      err.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   };
 
@@ -68,7 +74,7 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     b.className = 'btn-secondary btn-sm';
     b.textContent = 'Switch the sequence on';
     b.addEventListener('click', () => run(() => api.ieSeqSwitch(gameId, true, null), 'Sequence of play on'));
-    box.append(p, b, err);
+    box.append(p, b);
     return;
   }
 
@@ -99,27 +105,35 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     answer: (as, args) => run(() => api.ieAction(gameId, 'end_choice', args, as), 'Choice made') });
   if (choices) box.appendChild(choices);
   // IE-5a/5c: the war under way, its choices, and the declaration in an impulse (ie-war.js)
-  if (!seq.great_war) {
+  if (isObserver && st.war && st.war.stage) {          // the panel of the war is its players' (403)
+    const p = document.createElement('div');
+    p.className = 'text-sm';
+    p.classList.add('ie-war-seen');
+    p.innerHTML = `⚔️ <strong>War</strong>: ${ESC(NAMES[st.war.attacker] || CAP(st.war.attacker))} against ${ESC(NAMES[st.war.defender] || CAP(st.war.defender))}`;
+    box.appendChild(p);
+  }
+  if (!seq.great_war && !isObserver) {
     const act = (st.impulse || {}).active;
     const war = await warBlock({ api, gameId, faction: isModerator && !isObserver ? (act || faction) : faction,
       isModerator, isObserver, run });
     if (war) box.appendChild(war);
   }
   // IE-7: the crisis roll (World Tension at 5) and the Great War's own sequence (ie-gw.js)
-  const gwb = await gwBlock({ api, gameId, faction, isModerator, isObserver, run });
+  const gwb = isObserver ? null : await gwBlock({ api, gameId, faction, isModerator, isObserver, run });
   if (gwb) box.appendChild(gwb);
 
   if (isModerator) {
     box.appendChild(_moderatorControls(seq, (rules, on) => run(() => api.ieSeqSwitch(gameId, on, rules), 'Sequence updated')));
-    box.appendChild(err);
     return;
   }
-  if (isObserver || !faction || seq.great_war) { box.appendChild(err); return; }
+  if (isObserver || !faction || seq.great_war) return;
 
   let menu;
   try { menu = await api.ieImpulseMenu(gameId, faction); }
-  catch (e) { err.textContent = e.message; box.appendChild(err); return; }
-  if (!menu || !menu.on) { box.appendChild(err); return; }
+  catch (e) { err.textContent = e.message; return; }
+  if (!menu || !menu.on) return;
+  const asks = _endPhaseAsks(menu, { choose: (kind, space) => run(() => api.ieMilitarism(gameId, kind, space, faction), 'Militarism chosen'), chooseGoal });
+  if (asks) box.appendChild(asks);
 
   const act = (o, args) => run(() => api.ieAction(gameId, o.kind, args || o.args, faction), o.label);
   // IE-2b: the influence actions, one row per kind (ie-influence.js); the rest as buttons
@@ -133,7 +147,7 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     p.className = 'text-sm';
     p.style.margin = '.4rem 0';
     p.innerHTML = `Your impulse: ${ESC(menu.impulse.name || '')} (${ESC(menu.impulse.card || '')}) · <strong>${ESC(menu.impulse.left)}</strong> of ${ESC(menu.impulse.cp)} CP left`
-      + ((menu.chain || []).length ? ` · CP Chain: ${menu.chain.map(c => `${ESC(c.card)} (${ESC(c.cp)})`).join(', ')}` : '');
+      + ((menu.chain || []).length ? ` · CP Chain: ${menu.chain.map(c => `${ESC(c.name || c.nid)} (${ESC(c.cp)} CP)`).join(', ')}` : '');
     box.appendChild(p);
   }
 
@@ -143,17 +157,19 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     if (BUILD_KINDS.has(o.kind)) continue;          // below, with a choice of what and where
     if (o.kind === 'spend') { list.appendChild(_spendRow(o, act)); continue; }
     const b = document.createElement('button');
-    b.className = o.kind === 'play' || o.kind === 'home_card' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm';
+    // a response or combat event is always offered (its moment is on the card), never the button to press now
+    const idle = o.kind === 'end_impulse' && menu.impulse && !(+menu.impulse.left > 0);
+    b.className = o.moment ? 'btn-ghost btn-sm' : (o.kind === 'play' || o.kind === 'home_card' || idle) ? 'btn-primary btn-sm' : 'btn-secondary btn-sm';
     b.textContent = o.label + (o.kind === 'play' && o.cp != null && o.args.use === 'cp' ? ` · ${o.cp} CP` : '');
     if ((o.warn || []).length) {
       b.textContent = '⚠ ' + b.textContent;
       b.title = o.warn.map(w => w.msg || w).join('\n');
-    }
+    } else if (o.moment) b.title = 'A response or combat card: its event is played at the moment its text names';
     b.addEventListener('click', () => act(o));
     list.appendChild(b);
   }
   inf.rows.forEach(r => list.appendChild(r));
-  if (!ok.length && !inf.rows.length) {
+  if (!ok.length && !inf.rows.length && !choices && !asks && !box.querySelector('.ie-war form, .ie-war button')) {
     const p = document.createElement('p');
     p.className = 'text-sm text-muted';
     p.textContent = 'Nothing to do now.';
@@ -179,7 +195,57 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     d.appendChild(ul);
     box.appendChild(d);
   }
-  box.appendChild(err);
+}
+
+// After an action the panel is drawn again, shorter (the last CP spent): on a phone the reader was
+// left further down, at the journal. Back to it only when it is off the screen.
+function _keepInView() {
+  const el = document.getElementById('ie-impulse');
+  if (!el || window.innerWidth > 1100) return;
+  const r = el.getBoundingClientRect();
+  if (r.height && (r.bottom < 120 || r.top > window.innerHeight)) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// What the End Phase asks of this power (actions.py end_phase_asks): its Militarism (20.1) and
+// its National Goal (2.4.1; the page's own dialog chooses it, chooseGoal). The bar's "Show me"
+// brings the player here.
+function _endPhaseAsks(menu, { choose, chooseGoal }) {
+  const m = menu.militarism, goal = menu.national_goal && chooseGoal;
+  if (!m && !goal) return null;
+  const box = document.createElement('div');
+  box.classList.add('ie-end-choices', 'ie-end-asks', 'text-sm');
+  if (m) {
+    const c = m.chosen;
+    const head = document.createElement('div');
+    head.innerHTML = c ? '<strong>Your Militarism (20.1) is chosen.</strong> You may change it until every power has chosen.'
+      : '<strong>Choose your Militarism (20.1)</strong>: an army step, or one of your forts kept from degrading.';
+    box.appendChild(head);
+    const row = document.createElement('div');
+    row.className = 'ie-end-asks-row';
+    for (const o of m.options || []) {
+      const on = !!c && c.kind === o.kind && (c.space || null) === (o.space || null);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = on || c ? 'btn-ghost btn-sm' : 'btn-secondary btn-sm';
+      b.dataset.mil = o.space ? `${o.kind}:${o.space}` : o.kind;
+      b.textContent = (on ? '✓ ' : '') + o.label;
+      if (on) b.setAttribute('aria-pressed', 'true');
+      if (o.kind === 'army') b.title = 'A reserve or standing army, like a recruitment of 1 CP: you place it by hand (20.1)';
+      b.addEventListener('click', () => choose(o.kind, o.space || null));
+      row.appendChild(b);
+    }
+    box.appendChild(row);
+  }
+  if (goal) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn-primary btn-sm';
+    b.dataset.ieGoal = '';
+    b.textContent = '🎯 Choose your National Goal';
+    b.addEventListener('click', () => chooseGoal());
+    box.appendChild(b);
+  }
+  return box;
 }
 
 // A CP action of 12.1: its name, how many CP (within its range) and the button.

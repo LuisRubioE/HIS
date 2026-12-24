@@ -116,7 +116,7 @@
       if (!p.re) compile(p);
       if (!(m = p.re.exec(s))) continue;
       var g = m.groups || {}, vals = Object.keys(g).filter(function (k) { return k[0] === 'p'; }).map(function (k) { return g[k]; });
-      if (strict && p.n < 16 && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses
+      if (p.n < (strict ? 16 : 8) && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses ("{0} left": "built a fort · 1 CP · 2 CP left")
       // "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least; else a sentence would come out half and half
       if (p.n < 4 && !((!p.ws.every(function (w) { return LINK.test(w); }) || vals.some(function (v) { return v !== self.text(v, depth + 1); }))
         && vals.every(function (v) { return v !== self.text(v, depth + 1) || NAME.test(v); }))) continue;
@@ -202,6 +202,8 @@
     var r = this.edges(key, depth, true), best = r, least = r === null ? Infinity : this.kept;
     if (least === 0) return r;
     if (r !== null) this.left.set(key, least);
+    // "[GERMANY] marched …": who, then what (the journal's lines), when no text has the two
+    var tag = /^([^\p{L}[]*\[[A-Z][A-Z -]*\])( )([^ ].*)$/su.exec(key);
     // cut it where the pieces are best known: the letters left as they were decide
     var self = this;
     function cut(parts) {
@@ -213,6 +215,7 @@
       }).join('').replace(/::/g, ':');
       if (any && left < least) { least = left; best = out; self.left.set(key, left); }
     }
+    if (tag) cut(tag.slice(1));
     for (var i = 0; i < SEP.length && least > 0; i++) {
       var str = i ? key : s, parts = str.split(SEP[i]);
       cut(parts);

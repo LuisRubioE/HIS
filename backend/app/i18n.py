@@ -27,6 +27,7 @@ _CAP = rf"[{_LU}\d(][^ ]*"
 _NAME = re.compile(rf"[^a-z]*|{_CAP}(?: {_CAP})*")
 _LINK = re.compile(r"and|or|in|at|of|to|on|for|the|by|as|vs|is|a|an|no|not|per")
 _CLAUSES = re.compile(r": |, | · |; | — |[.!?] ")
+_TAG = re.compile(r"((?:[^\w\[]|[\d_])*\[[A-Z][A-Z -]*\])( )([^ ].*)", re.S)
 _INF = float("inf")
 
 
@@ -199,8 +200,8 @@ class Book:
                 continue
             g = m.groupdict()
             vals = [v for k, v in g.items() if k[0] == "p"]
-            if strict and p.n < 16 and any(_CLAUSES.search(v) for v in vals):
-                continue                                # a few letters do not explain several clauses
+            if p.n < (16 if strict else 8) and any(_CLAUSES.search(v) for v in vals):
+                continue                                # a few letters do not explain several clauses ("{0} left")
             # "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least
             if p.n < 4:
                 new = [self.text(v, depth + 1) != v for v in vals]
@@ -335,7 +336,13 @@ class Book:
                     left += self.english(parts[j], depth + 1)
             if out != parts and left < least:
                 best, least = "".join(out).replace("::", ":"), left
+        # "[GERMANY] marched …": who, then what (the journal's lines), when no text has the two
+        m = _TAG.fullmatch(key)
+        if m:
+            cut([m[1], m[2], m[3]])
         for i, sep in enumerate(_SEP):
+            if least == 0:
+                break
             parts = sep.split(key if i else s)
             cut(parts)
             if least == 0 or len(key) > 600 and best is not None:
