@@ -294,6 +294,7 @@ export async function renderPassage(env) {
         <button class="btn-ghost btn-sm" data-pa="deny" data-p="${p}">Deny passage</button></div>`);
     });
   }
+  box = document.getElementById('ie-passage');       // two renders at once: the other made it during the wait
   if (!lines.length) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('div'); box.id = 'ie-passage'; box.className = 'pip-city-panel tm-place-panel'; body.prepend(box); }
   // folds to its head (a click on it), and floats at the map's corner on a full-screen map (castle.css)

@@ -5019,6 +5019,11 @@ def ie_prep_discard(
     why = ie_prep.problem(gv, player.faction, data.kind, turn)
     if why:
         raise HTTPException(400, why)
+    from ..games.ie import sequence_db as _ie_seq
+    why, warnings = _ie_seq.prep_verdict(db, game, current_user.id)      # 10.4: its phase
+    if why:
+        raise HTTPException(400, why)
+    _ie_seq.warn(db, game, current_user.id, current_user.display_name, player.faction, warnings)
     try:
         inst = deck_engine.random_discard_from_hand(db, game, player, "main", current_user.id,
                                                     current_user.display_name, exclude_mandatory=True)

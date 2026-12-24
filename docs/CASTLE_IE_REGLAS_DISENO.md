@@ -1727,3 +1727,15 @@ nunca se le rechaza.
   por tierra y en el propio impulso. Una guerra llevada a mano (solo en el libro de CP) queda libre. El CP no se cobra
   solo.
 
+
+## Lo que encontraron las partidas de prueba: la página (24 de diciembre de 2026)
+
+Pruebas: `tests/test_ie_page_findings.py`. Lo que rechaza al jugador solo avisa en «avisa», y al moderador nunca.
+
+- **Carta propia (11.2)**: con las dos aún en la mano no se juega ninguna, tampoco la que es de respuesta.
+- **Descarte por estabilidad (10.4)**: solo hasta que acaba la Diplomacia (problema blando del grupo `order`).
+- **Fase Final**: el Militarismo (20.1, solo con los fuertes propios) y el objetivo nacional se eligen en el panel de
+  la secuencia, que es adonde lleva «Mostrar».
+- **Cartas de respuesta y de combate**: siguen disponibles, pero ya no son el botón principal fuera de su momento.
+- **Botones de batalla libre**: desactivados, con el motivo que da el servidor (12.16, 15.2.6).
+- **Nombres**: la barra, los dados y el diario dicen el nombre impreso de casillas y unidades, no su clave interna.

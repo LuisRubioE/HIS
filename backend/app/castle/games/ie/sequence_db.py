@@ -340,13 +340,24 @@ def may_follow(probe: Optional[dict], power: str, nid: Optional[str]) -> bool:
                 and nid in AUX_ARMES)
 
 
+def home_card_problems(card, power: str, pending: List[str]) -> List[dict]:
+    """A Home Card whose event is a response (the UK's Balance of Power) is no impulse, but the
+    power still holding both has not chosen the one it keeps (11.2): it plays neither yet."""
+    if power not in pending or not _de()._is_home(card):
+        return []
+    return [SEQ.problem("11.2", "order", "Choose first which Home Card you keep this turn; the other is discarded "
+                                         "face down (11.2)")]
+
+
 def _verdict(game, player, card, play_type: str, uid: Optional[int], probe: Optional[dict],
              pending: List[str], dip_open: bool):
     """(why it is refused or None, the warnings, what the play is): the one judgement of a
     card, for the play itself (check_play) and for the buttons of the hand (hand_options)."""
     cl = classify(card, player.faction, probe, play_type)
     probs = card_problems(game, player.faction, card, play_type, probe)
-    if not cl["response"] and not may_follow(probe, player.faction, card.card_natural_id):
+    if cl["response"]:
+        probs = home_card_problems(card, player.faction, pending) + probs
+    elif not may_follow(probe, player.faction, card.card_natural_id):
         probs = SEQ.play_problems(probe, player.faction, cl["use"], pending, dip_open) + probs
     why, w = SEQ.judge(probs, game.game_variables or {}, is_moderator(game, uid))
     return why, w, cl
@@ -378,6 +389,19 @@ def hand_options(db, game, player, insts, uid: Optional[int]) -> Dict[int, dict]
             o[t] = why.replace(SEQ.ENFORCED_TAIL, "") if why else None
         out[inst.id] = o
     return out
+
+
+def prep_verdict(db, game, uid: Optional[int]):
+    """The Prep Phase's discard for stability (10.4: after the deal, before the turn is played),
+    once the Diplomacy is over: (why it is refused or None, the warnings)."""
+    if not on(game):
+        return None, []
+    st = sync_probe(db, game, get(game)) or {}
+    if st.get("phase") in ("prep", "diplomacy"):
+        return None, []
+    return SEQ.judge([SEQ.problem("10.4", "order", "The Prep Phase is over: a card is discarded for stability before "
+                                                   "the Diplomacy Phase ends (10.4)")],
+                     game.game_variables or {}, is_moderator(game, uid))
 
 
 def sync_probe(db, game, st: Optional[dict]) -> Optional[dict]:

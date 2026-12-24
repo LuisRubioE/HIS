@@ -121,9 +121,12 @@ def play_why_not(c: Ctx, args: dict) -> List[dict]:
     st = c.st()
     cl = DB.classify(card, c.power, st, play_type)
     out = DB.card_problems(c.game, c.power, card, play_type, st)
-    if cl["response"] or DB.may_follow(st, c.power, card.card_natural_id):
+    pending = DB.home_pending(c.db, c.game)
+    if cl["response"]:
+        return DB.home_card_problems(card, c.power, pending) + out
+    if DB.may_follow(st, c.power, card.card_natural_id):
         return out
-    return SEQ.play_problems(st, c.power, cl["use"], DB.home_pending(c.db, c.game),
+    return SEQ.play_problems(st, c.power, cl["use"], pending,
                              DB.diplomacy_open(c.db, c.game)) + out
 
 
@@ -146,7 +149,9 @@ def play_options(c: Ctx) -> List[dict]:
                         "label": f"{inst.card.name} ({inst.card.card_natural_id}): "
                                  f"{'event' if u == 'event' else 'CP'}"
                                  f"{' then its CP (mandatory)' if u == 'event' and de._is_mandatory(inst.card) else ''}",
-                        "cp": int(inst.card.ops_value or 0)})
+                        "cp": int(inst.card.ops_value or 0),
+                        # its moment is written on the card (A-12, A-13): offered, never pressed on the player
+                        "moment": u == "event" and DB.classify(inst.card, c.power, c.st(), "event")["response"]})
     return out
 
 
@@ -445,7 +450,7 @@ def menu(c: Ctx) -> dict:
     st = c.st()
     out: List[dict] = []
     for o in play_options(c):
-        out.append(_option(c, "play", o["args"], o["label"], cp=o["cp"]))
+        out.append(_option(c, "play", o["args"], o["label"], cp=o["cp"], **({"moment": True} if o["moment"] else {})))
     out.append(_option(c, "pass", {"for_good": False}, "Pass this impulse (12.0)"))
     out.append(_option(c, "pass", {"for_good": True}, "Pass for the rest of the Action Phase"))
     out.append(_option(c, "end_impulse", {}, "End impulse (CP not spent are lost)"))
@@ -488,7 +493,34 @@ def menu(c: Ctx) -> dict:
         "chain": [dict(x) for x in ((st or {}).get("chains") or {}).get(c.power) or []],
         "rules": SEQ.rules(c.gv),
         "options": out,
+        **end_phase_asks(c),
     }
+
+
+def end_phase_asks(c: Ctx) -> dict:
+    """What the End Phase asks of this power outside the pending choices, for the sequence panel:
+    "militarism" (20.1: an army step or one of its own forts, with what it chose) and
+    "national_goal" (2.4.1: the turn's is still to be chosen)."""
+    from . import end_phase as EP
+    de, gv = _de(), c.gv
+    turn = c.game.current_turn or 1
+    if c.power not in SEQ.ORDER or not de._ie_all_players_passed(c.game) or gv.get("great_war"):
+        return {}
+    out: dict = {}
+    ms = gv.get("ie_markers")
+    if gv.get("ie_board") and isinstance(ms, list) and gv.get("ie_end_steps_turn") != turn:
+        mine = (c.player.extra_state or {}).get("militarism") or {}
+        opts = [{"kind": "army", "space": None, "label": "Gain an army step"}]
+        for m in ms:
+            if m.get("type") != "fort" or EP.militarism_problem(ms, c.power, {"kind": "fort", "space": m.get("space")}):
+                continue
+            opts.append({"kind": "fort", "space": m["space"],
+                         "label": f"Maintain the fort in {INF.name(m['space'])} (level {int(m.get('face') or 0) + 1})"})
+        out["militarism"] = {"options": opts, "chosen": {k: mine.get(k) for k in ("kind", "space")}
+                             if mine.get("turn") == turn and mine.get("kind") else None}
+    if c.power in DB.goals_who(c.db, c.game) and c.power not in de._ie_militarism_missing(c.db, c.game):
+        out["national_goal"] = True
+    return out
 
 
 def place_options(c: Ctx, place: str) -> dict:

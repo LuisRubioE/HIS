@@ -21,12 +21,15 @@ _WORD = re.compile(r"[A-Za-z][A-Za-z'’]+")
 _TOKEN = re.compile(r"(\{\d+\}|</?\d+/?>)")
 _FILL = re.compile(r"\{(\d+)(?:\?([^|}]*)\|([^}]*))?\}|<(/?)(\d+)(/?)>")
 _LU = "".join(c for c in map(chr, range(0x10000)) if unicodedata.category(c) == "Lu")
-_SEP = [re.compile(x) for x in (r"(\s*\n\s*)", r"( · | — | – | → | \| |; )", rf"([.!?] )(?=[{_LU}<{{(“\"])", r"(: )", r"(, )", r"( \+ )")]
+_SEP = [re.compile(x) for x in (r"(\s*\n\s*)", r"( · )", r"( · | — | – | → | \| |; )", rf"([.!?] )(?=[{_LU}<{{(“\"])", r"(: )", r"(, )", r"( \+ )")]
 _TAILS = [re.compile(x) for x in (r"[.:,;!?…]+$", r"\s+[+−×-]?\d+(/\d+)?$", r"\s·$", r"[\s.:,;!?…)\]→↓↑▾▸»”\"]+$")]
 _CAP = rf"[{_LU}\d(][^ ]*"
 _NAME = re.compile(rf"[^a-z]*|{_CAP}(?: {_CAP})*")
 _LINK = re.compile(r"and|or|in|at|of|to|on|for|the|by|as|vs|is|a|an|no|not|per")
 _CLAUSES = re.compile(r": |, | · |; | — |[.!?] ")
+_TAIL = re.compile(r"\{\d+\}[^{}]*")        # "{0} left": what comes before is not all its own
+_DEL = re.compile(r"(?<!\w)([Dd]e|[Aa]) (?=(?:Imperio otomano|Reino Unido)(?!\w))")
+_TAG = re.compile(r"((?:[^\w\[]|[\d_])*\[[A-Z][A-Z -]*\])( )([^ ].*)", re.S)
 _INF = float("inf")
 
 
@@ -199,8 +202,8 @@ class Book:
                 continue
             g = m.groupdict()
             vals = [v for k, v in g.items() if k[0] == "p"]
-            if strict and p.n < 16 and any(_CLAUSES.search(v) for v in vals):
-                continue                                # a few letters do not explain several clauses
+            if p.n < (16 if strict else 8 if _TAIL.fullmatch(p.k) else 0) and any(_CLAUSES.search(v) for v in vals):
+                continue                                # a few letters do not explain several clauses ("{0} left")
             # "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least
             if p.n < 4:
                 new = [self.text(v, depth + 1) != v for v in vals]
@@ -240,7 +243,8 @@ class Book:
                 return ""
             return (m[2] if v else m[3]) if m[2] is not None else self.text(v, depth + 1)
         # Spanish: "Rusia e Imperio otomano"; Chinese: one 的
-        out = re.sub(r"([a-záéíóúñ]) y (?=[IiÍí]|[Hh][iIíÍ](?!e))", r"\1 e ", _FILL.sub(put, p.v)).replace("的的", "的")
+        out = re.sub(r"([a-záéíóúñ]) y (?=[IiÍí]|[Hh][iIíÍ](?!e))", r"\1 e ", _FILL.sub(put, p.v))
+        out = _DEL.sub(r"\1l ", out).replace("的的", "的")               # "de Imperio otomano": del
         self.kept = left
         return _cap_as(s, out)
 
@@ -303,6 +307,9 @@ class Book:
                 kept = self.kept
                 if r is None and _NAME.fullmatch(m[1]) and self.text(m[2], depth + 1) != m[2]:      # "Barcelona (Catalonia)"
                     r, kept = m[1], _letters(m[1])
+                one = re.fullmatch(r"(.*\))( [+−-]\d+)", m[1]) if r is None else None        # "4 +1 (…) +1 (…)"
+                if one and self.text(one[1], depth + 1) != one[1]:
+                    r, kept = self.text(one[1], depth + 1) + one[2], self.english(one[1], depth + 1)
                 if r is not None:
                     keep(f"{lead}{r} {self.text(m[2], depth + 1)}{m[3]}", kept + self.english(m[2], depth + 1))
             m = re.fullmatch(r"\(((?:[^()]|\([^()]*\))+)\)", key)
@@ -335,7 +342,13 @@ class Book:
                     left += self.english(parts[j], depth + 1)
             if out != parts and left < least:
                 best, least = "".join(out).replace("::", ":"), left
+        # "[GERMANY] marched …": who, then what (the journal's lines), when no text has the two
+        m = _TAG.fullmatch(key)
+        if m:
+            cut([m[1], m[2], m[3]])
         for i, sep in enumerate(_SEP):
+            if least == 0:
+                break
             parts = sep.split(key if i else s)
             cut(parts)
             if least == 0 or len(key) > 600 and best is not None:

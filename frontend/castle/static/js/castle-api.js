@@ -261,6 +261,12 @@ async function _request1(method, path, body = null) {
   finally { if (busy) _busyEnd(ok); }
 }
 
+// What was read of a game, or is still being read, is older than a write: a later read must not
+// share it (the journal kept the line before the move, 23 Dec 2026: the e2e smoke, 1 run in 5).
+function _forgetReads(gid) {
+  _cache = null; _pending = null;
+  for (const k of [..._inflight.keys()]) if (_gidOfPath(k) === gid) _inflight.delete(k);
+}
 async function _request0(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
@@ -269,10 +275,7 @@ async function _request0(method, path, body = null) {
   if (method !== 'GET') headers['X-Castle-Request-Id'] = _requestId();
   const gid = _gidOfPath(path);
   if (method !== 'GET' && gid != null) {
-    _cache = null; _pending = null;                    // a write: what was read before is old now
-    // and a read still on its way began before this write: a later read must not share it
-    // (the journal kept the line before the move, 23 Dec 2026: the e2e smoke, 1 run in 5)
-    for (const k of [..._inflight.keys()]) if (_gidOfPath(k) === gid) _inflight.delete(k);
+    _forgetReads(gid);                                 // a write: what was read before is old now
     const recipe = _recipe.get(gid);
     if (recipe && recipe.length && !/\/(variables|message|dice|live-ticket)(\?|$)/.test(path))
       headers['X-Castle-Bundle'] = recipe.map(encodeURIComponent).join(',');
@@ -289,6 +292,9 @@ async function _request0(method, path, body = null) {
     if (method !== 'GET') reportClientEvent('write_failed', `${method} ${_route(path)}: network error`, _gameOf(path), { error: String(e && e.message || e) });
     throw e;
   }
+  // again now that it is done: the live channel may have drawn the page while the write was on its
+  // way, with reads from before it (the dice tray never showed the roll just made, 24 Dec 2026)
+  if (method !== 'GET' && gid != null) _forgetReads(gid);
   if (timing && method !== 'GET' && timing.write_ms == null) {
     const st = _serverTiming(res);
     timing.write_ms = Math.round(performance.now() - t0);

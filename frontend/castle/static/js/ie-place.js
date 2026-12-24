@@ -59,6 +59,7 @@ export async function fillPlaceActions(host, place, env) {
     _cache.set(key, data);
   }
   if (!host.isConnected || host.dataset.place !== place) return;
+  if (env.freeBattle) env.freeBattle((data && data.free_battle) || {});
   render(host, data, env);
 }
 

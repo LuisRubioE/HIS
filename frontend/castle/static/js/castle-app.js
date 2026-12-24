@@ -14,7 +14,7 @@ import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=5';
 import { renderTmDice } from './tm-dice.js?v=3';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=4';
-import { IE_JOURNAL, foldIeCpLines } from './ie-journal.js?v=11';
+import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=11';
 import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=6';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
@@ -1761,6 +1761,7 @@ const _END_WHY = {
   tm_automatic_victory: 'an Automatic Military Victory (22.2)',
   great_war_ended: 'the end of the Great War',
   max_turns_reached: 'the end of the last turn',
+  great_war_won: 'the end of the Great War',
 };
 function _renderEndPending(game) {
   const bar = document.getElementById('end-pending-bar');
@@ -2624,6 +2625,14 @@ function renderObserverHand() {
     👁 You are observing this game. Hand contents are private.
   </p>`;
   sec.appendChild(div);
+  // IE with the sequence of play: its panel, to read (the phase, the impulse, the war under way)
+  const g = currentGame || {}, slot = document.getElementById('ie-impulse');
+  if (g.game_type_code === 'ie' && (g.game_variables || {}).ie_seq && slot) {
+    const box = el('div');
+    slot.replaceChildren(box); slot.hidden = false;
+    renderIeImpulse(box, { api: CastleAPI, toast, gameId: g.id, faction: null, isModerator: false, isObserver: true,
+      reload: () => loadGameDetail(g.id) });
+  }
 }
 
 // ── The moderator's undo (docs/CASTLE_DESHACER_DISENO.md) ──────────────────────
@@ -3456,6 +3465,14 @@ function renderHand(cards, game) {
         ${endTurnEnabled ? '' : `disabled title="${_disabledReason}"`}>End Turn →</button>`;
   }
 
+  // IE with the sequence of play: no pass before the Action Phase, and the bright button only in one's own impulse
+  const _iePass = { cls: 'btn-primary', why: '' };
+  if (isIE && _gv.ie_seq && !atWar) {
+    const sq = _gv.ie_seq, imp = sq.impulse || {};
+    if (['prep', 'diplomacy'].includes(sq.phase)) _iePass.why = 'The impulses begin once the Diplomacy Phase is over (12.0)';
+    if (sq.phase !== 'action' || imp.active !== activeFaction || imp.open) _iePass.cls = 'btn-ghost';
+  }
+
   const header = el('div', 'section-title');
   header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem';
   header.innerHTML = `<span>My Hand</span>
@@ -3470,7 +3487,7 @@ function renderHand(cards, game) {
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : _cosYearOpen
           ? `<button class="btn-ghost btn-sm" id="pass-btn" disabled title="CASTLE's turn ends when the year is over, after the sixth interim">End the year</button>`
-          : `<button class="btn-primary btn-sm" id="pass-btn">${isCoS ? 'End the year' : 'Pass'}</button>`}
+          : `<button class="${_iePass.cls} btn-sm" id="pass-btn"${_iePass.why ? ` disabled title="${esc(_iePass.why)}"` : ''}>${isCoS ? 'End the year' : 'Pass'}</button>`}
       ${_isTMHand ? '' : actionBtnHtml}
       ` : `<em class="text-muted text-xs" style="align-self:center">Moderator view</em>${_ieNgMustDraw ? '' : actionBtnHtml}`}
     </div>`;
@@ -3587,7 +3604,7 @@ function renderHand(cards, game) {
       // Other games: their winter instructions
       const instructions = _winterInstructions(gtype, turn);
       winterDiv.innerHTML = `
-        <div class="section-title" style="border-color:var(--accent)">❄️ Winter Instructions — Turn ${turn}</div>
+        <div class="section-title" style="border-color:var(--accent)">${gtype === 'ie' ? (gv.great_war ? `The Great War — Turn ${turn}` : `End Phase — Turn ${turn}`) : `❄️ Winter Instructions — Turn ${turn}`}</div>
         <ol class="text-sm" style="margin-left:1.2rem;line-height:1.7">${instructions.map(s => `<li>${s}</li>`).join('')}</ol>`;
     }
     sec.appendChild(winterDiv);
@@ -3690,7 +3707,7 @@ function renderIEPanels(sec, game, isModerator, atWar) {
   if (slot) { slot.replaceChildren(seqBox); slot.hidden = false; } else sec.appendChild(seqBox);
   renderIeImpulse(seqBox, {
     api: CastleAPI, toast, gameId: currentGameId, faction: activeFaction,
-    isModerator, isObserver, reload: () => loadGameDetail(currentGameId),
+    isModerator, isObserver, reload: () => loadGameDetail(currentGameId), chooseGoal: _ieChooseGoal,
   });
 
   if (isModerator || isObserver) return;
@@ -3817,6 +3834,15 @@ async function _renderNGBody(game, myPlayer) {
       await loadGameDetail(currentGameId);
     } catch (e) { showErr('ie-ng-error', e.message); btn.disabled = false; }
   }));
+}
+
+// The sequence panel's "Choose your National Goal": the three drawn already and left (the dialog
+// closed), or the draw.
+async function _ieChooseGoal() {
+  let drawn = [];
+  try { drawn = (await CastleAPI.ieNgHand(currentGameId, activeFaction)).filter(c => c.state === 'ng_selecting'); }
+  catch (e) { toast(e.message, 'error'); return; }
+  if (drawn.length) openNGSelectModal(drawn); else _ieNGWinterAction();
 }
 
 // Header "Draw National Goals" button (winter phase, turns 1/3/5).
@@ -7145,7 +7171,9 @@ function _tmDockOpen(id) {
   const pr = shown.getBoundingClientRect();
   if (pr.bottom > window.innerHeight || pr.top < 0) shown.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
+let _ieHomePair = false;      // IE: both Home Cards in hand, one to choose (11.2)
 function _tmHandDock(cards, game) {
+  _ieHomePair = cards.filter(i => (i.card || {}).is_home_card || (i.card || {}).card_type === 'home').length >= 2;
   const dock = el('div', 'tm-dock');
   const row = el('div', 'tm-dock-row');
   row.setAttribute('aria-label', 'Your hand');
@@ -7160,7 +7188,8 @@ function _tmHandDock(cards, game) {
       const c = inst.card, nid = c.card_natural_id || '', id = String(inst.id);
       ids.add(id);
       const tp = activeFaction !== 'moderator' ? (inst.tm_play || inst.ie_play) : null;
-      const idle = !!(tp && tp.ops && tp.event);       // nothing it can do now
+      const keep = _ieHomePair && (c.is_home_card || c.card_type === 'home') && (game.game_variables || {}).ie_seq;
+      const idle = !!(tp && tp.ops && tp.event) && !keep;       // nothing it can do now
       const t = el('button', `tm-dock-card k-${g}${idle ? ' is-idle' : ''}`);
       t.type = 'button'; t.dataset.instId = id; t.setAttribute('aria-expanded', 'false');
       if (/^IE-\d+$/.test(nid)) t.dataset.iecard = nid;          // IE: the card's text on hover when it has no picture (ie-shell.js)
@@ -7302,6 +7331,12 @@ function buildHandCard(inst, game) {
   const ieNot = iep && iep.ops && iep.event ? iep.event : '';
   const tmEventWhy = now?.event || '';
   const tmWhen = tmp && tmp.event && tmp.ops && (cardType === 'response' || cardType === 'combat') ? tmp.event : '';
+  // IE: a response or combat card keeps its event at any moment (the server does not know its own,
+  // which is on the card): offered, but not as the button to press; a combat card's is a battle under way
+  const _igv = game.game_variables || {};
+  const ieAside = iep && !iep.event && (cardType === 'response' ? true : cardType === 'combat' && !_igv.ie_battle && !_igv.ie_naval);
+  // IE, both Home Cards in hand (11.2): this one kept, the other discarded face down
+  const ieKeep = game.game_type_code === 'ie' && isHome && _igv.ie_seq && activeFaction !== 'moderator' && _ieHomePair;
   const showOps = !isMandatory && !isForcedDual && !isResource && tmOpsOk;
   const showEvent = !!playLabel && tmEventBtn !== 'hide';
   const showRes = !!resourceBtnLabel && tmOpsOk;
@@ -7321,10 +7356,12 @@ function buildHandCard(inst, game) {
     ${c.description ? `<p class="hand-card-desc"${_hlCard(c.card_natural_id)}>${esc(c.description)}</p>` : ''}
     ${tmWhen ? `<p class="text-muted text-xs hand-card-when">When: ${esc(tmWhen)}</p>` : ''}
     ${ieNot ? `<p class="text-muted text-xs hand-card-when">${esc(ieNot)}</p>` : ''}
+    ${ieAside ? '<p class="text-muted text-xs hand-card-when">Its event is played at the moment its text names, not in an impulse of its own.</p>' : ''}
     <div class="hand-card-actions"${anyBtn ? '' : ' hidden'}>
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
+      ${ieKeep ? `<button class="btn-primary btn-sm ie-keep-btn" title="The other Home Card is discarded face down (11.2)">Keep this Home Card</button>` : ''}
       ${showOps ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
-      ${showEvent ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : tmEventBtn === 'disabled' ? ` disabled title="${esc(tmEventWhy)}"` : ''}>${esc(playLabel)}</button>` : ''}
+      ${showEvent ? `<button class="${ieAside ? 'btn-ghost' : 'btn-primary'} btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : tmEventBtn === 'disabled' ? ` disabled title="${esc(tmEventWhy)}"` : ''}>${esc(playLabel)}</button>` : ''}
       ${showRes ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${tmEventBtn === 'disabled' && showEvent ? `<span class="text-muted text-xs hand-card-why">${esc(tmEventWhy)}</span>` : ''}
       ${!isHome && !(game.game_type_code === 'tm' && activeFaction !== 'moderator') ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
@@ -7339,6 +7376,15 @@ function buildHandCard(inst, game) {
   const desc   = div.querySelector('.hand-card-desc');
   if (desc) header.addEventListener('click', () => desc.classList.toggle('visible'));
 
+  div.querySelector('.ie-keep-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await CastleAPI.ieAction(currentGameId, 'home_card', { instance_id: inst.id }, activeFaction);
+      await loadGameDetail(currentGameId);
+    } catch (err) { btn.disabled = false; div.querySelector('.card-error').textContent = err.message; }
+  });
   // Ops button
   div.querySelector('.ops-btn')?.addEventListener('click', async (e) => {
     e.stopPropagation();
@@ -8369,9 +8415,10 @@ function renderInfoPanel(game, deckState) {
     qs('#ind-add-btn', actDiv)?.addEventListener('click', () => _indChange(1));
     qs('#ind-step-btn', actDiv)?.addEventListener('click', async (ev) => {
       if (!confirm('End Phase, step 6: run the Industrialization rolls for every power now? It is done once per turn.')) return;
-      ev.currentTarget.disabled = true;
+      const btn = ev.currentTarget;      // null after an await
+      btn.disabled = true;
       try { await CastleAPI.ieIndustrialize(currentGameId); await loadGameDetail(currentGameId); }
-      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; ev.currentTarget.disabled = false; }
+      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; btn.disabled = false; }
     });
     qs('#mil-choice', actDiv)?.addEventListener('change', async (ev) => {
       const v = ev.target.value;
@@ -8381,17 +8428,19 @@ function renderInfoPanel(game, deckState) {
     });
     qs('#end-steps-btn', actDiv)?.addEventListener('click', async (ev) => {
       if (!confirm('End Phase: degrade the forts (20.2, keeping those maintained by Militarism), set every manpower marker (20.5), progress the truces (20.7) and the WoIs (20.8) and lower World Tension (20.10) now, for everyone? It is done once per turn: choose your Militarism first.')) return;
-      ev.currentTarget.disabled = true;
+      const btn = ev.currentTarget;      // null after an await
+      btn.disabled = true;
       try { await CastleAPI.ieEndPhaseSteps(currentGameId); await loadGameDetail(currentGameId); }
-      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; ev.currentTarget.disabled = false; }
+      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; btn.disabled = false; }
     });
     qs('#ally-btn', actDiv)?.addEventListener('click', async (ev) => {
       const reason = qs('#ally-reason', actDiv).value;
       const label = qs('#ally-reason', actDiv).selectedOptions[0].textContent;
       if (!confirm(`Alliance Resolution (8.6) for ${label} now? CASTLE rolls for every power, from the most MPIT influence down, moves the alliance markers and resets the MPIT. A power whose result is tied waits for its player.`)) return;
-      ev.currentTarget.disabled = true;
+      const btn = ev.currentTarget;      // null after an await
+      btn.disabled = true;
       try { await CastleAPI.ieAllianceResolution(currentGameId, reason); await loadGameDetail(currentGameId); }
-      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; ev.currentTarget.disabled = false; }
+      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; btn.disabled = false; }
     });
     actDiv.querySelectorAll('[data-ally-kind]').forEach(b => b.addEventListener('click', async () => {
       try { await CastleAPI.ieAllianceChoice(currentGameId, b.dataset.allyKind, activeFaction); await loadGameDetail(currentGameId); }
@@ -10563,6 +10612,7 @@ function formatLogEntry(e) {
   const html = _tmTagCardsInLog(e, _pipTagCardsInLog(e, text));
   return currentGame?.game_type_code === 'ie' ? ieTagCard(e, html) : html;      // the card's text on hover
 }
+const _toggleName = (t) => String(t || '').replace(/_/g, ' ').replace(/\b(ii|iii|iv)\b/g, x => x.toUpperCase()).replace(/\b[a-z]/g, c => c.toUpperCase());
 function _formatLogEntryText(e) {
   const d = e.action_data || {};
   const f  = factionTag;
@@ -10921,7 +10971,7 @@ function _formatLogEntryText(e) {
       return `${f(d.faction || '')} manually activated <strong>'${tname}'</strong>.${cname ? ` Card${cname} has been removed from the game.` : ''}${from}${comp}`;
     }
     case 'toggle_deactivated':       return `${f(d.faction || '')} deactivated <strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong>`;
-    case 'toggle_auto_activated':    return `<strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
+    case 'toggle_auto_activated':    return `<strong>'${esc(_toggleName(d.toggle))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
     case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
     case 'toggle_compensation_draw': return `[AUTO] ${f(d.faction)} drew a replacement card`;
     case 'draw_cp_resource':         return `${d.reason ? `⚙️ Card Draw (8.4): ${esc(d.reason)}: ` : ''}${f(d.faction)} drew a CP resource to the Warehouse${(d.skipped||[]).length ? ` (${d.skipped.length} non-CP back to the pool)` : ''}`;
@@ -11790,7 +11840,7 @@ function _formatLogEntryText(e) {
     case 'diplomacy_proposal_edited_by_mod':
       return `🤝 [MOD] edited diplomacy text: "${esc((d.old_text || '').slice(0, 60))}" → "${esc((d.new_text || '').slice(0, 60))}"`;
 
-    default: return e.action_type.replace(/_/g, ' ');
+    default: return typeof d.text === 'string' && d.text ? esc(d.text) : e.action_type.replace(/_/g, ' ');
   }
 }
 
@@ -11905,9 +11955,18 @@ function _winterInstructionsIE(turn) {
   }
   const ngStep = [1, 3, 5].includes(turn)
     ? (turn === 1
-        ? 'Press the National Goals button: each player draws 3 NGs and keeps 1 (Germany may instead take the Reunification, IE-208, and reveal it).'
+        ? 'Press the National Goals button: each player draws 3 NGs and keeps 1 (Germany may instead take the Unification, IE-208, and reveal it).'
         : 'Press the National Goals button: each player draws 3 NGs and keeps 1.')
     : null;
+  // the sequence of play runs the End Phase by itself: what is left to the players
+  if (gv.ie_seq && (gv.ie_auto || []).includes('end')) {
+    return [
+      'Each power chooses its Militarism (20.1) in the Sequence of play panel; with the last one CASTLE runs the End Phase (the journal says what it did).',
+      ...(ngStep ? [turn === 1 ? 'Each power chooses its National Goal: three drawn, one kept (Germany may instead take the Unification, IE-208, and reveal it).'
+        : 'Each power chooses its National Goal: three drawn, one kept.'] : []),
+      'Then the turn ends: End Turn.',
+    ];
+  }
   const out = [
     'Militarism: gain 1 army step or prevent a fort from degrading.',
     'Degrade forts.',
@@ -13111,9 +13170,10 @@ async function renderHeadlinesPanel(game) {
     if (submitBtn) submitBtn.addEventListener('click', () => openHeadlinesSubmitModal(game, phase));
     qs('#headlines-skip-btn', section)?.addEventListener('click', async (ev) => {
       if (!confirm('Skip this turn\'s Headline Phase? The cards chosen go back to their hands and the Spring Phase follows.')) return;
-      ev.currentTarget.disabled = true;
+      const btn = ev.currentTarget;      // null after an await
+      btn.disabled = true;
       try { await CastleAPI.tmSkipHeadlines(game.id); await loadGameDetail(currentGameId); }
-      catch (err) { alert(err.message); ev.currentTarget.disabled = false; }
+      catch (err) { alert(err.message); btn.disabled = false; }
     });
     return;
   }
@@ -13122,7 +13182,7 @@ async function renderHeadlinesPanel(game) {
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
     qs('#headlines-end-impulse-btn', section)?.addEventListener('click', async (ev) => {
-      const btn = ev.currentTarget;
+      const btn = ev.currentTarget;      // null after an await
       const last = (((game.game_variables || {}).tm_impulse || {}).log || []).filter(e => e.kind !== 'response').slice(-1)[0] || {};
       const left = last.kind === 'headline' ? Math.max(0, (last.cp || 0) - (last.spent || []).reduce((t, x) => t + (x.cp || 0), 0)) : 0;
       if (left) {
@@ -13456,9 +13516,10 @@ async function openSpainExtendModal(game) {
   qs('#spx-leader', box)?.addEventListener('change', fillTo);
   fillTo();
   const go = async (ev, body) => {
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget;      // null after an await
+    btn.disabled = true;
     try { await CastleAPI.tmSpainExtend(game.id, body, 'spain'); close(); await loadGameDetail(game.id); }
-    catch (e) { ev.currentTarget.disabled = false; qs('#spx-error', box).textContent = e.message; }
+    catch (e) { btn.disabled = false; qs('#spx-error', box).textContent = e.message; }
   };
   qs('#spx-canary', box)?.addEventListener('click', (ev) => {
     const x = can[+qs('#spx-leader', box).value];
@@ -13499,9 +13560,10 @@ async function openSenlisModal(game) {
   qs('#sen-go', box).addEventListener('click', async (ev) => {
     const how = cost ? (box.querySelector('input[name="sen-pay"]:checked') || {}).value : null;
     const body = how === 'card' ? { pay: 'card', card_id: +qs('#sen-card', box).value } : how ? { pay: how } : {};
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget;      // null after an await
+    btn.disabled = true;
     try { await CastleAPI.tmSenlis(game.id, body, 'france'); close(); await loadGameDetail(game.id); }
-    catch (e) { ev.currentTarget.disabled = false; qs('#sen-error', box).textContent = e.message; }
+    catch (e) { btn.disabled = false; qs('#sen-error', box).textContent = e.message; }
   });
 }
 // 21.7 Treaty of Barcelona signed by France without the card: (a) in the
@@ -13549,9 +13611,10 @@ async function openBarcelonaModal(game, mode) {
       body = how === 'res' ? { mode, resource: true, cards: [+qs('#bc-c3', box).value] }
         : { mode, cards: [+qs('#bc-c1', box).value, +qs('#bc-c2', box).value] };
     }
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget;      // null after an await
+    btn.disabled = true;
     try { await CastleAPI.tmBarcelona(game.id, body, 'france'); close(); await loadGameDetail(game.id); }
-    catch (e) { ev.currentTarget.disabled = false; qs('#bc-error', box).textContent = e.message; }
+    catch (e) { btn.disabled = false; qs('#bc-error', box).textContent = e.message; }
   });
 }
 function _tmSenlisOpen(game) {
@@ -14533,6 +14596,13 @@ function _ieEndPhaseRow(game, me) {
   const mine = (me.extra_state || {}).militarism;
   const cur = mine && mine.turn === turn ? (mine.kind === 'fort' ? `fort:${mine.space}` : mine.kind) : '';
   const allPassed = _ieAllPassed(game);
+  // with the sequence of play, its panel asks for the Militarism (ie-impulse.js); here, only the steps by hand
+  // of a game whose End Phase does not run by itself
+  if (gv.ie_seq) {
+    return (gv.ie_auto || []).includes('end') ? '' : `<div style="margin-top:.4rem">
+      <div class="text-xs text-muted">The Militarism (20.1) is chosen in the Sequence of play panel, once every power has passed.</div>
+      ${_ieEndStepsBtn(allPassed)}</div>`;
+  }
   const nice = (s) => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   const forts = (gv.ie_markers || []).filter(m => m && m.type === 'fort' && (m.face || 0) < 2 && !String(m.space || '').startsWith('pd.'));
   const opts = ['<option value="">— not chosen —</option>',
@@ -14543,8 +14613,11 @@ function _ieEndPhaseRow(game, me) {
         <select id="mil-choice" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem" ${allPassed ? '' : 'disabled'}>${opts.join('')}</select></label>
       ${!allPassed ? '<div class="text-xs text-muted" style="margin-top:.2rem">You choose it once every power has passed (an attack before then could spoil the choice). The turn cannot end until every power has chosen; until then the Influence Track (MPIT) may still change before the Alliance Resolution (20.9).</div>'
         : cur ? '' : '<div class="text-xs" style="color:#8a5a00;margin-top:.2rem">⚠ Every power has passed: choose your Militarism now. The turn cannot end until every power has chosen.</div>'}
-      <button class="btn-ghost btn-sm" id="end-steps-btn" style="margin-top:.3rem" ${allPassed ? '' : 'disabled'} title="CASTLE degrades the forts (20.2) except those maintained, sets every manpower marker from the keys with the tables of the player displays (20.5; armies over the limit are listed, you remove them), returns 1 turn truces and flips 2 turn ones (20.7), flips WoIs from 0 to +1 and announces the independences, done by hand (20.8), and lowers World Tension (20.10). Once per turn, after every power has passed and chosen its Militarism; if nobody presses it, it runs when the turn advances.">Run End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10)</button>
+      ${_ieEndStepsBtn(allPassed)}
     </div>`;
+}
+function _ieEndStepsBtn(allPassed) {
+  return `<button class="btn-ghost btn-sm" id="end-steps-btn" style="margin-top:.3rem" ${allPassed ? '' : 'disabled'} title="CASTLE degrades the forts (20.2) except those maintained, sets every manpower marker from the keys with the tables of the player displays (20.5; armies over the limit are listed, you remove them), returns 1 turn truces and flips 2 turn ones (20.7), flips WoIs from 0 to +1 and announces the independences, done by hand (20.8), and lowers World Tension (20.10). Once per turn, after every power has passed and chosen its Militarism; if nobody presses it, it runs when the turn advances.">Run End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10)</button>`;
 }
 
 const _IE_ALLY = { te: 'Triple Entente', ta: 'Triple Alliance', neutral: 'Neutrality' };
@@ -14581,10 +14654,9 @@ function _ieAllianceRow(game, me) {
     </div>`;
 }
 
-function _ieSp(id) { return String(id || '?').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); }
+const _ieSp = iePlaceName;
 
 function _ieUnit(key) {
   const [sp, t] = String(key || '').split('|');
-  const name = String(t || '?').replace(/^m_/, '').replace(/_(\d+)$/, ' $1').replace(/_/g, ' ');
-  return esc(`${name} (${_ieSp(sp)})`);
+  return esc(`${ieUnitName(t)} (${_ieSp(sp)})`);
 }

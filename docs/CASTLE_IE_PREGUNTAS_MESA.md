@@ -69,6 +69,10 @@ sección 8.
 
 26. **Los NMP se suman tal cual.** Salir del puerto (1) y una travesía europea (1) suman 2. Por eso una flota
     en puerto solo llega a su caja y a los puertos de esa caja.
+    **Un indicio en contra, visto al jugar partidas de prueba (24 de diciembre de 2026):** el Ejemplo 1 de 12.3
+    lleva una flota de San Petersburgo al Báltico, al Atlántico Norte, al Mediterráneo Occidental y al Oriental
+    con un solo NMP. Con la suma de hoy costaría 2: lo que hace CASTLE no encaja con el ejemplo impreso. ¿La
+    salida del puerto va incluida en la travesía europea? Hasta que respondáis, CASTLE sigue como está.
 27. Entrar en un puerto termina el movimiento. Si no, los dos puertos de Egipto harían de canal que esquiva
     una negativa de Suez.
 28. A un espacio con rebeldes se entra solo si es propio o no tiene control.

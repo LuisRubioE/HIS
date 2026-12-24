@@ -4487,9 +4487,10 @@ function renderImpulse() {
   bar.querySelector('[data-barcelona]')?.addEventListener('click', () => S.ctx.barcelona());
   bar.querySelector('[data-papwar]')?.addEventListener('click', async (ev) => {
     if (!confirm('Declare war on the Papacy? One random card from your hand is discarded (21.7).')) return;
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget;      // null after an await
+    btn.disabled = true;
     try { await S.ctx.api.tmPapacyWar(S.game.id, S.ctx.faction()); S.ctx.reload(); }
-    catch (e) { ev.currentTarget.disabled = false; const x = bar.querySelector('#tm-papwar-err'); if (x) x.textContent = e.message; }
+    catch (e) { btn.disabled = false; const x = bar.querySelector('#tm-papwar-err'); if (x) x.textContent = e.message; }
   });
   bar.querySelector('[data-fold="menu"]')?.addEventListener('toggle', (e) => { _menuSel._closed = !e.currentTarget.open; });
   bar.querySelector('[data-fold="off"]')?.addEventListener('toggle', (e) => { _menuSel._offOpen = e.currentTarget.open; });
@@ -4615,8 +4616,9 @@ function renderPlague() {
     ${mine ? `<div class="text-xs">Choose which units die: ${picksEditor(avail, 'pl', false)} <button class="btn-primary btn-sm" data-pl="go">Lose these and move on</button> <span class="error-msg" id="tm-pl-err"></span></div>`
       : '<span class="text-muted text-xs">Waiting for its player to choose the losses.</span>'}`;
   box.querySelector('[data-pl="go"]')?.addEventListener('click', async (ev) => {
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget;      // null after an await
+    btn.disabled = true;
     try { await S.ctx.api.tmPlague(S.game.id, { losses: readPicks(box, avail, 'pl') }, S.ctx.faction()); S.ctx.reload(); }
-    catch (e) { ev.currentTarget.disabled = false; box.querySelector('#tm-pl-err').textContent = e.message; }
+    catch (e) { btn.disabled = false; box.querySelector('#tm-pl-err').textContent = e.message; }
   });
 }

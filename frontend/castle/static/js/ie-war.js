@@ -28,6 +28,8 @@ const noUpto = (args) => Object.fromEntries(Object.entries(args || {}).filter(([
 // declaration to make). run(fn, okMsg) is the impulse panel's: one request at a time.
 export async function warBlock({ api, gameId, faction, isModerator, isObserver, run }) {
   let v;
+  // the moderator, with no impulse under way, reads it through any seat: it judges everything (P9)
+  if (isModerator && !POWERS.includes(faction)) faction = POWERS[0];
   try { v = await api.ieWarPanel(gameId, faction); }
   catch (e) { return null; }
   if (!v || !v.on) return null;
@@ -203,7 +205,8 @@ function _declare(v, { api, gameId, faction, post }) {
   const head = document.createElement('div');
   head.innerHTML = d.completing
     ? '<strong>Your war, declared with CP: name the defender, the aim and the targets</strong>'
-    : `<strong>Declare war</strong> <span class="text-muted">(12.17; all ${ESC(d.cp)} CP left in this impulse)</span>`;
+    : `<strong>Declare war</strong> <span class="text-muted">${+d.cp > 0 ? `(12.17; all ${ESC(d.cp)} CP left in this impulse)`
+      : d.by_event ? '(an event\'s war: no CP needed)' : '(12.17; at least 1 CP, and none is left)'}</span>`;
   f.appendChild(head);
   const sel = (label, opts, cls) => {
     const l = document.createElement('label');

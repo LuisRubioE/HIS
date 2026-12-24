@@ -79,7 +79,7 @@ NEW_RULES = dict(DEFAULT_RULES, **{g: "enforce" for g in ENFORCED})
 # How many of each group's soft rules are readings, of how many (the places in games/ie/*.py that
 # build a soft problem; a "when ..." reading counted as one): the moderator's panel shows it.
 # tests/test_ie_enforce_defaults.py counts them again from the code and fails when they drift.
-READINGS = {"order": (0, 22), "cp": (6, 16), "influence": (8, 27), "build": (10, 35), "move": (8, 18),
+READINGS = {"order": (0, 24), "cp": (6, 16), "influence": (8, 27), "build": (10, 35), "move": (8, 18),
             "war": (33, 82), "gw": (5, 15)}
 
 # What the server now does by itself, per game (22 Dec 2026): a game created from here on, or
@@ -857,7 +857,7 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
     if ph == "action":
         hp = order_of(home_pending)
         if hp:
-            return {"phase": title, "who": hp, "what": "Each player chooses its Home Card (11.2)"}
+            return {"phase": "Home Cards", "who": hp, "what": "Each player chooses its Home Card (11.2)"}
         from .war_moves import waiting as _war_waiting       # IE-5b: a war in its maneuver
         ww = _war_waiting(st)
         if ww:
@@ -875,8 +875,10 @@ def waiting(st: Optional[dict], home_pending: Iterable[str] = (), diplomacy_who:
             what = f"{_cap(label(a))}'s impulse"
             if imp.get("open"):
                 what = f"{_cap(label(a))} spends the impulse's CP"
-                if (imp.get("card") or {}).get("use") == "event" and not cp_left(st):
-                    what = f"{_cap(label(a))} carries out its event, then ends the impulse"
+                if not cp_left(st):
+                    what = (f"{_cap(label(a))} carries out its event, then ends the impulse"
+                            if (imp.get("card") or {}).get("use") == "event"
+                            else f"{_cap(label(a))} has no CP left: it ends the impulse")
             return {"phase": title, "who": [a], "what": what}
         return late or {"phase": title, "who": ["moderator"], "what": "Every player has passed"}
     if ph == "end":

@@ -154,6 +154,7 @@ const phaseOf = (e) => {
   return PHASE_OF[e.action_type] || null;
 };
 
+const WAR_LINE = /^ie_(war_|land_|naval_|battle_|seq_war_)/;
 const PLAY = new Set(['play_ops', 'play_event']);
 const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];   // 4.3
 // Response and Combat cards are played out of turn: never an impulse (IE-1's reading)
@@ -167,11 +168,16 @@ export function groupIeJournal(entries, { isStruck = () => false } = {}) {
   let seqOn = false;                        // the game plays with the sequence: its phase lines say it
   const open = (g) => { groups.push(g); cur = g; return g; };
   const phaseGroup = (p) => open({ id: `t${turn}-${p}`, turn, phase: p, kind: 'phase', lines: [] });
-  for (const e of entries) {
+  // with the sequence on, the server writes "impulse n" after the card that takes one: a card
+  // without it is a response (the UK's Balance of Power is a home card, and one)
+  const counted = (i, f) => entries.slice(i + 1, i + 6).some(x => x.action_type === 'ie_seq_impulse' && (x.action_data || {}).faction === f);
+  let war = null;                           // the impulse a war under way belongs to: its lines stay there
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
     const d = e.action_data || {};
     const t = e.turn_number || turn || 1;
     if (t !== turn) {                       // a new turn starts with its Prep Phase
-      turn = t; phase = 'prep'; imp = null; impN = 0; waiting = false; round = 0; prevIdx = null;
+      turn = t; phase = 'prep'; imp = null; impN = 0; waiting = false; round = 0; prevIdx = null; war = null;
       phaseGroup('prep');
     }
     const struck = isStruck(e.sequence_number);
@@ -185,7 +191,7 @@ export function groupIeJournal(entries, { isStruck = () => false } = {}) {
     let start = false;
     if (phase === 'action' && !struck) {
       if (PLAY.has(e.action_type)) {
-        const oot = outOfTurn(d);
+        const oot = seqOn ? !counted(i, d.faction) : outOfTurn(d);
         if (oot) start = false;
         else if (!imp || imp.closed || imp.faction !== d.faction) start = true;
         // the same power's second card in an open impulse: a new impulse without the sequence
@@ -213,7 +219,9 @@ export function groupIeJournal(entries, { isStruck = () => false } = {}) {
       waiting = false;
       phaseGroup(phase);
     }
-    cur.lines.push(e);
+    if (e.action_type === 'ie_war_declare' && imp) war = imp;
+    (war && WAR_LINE.test(e.action_type) ? war : cur).lines.push(e);
+    if (e.action_type === 'ie_war_over' || e.action_type === 'ie_seq_war_over') war = null;
     const end = !struck && ENDS[e.action_type];
     if (end && PHASES[end].rank > PHASES[phase].rank) { phase = end; imp = null; waiting = true; }
   }
@@ -224,6 +232,44 @@ const LABEL = { germany: 'Germany', uk: 'UK', france: 'France', austria: 'Austri
   ottoman: 'Ottoman Empire', moderator: 'Moderator' };
 // the counters' colours (ie-board.json); Russia's white darkened to be seen on the page
 const COLOR = { germany: '#4a4a4a', uk: '#b3262b', france: '#1f6fb0', austria: '#d9a514', russia: '#9b9480', ottoman: '#1d7a3a' };
+
+// A counter's name from its type, as ie-board.json has it (the journal is drawn before the map's
+// data is read, and "uk army 1" is no name). backend/tests/test_ie_page_findings.py compares the two.
+// One word a piece, "_" for a space: the whole names are already in the dictionaries (scripts/i18n).
+const table = (t) => Object.fromEntries(t.split(',').map(x => x.split(':')).map(([k, v]) => [k, v.replace(/_/g, ' ')]));
+const RESERVE = { germany: 6, uk: 99, france: 6, austria: 6, russia: 7, ottoman: 5, italy: 4, poland: 4 };
+const MINOR = table('belgium:Belgian,netherlands:Dutch,denmark:Danish,hanover:Hanoverian,saxony:Saxon,bavaria:Bavarian,piedmont:Piedmontese,'
+  + 'tuscany:Tuscan,papal:Papal,naples:Neapolitan,romania:Romanian,greece:Greek,serbia:Serbian,bosnia:Bosnian,bulgaria:Bulgarian,egypt:Egyptian,'
+  + 'persia:Persian,china:Chinese,japan:Japanese,poland:Polish,italy:Italian,usa:US,generic:Minor_power,ethiopia:Ethiopian,zulu:Zulu,mahdi:Mahdist,boxer:Boxer');
+const KIND = table('army:Army,sq:squadron,dn:dreadnought,ec:Elite_Corps,ef:Expeditionary_Force,colef:elite_colonial_EF,nar:(Naval_Arms_Race)');
+const SPECIAL = table('uk_army_1:United_Kingdom_1st_Army_(British),uk_cw:UK_Commonwealth_Army,france_zouave:Zouaves,'
+  + 'ottoman_ec_yt:Ottoman_Elite_Corps_(Young_Turks),m_irish_army:Irish_rebels,m_sepoy_army:Sepoy_rebels');
+const REBEL = ['ethiopia', 'zulu', 'mahdi', 'boxer'];
+const nth = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const words = (...w) => w.filter(Boolean).join(' ');
+export function ieUnitName(type) {
+  const t = String(type || '');
+  if (SPECIAL[t]) return SPECIAL[t];
+  const power = (p) => p === 'uk' ? table('uk:United_Kingdom').uk : LABEL[p];
+  let m = /^uk_indian_(\d)$/.exec(t);
+  if (m) return words('UK', nth(+m[1]), 'Indian', KIND.army);
+  m = /^ottoman_army_(7|8|9|10)$/.exec(t);
+  if (m) return words('Ottoman', nth(+m[1]), KIND.army, +m[1] > 8 ? '(Arab' : '(Arab)', +m[1] > 8 && 'reserve)');
+  m = /^([a-z]+)_army_(\d+)$/.exec(t);
+  if (m && power(m[1])) return words(power(m[1]), nth(+m[2]), KIND.army, +m[2] >= RESERVE[m[1]] && '(reserve)');
+  m = /^m_([a-z]+)_army(?:_(\d))?$/.exec(t);
+  if (m && MINOR[m[1]]) return m[1] === 'generic' ? words(MINOR.generic, 'army')
+    : words(MINOR[m[1]], KIND.army, REBEL.includes(m[1]) && '(rebels)', m[2] && nth(+m[2]), +m[2] >= (RESERVE[m[1]] || 99) && '(reserve)');
+  m = /^(m_)?([a-z]+)_(sq|dn|ec|ef|colef)(_nar)?$/.exec(t);
+  const who = m && (m[1] || m[2] === 'italy' ? MINOR[m[2]] : m[4] && m[2] === 'ottoman' ? 'Ottoman' : power(m[2]));
+  if (who) return words(who, KIND[m[3]], m[4] && KIND.nar);
+  return t.replace(/^m_/, '').replace(/_/g, ' ');
+}
+// a place's name from its id, the few that are not the id in capitals
+const PLACE = table('australia:Australia_and_New_Zealand,alsace_lorraine:Alsace-Lorraine,st_petersburg:St._Petersburg,bosnia:Bosnia-Herzegovina,'
+  + 'schleswig:Schleswig-Holstein,shandong:Shandong_Peninsula,baltic:Baltic_Sea,west_med:Western_Mediterranean,east_med:Eastern_Mediterranean,'
+  + 'indian:Indian_Ocean,pacific:Pacific_Ocean,sc_pacific:South_&_Central_Pacific,build_box:End_Phase_Build_Box');
+export const iePlaceName = (id) => PLACE[id] || String(id || '?').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
 export const IE_JOURNAL = {
   levels: LEVELS, levelOf: ieLevelOf, group: groupIeJournal, label: LABEL, color: COLOR,

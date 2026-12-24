@@ -400,7 +400,7 @@ def view(c) -> dict:
                 continue
             ds.append(A._option(c, "war_declare", {"defender": d, "_upto": "defender"}, WAR.pname(_board(), d)))
         out["declare"] = {"defenders": ds, "aims": [{"id": k, "label": v} for k, v in WAR.AIMS.items()],
-                          "cp": declare_cp(st), "completing": _legacy(st, c.power)}
+                          "cp": declare_cp(st), "by_event": bool(_by_event(st)), "completing": _legacy(st, c.power)}
     if w and w.get("stage") == "maneuver":
         from . import war_loose as LOOSE
         out["negotiate"] = LOOSE.negotiate_view(c, w, A._option)      # 15.5, H-32: the terms of a negotiated peace
