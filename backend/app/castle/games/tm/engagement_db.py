@@ -196,7 +196,7 @@ class DbPort:
 def impulses_of(db, game, faction: str) -> int:
     """The player's impulses this turn: from the impulse record (PR 9), else from the journal."""
     from .impulses import count_for
-    n = count_for((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, faction)
+    n = count_for((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, faction, extra=True)
     if n is not None:
         return n
     rows = (db.query(m.CastleActionLog.action_data)

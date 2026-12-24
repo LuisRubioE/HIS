@@ -120,9 +120,9 @@ def test_a_card_is_played_only_in_its_players_impulse(new_game, player_api, db):
     assert bad.status_code == 400 and "Muslim" in bad.json()["detail"] and "11.0" in bad.json()["detail"]
     # the moderator may still do anything
     assert de.tm_play_problem(db, game, ps["spain"], card.card, card.deck_type, "ops")
-    # a Response card keeps its own timing
+    # a Response card keeps its own timing: this one's event is played from the siege list, not from the hand
     resp = cm.CastleCard(game_type_code="tm", card_natural_id="TM-055", name="Sabotaged Port Entrance", card_type="response")
-    assert de.tm_play_problem(db, game, ps["spain"], resp, "main", "event") is None
+    assert "from the siege list" in de.tm_play_problem(db, game, ps["spain"], resp, "main", "event")
     # ...for its event: out of his impulse, not for CP (audit, 14 Dec 2026)
     why = de.tm_play_problem(db, game, ps["spain"], resp, "main", "ops")
     assert why and "not for CP" in why
