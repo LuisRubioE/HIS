@@ -231,6 +231,7 @@ def test_the_militarism_comes_after_every_pass_and_before_the_turn_ends(new_game
     pl = db.query(cm.CastleGamePlayer).filter_by(game_id=gid, faction="germany").one()
     for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, held_by_player_id=pl.id, state="in_hand"):
         i.state, i.held_by_player_id = "discarded", None          # nothing left to play first
+    db.add(cm.CastleDiplomacyPhase(game_id=gid, turn_number=1, status="completed", current_proposer_index=0))
     db.commit()
     who = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
     assert who("POST", f"/games/{gid}/end-turn", params={"faction": "germany"}).status_code == 200

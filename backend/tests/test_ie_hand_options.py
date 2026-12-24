@@ -98,3 +98,12 @@ def test_a_response_card_for_its_cp_is_an_impulse(new_game, admin_api, player_ap
     _play(player_api(SEAT["uk"]), gid, "uk", iid, "event")
     st = _gv(db, gid)["ie_seq"]
     assert S.active(st) == "germany" and st["log"][-1]["kind"] == "response"
+
+
+def test_no_card_before_the_diplomacy_even_if_nobody_opened_it(new_game, player_api, db):
+    gid = new_game("ie")["id"]                         # no page has read the Diplomacy: no row yet
+    ge = player_api(SEAT["germany"])
+    iid = _give(db, gid, "germany", "IE-951", "An event", "event")
+    assert "Diplomacy Phase is still under way" in _opts(ge, gid, "germany")[iid]["ops"]
+    assert _play(ge, gid, "germany", iid, "ops", ok=False).status_code == 400
+    assert _gv(db, gid)["ie_seq"]["phase"] == "diplomacy"

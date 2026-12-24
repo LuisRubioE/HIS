@@ -114,8 +114,11 @@ def _diplomacy_row(db, game):
 
 
 def diplomacy_open(db, game) -> bool:
+    """Whether the turn's Diplomacy is still to be finished: under way, or not begun. Turn 1's
+    row is made when somebody first reads the Diplomacy: until then a card played would
+    skip the phase whole."""
     row = _diplomacy_row(db, game)
-    return row is not None and row.status == "active"
+    return row is None or row.status == "active"
 
 
 def diplomacy_who(db, game) -> Optional[str]:
