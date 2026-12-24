@@ -592,6 +592,11 @@ def submit(
         if len(my_factions) > 1 and not faction:
             raise HTTPException(400, "You control multiple factions — specify which one with ?faction=")
         raise HTTPException(403, "Only confirmed non-moderator players can submit")
+    if game.game_type_code == "tm" and not any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
+        from ..games.tm.events import surrender_hold
+        why = surrender_hold(game.game_variables or {})
+        if why:
+            raise HTTPException(409, why)
 
     # Players can change their pick until everyone has submitted. If this
     # player already has a submission, release the old cards back to their

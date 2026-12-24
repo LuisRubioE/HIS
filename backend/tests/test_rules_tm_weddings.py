@@ -55,7 +55,7 @@ def test_the_heir_takes_four_for_one_cp():
 
 def test_the_death_table_kills_and_the_dowry_goes_with_the_dead():
     gv = {"tm_weddings": {"dowry": {"isabella": 2, "joanna": 1}}}
-    # Turn 4: Isabella (1), Afonso (1-5), John (1-4), Philip (1), Arthur not yet
+    # Turn 4: Isabella (1), Afonso (1-5), John (1), Philip (1), Arthur not yet
     new, j = W.apply(gv, "death", None, 4, _dice(2, 6, 1, 1))
     assert [r["royal"] for r in j["rolls"]] == ["isabella", "afonso", "john", "philip"]
     assert [r["dies"] for r in j["rolls"]] == [False, False, True, True]

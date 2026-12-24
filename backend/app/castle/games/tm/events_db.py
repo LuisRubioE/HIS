@@ -172,9 +172,9 @@ class EventPort(DbPort):
         return inst.card.name
 
     def random_card(self, faction: str):
-        """A card of a player's hand drawn at random (the verifiable dice); it stays there."""
+        """A card (or a resource, 6.3) of a player's hand drawn at random (the verifiable dice); it stays there."""
         from ...rng import rng_for
-        cards = self._hand(faction)
+        cards = self._draw_pile(faction)
         if not cards:
             return None
         if self._rng is None:
@@ -201,6 +201,12 @@ class EventPort(DbPort):
         inst = self._inst(inst_id)
         if inst is None or self._player(frm) is None or self._player(to) is None:
             raise Refused("That card is not there any more")
+        if inst.deck_type in ("naval", "caravan"):            # a resource drawn in place of a card (6.3)
+            if inst.state != "in_hand" or inst.held_by_player_id != self._player(frm).id:
+                raise Refused("That card is not there any more")
+            inst.held_by_player_id = self._player(to).id
+            self.db.flush()
+            return inst.card.name
         try:
             de.give_card(self.db, self.game, self._player(frm), self._player(to), inst, self.uid, self.uname, notes="card event")
         except ValueError as e:          # a refusal for the player, never a server error

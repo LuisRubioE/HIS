@@ -107,11 +107,23 @@ class Port(Protocol):
 
 # ── the chart, read from game_variables ─────────────────────────────────────
 
+# 9.1, 9.3: their captured leaders are ransomed and given back by the player who has them
+_LIMITED = {"beltranejos": "portugal", "catalonia": "france"}
+
+
+def zahara_war(gv: dict, a: str, b: str) -> bool:
+    """20.1, TM-022: since Muley Hacen Seizes Zahara the Nasrids and Spain are at war for the
+    rest of the game. Read from the event's flag, in the games where it already happened too."""
+    return bool((gv or {}).get("muley_hacen_zahara")) and "nasrid" in (a, b) and bool({a, b} & {"spain", "castile", "aragon"})
+
+
 def player_of(power: str) -> Optional[str]:
     if power in ("nasrid", "north_africa"):
         return "muslim"
     if power in ("spain", "castile", "aragon"):
         return "spain"
+    if power in _LIMITED:                      # 3.2: Limited Major Powers of a player
+        return _LIMITED[power]
     return power if power in ORDER else None
 
 
@@ -152,6 +164,8 @@ def minors(gv: dict) -> dict:
 
 def relation(gv: dict, a: str, b: str) -> Optional[str]:
     """'war', 'allied' or None between a major and another power."""
+    if zahara_war(gv, a, b):
+        return "war"
     if b in MINORS or a in MINORS:
         maj, mn = (a, b) if b in MINORS else (b, a)
         ctrl = minors(gv)[mn].get("control")

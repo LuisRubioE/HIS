@@ -38,7 +38,7 @@ BRIDES = {"isabella": ["afonso", "manuel"], "john": ["margaret"], "joanna": ["ph
           "catherine": ["arthur", "henry"]}
 # the die results that kill each royal, by turn
 DEATH = {"isabella": {3: (1, 1), 4: (1, 1), 5: (1, 5), 6: (1, 5)}, "afonso": {3: (1, 1), 4: (1, 5), 5: (1, 5), 6: (1, 5)},
-         "john": {4: (1, 4), 5: (1, 4), 6: (1, 5)}, "philip": {4: (1, 1), 5: (1, 1), 6: (1, 4)},
+         "john": {4: (1, 1), 5: (1, 4), 6: (1, 5)}, "philip": {4: (1, 1), 5: (1, 1), 6: (1, 4)},
          "arthur": {4: (1, 4), 5: (1, 4), 6: (1, 5)}}
 PLAYERS = ("muslim", "portugal", "spain", "france")
 EXPLORER_POWER = {"muslim": "north_africa", "portugal": "portugal", "spain": "spain", "france": "france"}

@@ -12,7 +12,7 @@ box) in the Action Phase:
     Check for each arrow (2D6 + crew; +1 Maritime Technology): 2-5 sunk (to the
     Turn Track), 6-7 damaged (already damaged: sunk). The border between Zones 1
     and A has two arrows, the others one (the printed map; Columbus "from two to
-    one", 16.7). None between Zone 1 and Zone A for a player who controls five or
+    one", 16.7; Vasco da Gama's Nao none on its first attempt to explore Zone 4). None between Zone 1 and Zone A for a player who controls five or
     more Canary Islands, and none with Experienced Pilot. Columbus's Nao, on its
     first attempt to explore Zone A, makes one.
   - into a zone the player has not explored, one Nao (the first the player moved)
@@ -56,6 +56,16 @@ def border(a: str, b: str) -> Optional[str]:
 
 DOUBLE_ARROWS = {frozenset(("ocean_1", "ocean_A"))}
 COLUMBUS_A = "tm_columbus_tried_a"      # Columbus's first attempt to explore Zone A is made
+GAMA_4 = "tm_gama_tried_4"              # Vasco da Gama's first attempt to explore Zone 4 is made
+
+
+def adjacent_problem(frm: str, to: str, turn: int) -> Optional[str]:
+    """16.1: a Nao goes to an adjacent Ocean Zone, and the Built Naos box is adjacent only to
+    Ocean Zone 1. From the box to Zone 2 on Turn 2 is let through: Portugal's Naos go then only
+    to "the Ocean Zone corresponding to the current turn number" (a question for the table)."""
+    if frm == to or border(frm, to) or (turn == 2 and {frm, to} == {BUILT, "ocean_2"}):
+        return None
+    return f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)"
 
 
 def arrows(a: str, b: str) -> int:
@@ -117,6 +127,9 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
     why = where_problem(to, player, turn, bool(flags.get("overseas")), bool(flags.get("sagres")))
     if why:
         rep["warnings"].append(why)
+    why = adjacent_problem(frm, to, turn)
+    if why:
+        rep["warnings"].append(why)
     on_map = [m for m in ms if m.get("kind") == "nao" and controller(gv, m.get("id")) == player and is_ocean(m.get("space") or "")]
     if frm == BUILT and len(on_map) + len(ids) > 2:
         rep["warnings"].append("a player never has more than two Naos on the Exploration Map (16.1)")
@@ -128,11 +141,14 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
     first_a = to == "ocean_A" and "columbus" in ids and not gv.get(COLUMBUS_A) and not W.explored_by(gv, to, player)
     if first_a:
         gv[COLUMBUS_A] = True
+    first_4 = to == "ocean_4" and "vasco_da_gama" in ids and not gv.get(GAMA_4) and not W.explored_by(gv, to, player)
+    if first_4:
+        gv[GAMA_4] = True                             # 16.7: no Navigation Check at all, that once
     for nid in ids:
         m = mk.get(nid)
         if not m:
             continue
-        checks = min(n_arrows, 1) if (first_a and nid == "columbus") else n_arrows
+        checks = min(n_arrows, 1) if (first_a and nid == "columbus") else 0 if (first_4 and nid == "vasco_da_gama") else n_arrows
         sunk = False
         for k in range(checks):
             d = roll2(f"TM 16.6 Navigation Check: {nid}" + (f" ({k + 1} of {checks})" if checks > 1 else ""))

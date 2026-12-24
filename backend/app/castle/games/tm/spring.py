@@ -58,8 +58,14 @@ def deploy_powers(game, player: str) -> list:
     gv = game.game_variables or {}
     from . import borgia as BG
     papal = ["papacy"] if player == "muslim" and BG.active(gv) and (game.current_turn or 1) == 5 else []   # 21.7: Turn 5, from Rome
+    # 3.2: "outside the diplomacy section of the rules, assume any rule that applies to a Major
+    # Power applies to them as well": the Beltranejos and Catalonia deploy too (the Scenario
+    # Book's example, p. 13, from Plasencia). The Beltranejos not while the Peace of Alcaçovas
+    # stands (20.4: they act only through their Home card)
+    beltr = [] if gv.get("beltranejos_surrender") or gv.get("peace_alcacovas") else ["beltranejos"]
     return {"muslim": ["north_africa"] + ([] if gv.get("nasrids_surrender") else ["nasrid"]) + papal,
-            "portugal": ["portugal"], "spain": ["castile", "aragon"], "france": ["france"]}[player]
+            "portugal": ["portugal"] + beltr, "spain": ["castile", "aragon"],
+            "france": ["france"] + ([] if gv.get("catalans_surrender") else ["catalonia"])}[player]
 
 
 def _d():
@@ -180,6 +186,18 @@ def _at_war(game, me_power, other) -> bool:
 
 # ── Troop Deployment: what may go where ─────────────────────────────────────
 
+def _is_key(sid, sp) -> bool:
+    """A key, and Paris: "the same characteristics as a French home key" (20.7, Paris and French Keys)."""
+    return sp.get("type") == "key" or sid == "paris"
+
+
+def _port_open(game, sid: str, power: str) -> bool:
+    """2.4, 16.8: Seville is a port of the Gulf of Cadiz only for a power that also has Jerez
+    (its own, or an ally's that lets it through); any other port always is."""
+    from . import movecheck as C
+    return C.river_open(game.game_variables or {}, game.current_turn or 1, sid, [power])
+
+
 def home_keys_with_troops(game, power: str, st=None) -> list:
     d = _d()
     b = de._TmBoard(game, game.current_turn or 1)
@@ -187,7 +205,7 @@ def home_keys_with_troops(game, power: str, st=None) -> list:
     st = st if st is not None else state(game)
     out = []
     for sid, sp in d["spaces"].items():
-        if sp.get("type") != "key" or power not in (sp.get("home"), sp.get("home2")) or not b.in_play(sid):
+        if not _is_key(sid, sp) or power not in (sp.get("home"), sp.get("home2")) or not b.in_play(sid):
             continue
         if b.controller(sid) != power:
             continue
@@ -204,7 +222,8 @@ MULTI = {"ferdinand": {"castile", "aragon"},
          "muley_hacen": {"nasrid", "north_africa"}, "el_zagal": {"nasrid", "north_africa"},
          "boabdil": {"nasrid", "north_africa"}, "alfonso_v": {"portugal", "beltranejos"}}
 COMPANION = {"castile": "aragon", "aragon": "castile", "france": "catalonia",
-             "north_africa": "nasrid", "nasrid": "north_africa", "portugal": "beltranejos"}
+             "north_africa": "nasrid", "nasrid": "north_africa", "portugal": "beltranejos",
+             "beltranejos": "portugal", "catalonia": "france"}
 _NO_COMBINE = {"ferdinand", "ferdinand_aragon", "gran_capitan"}   # Ferdinand and the Great Captain never add up
 
 
@@ -377,6 +396,7 @@ def _remake_local(ms: list, cls: str, plan: list):
     face = cls.split("|")[2]
     ids = {id(m) for m in current}
     nxt = [m for m in ms if id(m) not in ids]
+    taken = [{k: m[k] for k in ("boarded", "orig")} for m in current if lent and m.get("boarded") and m.get("orig")]   # TM-049
     for (place, _t), picks in zip(plan, sets):
         for ct, v in picks:
             m = {"kind": "unit", "space": place, "ctype": ct, "v": v}
@@ -384,6 +404,7 @@ def _remake_local(ms: list, cls: str, plan: list):
                 m["face"] = face
             if lent:
                 m["lent_to"] = cls.split("|")[0]
+                m.update(taken.pop() if taken else {})
             nxt.append(m)
     return nxt
 
@@ -661,11 +682,13 @@ def destinations(game, power: str, origin: str, n_units: int, warprep: bool = Fa
             return True
         ports = [sid for sid, sp in d["spaces"].items() if z in (sp.get("ports") or [])]
         own = any(_is_squadron(m) and _friendly(game, power, _upower(m)) and _player_of(_upower(m)) == _player_of(power)
-                  and (m.get("space") == z or m.get("space") in ports) for m in ms)
+                  and (m.get("space") == z or (m.get("space") in ports and _port_open(game, m["space"], _upower(m)))) for m in ms)
         for m in ms:
             if not (_is_squadron(m) and m.get("space") in ports):
                 continue
             q = _upower(m)
+            if not _port_open(game, m["space"], q):
+                continue                     # Seville without Jerez: cut off from the sea (2.4)
             if _player_of(q) == _player_of(power) or q not in ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon"):
                 continue
             lent = any(x.get("kind") == "piece" and x.get("type") == f"loan_{_DIP.get(power, power)}" and x.get("space") == m.get("space") for x in ms)
@@ -681,12 +704,12 @@ def destinations(game, power: str, origin: str, n_units: int, warprep: bool = Fa
     while dq:
         s, used = dq.popleft()
         nxt = [(t, used) for t in adj.get(s, ())]
-        if not used and (n_units <= 5 or warprep):
+        if not used and (n_units <= 5 or warprep) and _port_open(game, s, power):
             for z in (d["spaces"].get(s) or {}).get("ports") or []:
                 if not sea_open(z):
                     continue
                 for sid, sp in d["spaces"].items():
-                    if sid != s and z in (sp.get("ports") or []):
+                    if sid != s and z in (sp.get("ports") or []) and _port_open(game, sid, power):
                         nxt.append((sid, True))
         for t, u in nxt:
             if (t, u) in seen or not ok_space(t):
@@ -755,11 +778,13 @@ def event_destinations(game, power: str, origin: str, n_units: int, *, passes: i
             return True
         ports = [sid for sid, sp_ in d["spaces"].items() if z in (sp_.get("ports") or [])]
         own = any(_is_squadron(m) and _friendly(game, power, _upower(m)) and _player_of(_upower(m)) == _player_of(power)
-                  and (m.get("space") == z or m.get("space") in ports) for m in ms)
+                  and (m.get("space") == z or (m.get("space") in ports and _port_open(game, m["space"], _upower(m)))) for m in ms)
         for m in ms:
             if not (_is_squadron(m) and m.get("space") in ports):
                 continue
             q = _upower(m)
+            if not _port_open(game, m["space"], q):
+                continue                     # Seville without Jerez: cut off from the sea (2.4)
             if _player_of(q) == _player_of(power) or q not in ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon"):
                 continue
             if _at_war(game, power, q) or not own:
@@ -784,13 +809,13 @@ def event_destinations(game, power: str, origin: str, n_units: int, *, passes: i
     while dq:
         s, used, pz = dq.popleft()
         nxt = [(t, used, pz + (1 if is_pass else 0)) for t, is_pass in adj.get(s, ()) if pz + (1 if is_pass else 0) <= passes]
-        if not used and (n_units <= 5 or big_by_sea):
+        if not used and (n_units <= 5 or big_by_sea) and _port_open(game, s, power):
             for z0 in (d["spaces"].get(s) or {}).get("ports") or []:
                 if not sea_open(z0):
                     continue
                 for z in zones_from(z0):
                     for sid, sp_ in d["spaces"].items():
-                        if sid != s and z in (sp_.get("ports") or []):
+                        if sid != s and z in (sp_.get("ports") or []) and _port_open(game, sid, power):
                             nxt.append((sid, True, pz))
         for t, u, p_ in nxt:
             if (t, u, p_) in seen or not ok_space(t):
@@ -871,7 +896,7 @@ def _regular_keys(game, player: str) -> list:
     b = de._TmBoard(game, game.current_turn or 1)
     out = []
     for sid, sp in d["spaces"].items():
-        if sp.get("type") != "key" or not b.in_play(sid):
+        if not _is_key(sid, sp) or not b.in_play(sid):
             continue
         c = b.controller(sid)
         if _player_of(c) != player:

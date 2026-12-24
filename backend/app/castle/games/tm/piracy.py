@@ -107,6 +107,11 @@ def requirements(gv, turn, zone: str, player: str, target: str, event: bool) -> 
     if "seville" in ports and not C.river_open(gv, turn, "seville", powers):
         out.append({"code": "seville", "ok": len(ports) > 1, "refuse": False,
                     "text": "Seville only with Jerez held by you or a power that lets you through (16.8)"})
+    if event:
+        from . import impulses as IMP
+        done = IMP.grants_of(gv.get("tm_impulse"), turn, player).get("piracy_zones") or []
+        out.append({"code": "event_once", "ok": zone not in done, "refuse": True,
+                    "text": "a Sea Zone only once during the event (16.4)"})
     if not event:
         here = _markers(gv, zone)
         out.append({"code": "once", "ok": not any(m.get("type") == MARKER.get(player) for m in here), "refuse": True,
@@ -220,6 +225,9 @@ def start(port, zone: str, target: str, player: str, event: bool = False) -> dic
     if not event:
         gv = copy.deepcopy(gv)
         gv["tm_markers"] = E._ms(gv) + [{"kind": "piece", "type": MARKER[player], "space": zone}]
+    else:                                             # 16.4: the event leaves no marker, but a zone only once
+        from . import impulses as IMP
+        gv = dict(gv, tm_impulse=IMP.piracy_zone(gv.get("tm_impulse"), turn, player, zone))
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_piracy_start", {"id": st["id"], "player": player, "target": target, "target_name": mv.power_name(target),
                                  "zone": mv.place_name(zone),

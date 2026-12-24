@@ -27,6 +27,7 @@ def test_home_cards_the_papal_bull_and_headline_cards_are_never_drawn(monkeypatc
     port = DbPort(NS(flush=lambda: None), NS(game_type_code="tm", id=1), 1, "x")
     port._rng = _Rng()
     monkeypatch.setattr(port, "_hand", lambda f: hand)
+    monkeypatch.setattr(port, "_resources", lambda f: [])
     monkeypatch.setattr(port, "_player", lambda f: NS(id=2))
 
     def reserved(db, game, inst):
