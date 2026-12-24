@@ -1876,3 +1876,29 @@ Action Phase; el observador ve los VP, los controles del diario y los dados (`/t
 partida, como el diario).
 
 Los estados guardados sin los campos nuevos (`met`, `defence`) se cargan igual que antes.
+
+## 67. TM: preguntas para la mesa (24 de diciembre)
+
+Salieron al jugar partidas enteras. Nadie las ha decidido; entre paréntesis, lo que hace CASTLE mientras tanto.
+
+1. Tras la Paz de Alcaçovas, ¿pueden los Beltranejos hacer un despliegue de Primavera (20.4)? (No.)
+2. Al comparar cartas y recursos para un robo al azar (6.3), ¿cuentan las Home cards como cartas? (No.)
+3. TM-033 dice que ignora «si una zona ya ha sido pirateada», y 16.4 que una vez por zona durante el evento. (Una vez
+   por zona.)
+4. 21.8: ¿sirven los 3 CP de TM-103 para los guanches, y pueden los 3 CP de TM-104 construirlos? (TM-103 no; TM-104 solo
+   mueve y ataca.)
+5. Tras Alcaçovas, ¿pueden las unidades beltranejas tomar el control de una casilla con otra carta? 20.4 solo nombra
+   mover, reclutar y asaltar. (Sí.)
+6. En el Turno 2, ¿puede una Nao ir directa de la caja de Naos construidas a la Zona 2 (16.1)? (Sí.)
+7. ¿La guerra otomano-veneciana se combate una vez por impulso, o tantas como den los CP? (Las que den los CP.)
+8. TM-111: ¿hay que exigir los 5 CP reservados a los guanches? (Solo se anota.)
+9. ¿Puede un evento poner unidades en una casilla con disturbios? El 17 dice que nunca; Power of the Crown ofrece Dijon
+   y Toulouse. (No las quita de la oferta.)
+10. Kingdom Tribute: ¿puede quien entrega una carta elegir una de sus Home cards?
+11. 15.2: la otra potencia de un jugador, ¿puede unirse a una batalla de socorro?
+12. TM-101: ¿quién recibe los 6 CP?
+13. Italian Renaissance (TM-080): ¿da los PV por casas nobles que ya estaban en el fondo? ¿Y cómo se resuelve como
+    Titular?
+14. 18.8, recurso de unidades en Invierno: ¿elige el jugador la casilla, y qué pasa si ninguna es legal? (Va a la mejor
+    casilla propia sin asedio ni disturbios; si no hay, lo pone el moderador.)
+15. 21.8: el corsario de Yerba, ¿se mueve a mano cuando los movimientos a mano están cerrados?

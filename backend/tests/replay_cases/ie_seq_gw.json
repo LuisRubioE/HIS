@@ -90,7 +90,7 @@
      "deck_type": "main",
      "draw_order": 16,
      "game_id": 1,
-     "held_by_player_id": 6,
+     "held_by_player_id": 5,
      "id": 7,
      "loot_container": null,
      "secret": false,
@@ -114,7 +114,7 @@
      "deck_type": "main",
      "draw_order": 13,
      "game_id": 1,
-     "held_by_player_id": 5,
+     "held_by_player_id": 4,
      "id": 9,
      "loot_container": null,
      "secret": false,
@@ -378,7 +378,7 @@
      "deck_type": "main",
      "draw_order": 7,
      "game_id": 1,
-     "held_by_player_id": 3,
+     "held_by_player_id": 2,
      "id": 31,
      "loot_container": null,
      "secret": false,
@@ -390,11 +390,11 @@
      "deck_type": "main",
      "draw_order": 20,
      "game_id": 1,
-     "held_by_player_id": null,
+     "held_by_player_id": 6,
      "id": 32,
      "loot_container": null,
      "secret": false,
-     "state": "in_deck",
+     "state": "in_hand",
      "turn_entered": 1
     },
     {
@@ -438,7 +438,7 @@
      "deck_type": "main",
      "draw_order": 10,
      "game_id": 1,
-     "held_by_player_id": 4,
+     "held_by_player_id": 3,
      "id": 36,
      "loot_container": null,
      "secret": false,
@@ -2101,12 +2101,15 @@
        "type": "fp_power_projection_2"
       }
      ],
-     "ie_negotiation_gate": true,
+     "ie_negotiation_gate": false,
      "ie_rules": {
-      "build": "warn",
-      "cp": "warn",
-      "order": "warn",
-      "saved_card": "extra"
+      "build": "enforce",
+      "cp": "enforce",
+      "influence": "enforce",
+      "move": "enforce",
+      "order": "enforce",
+      "saved_card": "extra",
+      "war": "enforce"
      },
      "ie_seq": {
       "chains": {},
@@ -2234,9 +2237,9 @@
     }
    ]
   },
-  "state_hash": "dbd8b81044196cbb06c4405ec990eb3cf714ff5d1bb049c117ba804098153ece",
+  "state_hash": "b53e58c52c461643ace1ec766fe8a432c3cc7e4cd24493807b99416c781cc999",
   "created_at": {
-   "$dt": "2026-12-23T16:13:45"
+   "$dt": "2026-12-24T13:30:18"
   }
  },
  "commands": [
@@ -3114,7 +3117,7 @@
      "path": [
       "ie_negotiation_gate"
      ],
-     "value": true
+     "value": false
     },
     {
      "op": "set",
@@ -3122,10 +3125,13 @@
       "ie_rules"
      ],
      "value": {
-      "order": "warn",
-      "cp": "warn",
-      "build": "warn",
-      "saved_card": "extra"
+      "order": "enforce",
+      "cp": "enforce",
+      "build": "enforce",
+      "saved_card": "extra",
+      "influence": "enforce",
+      "move": "enforce",
+      "war": "enforce"
      }
     },
     {
@@ -3152,9 +3158,9 @@
    "request_id": null,
    "state_version": 1,
    "hash_before": null,
-   "hash_after": "dbd8b81044196cbb06c4405ec990eb3cf714ff5d1bb049c117ba804098153ece",
+   "hash_after": "b53e58c52c461643ace1ec766fe8a432c3cc7e4cd24493807b99416c781cc999",
    "hash_parts": {
-    "cards": "ce763f4e4688",
+    "cards": "c28558abf2bb",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -3162,8 +3168,8 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "93b11fdf168c",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "c7e0bef0cd29",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "5320f42df747",
     "gv.ie_seq": "38e8a1488984",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
@@ -3313,15 +3319,15 @@
     ]
    },
    "log_seq_from": 1,
-   "log_seq_to": 11,
+   "log_seq_to": 10,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 72,
+   "duration_ms": 169,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -3358,9 +3364,9 @@
       "build": "enforce",
       "saved_card": "extra",
       "influence": "enforce",
-      "vp": "enforce",
       "move": "enforce",
       "war": "enforce",
+      "vp": "enforce",
       "gw": "enforce"
      }
     }
@@ -3369,10 +3375,10 @@
    "actor_role": "moderator",
    "request_id": null,
    "state_version": 2,
-   "hash_before": "dbd8b81044196cbb06c4405ec990eb3cf714ff5d1bb049c117ba804098153ece",
-   "hash_after": "99dad56c0782a7c416585ce752a97190d97b5c41b42397739abc07591eff99fa",
+   "hash_before": "b53e58c52c461643ace1ec766fe8a432c3cc7e4cd24493807b99416c781cc999",
+   "hash_after": "7d5e71f8c97a81932ad9278a12c1bf9ff01aaf670385b5c9ff077f6abb7ed770",
    "hash_parts": {
-    "cards": "ce763f4e4688",
+    "cards": "c28558abf2bb",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -3380,7 +3386,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "93b11fdf168c",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "38e8a1488984",
     "headline_picks": "4f53cda18c2b",
@@ -3398,16 +3404,16 @@
    "rng_to": 98,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 12,
-   "log_seq_to": 12,
+   "log_seq_from": 11,
+   "log_seq_to": 11,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 49,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -3447,9 +3453,9 @@
        "build": "enforce",
        "saved_card": "extra",
        "influence": "enforce",
-       "vp": "enforce",
        "move": "enforce",
        "war": "enforce",
+       "vp": "enforce",
        "gw": "enforce"
       },
       "ie_auto": [
@@ -3460,7 +3466,7 @@
        "map",
        "nat"
       ],
-      "ie_negotiation_gate": true
+      "ie_negotiation_gate": false
      }
     }
    },
@@ -3545,10 +3551,10 @@
    "actor_role": "moderator",
    "request_id": null,
    "state_version": 3,
-   "hash_before": "99dad56c0782a7c416585ce752a97190d97b5c41b42397739abc07591eff99fa",
-   "hash_after": "5e6774c9ed328982b92f8c470703241358180fa708d6a85b5c9a204e5508e623",
+   "hash_before": "7d5e71f8c97a81932ad9278a12c1bf9ff01aaf670385b5c9ff077f6abb7ed770",
+   "hash_after": "c9f555ab46958eb4cbd894f121fd22fdcde0b6d61ac5838c2717532eb68cdb2a",
    "hash_parts": {
-    "cards": "ce763f4e4688",
+    "cards": "c28558abf2bb",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -3556,7 +3562,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "a6508a12e8a1",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "38e8a1488984",
     "headline_picks": "4f53cda18c2b",
@@ -3574,16 +3580,16 @@
    "rng_to": 98,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 13,
-   "log_seq_to": 13,
+   "log_seq_from": 12,
+   "log_seq_to": 12,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 77,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -3868,10 +3874,10 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 4,
-   "hash_before": "5e6774c9ed328982b92f8c470703241358180fa708d6a85b5c9a204e5508e623",
-   "hash_after": "dfee122dd9c14344d4a04f7c319e2665b35d73885fccda3da877f96aa4deb3b8",
+   "hash_before": "c9f555ab46958eb4cbd894f121fd22fdcde0b6d61ac5838c2717532eb68cdb2a",
+   "hash_after": "68e59045ce4d7b27ed28ef03900dfcff03b1369085ae1c2c47df0f7a2e8fcaf7",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -3880,7 +3886,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "e4e438a73c86",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "ee79ed7856df",
     "gv.ie_vp_scored": "7051b94b6a06",
@@ -3889,7 +3895,7 @@
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
@@ -3897,11 +3903,11 @@
    "chain_ok": true,
    "rng_epoch": 0,
    "rng_from": 98,
-   "rng_to": 177,
+   "rng_to": 176,
    "rng_draws": [
     [
      "",
-     "shuffle/21",
+     "shuffle/20",
      null
     ],
     [
@@ -3911,16 +3917,16 @@
     ]
    ],
    "created_rows": null,
-   "log_seq_from": 14,
-   "log_seq_to": 29,
+   "log_seq_from": 13,
+   "log_seq_to": 28,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 73,
+   "duration_ms": 246,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:19"
    }
   },
   {
@@ -3972,10 +3978,10 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 5,
-   "hash_before": "dfee122dd9c14344d4a04f7c319e2665b35d73885fccda3da877f96aa4deb3b8",
-   "hash_after": "36cdea696af95c80ca91e74e404ecbd65460eeeb4862c5a561ecf347a9016ef2",
+   "hash_before": "68e59045ce4d7b27ed28ef03900dfcff03b1369085ae1c2c47df0f7a2e8fcaf7",
+   "hash_after": "e516d136db4510d8fc89ba2d3902d2a030fe59669e04f9bd5c3ec97add3ab0f6",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -3984,7 +3990,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "e4e438a73c86",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "654ddda7f822",
     "gv.ie_vp_scored": "7051b94b6a06",
@@ -3993,27 +3999,27 @@
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "b381cf77ab01"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 30,
-   "log_seq_to": 30,
+   "log_seq_from": 29,
+   "log_seq_to": 29,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 108,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:19"
    }
   },
   {
@@ -4339,10 +4345,10 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 6,
-   "hash_before": "36cdea696af95c80ca91e74e404ecbd65460eeeb4862c5a561ecf347a9016ef2",
-   "hash_after": "44245426d1f8d28f6d9cd6e61b5e0c555fa354bf37e94736f6270f66f4ef87e9",
+   "hash_before": "e516d136db4510d8fc89ba2d3902d2a030fe59669e04f9bd5c3ec97add3ab0f6",
+   "hash_after": "d97752d8682114987b3ce4a8cee52b61b0a95d406c6d24d6618714baa40f239e",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -4351,7 +4357,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "af11c1f25cb7",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "3d5f923600f8",
     "gv.ie_vp_scored": "7051b94b6a06",
@@ -4360,27 +4366,27 @@
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 31,
-   "log_seq_to": 35,
+   "log_seq_from": 30,
+   "log_seq_to": 34,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 43,
+   "duration_ms": 81,
    "created_at": {
-    "$dt": "2026-12-23T16:13:46"
+    "$dt": "2026-12-24T13:30:20"
    }
   },
   {
@@ -4421,10 +4427,10 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 7,
-   "hash_before": "44245426d1f8d28f6d9cd6e61b5e0c555fa354bf37e94736f6270f66f4ef87e9",
-   "hash_after": "6ce51343a7270789a053d79ff26201e6b5a5d334d4a710e7d3db3bd3f1840bc8",
+   "hash_before": "d97752d8682114987b3ce4a8cee52b61b0a95d406c6d24d6618714baa40f239e",
+   "hash_after": "904fd48ababcc68fda2973d439e5c8b1106aa1ffe4f8feda7ce5dbf9dda0c3fa",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -4433,7 +4439,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "af11c1f25cb7",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "4a4ec95dc3e5",
     "gv.ie_vp_scored": "7051b94b6a06",
@@ -4442,27 +4448,27 @@
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 36,
-   "log_seq_to": 36,
+   "log_seq_from": 35,
+   "log_seq_to": 35,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 60,
    "created_at": {
-    "$dt": "2026-12-23T16:13:46"
+    "$dt": "2026-12-24T13:30:20"
    }
   },
   {
@@ -4549,10 +4555,10 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 8,
-   "hash_before": "6ce51343a7270789a053d79ff26201e6b5a5d334d4a710e7d3db3bd3f1840bc8",
-   "hash_after": "1ed4aba881b4afa3a29966145d2b85fc63335afa963edb5fad50936bbd546820",
+   "hash_before": "904fd48ababcc68fda2973d439e5c8b1106aa1ffe4f8feda7ce5dbf9dda0c3fa",
+   "hash_after": "310d0ecb16739cf10798e6c8744655b1135670905941ebac2010720930abf0c3",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -4561,7 +4567,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "b6e65517a676",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "f3db97d13aa1",
     "gv.ie_vp_scored": "7051b94b6a06",
@@ -4570,27 +4576,27 @@
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 37,
-   "log_seq_to": 37,
+   "log_seq_from": 36,
+   "log_seq_to": 36,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 51,
    "created_at": {
-    "$dt": "2026-12-23T16:13:46"
+    "$dt": "2026-12-24T13:30:21"
    }
   },
   {
@@ -4631,10 +4637,10 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 9,
-   "hash_before": "1ed4aba881b4afa3a29966145d2b85fc63335afa963edb5fad50936bbd546820",
-   "hash_after": "8ab7d030f081bea5d70f92ca4560337c8eb1944e67de23b8ad450de1b4b524a5",
+   "hash_before": "310d0ecb16739cf10798e6c8744655b1135670905941ebac2010720930abf0c3",
+   "hash_after": "76b33828dac0febfc22d317d15026b85c67fe635d6ba9a6243f479f90889643c",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -4643,7 +4649,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "b6e65517a676",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "0d3d6b40690a",
     "gv.ie_vp_scored": "7051b94b6a06",
@@ -4652,27 +4658,27 @@
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 38,
-   "log_seq_to": 38,
+   "log_seq_from": 37,
+   "log_seq_to": 37,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 43,
    "created_at": {
-    "$dt": "2026-12-23T16:13:46"
+    "$dt": "2026-12-24T13:30:21"
    }
   },
   {
@@ -4739,10 +4745,10 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 10,
-   "hash_before": "8ab7d030f081bea5d70f92ca4560337c8eb1944e67de23b8ad450de1b4b524a5",
-   "hash_after": "d61399eb6892b7cf6fad52b64e46b8719e58d70ae2a054c7f780870480ba427a",
+   "hash_before": "76b33828dac0febfc22d317d15026b85c67fe635d6ba9a6243f479f90889643c",
+   "hash_after": "4a4b1421c7d670a349eb6d99e9f87226d3412da16af975fdd3c1f586e163608b",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -4751,7 +4757,7 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "b6e65517a676",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
     "gv.ie_seq": "cf9286549457",
     "gv.ie_vp_scored": "7051b94b6a06",
@@ -4760,27 +4766,27 @@
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 39,
-   "log_seq_to": 39,
+   "log_seq_from": 38,
+   "log_seq_to": 38,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 92,
    "created_at": {
-    "$dt": "2026-12-23T16:13:46"
+    "$dt": "2026-12-24T13:30:21"
    }
   },
   {
@@ -4814,6 +4820,86 @@
       "done"
      ],
      "value": []
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "gw",
+      "keys"
+     ],
+     "value": {
+      "germany": [
+       "berlin",
+       "pomerania",
+       "prussia",
+       "silesia",
+       "westphalia"
+      ],
+      "austria": [
+       "banat",
+       "bohemia",
+       "croatia",
+       "galicia",
+       "hungary",
+       "lombardy",
+       "transylvania",
+       "tyrol",
+       "vienna"
+      ],
+      "uk": [
+       "australia",
+       "bengal",
+       "india",
+       "ireland",
+       "london",
+       "northern_england",
+       "scotland",
+       "singapore",
+       "south_africa",
+       "wales"
+      ],
+      "france": [
+       "alsace_lorraine",
+       "aquitaine",
+       "auvergne",
+       "brittany",
+       "burgundy",
+       "champagne",
+       "paris",
+       "picardy",
+       "provence"
+      ],
+      "russia": [
+       "don",
+       "kharkov",
+       "kiev",
+       "moscow",
+       "poland",
+       "riga",
+       "russian_far_east",
+       "sevastopol",
+       "siberia",
+       "st_petersburg",
+       "urals",
+       "west_ukraine"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "gw",
+      "keys_lost"
+     ],
+     "value": {
+      "germany": [],
+      "austria": [],
+      "uk": [],
+      "france": [],
+      "russia": []
+     }
     },
     {
      "op": "set",
@@ -4868,6 +4954,9 @@
       "stage": "maneuver",
       "attacker": null,
       "defender": null,
+      "ge_free": {
+       "used": 0
+      },
       "sides": {
        "attacker": [
         "germany",
@@ -4905,10 +4994,10 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 11,
-   "hash_before": "d61399eb6892b7cf6fad52b64e46b8719e58d70ae2a054c7f780870480ba427a",
-   "hash_after": "a1da16fb8ed5b3304b4e6ea8ce96382bc38bdf1e08da993363a674c0f148da29",
+   "hash_before": "4a4b1421c7d670a349eb6d99e9f87226d3412da16af975fdd3c1f586e163608b",
+   "hash_after": "95567722baf39c9d38eaa56d731dc226f87dd886537af75523179adc0b224313",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -4917,36 +5006,36 @@
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "b6e65517a676",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "d6febad20b9d",
+    "gv.ie_seq": "c83a9dae33c1",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 40,
-   "log_seq_to": 41,
+   "log_seq_from": 39,
+   "log_seq_to": 40,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 69,
    "created_at": {
-    "$dt": "2026-12-23T16:13:46"
+    "$dt": "2026-12-24T13:30:22"
    }
   },
   {
@@ -4984,6 +5073,160 @@
        "kind": "piece",
        "type": "germany_army_6",
        "space": "berlin",
+       "reserve": true
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "war"
+     ],
+     "value": {
+      "kind": "gw",
+      "stage": "maneuver",
+      "attacker": null,
+      "defender": null,
+      "sides": {
+       "attacker": [
+        "germany",
+        "austria"
+       ],
+       "defender": [
+        "uk",
+        "france",
+        "russia"
+       ]
+      },
+      "initiative": [
+       "germany",
+       "france",
+       "austria",
+       "russia",
+       "uk"
+      ],
+      "turn_of": "germany",
+      "budget": {
+       "germany": 3,
+       "france": 3,
+       "austria": 1,
+       "russia": 2,
+       "uk": 2
+      },
+      "passed": [],
+      "impulse": null,
+      "knocked_out": [],
+      "war_turn": 0
+     }
+    }
+   ],
+   "actor_user_id": 2,
+   "actor_role": "germany",
+   "request_id": null,
+   "state_version": 12,
+   "hash_before": "95567722baf39c9d38eaa56d731dc226f87dd886537af75523179adc0b224313",
+   "hash_after": "bc054f89b9f76e9a87ca723f5cdad95aee1ebfcaec39b87d233eab18f0768dfd",
+   "hash_parts": {
+    "cards": "eefc10aab555",
+    "diplomacy": "4f53cda18c2b",
+    "edict_picks": "4f53cda18c2b",
+    "edicts": "4f53cda18c2b",
+    "game": "5bd39d7d5b1f",
+    "gv.great_war": "b5bea41b6c62",
+    "gv.ie_auto": "facaf914a5a0",
+    "gv.ie_board": "b5bea41b6c62",
+    "gv.ie_markers": "480ce70519f2",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "16737d49f633",
+    "gv.ie_seq": "dc56de607026",
+    "gv.ie_vp_scored": "7051b94b6a06",
+    "gv.war_turn": "5feceb66ffc8",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "a7131be3d71d",
+    "proposals": "4f53cda18c2b",
+    "rng": "e3b5da7f4167",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "094e15854f95"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 176,
+   "rng_to": 176,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 41,
+   "log_seq_to": 41,
+   "env": {
+    "code": "unknown",
+    "catalog": "7aa10f3374736d7f",
+    "schema": 1
+   },
+   "duration_ms": 59,
+   "created_at": {
+    "$dt": "2026-12-24T13:30:22"
+   }
+  },
+  {
+   "id": 13,
+   "game_id": 1,
+   "seq": 13,
+   "kind": "action",
+   "verb": "ie_sequence.ie_action",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/ie/action",
+   "args": {
+    "query": {
+     "faction": "germany"
+    },
+    "body": {
+     "kind": "war_march",
+     "args": {
+      "from": "berlin",
+      "to": "silesia",
+      "picks": [
+       "germany_army_1",
+       "germany_army_6",
+       "germany_ec"
+      ]
+     }
+    }
+   },
+   "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 0,
+     "del": 2,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "germany_army_1",
+       "space": "silesia"
+      },
+      {
+       "kind": "piece",
+       "type": "germany_ec",
+       "space": "silesia"
+      }
+     ]
+    },
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 3,
+     "del": 1,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "germany_army_6",
+       "space": "silesia",
        "reserve": true
       }
      ]
@@ -5051,11 +5294,11 @@
    "actor_user_id": 2,
    "actor_role": "germany",
    "request_id": null,
-   "state_version": 12,
-   "hash_before": "a1da16fb8ed5b3304b4e6ea8ce96382bc38bdf1e08da993363a674c0f148da29",
-   "hash_after": "b44f8bcf8ed8f3a36f655b9ca6044ef11bbe46a7d4a9362f25598a497f21985c",
+   "state_version": 13,
+   "hash_before": "bc054f89b9f76e9a87ca723f5cdad95aee1ebfcaec39b87d233eab18f0768dfd",
+   "hash_after": "b4acf061393011d8f213aef07b387f7f95328ac5e1563b29d70c45dfa2a182a2",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -5063,25 +5306,25 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "46108a368e2c",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "e8b08202e881",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "0d1be157ba8e",
+    "gv.ie_seq": "a71a4fd96cb1",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 42,
@@ -5091,167 +5334,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 65,
    "created_at": {
-    "$dt": "2026-12-23T16:13:46"
-   }
-  },
-  {
-   "id": 13,
-   "game_id": 1,
-   "seq": 13,
-   "kind": "action",
-   "verb": "ie_sequence.ie_action",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/action",
-   "args": {
-    "query": {
-     "faction": "france"
-    },
-    "body": {
-     "kind": "war_naval",
-     "args": {
-      "from": "brittany",
-      "to": "picardy",
-      "picks": [
-       "france_sq"
-      ]
-     }
-    }
-   },
-   "effect": [
-    {
-     "op": "splice",
-     "path": [
-      "ie_markers"
-     ],
-     "at": 20,
-     "del": 1,
-     "ins": [
-      {
-       "kind": "piece",
-       "type": "france_sq",
-       "space": "picardy"
-      }
-     ]
-    },
-    {
-     "op": "splice",
-     "path": [
-      "ie_markers"
-     ],
-     "at": 158,
-     "del": 1,
-     "ins": [
-      {
-       "kind": "piece",
-       "type": "france_wb",
-       "space": "gw.war_budget.2"
-      }
-     ]
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_seq",
-      "war"
-     ],
-     "value": {
-      "kind": "gw",
-      "stage": "maneuver",
-      "attacker": null,
-      "defender": null,
-      "sides": {
-       "attacker": [
-        "germany",
-        "austria"
-       ],
-       "defender": [
-        "uk",
-        "france",
-        "russia"
-       ]
-      },
-      "initiative": [
-       "germany",
-       "france",
-       "austria",
-       "russia",
-       "uk"
-      ],
-      "turn_of": "france",
-      "budget": {
-       "germany": 2,
-       "france": 2,
-       "austria": 1,
-       "russia": 2,
-       "uk": 2
-      },
-      "passed": [],
-      "impulse": {
-       "power": "france",
-       "kind": "war_naval",
-       "moved": [
-        [
-         "france_sq",
-         "picardy"
-        ]
-       ],
-       "used": 0,
-       "land": 0
-      },
-      "knocked_out": [],
-      "war_turn": 0,
-      "impulse_no": 1
-     }
-    }
-   ],
-   "actor_user_id": 4,
-   "actor_role": "france",
-   "request_id": null,
-   "state_version": 13,
-   "hash_before": "b44f8bcf8ed8f3a36f655b9ca6044ef11bbe46a7d4a9362f25598a497f21985c",
-   "hash_after": "5abb2d4cd84ce6f277f74827da6da3a7040eb3d0fe1b73bf0bf0c78b4be9e834",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "813f08133e8f",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "55ff22b593c4",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 43,
-   "log_seq_to": 43,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 27,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:47"
+    "$dt": "2026-12-24T13:30:23"
    }
   },
   {
@@ -5267,11 +5352,28 @@
      "faction": "france"
     },
     "body": {
-     "kind": "war_done",
-     "args": {}
+     "kind": "gw_action",
+     "args": {
+      "what": "refit"
+     }
     }
    },
    "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 158,
+     "del": 1,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "france_wb",
+       "space": "gw.war_budget.2"
+      }
+     ]
+    },
     {
      "op": "set",
      "path": [
@@ -5321,10 +5423,10 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 14,
-   "hash_before": "5abb2d4cd84ce6f277f74827da6da3a7040eb3d0fe1b73bf0bf0c78b4be9e834",
-   "hash_after": "550067a8adbfd1377d79c82361d19d1cd03f9cf73dcd67ec333efbaa353c6a99",
+   "hash_before": "b4acf061393011d8f213aef07b387f7f95328ac5e1563b29d70c45dfa2a182a2",
+   "hash_after": "3d0087d52ebd17bacccffbdb335ba5331e714d986f31fb44b7c29787e9a46ca5",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -5332,37 +5434,37 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "813f08133e8f",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "65357d9eb9ad",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "4ff469a1fd25",
+    "gv.ie_seq": "45267b08016f",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 44,
-   "log_seq_to": 44,
+   "log_seq_from": 43,
+   "log_seq_to": 43,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 52,
    "created_at": {
-    "$dt": "2026-12-23T16:13:47"
+    "$dt": "2026-12-24T13:30:23"
    }
   },
   {
@@ -5380,10 +5482,10 @@
     "body": {
      "kind": "war_march",
      "args": {
-      "from": "bohemia",
-      "to": "silesia",
+      "from": "vienna",
+      "to": "galicia",
       "picks": [
-       "austria_army_4"
+       "austria_army_1"
       ]
      }
     }
@@ -5394,13 +5496,13 @@
      "path": [
       "ie_markers"
      ],
-     "at": 30,
+     "at": 26,
      "del": 1,
      "ins": [
       {
        "kind": "piece",
-       "type": "austria_army_4",
-       "space": "silesia"
+       "type": "austria_army_1",
+       "space": "galicia"
       }
      ]
     },
@@ -5468,10 +5570,10 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 15,
-   "hash_before": "550067a8adbfd1377d79c82361d19d1cd03f9cf73dcd67ec333efbaa353c6a99",
-   "hash_after": "3fc6beefba39c311413a9a4887bf54577c72525efbf5b500b674b0cebf552737",
+   "hash_before": "3d0087d52ebd17bacccffbdb335ba5331e714d986f31fb44b7c29787e9a46ca5",
+   "hash_after": "f4c012e39d3b303b953702af06cf079768ecb4e2e7281e9f0c283e9ccc2869b6",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -5479,37 +5581,37 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cf8e4476634d",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "18653868391b",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "65cef14dce52",
+    "gv.ie_seq": "528e94b2c23e",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 45,
-   "log_seq_to": 45,
+   "log_seq_from": 44,
+   "log_seq_to": 44,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 44,
    "created_at": {
-    "$dt": "2026-12-23T16:13:47"
+    "$dt": "2026-12-24T13:30:23"
    }
   },
   {
@@ -5525,11 +5627,12 @@
      "faction": "russia"
     },
     "body": {
-     "kind": "war_deploy",
+     "kind": "war_rail",
      "args": {
-      "to": "georgia",
+      "from": "riga",
+      "to": "poland",
       "picks": [
-       "russia_army_7"
+       "russia_army_2"
       ]
      }
     }
@@ -5540,14 +5643,13 @@
      "path": [
       "ie_markers"
      ],
-     "at": 43,
+     "at": 34,
      "del": 1,
      "ins": [
       {
        "kind": "piece",
-       "type": "russia_army_7",
-       "space": "georgia",
-       "reserve": true
+       "type": "russia_army_2",
+       "space": "poland"
       }
      ]
     },
@@ -5615,10 +5717,10 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 16,
-   "hash_before": "3fc6beefba39c311413a9a4887bf54577c72525efbf5b500b674b0cebf552737",
-   "hash_after": "e7bc0d98d6127a9183a1bee888f833b6979098effa119fea5f321c595a1c610c",
+   "hash_before": "f4c012e39d3b303b953702af06cf079768ecb4e2e7281e9f0c283e9ccc2869b6",
+   "hash_after": "6a570403a4c59a8d690878fe936505ded1e3d376ce47c65cd5bfe00124f9408d",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -5626,37 +5728,37 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "e9fa49e29448",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "75c700d5ad41",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "37274272501c",
+    "gv.ie_seq": "27f8c245ee43",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 46,
+   "log_seq_from": 45,
    "log_seq_to": 46,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 44,
    "created_at": {
-    "$dt": "2026-12-23T16:13:47"
+    "$dt": "2026-12-24T13:30:23"
    }
   },
   {
@@ -5674,8 +5776,8 @@
     "body": {
      "kind": "war_naval",
      "args": {
-      "from": "scotland",
-      "to": "brittany",
+      "from": "malta",
+      "to": "west_med",
       "picks": [
        "uk_sq"
       ]
@@ -5688,13 +5790,13 @@
      "path": [
       "ie_markers"
      ],
-     "at": 7,
+     "at": 8,
      "del": 1,
      "ins": [
       {
        "kind": "piece",
        "type": "uk_sq",
-       "space": "brittany"
+       "space": "west_med"
       }
      ]
     },
@@ -5757,11 +5859,14 @@
        "moved": [
         [
          "uk_sq",
-         "brittany"
+         "west_med"
         ]
        ],
        "used": 0,
-       "land": 0
+       "land": 0,
+       "route": {
+        "uk_sq|west_med": "malta"
+       }
       },
       "knocked_out": [],
       "war_turn": 0,
@@ -5773,10 +5878,10 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 17,
-   "hash_before": "e7bc0d98d6127a9183a1bee888f833b6979098effa119fea5f321c595a1c610c",
-   "hash_after": "678891e9f8d6e0abd18c02aa13bd65bee5bc78ec0f799ea2ff48a2f9b0d5d818",
+   "hash_before": "6a570403a4c59a8d690878fe936505ded1e3d376ce47c65cd5bfe00124f9408d",
+   "hash_after": "22b4236eab1767705d68c0e9082df0d97dc6b6ebc150f31fa65160d2b5aedcf8",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -5784,25 +5889,25 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "e263f3523bb3",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "c90f0ee67e22",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "76bbe7ea6147",
+    "gv.ie_seq": "aa1ea2a5a921",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 47,
@@ -5812,15 +5917,576 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 27,
+   "duration_ms": 58,
    "created_at": {
-    "$dt": "2026-12-23T16:13:47"
+    "$dt": "2026-12-24T13:30:24"
    }
   },
   {
    "id": 18,
    "game_id": 1,
    "seq": 18,
+   "kind": "action",
+   "verb": "ie_sequence.ie_action",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/ie/action",
+   "args": {
+    "query": {
+     "faction": "uk"
+    },
+    "body": {
+     "kind": "war_naval",
+     "args": {
+      "from": "london",
+      "to": "scotland",
+      "picks": [
+       "uk_sq",
+       "uk_sq"
+      ]
+     }
+    }
+   },
+   "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 5,
+     "del": 2,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "scotland"
+      },
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "scotland"
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "war"
+     ],
+     "value": {
+      "kind": "gw",
+      "stage": "maneuver",
+      "attacker": null,
+      "defender": null,
+      "sides": {
+       "attacker": [
+        "germany",
+        "austria"
+       ],
+       "defender": [
+        "uk",
+        "france",
+        "russia"
+       ]
+      },
+      "initiative": [
+       "germany",
+       "france",
+       "austria",
+       "russia",
+       "uk"
+      ],
+      "turn_of": "uk",
+      "budget": {
+       "germany": 2,
+       "france": 2,
+       "austria": 0,
+       "russia": 1,
+       "uk": 1
+      },
+      "passed": [],
+      "impulse": {
+       "power": "uk",
+       "kind": "war_naval",
+       "moved": [
+        [
+         "uk_sq",
+         "west_med"
+        ],
+        [
+         "uk_sq",
+         "scotland"
+        ],
+        [
+         "uk_sq",
+         "scotland"
+        ]
+       ],
+       "used": 0,
+       "land": 0,
+       "route": {
+        "uk_sq|west_med": "malta"
+       }
+      },
+      "knocked_out": [],
+      "war_turn": 0,
+      "impulse_no": 4
+     }
+    }
+   ],
+   "actor_user_id": 3,
+   "actor_role": "uk",
+   "request_id": null,
+   "state_version": 18,
+   "hash_before": "22b4236eab1767705d68c0e9082df0d97dc6b6ebc150f31fa65160d2b5aedcf8",
+   "hash_after": "37e514986f379b6ee50050cf2855b2219e147d97e55bc06ab78adc160070cea2",
+   "hash_parts": {
+    "cards": "eefc10aab555",
+    "diplomacy": "4f53cda18c2b",
+    "edict_picks": "4f53cda18c2b",
+    "edicts": "4f53cda18c2b",
+    "game": "5bd39d7d5b1f",
+    "gv.great_war": "b5bea41b6c62",
+    "gv.ie_auto": "facaf914a5a0",
+    "gv.ie_board": "b5bea41b6c62",
+    "gv.ie_markers": "3b2e1bff8282",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "16737d49f633",
+    "gv.ie_seq": "4f3fd06d4154",
+    "gv.ie_vp_scored": "7051b94b6a06",
+    "gv.war_turn": "5feceb66ffc8",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "a7131be3d71d",
+    "proposals": "4f53cda18c2b",
+    "rng": "e3b5da7f4167",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "094e15854f95"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 176,
+   "rng_to": 176,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 48,
+   "log_seq_to": 48,
+   "env": {
+    "code": "unknown",
+    "catalog": "7aa10f3374736d7f",
+    "schema": 1
+   },
+   "duration_ms": 80,
+   "created_at": {
+    "$dt": "2026-12-24T13:30:24"
+   }
+  },
+  {
+   "id": 19,
+   "game_id": 1,
+   "seq": 19,
+   "kind": "action",
+   "verb": "ie_sequence.ie_action",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/ie/action",
+   "args": {
+    "query": {
+     "faction": "uk"
+    },
+    "body": {
+     "kind": "war_naval",
+     "args": {
+      "from": "west_med",
+      "to": "picardy",
+      "picks": [
+       "uk_sq"
+      ]
+     }
+    }
+   },
+   "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 8,
+     "del": 1,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "picardy"
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "war",
+      "impulse"
+     ],
+     "value": {
+      "power": "uk",
+      "kind": "war_naval",
+      "moved": [
+       [
+        "uk_sq",
+        "west_med"
+       ],
+       [
+        "uk_sq",
+        "scotland"
+       ],
+       [
+        "uk_sq",
+        "scotland"
+       ],
+       [
+        "uk_sq",
+        "picardy"
+       ]
+      ],
+      "used": 0,
+      "land": 0,
+      "route": {
+       "uk_sq|west_med": "malta"
+      }
+     }
+    }
+   ],
+   "actor_user_id": 3,
+   "actor_role": "uk",
+   "request_id": null,
+   "state_version": 19,
+   "hash_before": "37e514986f379b6ee50050cf2855b2219e147d97e55bc06ab78adc160070cea2",
+   "hash_after": "c9d6768bd36f8c53aee0b30d1867b7c78d74a2e5e5c285c665c4ed80ceabc800",
+   "hash_parts": {
+    "cards": "eefc10aab555",
+    "diplomacy": "4f53cda18c2b",
+    "edict_picks": "4f53cda18c2b",
+    "edicts": "4f53cda18c2b",
+    "game": "5bd39d7d5b1f",
+    "gv.great_war": "b5bea41b6c62",
+    "gv.ie_auto": "facaf914a5a0",
+    "gv.ie_board": "b5bea41b6c62",
+    "gv.ie_markers": "aa75f11da3aa",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "16737d49f633",
+    "gv.ie_seq": "3ce4f756efcf",
+    "gv.ie_vp_scored": "7051b94b6a06",
+    "gv.war_turn": "5feceb66ffc8",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "a7131be3d71d",
+    "proposals": "4f53cda18c2b",
+    "rng": "e3b5da7f4167",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "094e15854f95"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 176,
+   "rng_to": 176,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 49,
+   "log_seq_to": 50,
+   "env": {
+    "code": "unknown",
+    "catalog": "7aa10f3374736d7f",
+    "schema": 1
+   },
+   "duration_ms": 94,
+   "created_at": {
+    "$dt": "2026-12-24T13:30:25"
+   }
+  },
+  {
+   "id": 20,
+   "game_id": 1,
+   "seq": 20,
+   "kind": "action",
+   "verb": "ie_sequence.ie_action",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/ie/action",
+   "args": {
+    "query": {
+     "faction": "uk"
+    },
+    "body": {
+     "kind": "war_naval",
+     "args": {
+      "from": "picardy",
+      "to": "ireland",
+      "picks": [
+       "uk_sq"
+      ]
+     }
+    }
+   },
+   "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 8,
+     "del": 1,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "ireland"
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "war",
+      "impulse"
+     ],
+     "value": {
+      "power": "uk",
+      "kind": "war_naval",
+      "moved": [
+       [
+        "uk_sq",
+        "west_med"
+       ],
+       [
+        "uk_sq",
+        "scotland"
+       ],
+       [
+        "uk_sq",
+        "scotland"
+       ],
+       [
+        "uk_sq",
+        "picardy"
+       ],
+       [
+        "uk_sq",
+        "ireland"
+       ]
+      ],
+      "used": 0,
+      "land": 0,
+      "route": {
+       "uk_sq|west_med": "malta"
+      }
+     }
+    }
+   ],
+   "actor_user_id": 3,
+   "actor_role": "uk",
+   "request_id": null,
+   "state_version": 20,
+   "hash_before": "c9d6768bd36f8c53aee0b30d1867b7c78d74a2e5e5c285c665c4ed80ceabc800",
+   "hash_after": "725d3658a107a67ba426ea01dc253734d2e938ad5634bad4c98ab3c82ed87e22",
+   "hash_parts": {
+    "cards": "eefc10aab555",
+    "diplomacy": "4f53cda18c2b",
+    "edict_picks": "4f53cda18c2b",
+    "edicts": "4f53cda18c2b",
+    "game": "5bd39d7d5b1f",
+    "gv.great_war": "b5bea41b6c62",
+    "gv.ie_auto": "facaf914a5a0",
+    "gv.ie_board": "b5bea41b6c62",
+    "gv.ie_markers": "af9f0268c6c3",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "16737d49f633",
+    "gv.ie_seq": "88b0f2bc96d6",
+    "gv.ie_vp_scored": "7051b94b6a06",
+    "gv.war_turn": "5feceb66ffc8",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "a7131be3d71d",
+    "proposals": "4f53cda18c2b",
+    "rng": "e3b5da7f4167",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "094e15854f95"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 176,
+   "rng_to": 176,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 51,
+   "log_seq_to": 52,
+   "env": {
+    "code": "unknown",
+    "catalog": "7aa10f3374736d7f",
+    "schema": 1
+   },
+   "duration_ms": 43,
+   "created_at": {
+    "$dt": "2026-12-24T13:30:25"
+   }
+  },
+  {
+   "id": 21,
+   "game_id": 1,
+   "seq": 21,
+   "kind": "action",
+   "verb": "ie_sequence.ie_action",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/ie/action",
+   "args": {
+    "query": {
+     "faction": "uk"
+    },
+    "body": {
+     "kind": "war_naval",
+     "args": {
+      "from": "scotland",
+      "to": "gibraltar",
+      "picks": [
+       "uk_sq",
+       "uk_sq",
+       "uk_sq"
+      ]
+     }
+    }
+   },
+   "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 5,
+     "del": 3,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "gibraltar"
+      },
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "gibraltar"
+      },
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "gibraltar"
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "war",
+      "impulse"
+     ],
+     "value": {
+      "power": "uk",
+      "kind": "war_naval",
+      "moved": [
+       [
+        "uk_sq",
+        "west_med"
+       ],
+       [
+        "uk_sq",
+        "scotland"
+       ],
+       [
+        "uk_sq",
+        "scotland"
+       ],
+       [
+        "uk_sq",
+        "picardy"
+       ],
+       [
+        "uk_sq",
+        "ireland"
+       ],
+       [
+        "uk_sq",
+        "gibraltar"
+       ],
+       [
+        "uk_sq",
+        "gibraltar"
+       ],
+       [
+        "uk_sq",
+        "gibraltar"
+       ]
+      ],
+      "used": 0,
+      "land": 0,
+      "route": {
+       "uk_sq|west_med": "malta"
+      }
+     }
+    }
+   ],
+   "actor_user_id": 3,
+   "actor_role": "uk",
+   "request_id": null,
+   "state_version": 21,
+   "hash_before": "725d3658a107a67ba426ea01dc253734d2e938ad5634bad4c98ab3c82ed87e22",
+   "hash_after": "345b3e09f4ab1870749b347877840c804e7f0ab32ffcd558285dcc974ad66987",
+   "hash_parts": {
+    "cards": "eefc10aab555",
+    "diplomacy": "4f53cda18c2b",
+    "edict_picks": "4f53cda18c2b",
+    "edicts": "4f53cda18c2b",
+    "game": "5bd39d7d5b1f",
+    "gv.great_war": "b5bea41b6c62",
+    "gv.ie_auto": "facaf914a5a0",
+    "gv.ie_board": "b5bea41b6c62",
+    "gv.ie_markers": "512d6a02a9cf",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "16737d49f633",
+    "gv.ie_seq": "bc8a65b1a439",
+    "gv.ie_vp_scored": "7051b94b6a06",
+    "gv.war_turn": "5feceb66ffc8",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "a7131be3d71d",
+    "proposals": "4f53cda18c2b",
+    "rng": "e3b5da7f4167",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "094e15854f95"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 176,
+   "rng_to": 176,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 53,
+   "log_seq_to": 54,
+   "env": {
+    "code": "unknown",
+    "catalog": "7aa10f3374736d7f",
+    "schema": 1
+   },
+   "duration_ms": 47,
+   "created_at": {
+    "$dt": "2026-12-24T13:30:26"
+   }
+  },
+  {
+   "id": 22,
+   "game_id": 1,
+   "seq": 22,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -5883,618 +6549,49 @@
    "actor_user_id": 3,
    "actor_role": "uk",
    "request_id": null,
-   "state_version": 18,
-   "hash_before": "678891e9f8d6e0abd18c02aa13bd65bee5bc78ec0f799ea2ff48a2f9b0d5d818",
-   "hash_after": "7c7d5b04bcd3ea5d2dab2108d9757e0e111bdc9426c1f0d53d0bb3c227ada290",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "e263f3523bb3",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "e0cda18ffb9a",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 48,
-   "log_seq_to": 48,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 24,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:47"
-   }
-  },
-  {
-   "id": 19,
-   "game_id": 1,
-   "seq": 19,
-   "kind": "action",
-   "verb": "gameplay.ie_land_battle_start",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle",
-   "args": {
-    "query": {
-     "faction": "germany"
-    },
-    "body": {
-     "att": "prussia",
-     "dfn": "riga"
-    }
-   },
-   "effect": [
-    {
-     "op": "set",
-     "path": [
-      "ie_battle"
-     ],
-     "value": {
-      "att": "prussia",
-      "dfn": "riga",
-      "attacker": "germany",
-      "main_defender": "russia",
-      "def_choices": [
-       "russia"
-      ],
-      "step": "att",
-      "turn": 1,
-      "decl": {}
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_seq",
-      "war"
-     ],
-     "value": {
-      "kind": "gw",
-      "stage": "maneuver",
-      "attacker": null,
-      "defender": null,
-      "sides": {
-       "attacker": [
-        "germany",
-        "austria"
-       ],
-       "defender": [
-        "uk",
-        "france",
-        "russia"
-       ]
-      },
-      "initiative": [
-       "germany",
-       "france",
-       "austria",
-       "russia",
-       "uk"
-      ],
-      "turn_of": "germany",
-      "budget": {
-       "germany": 1,
-       "france": 2,
-       "austria": 0,
-       "russia": 1,
-       "uk": 1
-      },
-      "passed": [],
-      "impulse": {
-       "power": "germany",
-       "kind": "war_battle",
-       "moved": [],
-       "used": 0,
-       "land": 0,
-       "battle": {
-        "att": "prussia",
-        "dfn": "riga",
-        "cost": 1
-       }
-      },
-      "knocked_out": [],
-      "war_turn": 0,
-      "impulse_no": 5
-     }
-    }
-   ],
-   "actor_user_id": 2,
-   "actor_role": "germany",
-   "request_id": null,
-   "state_version": 19,
-   "hash_before": "7c7d5b04bcd3ea5d2dab2108d9757e0e111bdc9426c1f0d53d0bb3c227ada290",
-   "hash_after": "ecc59232f433cfd425bc4f8917cd0751cee9f7d5dc709e9e35a354a8bb94fcdb",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_battle": "ed59d8186594",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "e263f3523bb3",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "e0eb5519c8ff",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 49,
-   "log_seq_to": 50,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 29,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:48"
-   }
-  },
-  {
-   "id": 20,
-   "game_id": 1,
-   "seq": 20,
-   "kind": "action",
-   "verb": "gameplay.ie_land_battle_declare",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle/declare",
-   "args": {
-    "query": {
-     "faction": "germany"
-    },
-    "body": {
-     "support": {},
-     "extra": 0
-    }
-   },
-   "effect": [
-    {
-     "op": "set",
-     "path": [
-      "ie_battle"
-     ],
-     "value": {
-      "att": "prussia",
-      "dfn": "riga",
-      "attacker": "germany",
-      "main_defender": "russia",
-      "def_choices": [
-       "russia"
-      ],
-      "step": "def",
-      "turn": 1,
-      "decl": {
-       "att": {
-        "support": [],
-        "support_fp": 0,
-        "elite": null,
-        "extra": 0,
-        "notes": ""
-       }
-      },
-      "hold": []
-     }
-    }
-   ],
-   "actor_user_id": 1,
-   "actor_role": "moderator:germany",
-   "request_id": null,
-   "state_version": 20,
-   "hash_before": "ecc59232f433cfd425bc4f8917cd0751cee9f7d5dc709e9e35a354a8bb94fcdb",
-   "hash_after": "cbfc3793fe97f8d665fa67d9e0d648171d7a1600460e571468c492ec8c94d61f",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_battle": "41dd8e17e66e",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "e263f3523bb3",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "e0eb5519c8ff",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "359aeef128a4",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 177,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 51,
-   "log_seq_to": 51,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 28,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:48"
-   }
-  },
-  {
-   "id": 21,
-   "game_id": 1,
-   "seq": 21,
-   "kind": "action",
-   "verb": "gameplay.ie_land_battle_declare",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle/declare",
-   "args": {
-    "query": {
-     "faction": "russia"
-    },
-    "body": {
-     "support": {},
-     "extra": 0
-    }
-   },
-   "effect": [
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "att_powers"
-     ],
-     "value": [
-      "germany"
-     ]
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "decl"
-     ],
-     "value": {
-      "att": {
-       "support": [],
-       "support_fp": 0,
-       "elite": null,
-       "extra": 0,
-       "notes": ""
-      },
-      "def": {
-       "support": [],
-       "support_fp": 0,
-       "elite": null,
-       "extra": 0,
-       "notes": ""
-      }
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "def_powers"
-     ],
-     "value": [
-      "russia"
-     ]
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "ef_only"
-     ],
-     "value": {
-      "att": false,
-      "def": false
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "losses"
-     ],
-     "value": {
-      "att": 1,
-      "def": 1
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "non_rebel_army"
-     ],
-     "value": {
-      "att": true,
-      "def": true
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "result"
-     ],
-     "value": {
-      "att": 1,
-      "def": 1,
-      "victor": "def",
-      "decisive": false,
-      "mark": "*",
-      "both_plus_one": false,
-      "victor_may_add": false
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "step"
-     ],
-     "value": "loss_att"
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_last_battle"
-     ],
-     "value": {
-      "att_die": 2,
-      "def_die": 4,
-      "att_roll": 2,
-      "def_roll": 4,
-      "bdrm": 0,
-      "diff": -2,
-      "result": {
-       "att": 1,
-       "def": 1,
-       "victor": "def",
-       "decisive": false,
-       "mark": "*",
-       "both_plus_one": false,
-       "victor_may_add": false
-      },
-      "totals": {
-       "att": 2,
-       "def": 2
-      },
-      "modifiers": {
-       "att": [
-        [
-         "Firepower",
-         2
-        ]
-       ],
-       "def": [
-        [
-         "Firepower",
-         2
-        ]
-       ]
-      },
-      "decl": {
-       "att": {
-        "support": [],
-        "support_fp": 0,
-        "elite": null,
-        "extra": 0,
-        "notes": ""
-       },
-       "def": {
-        "support": [],
-        "support_fp": 0,
-        "elite": null,
-        "extra": 0,
-        "notes": ""
-       }
-      },
-      "att": "prussia",
-      "dfn": "riga",
-      "attacker": "germany",
-      "defender": "russia",
-      "machine_guns": false,
-      "hydraulic_recoil": false
-     }
-    }
-   ],
-   "actor_user_id": 1,
-   "actor_role": "moderator:russia",
-   "request_id": null,
-   "state_version": 21,
-   "hash_before": "cbfc3793fe97f8d665fa67d9e0d648171d7a1600460e571468c492ec8c94d61f",
-   "hash_after": "d586b7e68e358a257da3f5f1b74a243fd04dc59fedf8a9f5574415c12d13115f",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_battle": "8032fd42d618",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "e263f3523bb3",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "e0eb5519c8ff",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 177,
-   "rng_to": 179,
-   "rng_draws": [
-    [
-     "",
-     "d6",
-     2
-    ],
-    [
-     "",
-     "d6",
-     4
-    ]
-   ],
-   "created_rows": null,
-   "log_seq_from": 52,
-   "log_seq_to": 53,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 29,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:48"
-   }
-  },
-  {
-   "id": 22,
-   "game_id": 1,
-   "seq": 22,
-   "kind": "action",
-   "verb": "gameplay.ie_land_battle_answer",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle/answer",
-   "args": {
-    "query": {
-     "faction": "germany"
-    },
-    "body": {}
-   },
-   "effect": [
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "step"
-     ],
-     "value": "loss_def"
-    },
-    {
-     "op": "splice",
-     "path": [
-      "ie_markers"
-     ],
-     "at": 2,
-     "del": 1,
-     "ins": [
-      {
-       "kind": "piece",
-       "type": "germany_army_2",
-       "space": "prussia",
-       "face": 1
-      }
-     ]
-    }
-   ],
-   "actor_user_id": 1,
-   "actor_role": "moderator:germany",
-   "request_id": null,
    "state_version": 22,
-   "hash_before": "d586b7e68e358a257da3f5f1b74a243fd04dc59fedf8a9f5574415c12d13115f",
-   "hash_after": "cedf852838ddf8609e46a1a3751e921d557bc2c5c90f3bdf361ca02ee41f6488",
+   "hash_before": "345b3e09f4ab1870749b347877840c804e7f0ab32ffcd558285dcc974ad66987",
+   "hash_after": "e1f80640f225b46a20ce91d05647a3f76101033ca7ca5bd56b38cd47fd249556",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_battle": "cee736cecac6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "a336a6b92090",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "512d6a02a9cf",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "e0eb5519c8ff",
+    "gv.ie_seq": "187902dbb439",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 54,
-   "log_seq_to": 54,
+   "log_seq_from": 55,
+   "log_seq_to": 55,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 70,
    "created_at": {
-    "$dt": "2026-12-23T16:13:48"
+    "$dt": "2026-12-24T13:30:26"
    }
   },
   {
@@ -6502,20 +6599,45 @@
    "game_id": 1,
    "seq": 23,
    "kind": "action",
-   "verb": "gameplay.ie_land_battle_answer",
+   "verb": "ie_sequence.ie_action",
    "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle/answer",
+   "route": "/api/castle/games/{game_id}/ie/action",
    "args": {
     "query": {
-     "faction": "russia"
+     "faction": "germany"
     },
-    "body": {}
+    "body": {
+     "kind": "war_march",
+     "args": {
+      "from": "silesia",
+      "to": "bohemia",
+      "picks": [
+       "germany_army_1",
+       "germany_army_6",
+       "germany_ec"
+      ]
+     }
+    }
    },
    "effect": [
     {
-     "op": "del",
+     "op": "splice",
      "path": [
-      "ie_battle"
+      "ie_markers"
+     ],
+     "at": 0,
+     "del": 2,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "germany_army_1",
+       "space": "bohemia"
+      },
+      {
+       "kind": "piece",
+       "type": "germany_ec",
+       "space": "bohemia"
+      }
      ]
     },
     {
@@ -6523,14 +6645,14 @@
      "path": [
       "ie_markers"
      ],
-     "at": 34,
+     "at": 3,
      "del": 1,
      "ins": [
       {
        "kind": "piece",
-       "type": "russia_army_2",
-       "space": "riga",
-       "face": 1
+       "type": "germany_army_6",
+       "space": "bohemia",
+       "reserve": true
       }
      ]
     },
@@ -6594,14 +6716,14 @@
      }
     }
    ],
-   "actor_user_id": 1,
-   "actor_role": "moderator:russia",
+   "actor_user_id": 2,
+   "actor_role": "germany",
    "request_id": null,
    "state_version": 23,
-   "hash_before": "cedf852838ddf8609e46a1a3751e921d557bc2c5c90f3bdf361ca02ee41f6488",
-   "hash_after": "8ce02968e81b7347913aff9e6720b39fc2e86772b9f7722101aba4cc94280e47",
+   "hash_before": "e1f80640f225b46a20ce91d05647a3f76101033ca7ca5bd56b38cd47fd249556",
+   "hash_after": "7a1659fa3f17aa2e7e5deac584c9cc82a54a6de4b133789d18e9113d452e46b6",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -6609,38 +6731,37 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "3a3611b06454",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "1980e8a4ddbd",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "2d4f0248ab5e",
+    "gv.ie_seq": "ae361182a5a1",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 55,
-   "log_seq_to": 57,
+   "log_seq_from": 56,
+   "log_seq_to": 56,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 28,
+   "duration_ms": 49,
    "created_at": {
-    "$dt": "2026-12-23T16:13:48"
+    "$dt": "2026-12-24T13:30:26"
    }
   },
   {
@@ -6656,12 +6777,12 @@
      "faction": "france"
     },
     "body": {
-     "kind": "war_naval",
+     "kind": "war_rail",
      "args": {
-      "from": "picardy",
-      "to": "west_africa",
+      "from": "champagne",
+      "to": "brittany",
       "picks": [
-       "france_sq"
+       "france_army_3"
       ]
      }
     }
@@ -6672,13 +6793,13 @@
      "path": [
       "ie_markers"
      ],
-     "at": 20,
+     "at": 16,
      "del": 1,
      "ins": [
       {
        "kind": "piece",
-       "type": "france_sq",
-       "space": "west_africa"
+       "type": "france_army_3",
+       "space": "brittany"
       }
      ]
     },
@@ -6697,277 +6818,6 @@
       }
      ]
     },
-    {
-     "op": "set",
-     "path": [
-      "ie_seq",
-      "war"
-     ],
-     "value": {
-      "kind": "gw",
-      "stage": "maneuver",
-      "attacker": null,
-      "defender": null,
-      "sides": {
-       "attacker": [
-        "germany",
-        "austria"
-       ],
-       "defender": [
-        "uk",
-        "france",
-        "russia"
-       ]
-      },
-      "initiative": [
-       "germany",
-       "france",
-       "austria",
-       "russia",
-       "uk"
-      ],
-      "turn_of": "france",
-      "budget": {
-       "germany": 1,
-       "france": 1,
-       "austria": 0,
-       "russia": 1,
-       "uk": 1
-      },
-      "passed": [],
-      "impulse": {
-       "power": "france",
-       "kind": "war_naval",
-       "moved": [
-        [
-         "france_sq",
-         "west_africa"
-        ]
-       ],
-       "used": 0,
-       "land": 0
-      },
-      "knocked_out": [],
-      "war_turn": 0,
-      "impulse_no": 6
-     }
-    }
-   ],
-   "actor_user_id": 4,
-   "actor_role": "france",
-   "request_id": null,
-   "state_version": 24,
-   "hash_before": "8ce02968e81b7347913aff9e6720b39fc2e86772b9f7722101aba4cc94280e47",
-   "hash_after": "0c80b3cd787581b333f9080c7b85afb41ecee134e6a8b0b67dc33634d76c3138",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "5f98198edce6",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "831559f0b03f",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 58,
-   "log_seq_to": 58,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 26,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:48"
-   }
-  },
-  {
-   "id": 25,
-   "game_id": 1,
-   "seq": 25,
-   "kind": "action",
-   "verb": "ie_sequence.ie_action",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/action",
-   "args": {
-    "query": {
-     "faction": "france"
-    },
-    "body": {
-     "kind": "war_naval",
-     "args": {
-      "from": "provence",
-      "to": "gibraltar",
-      "picks": [
-       "france_sq"
-      ]
-     }
-    }
-   },
-   "effect": [
-    {
-     "op": "splice",
-     "path": [
-      "ie_markers"
-     ],
-     "at": 19,
-     "del": 1,
-     "ins": [
-      {
-       "kind": "piece",
-       "type": "france_sq",
-       "space": "gibraltar"
-      }
-     ]
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_seq",
-      "war"
-     ],
-     "value": {
-      "kind": "gw",
-      "stage": "maneuver",
-      "attacker": null,
-      "defender": null,
-      "sides": {
-       "attacker": [
-        "germany",
-        "austria"
-       ],
-       "defender": [
-        "uk",
-        "france",
-        "russia"
-       ]
-      },
-      "initiative": [
-       "germany",
-       "france",
-       "austria",
-       "russia",
-       "uk"
-      ],
-      "turn_of": "france",
-      "budget": {
-       "germany": 1,
-       "france": 1,
-       "austria": 0,
-       "russia": 1,
-       "uk": 1
-      },
-      "passed": [],
-      "impulse": {
-       "power": "france",
-       "kind": "war_naval",
-       "moved": [
-        [
-         "france_sq",
-         "west_africa"
-        ],
-        [
-         "france_sq",
-         "gibraltar"
-        ]
-       ],
-       "used": 0,
-       "land": 0
-      },
-      "knocked_out": [],
-      "war_turn": 0,
-      "impulse_no": 6
-     }
-    }
-   ],
-   "actor_user_id": 4,
-   "actor_role": "france",
-   "request_id": null,
-   "state_version": 25,
-   "hash_before": "0c80b3cd787581b333f9080c7b85afb41ecee134e6a8b0b67dc33634d76c3138",
-   "hash_after": "85e85f6329f49e53498a614e74946279d056b923d9e6b53f5c4986fcd384ea37",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "9a3a4ccb5da2",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "78bf5443b609",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 59,
-   "log_seq_to": 59,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 25,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:49"
-   }
-  },
-  {
-   "id": 26,
-   "game_id": 1,
-   "seq": 26,
-   "kind": "action",
-   "verb": "ie_sequence.ie_action",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/action",
-   "args": {
-    "query": {
-     "faction": "france"
-    },
-    "body": {
-     "kind": "war_done",
-     "args": {}
-    }
-   },
-   "effect": [
     {
      "op": "set",
      "path": [
@@ -7016,11 +6866,11 @@
    "actor_user_id": 4,
    "actor_role": "france",
    "request_id": null,
-   "state_version": 26,
-   "hash_before": "85e85f6329f49e53498a614e74946279d056b923d9e6b53f5c4986fcd384ea37",
-   "hash_after": "5d704ce267ac3bbc40fa24dd20dd3b1783a81a040b128a5b5ad7a952b95e57c3",
+   "state_version": 24,
+   "hash_before": "7a1659fa3f17aa2e7e5deac584c9cc82a54a6de4b133789d18e9113d452e46b6",
+   "hash_after": "507defa28e92401b02a547dafa51a1a8b1cc79131cab11692c167f66cee7001f",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -7028,44 +6878,43 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "9a3a4ccb5da2",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "33a76606bc74",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "8766c9a37300",
+    "gv.ie_seq": "2d080fcdb6a8",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 60,
-   "log_seq_to": 60,
+   "log_seq_from": 57,
+   "log_seq_to": 57,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-23T16:13:49"
+    "$dt": "2026-12-24T13:30:27"
    }
   },
   {
-   "id": 27,
+   "id": 25,
    "game_id": 1,
-   "seq": 27,
+   "seq": 25,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -7075,12 +6924,11 @@
      "faction": "russia"
     },
     "body": {
-     "kind": "war_march",
+     "kind": "war_deploy",
      "args": {
-      "from": "russian_far_east",
-      "to": "siberia",
+      "to": "sevastopol",
       "picks": [
-       "russia_ef"
+       "russia_army_7"
       ]
      }
     }
@@ -7091,13 +6939,14 @@
      "path": [
       "ie_markers"
      ],
-     "at": 42,
+     "at": 43,
      "del": 1,
      "ins": [
       {
        "kind": "piece",
-       "type": "russia_ef",
-       "space": "siberia"
+       "type": "russia_army_7",
+       "space": "sevastopol",
+       "reserve": true
       }
      ]
     },
@@ -7164,11 +7013,11 @@
    "actor_user_id": 6,
    "actor_role": "russia",
    "request_id": null,
-   "state_version": 27,
-   "hash_before": "5d704ce267ac3bbc40fa24dd20dd3b1783a81a040b128a5b5ad7a952b95e57c3",
-   "hash_after": "e5aa2ec76116a9b503137afae9df70644095b013d00c4d38e430764b48029e44",
+   "state_version": 25,
+   "hash_before": "507defa28e92401b02a547dafa51a1a8b1cc79131cab11692c167f66cee7001f",
+   "hash_after": "c5d5276c7fd10d74d0e4ceb7ff701a15c0b7c6fda268a7e5e957fe86e5ac513d",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -7176,44 +7025,43 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "06d686f7f234",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "e6606a733912",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "da9323128d38",
+    "gv.ie_seq": "4186151916c5",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 61,
-   "log_seq_to": 61,
+   "log_seq_from": 58,
+   "log_seq_to": 58,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 26,
+   "duration_ms": 112,
    "created_at": {
-    "$dt": "2026-12-23T16:13:49"
+    "$dt": "2026-12-24T13:30:27"
    }
   },
   {
-   "id": 28,
+   "id": 26,
    "game_id": 1,
-   "seq": 28,
+   "seq": 26,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -7223,13 +7071,32 @@
      "faction": "uk"
     },
     "body": {
-     "kind": "gw_action",
+     "kind": "war_naval",
      "args": {
-      "what": "refit"
+      "from": "ireland",
+      "to": "west_africa",
+      "picks": [
+       "uk_sq"
+      ]
      }
     }
    },
    "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 8,
+     "del": 1,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "west_africa"
+      }
+     ]
+    },
     {
      "op": "splice",
      "path": [
@@ -7245,6 +7112,275 @@
       }
      ]
     },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "war"
+     ],
+     "value": {
+      "kind": "gw",
+      "stage": "maneuver",
+      "attacker": null,
+      "defender": null,
+      "sides": {
+       "attacker": [
+        "germany",
+        "austria"
+       ],
+       "defender": [
+        "uk",
+        "france",
+        "russia"
+       ]
+      },
+      "initiative": [
+       "germany",
+       "france",
+       "austria",
+       "russia",
+       "uk"
+      ],
+      "turn_of": "uk",
+      "budget": {
+       "germany": 1,
+       "france": 1,
+       "austria": 0,
+       "russia": 0,
+       "uk": 0
+      },
+      "passed": [],
+      "impulse": {
+       "power": "uk",
+       "kind": "war_naval",
+       "moved": [
+        [
+         "uk_sq",
+         "west_africa"
+        ]
+       ],
+       "used": 0,
+       "land": 0
+      },
+      "knocked_out": [],
+      "war_turn": 0,
+      "impulse_no": 8
+     }
+    }
+   ],
+   "actor_user_id": 3,
+   "actor_role": "uk",
+   "request_id": null,
+   "state_version": 26,
+   "hash_before": "c5d5276c7fd10d74d0e4ceb7ff701a15c0b7c6fda268a7e5e957fe86e5ac513d",
+   "hash_after": "c092806f4a825250b327bc050d507334af842d51e9dd5fb2e6b07e14de3e890e",
+   "hash_parts": {
+    "cards": "eefc10aab555",
+    "diplomacy": "4f53cda18c2b",
+    "edict_picks": "4f53cda18c2b",
+    "edicts": "4f53cda18c2b",
+    "game": "5bd39d7d5b1f",
+    "gv.great_war": "b5bea41b6c62",
+    "gv.ie_auto": "facaf914a5a0",
+    "gv.ie_board": "b5bea41b6c62",
+    "gv.ie_markers": "25e11ad6f93b",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "16737d49f633",
+    "gv.ie_seq": "707a6f06f6ae",
+    "gv.ie_vp_scored": "7051b94b6a06",
+    "gv.war_turn": "5feceb66ffc8",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "a7131be3d71d",
+    "proposals": "4f53cda18c2b",
+    "rng": "e3b5da7f4167",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "094e15854f95"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 176,
+   "rng_to": 176,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 59,
+   "log_seq_to": 60,
+   "env": {
+    "code": "unknown",
+    "catalog": "7aa10f3374736d7f",
+    "schema": 1
+   },
+   "duration_ms": 52,
+   "created_at": {
+    "$dt": "2026-12-24T13:30:27"
+   }
+  },
+  {
+   "id": 27,
+   "game_id": 1,
+   "seq": 27,
+   "kind": "action",
+   "verb": "ie_sequence.ie_action",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/ie/action",
+   "args": {
+    "query": {
+     "faction": "uk"
+    },
+    "body": {
+     "kind": "war_naval",
+     "args": {
+      "from": "west_africa",
+      "to": "southwest_africa",
+      "picks": [
+       "uk_sq"
+      ]
+     }
+    }
+   },
+   "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 8,
+     "del": 1,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "uk_sq",
+       "space": "southwest_africa"
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "war"
+     ],
+     "value": {
+      "kind": "gw",
+      "stage": "maneuver",
+      "attacker": null,
+      "defender": null,
+      "sides": {
+       "attacker": [
+        "germany",
+        "austria"
+       ],
+       "defender": [
+        "uk",
+        "france",
+        "russia"
+       ]
+      },
+      "initiative": [
+       "germany",
+       "france",
+       "austria",
+       "russia",
+       "uk"
+      ],
+      "turn_of": "uk",
+      "budget": {
+       "germany": 1,
+       "france": 1,
+       "austria": 0,
+       "russia": 0,
+       "uk": 0
+      },
+      "passed": [],
+      "impulse": {
+       "power": "uk",
+       "kind": "war_naval",
+       "moved": [
+        [
+         "uk_sq",
+         "west_africa"
+        ],
+        [
+         "uk_sq",
+         "southwest_africa"
+        ]
+       ],
+       "used": 0,
+       "land": 0
+      },
+      "knocked_out": [],
+      "war_turn": 0,
+      "impulse_no": 8
+     }
+    }
+   ],
+   "actor_user_id": 3,
+   "actor_role": "uk",
+   "request_id": null,
+   "state_version": 27,
+   "hash_before": "c092806f4a825250b327bc050d507334af842d51e9dd5fb2e6b07e14de3e890e",
+   "hash_after": "70cc57439a20168b7c61d7f40a7a56f44851925861fd36d9e66da348dbeba137",
+   "hash_parts": {
+    "cards": "eefc10aab555",
+    "diplomacy": "4f53cda18c2b",
+    "edict_picks": "4f53cda18c2b",
+    "edicts": "4f53cda18c2b",
+    "game": "5bd39d7d5b1f",
+    "gv.great_war": "b5bea41b6c62",
+    "gv.ie_auto": "facaf914a5a0",
+    "gv.ie_board": "b5bea41b6c62",
+    "gv.ie_markers": "5fd556a89b0a",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "16737d49f633",
+    "gv.ie_seq": "157fa9a24859",
+    "gv.ie_vp_scored": "7051b94b6a06",
+    "gv.war_turn": "5feceb66ffc8",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "a7131be3d71d",
+    "proposals": "4f53cda18c2b",
+    "rng": "e3b5da7f4167",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "094e15854f95"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 176,
+   "rng_to": 176,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 61,
+   "log_seq_to": 63,
+   "env": {
+    "code": "unknown",
+    "catalog": "7aa10f3374736d7f",
+    "schema": 1
+   },
+   "duration_ms": 55,
+   "created_at": {
+    "$dt": "2026-12-24T13:30:28"
+   }
+  },
+  {
+   "id": 28,
+   "game_id": 1,
+   "seq": 28,
+   "kind": "action",
+   "verb": "ie_sequence.ie_action",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/ie/action",
+   "args": {
+    "query": {
+     "faction": "uk"
+    },
+    "body": {
+     "kind": "war_done",
+     "args": {}
+    }
+   },
+   "effect": [
     {
      "op": "set",
      "path": [
@@ -7294,10 +7430,10 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 28,
-   "hash_before": "e5aa2ec76116a9b503137afae9df70644095b013d00c4d38e430764b48029e44",
-   "hash_after": "cc992572db494fb7ee8495fbc0507cfd2dc1b421ca2dee3857edc035957ce132",
+   "hash_before": "70cc57439a20168b7c61d7f40a7a56f44851925861fd36d9e66da348dbeba137",
+   "hash_after": "9699fd049d62fca9d2294fa6c880a5033c2d653a5f1971cd949a6f4127e8e726",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -7305,38 +7441,37 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "93ad5123096a",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "5fd556a89b0a",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "1325585c5ce9",
+    "gv.ie_seq": "8f8dde79abe8",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 62,
-   "log_seq_to": 62,
+   "log_seq_from": 64,
+   "log_seq_to": 64,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-23T16:13:49"
+    "$dt": "2026-12-24T13:30:28"
    }
   },
   {
@@ -7344,618 +7479,27 @@
    "game_id": 1,
    "seq": 29,
    "kind": "action",
-   "verb": "gameplay.ie_land_battle_start",
+   "verb": "ie_sequence.ie_action",
    "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle",
+   "route": "/api/castle/games/{game_id}/ie/action",
    "args": {
     "query": {
      "faction": "germany"
     },
     "body": {
-     "att": "prussia",
-     "dfn": "riga"
+     "kind": "gw_action",
+     "args": {
+      "what": "refit"
+     }
     }
    },
    "effect": [
-    {
-     "op": "set",
-     "path": [
-      "ie_battle"
-     ],
-     "value": {
-      "att": "prussia",
-      "dfn": "riga",
-      "attacker": "germany",
-      "main_defender": "russia",
-      "def_choices": [
-       "russia"
-      ],
-      "step": "att",
-      "turn": 1,
-      "decl": {}
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_seq",
-      "war"
-     ],
-     "value": {
-      "kind": "gw",
-      "stage": "maneuver",
-      "attacker": null,
-      "defender": null,
-      "sides": {
-       "attacker": [
-        "germany",
-        "austria"
-       ],
-       "defender": [
-        "uk",
-        "france",
-        "russia"
-       ]
-      },
-      "initiative": [
-       "germany",
-       "france",
-       "austria",
-       "russia",
-       "uk"
-      ],
-      "turn_of": "germany",
-      "budget": {
-       "germany": 0,
-       "france": 1,
-       "austria": 0,
-       "russia": 0,
-       "uk": 0
-      },
-      "passed": [],
-      "impulse": {
-       "power": "germany",
-       "kind": "war_battle",
-       "moved": [],
-       "used": 0,
-       "land": 0,
-       "battle": {
-        "att": "prussia",
-        "dfn": "riga",
-        "cost": 1
-       }
-      },
-      "knocked_out": [],
-      "war_turn": 0,
-      "impulse_no": 9
-     }
-    }
-   ],
-   "actor_user_id": 2,
-   "actor_role": "germany",
-   "request_id": null,
-   "state_version": 29,
-   "hash_before": "cc992572db494fb7ee8495fbc0507cfd2dc1b421ca2dee3857edc035957ce132",
-   "hash_after": "7a6f1e8b3bfed0ed483304949da2a09fd0161dd2a712949e1951ab24f2207132",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_battle": "ed59d8186594",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "93ad5123096a",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "bf5f9cb64f73",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 63,
-   "log_seq_to": 64,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 27,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:49"
-   }
-  },
-  {
-   "id": 30,
-   "game_id": 1,
-   "seq": 30,
-   "kind": "action",
-   "verb": "gameplay.ie_land_battle_declare",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle/declare",
-   "args": {
-    "query": {
-     "faction": "germany"
-    },
-    "body": {
-     "support": {},
-     "extra": 0
-    }
-   },
-   "effect": [
-    {
-     "op": "set",
-     "path": [
-      "ie_battle"
-     ],
-     "value": {
-      "att": "prussia",
-      "dfn": "riga",
-      "attacker": "germany",
-      "main_defender": "russia",
-      "def_choices": [
-       "russia"
-      ],
-      "step": "def",
-      "turn": 1,
-      "decl": {
-       "att": {
-        "support": [],
-        "support_fp": 0,
-        "elite": null,
-        "extra": 0,
-        "notes": ""
-       }
-      },
-      "hold": []
-     }
-    }
-   ],
-   "actor_user_id": 1,
-   "actor_role": "moderator:germany",
-   "request_id": null,
-   "state_version": 30,
-   "hash_before": "7a6f1e8b3bfed0ed483304949da2a09fd0161dd2a712949e1951ab24f2207132",
-   "hash_after": "a46d7278395ffe57cd7544481cede54c7e0fb87d96abb7f1497d850c9cce26dd",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_battle": "41dd8e17e66e",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "62f2ee6b03c3",
-    "gv.ie_markers": "93ad5123096a",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "bf5f9cb64f73",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "539a088ae9e7",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 65,
-   "log_seq_to": 65,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 26,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:49"
-   }
-  },
-  {
-   "id": 31,
-   "game_id": 1,
-   "seq": 31,
-   "kind": "action",
-   "verb": "gameplay.ie_land_battle_declare",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle/declare",
-   "args": {
-    "query": {
-     "faction": "russia"
-    },
-    "body": {
-     "support": {},
-     "extra": 0
-    }
-   },
-   "effect": [
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "att_powers"
-     ],
-     "value": [
-      "germany"
-     ]
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "decl"
-     ],
-     "value": {
-      "att": {
-       "support": [],
-       "support_fp": 0,
-       "elite": null,
-       "extra": 0,
-       "notes": ""
-      },
-      "def": {
-       "support": [],
-       "support_fp": 0,
-       "elite": null,
-       "extra": 0,
-       "notes": ""
-      }
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "def_powers"
-     ],
-     "value": [
-      "russia"
-     ]
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "ef_only"
-     ],
-     "value": {
-      "att": false,
-      "def": false
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "losses"
-     ],
-     "value": {
-      "att": 2,
-      "def": 1
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "non_rebel_army"
-     ],
-     "value": {
-      "att": true,
-      "def": true
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "result"
-     ],
-     "value": {
-      "att": 2,
-      "def": 1,
-      "victor": "def",
-      "decisive": false,
-      "mark": "*",
-      "both_plus_one": false,
-      "victor_may_add": false
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "step"
-     ],
-     "value": "loss_att"
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_last_battle",
-      "def_die"
-     ],
-     "value": 5
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_last_battle",
-      "def_roll"
-     ],
-     "value": 5
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_last_battle",
-      "diff"
-     ],
-     "value": -3
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_last_battle",
-      "modifiers"
-     ],
-     "value": {
-      "att": [
-       [
-        "Firepower",
-        1
-       ],
-       [
-        "Only reduced armies",
-        -1
-       ]
-      ],
-      "def": [
-       [
-        "Firepower",
-        1
-       ],
-       [
-        "Only reduced armies",
-        -1
-       ]
-      ]
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_last_battle",
-      "result"
-     ],
-     "value": {
-      "att": 2,
-      "def": 1,
-      "victor": "def",
-      "decisive": false,
-      "mark": "*",
-      "both_plus_one": false,
-      "victor_may_add": false
-     }
-    },
-    {
-     "op": "set",
-     "path": [
-      "ie_last_battle",
-      "totals"
-     ],
-     "value": {
-      "att": 0,
-      "def": 0
-     }
-    }
-   ],
-   "actor_user_id": 1,
-   "actor_role": "moderator:russia",
-   "request_id": null,
-   "state_version": 31,
-   "hash_before": "a46d7278395ffe57cd7544481cede54c7e0fb87d96abb7f1497d850c9cce26dd",
-   "hash_after": "6c5d3b0db0ed3bbb367c2b77bfd77cddbade0c99558e7ea0a8b910532b27c55d",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_battle": "25019b4c385e",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "93ad5123096a",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "bf5f9cb64f73",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "7af93822a427",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 181,
-   "rng_draws": [
-    [
-     "",
-     "d6",
-     2
-    ],
-    [
-     "",
-     "d6",
-     5
-    ]
-   ],
-   "created_rows": null,
-   "log_seq_from": 66,
-   "log_seq_to": 67,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 29,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:49"
-   }
-  },
-  {
-   "id": 32,
-   "game_id": 1,
-   "seq": 32,
-   "kind": "action",
-   "verb": "gameplay.ie_land_battle_answer",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle/answer",
-   "args": {
-    "query": {
-     "faction": "germany"
-    },
-    "body": {}
-   },
-   "effect": [
-    {
-     "op": "set",
-     "path": [
-      "ie_battle",
-      "step"
-     ],
-     "value": "loss_def"
-    },
     {
      "op": "splice",
      "path": [
       "ie_markers"
      ],
-     "at": 2,
-     "del": 1,
-     "ins": []
-    }
-   ],
-   "actor_user_id": 1,
-   "actor_role": "moderator:germany",
-   "request_id": null,
-   "state_version": 32,
-   "hash_before": "6c5d3b0db0ed3bbb367c2b77bfd77cddbade0c99558e7ea0a8b910532b27c55d",
-   "hash_after": "4105b70040776aece3f1571ca06d2d5b94f1ef107223ada527fe06ab8b667026",
-   "hash_parts": {
-    "cards": "5a77fc44b9c6",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_battle": "5e37c57be278",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "c66e1715bd64",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "bf5f9cb64f73",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "5feceb66ffc8",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "7af93822a427",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 181,
-   "rng_to": 181,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 68,
-   "log_seq_to": 68,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 25,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:49"
-   }
-  },
-  {
-   "id": 33,
-   "game_id": 1,
-   "seq": 33,
-   "kind": "action",
-   "verb": "gameplay.ie_land_battle_answer",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/land-battle/answer",
-   "args": {
-    "query": {
-     "faction": "russia"
-    },
-    "body": {}
-   },
-   "effect": [
-    {
-     "op": "del",
-     "path": [
-      "ie_battle"
-     ]
-    },
-    {
-     "op": "splice",
-     "path": [
-      "ie_markers"
-     ],
-     "at": 33,
-     "del": 1,
-     "ins": []
-    },
-    {
-     "op": "splice",
-     "path": [
-      "ie_markers"
-     ],
-     "at": 154,
+     "at": 155,
      "del": 1,
      "ins": [
       {
@@ -8010,14 +7554,14 @@
      }
     }
    ],
-   "actor_user_id": 1,
-   "actor_role": "moderator:russia",
+   "actor_user_id": 2,
+   "actor_role": "germany",
    "request_id": null,
-   "state_version": 33,
-   "hash_before": "4105b70040776aece3f1571ca06d2d5b94f1ef107223ada527fe06ab8b667026",
-   "hash_after": "6279ae4b35ab8bc606cdf321744b098e5f21ce7c22ce3cfb291830b25c843369",
+   "state_version": 29,
+   "hash_before": "9699fd049d62fca9d2294fa6c880a5033c2d653a5f1971cd949a6f4127e8e726",
+   "hash_after": "9f09ec4ca2e045b3bc5ec322c4bb8059f1383bf0a5ffa2cb08742e885b20a35a",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -8025,44 +7569,43 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "79e4814ae4f3",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "472f333fed81",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "b0ec5a89e7ba",
+    "gv.ie_seq": "62d422979809",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "7af93822a427",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 181,
-   "rng_to": 181,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 69,
-   "log_seq_to": 71,
+   "log_seq_from": 65,
+   "log_seq_to": 65,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 29,
+   "duration_ms": 76,
    "created_at": {
-    "$dt": "2026-12-23T16:13:50"
+    "$dt": "2026-12-24T13:30:28"
    }
   },
   {
-   "id": 34,
+   "id": 30,
    "game_id": 1,
-   "seq": 34,
+   "seq": 30,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -8072,12 +7615,12 @@
      "faction": "france"
     },
     "body": {
-     "kind": "war_rail",
+     "kind": "war_march",
      "args": {
-      "from": "champagne",
-      "to": "burgundy",
+      "from": "alsace_lorraine",
+      "to": "paris",
       "picks": [
-       "france_army_3"
+       "france_army_2"
       ]
      }
     }
@@ -8093,8 +7636,8 @@
      "ins": [
       {
        "kind": "piece",
-       "type": "france_army_3",
-       "space": "burgundy"
+       "type": "france_army_2",
+       "space": "paris"
       }
      ]
     },
@@ -8103,7 +7646,7 @@
      "path": [
       "ie_markers"
      ],
-     "at": 156,
+     "at": 158,
      "del": 1,
      "ins": [
       {
@@ -8217,10 +7760,6 @@
         {
          "id": "join_ta",
          "label": "Join the Triple Alliance"
-        },
-        {
-         "id": "join_te",
-         "label": "Join the Triple Entente"
         }
        ],
        "pick": 1,
@@ -8242,11 +7781,11 @@
    "actor_user_id": 4,
    "actor_role": "france",
    "request_id": null,
-   "state_version": 34,
-   "hash_before": "6279ae4b35ab8bc606cdf321744b098e5f21ce7c22ce3cfb291830b25c843369",
-   "hash_after": "6ff652f291f41a3adc9878aceefb83a5837fc9b7c9cef3fbef3b53118d8f8377",
+   "state_version": 30,
+   "hash_before": "9f09ec4ca2e045b3bc5ec322c4bb8059f1383bf0a5ffa2cb08742e885b20a35a",
+   "hash_after": "e2bc16e90b48ce71edf6dffabdbc11742081c94cfe6a1408d3461ef2d60cd64d",
    "hash_parts": {
-    "cards": "5a77fc44b9c6",
+    "cards": "eefc10aab555",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -8254,44 +7793,43 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "88276727fc9a",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "b698ae6ee0e2",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "366f8f94e2c1",
+    "gv.ie_seq": "15cfa4e124f8",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "7af93822a427",
+    "rng": "e3b5da7f4167",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 181,
-   "rng_to": 181,
+   "rng_from": 176,
+   "rng_to": 176,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 72,
-   "log_seq_to": 74,
+   "log_seq_from": 66,
+   "log_seq_to": 68,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 32,
+   "duration_ms": 98,
    "created_at": {
-    "$dt": "2026-12-23T16:13:50"
+    "$dt": "2026-12-24T13:30:29"
    }
   },
   {
-   "id": 35,
+   "id": 31,
    "game_id": 1,
-   "seq": 35,
+   "seq": 31,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -8305,7 +7843,7 @@
      "args": {
       "id": "gw0.gw_neutral.ottoman",
       "picks": [
-       "join_te"
+       "join_ta"
       ]
      }
     }
@@ -8316,7 +7854,7 @@
      "path": [
       "ie_markers"
      ],
-     "at": 135,
+     "at": 137,
      "del": 1,
      "ins": [
       {
@@ -8331,7 +7869,7 @@
      "path": [
       "ie_markers"
      ],
-     "at": 153,
+     "at": 155,
      "del": 5,
      "ins": [
       {
@@ -8376,10 +7914,10 @@
      "value": {
       "germany": 2,
       "austria": 2,
+      "ottoman": 2,
       "uk": 2,
       "france": 3,
-      "russia": 2,
-      "ottoman": 2
+      "russia": 2
      }
     },
     {
@@ -8492,13 +8030,13 @@
      "value": {
       "ta": [
        "germany",
-       "austria"
+       "austria",
+       "ottoman"
       ],
       "te": [
        "uk",
        "france",
-       "russia",
-       "ottoman"
+       "russia"
       ]
      }
     },
@@ -8552,6 +8090,10 @@
         {
          "id": "austria",
          "label": "Give 1 CP to Austria-Hungary"
+        },
+        {
+         "id": "ottoman",
+         "label": "Give 1 CP to the Ottoman Empire"
         }
        ],
        "pick": 1,
@@ -8575,6 +8117,37 @@
         {
          "id": "germany",
          "label": "Give 1 CP to Germany"
+        },
+        {
+         "id": "ottoman",
+         "label": "Give 1 CP to the Ottoman Empire"
+        }
+       ],
+       "pick": 1,
+       "default": [
+        "keep"
+       ],
+       "data": {}
+      },
+      {
+       "what": "choice",
+       "id": "gw1.gw_give.ottoman",
+       "who": "ottoman",
+       "kind": "gw_give",
+       "rule": "26.2",
+       "msg": "The Ottoman Empire: give 1 CP of its budget to an ally it traces a LoC to? (26.2)",
+       "options": [
+        {
+         "id": "keep",
+         "label": "Keep it"
+        },
+        {
+         "id": "germany",
+         "label": "Give 1 CP to Germany"
+        },
+        {
+         "id": "austria",
+         "label": "Give 1 CP to Austria-Hungary"
         }
        ],
        "pick": 1,
@@ -8602,10 +8175,6 @@
         {
          "id": "russia",
          "label": "Give 1 CP to Russia"
-        },
-        {
-         "id": "ottoman",
-         "label": "Give 1 CP to the Ottoman Empire"
         }
        ],
        "pick": 1,
@@ -8633,10 +8202,6 @@
         {
          "id": "russia",
          "label": "Give 1 CP to Russia"
-        },
-        {
-         "id": "ottoman",
-         "label": "Give 1 CP to the Ottoman Empire"
         }
        ],
        "pick": 1,
@@ -8664,41 +8229,6 @@
         {
          "id": "france",
          "label": "Give 1 CP to France"
-        },
-        {
-         "id": "ottoman",
-         "label": "Give 1 CP to the Ottoman Empire"
-        }
-       ],
-       "pick": 1,
-       "default": [
-        "keep"
-       ],
-       "data": {}
-      },
-      {
-       "what": "choice",
-       "id": "gw1.gw_give.ottoman",
-       "who": "ottoman",
-       "kind": "gw_give",
-       "rule": "26.2",
-       "msg": "The Ottoman Empire: give 1 CP of its budget to an ally it traces a LoC to? (26.2)",
-       "options": [
-        {
-         "id": "keep",
-         "label": "Keep it"
-        },
-        {
-         "id": "uk",
-         "label": "Give 1 CP to the UK"
-        },
-        {
-         "id": "france",
-         "label": "Give 1 CP to France"
-        },
-        {
-         "id": "russia",
-         "label": "Give 1 CP to Russia"
         }
        ],
        "pick": 1,
@@ -8720,11 +8250,11 @@
    "actor_user_id": 7,
    "actor_role": "ottoman",
    "request_id": null,
-   "state_version": 35,
-   "hash_before": "6ff652f291f41a3adc9878aceefb83a5837fc9b7c9cef3fbef3b53118d8f8377",
-   "hash_after": "db46ec9d865601d54877ab5ac134b1035bdef3660290eaaf4e24df94a75cb382",
+   "state_version": 31,
+   "hash_before": "e2bc16e90b48ce71edf6dffabdbc11742081c94cfe6a1408d3461ef2d60cd64d",
+   "hash_after": "0907111bf7eace39a299a895707dc35ad35ea14811113065f2397d3b252b211a",
    "hash_parts": {
-    "cards": "8ed3dc0cd1dd",
+    "cards": "ae16e30fb40b",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -8732,30 +8262,29 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "2a18e7719aa4",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "74cbebcda638",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "1b0bb42ce1de",
+    "gv.ie_seq": "c9cdbf84ba48",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "d996b412dd53",
+    "rng": "216a0332da55",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 181,
-   "rng_to": 260,
+   "rng_from": 176,
+   "rng_to": 254,
    "rng_draws": [
     [
      "",
-     "shuffle/21",
+     "shuffle/20",
      null
     ],
     [
@@ -8765,22 +8294,22 @@
     ]
    ],
    "created_rows": null,
-   "log_seq_from": 75,
-   "log_seq_to": 83,
+   "log_seq_from": 69,
+   "log_seq_to": 77,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 52,
+   "duration_ms": 95,
    "created_at": {
-    "$dt": "2026-12-23T16:13:50"
+    "$dt": "2026-12-24T13:30:29"
    }
   },
   {
-   "id": 36,
+   "id": 32,
    "game_id": 1,
-   "seq": 36,
+   "seq": 32,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -8814,11 +8343,11 @@
    "actor_user_id": 2,
    "actor_role": "germany",
    "request_id": null,
-   "state_version": 36,
-   "hash_before": "db46ec9d865601d54877ab5ac134b1035bdef3660290eaaf4e24df94a75cb382",
-   "hash_after": "e92e746e9750b0eef18f9c8228753ff1523365bfacf028317fed7455dad71302",
+   "state_version": 32,
+   "hash_before": "0907111bf7eace39a299a895707dc35ad35ea14811113065f2397d3b252b211a",
+   "hash_after": "990779fef9256975b6f363569c4371dd0be4f80728338e72c4b57bc2d400b3c9",
    "hash_parts": {
-    "cards": "8ed3dc0cd1dd",
+    "cards": "ae16e30fb40b",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -8826,44 +8355,43 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "2a18e7719aa4",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "74cbebcda638",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "648d91fda649",
+    "gv.ie_seq": "f4ca831c1a4d",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "d996b412dd53",
+    "rng": "216a0332da55",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 260,
-   "rng_to": 260,
+   "rng_from": 254,
+   "rng_to": 254,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 84,
-   "log_seq_to": 84,
+   "log_seq_from": 78,
+   "log_seq_to": 78,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 57,
    "created_at": {
-    "$dt": "2026-12-23T16:13:50"
+    "$dt": "2026-12-24T13:30:30"
    }
   },
   {
-   "id": 37,
+   "id": 33,
    "game_id": 1,
-   "seq": 37,
+   "seq": 33,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -8888,7 +8416,7 @@
      "path": [
       "ie_markers"
      ],
-     "at": 153,
+     "at": 155,
      "del": 2,
      "ins": [
       {
@@ -8913,10 +8441,10 @@
      "value": {
       "germany": 3,
       "austria": 1,
+      "ottoman": 2,
       "uk": 2,
       "france": 3,
-      "russia": 2,
-      "ottoman": 2
+      "russia": 2
      }
     },
     {
@@ -8944,11 +8472,11 @@
    "actor_user_id": 5,
    "actor_role": "austria",
    "request_id": null,
-   "state_version": 37,
-   "hash_before": "e92e746e9750b0eef18f9c8228753ff1523365bfacf028317fed7455dad71302",
-   "hash_after": "e0ed0a715a4b19970d1a57b77abb22e7d2bf5d4451e79255f7a275d611319f79",
+   "state_version": 33,
+   "hash_before": "990779fef9256975b6f363569c4371dd0be4f80728338e72c4b57bc2d400b3c9",
+   "hash_after": "7d6965e44b6fbd89c153a464140d3ca1a6d52258dd5a235cb4b7433519eec07d",
    "hash_parts": {
-    "cards": "8ed3dc0cd1dd",
+    "cards": "ae16e30fb40b",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -8956,56 +8484,55 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "88b4eee6d350",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "fa8e11ccebd2",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "215dc7194729",
+    "gv.ie_seq": "cabc49e97668",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "d996b412dd53",
+    "rng": "216a0332da55",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 260,
-   "rng_to": 260,
+   "rng_from": 254,
+   "rng_to": 254,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 85,
-   "log_seq_to": 85,
+   "log_seq_from": 79,
+   "log_seq_to": 79,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-23T16:13:50"
+    "$dt": "2026-12-24T13:30:30"
    }
   },
   {
-   "id": 38,
+   "id": 34,
    "game_id": 1,
-   "seq": 38,
+   "seq": 34,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
    "route": "/api/castle/games/{game_id}/ie/action",
    "args": {
     "query": {
-     "faction": "uk"
+     "faction": "ottoman"
     },
     "body": {
      "kind": "end_choice",
      "args": {
-      "id": "gw1.gw_give.uk",
+      "id": "gw1.gw_give.ottoman",
       "picks": [
        "keep"
       ]
@@ -9024,14 +8551,14 @@
      "ins": []
     }
    ],
-   "actor_user_id": 3,
-   "actor_role": "uk",
+   "actor_user_id": 7,
+   "actor_role": "ottoman",
    "request_id": null,
-   "state_version": 38,
-   "hash_before": "e0ed0a715a4b19970d1a57b77abb22e7d2bf5d4451e79255f7a275d611319f79",
-   "hash_after": "ffa5f5dc1cd4df6a2e3d02fab35fe0898f07c41d9b9a8cf024257e499fa0741b",
+   "state_version": 34,
+   "hash_before": "7d6965e44b6fbd89c153a464140d3ca1a6d52258dd5a235cb4b7433519eec07d",
+   "hash_after": "71bf3d42c41b60a50f4956959a8c4623ca7e3d34e82284cb225f7a3bd6521566",
    "hash_parts": {
-    "cards": "8ed3dc0cd1dd",
+    "cards": "ae16e30fb40b",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -9039,44 +8566,173 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "88b4eee6d350",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "fa8e11ccebd2",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "78ef0c3302e4",
+    "gv.ie_seq": "b51612f8b590",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "d996b412dd53",
+    "rng": "216a0332da55",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 260,
-   "rng_to": 260,
+   "rng_from": 254,
+   "rng_to": 254,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 86,
-   "log_seq_to": 86,
+   "log_seq_from": 80,
+   "log_seq_to": 80,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 95,
    "created_at": {
-    "$dt": "2026-12-23T16:13:50"
+    "$dt": "2026-12-24T13:30:30"
    }
   },
   {
-   "id": 39,
+   "id": 35,
    "game_id": 1,
-   "seq": 39,
+   "seq": 35,
+   "kind": "action",
+   "verb": "ie_sequence.ie_action",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/ie/action",
+   "args": {
+    "query": {
+     "faction": "uk"
+    },
+    "body": {
+     "kind": "end_choice",
+     "args": {
+      "id": "gw1.gw_give.uk",
+      "picks": [
+       "france"
+      ]
+     }
+    }
+   },
+   "effect": [
+    {
+     "op": "splice",
+     "path": [
+      "ie_markers"
+     ],
+     "at": 157,
+     "del": 2,
+     "ins": [
+      {
+       "kind": "piece",
+       "type": "uk_wb",
+       "space": "gw.war_budget.1"
+      },
+      {
+       "kind": "piece",
+       "type": "france_wb",
+       "space": "gw.war_budget.4"
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "gw",
+      "budget"
+     ],
+     "value": {
+      "germany": 3,
+      "austria": 1,
+      "ottoman": 2,
+      "uk": 1,
+      "france": 4,
+      "russia": 2
+     }
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "gw",
+      "given"
+     ],
+     "value": {
+      "austria": "germany",
+      "uk": "france"
+     }
+    },
+    {
+     "op": "splice",
+     "path": [
+      "ie_seq",
+      "pending"
+     ],
+     "at": 0,
+     "del": 1,
+     "ins": []
+    }
+   ],
+   "actor_user_id": 3,
+   "actor_role": "uk",
+   "request_id": null,
+   "state_version": 35,
+   "hash_before": "71bf3d42c41b60a50f4956959a8c4623ca7e3d34e82284cb225f7a3bd6521566",
+   "hash_after": "a4d067e181e20edc0ce075ee8a257f289e3fa91731fb624ddcd66cf2f85d4b03",
+   "hash_parts": {
+    "cards": "ae16e30fb40b",
+    "diplomacy": "4f53cda18c2b",
+    "edict_picks": "4f53cda18c2b",
+    "edicts": "4f53cda18c2b",
+    "game": "5bd39d7d5b1f",
+    "gv.great_war": "b5bea41b6c62",
+    "gv.ie_auto": "facaf914a5a0",
+    "gv.ie_board": "b5bea41b6c62",
+    "gv.ie_markers": "046a75e4a53d",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
+    "gv.ie_rules": "16737d49f633",
+    "gv.ie_seq": "c0f99e62562d",
+    "gv.ie_vp_scored": "7051b94b6a06",
+    "gv.war_turn": "6b86b273ff34",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "a7131be3d71d",
+    "proposals": "4f53cda18c2b",
+    "rng": "216a0332da55",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "094e15854f95"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 254,
+   "rng_to": 254,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 81,
+   "log_seq_to": 81,
+   "env": {
+    "code": "unknown",
+    "catalog": "7aa10f3374736d7f",
+    "schema": 1
+   },
+   "duration_ms": 45,
+   "created_at": {
+    "$dt": "2026-12-24T13:30:30"
+   }
+  },
+  {
+   "id": 36,
+   "game_id": 1,
+   "seq": 36,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -9097,24 +8753,50 @@
    },
    "effect": [
     {
-     "op": "splice",
+     "op": "set",
      "path": [
       "ie_seq",
       "pending"
      ],
-     "at": 0,
-     "del": 1,
-     "ins": []
+     "value": [
+      {
+       "what": "choice",
+       "id": "gw1.gw_give.russia",
+       "who": "russia",
+       "kind": "gw_give",
+       "rule": "26.2",
+       "msg": "Russia: give 1 CP of its budget to an ally it traces a LoC to? (26.2)",
+       "options": [
+        {
+         "id": "keep",
+         "label": "Keep it"
+        },
+        {
+         "id": "uk",
+         "label": "Give 1 CP to the UK"
+        },
+        {
+         "id": "france",
+         "label": "Give 1 CP to France"
+        }
+       ],
+       "pick": 1,
+       "default": [
+        "keep"
+       ],
+       "data": {}
+      }
+     ]
     }
    ],
    "actor_user_id": 4,
    "actor_role": "france",
    "request_id": null,
-   "state_version": 39,
-   "hash_before": "ffa5f5dc1cd4df6a2e3d02fab35fe0898f07c41d9b9a8cf024257e499fa0741b",
-   "hash_after": "54aee4f295146c524bb85751339a2901a881a89fe4b4c2f4bc2848576240604c",
+   "state_version": 36,
+   "hash_before": "a4d067e181e20edc0ce075ee8a257f289e3fa91731fb624ddcd66cf2f85d4b03",
+   "hash_after": "47a00705a061b9e911cccc8af5a3be62ab7a08420e87eb26123bca8d5a636d4d",
    "hash_parts": {
-    "cards": "8ed3dc0cd1dd",
+    "cards": "ae16e30fb40b",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -9122,44 +8804,43 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "88b4eee6d350",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "046a75e4a53d",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "785ea98934cf",
+    "gv.ie_seq": "1418fb6238d6",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "d996b412dd53",
+    "rng": "216a0332da55",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 260,
-   "rng_to": 260,
+   "rng_from": 254,
+   "rng_to": 254,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 87,
-   "log_seq_to": 87,
+   "log_seq_from": 82,
+   "log_seq_to": 82,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 39,
    "created_at": {
-    "$dt": "2026-12-23T16:13:51"
+    "$dt": "2026-12-24T13:30:31"
    }
   },
   {
-   "id": 40,
+   "id": 37,
    "game_id": 1,
-   "seq": 40,
+   "seq": 37,
    "kind": "action",
    "verb": "ie_sequence.ie_action",
    "http_method": "POST",
@@ -9183,123 +8864,29 @@
      "op": "set",
      "path": [
       "ie_seq",
-      "pending"
+      "gw",
+      "done"
      ],
-     "value": [
-      {
-       "what": "choice",
-       "id": "gw1.gw_give.ottoman",
-       "who": "ottoman",
-       "kind": "gw_give",
-       "rule": "26.2",
-       "msg": "The Ottoman Empire: give 1 CP of its budget to an ally it traces a LoC to? (26.2)",
-       "options": [
-        {
-         "id": "keep",
-         "label": "Keep it"
-        },
-        {
-         "id": "uk",
-         "label": "Give 1 CP to the UK"
-        },
-        {
-         "id": "france",
-         "label": "Give 1 CP to France"
-        },
-        {
-         "id": "russia",
-         "label": "Give 1 CP to Russia"
-        }
-       ],
-       "pick": 1,
-       "default": [
-        "keep"
-       ],
-       "data": {}
-      }
-     ]
-    }
-   ],
-   "actor_user_id": 6,
-   "actor_role": "russia",
-   "request_id": null,
-   "state_version": 40,
-   "hash_before": "54aee4f295146c524bb85751339a2901a881a89fe4b4c2f4bc2848576240604c",
-   "hash_after": "40dba430296b5235037af2c77d5fd51c88d64571e90d31203e7647005a4ffa59",
-   "hash_parts": {
-    "cards": "8ed3dc0cd1dd",
-    "diplomacy": "4f53cda18c2b",
-    "edict_picks": "4f53cda18c2b",
-    "edicts": "4f53cda18c2b",
-    "game": "5bd39d7d5b1f",
-    "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "facaf914a5a0",
-    "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "88b4eee6d350",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "2ac321c7f94c",
-    "gv.ie_vp_scored": "7051b94b6a06",
-    "gv.war_turn": "6b86b273ff34",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "a7131be3d71d",
-    "proposals": "4f53cda18c2b",
-    "rng": "d996b412dd53",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "094e15854f95"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 260,
-   "rng_to": 260,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 88,
-   "log_seq_to": 88,
-   "env": {
-    "code": "unknown",
-    "catalog": "7aa10f3374736d7f",
-    "schema": 1
-   },
-   "duration_ms": 22,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:51"
-   }
-  },
-  {
-   "id": 41,
-   "game_id": 1,
-   "seq": 41,
-   "kind": "action",
-   "verb": "ie_sequence.ie_action",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/ie/action",
-   "args": {
-    "query": {
-     "faction": "ottoman"
+     "value": []
     },
-    "body": {
-     "kind": "end_choice",
-     "args": {
-      "id": "gw1.gw_give.ottoman",
-      "picks": [
-       "keep"
-      ]
-     }
-    }
-   },
-   "effect": [
     {
      "op": "set",
      "path": [
       "ie_seq",
       "gw",
-      "done"
+      "keys",
+      "ottoman"
      ],
-     "value": []
+     "value": [
+      "ankara",
+      "antalya",
+      "bosnia",
+      "bulgaria",
+      "istanbul",
+      "izmir",
+      "macedonia",
+      "serbia"
+     ]
     },
     {
      "op": "set",
@@ -9357,13 +8944,13 @@
       "sides": {
        "attacker": [
         "germany",
-        "austria"
+        "austria",
+        "ottoman"
        ],
        "defender": [
         "uk",
         "france",
-        "russia",
-        "ottoman"
+        "russia"
        ]
       },
       "initiative": [
@@ -9377,10 +8964,10 @@
       "turn_of": "germany",
       "budget": {
        "germany": 3,
-       "france": 3,
+       "france": 4,
        "austria": 1,
        "russia": 2,
-       "uk": 2,
+       "uk": 1,
        "ottoman": 2
       },
       "passed": [],
@@ -9390,14 +8977,14 @@
      }
     }
    ],
-   "actor_user_id": 7,
-   "actor_role": "ottoman",
+   "actor_user_id": 6,
+   "actor_role": "russia",
    "request_id": null,
-   "state_version": 41,
-   "hash_before": "40dba430296b5235037af2c77d5fd51c88d64571e90d31203e7647005a4ffa59",
-   "hash_after": "31eca7f383d9ccb9638fa42ecb2adc0ba26a6bb601fd24303cfdb7831e0a6f9a",
+   "state_version": 37,
+   "hash_before": "47a00705a061b9e911cccc8af5a3be62ab7a08420e87eb26123bca8d5a636d4d",
+   "hash_after": "3d3a0f00f77799e21ce0a2047846e275845ca5da59dae7720ddb45d712ed3a5e",
    "hash_parts": {
-    "cards": "8ed3dc0cd1dd",
+    "cards": "ae16e30fb40b",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -9405,38 +8992,37 @@
     "gv.great_war": "b5bea41b6c62",
     "gv.ie_auto": "facaf914a5a0",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_last_battle": "b969dabfafe4",
-    "gv.ie_markers": "88b4eee6d350",
-    "gv.ie_negotiation_gate": "b5bea41b6c62",
+    "gv.ie_markers": "046a75e4a53d",
+    "gv.ie_negotiation_gate": "fcbcf165908d",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "4ae7c8df374a",
+    "gv.ie_seq": "75e4292b7dd5",
     "gv.ie_vp_scored": "7051b94b6a06",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a7131be3d71d",
     "proposals": "4f53cda18c2b",
-    "rng": "d996b412dd53",
+    "rng": "216a0332da55",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "094e15854f95"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 260,
-   "rng_to": 260,
+   "rng_from": 254,
+   "rng_to": 254,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 89,
-   "log_seq_to": 90,
+   "log_seq_from": 83,
+   "log_seq_to": 84,
    "env": {
     "code": "unknown",
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 24,
+   "duration_ms": 49,
    "created_at": {
-    "$dt": "2026-12-23T16:13:51"
+    "$dt": "2026-12-24T13:30:31"
    }
   }
  ],
@@ -9449,9 +9035,9 @@
     "$bytes": "09bf44f528166f4ce6f8a6ce8c051509c84dd826b4429cd346414aa0cac781b8"
    },
    "commitment": "6e608dc9899e64a50a3d4804c6583bb243793521c4f3c2669e41d7c43f635e35",
-   "counter": 260,
+   "counter": 254,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    },
    "revealed_at": null
   }
@@ -11488,7 +11074,7 @@
    },
    "sequence_number": 1,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11506,7 +11092,7 @@
    },
    "sequence_number": 2,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11524,7 +11110,7 @@
    },
    "sequence_number": 3,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11542,7 +11128,7 @@
    },
    "sequence_number": 4,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11560,7 +11146,7 @@
    },
    "sequence_number": 5,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11578,7 +11164,7 @@
    },
    "sequence_number": 6,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11595,7 +11181,7 @@
    },
    "sequence_number": 7,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11611,7 +11197,7 @@
    },
    "sequence_number": 8,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11625,7 +11211,7 @@
    "action_data": {
     "drawn": {
      "germany": 3,
-     "uk": 3,
+     "uk": 4,
      "france": 3,
      "austria": 3,
      "russia": 3,
@@ -11634,7 +11220,7 @@
    },
    "sequence_number": 9,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   },
   {
@@ -11651,28 +11237,7 @@
    },
    "sequence_number": 10,
    "created_at": {
-    "$dt": "2026-12-23T16:13:45"
-   }
-  },
-  {
-   "id": 11,
-   "game_id": 1,
-   "turn_number": 1,
-   "user_id": null,
-   "user_name": "system",
-   "action_type": "hand_sizes_from_map",
-   "card_instance_id": null,
-   "action_data": {
-    "hand_sizes": {
-     "uk": 4
-    },
-    "old_hand_sizes": {
-     "uk": 3
-    }
-   },
-   "sequence_number": 11,
-   "created_at": {
-    "$dt": "2026-12-23T16:13:45"
+    "$dt": "2026-12-24T13:30:18"
    }
   }
  ],
