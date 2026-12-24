@@ -548,9 +548,12 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         due = {x[1] for x in (imp.get("moved") or []) if imp.get("power") == t and imp.get("kind") == "war_naval"}
         opening = {b["box"] for b in (call(seat[actor], "GET", f"/games/{gid}/ie/war",
                                            params={"faction": actor}).json().get("war") or {}).get("opening") or []}
+        # where another power's ships stand, "no naval move behind it" is a reading: it only warns
+        met = {x.get("space") for x in ms if (_pieces.get(x.get("type")) or {}).get("group") == "naval"
+               and (_pieces.get(x.get("type")) or {}).get("power") != actor}
         ships = sorted({x.get("space") for x in ms if (_pieces.get(x.get("type")) or {}).get("power") == actor
                         and (_pieces.get(x.get("type")) or {}).get("group") == "naval"
-                        and not str(x.get("space") or "").startswith("pd.")} - due - opening - {None})
+                        and not str(x.get("space") or "").startswith("pd.")} - due - opening - met - {None})
         if ships and t == actor:
             sp = lrnd.choice(ships)
             r = call(seat[actor], "POST", f"/games/{gid}/ie/naval-battle", params={"faction": actor},
