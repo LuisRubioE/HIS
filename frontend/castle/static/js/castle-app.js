@@ -5293,7 +5293,7 @@ function _tmEngageLine(t, d) {
     }
     case 'tm_naval_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins the naval combat (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}`;
     case 'tm_naval_losses': return `${P(d.player)} loses ${d.lost} to the Turn Track${(d.leaders || []).length ? `; with them, ${d.leaders.join(', ')}` : ''}`;
-    case 'tm_piracy_start': return `${P(d.player)} initiates piracy in ${d.zone} against ${d.target_name || P(d.target)}${d.event ? ' (by event: no marker)' : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
+    case 'tm_piracy_start': return `${P(d.player)}${d.power_name ? ` (${d.power_name})` : ''} initiates piracy in ${d.zone} against ${d.target_name || P(d.target)}${d.event ? ' (by event: no marker)' : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
     case 'tm_piracy_defence': return `${d.target_name || P(d.target)} rolls ${(d.dice || []).length} dice against the pirates (${['in_zone', 'ships', 'fortresses', 'order'].filter(k => (d.from || {})[k]).map(k => `${({ in_zone: 'ships in the zone', ships: 'squadrons next to it', fortresses: 'fortresses', order: 'Military Order' })[k]} ${d.from[k]}`).join(', ') || 'nothing'}): ${(d.dice || []).join(' ') || '—'} → ${d.hits} hit${d.hits === 1 ? '' : 's'}${d.lost ? `; lost: ${d.lost}` : ''}${(d.leaders || []).length ? `; ${d.leaders.join(', ')} to the Turn Track` : ''}`;
     case 'tm_piracy_roll': return `${P(d.player)} rolls ${(d.dice || []).length} piracy dice (${d.base}${d.rating ? ` + leaders' Piracy ${d.rating}` : ''}): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
     case 'tm_piracy_awards': return `Piracy: ${d.target_name || P(d.target)} gives ${(d.awards || []).join('; ') || 'nothing'}`;
@@ -10983,7 +10983,7 @@ function _formatLogEntryText(e) {
         : '⚓ Kemal Reis stays a Nasrid naval leader (North African Aid)';
     case 'tm_settlement_founded':
       return `🏗 ${f(d.faction)} founds a settlement at <strong>${esc(d.colony_name || d.colony || '?')}</strong> (${esc(d.zone_name || '')}): `
-        + `the Nao ${esc(d.nao_name || '')} goes to the Turn Track${d.vp ? `; ${f(d.vp_to)} +${d.vp} VP (Overseas Voyage)` : ''}`
+        + `the Nao ${esc(d.nao_name || '')} goes to the Turn Track${d.loot_lost ? '; its cargo is lost' : ''}${d.vp ? `; ${f(d.vp_to)} +${d.vp} VP (Overseas Voyage)` : ''}`
         + `${(d.warnings || []).length ? ` <span class="text-muted">⚠ ${d.warnings.map(esc).join('; ')}</span>` : ''}`;
     case 'colony_owner_changed': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
@@ -11161,7 +11161,7 @@ function _formatLogEntryText(e) {
       const z = (x) => String(x || '').replace('ocean_', 'Ocean Zone ').replace('built_naos', 'the Built Naos box').replace('turn_track', 'the Turn Track');
       const nav = (d.navigation || []).map(n => `Navigation ${esc(n.nao)} ${n.dice.join('+')}: ${n.result === 'ok' ? 'no effect' : n.result}`);
       const t = d.terra ? `Terra Incognita ${esc(d.terra.nao)} ${d.terra.dice.join('+')}${d.terra.mods ? ` +${d.terra.mods}` : ''}: ${({ explored: 'explored', cartography: 'explored, 1 Cartography VP', damaged: 'damaged, back where it started', sunk: 'sunk', stay: 'no effect (Experienced Pilot), it does not advance' })[d.terra.result] || d.terra.result}` : null;
-      return `🧭 ${P}'s Naos sail from ${esc(z(d.from))} to ${esc(z(d.to))}: ${[...nav, t].filter(Boolean).join(' · ') || 'an explored zone, no roll'}${(d.moved || []).length ? '' : ' · none arrives'}${(d.warnings || []).length ? ` · ⚠ ${d.warnings.map(esc).join('; ')}` : ''}`;
+      return `🧭 ${P}'s Naos sail from ${esc(z(d.from))} to ${esc(z(d.to))}: ${[...nav, t].filter(Boolean).join(' · ') || 'an explored zone, no roll'}${(d.moved || []).length ? '' : ' · none arrives'}${d.loot_lost ? '; its cargo is lost' : ''}${(d.warnings || []).length ? ` · ⚠ ${d.warnings.map(esc).join('; ')}` : ''}`;
     }
     case 'tm_plague_leave':
       return `⚕ Leaving ${esc(d.place)} with the Plague (13.1): ${(d.unit_dice || []).join(' ')}${(d.unit_dice || []).length ? ` → ${d.hits} unit${d.hits === 1 ? '' : 's'} lost` : ''}${Object.keys(d.leader_dice || {}).length ? `; leaders ${Object.entries(d.leader_dice).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}${(d.leaders_out || []).length ? ` → ${d.leaders_out.map(esc).join(', ')} to the Turn Track` : ''}` : ''}`;
@@ -11481,7 +11481,7 @@ function _formatLogEntryText(e) {
     }
     case 'tm_cartography_roll': {
       const lbl = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[d.player] || d.player;
-      const out = d.result === 'cartography' ? 'the Cartography VP' : d.result === 'sunk' ? 'the Nao is sunk (to the Turn Track)' : 'no effect';
+      const out = d.result === 'cartography' ? 'the Cartography VP' : d.result === 'sunk' ? 'the Nao is sunk (to the Turn Track)' + (d.loot_lost ? '; its cargo is lost' : '') : 'no effect';
       return `🎲 ${lbl}'s Cartography roll in ${esc(d.zone_name || '')} (16.6): ${(d.dice || []).join('+')} + ${d.crew} crew${d.mods ? ` + ${d.mods}` : ''} = ${d.total}: ${out}`;
     }
     case 'tm_cartography': {
