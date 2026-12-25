@@ -302,7 +302,7 @@ def finish(port, dest: Optional[str], face: str = "S") -> dict:
         sieges = E.sieges(gv)
         rank = {"key": 0, "fortified": 1, "strategic": 2, "simple": 3}
         spots = sorted((rank.get(sp.get("type"), 4), s) for s, sp in _d()["spaces"].items()
-                       if {sp.get("home"), sp.get("home2")} & {"castile", "aragon"} and s not in sieges and b.in_play(s)
+                       if set(b.homes(s)) & {"castile", "aragon"} and s not in sieges and b.in_play(s)
                        and E.player_of(b.controller(s)) == "spain")
         gc["space"] = spots[0][1] if spots else "turn_track"
         rep["great_captain"] = mv.place_name(gc["space"])

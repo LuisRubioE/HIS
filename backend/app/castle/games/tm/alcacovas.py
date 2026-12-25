@@ -168,7 +168,7 @@ def sign(gv: dict, turn: int) -> Tuple[dict, dict]:
     b = _board(gv, turn)
     counted = {"portugal": 0, "spain": 0}
     for sid, sp in sorted(d["spaces"].items()):
-        homes = {sp.get("home"), sp.get("home2")}
+        homes = set(b.homes(sid))
         c = b.controller(sid)
         if sp.get("home") == "portugal" and c in SPANISH:
             de._tm_set_control(ms, d, sid, "portugal")

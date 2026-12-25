@@ -133,6 +133,7 @@ def test_the_intervention_runs_the_same_procedure():
     slots = {DIP._slot(q, "venice") for q in DIP.MAJORS}
     assert not any(m.get("type") == "allied" and m.get("space") in slots for m in new["tm_markers"])
     assert DIP.relation(new, "portugal", "france") == "war" and moved
+    assert E.at_war(new, "portugal", "venice")               # its units are France's now (9.2, 21.3)
     assert [x["player"] for x in new[MN.ASKS]] == ["spain"]
 
 

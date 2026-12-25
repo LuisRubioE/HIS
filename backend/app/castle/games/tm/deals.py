@@ -509,7 +509,7 @@ def militia_homes(gv: dict, turn: int, power: str) -> list:
     crowns = [p for p in _crowns(power) if p != "spain"]
     unrest = E.unrest_spaces(gv, crowns)
     return sorted(s for s, sp in d["spaces"].items() if sp.get("type") in ("key", "strategic")
-                  and {sp.get("home"), sp.get("home2")} & set(crowns) and b.in_play(s)
+                  and set(b.homes(s)) & set(crowns) and b.in_play(s)
                   and b.controller(s) in _crowns(power) and s not in unrest)
 
 
