@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=137';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard, tmBattleAsk } from './tm-map.js?v=177';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=178';
 import { renderIeMap, ieBusy } from './ie-map.js?v=34';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -11,7 +11,8 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=8';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=5';
 import { toast } from './toast.js?v=1';
-import { applyTmShell, renderTmPills, tmShellTab } from './tm-shell.js?v=5';
+import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=6';
+window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
 import { renderTmDice } from './tm-dice.js?v=5';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=5';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=13';
@@ -1482,6 +1483,7 @@ function _tmCtx(game) {
     barcelona: () => openBarcelonaModal(currentGame || game, 'a'),
     barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
     endImpulse: () => _tmEndImpulse(currentGame || game),
+    toHand: () => _toHand(),
     onVp: (totals) => { _tmVp = totals; _tmPills(currentGame || game); },
     onTab: (name) => tmShellTab(name),
     confirmIrreversible: (what) => _confirmIrreversible(currentGame || game, what),
@@ -1602,7 +1604,8 @@ async function _tmRenderWaiting(game) {
     <button type="button" class="btn-ghost btn-sm" data-cancel-plan>Cancel</button></span>` : '';
   bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}${plan}`;
   _yourTurnCue(game, mine);
-  // the panel that asks is on the Map tab, above the map: take the player there
+  shellMine(mine);
+  // the panel that asks is beside the map (tm-shell.js #tm-now), or its sheet on a phone
   const panel = { Event: 'tm-event', Battle: 'tm-engage' }[w.phase];
   // the other phases' panels, below the map or in the page's foot (no pop-up: they stay in sight)
   const askKey = `castle-tm-ask-${game.id}-${game.current_turn || 0}-${activeFaction}-${w.phase}-${w.what || ''}`;
@@ -1611,7 +1614,8 @@ async function _tmRenderWaiting(game) {
   const below = !panel && ({ Winter: ['tm-winter-panel'], Headlines: ['tm-esp-section', 'headlines-section'],
     Diplomacy: ['diplomacy-section', 'tm-dipl-section'], Spring: ['tm-spring-section'] }[w.phase] || []);
   if (mine && below && below.length) {
-    bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-goto>Show me ↓</button>');
+    _tmAskFirst(askKey, () => { const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.childElementCount); if (x) shellShow(x); });
+    bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm tm-only-narrow" data-goto>Show me</button>');
     bar.querySelector('[data-goto]').addEventListener('click', () => {
       const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.offsetParent && e.childElementCount);
       if (!x) return;
@@ -1619,19 +1623,11 @@ async function _tmRenderWaiting(game) {
     });
   }
   if (mine && panel) {
-    bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-goto>Show me ↓</button>');
+    bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm tm-only-narrow" data-goto>Show me</button>');
     bar.querySelector('[data-goto]').addEventListener('click', () => tmGoTo(panel));
-    // the question comes to the front once (the table, 14 Dec 2026: the form above the map went unseen)
-    const key = askKey;
-    let seen = false;
-    try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (_) { /* private mode */ }
-    if (!seen) {
-      _choiceDialog({
-        title: w.phase === 'Battle' ? '⚔️ The battle waits for you' : '📜 Your answer is needed',
-        html: `<p><strong>${esc((w.phase === 'Battle' && tmBattleAsk()) || w.what || '')}</strong></p><p>The question is on the Map tab, just above the map.</p>`,
-        options: [{ label: 'Later', value: 'later' }, { label: 'Take me there', value: 'go', primary: true }], cancel: false, ask: askKey,
-      }).then(v => { if (v === 'go') tmGoTo(panel); });
-    }
+    // the question comes to the front once (the table, 14 Dec 2026: the form above the map went unseen;
+    // beside the map since 25 Dec, no pop-up covers it: its panel is flashed, or opened on a phone)
+    _tmAskFirst(askKey, () => tmGoTo(panel));
   }
   // my impulse: what is left of it, and its buttons, always in sight (the owner, 21 Dec 2026)
   if (w.phase === 'Action Phase' && who.includes(activeFaction)) await _tmImpulseStrip(game, bar);
@@ -1649,6 +1645,23 @@ async function _tmRenderWaiting(game) {
   });
 }
 
+// To the hand: at the foot of the page on a wide screen, its own sheet on a phone; unfolded and flashed.
+function _toHand() {
+  if (!shellOn()) { qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (shellNarrow()) { shellSheet('hand'); return; }
+  if (document.body.classList.contains('tm-hand-folded')) qs('.tm-hand-fold')?.click();
+  const d = qs('#hand-section .tm-dock') || qs('#hand-section');
+  if (!d) return;
+  d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  d.classList.add('tm-flash'); setTimeout(() => d.classList.remove('tm-flash'), 2200);
+}
+// Once for each thing asked (a reload does not ask again): bring its panel to the front.
+function _tmAskFirst(key, show) {
+  let seen = false;
+  try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (_) { /* private mode */ }
+  if (!seen) requestAnimationFrame(show);
+}
+
 // IE, the same top bar from its sequence of play (ie-shell.js); without the sequence it stays
 // hidden and the masthead shows nobody acting.
 async function _ieRenderWaiting(game, bar) {
@@ -1657,6 +1670,7 @@ async function _ieRenderWaiting(game, bar) {
     current: () => game.id === currentGameId, cue: (mine) => _yourTurnCue(game, mine), cueOff: _yourTurnCueOff,
     choice: _choiceDialog, toast, reload: () => loadGameDetail(game.id),
   });
+  if (game.id === currentGameId) shellMine(!!who && who.includes(activeFaction));
   if (game.id !== currentGameId || !who) return;       // null: a newer render took over
   if (String(who) !== String(_tmWho)) { _tmWho = who.slice(); _tmPills(game); }
 }
@@ -1680,23 +1694,11 @@ async function _tmImpulseStrip(game, bar) {
   const open = !!(last && last.player === activeFaction && !last.done && ['ops', 'event', 'anticipation'].includes(last.kind));
   if (!b.total && !open) {
     strip.innerHTML = ' <button type="button" class="btn-primary btn-sm" data-hand>Play a card ↓</button>';
-    strip.querySelector('[data-hand]').addEventListener('click', () =>
-      qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    strip.querySelector('[data-hand]').addEventListener('click', _toHand);
   } else {
-    const card = m.undo && m.undo.card;
-    strip.innerHTML = ` ${b.total ? `<span class="tm-imp-cp" title="Command Points left in this impulse">${b.left} of ${b.total} CP left</span>` : ''}
-      <button type="button" class="btn-primary btn-sm" data-acts>Actions ↓</button>
-      ${card ? `<button type="button" class="btn-ghost btn-sm" data-takeback title="You have done nothing with it yet: it goes back to your hand. The others have seen it in the journal.">↩ Take back ${esc(card.name || 'the card')}</button>` : ''}
-      <button type="button" class="btn-ghost btn-sm" data-end>End impulse</button>`;
-    strip.querySelector('[data-acts]').addEventListener('click', () => tmGoTo('tm-impulse'));
+    // the panel beside the map has the CP and the buttons; on a phone, where it may be shut, the end stays here
+    strip.innerHTML = ' <button type="button" class="btn-ghost btn-sm tm-only-narrow" data-end>End impulse</button>';
     strip.querySelector('[data-end]').addEventListener('click', () => _tmEndImpulse(game));
-    strip.querySelector('[data-takeback]')?.addEventListener('click', async (ev) => {
-      if (!confirm(`Take ${card.name || 'the card'} back into your hand?\n\nYou may then play another card. The journal keeps both.`)) return;
-      ev.currentTarget.disabled = true;
-      try { await CastleAPI.tmActionUndo(game.id, activeFaction); toast(`${card.name || 'The card'} is back in your hand.`); }
-      catch (e) { toast('It can no longer be taken back: ' + e.message, 'error'); }
-      await loadGameDetail(game.id);
-    });
   }
   bar.appendChild(strip);
 }
@@ -1945,7 +1947,7 @@ async function _tmEndImpulse(game) {
                 ...opts.map(o => ({ label: o.label, value: o.value })),
                 { label: 'No, end my impulse', value: 'end', primary: true }],
     });
-    if (v === 'extend') { qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (v === 'extend') { _toHand(); return; }
     if (v === 'special') { openSpainExtendModal(g0); return; }
     if (v === 'senlis') { openSenlisModal(g0); return; }
     if (v === 'barcelona') { openBarcelonaModal(g0, 'a'); return; }
@@ -3377,6 +3379,8 @@ function _cardValueLabel(c, game) {
 function renderHand(cards, game) {
   const sec = qs('#hand-section');
   sec.innerHTML = '';
+  shellHandClear();
+  document.getElementById('tm-winter-panel')?.remove();
 
   // Deck options per game type
   const isVQ = game.game_type_code === 'vq';
@@ -3490,7 +3494,7 @@ function renderHand(cards, game) {
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : _cosYearOpen
           ? `<button class="btn-ghost btn-sm" id="pass-btn" disabled title="CASTLE's turn ends when the year is over, after the sixth interim">End the year</button>`
-          : `<button class="${_iePass.cls} btn-sm" id="pass-btn"${_iePass.why ? ` disabled title="${esc(_iePass.why)}"` : ''}>${isCoS ? 'End the year' : 'Pass'}</button>`}
+          : `<button class="${_isTMHand ? 'btn-secondary' : _iePass.cls} btn-sm" id="pass-btn"${_iePass.why ? ` disabled title="${esc(_iePass.why)}"` : ''}>${isCoS ? 'End the year' : 'Pass'}</button>`}
       ${_isTMHand ? '' : actionBtnHtml}
       ` : `<em class="text-muted text-xs" style="align-self:center">Moderator view</em>${_ieNgMustDraw ? '' : actionBtnHtml}`}
     </div>`;
@@ -3610,7 +3614,7 @@ function renderHand(cards, game) {
         <div class="section-title" style="border-color:var(--accent)">${gtype === 'ie' ? (gv.great_war ? `The Great War — Turn ${turn}` : `End Phase — Turn ${turn}`) : `❄️ Winter Instructions — Turn ${turn}`}</div>
         <ol class="text-sm" style="margin-left:1.2rem;line-height:1.7">${instructions.map(s => `<li>${s}</li>`).join('')}</ol>`;
     }
-    sec.appendChild(winterDiv);
+    (game.game_type_code === 'tm' && nowHost() || sec).appendChild(winterDiv);      // TM: beside the map, with what is asked now
 
   }
 
@@ -3628,6 +3632,7 @@ function renderHand(cards, game) {
   // National Goals live in their own box, below the hand.
   if (isIE) renderIEObjectives(sec, game, isModerator, atWar);
   if (isIE) sec.querySelectorAll(':scope > [data-ie-tail]').forEach(n => sec.appendChild(n));
+  shellHand(sec);            // TM and IE: the cards stay in sight at the foot of the page; the rest goes under them
 
   qs('#ie-ng-winter-btn')?.addEventListener('click', () => _ieNGWinterAction());
 
@@ -3969,17 +3974,17 @@ function _shownLine(s) {
 async function renderShownByMeUnderHand(game) {
   const handSec = qs('#hand-section');
   if (!handSec) return;
-  qs('#shown-by-me-block', handSec)?.remove();
+  document.getElementById('shown-by-me-block')?.remove();
   if (isObserver || !activeFaction || activeFaction === 'moderator') return;
   let shown = [];
   try { shown = await CastleAPI.getShownCards(currentGameId, activeFaction); } catch { return; }
   if (!Array.isArray(shown) || !shown.length) return;
-  qs('#shown-by-me-block', handSec)?.remove();   // a later render may have got here first
+  document.getElementById('shown-by-me-block')?.remove();   // a later render may have got here first
   const block = el('details', 'panel mb');
   block.id = 'shown-by-me-block';
   block.style.marginTop = '.75rem';
   block.innerHTML = `<summary class="section-title" style="cursor:pointer">You showed (${shown.length}): who saw what</summary>${shown.map(_shownLine).join('')}`;
-  handSec.appendChild(block);
+  (shellHandTail() || handSec).appendChild(block);
 }
 async function openShownCardsModal() {
   let shown = [];
@@ -3999,7 +4004,7 @@ async function renderShownToMeUnderHand(game) {
   const handSec = qs('#hand-section');
   if (!handSec) return;
   // Remove any previous render in case we're refreshing.
-  qs('#shown-to-me-block', handSec)?.remove();
+  document.getElementById('shown-to-me-block')?.remove();
   if (isObserver || !activeFaction) return;
   let shown = [];
   try {
@@ -4028,7 +4033,7 @@ async function renderShownToMeUnderHand(game) {
     </div>`;
   }
   block.innerHTML = html;
-  handSec.appendChild(block);
+  (shellHandTail() || handSec).appendChild(block);
 }
 
 // ── PIP board / map ─────────────────────────────────────────────────────────
@@ -7201,7 +7206,7 @@ function _tmHandDock(cards, game) {
       // the printed card: TM's (img/tm-cards), IE's (img/ie-cards, ie-shell.js ieCardPic). The hand
       // is the viewer's own: the server sends no other player's cards.
       const pic = /^TM-\d+$/.test(nid) && +nid.slice(3) <= TM_CARD_PICS ? `/castle/static/img/tm-cards/${nid}.webp` : ieCardPic(nid);
-      t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${esc(c.name)}</span></span>
+      t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${pic ? '' : { naval: '<span class="tm-dock-ico" aria-hidden="true">⛵</span>', caravan: '<span class="tm-dock-ico" aria-hidden="true">🐪</span>', treasure: '<span class="tm-dock-ico" aria-hidden="true">💰</span>' }[c.card_type] || ''}${esc(c.name)}</span></span>
         <span class="tm-dock-name">${esc(c.name)}</span><span class="tm-dock-kind">${esc(_tmDockKind(c))}</span>`;
       const im = t.querySelector('img');
       if (im) { t.classList.add('has-pic'); im.addEventListener('error', () => { im.remove(); t.classList.remove('has-pic'); }); }
@@ -7359,6 +7364,7 @@ function buildHandCard(inst, game) {
     </div>
     ${c.description ? `<p class="hand-card-desc"${_hlCard(c.card_natural_id)}>${esc(c.description)}</p>` : ''}
     ${tmWhen ? `<p class="text-muted text-xs hand-card-when">When: ${esc(tmWhen)}</p>` : ''}
+    ${tmp && tmp.ops && tmp.event && !tmWhen ? `<p class="tm-card-not">Not now: ${esc(tmp.ops)}</p>` : ''}
     ${ieNot ? `<p class="text-muted text-xs hand-card-when">${esc(ieNot)}</p>` : ''}
     ${ieAside ? '<p class="text-muted text-xs hand-card-when">Its event is played at the moment its text names, not in an impulse of its own.</p>' : ''}
     <div class="hand-card-actions"${anyBtn ? '' : ' hidden'}>

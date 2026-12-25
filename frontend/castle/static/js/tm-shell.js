@@ -1,8 +1,8 @@
 // The Tanto Monta game page, laid out as one table (the owner's mock-up, 21 Dec 2026):
 // a compact masthead with the powers in impulse order (VP, cards, who acts now),
 // the board area on the left (the map, or another board chosen above it, with a
-// way back to the map), the hand under it, and a side column with the actions of
-// the impulse and the journal. TM and IE games (below); the other games keep their page.
+// way back to the map), the hand always in sight at its foot, and a side column with
+// what is asked now (#tm-now: events, battles, the phases, the impulse) and the journal. TM and IE games (below); the other games keep their page.
 //
 // The sections are the page's own (index.html): this moves them into the layout
 // and puts each back where it came from when another game is opened.
@@ -51,6 +51,99 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
+// ── What the page shows in the narrow layout (phones and small tablets): the map, and over
+// it one sheet at a time, opened from the bar at the foot: what is asked now, the hand, the
+// journal (the owner, 25 Dec 2026: the redesign). On a wide screen there are no sheets.
+const NARROW = '(max-width: 1100px)';
+export const shellNarrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches;
+export function shellOn() { return !!(shell && shell.isConnected); }
+export function shellSheet(name) {
+  if (name) document.body.dataset.tmSheet = name; else delete document.body.dataset.tmSheet;
+  document.querySelectorAll('#tm-phone-nav [data-sheet]').forEach(b => {
+    const on = (b.dataset.sheet || '') === (name || '');
+    b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+// Bring a panel of the side column into view and flash it. False when it is not in the column.
+export function shellShow(el) {
+  if (!shell || !el) return false;
+  const side = shell.querySelector('.tm-shell-side');
+  if (!side || !side.contains(el)) return false;
+  if (shellNarrow()) {
+    shellSheet(el.closest('#tm-now') ? 'now' : el.closest('.tm-side-journal') ? 'journal' : null);
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } else side.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop - 8), behavior: 'smooth' });
+  el.classList.add('tm-flash'); setTimeout(() => el.classList.remove('tm-flash'), 2200);
+  return true;
+}
+// Where the panels that ask something go: the one place of the page for "what do I do now"
+export const nowHost = () => (shellOn() ? document.getElementById('tm-now') : null);
+// My move or not: the frame of that place, and the mark on the phone's bar
+export function shellMine(mine, cards) {
+  document.body.classList.toggle('tm-my-move', !!mine);
+  const n = document.querySelector('#tm-phone-nav [data-n="hand"]');
+  if (n && cards != null) n.textContent = cards ? String(cards) : '';
+}
+// The hand stays in sight at the foot of the page: its row of cards, folded or not. What else the
+// hand's section draws (cards shown, objectives…) goes under it, in the page's flow.
+export function shellHand(sec) {
+  if (!shellOn() || !sec) return;
+  const tail = shell.querySelector('.tm-hand-tail');
+  const dock = sec.querySelector(':scope > .tm-dock');
+  const box = shell.querySelector('.tm-shell-hand');
+  box.classList.toggle('is-dock', !!dock);
+  if (!dock) return;
+  [...sec.children].forEach((n, i) => {
+    if (n === dock || n.id === 'hand-error' || n.classList.contains('section-title')) return;
+    if (i === 0) return;
+    tail.appendChild(n);
+  });
+  const head = sec.querySelector(':scope > .section-title');
+  if (head && !head.querySelector('.tm-hand-fold')) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn-ghost btn-sm tm-hand-fold'; b.title = 'Fold or unfold your hand';
+    const paint = () => { const f = document.body.classList.contains('tm-hand-folded'); b.textContent = f ? '▴' : '▾'; b.setAttribute('aria-expanded', f ? 'false' : 'true'); };
+    b.addEventListener('click', () => {
+      const f = document.body.classList.toggle('tm-hand-folded');
+      try { localStorage.setItem(FOLD_KEY, f ? '1' : '0'); } catch (_) { /* private mode */ }
+      paint();
+    });
+    paint();
+    head.prepend(b);
+  }
+  shellMine(document.body.classList.contains('tm-my-move'), dock.querySelectorAll('.tm-dock-card').length);
+}
+const FOLD_KEY = 'castle-hand-folded';
+export function shellHandClear() { shell?.querySelector('.tm-hand-tail')?.replaceChildren(); }
+export const shellHandTail = () => (shellOn() ? shell.querySelector('.tm-shell-hand.is-dock ~ .tm-hand-tail') : null);
+
+// The whole screen for the table: the site's header, the game's head and the footer go away and
+// the map, the panel, the hand and the journal stay (only the map had it, and what the game
+// asked was then out of sight). Esc, or the button again, brings the page back.
+export function shellFullScreen(on) {
+  const cls = document.body.classList, was = cls.contains('tm-table-mode');
+  const want = on == null ? !was : !!on;
+  if (want === was) return;
+  cls.toggle('tm-table-mode', want);
+  const d = document, el = d.documentElement;
+  try {
+    if (want) { const p = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); p?.catch?.(() => {}); }
+    else if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  } catch (_) { /* no Fullscreen API (iPhone): the page alone fills the window */ }
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && document.body.classList.contains('tm-table-mode')) shellFullScreen(false);
+});
+
+let obs = [];
+const sizeVar = (el, name) => {
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  const o = new ResizeObserver(() => document.documentElement.style.setProperty(name,
+    `${el.hidden || !el.offsetParent ? 0 : Math.ceil(el.getBoundingClientRect().height)}px`));
+  o.observe(el); obs.push(o);
+};
+
 // Lay the page out for a TM or IE game, or put it back for any other game.
 export function applyTmShell(game) {
   const screen = document.getElementById('screen-game');
@@ -62,7 +155,12 @@ export function applyTmShell(game) {
   if (shell && shellCode !== code) {           // another game, or one of another kind
     restore(); shell.remove(); shell = null; shellCode = null;
     if (tabsObs) { tabsObs.disconnect(); tabsObs = null; }
+    obs.forEach(o => o.disconnect()); obs = [];
     document.getElementById('tm-pills')?.remove();
+    document.getElementById('tm-phone-nav')?.remove();
+    document.getElementById('tm-tools')?.remove();
+    document.body.classList.remove('tm-my-move', 'tm-hand-folded');
+    shellSheet(null); shellFullScreen(false);
   }
   if (!cfg) {
     document.getElementById('tm-pills')?.remove();
@@ -77,39 +175,34 @@ export function applyTmShell(game) {
   shell.id = 'tm-shell';
   shell.className = 'tm-shell-grid';
   shell.innerHTML = `<div class="tm-shell-main"></div>
-    <aside class="tm-shell-side" aria-label="Your impulse and the journal"></aside>`;
+    <aside class="tm-shell-side" aria-label="Your impulse and the journal">
+      <section id="tm-now" class="tm-now" aria-label="What to do now"></section>
+      <section class="tm-side-journal" aria-label="Journal"></section>
+    </aside>`;
   tabs.parentNode.insertBefore(shell, tabs);
   const main = shell.querySelector('.tm-shell-main'), side = shell.querySelector('.tm-shell-side');
-  // the side column scrolls on its own (the owner, 22 Dec 2026: "it needs a scroll"): a
-  // visible bar, and a "more below" fade with a button while there is more under it
-  const more0 = document.createElement('button');
-  more0.type = 'button';
-  more0.className = 'tm-side-more';
-  more0.textContent = 'More below ↓';
-  more0.addEventListener('click', () => side.scrollBy({ top: side.clientHeight * 0.8, behavior: 'smooth' }));
-  const mark = () => {
-    const left = side.scrollHeight - side.clientHeight - side.scrollTop;
-    side.classList.toggle('has-more', left > 8);
-  };
-  side.addEventListener('scroll', mark, { passive: true });
-  window.addEventListener('resize', mark);
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(mark).observe(side);
-  if (typeof MutationObserver !== 'undefined') new MutationObserver(() => requestAnimationFrame(mark)).observe(side, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+  const now = shell.querySelector('#tm-now'), jour = shell.querySelector('.tm-side-journal');
   const [left, center, right] = layout.children;
   move(tabs, main);
+  // the panels of the phases that ask something: beside the map, not under it
+  ['diplomacy-section', 'tm-dipl-section', 'tm-esp-section', 'headlines-section', 'tm-spring-section']
+    .forEach(id => move(document.getElementById(id), now));
   const hand = document.createElement('div');
   hand.className = 'tm-shell-hand';
   main.appendChild(hand);
   move(left, hand);
+  const tail = document.createElement('div');
+  tail.className = 'tm-hand-tail';
+  main.appendChild(tail);
   // the actions of the impulse: tm-map.js draws them into #tm-impulse wherever it is
   // (IE: castle-app.js renderIEPanels puts ie-impulse.js's panel into #ie-impulse)
   const imp = document.getElementById(cfg.impulse);
-  if (imp) move(imp, side);
+  if (imp) move(imp, now);
   else {                               // created here: it goes away with the layout
     const n = document.createElement('div'); n.id = cfg.impulse; n.className = 'tm-tool text-sm'; n.hidden = true;
-    side.appendChild(n);
+    now.appendChild(n);
   }
-  move(center, side);
+  move(center, jour);
   // the players' table and the game's facts, folded at the foot of the side column
   const more = document.createElement('details');
   more.className = 'tm-shell-more';
@@ -117,16 +210,23 @@ export function applyTmShell(game) {
   side.appendChild(more);
   move(document.getElementById('game-players-section'), more);
   move(right, more);
-  side.appendChild(more0);              // last: it sticks to the column's foot
-  requestAnimationFrame(mark);
-  // the boards' row and the side column stick under the top bar, whatever its height
-  const bar = document.getElementById('tm-waiting-bar');
-  if (bar && !bar._tmObs && typeof ResizeObserver !== 'undefined') {
-    bar._tmObs = new ResizeObserver(() => {
-      document.documentElement.style.setProperty('--tm-bar-h', `${bar.hidden ? 0 : Math.ceil(bar.getBoundingClientRect().height)}px`);
-    });
-    bar._tmObs.observe(bar);
-  }
+  // the narrow layout's bar at the foot
+  const nav = document.createElement('nav');
+  nav.id = 'tm-phone-nav'; nav.className = 'tm-phone-nav'; nav.setAttribute('aria-label', 'Parts of the table');
+  nav.innerHTML = [['', '🗺', 'Map'], ['now', '⏳', 'Now'], ['hand', '🂠', 'Hand'], ['journal', '📖', 'Journal']].map(([k, i, l]) =>
+    `<button type="button" data-sheet="${k}"><span class="tm-nav-i" aria-hidden="true">${i}</span><span>${l}</span><span class="tm-nav-n" data-n="${k}"></span></button>`).join('');
+  nav.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sheet]'); if (!b) return;
+    const k = b.dataset.sheet;
+    if (!k) { document.querySelector(`#${cfg.tabs} .pip-tab[data-tab="map"]`)?.click(); shellSheet(null); return; }
+    shellSheet(document.body.dataset.tmSheet === k ? null : k);
+  });
+  document.body.appendChild(nav);
+  shellSheet(null);
+  try { document.body.classList.toggle('tm-hand-folded', localStorage.getItem(FOLD_KEY) === '1'); } catch (_) { /* private mode */ }
+  // the map takes the height that the bar, the boards' row and the hand leave it (castle.css)
+  sizeVar(document.getElementById('tm-waiting-bar'), '--tm-bar-h');
+  sizeVar(hand, '--tm-hand-h');
   // IE: ie-map.js shows its tabs itself; the "Back to map" button follows the tab shown
   if (code === 'ie' && typeof MutationObserver !== 'undefined') {
     const sync = () => {
@@ -151,6 +251,34 @@ export function applyTmShell(game) {
   requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }
 
+// TM's tools, out of the map's way: what is not of every impulse (when CASTLE stops for your
+// response cards, passage, the force pool, the moderator's switches). A button in the boards'
+// row opens them; tm-map.js draws them into #tm-tools-body.
+export function toolsHost() {
+  if (!shellOn() || shellCode !== 'tm') return null;
+  let box = document.getElementById('tm-tools');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'tm-tools'; box.className = 'tm-tools'; box.hidden = true;
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Tools');
+    box.innerHTML = '<div class="tm-tools-head"><strong>⚙ Tools</strong><button type="button" class="btn-ghost btn-sm" data-x title="Close">✕</button></div><div id="tm-tools-body"></div>';
+    box.querySelector('[data-x]').addEventListener('click', () => showTools(false));
+    shell.appendChild(box);
+  }
+  return box.querySelector('#tm-tools-body');
+}
+export function showTools(on) {
+  const box = document.getElementById('tm-tools');
+  if (!box) return;
+  box.hidden = on == null ? !box.hidden : !on;
+  document.querySelector('.tm-tools-btn')?.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+}
+document.addEventListener('click', (e) => {
+  const box = document.getElementById('tm-tools');
+  if (!box || box.hidden || !(e.target instanceof Element) || !e.target.isConnected) return;
+  if (!e.target.closest('#tm-tools, .tm-tools-btn, .overlay, .castle-choice-back')) showTools(false);
+});
+
 // The board row above the big area: "← Back to map" while another board is shown.
 export function tmShellTab(name) {
   const bar = document.querySelector(`#${(GAMES[shellCode] || GAMES.tm).tabs} .pip-tabbar`);
@@ -166,14 +294,26 @@ export function tmShellTab(name) {
     bar.appendChild(back);
   }
   back.hidden = name === 'map';
+  if (shellCode === 'tm' && !bar.querySelector('.tm-tools-btn')) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn-ghost btn-sm tm-tools-btn'; b.textContent = '⚙ Tools';
+    b.title = 'Response cards, orders ahead, passage, the force pool';
+    b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', () => { toolsHost(); showTools(); });
+    bar.appendChild(b);
+  }
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !document.body.classList.contains('tm-shell-on')) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   if (document.querySelector('.castle-choice-back, .overlay:not([hidden]), .modal-overlay:not([hidden])')) return;
+  const tools = document.getElementById('tm-tools');
+  if (tools && !tools.hidden) { showTools(false); return; }
+  if (document.body.dataset.tmSheet) { shellSheet(null); return; }
   const back = document.querySelector('#tm-shell .tm-back-map');
-  if (back && !back.hidden) back.click();
+  if (back && !back.hidden) { back.click(); return; }
+  if (document.body.classList.contains('tm-table-mode')) shellFullScreen(false);
 });
 
 // The powers in impulse order in the masthead: VP (a click opens that power's board

@@ -10,6 +10,7 @@
 //
 // A game without `ie_seq` keeps a hidden top bar and the pills without "acting now".
 // The page passes in what it owns (ctx): the API, the seat, the dialogs and the cue.
+import { shellShow } from './tm-shell.js?v=6';
 
 const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
 const NAME = { germany: 'Germany', uk: 'the UK', france: 'France', austria: 'Austria-Hungary', russia: 'Russia',
@@ -40,7 +41,7 @@ export function ieShowDisplay(power) {
 // To the impulse's panel in the side column (or the hand), flashed as TM's tmGoTo does.
 export function ieGoTo(id) {
   const el = document.getElementById(id);
-  if (!el || el.hidden) return;
+  if (!el || el.hidden || shellShow(el)) return;      // in the side column, or its sheet on a phone (tm-shell.js)
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   el.classList.add('tm-flash');
   setTimeout(() => el.classList.remove('tm-flash'), 2200);

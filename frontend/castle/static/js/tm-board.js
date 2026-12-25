@@ -238,6 +238,20 @@
     }
     drawMarkers(opts.markers || []);
 
+    // a veil over the map with a hole at each place that may be chosen
+    let _dimN = 0;
+    function dim(ids) {
+      sel.querySelectorAll('.tm-dim, mask').forEach(e => e.remove());
+      const ps = (ids || []).map(id => P[id]).filter(Boolean);
+      if (!ps.length) return;
+      const id = `tm-dim-${++_dimN}`, [x, y, w, h] = vb.split(/\s+/).map(Number);
+      const m = svg('mask', { id, maskUnits: 'userSpaceOnUse', x, y, width: w, height: h }, sel);
+      svg('rect', { x, y, width: w, height: h, fill: '#fff' }, m);
+      ps.forEach(p => p.kind === 'box' ? svg('rect', { x: p.x - p.w / 2 - 8, y: p.y - p.h / 2 - 8, width: p.w + 16, height: p.h + 16, rx: 12, fill: '#000' }, m)
+        : svg('circle', { cx: p.x, cy: p.kind === 'sea' ? p.y + 90 : p.y, r: (p.r || 60) + 40, fill: '#000' }, m));
+      const r = svg('rect', { x, y, width: w, height: h, class: 'tm-dim', mask: `url(#${id})` }, sel);
+      sel.prepend(m, r);
+    }
     function highlight(ids, cls) {
       sel.querySelectorAll('.' + cls).forEach(e => e.remove());
       (ids || []).forEach(id => {
@@ -263,7 +277,8 @@
       setMarkers: drawMarkers,
       select: (id) => highlight(id ? [id] : [], 'tm-sel'),
       // fight: the lit places where the move starts a battle, a siege or a naval combat (a second ring)
-      targets: (ids, fight) => { highlight(ids, 'tm-target'); highlight(fight || [], 'tm-target-fight'); },
+      // the rest of the map dims while there is a place to choose (not when only peeking at them)
+      targets: (ids, fight, o) => { dim((o && o.peek) ? [] : ids); highlight(ids, 'tm-target'); highlight(fight || [], 'tm-target-fight'); },
       focus: (id) => { const p = P[id]; if (p) ctrl.centerOn(p.x, p.y); },
       place: (id) => P[id],
       artOf: (m) => artOf(def, m),
