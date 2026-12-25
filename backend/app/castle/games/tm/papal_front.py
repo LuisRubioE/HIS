@@ -38,8 +38,10 @@ def _ally(gv) -> Optional[str]:
 
 
 def at_war_with_papacy(gv, player: Optional[str]) -> bool:
+    """The Muslim always is ("start all scenarios at war against the Papacy and those wars can never
+    be ended", 21.7), and the chart has no box to say so."""
     from . import diplomacy as DIP
-    return bool(player) and DIP.relation(gv, player, "papacy") == "war"
+    return player == "muslim" or bool(player) and DIP.relation(gv, player, "papacy") == "war"
 
 
 def _player(gv, q: Optional[str]) -> Optional[str]:

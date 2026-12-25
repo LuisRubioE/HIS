@@ -174,7 +174,8 @@ def _nao_settlement_block(gv: dict, ms: list, to: str, picks: list) -> Optional[
     owner = FACTION_POWER.get((colonies.get(to) or {}).get("owner"))
     if not owner:
         return f"{place_name(to)} has no owner: found the settlement first."
-    if any(_nao(p["item"].get("id")).get("power") != owner for p in picks):
+    from . import exploration as XP                    # a boarded Nao is its captor's (TM-049)
+    if any(XP.controller(gv, p["item"].get("id")) != (colonies.get(to) or {}).get("owner") for p in picks):
         return f"Only {power_name(owner)}'s Naos may go to {place_name(to)}, its settlement."
     if len(picks) > 1 or any(m.get("kind") == "nao" and m.get("space") == to for m in ms):
         return "A settlement holds at most one Nao (18.7)."
