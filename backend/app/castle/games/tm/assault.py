@@ -150,6 +150,17 @@ def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: 
     return [r if r["ok"] or r["code"] not in UNMET else dict(r, text=UNMET[r["code"]]) for r in out]
 
 
+def _beltranejos_assaults(gv, turn, impulse: int) -> list:
+    """The spaces the Beltranejos assaulted in this impulse after the Peace of Alcaçovas, in order (20.4)."""
+    x = gv.get("tm_beltranejos_assaults") or {}
+    return list(x.get("spaces") or []) if (x.get("turn"), x.get("impulse")) == (turn, impulse) else []
+
+
+def _extended(gv, turn) -> bool:
+    from .impulses import impulse_of
+    return bool((impulse_of(gv.get("tm_impulse"), turn) or {}).get("extensions"))
+
+
 def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: int) -> List[dict]:
     out = []
     siege = SG.sieges(gv).get(sid)
@@ -158,14 +169,19 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
     ok = bool(siege) and (siege.get("besieger") == player or E.guanches(powers) and "guanche" in (siege.get("powers") or []))
     out.append({"code": "siege", "ok": ok or alcacovas, "refuse": True,
                 "text": "the space must be under siege by this power (15.1)"})
+    repeats = _beltranejos_assaults(gv, turn, impulse) if alcacovas else []
     guanche = set(powers) <= {"guanche"}           # 15.1, 21.8: the Guanches assault without a siege first
     if siege:
         new_turn = siege.get("turn") != turn
         later = new_turn or impulse > int(siege.get("since_impulse") or 0)
         out.append({"code": "previous", "ok": later or alcacovas or morisco or guanche, "refuse": False, "hard": True,
                     "text": "not in the same impulse in which the siege began (15.1)"})
-        done = impulse in (siege.get("assaults") or []) and siege.get("assault_turn") == turn
-        out.append({"code": "once", "ok": not done or alcacovas, "refuse": False, "hard": True,
+    done = bool(siege) and impulse in (siege.get("assaults") or []) and siege.get("assault_turn") == turn or sid in repeats
+    if siege or done:
+        # 20.4: extended with a resource, the Home card's impulse lets the Beltranejos repeat one
+        # assault, on a single space of those they assaulted in it
+        again = alcacovas and _extended(gv, turn) and len(repeats) == len(set(repeats))
+        out.append({"code": "once", "ok": not done or again, "refuse": False, "hard": True,
                     "text": "one assault per space per impulse (15.1)"})
     out.append({"code": "loc", "ok": guanche or has_loc(gv, turn, powers, sid), "refuse": False,   # 21.8: they need none
                 "text": "a line of communication to the space (12.1)"})
@@ -193,7 +209,8 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
                     "text": "no assault on Seville while the besieged power controls Jerez, unless with Treachery (16.8)"})
     units, leaders = E.picked(gv, sid, picks)
     from .movecheck import formation_problem           # the same 5.1 as a move (PR 5)
-    why = formation_problem(units, leaders) if units else None
+    why = (formation_problem(units, leaders) or sp.entry_problem(
+        gv, sid, sid, {E._power(m) for m in units}, [m.get("id") for m in leaders])) if units else None              # 20.5: the split crowns
     out.append({"code": "formation", "ok": why is None, "refuse": False, "hard": True,
                 "text": f"a single formation: {why}" if why else "a single formation (5.1)"})
     out.append({"code": "units", "ok": bool(units), "refuse": True, "text": "land units to assault with"})
@@ -336,6 +353,9 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
     if sid in s:
         s[sid] = dict(s[sid], assaults=list(s[sid].get("assaults") or []) + [impulse], assault_turn=turn)
         gv = dict(gv, tm_sieges=s)
+    if gv.get("peace_alcacovas") and set(powers) <= {"beltranejos"}:                # 20.4, the one repeated
+        gv = dict(gv, tm_beltranejos_assaults={"turn": turn, "impulse": impulse,
+                                               "spaces": _beltranejos_assaults(gv, turn, impulse) + [sid]})
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_assault_start", {"id": st["id"], "player": player, "place": mv.place_name(sid),
                                   "what": E.describe(gv, sid, picks), "warnings": warn,

@@ -53,6 +53,8 @@ def test_the_mesta_roll_needs_two_militias_in_brittany_once_a_turn():
     gv["tm_markers"].append({"kind": "unit", "space": "war_brittany", "ctype": "castile.inf.1", "face": "M", "v": 1})
     assert "two militias" in X.mesta_problem(gv, 1)
     gv["tm_markers"].append({"kind": "unit", "space": "war_brittany", "ctype": "castile.inf.1", "face": "M", "v": 1})
+    assert "is over" in X.mesta_problem(gv, 1)                                      # 20.9: no Breton left, no war
+    gv["tm_markers"].append({"kind": "unit", "space": "war_brittany", "ctype": "independent.reg.2-1", "v": 1})
     assert X.mesta_problem(gv, 1) is None
     assert "once a turn" in X.mesta_problem(dict(gv, **{X.MESTA_KEY: 1}), 1)
 
@@ -97,7 +99,8 @@ def test_the_leader_goes_and_the_impulse_ends(new_game, player_api, db):
 
 
 def test_the_extra_mesta_roll(new_game, player_api, db):
-    mil = [{"kind": "unit", "space": "war_brittany", "ctype": "castile.inf.2", "face": "M", "v": 2}]
+    mil = [{"kind": "unit", "space": "war_brittany", "ctype": "castile.inf.2", "face": "M", "v": 2},
+           {"kind": "unit", "space": "war_brittany", "ctype": "independent.reg.2-1", "v": 1}]
     gid = _game(new_game, db, mil)
     sp = player_api("p3")
     assert sp("GET", f"/games/{gid}/tm/spain-extend").json()["mesta"]["ok"]

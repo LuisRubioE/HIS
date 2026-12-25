@@ -1012,6 +1012,9 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         mover_units, _ml = picked(gv, st["from"], st["picks"])
         if not units and not leaders:
             raise Refused("Nothing to intercept with")
+        why = sp.entry_problem(gv, ctx["space"], st["to"], {_power(m) for m in units}, [m.get("id") for m in leaders])
+        if why:
+            raise Refused(f"{mv.place_name(st['to'])}: {why}")
         limit, _b = sp.formation_limit(leaders, units)
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
         dice = port.roll(2, f"TM 13.2 interception into {mv.place_name(st['to'])}")

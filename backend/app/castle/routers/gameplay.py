@@ -596,13 +596,13 @@ def advance_turn(
                 )
 
     try:
-        deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
+        res = deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
     db.refresh(game)
     return {
-        "message": "Turn advanced",
+        "message": (res or {}).get("why") or "Turn advanced",
         "game_status": game.status,
         "current_turn": game.current_turn,
     }
@@ -1888,6 +1888,10 @@ def _tm_enforce_box_move(game, user, data) -> None:
         if place in _TM_SERVER_BOXES or str(place or "").startswith("dungeon."):
             raise HTTPException(400, f"{tm_moves.place_name(place)}: its counters are moved by the server "
                                      f"or by the moderator, not by a player's move")
+    from ..games.tm import foreign_war as tm_fw
+    why = tm_fw.card_move_problem(game.game_variables or {}, data.from_, data.to, [p for p in data.picks if isinstance(p, dict)])
+    if why:
+        raise HTTPException(400, why)
     # 16.1: "Only Naos can move between Ocean Zones", and Ocean Zone 1 is adjacent to the
     # Built Naos box; squadrons reach an Ocean Zone only as escorts (the Send Naval Escort
     # action, the Spring's Naval Escort Segment), never by a move (the audit of 16 Dec 2026
@@ -3283,7 +3287,7 @@ def tm_barcelona(
     rep = {"mode": data.mode, "turn": turn}
     if data.mode == "a":
         _tm_treaty_window(db, game, "The Treaty of Barcelona")
-        new_gv = tm_ev.barcelona_apply(dict(gv), turn, rep)
+        new_gv = tm_ev.barcelona_apply(dict(gv), turn, rep, by_event=False)
         deck_engine._tm_save_gv(db, game, new_gv)
     elif data.mode == "c":
         st = tm_spring.state(game)
@@ -3304,7 +3308,7 @@ def tm_barcelona(
             if data.resource:
                 res = [i for i in db.query(castle_models.CastleGameCardInstance).filter(
                     castle_models.CastleGameCardInstance.game_id == game.id,
-                    castle_castle_models.CastleGameCardInstance.state == "in_hand",
+                    castle_models.CastleGameCardInstance.state == "in_hand",
                     castle_models.CastleGameCardInstance.held_by_player_id == fr.id,
                     castle_models.CastleGameCardInstance.deck_type.in_(("naval", "caravan"))).all()
                     if not deck_engine._is_home(i.card)]

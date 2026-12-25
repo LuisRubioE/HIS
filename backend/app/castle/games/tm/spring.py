@@ -224,6 +224,33 @@ MULTI = {"ferdinand": {"castile", "aragon"},
 COMPANION = {"castile": "aragon", "aragon": "castile", "france": "catalonia",
              "north_africa": "nasrid", "nasrid": "north_africa", "portugal": "beltranejos",
              "beltranejos": "portugal", "catalonia": "france"}
+
+
+def split_crown(gv) -> bool:
+    """20.5: between Isabella Dies, Crown of Castile Split and Cardinal Cisneros Regent."""
+    return (((gv or {}).get("rulers") or {}).get("spain")) == "ferdinand_ii"
+
+
+def entry_problem(gv, frm: str, to: str, powers, leaders, crown_of_aragon: bool = False) -> Optional[str]:
+    """Why units of these powers, with these leaders, may not go together from frm to to
+    (frm == to: act there together) whoever holds it, or None: 20.8 (the French leaders in Catalonia) and 20.5 (Castile and
+    Aragon after Isabella's death). The Crown of Aragon event (TM-007) takes Castilians to Italy."""
+    d = _d()
+    sp = d["spaces"].get(to) or {}
+    zone = lambda s: (d["spaces"].get(s) or {}).get("zone")
+    if frm != to and "catalonia" in (sp.get("home"), sp.get("home2")) and not (gv or {}).get("catalans_surrender") \
+            and any((d["leaders"].get(l) or {}).get("power") == "france" and l != "anjou" for l in leaders):
+        return "until Catalonia surrenders no French leader other than Anjou may enter Catalan home spaces (20.8)"
+    if split_crown(gv):
+        if {"castile", "aragon"} <= set(powers) \
+                and not ("gran_capitan" in leaders and {zone(frm), zone(to)} <= {"Italy", "Sicily"}):
+            return ("until Cardinal Cisneros is Regent, Castile and Aragon form one formation only in Italy or Sicily, "
+                    "under the Great Captain (20.5)")
+        if "castile" in powers and zone(to) == "Italy" and zone(frm) != "Italy" and not crown_of_aragon:
+            return "until Cardinal Cisneros is Regent, Castilian units go to Italy only with the event Crown of Aragon (20.5)"
+    return None
+
+
 _NO_COMBINE = {"ferdinand", "ferdinand_aragon", "gran_capitan"}   # Ferdinand and the Great Captain never add up
 
 
@@ -869,6 +896,10 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
     dests = event_destinations(game, power, origin, n, **privileges)
     if dest not in dests:
         raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)} by these rules")
+    why = entry_problem(game.game_variables, origin, dest, {c.split("|")[0] for c in amounts}, lids,
+                        crown_of_aragon=bool(privileges.get("med_chain")))       # TM-007's own privilege
+    if why:
+        raise ValueError(f"{nm(dest)}: {why}")
     for cls, k in amounts.items():
         tot = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == origin and _cls(m) == cls)
         here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == dest and _cls(m) == cls)
@@ -1113,6 +1144,9 @@ def _check_plan(game, st, player: str, plan: dict, ms: list) -> dict:
     dests = destinations(game, power, origin, n, warprep=wp_on)
     if dest not in dests:
         raise ValueError(f"{NAMES.get(power, power)}: {nm(dest)} cannot be reached from {nm(origin)}")
+    why = entry_problem(game.game_variables, origin, dest, {c.split("|")[0] for c in amounts}, lids)
+    if why:
+        raise ValueError(f"{NAMES.get(power, power)}, {nm(dest)}: {why}")
     return {"power": power, "origin": origin, "dest": dest, "amounts": amounts, "lids": lids, "n": n,
             "classes": classes, "wp": wp_on, "by_sea": dests.get(dest) == "sea"}
 

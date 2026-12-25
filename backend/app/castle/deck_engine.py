@@ -619,7 +619,9 @@ class _TmBoard:
         return not (sp.get("berber") and self.turn < 4)
 
     def busy(self, box):
-        return any(m.get("space") == box for m in self.markers)
+        """A Foreign War going on: over once no independent unit is left on its card (20.9)."""
+        from .games.tm.foreign_war import independents_left
+        return bool(independents_left(self.gv, box))
 
     def french_holds(self, sid):
         c = self.controller(sid)
@@ -628,6 +630,8 @@ class _TmBoard:
     def noble_level(self, house):
         if house == "navarre" and self.navarre_ally == "france":
             return 5
+        if house == "navarre" and self.controller("pamplona") == "france":
+            return 3                     # 20.7: Pamplona taken (a fortified space: by assault)
         import re
         for m in self.markers:
             if m.get("kind") == "piece" and m.get("type") == "noble_" + house:
@@ -942,6 +946,13 @@ _TM_NASRID_CARDS = [("TM-084", True), ("TM-100", True), ("TM-112", True), ("TM-0
                     ("TM-110", True), ("TM-026", True), ("TM-001", False)]   # TM-026 El Zagal: a Muslim ruler card
 
 
+def tm_na_home_keys(b: _TmBoard) -> list:
+    """The friendly North African home keys the Nasrids may go to (22.1): Algiers too, once
+    the Algiers Regency has made it a Berber home space (20.2)."""
+    keys = _TM_NA_HOME_KEYS + (("algiers",) if (b.gv or {}).get("algiers_regency") else ())
+    return [k for k in keys if b.in_play(k) and b.player_of(b.controller(k)) == "muslim"]
+
+
 def tm_nasrid_optional(b: _TmBoard) -> bool:
     """Spain holds Granada and one other Nasrid key, and the Nasrids still hold one."""
     spanish = lambda k: b.player_of(b.controller(k)) == "spain"
@@ -1040,9 +1051,9 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
 
 def tm_nasrid_evacuation_done(db: Session, game: models.CastleGame, key: str,
                               user_id: Optional[int], user_name: str) -> dict:
-    """The Muslim player has moved up to four Nasrid land units to a North
-    African home key: every other Nasrid unit leaves the game; Boabdil goes to
-    that key unless he is a captive."""
+    """The Muslim player has moved up to four Nasrid regulars or cavalry to one friendly
+    North African home key: every other Nasrid unit leaves the game; Boabdil goes to
+    that key unless he is a captive. (With no friendly key, nobody has where to go.)"""
     gv = dict(game.game_variables or {})
     ev = gv.get("tm_nasrid_evacuation")
     if not ev:
@@ -1050,23 +1061,27 @@ def tm_nasrid_evacuation_done(db: Session, game: models.CastleGame, key: str,
     from .games.tm import events as _tev
     if _tev.surrender_hold(gv):
         raise ValueError("Answer the form of the Nasrid surrender on the map (22.1)")
-    if key not in _TM_NA_HOME_KEYS:
-        raise ValueError("Choose a North African home key")
+    keys = tm_na_home_keys(_TmBoard(game, game.current_turn or 1))
+    if key not in (keys or _TM_NA_HOME_KEYS):
+        raise ValueError("Choose a friendly North African home key (22.1)")
     d = _tm_board_def()
     ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
     nas = lambda m: m.get("kind") == "unit" and _tm_power_of_marker(d, m) == "nasrid"
-    land = lambda m: (d["catalog"].get(m.get("ctype")) or {}).get("unit") in ("inf", "cav")
-    kept = [m for m in ms if nas(m) and land(m) and m.get("space") in _TM_NA_HOME_KEYS]
+    unit = lambda m: (d["catalog"].get(m.get("ctype")) or {}).get("unit")
+    may = lambda m: unit(m) == "cav" or unit(m) == "inf" and _tm_face(m) != "M"        # 22.1: regulars or cavalry
+    kept = [m for m in ms if keys and nas(m) and may(m) and m.get("space") == key]
     strength = sum(int(m.get("v") or 0) for m in kept)
     if strength > 4:
-        raise ValueError(f"{strength} Nasrid land units stand in North African home keys: four at most may go there")
+        raise ValueError(f"{strength} Nasrid regulars and cavalry stand in that key: four at most may go there (22.1)")
     removed = [m for m in ms if nas(m) and m not in kept]
     ms = [m for m in ms if m not in removed]
     boab = next((m for m in ms if m.get("kind") == "leader" and m.get("id") == "boabdil"), None)
-    if boab is None:
+    if not keys:
+        moved = False
+    elif boab is None:
         ms.append({"kind": "leader", "space": key, "id": "boabdil"})
         moved = True
-    elif not str(boab.get("space") or "").startswith("dungeon.") and boab.get("space") not in _TM_NA_HOME_KEYS:
+    elif not str(boab.get("space") or "").startswith("dungeon.") and boab.get("space") != key:
         boab["space"] = key
         moved = True
     else:
@@ -1398,8 +1413,15 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
         if _tm_beltranejos_beaten(_TmBoard(game, ended)):
             _tm_beltranejos_surrender(db, game, ended, ended, user_id, user_name, why="victory_phase")
         case = _tm_nasrid_case(_TmBoard(game, ended), game.game_variables or {}, ended)
-        if case:
-            _tm_nasrid_surrender(db, game, ended, ended, user_id, user_name, case)
+        if case and _tm_nasrid_surrender(db, game, ended, ended, user_id, user_name, case) \
+                and ((game.game_variables or {}).get("tm_nasrid_evacuation") or {}).get("morisco_keys"):
+            # 22.1: a Nasrid key still held brings a Morisco Uprising "immediately", before the
+            # VP are recorded and the winner looked for (22.4): the turn waits for the Muslim's form
+            from .games.tm import events as _tev
+            from .games.tm.events_db import EventPort as _EvPort
+            _tev.surrender_due(_EvPort(db, game, user_id, user_name))
+            if _tev.surrender_hold(game.game_variables or {}):
+                return None
     gv = dict(game.game_variables or {})
     # 22.3 Nasrid Resistance: Spain −1 VP each Victory Phase from Turn 5 while they hold out
     nres = _tm_victory_rules.nasrid_resistance(gv, ended)
@@ -2661,7 +2683,7 @@ def tm_resources_items(game: models.CastleGame) -> list:
         items.append({"key": "trade:mesta", "kind": "trade", "player": "spain", "label": "Mesta trade",
                       "mods": [[f"LoC to {nm(p)}", 1] for p in loc["ports"]],
                       "mesta_from": loc["from"], "mesta_paths": loc["paths"], "mesta_blocked": bool(loc.get("blocked_start")),
-                      "brittany": any(m.get("space") == "war_brittany" for m in b.markers),
+                      "brittany": b.busy("war_brittany"),
                       "done": st["done"].get("trade:mesta")})
     rp = b.player_of(b.controller("ragusa"))
     if rp in seated:
@@ -9924,6 +9946,10 @@ def _advance_turn(
         _tm_winter_upkeep(db, game, old_turn, user_id, user_name)
         _tm_marriage_phase(db, game, old_turn, user_id, user_name)
         victory = _tm_victory_phase(db, game, old_turn, user_id, user_name)
+        from .games.tm.events import surrender_hold as _surrender_hold
+        hold = _surrender_hold(game.game_variables or {})
+        if hold:                         # the Victory Phase goes on with the next End Turn
+            return {"halted": True, "current_turn": old_turn, "why": hold}
 
     # End-of-turn VP snapshot for the turn that is closing (all game types).
     # Logged before any branch so it covers normal advance, the IE Great War
@@ -12298,6 +12324,11 @@ def advance_turn_manually(
                 raise ValueError("World Tension is at 5: the Crisis roll (23.0) comes before the turn ends "
                                  "(the Crisis box, under the hand)")
             _ie_seq.warn(db, game, user_id, user_name, None, [_ie_seq.CRISIS_DUE])
+    if game.game_type_code == "tm":
+        from .games.tm.events import surrender_hold as _surrender_hold
+        hold = _surrender_hold(game.game_variables or {})
+        if hold:
+            raise ValueError(hold)
     turn = _current_turn(db, game.id)
     return _advance_turn(db, game, user_id, user_name, turn)
 
