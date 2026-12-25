@@ -610,3 +610,18 @@ def dispatch_castle_push(
                 logger.warning("CASTLE push to user_id=%s failed: %s", uid, e)
     except Exception as e:
         logger.exception("CASTLE push dispatcher crashed (swallowed): %s", e)
+
+
+def push_your_move(db: Session, game: castle_models.CastleGame, user_id: int, phase: str, what: str) -> int:
+    """"Your move": to one player the table has begun to wait for, with what it asks
+    (castle/waits.py notify). It rides on the command's transaction, as the others."""
+    def body(tr) -> str:
+        return ": ".join(tr(x) for x in (phase, what) if x)
+
+    def there(lang: str) -> tuple:
+        scopes = i18n.castle_scopes(game.game_type_code)
+        tr = lambda s: i18n.text(lang, s, scopes)
+        return f"{tr('⏳ Your move')} · {game.name}", body(tr)
+
+    return send_push_to_user(db, user_id, title=f"⏳ Your move · {game.name}", body=body(str),
+                             url=f"/castle/games/{game.id}", commit=False, localize=there)

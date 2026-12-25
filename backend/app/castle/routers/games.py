@@ -267,6 +267,30 @@ def _attach_last_activity(db: Session, games: list) -> list:
     return games
 
 
+def _attach_waits(db: Session, games: list, user_id: int) -> list:
+    """Whom each table waits for (castle/waits.py); a failure leaves the list without it."""
+    from .. import waits
+    try:
+        of = waits.of_games(db, games, user_id)
+    except Exception:   # noqa: BLE001
+        logger.exception("CASTLE games list: whom the tables wait for")
+        of = {}
+    for g in games:
+        w = of.get(g.id) or {}
+        g.my_wait, g.waiting_for = w.get("my_wait"), w.get("waiting_for")
+    return games
+
+
+@router.get("/games/waiting")
+def games_waiting(
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The tables that wait for the reader, the longest wait first."""
+    from .. import waits
+    return waits.open_for(db, current_user.id)
+
+
 @router.get("/games", response_model=List[CastleGameOut])
 def list_games(
     db: Session = Depends(get_db),
@@ -291,7 +315,7 @@ def list_games(
         .order_by(castle_models.CastleGame.created_at.desc())
         .all()
     )
-    return _attach_last_activity(db, games)
+    return _attach_waits(db, _attach_last_activity(db, games), current_user.id)
 
 
 @router.get("/games/all", response_model=List[CastleGameOut])

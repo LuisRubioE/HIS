@@ -629,12 +629,19 @@ def _before_commit(session: Session) -> None:
                 logger.exception("CASTLE undo recipes not pruned (game %s)", ctx.game_id)
         # The moderator's clocks: whom the table waits for now (castle/waits.py)
         if ctx.row_id is not None and clocks_enabled():
+            begun = []
             try:
                 with session.begin_nested():
                     from . import waits
-                    waits.update(session, ctx.game_id)
+                    begun = waits.update(session, ctx.game_id)
             except Exception:  # noqa: BLE001
                 logger.exception("CASTLE clocks not updated (game %s)", ctx.game_id)
+            if begun:          # "Your move", to whom it now waits for; its failure is its own
+                try:
+                    with session.begin_nested():
+                        waits.notify(session, ctx.game_id, begun, ctx.actor_user_id)
+                except Exception:  # noqa: BLE001
+                    logger.exception("CASTLE: your-move push not sent (game %s)", ctx.game_id)
     finally:
         ctx.finalizing = False
 

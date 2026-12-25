@@ -345,6 +345,7 @@ const CastleAPI = {
   async searchUsers(q = '')          { return _request('GET', `/users?q=${encodeURIComponent(q)}`); },
 
   async listGames()                  { return _request('GET', '/games'); },
+  async gamesWaiting()               { return _request('GET', '/games/waiting'); },   // the tables that wait for me
   async listAllGames()               { return _request('GET', '/games/all'); },
   async getGame(id)                  { return _request('GET', `/games/${id}`); },
   // Cheap fingerprint of the game for auto-refresh (same as getGame().sync_token).

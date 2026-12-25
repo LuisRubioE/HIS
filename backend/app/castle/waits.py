@@ -7,14 +7,18 @@ one row per faction and stretch of waiting (castle_waits): it opens when the
 faction starts being waited for and closes when it no longer is. When several
 are waited for at once (the Headline cards, the negotiation) each one's clock
 runs. The moderator, when waited for, has a row too; a moment whose waiting is
-private (a response window) or belongs to nobody has none.
+private (a response window, a moment for response cards) has a row marked PRIVATE,
+which the moderator's clocks leave out and only its own player ever reads.
+
+The same rows say, in My Games, which tables wait for a member (mine, below), and a
+player who starts being waited for gets a push of their own (notify; 25 Dec 2026).
 
 Not game state: no fingerprint, no undo (the time spent was spent), no replay.
 Never blocks the game: any failure here is logged and forgotten.
 """
 import logging
 from datetime import datetime, timezone
-from typing import Callable, Dict, Optional
+from typing import Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -53,24 +57,166 @@ def waiting_now(db: Session, game) -> Optional[dict]:
         sp.rollback()
 
 
-def update(db: Session, game_id: int, now: Optional[datetime] = None) -> None:
+# The phase of a private row: "private:Battle". Nobody but its player learns of it.
+PRIVATE = "private:"
+
+
+def is_private(row) -> bool:
+    return (row.phase or "").startswith(PRIVATE)
+
+
+def private_now(game) -> List[dict]:
+    """[{"faction", "phase", "what"}] of the waiting nobody else may see: an open card window
+    of a battle and the moment for response cards round an impulse (games/tm/windows.py).
+    Only the game's variables are read."""
+    if game.game_type_code != "tm" or game.status != "active":
+        return []
+    from .deck_engine import tm_gate
+    from .games.tm import engagement as _eng, events as _tev, impulses as _imp, windows as _W
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    if _tev.pending(gv):
+        return []
+    eng = _eng.state(gv)
+    if eng:
+        return ([{"faction": f, "phase": "Battle", "what": "an answer in the battle panel"} for f in eng.get("waiting") or []]
+                if _W.is_window(eng) else [])
+    g = tm_gate(gv, turn)
+    if not g:
+        return []
+    what = (f"response cards after {_imp.label(g['next'])}'s last action" if g.get("kind") == "action"
+            else f"response cards before {_imp.label(g['next'])}'s impulse begins")
+    return [{"faction": f, "phase": "Action Phase", "what": what} for f in g.get("waiting") or []]
+
+
+def update(db: Session, game_id: int, now: Optional[datetime] = None) -> List[dict]:
+    """Opens and closes the rows; the waits that begin now: [{"faction", "phase", "what"}]."""
     game = db.get(m.CastleGame, game_id)
     if game is None or game.game_type_code not in WAITING:
-        return
+        return []
     now = now or datetime.now(timezone.utc)
-    w = waiting_now(db, game) if game.status == "active" else None
+    w = (waiting_now(db, game) if game.status == "active" else None) or {}
     game = db.get(m.CastleGame, game_id)            # the savepoint's rollback expired it
-    who = {f for f in ((w or {}).get("who") or []) if isinstance(f, str) and f}
-    open_rows = db.query(m.CastleWait).filter(m.CastleWait.game_id == game_id, m.CastleWait.ended_at.is_(None)).all()
-    have = {r.faction for r in open_rows}
-    for r in open_rows:
-        if r.faction not in who:
+    phase, what = (w.get("phase") or "")[:40] or None, (w.get("what") or "")[:200] or None
+    who = {f for f in (w.get("who") or []) if isinstance(f, str) and f}
+    hidden = {p["faction"]: p for p in private_now(game) if p["faction"] not in who}
+    begun: List[dict] = []
+    rows = db.query(m.CastleWait).filter(m.CastleWait.game_id == game_id, m.CastleWait.ended_at.is_(None)).all()
+    have, have_hidden = set(), set()
+    for r in rows:
+        if is_private(r):
+            if r.faction in hidden and r.phase == (PRIVATE + hidden[r.faction]["phase"])[:40]:
+                have_hidden.add(r.faction)
+            else:
+                r.ended_at = now
+        elif r.faction in who:
+            have.add(r.faction)
+            # what is asked now, of the same wait ("a card, or a pass", then "the rest of the
+            # impulse"). IE's rows keep their phase: the negotiation's time is read from it.
+            if (r.phase or None) == phase or game.game_type_code == "tm":
+                if (r.phase, r.what) != (phase, what):
+                    r.phase, r.what = phase, what
+        else:
             r.ended_at = now
     for f in sorted(who - have):
-        db.add(m.CastleWait(game_id=game_id, faction=f[:30], phase=((w or {}).get("phase") or "")[:40] or None,
-                            what=((w or {}).get("what") or "")[:200] or None, turn=game.current_turn,
-                            started_at=now))
+        db.add(m.CastleWait(game_id=game_id, faction=f[:30], phase=phase, what=what, turn=game.current_turn, started_at=now))
+        begun.append({"faction": f, "phase": phase, "what": what})
+    for f in sorted(set(hidden) - have_hidden):
+        p = hidden[f]
+        db.add(m.CastleWait(game_id=game_id, faction=f[:30], phase=(PRIVATE + p["phase"])[:40], what=p["what"][:200],
+                            turn=game.current_turn, started_at=now))
+        begun.append(dict(p))
     db.flush()
+    return begun
+
+
+def notify(db: Session, game_id: int, begun: List[dict], actor_user_id: Optional[int] = None) -> None:
+    """A push of their own to each player the table starts to wait for: once a wait, and never
+    to whoever made the move that brought it round to themselves. Private windows too: it
+    goes to that player alone. A game whose end waits for the moderator asks nothing of anyone."""
+    from . import push_dispatcher as _pd
+    if not begun or not _pd.is_configured():
+        return
+    game = db.get(m.CastleGame, game_id)
+    if game is None or game.deleted_at is not None or (game.game_variables or {}).get("castle_end_pending"):
+        return
+    seats = {}
+    for p in game.players:
+        if p.faction and p.user_id and p.user_id != actor_user_id:
+            seats.setdefault(p.faction, p.user_id)
+    told = set()
+    for w in begun:
+        uid = seats.get(w["faction"])
+        if uid and uid not in told:
+            told.add(uid)
+            _pd.push_your_move(db, game, uid, w.get("phase") or "", w.get("what") or "")
+
+
+ENDING = {"phase": "End of the game", "what": "to confirm the end of the game"}
+
+
+def _utc(t: Optional[datetime]) -> Optional[datetime]:
+    return t.replace(tzinfo=timezone.utc) if t is not None and t.tzinfo is None else t
+
+
+FALLBACK_MAX = 6
+
+
+def _as_rows(db: Session, game) -> list:
+    try:
+        w = waiting_now(db, game) or {}
+        found = ([(f, w.get("phase") or "", w.get("what") or "") for f in w.get("who") or [] if f]
+                 + [(p["faction"], PRIVATE + p["phase"], p["what"]) for p in private_now(game)])
+    except Exception:   # noqa: BLE001
+        logger.exception("CASTLE: whom game %s waits for", game.id)
+        return []
+    return [m.CastleWait(faction=f, phase=ph, what=wh) for f, ph, wh in found]
+
+
+def of_games(db: Session, games: list, user_id: int) -> Dict[int, dict]:
+    """{game id: {"my_wait", "waiting_for"}} for the lists of games. my_wait: what the table
+    asks of this member's own seats, and since when, or None; waiting_for: whom it waits for
+    as the top bar of the game tells everybody (never a private window). One query."""
+    live = {g.id: g for g in games if g.game_type_code in WAITING and g.status == "active" and g.deleted_at is None}
+    if not live:
+        return {}
+    rows: Dict[int, list] = {}
+    for r in (db.query(m.CastleWait).filter(m.CastleWait.game_id.in_(list(live)), m.CastleWait.ended_at.is_(None))
+              .order_by(m.CastleWait.started_at)):
+        rows.setdefault(r.game_id, []).append(r)
+    # a table that has not moved since the clocks exist has no rows yet: asked of the game itself
+    # (a few at most; its first command writes them)
+    bare = [gid for gid in live if gid not in rows]
+    if bare:
+        known = {i for (i,) in db.query(m.CastleWait.game_id).filter(m.CastleWait.game_id.in_(bare)).distinct()}
+        for gid in [i for i in bare if i not in known][:FALLBACK_MAX]:
+            rows[gid] = _as_rows(db, live[gid])
+    out = {}
+    for gid, g in live.items():
+        mine = {p.faction for p in g.players if p.user_id == user_id and p.faction}
+        if (g.game_variables or {}).get("castle_end_pending"):
+            out[gid] = {"waiting_for": ["moderator"],
+                        "my_wait": dict(ENDING, factions=["moderator"], since=None) if "moderator" in mine else None}
+            continue
+        opened = [(r.faction, (r.phase or "").removeprefix(PRIVATE), r.what, _utc(r.started_at), is_private(r))
+                  for r in rows.get(gid, [])]
+        own = [x for x in opened if x[0] in mine]
+        out[gid] = {
+            "waiting_for": [x[0] for x in opened if not x[4]],
+            "my_wait": {"factions": [x[0] for x in own], "phase": own[0][1], "what": own[0][2] or "",
+                        "since": own[0][3].isoformat() if own[0][3] else None} if own else None,
+        }
+    return out
+
+
+def open_for(db: Session, user_id: int) -> List[dict]:
+    """The tables that wait for this member, the longest wait first."""
+    games = (db.query(m.CastleGame).join(m.CastleGamePlayer, m.CastleGamePlayer.game_id == m.CastleGame.id)
+             .filter(m.CastleGamePlayer.user_id == user_id, m.CastleGame.deleted_at.is_(None),
+                     m.CastleGame.status == "active", m.CastleGame.game_type_code.in_(list(WAITING))).distinct().all())
+    of = of_games(db, games, user_id)
+    out = [dict(of[g.id]["my_wait"], id=g.id, name=g.name, game_type_code=g.game_type_code, turn=g.current_turn)
+           for g in games if (of.get(g.id) or {}).get("my_wait")]
+    return sorted(out, key=lambda x: (x["since"] is not None, x["since"] or "", x["id"]))
 
 
 def _secs(a: datetime, b: datetime) -> float:
@@ -87,6 +233,7 @@ def clocks(db: Session, game, now: Optional[datetime] = None) -> dict:
     now = now or datetime.now(timezone.utc)
     rows = (db.query(m.CastleWait).filter(m.CastleWait.game_id == game.id)
             .order_by(m.CastleWait.started_at).all())
+    rows = [r for r in rows if not is_private(r)]
     per: Dict[str, dict] = {}
     for r in rows:
         d = _secs(r.started_at, r.ended_at or now)

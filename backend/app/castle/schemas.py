@@ -65,6 +65,10 @@ class CastleGameOut(BaseModel):
     game_variables: Dict[str, Any] = {}
     created_at: datetime
     last_activity_at: Optional[datetime] = None
+    # The lists of games (castle/waits.py of_games): what the table asks of the reader's own
+    # seats ({factions, phase, what, since}), and whom it waits for as everybody may see.
+    my_wait: Optional[Dict[str, Any]] = None
+    waiting_for: Optional[List[str]] = None
     deleted_at: Optional[datetime] = None
     players: List[CastleGamePlayerOut] = []
     # Fingerprint for auto-refresh; only GET /games/{id} fills it in.

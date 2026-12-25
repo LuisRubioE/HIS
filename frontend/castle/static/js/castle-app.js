@@ -380,11 +380,16 @@ function _renderMyGames(games) {
     return;
   }
 
+  const mine = _waitOrder(games.filter(g => g.my_wait));
+  _navWaiting(mine.length);
+  const waiting = new Set(mine.map(g => g.id));
+
   // One section per game type; games inside each section sorted by most
   // recent move, and the sections themselves ordered by their liveliest
   // table so whatever moved last is always at the top of the page.
   const groups = new Map();
   for (const g of games) {
+    if (waiting.has(g.id)) continue;               // in its own section, first
     const key = g.game_type_code || '?';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(g);
@@ -394,6 +399,13 @@ function _renderMyGames(games) {
     .sort((a, b) => _byLastActivity(a[1][0], b[1][0]));
 
   list.innerHTML = '';
+  if (mine.length) {
+    const t = _gamesGroupTitle(`<span>⏳ Waiting for you</span><span class="games-group-count text-muted">· ${mine.length}</span>`);
+    t.classList.add('is-mine');
+    list.appendChild(t);
+    for (const g of mine) list.appendChild(_buildMyGameRow(g, true));
+    new Set(mine.map(g => g.game_type_code)).forEach(c => window.I18N?.game?.(c));      // what is asked is said in that game's words
+  }
   for (const [code, gs] of ordered) {
     list.appendChild(_gamesGroupTitle(
       `${_gtypeBadge(code)} <span>${esc(_gtypeLabel(code))}</span>` +
@@ -403,7 +415,72 @@ function _renderMyGames(games) {
   }
 }
 
-function _buildMyGameRow(g) {
+// ── Whose move (backend castle/waits.py; 25 Dec 2026) ─────────────────────────
+// The lists of games say what each table asks of me (my_wait) and whom it waits for
+// (waiting_for, as its top bar tells everybody). TM and IE; the others have neither.
+const _waitOrder = (gs) => gs.slice().sort((a, b) => {
+  const x = (a.my_wait || a).since, y = (b.my_wait || b).since;
+  return (x ? new Date(x).getTime() : 0) - (y ? new Date(y).getTime() : 0);      // the longest wait first
+});
+const _WAIT_WHO = { uk: 'UK', austria: 'Austria-Hungary', moderator: 'the moderator' };
+const _waitName = (f) => _WAIT_WHO[f] || String(f || '').replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
+function _waitLine(g) {
+  if (g.my_wait) {
+    const w = g.my_wait;
+    return `<div class="game-wait is-mine"><strong>⏳ Your move</strong><span>${esc(w.phase || '')}</span>${
+      w.since ? `<span class="game-wait-ago" title="Since when the table waits for you">${timeAgo(w.since)}</span>` : ''}<span class="game-wait-what">${esc(w.what || '')}</span></div>`;
+  }
+  const who = g.waiting_for || [];
+  return who.length ? `<div class="game-wait"><span>Waiting for</span>${who.map(f => `<strong>${esc(_waitName(f))}</strong>`).join('<span>·</span>')}</div>` : '';
+}
+// how many tables wait for me, on the menu's My Games
+function _navWaiting(n) {
+  const link = qs('#nav-games');
+  if (!link) return;
+  let b = qs('.nav-count', link);
+  if (!n) { b?.remove(); return; }
+  if (!b) { b = el('span', 'nav-count'); link.appendChild(b); }
+  b.textContent = n; b.title = 'Tables that wait for you';
+}
+let _waitAsk = { at: 0, list: [], busy: null };
+function _tablesWaiting(fresh) {
+  if (!fresh && Date.now() - _waitAsk.at < 30000) return Promise.resolve(_waitAsk.list);
+  if (!_waitAsk.busy) {
+    _waitAsk.busy = CastleAPI.gamesWaiting()
+      .then(l => { _waitAsk.list = Array.isArray(l) ? l : []; _waitAsk.at = Date.now(); _navWaiting(_waitAsk.list.length); return _waitAsk.list; })
+      .catch(() => _waitAsk.list).finally(() => { _waitAsk.busy = null; });
+  }
+  return _waitAsk.busy;
+}
+let _waitMine = { game: null, mine: false };
+// In a game, once it is no longer my move: the next table that waits for me, at the end of the
+// top bar (TM's and IE's). Called when either bar has been drawn.
+async function _nextTableHint(game) {
+  const bar = qs('#tm-waiting-bar');
+  if (!bar || !game || !currentUser) return;
+  bar.querySelector('.tm-next-table')?.remove();
+  const mine = !bar.hidden && bar.classList.contains('tm-waiting-mine');
+  const ended = _waitMine.game === game.id && _waitMine.mine && !mine;      // my move has just gone on: ask again
+  _waitMine = { game: game.id, mine };
+  const list = await _tablesWaiting(ended);
+  if (mine || bar.hidden || String(game.id) !== String(currentGameId)) return;
+  const others = list.filter(x => String(x.id) !== String(game.id));
+  if (!others.length || bar.classList.contains('tm-waiting-mine')) return;
+  bar.querySelector('.tm-next-table')?.remove();
+  const n = others[0], s = el('span', 'tm-next-table');
+  window.I18N?.protect?.([n.name]);
+  s.innerHTML = `<span>Another table waits for you:</span> <a href="/castle/games/${encodeURIComponent(n.id)}">${esc(n.name)} →</a>`;
+  s.querySelector('a').title = [n.phase, n.what].filter(Boolean).join(': ');
+  s.querySelector('a').addEventListener('click', (e) => {
+    if (!_isPlainClick(e)) return;
+    e.preventDefault();
+    currentGameId = n.id; activeFaction = null; isObserver = false; _backScreen = 'games';
+    navigateTo('game');
+  });
+  bar.appendChild(s);
+}
+
+function _buildMyGameRow(g, showType) {
   const myPlayers   = g.players.filter(p => p.user_id === currentUser.id);
   const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
   let factionBadge  = '';
@@ -416,12 +493,14 @@ function _buildMyGameRow(g) {
   }
   const row = el('div', `game-row gtype-${g.game_type_code}`);
   row.innerHTML = `
+    ${showType ? _gtypeBadge(g.game_type_code) : ''}
     <span class="badge badge-${g.status}">${g.status}</span>
     <span class="game-name">${esc(g.name)}</span>
     <span class="game-meta">Turn ${g.current_turn}</span>
     ${factionBadge}
     <span class="game-meta">${nonModCount} players</span>
-    <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>`;
+    <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>
+    ${_waitLine(g)}`;
   row.addEventListener('click', () => {
     currentGameId = g.id;
     activeFaction = null;
@@ -1644,6 +1723,7 @@ async function _tmRenderWaiting(game) {
     try { await CastleAPI.tmCancelPassPlan(game.id, activeFaction); } catch (err) { showErr('hand-error', err.message); }
     await loadGameDetail(game.id);
   });
+  _nextTableHint(game);
 }
 
 // To the hand: at the foot of the page on a wide screen, its own sheet on a phone; unfolded and flashed.
@@ -1674,6 +1754,7 @@ async function _ieRenderWaiting(game, bar) {
   if (game.id === currentGameId) shellMine(!!who && who.includes(activeFaction));
   if (game.id !== currentGameId || !who) return;       // null: a newer render took over
   if (String(who) !== String(_tmWho)) { _tmWho = who.slice(); _tmPills(game); }
+  _nextTableHint(game);
 }
 
 // IE: the printed card on hover (img/ie-cards; its text when there is no picture), as TM's

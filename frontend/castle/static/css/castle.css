@@ -3009,3 +3009,17 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
 .tm-rp-f { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .5rem; }
 .tm-rp-f .btn-ghost { color: #f3ead6; border-color: rgba(243, 234, 214, .4); background: transparent; }
 @media (max-width: 700px) { .tm-rp-b { max-height: 11rem; } .tm-rp-b img { width: 58px; } .tm-replay { left: .4rem; bottom: .4rem; } }
+/* === Whose move === (castle-app.js _waitLine, _navWaiting, _nextTableHint; 25 Dec 2026) */
+.nav-count { display: inline-block; min-width: 1.25em; margin-left: .4rem; padding: .05em .35em; border-radius: 999px; text-align: center;
+  background: var(--leaf-bright, #e3c26b); color: #221a10; font-size: .72rem; font-weight: 700; line-height: 1.45; letter-spacing: 0; vertical-align: .1em; }
+.games-group-title.is-mine { color: var(--rubric); }
+.game-wait { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .4rem; margin-top: .25rem; padding-top: .45rem;
+  border-top: 1px solid var(--line, #ccc); font-size: .82rem; line-height: 1.4; color: var(--ink-faint); }
+.game-wait strong { color: var(--ink); font-weight: 600; }
+.game-wait.is-mine { color: var(--ink); }
+.game-wait.is-mine strong { color: var(--rubric); }
+.game-wait-what { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.game-wait-ago { margin-left: auto; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.tm-next-table { display: inline-block; margin-left: .7rem; padding-left: .7rem; border-left: 1px solid var(--line-strong, #b9a98a); font-size: .84rem; }
+.tm-next-table a { font-weight: 600; }
+@media (max-width: 700px) { .tm-next-table { display: block; margin: .3rem 0 0; padding: .3rem 0 0; border-left: 0; border-top: 1px solid var(--line, #ccc); } }
