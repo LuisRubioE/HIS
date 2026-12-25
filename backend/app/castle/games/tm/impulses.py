@@ -270,6 +270,16 @@ def nao_marks(nid: str, frm: str, to: Optional[str] = None) -> List[str]:
     return [f"nao:{nid}"] + ([f"{frm}>{to}"] if to else [])
 
 
+def nao_used(state: Optional[dict], turn: int, player: str, nid: str) -> bool:
+    """Whether the Nao has used its move in the Naval Move action that is open now."""
+    imp = impulse_of(state, turn)
+    if imp and imp.get("player") == player:
+        last = (imp.get("spent") or [None])[-1]
+    else:                                             # a Naval Move an event gave out of turn
+        last = (((state or {}).get("owed") or {}).get(player) or {}).get("last")
+    return bool(last) and last.get("action") == "naval_move" and f"nao:{nid}" in (last.get("arrived") or [])
+
+
 def _repeats_cost_more(e: dict) -> bool:
     """11.0, Limitation: the +1 of a repeated action is for "any card other than a Home card or a
     Mandatory Event for its CP value" (a Mandatory Event's impulse is kind "event")."""
@@ -493,8 +503,9 @@ def close_headline(state: Optional[dict], turn: int) -> Optional[dict]:
 # ── what an event allows for the rest of its impulse ─────────────────────────
 # grants on the impulse entry: "naval_move": free Naval Move actions left (TM-003,
 # TM-011, TM-067, TM-092); "only": the actions its CP may pay for (TM-012, TM-033),
-# with "only_label"; "piracy_no_markers": piracy places no marker and ignores the
-# once-a-zone limits (TM-012, TM-033); "nao_settlement": a Nao built or added may
+# with "only_label"; "piracy_no_markers": piracy places no marker, a zone once during
+# the event (TM-012, TM-033; "piracy_zones": those done), and ignores the markers
+# already there unless "piracy_limits" (TM-012, 16.4); "nao_settlement": a Nao built or added may
 # go straight into one of the player's settlements (TM-011, TM-067, TM-092);
 # "mapping": the modifier to the Terra Incognita rolls (TM-092 Sea Dog, +1);
 # "from": the cards that gave them.

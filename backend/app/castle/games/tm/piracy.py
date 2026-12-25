@@ -1,19 +1,21 @@
 """TM: piracy on the main map, on the server (Phase 2, PR 6b;
 docs/CASTLE_FASE2_DISENO.md section 14). The printed rulebook, 16.4.
 
-The Initiate Piracy action (2 CP): a player's naval units in a Sea Zone target
-a major power that controls a port on it: Spain (Castile and Aragon, one
+The Initiate Piracy action (2 CP): the naval units of one power of a player (its
+navy, impulses.fleet_of: the Muslim's and France's name which; Spain's is one) in a
+Sea Zone target a major power that controls a port on it: Spain (Castile and Aragon, one
 foreign policy and one control marker), Portugal, the Beltranejos, France,
 Catalonia, the Nasrids or North Africa (the owner's ruling, 24 November 2026).
 The target's cards and its choice of awards are its player's.
 
   1. Declare: refused without naval units of the player in the zone or a port
-     of the target on it. Only WARNED (G3): not at war with the target (allowed
-     to the Muslim's corsairs and to France with Casanove and squadrons), a
-     second piracy of the player in that zone this turn, a third player in the
-     zone, a fourth piracy of the player this turn, Seville without Jerez
-     (16.8). A piracy marker of the player is placed in the zone, unless it is
-     by Barbary Pirates of Tlemcen or Algiers Regency (no marker).
+     of the target on it, not at war with the target (allowed to the Muslim's
+     corsairs and to France with Casanove and squadrons), a second piracy of the
+     player in that zone this turn, a third player in the zone, a fourth piracy
+     of the player this turn. Only WARNED (G3): Seville without Jerez (16.8). A
+     piracy marker of the player is placed in the zone, unless it is by Barbary
+     Pirates of Tlemcen or Algiers Regency: no marker, each zone once during the
+     event, and only Algiers Regency goes where a Muslim marker already is.
      Torrential Rains (the other players) prohibits it.
   2. The target's dice: 2 for each of its naval units in the zone (only in the
      two peacetime cases, when they share it); 1 for each squadron of the
@@ -63,6 +65,8 @@ def target_player(target: str) -> Optional[str]:
 AWARD_NAME = {"ship": "a naval unit eliminated", "card": "a card drawn from the hand", "vp": "1 VP for piracy",
               "order": "a Military Order removed"}
 CORSAIR_CAP, MARKER_CAP = 12, 6
+BY_HAND = "hand"                        # start's event when the moderator does it by hand: no marker, no limit
+WINTER_ZONES = "tm_algiers_zones"       # {"turn", "zones"}: pirated in the Winter's Algiers Regency step (18.1)
 
 
 def _d():
@@ -72,6 +76,53 @@ def _d():
 def player_powers(player: str) -> List[str]:
     return [q for q, x in _d()["powers"].items() if E.player_of(q) == player] + (
         ["castile", "aragon", "spain"] if player == "spain" else [])
+
+
+def pirate_powers(player: str, power: Optional[str], turn: int) -> List[str]:
+    """16.4: the powers of the player that pirate together, the "active power" and its ships: one
+    navy (16.1). power None: a piracy begun before CASTLE asked which, the player's powers together."""
+    from . import impulses as IMP
+    own = player_powers(player)
+    if power is None:
+        return own
+    first = (IMP.NAVIES.get(player) or (player,))[0]
+    return [q for q in own if (IMP.fleet_of(player, [q], turn) or first) == power]
+
+
+def pirates_in(gv, turn, zone: str, player: str) -> Dict[str, Dict[str, dict]]:
+    """{navy of the player: its ships in the zone}, who may pirate there."""
+    from . import impulses as IMP
+    out: Dict[str, Dict[str, dict]] = {}
+    first = (IMP.NAVIES.get(player) or (player,))[0]
+    for q, e in N.ships(gv, zone).items():
+        if E.player_of(q) == player:
+            out.setdefault(IMP.fleet_of(player, [q], turn) or first, {})[q] = e
+    return out
+
+
+def pirate_choice(gv, turn, zone: str, player: str, target: str) -> Optional[str]:
+    """The navy that pirates when nobody says which: one that may, the one with more ships first."""
+    from . import impulses as IMP
+    order = list(IMP.NAVIES.get(player) or ())
+    navies = pirates_in(gv, turn, zone, player)
+    rank = lambda p: (not _may_target(gv, turn, zone, player, p, navies[p], target),
+                      -sum(e["S"] + e["C"] for e in navies[p].values()), order.index(p) if p in order else 9)
+    return min(navies, key=rank) if navies else None
+
+
+def _at_war(gv, q: Optional[str], powers) -> bool:
+    """q at war with one of these. Not the independent ships, which defend only their own port (21.8)."""
+    return q not in N.INDEPENDENT_NAVY and any(N.naval_war(gv, q, p) for p in powers)
+
+
+def _may_target(gv, turn, zone, player, power, mine, target) -> bool:
+    """16.4: at war with the target, or the Muslim's corsairs, or France's squadrons with Casanove."""
+    if any(_at_war(gv, t, list(mine) or pirate_powers(player, power, turn)) for t in target_powers(target)):
+        return True
+    if player == "muslim" and any(e["C"] for e in mine.values()):
+        return True
+    return (power or player) == "france" and any(e["S"] for e in mine.values()) and any(
+        m.get("kind") == "leader" and m.get("id") == CASANOVE and m.get("space") == zone for m in E._ms(gv))
 
 
 def target_ports(gv, turn, zone: str, target: str, pirate_powers) -> List[str]:
@@ -90,39 +141,63 @@ def _markers(gv, zone: Optional[str] = None) -> list:
             and (zone is None or m.get("space") == zone)]
 
 
-def requirements(gv, turn, zone: str, player: str, target: str, event: bool) -> List[dict]:
+def event_zones(gv, turn, player: str) -> List[str]:
+    """The zones already pirated by the event under way: its impulse's, or the Winter's Algiers step's (18.1)."""
+    from . import impulses as IMP
+    w = gv.get(WINTER_ZONES) if isinstance(gv.get(WINTER_ZONES), dict) else {}
+    return list(IMP.grants_of(gv.get("tm_impulse"), turn, player).get("piracy_zones") or []) \
+        + (list(w.get("zones") or []) if w.get("turn") == turn else [])
+
+
+def note_event_zone(gv, turn, player: str, zone: str) -> dict:
+    from . import impulses as IMP
+    if IMP.grants_of(gv.get("tm_impulse"), turn, player).get("piracy_no_markers"):
+        return dict(gv, tm_impulse=IMP.piracy_zone(gv.get("tm_impulse"), turn, player, zone))
+    if gv.get("tm_winter_started_turn") != turn:
+        return gv
+    return dict(gv, **{WINTER_ZONES: {"turn": turn, "zones": event_zones(gv, turn, player) + [zone]}})
+
+
+def limits(gv, turn, zone: str, player: str, event) -> List[dict]:
+    """The limits of 16.4 step 1, the same in a Sea Zone and in an Ocean Zone. event: by Barbary Pirates of
+    Tlemcen or Algiers Regency, no marker and a zone only once; BY_HAND (the moderator): none at all."""
+    if event == BY_HAND:
+        return []
+    from . import impulses as IMP
     out = []
-    mine = {q: e for q, e in N.ships(gv, zone).items() if E.player_of(q) == player}
-    out.append({"code": "ships", "ok": bool(mine), "refuse": True, "text": "naval units of yours in the Sea Zone (16.4)"})
-    powers = list(mine) or player_powers(player)
-    ports = target_ports(gv, turn, zone, target, powers)
-    out.append({"code": "port", "ok": bool(ports) and target_player(target) not in (None, player), "refuse": True,
-                "text": "a port on that Sea Zone held by the target, another player's power (16.4)"})
-    war = any(N.naval_war(gv, q, t) for q in powers for t in target_powers(target))
-    corsairs = player == "muslim" and any(e["C"] for e in mine.values())
-    casanove = player == "france" and any(e["S"] for e in mine.values()) and any(
-        m.get("kind") == "leader" and m.get("id") == CASANOVE and m.get("space") == zone for m in E._ms(gv))
-    out.append({"code": "war", "ok": war or corsairs or casanove, "refuse": True,
-                "text": "at war with the target, unless the Muslim's corsairs or France with Casanove (16.4)"})
-    if "seville" in ports and not C.river_open(gv, turn, "seville", powers):
-        out.append({"code": "seville", "ok": len(ports) > 1, "refuse": False,
-                    "text": "Seville only with Jerez held by you or a power that lets you through (16.8)"})
     if event:
-        from . import impulses as IMP
-        done = IMP.grants_of(gv.get("tm_impulse"), turn, player).get("piracy_zones") or []
-        out.append({"code": "event_once", "ok": zone not in done, "refuse": True,
-                    "text": "a Sea Zone only once during the event (16.4)"})
-    if not event:
+        out.append({"code": "event_once", "ok": zone not in event_zones(gv, turn, player), "refuse": True,
+                    "text": "a zone only once during the event (16.4)"})
+    # only Algiers Regency goes "in zones where a Muslim piracy marker is already present"
+    if not event or IMP.grants_of(gv.get("tm_impulse"), turn, player).get("piracy_limits"):
         here = _markers(gv, zone)
         out.append({"code": "once", "ok": not any(m.get("type") == MARKER.get(player) for m in here), "refuse": True,
                     "text": "once per turn in a Sea Zone (16.4)"})
         others = {m.get("type") for m in here} - {MARKER.get(player)}
         out.append({"code": "two", "ok": len(others) < 2, "refuse": True,
                     "text": "no more than two players' piracy in a Sea Zone per turn (16.4)"})
+    if not event:
         mine_all = [m for m in _markers(gv) if m.get("type") == MARKER.get(player)]
         out.append({"code": "three", "ok": len(mine_all) < 3, "refuse": True,
                     "text": "no more than three piracy actions per turn (16.4)"})
     return out
+
+
+def requirements(gv, turn, zone: str, player: str, target: str, event, power: Optional[str] = None) -> List[dict]:
+    """power: the navy that pirates (pirates_in), as start settles it."""
+    out = []
+    mine = {q: e for q, e in N.ships(gv, zone).items() if q in pirate_powers(player, power, turn)}
+    out.append({"code": "ships", "ok": bool(mine), "refuse": True, "text": "naval units of yours in the Sea Zone (16.4)"})
+    powers = list(mine) or pirate_powers(player, power, turn)
+    ports = target_ports(gv, turn, zone, target, powers)
+    out.append({"code": "port", "ok": bool(ports) and target_player(target) not in (None, player), "refuse": True,
+                "text": "a port on that Sea Zone held by the target, another player's power (16.4)"})
+    out.append({"code": "war", "ok": _may_target(gv, turn, zone, player, power, mine, target), "refuse": True,
+                "text": "at war with the target, unless the Muslim's corsairs or France with Casanove (16.4)"})
+    if "seville" in ports and not C.river_open(gv, turn, "seville", powers):
+        out.append({"code": "seville", "ok": len(ports) > 1, "refuse": False,
+                    "text": "Seville only with Jerez held by you or a power that lets you through (16.8)"})
+    return out + limits(gv, turn, zone, player, event)
 
 
 # ── the dice ─────────────────────────────────────────────────────────────────
@@ -131,11 +206,11 @@ def _next_to(gv, turn, zone: str, powers) -> List[str]:
     return N.adjacent(gv, turn, zone, powers)
 
 
-def defence_dice(gv, turn, zone: str, player: str, target: str, peacetime: bool) -> Dict[str, int]:
+def defence_dice(gv, turn, zone: str, player: str, target: str, peacetime: bool, power: Optional[str] = None) -> Dict[str, int]:
     tp = target_powers(target)
-    pp = player_powers(player)
+    pp = pirate_powers(player, power, turn)
     bd = E.board(gv, turn)
-    side = lambda q: q in tp or any(N.naval_war(gv, q, p) for p in pp)
+    side = lambda q: q in tp or _at_war(gv, q, pp)       # "or another power at war with the active power"
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
     out = {"in_zone": 0, "ships": 0, "fortresses": 0, "order": 0}
     if peacetime:
@@ -205,7 +280,9 @@ def fair(choice: Dict[str, int], caps: Dict[str, int], hits: int) -> Optional[st
 
 # ── the sequence ─────────────────────────────────────────────────────────────
 
-def start(port, zone: str, target: str, player: str, event: bool = False) -> dict:
+def start(port, zone: str, target: str, player: str, event=False, power: Optional[str] = None) -> dict:
+    """event: True by an event without markers, BY_HAND by the moderator (limits). power: the navy that
+    pirates (16.4: the active power), when the player has ships of two there; None: pirate_choice."""
     gv = port.gv()
     if E.state(gv):
         raise E.Refused(E.busy_text(E.state(gv)))
@@ -214,24 +291,28 @@ def start(port, zone: str, target: str, player: str, event: bool = False) -> dic
     if target not in TARGETS:
         raise E.Refused("Target Spain, Portugal, the Beltranejos, France, Catalonia, the Nasrids or North Africa (16.4)")
     turn = port.turn()
-    reqs = requirements(gv, turn, zone, player, target, event)
+    navies = pirates_in(gv, turn, zone, player)
+    if power and power not in navies:
+        raise E.Refused(f"No naval units of {mv.power_name(power)} in that Sea Zone (16.4)")
+    power = power or pirate_choice(gv, turn, zone, player, target)
+    reqs = requirements(gv, turn, zone, player, target, event, power)
     hard = [r for r in reqs if not r["ok"] and r["refuse"]]
     if hard:
         raise E.Refused("; ".join(r["text"] for r in hard))
     warn = [r["text"] for r in reqs if not r["ok"]]
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "piracy", "turn": turn,
-          "mover": player, "target": target, "target_player": target_player(target), "from": zone, "to": zone, "event": bool(event), "warnings": warn,
+          "mover": player, "power": power, "target": target, "target_player": target_player(target), "from": zone, "to": zone, "event": bool(event), "warnings": warn,
           "step": "p_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]}}
     if not event:
         gv = copy.deepcopy(gv)
         gv["tm_markers"] = E._ms(gv) + [{"kind": "piece", "type": MARKER[player], "space": zone}]
-    else:                                             # 16.4: the event leaves no marker, but a zone only once
-        from . import impulses as IMP
-        gv = dict(gv, tm_impulse=IMP.piracy_zone(gv.get("tm_impulse"), turn, player, zone))
+    elif event != BY_HAND:                            # 16.4: the event leaves no marker, but a zone only once
+        gv = note_event_zone(gv, turn, player, zone)
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_piracy_start", {"id": st["id"], "player": player, "target": target, "target_name": mv.power_name(target),
                                  "zone": mv.place_name(zone),
-                                 "warnings": warn, "event": bool(event)})
+                                 "warnings": warn, "event": bool(event),
+                                 **({"power_name": mv.power_name(power)} if len(navies) > 1 else {})})
     return E._advance(port)
 
 
@@ -256,13 +337,13 @@ def _end(port, st, result: str) -> dict:
 def _roll(port, st: dict) -> dict:
     gv = port.gv()
     turn, zone, player, target = st["turn"], st["to"], st["mover"], st["target"]
-    pp = player_powers(player)
+    pp = pirate_powers(player, st.get("power"), turn)
     tp = target_powers(target)
     tpl = st.get("target_player") or target_player(target)
     mine = {q: e for q, e in N.ships(gv, zone).items() if q in pp}
     war = any(N.naval_war(gv, q, t) for q in mine for t in tp)
     peacetime = not war
-    dd = defence_dice(gv, turn, zone, player, target, peacetime)
+    dd = defence_dice(gv, turn, zone, player, target, peacetime, st.get("power"))
     d = port.roll(dd["total"], "TM 16.4 piracy: the target's dice against the pirates")
     hits = sum(1 for x in d if x >= 5)
     sq = sum(e["S"] for e in mine.values())
@@ -282,7 +363,7 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
     then the piracy dice."""
     gv = port.gv()
     turn, zone, player, target = st["turn"], st["to"], st["mover"], st["target"]
-    pp = player_powers(player)
+    pp = pirate_powers(player, st.get("power"), turn)
     tp = target_powers(target)
     tpl = st.get("target_player") or target_player(target)
     mine = {q: e for q, e in N.ships(gv, zone).items() if q in pp}
@@ -308,7 +389,7 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
             and (_d()["leaders"].get(m.get("id")) or {}).get("naval") and E.player_of((_d()["leaders"].get(m.get("id")) or {}).get("power")) == player]
     left = {q: e for q, e in N.ships(gv, zone).items() if q in pp}
     gone = []
-    if not left and lead:
+    if lead and not any(E.player_of(q) == player for q in N.ships(gv, zone)):     # no ship of his to stay with
         gv = E.relocate(gv, zone, N.TURN_TRACK, [{"item": {"kind": "leader", "id": m["id"]}} for m in lead])
         gone = [(_d()["leaders"].get(m["id"]) or {}).get("name", m["id"]) for m in lead]
         lead = []
@@ -317,7 +398,7 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
                                    "lost": E.describe(gv, zone, picks) if picks else None, "leaders": gone})
     # a stack with corsairs, squadrons or not, is piracy "by corsairs" (the owner's ruling, 24 November 2026)
     by_corsairs = player == "muslim" and any(e["C"] for e in left.values())
-    if not left or (peacetime and not by_corsairs and not (player == "france" and lead and any(e["S"] for e in left.values()))):
+    if not left or (peacetime and not by_corsairs and not ((st.get("power") or player) == "france" and lead and any(e["S"] for e in left.values()))):
         return _end(port, st, "the pirates are gone" if not left else "no corsair left: no piracy against a power not at war")
     n_ships = sum(e["S"] + e["C"] for e in left.values())
     ports = target_ports(gv, turn, zone, target, list(left))

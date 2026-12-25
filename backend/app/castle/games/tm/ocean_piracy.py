@@ -6,15 +6,16 @@ there (game_variables.colonies: its ocean and owner). It shares the engagement
 slot, steps "x_...":
 
   1. Declare: refused without that Nao there or a settlement of the target in
-     the zone. WARNED (G3): France while at war with the North African
-     Alliance; the piracy marker limits, shared with the main map (16.4). A
+     the zone, for France while at war with the North African Alliance, and over
+     the piracy marker limits, shared with the main map (16.4, piracy.limits). A
      piracy marker of the player goes in the zone. Torrential Rains (the other
      players) prohibits it.
   2. The target's dice: 1 for each of its settlements there with a Fortress
      marker, 1 for each of its naval squadrons (escorts) in the zone, 2 as
      defender. 5-6 hit.
-  3. Two hits or more remove the Nao from the game, and with it its loot; one
-     hit damages it, or removes it if it was damaged already.
+  3. Two hits or more remove the Nao from the game (LOST_KEY: it is not built
+     again), and with it its loot; one hit damages it, or removes it if it was
+     damaged already.
   4. The Nao's dice: its Piracy (P) rating, plus 1 if it is damaged or the
      target has one settlement there, else 2.
   5. Each 5-6 is an award the TARGET chooses, of some benefit and divided as
@@ -23,7 +24,8 @@ slot, steps "x_...":
      random (chosen by the target if it rolled a fortress die), stored under the
      Nao; 1 VP (a Piracy VP marker, at most 6 from squadrons and Naos).
   6. The loot: an undamaged Nao carries two resources, a damaged one one; over
-     that, the pirate chooses which to keep. Each Nao of the map has its own
+     that, the pirate chooses which to keep (5.2: also when a voyage damages it,
+     cargo_check). Each Nao of the map has its own
      loot container (game_variables.tm_nao_loot = {nao: container}), given
      when it first takes loot.
   7. The pirate chooses whether the Nao returns home now: its resources to the
@@ -42,6 +44,7 @@ AWARDS = ("ship", "resource", "vp")
 AWARD_NAME = {"ship": "a naval squadron eliminated", "resource": "a resource from a settlement",
               "vp": "1 VP for piracy"}
 LOOT_KEY = "tm_nao_loot"
+LOST_KEY = "tm_naos_lost"       # the Naos removed from the game by 16.5 step 3
 
 
 def _d():
@@ -91,7 +94,7 @@ def _squadrons(gv, loc: str, player: str) -> int:
     return sum(e["S"] for q, e in N.ships(gv, loc).items() if E.player_of(q) == player)
 
 
-def requirements(gv, turn, zone: str, nid: str, player: str, target: str, event: bool) -> List[dict]:
+def requirements(gv, turn, zone: str, nid: str, player: str, target: str, event) -> List[dict]:
     m = nao_marker(gv, nid)
     out = [{"code": "nao", "ok": bool(m) and m.get("space") == zone and is_ocean(zone) and nao_player(nid, gv) == player,
             "refuse": True, "text": "a Nao of yours in that Ocean Zone (16.5)"},
@@ -100,11 +103,7 @@ def requirements(gv, turn, zone: str, nid: str, player: str, target: str, event:
     if player == "france":
         out.append({"code": "france", "ok": not E.at_war(gv, "france", "north_africa"), "refuse": True,
                     "text": "France may not pirate on the Exploration Map while at war with the North African Alliance (16.5)"})
-    if not event:
-        for r in P.requirements(gv, turn, zone, player, target, event):
-            if r["code"] in ("once", "two", "three"):
-                out.append(r)
-    return out
+    return out + P.limits(gv, turn, zone, player, event)
 
 
 def defence_dice(gv, zone: str, target: str) -> Dict[str, int]:
@@ -132,9 +131,84 @@ def capacity(damaged: bool) -> int:
     return 1 if damaged else 2
 
 
+# ── the cargo of a Nao, whatever becomes of it ───────────────────────────────
+
+def cargo(port, gv: dict, nid: str, player: Optional[str]) -> List[int]:
+    c = (gv.get(LOOT_KEY) or {}).get(nid)
+    return port.loot_ids(player, int(c)) if c and player else []
+
+
+def bring_home(port, nid: str, player: str, **more) -> int:
+    """16.1 step 2, 16.5 step 7: the Nao is home with its loot: the resources to the Warehouse,
+    revealed as in 18.8 (which may place units or VP), and the Nao to the Turn Track."""
+    loot = dict(port.gv().get(LOOT_KEY) or {})
+    c = loot.pop(nid, None)
+    n = port.loot_home(player, int(c)) if c else 0
+    gv = port.gv()
+    ms = E._ms(gv)
+    for x in ms:
+        if x.get("kind") == "nao" and x.get("id") == nid:
+            x["space"] = N.TURN_TRACK
+    port.save_gv(dict(gv, tm_markers=ms, **{LOOT_KEY: loot}, **more))
+    return n
+
+
+def lose_loot(port, before: Optional[dict] = None) -> int:
+    """The cargo of every Nao no longer in play (sunk, dismantled, removed) is discarded with it: the
+    next Nao drawn with its number does not find it aboard. before: the game before the Naos left, to
+    know who sailed them (TM-049). How many resources were lost."""
+    gv = port.gv()
+    loot = dict(gv.get(LOOT_KEY) or {})
+    gone = [n for n in loot if (nao_marker(gv, n) or {}).get("space") in (None, N.TURN_TRACK)]
+    if not gone:
+        return 0
+    boxes = [(n, nao_player(n, before or gv), loot.pop(n)) for n in gone]
+    kept = {(nao_player(n, gv), int(c)) for n, c in loot.items()}
+    ids = [i for _n, player, c in boxes if player and (player, int(c)) not in kept for i in port.loot_ids(player, int(c))]
+    port.discard_loot(ids)
+    port.save_gv(dict(port.gv(), **{LOOT_KEY: loot}))
+    return len(ids)
+
+
+def new_turn(port) -> None:
+    """Before the Turn Track is emptied: no cargo waits for a Nao that is gone (lose_loot; the saved games
+    had some), and a removed Nao the moderator put back in play is not lost any more."""
+    lose_loot(port)
+    gv = port.gv()
+    lost = [n for n in gv.get(LOST_KEY) or [] if not nao_marker(gv, n)]
+    if lost != list(gv.get(LOST_KEY) or []):
+        port.save_gv(dict(gv, **{LOST_KEY: lost}))
+
+
+def _overloaded(port, gv: dict, player: str) -> Optional[tuple]:
+    """(Nao, its resources, how many it may keep) of a Nao of the player over its capacity (5.2)."""
+    for n in sorted(gv.get(LOOT_KEY) or {}):
+        m = nao_marker(gv, n)
+        if m and m.get("space") != N.TURN_TRACK and nao_player(n, gv) == player:
+            ids, cap = cargo(port, gv, n, player), capacity(bool(m.get("damaged")))
+            if len(ids) > cap:
+                return n, ids, cap
+    return None
+
+
+def cargo_check(port, player: str) -> Optional[dict]:
+    """5.2: a Nao damaged on a voyage with two resources aboard keeps one, its player's choice."""
+    gv = port.gv()
+    over = None if E.state(gv) else _overloaded(port, gv, player)
+    if not over:
+        return None
+    nid, ids, cap = over
+    zone = nao_marker(gv, nid).get("space")
+    st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "nao_cargo", "turn": port.turn(),
+          "mover": player, "nao": nid, "from": zone, "to": zone, "warnings": [], "step": "x_keep", "waiting": [player],
+          "pending": {"ask": "x_keep", "keep": cap, "ids": ids}}
+    port.save_gv(dict(gv, tm_engagement=st))
+    return st
+
+
 # ── the sequence ─────────────────────────────────────────────────────────────
 
-def start(port, nid: str, target: str, player: str, event: bool = False) -> dict:
+def start(port, nid: str, target: str, player: str, event=False) -> dict:
     gv = port.gv()
     if E.state(gv):
         raise E.Refused(E.busy_text(E.state(gv)))
@@ -152,6 +226,8 @@ def start(port, nid: str, target: str, player: str, event: bool = False) -> dict
     if not event:
         gv = copy.deepcopy(gv)
         gv["tm_markers"] = E._ms(gv) + [{"kind": "piece", "type": P.MARKER[player], "space": zone}]
+    elif event != P.BY_HAND:
+        gv = P.note_event_zone(gv, port.turn(), player, zone)
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_ocean_piracy_start", {"id": st["id"], "player": player, "target": target, "zone": mv.place_name(zone),
                                        "nao": mv.item_name({"kind": "nao", "id": nid}), "warnings": warn, "event": bool(event)})
@@ -209,7 +285,8 @@ def _roll(port, st: dict) -> dict:
         c = loot.pop(nid, None)
         if c:
             port.discard_loot(port.loot_ids(player, int(c)))
-        gv = dict(gv, tm_markers=[x for x in E._ms(gv) if not (x.get("kind") == "nao" and x.get("id") == nid)], **{LOOT_KEY: loot})
+        gv = dict(gv, tm_markers=[x for x in E._ms(gv) if not (x.get("kind") == "nao" and x.get("id") == nid)],
+                  **{LOOT_KEY: loot, LOST_KEY: [n for n in gv.get(LOST_KEY) or [] if n != nid] + [nid]})
         port.save_gv(dict(gv, tm_engagement=st))
         return _end(port, st, "the Nao is removed from the game" + (" with its loot" if c else ""))
     if fate == "damaged":
@@ -229,12 +306,12 @@ def _roll(port, st: dict) -> dict:
     port.log("tm_ocean_piracy_roll", {"id": st["id"], "player": player, "dice": p, "hits": phits,
                                       "rating": int(_raw_nao(nid).get("piracy") or 0), "damaged": damaged})
     if not phits:
-        st["step"] = "x_home_open"
+        st["step"] = "x_store"                    # nothing gained, but the Nao may be damaged now (5.2)
         return st
     caps = caps_now(port, gv, zone, player, target)
     k = min(phits, sum(caps.values()))
     if not k:
-        st["step"] = "x_home_open"
+        st["step"] = "x_store"
         return st
     valid = [a for a in AWARDS if caps[a] > 0]
     if (len(valid) == 1 and not (valid == ["resource"] and st["chooses_resource"])) or target not in port.players():
@@ -397,6 +474,12 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         gone = [i for i in ctx["ids"] if i not in keep]
         port.discard_loot(gone)
         port.log("tm_ocean_piracy_keep", {"id": st["id"], "player": player, "discarded": len(gone)})
+        if st["kind"] == "nao_cargo":             # no piracy: the end, or the next Nao of the same voyage
+            over = _overloaded(port, port.gv(), player)
+            if over:
+                st["nao"], st["pending"] = over[0], {"ask": "x_keep", "keep": over[2], "ids": over[1]}
+                return st
+            return _end(port, st, "the damaged Nao carries one resource")
         st["step"], st["waiting"], st["pending"] = "x_home_open", [], None
         return st
     if step == "x_home":
@@ -404,15 +487,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused("Return home, or stay")
         if action == "stay":
             return _end(port, st, "the Nao stays in the Ocean Zone")
-        loot = dict(port.gv().get(LOOT_KEY) or {})
-        c = loot.pop(st["nao"], None)
-        n = port.loot_home(player, int(c)) if c else 0     # 18.8: revealed, which may place units or VP
-        gv = port.gv()
-        ms = E._ms(gv)
-        for x in ms:
-            if x.get("kind") == "nao" and x.get("id") == st["nao"]:
-                x["space"] = N.TURN_TRACK
-        port.save_gv(dict(gv, tm_markers=ms, **{LOOT_KEY: loot}, tm_engagement=st))
+        n = bring_home(port, st["nao"], player, tm_engagement=st)
         port.log("tm_ocean_piracy_home", {"id": st["id"], "player": player, "resources": n})
         return _end(port, st, "the Nao returns home")
     raise E.Refused("Nothing to answer here")

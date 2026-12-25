@@ -2230,7 +2230,7 @@ def _fez_finish(port, player, p, answers):
 
 # TM-003 Overseas Kingdom
 def _free_naos(gv, power: str, n: int) -> List[str]:
-    on = {m.get("id") for m in _ms(gv) if m.get("kind") == "nao"}
+    on = {m.get("id") for m in _ms(gv) if m.get("kind") == "nao"} | set(gv.get("tm_naos_lost") or [])     # 16.5 step 3
     return [x["id"] for x in mv.raw().get("naos", []) if x.get("power") == power and x["id"] not in on
             and x["id"] not in ("vasco_da_gama", "columbus")][:n]
 
@@ -2626,7 +2626,7 @@ def _tlemcen_a(port, player, p, gv):
     p["data"]["cp"] = 8
     gv = port.gv()
     ok = _grant(gv, port, player, "Barbary Pirates of Tlemcen", only=list(NAVAL_ONLY), only_label="Barbary Pirates of Tlemcen",
-                piracy_no_markers=True)
+                piracy_no_markers=True, piracy_limits=True)
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-012", "player": player, "note": "the 8 CP are only for corsairs, squadrons, naval moves and piracy; "
                           "piracy places no marker" + ("" if ok else " (by hand: no impulse of yours)")})
@@ -4075,7 +4075,8 @@ def _voyage_begin(nid):
         z = v["zone"]
         if not WED.explored_by(gv, z, v["who"]):
             d = port.roll(2, f"{nid}: Terra Incognita in {mv.place_name(z)} (below 9 counts as 9)")
-            total = max(9, sum(d) + int(XP.nao(nao).get("crew") or 0))
+            tech = bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(v["who"]) or {}).get("tech"))
+            total = max(9, sum(d) + int(XP.nao(nao).get("crew") or 0) + (1 if tech else 0))      # 16.6: +1 Maritime Technology
             _ms(gv).append({"kind": "control", "space": z, "power": WED.EXPLORER_POWER[v["who"]], "shape": "hex"})
             rep["units"].append(f"{mv.place_name(z)} explored ({'+'.join(map(str, d))} → {total})")
             if total >= 11 and not WED.cartography_problem(gv, z, v["who"]):
@@ -4090,6 +4091,8 @@ def _voyage_begin(nid):
         f["voyage"] = dict(f.get("voyage") or {}, **{z: v["who"]})
         gv[FD.KEY] = f
         port.save_gv(gv)
+        from . import ocean_piracy as OP
+        OP.lose_loot(port)
         owner = getattr(port, "colony_owner", None)
         if owner:
             owner(spot, v["who"])                          # and its naval resource drawn onto it
@@ -4182,7 +4185,7 @@ def _albuq_finish(port, player, p, answers):
             if f:
                 return _form("Albuquerque, Lion of the Seas", [f]) | {"data": {"step": "nao"}}
         settle = _chosen(answers, _field(p, "settle")) if p["data"].get("step") == "nao" else []
-        on_map = [m for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == "portugal" and XP.is_ocean(m.get("space") or "")]
+        on_map = XP.naos_on_map(gv, "portugal")
         rep = {"nid": "TM-067", "player": player}
         ids = _free_naos(gv, "portugal", 1)
         if len(on_map) < 2 and ids:
