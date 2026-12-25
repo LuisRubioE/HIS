@@ -1808,11 +1808,20 @@ def _tm_move_action(chk: Optional[dict], picks: list) -> Optional[str]:
     from ..games.tm import moves as tm_moves
     if not chk or not chk.get("cost"):
         return None
+    if chk.get("action"):
+        return chk["action"]
     if picks and tm_moves.pick_cat(picks[0]) == "naval":
         return "naval_move"
     if any("naval transport" in n for n in chk.get("notes") or []):
         return "naval_transport"
     return "move_pass" if chk["cost"] == 2 else "move_clear"
+
+
+def _tm_map_cp(game, player: Optional[str], action: str, cp: Optional[int] = None) -> Optional[int]:
+    """What an action done on the map costs now: cp (else its base), and 1 more when it repeats
+    with a resource's CP one the impulse's card paid for (11.0, as in the action menu)."""
+    from ..games.tm import impulses as tm_imp
+    return tm_imp.cost_now((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player, action, base=cp) or cp
 
 
 def _tm_enforced(game, user) -> bool:
@@ -2004,7 +2013,11 @@ def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> 
     if not _plays_or_acts(db, game, user, player):
         return None
     try:
-        return tm_check.check(gv, turn, frm, to, picks, impulse=impulses_of(db, game, player))
+        chk = tm_check.check(gv, turn, frm, to, picks, impulse=impulses_of(db, game, player))
+        if chk and chk.get("cost"):
+            what = _tm_move_action(chk, picks)
+            chk.update(action=what, cost=_tm_map_cp(game, player, what, chk["cost"]))
+        return chk
     except Exception:            # noqa: BLE001 - a check must never stop a move
         import logging
         logging.getLogger(__name__).exception("TM move check failed")
@@ -2052,6 +2065,10 @@ def tm_move_targets(
     out = tm_check.targets(gv, turn, from_, pk, impulse=impulses_of(db, game, player))
     from ..games.tm import impulses as tm_imp, moves as tm_moves
     st = gv.get("tm_impulse")
+    for t in out:                 # 11.0: with a resource's CP, 1 more for an action its card paid for
+        if t.get("cost"):
+            t["cost"] = _tm_map_cp(game, player, _tm_move_action(
+                {"cost": t["cost"], "action": "naval_transport" if t.get("transport") else None}, pk), t["cost"])
     if pk and tm_moves.pick_cat(pk[0]) == "naval" and (tm_imp.impulse_of(st, turn) or {}).get("player") == player:
         # what the move really costs now: nothing with a free naval move of an event (Overseas
         # Kingdom) or for a ship joining the Naval Move just taken; the map compared the base
@@ -2168,7 +2185,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         try:
             st = tm_eng.start(_EngPort(db, game, current_user.id, current_user.display_name), data.from_, data.to, data.picks,
                               by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None,
-                              cost=(chk or {}).get("cost") if transport else None, transport=transport)
+                              cost=(chk or {}).get("cost"), transport=transport)
         except tm_eng.Refused as e:
             raise HTTPException(400, str(e))
         _tm_charge_move(db, game, current_user, gv, chk, data)       # the move's CP, battle or not (11.1)
@@ -2626,7 +2643,7 @@ def tm_assault(
     if tm_eng.state(game.game_variables or {}):
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
     if not body.card:
-        _tm_require_cp(db, game, current_user, player, "assault", units=tm_eng.land_unit_powers(body.picks))
+        _tm_require_cp(db, game, current_user, player, "assault", _tm_map_cp(game, player, "assault"), units=tm_eng.land_unit_powers(body.picks))
     picks = list(body.picks)
     if body.dismount and not body.card:
         # 15.1 step 3: the attacker may dismount cavalry of the formation, irreversibly, before the dice
@@ -2660,7 +2677,7 @@ def tm_assault(
                         "Assault", body.space, body.space)
     if not body.card:
         deck_engine.tm_spend_cp(db, game, player, "assault", current_user.id, current_user.display_name, auto=True,
-                                note=body.space)
+                                cp=_tm_map_cp(game, player, "assault"), note=body.space)
     elif body.card == "TM-095":
         # Treachery! is an event played in its player's impulse (the response cards are not)
         by = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
@@ -2704,7 +2721,7 @@ def tm_piracy(
     by_hand = bool(body.event) and not _tm_enforced(game, current_user)
     no_markers = by_hand or deck_engine.tm_piracy_unmarked(game, player)
     if not by_hand:
-        _tm_require_piracy(db, game, current_user, player)
+        _tm_require_piracy(db, game, current_user, player, _tm_map_cp(game, player, "piracy"))
     try:
         st = tm_piracy_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.zone,
                                    body.target, player, event=no_markers)
@@ -2714,7 +2731,7 @@ def tm_piracy(
                         "Piracy", body.zone, body.zone)
     if not by_hand:
         deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
-                                note=_place_name(body.zone))
+                                cp=_tm_map_cp(game, player, "piracy"), note=_place_name(body.zone))
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
@@ -2752,7 +2769,8 @@ def tm_found_settlement(
                   if isinstance(m, dict) and m.get("kind") == "nao" and m.get("id") == body.nao), None)
     naval = {"fleet": tm_imp.fleet_of(player, [(tm_exp.nao(body.nao) or {}).get("power")], turn),
              "start": [x for x in (where, *tm_imp.nao_marks(body.nao, where or "")) if x]}
-    _tm_require_cp(db, game, current_user, player, "naval_move", 1, **naval)      # 16.6: "as its move" in a Naval Move
+    cp = _tm_map_cp(game, player, "naval_move")
+    _tm_require_cp(db, game, current_user, player, "naval_move", cp, **naval)     # 16.6: "as its move" in a Naval Move
     gv = _copy.deepcopy(game.game_variables or {})
     try:
         rep = tm_found.found(gv, turn, player, body.nao, body.colony)
@@ -2772,7 +2790,7 @@ def tm_found_settlement(
         "zone_name": tm_mv.place_name(rep["zone"]), "nao": body.nao,
         "nao_name": tm_mv.item_name({"kind": "nao", "id": body.nao}),
         "warnings": rep["warnings"], **({"vp": vp["vp"], "vp_to": vp["player"]} if vp else {})})
-    deck_engine.tm_spend_cp(db, game, player, "naval_move", current_user.id, current_user.display_name, cp=1, auto=True,
+    deck_engine.tm_spend_cp(db, game, player, "naval_move", current_user.id, current_user.display_name, cp=cp, auto=True,
                             note=f"Settlement: {tm_found.name(body.colony)}", **naval)
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
@@ -2839,7 +2857,8 @@ def tm_nao_piracy(
         raise HTTPException(403, "Say for which player the piracy is")
     by_hand = bool(body.event) and not _tm_enforced(game, current_user)      # as in tm_piracy
     if not by_hand:
-        _tm_require_piracy(db, game, current_user, player, tm_op.piracy_cp(game.game_variables or {}, player, body.target))
+        cp = _tm_map_cp(game, player, "piracy", tm_op.piracy_cp(game.game_variables or {}, player, body.target))
+        _tm_require_piracy(db, game, current_user, player, cp)
     try:
         st = tm_op.start(_EngPort(db, game, current_user.id, current_user.display_name), body.nao, body.target, player,
                          event=by_hand or deck_engine.tm_piracy_unmarked(game, player))
@@ -2848,7 +2867,7 @@ def tm_nao_piracy(
     _tm_record_warnings(db, game, current_user, st.get("warnings") or [], "Piracy", st.get("to") or "", st.get("to") or "")
     if not by_hand:
         deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
-                                cp=tm_op.piracy_cp(game.game_variables or {}, player, body.target), note=_place_name(st.get("to") or ""))
+                                cp=cp, note=_place_name(st.get("to") or ""))
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
@@ -2963,7 +2982,8 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     fleet = tm_imp.fleet_of(player, [power] if power else [], turn)
     ids = [p["item"]["id"] for p in picks]
     marks = [data.from_, f"{data.from_}>{data.to}"] + [m for n in ids for m in tm_imp.nao_marks(n, data.from_)]
-    _tm_require_cp(db, game, user, player, "naval_move", 1, fleet=fleet, start=marks)
+    cp = _tm_map_cp(game, player, "naval_move")
+    _tm_require_cp(db, game, user, player, "naval_move", cp, fleet=fleet, start=marks)
     b = deck_engine._TmBoard(game, turn)
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
              "overseas": _tm_flag_card_played(db, game, natural_id="TM-028"),
@@ -2978,7 +2998,7 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     deck_engine._tm_save_gv(db, game, gv2)
     deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_nao_voyage", rep)
     from ..games.tm import moves as tm_moves
-    deck_engine.tm_spend_cp(db, game, player, "naval_move", user.id, user.display_name, cp=1, auto=True,   # 16.1
+    deck_engine.tm_spend_cp(db, game, player, "naval_move", user.id, user.display_name, cp=cp, auto=True,  # 16.1
                             note=f"Nao: {tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}",
                             fleet=fleet, start=marks,
                             # 16.6: those that did not get through have used their move, and the others wait
@@ -4785,7 +4805,8 @@ def tm_foreign_war(
     if w and not (mod or player in owned):
         raise HTTPException(403, "You do not fight that war")
     _tm_fw_once(game, current_user, player, body.box)
-    _tm_require_cp(db, game, current_user, player, "foreign_war",
+    cp = _tm_map_cp(game, player, "foreign_war")
+    _tm_require_cp(db, game, current_user, player, "foreign_war", cp,
                    units=tm_eng.land_unit_powers_at(game.game_variables or {}, body.box))
     try:
         st = tm_fw.start(_EngPort(db, game, current_user.id, current_user.display_name), body.box,
@@ -4793,7 +4814,7 @@ def tm_foreign_war(
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
-                            note=body.box)
+                            cp=cp, note=body.box)
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
@@ -4844,7 +4865,8 @@ def _tm_ov_war_fight(db, game, current_user, body, faction):
     if tm_events.pending(port.gv()):
         raise HTTPException(400, "An event is waiting for an answer; finish it first")
     two = bool(body.two_cp) and player != "muslim"
-    _tm_require_cp(db, game, current_user, player, "foreign_war", 2 if two else 1,
+    cp = _tm_map_cp(game, player, "foreign_war", 2 if two else 1)
+    _tm_require_cp(db, game, current_user, player, "foreign_war", cp,
                    units=tm_eng.land_unit_powers_at(port.gv(), "ottoman_venetian_war"))
     try:
         form = tm_ov.fight(port, player, cp=2 if two else 1)
@@ -4853,7 +4875,7 @@ def _tm_ov_war_fight(db, game, current_user, body, faction):
     except (tm_eng.Refused, tm_events.Refused) as e:
         raise HTTPException(400, str(e))
     deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
-                            cp=2 if two else 1, note="ottoman_venetian_war")
+                            cp=cp, note="ottoman_venetian_war")
     db.commit()
     return {"ov_war": (game.game_variables or {}).get("tm_ov_war"), "event": tm_events.pending(game.game_variables or {})}
 
@@ -4941,7 +4963,8 @@ def tm_cartography(
     p = data.player
     from ..games.tm import impulses as tm_imp
     marks = [data.zone] + (tm_imp.nao_marks(data.nao, data.zone) if data.nao else [])
-    _tm_require_cp(db, game, current_user, p, "naval_move", 1, start=marks,
+    cp = _tm_map_cp(game, p, "naval_move")
+    _tm_require_cp(db, game, current_user, p, "naval_move", cp, start=marks,
                    fleet=tm_imp.fleet_of(p, [(tm_exp.nao(data.nao) or {}).get("power")] if data.nao else [], turn))
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(p) or {}).get("tech")),
              "pilot": deck_engine._tm_pilot_for(gv, turn) == p,
@@ -4961,7 +4984,7 @@ def tm_cartography(
     from ..games.tm import impulses as tm_imp
     power = (tm_exp.nao(data.nao) or {}).get("power") if data.nao else None
     deck_engine.tm_spend_cp(db, game, p, "naval_move", current_user.id, current_user.display_name,
-                            cp=1, auto=True, note=f"Cartography roll in {rep['zone_name']}",   # 16.1, 16.6
+                            cp=cp, auto=True, note=f"Cartography roll in {rep['zone_name']}",   # 16.1, 16.6
                             fleet=tm_imp.fleet_of(p, [power] if power else [], turn), start=marks,
                             arrive=tm_imp.nao_marks(rep["nao"], data.zone))      # its movement is used (16.6)
     db.commit()
@@ -5558,6 +5581,7 @@ class _TmSpringIn(BaseModel):
     war_prep: bool = False
     wp_key: Optional[str] = None
     plans: list = []
+    losses: dict = {}                 # {power: [{cls, n}]}: the units lost to the Plague (13.1)
 
 
 @router.get("/games/{game_id}/tm/spring")
@@ -5581,7 +5605,6 @@ def tm_spring_naval(game_id: int, data: _TmSpringIn, faction: Optional[str] = Qu
     try:
         tm_spring.naval_move(db, game, f, data.frm, data.to, current_user.id, current_user.display_name)
     except ValueError as exc:
-    losses: dict = {}                 # {power: [{cls, n}]}: the units lost to the Plague (13.1)
         raise HTTPException(400, str(exc))
     db.commit()
     return tm_spring.view(db, game, f) or {"stage": None}
@@ -5600,6 +5623,8 @@ def tm_spring_deploy(game_id: int, data: _TmSpringIn, faction: Optional[str] = Q
         if data.war_prep:
             tm_spring.play_war_preparations(db, game, f, data.power, data.wp_key,
                                             current_user.id, current_user.display_name)
+        elif data.losses:
+            tm_spring.plague_losses(db, game, f, data.losses, current_user.id, current_user.display_name)
         else:
             tm_spring.deploy_all(db, game, f, data.plans, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -5623,8 +5648,6 @@ def tm_spring_skip(game_id: int, db: Session = Depends(get_db),
 
 # ── TM-074 Espionage, in the Headline Phase before the reveal ────────────────
 
-        elif data.losses:
-            tm_spring.plague_losses(db, game, f, data.losses, current_user.id, current_user.display_name)
 class _TmEspIn(BaseModel):
     target: Optional[str] = None
     card_id: Optional[int] = None

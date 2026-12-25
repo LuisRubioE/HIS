@@ -29,7 +29,10 @@ def test_response_and_combat_cards_are_not_impulses():
     st, _ = I.note(None, 1, "muslim", "ops", set())
     st, w = I.note(st, 1, "france", "event", set(), card="Torrential Rains", out_of_turn=True)
     assert not w and st["current"] == "portugal" and st["n"] == 1 and st["log"][-1]["kind"] == "response"
-    st, w = I.note(st, 1, "portugal", "event", set(), card="Witchcraft", out_of_turn=True)   # its own impulse: one
+    # the next player's too, while the impulse is under way: it "interrupts" it (6.1; the audit's SPRING-2)
+    st, w = I.note(st, 1, "portugal", "event", set(), card="Witchcraft", out_of_turn=True)
+    assert not w and st["n"] == 1 and st["current"] == "portugal" and I.budget(st, 1, "muslim") is not None
+    st, w = I.note(I.close(st, 1, "muslim"), 1, "portugal", "event", set(), card="Witchcraft", out_of_turn=True)   # its own impulse: one
     assert st["n"] == 2 and st["current"] == "spain"
 
 

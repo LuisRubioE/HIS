@@ -56,7 +56,9 @@ def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, 
     st["log"] = list(st.get("log") or [])
     warnings = []
     expected = st.get("current")
-    if out_of_turn and player != expected:
+    if out_of_turn and (player != expected or (kind == "event" and open_impulse(st, turn))):
+        # 6.1: a Response card "interrupts a player's impulse", so while one is under way it is never
+        # the next player's own impulse (`current` is already his since the card was played)
         st["log"].append({"n": st["n"], "player": player, "kind": "response", "card": card})
         return st, []
     bonus = False
@@ -431,6 +433,8 @@ def extend(state: Optional[dict], turn: int, player: str, card: str, cp: int) ->
     warnings = []
     if e.get("no_extend"):
         warnings.append(f"{label(player)}'s impulse cannot be extended: its card was cancelled by {e['no_extend']} (TM-062)")
+    if e.get("extensions") or e.get("special_ext"):
+        warnings.append(f"{label(player)}'s impulse was already extended: one resource an impulse (11.0, 18.8)")
     e["extensions"] = list(e.get("extensions") or []) + [{"card": card, "cp": int(cp or 0)}]
     st["log"][idx] = e
     return st, warnings
@@ -626,10 +630,10 @@ def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: O
     """What the action costs now: its base, +1 when repeated with a resource's CP after the card already paid for it (11.0)."""
     base = ACTIONS[action][1] if base is None else base
     imp = impulse_of(state, turn)
-    if imp is not None and imp.get("player") == player and int((imp.get("grants") or {}).get(action) or 0) > 0:
-        return 0                                          # a free one the event gave (naval moves)
-    if base is None or imp is None:
+    if base is None or imp is None or imp.get("player") != player:
         return base
+    if int((imp.get("grants") or {}).get(action) or 0) > 0:
+        return 0                                          # a free one the event gave (naval moves)
     spent = imp.get("spent") or []
     if imp.get("extensions") and _repeats_cost_more(imp) and any(s["action"] == action and not s.get("ext") for s in spent):
         return base + 1
@@ -703,6 +707,9 @@ def may_play(state: Optional[dict], turn: int, player: str, for_good, resource: 
     mine = impulse_of(st, turn)
     if resource:
         if mine and mine.get("player") == player and mine.get("kind") in ("ops", "event") and not mine.get("done"):
+            if mine.get("extensions") or mine.get("special_ext"):
+                # "by playing one of those resources"; 18.8 "assuming the impulse has not already been extended"
+                return "This impulse was already extended: one resource an impulse (11.0, 18.8)"
             return None
         return "A resource extends only your own impulse, after the card you played in it (11.0)"
     if player in set(for_good):

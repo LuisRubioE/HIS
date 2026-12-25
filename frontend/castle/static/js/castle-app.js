@@ -1911,7 +1911,7 @@ async function _tmEndImpulse(game) {
     res = (await CastleAPI.getHand(currentGameId, activeFaction))
       .filter(c => c.state === 'in_hand' && ['naval', 'caravan'].includes(c.deck_type));
   } catch (_) { res = []; }
-  if (last.no_extend) res = [];
+  if (last.no_extend || last.special_ext || (last.extensions || []).length) res = [];      // 11.0: one extension an impulse
   // 11.0: Spain may also extend by a leader to the Canaries (16.3) or the extra Mesta
   // roll (20.9); France by signing the Treaty of Barcelona or of Senlis (21.7)
   const other = [];
