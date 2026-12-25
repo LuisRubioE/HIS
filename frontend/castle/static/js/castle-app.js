@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=137';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard, tmBattleAsk } from './tm-map.js?v=176';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard, tmBattleAsk } from './tm-map.js?v=177';
 import { renderIeMap, ieBusy } from './ie-map.js?v=34';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -11581,6 +11581,7 @@ function _formatLogEntryText(e) {
     case 'tm_nasrid_surrender_declared': return d.value ? '🏳 Spain declares the surrender of the Nasrid Kingdom (applies in this Victory Phase)' : '🏳 Spain withdraws its declaration of the Nasrid surrender';
     case 'tm_nasrid_resistance':   return `⭐ Victory Phase, Turn ${d.turn}: the Nasrids still resist; Spain takes a −1 VP marker (Nasrid Resistance)`;
     case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;
+    case 'tm_djerba':              return `☠ The Djerba corsair is back in Tunis, for ${esc({ north_africa: 'North Africa', nasrid: 'the Nasrids' }[d.power] || _TM_WHO[d.power] || d.power)} (21.8)`;
     case 'tm_minors_reset':        return `🤝 Winter: influence on ${(d.minors || []).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(', ')} back to the starting boxes (resolved this turn)`;
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
     case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;

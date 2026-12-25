@@ -4905,8 +4905,10 @@ class _TmForeignWarIn(BaseModel):
 def _tm_fw_once(game, user, player: Optional[str], box: str) -> None:
     """20.9: a war not won is fought again "in a future impulse", never twice in one."""
     from ..games.tm import impulses as tm_imp
-    if player and _tm_enforced(game, user) and tm_imp.foreign_war_fought(
-            (game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player, box):
+    from ..games.tm import ov_war as tm_ov
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    if player and _tm_enforced(game, user) and (tm_imp.foreign_war_fought(gv.get("tm_impulse"), turn, player, box)
+                                                or box == "ottoman_venetian_war" and tm_ov.fought_now(gv, turn)):
         raise HTTPException(400, "You have already fought that war in this impulse: again only in a future one (20.9)")
 
 
@@ -4992,6 +4994,7 @@ def _tm_ov_war_fight(db, game, current_user, body, faction):
     port = EventPort(db, game, current_user.id, current_user.display_name)
     if tm_events.pending(port.gv()):
         raise HTTPException(400, "An event is waiting for an answer; finish it first")
+    _tm_fw_once(game, current_user, player, "ottoman_venetian_war")
     two = bool(body.two_cp) and player != "muslim"
     cp = _tm_map_cp(game, player, "foreign_war", 2 if two else 1)
     _tm_require_cp(db, game, current_user, player, "foreign_war", cp,

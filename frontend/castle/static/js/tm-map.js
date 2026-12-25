@@ -254,13 +254,12 @@ function neighbours(id, naval) {
   return out;
 }
 // 16.1, a Nao's moves (exploration.adjacent_problem on the server): between adjacent Ocean Zones, the
-// Built Naos box and Ocean Zone 1 (Zone 2 too on Turn 2), a settlement and its own Ocean Zone
+// Built Naos box and Ocean Zone 1, a settlement and its own Ocean Zone
 function settlementZone(id) { const t = S.def.settlements.find(x => x.id === id); return t ? 'ocean_' + t.ocean : null; }
 function naoNeighbours(id) {
   if (settlementZone(id)) return [{ id: settlementZone(id), how: 'sea' }];
-  const out = neighbours(id, true), t2 = Number(S.game.current_turn) === 2;
-  if (id === 'built_naos' && t2) out.push({ id: 'ocean_2', how: 'sea' });
-  if (id === 'ocean_1' || (id === 'ocean_2' && t2)) out.push({ id: 'built_naos', how: 'sea' });
+  const out = neighbours(id, true);
+  if (id === 'ocean_1') out.push({ id: 'built_naos', how: 'sea' });
   return out;
 }
 function naoReaches(from, to) { return settlementZone(to) === from || naoNeighbours(from).some(o => o.id === to); }
@@ -4051,9 +4050,13 @@ const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 
 // from the map, and what "Do…" opens. The server checks every requirement and rolls.
 function myWars() {
   const me = S.ctx.faction(), out = [];
+  // 20.9: a war is fought once an impulse ("in a future impulse" again)
+  const gvw = S.game.game_variables || {}, stw = gvw.tm_impulse, lastw = ((stw && stw.log) || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const fought = (box) => enforced() && ((lastw && lastw.player === me && (lastw.spent || []).some(x => x.action === 'foreign_war' && x.note === box))
+    || (box === 'ottoman_venetian_war' && lastw && String((gvw.tm_ov_war || {}).fought) === String([S.game.current_turn || 1, lastw.n || 0])));
   const WARS = { war_burgundy: 'france', war_brittany: 'france', tribal_insurrection: 'portugal' };
   Object.entries(WARS).forEach(([box, pw]) => {
-    if (pw !== me) return;
+    if (pw !== me || fought(box)) return;
     const here = S.markers.filter(m => m.kind === 'unit' && m.space === box);
     const ind = here.filter(m => ['independent', 'tribal', 'guanche'].includes(cat(m.ctype)?.power)).reduce((a, m) => a + (m.v || 1), 0);
     const own = here.filter(m => playerOf(cat(m.ctype)?.power) === pw).reduce((a, m) => a + (m.v || 1), 0);
@@ -4069,7 +4072,7 @@ function myWars() {
     const vctl = playerOf(((S.game.game_variables || {}).tm_minors || {}).venice?.control);
     const vby = ['spain', 'france', 'portugal'].includes(vctl) ? vctl : 'portugal';
     const fighters = [n('spain.nsw') ? 'spain' : null, n('venice.nsw') ? vby : null, n('ottoman.ns') ? 'muslim' : null];
-    if (fighters.includes(me)) {
+    if (fighters.includes(me) && !fought('ottoman_venetian_war')) {
       out.push({ value: 'ottoman_venetian_war', label: 'Ottoman-Venetian War (1 CP)' });
       if (me !== 'muslim' && on.some(m => m.kind === 'leader' && m.id === 'gran_capitan')) out.push({ value: 'ottoman_venetian_war|gc2', label: 'Ottoman-Venetian War, Great Captain 2 dice (2 CP)' });
     }
@@ -4131,7 +4134,7 @@ const DIALOG_ACTIONS = {
     },
   },
   foreign_war: {
-    none: 'no war card with your units and independents on it',
+    none: 'no war card with your units and independents on it, or already fought in this impulse (20.9)',
     choices: () => myWars(),
     open: async (v) => {
       const [box, x] = String(v).split('|');

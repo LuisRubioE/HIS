@@ -512,7 +512,7 @@ def test_b12_the_built_naos_box_is_next_to_zone_1_only():
     assert X.adjacent_problem("built_naos", "ocean_1", 3) is None
     for z in ("ocean_2", "ocean_3", "ocean_5"):
         assert "16.1" in X.adjacent_problem("built_naos", z, 5)
-    assert X.adjacent_problem("built_naos", "ocean_2", 2) is None                  # a question for the table
+    assert "16.1" in X.adjacent_problem("built_naos", "ocean_2", 2)                # by Zone 1 on Turn 2 too (25 Dec 2026)
 
 
 def test_b12_refused_to_a_player_not_to_the_moderator(new_game, admin_api, player_api, db):

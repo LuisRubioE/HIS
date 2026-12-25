@@ -141,6 +141,14 @@ def _hits(dice: list) -> int:
     return sum(1 for x in dice if x >= 5)
 
 
+def fought_now(gv: dict, turn: int) -> bool:
+    """20.9: "another Fight Foreign War action in a future impulse": the war was already fought in the
+    impulse under way, the free action when the card is played included (the owner's ruling, 25 Dec 2026)."""
+    from . import impulses as IMP
+    imp = IMP.impulse_of(gv.get("tm_impulse"), turn)
+    return bool(imp) and list((state(gv) or {}).get("fought") or []) == [turn, int(imp.get("n") or 0)]
+
+
 def fight(port, actor: str, cp: int = 1, first: bool = False) -> Optional[dict]:
     """One round. Returns a form when a player must choose (the Christian losses,
     the way home), else None."""
@@ -150,6 +158,9 @@ def fight(port, actor: str, cp: int = 1, first: bool = False) -> Optional[dict]:
         raise E.Refused("The Ottoman-Venetian War is not being fought")
     if not first and actor not in fighters(gv):
         raise E.Refused("Only a player with a naval unit on the Ottoman-Venetian War card fights it")
+    from . import impulses as IMP
+    imp = IMP.impulse_of(gv.get("tm_impulse"), port.turn()) or {}
+    gv["tm_ov_war"] = dict(st, fought=[port.turn(), int(imp.get("n") or 0)])     # once an impulse (fought_now)
     side = "muslim" if actor == "muslim" else "christian"
     cs, ms_ = ships(gv, "christian"), ships(gv, "muslim")
     gc = _leader_on(gv, GC)

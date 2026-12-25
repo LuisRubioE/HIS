@@ -57,7 +57,7 @@ TURN_TRACK = "turn_track"
 KEMAL = "kemal_reis"
 RAGUSA = "ragusa"
 # 21.8: Ragusa's squadron is an independent one: it never moves, and any major power may attack it in its port
-# (the Djerba corsair, based in Tunis, has its own rules: by hand)
+# (the Djerba corsair, based in Tunis, is the ship of whoever holds Tunis: djerba.py)
 INDEPENDENT_NAVY = ("independent", "ragusa")
 CARD_NAME = {"TM-059": "Torrential Rains", "TM-057": "Sea Fog", "TM-047": "Admiralty", "TM-042": "Arquebusiers",
              "TM-062": "Witchcraft"}

@@ -67,14 +67,13 @@ GAMA_4 = "tm_gama_tried_4"              # Vasco da Gama's first attempt to explo
 
 def adjacent_problem(frm: str, to: str, turn: int) -> Optional[str]:
     """16.1: a Nao goes to an adjacent Ocean Zone, the Built Naos box is adjacent only to Ocean
-    Zone 1 and a settlement only to the Ocean Zone of its own box. From the box to Zone 2 on Turn 2
-    is let through: Portugal's Naos go then only to "the Ocean Zone corresponding to the current
-    turn number" (a question for the table)."""
+    Zone 1 and a settlement only to the Ocean Zone of its own box. On Turn 2 too: from the box to
+    Zone 1 and from Zone 1 to Zone 2 (the owner's ruling of 25 Dec 2026)."""
     if frm != to and (settlement_zone(frm) or settlement_zone(to)):
         if settlement_zone(frm) == to or settlement_zone(to) == frm:
             return None
         return f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)}: a settlement is adjacent only to its own Ocean Zone (16.1)"
-    if frm == to or border(frm, to) or (turn == 2 and {frm, to} == {BUILT, "ocean_2"}):
+    if frm == to or border(frm, to):
         return None
     return f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)"
 

@@ -860,6 +860,8 @@ def _tm_save_gv(db: Session, game: models.CastleGame, gv: dict) -> None:
         tidy = tidy_pool(ms)
         if tidy is not ms:
             gv = dict(gv, tm_markers=tidy)
+        from .games.tm import djerba as _dj           # 21.8: the Djerba corsair follows the control of Tunis
+        gv = _dj.sync(gv, game.current_turn or 1)
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
@@ -10302,6 +10304,12 @@ def _advance_turn(
         from .games.tm import ocean_piracy as _op
         from .games.tm.engagement_db import DbPort as _DbPort
         _op.new_turn(_DbPort(db, game, user_id, user_name))
+        from .games.tm import djerba as _dj
+        gv_dj, back = _dj.new_turn(dict(game.game_variables or {}), new_turn)       # 21.8: the sunk corsair, free in Tunis
+        if gv_dj != (game.game_variables or {}):
+            _tm_save_gv(db, game, gv_dj)
+        if back:
+            _log(db, game.id, new_turn, user_id, user_name, "tm_djerba", {"turn": new_turn, "power": _dj.holder(gv_dj, new_turn)})
     _clear_turn_track(db, game, new_turn, user_id, user_name)
     if game.game_type_code == "tm":
         _tm_borgia_leaves(db, game, new_turn, user_id, user_name)

@@ -51,6 +51,7 @@ MARKER = {"muslim": "pirate_m", "portugal": "pirate_p", "spain": "pirate_s", "fr
 VP_MARKER = {"muslim": "vp_piracy_m", "portugal": "vp_piracy_p", "spain": "vp_piracy_s", "france": "vp_piracy_f"}
 CASANOVE = "casanove"
 MO = "castile.order.1"
+DJERBA = "tunis.ns"            # 21.8: its class keeps its own counter as the 4th part
 AWARDS = ("ship", "card", "vp", "order")
 # the major powers piracy may target, each with the powers it stands for
 TARGETS = {"spain": ("castile", "aragon", "spain"), "portugal": ("portugal",), "beltranejos": ("beltranejos",),
@@ -136,10 +137,10 @@ def _at_war(gv, q: Optional[str], powers) -> bool:
 
 
 def _may_target(gv, turn, zone, player, power, mine, target) -> bool:
-    """16.4: at war with the target, or the Muslim's corsairs, or France's squadrons with Casanove."""
+    """16.4: at war with the target, or with corsairs, or France's squadrons with Casanove."""
     if any(_at_war(gv, t, list(mine) or _navy(gv, player, power, turn)) for t in target_powers(target)):
         return True
-    if player == "muslim" and any(e["C"] for e in mine.values()):
+    if any(e["C"] for e in mine.values()):           # the Muslim's, or whoever's the Djerba corsair is (21.8)
         return True
     return (power or player) == "france" and any(e["S"] for e in mine.values()) and any(
         m.get("kind") == "leader" and m.get("id") == CASANOVE and m.get("space") == zone for m in E._ms(gv))
@@ -220,7 +221,7 @@ def requirements(gv, turn, zone: str, player: str, target: str, event, power: Op
     out.append({"code": "port", "ok": bool(ports) and target_player(target) not in (None, player), "refuse": True,
                 "text": "a port on that Sea Zone held by the target, another player's power (16.4)"})
     out.append({"code": "war", "ok": _may_target(gv, turn, zone, player, power, mine, target), "refuse": True,
-                "text": "at war with the target, unless the Muslim's corsairs or France with Casanove (16.4)"})
+                "text": "at war with the target, unless with corsairs, or France with Casanove (16.4)"})
     if "seville" in ports and not C.river_open(gv, turn, "seville", powers):
         out.append({"code": "seville", "ok": len(ports) > 1, "refuse": False,
                     "text": "Seville only with Jerez held by you or a power that lets you through (16.8)"})
@@ -258,6 +259,13 @@ def defence_dice(gv, turn, zone: str, player: str, target: str, peacetime: bool,
             out["order"] = 1
     out["total"] = sum(out.values())
     return out
+
+
+def _classes(gv, zone: str, powers, face: str) -> List[dict]:
+    """The squadrons (S) or corsairs (C) of these powers in the zone, by class (a squadron on loan and the
+    Djerba corsair keep their own counter: their class has a 4th part), the most first."""
+    out = [p for p in N.picks_at(gv, zone, list(powers), "") if p.get("cls") and mv.cls_parts(p["cls"])[2] == face]
+    return sorted(out, key=lambda p: (-p["n"], p["cls"]))
 
 
 def pirate_losses(sq: int, cor: int, hits: int, muslim: bool) -> tuple:
@@ -375,8 +383,8 @@ def _roll(port, st: dict) -> dict:
     hits = sum(1 for x in d if x >= 5)
     sq = sum(e["S"] for e in mine.values())
     cor = sum(e["C"] for e in mine.values())
-    ks, kc = pirate_losses(sq, cor, hits, player == "muslim")
-    avail = [{"cls": f"{q}|ns|S", "n": e["S"]} for q, e in sorted(mine.items(), key=lambda kv: -kv[1]["S"]) if e["S"]]
+    ks, kc = pirate_losses(sq, cor, hits, cor > 0)
+    avail = _classes(gv, zone, mine, "S")
     st["defence"] = {"dice": d, "hits": hits, "from": dd, "ks": ks, "kc": kc}
     if 0 < ks < sq and len(avail) > 1:                   # 16.4 step 3: "chosen by active player"
         st["step"], st["waiting"] = "p_losses", [player]
@@ -400,15 +408,15 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
     picks = [{"cls": p["cls"], "n": int(p["n"])} for p in chosen or [] if int(p.get("n") or 0)]
     if picks:
         ks = 0
-    for q, e in sorted(mine.items(), key=lambda kv: -kv[1]["S"]):
-        k = min(ks, e["S"])
+    for x in _classes(gv, zone, mine, "S"):
+        k = min(ks, x["n"])
         if k:
-            picks.append({"cls": f"{q}|ns|S", "n": k})
+            picks.append({"cls": x["cls"], "n": k})
             ks -= k
-    for q, e in mine.items():
-        k = min(kc, e["C"])
+    for x in _classes(gv, zone, mine, "C"):
+        k = min(kc, x["n"])
         if k:
-            picks.append({"cls": f"{q}|ns|C", "n": k})
+            picks.append({"cls": x["cls"], "n": k})
             kc -= k
     if picks:
         gv = E.relocate(gv, zone, N.TURN_TRACK, picks)
@@ -424,8 +432,9 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
     port.log("tm_piracy_defence", {"id": st["id"], "target": target, "target_name": mv.power_name(target), "dice": d, "hits": hits, "from": dd,
                                    "lost": E.describe(gv, zone, picks) if picks else None, "leaders": gone})
     # a stack with corsairs, squadrons or not, is piracy "by corsairs" (the owner's ruling, 24 November 2026)
-    by_corsairs = player == "muslim" and any(e["C"] for e in left.values())
-    if not left or (peacetime and not by_corsairs and not ((st.get("power") or player) == "france" and lead and any(e["S"] for e in left.values()))):
+    # but the Djerba corsair's VPs "count against the 6 piracy VPs" of Naos and squadrons (21.8)
+    by_corsairs = player == "muslim" and any(x["cls"].split("|")[3:] != [DJERBA] for x in _classes(gv, zone, left, "C"))
+    if not left or (peacetime and not any(e["C"] for e in left.values()) and not ((st.get("power") or player) == "france" and lead and any(e["S"] for e in left.values()))):
         return _end(port, st, "the pirates are gone" if not left else "no corsair left: no piracy against a power not at war")
     n_ships = sum(e["S"] + e["C"] for e in left.values())
     ports = target_ports(gv, turn, zone, target, list(left))

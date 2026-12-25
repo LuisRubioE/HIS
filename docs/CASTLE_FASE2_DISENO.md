@@ -2363,9 +2363,19 @@ Invierno, partida terminada), a 1440 y 1920 de ancho, en móvil, en oscuro y en 
 - 67, 1: los Beltranejos no despliegan en Primavera tras Alcaçovas: 20.4, «may only undertake move, recruit, and assault actions
   when the Beltranejos Home card is played as an event».
 - 67, 3: una vez por zona durante el evento: 16.4, «A single zone may only be targeted once during the execution of either event».
-- 67, 6 (lectura nuestra: el mismo punto dice que la caja solo toca la Zona 1): la Nao va de la caja a la Zona 2 en el Turno 2: 16.1, «to Zone 1 on Turn 1; to Zone 2 on Turn 2».
 - 69, 26: no se recluta milicia morisca en una Zahara con marcador: 20.1, «a Nasrid non-key space with no control marker».
 
-**Pendiente de programar**: quien controla Túnez usa el corsario de Yerba «as its own naval unit» (21.8). Hoy la ficha es de la
-flota de Túnez y su controlador no puede moverla ni piratear con ella (67, pregunta 15).
+## 74. TM: tercera tanda de respuestas (25 de diciembre)
 
+- **TM-103 y TM-104** (67, 4): como hoy. La 104 deja mover y atacar con guanches, no construirlos, porque su texto no lo dice.
+- **Guerra otomano-veneciana** (67, 7): un combate por impulso, como las demás; cuenta el gratuito de jugar la carta
+  (`ov_war.fought_now`, `_tm_fw_once`).
+- **Pamplona** (69, 23): como hoy. Francia solo llega por asalto (nivel 3) o por la alianza con Navarra (nivel 5).
+- **Nao del Turno 2** (67, 6): de la caja a la Zona 1 y de la Zona 1 a la Zona 2. Ya no va directa. Corrige la sección 73.
+- **Corsario de Yerba** (67, 15; `games/tm/djerba.py`): quien controla Túnez lo recibe allí y lo usa como suyo (mueve, combate,
+  piratea sin estar en guerra, vuelve en Invierno). Si se hunde, vuelve gratis a Túnez al empezar el turno. Si Túnez cambia de manos,
+  cambia él también; si queda independiente, vuelve a su caja. El Algiers Regency lo retira. Sus PV cuentan entre los 6 marcadores
+  de piratería, no en la pista de corsarios. Se ajusta al guardar la partida, así que vale para las empezadas.
+- **Carga** (69, 19): la que se pierde con la Nao va a la pila de recursos descartados (`ocean_piracy.lose_loot`, ya era así).
+- **Italian Renaissance** como titular (67, 13b): la carta se roba al ejecutarlo, como hoy.
+- De paso: en la piratería, una escuadra prestada no se podía perder (se buscaba con la clase de las propias).
