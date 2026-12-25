@@ -180,7 +180,8 @@ def test_holy_war_with_both_powers_on_navarre_is_one_status_check():
 
 def test_a_card_played_in_a_battle_counts_as_played(new_game, db):
     game, ps = _game(new_game, db)
-    i = next(x for x in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, deck_type="main", state="discarded"))
+    i = next(x for x in db.query(cm.CastleGameCardInstance).filter_by(game_id=game.id, deck_type="main", state="discarded")
+             if not de._is_home(x.card))                    # a home card is never in that pile (6.1)
     port = EventPort(db, game, None, "t")
     mine = lambda f: next(c for c in port.discard_pile(f) if c["id"] == i.id)["mine_this_turn"]
     assert not mine("spain")

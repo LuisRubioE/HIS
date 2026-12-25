@@ -146,7 +146,7 @@ def test_a_pass_for_one_impulse_keeps_the_player_in(new_game, admin_api, db):
     game = db.get(cm.CastleGame, gid)
     ge = next(p for p in game.players if p.faction == "germany")
     hand = db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand", held_by_player_id=ge.id).all()
-    for i in [i for i in hand if i.deck_type == "main"][1:]:        # down to one card, no home card
+    for i in sorted((i for i in hand if i.deck_type == "main"), key=lambda i: (i.card.card_type == "home", i.id))[1:]:  # one card, no home card
         i.state, i.held_by_player_id = "discarded", None
     db.commit()
     admin_api("POST", f"/games/{gid}/end-turn", params={"faction": "germany", "once": True})

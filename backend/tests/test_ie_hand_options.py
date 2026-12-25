@@ -13,7 +13,8 @@ def _give(db, gid, power, nid, name, kind, ops=3, mandatory=False):
     card = db.query(cm.CastleCard).filter_by(game_type_code="ie", card_natural_id=nid).first()
     if card is None:
         card = cm.CastleCard(game_type_code="ie", card_natural_id=nid, name=name, card_type=kind,
-                             deck_type="main", ops_value=ops, mandatory_event=mandatory)
+                             deck_type="main", ops_value=ops, mandatory_event=mandatory,
+                             available_from_turn=99)        # never dealt in other games
         db.add(card)
         db.flush()
     inst = cm.CastleGameCardInstance(game_id=gid, card_id=card.id, deck_type="main", turn_entered=1,

@@ -1,7 +1,8 @@
 # CASTLE test suite (backend/tests): on every push to develop, main and the
 # working branches, and on every pull request. Runs the suite twice: on SQLite
 # (local development) and on Postgres 16 (as on Railway: row locks, JSONB,
-# savepoints). A second job runs the browser smoke tests (e2e/castle).
+# savepoints), each in four parts at the same time (one file in four per part:
+# in one piece it no longer fits in the time limit). A second job runs the browser smoke tests (e2e/castle).
 name: CASTLE tests
 
 on:
@@ -16,8 +17,14 @@ concurrency:
 
 jobs:
   tests:
+    name: tests (${{ matrix.db }}, part ${{ matrix.part }} of 4)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+        part: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16
@@ -48,13 +55,10 @@ jobs:
       - name: Install
         run: pip install -r requirements-dev.txt
 
-      - name: Tests on SQLite
-        run: pytest -p no:warnings
-
-      - name: Tests on Postgres
+      - name: Tests
         env:
-          CASTLE_TEST_DATABASE_URL: postgresql://castle:castle@localhost:5432/castle_test
-        run: pytest -p no:warnings
+          CASTLE_TEST_DATABASE_URL: ${{ matrix.db == 'postgres' && 'postgresql://castle:castle@localhost:5432/castle_test' || '' }}
+        run: pytest -p no:warnings $(ls tests/test_*.py | awk 'NR % 4 == ${{ matrix.part }} - 1')
 
   # Browser smoke tests (e2e/castle): every game type's page in a real Chromium,
   # against a freshly seeded server. `npm test` seeds a new SQLite database
