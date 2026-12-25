@@ -43,7 +43,7 @@ const BY_LEVEL = {
     'tm_barcelona_vp', 'tm_lord_of_italy', 'tm_beltranejos_support', 'tm_gibraltar_before_zahara', 'headlines_rank1_bonus',
     'tm_victory', 'tm_victory_reverted', 'game_completed', 'game_end_pending', 'game_end_confirmed',
     // wars and peace
-    'tm_dow', 'tm_dow_muslim_join', 'tm_minor_dow_resolved', 'tm_deal_carried_out', 'diplomacy_proposal_accepted',
+    'tm_dow', 'tm_naval_outbreak', 'tm_dow_muslim_join', 'tm_minor_dow_resolved', 'tm_deal_carried_out', 'diplomacy_proposal_accepted',
     'tm_alcacovas_signed', 'tm_alcacovas_broken', 'tm_papacy_war', 'tm_war_before_zahara', 'tm_war_at_sea_over',
     'tm_foreign_war_start', 'tm_ov_war_start', 'tm_maximilian_to_war', 'tm_major_alliances_ended', 'tm_wedding',
     // the phases and the turns

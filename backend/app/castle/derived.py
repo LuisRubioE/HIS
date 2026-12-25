@@ -33,6 +33,10 @@ def refresh(db, game) -> dict:
         # the Winter's Plague and militia dice, held back while an 18.1 event waited for an answer
         from .deck_engine import tm_winter_resume
         out["winter_dice"] = tm_winter_resume(db, game)
+        # 9.4: two powers now at war with ships in the same Sea Zone fight there at once
+        from .games.tm.naval import outbreak_due
+        from .games.tm.engagement_db import DbPort as _EngPort
+        out["sea_battle"] = outbreak_due(_EngPort(db, game, None, "system"))
         from .tm_vp import refresh as tm
         out["vp"] = tm(db, game)
     if code == "pip":

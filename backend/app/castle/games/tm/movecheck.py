@@ -154,7 +154,20 @@ def _has_ships(gv, pid: str, player: str) -> bool:
 
 
 def _enemy_ships(gv, pid: str, powers) -> bool:
-    return any(n > 0 and _enemy(gv, powers, q) for q, n in _naval_powers_at(gv, pid).items())
+    """Enemy naval units there: also with Portugal and Spain at war at sea only (20.4), and
+    Ragusa's squadron, everybody's enemy in its port (21.8)."""
+    from . import naval as N
+    return any(n > 0 and (_enemy(gv, powers, q) or any(N.naval_war(gv, p, q) for p in powers))
+               for q, n in _naval_powers_at(gv, pid).items())
+
+
+def _carriers(gv, turn, pid: str, player: str, powers) -> bool:
+    """16.3: "naval units controlled by the active power": of the formation's own fleet, not of
+    its player's other power (that one lends them, 9.2 c)."""
+    from . import naval as N
+    if not powers:
+        return _has_ships(gv, pid, player)
+    return bool(N.fleet_at(gv, turn, pid, powers))
 
 
 def strait_open(gv, turn, a: str, b: str, powers) -> bool:
@@ -205,9 +218,10 @@ def formation_problem(units: list, leaders: list, gv: Optional[dict] = None) -> 
 
 def transport_path(gv, frm: str, to: str, player: str, turn: int = 1, powers=()) -> Optional[List[str]]:
     """The Sea Zones a formation crosses from port frm to port to, each holding a
-    naval unit of the mover's player (16.3), shortest first; None if there is none."""
-    powers = list(powers) or [player]
-    starts = [z for z in port_seas(gv, turn, frm, powers) if z in _seas() and _has_ships(gv, z, player)]
+    naval unit of the powers' own fleet (16.3), shortest first; None if there is none."""
+    own = list(powers)
+    powers = own or [player]
+    starts = [z for z in port_seas(gv, turn, frm, powers) if z in _seas() and _carriers(gv, turn, z, player, own)]
     ends = set(port_seas(gv, turn, to, powers))
     seas = _seas()
     prev = {z: None for z in starts}
@@ -220,8 +234,10 @@ def transport_path(gv, frm: str, to: str, player: str, turn: int = 1, powers=())
                 path.insert(0, prev[path[0]])
             return path
         for y in seas:
-            if y in prev or not sea_link(z, y) or not _has_ships(gv, y, player):
+            if y in prev or not sea_link(z, y) or not _carriers(gv, turn, y, player, own):
                 continue
+            if sea_link(z, y) == "conditional" and not strait_open(gv, turn, z, y, powers):
+                continue                              # 2.4: Gibraltar or Messina closed to them
             prev[y] = z
             queue.append(y)
     return None
@@ -470,17 +486,31 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
     if lids and not ships:
         warn.append(Hard("a naval leader moves only with a naval unit of his power (16.1)"))
     if ships:
-        left = {}
+        from . import impulses as IMP
+        from . import naval as N
+        left, lost = {}, 0                            # by fleet: Bernat (Aragon) sails with Spain's one navy
+        moving = {}
+        for p in ships:
+            q = mv.cls_parts(p["cls"])[0]
+            moving[q] = moving.get(q, 0) + int(p.get("n") or 0)
         for q, n in _naval_powers_at(gv, frm).items():
-            moving = sum(p["n"] for p in ships if mv.cls_parts(p["cls"])[0] == q)
-            left[q] = n - moving
-        for m in E._ms(gv):
-            if m.get("kind") == "leader" and m.get("space") == frm and m.get("id") not in lids:
-                lp = (_d()["leaders"].get(m.get("id")) or {})
-                if lp.get("naval") and left.get(lp.get("power"), 1) <= 0 and \
-                        any(mv.cls_parts(p["cls"])[0] == lp.get("power") for p in ships):
-                    warn.append(Hard(f"{lp.get('name', m.get('id'))} would stay alone: a naval leader must go with "
-                                f"the last naval unit of his power (16.1)"))
+            f = N.fleet(gv, turn, q)
+            left[f] = left.get(f, 0) + n - moving.get(q, 0)
+            lost = max(lost, moving.get(q, 0) - max(0, n - IMP.lost_at_sea(gv.get("tm_impulse"), turn, frm, q)))
+        if lost > 0:
+            warn.append(Hard(f"{lost} of these naval units lost a naval combat earlier in this impulse: they take part in "
+                             f"no other Naval Move (16.1)"))
+        going = N.fleets(gv, turn, moving)
+        here = [(m, N.fleet(gv, turn, N.leader_power(m))) for m in E._ms(gv) if m.get("space") == frm and N.leader_power(m)]
+        for m, f in here:
+            if m.get("id") not in lids and f in going and left.get(f, 1) <= 0:
+                name = (_d()["leaders"].get(m.get("id")) or {}).get("name", m.get("id"))
+                warn.append(Hard(f"{name} would stay alone: a naval leader must go with "
+                                 f"the last naval unit of his power (16.1)"))
+        going |= {f for m, f in here if m.get("id") in lids}
+        if len(going) > 1:
+            warn.append(Hard(f"one Naval Move is of one major power: {' and '.join(mv.power_name(f) for f in sorted(going))} "
+                             f"move apart (16.1)"))
     if any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == to for m in E._ms(gv)):
         warn.append(Hard(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1; The Plague)"))
     return warn, [], 1
@@ -621,11 +651,11 @@ def fight(gv: dict, turn: int, frm: str, to: str, picks: list, transport: bool =
             if ic:
                 out["intercept"] = sorted({c["player"] for c in ic}, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
     elif all(mv.pick_cat(p) == "naval" for p in picks) and not any((p.get("item") or {}).get("kind") == "nao" for p in picks):
-        en = N.enemies_at(gv, to, powers, mp)
+        en = N.enemies_at(gv, to, powers, mp, turn)
         if en:
             out = {"kind": "naval", "against": en}
-        if E.enabled(gv) and kind(to) == "sea" and not any(E.power_player(gv, q) == mp for q in N.ships(gv, to)):
-            ic = N.intercept_candidates(gv, turn, to, powers, mp)
+        if E.enabled(gv) and kind(to) == "sea" and not N.fleet_at(gv, turn, to, powers):
+            ic = N.intercept_candidates(N.sailed(gv, frm, to, picks), turn, to, powers, mp)
             if ic:
                 out["intercept"] = sorted({c["player"] for c in ic}, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
     if not out:

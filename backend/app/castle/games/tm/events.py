@@ -5358,6 +5358,8 @@ def _zahara(port, player):
         rep["units"].append(f"back to the force pool: {SA.note(back)}")
     if _vp(gv, "muslim", "vp_zahara", "Muley Hacén seizes Zahara (1 VP)", 1):
         rep["vp"] = 1
+    from . import naval as NV
+    NV.war_broke_out(gv, "spain", "nasrid")           # 9.4: their fleets in the same Sea Zone fight at once
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None

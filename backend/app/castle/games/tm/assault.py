@@ -726,6 +726,8 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
     if step == "a_rains":                              # Torrential Rains: the assault is prohibited
         st["step"], st["waiting"], st["pending"] = "done", [], None
         port.log("tm_engage_end", {"id": st["id"], "result": "Torrential Rains: no assault this impulse (2 CP lost)"})
+        if not st.get("maximilian"):
+            E.rained(port, st)
         return st
     if step == "a_cancel":
         c = b.pop("cancel_of", {})
