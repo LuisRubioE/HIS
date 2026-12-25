@@ -10457,7 +10457,10 @@ def _advance_turn(
     game_variables = game.game_variables or {}
     for t in range(old_turn + 1, new_turn + 1):      # every year passed (CoS's long Pass Time)
         _add_new_turn_cards(db, game, t, user_id, user_name, game_variables)
-    if game.game_type_code == "tm":      # 6.2: the discards and the new turn's cards shuffled in BEFORE the deal
+    # The discards and the new turn's cards are shuffled in BEFORE the deal (TM 6.2; IE 10.1: "each turn
+    # the discard pile is always reshuffled into the draw deck before new cards are dealt"; VQ and PIP the
+    # same). Until 25 Dec 2026 it was done after it: the new cards could not come out on their own turn.
+    if game.game_type_code != "cos":     # CoS decks keep their order (the unique cards sit in the top 30)
         _shuffle_deck(db, game.id)
     # PIP: when the Pope died, the deal is deferred until the election resolves
     # (handled by _pip_deal_deferred_hands). Otherwise recompute hand sizes here
@@ -10522,10 +10525,7 @@ def _advance_turn(
         from .games.ie import sequence_db as _ie_seq      # IE-1: the sequence's new turn
         _ie_seq.sync(db, game, user_id, user_name)
 
-    if game.game_type_code not in ("cos", "tm"):     # CoS decks keep their order (the unique cards sit in the top 30);
-        _shuffle_deck(db, game.id)                   # TM's was shuffled before the deal (6.2)
-
-    # VQ-only: refill boards after the deck is shuffled.
+    # VQ-only: refill the boards, from the deck shuffled above.
     if game.game_type_code == "vq":
         _refill_pt_board(db, game, new_turn, user_id, user_name, target=3)
         _refill_spain_board(db, game, new_turn, user_id, user_name)
