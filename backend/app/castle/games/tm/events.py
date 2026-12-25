@@ -2552,7 +2552,9 @@ def _evmove_step(port, player, p, answers):
         if n > lim + (bonus if any(c.split("|")[1] == "cav" for c in amounts) else 0):
             # refused here, while the units can still be picked again (5.0)
             raise Refused(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
-        dests = SPR.event_destinations(_shim(port), d["power"], d["origin"], n, **(d.get("priv") or {}))
+        if SPR.artillery_alone(amounts):
+            raise Refused(SPR.ART_ALONE.format(n=SPR.artillery_alone(amounts)))
+        dests = SPR.event_destinations(_shim(port), d["power"], d["origin"], sum(amounts.values()), **(d.get("priv") or {}))
         if not dests:
             raise Refused("No space can be reached with that formation")
         opts = [{"value": s, "label": mv.place_name(s) + (" (by sea)" if how == "sea" else "")} for s, how in sorted(dests.items(), key=lambda x: mv.place_name(x[0]))]

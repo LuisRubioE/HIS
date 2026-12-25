@@ -5581,6 +5581,7 @@ def tm_spring_naval(game_id: int, data: _TmSpringIn, faction: Optional[str] = Qu
     try:
         tm_spring.naval_move(db, game, f, data.frm, data.to, current_user.id, current_user.display_name)
     except ValueError as exc:
+    losses: dict = {}                 # {power: [{cls, n}]}: the units lost to the Plague (13.1)
         raise HTTPException(400, str(exc))
     db.commit()
     return tm_spring.view(db, game, f) or {"stage": None}
@@ -5591,7 +5592,8 @@ def tm_spring_deploy(game_id: int, data: _TmSpringIn, faction: Optional[str] = Q
                      db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
     """10, Troop Deployment: all of the player's deployments at once ({plans:
     [{power, origin, units, leaders, dest} | {power, skip}]}), or War
-    Preparations first ({war_prep, power, wp_key})."""
+    Preparations first ({war_prep, power, wp_key}), or what the Plague took of
+    those that left it ({losses})."""
     from .. import tm_spring
     game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
     try:
@@ -5621,6 +5623,8 @@ def tm_spring_skip(game_id: int, db: Session = Depends(get_db),
 
 # ── TM-074 Espionage, in the Headline Phase before the reveal ────────────────
 
+        elif data.losses:
+            tm_spring.plague_losses(db, game, f, data.losses, current_user.id, current_user.display_name)
 class _TmEspIn(BaseModel):
     target: Optional[str] = None
     card_id: Optional[int] = None

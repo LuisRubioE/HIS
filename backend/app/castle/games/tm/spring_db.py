@@ -60,3 +60,6 @@ class DbPort:
         """A card from the main deck, drawn in the actor's name; ValueError when none can be drawn."""
         pl = de._tm_res_player(self.game, faction)
         return de.draw_card(self.db, self.game, pl, uid, uname, "main") is not None
+
+    def die(self, why: str) -> int:
+        return de.rng_for(self.db, self.game).die(why=why)

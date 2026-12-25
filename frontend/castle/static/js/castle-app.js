@@ -9842,15 +9842,21 @@ async function renderTmSpring(game) {
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .4rem">${chip('Headlines ✓', 'done')}${chip('Naval Escort', v.stage === 'naval' ? 'now' : 'done')}${chip('Troop Deployment', v.stage === 'troops' ? 'now' : 'later')}${chip('Then: Action Phase', 'later')}</div>
     <div class="text-xs text-muted" style="margin-bottom:.35rem">One player after another, in impulse order. ${v.stage === 'naval'
       ? 'Naval Escort: a power with an explored Ocean Zone may send one squadron from a home port to it, or bring one back to a home port, with no Navigation Check.'
-      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most. CASTLE lists only the places it can reach. A leader who commands two powers may take units of both. War Preparations, if you hold it, is played here first.'}</div>
+      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most, siege artillery included. CASTLE lists only the places it can reach. A leader who commands two powers may take units of both. War Preparations, if you hold it, is played here first.'}</div>
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.4rem">${(v.order || []).map(p => chip(esc(pl(p)), p === v.current ? 'now' : 'later')).join('')}</div>`;
-  if (v.current !== me || (!v.naval && !v.troops)) {
+  if (v.current !== me || (!v.naval && !v.troops && !v.plague)) {
     h += `<p class="text-sm text-muted">Waiting for ${esc(pl(v.current))}. The Action Phase starts when everyone has deployed.</p>`;
   } else if (v.naval) {
     const o = v.naval;
     h += `<div class="tm-row text-sm">Squadron from <select class="tms-from">${o.out.map(x => `<option value="${esc(x.id)}" data-k="out">${esc(x.name)}</option>`).join('')}${o.back.map(x => `<option value="${esc(x.id)}" data-k="back">${esc(x.name)}</option>`).join('')}</select>
       to <select class="tms-to"></select></div>
       <div style="display:flex;gap:.35rem;margin-top:.35rem"><button class="btn-primary btn-sm tms-nav">Move it</button><button class="btn-secondary btn-sm tms-nonav">No escort</button></div>`;
+  } else if (v.plague) {
+    v.plague.forEach(r => {
+      h += `<div class="tm-step tms-pl" style="padding:.4rem .5rem;margin:.3rem 0" data-power="${esc(r.power)}"><div class="text-sm">☠️ <strong>${esc(r.name)}</strong>: the Plague in ${esc(r.place)} takes ${r.hits} of the units that leave (13.1). Choose which:</div>
+        ${r.units.map(u => `<div class="tm-resp-row"><select class="tms-pln" data-cls="${esc(u.cls)}">${Array.from({ length: Math.min(u.n, r.hits) + 1 }, (_, n) => `<option value="${n}">${n}</option>`).join('')}</select> of ${u.n} ${esc(u.label)}</div>`).join('')}</div>`;
+    });
+    h += '<button class="btn-primary btn-sm tms-plgo">Lose these and move on</button>';
   } else if (v.troops) {
     if (v.war_prep) h += `<div class="tms-wpbox"><div class="text-sm"><strong>War Preparations</strong> is in your hand. Play it first: 1 regular on a key you control, then one deployment may cross passes, take more than 5 units by sea and cross a Sea Zone with other powers' fleets; then you draw 1 card.</div>
       <div class="text-xs" style="margin-top:.25rem">Regular in <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select>
@@ -9888,6 +9894,8 @@ async function renderTmSpring(game) {
     qs('.tms-nonav', sec)?.addEventListener('click', () => act('naval', {}));
   }
   qs('.tms-wpplay', sec)?.addEventListener('click', () => act('deploy', { war_prep: true, power: qs('.tms-wppow', sec).value, wp_key: qs('.tms-wpkey', sec).value }));
+  qs('.tms-plgo', sec)?.addEventListener('click', () => act('deploy', { losses: Object.fromEntries([...sec.querySelectorAll('.tms-pl')].map(b =>
+    [b.dataset.power, [...b.querySelectorAll('.tms-pln')].map(x => ({ cls: x.dataset.cls, n: +x.value })).filter(x => x.n)])) }));
   const collect = [];
   if (v.troops) sec.querySelectorAll('.tm-step[data-ri]').forEach(box => {
     const row = v.troops[+box.dataset.ri];
@@ -9896,7 +9904,7 @@ async function renderTmSpring(game) {
     const key = () => row.keys[+keySel.value];
     const refreshDest = () => {
       const k = key();
-      const n = [...itemsBox.querySelectorAll('.tms-n')].reduce((a, x) => a + (x.dataset.art === '1' ? 0 : +x.value || 0), 0);
+      const n = [...itemsBox.querySelectorAll('.tms-n')].reduce((a, x) => a + (+x.value || 0), 0);
       const land = new Set(k.land_only);
       const list = k.dests.filter(d => row.war_prep || n <= 5 || land.has(d.id));
       const keep = destSel.value;
@@ -9906,9 +9914,10 @@ async function renderTmSpring(game) {
     };
     const fillItems = () => {
       const k = key();
-      itemsBox.innerHTML = k.classes.map(c => `<div class="tm-resp-row"><select class="tms-n" data-cls="${esc(c.cls)}" data-art="${c.unit === 'art' ? 1 : 0}">${[0, ...c.options].map(n =>
+      itemsBox.innerHTML = k.classes.map(c => `<div class="tm-resp-row"><select class="tms-n" data-cls="${esc(c.cls)}">${[0, ...c.options].map(n =>
           `<option value="${n}" ${n === (c.needs_multi ? 0 : c.avail) ? 'selected' : ''}>${n}</option>`).join('')}</select> of ${c.avail} ${esc(c.label)}${c.avail < c.total ? ` <span class="text-xs text-muted">(${c.total - c.avail} arrived this Spring: they stay)</span>` : ''}${c.needs_multi ? ' <span class="text-xs text-muted">(only with a leader who commands both powers)</span>' : ''}${c.options.length < c.avail ? ` <span class="text-xs text-muted">(other amounts need counters the pool lacks)</span>` : ''}</div>`).join('')
-        + k.leaders.map(l => `<label class="tm-resp-row"><input type="checkbox" class="tms-ld" value="${esc(l.id)}" checked> ${esc(l.label)}</label>`).join('');
+        + k.leaders.map(l => `<label class="tm-resp-row"><input type="checkbox" class="tms-ld" value="${esc(l.id)}" checked> ${esc(l.label)}</label>`).join('')
+        + (k.plague ? '<div class="text-xs text-muted">☠️ Plague here: each unit that leaves rolls a die and is lost on 1–3; each leader goes to the Turn Track on 1–2 (13.1).</div>' : '');
       itemsBox.querySelectorAll('.tms-n, .tms-ld').forEach(c => c.addEventListener('change', refreshDest));
       refreshDest();
     };

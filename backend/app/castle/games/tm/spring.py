@@ -8,8 +8,11 @@ Troop Deployment Segment: each major power with a home key under its control
 may move one formation from one of its home keys to a friendly-controlled
 space, free of CP, along a path of friendly spaces with no unrest, plague,
 pass or units of a non-friendly power, crossing at most one Sea Zone (port to
-port, five units at most, not blocked by squadrons of another power), the
+port, five units at most, siege artillery too, not blocked by squadrons of another power), the
 formation no bigger than its leaders allow.
+
+Whoever leaves a space with a Plague marker rolls for it (13.1; plague.py): if there
+is a choice of losses the deployments wait for it (tm_spring.plague).
 
 Both segments go one player after another in impulse order; the Action Phase
 waits for them. A player may move by hand instead ("a card allows it": War
@@ -52,6 +55,7 @@ class Port(Protocol):
     def war_prep_card(self, faction: str) -> Optional[int]: ...
     def play_out(self, card_id: int) -> None: ...
     def draw_main(self, faction: str, uid, uname: str) -> bool: ...
+    def die(self, why: str) -> int: ...
 
 
 def deploy_powers(game, player: str) -> list:
@@ -90,7 +94,8 @@ def _is_land_unit(m):
 
 
 def _is_squadron(m):
-    return m.get("kind") == "unit" and (_d()["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
+    """A naval squadron; corsairs are the other type of naval unit (5.4): they neither block nor escort (10)."""
+    return m.get("kind") == "unit" and (_d()["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns" and de._tm_face(m) != "C"
 
 
 def _player_of(power):
@@ -198,8 +203,14 @@ def _port_open(game, sid: str, power: str) -> bool:
     return C.river_open(game.game_variables or {}, game.current_turn or 1, sid, [power])
 
 
+# 10: "another major power": the Beltranejos and Catalonia count as such (3.2)
+_FLEETS = ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon", "catalonia", "beltranejos")
+
+
 def home_keys_with_troops(game, power: str, st=None) -> list:
+    from . import engagement as E
     d = _d()
+    sieges = E.sieges(game.game_variables or {})
     b = de._TmBoard(game, game.current_turn or 1)
     ms = _ms(game)
     st = st if st is not None else state(game)
@@ -207,7 +218,7 @@ def home_keys_with_troops(game, power: str, st=None) -> list:
     for sid, sp in d["spaces"].items():
         if not _is_key(sid, sp) or power not in (sp.get("home"), sp.get("home2")) or not b.in_play(sid):
             continue
-        if b.controller(sid) != power:
+        if b.controller(sid) != power or sid in sieges:         # 15: under siege, they may not move
             continue
         if _classes_at(game, power, sid, ms, st) or _leaders_at(game, power, sid, ms, st):
             out.append(sid)
@@ -651,8 +662,19 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
     return sorted(rows, key=lambda r: (r["needs_multi"], r["label"]))
 
 
+def artillery_alone(amounts: dict) -> int:
+    """5.3: the siege artillery in excess of the infantry of a formation, which cannot be moved."""
+    of = lambda c: c.split("|")[1]
+    return max(0, sum(v for c, v in amounts.items() if of(c) == "art")
+               - sum(v for c, v in amounts.items() if of(c) not in ("art", "cav")))
+
+
+ART_ALONE = "Siege artillery moves only with infantry, one unit for each: {n} too many (5.3)"
+
+
 def destinations(game, power: str, origin: str, n_units: int, warprep: bool = False) -> dict:
-    """Every legal destination from origin: {space: 'land'|'sea'}. With War
+    """Every legal destination from origin: {space: 'land'|'sea'}; n_units: the
+    land units, siege artillery too (10: five by sea). With War
     Preparations (TM-097) the formation may cross passes, take more than five
     units by sea and cross a Sea Zone where other powers have fleets."""
     d = _d()
@@ -669,6 +691,9 @@ def destinations(game, power: str, origin: str, n_units: int, warprep: bool = Fa
             continue
         adj.setdefault(a, set()).add(c)
         adj.setdefault(c, set()).add(a)
+    if power in MUSLIM_POWERS and _player_of(b.controller("gibraltar")) == "muslim":
+        for a in ("tangier", "ceuta"):           # 2.4, 20.1: south to north, a normal connection
+            adj.setdefault(a, set()).add("gibraltar")
 
     def ok_space(sid):
         if sid in blocked or not b.in_play(sid):
@@ -689,7 +714,7 @@ def destinations(game, power: str, origin: str, n_units: int, warprep: bool = Fa
             q = _upower(m)
             if not _port_open(game, m["space"], q):
                 continue                     # Seville without Jerez: cut off from the sea (2.4)
-            if _player_of(q) == _player_of(power) or q not in ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon"):
+            if _player_of(q) == _player_of(power) or q not in _FLEETS:
                 continue
             lent = any(x.get("kind") == "piece" and x.get("type") == f"loan_{_DIP.get(power, power)}" and x.get("space") == m.get("space") for x in ms)
             if lent:
@@ -785,7 +810,7 @@ def event_destinations(game, power: str, origin: str, n_units: int, *, passes: i
             q = _upower(m)
             if not _port_open(game, m["space"], q):
                 continue                     # Seville without Jerez: cut off from the sea (2.4)
-            if _player_of(q) == _player_of(power) or q not in ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon"):
+            if _player_of(q) == _player_of(power) or q not in _FLEETS:
                 continue
             if _at_war(game, power, q) or not own:
                 return False
@@ -866,7 +891,9 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
     lim, bonus = formation_limit([{"id": l} for l in lids], [])
     if n > lim + (bonus if cav else 0):
         raise ValueError(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
-    dests = event_destinations(game, power, origin, n, **privileges)
+    if artillery_alone(amounts):
+        raise ValueError(ART_ALONE.format(n=artillery_alone(amounts)))
+    dests = event_destinations(game, power, origin, sum(amounts.values()), **privileges)
     if dest not in dests:
         raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)} by these rules")
     for cls, k in amounts.items():
@@ -1007,7 +1034,9 @@ def naval_move(port: Port, player: str, frm: Optional[str], to: Optional[str], u
     if not st or st["stage"] != "naval" or _current(st) != player:
         raise ValueError("Not your Naval Escort now")
     d = _d()
+    lost = None
     if frm:
+        from . import plague as PL
         o = naval_options(game, player)
         if frm in o["out"]:
             if to not in o["oceans"]:
@@ -1020,15 +1049,23 @@ def naval_move(port: Port, player: str, frm: Optional[str], to: Optional[str], u
         gv = dict(game.game_variables or {})
         ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
         m = next(m for m in ms if _is_squadron(m) and m.get("space") == frm and _upower(m) in NAV_POWERS[player])
+        nm = lambda s: (d["spaces"].get(s) or {}).get("name") or s.replace("ocean_", "Ocean Zone ")
+        if PL.here(gv, frm):                     # 13.1: a die for the unit that leaves
+            lost = PL.roll([{"cls": _cls(m), "n": 1}], port.die)
+            port.log(uid, uname, "tm_plague_leave", dict(lost, place=nm(frm), player=player))
+        gone = bool(lost and lost["hits"])
         if int(m.get("v") or 1) > 1:
             m["v"] = int(m["v"]) - 1
-            ms.append(dict(m, v=1, space=to))
+            if not gone:
+                ms.append(dict(m, v=1, space=to))
+        elif gone:
+            ms.remove(m)
         else:
             m["space"] = to
         gv["tm_markers"] = ms
         port.save_gv(gv)
-        nm = lambda s: (d["spaces"].get(s) or {}).get("name") or s.replace("ocean_", "Ocean Zone ")
-        port.log(uid, uname, "tm_naval_escort", {"faction": player, "from": nm(frm), "to": nm(to)})
+        if not gone:
+            port.log(uid, uname, "tm_naval_escort", {"faction": player, "from": nm(frm), "to": nm(to)})
     else:
         port.log(uid, uname, "tm_naval_escort", {"faction": player, "skip": True})
     st = state(game)
@@ -1110,7 +1147,9 @@ def _check_plan(game, st, player: str, plan: dict, ms: list) -> dict:
     if n > lim + (bonus if cav else 0):
         raise ValueError(f"{NAMES.get(power, power)}: too many units, {n} (the leaders allow {lim}{' plus one cavalry' if bonus else ''})")
     wp_on = st.get("wp_power") == power
-    dests = destinations(game, power, origin, n, warprep=wp_on)
+    if artillery_alone(amounts):
+        raise ValueError(f"{NAMES.get(power, power)}: " + ART_ALONE.format(n=artillery_alone(amounts)))
+    dests = destinations(game, power, origin, sum(amounts.values()), warprep=wp_on)
     if dest not in dests:
         raise ValueError(f"{NAMES.get(power, power)}: {nm(dest)} cannot be reached from {nm(origin)}")
     return {"power": power, "origin": origin, "dest": dest, "amounts": amounts, "lids": lids, "n": n,
@@ -1127,13 +1166,15 @@ def deploy_all(port: Port, player: str, plans: list, uid=None, uname="") -> dict
     st = state(game)
     if not st or st["stage"] != "troops" or _current(st) != player:
         raise ValueError("Not your Spring Deployment now")
+    if st.get("plague"):
+        raise ValueError("First say which units were lost to the Plague (13.1)")
     todo = [p for p in deploy_powers(game, player) if not st["done"].get(f"troops:{p}")]
     by_power = {p.get("power"): p for p in plans or []}
     if set(by_power) != set(todo):
         raise ValueError("Give one answer for each of your powers: " + ", ".join(NAMES.get(p, p) for p in todo))
     d = _d()
     nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
-    gv = dict(game.game_variables or {})
+    gv = game.game_variables or {}
     ms0 = [dict(m) for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
     checked = [_check_plan(game, st, player, by_power[p], ms0) for p in todo if not by_power[p].get("skip")]
     # the same counters or leaders may not leave twice
@@ -1147,12 +1188,76 @@ def deploy_all(port: Port, player: str, plans: list, uid=None, uname="") -> dict
     lids_all = [l for c in checked for l in c["lids"]]
     if len(lids_all) != len(set(lids_all)):
         raise ValueError("A leader can lead only one deployment")
-    ms = ms0
+    from . import plague as PL
+    rolls = {}
     for c in checked:
-        for cls, k in c["amounts"].items():
+        if PL.here(gv, c["origin"]):             # 13.1: "in either the Spring or Action Phases"
+            picks = [{"cls": cls, "n": k} for cls, k in c["amounts"].items()] \
+                + [{"item": {"kind": "leader", "id": l}} for l in c["lids"]]
+            r = PL.roll(picks, port.die)
+            port.log(uid, uname, "tm_plague_leave", dict(r, place=nm(c["origin"]), player=player))
+            rolls[c["power"]] = {"origin": c["origin"], "picks": picks, "hits": r["hits"], "leaders_out": r["leaders_out"],
+                                 "losses": PL.auto_losses(picks, r["hits"]), "auto": True}
+    if any(r["losses"] is None for r in rolls.values()):       # its player says which: plague_losses
+        st = dict(st, plague={"plans": [by_power[p] for p in todo], "rolls": rolls})
+        _save(port, st)
+        return st
+    return _carry_out(port, player, todo, checked, rolls, uid, uname)
+
+
+def plague_losses(port: Port, player: str, losses: dict, uid=None, uname="") -> dict:
+    """13.1: "the moving player may then decide which ones to lose": {power: [{cls, n}]},
+    then the deployments already declared go on with the units left."""
+    from . import engagement as E, plague as PL
+    st = state(port)
+    pend = (st or {}).get("plague")
+    if not pend or _current(st) != player:
+        raise ValueError("No deployment of yours is waiting for Plague losses")
+    rolls = {p: dict(r) for p, r in pend["rolls"].items()}
+    for p, r in rolls.items():
+        if r["losses"] is not None:
+            continue
+        mine: Dict[str, int] = {}
+        for x in (losses or {}).get(p) or []:
+            mine[x.get("cls")] = mine.get(x.get("cls"), 0) + int(x.get("n") or 0)
+        r["losses"], r["auto"] = [{"cls": c, "n": n} for c, n in mine.items() if n], False
+        try:
+            PL.check_losses(r["picks"], r["losses"], r["hits"])
+        except E.Refused as e:
+            raise ValueError(f"{NAMES.get(p, p)}: {e}")
+    ms = [dict(m) for m in _ms(port)]
+    checked = [_check_plan(port, st, player, x, ms) for x in pend["plans"] if not x.get("skip")]
+    return _carry_out(port, player, [x["power"] for x in pend["plans"]], checked, rolls, uid, uname)
+
+
+def _carry_out(port: Port, player: str, todo: list, checked: list, rolls: dict, uid, uname) -> dict:
+    """The deployments checked, all together; rolls: what the Plague took of those that leave it."""
+    game = port
+    from . import engagement as E, plague as PL
+    d = _d()
+    nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
+    gv = dict(game.game_variables or {})
+    for c in checked:
+        r = rolls.get(c["power"])
+        if not r:
+            continue
+        if r["losses"] or r["leaders_out"]:
+            port.log(uid, uname, "tm_plague_losses", {
+                "place": nm(c["origin"]), "player": player, "leaders": r["leaders_out"], "auto": r["auto"],
+                "lost": E.describe(gv, c["origin"], r["losses"]) if r["losses"] else None})
+        gv, left = PL.apply(gv, c["origin"], r["picks"], r["losses"], r["leaders_out"])
+        c["amounts"] = {x["cls"]: x["n"] for x in left if x.get("cls")}
+        c["lids"] = PL.leaders_of(left)
+        c["n"] = sum(v for cls, v in c["amounts"].items() if cls.split("|")[1] != "art")
+    ms = [dict(m) for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+    for c in checked:
+        for cls, k in list(c["amounts"].items()):
             tot = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == c["origin"] and _cls(m) == cls)
             here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == c["dest"] and _cls(m) == cls)
             nxt = _split_to(ms, cls, c["origin"], tot, k, c["dest"], here)
+            while nxt is None and rolls and k > 0:      # after the dice: as many as the counters allow (5.3)
+                k = c["amounts"][cls] = k - 1
+                nxt = _split_to(ms, cls, c["origin"], tot, k, c["dest"], here)
             if nxt is None:
                 raise ValueError(f"{c['classes'][cls]['label']}: the pool has no counters for that split")
             ms = nxt
@@ -1163,15 +1268,18 @@ def deploy_all(port: Port, player: str, plans: list, uid=None, uname="") -> dict
     port.save_gv(gv)
     for p in todo:
         c = next((x for x in checked if x["power"] == p), None)
+        if c and p in rolls and not any(c["amounts"].values()) and not c["lids"]:
+            continue                             # nobody left to move: the Plague's entries say it
         if c:
             port.log(uid, uname, "tm_spring_deploy", {
                 "war_preparations": c["wp"], "faction": player, "power": NAMES.get(p, p),
                 "from": nm(c["origin"]), "to": nm(c["dest"]), "units": c["n"],
-                "detail": [f"{k} {c['classes'][cls]['label']}" for cls, k in c["amounts"].items()],
+                "detail": [f"{k} {c['classes'][cls]['label']}" for cls, k in c["amounts"].items() if k],
                 "leaders": [(d["leaders"].get(l) or {}).get("name", l) for l in c["lids"]], "by_sea": c["by_sea"]})
         else:
             port.log(uid, uname, "tm_spring_deploy", {"faction": player, "power": NAMES.get(p, p), "skip": True})
     st = dict(state(game))
+    st.pop("plague", None)
     st["done"] = dict(st.get("done") or {})
     for p in todo:
         st["done"][f"troops:{p}"] = True
@@ -1189,6 +1297,7 @@ def _formation_candidates(game, power, origin) -> list:
 def skip_all(port: Port, uid=None, uname="") -> dict:
     st = state(port) or {"turn": port.current_turn or 1, "order": [], "idx": 0, "done": {}}
     st["stage"] = "done"
+    st.pop("plague", None)
     _save(port, st)
     port.log(uid, uname, "tm_spring_done", {"turn": st["turn"], "by_hand": True})
     return st
@@ -1207,7 +1316,12 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
     if me and me == cur and st["stage"] == "naval":
         o = naval_options(game, me)
         out["naval"] = {k: [{"id": s, "name": nm(s)} for s in v] for k, v in o.items()}
-    if me and me == cur and st["stage"] == "troops":
+    if me and me == cur and st["stage"] == "troops" and st.get("plague"):
+        from . import moves as mv
+        out["plague"] = [{"power": p, "name": NAMES.get(p, p), "place": nm(r["origin"]), "hits": r["hits"],
+                          "units": [{"cls": x["cls"], "n": x["n"], "label": mv.cls_label(x["cls"])} for x in r["picks"] if x.get("cls")]}
+                         for p, r in st["plague"]["rolls"].items() if r["losses"] is None]
+    elif me and me == cur and st["stage"] == "troops":
         todo = [p for p in deploy_powers(game, me) if not st["done"].get(f"troops:{p}")]
         if not st.get("wp_power") and port.war_prep_card(me) is not None:
             out["war_prep"] = {"keys": [{"id": k, "name": nm(k), "power": NAMES.get(pw, pw)} for k, pw in _regular_keys(game, me)],
@@ -1226,6 +1340,7 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
                 dests = destinations(game, p, k, 1, warprep=wp_on)
                 dests5 = dests if wp_on else destinations(game, p, k, 6)
                 keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
+                             "plague": any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == k for m in ms),
                              "dests": [{"id": s2, "name": nm(s2), "sea": how == "sea"} for s2, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
                              "land_only": sorted(dests5)})
             keys.sort(key=lambda k: (not k["dests"], k["name"]))     # keys with somewhere to go first
