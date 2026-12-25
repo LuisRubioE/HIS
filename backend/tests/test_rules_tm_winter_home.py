@@ -188,16 +188,18 @@ def test_a_strategic_space_keeps_one_unit_of_the_player_not_one_per_power():
 def test_the_default_plan_counts_the_units_that_never_move_in_a_fortified_space():
     """The audit of 16 Dec 2026: French units wintering in Barcelona (exception 4) kept
     the whole limit by default beside the Catalans of their home key, and the server
-    refused its own plan ("Barcelona would hold 11 land units: at most 7")."""
+    refused its own plan ("Barcelona would hold 11 land units: at most 7"). Since the audit
+    of December 2026 the one formation is the French alone ("French units ... may not exceed
+    one valid formation"), the Catalans in their own key not counted."""
     gv = _gv()
     gv["tm_markers"] += [{"kind": "unit", "space": "barcelona", "ctype": ct, "v": 1, "face": "R"}
                          for ct in ["france.inf.1"] * 4 + ["catalonia.inf.1"] * 3]
     s = _stack(gv, "barcelona|france", "france")
     assert s["status"] == "may" and s["stay"] == 4
-    assert sum(r.get("stay", 0) for r in s["default"].values()) == 1
+    assert sum(r.get("stay", 0) for r in s["default"].values()) == 4
     port = OFake(gv)
     WH.apply(port, "france", {})                                      # the defaults are legal
-    assert _at(port, "barcelona", "france") + _at(port, "barcelona", "catalonia") == 4
+    assert _at(port, "barcelona", "france") == 4 and _at(port, "barcelona", "catalonia") == 3
 
 
 def test_a_default_the_server_would_refuse_falls_back_to_the_home_keys_then_to_whole_stacks(monkeypatch):
