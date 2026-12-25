@@ -2340,3 +2340,28 @@ Seizes Zahara* (20.1) o con Ceuta en manos musulmanas (20.2), y ya no se pierde 
 
 *Settlement Surrenders* y *Without Previous Declaration* ya no preguntan si quedan fichas: CASTLE las cuenta. Un formulario abierto
 antes se contesta como entonces, y un impulso de Bencomo abierto antes sigue sin reserva (`guanche_keep` es del impulso).
+
+## 73. TM: repaso visual y dudas que el reglamento ya contesta (25 de diciembre)
+
+La página se recorrió con partidas reales detenidas en cada fase (Diplomacia, titulares, Primavera, Acción, evento, batalla,
+Invierno, partida terminada), a 1440 y 1920 de ancho, en móvil, en oscuro y en español.
+
+**Arreglado**
+
+- En oscuro, la barra «Your move» era crema sobre menta (contraste 1,2 a 1). También suben el botón rojo y la marca «now».
+- Con la partida terminada y a la espera del moderador, la barra seguía diciendo «Your move: play a card» y el panel ofrecía
+  acciones que el servidor rechaza. Ahora la barra se oculta y el jugador no ve acciones.
+- El botón Refresh ocupaba una segunda fila de la cabecera a 1440: queda en su flecha.
+- La línea del impulso se partía en columnas; el diario decía «(from in_deck)».
+
+**Dudas de las secciones 67 y 69 que cierra el texto** (CASTLE ya lo hace así)
+
+- 67, 1: los Beltranejos no despliegan en Primavera tras Alcaçovas: 20.4, «may only undertake move, recruit, and assault actions
+  when the Beltranejos Home card is played as an event».
+- 67, 3: una vez por zona durante el evento: 16.4, «A single zone may only be targeted once during the execution of either event».
+- 67, 6: la Nao va de la caja a la Zona 2 en el Turno 2: 16.1, «to Zone 1 on Turn 1; to Zone 2 on Turn 2».
+- 69, 26: no se recluta milicia morisca en una Zahara con marcador: 20.1, «a Nasrid non-key space with no control marker».
+
+**Pendiente de programar**: quien controla Túnez usa el corsario de Yerba «as its own naval unit» (21.8). Hoy la ficha es de la
+flota de Túnez y su controlador no puede moverla ni piratear con ella (67, pregunta 15).
+

@@ -4547,7 +4547,7 @@ function renderImpulse() {
     sec.insertBefore(bar, document.getElementById('tm-board-body')); }
   const gv = S.game.game_variables || {}, st = gv.tm_impulse;
   if (!st || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) { bar.hidden = true; return; }
-  const me = S.ctx.faction(), ro = S.ctx.readOnly();
+  const me = S.ctx.faction(), ro = S.ctx.readOnly() || (!!gv.castle_end_pending && !S.ctx.canEnable());   // ended: nothing left to do
   const imps = (st.log || []).filter(e => e.kind !== 'response');
   const last = imps.slice(-1)[0];
   const what = (e) => e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
@@ -4562,7 +4562,7 @@ function renderImpulse() {
     const spent = (last.spent || []);
     const used = spent.reduce((t, x) => t + (x.cp || 0), 0);
     const lab = (a) => (TM_ACTIONS.find(x => x[0] === a) || [a, a])[1];
-    h += `<div class="tm-row text-xs" style="margin-top:.2rem"><span class="tm-lbl">${ESC(PLAYER_LABEL[last.player] || last.player)}</span>
+    h += `<div class="tm-imp-line text-xs"><strong>${ESC(PLAYER_LABEL[last.player] || last.player)}</strong>
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
       · <strong>CP ${used} of ${total} spent</strong>${used > total ? ' ⚠' : ''}${spent.length ? `: ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}</div>`;
     if (!ro && S.game.status === 'active' && last.player === me && !last.done && ['ops', 'event', 'anticipation'].includes(last.kind)) {

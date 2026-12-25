@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=137';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=174';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=175';
 import { renderIeMap, ieBusy } from './ie-map.js?v=34';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -1579,6 +1579,9 @@ function _tmPassButton() {
 async function _tmRenderWaiting(game) {
   const bar = qs('#tm-waiting-bar');
   if (!bar) return;
+  if (game && (game.game_variables || {}).castle_end_pending) {      // ended, it waits for its moderator (_renderEndPending): nobody's move
+    bar.hidden = true; _tmWho = []; _tmPills(game); _yourTurnCueOff(); return;
+  }
   if (game && game.game_type_code === 'ie') return _ieRenderWaiting(game, bar);
   if (!game || game.game_type_code !== 'tm' || game.status !== 'active') { bar.hidden = true; _yourTurnCueOff(); return; }
   let w = null;
@@ -10753,7 +10756,8 @@ function _formatLogEntryText(e) {
     case 'tm_card_starts_active':     return `<strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '')} starts the game ACTIVE`;
     case 'tm_starts_active_missing':  return `<span class="text-muted">${esc(d.card_natural_id || '')} flagged to start active but missing from the deck</span>`;
     case 'forced_card_played': {
-      const fromFac  = d.from_faction ? ` (from ${f(d.from_faction)}'s hand)` : ` <span class="text-muted text-xs">(from ${esc(d.from_state || '?')})</span>`;
+      const fromFac  = d.from_faction ? ` (from ${f(d.from_faction)}'s hand)` : ({ in_deck: ' <span class="text-muted text-xs">(from the deck)</span>',
+        discarded: ' <span class="text-muted text-xs">(from the discard pile)</span>' }[d.from_state] || '');
       const flair    = d.algiers_interrupt ? ' — Muslim must play 6 CP' : '';
       return `Forced: <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '?')} → removed${fromFac}${flair}`;
     }
