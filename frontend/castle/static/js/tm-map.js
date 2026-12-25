@@ -492,6 +492,10 @@ function draw() {
 const SHAPE_OF = { key: 'square', strategic: 'triangle' };
 const TYPE_LABEL = { key: 'key', strategic: 'strategic space', fortified: 'fortified space', simple: 'simple space' };
 function spaceOf(id) { return S.def.spaces.find(s => s.id === id); }
+// as the server (deck_engine.tm_space_type): Gaeta, Cerignola, Garigliano simple until the Death of Ferrante (21.7)
+function typeNow(sp) {
+  return ['gaeta', 'cerignola', 'garigliano'].includes(sp.id) && !S.game?.game_variables?.naples_dissolved ? 'simple' : sp.type;
+}
 function powerName(p) { return S.def.powers[p]?.name || p; }
 function controlMarker(place) { return S.markers.find(m => m.kind === 'control' && m.space === place); }
 // Castile and Aragon have no control markers of their own, only Spain's. A
@@ -673,7 +677,7 @@ function renderPanel() {
   const picks = picksHere();
   const cat = picks.length ? pickCat(picks[0]) : null;
   let h = `<div class="tm-panel-head"><strong>${ESC(placeName(place))}</strong>`;
-  if (sp) h += ` <span class="text-muted text-xs">${TYPE_LABEL[sp.type] || ''} · ${ESC(powerName(sp.home))}${sp.home2 ? ' / ' + ESC(powerName(sp.home2)) : ''} home</span>`;
+  if (sp) h += ` <span class="text-muted text-xs">${TYPE_LABEL[typeNow(sp)] || ''} · ${ESC(powerName(sp.home))}${sp.home2 ? ' / ' + ESC(powerName(sp.home2)) : ''} home</span>`;
   if (sp?.ports?.length) h += ` <span class="text-muted text-xs">⚓ ${sp.ports.map(z => ESC(placeName(z))).join(' · ')}${sp.riverPort ? ' (while you hold Jerez)' : ''}</span>`;
   // (13 Dec 2026) no free combat form any more: moves into the enemy, sieges and assaults are the server's
   h += `<button class="btn-ghost btn-sm" data-act="close" style="margin-left:auto">✕</button></div>`;
@@ -3181,9 +3185,8 @@ function computeVP() {
   const blocked = new Set(S.markers.filter(m => m.kind === 'status' && (m.type === 'unrest' || m.type === 'plague')).map(m => m.space));
   const gv0 = S.game.game_variables || {};
   S.def.spaces.forEach(sp => {
-    // as the server (tm_vp.py): Gaeta, Cerignola, Garigliano simple until the Death of Ferrante (21.7);
-    // Algiers nobody's until the Algiers Regency, a Berber home key afterwards (20.2)
-    const typ = ['gaeta', 'cerignola', 'garigliano'].includes(sp.id) && !gv0.naples_dissolved ? 'simple' : sp.type;
+    // as the server (tm_vp.py): Algiers nobody's until the Algiers Regency, a Berber home key afterwards (20.2)
+    const typ = typeNow(sp);
     if ((typ !== 'key' && typ !== 'strategic') || !inPlay(sp) || blocked.has(sp.id)) return;
     if (sp.id === 'algiers' && !gv0.algiers_regency) return;
     const home = sp.id === 'algiers' ? 'north_africa' : sp.home;

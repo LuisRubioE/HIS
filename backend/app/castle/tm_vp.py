@@ -38,7 +38,6 @@ CANARY = {"Gran Canaria": ("galdar", "telde", "real_de_las_palmas"),
           "El Hierro": ("el_hierro",), "Fuerteventura": ("fuerteventura",), "La Gomera": ("la_gomera",),
           "Lanzarote": ("lanzarote",), "La Palma": ("benahoare",)}
 DOUBLE_HOME = {"france", "north_africa", "portugal"}
-NAPLES_LATE_STRATEGIC = ("gaeta", "cerignola", "garigliano")
 VP_START_STORE = {"muslim": [{"type": "vp_granada", "vp": 1}, {"type": "vp_anfa_m", "vp": 1}],
                   "portugal": [], "spain": [], "france": []}
 
@@ -156,15 +155,14 @@ def conditional(gv: dict, mp: "_Map", blocked: set) -> Dict[str, list]:
 def compute(gv: dict, turn: int) -> Dict[str, dict]:
     """Each player's VP and where they come from."""
     gv = gv or {}
+    from .deck_engine import tm_space_type
     mp = _Map(gv, turn)
     out = {p: {"base": 0, "items": 0, "corsairs": 0, "nasrid": 0, "roussillon": 0, "cond": 0, "cond_list": [],
                "spaces": []} for p in PLAYERS}
     blocked = {m.get("space") for m in mp.markers
                if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
     for sid, sp in mp.spaces.items():
-        typ = sp.get("type")
-        if sid in NAPLES_LATE_STRATEGIC and not gv.get("naples_dissolved"):
-            typ = "simple"          # 21.7: simple spaces until the Death of Ferrante of Naples
+        typ = tm_space_type(gv, sid)            # 21.7: Naples' strategic spaces are simple until Ferrante's death
         if typ not in ("key", "strategic") or not mp.in_play(sp) or sid in blocked:
             continue
         home = sp.get("home")

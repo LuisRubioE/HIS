@@ -340,11 +340,10 @@ def init(port, st: dict) -> dict:
     dpow = [q for q in defs if not E._besieged(gv, st["to"], q)]
     st = dict(st)
     sid = st["to"]
-    spc = de._tm_board_def()["spaces"].get(sid) or {}
     ctrl = E.board(gv, st["turn"]).controller(sid)
     st["battle"] = {"att": {"player": st["mover"], "powers": list(st["powers"])},
                     "def": {"players": _players_of(dpow), "powers": dpow},
-                    "strategic": spc.get("type") == "strategic" and ctrl in dpow,
+                    "strategic": de.tm_space_type(gv, sid) == "strategic" and ctrl in dpow,
                     "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                     "di": 0, "roll": None, "notes": []}
     relief = relief_of(gv, st)

@@ -528,7 +528,8 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         out = []
         pw = powers_of(gv, player)
         for s, sp in _d()["spaces"].items():
-            if sp.get("type") not in ("simple", "strategic") or s == "paris":
+            typ = de.tm_space_type(gv, s)
+            if typ not in ("simple", "strategic") or s == "paris":
                 continue                                # 21.7: Paris is France's, unconquerable
             c = b.controller(s)
             owner = b.player_of(c)
@@ -544,13 +545,13 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             if any(E.player_of(q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
                 continue
             here = _land_units(gv, s, player)
-            if sp.get("type") == "strategic" and not here:
+            if typ == "strategic" and not here:
                 continue
-            if sp.get("type") == "simple" and not here and not _adjacent_presence(gv, s, player):
+            if typ == "simple" and not here and not _adjacent_presence(gv, s, player):
                 continue
             if not A.has_loc(gv, turn, pw, s):
                 continue
-            out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else "")})
+            out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if typ == "strategic" else "")})
         return sorted(out, key=_by_name)
     if action == "unrest":
         sps = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"}
