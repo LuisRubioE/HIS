@@ -117,6 +117,22 @@ def zahara_war(gv: dict, a: str, b: str) -> bool:
     return bool((gv or {}).get("muley_hacen_zahara")) and "nasrid" in (a, b) and bool({a, b} & {"spain", "castile", "aragon"})
 
 
+def before_zahara(gv: dict, a: str, b: str) -> tuple:
+    """9.4: "The Nasrid Kingdom and Spain may only go to war through play of the Mandatory Event Muley
+    Hacen Seizes Zahara". Until then an intervention for a minor between the two puts North Africa at
+    war in the Nasrids' place (the owner's ruling of 25 Dec 2026, DIPLO-8)."""
+    if {a, b} & {"spain", "castile", "aragon"} and "nasrid" in (a, b) and not (gv or {}).get("muley_hacen_zahara"):
+        return tuple("north_africa" if q == "nasrid" else q for q in (a, b))
+    return a, b
+
+
+def na_only(gv: dict, m: str, player: str, declarers) -> bool:
+    """Does this intervention put only North Africa at war for the Nasrids (before_zahara)?"""
+    from . import minors as MN
+    power = MN.control_power(m, player)
+    return any(before_zahara(gv, power, q) != (power, q) for q in declarers if q)
+
+
 def permanent_war(gv: dict, a: str, b: str) -> bool:
     """The wars no agreement ends, for the rest of the game: the Nasrids and Spain since Zahara
     (9.4, 20.1); Spain and North Africa since Cardinal Cisneros Regent (20.5); every Christian
@@ -781,12 +797,12 @@ def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: s
     power = MN.control_power(m, player)
     declarers = [q for q in (declarer_power, also) if q]
     for q in declarers:
-        _set_relation(gv, power, q, "war")
+        _set_relation(gv, *before_zahara(gv, power, q), "war")
     who = {player_of(q) for q in declarers}
     rep = MN.activate(gv, m, power, turn, [p for p in MINOR_LINES[m]["act"] if p not in who])
     displaced = list(rep.get("displaced") or [])
     for q in declarers:
-        displaced += EV.separate_at_war(gv, turn, power, q)
+        displaced += EV.separate_at_war(gv, turn, *before_zahara(gv, power, q))
     return gv, rep["moved"], displaced
 
 
@@ -798,6 +814,7 @@ def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
     cur = w["cur"]
     m = cur["minor"]
     moved, displaced = [], []
+    spared = yes and na_only(port.gv, m, player, (cur["declarer_power"], cur.get("also")))
     if yes:
         gv, moved, displaced = intervention(port.gv, port.turn, m, player, cur["declarer_power"], cur.get("also"))
         port.save_gv(gv)
@@ -805,7 +822,7 @@ def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
     port.log(uid, uname, "tm_minor_intervention", {
         "faction": player, "minor": NAMES[m], "intervene": yes,
         "against": _against(cur["declarer_power"], cur.get("also")),
-        "spaces": moved, **({"displaced": displaced} if displaced else {})})
+        "spaces": moved, **({"displaced": displaced} if displaced else {}), **({"na_only": True} if spared else {})})
     w["step"], w["cur"] = "declare", None
     _next_minor(port, st, uid, uname)
     return st

@@ -229,6 +229,13 @@ def _go_home(gv: dict, turn: int, m: str) -> List[str]:
     return out
 
 
+def _seized(gv: dict, m: str, board, keep) -> tuple:
+    """keep, and Otranto while the Muslim holds it since Ottomans Seize Otranto: taken by the card, it does
+    not follow Naples' status (the owner's ruling of 25 Dec 2026; 21.7 leaves it out of the partition too)."""
+    held = m == "naples" and gv.get("otranto_seized") and board.player_of(board.controller("otranto")) == "muslim"
+    return tuple(keep) + (("otranto",) if held else ())
+
+
 def deactivate(gv: dict, m: str, turn: int, keep=()) -> dict:
     """21.4, in place: the minor loses its ally; the ally's control markers off its home
     spaces, the units of other powers there displaced (12.5), and its own units home.
@@ -243,6 +250,7 @@ def deactivate(gv: dict, m: str, turn: int, keep=()) -> dict:
         return rep
     gv["tm_markers"] = [dict(x) for x in gv["tm_markers"] if isinstance(x, dict)]
     board = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
+    keep = _seized(gv, m, board, keep)
     lost = [s for s, x in d["spaces"].items() if x.get("home") == m and s not in keep
             and _spanish(board.controller(s)) == _spanish(prev)]
     rep["moved"] = transfer_spaces(gv["tm_markers"], board, d, m, prev, None, keep)
@@ -275,6 +283,7 @@ def activate(gv: dict, m: str, power: str, turn: int, eligible, keep=()) -> dict
         return rep
     gv["tm_markers"] = [dict(x) for x in gv["tm_markers"] if isinstance(x, dict)]
     board = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
+    keep = _seized(gv, m, board, keep)
     homes = [s for s, x in d["spaces"].items() if x.get("home") == m and s not in keep]
     ctrl = {s: board.controller(s) for s in d["spaces"]}
     own = [s for s, c in ctrl.items() if c == m]

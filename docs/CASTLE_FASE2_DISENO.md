@@ -1879,7 +1879,8 @@ Los estados guardados sin los campos nuevos (`met`, `defence`) se cargan igual q
 
 ## 67. TM: preguntas para la mesa (24 de diciembre)
 
-Salieron al jugar partidas enteras. Nadie las ha decidido; entre paréntesis, lo que hace CASTLE mientras tanto.
+Salieron al jugar partidas enteras. Entre paréntesis, lo que hacía CASTLE al escribirlas.
+Contestadas en la sección 70: 11 y 12. Las demás siguen abiertas.
 
 1. Tras la Paz de Alcaçovas, ¿pueden los Beltranejos hacer un despliegue de Primavera (20.4)? (No.)
 2. Al comparar cartas y recursos para un robo al azar (6.3), ¿cuentan las Home cards como cartas? (No.)
@@ -2212,16 +2213,13 @@ Pendiente:
 
 ### Pendiente tras la auditoría
 
-- *Torrential Rains* limita cada unidad terrestre a una casilla: la segunda mitad de la carta no se comprueba (NAVAL-9).
-- Con peste en la clave de salida, los movimientos de TM-007 y TM-010 no tiran (13.1).
-- La línea de comunicación papal ampliada mientras Roma sea musulmana (21.7) se lleva a mano.
-- Un recurso de un asentamiento que el moderador pasa a una mano no se revela.
-- Una Nao dañada que ya está en el mar al llegar el Invierno conserva dos recursos si los llevaba.
-- El panel de Primavera sigue ofreciendo a los moriscos destinos fuera de las casillas nazaríes; el servidor los rechaza.
+Resuelto el mismo 25 de diciembre (sección 70), salvo una cosa que queda así a propósito: un recurso de un asentamiento que
+el moderador pasa a una mano no se revela, porque su movimiento es una corrección y no debe tener efectos.
 
 ## 69. TM: preguntas de la auditoría para la mesa (25 de diciembre)
 
-Se suman a las de la sección 67. Entre paréntesis, lo que hace CASTLE mientras tanto.
+Se suman a las de la sección 67. Entre paréntesis, lo que hacía CASTLE al escribirlas. Contestadas en la sección 70: 1 a 5,
+10 a 12, 15, 16, 18, 21 y 24. Las demás siguen abiertas.
 
 1. CARDS-8: con las guerras de Borgoña y de Bretaña activas, ¿pierde Francia una carta o dos (20.9)? (Una.)
 2. CARDS-9: ¿se suman la carta que el musulmán roba por el Papado inactivo y la que roba por tener Roma? (No: una.)
@@ -2257,3 +2255,36 @@ Se suman a las de la sección 67. Entre paréntesis, lo que hace CASTLE mientras
 26. Zahara recuperada conserva un marcador nazarí: ¿se puede reclutar allí milicia morisca?
 27. WINTER-8: ¿cómo se cuenta el límite en Zaragoza con el Gran Capitán?
 28. WINTER-14: ¿protege un líder a más milicias de las que puede mandar, y tira la morisca para disolverse?
+
+## 70. TM: decisiones del dueño (25 de diciembre)
+
+| Asunto | Decisión | Dónde |
+|---|---|---|
+| CARDS-8 | Francia pierde una carta por cada guerra activa: Borgoña y Bretaña, dos | `deck_engine._tm_card_markers` |
+| CARDS-9 | La carta del Papado inactivo y la de Roma se suman | igual |
+| MOVE-9 | Un líder solo manda unidades de su potencia; de otra, solo los líderes comunes que nombra 5.1 (y los Beltranejos con Alfonso V, las menores aliadas, los moriscos y otomanos con los musulmanes) | `spring.commands`, `formation_limit` |
+| MOVE-15 | Las unidades asediadas no mueven: se rechaza (antes, aviso) | `movecheck.BESIEGED` |
+| MOVE-25 | Quien intercepta con éxito desde una casilla con Peste tira 13.1 al salir, por tierra y por mar; si hay que elegir pérdidas, elige su jugador | `engagement._leave_plague` |
+| VICTORY-1 | Un levantamiento morisco anula también el PV de su casilla, salvo para los nazaríes | `tm_vp.compute`, `computeVP` del mapa |
+| DIPLO-8 | Antes de *Muley Hacén Seizes Zahara*, en una intervención entre los nazaríes y España entra en guerra solo Norte de África. Vale en los dos sentidos: también si interviene España | `diplomacy.before_zahara` |
+| DIPLO-9 | Una menor ya resuelta no recibe otra declaración hasta el turno siguiente (como estaba) | |
+| POWERS-A-9 | Las unidades nazaríes siguen en Argel con la Regencia | `events._algiers` |
+| Otranto | Tomada con la carta, no sigue a Nápoles en sus comprobaciones posteriores | `minors._seized` |
+| TM-101 | Los 6 CP son de la potencia mayor que controla casillas de Canarias, juegue quien juegue la carta; si hay varias, elige quien la juega | `events._canary_begin` |
+| 15.2 | Las unidades de la otra potencia del jugador se unen al socorro solo con un líder que mande a ambas y que participe | `battle.relief_of`, `_relief_join` |
+| NAVAL-12 | El combate naval inmediato vale también para las guerras de la Fase de Diplomacia (como estaba) | |
+| PIRACY-16 | La Nao destruida pirateando sale de la partida (como estaba) | |
+| Puerto con varios enemigos | No puede darse: 16.1 prohíbe entrar en el puerto de un aliado y ningún enemigo comparte puerto. Nada que cambiar | |
+
+Con ellas se cierran los flecos de la sección 68:
+
+- *Torrential Rains*: tras la carta, ninguna unidad terrestre del jugador pasa de una casilla en el impulso. Las que ya movieron
+  se apuntan en `tm_wet`, como `tm_tried` apunta las interceptaciones, y siguen a su pila.
+- TM-007 y TM-010 tiran por la Peste de la clave de salida (13.1), con un paso más si hay que elegir pérdidas.
+- Con Roma en manos musulmanas, las unidades papales trazan la línea de comunicación hasta cualquier fortificación de un jugador
+  cristiano (21.7).
+- Una Nao que se queda dañada en el mar en Invierno conserva un solo recurso, el que elija su jugador (5.2).
+- El panel de Primavera ofrece a una formación con moriscos solo casillas nazaríes de origen (20.1).
+
+Las partidas guardadas siguen valiendo: `tm_wet` es nuevo y opcional, y un formulario de TM-101 abierto antes del cambio se
+cierra como entonces.

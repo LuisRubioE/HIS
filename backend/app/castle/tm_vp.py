@@ -172,6 +172,8 @@ def compute(gv: dict, turn: int) -> Dict[str, dict]:
                "spaces": []} for p in PLAYERS}
     blocked = {m.get("space") for m in mp.markers
                if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    from .games.tm.engagement import uprising_spaces
+    uprising = uprising_spaces(dict(gv, tm_markers=mp.markers))
     for sid, sp in mp.spaces.items():
         typ = tm_space_type(gv, sid)            # 21.7: Naples' strategic spaces are simple until Ferrante's death
         if typ not in ("key", "strategic") or not mp.in_play(sp) or sid in blocked:
@@ -181,8 +183,8 @@ def compute(gv: dict, turn: int) -> Dict[str, dict]:
             home = "north_africa"   # 20.2: a Berber home space after the Algiers Regency (independent before)
         who = mp.controller(sid)
         pl = mp.player_of(who)
-        if pl not in out:
-            continue
+        if pl not in out or (sid in uprising and who not in ("nasrid", "morisco")):
+            continue                # 20.1: a Morisco Uprising is Unrest for all but the Nasrids (VICTORY-1, 25 Dec 2026)
         two = typ == "key" and who in DOUBLE_HOME and who in (home, sp.get("home2"))
         out[pl]["base"] += 2 if two else 1
         out[pl]["spaces"].append(sid)

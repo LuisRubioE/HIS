@@ -3281,6 +3281,7 @@ function computeVP() {
   const V = S.vars.vp.cur;
   const out = Object.fromEntries(PLAYERS.map(p => [p, { base: 0, spaces: [], items: 0, corsairs: 0, home: [], keys: [], strat: [] }]));
   const blocked = new Set(S.markers.filter(m => m.kind === 'status' && (m.type === 'unrest' || m.type === 'plague')).map(m => m.space));
+  const uprising = new Set(S.markers.filter(m => m.kind === 'piece' && m.type === 'moriscos_up').map(m => m.space));
   const gv0 = S.game.game_variables || {};
   S.def.spaces.forEach(sp => {
     // as the server (tm_vp.py): Algiers nobody's until the Algiers Regency, a Berber home key afterwards (20.2)
@@ -3289,7 +3290,7 @@ function computeVP() {
     if (sp.id === 'algiers' && !gv0.algiers_regency) return;
     const home = sp.id === 'algiers' ? 'north_africa' : sp.home;
     const who = controllerOf(sp.id), pl = playerOf(who);
-    if (!pl) return;
+    if (!pl || (uprising.has(sp.id) && who !== 'nasrid' && who !== 'morisco')) return;      // 20.1: Unrest for all but the Nasrids
     const two = typ === 'key' && ['france', 'north_africa', 'portugal'].includes(who) && (home === who || sp.home2 === who);
     out[pl].base += two ? 2 : 1;
     out[pl].spaces.push(sp.name + (two ? ' ×2' : ''));

@@ -282,25 +282,68 @@ def entry_problem(gv, frm: str, to: str, powers, leaders, crown_of_aragon: bool 
 _NO_COMBINE = {"ferdinand", "ferdinand_aragon", "gran_capitan"}   # Ferdinand and the Great Captain never add up
 
 
-def formation_limit(leaders: list, units: list) -> tuple:
-    """(max land units, cavalry bonus) per 5.0. Ferdinand's red side "can only command Aragonese
-    units" (20.5): with Castilian units in the formation he adds nothing."""
+def commands(gv, lid: str, power: str) -> bool:
+    """May this army leader command units of this power? Only his own power's, and the other
+    power's of the leaders 5.1 names (MULTI); an active minor's units are its ally's (5.1, 21.3)
+    (the owner's ruling of 25 Dec 2026, MOVE-9)."""
+    gv = gv or {}
+    own = (_d()["leaders"].get(lid) or {}).get("power")
+    if lid == "borgia" and gv.get("tm_borgia_by"):        # "acts as a leader for the power playing the event" (21.7)
+        if power == "papacy":                             # "controlled by the same power that is allied with the Papacy"
+            from . import borgia as BG
+            return BG.active(gv) or gv["tm_borgia_by"] == gv.get("papacy_ally")
+        return _player_of(major_of(gv, power)) == gv["tm_borgia_by"]
+    if power == "papacy":
+        return _player_of(own) is not None and _player_of(own) == gv.get("papacy_ally")
+    q = major_of(gv, power)
+    q = {"morisco": "nasrid", "ottoman": "north_africa"}.get(q, q)      # 20.1; 20.2
+    if q == "nasrid" and own == "north_africa" and gv.get("nasrids_surrender") and power != "morisco":
+        return True                                       # 22.1: "treated as if they were North African units"
+    mine = {own} | MULTI.get(lid, set())
+    if q == "spain":
+        return bool(mine & {"castile", "aragon"})
+    return q in mine or (_player_of(q) is None and _player_of(own) is None)
+
+
+def _by_power(units) -> dict:
+    """{power: land units, artillery apart (5.1)} of map counters, or of {class: n}."""
+    d, out = _d(), {}
+    if isinstance(units, dict):
+        rows = [(c.split("|")[0], c.split("|")[1], int(n or 0)) for c, n in units.items()]
+    else:
+        rows = [((d["catalog"].get(m.get("ctype")) or {}).get("power"), (d["catalog"].get(m.get("ctype")) or {}).get("unit"),
+                 int(m.get("v") or 1)) for m in units or []]
+    for p, u, n in rows:
+        if p and n:
+            out[p] = out.get(p, 0) + (0 if u == "art" else n)
+    return out
+
+
+def formation_limit(leaders: list, units, gv=None) -> tuple:
+    """(max land units, cavalry bonus) per 5.1, for these units (map counters, or {class: n};
+    none: whoever the leaders command). A leader counts only for the units he may command
+    (commands); two leaders each for his own, or together for those both command. Ferdinand's
+    red side "can only command Aragonese units" (20.5)."""
     d = _d()
-    red = any((d["catalog"].get(m.get("ctype")) or {}).get("power") == "castile" for m in units)
-    ls = [(int((d["leaders"].get(l.get("id")) or {}).get("command") or 0), l.get("id")) for l in leaders
-          if not (red and l.get("id") == "ferdinand_aragon")]
-    if not ls:
-        return 4, 0
-    if len(ls) == 1:
-        return ls[0][0], 1
-    best = max(ls)[0]
+    n = _by_power(units)
+    ls = []
+    for l in leaders:
+        mine = {p for p in n if commands(gv, l.get("id"), p)}
+        if mine or not n:
+            ls.append((int((d["leaders"].get(l.get("id")) or {}).get("command") or 0), l.get("id"), mine))
+    best = max([c for c, _i, mine in ls if mine == set(n)] or [0])
     for i in range(len(ls)):
         for j in range(i + 1, len(ls)):
             a, b = ls[i], ls[j]
-            if a[1] in _NO_COMBINE and b[1] in _NO_COMBINE:
+            if a[1] in _NO_COMBINE and b[1] in _NO_COMBINE or a[2] | b[2] != set(n):
                 continue
-            best = max(best, a[0] + b[0])
-    return best, 1
+            only_a, only_b = (sum(n[p] for p in x - y) for x, y in ((a[2], b[2]), (b[2], a[2])))
+            # what each may take of the units only he commands, and both of the rest
+            lim = a[0] + b[0] if only_a <= a[0] and only_b <= b[0] else \
+                min(a[0], only_a) + min(b[0], only_b) + min(sum(n.values()) - only_a - only_b,
+                                                            max(0, a[0] - only_a) + max(0, b[0] - only_b))
+            best = max(best, lim)
+    return (best, 1) if best else (4, 0)
 
 
 def _locked(st: Optional[dict], space: str) -> tuple:
@@ -923,13 +966,17 @@ def event_formations(game, powers) -> list:
     return out
 
 
-def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: str, **privileges) -> dict:
+def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: str, rolled: bool = False, **privileges) -> dict:
     """Move a single-leader formation from a home key of power to dest (on game.game_variables,
-    in place). Raises ValueError. Returns the report."""
+    in place). Raises ValueError. Returns the report. rolled: the formation, checked before, is what
+    the Plague left of it (13.1): it goes on as it is, as many as the counters allow (5.3)."""
     d = _d()
     nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
     if origin not in home_keys_with_troops(game, power, st={}):
         raise ValueError(f"{NAMES.get(power, power)}: start from one of its home keys with troops")
+    if rolled:
+        return _event_go(game, power, origin, dict(units or {}), list(leaders or []), dest,
+                         event_destinations(game, power, origin, sum((units or {}).values()), **privileges).get(dest) == "sea", True)
     ms = [dict(m) for m in (game.game_variables.get("tm_markers") or []) if isinstance(m, dict)]
     classes = {r["cls"]: r for r in _classes_at(game, power, origin, ms, {})}
     amounts = {c: int(n) for c, n in (units or {}).items() if int(n or 0) > 0}
@@ -946,7 +993,7 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
         raise ValueError(f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers")
     n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
     cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
-    lim, bonus = formation_limit([{"id": l} for l in lids], [])
+    lim, bonus = formation_limit([{"id": l} for l in lids], amounts, game.game_variables)
     if n > lim + (bonus if cav else 0):
         raise ValueError(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
     if artillery_alone(amounts):
@@ -959,20 +1006,33 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
     if why:
         raise ValueError(f"{nm(dest)}: {why}")
     _morisco_dest(amounts, dest)
-    for cls, k in amounts.items():
+    return _event_go(game, power, origin, amounts, lids, dest, dests.get(dest) == "sea")
+
+
+def _event_go(game, power: str, origin: str, amounts: dict, lids: list, dest: str, by_sea: bool, fewer: bool = False) -> dict:
+    from . import moves as mv
+    d = _d()
+    nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
+    label = lambda c: mv.cls_label(c)
+    ms = [dict(m) for m in (game.game_variables.get("tm_markers") or []) if isinstance(m, dict)]
+    for cls, k in list(amounts.items()):
         tot = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == origin and _cls(m) == cls)
         here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == dest and _cls(m) == cls)
         nxt = _split_to(ms, cls, origin, tot, k, dest, here)
+        while nxt is None and fewer and k > 0:
+            k = amounts[cls] = k - 1
+            nxt = _split_to(ms, cls, origin, tot, k, dest, here)
         if nxt is None:
-            raise ValueError(f"{classes[cls]['label']}: the pool has no counters for that split")
+            raise ValueError(f"{label(cls)}: the pool has no counters for that split")
         ms = nxt
     for m in ms:
         if m.get("kind") == "leader" and m.get("id") in lids and m.get("space") == origin:
             m["space"] = dest
+    n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
     game.game_variables["tm_markers"] = ms
     return {"power": NAMES.get(power, power), "from": nm(origin), "to": nm(dest), "units": n,
-            "detail": [f"{k} {classes[cls]['label']}" for cls, k in amounts.items()],
-            "leaders": [(d["leaders"].get(l) or {}).get("name", l) for l in lids], "by_sea": dests.get(dest) == "sea"}
+            "detail": [f"{k} {label(cls)}" for cls, k in amounts.items() if k],
+            "leaders": [(d["leaders"].get(l) or {}).get("name", l) for l in lids], "by_sea": by_sea}
 
 
 # ── War Preparations (TM-097), the one card played in this segment ──────────
@@ -1205,7 +1265,7 @@ def _check_plan(game, st, player: str, plan: dict, ms: list) -> dict:
         raise ValueError(f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers ({names})")
     n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
     cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
-    lim, bonus = formation_limit([{"id": l} for l in lids], [])
+    lim, bonus = formation_limit([{"id": l} for l in lids], amounts, game.game_variables)
     if n > lim + (bonus if cav else 0):
         raise ValueError(f"{NAMES.get(power, power)}: too many units, {n} (the leaders allow {lim}{' plus one cavalry' if bonus else ''})")
     wp_on = st.get("wp_power") == power
@@ -1405,7 +1465,10 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
                            for l in _leaders_at(game, p, k, ms, st)]
                 dests = destinations(game, p, k, 1, warprep=wp_on)
                 dests5 = dests if wp_on else destinations(game, p, k, 6)
+                moriscos = [s2 for s2 in dests if "nasrid" in ((d["spaces"].get(s2) or {}).get("home"), (d["spaces"].get(s2) or {}).get("home2"))] \
+                    if any(c["cls"].startswith("morisco|") for c in classes) else None       # 20.1: where the Moriscos may go
                 keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
+                             **({"morisco_dests": moriscos} if moriscos is not None else {}),
                              "plague": any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == k for m in ms),
                              "dests": [{"id": s2, "name": nm(s2), "sea": how == "sea"} for s2, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
                              "land_only": sorted(dests5)})

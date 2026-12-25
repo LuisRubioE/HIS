@@ -476,10 +476,14 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         port.discard_loot(gone)
         port.log("tm_ocean_piracy_keep", {"id": st["id"], "player": player, "discarded": len(gone)})
         if st["kind"] == "nao_cargo":             # no piracy: the end, or the next Nao of the same voyage
-            over = _overloaded(port, port.gv(), player)
-            if over:
-                st["nao"], st["pending"] = over[0], {"ask": "x_keep", "keep": over[2], "ids": over[1]}
-                return st
+            # or another player's: in the Winter several fleets are placed at once
+            for q in [player] + [p for p in port.players() if p != player]:
+                over = _overloaded(port, port.gv(), q)
+                if over:
+                    zone = nao_marker(port.gv(), over[0]).get("space")
+                    st.update(nao=over[0], mover=q, waiting=[q], to=zone, pending={"ask": "x_keep", "keep": over[2], "ids": over[1]},
+                              **{"from": zone})
+                    return st
             return _end(port, st, "the damaged Nao carries one resource")
         st["step"], st["waiting"], st["pending"] = "x_home_open", [], None
         return st

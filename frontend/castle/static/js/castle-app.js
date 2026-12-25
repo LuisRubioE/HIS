@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=137';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=173';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=174';
 import { renderIeMap, ieBusy } from './ie-map.js?v=34';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -9910,7 +9910,9 @@ async function renderTmSpring(game) {
       const k = key();
       const n = [...itemsBox.querySelectorAll('.tms-n')].reduce((a, x) => a + (+x.value || 0), 0);
       const land = new Set(k.land_only);
-      const list = k.dests.filter(d => row.war_prep || n <= 5 || land.has(d.id));
+      // 20.1: with Moriscos in the formation, only into original Nasrid home spaces
+      const moor = k.morisco_dests && [...itemsBox.querySelectorAll('.tms-n')].some(x => +x.value > 0 && x.dataset.cls.startsWith('morisco|')) ? new Set(k.morisco_dests) : null;
+      const list = k.dests.filter(d => (row.war_prep || n <= 5 || land.has(d.id)) && (!moor || moor.has(d.id)));
       const keep = destSel.value;
       destSel.innerHTML = list.map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.sea && !(land.has(d.id)) ? ' *' : ''}</option>`).join('')
         || '<option value="">(nowhere to go)</option>';
@@ -10937,7 +10939,7 @@ function _formatLogEntryText(e) {
     case 'tm_dow_none': return `${f(d.faction)} declares no war${d.auto ? ' (none possible)' : ''}`;
     case 'tm_dow_muslim_join': return `${f('muslim')} ${d.join ? 'brings' : 'does not bring'} ${esc(d.power)} into the war against ${esc(d.against)}`;
     case 'tm_minor_dow_resolved': return `🤝 War on ${esc(d.minor)}: ${(d.rolls || []).map(r => `${f(r.faction)} ${r.die}+${r.infl}=${r.total}`).join(' · ') || 'nobody rolls'}${d.winner ? ` → ${f(d.winner)} wins` : ''}`;
-    case 'tm_minor_intervention': return d.barred ? `${f(d.faction)} wins, but cannot intervene: during the Ottoman-Venetian War Venice cannot ally with the Muslim (20.9); Venice stays isolated against ${esc(d.against)}` : `${f(d.faction)} ${d.intervene ? `intervenes: ${esc(d.minor)} becomes its ally, at war with ${esc(d.against)}${(d.spaces || []).length ? ` (${esc(d.spaces.join(', '))} pass to it)` : ''}${(d.displaced || []).length ? `; displaced (12.5): ${esc(d.displaced.join('; '))}` : ''}` : `leaves ${esc(d.minor)} isolated against ${esc(d.against)}`}`;
+    case 'tm_minor_intervention': return d.barred ? `${f(d.faction)} wins, but cannot intervene: during the Ottoman-Venetian War Venice cannot ally with the Muslim (20.9); Venice stays isolated against ${esc(d.against)}` : `${f(d.faction)} ${d.intervene ? `intervenes: ${esc(d.minor)} becomes its ally, at war with ${esc(d.against)}${d.na_only ? ' (only North Africa, until Muley Hacén Seizes Zahara: 9.4)' : ''}${(d.spaces || []).length ? ` (${esc(d.spaces.join(', '))} pass to it)` : ''}${(d.displaced || []).length ? `; displaced (12.5): ${esc(d.displaced.join('; '))}` : ''}` : `leaves ${esc(d.minor)} isolated against ${esc(d.against)}`}`;
     case 'tm_response_pause':
       return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}${d.card_name ? ' ' + esc(d.card_name) : ''}: paused for a possible response card`;
     case 'tm_response_none':

@@ -1989,7 +1989,11 @@ def _tm_card_markers(b: _TmBoard, faction: str) -> int:
             n += 1
         if lost(_TM_NA_KEYS + (("algiers",) if b.gv.get("algiers_regency") else ()), "muslim") >= 2:
             n -= 1
-        if b.held_by("muslim", "rome") or b.gv.get("papacy_ally") not in ("spain", "france", "portugal"):
+        # 21.7: a card for the Papacy inactive and another for Rome held: they add up (the owner's ruling
+        # of 25 Dec 2026, CARDS-9)
+        if b.gv.get("papacy_ally") not in ("spain", "france", "portugal"):
+            n += 1
+        if b.held_by("muslim", "rome"):
             n += 1
     elif faction == "portugal":
         if lost(_TM_PT_KEYS, "portugal") >= 2:
@@ -1997,8 +2001,8 @@ def _tm_card_markers(b: _TmBoard, faction: str) -> int:
         if b.busy("tribal_insurrection"):
             n -= 1
     elif faction == "france":
-        if b.busy("war_burgundy") or b.busy("war_brittany"):
-            n -= 1
+        # 20.9: a card for each of the two wars (the owner's ruling of 25 Dec 2026, CARDS-8)
+        n -= sum(1 for w in ("war_burgundy", "war_brittany") if b.busy(w))
     return n
 
 
@@ -2921,6 +2925,7 @@ def tm_fleet_flags(db: Session, game: models.CastleGame, player: str) -> dict:
 def tm_winter_fleet(db: Session, game: models.CastleGame, player: str, plan: dict,
                     uid: Optional[int], uname: str) -> dict:
     """18.7 for one player: Naos, escorts, squadrons and naval leaders (ValueError if the plan is incomplete)."""
+    from .games.tm import ocean_piracy as _op
     from .games.tm import winter_fleet as _wf
     from .games.tm.engagement_db import DbPort
     try:
@@ -2929,6 +2934,7 @@ def tm_winter_fleet(db: Session, game: models.CastleGame, player: str, plan: dic
         raise ValueError(str(e))
     if rep["naos"] or rep["escorts"] or rep["fleets"] or rep["leaders"]:
         _log(db, game.id, game.current_turn or 1, uid, uname, "tm_winter_fleet", {"faction": player, **rep})
+    _op.cargo_check(DbPort(db, game, uid, uname), player)      # 5.2: one that stays at sea damaged keeps one resource
     return rep
 
 

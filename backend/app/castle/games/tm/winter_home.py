@@ -212,9 +212,10 @@ def _counted(gv, sid: str, player: str) -> Optional[str]:
     return next((q for q in _player_powers(player) if _guest_key(gv, sid, q)), None)
 
 
-def _formation(leaders: List[dict], cavalry: bool) -> int:
-    """5.1: what the leaders may command, and one more unit if it is cavalry (four units with none)."""
-    n, bonus = SP.formation_limit(leaders, [])
+def _formation(gv, power: str, leaders: List[dict], cavalry: bool) -> int:
+    """5.1: what the leaders may command of this power, and one more unit if it is cavalry (four
+    units with none)."""
+    n, bonus = SP.formation_limit([l for l in leaders if SP.commands(gv, l.get("id"), power)], [])
     return n + (bonus if cavalry else 0)
 
 
@@ -222,7 +223,7 @@ def _cap(gv, sid: str, power: str, leaders: List[dict], cavalry: bool = False) -
     """The most land units the space may hold this winter (a key of one's own: no limit)."""
     if _is_key(sid) and _home(gv, sid, power):
         return 10 ** 6
-    return _formation(leaders, cavalry) if _guest_key(gv, sid, power) else LIMIT
+    return _formation(gv, power, leaders, cavalry) if _guest_key(gv, sid, power) else LIMIT
 
 
 def special_stay(gv, power: str, sid: str, leaders: List[dict], cavalry: bool = False) -> int:
@@ -231,7 +232,7 @@ def special_stay(gv, power: str, sid: str, leaders: List[dict], cavalry: bool = 
         return 10 ** 6
     x = SPECIAL.get(sid)
     if x and _as_power(power, gv) in x[0] and (gv or {}).get(x[1]):
-        return max([_formation([l], cavalry) for l in leaders] or [LIMIT])       # "a single leader present"
+        return max([_formation(gv, power, [l], cavalry) for l in leaders] or [LIMIT])       # "a single leader present"
     return 0
 
 

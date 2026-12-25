@@ -834,12 +834,10 @@ def window_closed(port, st: dict) -> dict:
 def _intercept_in(port, st: dict) -> None:
     """A successful interception that stands: the interceptors enter the Sea Zone."""
     w = st.pop("iwait")
-    gv = E.relocate(port.gv(), w["space"], st["to"], w["picks"])
-    st["iwin"] = w["player"]
-    st["ifleet"] = w.get("fleet")
     st["ci"] += 1
     st["step"] = "n_intercept"
-    port.save_gv(dict(gv, tm_engagement=st))
+    E._leave_plague(port, st, dict(w, fleet=w.get("fleet"), powers=st["cands"][st["ci"] - 1].get("powers") or []), "n_intercept")
+    port.save_gv(dict(port.gv(), tm_engagement=st))
 
 
 def answer(port, st: dict, player: str, action: str, data: dict) -> dict:

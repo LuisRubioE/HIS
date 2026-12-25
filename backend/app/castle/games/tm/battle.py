@@ -445,14 +445,26 @@ def relief_of(gv, st: dict) -> Optional[dict]:
     moved = {p["cls"]: p["n"] for p in st["picks"] if p.get("cls")}
     moved_leaders = {p["item"]["id"] for p in st["picks"] if p.get("item")}
     was_inside = []
-    for p in E.picks_of(gv, sid, st["powers"]):
+    # the ruling of 25 Dec 2026: the other power of the same player joins too, with a leader who commands both (5.1)
+    mixed = [q for q in inside if q not in st["powers"] and q != "papacy" and E.power_player(gv, q) == st["mover"]
+             and any(_both(gv, l, st["powers"], [q]) for l in moved_leaders | _leaders_in(gv, sid))]
+    for p in E.picks_of(gv, sid, list(st["powers"]) + mixed):
         if p.get("cls"):
             k = p["n"] - moved.get(p["cls"], 0)
             if k > 0:
                 was_inside.append({"cls": p["cls"], "n": k})
         elif p["item"]["id"] not in moved_leaders:
             was_inside.append(p)
-    return {"inside": was_inside, "held": [], "joined": was_inside, "besiegers": around}
+    return {"inside": was_inside, "held": [], "joined": was_inside, "besiegers": around, **({"mixed": mixed} if mixed else {})}
+
+
+def _leaders_in(gv, sid: str) -> set:
+    return {m.get("id") for m in E._ms(gv) if m.get("kind") == "leader" and m.get("space") == sid}
+
+
+def _both(gv, lid: str, powers, others) -> bool:
+    """A leader who may command units of all these powers in one formation (5.1)."""
+    return all(sp.commands(gv, lid, q) for q in list(powers) + list(others))
 
 
 def _relief_join(port, st: dict, chosen: list) -> dict:
@@ -461,6 +473,15 @@ def _relief_join(port, st: dict, chosen: list) -> dict:
     rel = b["relief"]
     joined = {p["cls"]: p["n"] for p in chosen if p.get("cls")}
     joined_leaders = {p["item"]["id"] for p in chosen if p.get("item")}
+    mixed = [q for q in rel.get("mixed") or [] if any(c.split("|")[0] == q and n for c, n in joined.items())
+             or any(E._power({"kind": "leader", "id": l}) == q for l in joined_leaders)]
+    if mixed:
+        lead = joined_leaders | {p["item"]["id"] for p in st["picks"] if p.get("item")}
+        own = sorted({p["cls"].split("|")[0] for p in st["picks"] if p.get("cls")}) or list(st["powers"])
+        if not any(_both(port.gv(), l, own, mixed) for l in lead):
+            raise E.Refused("Units of your other power join the relief battle only with a leader who commands both (15.2, 5.1)")
+        st["powers"] = list(st["powers"]) + mixed          # they fight, retreat and lose as one side with the relief force
+        b["att"]["powers"] = list(b["att"]["powers"]) + mixed
     held = []
     for p in rel["inside"]:
         if p.get("cls"):
@@ -485,7 +506,7 @@ def _relief_back(gv: dict, st: dict) -> dict:
     """The units held back return inside the fortification."""
     rel = st["battle"].get("relief") or {}
     if rel.get("held"):
-        gv = E.relocate(gv, _hold(st["to"]), st["to"], E.picks_of(gv, _hold(st["to"]), st["powers"]))
+        gv = E.relocate(gv, _hold(st["to"]), st["to"], E.picks_of(gv, _hold(st["to"]), list(st["powers"]) + list(rel.get("mixed") or [])))
     return gv
 
 

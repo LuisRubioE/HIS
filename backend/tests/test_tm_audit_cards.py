@@ -223,9 +223,12 @@ def test_the_events_that_give_a_resource_keep_what_it_gave(new_game, db, resourc
         _map(db, game)
         de.tm_impulse_note(db, game, ps["muslim"], "event", None, "t")
         resource(game, "+2 VP")
-        EV.on_play(EventPort(db, game, None, "t"), nid, name, "muslim")
+        port = EventPort(db, game, None, "t")
+        port.roll = lambda n, why: [1] * n              # in TM-021 Portugal's trade rolls first: it may win this very resource
+        EV.on_play(port, nid, name, "muslim")
         db.commit()
-        got = game.game_variables["tm_vp"]["store"]["muslim"]
+        got = game.game_variables["tm_vp"]["store"].get("muslim") or []
+        assert got, (nid, [(x.action_type, x.action_data) for x in db.query(cm.CastleActionLog).filter_by(game_id=game.id)][-8:])
         assert [v["vp"] for v in got if v.get("label") == "Resource: +2 VP"] == [2], nid
 
 

@@ -166,6 +166,7 @@ def test_holy_war_may_be_declared_with_both_powers_on_one_target():
 def test_holy_war_with_both_powers_on_navarre_is_one_status_check():
     gv = _gv()
     gv["tm_minors"] = {"navarre": {"infl": {"muslim": 0, "portugal": 0, "spain": 2, "france": 2}}}
+    gv["muley_hacen_zahara"] = True                          # 9.4: before it the Nasrids and Spain are not at war
     port = FakeEv(gv, dice=[1, 1, 1])
     p = _play(port, "TM-079", "muslim")
     p = EV.answer(port, "muslim", {"war": ["nasrid|navarre", "north_africa|navarre"]})

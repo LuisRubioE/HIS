@@ -2532,7 +2532,7 @@ def _evmove_step(port, player, p, answers):
                 and not any({d["power"], comp} <= SPR.MULTI.get(l, set()) for l in lids):
             raise Refused(f"{mv.power_name(comp)} units go only with a leader who commands both powers")
         n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
-        lim, bonus = SPR.formation_limit([{"id": l} for l in lids], [])
+        lim, bonus = SPR.formation_limit([{"id": l} for l in lids], amounts, port.gv())
         if n > lim + (bonus if any(c.split("|")[1] == "cav" for c in amounts) else 0):
             # refused here, while the units can still be picked again (5.0)
             raise Refused(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
@@ -2546,14 +2546,59 @@ def _evmove_step(port, player, p, answers):
         opts = [{"value": s, "label": mv.place_name(s) + (" (by sea)" if how == "sea" else "")} for s, how in sorted(dests.items(), key=lambda x: mv.place_name(x[0]))]
         opts.append({"value": NO_MOVE, "label": "Back: another formation, or no move"})
         return _form(title, [_pick("dest", "To", opts)]) | {"data": {"step": "mv_dest", "units": amounts, "leaders": lids}}
+    from . import plague as PL
     gv = port.gv()
+    if step == "mv_plague":                   # 13.1: "the moving player may then decide which ones to lose"
+        dest, r = d["dest"], d["plague"]
+        lost: Dict[str, int] = {}
+        for v in _chosen(answers, _field(p, "lost")):
+            cls = v.rsplit("|", 1)[0]
+            lost[cls] = lost.get(cls, 0) + 1
+        return _evmove_plague(port, player, p, dest, r, [{"cls": c, "n": n} for c, n in lost.items()], False)
     dest = _chosen(answers, _field(p, "dest"))[0]
     if dest == NO_MOVE:
         return _evmove_back(port, p, title)
+    gv = dict(gv)                             # the move is tried on a copy: the Plague may roll first
     try:
         rep = SPR.event_move(_shim(port, gv), d["power"], d["origin"], d.get("units") or {}, d.get("leaders") or [], dest, **(d.get("priv") or {}))
     except ValueError as e:
         raise Refused(str(e))
+    if PL.here(port.gv(), d["origin"]):       # 13.1: "in either the Spring or Action Phases"
+        picks = [{"cls": c, "n": int(n)} for c, n in (d.get("units") or {}).items() if int(n or 0) > 0] \
+            + [{"item": {"kind": "leader", "id": l}} for l in d.get("leaders") or []]
+        r = dict(PL.roll(picks, lambda why: port.roll(1, why)[0]), picks=picks)
+        port.log("tm_plague_leave", dict({k: v for k, v in r.items() if k != "picks"}, place=mv.place_name(d["origin"]), player=player))
+        losses = PL.auto_losses(picks, r["hits"])
+        if losses is None:
+            opts = [{"value": f"{x['cls']}|{k}", "label": f"{mv.cls_label(x['cls'])} {k}"} for x in picks if x.get("cls") for k in range(1, x["n"] + 1)]
+            return _form(title, [_pick("lost", "The units lost to the Plague (13.1)", opts, r["hits"], r["hits"])],
+                         text=f"The formation leaves a space with the Plague: {r['hits']} of its units are lost, the others move on.") \
+                | {"data": {"step": "mv_plague", "dest": dest, "plague": r}}
+        return _evmove_plague(port, player, p, dest, r, losses, True)
+    return _evmove_done(port, player, p, gv, rep)
+
+
+def _evmove_plague(port, player, p, dest: str, r: dict, losses: list, auto: bool):
+    """The formation of an event's move without what the Plague took (13.1), to its destination."""
+    from . import plague as PL
+    from . import spring as SPR
+    d, gv0 = p["data"], port.gv()
+    gv, left = PL.apply(gv0, d["origin"], r["picks"], losses, r["leaders_out"])
+    if losses or r["leaders_out"]:
+        port.log("tm_plague_losses", {"place": mv.place_name(d["origin"]), "player": player, "leaders": r["leaders_out"], "auto": auto,
+                                      "lost": E.describe(gv0, d["origin"], losses) if losses else None})
+    if not left:
+        port.save_gv(gv)
+        return None
+    try:
+        rep = SPR.event_move(_shim(port, gv), d["power"], d["origin"], {x["cls"]: x["n"] for x in left if x.get("cls")},
+                             PL.leaders_of(left), dest, rolled=True, **(d.get("priv") or {}))
+    except ValueError as e:
+        raise Refused(str(e))
+    return _evmove_done(port, player, p, gv, rep)
+
+
+def _evmove_done(port, player, p, gv: dict, rep: dict):
     port.save_gv(gv)
     port.log("tm_event", {"nid": p["nid"], "player": player,
                           "units": [f"{', '.join(rep['detail'] + rep['leaders']) or 'the formation'} from {rep['from']} to {rep['to']}"
@@ -3654,21 +3699,35 @@ def _alhama_finish(port, player, p, answers):
 
 # TM-101 Canary Islands Conquest
 def _canary_begin(port, player):
-    gv = port.gv()
-    b = _board(gv, port.turn())
-    sp = [s for s in CANARIES if b.player_of(b.controller(s)) == player]
-    if not sp:
-        port.log("tm_event", {"nid": "TM-101", "player": player, "note": "you control no Canary space: no units to build"})
+    """"A major power controlling any space in the Canary Islands receives 6 CP": whoever plays the card
+    (the owner's ruling of 25 Dec 2026); with two there, the one who played it says which."""
+    b = _board(port.gv(), port.turn())
+    held = [q for q in PLAYERS if any(b.player_of(b.controller(s)) == q for s in CANARIES)]
+    if not held:
+        port.log("tm_event", {"nid": "TM-101", "player": player, "note": "no major power controls a Canary space: no units to build"})
         return None
+    if len(held) > 1:
+        return _form("Canary Islands Conquest", [_pick("power", "Who receives the 6 CP of units in the Canary Islands",
+                                                       [{"value": q, "label": PNAME[q]} for q in held])]) | {"data": {"step": "power"}}
+    return _canary_units(port, held[0])
+
+
+def _canary_units(port, who: str) -> dict:
+    b = _board(port.gv(), port.turn())
+    sp = [s for s in CANARIES if b.player_of(b.controller(s)) == who]
     kinds = ["reg", "mil", "cav"] + (["ns"] if any(is_port(s) for s in sp) else [])
-    return _form("Canary Islands Conquest", _budget_fields(sp, kinds, 6), text="6 CP of units in the Canary spaces you control.")
+    return _form("Canary Islands Conquest", _budget_fields(sp, kinds, 6), text="6 CP of units in the Canary spaces you control.") \
+        | {"who": who, "data": {"step": "units", "for": who}}
 
 
 def _canary_finish(port, player, p, answers):
+    if p["data"].get("step") == "power":
+        return _canary_units(port, _chosen(answers, _field(p, "power"))[0])
     gv = port.gv()
-    units = _budget_place(port, gv, player, p, answers, 6)
+    who = p["data"].get("for") or player          # absent: a form of before
+    units = _budget_place(port, gv, who, p, answers, 6)
     port.save_gv(gv)
-    port.log("tm_event", {"nid": "TM-101", "player": player, "units": units})
+    port.log("tm_event", {"nid": "TM-101", "player": who, "units": units})
     return None
 
 
@@ -3745,7 +3804,7 @@ REGISTRY.update({
                          "the regular in a friendly key, the chosen power's deployment privileges, and a card drawn."),
     "TM-100": _e("auto", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick) and the rest displaced "
                          "(12.5), the event marker; from then on Castile's militia recruitment in Alhama (the action menu)."),
-    "TM-101": _e("auto", "6 CP of units in the Canary spaces you control; 4 CP more if you are not Spain."),
+    "TM-101": _e("auto", "6 CP of units for the major power that controls a Canary space, in the spaces it controls there; 4 CP for the player of the card if not Spain."),
     "TM-087": _e("auto", "The leaders freed from one dungeon, each owner choosing a controlled fortified home space; the 3 CP."),
 })
 
@@ -4561,7 +4620,8 @@ def _algiers(port, player):
     de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "algiers", "north_africa")
     from . import set_aside as SA
     SA.release(_ms(gv), "algiers")           # the 3 corsairs set aside at the start are these (Scenario Book)
-    gone = displace(gv, port.turn(), "algiers", _others_at(gv, "algiers", ("north_africa", "ottoman")))   # 20.2
+    gone = displace(gv, port.turn(), "algiers", _others_at(gv, "algiers", ("north_africa", "ottoman", "nasrid")))   # 20.2; the
+    # Nasrids are the same player's and stay (the owner's ruling of 25 Dec 2026, POWERS-A-9)
     _add_units(gv, "algiers", "ottoman.reg.1", 4)
     for _ in range(3):
         _ms(gv).append({"kind": "unit", "space": "algiers", "ctype": "north_africa.ns", "v": 1, "face": "C"})
@@ -5094,7 +5154,9 @@ def _minor_step4(port, player: str, war: Optional[dict]) -> Optional[dict]:
     return _form(f"{DIP.NAMES[m]}: intervention (9.4)", [_pick("choice", f"{PNAME[winner]} won the status check", [
         {"value": "intervene", "label": f"Intervention: {DIP.NAMES[m]} becomes your ally, at war with {against}"},
         {"value": "isolate", "label": f"Isolation: {DIP.NAMES[m]} stays inactive, alone against {against}"}])],
-        text="Either way everybody loses their influence on it this turn.") | {
+        text="Either way everybody loses their influence on it this turn."
+             + (" Until Muley Hacén Seizes Zahara only North Africa goes to war, not the Nasrids (9.4)."
+                if DIP.na_only(gv, m, winner, (war["by"], war.get("also"))) else "")) | {
         "who": winner, "data": {"step": "intervene", "minor": m, "winner": winner, "by": war["by"],
                                 **({"also": war["also"]} if war.get("also") else {})}}
 
@@ -5105,6 +5167,7 @@ def _intervene_finish(port, p, answers) -> None:
     m, winner = dt["minor"], dt["winner"]
     yes = _chosen(answers, _field(p, "choice"))[0] == "intervene"
     gv, moved, displaced = port.gv(), [], []
+    spared = yes and DIP.na_only(gv, m, winner, (dt["by"], dt.get("also")))
     if yes:
         # also: Holy War declared with both Muslim powers (9.4 b)
         gv, moved, displaced = DIP.intervention(gv, port.turn(), m, winner, dt["by"], dt.get("also"))
@@ -5113,7 +5176,7 @@ def _intervene_finish(port, p, answers) -> None:
     port.log("tm_minor_intervention", {"faction": winner, "minor": DIP.NAMES[m], "intervene": yes,
                                        "against": " and ".join(DIP.NAMES.get(q, q) for q in (dt["by"], dt.get("also")) if q),
                                        "spaces": moved,
-                                       **({"displaced": displaced} if displaced else {})})
+                                       **({"displaced": displaced} if displaced else {}), **({"na_only": True} if spared else {})})
     return None
 
 

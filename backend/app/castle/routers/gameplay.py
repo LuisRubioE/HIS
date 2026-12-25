@@ -2275,6 +2275,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         # an empty fortified space of the enemy: under siege from now (15.1)
         new_gv = tm_sieges.record(new_gv, data.to, player, powers, None, [], turn, impulses_of(db, game, player))
         res["siege"] = True
+    new_gv = tm_eng.note_wet(new_gv, turn, data.to, data.picks, player)      # TM-059: one space in the rains
     if tm_eng.guanches(powers):
         new_gv = tm_eng.guanche_clear(new_gv, data.to)       # 21.8: the control marker of an empty space goes
     deck_engine._tm_save_gv(db, game, new_gv)

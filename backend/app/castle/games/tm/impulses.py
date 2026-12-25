@@ -416,6 +416,11 @@ def rained(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
     return st
 
 
+def rains_on(state: Optional[dict], turn: int, player: Optional[str]) -> bool:
+    """Did Torrential Rains fall on this player in the impulse going on?"""
+    return player in ((impulse_of(state, turn) or {}).get("rains") or [])
+
+
 def rains_bar(state: Optional[dict], turn: int, player: str, action: str) -> Optional[str]:
     """Why Torrential Rains forbids this action for the rest of the impulse, or None."""
     imp = impulse_of(state, turn)

@@ -170,13 +170,13 @@ def test_not_into_an_allys_fortress_with_his_allies_inside():
     assert any("ally of yours" in w for w in _hard(gv, "avila", "guarda", ["castile"]))
 
 
-def test_the_besieged_are_warned_on_every_path():
-    # MOVE-15: a warning, never a refusal (the ruling of 23 Nov 2026), also when the enemy may answer
+def test_the_besieged_are_refused_on_every_path():
+    # MOVE-15: refused (the owner's ruling of 25 Dec 2026; a warning before), also when the enemy may answer
     gv = _gv(_u("villena", "beltranejos", 2), _u("villena", "castile", 3))
     gv = SG.record(gv, "villena", "spain", ["castile"], "portugal", ["beltranejos"], 1, 0)
     res = C.check(gv, 1, "villena", "guadalajara", E.picks_of(gv, "villena", ["beltranejos"]))
-    assert C.BESIEGED in res["warnings"] and C.BESIEGED not in res["hard"]
-    assert C.BESIEGED not in C.check(gv, 1, "villena", "guadalajara", E.picks_of(gv, "villena", ["castile"]))["warnings"]
+    assert C.BESIEGED in res["hard"]
+    assert C.BESIEGED not in C.check(gv, 1, "villena", "guadalajara", E.picks_of(gv, "villena", ["castile"]))["hard"]
 
 
 def test_tlemcen_is_not_there_before_turn_4():

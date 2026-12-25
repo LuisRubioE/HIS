@@ -206,7 +206,7 @@ def formation_problem(units: list, leaders: list, gv: Optional[dict] = None) -> 
     if "guanche" in powers and (len(powers) > 1 or any(x != "bencomo" for x in lids)):
         return "the Guanches form no formation with other units or leaders (21.8)"
     n, cav = sp._count(units)
-    lim, bonus = sp.formation_limit(leaders, units)
+    lim, bonus = sp.formation_limit(leaders, units, gv)
     if n > lim + (bonus if cav else 0):
         return f"a formation of {n} units; its leaders allow {lim}{' plus one cavalry' if bonus else ''} (5.1)" \
             + ("; on his red side Ferdinand commands only Aragonese units (20.5)"
@@ -267,7 +267,7 @@ def _canary_move(gv, turn, frm: str, to: str, powers) -> bool:
 # cases were checked: Gibraltar under the truce, one Spain, the locked wars of the
 # Beltranejos and Catalonia, the Papacy's spaces allied to France by TM-010).
 
-# 15: "The land units under siege may not move": said, not refused (the ruling of 23 Nov 2026)
+# 15: "The land units under siege may not move": refused (the ruling of 25 Dec 2026, MOVE-15; a warning before)
 BESIEGED = "units under siege may not move until the siege is broken (15)"
 
 
@@ -366,6 +366,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         why = IMP.morisco_refusal(gv, turn, cost)
         if why:
             warn.append(Hard(why))
+    wet = E.wet_problem(gv, turn, frm, picks, player)
+    if wet:
+        warn.append(Hard(wet))
     if "guanche" in powers:
         warn += _guanche_move(gv, frm, to, units, leaders)
     if units:
@@ -453,7 +456,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     from . import sieges as SG
     held = SG.sieges(gv).get(frm)                     # whoever besieges, not this player's own siege
     if held and any(q in SG.inside_powers(gv, frm, SG.outside_powers(held)) for q in powers):
-        warn.append(BESIEGED)                         # a warning only (the ruling of 23 Nov 2026)
+        warn.append(Hard(BESIEGED))
     from .impulses import lost_here, lost_leaders     # PR 9c
     lost = lost_here(gv.get("tm_impulse"), turn, frm, powers)
     # the units there that lost nothing may still go (the markers do not say which is which)

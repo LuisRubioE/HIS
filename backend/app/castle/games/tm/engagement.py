@@ -322,29 +322,62 @@ def _impulse_at(gv, turn) -> Optional[list]:
     return None if i is None else [turn, i]
 
 
-def _tried(gv, turn) -> dict:
-    t = (gv or {}).get("tm_tried")
+def _tried(gv, turn, key: str = "tm_tried") -> dict:
+    t = (gv or {}).get(key)
     return t if isinstance(t, dict) and t.get("at") and t["at"] == _impulse_at(gv, turn) else {}
 
 
-def note_tried(gv: dict, turn, sid: str, picks: list) -> dict:
+def note_tried(gv: dict, turn, sid: str, picks: list, key: str = "tm_tried") -> dict:
     """gv with these units and leaders marked: they have tried to intercept in this impulse."""
     at = _impulse_at(gv, turn)
     if at is None:
         return gv
-    old = _tried(gv, turn)
+    old = _tried(gv, turn, key)
     units = {s: dict(c) for s, c in (old.get("units") or {}).items()}
     here = units.setdefault(sid, {})
     for p in picks:
         if p.get("cls"):
             here[p["cls"]] = here.get(p["cls"], 0) + int(p.get("n") or 0)
     leaders = sorted(set(old.get("leaders") or []) | {p["item"]["id"] for p in picks if p.get("item")})
-    return dict(gv, tm_tried={"at": at, "units": units, "leaders": leaders})
+    return dict(gv, **{key: {"at": at, "units": units, "leaders": leaders}})
+
+
+# Torrential Rains (TM-059): "For the rest of the impulse, no land unit of that player may move more
+# than 1 space": the units that have moved theirs, kept in the same way (game_variables.tm_wet).
+WET = "tm_wet"
+
+
+def note_wet(gv: dict, turn, sid: str, picks: list, player: Optional[str]) -> dict:
+    """gv with these land units and leaders marked as moved, when the rains fell on their player."""
+    from . import impulses as IMP
+    land = [p for p in picks if mv.pick_cat(p) == "land"]
+    return note_tried(gv, turn, sid, land, WET) if land and IMP.rains_on(gv.get("tm_impulse"), turn, player) else gv
+
+
+def wet_problem(gv, turn, sid: str, picks: list, player: Optional[str]) -> Optional[str]:
+    """Why the rains keep these where they are, or None."""
+    from . import impulses as IMP
+    t = _tried(gv, turn, WET) if IMP.rains_on((gv or {}).get("tm_impulse"), turn, player) else {}
+    if not t:
+        return None
+    done, gone = (t.get("units") or {}).get(sid) or {}, set(t.get("leaders") or [])
+    here = {p["cls"]: p["n"] for p in picks_of(gv, sid, mover_powers(picks)) if p.get("cls")}
+    if any(p["item"]["id"] in gone for p in picks if p.get("item")) \
+            or any(int(p.get("n") or 0) > here.get(p["cls"], 0) - done.get(p["cls"], 0) for p in picks if p.get("cls")):
+        return "Torrential Rains: no land unit moves more than 1 space for the rest of this impulse (TM-059)"
+    return None
 
 
 def _tried_follow(gv: dict, frm: str, to: Optional[str], picks: list) -> dict:
-    """The units that have tried, moved with their stack (to) or lost (None): those first."""
-    t = gv.get("tm_tried")
+    """The units that have tried (13.2), or moved in the rains, moved with their stack (to) or lost
+    (None): those first."""
+    for key in ("tm_tried", WET):
+        gv = _follow(gv, key, frm, to, picks)
+    return gv
+
+
+def _follow(gv: dict, key: str, frm: str, to: Optional[str], picks: list) -> dict:
+    t = gv.get(key)
     here = ((t or {}).get("units") or {}).get(frm)
     if not here:
         return gv
@@ -356,7 +389,7 @@ def _tried_follow(gv: dict, frm: str, to: Optional[str], picks: list) -> dict:
             if to:
                 dest = units.setdefault(to, {})
                 dest[p["cls"]] = dest.get(p["cls"], 0) + k
-    return dict(gv, tm_tried=dict(t, units=units))
+    return dict(gv, **{key: dict(t, units=units)})
 
 
 def may_try(gv, turn, sid: str, powers) -> list:
@@ -740,7 +773,7 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
     powers = mover_powers(picks)        # refused there, it would stop whoever answers last
     mover = mover_player(gv, picks)
     units, leaders = picked(gv, frm, picks)
-    limit, _bonus = sp.formation_limit(leaders, units)
+    limit, _bonus = sp.formation_limit(leaders, units, gv)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "turn": port.turn(), "mover": mover,
           "powers": powers, "from": frm, "to": to, "picks": picks,
           "cost": cost if cost is not None else 2 if edge(frm, to) == "pass" else 1,
@@ -942,7 +975,7 @@ def _advance(port: Port) -> dict:
                 avail = may_try(gv, st["turn"], c["space"], c["powers"])
                 st["waiting"] = [c["player"]]
                 st["pending"] = {"ask": "intercept", "space": c["space"], "powers": c["powers"], "avail": avail}
-                why = _one_formation(*picked(gv, c["space"], avail))
+                why = _one_formation(gv, *picked(gv, c["space"], avail))
                 if why:                               # the page then asks for a part of the stack
                     st["pending"]["too_many"] = why
             else:
@@ -1011,8 +1044,8 @@ def _close_unasked(port: Port, st: dict) -> dict:
 
 
 def _enter(port: Port, st: dict) -> None:
-    gv = relocate(port.gv(), st["from"], st["to"], st["picks"])
     to = st["to"]
+    gv = note_wet(relocate(port.gv(), st["from"], to, st["picks"]), st["turn"], to, st["picks"], st["mover"])
     caught = []
     if not fortified(gv, to):
         defs = defenders_in(gv, to, st["powers"])
@@ -1194,17 +1227,70 @@ def _after_window(port: Port, st: dict, played: Optional[str]) -> dict:
     return st
 
 
-def _one_formation(units: list, leaders: list) -> Optional[str]:
+def _one_formation(gv, units: list, leaders: list) -> Optional[str]:
     """Why these are not one formation (5.1), or None; the same count as a move's."""
     from .movecheck import formation_problem
-    return formation_problem(units, leaders) if units else None
+    return formation_problem(units, leaders, gv) if units else None
 
 
 def _intercepted(port: Port, st: dict, ctx: dict) -> dict:
-    gv = relocate(port.gv(), ctx["space"], st["to"], ctx["picks"])
-    port.save_gv(dict(gv, tm_engagement=st))
-    st = dict(st)
+    return _leave_plague(port, dict(st), ctx, "intercept")
+
+
+def _leave_plague(port: Port, st: dict, ctx: dict, then: str) -> dict:
+    """The interceptors go to the space. 13.1: those that leave a Plague space roll first (the owner's
+    ruling of 25 Dec 2026, MOVE-25: once the interception succeeds); with a choice of losses their
+    player makes it (step "losses"), and the sequence goes on at the step named."""
+    from . import plague as PL
+    if not PL.here(port.gv(), ctx["space"]):
+        return _arrive(port, st, ctx, ctx["picks"])
+    r = PL.roll(ctx["picks"], lambda why: port.roll(1, why)[0])
+    port.log("tm_plague_leave", dict(r, place=mv.place_name(ctx["space"]), player=ctx["player"]))
+    losses = PL.auto_losses(ctx["picks"], r["hits"])
+    pl = dict(ctx, leaders_out=r["leaders_out"])
+    if losses is None:
+        if ctx["player"] in port.players():
+            st["losses"] = {"player": ctx["player"], "space": ctx["space"], "powers": ctx["powers"], "n": r["hits"],
+                            "then": then, "plague": pl}
+            return st
+        losses, left = [], r["hits"]                  # nobody to choose: the first ones
+        for p in [p for p in ctx["picks"] if p.get("cls")]:
+            k = min(left, p["n"])
+            if k:
+                losses.append({"cls": p["cls"], "n": k})
+                left -= k
+    return _plague_lost(port, st, pl, losses, True)
+
+
+def _plague_lost(port: Port, st: dict, pl: dict, losses: list, auto: bool) -> dict:
+    """The interceptors lost to the Plague, and the others into the space; with no unit left, nobody goes."""
+    from . import plague as PL
+    gv, left = PL.apply(port.gv(), pl["space"], pl["picks"], losses, pl["leaders_out"])
+    if losses or pl["leaders_out"]:
+        port.log("tm_plague_losses", {"place": mv.place_name(pl["space"]), "player": pl["player"], "auto": auto,
+                                      "leaders": pl["leaders_out"],
+                                      "lost": describe(port.gv(), pl["space"], losses) if losses else None})
+    port.save_gv(gv)
+    if not left or (PL.units_of(pl["picks"]) and not PL.units_of(left)):
+        return st
+    return _arrive(port, st, pl, left)
+
+
+def _arrive(port: Port, st: dict, ctx: dict, picks: list) -> dict:
+    gv, picks = port.gv(), [dict(p) for p in picks]
+    while True:
+        try:
+            gv = relocate(gv, ctx["space"], st["to"], picks)
+            break
+        except Refused:                               # after the Plague: as many as the counters allow (5.3)
+            p = next((p for p in picks if p.get("cls") and p["n"] > 1), None)
+            if p is None or "leaders_out" not in ctx:
+                raise
+            p["n"] -= 1
     st["iwin"] = ctx["player"]
+    if "fleet" in ctx:
+        st["ifleet"] = ctx["fleet"]
+    port.save_gv(dict(gv, tm_engagement=st))
     return st
 
 
@@ -1326,7 +1412,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         why = sp.entry_problem(gv, ctx["space"], st["to"], {_power(m) for m in units}, [m.get("id") for m in leaders])
         if why:
             raise Refused(f"{mv.place_name(st['to'])}: {why}")
-        why = _one_formation(units, leaders)
+        why = _one_formation(gv, units, leaders)
         if why:
             raise Refused(f"Those that intercept go as one formation (13.2): {why}")
         if not units:
@@ -1405,6 +1491,14 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             raise Refused("Choose the units lost")
         lo = st["losses"]
         picks = data.get("picks") or []
+        if lo.get("plague"):                          # 13.1: which of the interceptors leaving it die
+            from . import plague as PL
+            PL.check_losses(lo["plague"]["picks"], picks, lo["n"])
+            st["losses"] = None
+            st["step"], st["waiting"], st["pending"] = lo["then"], [], None
+            st = _plague_lost(port, st, lo["plague"], picks, False)
+            port.save_gv(dict(port.gv(), tm_engagement=st))
+            return _advance(port)
         avail = picks_of(gv, lo["space"], lo["powers"])
         if not _within([p for p in avail if p.get("cls")], picks) or sum(p["n"] for p in picks) != lo["n"]:
             raise Refused(f"Choose exactly {lo['n']} unit(s) there")
@@ -1556,6 +1650,11 @@ def short_note(short: list) -> Optional[str]:
 def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
     lo = st["losses"]
     st = dict(st)
+    if lo.get("plague"):
+        st["step"], st["waiting"] = "losses", [lo["player"]]
+        st["pending"] = {"ask": "losses", "n": lo["n"], "space": lo["space"], "avail": [p for p in lo["plague"]["picks"] if p.get("cls")],
+                         "rules": ["Units that leave a space with the Plague (13.1): these are lost, the others intercept."]}
+        return st
     choices = loss_choices(gv, lo["space"], lo["powers"], lo["n"])
     ally = None if lo["player"] in port.players() else minor_player(gv, lo["powers"])
     if ally:

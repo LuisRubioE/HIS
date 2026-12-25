@@ -105,6 +105,11 @@ def has_loc(gv, turn, powers, target: str) -> bool:
              and any(h == p or E.friendly(gv, p, h) or (h in SPANISH and p in SPANISH) for p in powers
                      for h in E.home_of(gv, sid) - ({"nasrid"} if sid in lost else set()))]
     homes += [sid for sid, s in d["spaces"].items() if s.get("zone") == SG.CANARIES and s.get("ports") and mine(b.controller(sid))]
+    # 21.7: with Rome the Muslim's, "Papal units are considered to be able to trace LOC to any fortified
+    # space controlled by a Christian player"
+    refuge = {sid for sid in d["spaces"] if sid != target and b.in_play(sid) and E.fortified(gv, sid)
+              and b.player_of(b.controller(sid)) in ("spain", "france", "portugal")} \
+        if "papacy" in powers and b.player_of(b.controller("rome")) == "muslim" else set()
     sea_adj: Dict[str, set] = {}
     for a in de._tm_board_def().get("seaAdjacency") or mv.raw().get("seaAdjacency") or []:
         if a.get("border") == "conditional" and not C.strait_open(gv, turn, a["a"], a["b"], powers):
@@ -116,7 +121,7 @@ def has_loc(gv, turn, powers, target: str) -> bool:
         return sid in d["spaces"] and b.in_play(sid) and mine(b.controller(sid)) and sid not in enemy_here and sid not in blocked
 
     # the space a path starts from is on the path too: free of unrest, plague and enemies (12.1)
-    homes = [h for h in homes if passable(h) or h == target]
+    homes = [h for h in homes if passable(h) or h == target] + [h for h in refuge if h not in enemy_here and h not in blocked]
     seen = set(homes)
     q = deque(homes)
     while q:
