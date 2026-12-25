@@ -572,6 +572,8 @@ def busy_text(st: dict) -> str:
         what = f"{who(st.get('mover'))}'s Nao piracy in {mv.place_name(st.get('to'))} against {who(st.get('target'))}"
     elif st.get("kind") == "piracy":
         what = f"{who(st.get('mover'))}'s piracy in {mv.place_name(st.get('to'))} against {mv.power_name(st.get('target'))}"
+    elif st.get("outbreak"):
+        what = f"the naval battle in {mv.place_name(st.get('to'))} at the outbreak of war"
     else:
         what = (f"{who(st.get('mover'))}'s {'naval ' if st.get('kind') == 'naval' else ''}move "
                 f"{mv.place_name(st.get('from'))} → {mv.place_name(st.get('to'))}")
@@ -863,6 +865,14 @@ def _withdrawn(port: Port, gv: dict, st: dict, defender: str) -> dict:
     return st
 
 
+def rained(port: Port, st: dict) -> None:
+    """Torrential Rains against the player whose action this is: the CP lost and what it bars (TM-059)."""
+    from . import impulses as IMP
+    gv = port.gv()
+    if gv.get("tm_impulse"):
+        port.save_gv(dict(gv, tm_impulse=IMP.rained(gv["tm_impulse"], st["turn"], st["mover"])))
+
+
 def _after_window(port: Port, st: dict, played: Optional[str]) -> dict:
     """A card window closes: with the card (played = who) or without."""
     kind, ctx = st["step"], st.get("pending") or {}
@@ -871,6 +881,8 @@ def _after_window(port: Port, st: dict, played: Optional[str]) -> dict:
     st["waiting"], st["pending"] = [], None
     if kind == "rains":
         st["rains"] = played
+        if played:
+            rained(port, st)
         st["step"] = "intercept"
         st["cands"] = intercept_candidates(gv, st["turn"], st["from"], st["to"], st["powers"], st["mover"])
         st["ci"] = 0

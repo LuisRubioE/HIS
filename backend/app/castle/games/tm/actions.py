@@ -474,6 +474,28 @@ def _free_nao(gv, player: str, pick=None) -> Optional[str]:
 
 # ── the menu ─────────────────────────────────────────────────────────────────
 
+def send_escort_choices(gv, turn: int, player: str) -> List[dict]:
+    """16.1, Send Naval Escort: a single squadron of the player's on the Main Map, to any Ocean Zone he
+    has explored. Not one that lost a naval combat in this impulse, nor the last with a naval leader
+    ("Naval leaders must be in the same stack as a naval unit ... whenever possible")."""
+    from . import movecheck as C
+    from . import naval as N
+    from . import weddings as W
+    zones = sorted(s for s, x in _d()["seas"].items() if x.get("kind") == "ocean" and W.explored_by(gv, s, player))
+    out = []
+    for loc in sorted({m.get("space") for m in _ms(gv) if N._ns(m) and C.kind(m.get("space"))}) if zones else []:
+        here = N.ships(gv, loc)
+        for q, e in sorted(here.items()):
+            mates = sum(x["S"] + x["C"] for r, x in here.items() if N.fleet(gv, turn, r) == N.fleet(gv, turn, q))
+            if E.power_player(gv, q) != player or not e["S"] \
+                    or e["S"] + e["C"] <= IMP.lost_at_sea(gv.get("tm_impulse"), turn, loc, q) \
+                    or mates < 2 and N.naval_leaders(gv, loc, player, [q], turn):
+                continue
+            out += [{"value": f"{loc}|{q}|{z}", "label": f"{mv.power_name(q)} squadron, {mv.place_name(loc)} → {mv.place_name(z)}"}
+                    for z in zones]
+    return out
+
+
 def choices(gv, turn: int, player: str, action: str) -> List[dict]:
     """The legal choices for an action the server carries out ([] when there is none)."""
     from . import assault as A
@@ -490,6 +512,8 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
     if action == "escort":
         zones = sorted(s for s, x in _d()["seas"].items() if x.get("kind") == "ocean" and W.explored_by(gv, s, player))
         return [{"value": z, "label": mv.place_name(z)} for z in zones]
+    if action == "send_escort":
+        return send_escort_choices(gv, turn, player)
     if action == "nao":
         if not _free_nao(gv, player):
             return []
@@ -593,7 +617,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
     return []
 
 
-SERVER = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "escort", "nao",
+SERVER = ("regular", "militia", "cavalry", "artillery", "squadron", "corsair", "escort", "send_escort", "nao",
           "fortress_main", "fortress_settlement", "control", "unrest", "consolidate", "influence", "marriage", "naval_move",
           "guanche", "north_sea")
 ON_THE_MAP = {"move_clear": "drag the formation on the map", "move_pass": "drag the formation on the map (over a pass)",
@@ -692,6 +716,9 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             row["how"] = "note it with its cost"
         if key == "naval_move" and int(grants.get("naval_move") or 0) > 0:
             row["free"] = int(grants["naval_move"])
+        wet = IMP.rains_bar(st, turn, player, key)
+        if wet:
+            row["why_not"] = wet
         out.append(row)
     notes = []
     if int(grants.get("naval_move") or 0) > 0:
@@ -847,6 +874,15 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
     elif action == "escort":
         pw = {"spain": "spain", "muslim": "north_africa"}.get(player, player)
         _build(gv, pw, "ns", choice)
+    elif action == "send_escort":
+        from . import naval as N
+        loc, pw, zone = choice.split("|")
+        m = next(m for m in _ms(gv) if N._ns(m) == pw and m.get("space") == loc and m.get("face") != "C" and int(m.get("v") or 0) > 0)
+        if int(m["v"]) > 1:
+            m["v"] = int(m["v"]) - 1
+            _ms(gv).append(dict(m, v=1, space=zone))
+        else:
+            m["space"] = zone
     elif action == "nao":
         nid = _free_nao(gv, player, pick)
         _ms(gv).append({"kind": "nao", "id": nid, "space": choice})

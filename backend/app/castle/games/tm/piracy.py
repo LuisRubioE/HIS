@@ -377,6 +377,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused("Torrential Rains is not in your hand")
         name = port.play_out(player, "TM-059")
         port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name, "effect": "2 CP lost; no piracy this impulse"})
+        E.rained(port, st)
         return _end(port, st, "Torrential Rains: the piracy is prohibited")
     if st["step"] == "p_losses":
         ctx, picks = st["pending"], data.get("picks") or []

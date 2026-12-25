@@ -530,6 +530,9 @@ def unrest_options(gv: dict, turn: int, power: str) -> list:
 # ── War Segment ─────────────────────────────────────────────────────────────
 
 def _set_relation(gv: dict, a: str, b: str, rel: str):
+    if rel == "war" and relation(gv, a, b) != "war":
+        from . import naval as NV
+        NV.war_broke_out(gv, a, b)                    # 9.4: their fleets in the same Sea Zone fight at once
     slot = _slot(a, b)
     ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)
           and not (m.get("kind") == "piece" and m.get("type") == "allied" and m.get("space") == slot)]

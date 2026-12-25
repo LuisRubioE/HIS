@@ -123,6 +123,7 @@ ACTIONS = {
     "squadron": ("Build naval squadron", 2),
     "corsair": ("Build corsair (Muslim)", 1),
     "escort": ("Build naval escort", 1),
+    "send_escort": ("Send naval escort", 1),
     "nao": ("Build Nao (from Turn 3)", 2),
     "fortress_settlement": ("Build fortress (settlement)", 2),
     "fortress_main": ("Build fortress (main map)", 3),
@@ -293,12 +294,72 @@ def _joins_naval_move(last: Optional[dict], fleet: Optional[str], start) -> bool
     """A naval move belongs to the Naval Move action just taken: the last thing the
     impulse spent CP on, by the same navy, and not moving ships that this action
     already moved (they arrived where this move starts: a second Naval Move). start: a
-    place, or several marks (a Nao's: nao_marks)."""
+    place, or several marks (a Nao's: nao_marks). Once its interceptions and combats are
+    resolved ("closed") no more ships join it (16.1: they all move first); a Nao still does."""
     if not last or last.get("action") != "naval_move":
+        return False
+    if last.get("closed") and isinstance(start, str):
         return False
     if fleet and last.get("fleet") and fleet != last["fleet"]:
         return False
     return not any(s in (last.get("arrived") or []) for s in _list(start))
+
+
+def _naval_open(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
+    """The player's last action, in his impulse or with what an event gave him, if it is a Naval Move."""
+    imp = impulse_of(state, turn)
+    if imp is not None and imp.get("player") == player:
+        last = (imp.get("spent") or [None])[-1]
+    else:
+        last = ((((state or {}).get("owed") or {}).get(player)) or {}).get("last")
+    return last if last and last.get("action") == "naval_move" else None
+
+
+def arrived_now(state: Optional[dict], turn: int, player: str, fleet: Optional[str], start: str) -> list:
+    """Where the ships of the Naval Move that this move would join have arrived (16.1); [] for a new one."""
+    last = _naval_open(state, turn, player)
+    return list(last.get("arrived") or []) if _joins_naval_move(last, fleet, start) else []
+
+
+def close_naval_move(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
+    """The Naval Move just taken goes to its interceptions and combats: no more stacks in it (16.1)."""
+    import copy
+    if not state or state.get("turn") != turn or not _naval_open(state, turn, player):
+        return state
+    st = copy.deepcopy(state)
+    _naval_open(st, turn, player)["closed"] = True
+    return st
+
+
+# TM-059 Torrential Rains: "2 CP are lost. For the rest of the impulse, no land unit of that player
+# may move more than 1 space; assault, piracy, naval moves, and naval transport are prohibited."
+RAINS_BAR = ("assault", "piracy", "naval_move", "naval_transport", "send_escort")
+
+
+def rained(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
+    """Torrential Rains played against the player: 2 CP of his impulse are lost (what is left of
+    them) and the actions it bars are kept on the impulse ("rains": the players it hit)."""
+    i = _last(state, turn)
+    if i is None:
+        return state
+    st = dict(state)
+    st["log"] = [dict(e) for e in st.get("log") or []]
+    e = st["log"][i]
+    e["rains"] = sorted(set(e.get("rains") or []) | {player})
+    if e.get("player") == player:
+        lost = min(2, budget(state, turn, player)["left"])
+        if lost:
+            e["spent"] = list(e.get("spent") or []) + [
+                {"action": "other", "cp": lost, "note": "lost to Torrential Rains", "auto": True, "rains": True}]
+    return st
+
+
+def rains_bar(state: Optional[dict], turn: int, player: str, action: str) -> Optional[str]:
+    """Why Torrential Rains forbids this action for the rest of the impulse, or None."""
+    imp = impulse_of(state, turn)
+    if action not in RAINS_BAR or not imp or player not in (imp.get("rains") or []):
+        return None
+    return ("Torrential Rains: no assault, piracy, naval move or naval transport for the rest of this impulse (TM-059)")
 
 
 def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = None, note: str = "",
@@ -498,7 +559,7 @@ def close_headline(state: Optional[dict], turn: int) -> Optional[dict]:
 # go straight into one of the player's settlements (TM-011, TM-067, TM-092);
 # "mapping": the modifier to the Terra Incognita rolls (TM-092 Sea Dog, +1);
 # "from": the cards that gave them.
-NAVAL_ONLY = ["corsair", "squadron", "naval_move", "piracy"]
+NAVAL_ONLY = ["corsair", "squadron", "naval_move", "send_escort", "piracy"]     # 16.1: the escort is a Naval Move
 
 
 def grant(state: Optional[dict], turn: int, player: str, source: str, **grants) -> Optional[dict]:
@@ -566,6 +627,26 @@ def lost_here(state: Optional[dict], turn: int, space: str, powers) -> int:
                if x.get("n") == state.get("n") and x.get("space") == space and set(x.get("powers") or []) & set(powers))
 
 
+def mark_lost_at_sea(state: Optional[dict], turn: int, space: str, ships: dict) -> Optional[dict]:
+    """The ships {power: n} of a stack that lost a naval combat in this impulse, where it ended up:
+    "No naval unit may participate in a Naval Move if it was part of a stack of naval units that lost
+    a naval combat earlier in the impulse" (16.1)."""
+    if not state or state.get("turn") != turn or not space or not ships:
+        return state
+    st = dict(state)
+    st["lost_sea"] = [x for x in (st.get("lost_sea") or []) if x.get("n") == st.get("n")] + [
+        {"n": st.get("n"), "space": space, "power": q, "units": int(n)} for q, n in sorted(ships.items()) if n]
+    return st
+
+
+def lost_at_sea(state: Optional[dict], turn: int, space: str, power: str) -> int:
+    """Ships of this power in a place that lost a naval combat earlier in this impulse."""
+    if not state or state.get("turn") != turn:
+        return 0
+    return sum(int(x.get("units") or 0) for x in state.get("lost_sea") or []
+               if x.get("n") == state.get("n") and x.get("space") == space and x.get("power") == power)
+
+
 # ── the action menu (games/tm/actions.py): what is left, what an action costs ──
 
 def budget(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
@@ -605,6 +686,9 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
     or None: only in its own impulse, and only with the CP the impulse has left. A
     player who just played a response card may do what it says, out of turn."""
     imp = impulse_of(state, turn)
+    wet = rains_bar(state, turn, player, action)
+    if wet:
+        return wet
     if imp is None or imp.get("player") != player:
         if responded(state, turn, player) or _owed_pays(state, turn, player, action, fleet, start):
             return None

@@ -350,7 +350,9 @@ def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool],
     mode, when = _entry(_raw(gv, player).get(g), g)
     if mode == "never":
         return False
-    if when and not any(matches(gv, st, player, r) for r in when):
+    # a Naval Move of several stacks (16.1): asked if any of them meets his conditions
+    each = [dict(st, **x) for x in st["stacks"]] if step == "n_rains" and st.get("stacks") else [st]
+    if when and not any(matches(gv, x, player, r) for r in when for x in each):
         return False
     if mode == "ask":
         return True

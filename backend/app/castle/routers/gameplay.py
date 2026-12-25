@@ -1862,11 +1862,11 @@ def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Non
         return
     if chk.get("hard"):
         raise HTTPException(400, "; ".join(chk["hard"]))
-    from ..games.tm import engagement as tm_eng, impulses as tm_imp
+    from ..games.tm import engagement as tm_eng, naval as tm_naval
     what = _tm_move_action(chk, data.picks)
     if what:
         player = tm_eng.mover_player(gv, data.picks)
-        naval = {"fleet": tm_imp.fleet_of(player, tm_eng.mover_powers(data.picks), game.current_turn or 1),
+        naval = {"fleet": tm_naval.navy(gv, game.current_turn or 1, player, tm_eng.mover_powers(data.picks)),
                  "start": data.from_} if what == "naval_move" else {}
         _tm_require_cp(db, game, user, player, what, chk["cost"], **naval,
                        **({} if what == "naval_move" else {"units": tm_eng.land_unit_powers(data.picks)}))
@@ -1976,13 +1976,13 @@ def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Opti
     """PR 9b: the move's CP, from the impulse of its player; also when the move opens an
     interception, a battle or a naval combat (the audit: those moves cost nothing)."""
     from ..games.tm import engagement as tm_eng, moves as tm_moves
-    from ..games.tm import impulses as tm_imp
+    from ..games.tm import naval as tm_naval
     what = _tm_move_action(chk, data.picks)
     player = tm_eng.mover_player(gv, data.picks)
     if what and player:
         naval = {}
         if what == "naval_move":           # 16.1: the whole navy moves on one Naval Move action
-            naval = {"fleet": tm_imp.fleet_of(player, tm_eng.mover_powers(data.picks), game.current_turn or 1),
+            naval = {"fleet": tm_naval.navy(gv, game.current_turn or 1, player, tm_eng.mover_powers(data.picks)),
                      "start": data.from_, "arrive": data.to}
         return deck_engine.tm_spend_cp(db, game, player, what, user.id, user.display_name, cp=chk["cost"], auto=True,
                                        note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}", **naval)
@@ -2056,9 +2056,13 @@ def tm_move_targets(
         # what the move really costs now: nothing with a free naval move of an event (Overseas
         # Kingdom) or for a ship joining the Naval Move just taken; the map compared the base
         # 1 CP with the CP left and refused it (a Portuguese player, 22 Dec 2026)
-        fleet = tm_imp.fleet_of(player, tm_eng.mover_powers(pk), turn)
+        from ..games.tm import naval as tm_naval
+        fleet = tm_naval.navy(gv, turn, player, tm_eng.mover_powers(pk))
+        waits = tm_naval.gathering(gv, pk)           # another stack of the Naval Move that waits for them
         for t in out:
-            if t.get("cost"):
+            if t.get("cost") and waits:
+                t["cost"] = 0
+            elif t.get("cost"):
                 try:
                     t["cost"] = tm_imp.cp_now(st, turn, player, "naval_move", t["cost"], fleet=fleet, start=from_)
                 except ValueError:
@@ -2087,6 +2091,9 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         raise HTTPException(400, "The map is not in use in this game")
     from ..games.tm import engagement as tm_eng
     from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm import impulses as tm_imp, naval as tm_naval
+    if tm_naval.gathering(gv, data.picks):
+        return _tm_naval_stack(db, game, current_user, gv, data)
     if tm_eng.state(gv):
         raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
     if gv.get("tm_plague"):
@@ -2135,8 +2142,8 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
             return {"text": None, "voyage": voyage["report"]}
         data = data.model_copy(update={"picks": voyage["picks"]})
         gv = game.game_variables or {}
-    from ..games.tm import naval as tm_naval
-    if tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks) \
+    answered = tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks)
+    if answered \
             or (chk is not None and tm_naval.may_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks)
                 and _tm_rains_wanted(db, game, gv, data.from_, data.to, data.picks)):
         # 16.1: a naval move the enemy may answer (interception, avoid battle, naval combat)
@@ -2144,10 +2151,16 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
             chk = None
         try:
             st = tm_naval.start(_EngPort(db, game, current_user.id, current_user.display_name), data.from_, data.to, data.picks,
-                                by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None)
+                                by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None,
+                                gather=answered and chk is not None)
         except tm_eng.Refused as e:
             raise HTTPException(400, str(e))
         _tm_charge_move(db, game, current_user, gv, chk, data)       # the move's CP, battle or not (11.1)
+        if answered and chk is not None and st.get("step") != "n_gather":
+            # 16.1: its interceptions and combats are under way: no more ships join this Naval Move
+            now = game.game_variables or {}
+            deck_engine._tm_save_gv(db, game, dict(now, tm_impulse=tm_imp.close_naval_move(
+                now.get("tm_impulse"), game.current_turn or 1, tm_eng.mover_player(gv, data.picks))))
         _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
         deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
         db.commit()
@@ -2221,6 +2234,26 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return res
+
+
+def _tm_naval_stack(db, game, user, gv: dict, data) -> dict:
+    """Another stack of the Naval Move that waits for them (16.1 step 2: "all moves are considered
+    simultaneous"): kept with the others at no further CP; it sails when the player has it resolved."""
+    from ..games.tm import engagement as tm_eng, naval as tm_naval
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.windows import public as _public
+    _tm_own_pieces(game, user, gv, data.picks)
+    try:
+        chk = _tm_move_check(db, game, user, tm_naval.unmoved(gv, tm_eng.state(gv)), data.from_, data.to, data.picks)
+        if chk and chk.get("hard") and _tm_enforced(game, user):
+            raise HTTPException(400, "; ".join(chk["hard"]))
+        st = tm_naval.add_stack(_EngPort(db, game, user.id, user.display_name), data.from_, data.to, data.picks,
+                                warnings=(chk or {}).get("warnings"))
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    _tm_record_warnings(db, game, user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
+    db.commit()
+    return {"engagement": _public(st), "text": None}
 
 
 class _TmEngageIn(BaseModel):
