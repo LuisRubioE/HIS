@@ -64,7 +64,8 @@ def _hand(db, game, faction, specs):
         card = db.query(cm.CastleCard).filter_by(game_type_code="ie", card_natural_id=nid).first()
         if card is None:
             card = cm.CastleCard(game_type_code="ie", card_natural_id=nid, name=nid, deck_type=deck,
-                                 card_type="home" if home else "event", is_home_card=home)
+                                 card_type="home" if home else "event", is_home_card=home,
+                                 ops_value=2, available_from_turn=99)        # never dealt in the other tests' games
             db.add(card)
             db.flush()
         inst = cm.CastleGameCardInstance(game_id=game.id, card_id=card.id, deck_type=deck, state="in_hand",
