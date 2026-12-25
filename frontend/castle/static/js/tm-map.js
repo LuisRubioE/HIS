@@ -1288,7 +1288,7 @@ function lightMove(back) {
       [...sel.options].forEach(o => {
         const t = list.find(x => x.to === o.value); if (!t || o.dataset.lit) return;
         const off = moveOff(t); o.dataset.lit = '1';
-        o.textContent += off ? ` ✕ ${off.length > 70 ? off.slice(0, 69) + '…' : off}` : `${t.cost != null ? ` (${t.cost} CP)` : ''}${fightTag(t)}`;
+        o.textContent += off ? ` ✕ ${off.length > 70 ? off.slice(0, 69) + '…' : off}` : `${t.cost != null ? ` (${t.cost} CP)` : ''}${fightTag(t)}${(t.warnings || []).length ? ` ⚠ ${t.warnings.join('; ')}` : ''}`;
         if (off) o.disabled = true;
       });
       const far = ok.filter(t => t.transport);
@@ -1578,7 +1578,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   b_relief_ask: 'Relief force (15.2): which units inside join the battle?', m_refuge: 'Maximilian attacks (20.7): France takes refuge inside or fights in the field', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
-  a_after: 'Assault: Leadership, Master of Siege Artillery or, for a Nasrid defender, The Alhambra of Granada? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)',
+  a_after: 'Assault: Leadership, Master of Siege Artillery or, for a Nasrid defender, The Alhambra of Granada? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_control: 'The space is taken: whose control marker? (the attacker, 12.2)', a_sack: 'The space is taken: Sack? (the attacker)',
   n_rains: 'Naval move: Torrential Rains? (the other players)', n_intercept: 'Naval interception (16.1 step 4)',
   n_fog_i: 'The naval interception succeeded: Sea Fog? (any player)', n_avoid: 'Naval avoid battle (16.1 step 6)',
   n_fog_a: 'The naval avoid battle failed: Sea Fog? (any player)', n_order: 'Several enemies: whom to fight first (16.1 step 9)',
@@ -2287,7 +2287,9 @@ function renderEngage() {
         <select id="tm-lead-id">${S.markers.filter(m => m.kind === 'leader' && m.space === st.to).map(m => `<option value="${m.id}">${ESC(leaderOf(m.id)?.name || m.id)}</option>`).join('')}</select></div>`;
       if ((st.step === 'b_resp' || st.step === 'a_resp') && (cards || []).length) ctl += respForm(st, cards, answerFor);
     } else if (ask === 'intercept') {
-      ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng')}</div>
+      // more than one formation there (5.1): nothing chosen beforehand, and why
+      ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng', !pend.too_many)}</div>
+        ${pend.too_many ? `<div class="text-xs">Choose who goes. All together they are not one formation: ${ESC(pend.too_many)}</div>` : ''}
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="intercept">Try to intercept (2D6 + leader, 9+)</button> <button class="btn-secondary btn-sm" data-eng="decline">Do not intercept</button></span>`;
     } else if (ask === 'avoid') {
       ctl = `${who}<div class="text-xs">${picksEditor(pend.avail, 'eng')} → <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select></div>
@@ -2295,8 +2297,17 @@ function renderEngage() {
     } else if (ask === 'withdraw') {
       ctl = `${who}<span class="tm-acts"><button class="btn-primary btn-sm" data-eng="withdraw">Withdraw inside (all ${pend.units})</button> <button class="btn-secondary btn-sm" data-eng="stay">Stay and fight</button></span>`;
     } else if (ask === 'after_withdraw') {
+      // the server's list; a sequence opened before it was sent: every neighbour, and the server checks
+      const onward = pend.onward || S.def.edges.filter(e => e.a === st.to || e.b === st.to).map(e => ({ to: e.a === st.to ? e.b : e.a }));
       ctl = `${who}<span class="text-xs">${pend.inside} inside, your ${pend.outside} outside: not enough for a siege.</span>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="back">Go back to ${ESC(placeName(st.from))}</button> <button class="btn-secondary btn-sm" data-eng="on">Move on (CP left)</button></span>`;
+        <span class="tm-acts">${pend.back === false
+          ? `<button class="btn-danger btn-sm" data-eng="back" title="14.1: a retreat only to a space you or an ally control, free of enemies, unrest and Plague, and never by sea">No legal way back: lose the formation</button>`
+          : `<button class="btn-primary btn-sm" data-eng="back">Go back to ${ESC(placeName(st.from))}</button>`}</span>
+        ${onward.length ? `<span class="tm-acts"><select id="tm-eng-dest">${onward.map(x => `<option value="${x.to}">${ESC(placeName(x.to))}${x.cost != null ? ` (${x.cost} CP)` : ''}</option>`).join('')}</select>
+          <button class="btn-secondary btn-sm" data-eng="on">Move on there</button></span>` : '<span class="text-muted text-xs">no space to move on to</span>'}`;
+    } else if (ask === 'control') {
+      ctl = `${who}<span class="text-xs">Units of more than one of your powers took ${ESC(placeName(st.to))}: choose which gains control.</span>
+        <span class="tm-acts">${(pend.powers || []).map(x => `<button class="btn-primary btn-sm" data-eng="control" data-power="${ESC(x.value)}">${ESC(x.label)}</button>`).join(' ')}</span>`;
     } else if (ask === 'charge') {
       ctl = `${who}<span class="tm-acts"><button class="btn-primary btn-sm" data-eng="charge">Charge</button> <button class="btn-secondary btn-sm" data-eng="no_charge">No charge</button></span>`;
     } else if (ask === 'combat') {
@@ -2399,6 +2410,8 @@ function renderEngage() {
       if (pend.inside_max || pend.leaders_in) body.data.leaders = readPicks(box, (pend.avail || []).filter(p => p.item), 'englead').map(p => p.item.id); }
     else if (a === 'break') body.data.to = dest;
     else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');
+    else if (a === 'on') body.data.to = dest;
+    else if (a === 'control') body.data.power = b.dataset.power;
     else if (a === 'order') body.data.power = box.querySelector('#tm-eng-pw')?.value;
     else if (a === 'awards') {
       body.data.choice = {}; box.querySelectorAll('[data-aw]').forEach(i => { body.data.choice[i.dataset.aw] = parseInt(i.value, 10) || 0; });
@@ -2406,6 +2419,9 @@ function renderEngage() {
       body.data.colonies = [...box.querySelectorAll('[data-awc]:checked')].map(i => i.dataset.awc);
     }
     else if (a === 'keep') body.data.keep = [...box.querySelectorAll('[data-keep]:checked')].map(i => parseInt(i.dataset.keep, 10));
+    if ((a === 'on' || (a === 'back' && pend.back === false)) && S.ctx.confirmIrreversible
+        && !(await S.ctx.confirmIrreversible(a === 'on' ? `Move on from ${placeName(st.to)} to ${placeName(dest)}`
+          : `No legal way back from ${placeName(st.to)}: the units are eliminated and the leaders captured (14.1)`))) return;
     if (a === 'close' && !confirm('Close this sequence? The map stays as it is now.')) return;
     b.disabled = true;
     try {
@@ -4277,11 +4293,28 @@ async function actPickPlace(id, ev) {
 }
 // A Nao is drawn at random from the force pool: never undone (games/tm/undo.py)
 const IRREVERSIBLE_ACTIONS = new Set(['nao']);
+// 12.2: with units of more than one of his powers there, the player chooses which gains control. The
+// extra of the action's body: {} (nothing to choose), {power}, or null (he closed the question)
+function askControlPower(key, choice) {
+  const o = ((_menu.data?.actions || []).find(x => x.key === key)?.choices || []).find(x => x.value === choice);
+  if (!o || !(o.powers || []).length) return Promise.resolve({});
+  return new Promise(done => {
+    const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Control ${ESC(placeName(choice))} (12.2)</div>
+      <div class="text-sm">You have units of more than one of your powers: choose which gains control.</div>
+      <div class="tm-acts" style="margin-top:.6rem">${o.powers.map(p => `<button class="btn-primary btn-sm" data-cpw="${ESC(p.value)}">${ESC(p.label)}</button>`).join(' ')}
+        <button class="btn-secondary btn-sm" data-cancel>Cancel</button></div>`);
+    box.querySelectorAll('[data-cpw]').forEach(b => b.addEventListener('click', () => { done({ power: b.dataset.cpw }); close(); }));
+    box.querySelector('[data-cancel]').addEventListener('click', () => done(null));
+    box.parentElement.addEventListener('click', e => { if (e.target === box.parentElement) done(null); });
+  });
+}
 async function radialAction(key, choice, label) {
   if (IRREVERSIBLE_ACTIONS.has(key) && S.ctx.confirmIrreversible
       && !(await S.ctx.confirmIrreversible(`${label || key}${choice ? ` · ${placeName(choice)}` : ''}`))) return;
+  const extra = await askControlPower(key, choice);
+  if (!extra) return;
   try {
-    _menu.err = ''; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice }, S.ctx.faction()); S.ctx.reload();
+    _menu.err = ''; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice, ...extra }, S.ctx.faction()); S.ctx.reload();
     toast(`Done: ${label}.${IRREVERSIBLE_ACTIONS.has(key) ? '' : ' “↶ Undo” in the Actions panel takes it back while nothing else has happened.'}`);
   }
   catch (e) { _menu.err = e.message; renderImpulse(); alert(`Not done (${label}): ${e.message}`); }
@@ -4555,10 +4588,12 @@ function renderImpulse() {
     if (!sel || !sel.value) { e2.textContent = 'Choose where first'; return; }
     if (IRREVERSIBLE_ACTIONS.has(key) && S.ctx.confirmIrreversible
         && !(await S.ctx.confirmIrreversible(`${b.textContent.trim() || key} · ${sel.selectedOptions[0]?.textContent || sel.value}`))) return;
+    const choice = sel.value, extra = await askControlPower(key, choice);
+    if (!extra) return;
     _menu.err = '';
     bar.querySelectorAll('[data-act]').forEach(x => { x.disabled = true; });
     _menu.err = '';
-    try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice: sel.value }, S.ctx.faction()); S.ctx.reload(); }
+    try { delete _menuSel[key]; _menu.data = await S.ctx.api.tmAction(S.game.id, { action: key, choice, ...extra }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { _menu.err = e.message; renderImpulse(); }
   }));
   bar.querySelectorAll('[data-actmap]').forEach(b => b.addEventListener('click', () => {

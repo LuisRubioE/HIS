@@ -83,7 +83,8 @@ def besiegeable(gv, turn, sid: str, powers) -> bool:
         return any(f["units"] for q, f in E.land_at(gv, sid).items() if q not in E.INDEPENDENT_POWERS)
     from . import papal_front as PF
     return ctrl is None or ctrl in E.INDEPENDENT_CONTROL or any(E.at_war(gv, p, ctrl) or PF.front(gv, p, ctrl, sid)
-                                                                or E.gibraltar_fight(gv, p, ctrl, sid) for p in powers)
+                                                                or E.gibraltar_fight(gv, p, ctrl, sid)
+                                                                or E.limited_war(gv, p, ctrl, sid) for p in powers)
 
 
 def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], def_powers, turn: int,
@@ -97,7 +98,8 @@ def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], d
 def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
     """15.3: where a broken siege's stack may go."""
     b = E.board(gv, turn)
-    blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") == "plague"} \
+        | E.unrest_spaces(gv, powers)               # the Morisco Uprising markers too (20.1)
     out = []
     for s in E.neighbours(sid):
         if s in blocked or not b.in_play(s):

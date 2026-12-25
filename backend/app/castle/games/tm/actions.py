@@ -366,6 +366,37 @@ def _adjacent_presence(gv, sid: str, player: str) -> bool:
     return any(_land_units(gv, n, player) for n in near) and not any(_enemy_land_units(gv, n, player) for n in near)
 
 
+def control_powers(gv, turn: int, player: str, sid: str) -> List[str]:
+    """Who may gain control of an unfortified space with a Control action of this player (12.2):
+    the powers with land units there or, a simple space, next to it (the ruling of 4 Dec 2026);
+    each must have the right to it: an independent space, an enemy's, the Beltranejos' for
+    Portugal and Catalonia's for France, the home spaces of 9.4, and its own LOC (12.1).
+    With more than one, "that player chooses which power gains control"."""
+    from . import assault as A
+    from . import papal_front as PF
+    has = lambda s: [q for q, f in E.land_at(gv, s).items() if E.player_of(q) == player and f["units"]]
+    sp = _d()["spaces"].get(sid) or {}
+    here = has(sid)
+    if not here and sp.get("type") == "simple":
+        here = [q for n in E.neighbours(sid, passes=False) for q in has(n)]
+    c = E.board(gv, turn).controller(sid)
+    if not here:                                       # an allied minor's units: the player's own main power
+        here = ["castile" if player == "spain" else "north_africa" if player == "muslim" else player]
+    out = []
+    for q in sorted(set(here)):
+        to = E.control_for(gv, q, sid)
+        if E.limited_barred(gv, q, sid) or (q == "morisco" and "nasrid" not in (sp.get("home"), sp.get("home2"))):
+            continue                                   # 9.4, 20.1: not in that space
+        if not (c is None or c in E.INDEPENDENT_CONTROL or (to, c) in (("portugal", "beltranejos"), ("france", "catalonia"))
+                or E.player_of(c) != player and (E.at_war(gv, q, c) or PF.front(gv, q, c, sid) or E.limited_war(gv, q, c, sid))):
+            continue
+        if E.player_of(to) == "spain" and out:
+            continue                                   # one Spain: the same marker
+        if to not in out and A.has_loc(gv, turn, sorted({q, to}), sid):
+            out.append(to)
+    return out
+
+
 def _forts_left(gv, player) -> int:
     forts = ((gv.get("tm_vp") or {}).get("forts") or {})
     v = forts.get(player)
@@ -531,16 +562,18 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         for s, sp in _d()["spaces"].items():
             if sp.get("type") not in ("simple", "strategic") or s == "paris":
                 continue                                # 21.7: Paris is France's, unconquerable
+            if E.fortified(gv, s) or not b.in_play(s):
+                continue                                # 12.2: a fortress built there; 2.4: Tlemcen before Turn 4
             c = b.controller(s)
             owner = b.player_of(c)
-            if owner == player:
+            taken = (player, c) in (("portugal", "beltranejos"), ("france", "catalonia"))     # 12.2, 20.8
+            if owner == player and not taken:
                 continue
             from . import papal_front as PF
             if not PF.may_control(gv, player, s):
                 continue                                # the Papacy addendum, 4: at war with the Papacy itself
             if not (c in ("independent", None) or c in E.INDEPENDENT_CONTROL
-                    or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) for p in pw)
-                    or (player == "portugal" and c == "beltranejos") or (player == "france" and c == "catalonia")):
+                    or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) or E.limited_war(gv, p, c, s) for p in pw) or taken):
                 continue
             if any(E.player_of(q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
                 continue
@@ -549,9 +582,11 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
                 continue
             if sp.get("type") == "simple" and not here and not _adjacent_presence(gv, s, player):
                 continue
-            if not A.has_loc(gv, turn, pw, s):
+            gain = control_powers(gv, turn, player, s)
+            if not gain:
                 continue
-            out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else "")})
+            out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else ""),
+                        **({"powers": [{"value": q, "label": mv.power_name(q)} for q in gain]} if len(gain) > 1 else {})})
         return sorted(out, key=_by_name)
     if action == "unrest":
         sps = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "unrest"}
@@ -829,8 +864,9 @@ def _unit(power: str, kind: str, sid: str, face: Optional[str] = None) -> dict:
     return m
 
 
-def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=None) -> (dict, dict):
-    """(new gv, what the journal says). Raises Refused when the choice is not legal now."""
+def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=None, power: Optional[str] = None) -> (dict, dict):
+    """(new gv, what the journal says). Raises Refused when the choice is not legal now.
+    power: which of the player's powers gains control, when more than one may (12.2)."""
     legal = {o["value"]: o["label"] for o in choices(gv, turn, player, action)}
     if choice not in legal:
         raise Refused(f"{IMP.ACTIONS.get(action, (action,))[0]}: not possible there now")
@@ -868,14 +904,14 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         tv["forts"] = forts
         gv["tm_vp"] = tv
     elif action == "control":
-        here = ["nasrid" if q == "morisco" else q for q in E.land_at(gv, choice) if E.player_of(q) == player]
-        if not here:
-            # 12.2 (b) from next door: the power whose units are adjacent (the owner's ruling, 4 Dec 2026)
-            here = sorted({"nasrid" if q == "morisco" else q for n in E.neighbours(choice, passes=False)
-                           for q in E.land_at(gv, n) if E.player_of(q) == player and E.land_at(gv, n)[q]["units"]})
-            if len(here) > 1:
-                here = []
-        power = here[0] if here else ("castile" if player == "spain" else "north_africa" if player == "muslim" else player)
+        gain = control_powers(gv, turn, player, choice)
+        if power is None and len(gain) > 1:            # 12.2: the player chooses, never the server
+            raise Refused(f"Choose which power gains control: {' or '.join(mv.power_name(q) for q in gain)} (12.2)")
+        if power is not None and power not in gain:
+            raise Refused(f"{mv.power_name(power)} cannot gain control of {mv.place_name(choice)} now (12.2)")
+        power = power or gain[0]
+        if len(gain) > 1:
+            rep["where"] = f"{legal[choice]} (control: {mv.power_name(power)})"
         de._tm_set_control(_ms(gv), _d(), choice, power)
         if _d()["spaces"].get(choice, {}).get("ports"):
             from . import naval as NV

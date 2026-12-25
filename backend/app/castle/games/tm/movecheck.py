@@ -48,7 +48,7 @@ from . import spring as sp
 # 21.8, 9.4: independent spaces may be entered at any time, and "the Guanches
 # can be attacked without a declaration of war like the Independents"; tribal
 # units are independents too (21.8).
-INDEPENDENT = (None, "independent", "guanche", "tribal", "ragusa")   # Ragusa's home: 21.8
+INDEPENDENT = (None,) + E.INDEPENDENT_CONTROL          # with Ragusa's and Tunis's homes: 21.8
 STRAITS = {frozenset(("alboran", "cadiz")): ("tangier", "ceuta", "gibraltar"),
            frozenset(("tyrrhenian", "central_med")): ("messina",)}
 CANARY_SEA = "canaries"
@@ -128,11 +128,13 @@ def _on_side(gv, powers, other: Optional[str]) -> bool:
 
 
 def _enemy(gv, powers, other: Optional[str], sid: Optional[str] = None) -> bool:
-    """At war with other; in a Papal home space (sid), also the Papacy addendum's war there only."""
+    """At war with other; in a Papal home space (sid), also the Papacy addendum's war there
+    only; in some home spaces, the attacks on (and by) the limited powers of 9.4."""
     from . import papal_front as PF
     if E.guanches(powers) and other not in INDEPENDENT:
         return True                                   # 21.8: every power in the Canaries
-    return bool(other) and any(E.at_war(gv, p, other) or PF.front(gv, p, other, sid) for p in powers)
+    return bool(other) and any(E.at_war(gv, p, other) or PF.front(gv, p, other, sid)
+                               or E.limited_war(gv, p, other, sid) for p in powers)
 
 
 def _naval_powers_at(gv, pid: str) -> Dict[str, int]:
@@ -191,7 +193,9 @@ def formation_problem(units: list, leaders: list) -> Optional[str]:
     n, cav = sp._count(units)
     lim, bonus = sp.formation_limit(leaders, units)
     if n > lim + (bonus if cav else 0):
-        return f"a formation of {n} units; its leaders allow {lim}{' plus one cavalry' if bonus else ''} (5.1)"
+        return f"a formation of {n} units; its leaders allow {lim}{' plus one cavalry' if bonus else ''} (5.1)" \
+            + ("; on his red side Ferdinand commands only Aragonese units (20.5)"
+               if "ferdinand_aragon" in lids and "castile" in powers else "")
     return None
 
 
@@ -245,6 +249,10 @@ def _canary_move(gv, turn, frm: str, to: str, powers) -> bool:
 # cases were checked: Gibraltar under the truce, one Spain, the locked wars of the
 # Beltranejos and Catalonia, the Papacy's spaces allied to France by TM-010).
 
+# 15: "The land units under siege may not move": said, not refused (the ruling of 23 Nov 2026)
+BESIEGED = "units under siege may not move until the siege is broken (15)"
+
+
 class Hard(str):
     """A warning the rules leave no doubt about."""
 
@@ -280,8 +288,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if strait and not (_on_side(gv, powers, bd.controller(frm)) or _on_side(gv, powers, bd.controller(to))):
         warn.append(Hard("across the Strait of Gibraltar only if you hold, or are friendly with whoever holds, "
                     "the space you leave or the one you enter (2.4)"))
-    if strait and to == "gibraltar" and set(powers) <= set(MUSLIM) and player == "muslim" \
-            and _player(bd.controller("gibraltar")) == "muslim":
+    if E.strait_road(gv, turn, frm, to, powers):
         link = "road"                                 # 2.4, 20.1: south to north, a normal connection for the Muslim
     homes = {(de._tm_board_def()["spaces"].get(to) or {}).get(k) for k in ("home", "home2")}
     if "portugal" in powers and gv.get("peace_alcacovas") \
@@ -292,6 +299,10 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
                     "resource, never a card (20.1, the Morisco Activated marker)"))
     if "morisco" in powers and "nasrid" not in homes:
         warn.append(Hard("Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)"))
+    for q in sorted({_power_of_unit(m) for m in units}):
+        if E.limited_barred(gv, q, to):
+            warn.append(Hard(f"{mv.power_name(q)} units may not enter {mv.place_name(to)}: they enter only the home "
+                             f"spaces of {', '.join(mv.power_name(h) for h in sorted(E.limited_homes(gv, q)))} (9.4)"))
     if gv.get("nasrids_surrender") and set(powers) & {"portugal", "france"} and not homes & {"castile", "nasrid"} \
             and any(E._power(m) == "morisco" for m in E._ms(gv) if m.get("space") == to and E._is_land_unit(m)):
         warn.append(Hard("Portugal and France attack Morisco units only in Castilian or Nasrid home spaces (9.4)"))
@@ -388,7 +399,12 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         # Without an enemy unit there, the units of a power neither at war nor allied with the
         # mover bar the way, whoever controls the space (the owner's ruling, 19 Dec 2026).
         enemy_side = bool(enemies) and all(q in enemies or any(E.friendly(gv, q, e) for e in enemies) for q in here)
-        if sides_ok or enemy_side:
+        if between and enemies:                       # though all of them are enemies (13.1)
+            warn.append(Hard(f"{mv.place_name(to)} is a fortified space where one enemy besieges another (13.1)"))
+        elif enemy_side and E.fortified(gv, to) and _on_side(gv, powers, ctrl) and all(E.friendly(gv, ctrl, q) for q in here):
+            warn.append(Hard(f"{mv.place_name(to)} is a fortified space of an ally of yours that is also allied to the "
+                             f"units there (13.1)"))
+        elif sides_ok or enemy_side:
             pass
         elif others:
             warn.append(Hard(f"{mv.place_name(to)} holds units of {', '.join(mv.power_name(q) for q in others)}, "
@@ -396,8 +412,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         elif allies and enemies:
             warn.append(Hard(f"{mv.place_name(to)} holds both allied and enemy units, and not as besieged and besiegers (13.1)"))
         elif between:
-            warn.append(Hard(f"{mv.place_name(to)} is a fortified space where one {'ally' if allies else 'enemy'} "
-                             f"besieges another (13.1)"))
+            warn.append(Hard(f"{mv.place_name(to)} is a fortified space where one ally besieges another (13.1)"))
     if leaders and not units:
         if _enemy(gv, powers, ctrl, to) or any(_enemy(gv, powers, q, to) for q in here):
             warn.append(Hard("army leaders without land units may not enter an enemy space or a space with enemy units (13.1)"))
@@ -408,11 +423,16 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if siege and siege.get("besieger") == player and siege.get("turn") == turn \
             and impulse is not None and impulse <= int(siege.get("since_impulse") or 0):
         warn.append(Hard("besiegers may not move in the impulse they laid the siege (13.1)"))
-    from .impulses import lost_here                   # PR 9c
+    from . import sieges as SG
+    if siege and any(q in SG.inside_powers(gv, frm, siege.get("powers") or []) for q in powers):
+        warn.append(BESIEGED)                         # a warning only (the ruling of 23 Nov 2026)
+    from .impulses import lost_here, lost_leaders     # PR 9c
     lost = lost_here(gv.get("tm_impulse"), turn, frm, powers)
     # the units there that lost nothing may still go (the markers do not say which is which)
     if lost and E.n_units(units) > sum(E.n_units(f["units"]) for q, f in E.land_at(gv, frm).items() if q in powers) - lost:
         warn.append(Hard("units of a formation that lost a field battle earlier in this impulse may not move (13.1)"))
+    elif set(lost_leaders(gv.get("tm_impulse"), turn)) & {m.get("id") for m in leaders}:
+        warn.append(Hard("army leaders of a formation that lost a field battle earlier in this impulse may not move (13.1)"))
     return warn, notes, cost
 
 
@@ -506,6 +526,10 @@ def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional
     player = E.mover_player(gv, picks)
     if not player:
         return out
+    if kind(to) == "space" and not E.board(gv, turn).in_play(to):       # 2.4: "ignored as if they did not exist"
+        out["warnings"] = [f"{mv.place_name(to)} is not in play until Turn 4 (2.4)"]
+        out["hard"] = list(out["warnings"])
+        return out
     if mv.pick_cat(picks[0]) == "naval":
         w, n, c = _naval(gv, turn, frm, to, picks, powers, player)
     else:
@@ -544,7 +568,8 @@ def targets(gv: dict, turn: int, frm: str, picks: list, impulse: Optional[int] =
         if ports_of(frm):
             far |= {s for s, x in _d()["spaces"].items() if x.get("ports") and s != frm} - near
     out = []
-    for to in sorted(near | far):
+    bd = E.board(gv, turn)
+    for to in sorted(x for x in near | far if kind(x) != "space" or bd.in_play(x)):      # 2.4: Tlemcen before Turn 4
         why = mv.problem(gv, frm, to, picks, turn)
         c = {} if why else check(gv, turn, frm, to, picks, impulse=impulse)
         if not why and c.get("hard"):
