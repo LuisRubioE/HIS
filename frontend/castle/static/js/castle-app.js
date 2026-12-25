@@ -1115,7 +1115,8 @@ function _tmHomeForm(h, i) {
     const names = s.dest_names || {};
     const warn = (x) => s.safe && s.safe[x] === false ? ' ⚠ attrition' : '';
     const head = `🛡 <strong>${s.n} ${esc(s.power_name)}</strong> in ${esc(s.space_name)}: ${s.status === 'may'
-      ? (s.stay >= 1000 ? 'may stay' : `may stay (at most ${s.stay} land units), the rest to a home key`)
+      ? (s.stay >= 1000 ? 'may stay' : s.stay_horse ? `may stay (at most ${s.stay} land units, one of them cavalry), the rest to a home key`
+        : `may stay (at most ${s.stay} land units), the rest to a home key`)
       : `must leave${s.stay ? ` (${s.stay === 1 ? 'one unit' : s.stay >= 1000 ? 'any' : s.stay} may stay)` : ''}`}`;
     const rows = Object.entries(s.classes || {}).map(([c, n]) => {
       const def = (s.default || {})[c] || {};
@@ -1337,7 +1338,7 @@ async function _tmRenderWinter(box, game) {
   mixed({ id: 'forced', rule: '18.1', title: 'Mandatory events due this turn', when: START, kinds: r.algiers ? ['algiers'] : [],
     who: r.algiers ? 'Then the Muslim player plays the 6 CP of the Algiers Regency' : '',
     body: r.algiers ? null : () => '<span class="text-xs">Played and removed by CASTLE, with the new rulers and Popes. Their map effects that name a choice (units to place, a port) are in the journal.</span>' });
-  auto({ id: 'orders', rule: '18.2', title: 'Military Orders; Nasrid home spaces', desc: 'Military Orders roll against the corsairs; Nasrid home spaces held by Spain lose their home status.' });
+  auto({ id: 'orders', rule: '18.2', title: 'Military Orders; Nasrid home spaces', when: START, desc: 'Military Orders roll against the corsairs. At End Turn, the Nasrid home spaces held by Spain lose their home status.' });
   mixed({ id: 'discard', rule: '18.3', title: 'Discard unused resources', when: START, kinds: ['discard'], who: 'CASTLE discards every resource still in a hand' });
   auto({ id: 'loans', rule: '18.4', title: 'Loaned markers removed from naval units' });
   mixed({ id: 'plague', rule: '18.5', title: 'Plague', when: START, kinds: ['plague'], who: 'CASTLE rolls; a player removes the losses only if they could be of more than one kind' });
@@ -1346,7 +1347,7 @@ async function _tmRenderWinter(box, game) {
   if (!last) you({ id: 'repl', rule: '18.6', title: 'New regular for each power', who: 'Every player chooses; CASTLE places them when all have answered',
     state: (p) => !rep ? 'na' : rep.done ? 'done' : (rep.pending || []).includes(p) ? 'todo' : (rep.answered || []).includes(p) ? 'wait' : 'na',
     body: () => '<div class="tm-repl"></div>' });
-  auto({ id: 'morisco', rule: '18.6', title: 'Morisco Uprising effects' });
+  auto({ id: 'morisco', rule: '18.6', title: 'Morisco Uprising effects', when: 'when every land unit is home and the new units are placed' });
   you({ id: 'fleet', rule: '18.7', title: 'Naos and naval squadrons', kinds: ['fleet'], who: 'Every player, on the map' });
   mixed({ id: 'res', rule: '18.8', title: 'Resources and trade', when: 'when every player has finished step 10', kinds: ['naval', 'caravan_send', 'caravan', 'trade'],
     who: 'CASTLE rolls everything; a player chooses only with a fortress in the zone, two caravans needing the same port, or 9+ on a blocked caravan',
@@ -1426,7 +1427,6 @@ async function _tmRenderWinter(box, game) {
     <div class="tm-steps">${S.map(stepHtml).join('')}</div>
     <p class="error-msg tm-res-err"></p>
     <div class="tm-wi"><div class="tm-wi-h">👀 After End Turn, read the journal and</div><ul class="text-sm">
-      <li>Morisco: add the militia the journal says.</li>
       <li>A new leader, or one back from the Plague, went to the key of its power with most units: move it to another controlled home key if you prefer.</li>
       <li>After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.</li></ul></div>`;
   kit.wire(box);
@@ -10936,8 +10936,9 @@ function _formatLogEntryText(e) {
       const mv_ = (d.moves || []).map(r => `${r.n} ${esc(r.power)} from ${esc(r.from)} to ${esc(r.to)}`);
       const at = (d.attrition || []).map(r => `attrition ${esc(r.from)} → ${esc(r.to)}: ${r.lost} of ${r.n} lost (${Object.entries(r.units || {}).map(([u, n]) => `${n} ${esc(u)}`).join(', ')})`);
       const el = (d.eliminated || []).map(r => `${r.n} ${esc(r.power)} in ${esc(r.from)} eliminated (no controlled home key)`);
+      const bs = (d.besiegers || []).map(r => `${r.n} besieging Morisco in ${esc(r.space)} ${r.to ? `to ${esc(r.to)}` : 'stay, with nowhere to go'} (20.1)`);
       const ld = (d.leaders || []).map(r => `${esc(r.name)} to ${esc(r.to)}`);
-      return `🏰 ${f(d.faction)}, land units return (18.5): ${[...mv_, ...at, ...el, ...ld].join(' · ') || 'nothing to move'}`;
+      return `🏰 ${f(d.faction)}, land units return (18.5): ${[...mv_, ...at, ...el, ...bs, ...ld].join(' · ') || 'nothing to move'}`;
     }
     case 'tm_winter_fleet': {
       const nav = (r) => r.dice ? ` 🎲 ${r.dice.join('+')}${r.mods ? ` +${r.mods}` : ''} → ${esc(r.result)}` : '';
@@ -11900,11 +11901,11 @@ async function _renderIeEffects(box, game, canEdit) {
 // ── Winter Instructions ──────────────────────────────────────────────────────
 const _TM_FORCED_BY_TURN = {
   1: ['TM-015 Sixtus IV, Pope'],
-  2: ['TM-018 Charles VIII, King of France', 'TM-020 John II, King of Portugal', 'TM-022 Muley Hacen Seizes Zahara'],
-  3: ['TM-026 El Zagal takes power', 'TM-027 Innocent VIII, Pope', 'TM-030 Treaty of Etaples 1492'],
-  4: ['TM-028 Overseas Travel', 'TM-032 Alexander VI, Pope', 'TM-034 Ferdinand I of Naples dies', 'TM-035 Manuel I, King of Portugal'],
-  5: ['TM-038 Isabella dies', 'TM-040 Louis XII, King of France', 'TM-033 Regency of Algiers', 'TM-025 Boabdil (conditional)'],
-  6: ['TM-037 Cardinal Cisneros regent', 'TM-039 Julius II, Pope', 'TM-025 Boabdil (conditional)'],
+  2: ['TM-022 Muley Hacen Seizes Zahara', 'TM-018 Charles VIII, King of France', 'TM-020 John II, King of Portugal'],
+  3: ['TM-027 Innocent VIII, Pope', 'TM-026 El Zagal takes power', 'TM-030 Treaty of Etaples 1492'],
+  4: ['TM-032 Alexander VI, Pope', 'TM-035 Manuel I, King of Portugal', 'TM-034 Ferdinand I of Naples dies', 'TM-028 Overseas Travel'],
+  5: ['TM-038 Isabella dies', 'TM-025 Boabdil (conditional)', 'TM-040 Louis XII, King of France', 'TM-033 Regency of Algiers'],
+  6: ['TM-039 Julius II, Pope', 'TM-025 Boabdil (conditional)', 'TM-037 Cardinal Cisneros regent'],
   7: ['TM-025 Boabdil (conditional)'],
 };
 
