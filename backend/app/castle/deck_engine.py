@@ -6341,6 +6341,8 @@ def _advance_turn(
 
     game_variables = game.game_variables or {}
     _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
+    # The discards and the new turn's cards are shuffled in BEFORE the deal.
+    _shuffle_deck(db, game.id)
     # PIP: when the Pope died, the deal is deferred until the election resolves
     # (handled by _pip_deal_deferred_hands). Otherwise recompute hand sizes here
     # so a Winter succession (e.g. Tughril → Alp Arslan) deals the new size.
