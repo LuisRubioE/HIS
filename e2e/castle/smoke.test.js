@@ -516,18 +516,24 @@ async function checkTmPlayerClosed(page) {
   await page.locator('#tm-pool > summary').click();
 }
 
+// Found and switched in one go: the live channel may be drawing the panel again (its switches are gone meanwhile)
+async function turnDreyfusOn(page) {
+  await page.waitForFunction(() => {
+    const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
+    if (!i) return false;
+    i.checked = true;
+    i.dispatchEvent(new Event('change'));
+    return true;
+  }, null, { timeout: 20000 });
+}
+
 // IE: the lasting events panel; a player turns Dreyfus Affair on by hand and
 // the server has it (castle/games/ie/effects.py).
 async function checkIeEffects(page, who) {
   const gid = M.games.ie.id;
   await page.waitForFunction(() => /Machine Guns/.test(document.querySelector('#ie-effects-panel')?.textContent || ''),
     null, { timeout: 20000 });
-  await page.locator('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]').waitFor({ state: 'attached', timeout: 20000 });
-  await page.evaluate(() => {
-    const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
-    i.checked = true;
-    i.dispatchEvent(new Event('change'));
-  });
+  await turnDreyfusOn(page);
   await page.waitForFunction(() => {
     const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
     // out of the panel's "Not in force" (the panel itself is folded at the foot of the side column)
@@ -584,13 +590,20 @@ async function checkIeShell(page, who) {
   // what is typed and not sent stays when another action draws the journal again
   await page.fill('#msg-input', 'half a mess');
   await page.locator('#log-section').evaluate(n => { n.querySelector('.panel').dataset.old = '1'; });
-  await page.evaluate(() => { const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]'); i.checked = true; i.dispatchEvent(new Event('change')); });
+  await turnDreyfusOn(page);
   await page.waitForFunction(() => { const p = document.querySelector('#log-section .panel'); return p && !p.dataset.old; }, null, { timeout: 15000 });
   assert.equal(await page.inputValue('#msg-input'), 'half a mess', 'IE: the message being written stays');
   await page.fill('#msg-input', '');
   await api(who, 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
+  // the live channel draws the page again for it: a comment filled in at that very moment went to the box
+  // being replaced, and the dice rolled without it
+  await page.waitForFunction(() => document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]')?.checked === false, null, { timeout: 15000 });
+  await page.waitForLoadState('networkidle', { timeout: SETTLE_MS });
   const comment = `e2e tray ${who}`;
-  await page.fill('#dice-comment', comment);
+  await waitFor(async () => {
+    await page.fill('#dice-comment', comment);
+    return (await page.inputValue('#dice-comment')) === comment;
+  }, 'IE: the comment of the roll written');
   await page.click('#dice-roll-btn');
   await page.waitForFunction((c) => (document.querySelector('#tm-dice')?.innerText || '').includes(c), `E2e tray ${who}`, { timeout: 15000 });
   assert.ok(await page.locator('#tm-dice .tm-die').count() > 0, 'IE: the dice tray shows dice');
