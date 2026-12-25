@@ -73,14 +73,21 @@ def _player(gv, power: Optional[str]) -> Optional[str]:
 
 
 def _major_set(gv, power: str) -> set:
-    """The powers whose ports count as the unit's major power's."""
+    """The powers whose ports count as the unit's major power's: its own alone ("the nearest
+    port controlled by their major power", 18.7), not its player's other power (the French and
+    the Catalans, the Portuguese and the Beltranejos); Spain's crowns have one navy, and an
+    allied minor's ships any port of its ally's."""
     from . import borgia as BG
+    if power == "nasrid" and (gv or {}).get("nasrids_surrender"):
+        return set(OWN_NATION)                          # 22.1: North African from then on
     if power in OWN_NATION:
         return {power}
     if power in MUSLIM_ANY:
         return set(OWN_NATION)
     if power == "papacy" and BG.active(gv):
         return {"papacy"}
+    if power in MAJOR_POWERS and power not in de._TM_SPANISH:
+        return {power}
     pl = _player(gv, power)
     return {q for q in MAJOR_POWERS if E.player_of(q) == pl} if pl else set()
 
@@ -172,7 +179,7 @@ def _escorts(gv, player: str) -> List[Tuple[str, dict]]:
 def _home_ports(gv, turn, power: str) -> List[str]:
     b = E.board(gv, turn)
     ok = _major_set(gv, power) | ({power} if power not in MAJOR_POWERS else set())
-    return sorted(s for s, sp in _ports(gv, turn).items() if ({sp.get("home"), sp.get("home2")} & ok) and b.controller(s) in ok)
+    return sorted(s for s, sp in _ports(gv, turn).items() if (set(de._tm_homes(s, gv)) & ok) and b.controller(s) in ok)
 
 
 def _fleets(gv, turn, player: str) -> List[dict]:

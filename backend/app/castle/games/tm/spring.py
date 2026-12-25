@@ -205,7 +205,7 @@ def home_keys_with_troops(game, power: str, st=None) -> list:
     st = st if st is not None else state(game)
     out = []
     for sid, sp in d["spaces"].items():
-        if not _is_key(sid, sp) or power not in (sp.get("home"), sp.get("home2")) or not b.in_play(sid):
+        if not _is_key(sid, sp) or power not in b.homes(sid):      # 22.1: Granada, a Castilian one after the surrender
             continue
         if b.controller(sid) != power:
             continue
@@ -631,6 +631,8 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
         up = _upower(m)
         if up == power or (up in dip.MINORS and _friendly(game, power, up)):
             pass
+        elif up == "morisco" and power == "nasrid" and _morisco_as(game) == "nasrid":
+            pass                         # 20.1: "considered Nasrid for all purposes" until the surrender
         elif up == comp and multi_here:
             pass
         else:
@@ -829,6 +831,13 @@ def event_destinations(game, power: str, origin: str, n_units: int, *, passes: i
     return out
 
 
+def _morisco_dest(amounts: dict, dest: str) -> None:
+    """20.1: Moriscos "can only move ... into original Nasrid home spaces"."""
+    sp = _d()["spaces"].get(dest) or {}
+    if any(c.startswith("morisco|") for c in amounts) and "nasrid" not in (sp.get("home"), sp.get("home2")):
+        raise ValueError("Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)")
+
+
 def event_formations(game, powers) -> list:
     """For an event's form: [{power, origin, classes, leaders}] at the powers' home keys."""
     ms = _ms(game)
@@ -869,6 +878,7 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
     dests = event_destinations(game, power, origin, n, **privileges)
     if dest not in dests:
         raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)} by these rules")
+    _morisco_dest(amounts, dest)
     for cls, k in amounts.items():
         tot = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == origin and _cls(m) == cls)
         here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == dest and _cls(m) == cls)
@@ -923,9 +933,8 @@ def naval_options(game, player: str) -> dict:
     if not oceans:
         return {"oceans": [], "out": [], "back": [], "ports": []}
     powers = NAV_POWERS[player]
-    homeports = [sid for sid, sp in d["spaces"].items() if sp.get("ports") and b.in_play(sid)
-                 and any(p in (sp.get("home"), sp.get("home2")) or (p == "spain" and (sp.get("home") in ("castile", "aragon") or sp.get("home2") in ("castile", "aragon")))
-                         for p in powers)
+    homeports = [sid for sid, sp in d["spaces"].items() if sp.get("ports")
+                 and set(b.homes(sid)) & (set(powers) | ({"castile", "aragon"} if "spain" in powers else set()))
                  and _player_of(b.controller(sid)) == player]
     sq = [m for m in ms if _is_squadron(m) and _upower(m) in powers]
     out = sorted({m["space"] for m in sq if m.get("space") in homeports})
@@ -1113,6 +1122,7 @@ def _check_plan(game, st, player: str, plan: dict, ms: list) -> dict:
     dests = destinations(game, power, origin, n, warprep=wp_on)
     if dest not in dests:
         raise ValueError(f"{NAMES.get(power, power)}: {nm(dest)} cannot be reached from {nm(origin)}")
+    _morisco_dest(amounts, dest)
     return {"power": power, "origin": origin, "dest": dest, "amounts": amounts, "lids": lids, "n": n,
             "classes": classes, "wp": wp_on, "by_sea": dests.get(dest) == "sea"}
 

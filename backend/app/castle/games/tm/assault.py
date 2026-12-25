@@ -97,7 +97,7 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     homes = [sid for sid, s in d["spaces"].items() if b.in_play(sid) and mine(b.controller(sid))
              and (s.get("type") in ("key", "fortified", "strategic"))
              and any(h and (h == p or E.friendly(gv, p, h) or (h in SPANISH and p in SPANISH)) for p in powers
-                     for h in (s.get("home"), s.get("home2")))]
+                     for h in {s.get("home"), s.get("home2"), *b.homes(sid)})]      # 22.1: Castilian after the surrender
     homes += [sid for sid, s in d["spaces"].items() if s.get("zone") == SG.CANARIES and s.get("ports") and mine(b.controller(sid))]
     sea_adj: Dict[str, set] = {}
     for a in de._tm_board_def().get("seaAdjacency") or mv.raw().get("seaAdjacency") or []:

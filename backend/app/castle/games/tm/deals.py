@@ -108,8 +108,8 @@ def leader_spaces(gv: dict, turn: int, power: str) -> list:
         return keys
     d = de._tm_board_def()
     b = DIP._board(gv, turn)
-    return [sid for sid, sp in d["spaces"].items() if power in (sp.get("home"), sp.get("home2"))
-            and sp.get("type") in ("fortified", "strategic") and b.in_play(sid) and b.controller(sid) == power]
+    return [sid for sid, sp in d["spaces"].items() if power in b.homes(sid)
+            and sp.get("type") in ("fortified", "strategic") and b.controller(sid) == power]
 
 
 PS = {"portugal", "spain"}
