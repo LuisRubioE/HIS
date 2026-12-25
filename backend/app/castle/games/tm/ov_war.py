@@ -203,10 +203,13 @@ def _spanish_ports(gv: dict, turn: int) -> List[str]:
 
 
 def _muslim_ports(gv: dict, turn: int) -> List[str]:
+    """20.9: "a single Berber home space or the Otranto space, if controlled": the ports of the
+    Berber Sultanates (not those of Fez), Algiers among them once its Regency is played (20.2)."""
     b = E.board(gv, turn)
     out = ["otranto"] if _held_by(b, "otranto", "muslim") else []
     return out + sorted(s for s, sp in _d()["spaces"].items()
-                        if sp.get("ports") and sp.get("home") == "north_africa" and _held_by(b, s, "muslim") and b.in_play(s))
+                        if sp.get("ports") and sp.get("berber") and _held_by(b, s, "muslim") and b.in_play(s)
+                        and (sp.get("home") == "north_africa" or s == "algiers" and gv.get("algiers_regency")))
 
 
 def after_round(port) -> Optional[dict]:

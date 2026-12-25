@@ -1845,8 +1845,7 @@ def _cisneros(port, player):
     gv["cisneros_regent"] = True              # 22.3: Oran and Béjaïa VP from now on
     moved = []
     for s in ("oran", "bejaia"):
-        enemies = [q for q in E.land_at(gv, s) if E.player_of(q) != "spain"]
-        moved += displace(gv, port.turn(), s, enemies)
+        moved += displace(gv, port.turn(), s, _others_at(gv, s, SPANISH))      # ships too, war or no war before (20.5)
         _add_units(gv, s, "castile.order.1", 2)
         de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "castile")
     rep.update(units=["2 Order units in Oran", "2 Order units in Béjaïa"] + ["displaced: " + x for x in moved], control=["Oran", "Béjaïa"])
@@ -2552,7 +2551,9 @@ def _evmove_step(port, player, p, answers):
         if n > lim + (bonus if any(c.split("|")[1] == "cav" for c in amounts) else 0):
             # refused here, while the units can still be picked again (5.0)
             raise Refused(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
-        dests = SPR.event_destinations(_shim(port), d["power"], d["origin"], n, **(d.get("priv") or {}))
+        dests = {s: how for s, how in SPR.event_destinations(_shim(port), d["power"], d["origin"], n, **(d.get("priv") or {})).items()
+                 if not SPR.entry_problem(port.gv(), d["origin"], s, {c.split("|")[0] for c in amounts}, lids,
+                                          crown_of_aragon=bool((d.get("priv") or {}).get("med_chain")))}
         if not dests:
             raise Refused("No space can be reached with that formation")
         opts = [{"value": s, "label": mv.place_name(s) + (" (by sea)" if how == "sea" else "")} for s, how in sorted(dests.items(), key=lambda x: mv.place_name(x[0]))]
@@ -3127,8 +3128,9 @@ def _morisco_finish(port, player, p, answers):
 # 22.1 the Nasrid surrender: the Muslim's evacuation (up to four regulars or cavalry, and
 # Boabdil, to a North African home key; the other Nasrid units leave the game) and, when
 # Malaga or Almeria was still Nasrid, the Morisco Uprising (20.1 a, b, c) with one Morisco
-# regular at least in the key still held. Asked as a form after the next deal; until it is
-# answered nobody else goes on (surrender_hold). A game in the middle of an evacuation begun
+# regular at least in the key still held. Asked as a form: with an uprising, inside the Victory
+# Phase, whose record and winner wait for it (22.1 "immediately"); else after the next deal;
+# until it is answered nobody else goes on (surrender_hold). A game in the middle of an evacuation begun
 # before this form keeps the notice on the Muslim's board (tm_nasrid_evacuation without "form").
 SURRENDER = "TM-001/surrender"
 SURRENDER_TITLE = "The Nasrid Kingdom surrenders"
@@ -3156,16 +3158,18 @@ def _surrender_units(gv) -> list:
 def _surrender_begin(port, player):
     gv = port.gv()
     b = _board(gv, port.turn())
-    keys = [k for k in de._TM_NA_HOME_KEYS if b.in_play(k) and b.player_of(b.controller(k)) == "muslim"]
-    if not keys:                    # nowhere to go: the notice and the moderator, as before
-        port.log("tm_event", {"nid": SURRENDER, "player": player, "note": "no friendly North African home key (22.1)"})
-        return None
+    keys = de.tm_na_home_keys(b)
+    held = list((gv.get("tm_nasrid_evacuation") or {}).get("morisco_keys") or [])
+    if not keys:                    # nowhere to go: the units leave the game, the uprising is still to come
+        port.log("tm_event", {"nid": SURRENDER, "player": player, "note": "no friendly North African home key: no Nasrid unit goes (22.1)"})
+        _evacuate(port, None, [])
+        return _surrender_moriscos(port, player, held)
     units = _surrender_units(gv)
     fields = [_pick("key", "The North African home key they go to (Boabdil too, unless he is a captive)", _space_opts(keys))]
     if units:
         fields.append(_pick("units", "The Nasrid regulars or cavalry that go there (one box per unit)", units, 0, min(4, len(units))))
     return _form(SURRENDER_TITLE, fields, "22.1: every other Nasrid unit leaves the game.") \
-        | {"data": {"step": "evacuation", "held": list((gv.get("tm_nasrid_evacuation") or {}).get("morisco_keys") or [])}}
+        | {"data": {"step": "evacuation", "held": held}}
 
 
 def _surrender_finish(port, player, p, answers):
@@ -3176,9 +3180,15 @@ def _surrender_finish(port, player, p, answers):
             raise Refused(f"One Morisco regular at least goes to {' or '.join(mv.place_name(k) for k in held)}, "
                           "still held by the Nasrids (22.1)")
         return _morisco_finish(port, player, p, answers)
-    gv = port.gv()
     key = _chosen(answers, _field(p, "key"))[0]
     picks = _chosen(answers, _field(p, "units")) if any(f["key"] == "units" for f in p["form"]["fields"]) else []
+    _evacuate(port, key, picks)
+    return _surrender_moriscos(port, player, p["data"].get("held") or [])
+
+
+def _evacuate(port, key: Optional[str], picks: list) -> None:
+    """The Nasrid units chosen, and Boabdil, to the key; the others leave the game (22.1)."""
+    gv = port.gv()
     if set(picks) - {o["value"] for o in _surrender_units(gv)}:
         raise Refused("The map has changed: choose again")
     per: Dict[tuple, int] = {}
@@ -3200,15 +3210,18 @@ def _surrender_finish(port, player, p, answers):
         raise Refused(str(e))
     boab = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") == "boabdil"), None)
     captive = str((boab or {}).get("space") or "").startswith("dungeon.")
-    if boab is None:
+    if key and boab is None:
         _ms(gv).append({"kind": "leader", "id": "boabdil", "space": key})
-    elif not captive:
+    elif key and not captive:
         boab["space"] = key
     gv.pop("tm_nasrid_evacuation", None)
     port.save_gv(gv)
-    port.log("tm_nasrid_evacuation_done", {"key": mv.place_name(key), "kept": len(picks),
-                                           "removed": sum(int(m.get("v") or 1) for m in gone), "boabdil": not captive})
-    held = p["data"].get("held") or []
+    port.log("tm_nasrid_evacuation_done", {"key": mv.place_name(key) if key else None, "kept": len(picks),
+                                           "removed": sum(int(m.get("v") or 1) for m in gone), "boabdil": bool(key) and not captive})
+
+
+def _surrender_moriscos(port, player, held: list) -> Optional[dict]:
+    """The Morisco Uprising of a surrender with a Nasrid key still held (22.1, third bullet), or None."""
     if not held:
         return None
     form = _morisco_begin(port, player) or _form("Morisco Uprising", [])
@@ -4474,8 +4487,9 @@ def _maximilian(port, player):
             _ms(gv).append({"kind": "unit", "space": s, "ctype": "independent.reg.2-1", "v": 1})
         if n > have:
             rep["units"].append(f"{n - have} independent regulars in {mv.place_name(s)}")
+    from . import foreign_war as FW
     # 4: France's foreign wars reinforced, Maximilian to the war (Burgundy first) unless besieging
-    wars = [w for w in ("war_burgundy", "war_brittany") if any(m.get("space") == w and m.get("kind") == "unit" for m in _ms(gv))]
+    wars = [w for w in ("war_burgundy", "war_brittany") if FW.independents_left(gv, w)]
     for w in wars:
         for _ in range(5):
             _ms(gv).append({"kind": "unit", "space": w, "ctype": "independent.reg.2-1", "v": 1})
@@ -4488,7 +4502,7 @@ def _maximilian(port, player):
     reconq = [] if active else MX.french_held(gv, port.turn())
     besieging = besieging or bool(active)
     if relief or reconq:
-        # 1 and 2: the relief battles, then the attack on a French city; the Foreign War only after a relief (step 4)
+        # 1 and 2: the relief battles, then the attack on a French city; the Foreign War after them, if he besieges no city (step 4)
         rep["relief"] = [mv.place_name(c) for c in relief]
         rep["reconquer"] = [mv.place_name(c) for c in reconq]
     elif wars and not besieging:
@@ -4505,7 +4519,7 @@ def _maximilian(port, player):
         rep["note"] = "played by France, Spain executes it"
     war_after = wars[0] if wars and not reconq else None
     if relief and reconq:
-        gv["tm_maximilian_next"] = {"city": reconq[0], "player": player}
+        gv["tm_maximilian_next"] = {"city": reconq[0], "player": player, "war_after": wars[0] if wars else None}
     port.save_gv(gv)
     port.log("tm_event", rep)
     if len(relief) > 1:
@@ -4518,16 +4532,16 @@ def _maximilian(port, player):
         return _form("Emperor Maximilian of Austria", [_pick("target", "Maximilian attacks", _space_opts(reconq))],
                      text="Eight independent regulars and Maximilian attack one French-held city, again at the start of "
                           "each of your impulses until one side has no unit there (20.7 step 2).") | {
-            "who": MX.executor(player), "data": {"step": "reconquer"}}
+            "who": MX.executor(player), "data": {"step": "reconquer", "war_after": wars[0] if wars else None}}
     elif reconq:
-        _reconquer_go(port, player, reconq[0])
+        _reconquer_go(port, player, reconq[0], wars[0] if wars else None)
     return None
 
 
-def _reconquer_go(port, player, city):
+def _reconquer_go(port, player, city, war_after=None):
     from . import maximilian as MX
     try:
-        MX.reconquer_start(port, city, player)
+        MX.reconquer_start(port, city, player, war_after)
     except E.Refused as e:
         port.log("tm_event", {"nid": "TM-013", "player": player, "note": f"Maximilian's attack could not start: {e}; play it by hand"})
 
@@ -4542,7 +4556,7 @@ def _relief_go(port, player, cities, war_after):
 
 def _maximilian_finish(port, player, p, answers):
     if (p.get("data") or {}).get("step") == "reconquer":
-        _reconquer_go(port, player, _chosen(answers, _field(p, "target"))[0])
+        _reconquer_go(port, player, _chosen(answers, _field(p, "target"))[0], p["data"].get("war_after"))
         return None
     first = _chosen(answers, _field(p, "first"))[0]
     cities = p["data"]["relief"]
@@ -4558,14 +4572,24 @@ def _algiers(port, player):
     de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "algiers", "north_africa")
     from . import set_aside as SA
     SA.release(_ms(gv), "algiers")           # the 3 corsairs set aside at the start are these (Scenario Book)
+    gone = displace(gv, port.turn(), "algiers", _others_at(gv, "algiers", ("north_africa", "ottoman")))   # 20.2
     _add_units(gv, "algiers", "ottoman.reg.1", 4)
     for _ in range(3):
         _ms(gv).append({"kind": "unit", "space": "algiers", "ctype": "north_africa.ns", "v": 1, "face": "C"})
-    kemal = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") == "kemal_reis"), None)
-    where = kemal.get("space") if kemal and not str(kemal.get("space") or "").startswith("dungeon.") else "algiers"
-    _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "leader" and m.get("id") in ("kemal_reis", "barbarossa"))]
-    _ms(gv).append({"kind": "leader", "id": "barbarossa", "space": where})
-    rep["units"] += ["4 Ottoman regulars and 3 corsairs in Algiers", f"Barbarossa replaces Kemal Reis ({mv.place_name(where)})"]
+    # 20.2: Barbarossa to Algiers, Kemal Reis out of play; but 20.9: he still fights the
+    # Ottoman-Venetian War under way ("Kemal Reis always contributes one die"), and leaves with it
+    from . import ov_war as OV
+    war = OV.state(gv)
+    at_war = bool(war) and any(m.get("kind") == "leader" and m.get("id") == OV.KEMAL and m.get("space") == OV.BOX for m in _ms(gv))
+    out = (OV.BARBAROSSA,) if at_war else (OV.KEMAL, OV.BARBAROSSA)
+    _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "leader" and m.get("id") in out)]
+    _ms(gv).append({"kind": "leader", "id": OV.BARBAROSSA, "space": "algiers"})
+    if at_war:
+        gv["tm_ov_war"] = dict(war, kemal_back=True)
+    rep["units"] += ["4 Ottoman regulars and 3 corsairs in Algiers",
+                     "Barbarossa in Algiers; Kemal Reis leaves play " + ("when the Ottoman-Venetian War ends" if at_war else "for good")]
+    if gone:
+        rep["displaced"] = gone
     rep["control"] = ["Algiers"]
     if player is None:                         # forced in the Winter (18.1): the 6 CP are the Winter's Algiers step
         rep["player"] = "muslim"
@@ -5262,6 +5286,12 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
     return out
 
 
+def _others_at(gv, sid: str, own) -> List[str]:
+    """The powers, other than own, with units (land or naval) or leaders in a space."""
+    return sorted({E._power(m) for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader")
+                   and E._power(m) and E._power(m) not in own})
+
+
 def separate_at_war(gv, turn: int, a: str, b: str) -> List[str]:
     """In place: two powers now at war (9.4 Intervention, and the events that put allies at
     war: TM-037, Ferrante's Naples), "If units from those powers share a space, displace all
@@ -5339,16 +5369,16 @@ def barcelona_problem(gv: dict, turn: int) -> Optional[str]:
     return None
 
 
-def barcelona_apply(gv: dict, turn: int, rep: dict) -> dict:
-    """The Treaty of Barcelona signed by its event (b) or by France (a): Ferdinand
-    to Barcelona, Roussillon to Aragon, the home spaces given back with their VP,
-    and peace between Spain and France."""
+def barcelona_apply(gv: dict, turn: int, rep: dict, by_event: bool = True) -> dict:
+    """The Treaty of Barcelona signed by its event (b) or by France (a): Roussillon to
+    Aragon, the home spaces given back with their VP, and peace between Spain and
+    France. Ferdinand to Barcelona is the card's own text (TM-118): only by_event (20.7)."""
     d = de._tm_board_def()
     b = _board(gv, turn)
     # Ferdinand to Barcelona, even captive; to Zaragoza if Spain does not hold Barcelona; else he stays
     fer = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") in ("ferdinand", "ferdinand_aragon")), None)
     to = next((s for s in ("barcelona", "zaragoza") if b.player_of(b.controller(s)) == "spain"), None)
-    if fer is not None and to:
+    if by_event and fer is not None and to:
         rep["ferdinand"] = mv.place_name(to)
         fer["space"] = to
     # Roussillon to Aragon, the non-Spanish units displaced

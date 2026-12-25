@@ -1111,7 +1111,7 @@ def test_algiers_regency_in_the_action_phase():
     _play(port, "TM-033", "muslim")
     b = E.board(port._gv, 1)
     assert b.controller("algiers") == "north_africa" and _n(port, "algiers", "ottoman") == 4
-    assert any(m.get("id") == "barbarossa" and m.get("space") == "tunis" for m in port._gv["tm_markers"])
+    assert any(m.get("id") == "barbarossa" and m.get("space") == "algiers" for m in port._gv["tm_markers"])
     assert not any(m.get("id") == "kemal_reis" for m in port._gv["tm_markers"]) and port.cps == [("muslim", 6)]
 
 

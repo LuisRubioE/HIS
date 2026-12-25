@@ -340,6 +340,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         why = formation_problem(units, leaders)
         if why:
             warn.append(Hard(why))
+    why = sp.entry_problem(gv, frm, to, {_power_of_unit(m) for m in units}, [m.get("id") for m in leaders])
+    if why:
+        warn.append(Hard(why))
     # 20.1: Castile and the Nasrids may fight in Gibraltar without a war
     truce = to == "gibraltar" and not E.at_war(gv, "castile", "nasrid")
     gib = truce and (set(powers) & {"castile", "nasrid"})

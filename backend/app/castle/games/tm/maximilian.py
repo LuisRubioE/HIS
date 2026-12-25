@@ -177,12 +177,8 @@ def end(port, st: dict) -> dict:
         nxt = gv.pop("tm_maximilian_next")
         gv.pop("tm_engagement", None)
         port.save_gv(gv)
-        return reconquer_start(port, nxt["city"], nxt["player"])
-    if mx.get("war_after"):
-        gv = port.gv()
-        _ms(gv).append({"kind": "leader", "id": LEADER, "space": mx["war_after"]})
-        port.save_gv(gv)
-        port.log("tm_maximilian_to_war", {"war": mv.place_name(mx["war_after"])})
+        return reconquer_start(port, nxt["city"], nxt["player"], nxt.get("war_after"))
+    _to_war(port, mx.get("war_after"))
     return port.gv().get("tm_engagement")
 
 
@@ -207,13 +203,15 @@ def _french_n(gv: dict, sid: str) -> int:
     return B.forces(gv, sid, _french(gv, sid))["total"]
 
 
-def reconquer_start(port, city: str, player: str) -> Optional[dict]:
-    """Maximilian's formation attacks the French-held city (one round, at once)."""
+def reconquer_start(port, city: str, player: str, war_after: Optional[str] = None) -> Optional[dict]:
+    """Maximilian's formation attacks the French-held city (one round, at once).
+    war_after: France's Foreign War he goes to if that round ends his attack (step 4)."""
     gv = _without_leader(port.gv())
     for _ in range(RELIEF_UNITS):
         _ms(gv).append({"kind": "unit", "space": city, "ctype": UNIT, "v": 1})
     _ms(gv).append({"kind": "leader", "id": LEADER, "space": city})
-    gv["tm_maximilian"] = {"city": city, "player": player, "executor": executor(player), "since_turn": port.turn()}
+    gv["tm_maximilian"] = {"city": city, "player": player, "executor": executor(player), "since_turn": port.turn(),
+                           **({"war_after": war_after} if war_after else {})}
     port.save_gv(gv)
     port.log("tm_maximilian_reconquer_start", {"place": mv.place_name(city), "player": executor(player),
                                                "french": _french_n(gv, city)})
@@ -225,6 +223,7 @@ def _finish(port, result: str, take: bool = False) -> None:
     independents' (take: control set here; an assault set it already); beaten or
     too_few: his whole formation goes with him."""
     gv = _without_leader(port.gv())
+    war = (campaign(gv) or {}).get("war_after")
     sid = (campaign(gv) or {}).get("city")
     if sid and take:
         de._tm_set_control(_ms(gv), de._tm_board_def(), sid, "independent")
@@ -238,6 +237,18 @@ def _finish(port, result: str, take: bool = False) -> None:
     port.save_gv(gv)
     port.log("tm_maximilian_reconquer_end", {"place": mv.place_name(sid) if sid else None, "result": result,
                                              "garrison": _n(gv, sid) if sid and result == "taken" else 0})
+    _to_war(port, war)
+
+
+def _to_war(port, war: Optional[str]) -> None:
+    """20.7 step 4: not (or no longer) besieging Milan or Metz, he joins France's active Foreign War."""
+    from .foreign_war import independents_left
+    if not war or not independents_left(port.gv(), war):
+        return
+    gv = port.gv()
+    _ms(gv).append({"kind": "leader", "id": LEADER, "space": war})
+    port.save_gv(gv)
+    port.log("tm_maximilian_to_war", {"war": mv.place_name(war)})
 
 
 def round_(port) -> Optional[dict]:
@@ -252,6 +263,10 @@ def round_(port) -> Optional[dict]:
         return E.state(gv)
     if c.get("due"):
         gv["tm_maximilian"] = {k: v for k, v in c.items() if k != "due"}
+        port.save_gv(gv)
+    if c.get("war_after"):               # step 4 belongs to the event: only its own round sends him to the war
+        c = {k: v for k, v in c.items() if k != "due" and (k != "war_after" or not c.get("begun"))}
+        gv["tm_maximilian"] = c = dict(c, begun=True)
         port.save_gv(gv)
     sid = c["city"]
     if _n(gv, sid) == 0:

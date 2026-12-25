@@ -16,10 +16,12 @@ couples and the Dynastic Alliance markers from it.
   - A wedding (19): 2D6 + the dowry's modifier (the heir John takes +4 for a
     single CP; the others the CP less one); 9 or more marries them: 1 VP to
     Spain and a dynastic alliance with the suitor's house. Otherwise the dowry
-    stays. With the Peace of Alcaçovas, Isabella and Afonso marry at once.
+    stays, and the next roll is the next turn's (19.1; "rolled" keeps the turn
+    of each child's last roll). With the Peace of Alcaçovas, Isabella and Afonso marry at once.
   - The Death Table: one die for each royal at risk this turn, once a turn; a
-    postponed wedding loses its dowry when either of its royals dies. The
-    royals on the table are gone from Turn 7.
+    postponed wedding loses its dowry when either of its royals dies. On Turn 7
+    the royals on the table die without a roll, as the phase ends (19.3): the
+    weddings and France's isolation come before (sequence of play, phase 6).
   - France isolated (19.2): the three dynastic alliances at once give Spain
     1 VP, once a turn.
   - Cartography (16.6): a player who explored an Ocean Zone and rolled Gain VP
@@ -36,10 +38,10 @@ SUITOR_HOUSE = {"afonso": "portugal", "manuel": "portugal", "margaret": "hre", "
 HOUSE_NAME = {"portugal": "Portugal", "hre": "the Holy Roman Empire", "england": "England"}
 BRIDES = {"isabella": ["afonso", "manuel"], "john": ["margaret"], "joanna": ["philip"], "maria": ["manuel"],
           "catherine": ["arthur", "henry"]}
-# the die results that kill each royal, by turn
+# the die results that kill each royal, by turn (19.3); on Turn 7 they all die automatically
 DEATH = {"isabella": {3: (1, 1), 4: (1, 1), 5: (1, 5), 6: (1, 5)}, "afonso": {3: (1, 1), 4: (1, 5), 5: (1, 5), 6: (1, 5)},
          "john": {4: (1, 1), 5: (1, 4), 6: (1, 5)}, "philip": {4: (1, 1), 5: (1, 1), 6: (1, 4)},
-         "arthur": {4: (1, 4), 5: (1, 4), 6: (1, 5)}}
+         "arthur": {5: (1, 4), 6: (1, 5)}}
 PLAYERS = ("muslim", "portugal", "spain", "france")
 EXPLORER_POWER = {"muslim": "north_africa", "portugal": "portugal", "spain": "spain", "france": "france"}
 VP_START_STORE = {"muslim": [{"type": "vp_granada", "vp": 1}, {"type": "vp_anfa_m", "vp": 1}],
@@ -66,15 +68,18 @@ def wed_state(gv: dict) -> dict:
             married[b] = x
     lst = lambda k: s.get(k) if isinstance(s.get(k), list) else []
     return {"dowry": dowry, "married": married, "dead": [k for k in lst("dead") if k in ROYAL_TURN],
-            "deathTurns": [_int(t) for t in lst("deathTurns")], "isolated": [_int(t) for t in lst("isolated")]}
+            "deathTurns": [_int(t) for t in lst("deathTurns")], "isolated": [_int(t) for t in lst("isolated")],
+            "rolled": {b: _int(t) for b, t in (s.get("rolled") or {}).items() if b in BRIDES}
+            if isinstance(s.get("rolled"), dict) else {}}
 
 
 def alive(w: dict, k: str, t: int) -> bool:
-    return ROYAL_TURN[k] <= t and k not in w["dead"] and not (k in DEATH and t >= 7)
+    return ROYAL_TURN[k] <= t and k not in w["dead"]
 
 
 def bride_of(w: dict, suitor: str) -> Optional[str]:
-    return next((b for b in w["married"] if w["married"][b] == suitor), None)
+    """His living wife: a widower may marry again (19.3, Manuel I and Maria)."""
+    return next((b for b in w["married"] if w["married"][b] == suitor and b not in w["dead"]), None)
 
 
 def suitor_of(w: dict, bride: str, t: int) -> Optional[str]:
@@ -107,7 +112,7 @@ def dowry_mod(bride: str, cp: int) -> int:
 
 
 def at_risk(w: dict, t: int) -> List[str]:
-    return [k for k in DEATH if alive(w, k, t) and t in DEATH[k]]
+    return [k for k in DEATH if alive(w, k, t) and (t in DEATH[k] or t >= 7)]
 
 
 def royal_name(k: str) -> str:
@@ -154,6 +159,8 @@ def problem(gv: dict, action: str, bride: Optional[str], t: int) -> Optional[str
             return "With the Peace of Alcaçovas they marry at once (1 VP), without a roll"
         if action == "wedding" and w["dowry"].get(b, 0) < 1:
             return "Promote the marriage first (at least 1 CP of dowry)"
+        if action == "wedding" and w["rolled"].get(b) == t:
+            return "This wedding was rolled this turn: postponed until the next (19.1)"
         return None
     if action == "death":
         if t in w["deathTurns"]:
@@ -181,6 +188,7 @@ def apply(gv: dict, action: str, bride: Optional[str], t: int, roll: Callable[[i
         d1, d2 = roll(2)
         total = d1 + d2 + mod
         ok = total >= 9
+        w["rolled"][bride] = t
         if ok:
             _marry(gv, w, bride, x)
         j.update(bride=bride, suitor=x, dowry=cp, mod=mod, dice=[d1, d2], total=total, married=ok,
@@ -191,9 +199,12 @@ def apply(gv: dict, action: str, bride: Optional[str], t: int, roll: Callable[[i
         j.update(bride="isabella", suitor="afonso", married=True)
     elif action == "death":
         risk = at_risk(w, t)
-        dice = roll(len(risk))
-        res = [{"royal": k, "name": royal_name(k), "die": dice[i], "dies": DEATH[k][t][0] <= dice[i] <= DEATH[k][t][1]}
-               for i, k in enumerate(risk)]
+        if t >= 7:                                                   # "Dies automatically"
+            res = [{"royal": k, "name": royal_name(k), "die": None, "dies": True} for k in risk]
+        else:
+            dice = roll(len(risk))
+            res = [{"royal": k, "name": royal_name(k), "die": dice[i], "dies": DEATH[k][t][0] <= dice[i] <= DEATH[k][t][1]}
+                   for i, k in enumerate(risk)]
         couple = {b: suitor_of(w, b, t) for b in list(w["dowry"])}   # before the deaths
         for r in res:
             if r["dies"]:

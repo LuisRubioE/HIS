@@ -792,7 +792,8 @@ function renderPanel() {
   // the move bar: what goes, and where
   if (picks.length) {
     const naval = cat === 'naval';
-    const back = warReturn(place, picks);
+    const warGoes = !freeEdit() && WAR_HOME[place] && picks.some(p => p.cls) && warOn(place);   // 20.9: no unit leaves yet
+    const back = warGoes ? [] : warReturn(place, picks);
     const opts = back ? back.map(id => ({ id, how: 'Back from the foreign war (20.9)' })) : picks.every(p => p.item?.kind === 'nao') ? naoNeighbours(place) : neighbours(place, naval);
     const groups = {};
     opts.forEach(o => { (groups[o.how] = groups[o.how] || []).push(o); });
@@ -813,7 +814,7 @@ function renderPanel() {
       <select id="tm-move-dest"><option value="">choose a destination…</option>${Object.entries(groups).map(([how, os]) => `<optgroup label="${ESC(how)}">${os.map(o =>
         `<option value="${o.id}">${ESC(placeName(o.id))}</option>`).join('')}</optgroup>`).join('')}
       ${all.length && freeEdit() ? `<optgroup label="anywhere else (moderator)">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup>` : ''}</select>
-      ${back && !back.length ? '<span class="tm-warn text-xs">Portugal controls no home key: these units stay here until it regains one (20.9).</span>' : ''}
+      ${warGoes ? '<span class="tm-warn text-xs">The war goes on: no unit leaves the card until every independent unit there is eliminated (20.9).</span>' : back && !back.length ? '<span class="tm-warn text-xs">Portugal controls no home key: these units stay here until it regains one (20.9).</span>' : ''}
       <button class="btn-primary btn-sm" data-act="go" disabled>Move</button>
       <span class="text-muted text-xs">or click it on the map</span>
       <a href="#" data-act="cancel" class="text-xs">cancel</a></div></div>`;
@@ -1424,6 +1425,8 @@ function renderBoxes() {
     catch (e) { b.disabled = false; alert('Not possible: ' + e.message); }
   }));
 }
+// A Foreign War goes on while an independent unit is left on its card (20.9).
+function warOn(box) { return S.markers.some(m => m.space === box && m.kind === 'unit' && /^(independent|tribal)\./.test(m.ctype || '')); }
 // 20.9: a war begun before CASTLE asked its power for the units off the map (the French
 // player's report of 17 Dec 2026): a button under its card, once, while the power has
 // nothing on the card (the server decides: events.fw_deploy_due).
@@ -1471,10 +1474,10 @@ const MINOR_LINES = {
 const INFL_START = { papacy: { portugal: 1 }, navarre: { spain: 1 }, venice: { muslim: 1, france: 2 }, genoa: { portugal: 2 },
   florence: { france: 1, muslim: 2 }, naples: { portugal: 1, spain: 3 } };
 // Royal Wedding Table: brides, suitors in order, and the death table (a roll
-// in the range kills; N not yet in play).
+// in the range kills; on Turn 7 they all die without a roll, as the phase ends).
 const BRIDES = { isabella: ['afonso', 'manuel'], john: ['margaret'], joanna: ['philip'], maria: ['manuel'], catherine: ['arthur', 'henry'] };
 const DEATH = { isabella: { 3: [1, 1], 4: [1, 1], 5: [1, 5], 6: [1, 5] }, afonso: { 3: [1, 1], 4: [1, 5], 5: [1, 5], 6: [1, 5] },
-  john: { 4: [1, 1], 5: [1, 4], 6: [1, 5] }, philip: { 4: [1, 1], 5: [1, 1], 6: [1, 4] }, arthur: { 4: [1, 4], 5: [1, 4], 6: [1, 5] } };
+  john: { 4: [1, 1], 5: [1, 4], 6: [1, 5] }, philip: { 4: [1, 1], 5: [1, 1], 6: [1, 4] }, arthur: { 5: [1, 4], 6: [1, 5] } };
 
 let _sel = null, _slot = null;
 function turnNow() { return S.game.current_turn || 1; }
@@ -2819,15 +2822,15 @@ function wedFrom(raw) {
   const dowry = {}, married = {};
   Object.entries(s.dowry || {}).forEach(([b, n]) => { if (BRIDES[b]) dowry[b] = Math.max(0, Math.min(5, Number(n) || 0)); });
   Object.entries(s.married || {}).forEach(([b, x]) => { if (BRIDES[b] && ok(x) && SUITOR_HOUSE[x]) married[b] = x; });   // only a suitor marries
-  return { dowry, married, dead: (s.dead || []).filter(ok), deathTurns: (s.deathTurns || []).map(Number), isolated: (s.isolated || []).map(Number) };
+  return { dowry, married, dead: (s.dead || []).filter(ok), deathTurns: (s.deathTurns || []).map(Number), isolated: (s.isolated || []).map(Number), rolled: { ...(s.rolled || {}) } };
 }
 function W() { return S.vars.wed.cur; }
 const royalName = (k) => pieceDef('royal_' + k).name || k;
 function royalAlive(k) {
   const t = turnNow();
-  return ROYAL_TURN[k] <= t && !W().dead.includes(k) && !(DEATH[k] && t >= 7);
+  return ROYAL_TURN[k] <= t && !W().dead.includes(k);
 }
-function brideOf(suitor) { return Object.keys(W().married).find(b => W().married[b] === suitor) || null; }
+function brideOf(suitor) { return Object.keys(W().married).find(b => W().married[b] === suitor && !W().dead.includes(b)) || null; }   // a widower may marry again (19.3)
 // The suitor a child must marry now: the first of hers still alive (19);
 // Manuel I waits under Isabella while she lives, under Maria once she is dead.
 function suitorOf(bride) {
@@ -2867,6 +2870,11 @@ function diploPieces() {
     if (c && slotOf(`dip.${c}.${m}`)) out.push({ kind: 'piece', type: 'allied', space: `dip.${c}.${m}`, derived: true, solid: true, title: `${powerName(m)} allied to ${powerName(c)} (Minor Powers tab)` });
   });
   const gv = S.game.game_variables || {};
+  // 20.1: since Muley Hacén Seizes Zahara the Nasrids and Spain are at war for good; the server reads
+  // it from the event (diplomacy.zahara_war), also where nobody turned the counter to its war side
+  if (gv.muley_hacen_zahara && !gv.nasrids_surrender && !S.markers.some(m => m.type === 'allied' && /^dip\.(nasrid\.spain|spain\.nasrid)$/.test(m.space || ''))) {
+    out.push({ kind: 'piece', type: 'allied', face: 'back', space: 'dip.nasrid.spain', derived: true, solid: true, title: 'At war since Muley Hacén Seizes Zahara (20.1)' });
+  }
   const alcT = gv.alcacovas_turn;
   if (gv.peace_alcacovas && (alcT == null || turnNow() <= alcT + 1)) {
     const free = [1, 2, 3, 4].map(i => 'treaty.' + i).find(id => !S.markers.some(m => m.space === id)) || 'treaty.1';
@@ -2956,6 +2964,8 @@ function dipCell(id) {
     h += `${boardImg(here, 34)} <strong>${war ? 'At war' : 'Allied'}</strong>`;
     if (freeEdit()) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipflip">${war ? '🤝 Make it an alliance' : '⚔ Make it war'}</button>
       <button class="btn-ghost btn-sm" data-bact="dipdel">✕ Remove</button></span>`;
+  } else if (derived && derived.face === 'back') {
+    h += `${boardImg(derived, 34)} <strong>At war</strong> <span class="text-muted text-xs">since Muley Hacén Seizes Zahara, for the rest of the game (20.1)</span>`;
   } else if (derived) {
     h += `${boardImg(derived, 34)} <strong>Allied</strong> <span class="text-muted text-xs">set on the Minor Powers tab (its Control)</span>`;
     if (freeEdit()) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War instead</button></span>`;
@@ -3014,15 +3024,15 @@ function weddingTools(ro) {
         ${!freeEdit() ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="1" ${cp >= 5 || (b === 'john' && cp >= 1) ? 'disabled' : ''}>＋</button>`}
         <span class="text-muted text-xs">(+${dowryMod(b, cp)})</span>
         ${ro ? '' : alc ? `<button class="btn-primary btn-sm" data-bact="alcacovas">Alcaçovas: married now (1 VP)</button>`
-          : `<button class="btn-primary btn-sm" data-bact="wed" data-b="${b}" ${cp < 1 ? 'disabled title="Promote the marriage first (at least 1 CP of dowry)"' : ''}>🎲 Resolve</button>`}</span></div>`;
+          : `<button class="btn-primary btn-sm" data-bact="wed" data-b="${b}" ${cp < 1 ? 'disabled title="Promote the marriage first (at least 1 CP of dowry)"' : +w.rolled[b] === t ? 'disabled title="This wedding was rolled this turn: postponed until the next (19.1)"' : ''}>${+w.rolled[b] === t ? 'rolled this turn' : '🎲 Resolve'}</button>`}</span></div>`;
   }).join('');
-  const atRisk = Object.keys(DEATH).filter(k => royalAlive(k) && DEATH[k][t]);
+  const atRisk = Object.keys(DEATH).filter(k => royalAlive(k) && (DEATH[k][t] || t >= 7));
   const deathDone = w.deathTurns.includes(t);
   const houses = alliedHouses(), all3 = houses.size === 3;
   return `<div class="tm-tool"><div class="tm-tool-head">Royal weddings (19): 2D6 + dowry, 9 or more marries them (1 VP to Spain)</div>${rows}
     <div class="tm-row"><span class="tm-lbl">Death table, Turn ${t}</span>${atRisk.length
-      ? `<span class="text-xs">${atRisk.map(k => `${ESC(royalName(k))} (${DEATH[k][t][0] === DEATH[k][t][1] ? DEATH[k][t][0] : DEATH[k][t].join('–')})`).join(', ')}</span>
-         ${ro ? '' : `<button class="btn-secondary btn-sm" data-bact="death" ${deathDone ? 'disabled' : ''}>${deathDone ? 'rolled this turn' : '🎲 Roll for them'}</button>`}`
+      ? `<span class="text-xs">${atRisk.map(k => `${ESC(royalName(k))} (${!DEATH[k][t] ? 'dies' : DEATH[k][t][0] === DEATH[k][t][1] ? DEATH[k][t][0] : DEATH[k][t].join('–')})`).join(', ')}</span>
+         ${ro ? '' : `<button class="btn-secondary btn-sm" data-bact="death" ${deathDone ? 'disabled' : ''}>${deathDone ? 'rolled this turn' : t >= 7 ? '✝ They die' : '🎲 Roll for them'}</button>`}`
       : '<span class="text-muted text-xs">nobody at risk this turn</span>'}</div>
     <div class="tm-row"><span class="tm-lbl">France isolated (19.2)</span><span class="text-xs">${houses.size} of 3 dynastic alliances${houses.size ? ` (${[...houses].map(h => HOUSE_NAME[h]).join(', ')})` : ''}</span>
       ${all3 && !ro ? `<button class="btn-secondary btn-sm" data-bact="isolated" ${w.isolated.includes(t) ? 'disabled' : ''}>${w.isolated.includes(t) ? 'awarded this turn' : '+1 VP to Spain'}</button>` : ''}</div></div>`;
@@ -3034,7 +3044,7 @@ async function weddingAction(action, bride) {
   const r = await S.ctx.api.tmWeddings(S.game.id, { action, bride: bride || null }, S.ctx.faction());
   S.ctx.reload();
   if (action === 'wedding') bmsg(`${r.dice[0]}+${r.dice[1]} +${r.mod} = <strong>${r.total}</strong>: ${r.married ? 'married, 1 VP to Spain.' : 'marriage postponed; the dowry stays.'}`);
-  else if (action === 'death') bmsg(r.rolls.map(x => `${ESC(x.name)}: ${x.die}, <strong>${x.dies ? 'dies' : 'lives'}</strong>`).join(' · '));
+  else if (action === 'death') bmsg(r.rolls.map(x => `${ESC(x.name)}: ${x.die == null ? '' : `${x.die}, `}<strong>${x.dies ? 'dies' : 'lives'}</strong>`).join(' · '));
 }
 function wireBoardSide(box) {
   box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { _sel = S.markers[+b.dataset.pick]; S.pctrl.select(_sel); renderBoardSide(); }));
@@ -3419,6 +3429,7 @@ function frenchHolds(id) {
 // Foix-Navarre: 3 after taking Pamplona by assault, 5 when allied with Navarre (20.7)
 function nobleLevel(h) {
   if (h === 'navarre' && S.vars.minors.cur.navarre.control === 'france') return 5;
+  if (h === 'navarre' && controllerOf('pamplona') === 'france') return 3;
   const m = S.markers.find(x => x.kind === 'piece' && x.type === 'noble_' + h);
   const k = /^noble\.\w+\.(\d)$/.exec(m?.space || '');
   return k ? +k[1] : 0;
@@ -3440,7 +3451,7 @@ function drawChecks(pl, t) {
   return out;
 }
 function derivedCardMarkers(pl) {
-  const gv = S.game.game_variables || {}, busy = (id) => S.markers.some(m => m.space === id), out = [];
+  const gv = S.game.game_variables || {}, busy = warOn, out = [];
   const lost = (keys, who) => keys.filter(k => inPlay(spaceOf(k)) && !heldBy(who, k)).map(k => spaceOf(k).name);
   if (pl === 'muslim') {
     if (gv.gibraltar_before_zahara || gv.gibraltar_controlled_by_nasrids) out.push({ sign: 1, note: 'Gibraltar taken before Zahara (permanent)' });
@@ -3592,10 +3603,11 @@ function surrenderBlock(p, gv, ro) {
   // the server asks it with the event's form (22.1); this notice is for a game already in it, or done by hand
   if (p === 'muslim' && gv.tm_nasrid_evacuation && gv.tm_event?.nid !== 'TM-001/surrender') {
     const ev = gv.tm_nasrid_evacuation, mk = (ev.morisco_keys || []).map(k => spaceOf(k)?.name || k);
-    const keys = ['fez', 'marrakech', 'tangier', 'tlemcen'].filter(k => playerOf(controllerOf(k)) === 'muslim');
-    h += `<div class="tm-surrender todo"><strong>Nasrid surrender, your step:</strong> on the map, move up to four Nasrid land units (regulars or cavalry) to a North African home key, then confirm. Boabdil goes to that key (unless he is a captive); every other Nasrid unit leaves the game.
+    const naKeys = ['fez', 'marrakech', 'tangier', 'tlemcen', ...(gv.algiers_regency ? ['algiers'] : [])];   // Algiers: 20.2
+    const keys = naKeys.filter(k => playerOf(controllerOf(k)) === 'muslim');
+    h += `<div class="tm-surrender todo"><strong>Nasrid surrender, your step:</strong> on the map, move up to four Nasrid land units (regulars or cavalry) to one friendly North African home key, then confirm. Boabdil goes to that key (unless he is a captive); every other Nasrid unit leaves the game.
       ${mk.length ? `<div style="margin-top:.25rem">${ESC(mk.join(' and '))} ${mk.length > 1 ? 'were' : 'was'} still Nasrid: place up to two Morisco regulars there and apply steps a, b and c of the Morisco Uprising (20.1).</div>` : ''}
-      ${ro ? '' : `<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center"><select class="tm-evac-key">${(keys.length ? keys : ['fez', 'marrakech', 'tangier', 'tlemcen']).map(k => `<option value="${k}">${ESC(spaceOf(k)?.name || k)}</option>`).join('')}</select><button class="btn-primary btn-sm tm-evac-go">Confirm the evacuation</button></div>`}</div>`;
+      ${ro ? '' : `<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center"><select class="tm-evac-key">${(keys.length ? keys : naKeys.slice(0, 4)).map(k => `<option value="${k}">${ESC(spaceOf(k)?.name || k)}</option>`).join('')}</select><button class="btn-primary btn-sm tm-evac-go">Confirm the evacuation</button></div>`}</div>`;
   }
   if (p === 'spain' && !gv.nasrids_surrender && nasridDeclarable()) {
     const ch = gv.tm_nasrid_choice, now = ch && ch.turn === turnNow();
@@ -3614,7 +3626,7 @@ function wireSurrenders(wrap) {
   }));
   wrap.querySelectorAll('.tm-evac-go').forEach(b => b.addEventListener('click', async () => {
     const key = wrap.querySelector('.tm-evac-key')?.value;
-    if (!key || !confirm(`Every Nasrid unit outside the North African home keys leaves the game, and Boabdil goes to ${spaceOf(key)?.name || key}. Confirm?`)) return;
+    if (!key || !confirm(`Every Nasrid unit but the regulars and cavalry in that key leaves the game, and Boabdil goes to ${spaceOf(key)?.name || key}. Confirm?`)) return;
     if (S.dirty) { alert('Your last moves on the map are still being saved: try again in a moment.'); return; }
     b.disabled = true;
     try { await S.ctx.api.tmNasridEvacuation(S.game.id, key); S.ctx.reload(); }
@@ -4011,6 +4023,7 @@ function assaultReady(x) {
   const turn = S.game.current_turn || 1, imp = (S.game.game_variables || {}).tm_impulse;
   if (!imp || imp.turn !== turn) return true;
   const n = (imp.log || []).filter(e => e.player === x.besieger && ['ops', 'event', 'pass'].includes(e.kind)).length;
+  if ((S.game.game_variables || {}).peace_alcacovas && (x.powers || []).length && x.powers.every(p => p === 'beltranejos')) return true;   // 20.4: the server judges
   return !(x.turn === turn && n <= (x.since_impulse || 0)) && !(x.assault_turn === turn && (x.assaults || []).includes(n));
 }
 const DIALOG_ACTIONS = {
@@ -4508,7 +4521,7 @@ function renderImpulse() {
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
   if (!ro && me === 'france' && S.ctx.senlis && (st.current === me || (last && last.kind !== 'pass' && last.player === me))
       && !ffl.senlis && (S.game.current_turn || 1) >= 3
-      && !(gv.tm_markers || []).some(m => m.kind === 'unit' && (m.space === 'war_burgundy' || m.space === 'war_brittany'))) {
+      && !warOn('war_burgundy') && !warOn('war_brittany')) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-senlis="1" title="21.7: France extends its impulse to sign it">✒ Sign the Treaty of Senlis…</button></div>`;
   }
   if (!ro && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && (st.current === me || (last && last.kind !== 'pass' && last.player === me))) {

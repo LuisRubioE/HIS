@@ -110,6 +110,9 @@ def mesta_problem(gv: dict, turn: int) -> Optional[str]:
         return "The extra Mesta roll is taken once a turn (20.9)"
     if brittany_militia(gv) < 2:
         return "Castile must support the War in Brittany with at least two militias (20.9)"
+    from .foreign_war import independents_left
+    if not independents_left(gv, BRITTANY):
+        return "The War in Brittany is over: no Breton unit is left (20.9)"
     if not any(m.get("kind") == "mesta" for m in gv.get("tm_markers") or []):
         return "No Mesta marker on the map"
     return None

@@ -37,9 +37,10 @@ def maximilian_cities(gv: dict) -> tuple:
 
 
 def in_foreign_war(gv: dict) -> list:
-    """France's Foreign Wars against Burgundy or Brittany going on (units on the card)."""
-    return [w for w in WARS if any(m.get("space") == w and m.get("kind") == "unit"
-                                   for m in (gv.get("tm_markers") or []) if isinstance(m, dict))]
+    """France's Foreign Wars against Burgundy or Brittany going on: over once no independent
+    unit is left on the card (20.9), whatever Castilian militia outlived the Bretons there."""
+    from .foreign_war import independents_left
+    return [w for w in WARS if independents_left(gv, w)]
 
 
 def senlis_cost(gv: dict) -> bool:

@@ -81,6 +81,7 @@ def test_two_cp_give_the_great_captain_two_dice():
 
 def test_muslim_victory_home_as_corsairs_with_kemal_and_2_vp():
     port = FakeHands(_gv(), dice=[1] * 5 + [6] * 8)                        # 8 hits: 4 sinks, both Christians gone
+    port.turn = lambda: 5                                                  # the card's turn: the Berber Sultanates are in play
     OV.setup(port, "spain")
     form = OV.fight(port, "muslim", cp=1)
     assert form["who"] == "muslim" and form["data"]["step"] == "ov_end"

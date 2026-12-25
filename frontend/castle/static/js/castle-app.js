@@ -11475,7 +11475,7 @@ function _formatLogEntryText(e) {
       if (d.action === 'wedding') return `${d.bride_name} and ${d.suitor_name}: ${d.dice[0]}+${d.dice[1]} +${d.mod} dowry = ${d.total}: `
         + (d.married ? `married; 1 VP to Spain, dynastic alliance with ${d.house_name}` : 'marriage postponed (the dowry stays)');
       if (d.action === 'alcacovas') return 'Peace of Alcaçovas: Isabella of Asturias and Afonso of Portugal married at once; 1 VP to Spain';
-      if (d.action === 'death') return `Death table, Turn ${d.turn}: ` + (d.rolls || []).map(r => `${r.name} ${r.die} ${r.dies ? '✝ dies' : 'lives'}`).join(', ')
+      if (d.action === 'death') return `Death table, Turn ${d.turn}: ` + (d.rolls || []).map(r => `${r.name}${r.die == null ? '' : ` ${r.die}`} ${r.dies ? '✝ dies' : 'lives'}`).join(', ')
         + ((d.dowry_lost || []).length ? ` (dowry lost: ${d.dowry_lost.map(b => b.replace(/^\w/, c => c.toUpperCase())).join(', ')})` : '');
       if (d.action === 'isolated') return `France isolated: all three dynastic alliances in place; 1 VP to Spain (Turn ${d.turn})`;
       return 'Royal weddings';
@@ -13625,7 +13625,8 @@ async function openBarcelonaModal(game, mode) {
 function _tmSenlisOpen(game) {
   const gv = game.game_variables || {};
   const signed = !!((((gv.tm_vp || {}).flags || {}).france || {}).senlis);
-  const war = (gv.tm_markers || []).some(m => m.kind === 'unit' && (m.space === 'war_burgundy' || m.space === 'war_brittany'));
+  const war = (gv.tm_markers || []).some(m => m.kind === 'unit' && (m.space === 'war_burgundy' || m.space === 'war_brittany')
+    && /^independent\./.test(m.ctype || ''));                 // 20.9: over once no independent unit is left
   return !signed && !war && (game.current_turn || 1) >= 3;
 }
 

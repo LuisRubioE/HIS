@@ -61,6 +61,35 @@ def independents_left(gv: dict, box: str) -> int:
     return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, box).items() if q in E.INDEPENDENT_POWERS)
 
 
+def card_move_problem(gv: dict, frm: str, to: str, picks: list) -> Optional[str]:
+    """20.9, a player's own move onto or off a Foreign War card, or None. Units join a war
+    when it begins or are built on it (up to its limit), and none goes home while an
+    independent unit is left; the war's power may add an army leader at any time."""
+    from . import ov_war as OV
+    if OV.BOX in (frm, to) and OV.state(gv):
+        return "The server sets the pieces of the Ottoman-Venetian War on its card and takes them home when it ends (20.9)"
+    units = any(p.get("cls") for p in picks)
+    w = WARS.get(frm)
+    if w and units and independents_left(gv, frm):
+        return f"{w['label']}: no unit leaves the card until every independent unit there is eliminated (20.9)"
+    w = WARS.get(to)
+    if not w:
+        return None
+    if units:
+        return (f"{w['label']}: units go onto the card when the war begins, or are built there with your CP; "
+                "only an army leader may be added by a move (20.9)")
+    leaders = _d_leaders()
+    ids = [(p.get("item") or {}).get("id") for p in picks]
+    if not independents_left(gv, to) or any((leaders.get(i) or {}).get("power") != w["power"] or (leaders.get(i) or {}).get("naval")
+                                            for i in ids):
+        return f"{w['label']}: only an army leader of {mv.power_name(w['power'])} may be added, while the war goes on (20.9)"
+    return None
+
+
+def _d_leaders() -> dict:
+    return de._tm_board_def()["leaders"]
+
+
 def start(port, box: str, player: str, home: Optional[str] = None) -> dict:
     gv = port.gv()
     if E.state(gv):
