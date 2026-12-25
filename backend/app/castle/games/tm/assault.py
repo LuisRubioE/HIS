@@ -41,6 +41,7 @@ The sequence (15.1 steps 2-10), in game_variables.tm_engagement like a move:
              and naval leaders to the Turn Track; failure: the siege holds if
              the besiegers still outnumber those inside, else it is broken
              (sieges.py); attackers all gone: their leaders displaced (12.5);
+  a_control  a mixed formation took it: the attacker chooses whose marker (20.8);
   a_sack     Sack (56): the attacker, after taking the space.
 """
 import copy
@@ -83,7 +84,9 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     of the power or an ally (or a port it controls in the Canaries) through
     friendly-controlled spaces free of enemy units, unrest and plague (the
     target excepted); Sea Zones count if each holds a friendly naval unit and
-    is entered through a friendly-controlled port."""
+    is entered through a friendly-controlled port, the straits and Seville's river
+    being open to these powers (2.4, 16.8)."""
+    from . import movecheck as C
     d = de._tm_board_def()
     b = E.board(gv, turn)
     ms = E._ms(gv)
@@ -94,18 +97,22 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     friendly_ship = {m.get("space") for m in ms if m.get("kind") == "unit"
                      and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
                      and any(_navy(E._power(m)) == _navy(p) or E.friendly(gv, p, E._power(m)) for p in powers)}
+    # 20.1: with a Nasrid control marker, "it does not serve as a Nasrid home space"
+    lost = {m.get("space") for m in ms if m.get("kind") == "control" and m.get("power") == "nasrid"}
     homes = [sid for sid, s in d["spaces"].items() if b.in_play(sid) and mine(b.controller(sid))
-             and (s.get("type") in ("key", "fortified", "strategic"))
-             and any(h and (h == p or E.friendly(gv, p, h) or (h in SPANISH and p in SPANISH)) for p in powers
-                     for h in (s.get("home"), s.get("home2")))]
+             and (s.get("type") == "strategic" or E.fortified(gv, sid))
+             and any(h == p or E.friendly(gv, p, h) or (h in SPANISH and p in SPANISH) for p in powers
+                     for h in E.home_of(gv, sid) - ({"nasrid"} if sid in lost else set()))]
     homes += [sid for sid, s in d["spaces"].items() if s.get("zone") == SG.CANARIES and s.get("ports") and mine(b.controller(sid))]
     sea_adj: Dict[str, set] = {}
     for a in de._tm_board_def().get("seaAdjacency") or mv.raw().get("seaAdjacency") or []:
+        if a.get("border") == "conditional" and not C.strait_open(gv, turn, a["a"], a["b"], powers):
+            continue
         sea_adj.setdefault(a["a"], set()).add(a["b"])
         sea_adj.setdefault(a["b"], set()).add(a["a"])
 
     def passable(sid):
-        return sid in d["spaces"] and mine(b.controller(sid)) and sid not in enemy_here and sid not in blocked
+        return sid in d["spaces"] and b.in_play(sid) and mine(b.controller(sid)) and sid not in enemy_here and sid not in blocked
 
     # the space a path starts from is on the path too: free of unrest, plague and enemies (12.1)
     homes = [h for h in homes if passable(h) or h == target]
@@ -116,10 +123,10 @@ def has_loc(gv, turn, powers, target: str) -> bool:
         if x == target:
             return True
         if x in d["spaces"]:
-            nxt = list(E.neighbours(x)) + [z for z in (d["spaces"][x].get("ports") or []) if z in friendly_ship]
+            nxt = list(E.neighbours(x)) + [z for z in C.port_seas(gv, turn, x, powers) if z in friendly_ship]
         else:                                          # a Sea Zone holding a friendly ship
             nxt = [z for z in sea_adj.get(x, ()) if z in friendly_ship]
-            nxt += [s for s, sp_ in d["spaces"].items() if x in (sp_.get("ports") or [])]
+            nxt += [s for s in d["spaces"] if x in C.port_seas(gv, turn, s, powers)]
         for y in nxt:
             if y in seen:
                 continue
@@ -463,6 +470,11 @@ def _result(port, st: dict) -> dict:
         port.log("tm_assault_treachery", {"id": st["id"], "place": mv.place_name(sid), "eliminated": sum(int(m.get("v") or 1) for m in gone)})
         success = True
     if success:
+        gain = _may_gain(gv, st)
+        if len(gain) > 1 and not st.get("control_to"):       # the player chooses the marker (12.2, 20.8)
+            st["step"], st["waiting"] = "a_control", [b["att"]["player"]]
+            st["pending"] = {"ask": "control", "powers": [{"value": q, "label": mv.power_name(q)} for q in gain]}
+            return st
         gv, info = _take(gv, st)
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_assault_result", dict({"id": st["id"], "place": mv.place_name(sid), "success": True}, **info))
@@ -488,6 +500,22 @@ def _result(port, st: dict) -> dict:
     return st
 
 
+def _may_gain(gv: dict, st: dict) -> List[str]:
+    """The powers whose control marker the attacker may place on taking the space: those of
+    his own units left in the formation (12.2; "a French or Catalan control marker as desired
+    by the French player", 20.8). One Spain: the same marker."""
+    if st.get("maximilian"):
+        return []
+    units, _l = E.picked(gv, st["to"], st["picks"])
+    out: List[str] = []
+    for q in sorted({E._power(m) for m in units}):
+        if E.player_of(q) == st["battle"]["att"]["player"]:
+            q = E.control_for(gv, q, st["to"])
+            if q not in out and not (q in SPANISH and set(out) & set(SPANISH)):
+                out.append(q)
+    return out
+
+
 def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
     """A successful assault: control, captured leaders, the defender's ships away."""
     d = de._tm_board_def()
@@ -501,8 +529,7 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
         by_power[E._power(m)] = by_power.get(E._power(m), 0) + int(m.get("v") or 0)
     power = max(sorted(by_power), key=lambda p: by_power[p]) if by_power else b["att"]["powers"][0]
     b["prev_owner"] = E.player_of(E.board(gv, st["turn"]).controller(sid))     # for Sack
-    if power == "morisco":
-        power = "nasrid"                                  # 20.1: a Nasrid control marker
+    power = st.get("control_to") or E.control_for(gv, power, sid)   # 20.8: chosen; 20.1, 9.4: whose marker
     from . import papal_front as PF
     if PF.may_control(gv, st.get("mover") or E.player_of(power), sid):
         de._tm_set_control(ms, d, sid, power)
@@ -660,6 +687,12 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if why:
             raise E.Refused("Not these losses: " + why)
         B._take(port, st, lo, picks, auto=False)
+        return st
+    if step == "a_control":
+        if action != "control" or data.get("power") not in [x["value"] for x in ctx.get("powers") or []]:
+            raise E.Refused("Choose which of your powers gains control of the space (12.2, 20.8)")
+        st["control_to"] = data["power"]
+        st["step"], st["waiting"], st["pending"] = "a_result", [], None
         return st
     raise E.Refused("Nothing to answer at this step")
 

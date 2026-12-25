@@ -548,13 +548,14 @@ def count_for(state: Optional[dict], turn: int, player: str, extra: bool = False
     return sum(1 for e in state.get("log") or [] if e.get("player") == player and e.get("kind") in kinds)
 
 
-def mark_lost(state: Optional[dict], turn: int, space: str, powers, units: int) -> Optional[dict]:
-    """A formation that lost a field battle in this impulse, where it ended up (13.1, 13.3)."""
+def mark_lost(state: Optional[dict], turn: int, space: str, powers, units: int, leaders=()) -> Optional[dict]:
+    """A formation that lost a field battle in this impulse, where it ended up (13.1, 13.3), and its army leaders."""
     if not state or state.get("turn") != turn or not space or units <= 0:
         return state
     st = dict(state)
     st["lost"] = [x for x in (st.get("lost") or []) if x.get("n") == st.get("n")] + [
-        {"n": st.get("n"), "space": space, "powers": sorted(set(powers)), "units": int(units)}]
+        {"n": st.get("n"), "space": space, "powers": sorted(set(powers)), "units": int(units),
+         **({"leaders": sorted(leaders)} if leaders else {})}]
     return st
 
 
@@ -564,6 +565,13 @@ def lost_here(state: Optional[dict], turn: int, space: str, powers) -> int:
         return 0
     return sum(int(x.get("units") or 0) for x in state.get("lost") or []
                if x.get("n") == state.get("n") and x.get("space") == space and set(x.get("powers") or []) & set(powers))
+
+
+def lost_leaders(state: Optional[dict], turn: int) -> List[str]:
+    """The army leaders of the formations that lost a field battle earlier in this impulse (13.1)."""
+    if not state or state.get("turn") != turn:
+        return []
+    return [i for x in state.get("lost") or [] if x.get("n") == state.get("n") for i in x.get("leaders") or []]
 
 
 # ── the action menu (games/tm/actions.py): what is left, what an action costs ──

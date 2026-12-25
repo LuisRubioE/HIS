@@ -5225,7 +5225,8 @@ def _nearest(gv, turn: int, start: str, ok) -> Optional[str]:
 
 def displace(gv, turn: int, sid: str, powers) -> List[str]:
     """In place: the units and leaders of these powers in sid go to the nearest fortified space (or home key)
-    their power controls; naval ones to the nearest port it controls. Those with nowhere to go stay, and are said."""
+    their own power controls (12.5; one Spain), or, if it has none, another power of their player; naval ones to
+    the nearest port. Those with nowhere to go stay, and are said."""
     d = de._tm_board_def()
     b = _board(gv, turn)
     out = []
@@ -5237,14 +5238,16 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
                 (m.get("kind") == "leader" and (d["leaders"].get(m.get("id")) or {}).get("naval"))
         pl = E.player_of(p)
 
+        def own(x, p=p, pl=pl):
+            return b.controller(x) == ("nasrid" if p == "morisco" else p) or (pl == "spain" and b.player_of(b.controller(x)) == "spain")
+
         def mine(x, p=p, pl=pl):
-            c = b.controller(x)
-            return c == p or (pl is not None and b.player_of(c) == pl)
+            return own(x) or (pl is not None and b.player_of(b.controller(x)) == pl)
         if naval:
-            ok = lambda x: is_port(x) and mine(x)
+            ok = is_port
         else:
-            ok = lambda x: mine(x) and (E.fortified(gv, x) or (d["spaces"][x].get("type") == "key" and d["spaces"][x].get("home")))
-        to = _nearest(gv, turn, sid, ok)
+            ok = lambda x: E.fortified(gv, x) or (d["spaces"][x].get("type") == "key" and d["spaces"][x].get("home"))
+        to = _nearest(gv, turn, sid, lambda x: ok(x) and own(x)) or _nearest(gv, turn, sid, lambda x: ok(x) and mine(x))
         what = (d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")) if m.get("kind") == "leader" \
             else mv.cls_short(sp_cls(m), int(m.get("v") or 1))
         if to:

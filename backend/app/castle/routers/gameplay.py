@@ -2123,6 +2123,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
                               "lost": tm_eng.describe(gv, data.from_, losses) if losses else None,
                               "leaders": r["leaders_out"], "auto": True})
         if not tm_plague.units_of(left) and not tm_plague.leaders_of(left):
+            _tm_charge_move(db, game, current_user, gv, chk, data)      # 13.1 step 3: the CP were spent all the same
             db.commit()
             return {"text": "nobody left to move: lost to the Plague", "plague": r}
         data = data.model_copy(update={"picks": left})
@@ -2189,7 +2190,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     powers = tm_eng.mover_powers(data.picks)
     player = tm_eng.mover_player(gv, data.picks)
     held = tm_sieges.sieges(gv).get(data.from_)
-    if held and any(q in tm_sieges.inside_powers(gv, data.from_, held["powers"]) for q in powers) \
+    if chk is None and held and any(q in tm_sieges.inside_powers(gv, data.from_, held["powers"]) for q in powers) \
             and any(tm_moves.pick_cat(p) == "land" for p in data.picks):
         res["warning"] = "units under siege may not move until the siege is broken (15)"
     if chk:
@@ -2256,6 +2257,15 @@ def tm_engagement(
                            body.data or {}, by_moderator=mod)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
+    if body.action == "on" and st.get("step") == "done" and (body.data or {}).get("to"):
+        # 13.4: "continue movement into an adjacent space": the move, with its CP, checks and answers;
+        # refused, nothing is kept and the formation still has to choose
+        onward = _TmMoveIn(**{"from": st["to"], "to": body.data["to"], "picks": st["picks"]})
+        try:
+            return _tm_move_impl(game_id, onward, db, current_user)
+        except HTTPException:
+            db.rollback()
+            raise
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     from ..games.tm.windows import public as _public
@@ -3015,6 +3025,8 @@ def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Q
         tm_plague.check_losses(pend["picks"], body.losses, pend["hits"])
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
+    whole = _TmMoveIn(**{"from": pend["from"], "to": pend["to"], "picks": pend["picks"]})
+    chk = _tm_move_check(db, game, current_user, gv, pend["from"], pend["to"], pend["picks"])
     gv2, left = tm_plague.apply(gv, pend["from"], pend["picks"], body.losses, pend.get("leaders_out") or [])
     gv2 = dict(gv2)
     gv2.pop("tm_plague", None)
@@ -3024,6 +3036,7 @@ def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Q
                       "lost": tm_eng.describe(gv, pend["from"], body.losses), "leaders": pend.get("leaders_out") or [],
                       "auto": False})
     if not tm_plague.units_of(left) and not tm_plague.leaders_of(left):
+        _tm_charge_move(db, game, current_user, gv, chk, whole)         # 13.1 step 3: the CP were spent all the same
         db.commit()
         return {"text": "nobody left to move: lost to the Plague"}
     return _tm_move_impl(game_id, _TmMoveIn(**{"from": pend["from"], "to": pend["to"], "picks": left}), db, current_user,
@@ -3179,6 +3192,7 @@ def tm_siege_begin(
 class _TmActionIn(BaseModel):
     action: str
     choice: str
+    power: Optional[str] = None       # Control: which of the player's powers gains it, if more than one may (12.2)
 
 
 def _tm_actor(game, current_user, faction):
@@ -4516,7 +4530,7 @@ def tm_actions_do(
     drew = []                             # a draw at random may not be undone (the owner, 11 Dec 2026)
     try:
         rng = deck_engine.rng_for(db, game)
-        new_gv, rep = tm_actions.execute(gv, turn, player, body.action, body.choice,
+        new_gv, rep = tm_actions.execute(gv, turn, player, body.action, body.choice, power=body.power,
                                          pick=lambda xs: drew.append(1) or rng.choice(sorted(xs), why="TM 17.4 a Nao drawn from the force pool"))
     except tm_actions.Refused as e:
         raise HTTPException(400, str(e))

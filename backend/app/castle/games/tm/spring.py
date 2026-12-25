@@ -228,9 +228,12 @@ _NO_COMBINE = {"ferdinand", "ferdinand_aragon", "gran_capitan"}   # Ferdinand an
 
 
 def formation_limit(leaders: list, units: list) -> tuple:
-    """(max land units, cavalry bonus) per 5.0."""
+    """(max land units, cavalry bonus) per 5.0. Ferdinand's red side "can only command Aragonese
+    units" (20.5): with Castilian units in the formation he adds nothing."""
     d = _d()
-    ls = [(int((d["leaders"].get(l.get("id")) or {}).get("command") or 0), l.get("id")) for l in leaders]
+    red = any((d["catalog"].get(m.get("ctype")) or {}).get("power") == "castile" for m in units)
+    ls = [(int((d["leaders"].get(l.get("id")) or {}).get("command") or 0), l.get("id")) for l in leaders
+          if not (red and l.get("id") == "ferdinand_aragon")]
     if not ls:
         return 4, 0
     if len(ls) == 1:
