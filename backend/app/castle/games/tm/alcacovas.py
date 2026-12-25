@@ -100,7 +100,7 @@ def _displace(gv: dict, turn: int, sid: str, power: str, home_of) -> List[str]:
     from . import events as EV
     d = de._tm_board_def()
     b = _board(gv, turn)
-    out = []
+    out, went = [], []
     for m in [m for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader")]:
         if _power(m) != power:
             continue
@@ -111,14 +111,17 @@ def _displace(gv: dict, turn: int, sid: str, power: str, home_of) -> List[str]:
         else:
             ok = lambda x: home_of(b.controller(x)) and (
                 E.fortified(gv, x) or (d["spaces"][x].get("type") == "key" and d["spaces"][x].get("home")))
-        to = EV._nearest(gv, turn, sid, ok)
+        hits = EV._nearest_all(gv, turn, sid, ok)
+        to = hits[0] if hits else None
         what = (d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")) if m.get("kind") == "leader" \
             else mv.cls_short(EV.sp_cls(m), int(m.get("v") or 1))
         if to:
+            went.append((m, power, bool(naval), hits))
             m["space"] = to
             out.append(f"{what} to {mv.place_name(to)}")
         else:
             out.append(f"{what} has nowhere to go (stays in {mv.place_name(sid)})")
+    EV.ask_displaced(gv, turn, sid, went)
     return out
 
 

@@ -602,34 +602,25 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
 
 
 def displace(gv: dict, turn: int, leader_ids: list, powers) -> Tuple[dict, dict]:
-    """12.5: to the nearest fortified space controlled by their power (counting Sea Zones as spaces)."""
+    """12.5: to the nearest fortified space controlled by their power (counting Sea Zones as spaces); their
+    owner may choose another as near, or a controlled home key (events.ask_displaced)."""
+    from . import events as EV
     d = de._tm_board_def()
     b = E.board(gv, turn)
     gv = copy.deepcopy(gv)
-    out = {}
+    out, went = {}, {}
     for m in gv.get("tm_markers") or []:
         if m.get("kind") != "leader" or m.get("id") not in leader_ids:
             continue
         p = (d["leaders"].get(m.get("id")) or {}).get("power")
         start = m.get("space")
-        seen, q, best = {start}, deque([(start, 0)]), None
-        while q:
-            x, k = q.popleft()
-            if x != start and x in d["spaces"] and b.controller(x) == p and E.fortified(gv, x):
-                best = x
-                break
-            nxt = list(E.neighbours(x)) if x in d["spaces"] else []
-            if x in d["spaces"]:
-                nxt += d["spaces"][x].get("ports") or []
-            else:
-                nxt += [s for s, sp_ in d["spaces"].items() if x in (sp_.get("ports") or [])]
-            for y in sorted(nxt):
-                if y not in seen:
-                    seen.add(y)
-                    q.append((y, k + 1))
-        if best:
-            m["space"] = best
-            out[(d["leaders"].get(m.get("id")) or {}).get("name", m.get("id"))] = mv.place_name(best)
+        hits = EV._nearest_all(gv, turn, start, lambda x: b.controller(x) == p and E.fortified(gv, x))
+        if hits:
+            m["space"] = hits[0]
+            went.setdefault(start, []).append((m, p, False, hits))
+            out[(d["leaders"].get(m.get("id")) or {}).get("name", m.get("id"))] = mv.place_name(hits[0])
+    for start, rows in went.items():
+        EV.ask_displaced(gv, turn, start, rows)
     return gv, out
 
 

@@ -1147,7 +1147,11 @@ def test_the_desert_and_the_renaissance():
     p = EV.answer(port, "spain", {"option": "formation"})
     EV.answer(port, "spain", {"units": [o["value"] for o in _field_of(p, "units")["options"]][:3]})
     assert _n(port, inland, "portugal") == 1 and port.cps == [("spain", 2)]
-    port = FakeHands(_gv())
+    gv = _gv()
+    for h in ("bourbon", "orleans", "anjou"):
+        while EV.noble_level(gv, h) < 1:
+            EV.shift_noble(gv, h, 1)
+    port = FakeHands(gv)
     p = _play(port, "TM-080", "spain")
     assert p["asks"] == "france" and port.drawn == [("spain", "main")]
     EV.answer(port, "france", {"shift": "yes", "houses": ["bourbon", "orleans", "anjou"]})

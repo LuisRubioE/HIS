@@ -1880,7 +1880,7 @@ Los estados guardados sin los campos nuevos (`met`, `defence`) se cargan igual q
 ## 67. TM: preguntas para la mesa (24 de diciembre)
 
 Salieron al jugar partidas enteras. Entre paréntesis, lo que hacía CASTLE al escribirlas.
-Contestadas en la sección 70: 11 y 12. Las demás siguen abiertas.
+Contestadas en la sección 70: 11 y 12; en la 71: 2, 9, 10, 13 (la primera mitad) y 14. Las demás siguen abiertas.
 
 1. Tras la Paz de Alcaçovas, ¿pueden los Beltranejos hacer un despliegue de Primavera (20.4)? (No.)
 2. Al comparar cartas y recursos para un robo al azar (6.3), ¿cuentan las Home cards como cartas? (No.)
@@ -2219,7 +2219,7 @@ el moderador pasa a una mano no se revela, porque su movimiento es una correcci�
 ## 69. TM: preguntas de la auditoría para la mesa (25 de diciembre)
 
 Se suman a las de la sección 67. Entre paréntesis, lo que hacía CASTLE al escribirlas. Contestadas en la sección 70: 1 a 5,
-10 a 12, 15, 16, 18, 21 y 24. Las demás siguen abiertas.
+10 a 12, 15, 16, 18, 21 y 24; en la 71: 6, 7, 9, 14, 17, 20, 27 y 28. Las demás siguen abiertas.
 
 1. CARDS-8: con las guerras de Borgoña y de Bretaña activas, ¿pierde Francia una carta o dos (20.9)? (Una.)
 2. CARDS-9: ¿se suman la carta que el musulmán roba por el Papado inactivo y la que roba por tener Roma? (No: una.)
@@ -2288,3 +2288,38 @@ Con ellas se cierran los flecos de la sección 68:
 
 Las partidas guardadas siguen valiendo: `tm_wet` es nuevo y opcional, y un formulario de TM-101 abierto antes del cambio se
 cierra como entonces.
+
+## 71. TM: segunda tanda de decisiones del dueño (25 de diciembre)
+
+| Asunto | Decisión | Dónde |
+|---|---|---|
+| WINTER-14 | Un líder protege de disolverse solo a la milicia que cabe en su formación (5.1), llenada primero con milicia; el resto tira un dado por unidad. Dos líderes suman, y cada uno protege solo a quien puede mandar | `deck_engine._tm_militia_shield`, `_tm_militia_eligible` |
+| Moriscos | Su milicia tira para disolverse como cualquier otra, salvo en una clave nazarí. Hasta ahora no tiraba nunca | igual |
+| WINTER-9 | Con Fernando o el Gran Capitán, las claves propias de la otra corona son destino de Invierno estén donde estén; igual las francesas para catalanes con Anjou y las nazaríes para norteafricanos con un líder nazarí. El líder va con ellas, o se queda con las que ya están allí | `winter_home.leader_keys` |
+| WINTER-8 | En esa clave caben tantas visitantes como una formación de su líder; las de la potencia anfitriona no cuentan | `winter_home._guest_key`, `_counted`, `_cap` |
+| MOVE-28 | El dueño de unas unidades desplazadas (12.5) elige entre las casillas fortificadas más cercanas de su potencia y cualquier clave propia controlada; las navales, entre los puertos igual de cercanos | `events.displace`, `ask_displaced`, `placement.py` |
+| POWERS-B-17 | España elige adónde vuelve el Gran Capitán de la guerra otomano-veneciana (20.9) | `ov_war.finish` |
+| 18.8 | El dueño elige la casilla de las unidades de un recurso entre las de la mejor categoría disponible | `deck_engine._tm_reveal_resource` |
+| Disturbios y peste | Ninguna carta ofrece una casilla con Unrest o Plague para añadir unidades. Un levantamiento morisco no cuenta como disturbio para los nazaríes. Si no queda ninguna casilla, el resto de la carta sigue | `events.calm`, `home_spaces` |
+| POWERS-B-10 | El Tratado de Barcelona entrega a Aragón solo el Rosellón con marcador francés; Cataluña conserva lo suyo | `events.barcelona_apply` |
+| TM-080 | Las tres casas tienen que bajar de verdad: solo se ofrecen las que están por encima del mínimo, y con menos de tres no hay elección ni PV | `events._renaissance_form` |
+
+**Cómo se pregunta.** CASTLE coloca las piezas en el acto, como siempre, y después pregunta a su dueño si las deja o las
+lleva a otra casilla permitida. Así no queda ninguna pieza en el aire mientras alguien contesta. Si solo hay un destino,
+no pregunta. Cada jugador responde de una vez por todos sus grupos (misma potencia, mismo origen; tierra y mar aparte).
+La pregunta va por la cola de los eventos, como las de 9.4 y 21.2, y el juego la espera igual que a ellas.
+
+**Los eventos que nombran la casilla no cambian**: las cuatro milicias de Alhama, los otomanos en Otranto o las Órdenes en
+Orán llegan aunque haya disturbios. La prohibición quita casillas de las ofertas, y en esos no hay oferta.
+
+**Lo que ya decía el reglamento.** 6.1: una Home card no se puede elegir cuando un evento hace elegir una carta de la mano, así
+que *Kingdom Tribute*, *Diplomatic Movements* y *The Desert* ya no dejan descartarla. BATTLE-7: evitar batalla dejando
+artillería atrás se rechaza, como hasta ahora. Escoltar es su propia acción de 1 CP. La piratería de *Barbary Pirates of
+Tlemcen* ni cuenta para el límite ni pone marcador.
+
+**Zahara y los moriscos sigue abierta** (69, pregunta 25). Es casilla de Castilla y de los nazaríes (2.4), así que su marcador nazarí no
+se retira al «recuperar» la casilla: con el texto literal de 20.1, un regular morisco allí daría dos milicias cada Invierno, sin fin.
+CASTLE no aplica el efecto.
+
+Las partidas guardadas siguen valiendo: `tm_place_asks` es nueva y opcional, y un formulario abierto antes del cambio se
+contesta con sus opciones de entonces. *Italian Renaissance* es la excepción: rechaza una casa que ya está en el mínimo.

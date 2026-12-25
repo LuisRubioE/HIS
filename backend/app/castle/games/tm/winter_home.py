@@ -201,15 +201,43 @@ def own_space(gv, turn, power: str, sid: str, leaders: Tuple[str, ...] = ()) -> 
 
 def _guest_key(gv, sid: str, power: str) -> bool:
     """Exceptions 4 and 5: Barcelona for the French, a Beltranejos home key for the Portuguese:
-    one valid formation of theirs, whatever the Catalans or Beltranejos in their own key."""
+    one valid formation of theirs, whatever the Catalans or Beltranejos in their own key. The same
+    for the home keys that a leader opens (the owner's rulings of 25 Dec 2026, WINTER-8 and 9)."""
+    power = _as_power(power, gv)
     return (power == "france" and sid == "barcelona") or \
-           (power == "portugal" and _is_key(sid) and _home(gv, sid, "beltranejos"))
+           (power == "portugal" and _is_key(sid) and _home(gv, sid, "beltranejos")) or _leader_key(gv, sid, power)
+
+
+# whose home keys a leader opens to another power's units (exceptions 2 b, 3 and 4)
+LEADER_KEYS = {"castile": "aragon", "aragon": "castile", "north_africa": "nasrid", "catalonia": "france"}
+
+
+def _leader_key(gv, sid: str, power: str) -> bool:
+    host = LEADER_KEYS.get(power)
+    return bool(host) and _is_key(sid) and _home(gv, sid, host) and not _home(gv, sid, power)
+
+
+def leader_keys(gv, turn, power: str, leaders: Tuple[str, ...]) -> Dict[str, str]:
+    """{key: the leader it needs}: the other crown's controlled home keys for a formation with
+    Ferdinand or the Great Captain, wherever they are; the Nasrid ones with a Nasrid leader and the
+    French ones with Anjou, the same (18.5, exceptions 2 b, 3 and 4; the owner's ruling, WINTER-9)."""
+    out = {}
+    for s in sorted(_d()["spaces"]):
+        if leaders and _leader_key(gv, s, _as_power(power, gv)):
+            ok, need = own_space(gv, turn, power, s, leaders)
+            if ok and need:
+                out[s] = need
+    return out
 
 
 def _counted(gv, sid: str, player: str) -> Optional[str]:
     """Whose units count towards the space's limit: the visitors alone in _guest_key
     ("French units ... may not exceed one valid formation"); None, all the player's."""
     return next((q for q in _player_powers(player) if _guest_key(gv, sid, q)), None)
+
+
+def _counts(gv, q: Optional[str], power: str) -> bool:
+    return q is None or _as_power(power, gv) == q
 
 
 def _formation(gv, power: str, leaders: List[dict], cavalry: bool) -> int:
@@ -348,7 +376,7 @@ def _leader_ok(gv, m, power) -> bool:
 def _player_land_at(gv, sid: str, player: str, power: Optional[str] = None) -> int:
     """The player's land units there; with power, that power's alone (_guest_key)."""
     return sum(int(m.get("v") or 1) for m in _land(gv) if m.get("space") == sid
-               and E.power_player(gv, E._power(m)) == player and power in (None, E._power(m)))
+               and E.power_player(gv, E._power(m)) == player and _counts(gv, power, E._power(m)))
 
 
 def stacks(gv, turn: int, player: str) -> List[dict]:
@@ -366,7 +394,7 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
         lids = tuple(l["id"] for l in lds)
         n = E.n_units(units)
         cav = any((_d()["catalog"].get(m.get("ctype")) or {}).get("unit") == "cav" for m in units)
-        own, _need = own_space(gv, turn, q, sid, lids)
+        own, with_whom = own_space(gv, turn, q, sid, lids)
         home = sorted(set(home_keys(gv, turn, q)) - {sid})
         if _is_key(sid) and _home(gv, sid, q) and own:
             continue                                    # in a home key: they never move
@@ -399,10 +427,12 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
                 if need:
                     excepts[s] = need
         dist, near = nearest(sid, targets) if status == "must" else (None, [])
+        opened = {x: w for x, w in leader_keys(gv, turn, q, lids).items() if x != sid and x not in near}
         out.append({"ref": f"{sid}|{q}", "space": sid, "power": q, "n": n, "status": status, "stay": stay,
-                    **({"stay_horse": True} if horse else {}),
-                    "classes": _classes(units), "leaders": list(lids), "nearest": near, "distance": dist,
-                    "home": home, "needs_leader": {s: excepts[s] for s in near if s in excepts}})
+                    **({"stay_horse": True} if horse else {}), **({"stay_needs": with_whom} if status == "may" and with_whom and own else {}),
+                    "classes": _classes(units), "leaders": list(lids), "nearest": near + sorted(opened), "distance": dist,
+                    **({"opened": sorted(opened)} if opened else {}),
+                    "home": home, "needs_leader": dict({s: excepts[s] for s in near if s in excepts}, **opened)})
     return out
 
 
@@ -475,7 +505,7 @@ def _keeps(gv, player: str, sts: List[dict]) -> List[int]:
             sid = s["space"]
             if sid not in cap_left:
                 q = _counted(gv, sid, player)
-                here = [st for st in sts if st["space"] == sid and q in (None, st["power"])]
+                here = [st for st in sts if st["space"] == sid and _counts(gv, q, st["power"])]
                 cap = max(st["stay"] for st in sts if st["space"] == sid and st["status"] == "may")
                 cap_left[sid] = cap - (_player_land_at(gv, sid, player, q) - sum(st["n"] for st in here))
             keep = max(0, min(keep, s["n"], cap_left[sid]))
@@ -550,7 +580,7 @@ def _room(gv, player: str, sts: List[dict]) -> Dict[str, int]:
         for x in s["nearest"]:
             if x not in room:
                 q = _counted(gv, x, player)
-                here = [st for st in sts if st["space"] == x and q in (None, st["power"])]
+                here = [st for st in sts if st["space"] == x and _counts(gv, q, st["power"])]
                 held = _player_land_at(gv, x, player, q) - sum(st["n"] for st in here) \
                     + sum(min(st["n"], st["stay"]) for st in here)
                 room[x] = min(_cap(gv, x, s["power"], []), 10 ** 6) - held
@@ -576,6 +606,7 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
     staying: Dict[str, int] = {}
     strategic_used: Dict[str, int] = {}
     horses = set()          # the spaces where cavalry stays
+    stayed = []             # the stacks some of whose units stay
     leader_to = {}
     for x in opt["leaders"]:
         v = pl.get(x["id"])
@@ -598,9 +629,11 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
             bad = set(row) - legal
             if bad:
                 where = ", ".join(s["dest_names"].get(x, x) for x in bad)
+                near = [x for x in s["nearest"] if x not in s.get("opened", [])]
                 raise Refused(f"{s['power_name']} in {s['space_name']} may not go to {where}: a controlled home key"
-                              + (f", the nearest fortified space ({', '.join(s['dest_names'][x] for x in s['nearest'])})"
-                                 if s["nearest"] else "") + (" or stay" if s["stay"] else "") + " (18.5)")
+                              + (f", the nearest fortified space ({', '.join(s['dest_names'][x] for x in near)})"
+                                 if near else "")
+                              + (f", with the leader {', '.join(s['dest_names'][x] for x in s['opened'])}" if s.get("opened") else "") + (" or stay" if s["stay"] else "") + " (18.5)")
             for dest, k in row.items():
                 if dest == "stay":
                     tot_stay += k
@@ -613,7 +646,9 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
         if tot_stay == s["stay"] and s.get("stay_horse") and not horse:
             raise Refused(f"In {s['space_name']} at most {s['stay'] - 1} {s['power_name']} land units may stay, "
                           f"plus one that is cavalry (5.1, 18.5)")
-        if tot_stay and _counted(gv, s["space"], player) in (None, s["power"]):
+        if tot_stay:
+            stayed.append(s)
+        if tot_stay and _counts(gv, _counted(gv, s["space"], player), s["power"]):
             staying[s["space"]] = staying.get(s["space"], 0) + tot_stay
             if horse:
                 horses.add(s["space"])
@@ -629,12 +664,20 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
     def present(sid):      # the player's land units left in sid before anyone arrives
         q = _counted(gv, sid, player)
         return _player_land_at(gv, sid, player, q) \
-            - sum(st["n"] for st in opt["stacks"] if st["space"] == sid and q in (None, st["power"])) + staying.get(sid, 0)
+            - sum(st["n"] for st in opt["stacks"] if st["space"] == sid and _counts(gv, q, st["power"])) + staying.get(sid, 0)
     for sid in {st["space"] for st in opt["stacks"] if st["status"] == "may" and staying.get(st["space"])}:
         cap = max(st["stay"] for st in opt["stacks"] if st["space"] == sid and st["status"] == "may")
         if present(sid) > cap:
             raise Refused(f"{mv.place_name(sid)} would hold {present(sid)} land units: at most {cap} (18.5); "
                           f"the excess go to a controlled home key")
+    # a leader exception needs the leader along, or there with those who stay
+    for s, dest, at in [(s, dest, dest) for s, c, dest, k in moves] + [(s, s["space"], "stay") for s in stayed]:
+        need = s["needs_leader"].get(dest) if at != "stay" else s.get("stay_needs")
+        if need:
+            who = {"crown": CROWN_LEADERS, "nasrid": NASRID_LEADERS, "anjou": ("anjou",)}[need]
+            if not any(leader_to.get(l, "stay") == at for l in s["leaders"] if l in who):
+                raise Refused(f"{s['power_name']} units may winter in {mv.place_name(dest)} only with "
+                              f"{' or '.join(mv.item_name({'kind': 'leader', 'id': l}) for l in who if l in s['leaders'])} (18.5)")
     for dest, k in arriving.items():
         # the leaders who go there, and those there who stay
         lds = [{"kind": "leader", "id": x["id"]} for x in opt["leaders"]
@@ -645,14 +688,6 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
         if present(dest) + k > cap:
             raise Refused(f"{mv.place_name(dest)} would hold {present(dest) + k} land units: at most {cap} "
                           f"(18.5); the rest go to a home key")
-    # a leader exception needs the leader along
-    for s, c, dest, k in moves:
-        need = s["needs_leader"].get(dest)
-        if need:
-            who = {"crown": CROWN_LEADERS, "nasrid": NASRID_LEADERS, "anjou": ("anjou",)}[need]
-            if not any(leader_to.get(l) == dest for l in s["leaders"] if l in who):
-                raise Refused(f"{s['power_name']} units may winter in {mv.place_name(dest)} only with "
-                              f"{' or '.join(mv.item_name({'kind': 'leader', 'id': l}) for l in who if l in s['leaders'])} (18.5)")
     # the leaders
     leaving = {}
     for s, c, dest, k in moves:

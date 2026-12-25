@@ -428,9 +428,9 @@ def test_the_plague_counts_allied_minors_and_moriscos():
     assert de._tm_remove_militia(ms, "muslim", "setenil", 1, b, face="M", allies=True) == 1
     left = {q: E.n_units(f["units"]) for s in ("pamplona", "setenil") for q, f in E.land_at({"tm_markers": ms}, s).items()}
     assert left == {"navarre": 1, "castile": 1}
-    # the disbanding of 18.5 is of his own powers' militia, as before
+    # the disbanding of 18.5 is of his own powers' militia and the Moriscos' (the owner's ruling of 25 Dec 2026)
     ms = copy.deepcopy(gv["tm_markers"])
-    assert de._tm_remove_militia(ms, "muslim", "setenil", 1, b) == 0
+    assert de._tm_remove_militia(ms, "muslim", "setenil", 1, b) == 1
 
 
 # ── the other readers of a war ───────────────────────────────────────────────

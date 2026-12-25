@@ -52,7 +52,9 @@ def test_free_round_christian_victory_and_the_way_home():
     assert len(r["christian"]["dice"]) == 7 and len(r["muslim"]["dice"]) == 7 and r["ottoman_sunk"] == 3
     assert p["asks"] == "spain" and p["data"]["step"] == "ov_end"          # which Spanish port in Italy or Sicily
     port_choice = p["form"]["fields"][0]["options"][0]["value"]
-    assert EV.answer(port, "spain", {"port": [port_choice]}) is None
+    p = EV.answer(port, "spain", {"port": [port_choice]})
+    assert p["nid"] == "12.5/place" and p["asks"] == "spain"               # where the Great Captain comes home, Spain's choice
+    assert EV.answer(port, "spain", {"p0": ["toledo" if "toledo" in str(p["form"]) else "seville"]}) is None
     assert _units(port, "venice", "venice.nsw") == 1 and _units(port, "venice", "venice.reg.1w") == 1
     assert _units(port, port_choice, "spain.nsw") == 1 and _units(port, port_choice, "aragon.reg.1w") == 1
     assert _vp(port, "spain") == 1 and _vp(port, "portugal") == 1 and _vp(port, "muslim") == 0

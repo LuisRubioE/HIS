@@ -116,7 +116,9 @@ def test_who_was_at_war_with_the_minor_chooses_a_free_war_on_its_ally(yes):
     EV.pump(port)
     p = port._gv["tm_event"]
     assert EV.asks(p) == "spain" and p["nid"] == MN.ASK_NID
-    assert EV.answer(port, "spain", {"war": ["yes" if yes else "no"]}) is None
+    p = EV.answer(port, "spain", {"war": ["yes" if yes else "no"]})
+    if not yes:                                                         # displaced: where, among the lawful spaces (12.5)
+        assert p["nid"] == "12.5/place" and EV.answer(port, "spain", {"p0": [p["form"]["fields"][0]["options"][0]["value"]]}) is None
     assert (DIP.relation(port._gv, "spain", "france") == "war") == yes
     assert (_n(port, "bastia", "castile") == 1) == yes
     assert not port._gv.get("tm_event") and not port._gv.get("tm_event_queue")

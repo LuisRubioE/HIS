@@ -513,3 +513,24 @@ def test_the_moments_line_names_no_cards(new_game, player_api, db):
     w = _api(player_api, "spain")("GET", f"/games/{gid}/tm/waiting").json()
     assert "response cards" in w["what"]
     assert not any(n in str(w) for n in ("Foresight", "Tercios", "Treachery"))
+
+
+def test_a_resources_units_go_where_their_owner_says(new_game, db):
+    """18.8: CASTLE puts them in a space of the best kind, and the owner may name another of it (his ruling of 25 Dec 2026)."""
+    from app.castle.games.tm import events as EV
+    from app.castle.games.tm.events_db import EventPort
+    game = db.get(cm.CastleGame, new_game("tm")["id"])
+    _set(db, game, tm_board=True, tm_markers=copy.deepcopy(D["initial"]))
+    n = lambda s: sum(int(m.get("v") or 1) for m in game.game_variables["tm_markers"] if m.get("kind") == "unit" and m.get("space") == s
+                      and m.get("ctype", "").startswith("portugal.inf"))
+    was = {s: n(s) for s in ("lisbon", "oporto", "coimbra", "ceuta")}
+    inst = SimpleNamespace(card=SimpleNamespace(name="1 Regular"), state="in_hand", held_by_player_id=1)
+    de._tm_reveal_resource(db, game, inst, "portugal", None, "t")
+    port = EventPort(db, game, None, "t")
+    EV.pump(port)
+    f, = game.game_variables["tm_event"]["form"]["fields"]
+    opts = [o["value"] for o in f["options"]]
+    assert set(opts) == set(was) and n(opts[0]) == was[opts[0]] + 1                  # Portugal's keys, only those
+    assert EV.answer(port, "portugal", {"p0": [opts[-1]]}) is None
+    assert (n(opts[0]), n(opts[-1])) == (was[opts[0]], was[opts[-1]] + 1)
+    db.rollback()

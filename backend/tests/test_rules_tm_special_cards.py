@@ -37,7 +37,8 @@ def _vp(port, p, t):
 def test_zahara_seized():
     gv = _gv(castile=[("zahara", 2, "castile.inf.1")], portugal=[("zahara", 1, "portugal.inf.1")])
     port = FakeCards(gv, {})
-    assert EV.on_play(port, "TM-022", "TM-022", "muslim") is None
+    p = EV.on_play(port, "TM-022", "TM-022", "muslim")
+    assert p["nid"] == "12.5/place" and p["asks"] == "portugal"          # the displaced Portuguese: their owner may say where (12.5)
     assert E.board(port._gv, 1).controller("zahara") == "nasrid"
     assert _n(port, "zahara", "castile") == 0 and _n(port, "zahara", "portugal") == 0 and _n(port, "zahara", "nasrid") == 4
     assert _vp(port, "muslim", "vp_zahara") == 1 and "TM-022" in EV.FORCED_EVENTS

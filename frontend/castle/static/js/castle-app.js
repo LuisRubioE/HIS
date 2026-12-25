@@ -1193,7 +1193,7 @@ function _tmResKit(r, game) {
         `<button class="btn-primary btn-sm" data-milgo="${i}">Disband them</button>`);
     }
     if (it.kind === 'disband') {
-      return wrap(`${it.count} militia could disband (not in the Canaries, not with a leader of yours, not in a home key): ${Object.entries(it.eligible).map(([sid, n]) => `${N(sid)} ${n}`).join(', ')}.`,
+      return wrap(`${it.count} militia could disband (not in the Canaries, not in a home key, nor in the formation of a leader of yours): ${Object.entries(it.eligible).map(([sid, n]) => `${N(sid)} ${n}`).join(', ')}.`,
         `<button class="btn-primary btn-sm" data-roll="${i}">Roll ${it.count}D6</button>`);
     }
     if (it.pending) {

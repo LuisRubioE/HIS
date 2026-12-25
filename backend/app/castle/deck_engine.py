@@ -2634,33 +2634,56 @@ def _tm_winter_power(power: Optional[str], gv: Optional[dict]) -> Optional[str]:
     return power
 
 
+def _tm_militia_shield(gv: Optional[dict], leaders: list, have: dict) -> int:
+    """How many of these militia ({power: n}) may be "in a formation with a leader" (18.5): each army
+    leader takes the units he may command up to his Command Rating (5.1), militia first (the owner's
+    ruling of 25 Dec 2026, WINTER-14). The most they can shield together: for every group of
+    powers, the ones outside it and what the leaders of the group can take."""
+    from itertools import combinations
+    from .games.tm.spring import commands
+    d = _tm_board_def()["leaders"]
+    ls = [(int(d[l].get("command") or 0), {q for q in have if commands(gv, l, q)}) for l in leaders if l in d and not d[l].get("naval")]
+    qs = sorted(have)
+    return min(sum(n for q, n in have.items() if q not in t) + sum(c for c, mine in ls if mine & set(t))
+               for k in range(len(qs) + 1) for t in combinations(qs, k))
+
+
 def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
+    """18.5: {space: militia of the player's that roll for disbanding}. The Moriscos' too, for the
+    Muslim player (the owner's ruling of 25 Dec 2026): their home keys are the Nasrids'."""
     d = _tm_board_def()
-    from .games.tm.spring import MULTI
-    led = {}                                # the powers an army leader there may command ("in a formation with a leader", 5.1)
+    led, have = {}, {}
     for m in b.markers:
         ld = d["leaders"].get(m.get("id")) or {} if m.get("kind") == "leader" else {}
         if ld and not ld.get("naval"):
-            led.setdefault(m.get("space"), set()).update(
-                _tm_winter_power(q, b.gv) for q in {ld.get("power")} | MULTI.get(m.get("id"), set()))
-    out = {}
+            led.setdefault(m.get("space"), []).append(m.get("id"))
     for m in b.markers:
         cat = d["catalog"].get(m.get("ctype")) or {}
         if m.get("kind") != "unit" or _tm_face(m) != "M" or cat.get("unit") != "inf":
             continue
         pw = cat.get("power")
-        if b.player_of(pw) != pl:
+        if _tm_militia_player(b, pw) != pl:
             continue
         sid = m.get("space")
         sp = d["spaces"].get(sid)
-        pw = _tm_winter_power(pw, b.gv)
-        if not sp or sp.get("zone") == "Canarias" or pw in led.get(sid, set()):
+        if not sp or sp.get("zone") == "Canarias":
             continue
         hs = b.homes(sid)
-        if _tm_is_key(sid) and (pw in hs or (pw in _TM_SPANISH and any(h in _TM_SPANISH for h in hs))):
+        home = "nasrid" if pw == "morisco" else _tm_winter_power(pw, b.gv)
+        if _tm_is_key(sid) and (home in hs or (home in _TM_SPANISH and any(h in _TM_SPANISH for h in hs))):
             continue
-        out[sid] = out.get(sid, 0) + int(m.get("v") or 1)
+        row = have.setdefault(sid, {})
+        row[pw] = row.get(pw, 0) + int(m.get("v") or 1)
+    out = {}
+    for sid, row in have.items():
+        n = sum(row.values()) - _tm_militia_shield(b.gv, led.get(sid) or [], row)
+        if n > 0:
+            out[sid] = n
     return out
+
+
+def _tm_militia_player(b: "_TmBoard", power: Optional[str]) -> Optional[str]:
+    return "muslim" if power == "morisco" else b.player_of(power)       # 20.1
 
 
 def _tm_plague_exposure(b: "_TmBoard", pl: str) -> dict:
@@ -2706,11 +2729,13 @@ def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", face:
         if m.get("kind") == "unit" and m.get("space") == sid and (
                 c.get("unit") in ("inf", "reg") and (c.get("unit") == "reg" or _tm_face(m) == face)
                 and _eng.power_player(b.gv, c.get("power")) == pl if allies else
-                m.get("face") == face and c.get("unit") == "inf" and b.player_of(c.get("power")) == pl):
+                _tm_face(m) == face and c.get("unit") == "inf" and _tm_militia_player(b, c.get("power")) == pl):
             k = f"{c.get('power')}|{c.get('unit')}|{face if c.get('unit') == 'inf' else ''}"
             have[k] = have.get(k, 0) + int(m.get("v") or 1)
     picks, done = [], 0
-    for cls, t in sorted(have.items(), key=lambda x: (x[1], x[0])):
+    led = [m.get("id") for m in ms if m.get("kind") == "leader" and m.get("space") == sid]
+    shielded = lambda cls: any(_tm_militia_shield(b.gv, [l], {cls.split("|")[0]: 1}) for l in led)
+    for cls, t in sorted(have.items(), key=lambda x: (shielded(x[0]), x[1], x[0])):      # first those no leader there commands
         take = min(t, n - done)
         if take > 0:
             picks.append({"cls": cls, "n": take})
@@ -3473,12 +3498,14 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
         from .games.tm.actions import _enemy_in
         g0 = game.game_variables or {}
         bad = set(g0.get("tm_sieges") or {}) | {mk.get("space") for mk in b.markers
-                                                if mk.get("kind") == "status" and mk.get("type") == "unrest"}
+                                                if mk.get("kind") == "status" and mk.get("type") in ("unrest", "plague")}
+        if pw != "nasrid":
+            bad |= {mk.get("space") for mk in b.markers if mk.get("kind") == "piece" and mk.get("type") == "moriscos_up"}
         held = bool(spots)
         spots = [x for x in spots if x[2] not in bad and not _enemy_in(g0, x[2], faction)]
         inst.state, inst.held_by_player_id = "discarded", None
         if not spots:
-            info["effect"] = ("not placed: every controlled home space is under siege or in Unrest (the moderator places them)"
+            info["effect"] = ("not placed: every controlled home space is under siege, in Unrest or with Plague (the moderator places them)"
                               if held else "lost: no controlled home space")
         else:
             where = spots[0][2]
@@ -3492,6 +3519,10 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
                 ms = nxt
                 placed += 1
             gv["tm_markers"] = ms
+            if placed:            # the owner chooses among the spaces of the best kind (his ruling of 25 Dec 2026)
+                from .games.tm import placement as _pl
+                cls = f"{pw}|" + ("cav|" if kind.startswith("cav") else "inf|M" if kind.startswith("mil") else "inf|R")
+                _pl.ask(gv, faction, pw, None, where, [x[2] for x in spots if x[0] == spots[0][0]], {cls: placed}, why="resource")
             _tm_save_gv(db, game, gv)
             info["space"] = (d["spaces"].get(where) or {}).get("name", where)
             info["effect"] = f"{placed} {kind} placed" + ("" if placed == n else f" ({n - placed} lost: none left in the pool)")

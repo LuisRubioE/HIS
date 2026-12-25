@@ -306,6 +306,9 @@ def finish(port, dest: Optional[str], face: str = "S") -> dict:
                        and E.player_of(b.controller(s)) == "spain")
         gc["space"] = spots[0][1] if spots else "turn_track"
         rep["great_captain"] = mv.place_name(gc["space"])
+        if spots:                                         # Spain says which (the owner's ruling of 25 Dec 2026)
+            from . import placement as PL
+            PL.ask(gv, "spain", "castile", BOX, gc["space"], [s for _k, s in spots], leaders=[GC], why="gran_capitan")
     gv["tm_markers"] = ms
     for p, n in rep["vp"].items():
         de._tm_add_vp(gv, p, [{"type": "vp_ov_war", "label": f"Ottoman-Venetian War won (Turn {turn})", "vp": n}])

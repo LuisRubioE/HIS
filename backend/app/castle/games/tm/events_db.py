@@ -155,7 +155,7 @@ class EventPort(DbPort):
                         m.CastleGameCardInstance.held_by_player_id == pl.id)
                 .order_by(m.CastleGameCardInstance.id).all())
         return [{"id": i.id, "name": i.card.name, "cp": int(i.card.ops_value or 0),
-                 "resource": i.deck_type in ("naval", "caravan"),
+                 "resource": i.deck_type in ("naval", "caravan"), "home": i.deck_type == "main" and bool(de._is_home(i.card)),
                  "mandatory": i.deck_type == "main" and bool(de._is_mandatory(i.card))} for i in rows]
 
     def discard_payable(self, faction: str, inst_id: int) -> str:
