@@ -287,9 +287,6 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if "portugal" in powers and gv.get("peace_alcacovas") \
             and (de._tm_board_def()["spaces"].get(to) or {}).get("zone") == "Canarias":
         warn.append(Hard("Portugal may no longer enter the Canary Islands after the Peace of Alcaçovas (20.4)"))
-    if "morisco" in powers and gv.get("nasrids_surrender") and _morisco_again(gv, turn):
-        warn.append(Hard("after the Nasrid surrender the Moriscos act in one impulse a turn, with the CP of a single "
-                    "resource, never a card (20.1, the Morisco Activated marker)"))
     if "morisco" in powers and "nasrid" not in homes:
         warn.append(Hard("Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)"))
     if gv.get("nasrids_surrender") and set(powers) & {"portugal", "france"} and not homes & {"castile", "nasrid"} \
@@ -330,6 +327,11 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard(f"a naval transport may not end in a port with enemy naval units ({mv.place_name(to)}, 16.3)"))
     else:
         warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (13.1)"))
+    if "morisco" in powers:
+        from . import impulses as IMP
+        why = IMP.morisco_refusal(gv, turn, cost)
+        if why:
+            warn.append(Hard(why))
     if "guanche" in powers:
         warn += _guanche_move(gv, frm, to, units, leaders)
     if units:
@@ -471,11 +473,6 @@ def morisco_mark(gv: dict, turn: int, picks: list) -> dict:
         if not (isinstance(act, dict) and act.get("turn") == turn):
             gv["tm_morisco_active"] = {"turn": turn, "n": _impulse_n(gv, turn)}
     return gv
-
-
-def _morisco_again(gv, turn) -> bool:
-    act = gv.get("tm_morisco_active")
-    return isinstance(act, dict) and act.get("turn") == turn and act.get("n") != _impulse_n(gv, turn)
 
 
 def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional[int] = None) -> dict:

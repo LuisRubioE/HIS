@@ -90,6 +90,13 @@ def _markers(gv, zone: Optional[str] = None) -> list:
             and (zone is None or m.get("space") == zone)]
 
 
+def nasrid_alone(gv, zone: str, player: str) -> bool:
+    """The Nasrid corsair without a North African ship in the zone: after the surrender, an
+    action of the Moriscos (20.1)."""
+    mine = {q for q in N.ships(gv, zone) if E.player_of(q) == player}
+    return mine == {"nasrid"}
+
+
 def requirements(gv, turn, zone: str, player: str, target: str, event: bool) -> List[dict]:
     out = []
     mine = {q: e for q, e in N.ships(gv, zone).items() if E.player_of(q) == player}

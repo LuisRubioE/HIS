@@ -17,7 +17,9 @@ Carried out here (rules 12 and 17 of the printed rulebook):
   minor's regulars in its home spaces (21.3); the Papal regulars under Threat
   to Rome (21.7); each unit made from the force pool (17.1), stacks re-made;
   build a naval squadron (2) in such a home port; a corsair (1, the Muslim) in a
-  North African home port; a naval escort (1) in an Ocean Zone the player has
+  North African or Nasrid home port; none of them for a power that holds no home key
+  (22.1); after the Nasrid surrender, Morisco militia and the Nasrid corsair with a
+  resource's CP (20.1); a naval escort (1) in an Ocean Zone the player has
   explored; a Nao (2; from Turn 3, Portugal before: two a turn, three with
   School of Sagres) in the Built Naos box;
   build a fortress on the Main Map (3; a controlled simple home space, no enemy,
@@ -44,7 +46,7 @@ not an action of the impulse (9.4).
 import contextvars
 import copy
 import unicodedata
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 from ... import deck_engine as de
 from . import diplomacy as DIP
@@ -145,18 +147,14 @@ def _home_spaces0(gv, turn, player, ports=False) -> List[tuple]:
     gone = {q for q, k in (("catalonia", "catalans_surrender"), ("beltranejos", "beltranejos_surrender"),
                            ("nasrid", "nasrids_surrender")) if gv.get(k)}       # 22.1: no recruits after the surrender
     for s, sp in _d()["spaces"].items():
-        home = sp.get("home")
-        if de._tm_nasrid_home(sp):
-            if gv.get("nasrids_surrender"):
-                home = "castile"          # 22.1: Castilian home spaces from then on
-            elif any(m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid" for m in ms):
+        if de._tm_nasrid_home(sp) and not gv.get("nasrids_surrender"):
+            if any(m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid" for m in ms):
                 continue                  # 20.1: a Nasrid marker, the home property is lost (no recruits)
         if b.player_of(b.controller(s)) != player or not b.in_play(s):      # 20.2: the Berber spaces from Turn 4
             continue
         # 2.4: a space split between two home powers is a home space for whichever of them holds it
         # (Zahara and Gibraltar, the Catalan and Beltranejo spaces; Algiers for North Africa after the Regency)
-        homes = [h for h in (home, sp.get("home2")) if h and h in pw and h not in gone
-                 and not (s == "algiers" and h == "north_africa" and not gv.get("algiers_regency"))]
+        homes = [h for h in b.homes(s) if h in pw and h not in gone]
         if not homes:
             continue
         c = b.controller(s)
@@ -168,6 +166,54 @@ def _home_spaces0(gv, turn, player, ports=False) -> List[tuple]:
             continue
         out.append((s, home))
     return sorted(out, key=lambda x: mv.place_name(x[0]))
+
+
+def _no_builds(gv, turn: int) -> Set[str]:
+    """22.1 (2.1): the powers that hold none of their home keys, which "may not use an action to
+    construct any units (land or naval) until they regain control of a home key" (France always
+    has Paris). Not the Winter's militia (18.6) nor what an event gives."""
+    def make():
+        codes = de.tm_power_statuses(E.board(gv, turn), gv)
+        return {p for p, cs in codes.items() if "no_home_keys" in cs or "temporary" in cs
+                or p in ("nasrid", "catalonia") and "pending" in cs}
+    return _memo(("nokeys", id(gv), turn), make, gv)
+
+
+def _no_key_why(powers) -> str:
+    who = " and ".join(sorted(mv.power_name(p) for p in powers))
+    return f"{who}: no home key held, so no units may be built until one is regained (22.1)"
+
+
+def _escort_builders(gv, turn: int, player: str) -> List[str]:
+    """Whose squadron an escort is: Spain's crowns have one navy."""
+    return {"spain": ["castile", "aragon"], "muslim": ["north_africa"]}.get(player, [player])
+
+
+def _morisco_spaces(gv, turn: int, ports: bool = False) -> List[tuple]:
+    """20.1, after the surrender: Morisco militia and the Nasrid corsair are added "to a
+    Nasrid-controlled home key or a Nasrid non-key space with no control marker"."""
+    if not gv.get("nasrids_surrender"):
+        return []
+    b = E.board(gv, turn)
+    marked = {m.get("space") for m in _ms(gv) if m.get("kind") == "control"}
+    return [(s, "morisco") for s, sp in _d()["spaces"].items()
+            if "nasrid" in (sp.get("home"), sp.get("home2")) and b.controller(s) == "nasrid"
+            and (sp.get("type") == "key" or s not in marked) and (sp.get("ports") or not ports)
+            and not (_enemy_in(gv, s, "muslim") or _status(gv, s, "unrest") or _status(gv, s, "plague"))]
+
+
+def _corsair_ports(gv, turn: int) -> List[tuple]:
+    """17.3: a corsair in any friendly home port, North African or Nasrid; after the
+    surrender the Nasrid one is raised with the Moriscos (20.1, 22.1)."""
+    return _home_spaces(gv, turn, "muslim", ports=True) + [(s, "nasrid") for s, _p in _morisco_spaces(gv, turn, ports=True)]
+
+
+def _by_moriscos(gv, sid: str) -> bool:
+    """Whether the Muslim's units that would take control of the space are only Moriscos (20.1)."""
+    here = [q for q, f in E.land_at(gv, sid).items() if E.player_of(q) == "muslim" and f["units"]]
+    near = here or [q for n in E.neighbours(sid, passes=False) for q, f in E.land_at(gv, n).items()
+                    if E.player_of(q) == "muslim" and f["units"]]
+    return bool(near) and set(near) == {"morisco"}
 
 
 def _alhama(gv, turn, player) -> List[tuple]:
@@ -330,7 +376,13 @@ def _papal_threat(gv, turn: int, player: str) -> List[tuple]:
 
 
 def _targets(gv, turn: int, player: str, action: str) -> List[tuple]:
-    """(where, power) for a build action: the home spaces first, then the other places."""
+    """(where, power) for a build action, without the powers that may build nothing (22.1)."""
+    no = _no_builds(gv, turn)
+    return [x for x in _targets0(gv, turn, player, action) if x[1] not in no]
+
+
+def _targets0(gv, turn: int, player: str, action: str) -> List[tuple]:
+    """The home spaces first, then the other places."""
     homes = _home_spaces(gv, turn, player)
     short = _fw_short(gv, player)
     if action in ("regular", "militia", "cavalry", "artillery") and short:
@@ -339,13 +391,16 @@ def _targets(gv, turn: int, player: str, action: str) -> List[tuple]:
     if action == "regular":
         return homes + _fw_boxes(gv, player) + _minor_homes(gv, turn, player) + _papal_threat(gv, turn, player)
     if action == "militia":
-        return homes + _alhama(gv, turn, player) + _fw_boxes(gv, player) + _castile_brittany(gv, turn, player)
+        return homes + _alhama(gv, turn, player) + _fw_boxes(gv, player) + _castile_brittany(gv, turn, player) \
+            + (_morisco_spaces(gv, turn) if player == "muslim" else [])
     if action == "cavalry":
         return homes + _fw_boxes(gv, player)
     if action == "artillery":
         return [x for x in homes + _fw_boxes(gv, player) if x[1] in ("aragon", "france")]
     if action == "squadron":
         return _home_spaces(gv, turn, player, ports=True) + _minor_homes(gv, turn, player, ports=True)
+    if action == "corsair":
+        return _corsair_ports(gv, turn) if player == "muslim" else []
     return []
 
 
@@ -353,7 +408,13 @@ def _home_card_ok(gv, turn: int, player: str, action: str, pairs: List[tuple]) -
     """11.0: with a Home card's CP, only the units of its power are recruited."""
     st = gv.get("tm_impulse")
     return [(s, p) for s, p in pairs if not IMP.home_refusal(st, turn, player, action, [p])
-            and not IMP.beltranejos_refusal(gv, turn, player, action, [p])]
+            and not IMP.beltranejos_refusal(gv, turn, player, action, [p])
+            and not (_as_morisco(gv, p) and IMP.morisco_refusal(gv, turn, IMP.ACTIONS[action][1]))]
+
+
+def _as_morisco(gv, power: str) -> bool:
+    """The Morisco militia, and the Nasrid corsair after the surrender (20.1)."""
+    return power == "morisco" or (power == "nasrid" and bool(gv.get("nasrids_surrender")))
 
 
 def _target_power(gv, turn: int, player: str, action: str, choice: Optional[str]) -> Optional[str]:
@@ -486,8 +547,11 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         return _opts(_home_card_ok(gv, turn, player, action, _targets(gv, turn, player, action)),
                      tag=lambda p: mv.power_name(p) + (", 2 CP" if p == "nasrid" else ""))
     if action == "corsair":
-        return _opts([x for x in _home_spaces(gv, turn, "muslim", ports=True) if x[1] == "north_africa"]) if player == "muslim" else []
+        return _opts(_home_card_ok(gv, turn, player, action, _targets(gv, turn, player, action)),
+                     tag=lambda p: mv.power_name(p))
     if action == "escort":
+        if set(_escort_builders(gv, turn, player)) <= _no_builds(gv, turn):
+            return []
         zones = sorted(s for s, x in _d()["seas"].items() if x.get("kind") == "ocean" and W.explored_by(gv, s, player))
         return [{"value": z, "label": mv.place_name(z)} for z in zones]
     if action == "nao":
@@ -510,7 +574,8 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         if _forts_left(gv, player) < 1:
             return []
         has_fort = {m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "fortress"}
-        return _opts([x for x in _home_spaces(gv, turn, player) if _d()["spaces"][x[0]].get("type") == "simple" and x[0] not in has_fort])
+        return _opts([x for x in _home_spaces(gv, turn, player) if _d()["spaces"][x[0]].get("type") == "simple"
+                      and not de._tm_is_key(x[0]) and x[0] not in has_fort])       # Paris: a key (21.7), not a simple space
     if action == "fortress_settlement":
         if _forts_left(gv, player) < 1:
             return []
@@ -550,6 +615,9 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
                 continue
             if not A.has_loc(gv, turn, pw, s):
                 continue
+            if player == "muslim" and _by_moriscos(gv, s) and (
+                    "nasrid" not in (sp.get("home"), sp.get("home2")) or IMP.morisco_refusal(gv, turn, IMP.ACTIONS["control"][1])):
+                continue                                # 20.1: only original Nasrid home spaces, with a resource's CP
             out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else "")})
         return sorted(out, key=_by_name)
     if action == "unrest":
@@ -642,8 +710,15 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
             row["choices"] = ch
             why = None
             if not ch:
-                why = (IMP.home_refusal(st, turn, player, key) if _targets(gv, turn, player, key) else None) \
-                    or "nowhere legal to do it now"
+                there = _targets(gv, turn, player, key)
+                wants = (_escort_builders(gv, turn, player) if key == "escort"
+                         else {p for _s, p in _targets0(gv, turn, player, key)} if key in _BUILDS else ())
+                none = _no_builds(gv, turn) & set(wants)
+                if none and not there:
+                    why = _no_key_why(none)
+                elif any(_as_morisco(gv, p) for _s, p in there):
+                    why = IMP.morisco_refusal(gv, turn, base)
+                why = why or (IMP.home_refusal(st, turn, player, key) if there else None) or "nowhere legal to do it now"
                 short = _fw_short(gv, player) if key in IMP.HOME_BUILDS else []
                 if short and IMP.home_limit(st, turn, player):
                     # 20.9 "the first units that player recruits": the player's, whatever its power
@@ -769,7 +844,7 @@ def _build_power(gv, turn: int, player: str, action: str, choice: str):
         pw = _target_power(gv, turn, player, action, choice)
         return ("spain" if pw in ("castile", "aragon") else pw), "ns", None
     if action == "corsair":
-        return "north_africa", "ns", "C"
+        return _target_power(gv, turn, player, action, choice), "ns", "C"
     if action == "escort":
         return {"spain": "spain", "muslim": "north_africa"}.get(player, player), "ns", None
     return None
@@ -833,6 +908,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         raise Refused(f"{IMP.ACTIONS.get(action, (action,))[0]}: not possible there now")
     gv = copy.deepcopy(gv)
     rep = {"action": action, "label": IMP.ACTIONS[action][0], "where": legal[choice]}
+    if action in ("militia", "corsair") and _as_morisco(gv, _target_power(gv, turn, player, action, choice)):
+        rep["morisco"] = True                          # paid with the resource of the Moriscos (20.1)
     if action in ("regular", "militia", "cavalry", "artillery"):
         kind = {"regular": "reg", "militia": "mil", "cavalry": "cav", "artillery": "art"}[action]
         pw = _target_power(gv, turn, player, action, choice)
@@ -843,7 +920,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         pw = _target_power(gv, turn, player, action, choice)
         _build(gv, "spain" if pw in ("castile", "aragon") else pw, "ns", choice)
     elif action == "corsair":
-        _build(gv, "north_africa", "ns", choice, face="C")
+        pw = _target_power(gv, turn, player, action, choice)
+        _build(gv, pw, "ns", choice, face="C")
     elif action == "escort":
         pw = {"spain": "spain", "muslim": "north_africa"}.get(player, player)
         _build(gv, pw, "ns", choice)
@@ -865,6 +943,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         tv["forts"] = forts
         gv["tm_vp"] = tv
     elif action == "control":
+        if player == "muslim" and _by_moriscos(gv, choice):
+            rep["morisco"] = True
         here = ["nasrid" if q == "morisco" else q for q in E.land_at(gv, choice) if E.player_of(q) == player]
         if not here:
             # 12.2 (b) from next door: the power whose units are adjacent (the owner's ruling, 4 Dec 2026)
