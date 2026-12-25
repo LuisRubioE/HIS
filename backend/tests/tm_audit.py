@@ -691,7 +691,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     opts = B.loss_options(g, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True), lo.get("split", False), lo.get("all_cav", False))
                     if opts:
                         cands.insert(0, ("losses", {"picks": opts[0]}))
-                if ctx.get("ask") == "losses" or step == "losses":
+                if ctx.get("ask") in ("losses", "n_losses") or step == "losses":
                     n = ctx.get("n") or ((st.get("losses") or {}).get("n")) or 0
                     avail = [dict(x) for x in (ctx.get("avail") or []) if x.get("cls")]
                     if not avail and st.get("losses"):
@@ -706,6 +706,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                             picks.append(dict(x, n=t))
                             left -= t
                     cands.insert(0, ("losses", {"picks": picks}))
+                if ctx.get("ask") == "control":          # 12.2: which of his powers gains the space taken
+                    cands.insert(0, ("control", {"power": ctx["powers"][0]["value"]}))
                 if ctx.get("ids") and ctx.get("keep") is not None:
                     cands.append(("keep", {"keep": ctx["ids"][:ctx["keep"]]}))
                 if ctx.get("awards") is not None or "awards" in step:
@@ -839,7 +841,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         continue
                     stats["menu_choices_checked"] += 1
                     try:
-                        A.execute(copy.deepcopy(g), turn, f, a["key"], o["value"], pick=lambda xs: sorted(xs)[0])
+                        A.execute(copy.deepcopy(g), turn, f, a["key"], o["value"], pick=lambda xs: sorted(xs)[0],
+                                  **({"power": o["powers"][0]["value"]} if o.get("powers") else {}))
                         if o.get("full"):
                             finding("MENU", f"{a['key']} at {o.get('label')} marked without counters, but it builds", f"{f}: {o['full']}")
                     except A.Refused as e:
@@ -1225,6 +1228,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     continue
                 if rnd.random() < 0.7 and siege_or_assault(f):
                     continue
+                powers_of = {(x["key"], str(o["value"])): o["powers"][0]["value"] for x in menu.get("actions") or []
+                             for o in x.get("choices") or [] if o.get("powers")}
                 doable = [(x["key"], o["value"]) for x in menu.get("actions") or [] if x.get("server") and not x.get("why_not")
                           for o in x.get("choices") or [] if not o.get("full") and (o.get("cp") is None or o["cp"] <= left)
                           and (x.get("cost") is None or (x.get("cost_min") or x["cost"]) <= left or x.get("free"))]
@@ -1244,7 +1249,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     ws = [w * (3 if k == "control" and (_sp.get(v) or {}).get("type") == "strategic" else
                                0.4 if k == "control" else 1) for w, (k, v) in zip(ws, doable)]   # only strategic spaces score
                     k, v = rnd.choices(doable, weights=ws)[0]
-                    r2 = act(f, "POST", f"/games/{gid}/tm/actions", json={"action": k, "choice": v})
+                    r2 = act(f, "POST", f"/games/{gid}/tm/actions", json={"action": k, "choice": v, "power": powers_of.get((k, str(v)))})
                     if r2.status_code < 300:
                         stats["actions_done"] += 1
                 elif roll < 0.97:

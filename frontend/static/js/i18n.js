@@ -91,9 +91,9 @@
   function capAs(src, out) { return /^\p{Lu}/u.test(src) ? out.replace(/^\p{Ll}/u, function (c) { return c.toUpperCase(); }) : out; }
   var LINK = /^(and|or|in|at|of|to|on|for|the|by|as|vs|is|a|an|no|not|per)$/;
   var TAIL = /^\{\d+\}[^{}]*$/;                       // "{0} left": what comes before is not all its own
-  var NAME = /^[^a-z]*$|^[\p{Lu}\d(][^ ]*( [\p{Lu}\d(][^ ]*)*$/u;
+  var NAME = /^[^a-z]*$|^[\p{Lu}\d(][^ ]*( (of )?[\p{Lu}\d(][^ ]*)*$/u;
   // of a text left in English; a name is little (it may be a word that opens a sentence), a number nothing
-  function letters(x) { var n = x.replace(/<[^>]*>|[^A-Za-z]/g, '').length; return NAME.test(x.trim()) ? n / 10 : n; }
+  function letters(x) { var n = x.replace(/<[^>]*>|[^A-Za-z]/g, '').length; return NAME.test(x.trim()) ? n / (/ of /.test(x) ? 20 : 10) : n; }          // ("Gulf of Cadiz" is one name, not two)
   // `this.kept`: how many letters the last answer left in English
   Book.prototype.whole = function (s, depth, strict) {
     this.kept = 0;
@@ -350,14 +350,20 @@
     nodes.forEach(function (x) { parent.removeChild(x); });
     return build(plain(o.s), o.els, parent, after, true);
   }
+  function words(from, to) {               // the letters of a text's own words that its translation still has
+    var has = {}, n = 0, re = /\p{Script=Latin}{3,}/gu;
+    (to.match(re) || []).forEach(function (w) { has[w] = (has[w] || 0) + 1; });
+    (from.match(re) || []).forEach(function (w) { if (has[w] > 0) { has[w]--; n += w.length; } });
+    return n;
+  }
   function run(nodes) {
     var a = 0, b = nodes.length;
     function idle(n) { return n.nodeType === 3 ? !n.data.trim() : n.nodeType !== 1 || !!ATOM[n.tagName] || !n.textContent.trim(); }
     while (a < b && idle(nodes[a])) a++;
     while (b > a && idle(nodes[b - 1])) b--;
     nodes = nodes.slice(a, b); if (!nodes.length) return;
+    nodes = again(nodes);                  // (first: it knows the run by what it shows now, its buttons' words too)
     nodes.forEach(back);
-    nodes = again(nodes);
     if (nodes.length === 1) {
       var n = nodes[0];
       if (n.nodeType === 3) { if (!isDone(n)) write(n, book.text(n.data)); return; }
@@ -367,10 +373,18 @@
     els.forEach(function (e) { if (ATOM[e.tagName]) element(e); else attrs(e); });        // a button inside a span
     if (texts.every(function (t) { return isDone(t) || !/[A-Za-z]{2}/.test(t.data); })) return;
     if (texts.some(function (t) { return isDone(t) && /\p{L}/u.test(t.data); })) els = [];      // part of it changed: only that part
-    var t = els.length ? book.edges(norm(s), 0, true) : null, half = book.kept;
-    if (els.length && (t === null || half > 0)) { var t2 = book.edges(norm(s), 0); if (t2 !== null && (t === null || book.kept < half)) { t = t2; half = book.kept; } }
-    // a small pattern can match the lot and leave more in English than its pieces would, one by one
-    if (t !== null && half > 0 && texts.reduce(function (n, x) { return n + book.english(x.data); }, 0) < half) t = null;
+    // three ways: as one text that says exactly this, piece by piece, or as one that fits it only loosely. The one that
+    // leaves fewest of its words in English; when they are as many, in that order
+    var t = null;
+    if (els.length) {
+      var all1 = norm(s), sure = book.edges(all1, 0, true), full = sure !== null && !(book.kept > 0), loose = full ? null : book.edges(all1, 0);
+      if (full) t = sure;
+      else if (sure !== null || loose !== null) {
+        var one = words(s, texts.map(function (x) { return book.text(x.data); }).join(' '));
+        var a1 = sure === null ? Infinity : words(s, sure), a2 = loose === null ? Infinity : words(s, loose);
+        if (a1 <= one && a1 <= a2) t = sure; else if (a2 < one) t = loose;
+      }
+    }
     if (t !== null && els.every(function (e, i) { return t.indexOf('<' + (i + 1) + '>') >= 0 || t.indexOf('<' + (i + 1) + '/>') >= 0; })) {
       var parent = nodes[0].parentNode, after = nodes[nodes.length - 1].nextSibling;
       nodes.forEach(function (x) { parent.removeChild(x); });
@@ -430,7 +444,7 @@
     return (loaded[scope] = fetch('/static/i18n/' + lang + '/' + scope + '.json?v=' + VERSION).then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) { book.add(d, rank); gen++; }).catch(function () { delete loaded[scope]; }));
   }
-  var VERSION = '5';
+  var VERSION = '6';
   api.protect = function (names) { (names || []).forEach(function (n) { n = n && norm(String(n)); if (n && !book.names.has(n)) { book.names.add(n); book.cache.clear(); } }); };
   api.game = function (code) {
     if (!/^(tm|ie|cos|pip)$/.test(code || '')) return;

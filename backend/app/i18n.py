@@ -24,7 +24,7 @@ _LU = "".join(c for c in map(chr, range(0x10000)) if unicodedata.category(c) == 
 _SEP = [re.compile(x) for x in (r"(\s*\n\s*)", r"( · )", r"( · | — | – | → | \| |; )", rf"([.!?] )(?=[{_LU}<{{(“\"])", r"(: )", r"(, )", r"( \+ )")]
 _TAILS = [re.compile(x) for x in (r"[.:,;!?…]+$", r"\s+[+−×-]?\d+(/\d+)?$", r"\s·$", r"[\s.:,;!?…)\]→↓↑▾▸»”\"]+$")]
 _CAP = rf"[{_LU}\d(][^ ]*"
-_NAME = re.compile(rf"[^a-z]*|{_CAP}(?: {_CAP})*")
+_NAME = re.compile(rf"[^a-z]*|{_CAP}(?: (?:of )?{_CAP})*")
 _LINK = re.compile(r"and|or|in|at|of|to|on|for|the|by|as|vs|is|a|an|no|not|per")
 _CLAUSES = re.compile(r": |, | · |; | — |[.!?] ")
 _TAIL = re.compile(r"\{\d+\}[^{}]*")        # "{0} left": what comes before is not all its own
@@ -50,7 +50,7 @@ def _cap_as(src: str, out: str) -> str:
 def _letters(x: str) -> float:
     """Of a text left in English: a name is little (it may be a word that opens a sentence), a number nothing."""
     n = len(re.sub(r"<[^>]*>|[^A-Za-z]", "", x))
-    return n / 10 if _NAME.fullmatch(x.strip()) else n
+    return n / (20 if " of " in x else 10) if _NAME.fullmatch(x.strip()) else n      # ("Gulf of Cadiz" is one name, not two)
 
 
 def _opening(s: str, stops: str) -> int:
