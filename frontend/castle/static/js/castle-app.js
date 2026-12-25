@@ -3287,7 +3287,7 @@ function _effectiveRuler(game, faction) {
     }
   }
   if (mods.ruler_falls_ill) {
-    bonus_cards = bonus_cards - 1;
+    if (!mods.card_marker) bonus_cards = bonus_cards - 1;      // the −1 Card is a marker on the player card (8.3)
     admin = 0;
     modifiers.push('TM-090 Ruler Falls Ill this turn');
   }
@@ -7433,7 +7433,7 @@ function buildHandCard(inst, game) {
           .map(p => p.faction);
         const target = await pickFactionModal('Target ruler for TM-090', others, game);
         if (!target) return;
-        if (!confirm(`Play TM-090 against ${target.toUpperCase()}? Their ruler's bonus drops by 1 and their admin becomes 0 for the rest of this turn.`)) return;
+        if (!confirm(`Play TM-090 against ${target.toUpperCase()}? Their admin becomes 0 for the rest of this turn and they draw 1 card less at the next Card Draw.`)) return;
         const notes = div.querySelector('.play-notes')?.value || '';
         try {
           await CastleAPI.tm090RulerFallsIll(currentGameId, inst.id, target, activeFaction, notes);
@@ -10877,7 +10877,7 @@ function _formatLogEntryText(e) {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
     }
-    case 'tm090_ruler_falls_ill': return `TM-090 effect on ${f(d.target_faction)}: ruler loses 1 bonus card and admin → 0 this turn`;
+    case 'tm090_ruler_falls_ill': return `TM-090 effect on ${f(d.target_faction)}: admin → 0 this turn, and a −1 Card marker until the next Card Draw`;
     case 'witchcraft_pending':
       return `${f(d.faction)} played ${esc(d.card_natural_id || '')} — awaiting TM-062 Witchcraft response`;
     case 'witchcraft_used':

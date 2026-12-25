@@ -131,7 +131,8 @@ class DbPort:
 
     def draw_to_hand(self, faction: str, deck_type: str) -> bool:
         """The next card of a deck (main, or the naval resource pool) to a player's hand,
-        unnamed in the journal (it is secret there)."""
+        unnamed in the journal (it is secret there); a resource is revealed (6.3), and only
+        the CP ones stay. The reveal writes the game's state: read it again after this."""
         pl = self._player(faction)
         if pl is None:
             return False
@@ -145,6 +146,8 @@ class DbPort:
         inst.held_by_player_id = pl.id
         inst.drawn_at = datetime.now(timezone.utc)
         self.db.flush()
+        if deck_type in ("naval", "caravan"):
+            de._tm_resource_arrives(self.db, self.game, inst, faction, self.uid, self.uname)
         return True
 
     def steal_card(self, from_faction: str, to_faction: str) -> bool:
