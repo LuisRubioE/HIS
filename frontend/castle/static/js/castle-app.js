@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=137';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=175';
+import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard, tmBattleAsk } from './tm-map.js?v=176';
 import { renderIeMap, ieBusy } from './ie-map.js?v=34';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -1515,7 +1515,7 @@ function _choiceDialog({ title, html, options, cancel = true, ask = null }) {
       const k = +b.dataset.k; done(k < 0 ? null : options[k].value);
     }));
     document.body.appendChild(back);
-    box.querySelector('button')?.focus();
+    (ask && box.querySelector('.btn-primary') || box.querySelector('button'))?.focus();
   });
 }
 
@@ -1628,7 +1628,7 @@ async function _tmRenderWaiting(game) {
     if (!seen) {
       _choiceDialog({
         title: w.phase === 'Battle' ? '⚔️ The battle waits for you' : '📜 Your answer is needed',
-        html: `<p><strong>${esc(w.what || '')}</strong></p><p>The question is on the Map tab, just above the map.</p>`,
+        html: `<p><strong>${esc((w.phase === 'Battle' && tmBattleAsk()) || w.what || '')}</strong></p><p>The question is on the Map tab, just above the map.</p>`,
         options: [{ label: 'Later', value: 'later' }, { label: 'Take me there', value: 'go', primary: true }], cancel: false, ask: askKey,
       }).then(v => { if (v === 'go') tmGoTo(panel); });
     }

@@ -1602,6 +1602,11 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   p_rains: 'Piracy: Torrential Rains? (the other players; it prohibits it)', p_awards: 'Piracy: the target chooses the awards (16.4 step 5)',
   x_rains: 'Nao piracy: Torrential Rains? (the other players; it prohibits it)', x_awards: 'Nao piracy: the target chooses the awards (16.5 step 5)',
   x_keep: 'A Nao over its capacity: which resources it keeps (5.2, 16.5 step 6)', x_home: 'Nao piracy: does the Nao return home now? (16.5 step 7)' };
+// what the battle asks now, in words, for the top bar and its pop-up: where and which decision
+export function tmBattleAsk() {
+  const st = S && engState(); if (!st || !ENG_STEP[st.step]) return '';
+  return `${st.to ? `${placeName(st.to)}: ` : ''}${ENG_STEP[st.step]}`;
+}
 function engState() { const st = (S.game.game_variables || {}).tm_engagement; return st && st.step !== 'done' ? st : null; }
 // The numbers chosen in a picker survive the page redrawing itself (another
 // player's move, the 30-second poll): kept here by picker, class and size until
@@ -2192,13 +2197,13 @@ function renderSieges(box) {
   // inside: who is on no besieger's side; a card for a space with two sieges is played for one's own, or the first's
   const out = (sid) => [sg[sid], ...(sg[sid].allies || [])].flatMap(x => x.powers || []);
   const byCard = (sid, x) => x === (siegeBy(sid, me) || sg[sid]);
-  const rows = siegeList().map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && byCard(sid, x) && respBtn(sid, x) ? `<span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Response card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
+  const rows = siegeList().map(([sid, x]) => `<div class="tm-row tm-sg text-xs">${!ro && !busy && byCard(sid, x) && respBtn(sid, x) ? `<span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Response card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
     ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, out(sid), true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, out(sid), true)} inside, ${count(sid, x.powers)} outside`}</div>`);
   // a stack of mine in another power's fortified space with no siege recorded (it got
   // there before the war, or by hand): its player may begin the siege (sieges.begin)
-  if (!ro && !busy && me) {
+  if (!ro && !busy && me && (myImpulseOpen() || !PLAYERS.includes(me))) {      // a player: on their own impulse only
     const cand = unrecordedSieges(me);
-    cand.forEach(sid => rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-begin="${sid}" title="Your units are in a fortified space of another power but no siege is recorded (they got there before the war, or by hand). If that power is your enemy and you outnumber those inside, the siege begins now and counts from an earlier impulse: you may assault at once.">Begin siege</button></span>🏰 <strong>${ESC(placeName(sid))}</strong>: your units are there, no siege recorded</div>`));
+    cand.forEach(sid => rows.push(`<div class="tm-row tm-sg text-xs"><span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-begin="${sid}" title="Your units are in a fortified space of another power but no siege is recorded (they got there before the war, or by hand). If that power is your enemy and you outnumber those inside, the siege begins now and counts from an earlier impulse: you may assault at once.">Begin siege</button></span>🏰 <strong>${ESC(placeName(sid))}</strong>: your units are there, no siege recorded</div>`));
   }
   // (the foreign wars, 20.9, are fought from the action menu, "Fight foreign war", 1 CP:
   // no row here; the moderator, 17 Dec 2026)
@@ -3438,7 +3443,8 @@ function powerBoardPieces(p) {
 }
 function renderPowerBoards() {
   const host = document.getElementById('tm-pb-host');
-  const boards = S.def.powerBoards || [];
+  // in impulse order, as everywhere else
+  const boards = [...(S.def.powerBoards || [])].sort((a, b) => PLAYERS.indexOf(a.id) - PLAYERS.indexOf(b.id));
   if (!host || !boards.length) return;
   if (!S.pbctrl || !host.querySelector('.tm-pb-canvas')?.firstChild) {
     S.pbctrl = {};
@@ -4457,19 +4463,19 @@ function menuHtml(last, used, total) {
     const tooDear = a.cost != null && (a.cost_min ?? a.cost) > left;
     if (a.server) {
       const off = a.why_not || tooDear;
-      return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
+      return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted tm-act-cp">${cost}</span></span>
         ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
           : `${mapBtn(a, tooDear)}<select data-actc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.length > 1 ? '<option value="">where…</option>' : ''}${a.choices.map(o => `<option value="${ESC(o.value)}"${o.full ? ` disabled title="${ESC(o.full)}"` : o.cp != null && o.cp > left ? ' disabled' : _menuSel[a.key] === o.value ? ' selected' : ''}>${ESC(o.label)}${o.full ? ' (no counter left, 17.1)' : ''}</option>`).join('')}</select>
              <button class="btn-primary btn-sm" data-act="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do</button>`}</div>`;
     }
     if (a.dialog) {
       const off = a.why_not || tooDear;
-      return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
+      return `<div class="tm-act${off ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted tm-act-cp">${cost}</span></span>
         ${a.why_not ? `<span class="text-muted">${ESC(a.why_not)}</span>`
           : `${mapBtn(a, tooDear)}${a.choices.length > 1 || a.choices[0]?.value !== '-' ? `<select data-dlgc="${a.key}" ${tooDear ? 'disabled' : ''}>${a.choices.map(o => `<option value="${ESC(o.value)}"${o.cp != null && o.cp > left ? ' disabled' : ''}>${ESC(o.label)}</option>`).join('')}</select>` : ''}
              <button class="btn-primary btn-sm" data-dlg="${a.key}" ${tooDear ? 'disabled title="Not enough CP left"' : ''}>Do…</button>`}</div>`;
     }
-    return `<div class="tm-act map${tooDear ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted">${cost}</span></span>
+    return `<div class="tm-act map${tooDear ? ' off' : ''}"><span class="tm-act-l">${ESC(a.label)} <span class="text-muted tm-act-cp">${cost}</span></span>
       <span class="text-muted">${ESC(a.how || '')}</span></div>`;
   };
   // what can be done now first; what cannot (no legal place, not this power, not enough CP) folded away
@@ -4478,7 +4484,7 @@ function menuHtml(last, used, total) {
   const off = m.actions.filter(a => !now.includes(a) && !map.includes(a));
   return `<details class="tm-menu" data-fold="menu" ${_menuSel._closed ? '' : 'open'}><summary><strong>📋 Actions: ${left} CP left</strong> <span class="text-muted">of ${m.budget.total}</span>
       <span class="auto-badge auto-full" title="CASTLE carries these out and counts their CP">⚙ auto</span></summary>
-    ${(m.grants || []).length ? `<div class="text-xs" style="margin:.15rem 0">🃏 ${ESC((m.from || []).join(', '))}: ${(m.grants || []).map(ESC).join(' · ')}</div>` : ''}
+    ${(m.grants || []).length ? `<div class="text-xs" style="margin:.15rem 0">🃏 ${(m.from || []).length ? `${ESC(m.from.join(', '))}: ` : ''}${(m.grants || []).map(ESC).join(' · ')}</div>` : ''}
     ${m.undo ? `<div class="tm-row text-xs" style="margin:.2rem 0"><button class="btn-ghost btn-sm" data-undo="1"
         title="${m.undo.card ? 'You have done nothing with it yet: it goes back to your hand, and you may play another. The others have seen it in the journal.' : 'Undo your last action: allowed only while nothing has happened since, and never for a move or anything rolled or drawn at random'}">${m.undo.card ? `↩ Take back ${ESC(m.undo.card.name || 'the card')}` : `↶ Undo: ${ESC(m.undo.label)}${m.undo.where ? `, ${ESC(m.undo.where)}` : ''} (${m.undo.cp ? `${m.undo.cp} CP back` : 'free'})`}</button></div>` : ''}
     ${left <= 0 ? '<div class="text-xs text-muted">No CP left in this impulse.</div>' : ''}
@@ -4674,7 +4680,7 @@ function renderEvent() {
       <select data-evf="${ESC(f.key)}" data-evhand="${ESC(f.key)}"><option value="">${f.min === 0 ? '(none)' : 'loading your hand…'}</option></select></label>`;
     const opts = f.options || [];
     if (f.max === 1) return `<label class="text-xs" style="display:block;margin:.2rem 0">${ESC(f.label)}:
-      <select data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select></label>`;
+      <select data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : opts.length > 1 ? '<option value="">choose…</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select></label>`;
     return `<div class="text-xs" style="margin:.2rem 0">${ESC(f.label)} <span class="text-muted">(choose ${f.min === f.max ? f.min : `${f.min} to ${f.max}`})</span>
       ${opts.length > 30 ? `<input type="search" data-evq="${ESC(f.key)}" placeholder="Filter…" style="font-size:.75rem;margin-left:.4rem;width:10rem">` : ''}
       <div style="max-height:9rem;overflow:auto;border:1px solid var(--line,#ccc);padding:.2rem .4rem;columns:3 11rem">${opts.map(o =>
@@ -4716,6 +4722,9 @@ function renderEvent() {
       if (f.max === 1) { const v = box.querySelector(`[data-evf="${f.key}"]`)?.value; answers[f.key] = v ? [v] : []; }
       else answers[f.key] = [...box.querySelectorAll(`[data-evm="${f.key}"]:checked`)].map(x => x.value);
     });
+    // a compulsory choice left open: said here, nothing sent (it used to go with the first of the list)
+    const open = p.form.fields.find(f => f.max === 1 && f.min > 0 && !answers[f.key].length && (f.options || []).length > 1);
+    if (open) { box.querySelector('#tm-ev-err').textContent = `Choose first: ${open.label}`; box.querySelector(`[data-evf="${open.key}"]`)?.focus(); return; }
     send(ev.currentTarget, { action: 'answer', answers });
   });
   box.querySelector('[data-ev="skip"]')?.addEventListener('click', (ev) => send(ev.currentTarget, { action: 'skip' }));

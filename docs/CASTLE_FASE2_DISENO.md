@@ -2352,6 +2352,10 @@ Invierno, partida terminada), a 1440 y 1920 de ancho, en móvil, en oscuro y en 
 - Con la partida terminada y a la espera del moderador, la barra seguía diciendo «Your move: play a card» y el panel ofrecía
   acciones que el servidor rechaza. Ahora la barra se oculta y el jugador no ve acciones.
 - El botón Refresh ocupaba una segunda fila de la cabecera a 1440: queda en su flecha.
+- Las acciones del impulso ocupan una línea cada una (antes dos). Los formularios de evento empiezan vacíos («choose…»): antes
+  «Seed of an Empire» venía con cinco regulares en Ávila ya elegidos. El aviso de batalla dice dónde y qué se pregunta.
+- «Begin siege» solo en el impulso propio; los tableros de potencia, en el orden de impulso y de dos en dos; el pie de página ya
+  no dice que CASTLE no arbitra.
 - La línea del impulso se partía en columnas; el diario decía «(from in_deck)».
 
 **Dudas de las secciones 67 y 69 que cierra el texto** (CASTLE ya lo hace así)
@@ -2359,7 +2363,7 @@ Invierno, partida terminada), a 1440 y 1920 de ancho, en móvil, en oscuro y en 
 - 67, 1: los Beltranejos no despliegan en Primavera tras Alcaçovas: 20.4, «may only undertake move, recruit, and assault actions
   when the Beltranejos Home card is played as an event».
 - 67, 3: una vez por zona durante el evento: 16.4, «A single zone may only be targeted once during the execution of either event».
-- 67, 6: la Nao va de la caja a la Zona 2 en el Turno 2: 16.1, «to Zone 1 on Turn 1; to Zone 2 on Turn 2».
+- 67, 6 (lectura nuestra: el mismo punto dice que la caja solo toca la Zona 1): la Nao va de la caja a la Zona 2 en el Turno 2: 16.1, «to Zone 1 on Turn 1; to Zone 2 on Turn 2».
 - 69, 26: no se recluta milicia morisca en una Zahara con marcador: 20.1, «a Nasrid non-key space with no control marker».
 
 **Pendiente de programar**: quien controla Túnez usa el corsario de Yerba «as its own naval unit» (21.8). Hoy la ficha es de la

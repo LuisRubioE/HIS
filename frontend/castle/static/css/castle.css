@@ -304,9 +304,16 @@ code { font-size: .88em; background: var(--paper-deep); padding: .05em .3em; bor
 .castle-burger[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
 .castle-burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
 .castle-burger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+/* longer words than English's: the motto goes earlier, or "Cerrar sesión" left the page */
+@media (max-width: 1439px) { :lang(es) .castle-brand-sub { display: none; } }
+#user-info > * { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 1240px) {
   .castle-brand-sub { display: none; }
   .user-chip strong { display: none; }
+}
+@media (min-width: 961px) and (max-width: 1180px) {
+  :lang(es) .castle-home-link { display: none; }
+  .nav-link { padding: 0 .5rem; }
 }
 @media (max-width: 960px) {
   .castle-burger { display: inline-flex; }
@@ -1931,6 +1938,10 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .tm-vbox-ctrs .pip-chip { margin-right: 1px; }
 
 /* TM boards in tabs: Minor Powers, Weddings · Diplomacy, Victory Points (PIP's folios) */
+/* TM: four powers in two rows of two (one was left alone); what a player may not change reads as text */
+#tm-vp-body .pip-vp-grid { grid-template-columns: repeat(auto-fit, minmax(max(260px, 34%), 1fr)); }
+#tm-vp-body .pip-vp-del:disabled, #tm-vp-body .pip-vp-ex:disabled { display: none; }
+#tm-vp-body .pip-vp-amt:disabled { appearance: textfield; -moz-appearance: textfield; border: 0; background: none; padding: 0; text-align: right; color: inherit; opacity: 1; }
 .tm-vp-sum { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; font-size: .82rem; }
 .tm-vp-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border: 1px solid var(--border); border-radius: 999px; background: var(--paper); }
 .tm-minor-pl { flex: 1; min-width: 0; font-size: .8rem; white-space: nowrap; }
@@ -2070,6 +2081,14 @@ body.map-max-on { overflow: hidden; }
 .tm-act { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .1rem 0; }
 .tm-act .tm-act-l { min-width: 9.5rem; }
 .tm-act select { max-width: 11rem; font-size: .78rem; }
+/* in the side column, one line per action: name, map, place, Do (they took two) */
+.tm-shell-side .tm-menu .tm-acts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.tm-shell-side .tm-act { flex-wrap: nowrap; padding: .22rem 0; border-top: 1px solid var(--line); }
+.tm-shell-side .tm-act .tm-act-l { flex: 1 1 5rem; min-width: 5rem; line-height: 1.25; }
+.tm-shell-side .tm-act select { flex: 0 1 7.6rem; width: 7.6rem; min-width: 4.5rem; padding: .3rem 1.4rem .3rem .45rem; text-overflow: ellipsis; }
+.tm-shell-side .tm-act .btn-sm { flex: none; padding: .28rem .5rem; white-space: nowrap; }
+.tm-shell-side .tm-act > .text-muted { flex: 1 1 9rem; }
+.tm-act-cp { white-space: nowrap; }
 .tm-act.off { opacity: .55; }
 .tm-act.map .tm-act-l { font-style: italic; }
 
@@ -2274,6 +2293,9 @@ body.map-max-on { overflow: hidden; }
 /* white on the brighter red of the dark pages was 3.7:1 */
 :root[data-theme="dark"] .btn-primary { background: var(--rubric-deep); }
 :root[data-theme="dark"] .btn-primary:hover:not(:disabled) { background: #b03c31; }
+/* a sentence, not columns: "Genoa : your units" */
+.tm-row.tm-sg { display: flow-root; line-height: 1.6; }
+.tm-sg > .tm-acts { float: right; margin-left: .5rem; }
 .tm-imp-line { margin: .3rem 0; padding: .3rem 0; border-top: 1px solid var(--line); line-height: 1.55; }
 /* the panel the top bar's "Show me" leads to (tm-map.js tmGoTo) */
 .tm-flash { outline: 3px solid #2e7d32; outline-offset: 2px; transition: outline-color 2s; }
@@ -2284,7 +2306,7 @@ body.map-max-on { overflow: hidden; }
 /* TM: the printed Power Boards, drawn from the game */
 .tm-pb { margin: .3rem 0 .8rem; }
 .tm-pb > summary { cursor: pointer; font-weight: 700; margin-bottom: .35rem; }
-.tm-pb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: .7rem; }
+.tm-pb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(420px, 34%), 1fr)); gap: .7rem; }
 .tm-pb-name { font-weight: 700; font-size: .85rem; margin-bottom: .1rem; }
 .tm-label rect { fill: #fff8e6; stroke: #6b5a33; stroke-width: 2; opacity: .93; }
 .tm-label text { fill: #3b2f14; font-weight: 700; font-family: Georgia, serif; }
@@ -2628,6 +2650,16 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 @media (max-width: 700px) {
   .tm-shell :is(#tm-tabs, #ie-tabs) .pip-tabbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .tm-shell :is(#tm-tabs, #ie-tabs) .pip-tabbar > * { flex: 0 0 auto; white-space: nowrap; }
+}
+@media (min-width: 961px) and (max-width: 1399px) { .tm-shell .tm-pills-label { display: none; } }
+/* on a wide screen the masthead keeps one row: the dice tray gives way (its labels shorten; a click shows them whole) */
+@media (min-width: 1400px) {
+  .tm-shell .game-head { flex-wrap: nowrap; }
+  .tm-shell .game-head > .tm-dice { flex: 0 1 auto; min-width: 5rem; overflow: hidden; }
+  .tm-shell .game-head .tm-dice .tm-dice-grp { flex: none; }
+  .tm-shell .game-head .tm-dice .tm-dice-lbl { flex: 0 1 auto; min-width: 0; }
+  .tm-shell .game-head:not(:has(.tm-pill ~ .tm-pill ~ .tm-pill ~ .tm-pill ~ .tm-pill)) > .tm-pills { flex: 1 0 auto; }
+  .tm-shell .game-head > :is(.live-dot, #refresh-game-btn, .back-link) { flex: none; }
 }
 /* on a phone the tray takes the row it needs and no more */
 @media (max-width: 700px) {
