@@ -155,7 +155,7 @@ UNMET = {"siege": "the space is not under siege by this power (15.1)",
 def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: int) -> List[dict]:
     """Every requirement of 15.1: [{code, ok, text, refuse}]; the text of one not met says why."""
     out = _requirements(gv, turn, sid, player, powers, picks, impulse)
-    return [r if r["ok"] or r["code"] not in UNMET else dict(r, text=UNMET[r["code"]]) for r in out]
+    return [r if r["ok"] or r["code"] not in UNMET else dict(r, text=r.get("why") or UNMET[r["code"]]) for r in out]
 
 
 def _beltranejos_assaults(gv, turn, impulse: int) -> list:
@@ -207,9 +207,13 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
                     "text": "the controller has no naval unit in an adjacent Sea Zone (15.1)"})
         inport = squadrons(gv, sid, ctrl)
         if inport:
-            mine = sum(squadrons(gv, z, *powers) for z in zones)
+            from .movecheck import river_open
+            river = river_open(gv, turn, sid, powers)      # 16.8: Seville's Sea Zone counts only with Jerez
+            mine = sum(squadrons(gv, z, *powers) for z in zones) if river else 0
             out.append({"code": "blockade_port", "ok": mine > inport, "refuse": False, "hard": True,
-                        "text": "more squadrons than the defender's in the port, in adjacent Sea Zones (15.1)"})
+                        "text": "more squadrons than the defender's in the port, in adjacent Sea Zones (15.1)",
+                        **({} if river else {"why": "your squadrons in the Gulf of Cadiz count against Seville only if you "
+                                                    "control Jerez, or its controller, your ally, lets you through (16.8)"})})
     river = (spc.get("riverPort"))
     if river and siege:
         held = E.board(gv, turn).controller(river)

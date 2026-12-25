@@ -5,6 +5,7 @@ import copy
 
 import pytest
 
+from app.castle import deck_engine as de
 from app.castle.deck_engine import _tm_board_def
 from app.castle.games.tm import spring as R
 
@@ -188,3 +189,223 @@ def test_a_naval_leader_never_goes_with_a_spring_deployment():
     R.deploy_all(p, "portugal", plans)
     where = {m["id"]: m["space"] for m in p.game_variables["tm_markers"] if m.get("kind") == "leader"}
     assert where["joao_ii"] == dest and where["a_leon"] == "lisbon"
+
+
+# ── the audit of 24 December 2026: who may leave, and what closes a Sea Zone (10) ──
+
+def _u(space, ctype, v=1, face=None):
+    m = {"kind": "unit", "space": space, "ctype": ctype, "v": v}
+    return dict(m, face=face) if face else m
+
+
+def _board(*extra, turn=2, drop=lambda m: False, control=(), **gv):
+    p = FakePort(turn=turn)
+    p._gv["tm_markers"] = [m for m in p._gv["tm_markers"] if not drop(m)] + [dict(m) for m in extra]
+    p._gv.update(gv)
+    for sid, pw in dict(control).items():
+        de._tm_set_control(p._gv["tm_markers"], _tm_board_def(), sid, pw)
+    return p
+
+
+def _turn_of(p, player):
+    """The Troop Deployment, with everyone before player passing."""
+    R.start(p)
+    while R._current(R.state(p)) != player or R.state(p)["stage"] != "troops":
+        cur, st = R._current(R.state(p)), R.state(p)
+        if st["stage"] == "naval":
+            R.naval_move(p, cur, None, None)
+        else:
+            R.deploy_all(p, cur, [{"power": x, "skip": True} for x in R.deploy_powers(p, cur)])
+    p.effects.clear()
+
+
+def _plans(p, player, **plan):
+    return [plan if x == plan["power"] else {"power": x, "skip": True} for x in R.deploy_powers(p, player)]
+
+
+ships = lambda m: m.get("kind") == "unit" and (_tm_board_def()["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
+at = lambda *sids: lambda m: m.get("space") in sids and m.get("kind") in ("unit", "leader")
+
+
+def test_siege_artillery_deploys_only_with_infantry():
+    """5.3: "If a formation has fewer infantry than artillery, the excess artillery cannot be moved" (SPRING-7)."""
+    p = _board(_u("marseille", "france.art.2-1"), _u("marseille", "france.art.2-1"), _u("marseille", "france.inf.1", face="R"),
+               _u("marseille", "france.cav.2-1"), drop=lambda m: at("marseille", "avignon")(m) or m.get("ctype") == "france.art.2-1",
+               control={"avignon": "france"})
+    _turn_of(p, "france")
+    dest = next(iter(R.destinations(p, "france", "marseille", 1)))
+    send = lambda units: R.deploy_all(p, "france", _plans(p, "france", power="france", origin="marseille", dest=dest, units=units, leaders=[]))
+    with pytest.raises(ValueError, match="only with infantry.*2 too many"):
+        send({"france|art|": 2})
+    with pytest.raises(ValueError, match="1 too many"):
+        send({"france|art|": 2, "france|cav|": 1, "france|inf|R": 1})
+    with pytest.raises(ValueError, match="only with infantry"):
+        R.event_move(p, "france", "marseille", {"france|art|": 1, "france|cav|": 1}, [], dest, passes=1)
+    send({"france|art|": 1, "france|inf|R": 1})
+    assert sum(1 for m in R._ms(p) if m.get("space") == dest and m.get("ctype") == "france.art.2-1" and m["v"] == 1) == 1
+
+
+def test_siege_artillery_counts_among_the_five_units_by_sea():
+    """10: "No more than five land units (plus army leaders) may cross a Sea Zone"; siege artillery
+    is one of the "three types of land units" (5.3; SPRING-8)."""
+    p = _board(_u("zaragoza", "aragon.inf.4", 4, "R"), _u("zaragoza", "aragon.art.2-1", 2),
+               {"kind": "leader", "id": "juan_ii", "space": "zaragoza"},
+               drop=lambda m: ships(m) or at("zaragoza", "cagliari")(m) or m.get("ctype") == "aragon.art.2-1" or m.get("id") == "juan_ii")
+    _turn_of(p, "spain")
+    assert R.destinations(p, "aragon", "zaragoza", 5).get("cagliari") == "sea"
+    plan = lambda inf, art: _plans(p, "spain", power="aragon", origin="zaragoza", dest="cagliari", leaders=["juan_ii"],
+                                   units={"aragon|inf|R": inf, "aragon|art|": art})
+    with pytest.raises(ValueError, match="cannot be reached"):
+        R.deploy_all(p, "spain", plan(4, 2))
+    R.deploy_all(p, "spain", plan(3, 2))
+    assert any(e[0] == "log" and e[2].get("by_sea") for e in p.effects)
+
+
+def test_corsairs_neither_close_a_sea_zone_nor_go_as_an_escort():
+    """5.4: "There are two types of naval unit: naval squadrons and corsairs"; 10 names the squadrons (SPRING-10)."""
+    corsair, squadron = _u("tangier", "north_africa.ns", face="C"), _u("tangier", "north_africa.ns", face="S")
+    far = lambda *x: R.destinations(_board(*x, drop=ships), "portugal", "lisbon", 1)
+    assert "ceuta" in far() and far(corsair) == far() and "ceuta" not in far(squadron)
+    # nor do they lift a block: Portugal's squadron (at peace with the Muslim) closes the Gulf of Cadiz to who has none there
+    lifts = lambda *x: R.destinations(_board(_u("lisbon", "portugal.ns", face="S"), *x, drop=ships, control={"tangier": "north_africa", "sale": "north_africa"}),
+                                      "north_africa", "tangier", 1)
+    assert "sale" not in {k for k, how in lifts(corsair).items() if how == "sea"}
+    seen = explored(("north_africa", "ocean_1"))
+    assert R.naval_options(_board(corsair, *seen, drop=ships), "muslim")["out"] == []
+    p = _board(corsair, squadron, *seen, drop=ships)
+    R.start(p)
+    R.naval_move(p, "muslim", "tangier", "ocean_1")          # the squadron, not the first counter of the port
+    assert [m["face"] for m in R._ms(p) if m.get("space") == "ocean_1" and ships(m)] == ["S"]
+    assert [m["face"] for m in R._ms(p) if m.get("space") == "tangier" and ships(m)] == ["C"]
+
+
+def test_troops_under_siege_do_not_deploy():
+    """15: "The land units under siege may not move ... until the siege is broken" (SPRING-11)."""
+    p = _board()
+    assert "zaragoza" in R.home_keys_with_troops(p, "aragon")
+    p._gv["tm_sieges"] = {"zaragoza": {"besieger": "france", "powers": ["france"], "defender": "aragon", "turn": 2}}
+    assert "zaragoza" not in R.home_keys_with_troops(p, "aragon")
+    assert all(f["origin"] != "zaragoza" for f in R.event_formations(p, ["aragon"]))
+
+
+def test_the_fleets_of_catalonia_and_the_beltranejos_close_a_sea_zone():
+    """3.2, 9.4: at war with Castile and Aragon for good, they block as any other major power (SPRING-14)."""
+    by_sea = lambda *x: {k for k, how in R.destinations(_board(*x, drop=ships), "aragon", "zaragoza", 1).items() if how == "sea"}
+    ours, cat = _u("valencia", "spain.ns", face="S"), _u("barcelona", "catalonia.ns", face="S")
+    free = by_sea(ours)
+    assert "gerona" in free and "gerona" not in by_sea(ours, cat)
+    ev = lambda *x: R.event_destinations(_board(*x, drop=ships), "aragon", "zaragoza", 1)
+    assert "gerona" in ev(ours) and "gerona" not in ev(ours, cat)
+
+
+def test_the_muslim_crosses_to_gibraltar_only_northwards_and_while_he_holds_it():
+    """2.4, 20.1: "in those south to north directions only, are treated as normal connections for
+    all purposes (movements, interceptions, Spring Deployment, etc.)" (SPRING-9)."""
+    closed = [_u(s, "spain.ns", face="S") for s in ("palos", "cartagena")]      # no way by sea
+    go = lambda power, origin, gib: R.destinations(_board(*closed, drop=lambda m: ships(m) or at("gibraltar")(m), control={
+        "gibraltar": gib, "tangier": "north_africa", "ceuta": "north_africa"},
+        diplomacy={}, tm_relations={}), power, origin, 1, warprep=False)
+    assert go("north_africa", "fez", "nasrid").get("gibraltar") == "land"
+    assert go("north_africa", "fez", "castile").get("gibraltar") is None
+    assert go("nasrid", "granada", "nasrid").get("tangier") != "land"            # not southwards
+
+
+def test_seville_is_an_origin_by_sea_only_with_jerez():
+    """2.4: "a port of that maritime zone as long as you also control Jerez" (SPRING-12)."""
+    held = {s: "nasrid" for s in ("jerez", "palos", "denia", "cartagena")}
+    go = lambda f, **c: f(_board(drop=lambda m: ships(m) or at("gibraltar", "jerez", "palos", "denia", "cartagena")(m),
+                                 control=dict(held, gibraltar="castile", seville="castile", **c)), "castile", "seville", 1)
+    for f in (R.destinations, R.event_destinations):
+        assert "gibraltar" not in go(f) and "gibraltar" in go(f, **{"jerez": "castile"})
+    # an enemy squadron there, cut off, closes nothing either way (SPRING-A1), as in the Scenario Book, p. 13
+    p = _board(_u("seville", "spain.ns", face="S"), drop=lambda m: ships(m), turn=1, control={"jerez": "beltranejos"})
+    assert "asilah" in R.destinations(p, "portugal", "lisbon", 1) and "asilah" in R.event_destinations(p, "portugal", "lisbon", 1)
+
+
+# ── 13.1 in the Spring: "in either the Spring or Action Phases" (SPRING-13) ──
+
+PLAGUE = {"kind": "status", "type": "plague", "space": "lisbon"}
+
+
+class DicePort(FakePort):
+    dice = ()
+
+    def die(self, why):
+        self.dice, d = self.dice[1:], self.dice[0]
+        return d
+
+
+def _plagued(dice, *units, leader=True):
+    p = DicePort(extra=[PLAGUE])
+    p._gv["tm_markers"] = [m for m in p._gv["tm_markers"] if not at("lisbon", "coimbra")(m) and m.get("id") != "joao_ii"] + list(units) \
+        + ([{"kind": "leader", "id": "joao_ii", "space": "lisbon"}] if leader else [])
+    _turn_of(p, "portugal")
+    p.dice = tuple(dice)
+    return p
+
+
+def _held(p, sid):
+    out = {}
+    for m in R._ms(p):
+        if m.get("space") == sid and m.get("kind") == "unit" and not ships(m):
+            out[R._cls(m)] = out.get(R._cls(m), 0) + m["v"]
+        elif m.get("space") == sid and m.get("kind") == "leader" and m["id"] == "joao_ii":
+            out["leader"] = 1
+    return out
+
+
+def _go(p, units, dest="coimbra"):
+    return R.deploy_all(p, "portugal", _plans(p, "portugal", power="portugal", origin="lisbon", dest=dest, units=units, leaders=["joao_ii"]))
+
+
+INF, CAV = "portugal|inf|R", "portugal|cav|"
+
+
+def test_whoever_deploys_out_of_the_plague_rolls():
+    p = _plagued([1, 6, 4, 5], _u("lisbon", "portugal.inf.4", 4, "R"))
+    _go(p, {INF: 3})                                    # one kind of unit: nothing to choose
+    assert not p.dice and _held(p, "coimbra") == {INF: 2, "leader": 1} and _held(p, "lisbon") == {INF: 1}
+    assert p.logs()[:3] == ["tm_plague_leave", "tm_plague_losses", "tm_spring_deploy"] and "plague" not in R.state(p)
+    assert next(e[2] for e in p.effects if e[1:2] == ("tm_spring_deploy",))["units"] == 2
+    # everybody lost, and the leader off to the Turn Track (1-2): the deployment is done all the same
+    p = _plagued([1, 2, 2], _u("lisbon", "portugal.inf.2", 2, "R"))
+    _go(p, {INF: 2})
+    assert _held(p, "coimbra") == {} and _held(p, "lisbon") == {} and _held(p, "turn_track") == {"leader": 1}
+    assert not any(e[1:2] == ("tm_spring_deploy",) and "units" in e[2] for e in p.effects) and R._current(R.state(p)) != "portugal"
+
+
+def test_the_player_says_which_units_the_plague_takes():
+    p = _plagued([2, 5, 1, 6, 3], _u("lisbon", "portugal.inf.2", 2, "R"), _u("lisbon", "portugal.cav.2-1", 2))
+    _go(p, {INF: 2, CAV: 2})                            # 2 of 4 units, two kinds: his choice
+    assert R._current(R.state(p)) == "portugal" and _held(p, "lisbon") == {INF: 2, CAV: 2, "leader": 1}
+    v = R.view(p, "portugal")
+    assert "troops" not in v and [(r["power"], r["hits"], [u["n"] for u in r["units"]]) for r in v["plague"]] == [("portugal", 2, [2, 2])]
+    assert "plague" not in R.view(p, "spain")
+    with pytest.raises(ValueError, match="First say"):
+        _go(p, {INF: 2})
+    for bad in ({}, {"portugal": [{"cls": INF, "n": 1}]}, {"portugal": [{"cls": INF, "n": 2}, {"cls": INF, "n": 0}, {"cls": CAV, "n": 1}]},
+                {"portugal": [{"cls": INF, "n": 2}, {"cls": CAV, "n": 1}, {"cls": CAV, "n": -2}]}, {"portugal": [{"cls": "x|inf|R", "n": 2}]}):
+        with pytest.raises(ValueError):
+            R.plague_losses(p, "portugal", bad)
+    with pytest.raises(ValueError, match="No deployment of yours"):
+        R.plague_losses(p, "spain", {"portugal": [{"cls": INF, "n": 2}]})
+    R.plague_losses(p, "portugal", {"portugal": [{"cls": INF, "n": 2}]})
+    assert _held(p, "coimbra") == {CAV: 2, "leader": 1} and _held(p, "lisbon") == {} and "plague" not in R.state(p)
+
+
+def test_the_moderator_closes_a_spring_that_waits_for_the_plague():
+    p = _plagued([2, 5, 6], _u("lisbon", "portugal.inf.1", 1, "R"), _u("lisbon", "portugal.cav.2-1", 1))
+    _go(p, {INF: 1, CAV: 1})
+    R.skip_all(p)
+    assert not R.active(p) and "plague" not in R.state(p)
+
+
+@pytest.mark.parametrize("die, left", ((3, 0), (4, 1)))
+def test_an_escort_out_of_a_plagued_port_rolls(die, left):
+    p = DicePort(extra=[PLAGUE, _u("lisbon", "portugal.ns", face="S")] + explored(("portugal", "ocean_1")))
+    p._gv["tm_markers"] = [m for m in p._gv["tm_markers"] if not ships(m)] + [_u("lisbon", "portugal.ns", face="S")]
+    p.dice = (die,)
+    R.start(p)
+    R.naval_move(p, "portugal", "lisbon", "ocean_1")
+    assert sum(1 for m in R._ms(p) if ships(m)) == left == sum(1 for m in R._ms(p) if ships(m) and m["space"] == "ocean_1")
+    assert ("tm_naval_escort" in p.logs()) == bool(left) and R.state(p)["stage"] == "troops"

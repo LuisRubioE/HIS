@@ -1764,6 +1764,15 @@ def tm_replacements_submit(db: Session, game: models.CastleGame, faction: str, p
     return dict((game.game_variables or {}).get("tm_replacements") or {})
 
 
+def _tm_add_unit(ms: list, power: str, kind: str, space: str) -> Optional[list]:
+    """The markers with one more unit (militia, regular or cavalry) of the power in the space,
+    change made with its other counters (17.1); None when the pool holds none of that type."""
+    from .games.tm import spring as SP
+    cls = f"{power}|" + ("cav|" if kind.startswith("cav") else "inf|M" if kind.startswith("mil") else "inf|R")
+    have = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == space and SP._cls(m) == cls)
+    return SP.remake_in_pool(ms, cls, space, have + 1)
+
+
 def _tm_place_replacements(db: Session, game: models.CastleGame, turn: int,
                            user_id: Optional[int], user_name: str) -> None:
     d = _tm_board_def()
@@ -1775,18 +1784,13 @@ def _tm_place_replacements(db: Session, game: models.CastleGame, turn: int,
         for pw, pick in (powers or {}).items():
             if not pick:
                 continue
-            if pick["kind"] == "cavalry":
-                ctype, unit = f"{pw}.cav.2-1", {"v": 1}
-            else:
-                ctype, unit = f"{pw}.inf.1", {"v": 1, "face": "M" if pick["kind"] == "militia" else "R"}
-            cat = d["catalog"].get(ctype)
-            used = sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ctype)
+            nxt = _tm_add_unit(ms, pw, pick["kind"], pick["space"])
             name = (d["spaces"].get(pick["space"]) or {}).get("name", pick["space"])
             pname = (d["powers"].get(pw) or {}).get("name", pw)
-            if not cat or used >= int(cat.get("count") or 0):
+            if nxt is None:
                 short.append(f"{pname} ({name})")
                 continue
-            ms.append(dict({"kind": "unit", "space": pick["space"], "ctype": ctype}, **unit))
+            ms = nxt
             placed.append({"power": pname, "kind": pick["kind"], "space": name})
     # 18.6: "The North African Alliance also receives a corsair in Algiers if he controls this space,
     # the Algiers Regency event has been played, and an unbuilt corsair is available"
@@ -2036,6 +2040,15 @@ def _tm_card_draw(db: Session, game: models.CastleGame, turn: int,
              {"faction": fac, "turn": turn, "rolls": rolls, "cards": n})
     db.flush()
     return extra
+
+
+def _tm_minus_card(gv: dict, faction: str, note: str) -> None:
+    """A −1 Card marker on a player card, off after the next deal (8.3)."""
+    tvp = dict(gv.get("tm_vp") or {})
+    cards = dict(tvp.get("cards") or {})
+    cards[faction] = list(cards.get(faction) or []) + [{"sign": -1, "note": note}]
+    tvp["cards"] = cards
+    gv["tm_vp"] = tvp
 
 
 def _tm_clear_card_markers(db: Session, game: models.CastleGame, turn: int,
@@ -3387,6 +3400,15 @@ def _tm_auto_resources(db: Session, game: models.CastleGame, uid: Optional[int],
             tm_resources_roll(db, game, it["key"], {}, uid, uname, auto=True)
 
 
+def _tm_resource_arrives(db: Session, game: models.CastleGame, inst, faction: str,
+                         uid: Optional[int], uname: str) -> None:
+    """6.3: a resource that reaches a Warehouse outside the Winter (an event, a Sack...) is
+    revealed as in 18.8, and a card draw is made at once."""
+    turn = game.current_turn or 1
+    _tm_reveal_resource(db, game, inst, faction, uid, uname,
+                        now=(game.game_variables or {}).get("tm_winter_started_turn") != turn)
+
+
 def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str,
                         uid: Optional[int], uname: str, now: bool = False) -> None:
     """Reveal a resource as it reaches a Warehouse in Winter (18.8): VP onto the
@@ -3456,17 +3478,12 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
             where = spots[0][2]
             gv = dict(game.game_variables or {})
             ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)]
-            used = lambda ct: sum(1 for x in ms if x.get("kind") == "unit" and x.get("ctype") == ct)
             placed = 0
             for _ in range(n):
-                if kind.startswith("cav"):
-                    ct, extra = f"{pw}.cav.2-1", {"v": 1}
-                else:
-                    ct, extra = f"{pw}.inf.1", {"v": 1, "face": "M" if kind.startswith("mil") else "R"}
-                cat = d["catalog"].get(ct)
-                if not cat or used(ct) >= int(cat.get("count") or 0):
+                nxt = _tm_add_unit(ms, pw, kind, where)
+                if nxt is None:
                     break
-                ms.append(dict({"kind": "unit", "space": where, "ctype": ct}, **extra))
+                ms = nxt
                 placed += 1
             gv["tm_markers"] = ms
             _tm_save_gv(db, game, gv)
@@ -8163,14 +8180,42 @@ def _pip_events_this_turn(db: Session, game: models.CastleGame) -> list:
     return _pip_events_from_log(db, game.id, turn)
 
 
+def tm_played_this_turn(db: Session, game: models.CastleGame, turn: Optional[int] = None) -> List[tuple]:
+    """TM 6.2: every main-deck card played this turn, from the journal: (faction, its number or its name,
+    whether as an event). The cards of the windows (battles, sieges, the sea), of the Headlines, of the
+    War Segment and of the Spring Deployment are journalled each in its own line."""
+    turn = turn or _current_turn(db, game.id)
+    out = []
+    for kind, d in db.query(models.CastleActionLog.action_type, models.CastleActionLog.action_data).filter(
+            models.CastleActionLog.game_id == game.id, models.CastleActionLog.turn_number == turn,
+            models.CastleActionLog.action_type.in_((
+                "play_event", "play_ops", "tm_response_played", "tm_engage_card", "tm_naval_card", "tm_assault_start",
+                "headlines_revealed", "tm_war_preparations", "tm_dow"))).all():
+        d = d or {}
+        if kind in ("play_event", "play_ops", "tm_response_played"):
+            out.append((d.get("faction"), d.get("card_natural_id"), kind != "play_ops"))
+        elif kind in ("tm_engage_card", "tm_naval_card"):
+            out.append((d.get("player"), d.get("card"), True))
+        elif kind == "tm_assault_start" and d.get("card"):        # an immediate assault (TM-052, TM-055, TM-095)
+            out.append((d.get("by"), d["card"], True))
+        elif kind == "tm_war_preparations":
+            out.append((d.get("faction"), "TM-097", True))
+        elif kind == "tm_dow":           # 9.4 step 3: discarded "as if they had been played for CP"
+            out += [(d.get("faction"), x, False) for x in d.get("paid") or []]
+            if d.get("war_preparations"):
+                out.append((d.get("faction"), "TM-097", True))
+        elif kind == "headlines_revealed":     # the support, and the headline event (1st to 3rd also as its own line)
+            for x in d.get("order") or []:
+                out += [(x.get("faction"), x.get("support_card_natural_id"), False),
+                        (x.get("faction"), x.get("headline_card_natural_id"), False)]
+    return [x for x in out if x[1]]
+
+
 def _tm_event_played_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
     """TM 6.2: a card retrieved from the discard pile (Tanto Monta) is not played as an event again
     in a turn in which it already was."""
-    turn = _current_turn(db, game.id)
-    rows = db.query(models.CastleActionLog.action_data).filter(
-        models.CastleActionLog.game_id == game.id, models.CastleActionLog.turn_number == turn,
-        models.CastleActionLog.action_type == "play_event").all()
-    return any((r[0] or {}).get("card_natural_id") == natural_id for r in rows)
+    ids = {natural_id} | {n for (n,) in db.query(models.CastleCard.name).filter_by(game_type_code="tm", card_natural_id=natural_id)}
+    return any(ev and x in ids for _f, x, ev in tm_played_this_turn(db, game))
 
 
 def _pip_event_fired_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
@@ -8445,6 +8490,13 @@ def play_card(
         _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     card = card_instance.card
+    if game.game_type_code == "tm" and card_instance.deck_type in ("naval", "caravan"):
+        # 6.3: VP, a card or units still in the hand (drawn before CASTLE revealed them as they
+        # arrive): their effect, and no extension of the impulse. The CP ones go on below.
+        _tm_resource_arrives(db, game, card_instance, player.faction, user_id, user_name)
+        if card_instance.state != "in_hand":
+            _auto_pass_if_hand_empty(db, game, player, game.current_turn or 1, user_id, user_name)
+            return card_instance
     if game.game_type_code == "tm" and play_type == "event":
         from . import tm_espionage
         if tm_espionage.forced_instance(game) == card_instance.id:
@@ -9755,7 +9807,8 @@ def _effective_ruler(game: models.CastleGame, faction: str) -> Optional[dict]:
         modifiers.append(f"Headline this turn: admin −{loss}")
         admin = new_admin
     if mods.get("ruler_falls_ill"):
-        bonus_cards = bonus_cards - 1
+        if not mods.get("card_marker"):      # the −1 Card is a marker on the player card (8.3)
+            bonus_cards = bonus_cards - 1
         admin = 0
         modifiers.append("TM-090 Ruler Falls Ill this turn")
     # PIP-037 Ruler Falls Ill: admin → 0 this turn (the −1 hand is a card marker,
@@ -10337,6 +10390,10 @@ def _advance_turn(
     gv_current = game.game_variables or {}
     if gv_current.get("ruler_modifiers") or gv_current.get("tm_hc_played_this_turn"):
         gv = dict(gv_current)
+        if game.game_type_code == "tm":      # TM-090 played before its marker was placed: it goes on now, for the deal
+            for fac, fm in (gv.get("ruler_modifiers") or {}).items():
+                if (fm or {}).get("ruler_falls_ill") and not fm.get("card_marker"):
+                    _tm_minus_card(gv, fac, "Ruler Falls Ill")
         gv.pop("ruler_modifiers", None)
         gv.pop("tm_hc_played_this_turn", None)
         game.game_variables = gv
@@ -10400,6 +10457,8 @@ def _advance_turn(
     game_variables = game.game_variables or {}
     for t in range(old_turn + 1, new_turn + 1):      # every year passed (CoS's long Pass Time)
         _add_new_turn_cards(db, game, t, user_id, user_name, game_variables)
+    if game.game_type_code == "tm":      # 6.2: the discards and the new turn's cards shuffled in BEFORE the deal
+        _shuffle_deck(db, game.id)
     # PIP: when the Pope died, the deal is deferred until the election resolves
     # (handled by _pip_deal_deferred_hands). Otherwise recompute hand sizes here
     # so a Winter succession (e.g. Tughril → Alp Arslan) deals the new size.
@@ -10463,8 +10522,8 @@ def _advance_turn(
         from .games.ie import sequence_db as _ie_seq      # IE-1: the sequence's new turn
         _ie_seq.sync(db, game, user_id, user_name)
 
-    if game.game_type_code != "cos":     # CoS decks keep their order (the unique cards sit in the top 30)
-        _shuffle_deck(db, game.id)
+    if game.game_type_code not in ("cos", "tm"):     # CoS decks keep their order (the unique cards sit in the top 30);
+        _shuffle_deck(db, game.id)                   # TM's was shuffled before the deal (6.2)
 
     # VQ-only: refill boards after the deck is shuffled.
     if game.game_type_code == "vq":
@@ -11515,15 +11574,17 @@ def _apply_tm090_ruler_falls_ill(
     *,
     target_faction: str,
 ) -> None:
-    """TM-090 Ruler Falls Ill: target's ruler suffers −1 bonus_cards and
-    admin override → 0, for the rest of the current turn. Modifier is wiped
-    by _advance_turn."""
+    """TM-090 Ruler Falls Ill: the target's administrative rating is 0 for the
+    rest of the turn (wiped by _advance_turn), and a −1 Card marker goes on its
+    player card, there until the next Card Draw Phase is over (8.3)."""
     gv = dict(game.game_variables or {})
     rm = dict(gv.get("ruler_modifiers") or {})
     fm = dict(rm.get(target_faction) or {})
     fm["ruler_falls_ill"] = True
+    fm["card_marker"] = True
     rm[target_faction] = fm
     gv["ruler_modifiers"] = rm
+    _tm_minus_card(gv, target_faction, "Ruler Falls Ill")
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
@@ -12009,6 +12070,8 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     if not _tm_in_action_phase(db, game):
         return ("Cards are played in the Action Phase (11.0); a Headline is played from the Headlines panel"
                 if not resource else "A resource extends an impulse of the Action Phase (11.0)")
+    if resource and not card.ops_value:
+        return None            # no CP: its own effect, not an extension (6.3; play_card)
     g = tm_gate(game.game_variables or {}, game.current_turn or 1)
     if g and g.get("next") == player.faction and g.get("kind") == "action":
         return tm_moment_problem(game.game_variables or {}, game.current_turn or 1)

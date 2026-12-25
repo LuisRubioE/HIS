@@ -57,6 +57,31 @@ def test_the_naval_blockade_corsairs_ignored():
     assert not _req(gv, sid)["blockade"]["ok"]
 
 
+def test_the_gulf_blockades_seville_only_with_jerez():
+    """16.8: "to meet naval blockade requirements from the Gulf of Cadiz the attacker must also
+    control Jerez (or be allied to a power that is granting access)" (the audit's BATTLE-23)."""
+    from app.castle import deck_engine as de
+    ship = lambda sid, pw: {"kind": "unit", "space": sid, "ctype": f"{pw}.ns", "v": 1, "face": "S"}
+
+    def port(jerez, **gv_extra):
+        gv = _board(portugal=[("seville", 3, None)], castile=[("seville", 1, None)])
+        gv["tm_markers"] = [m for m in gv["tm_markers"] if not str(m.get("ctype") or "").endswith((".ns", ".nsw"))] \
+            + [ship("seville", "spain"), ship("cadiz", "portugal"), ship("cadiz", "portugal")]
+        de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "seville", "castile")
+        de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "jerez", jerez)
+        gv.update(gv_extra)
+        gv = SG.record(gv, "seville", "portugal", ["portugal"], "spain", ["castile"], 1, 0)
+        return _req(gv, "seville")["blockade_port"]
+    assert port("portugal")["ok"]
+    assert E.friendly(_board(), "portugal", "france")
+    shut = port("france")
+    assert not shut["ok"] and shut["hard"] and "Jerez" in shut["text"]
+    yes = {"tm_passage": {"turn": 1, "requests": [{"id": 1, "asker": "portugal", "passage": "jerez", "holders": ["france"],
+                                                   "answers": {"france": True}, "status": "granted"}]}}
+    assert port("france", **yes)["ok"]                      # Portugal's ally in 1470, and it lets it through
+    assert not port("nasrid", **yes)["ok"]                  # no ally
+
+
 def test_a_single_formation():
     gv, to = _besieged(n_out=6)
     assert not _req(gv, to)["formation"]["ok"]                        # no leader: at most 4

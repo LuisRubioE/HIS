@@ -54,6 +54,10 @@ def deploy_all(db: Session, game, player: str, plans: list, uid=None, uname="") 
     return _then_gate(db, game, rules.deploy_all(DbPort(db, game), player, plans, uid, uname))
 
 
+def plague_losses(db: Session, game, player: str, losses: dict, uid=None, uname="") -> dict:
+    return _then_gate(db, game, rules.plague_losses(DbPort(db, game), player, losses, uid, uname))
+
+
 def skip_all(db: Session, game, uid=None, uname="") -> dict:
     return _then_gate(db, game, rules.skip_all(DbPort(db, game), uid, uname))
 

@@ -97,9 +97,12 @@ class EventPort(DbPort):
 
     def colony_take(self, name: str, state: str, faction, why: str) -> None:
         """A settlement's resource: discarded, or to a player's hand (unnamed in the journal)."""
-        de._tm_colony_take_resource(self.db, self.game, name, state, self._player(faction) if faction else None,
-                                    self.uid, self.uname, action_type="colony_discard" if state == "discarded" else "colony_take_to_hand",
-                                    extra_data={"reason": why})
+        inst = de._tm_colony_take_resource(
+            self.db, self.game, name, state, self._player(faction) if faction else None,
+            self.uid, self.uname, action_type="colony_discard" if state == "discarded" else "colony_take_to_hand",
+            extra_data={"reason": why})
+        if state == "in_hand" and faction:           # 6.3: revealed as it arrives (the state is written: read it again)
+            de._tm_resource_arrives(self.db, self.game, inst, faction, self.uid, self.uname)
 
     def colony_owner(self, name: str, owner: str) -> None:
         de.tm_set_colony_owner(self.db, self.game, name, owner, self.uid, self.uname)
@@ -111,26 +114,24 @@ class EventPort(DbPort):
         return {p.faction for p in self.game.players if p.status == "confirmed" and p.passed_current_turn}
 
     def discard_pile(self, faction: str) -> list:
-        """The main deck's discard pile (public), with what 6.2 needs to know of each card."""
+        """The main deck's discard pile (public), with what 6.2 needs to know of each card. A used
+        Home card is not in it: 6.1 puts it on its player's card, "not into the discard pile"."""
         from ... import models as m
-        turn = self.turn()
-        logs = [(r.action_type, r.action_data or {}) for r in self.db.query(m.CastleActionLog).filter(
-            m.CastleActionLog.game_id == self.game.id, m.CastleActionLog.turn_number == turn,
-            m.CastleActionLog.action_type.in_(("play_event", "play_ops", "tm_response_played", "tm_engage_card", "tm_naval_card"))).all()]
-        mine = {d.get("card_natural_id") for _t, d in logs if d.get("faction") == faction}
-        # the cards played in a battle, a siege or at sea are journalled by their name
-        named = {d.get("card") for t, d in logs if t in ("tm_engage_card", "tm_naval_card") and d.get("player") == faction}
+        mine = {x for f, x, _ev in de.tm_played_this_turn(self.db, self.game, self.turn()) if f == faction}
         rows = (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
                 .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "discarded",
                         m.CastleGameCardInstance.deck_type == "main").all())
         return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "mandatory": de._is_mandatory(i.card),
-                 "mine_this_turn": i.card.card_natural_id in mine or i.card.name in named} for i in rows]
+                 "mine_this_turn": i.card.card_natural_id in mine or i.card.name in mine} for i in rows
+                if not de._is_home(i.card)]
 
     def retrieve(self, inst_id: int, faction: str):
         from ... import models as m
         inst = self.db.query(m.CastleGameCardInstance).filter_by(id=inst_id, game_id=self.game.id).first()
         pl = self._player(faction)
         if inst is None or pl is None:
+            return None
+        if de._is_home(inst.card):       # 6.1: not in the discard pile (an answer given before it was left out)
             return None
         de.retrieve_from_discard(self.db, self.game, pl, inst, self.uid, self.uname)
         return inst.card.name

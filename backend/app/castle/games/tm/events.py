@@ -2536,7 +2536,9 @@ def _evmove_step(port, player, p, answers):
         if n > lim + (bonus if any(c.split("|")[1] == "cav" for c in amounts) else 0):
             # refused here, while the units can still be picked again (5.0)
             raise Refused(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
-        dests = {s: how for s, how in SPR.event_destinations(_shim(port), d["power"], d["origin"], n, **(d.get("priv") or {})).items()
+        if SPR.artillery_alone(amounts):
+            raise Refused(SPR.ART_ALONE.format(n=SPR.artillery_alone(amounts)))
+        dests = {s: how for s, how in SPR.event_destinations(_shim(port), d["power"], d["origin"], sum(amounts.values()), **(d.get("priv") or {})).items()
                  if not SPR.entry_problem(port.gv(), d["origin"], s, {c.split("|")[0] for c in amounts}, lids,
                                           crown_of_aragon=bool((d.get("priv") or {}).get("med_chain")))}
         if not dests:
@@ -5292,7 +5294,7 @@ def _tanto_retrieve(port, player, p, answers):
             {"value": "yes", "label": "Yes: Power of the Crown cancels Tanto Monta (no card retrieved)"}])],
             text=f"Spain plays Tanto Monta, Monta Tanto to retrieve {pile.get(str(cid), 'a card')} from the discard pile.") \
             | {"who": "france", "data": {"step": "crown", "card": cid, "crown": crown["id"]}}
-    return _tanto_take(port, player, cid)
+    return _tanto_take(port, player, p, cid)
 
 
 def _tanto_crown(port, player, p, answers):
@@ -5302,12 +5304,15 @@ def _tanto_crown(port, player, p, answers):
         port.log("tm_event", {"nid": "TM-005", "player": player,
                               "note": "cancelled by France's Power of the Crown: no card retrieved"})
         return None
-    return _tanto_take(port, player, cid)
+    return _tanto_take(port, player, p, cid)
 
 
-def _tanto_take(port, player, cid: int):
+def _tanto_take(port, player, p, cid: int):
     name = getattr(port, "retrieve", lambda i, f: None)(cid, player)
-    port.log("tm_event", {"nid": "TM-005", "player": player, "note": f"{name or 'the card'} retrieved from the discard pile"})
+    if name is None:
+        # a used Home card, offered before it was left out of the discard pile (6.1): Spain chooses again
+        return _tanto_retrieve_form(port, player, p, port.gv())
+    port.log("tm_event", {"nid": "TM-005", "player": player, "note": f"{name} retrieved from the discard pile"})
     return None
 
 
