@@ -686,7 +686,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     cands.append(("order", {"power": ctx["options"][0]}))
                 if step == "b_losses" and st.get("loss_queue"):
                     lo = st["loss_queue"][0]
-                    opts = B.loss_options(g, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True), lo.get("split", False))
+                    opts = B.loss_options(g, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True), lo.get("split", False), lo.get("all_cav", False))
                     if opts:
                         cands.insert(0, ("losses", {"picks": opts[0]}))
                 if ctx.get("ask") == "losses" or step == "losses":

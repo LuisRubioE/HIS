@@ -2244,7 +2244,7 @@ def tm_engagement(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
     player = (faction or "").strip().lower() or None
-    if body.action != "close":
+    if body.action not in ("close", "resume"):         # resume: a sequence stopped on a garrison nobody plays
         st = tm_eng.state(game.game_variables or {}) or {}
         if not player:
             mine = [f for f in (st.get("waiting") or []) if f in owned]

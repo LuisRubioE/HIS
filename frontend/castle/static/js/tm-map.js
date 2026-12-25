@@ -1585,7 +1585,10 @@ let PICK_SCOPE = null;
 function pickDraftScope(sig) { if (sig !== PICK_SCOPE) { PICK_SCOPE = sig; Object.keys(PICK_DRAFT).forEach(k => delete PICK_DRAFT[k]); } }
 function picksEditor(avail, name, full = true) {
   return (avail || []).map((p, i) => {
-    if (!p.cls) return `<label class="tm-cb-f"><input type="checkbox" ${full ? 'checked' : ''} data-${name}="${i}"> ${ESC(itemName(p.item))}</label>`;
+    if (!p.cls) {
+      const k = name === 'englead' ? `${name}|${p.item.id}` : '';
+      return `<label class="tm-cb-f"><input type="checkbox" ${(k && k in PICK_DRAFT ? PICK_DRAFT[k] : full) ? 'checked' : ''} data-${name}="${i}"${k ? ` data-draft="${ESC(k)}"` : ''}> ${ESC(itemName(p.item))}</label>`;
+    }
     const key = ['eng', 'engin', 'pl'].includes(name) ? `${name}|${p.cls}|${p.n}` : '';   // the panels that redraw themselves
     const v = key && key in PICK_DRAFT ? PICK_DRAFT[key] : (full ? p.n : 0);
     return `<span class="tm-cb-f tm-stepper">${ESC(clsShort(p.cls, p.n))}
@@ -1608,7 +1611,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (t && t.dataset && t.dataset.draft) PICK_DRAFT[t.dataset.draft] = t.value;
+  if (t && t.dataset && t.dataset.draft) PICK_DRAFT[t.dataset.draft] = t.type === 'checkbox' ? t.checked : t.value;
 });
 function readPicks(box, avail, name) {
   const out = [];
@@ -2287,7 +2290,8 @@ function renderEngage() {
       ctl = `${who}<div class="text-xs"><strong>Choose ${pend.n} unit${pend.n === 1 ? '' : 's'} lost.</strong>${rules}${picksEditor((pend.avail || []).filter(p => p.cls), 'eng', false)}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="losses">Take these losses</button></span>`;
     } else if (ask === 'retreat') {
-      ctl = `${who}<div class="text-xs">${pend.relief ? 'The relief force lost on equal hits (15.2): choose who goes inside; ' : ''}${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
+      ctl = `${who}<div class="text-xs">${(pend.powers || []).length ? `Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space. ` : ''}${pend.relief ? 'The relief force lost on equal hits (15.2): choose who goes inside; ' : ''}${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
+        ${(pend.inside_max || pend.leaders_in) && (pend.avail || []).some(p => p.item) ? `Leaders who go inside (any number, with units or alone): ${picksEditor(pend.avail.filter(p => p.item), 'englead', !(pend.destinations || []).length)} · ` : ''}
         the rest to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
     } else if (ask === 'x_keep') {
@@ -2334,6 +2338,9 @@ function renderEngage() {
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="break">Leave</button></span>`;
     }
   }
+  // a question left to a garrison nobody plays (a game saved before the server answered it): anyone may set it going again
+  if (!ro && !st.hidden_wait && waiting.length && !waiting.some(p => PLAYERS.includes(p)))
+    ctl = `<span class="text-xs">Nobody plays this garrison: the server answers for it.</span> <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="resume">Go on</button></span>`;
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
   box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
   box.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
@@ -2359,7 +2366,8 @@ function renderEngage() {
     else if (a === 'avoid') { body.data.picks = readPicks(box, pend.avail, 'eng'); body.data.to = dest; }
     else if (a === 'combat') { body = { action: 'card', data: { nid: box.querySelector('#tm-eng-cc').value } }; }
     else if (a === 'losses') body.data.picks = readPicks(box, (pend.avail || []).filter(p => p.cls), 'eng');
-    else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, (pend.avail || []).filter(p => p.cls), 'engin'); }
+    else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, (pend.avail || []).filter(p => p.cls), 'engin');
+      if (pend.inside_max || pend.leaders_in) body.data.leaders = readPicks(box, (pend.avail || []).filter(p => p.item), 'englead').map(p => p.item.id); }
     else if (a === 'break') body.data.to = dest;
     else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');
     else if (a === 'order') body.data.power = box.querySelector('#tm-eng-pw')?.value;
@@ -2372,7 +2380,7 @@ function renderEngage() {
     if (a === 'close' && !confirm('Close this sequence? The map stays as it is now.')) return;
     b.disabled = true;
     try {
-      await S.ctx.api.tmEngagement(S.game.id, body, a === 'close' ? null : answerFor);
+      await S.ctx.api.tmEngagement(S.game.id, body, a === 'close' || a === 'resume' ? null : answerFor);
       S.ctx.reload();
     } catch (e) {
       const m = document.getElementById('tm-eng-msg'); if (m) m.textContent = 'Not done: ' + e.message;

@@ -113,16 +113,11 @@ def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
 
 
 def _leave(gv, turn, sid: str, siege: dict, dest: Optional[str]) -> Tuple[dict, dict]:
-    """The besieging stack leaves for dest, or is eliminated (no legal space)."""
-    picks = E.picks_of(gv, sid, siege["powers"])
-    if dest:
-        return E.relocate(gv, sid, dest, picks), {"to": mv.place_name(dest)}
-    gv = E.remove_units(gv, sid, [p for p in picks if p.get("cls")])
-    caught = [p["item"]["id"] for p in picks if p.get("item")]
-    captor = siege.get("defender")
-    if captor and caught:
-        gv = E.capture(gv, caught, captor)
-    return gv, {"eliminated": True, "captured": caught}
+    """The besieging stack leaves for dest, or is eliminated (no legal space); its leaders are
+    captured by whoever is inside now (an empty fortress may have been garrisoned since)."""
+    inside = inside_powers(gv, sid, siege["powers"])
+    captor = next((p for p in (E.power_player(gv, q) for q in inside) if p), None) or siege.get("defender")
+    return E.stack_leaves(gv, sid, siege["powers"], dest, captor)
 
 
 def begin(gv: dict, turn: int, sid: str, player: str) -> Tuple[dict, dict]:

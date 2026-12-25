@@ -5264,7 +5264,7 @@ function _tmEngageLine(t, d) {
     case 'tm_engage_losses': return `${d.player ? `${P(d.player)} loses` : 'The independents lose'} ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_engage_withdraw': return `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
     case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
-    case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}`;
+    case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
     case 'tm_battle_start': return `${d.relief ? 'Relief force: field battle' : 'Field battle'} in ${d.place}: attacker ${side(d.attacker)} · defender ${side(d.defender)}${d.strategic ? ' (strategic space: +1 die to the defender)' : ''}`;
     case 'tm_battle_charge': return `${P(d.player)} ${d.charge ? 'charges with its cavalry' : 'does not charge'}`;
     case 'tm_battle_surprise': return `Surprise Attack: the ${d.side === 'att' ? 'attacker' : 'defender'} rolls first: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
@@ -5274,7 +5274,7 @@ function _tmEngageLine(t, d) {
     }
     case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})`;
     case 'tm_battle_capture': return `${P(d.captor)} captures ${(d.leaders || []).join(', ')}`;
-    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}`;
+    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
     case 'tm_battle_cancel': return `${P(d.player)} cancels ${d.cancelled}`;
     case 'tm_battle_leadership': return d.leader ? `Leadership: ${d.leader} adds ${d.added} hits and leaves the game` : `Leadership: ${P(d.player)} rerolls the misses: ${(d.reroll || []).join(' ')} → +${d.added}`;
     case 'tm_battle_heavy_cavalry': return `Heavy Cavalry: the opponent removes ${d.units} unit${d.units === 1 ? '' : 's'} before the battle`;
@@ -11439,7 +11439,7 @@ function _formatLogEntryText(e) {
       if (d.result === 'taken') return `The siege of ${d.space} ends: the space is ${P}'s`;
       if (d.result === 'lifted') return `The siege of ${d.space} is lifted: ${P} has no units left there`;
       return `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside): ${P} `
-        + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}`) + ' (15.3)';
+        + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`) + ' (15.3)';
     }
     case 'tm_assault_start': return `${d.card ? `${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.by] || d.by} plays ${d.card}: immediate assault. ` : ''}${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.player] || d.player} assaults ${d.place} with ${d.what} (${d.defenders} defender${d.defenders === 1 ? '' : 's'})`
       + ((d.waived || []).length ? ` · waived by the card: ${d.waived.join('; ')}` : '')

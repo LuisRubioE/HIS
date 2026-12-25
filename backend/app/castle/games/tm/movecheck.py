@@ -333,6 +333,10 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if "guanche" in powers:
         warn += _guanche_move(gv, frm, to, units, leaders)
     if units:
+        guns = sum(p["n"] for p in E.excess_artillery(picks))
+        if guns:
+            warn.append(Hard(f"{guns} siege artillery unit{'s' if guns != 1 else ''} too many: each one that moves needs "
+                             f"an infantry unit with it (5.3)"))
         why = formation_problem(units, leaders)
         if why:
             warn.append(Hard(why))

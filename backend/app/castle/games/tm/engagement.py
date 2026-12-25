@@ -227,6 +227,54 @@ def _within(avail: list, picks: list) -> bool:
     return bool(picks)
 
 
+def picks_minus(picks: list, gone: list) -> list:
+    """The picks without the units in gone."""
+    out = []
+    for p in picks:
+        k = p["n"] - sum(x["n"] for x in gone if x["cls"] == p["cls"]) if p.get("cls") else 0
+        if k > 0:
+            out.append(dict(p, n=k))
+        elif not p.get("cls"):
+            out.append(p)
+    return out
+
+
+def excess_artillery(picks: list) -> list:
+    """5.3: the siege artillery among these picks beyond one unit for each infantry unit: it
+    "cannot be moved or used in assault", and is eliminated when the stack is forced to retreat."""
+    units = [p for p in picks if p.get("cls") and mv.cls_parts(p["cls"])[1] != "ns"]
+    guns = [p for p in units if mv.cls_parts(p["cls"])[1] == "art"]
+    infantry = sum(p["n"] for p in units if mv.cls_parts(p["cls"])[1] not in ("art", "cav"))
+    left = sum(p["n"] for p in guns) - infantry
+    out = []
+    for p in guns:
+        if left > 0:
+            out.append({"cls": p["cls"], "n": min(left, p["n"])})
+            left -= p["n"]
+    return out
+
+
+def _no_excess_artillery(picks: list) -> None:
+    n = sum(p["n"] for p in excess_artillery(picks))
+    if n:
+        raise Refused(f"{n} siege artillery unit{'s' if n != 1 else ''} too many: each one that moves needs an infantry "
+                      f"unit with it (5.3)")
+
+
+def stack_leaves(gv: dict, sid: str, powers, dest: Optional[str], captor: Optional[str]) -> Tuple[dict, dict]:
+    """15.3: the stack of a broken siege goes to dest (5.3: without its artillery in excess of the
+    infantry), or, with no legal space, is eliminated and its leaders captured: (new gv, what
+    happened, for the journal)."""
+    picks = picks_of(gv, sid, powers)
+    if dest:
+        guns = excess_artillery(picks)
+        gv = relocate(remove_units(gv, sid, guns), sid, dest, picks_minus(picks, guns))
+        return gv, dict({"to": mv.place_name(dest)}, **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {}))
+    gv = remove_units(gv, sid, [p for p in picks if p.get("cls")])
+    caught = [p["item"]["id"] for p in picks if p.get("item")]
+    return capture(gv, caught, captor), {"eliminated": True, "captured": caught}
+
+
 def relocate(gv, frm: str, to: str, picks: list) -> dict:
     """The pieces moved with the map's counter solver (no move checks: the rules moved them)."""
     gv = copy.deepcopy(gv)
@@ -502,7 +550,8 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
 # defend": the server answers for it at once with what follows.
 def _stand_in_retreat(st):
     """21.1: an inactive minor (or independents) that lost keeps up to four units inside its
-    fortification and loses the rest; in an open space it retreats where it can."""
+    fortification and loses the rest; in an open space it retreats where it can (as does the
+    rest of a power whose player is not in the game)."""
     pend = st.get("pending") or {}
     room = int(pend.get("inside_max") or 0)
     if room:
@@ -512,7 +561,7 @@ def _stand_in_retreat(st):
             if k:
                 inside.append({"cls": p["cls"], "n": k})
                 room -= k
-        return "retreat", {"to": None, "inside": inside}
+        return "retreat", {"to": None if None in st["waiting"] else (pend.get("destinations") or [None])[0], "inside": inside}
     return "retreat", {"to": (pend.get("destinations") or [None])[0], "inside": []}
 
 
@@ -578,7 +627,7 @@ def busy_text(st: dict) -> str:
     if W.is_window(st):
         wait = "a possible card from another player"
     elif st.get("waiting"):
-        wait = ", ".join(who(p) for p in st["waiting"])
+        wait = ", ".join(who(p) for p in st["waiting"] if p) or "a garrison without a player"
     else:
         wait = "nobody (the moderator can close it)"
     return (f"{what} is still being resolved (waiting for {wait}). Finish it first in the panel above the map; "
@@ -766,13 +815,20 @@ def _enter(port: Port, st: dict) -> None:
     port.save_gv(dict(gv, tm_engagement=st))
 
 
-def capture(gv: dict, leader_ids: list, captor: str) -> dict:
+REMOVED_IF_CAPTURED = ("bencomo", "maximilian", "borgia")
+
+
+def capture(gv: dict, leader_ids: list, captor: Optional[str]) -> dict:
     """Leaders to the captor's dungeon; 1 VP for a first capture (the Leader captured marker).
     With no player to take them (Independents, 14.1 step 9; an inactive minor, the owner's
     ruling of 4 Dec 2026) they go to the Turn Track and return next turn."""
     if not leader_ids:
         return gv
     gv = copy.deepcopy(gv)
+    if captor in IMPULSE:
+        # Bencomo, Maximilian and Borgia "if captured are simply removed from the board" (14 step 9)
+        gv["tm_markers"] = [m for m in gv.get("tm_markers") or [] if not (
+            isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") in leader_ids and m.get("id") in REMOVED_IF_CAPTURED)]
     if captor not in IMPULSE:
         for m in gv.get("tm_markers") or []:
             if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") in leader_ids:
@@ -934,6 +990,11 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_engage_end", {"id": st["id"], "result": "closed by the moderator"})
         return st
+    if action == "resume":
+        # a question put to a garrison nobody plays, left unanswered in a state of before
+        if any(p in port.players() for p in st.get("waiting") or []):
+            raise Refused("A player has to answer now")
+        return _advance(port)
     if player not in (st.get("waiting") or []):
         # not asked (set to never, or holding nothing that fits), but the rule lets him answer
         # and he is watching: he may still play his card while the window is open
@@ -1012,6 +1073,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         mover_units, _ml = picked(gv, st["from"], st["picks"])
         if not units and not leaders:
             raise Refused("Nothing to intercept with")
+        _no_excess_artillery(picks)
         limit, _b = sp.formation_limit(leaders, units)
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
         dice = port.roll(2, f"TM 13.2 interception into {mv.place_name(st['to'])}")
@@ -1049,6 +1111,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         units, leaders = picked(gv, st["to"], picks)
         if not units and not any(n_units(f["units"]) for q, f in land_at(gv, st["to"]).items() if q in ctx["powers"]):
             raise Refused("A leader alone in a space may not avoid battle (13.3)")
+        _no_excess_artillery(picks)
         mover_units, _ml = picked(gv, st["to"], st["picks"])
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
         from .impulses import lost_here

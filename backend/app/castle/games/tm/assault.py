@@ -56,7 +56,7 @@ from . import sieges as SG
 from . import spring as sp
 
 COMBAT_ASSAULT = ("TM-042", "TM-044", "TM-046")          # Arquebusiers, Fierce Defense, Surprise Attack
-SPECIAL_LEADERS = ("bencomo", "maximilian", "borgia")    # removed from the board if captured (15.1 step 9)
+SPECIAL_LEADERS = E.REMOVED_IF_CAPTURED
 SPANISH = ("castile", "aragon", "spain")
 
 
@@ -218,7 +218,8 @@ def counts(gv, sid: str, picks: Optional[list], powers) -> dict:
 
 def attacker_dice(f: dict, defended: bool, cards: list, immediate: Optional[str] = None) -> int:
     inf = f["reg"] + f["mil"]
-    n = (math.ceil(inf / 2) + f["art"] if defended else inf + 2 * f["art"]) + f["br"]
+    art = min(f["art"], inf)                           # 5.3: artillery beyond the infantry is not used in assault
+    n = (math.ceil(inf / 2) + art if defended else inf + 2 * art) + f["br"]
     if "TM-042" in cards:
         n += 2 + (1 if B.GREAT_CAPTAIN in f["leaders"] else 0)
     if immediate == "TM-052":                          # Master of Siege Artillery, second option
@@ -514,18 +515,15 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
         if m.get("space") != sid:
             continue
         p = E._power(m)
-        if m.get("kind") == "leader" and p in inside:
-            info = d["leaders"].get(m.get("id")) or {}
-            if info.get("naval"):
-                m["space"] = "turn_track"
-                away.append(info.get("name", m.get("id")))
-            elif m.get("id") in SPECIAL_LEADERS:
-                ms.remove(m)
-                removed.append(info.get("name", m.get("id")))
-            else:
-                caught.append(m.get("id"))
-        elif m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns" \
-                and p not in b["att"]["powers"] and not any(E.friendly(gv, q, p) for q in b["att"]["powers"]):
+        # the defender's ships and naval leader, with no garrison inside too (15.1 step 9)
+        theirs = p not in b["att"]["powers"] and not any(E.friendly(gv, q, p) for q in b["att"]["powers"])
+        info = (d["leaders"].get(m.get("id")) or {}) if m.get("kind") == "leader" else {}
+        if info.get("naval") and theirs:
+            m["space"] = "turn_track"
+            away.append(info.get("name", m.get("id")))
+        elif m.get("kind") == "leader" and not info.get("naval") and p in inside:
+            caught.append(m.get("id"))
+        elif m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns" and theirs:
             m["space"] = "turn_track"
             away.append(mv.cls_short(sp._cls(m), int(m.get("v") or 1)))
     gv["tm_markers"] = ms
@@ -536,9 +534,11 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
         caught = []
     elif caught:
         gv = E.capture(gv, caught, b["att"]["player"])
+        removed = [i for i in caught if i in E.REMOVED_IF_CAPTURED]
+        caught = [i for i in caught if i not in removed]
     return gv, {"control": None if b.get("no_control") else mv.power_name(power),
                 "captured": [d["leaders"].get(i, {}).get("name", i) for i in caught],
-                "removed": removed, "turn_track": away, **({"no_control": b["no_control"]} if b.get("no_control") else {})}
+                "removed": [d["leaders"].get(i, {}).get("name", i) for i in removed], "turn_track": away, **({"no_control": b["no_control"]} if b.get("no_control") else {})}
 
 
 def displace(gv: dict, turn: int, leader_ids: list, powers) -> Tuple[dict, dict]:
