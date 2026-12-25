@@ -1564,6 +1564,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
   a_after: 'Assault: Leadership, Master of Siege Artillery or, for a Nasrid defender, The Alhambra of Granada? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)',
+  n_gather: 'Naval move: the other ships of the same Naval Move (16.1 step 2)', n_place: 'Naval combats in several places: where to fight first (16.1 step 9)',
   n_rains: 'Naval move: Torrential Rains? (the other players)', n_intercept: 'Naval interception (16.1 step 4)',
   n_fog_i: 'The naval interception succeeded: Sea Fog? (any player)', n_avoid: 'Naval avoid battle (16.1 step 6)',
   n_fog_a: 'The naval avoid battle failed: Sea Fog? (any player)', n_order: 'Several enemies: whom to fight first (16.1 step 9)',
@@ -1827,6 +1828,7 @@ function navalUnderWay() {
   const last = st && (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
   const sp = last && last.player === me && !last.done ? (last.spent || []).slice(-1)[0] : null;
   if (!sp || sp.action !== 'naval_move') return '';
+  if (sp.closed) return `<div class="text-xs" style="margin:.2rem 0">⚓ This Naval Move has been resolved: only your Naos may still move as part of it. Moving ships again is another Naval Move (16.1).</div>`;
   const n = sp.moves || 0;
   return `<div class="text-xs" style="margin:.2rem 0">⚓ <strong>Naval Move under way</strong>${n ? ` (${n} stack${n === 1 ? '' : 's'} moved so far)` : ''}: move each of your ships and Naos one space on the map now; all of them are this one Naval Move, at no further CP (16.1). A ship that has already moved starts the next Naval Move.</div>`;
 }
@@ -2233,7 +2235,7 @@ function renderEngage() {
   const onlyCard = !waiting.includes(me) && !!(st.hidden_wait && _engMine && _engMine.may_play) && PLAYERS.includes(me);
   const answerFor = waiting.includes(me) || onlyCard ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? ((st.maximilian || {}).mode === 'reconquer' ? `for Maximilian, attacking French-held ${ESC(placeName(st.to))} (20.7)` : `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)`) : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? ((st.maximilian || {}).mode === 'reconquer' ? `for Maximilian, attacking French-held ${ESC(placeName(st.to))} (20.7)` : `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)`) : st.outbreak ? `naval battle in ${ESC(placeName(st.to))}, war has broken out (9.4)` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
@@ -2314,6 +2316,13 @@ function renderEngage() {
     } else if (ask === 'n_avoid') {
       ctl = `${who}<div class="text-xs">All your ships there, with their leaders → <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select></div>
         <span class="tm-acts">${(pend.destinations || []).length ? '<button class="btn-primary btn-sm" data-eng="avoid">Try to avoid battle (2D6 + naval leader, 9+)</button>' : '<span class="text-muted text-xs">no place to go</span>'} <button class="btn-secondary btn-sm" data-eng="decline">Stay and fight</button></span>`;
+    } else if (ask === 'n_gather') {
+      const list = (st.stacks || []).map(x => `${ESC((x.picks || []).filter(p => p.cls).map(p => clsShort(p.cls, p.n)).join(' + '))}: ${ESC(placeName(x.from))} → ${ESC(placeName(x.to))}`).join('; ');
+      ctl = `${who}<div class="text-xs">${list}. All the moves of one Naval Move are made together: move your other ships of the same navy on the map now, at no further CP, and then have it resolved.</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="resolve">Resolve the Naval Move</button></span>`;
+    } else if (ask === 'n_place') {
+      ctl = `${who}<span class="tm-acts"><select id="tm-eng-place">${(pend.options || []).map(x => `<option value="${x.to}">${ESC(placeName(x.to))} (${(x.against || []).map(q => ESC(powerName(q))).join(', ')})</option>`).join('')}</select>
+        <button class="btn-primary btn-sm" data-eng="place">Fight here first</button></span>`;
     } else if (ask === 'n_order') {
       ctl = `${who}<span class="tm-acts"><select id="tm-eng-pw">${(pend.options || []).map(x => `<option value="${x}">${ESC(powerName(x))}</option>`).join('')}</select>
         <button class="btn-primary btn-sm" data-eng="order">Fight this one first</button></span>`;
@@ -2363,6 +2372,7 @@ function renderEngage() {
     else if (a === 'break') body.data.to = dest;
     else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');
     else if (a === 'order') body.data.power = box.querySelector('#tm-eng-pw')?.value;
+    else if (a === 'place') body.data.to = box.querySelector('#tm-eng-place')?.value;
     else if (a === 'awards') {
       body.data.choice = {}; box.querySelectorAll('[data-aw]').forEach(i => { body.data.choice[i.dataset.aw] = parseInt(i.value, 10) || 0; });
       body.data.ships = (pend.ships || []).map((x, i) => ({ space: x.space, cls: x.cls, n: parseInt(box.querySelector(`[data-aws="${i}"]`)?.value, 10) || 0 })).filter(x => x.n);
@@ -3929,6 +3939,7 @@ const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 
   ['control', 'Control unfortified space', 1], ['unrest', 'Remove unrest', 1], ['regular', 'Recruit regular infantry', 2],
   ['militia', 'Recruit militia infantry', 1], ['cavalry', 'Recruit cavalry', 3], ['artillery', 'Recruit siege artillery (Aragon, France)', 3],
   ['squadron', 'Build naval squadron', 2], ['corsair', 'Build corsair (Muslim)', 1], ['escort', 'Build naval escort', 1],
+  ['send_escort', 'Send naval escort', 1],
   ['nao', 'Build Nao (from Turn 3)', 2], ['fortress_settlement', 'Build fortress (settlement)', 2], ['fortress_main', 'Build fortress (main map)', 3],
   ['piracy', 'Initiate piracy', 2], ['influence', 'Buy diplomatic influence', null], ['foreign_war', 'Fight foreign war', 1],
   ['consolidate', 'Consolidate power (France)', 1], ['north_sea', 'Improve North Sea Trade (France)', 2], ['marriage', 'Promote marriage (the dowry)', null],

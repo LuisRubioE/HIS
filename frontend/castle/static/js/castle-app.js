@@ -5280,7 +5280,8 @@ function _tmEngageLine(t, d) {
     case 'tm_battle_heavy_cavalry': return `Heavy Cavalry: the opponent removes ${d.units} unit${d.units === 1 ? '' : 's'} before the battle`;
     case 'tm_battle_break': return `The siege is broken: ${d.inside} inside, only ${d.outside} outside`;
     case 'tm_battle_relief': return `Relief force (15.2): from inside, joining the battle: ${d.joined}; held back: ${d.held}`;
-    case 'tm_naval_start': return `${P(d.mover)} moves ${d.what} at sea: ${d.from} → ${d.to}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
+    case 'tm_naval_outbreak': return `War at sea: ${d.attacker} and ${d.defender}, now at war, fight in ${d.place} at once (9.4)`;
+    case 'tm_naval_start': return `${P(d.mover)} moves ${d.what} at sea: ${d.from} → ${d.to}${d.same_move ? ' · same Naval Move' : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
     case 'tm_naval_enter': return `The ships enter ${d.to}`;
     case 'tm_naval_intercept': return d.tried ? `${P(d.player)} intercepts at sea from ${d.space} with ${d.what}: ${(d.dice || []).join('+')} + naval leader ${d.br || 0} = ${d.total}: ${d.success ? 'succeeds' : 'fails (needs 9)'}` : `${P(d.player)} does not intercept from ${d.space}`;
     case 'tm_naval_avoid': return d.tried ? `${P(d.player)} tries to avoid naval battle to ${d.to}: ${(d.dice || []).join('+')} + naval leader ${d.br || 0} = ${d.total}: ${d.success ? 'succeeds' : 'fails (needs 9)'}` : `${P(d.player)} does not avoid naval battle`;
@@ -10576,7 +10577,7 @@ const ACTION_EMOJI = {
   tm_battle_heavy_cavalry: '⚔',
   tm_battle_break: '⚔',
   tm_battle_relief: '⚔',
-  tm_naval_start: '⚓', tm_naval_enter: '⚓', tm_naval_intercept: '⚓', tm_naval_avoid: '⚓', tm_naval_avoid_end: '⚓',
+  tm_naval_outbreak: '⚓', tm_naval_start: '⚓', tm_naval_enter: '⚓', tm_naval_intercept: '⚓', tm_naval_avoid: '⚓', tm_naval_avoid_end: '⚓',
   tm_ocean_piracy_start: '☠', tm_ocean_piracy_defence: '☠', tm_ocean_piracy_roll: '☠', tm_ocean_piracy_resource: '☠',
   tm_ocean_piracy_awards: '☠', tm_ocean_piracy_keep: '☠', tm_ocean_piracy_home: '☠',
   tm_piracy_start: '☠', tm_piracy_defence: '☠', tm_piracy_roll: '☠', tm_piracy_awards: '☠',
@@ -11145,7 +11146,7 @@ function _formatLogEntryText(e) {
     case 'tm_battle_start': case 'tm_battle_charge': case 'tm_battle_surprise': case 'tm_battle_roll': case 'tm_battle_result':
     case 'tm_battle_capture': case 'tm_battle_retreat': case 'tm_battle_cancel': case 'tm_battle_leadership':
     case 'tm_battle_heavy_cavalry': case 'tm_battle_break': case 'tm_battle_relief':
-    case 'tm_naval_start': case 'tm_naval_enter': case 'tm_naval_intercept': case 'tm_naval_avoid': case 'tm_naval_avoid_end':
+    case 'tm_naval_outbreak': case 'tm_naval_start': case 'tm_naval_enter': case 'tm_naval_intercept': case 'tm_naval_avoid': case 'tm_naval_avoid_end':
     case 'tm_naval_card': case 'tm_naval_combat': case 'tm_naval_roll': case 'tm_naval_result': case 'tm_naval_losses': case 'tm_naval_retreat':
     case 'tm_piracy_start': case 'tm_piracy_defence': case 'tm_piracy_roll': case 'tm_piracy_awards': case 'tm_ferdinand_flipped':
     case 'tm_ocean_piracy_start': case 'tm_ocean_piracy_defence': case 'tm_ocean_piracy_roll': case 'tm_ocean_piracy_resource':
