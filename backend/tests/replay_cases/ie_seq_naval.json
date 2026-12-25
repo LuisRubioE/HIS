@@ -16800,9 +16800,9 @@
    "request_id": null,
    "state_version": 120,
    "hash_before": "80808c234af941246609d4fc0047a4f6ff6b8ed1480bbbc174e4dcfa0960249d",
-   "hash_after": "5b8cb62f06c8597c04dd8dc6bc68002d157b7751f823c73cf05f56445c8058b5",
+   "hash_after": "08a8712b720a579a74cbbad8c64822d4ec01226c7935dbc097b09cc5d8f65545",
    "hash_parts": {
-    "cards": "92dd2c0e6dc9",
+    "cards": "aaa284235540",
     "diplomacy": "25a3f6c42d62",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
@@ -16824,7 +16824,7 @@
     "headlines": "4f53cda18c2b",
     "players": "2d3896535933",
     "proposals": "4f53cda18c2b",
-    "rng": "bf91fed9fb13",
+    "rng": "e6fc121c0d6b",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e5406ba526a4"

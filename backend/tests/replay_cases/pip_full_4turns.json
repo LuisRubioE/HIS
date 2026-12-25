@@ -718,7 +718,7 @@
   },
   "state_hash": "2f1a84255d098a3f996e43c776c8ad24f81b7bd52c789d89aa531d1f2a381c16",
   "created_at": {
-   "$dt": "2026-12-14T22:16:22"
+   "$dt": "2026-12-25T06:53:44"
   }
  },
  "commands": [
@@ -968,9 +968,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 35,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -1063,9 +1063,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 45,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -1147,9 +1147,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -1232,9 +1232,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 11,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -1325,9 +1325,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -1421,9 +1421,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -1518,9 +1518,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -1697,9 +1697,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -1782,9 +1782,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -1868,7 +1868,7 @@
    },
    "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -1951,9 +1951,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 10,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2043,9 +2043,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2110,7 +2110,7 @@
    },
    "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2173,9 +2173,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2233,9 +2233,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 8,
+   "duration_ms": 9,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2300,9 +2300,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2367,9 +2367,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2434,9 +2434,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2501,9 +2501,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2568,9 +2568,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2632,9 +2632,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2695,9 +2695,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2772,9 +2772,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2852,7 +2852,7 @@
    },
    "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2929,9 +2929,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -2997,9 +2997,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -3061,9 +3061,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -3133,9 +3133,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:23"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -3220,9 +3220,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -3284,9 +3284,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -3348,9 +3348,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:45"
    }
   },
   {
@@ -3435,9 +3435,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -3519,9 +3519,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -3583,9 +3583,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -3651,9 +3651,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -3719,9 +3719,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -3803,7 +3803,7 @@
    },
    "duration_ms": 11,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -3869,9 +3869,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 25,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -3937,9 +3937,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4024,9 +4024,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4092,9 +4092,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4156,9 +4156,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4220,9 +4220,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4288,9 +4288,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4352,9 +4352,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4420,9 +4420,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4488,9 +4488,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4552,9 +4552,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:46"
    }
   },
   {
@@ -4620,9 +4620,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -4688,9 +4688,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:24"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -4756,9 +4756,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -4824,9 +4824,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5010,9 +5010,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 33,
+   "duration_ms": 40,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5108,9 +5108,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 42,
+   "duration_ms": 39,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5170,9 +5170,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 11,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5234,7 +5234,7 @@
    },
    "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5303,9 +5303,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5365,9 +5365,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5433,9 +5433,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5495,9 +5495,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5562,9 +5562,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5629,9 +5629,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5691,9 +5691,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5760,9 +5760,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5831,7 +5831,7 @@
    },
    "duration_ms": 10,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5898,9 +5898,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 27,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -5967,9 +5967,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -6036,9 +6036,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:47"
    }
   },
   {
@@ -6102,9 +6102,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6180,9 +6180,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6259,9 +6259,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6339,9 +6339,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 22,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6408,9 +6408,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6477,9 +6477,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:25"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6546,9 +6546,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6631,9 +6631,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6717,9 +6717,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 21,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6786,9 +6786,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6864,9 +6864,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 11,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -6933,9 +6933,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -7002,9 +7002,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -7071,9 +7071,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -7140,9 +7140,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -7209,9 +7209,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -7278,9 +7278,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:48"
    }
   },
   {
@@ -7347,9 +7347,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -7409,9 +7409,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -7478,9 +7478,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 34,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -7653,9 +7653,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 89,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -7753,9 +7753,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 46,
+   "duration_ms": 49,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -7824,9 +7824,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:26"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -7886,9 +7886,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -7957,9 +7957,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 11,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -8019,9 +8019,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -8090,9 +8090,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -8152,9 +8152,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -8222,7 +8222,7 @@
    },
    "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -8288,9 +8288,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -8350,9 +8350,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 11,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -8418,9 +8418,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 33,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:49"
    }
   },
   {
@@ -8480,9 +8480,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 8,
+   "duration_ms": 23,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -8549,9 +8549,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -8618,9 +8618,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -8687,9 +8687,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -8756,9 +8756,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -8825,9 +8825,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -8891,9 +8891,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -8969,9 +8969,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9048,9 +9048,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9128,9 +9128,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9213,9 +9213,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9280,7 +9280,7 @@
    },
    "duration_ms": 15,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9345,7 +9345,7 @@
    },
    "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9412,9 +9412,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9498,9 +9498,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:27"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9585,9 +9585,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 31,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9654,9 +9654,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 19,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:50"
    }
   },
   {
@@ -9742,9 +9742,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -9811,9 +9811,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -9882,7 +9882,7 @@
    },
    "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -9942,9 +9942,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10031,9 +10031,9 @@
    "request_id": null,
    "state_version": 122,
    "hash_before": "3c0882d8fd3a9025171ef294b244fff0a19ee7d8926f4c089e84d06c8550cbfc",
-   "hash_after": "cdd07c542946bc154c0660de6d160de53076c7d3fddc948385a92b1b0b56e7c3",
+   "hash_after": "fb83c0cd64cba2ade576e6ef545ad9fa2f8f187b92c1cc7aa28a5e19127f134d",
    "hash_parts": {
-    "cards": "e9ca9fa3f478",
+    "cards": "9de81ca7ecf0",
     "diplomacy": "c42f55e90c3c",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10051,7 +10051,7 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "b7627e674cf9",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
@@ -10059,11 +10059,11 @@
    "chain_ok": true,
    "rng_epoch": 0,
    "rng_from": 150,
-   "rng_to": 176,
+   "rng_to": 189,
    "rng_draws": [
     [
      "",
-     "shuffle/27",
+     "shuffle/40",
      null
     ]
    ],
@@ -10079,9 +10079,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 45,
+   "duration_ms": 59,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10102,10 +10102,10 @@
    "actor_role": "seljuk",
    "request_id": null,
    "state_version": 123,
-   "hash_before": "cdd07c542946bc154c0660de6d160de53076c7d3fddc948385a92b1b0b56e7c3",
-   "hash_after": "f05c33a4d0b948f2566b1ce6054edc3efdc4c90a6169c7eb4cb7a8cd880f85ca",
+   "hash_before": "fb83c0cd64cba2ade576e6ef545ad9fa2f8f187b92c1cc7aa28a5e19127f134d",
+   "hash_after": "dbed8a40334bcf6e7efc7567ecd01b99b73d12c581fa3c1b3878a1c5e79a064e",
    "hash_parts": {
-    "cards": "e9ca9fa3f478",
+    "cards": "9de81ca7ecf0",
     "diplomacy": "ce6a696c7972",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10123,15 +10123,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "b7627e674cf9",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 220,
@@ -10141,9 +10141,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10164,10 +10164,10 @@
    "actor_role": "byzantium",
    "request_id": null,
    "state_version": 124,
-   "hash_before": "f05c33a4d0b948f2566b1ce6054edc3efdc4c90a6169c7eb4cb7a8cd880f85ca",
-   "hash_after": "33a40ef28ac8856e4fb6659a3d524c7cdc735d3ab620d91dcf7162cafa38689b",
+   "hash_before": "dbed8a40334bcf6e7efc7567ecd01b99b73d12c581fa3c1b3878a1c5e79a064e",
+   "hash_after": "5cdac208e9dd67c3c1d27e7c17c49ec3999862c55f79d8893b4c817d55cb54fe",
    "hash_parts": {
-    "cards": "e9ca9fa3f478",
+    "cards": "9de81ca7ecf0",
     "diplomacy": "f4319fec7695",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10185,15 +10185,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "b7627e674cf9",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 221,
@@ -10203,9 +10203,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10226,10 +10226,10 @@
    "actor_role": "hre",
    "request_id": null,
    "state_version": 125,
-   "hash_before": "33a40ef28ac8856e4fb6659a3d524c7cdc735d3ab620d91dcf7162cafa38689b",
-   "hash_after": "c590d6cf34c9b4e328286caa7c2acd047d6bc2c0d1855b968138dc37178de51f",
+   "hash_before": "5cdac208e9dd67c3c1d27e7c17c49ec3999862c55f79d8893b4c817d55cb54fe",
+   "hash_after": "37f3351d93d66e4e5b802a2cc8c3691b53254ab5bc5a3a18df09255b4b95f625",
    "hash_parts": {
-    "cards": "e9ca9fa3f478",
+    "cards": "9de81ca7ecf0",
     "diplomacy": "2e40bffae452",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10247,15 +10247,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "b7627e674cf9",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 222,
@@ -10265,9 +10265,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10293,10 +10293,10 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 126,
-   "hash_before": "c590d6cf34c9b4e328286caa7c2acd047d6bc2c0d1855b968138dc37178de51f",
-   "hash_after": "40b9b3b1c444f746c9357ebb4c2e3efc5e356c63a34f9f6e7dadd4e802bee10d",
+   "hash_before": "37f3351d93d66e4e5b802a2cc8c3691b53254ab5bc5a3a18df09255b4b95f625",
+   "hash_after": "8093c96d42aab4e23090f8570edfa0da8619689813f5b98f2737eed17a93637e",
    "hash_parts": {
-    "cards": "e9ca9fa3f478",
+    "cards": "9de81ca7ecf0",
     "diplomacy": "2e40bffae452",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10314,15 +10314,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "4b20a95b83db",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": {
     "castle_diplomacy_proposals": [
@@ -10336,9 +10336,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 9,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10359,10 +10359,10 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 127,
-   "hash_before": "40b9b3b1c444f746c9357ebb4c2e3efc5e356c63a34f9f6e7dadd4e802bee10d",
-   "hash_after": "45e85638ac312c009ec1bf8356e74a2ff576099a12299c323ae3c890abc41a64",
+   "hash_before": "8093c96d42aab4e23090f8570edfa0da8619689813f5b98f2737eed17a93637e",
+   "hash_after": "288f53822c2bf7b0546794a61f54ae5343b1d2dd0eb8e35ad96d874098307234",
    "hash_parts": {
-    "cards": "e9ca9fa3f478",
+    "cards": "9de81ca7ecf0",
     "diplomacy": "c61ac3ef9227",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10380,15 +10380,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "4b20a95b83db",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 224,
@@ -10398,9 +10398,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 12,
+   "duration_ms": 20,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10427,10 +10427,10 @@
    "actor_role": "papacy",
    "request_id": null,
    "state_version": 128,
-   "hash_before": "45e85638ac312c009ec1bf8356e74a2ff576099a12299c323ae3c890abc41a64",
-   "hash_after": "4d56aea82b7996befaace9c50c891ed640f52f0ab3741799e060b754742c659a",
+   "hash_before": "288f53822c2bf7b0546794a61f54ae5343b1d2dd0eb8e35ad96d874098307234",
+   "hash_after": "292d82a9b929da0c7bb2949da70979737d51a138ae6321ce57dcda9ce8ad890b",
    "hash_parts": {
-    "cards": "e9ca9fa3f478",
+    "cards": "9de81ca7ecf0",
     "diplomacy": "d0301b100452",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10448,15 +10448,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 225,
@@ -10466,9 +10466,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10494,10 +10494,10 @@
    "actor_role": "moderator",
    "request_id": null,
    "state_version": 129,
-   "hash_before": "4d56aea82b7996befaace9c50c891ed640f52f0ab3741799e060b754742c659a",
-   "hash_after": "d6191e7996633bce58bb424d60e471e5401a1bf0c62fb019f3454dec325cdd84",
+   "hash_before": "292d82a9b929da0c7bb2949da70979737d51a138ae6321ce57dcda9ce8ad890b",
+   "hash_after": "c339d825c636dc0958e4a632450cf9c8998429796a74fb954462289b2f32742d",
    "hash_parts": {
-    "cards": "73010c65e41b",
+    "cards": "a79bbe9d36b9",
     "diplomacy": "d0301b100452",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10515,15 +10515,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 227,
@@ -10533,9 +10533,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 13,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10561,10 +10561,10 @@
    "actor_role": "moderator",
    "request_id": null,
    "state_version": 130,
-   "hash_before": "d6191e7996633bce58bb424d60e471e5401a1bf0c62fb019f3454dec325cdd84",
-   "hash_after": "e224ba68fa8ed9b804aead032d4e06d040d2c2aa429b28f4e7616cd17058e34d",
+   "hash_before": "c339d825c636dc0958e4a632450cf9c8998429796a74fb954462289b2f32742d",
+   "hash_after": "b5761f155adb0c472c9c4adb254c1214885c27682111e29ab4e705af358496f7",
    "hash_parts": {
-    "cards": "6b85cb235896",
+    "cards": "23d085fd2cbc",
     "diplomacy": "d0301b100452",
     "edict_picks": "de128eb7f983",
     "edicts": "e68e50433bb3",
@@ -10582,15 +10582,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 228,
@@ -10600,9 +10600,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10619,10 +10619,10 @@
    "actor_role": "moderator",
    "request_id": null,
    "state_version": 131,
-   "hash_before": "e224ba68fa8ed9b804aead032d4e06d040d2c2aa429b28f4e7616cd17058e34d",
-   "hash_after": "f5ff1be1264d174c2af81cc3389a800ba0739d88e1e2ef6033bbca4d5945d46a",
+   "hash_before": "b5761f155adb0c472c9c4adb254c1214885c27682111e29ab4e705af358496f7",
+   "hash_after": "ae045ea91d0fd1efd93da5081b718d310e234faa87e39a23a5903c70d10bebb7",
    "hash_parts": {
-    "cards": "6b85cb235896",
+    "cards": "23d085fd2cbc",
     "diplomacy": "d0301b100452",
     "edict_picks": "de128eb7f983",
     "edicts": "00b6a6ba6e21",
@@ -10640,15 +10640,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": {
     "castle_edict_phases": [
@@ -10662,9 +10662,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 10,
+   "duration_ms": 18,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10680,7 +10680,7 @@
      "faction": "seljuk"
     },
     "body": {
-     "card_instance_id": 4
+     "card_instance_id": 3
     }
    },
    "effect": null,
@@ -10688,12 +10688,12 @@
    "actor_role": "seljuk",
    "request_id": null,
    "state_version": 132,
-   "hash_before": "f5ff1be1264d174c2af81cc3389a800ba0739d88e1e2ef6033bbca4d5945d46a",
-   "hash_after": "e02760c143fa80b075f7f1df13268906498e39c0f732fd5a61985e0556c42d81",
+   "hash_before": "ae045ea91d0fd1efd93da5081b718d310e234faa87e39a23a5903c70d10bebb7",
+   "hash_after": "095657778c590d1d8d125b0519d83ff5832662b9e0966ab331cd3b61e527b2dc",
    "hash_parts": {
-    "cards": "b7300b4ec542",
+    "cards": "8d641ac11f59",
     "diplomacy": "d0301b100452",
-    "edict_picks": "bd83d4fbd505",
+    "edict_picks": "187b0e3749c3",
     "edicts": "00b6a6ba6e21",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
@@ -10709,15 +10709,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": {
     "castle_edict_submissions": [
@@ -10733,7 +10733,7 @@
    },
    "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10749,7 +10749,7 @@
      "faction": "byzantium"
     },
     "body": {
-     "card_instance_id": 20
+     "card_instance_id": 24
     }
    },
    "effect": null,
@@ -10757,12 +10757,12 @@
    "actor_role": "byzantium",
    "request_id": null,
    "state_version": 133,
-   "hash_before": "e02760c143fa80b075f7f1df13268906498e39c0f732fd5a61985e0556c42d81",
-   "hash_after": "0174ba1bf3bf9725657403cab91b047ec88bee89aee713df7f38e4d9860895d7",
+   "hash_before": "095657778c590d1d8d125b0519d83ff5832662b9e0966ab331cd3b61e527b2dc",
+   "hash_after": "0eb7244a63a734f157a589061f2b278159358a6975db23ab376c98776af29f2b",
    "hash_parts": {
-    "cards": "f0a13925f71d",
+    "cards": "5463b5d99d2e",
     "diplomacy": "d0301b100452",
-    "edict_picks": "9b5bf1a4c6a5",
+    "edict_picks": "6d60443af697",
     "edicts": "00b6a6ba6e21",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
@@ -10778,15 +10778,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": {
     "castle_edict_submissions": [
@@ -10800,9 +10800,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10826,12 +10826,12 @@
    "actor_role": "hre",
    "request_id": null,
    "state_version": 134,
-   "hash_before": "0174ba1bf3bf9725657403cab91b047ec88bee89aee713df7f38e4d9860895d7",
-   "hash_after": "36c4171dc5617ae0962652caac9bf9349f74c482d3a11b0e4694eff8fa31eadf",
+   "hash_before": "0eb7244a63a734f157a589061f2b278159358a6975db23ab376c98776af29f2b",
+   "hash_after": "724d8bb46103b6ca483fe00ae9b8c93abf77575d57584f84784b2642076b2784",
    "hash_parts": {
-    "cards": "5d393cb04c54",
+    "cards": "0b8eb89c7988",
     "diplomacy": "d0301b100452",
-    "edict_picks": "d85f90a62848",
+    "edict_picks": "9de61d43fbd1",
     "edicts": "00b6a6ba6e21",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
@@ -10847,15 +10847,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": {
     "castle_edict_submissions": [
@@ -10869,9 +10869,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 13,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:51"
    }
   },
   {
@@ -10887,7 +10887,7 @@
      "faction": "normandy"
     },
     "body": {
-     "card_instance_id": 5
+     "card_instance_id": 2
     }
    },
    "effect": null,
@@ -10895,12 +10895,12 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 135,
-   "hash_before": "36c4171dc5617ae0962652caac9bf9349f74c482d3a11b0e4694eff8fa31eadf",
-   "hash_after": "5e9b68838da6dfee92be9a7c5f365cf2f3fea9836c489d751d98bc11bc4f75fd",
+   "hash_before": "724d8bb46103b6ca483fe00ae9b8c93abf77575d57584f84784b2642076b2784",
+   "hash_after": "e9189ecc95375ed8f210f9e74b2e9ebd293ac39c6a10603625fcdacfafb69e4b",
    "hash_parts": {
-    "cards": "5104a607454a",
+    "cards": "07b6b48073da",
     "diplomacy": "d0301b100452",
-    "edict_picks": "86c4c12af527",
+    "edict_picks": "2700ec1d1308",
     "edicts": "00b6a6ba6e21",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
@@ -10916,15 +10916,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": {
     "castle_edict_submissions": [
@@ -10938,9 +10938,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -10956,7 +10956,7 @@
      "faction": "papacy"
     },
     "body": {
-     "card_instance_id": 7
+     "card_instance_id": 8
     }
    },
    "effect": null,
@@ -10964,12 +10964,12 @@
    "actor_role": "papacy",
    "request_id": null,
    "state_version": 136,
-   "hash_before": "5e9b68838da6dfee92be9a7c5f365cf2f3fea9836c489d751d98bc11bc4f75fd",
-   "hash_after": "25477b2ada18ecd8252fc6210811f7b0a5ca9e1081d3f5b8b33db645ae3cf080",
+   "hash_before": "e9189ecc95375ed8f210f9e74b2e9ebd293ac39c6a10603625fcdacfafb69e4b",
+   "hash_after": "820e3a1e45f1f4429e072b078b0ca32a3f139a0cdb78a112ceb43aeb7f15c58c",
    "hash_parts": {
-    "cards": "0f0bbd6ae9fb",
+    "cards": "003be105b6b3",
     "diplomacy": "d0301b100452",
-    "edict_picks": "45d65d51eb89",
+    "edict_picks": "94a4869bd405",
     "edicts": "c7a862216cc2",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
@@ -10985,15 +10985,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": {
     "castle_edict_submissions": [
@@ -11007,9 +11007,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 21,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11034,12 +11034,12 @@
    "actor_role": "hre",
    "request_id": null,
    "state_version": 137,
-   "hash_before": "25477b2ada18ecd8252fc6210811f7b0a5ca9e1081d3f5b8b33db645ae3cf080",
-   "hash_after": "c4acd677799ff817a3fe7f6046b6797c71c4ea083408309eb6da7ae8395652c4",
+   "hash_before": "820e3a1e45f1f4429e072b078b0ca32a3f139a0cdb78a112ceb43aeb7f15c58c",
+   "hash_after": "9694a3c3467556e61c7fda66f5b27cae82979ad651b97b059c552bd6f0fa5fd5",
    "hash_parts": {
-    "cards": "88101e02f23d",
+    "cards": "823cb515442b",
     "diplomacy": "d0301b100452",
-    "edict_picks": "5bd6d7462668",
+    "edict_picks": "5abccaf1245e",
     "edicts": "3086c7995b9b",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
@@ -11055,15 +11055,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 236,
@@ -11073,93 +11073,15 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 14,
    "created_at": {
-    "$dt": "2026-12-14T22:16:28"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
    "id": 138,
    "game_id": 1,
    "seq": 138,
-   "kind": "action",
-   "verb": "edicts.play_current",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/pip/edicts/play-current",
-   "args": {
-    "query": {
-     "faction": "byzantium"
-    },
-    "body": {
-     "notes": "[redacted]"
-    }
-   },
-   "effect": [
-    {
-     "op": "set",
-     "path": [
-      "pip_events_this_turn"
-     ],
-     "value": {
-      "turn": 4,
-      "ids": [
-       "PIP-519"
-      ]
-     }
-    }
-   ],
-   "actor_user_id": 3,
-   "actor_role": "byzantium",
-   "request_id": null,
-   "state_version": 138,
-   "hash_before": "c4acd677799ff817a3fe7f6046b6797c71c4ea083408309eb6da7ae8395652c4",
-   "hash_after": "081628e38360027e901c7c953b1e705089137bc3f33d0520c16970325b9db668",
-   "hash_parts": {
-    "cards": "1b4e109b36aa",
-    "diplomacy": "d0301b100452",
-    "edict_picks": "5c720d79f9d8",
-    "edicts": "fc9e15fd278e",
-    "game": "35cc192010fd",
-    "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "f93c3f6693a9",
-    "gv.pip_past_popes": "c4f1ac15ff08",
-    "gv.pip_religion": "346e2ed162f0",
-    "gv.pip_retired_rulers": "ebe7e8ecbce1",
-    "gv.pip_stems": "09f176405aac",
-    "gv.pip_turn1": "c297af7a6c09",
-    "gv.rulers": "27679f827bc4",
-    "gv.rulers_history": "06c14866898c",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "7165f2f70d85",
-    "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "e83572a3094b"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 237,
-   "log_seq_to": 238,
-   "env": {
-    "code": "unknown",
-    "catalog": "4db8a64ce42a0602",
-    "schema": 1
-   },
-   "duration_ms": 16,
-   "created_at": {
-    "$dt": "2026-12-14T22:16:29"
-   }
-  },
-  {
-   "id": 139,
-   "game_id": 1,
-   "seq": 139,
    "kind": "action",
    "verb": "edicts.play_current",
    "http_method": "POST",
@@ -11181,8 +11103,7 @@
      "value": {
       "turn": 4,
       "ids": [
-       "PIP-519",
-       "PIP-506"
+       "PIP-507"
       ]
      }
     }
@@ -11190,17 +11111,17 @@
    "actor_user_id": 6,
    "actor_role": "papacy",
    "request_id": null,
-   "state_version": 139,
-   "hash_before": "081628e38360027e901c7c953b1e705089137bc3f33d0520c16970325b9db668",
-   "hash_after": "aab57f583e0e99a68a72000ac5426c5d298219c4e4f3a50671c2ad6193259918",
+   "state_version": 138,
+   "hash_before": "9694a3c3467556e61c7fda66f5b27cae82979ad651b97b059c552bd6f0fa5fd5",
+   "hash_after": "2a3449f126b82885fb02a98fd3e45cfdabadedcfab38a48d97ac0d0d71c47328",
    "hash_parts": {
-    "cards": "154d74b3468b",
+    "cards": "fa8b2a7a5d9d",
     "diplomacy": "d0301b100452",
-    "edict_picks": "75bef312d73f",
-    "edicts": "13f18e27e7fd",
+    "edict_picks": "7fc3b14a7a6d",
+    "edicts": "470009cea631",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "30ec4aa480f0",
+    "gv.pip_events_this_turn": "330abdbbc127",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11212,27 +11133,106 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 239,
+   "log_seq_from": 237,
+   "log_seq_to": 237,
+   "env": {
+    "code": "unknown",
+    "catalog": "4db8a64ce42a0602",
+    "schema": 1
+   },
+   "duration_ms": 16,
+   "created_at": {
+    "$dt": "2026-12-25T06:53:52"
+   }
+  },
+  {
+   "id": 139,
+   "game_id": 1,
+   "seq": 139,
+   "kind": "action",
+   "verb": "edicts.play_current",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/pip/edicts/play-current",
+   "args": {
+    "query": {
+     "faction": "byzantium"
+    },
+    "body": {
+     "notes": "[redacted]"
+    }
+   },
+   "effect": [
+    {
+     "op": "set",
+     "path": [
+      "pip_events_this_turn"
+     ],
+     "value": {
+      "turn": 4,
+      "ids": [
+       "PIP-507",
+       "PIP-523"
+      ]
+     }
+    }
+   ],
+   "actor_user_id": 3,
+   "actor_role": "byzantium",
+   "request_id": null,
+   "state_version": 139,
+   "hash_before": "2a3449f126b82885fb02a98fd3e45cfdabadedcfab38a48d97ac0d0d71c47328",
+   "hash_after": "b4a446db43c74b84c858ddf5b5df5a72c0aabfa60e8ff3ae6544a2cfa6ea1a2b",
+   "hash_parts": {
+    "cards": "7256c1200df9",
+    "diplomacy": "d0301b100452",
+    "edict_picks": "dbec1da6eb93",
+    "edicts": "13f18e27e7fd",
+    "game": "35cc192010fd",
+    "gv.pip_diplomacy": "fbb79d1eed42",
+    "gv.pip_events_this_turn": "a731b27305df",
+    "gv.pip_past_popes": "c4f1ac15ff08",
+    "gv.pip_religion": "346e2ed162f0",
+    "gv.pip_retired_rulers": "ebe7e8ecbce1",
+    "gv.pip_stems": "09f176405aac",
+    "gv.pip_turn1": "c297af7a6c09",
+    "gv.rulers": "27679f827bc4",
+    "gv.rulers_history": "06c14866898c",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "7165f2f70d85",
+    "proposals": "32fc1f525a00",
+    "rng": "a9aa81170ab1",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "e83572a3094b"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 189,
+   "rng_to": 189,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 238,
    "log_seq_to": 239,
    "env": {
     "code": "unknown",
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 22,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11260,9 +11260,9 @@
      "value": {
       "turn": 4,
       "ids": [
-       "PIP-519",
-       "PIP-506",
-       "PIP-504"
+       "PIP-507",
+       "PIP-523",
+       "PIP-501"
       ]
      }
     }
@@ -11271,16 +11271,16 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 140,
-   "hash_before": "aab57f583e0e99a68a72000ac5426c5d298219c4e4f3a50671c2ad6193259918",
-   "hash_after": "0d20e645d2fcd921213e868c2e1e0102f8bd3de518b3456fc0ffec56f963d35f",
+   "hash_before": "b4a446db43c74b84c858ddf5b5df5a72c0aabfa60e8ff3ae6544a2cfa6ea1a2b",
+   "hash_after": "b06dc87511cd8579757ef8da1ba811c21c5632c838ab997810407af3df97825c",
    "hash_parts": {
-    "cards": "cff78984f8f9",
+    "cards": "cb20adf82424",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "faba1a17bfd6",
+    "gv.pip_events_this_turn": "ce5a485e4270",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11292,15 +11292,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 240,
@@ -11310,9 +11310,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11325,7 +11325,7 @@
    "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
    "args": {
     "path": {
-     "instance_id": "26"
+     "instance_id": "4"
     },
     "query": {
      "faction": "seljuk"
@@ -11344,10 +11344,10 @@
      "value": {
       "turn": 4,
       "ids": [
-       "PIP-519",
-       "PIP-506",
-       "PIP-504",
-       "PIP-525"
+       "PIP-507",
+       "PIP-523",
+       "PIP-501",
+       "PIP-503"
       ]
      }
     }
@@ -11356,16 +11356,16 @@
    "actor_role": "seljuk",
    "request_id": null,
    "state_version": 141,
-   "hash_before": "0d20e645d2fcd921213e868c2e1e0102f8bd3de518b3456fc0ffec56f963d35f",
-   "hash_after": "64d5e5e0344dc595a7608157f69ae3b58d5c04709b7205f5b11afc328b27bfa9",
+   "hash_before": "b06dc87511cd8579757ef8da1ba811c21c5632c838ab997810407af3df97825c",
+   "hash_after": "2b245d1d8e575c3da18417754c95270b784a06395d6d50d0d7cb6d260c5f45a1",
    "hash_parts": {
-    "cards": "5865736f76c8",
+    "cards": "cc0045781b31",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11377,15 +11377,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 242,
@@ -11395,9 +11395,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11410,7 +11410,7 @@
    "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
    "args": {
     "path": {
-     "instance_id": "23"
+     "instance_id": "12"
     },
     "query": {
      "faction": "papacy"
@@ -11425,16 +11425,16 @@
    "actor_role": "papacy",
    "request_id": null,
    "state_version": 142,
-   "hash_before": "64d5e5e0344dc595a7608157f69ae3b58d5c04709b7205f5b11afc328b27bfa9",
-   "hash_after": "60b162a52c6207e4d248f5c71720a9ed2c73cccc451dd0355ff5d3d0a8aa5535",
+   "hash_before": "2b245d1d8e575c3da18417754c95270b784a06395d6d50d0d7cb6d260c5f45a1",
+   "hash_after": "56bb4125bec8660040d45bc326172cf0e167221db3b7a3c9230ba0bda0308e5a",
    "hash_parts": {
-    "cards": "a695b8ee7814",
+    "cards": "a65eec05ad24",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11446,15 +11446,15 @@
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 243,
@@ -11464,9 +11464,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 11,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11494,16 +11494,16 @@
    "actor_role": "byzantium",
    "request_id": null,
    "state_version": 143,
-   "hash_before": "60b162a52c6207e4d248f5c71720a9ed2c73cccc451dd0355ff5d3d0a8aa5535",
-   "hash_after": "4dac5dc349a7815d64ca5d7ca236b7e1522cf2ddfc4322560a23703287f0d278",
+   "hash_before": "56bb4125bec8660040d45bc326172cf0e167221db3b7a3c9230ba0bda0308e5a",
+   "hash_after": "5d7d9747e57f3f42428946422e86eca7ab5e056dc15eba3e3c0f5b2844ec49e5",
    "hash_parts": {
-    "cards": "6859975b79eb",
+    "cards": "2011896c5018",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11515,15 +11515,15 @@
     "headlines": "4f53cda18c2b",
     "players": "2bbd1f514140",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 244,
@@ -11533,9 +11533,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 14,
+   "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11548,7 +11548,7 @@
    "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
    "args": {
     "path": {
-     "instance_id": "33"
+     "instance_id": "22"
     },
     "query": {
      "faction": "papacy"
@@ -11563,16 +11563,16 @@
    "actor_role": "papacy",
    "request_id": null,
    "state_version": 144,
-   "hash_before": "4dac5dc349a7815d64ca5d7ca236b7e1522cf2ddfc4322560a23703287f0d278",
-   "hash_after": "2963fb4af03a867c2a3f237a861df6169bbc1b7478e47f0217188a0a7498db90",
+   "hash_before": "5d7d9747e57f3f42428946422e86eca7ab5e056dc15eba3e3c0f5b2844ec49e5",
+   "hash_after": "b92abbe7b5610a3b4a65d07198554430891d3bb444525432798d6b0eb4206487",
    "hash_parts": {
-    "cards": "67705aa38c10",
+    "cards": "57879edd5490",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11584,15 +11584,15 @@
     "headlines": "4f53cda18c2b",
     "players": "2bbd1f514140",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 247,
@@ -11602,9 +11602,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 24,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11617,7 +11617,7 @@
    "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
    "args": {
     "path": {
-     "instance_id": "40"
+     "instance_id": "39"
     },
     "query": {
      "faction": "normandy"
@@ -11632,16 +11632,16 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 145,
-   "hash_before": "2963fb4af03a867c2a3f237a861df6169bbc1b7478e47f0217188a0a7498db90",
-   "hash_after": "2990357b0ef409c7a5d1d7a69545d2377f1eef6f325fa60cd5d5d14c29a56d01",
+   "hash_before": "b92abbe7b5610a3b4a65d07198554430891d3bb444525432798d6b0eb4206487",
+   "hash_after": "f1ffcb115bcdaa6f49cf9793eca66b95cd0c8ad7333258020f029672d2cc4222",
    "hash_parts": {
-    "cards": "deed64cd1f10",
+    "cards": "c070439c41e0",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11653,15 +11653,15 @@
     "headlines": "4f53cda18c2b",
     "players": "2bbd1f514140",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 248,
@@ -11671,9 +11671,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 40,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11701,16 +11701,16 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 146,
-   "hash_before": "2990357b0ef409c7a5d1d7a69545d2377f1eef6f325fa60cd5d5d14c29a56d01",
-   "hash_after": "231b5baa02f562d3ad6e4b6edc5b6e5caaa1937807cfeccf95ff0fe4c16d667c",
+   "hash_before": "f1ffcb115bcdaa6f49cf9793eca66b95cd0c8ad7333258020f029672d2cc4222",
+   "hash_after": "280a3915bd65c01f6aa2946123830baba5fc4f6d7695a3df9cc1184da6e3b43f",
    "hash_parts": {
-    "cards": "99c58ce6abc6",
+    "cards": "1df9b779bb8b",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11722,15 +11722,15 @@
     "headlines": "4f53cda18c2b",
     "players": "2bbd1f514140",
     "proposals": "32fc1f525a00",
-    "rng": "e3b5da7f4167",
+    "rng": "a9aa81170ab1",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 176,
+   "rng_from": 189,
+   "rng_to": 189,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 251,
@@ -11742,7 +11742,7 @@
    },
    "duration_ms": 16,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11768,16 +11768,16 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 147,
-   "hash_before": "231b5baa02f562d3ad6e4b6edc5b6e5caaa1937807cfeccf95ff0fe4c16d667c",
-   "hash_after": "c6f66cbe9825624b2659df86da22bc99c2d925c31ad7c92002e577c0b57b5e9b",
+   "hash_before": "280a3915bd65c01f6aa2946123830baba5fc4f6d7695a3df9cc1184da6e3b43f",
+   "hash_after": "9ffc2310aa5d5bef40df3b96a8ec6708293e2d48dc23d549f42217bd5c4a2e9a",
    "hash_parts": {
-    "cards": "99c58ce6abc6",
+    "cards": "1df9b779bb8b",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11789,30 +11789,30 @@
     "headlines": "4f53cda18c2b",
     "players": "2bbd1f514140",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 176,
-   "rng_to": 179,
+   "rng_from": 189,
+   "rng_to": 192,
    "rng_draws": [
     [
      "",
      "d6",
-     5
+     1
     ],
     [
      "",
      "d6",
-     4
+     1
     ],
     [
      "",
      "d6",
-     5
+     6
     ]
    ],
    "created_rows": null,
@@ -11823,9 +11823,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:52"
    }
   },
   {
@@ -11849,16 +11849,16 @@
    "actor_role": "hre",
    "request_id": null,
    "state_version": 148,
-   "hash_before": "c6f66cbe9825624b2659df86da22bc99c2d925c31ad7c92002e577c0b57b5e9b",
-   "hash_after": "a70498dcde5f79082f935fdb51ff12eeff8d8d044adad68ee667123b17a3461b",
+   "hash_before": "9ffc2310aa5d5bef40df3b96a8ec6708293e2d48dc23d549f42217bd5c4a2e9a",
+   "hash_after": "62315e7b16a0fe29643b1c36fc4b9672274cf6b5d57de88c8aefabab967da132",
    "hash_parts": {
-    "cards": "e138ace43f66",
+    "cards": "a780011329c4",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11870,15 +11870,15 @@
     "headlines": "4f53cda18c2b",
     "players": "2bbd1f514140",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 253,
@@ -11888,9 +11888,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 15,
+   "duration_ms": 11,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
@@ -11903,7 +11903,7 @@
    "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
    "args": {
     "path": {
-     "instance_id": "34"
+     "instance_id": "40"
     },
     "query": {
      "faction": "hre"
@@ -11918,16 +11918,16 @@
    "actor_role": "hre",
    "request_id": null,
    "state_version": 149,
-   "hash_before": "a70498dcde5f79082f935fdb51ff12eeff8d8d044adad68ee667123b17a3461b",
-   "hash_after": "560f8911da9f2b2e7848fc4e862054c152f8120d89c9e0ab9b924fd1b0367204",
+   "hash_before": "62315e7b16a0fe29643b1c36fc4b9672274cf6b5d57de88c8aefabab967da132",
+   "hash_after": "110748e88440304c539b31cbd1abafb9d510d78950309081a36500aa1160ecd4",
    "hash_parts": {
-    "cards": "2dff47245694",
+    "cards": "78c32639d1a9",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -11939,15 +11939,15 @@
     "headlines": "4f53cda18c2b",
     "players": "ccedbe7364b8",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 254,
@@ -11957,9 +11957,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 28,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
@@ -11987,16 +11987,16 @@
    "actor_role": "papacy",
    "request_id": null,
    "state_version": 150,
-   "hash_before": "560f8911da9f2b2e7848fc4e862054c152f8120d89c9e0ab9b924fd1b0367204",
-   "hash_after": "7e5ecb6bbf0aa62847b37390f611670d6e5d0ee04a7f6e3c777ba5087f9e36d8",
+   "hash_before": "110748e88440304c539b31cbd1abafb9d510d78950309081a36500aa1160ecd4",
+   "hash_after": "fbc9b010a109d09c24ad68ba6f204ccfab3fc57c5e8042e47eeb4e4124226aab",
    "hash_parts": {
-    "cards": "cafb699c4487",
+    "cards": "726f4a3e4ec3",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "63dd5ab55189",
+    "gv.pip_events_this_turn": "56254dacb8c1",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -12008,15 +12008,15 @@
     "headlines": "4f53cda18c2b",
     "players": "ccedbe7364b8",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 256,
@@ -12028,7 +12028,7 @@
    },
    "duration_ms": 17,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
@@ -12041,7 +12041,7 @@
    "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
    "args": {
     "path": {
-     "instance_id": "31"
+     "instance_id": "16"
     },
     "query": {
      "faction": "papacy"
@@ -12060,11 +12060,11 @@
      "value": {
       "turn": 4,
       "ids": [
-       "PIP-519",
-       "PIP-506",
-       "PIP-504",
-       "PIP-525",
-       "PIP-530"
+       "PIP-507",
+       "PIP-523",
+       "PIP-501",
+       "PIP-503",
+       "PIP-515"
       ]
      }
     }
@@ -12073,16 +12073,16 @@
    "actor_role": "papacy",
    "request_id": null,
    "state_version": 151,
-   "hash_before": "7e5ecb6bbf0aa62847b37390f611670d6e5d0ee04a7f6e3c777ba5087f9e36d8",
-   "hash_after": "86a369406428ca99f8795d500082957b10e200c946678d37b6f8e9d6bc0fee5a",
+   "hash_before": "fbc9b010a109d09c24ad68ba6f204ccfab3fc57c5e8042e47eeb4e4124226aab",
+   "hash_after": "5a63039e435a0cac8dec848426ead31e7505ecbf39dbb5cab90879201170d53d",
    "hash_parts": {
-    "cards": "f69c62fe17d6",
+    "cards": "693cd18ecf84",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
+    "gv.pip_events_this_turn": "61f326ef2217",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -12094,15 +12094,15 @@
     "headlines": "4f53cda18c2b",
     "players": "33b7cd5cf05f",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 258,
@@ -12112,9 +12112,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 19,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
@@ -12127,7 +12127,7 @@
    "route": "/api/castle/games/{game_id}/cards/{instance_id}/discard-hand",
    "args": {
     "path": {
-     "instance_id": "10"
+     "instance_id": "34"
     },
     "query": {
      "faction": "normandy"
@@ -12138,16 +12138,16 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 152,
-   "hash_before": "86a369406428ca99f8795d500082957b10e200c946678d37b6f8e9d6bc0fee5a",
-   "hash_after": "2a0898cb428da04421db141e783a148d3c162fc3e2db54af1347275bfcb937a9",
+   "hash_before": "5a63039e435a0cac8dec848426ead31e7505ecbf39dbb5cab90879201170d53d",
+   "hash_after": "f4f79383e16ee7b2403749fe3a491383ada1ae2a4ecf961ff9e232d605588cb3",
    "hash_parts": {
-    "cards": "0eebdda60c05",
+    "cards": "37b3a5e74b4e",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
+    "gv.pip_events_this_turn": "61f326ef2217",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -12159,15 +12159,15 @@
     "headlines": "4f53cda18c2b",
     "players": "33b7cd5cf05f",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 260,
@@ -12177,9 +12177,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 26,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
@@ -12192,7 +12192,7 @@
    "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
    "args": {
     "path": {
-     "instance_id": "28"
+     "instance_id": "36"
     },
     "query": {
      "faction": "normandy"
@@ -12207,16 +12207,16 @@
    "actor_role": "normandy",
    "request_id": null,
    "state_version": 153,
-   "hash_before": "2a0898cb428da04421db141e783a148d3c162fc3e2db54af1347275bfcb937a9",
-   "hash_after": "dbd11961480416ade722124f3fbb9417f7c1654f4cc400f070df6811049197c9",
+   "hash_before": "f4f79383e16ee7b2403749fe3a491383ada1ae2a4ecf961ff9e232d605588cb3",
+   "hash_after": "b31f4c985b462b1d81f7fcdafd8018705c492dad07a54c91aef905006411f919",
    "hash_parts": {
-    "cards": "f44d3329e98a",
+    "cards": "8807c7b6f886",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
+    "gv.pip_events_this_turn": "61f326ef2217",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -12228,15 +12228,15 @@
     "headlines": "4f53cda18c2b",
     "players": "e487978269ea",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 261,
@@ -12246,9 +12246,9 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 20,
+   "duration_ms": 44,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
@@ -12276,16 +12276,16 @@
    "actor_role": "seljuk",
    "request_id": null,
    "state_version": 154,
-   "hash_before": "dbd11961480416ade722124f3fbb9417f7c1654f4cc400f070df6811049197c9",
-   "hash_after": "3dbda7a2b7090ebde42e3446435cc4e37c53b373ae402e27b7522cfdf2c61dcf",
+   "hash_before": "b31f4c985b462b1d81f7fcdafd8018705c492dad07a54c91aef905006411f919",
+   "hash_after": "5cb26d2839f1984571b78d720182d9960ff0d0041e1636f635559aa5f4a77964",
    "hash_parts": {
-    "cards": "b15ae4261104",
+    "cards": "6703b7221f03",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
+    "gv.pip_events_this_turn": "61f326ef2217",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -12297,15 +12297,15 @@
     "headlines": "4f53cda18c2b",
     "players": "e487978269ea",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
    "log_seq_from": 263,
@@ -12315,15 +12315,153 @@
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 16,
+   "duration_ms": 12,
    "created_at": {
-    "$dt": "2026-12-14T22:16:29"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
    "id": 155,
    "game_id": 1,
    "seq": 155,
+   "kind": "action",
+   "verb": "gameplay.play_card",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
+   "args": {
+    "path": {
+     "instance_id": "5"
+    },
+    "query": {
+     "faction": "seljuk"
+    },
+    "body": {
+     "play_type": "ops",
+     "notes": "[redacted]"
+    }
+   },
+   "effect": null,
+   "actor_user_id": 2,
+   "actor_role": "seljuk",
+   "request_id": null,
+   "state_version": 155,
+   "hash_before": "5cb26d2839f1984571b78d720182d9960ff0d0041e1636f635559aa5f4a77964",
+   "hash_after": "b3de0a663e72df6ae4e06f677922f696f42405632b2d336e8059395c32ff39eb",
+   "hash_parts": {
+    "cards": "51f40ceae788",
+    "diplomacy": "d0301b100452",
+    "edict_picks": "38c698d34ad5",
+    "edicts": "9e863cfc1eb4",
+    "game": "35cc192010fd",
+    "gv.pip_diplomacy": "fbb79d1eed42",
+    "gv.pip_events_this_turn": "61f326ef2217",
+    "gv.pip_past_popes": "c4f1ac15ff08",
+    "gv.pip_religion": "346e2ed162f0",
+    "gv.pip_retired_rulers": "ebe7e8ecbce1",
+    "gv.pip_stems": "09f176405aac",
+    "gv.pip_turn1": "c297af7a6c09",
+    "gv.rulers": "27679f827bc4",
+    "gv.rulers_history": "06c14866898c",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "e487978269ea",
+    "proposals": "32fc1f525a00",
+    "rng": "7ba79c822e7c",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "e83572a3094b"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 192,
+   "rng_to": 192,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 264,
+   "log_seq_to": 264,
+   "env": {
+    "code": "unknown",
+    "catalog": "4db8a64ce42a0602",
+    "schema": 1
+   },
+   "duration_ms": 13,
+   "created_at": {
+    "$dt": "2026-12-25T06:53:53"
+   }
+  },
+  {
+   "id": 156,
+   "game_id": 1,
+   "seq": 156,
+   "kind": "action",
+   "verb": "gameplay.play_card",
+   "http_method": "POST",
+   "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
+   "args": {
+    "path": {
+     "instance_id": "18"
+    },
+    "query": {
+     "faction": "seljuk"
+    },
+    "body": {
+     "play_type": "ops",
+     "notes": "[redacted]"
+    }
+   },
+   "effect": null,
+   "actor_user_id": 2,
+   "actor_role": "seljuk",
+   "request_id": null,
+   "state_version": 156,
+   "hash_before": "b3de0a663e72df6ae4e06f677922f696f42405632b2d336e8059395c32ff39eb",
+   "hash_after": "178291401b17539bf6eebcedcd4045f9c876fda62f83404a2efae8f17cb12486",
+   "hash_parts": {
+    "cards": "6ba683fb71c7",
+    "diplomacy": "d0301b100452",
+    "edict_picks": "38c698d34ad5",
+    "edicts": "9e863cfc1eb4",
+    "game": "35cc192010fd",
+    "gv.pip_diplomacy": "fbb79d1eed42",
+    "gv.pip_events_this_turn": "61f326ef2217",
+    "gv.pip_past_popes": "c4f1ac15ff08",
+    "gv.pip_religion": "346e2ed162f0",
+    "gv.pip_retired_rulers": "ebe7e8ecbce1",
+    "gv.pip_stems": "09f176405aac",
+    "gv.pip_turn1": "c297af7a6c09",
+    "gv.rulers": "27679f827bc4",
+    "gv.rulers_history": "06c14866898c",
+    "headline_picks": "4f53cda18c2b",
+    "headlines": "4f53cda18c2b",
+    "players": "e487978269ea",
+    "proposals": "32fc1f525a00",
+    "rng": "7ba79c822e7c",
+    "schema": "6b86b273ff34",
+    "shown": "4f53cda18c2b",
+    "state": "e83572a3094b"
+   },
+   "chain_ok": true,
+   "rng_epoch": 0,
+   "rng_from": 192,
+   "rng_to": 192,
+   "rng_draws": null,
+   "created_rows": null,
+   "log_seq_from": 265,
+   "log_seq_to": 265,
+   "env": {
+    "code": "unknown",
+    "catalog": "4db8a64ce42a0602",
+    "schema": 1
+   },
+   "duration_ms": 24,
+   "created_at": {
+    "$dt": "2026-12-25T06:53:53"
+   }
+  },
+  {
+   "id": 157,
+   "game_id": 1,
+   "seq": 157,
    "kind": "action",
    "verb": "gameplay.play_card",
    "http_method": "POST",
@@ -12344,17 +12482,17 @@
    "actor_user_id": 2,
    "actor_role": "seljuk",
    "request_id": null,
-   "state_version": 155,
-   "hash_before": "3dbda7a2b7090ebde42e3446435cc4e37c53b373ae402e27b7522cfdf2c61dcf",
-   "hash_after": "4c0732f1943a02096ac615812e58ab530d34c2e2fa17c691059f17de5eb9ceff",
+   "state_version": 157,
+   "hash_before": "178291401b17539bf6eebcedcd4045f9c876fda62f83404a2efae8f17cb12486",
+   "hash_after": "7231347b917843e7fe39201120826ca45ae966826b96f62f475f68253d799454",
    "hash_parts": {
-    "cards": "097be3c175ee",
+    "cards": "01911a21e7a9",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
+    "gv.pip_events_this_turn": "61f326ef2217",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -12366,102 +12504,33 @@
     "headlines": "4f53cda18c2b",
     "players": "e487978269ea",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 264,
-   "log_seq_to": 264,
+   "log_seq_from": 266,
+   "log_seq_to": 266,
    "env": {
     "code": "unknown",
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 18,
+   "duration_ms": 29,
    "created_at": {
-    "$dt": "2026-12-14T22:16:30"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
-   "id": 156,
+   "id": 158,
    "game_id": 1,
-   "seq": 156,
-   "kind": "action",
-   "verb": "gameplay.play_card",
-   "http_method": "POST",
-   "route": "/api/castle/games/{game_id}/cards/{instance_id}/play",
-   "args": {
-    "path": {
-     "instance_id": "35"
-    },
-    "query": {
-     "faction": "seljuk"
-    },
-    "body": {
-     "play_type": "ops",
-     "notes": "[redacted]"
-    }
-   },
-   "effect": null,
-   "actor_user_id": 2,
-   "actor_role": "seljuk",
-   "request_id": null,
-   "state_version": 156,
-   "hash_before": "4c0732f1943a02096ac615812e58ab530d34c2e2fa17c691059f17de5eb9ceff",
-   "hash_after": "3d54b4e1a75cf84e71b9ac2411865b5fea5e815f0c6fe171c9df3f29e19bcb28",
-   "hash_parts": {
-    "cards": "7360169a3ece",
-    "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
-    "edicts": "9e863cfc1eb4",
-    "game": "35cc192010fd",
-    "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
-    "gv.pip_past_popes": "c4f1ac15ff08",
-    "gv.pip_religion": "346e2ed162f0",
-    "gv.pip_retired_rulers": "ebe7e8ecbce1",
-    "gv.pip_stems": "09f176405aac",
-    "gv.pip_turn1": "c297af7a6c09",
-    "gv.rulers": "27679f827bc4",
-    "gv.rulers_history": "06c14866898c",
-    "headline_picks": "4f53cda18c2b",
-    "headlines": "4f53cda18c2b",
-    "players": "e487978269ea",
-    "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
-    "schema": "6b86b273ff34",
-    "shown": "4f53cda18c2b",
-    "state": "e83572a3094b"
-   },
-   "chain_ok": true,
-   "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
-   "rng_draws": null,
-   "created_rows": null,
-   "log_seq_from": 265,
-   "log_seq_to": 265,
-   "env": {
-    "code": "unknown",
-    "catalog": "4db8a64ce42a0602",
-    "schema": 1
-   },
-   "duration_ms": 16,
-   "created_at": {
-    "$dt": "2026-12-14T22:16:30"
-   }
-  },
-  {
-   "id": 157,
-   "game_id": 1,
-   "seq": 157,
+   "seq": 158,
    "kind": "action",
    "verb": "gameplay.end_turn",
    "http_method": "POST",
@@ -12475,17 +12544,17 @@
    "actor_user_id": 2,
    "actor_role": "seljuk",
    "request_id": null,
-   "state_version": 157,
-   "hash_before": "3d54b4e1a75cf84e71b9ac2411865b5fea5e815f0c6fe171c9df3f29e19bcb28",
-   "hash_after": "1826b88130252f8af046e31b910dca1e719ee555a5481553e8ff32ba14f88e7a",
+   "state_version": 158,
+   "hash_before": "7231347b917843e7fe39201120826ca45ae966826b96f62f475f68253d799454",
+   "hash_after": "bac07c33c7c507f47a1d125b6fd50d26231bbd7f0b7da604c9f2a6f53dcc8513",
    "hash_parts": {
-    "cards": "7360169a3ece",
+    "cards": "01911a21e7a9",
     "diplomacy": "d0301b100452",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "35cc192010fd",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
+    "gv.pip_events_this_turn": "61f326ef2217",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "ebe7e8ecbce1",
@@ -12497,33 +12566,33 @@
     "headlines": "4f53cda18c2b",
     "players": "ea9828ed0918",
     "proposals": "32fc1f525a00",
-    "rng": "539a088ae9e7",
+    "rng": "7ba79c822e7c",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "e83572a3094b"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 179,
+   "rng_from": 192,
+   "rng_to": 192,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 266,
-   "log_seq_to": 266,
+   "log_seq_from": 267,
+   "log_seq_to": 267,
    "env": {
     "code": "unknown",
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 17,
+   "duration_ms": 30,
    "created_at": {
-    "$dt": "2026-12-14T22:16:30"
+    "$dt": "2026-12-25T06:53:53"
    }
   },
   {
-   "id": 158,
+   "id": 159,
    "game_id": 1,
-   "seq": 158,
+   "seq": 159,
    "kind": "moderator",
    "verb": "gameplay.advance_turn",
    "http_method": "POST",
@@ -12554,9 +12623,9 @@
       "reformed": false,
       "retire_dead": true,
       "mode": "simple",
-      "pope_die": 5,
+      "pope_die": 1,
       "hre_die": 3,
-      "chooser": "papacy"
+      "chooser": "hre"
      }
     },
     {
@@ -12586,6 +12655,7 @@
       "alp_arslan",
       "romanos_iv",
       "honorius_ii",
+      "malik_shah",
       "michael_vii",
       "william_ii",
       "gregory_vii"
@@ -12600,7 +12670,7 @@
       "papacy": "gregory_vii",
       "byzantium": "alexios_i",
       "hre": "henry_iv",
-      "seljuk": "malik_shah",
+      "seljuk": "kilij_arslan_i",
       "normandy": "robert_ii"
      }
     },
@@ -12619,7 +12689,7 @@
        "removed_cards": []
       },
       "seljuk": {
-       "prev_ruler": "alp_arslan",
+       "prev_ruler": "malik_shah",
        "removed_cards": []
       },
       "byzantium": {
@@ -12636,44 +12706,44 @@
    "actor_user_id": 1,
    "actor_role": "moderator",
    "request_id": null,
-   "state_version": 158,
-   "hash_before": "1826b88130252f8af046e31b910dca1e719ee555a5481553e8ff32ba14f88e7a",
-   "hash_after": "fa3ff7bd409d62e3a8b9a972fe68969eff052ae095c11227942dacfc93d10332",
+   "state_version": 159,
+   "hash_before": "bac07c33c7c507f47a1d125b6fd50d26231bbd7f0b7da604c9f2a6f53dcc8513",
+   "hash_after": "7b0adb3bf061c66dedaa115adf84c8e3b8c9b44f3d833e285bbfb391c3c19ba4",
    "hash_parts": {
-    "cards": "67f0510c0488",
+    "cards": "577f535fb96d",
     "diplomacy": "3eb0d90c9db7",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "350f5cd07d09",
-    "gv.pip_conclave": "1fc45f821ec0",
+    "gv.pip_conclave": "02c39dd0e17b",
     "gv.pip_deal_pending": "82fb2507fdff",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
+    "gv.pip_events_this_turn": "61f326ef2217",
     "gv.pip_past_popes": "c4f1ac15ff08",
     "gv.pip_religion": "346e2ed162f0",
-    "gv.pip_retired_rulers": "0900b6a47d95",
+    "gv.pip_retired_rulers": "f79d3eee5e52",
     "gv.pip_stems": "09f176405aac",
     "gv.pip_turn1": "c297af7a6c09",
-    "gv.rulers": "c0640263be04",
-    "gv.rulers_history": "3d089c5bf826",
+    "gv.rulers": "1d5f0d59a905",
+    "gv.rulers_history": "0fa3ab863c6c",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "7165f2f70d85",
     "proposals": "32fc1f525a00",
-    "rng": "340a3cd31d45",
+    "rng": "91f023da9162",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "a8794c6db3d3"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 179,
-   "rng_to": 223,
+   "rng_from": 192,
+   "rng_to": 236,
    "rng_draws": [
     [
      "",
      "d6",
-     2
+     1
     ],
     [
      "",
@@ -12683,7 +12753,7 @@
     [
      "",
      "d6",
-     5
+     1
     ],
     [
      "",
@@ -12701,29 +12771,29 @@
      4
     ]
    },
-   "log_seq_from": 267,
-   "log_seq_to": 279,
+   "log_seq_from": 268,
+   "log_seq_to": 282,
    "env": {
     "code": "unknown",
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 37,
+   "duration_ms": 56,
    "created_at": {
-    "$dt": "2026-12-14T22:16:30"
+    "$dt": "2026-12-25T06:53:54"
    }
   },
   {
-   "id": 159,
+   "id": 160,
    "game_id": 1,
-   "seq": 159,
+   "seq": 160,
    "kind": "action",
    "verb": "games.pip_conclave_choose",
    "http_method": "POST",
    "route": "/api/castle/games/{game_id}/pip/conclave/choose",
    "args": {
     "query": {
-     "faction": "papacy"
+     "faction": "hre"
     },
     "body": {
      "pope_key": "matthew_i"
@@ -12763,57 +12833,57 @@
       "papacy": "matthew_i",
       "byzantium": "alexios_i",
       "hre": "henry_iv",
-      "seljuk": "malik_shah",
+      "seljuk": "kilij_arslan_i",
       "normandy": "robert_ii"
      }
     }
    ],
-   "actor_user_id": 6,
-   "actor_role": "papacy",
+   "actor_user_id": 4,
+   "actor_role": "hre",
    "request_id": null,
-   "state_version": 159,
-   "hash_before": "fa3ff7bd409d62e3a8b9a972fe68969eff052ae095c11227942dacfc93d10332",
-   "hash_after": "4f134c015717c8848dd95f2bdc3d827a956186666fd55c7150f0e905b58c81ad",
+   "state_version": 160,
+   "hash_before": "7b0adb3bf061c66dedaa115adf84c8e3b8c9b44f3d833e285bbfb391c3c19ba4",
+   "hash_after": "c2099a2d3f8cb35f4c8260b4af333d3c35de2f0e517e31b11b1e3132a3a35e99",
    "hash_parts": {
-    "cards": "beebee449e89",
+    "cards": "2e0fdecd2a0e",
     "diplomacy": "3eb0d90c9db7",
-    "edict_picks": "e3df881bf39e",
+    "edict_picks": "38c698d34ad5",
     "edicts": "9e863cfc1eb4",
     "game": "350f5cd07d09",
     "gv.pip_diplomacy": "fbb79d1eed42",
-    "gv.pip_events_this_turn": "7e9639b2986f",
+    "gv.pip_events_this_turn": "61f326ef2217",
     "gv.pip_past_popes": "de32a894c051",
     "gv.pip_religion": "346e2ed162f0",
-    "gv.pip_retired_rulers": "0900b6a47d95",
+    "gv.pip_retired_rulers": "f79d3eee5e52",
     "gv.pip_stems": "09f176405aac",
     "gv.pip_turn1": "c297af7a6c09",
-    "gv.rulers": "4d159a54454e",
-    "gv.rulers_history": "3d089c5bf826",
+    "gv.rulers": "9d8b59afdd6a",
+    "gv.rulers_history": "0fa3ab863c6c",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
-    "players": "80f6406b8be1",
+    "players": "65790691c1e0",
     "proposals": "32fc1f525a00",
-    "rng": "340a3cd31d45",
+    "rng": "91f023da9162",
     "schema": "6b86b273ff34",
     "shown": "4f53cda18c2b",
     "state": "a8794c6db3d3"
    },
    "chain_ok": true,
    "rng_epoch": 0,
-   "rng_from": 223,
-   "rng_to": 223,
+   "rng_from": 236,
+   "rng_to": 236,
    "rng_draws": null,
    "created_rows": null,
-   "log_seq_from": 280,
-   "log_seq_to": 288,
+   "log_seq_from": 283,
+   "log_seq_to": 291,
    "env": {
     "code": "unknown",
     "catalog": "4db8a64ce42a0602",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 47,
    "created_at": {
-    "$dt": "2026-12-14T22:16:30"
+    "$dt": "2026-12-25T06:53:54"
    }
   }
  ],
@@ -12826,9 +12896,9 @@
     "$bytes": "3bd50c05e12e010f8f779de6850aa0c0d3a27a36e9399ba73d3fab8901dfdd28"
    },
    "commitment": "898ae422a3f3380a90c26d1f95fa5055be53e29b586155c4926251642c347bed",
-   "counter": 223,
+   "counter": 236,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    },
    "revealed_at": null
   }
@@ -13743,7 +13813,7 @@
    },
    "sequence_number": 1,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -13757,7 +13827,7 @@
    "action_data": {},
    "sequence_number": 2,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    }
   },
   {
@@ -13774,7 +13844,7 @@
    },
    "sequence_number": 3,
    "created_at": {
-    "$dt": "2026-12-14T22:16:22"
+    "$dt": "2026-12-25T06:53:44"
    }
   }
  ],

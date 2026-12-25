@@ -728,6 +728,9 @@ def main(argv=None) -> int:
                     "gw": "gw_turns"}.get(a.ie_case)
             if need and not (stats.get(need) or hooked.get(need)):
                 raise SystemExit(f"IE case {a.ie_case}: the play never reached it ({need}); try another seed")
+        if a.code == "ie" and not a.ie_seq:
+            # the scripted game is one kept by hand, as the games begun before the sequence (IE-1)
+            api("admin", "POST", f"/games/{gid}/ie/seq/switch", json={"on": False}).raise_for_status()
         for turn in range(0 if (a.code == "ie" and a.ie_seq) else a.turns):
             preludes()
             passed = set()

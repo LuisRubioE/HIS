@@ -1902,3 +1902,358 @@ Salieron al jugar partidas enteras. Nadie las ha decidido; entre paréntesis, lo
 14. 18.8, recurso de unidades en Invierno: ¿elige el jugador la casilla, y qué pasa si ninguna es legal? (Va a la mejor
     casilla propia sin asedio ni disturbios; si no hay, lo pone el moderador.)
 15. 21.8: el corsario de Yerba, ¿se mueve a mano cuando los movimientos a mano están cerrados?
+
+## 68. TM: la auditoría externa de diciembre (25 de diciembre)
+
+Otro equipo revisó CASTLE contra el reglamento y entregó 208 hallazgos, que son 179 defectos distintos. Cada uno se
+comprobó primero contra el reglamento y el código; los que ya estaban corregidos se dicen. Las pruebas están en
+`backend/tests/test_tm_audit_*.py`, con el identificador del hallazgo en cada una.
+
+Lo que cruza varios bloques:
+
+- **Partidas en juego.** Las guardadas cargan y siguen igual que antes hasta el primer paso que una corrección toca. No
+  hay que convertir nada. Los casos de repetición antiguos lo confirmaron: sus órdenes dieron el mismo estado hasta el
+  primer Invierno. Una batalla que se quedó parada por BATTLE-2 se suelta con el botón «Go on».
+- **Una sola lectura.** `engagement.at_war` y `friendly` (menores aliadas incluidas), `Board.homes` (casillas propias
+  de hoy, también tras la rendición nazarí), `deck_engine.tm_space_type` y `movecheck.river_open` responden cada una a su
+  pregunta en todo el código.
+- **El musulmán y Roma.** El musulmán está siempre en guerra con el Papado (21.7), pero la comprobación leía el cuadro
+  diplomático, que no tiene esa casilla: nunca podía tomar Roma, Rávena ni Ancona. `papal_front.at_war_with_papacy` lo
+  corrige. No figuraba en la auditoría.
+- **El mazo se baraja antes del reparto** (CARDS-1) también en VQ, IE (10.1) y PIP: las cartas nuevas y los descartes no
+  podían salir en su propio turno. En IE lo dice el reglamento; en VQ y PIP es la regla común de la familia, y no se tuvo
+  el texto a mano para citarla.
+- **Partidas simuladas.** Tres partidas de cinco turnos con todos los bloques, y antes dos de cuatro sin el último:
+  ningún fallo del servidor, ninguna jugada ilegal aceptada, ningún estado incoherente.
+
+### Batalla, asedio, asalto, puntos de victoria y rendiciones
+
+**Batalla, asedio y asalto**
+
+- **BATTLE-2**: una guarnición que nadie juega (independientes, menor inactivo) y que pierde con más de cuatro unidades conserva cuatro dentro y pierde el resto (21.1, 21.8); la batalla ya no se queda esperando a nadie. Una batalla ya detenida en una partida guardada muestra «Go on» en el panel de encima del mapa: cualquiera de la partida puede pulsarlo y el servidor responde. El movimiento rechazado mientras tanto ya no da error del servidor.
+- **BATTLE-3 y BATTLE-10**: se capturan los líderes de cualquier bando que se queda sin unidades, también los del que tuvo más impactos y también si la última unidad cae en la persecución (14, paso 9). Si el atacante gana sin unidades, no hay asedio.
+- **BATTLE-4**: al retirarse, el dueño elige qué líderes entran en la fortificación y cuáles se van, con unidades o sin ellas (14.1); vale también para la fuerza de socorro. Un líder solo dentro queda asediado. Una respuesta sin líderes (página antigua) funciona como antes.
+- **BATTLE-6**: Bencomo, Maximiliano y Borgia, capturados por un jugador en batalla o asalto, salen del tablero (14, paso 9); la primera captura sigue dando su PV. Si nadie los captura (independientes), van al registro de turnos, como hasta ahora.
+- **BATTLE-7**: la artillería de asedio que supera a la infantería (5.3) no tira dados en el asalto, no puede mover, interceptar ni evitar batalla, y se elimina en una retirada forzada (batalla o asedio roto).
+- **BATTLE-8**: una fuerza de socorro llegada por mar y vencida no vuelve al puerto de origen (16.3, paso 4): con igualdad de impactos entra lo que quepa y el resto se elimina; con menos impactos se elimina y se capturan sus líderes.
+- **BATTLE-9**: en el máximo de cuatro unidades dentro cuentan las de otra potencia que ya están allí (15.2).
+- **BATTLE-11**: al romperse un asedio sin casilla de retirada, los líderes los captura quien está dentro en ese momento, aunque la fortaleza estuviera vacía al empezar; también cuando se rompe en la misma batalla. Sin jugador que los capture, van al registro de turnos.
+- **BATTLE-15**: al tomar un puerto sin guarnición, el líder naval del defensor va al registro de turnos, igual que los barcos (15.1, paso 9).
+- **BATTLE-17**: si ambos bandos quedan eliminados y el que cargó conserva una unidad, esa unidad no puede ser de caballería mientras haya otra (14, paso 8).
+- **BATTLE-19**: con fuerzas de socorro, las pérdidas por cartas (Ataque sorpresa, Persecución, Caballería pesada) tampoco exigen la mitad de regulares o caballería ni el reparto entre potencias (15.2).
+- **BATTLE-24**: si los vencidos son de dos jugadores y pueden entrar en la fortificación, cada uno decide por sus piezas, en orden de impulso. Una pregunta ya abierta a uno solo en una partida guardada se responde como antes.
+
+**Puntos de victoria y rendiciones**
+
+- **VICTORY-1**: un espacio en disturbios no cuenta para ningún objetivo que exija controlarlo (12.4): PV condicionales, Rosellón, *Lord of Italy*, el PV anual de Barcelona y la supremacía atlántica en el momento de ganarla (unos disturbios posteriores no la quitan). Un marcador de levantamiento morisco cuenta como disturbios salvo para los nazaríes (20.1). La peste no afecta a estos PV.
+- **VICTORY-2**: en la rendición nazarí, si Génova era aliada suya, sus espacios natales vuelven a Génova (21.4, 22.1).
+- **VICTORY-5**: jugada la Regencia de Argel, la victoria automática musulmana exige Argel, lo tenga quien lo tenga (20.2, 22.2).
+- **VICTORY-6 y PIRACY-18**: TM-121 y TM-126 voltean solo el marcador de su viaje; el PV ganado en la otra zona se queda (16.7).
+- **VICTORY-8**: la peste en Otranto no quita los 2 PV especiales; los disturbios sí.
+- **VICTORY-9**: una fortaleza construida cuenta en la bonificación por espacios devueltos, en Alcaçovas y en Barcelona.
+- **POWERS-A-14**: en un espacio devuelto por Alcaçovas se desplazan todas las unidades y líderes que no sean del nuevo controlador, también los de terceras potencias (20.4).
+- **VICTORY-10**: al terminar un impulso francés, si una formación portuguesa con líder y una francesa (con líder o con tres unidades) coinciden en Burgos o Vitoria, Portugal y Francia ganan 2 PV cada uno, una sola vez y nunca después de la Paz de Alcaçovas (20.4). Si alguno de los dos marcadores ya se puso a mano, no se repite.
+- **VICTORY-11**: en la Fase de Victoria del último turno el servidor tira por cada líder cautivo y, con 5 o más, el captor recibe y revela un recurso naval antes de decidir el ganador; sin disturbios (7, 9.3).
+- **VICTORY-13**: sin claves natales, las unidades beltranejas solo mueven, reclutan y asaltan con su carta propia jugada como evento (22.1).
+
+Lecturas adoptadas:
+
+- Las fortalezas construidas cuentan como «fortifications» y «fortresses» en 20.4, 20.7 y 22.3 (VICTORY-9; ambigüedad 14 del informe).
+- BATTLE-17: si todas las unidades del bando son de caballería, la que queda es de caballería.
+- BATTLE-19: la regla nombra las dos exigencias de la mitad y del reparto; la primera pérdida de caballería tras una carga se mantiene.
+- VICTORY-11: se respeta el acuerdo de «sin tirada por ese cautivo» del mismo turno (9.1).
+- Los 5 PV de la primera toma de Roma (21.7) no se condicionan a los disturbios: premian la toma, no el control mantenido.
+
+### Potencias menores aliadas y jugadores aliados entre sí
+
+- **DIPLO-2, MOVE-1, MINORS-1**: una potencia menor activa comparte las guerras y las alianzas de su aliado, en los dos sentidos (9.2, 21.3): se la puede atacar y ella ataca, asedia e intercepta. Un marcador de guerra propio que siga en el cuadro no cuenta mientras esté activa. La menor inactiva solo tiene sus propias guerras y no es amiga de nadie. El Papado lleva las suyas aparte (21.7). El cuadro diplomático se lee igual que antes.
+- **NAVAL-1**: en el mar, los barcos de la menor (y el escuadrón papal) son de su aliado: combaten, interceptan y evitan con él, en un solo grupo y un solo combate, y usan sus puertos.
+- **MOVE-2, MINORS-10**: las unidades de la menor sirven a su aliado para interceptar, controlar casillas y quitar disturbios; el marcador de control es el del aliado. Las papales, bajo la Borgia del musulmán, ponen marcador papal.
+- **MOVE-5**: las unidades independientes adyacentes no impiden controlar una casilla ni quitar disturbios (2.2). Los guanches sí.
+- **MOVE-23**: también puede interceptar la potencia aliada del enemigo que tiene unidades en la casilla de destino (13.1).
+- **MOVE-27**: cada potencia mayor hace su propio intento de evitar batalla, con sus menores en el mismo grupo (13.3). Nazaríes y Norte de África, o Castilla y Aragón, van juntas solo con un líder allí que mande a las dos (5.1). Las unidades papales no evitan batalla fuera de sus casillas propias.
+- **PIRACY-13**: los barcos y puertos de la menor aliada cuentan para el pirata y para el objetivo: requisitos, dados de defensa, pérdidas y premios.
+- **BATTLE-1**: el dado de casilla estratégica se da si la controla cualquier potencia del jugador que defiende.
+- **BATTLE-5**: si la mayoría de las unidades que toman una casilla al asalto son de una menor, el control es de su aliado.
+- **BATTLE-12**: dos jugadores aliados pueden asediar la misma casilla, cada uno con su asedio: cada uno debe superar por sí solo a los de dentro, asalta desde su propio impulso y se rompe y retira por separado (15, 9.2).
+- **BATTLE-14**: en el bloqueo cuentan los escuadrones de las menores aliadas, en los dos bandos y cada barco una vez.
+- **BATTLE-16**: tras una carga, la primera baja de caballería es una por bando, no una por aliado. La otra mitad del hallazgo (Arcabuceros anula también esa obligación) ya funcionaba.
+- **BATTLE-21**: entre dos potencias de un mismo jugador, la pérdida impar se decide con un dado (9.2); el jugador ya no la elige.
+- **WINTER-15**: la peste afecta también a las unidades de menores aliadas y a los moriscos.
+
+Lecturas adoptadas:
+
+- BATTLE-16: si varios aliados tienen caballería y bajas que sufrir, un dado dice quién da la primera; una baja única pasa al aliado que tiene caballería.
+- BATTLE-21: el dado elige entre los repartos más iguales que las demás reglas permiten. Las bajas de una menor cuentan para cualquiera de las dos potencias.
+- BATTLE-12: una carta de respuesta jugada por un tercero en una casilla con dos asedios inicia el asalto del primer sitiador.
+- NAVAL-1: el escuadrón papal combate en el grupo de su aliado, como el de cualquier menor (21.7).
+- MOVE-23: no intercepta quien es aliado del que mueve.
+
+### Movimiento, intercepción, control y líneas de comunicación
+
+- **MOVE-3**: unidades y líderes que ya intentaron interceptar en el impulso no se vuelven a ofrecer. Se guarda cuántas de cada clase lo intentaron por casilla (`tm_tried`), y la cuenta sigue a las unidades cuando se mueven o se pierden. Sin impulso registrado no se cuenta nada.
+- **MOVE-4**: los que interceptan han de ser una sola formación (5.1); si no, se rechaza. Un líder solo únicamente intercepta hacia una casilla con unidades amigas suyas. Si el montón entero no es una formación, la página no preselecciona nada y dice por qué.
+- **MOVE-6**: una casilla con fortaleza construida ya no se ofrece en «Controlar casilla no fortificada».
+- **MOVE-7**: Túnez cuenta como independiente para entrar, asediar y controlar.
+- **MOVE-8**: se puede interceptar hacia una casilla independiente.
+- **MOVE-9**: Fernando por su cara roja no aporta mando a una formación con castellanos (20.5).
+- **MOVE-10**: la LOC solo cruza Mesina o Gibraltar si el estrecho está abierto para esa potencia, y Sevilla solo es puerto con Jerez.
+- **MOVE-11**: la LOC puede salir de una casilla propia con fortaleza construida, y no de una nazarí con marcador de control nazarí (20.1).
+- **MOVE-12 / POWERS-B-2**: Portugal puede tomar control a los beltranejos, y Francia a Cataluña, en casillas no fortificadas.
+- **MOVE-13 / POWERS-B-16**: si más de una potencia del jugador puede ganar el control, el jugador elige, en la acción de control y al tomar una casilla por asalto (paso nuevo `a_control`). Castilla y Aragón son una sola España: no se pregunta. En casillas propias portuguesas o francesas, beltranejos (antes de Alcaçovas) y catalanes dan el control a Portugal y a Francia (9.4). Cada potencia necesita su propio derecho y su propia LOC.
+- **MOVE-14**: se rechaza entrar donde un enemigo asedia a otro, y en una fortificada de un aliado común del que mueve y de las unidades que hay allí.
+- **MOVE-15**: sigue siendo aviso, pero se escribe en todas las vías del movimiento y se ve en la lista de destinos.
+- **MOVE-16**: las unidades ya estaban corregidas (solo quedan fijas las derrotadas). Se añade que los líderes de la formación derrotada tampoco mueven.
+- **MOVE-17 / BATTLE-18**: «volver» sigue 14.1: sin vuelta legal, la formación se elimina y sus líderes son capturados; la página lo dice antes. «Seguir» pide la casilla adyacente y hace el movimiento en el acto, con sus CP y sus comprobaciones; si se rechaza, la formación sigue teniendo que elegir.
+- **MOVE-18**: con Gibraltar musulmana, sus unidades pueden interceptar hacia ella desde Tánger y Ceuta.
+- **MOVE-19**: las casillas de Tlemcen no se ofrecen ni se aceptan antes del turno 4 (movimiento, control y LOC).
+- **MOVE-21**: beltranejos y catalanes solo entran, interceptan y controlan en las casillas de 9.4. Las potencias en guerra con España pueden atacarlos en las casillas que dice la regla, sin guerra con ellos (contra los beltranejos, solo tras Alcaçovas).
+- **MOVE-24 / BATTLE-20**: los marcadores de Rebelión Morisca cierran una casilla como los de disturbios al evitar batalla y al romperse un asedio (no para los nazaríes).
+- **MOVE-26**: una formación perdida entera por la Peste paga igual los CP del movimiento.
+- **MOVE-28**: los desplazados van a la fortificada más cercana de su propia potencia (España cuenta como una). Solo si no hay ninguna van a la de otra potencia del mismo jugador.
+
+Lecturas adoptadas:
+
+- 13.4: un transporte naval no puede volver por mar; si sus unidades no siguen por tierra, se pierden (por analogía con 16.3, punto 4). Antes «volver» se rechazaba.
+- 9.4: tras la rendición nazarí, las casillas nazaríes cuentan como castellanas (22.1) también para los beltranejos.
+- 12.2: con unidades de varias potencias en casillas contiguas también se elige (amplía el criterio del 4 de diciembre de 2026, que trataba el caso de una sola).
+- 12.5: si la potencia no tiene ninguna fortificada, se usa la de otra potencia del mismo jugador antes que dejar las unidades en el sitio.
+
+### Movimiento y combate naval, transporte y escoltas
+
+- **NAVAL-2.** Un Naval Move con secuencia (intercepción, evitar batalla o combate) se cierra al resolverse: mover barcos otra vez es otro Naval Move (1 CP o el gratis de un evento). Los barcos de la pila que pierde un combate naval quedan anotados donde se retiran (`tm_impulse.lost_sea`) y no participan en otro Naval Move de ese impulso. Las naos sí pueden mover todavía en el Naval Move cerrado.
+- **NAVAL-3.** Si a la flota le quedan barcos por mover en el mapa principal, el movimiento que el enemigo puede responder espera (paso `n_gather`): el jugador añade desde el mapa las demás pilas, sin más CP, y pulsa «Resolve the Naval Move». Entonces mueven todas a la vez, y siguen las intercepciones, las evasiones y los combates de cada destino, cada paso para todos los destinos antes del siguiente. Con combates en varios sitios el jugador elige el orden (`n_place`). Si no quedan más barcos, se resuelve al momento, como antes. Los movimientos sin enemigo que responda se siguen haciendo al instante.
+- **NAVAL-4.** En el Turno 1 los barcos franceses y catalanes combaten, evitan batalla e interceptan como una sola fuerza.
+- **NAVAL-5.** Cada paso naval se juzga por la flota de la potencia mayor, no por jugador: Norte de África y nazaríes son dos flotas (una tras la rendición nazarí), y Francia y Cataluña dos desde el Turno 2. Los barcos de un menor aliado son de la flota de su potencia mayor. Una selección de dos flotas se rechaza.
+- **NAVAL-6.** El transporte naval no cruza Gibraltar ni Mesina cerrados.
+- **NAVAL-7.** No hay transporte naval a Ragusa mientras su escuadra esté en el puerto.
+- **NAVAL-8 y NAVAL-A1.** Con la guerra en el mar (20.4), España y Portugal se atacan en puerto y esos barcos impiden desembarcar.
+- **NAVAL-9.** *Torrential Rains* quita 2 CP del impulso (los que queden, si son menos) y prohíbe asaltos, piratería, movimientos navales, transportes y el envío de escoltas durante el resto del impulso, se juegue contra un movimiento naval, uno terrestre, un asalto o la piratería. **Pendiente:** el límite de 1 casilla por unidad terrestre no se comprueba.
+- **NAVAL-10.** Acción nueva «Send naval escort» (1 CP) en el menú: una escuadra (no un corsario) del mapa principal a una zona oceánica explorada. No se ofrece si dejaría solo a un líder naval.
+- **NAVAL-11.** Los impactos que sobran tras las parejas eliminan un corsario cada uno, aunque queden escuadras; solo el impar que aún sobre cuesta otra escuadra al perdedor.
+- **NAVAL-12.** Al estallar una guerra entre potencias con barcos en la misma zona marítima se abre un combate naval, con la potencia anterior en el orden de impulsos como atacante. Se apunta en `tm_sea_wars` y empieza cuando no hay otra cosa resolviéndose. No se aplica en puertos ni a guerras ya declaradas antes de este cambio.
+- **NAVAL-13.** Bernat debe zarpar con la última escuadra española.
+- **NAVAL-14.** No se evita batalla ni se retira hacia un puerto con peste.
+- **NAVAL-15.** Los 5 dados de *Admiralty* cuentan para decidir quién conserva una unidad si ambos lados son aniquilados.
+- **NAVAL-16.** Una formación viaja en barcos de la flota de su propia potencia, o prestados a ella (9.2 c).
+- **NAVAL-17.** Los interceptores se buscan con los barcos ya movidos: los enemigos que quedan en la zona de salida pueden interceptar.
+
+Lecturas adoptadas:
+
+- NAVAL-11: el orden impreso de 16.2, paso 8 (escuadras, corsarios, impar), como propone el informe.
+- NAVAL-14: el texto de la carta TM-117 vale también para evitar batalla y retirarse, aunque 16.1 y 16.2 no lo repitan.
+- NAVAL-9: los 2 CP perdidos se suman al coste de la acción declarada, que se cobra igual.
+- NAVAL-10: ni corsarios (16.1 habla de «naval squadrons») ni la última escuadra que acompaña a un líder naval.
+- NAVAL-12: el texto impreso da la batalla para las guerras de la Fase de Acción y los titulares; CASTLE la abre también para las del Segmento de Guerra de la Fase de Diplomacia.
+
+### Piratería, exploración y Naos
+
+- **PIRACY-1**: los Controles de Navegación se cuentan por las flechas impresas, no por el color de la frontera: dos en 1-A; una en 2-B, 3-B, 3-4, 4-5, 7-8, A-B y 8-B; ninguna en 1-2, 2-3, 5-6 y 7-A (comprobado en la imagen del tablero del repositorio). La tabla está en `exploration.ARROWS`, y el Invierno (18.7, asentamiento más cercano) usa la misma.
+- **PIRACY-2**: cada Nao usa su movimiento una vez por movimiento naval, llegue o no, y también con la tirada de Cartografía. Si la página no dice qué Nao tira, el servidor toma una que aún no haya actuado (la de mejor tripulación). Lo que queda marcado es la Nao, no la zona a la que llegó: otra Nao que ya estaba allí se suma sin pagar de nuevo.
+- **PIRACY-3, 4 y 5**: una sola comprobación (`_tm_nao_gate`) para todo uso del movimiento de una Nao: entre zonas, desde y hacia un asentamiento, desde y hacia la caja Built Naos, fundar y Cartografía. A un jugador se le exige que la Nao sea suya y esté donde dice, la Fase de Acción (o el impulso de su propio titular), un destino adyacente y 1 CP de movimiento naval en su impulso. Un asentamiento solo es adyacente a su propia zona oceánica. Salir de él a una zona sin explorar tira Terra Incognita. En el Invierno las Naos de un jugador solo se mueven con el panel de 18.7. El moderador sigue libre.
+- **PIRACY-6**: una Nao que entra en la caja Built Naos con recursos los entrega en el acto (al Almacén, revelados como en 18.8) y va a la pista de turnos; sin recursos se queda en la caja. Cuesta el movimiento naval.
+- **PIRACY-7**: una Nao dañada lleva un recurso (5.2). Si llevaba dos, su jugador elige cuál conserva, tanto tras una piratería sin impactos como cuando la daña un viaje. La carga de una Nao hundida, desmantelada o retirada se descarta con ella; al cambiar de turno se limpia lo que hubiera quedado suelto en las partidas guardadas.
+- **PIRACY-8**: ya estaba corregido (primer intento de Vasco da Gama en la zona 4, sin Control de Navegación).
+- **PIRACY-11**: piratea una sola potencia (16.4, «the active power»): el musulmán y Francia dicen cuál cuando tienen barcos de dos en la zona (Francia y Cataluña son una fuerza en el Turno 1; España, una sola armada). Solo sus barcos cuentan para los dados y las pérdidas, y solo sus guerras para los dados del objetivo. Si nadie lo dice, el servidor toma la que puede hacerlo con más barcos. Una piratería ya abierta sigue como empezó.
+- **PIRACY-12**: los barcos independientes (Ragusa) no defienden a otros contra la piratería.
+- **PIRACY-14**: con *Barbary Pirates of Tlemcen* no se piratea donde ya hay un marcador musulmán, ni donde ya hay los de otros dos jugadores; con *Algiers Regency*, sí. Con los dos, cada zona una sola vez, también las oceánicas y en el paso de Algiers Regency del Invierno.
+- **PIRACY-15**: ya estaba corregido (la casilla «by hand» solo vale para el moderador o con las reglas sin exigir; los eventos pagan sus CP).
+- **PIRACY-16**: una Nao retirada por piratería (16.5, paso 3) sale de la partida: queda en `tm_naos_lost` y no vuelve a la reserva. Si el moderador la devuelve al mapa, deja de contar como perdida al cambiar de turno.
+- **PIRACY-17**: el límite de dos Naos cuenta las de zonas oceánicas y asentamientos, y no las de Colón y Vasco da Gama. Sigue siendo un aviso. *Albuquerque* usa el mismo recuento.
+- **PIRACY-19**: la exploración de TM-121 y TM-126 suma el +1 de *Maritime Technology*.
+- **PIRACY-20**: *School of Sagres* vale solo si se jugó su evento (`tm_sagres_played`), en los viajes y en el menú.
+
+Lecturas adoptadas:
+
+- PIRACY-16: 16.5 («remove the pirating Nao from the game») prevalece como texto específico sobre 17.4.
+- PIRACY-7: el reglamento no dice qué pasa con la carga de una Nao hundida o que funda; se descarta.
+- Los valores de Piratería de los líderes navales del jugador presentes en la zona se suman aunque sean de su otra potencia (16.4: «any naval leader present»); van a la pista de turnos solo si no queda allí ningún barco suyo.
+- *Barbary Pirates of Tlemcen* no cuenta para el límite de tres piraterías por turno, porque no pone marcador.
+
+### Diplomacia, potencias menores y Nápoles
+
+- **MINORS-2, DIPLO-6**: la desactivación (21.4) es una sola función, `minors.deactivate`, para eventos, comprobaciones, acuerdos y la guerra otomano-veneciana. Retira los marcadores del antiguo aliado, desplaza a las unidades ajenas de esas casillas (12.5) y devuelve las unidades de la menor: las terrestres a su casilla natal fortificada más cercana, si no a la no fortificada, si no se eliminan; las escuadras a su puerto natal más cercano o se eliminan.
+- **MINORS-3, DIPLO-4**: la activación (21.2) es una sola función, `minors.activate`, también para la intervención. Una potencia en guerra con la menor elige en el panel de eventos si declara gratis la guerra al nuevo aliado; si no la declara (o no puede), sus unidades salen de las casillas que controlaba la menor. Se retiran los marcadores de las potencias que podían haberla activado en esa comprobación, y las marcas de guerra de la columna de la menor.
+- **MINORS-4**: al tomar Roma el musulmán se comprueban todas las menores en orden aleatorio, con su influencia a 0 y compitiendo todos, también las ya resueltas ese turno (desde sus casillas iniciales).
+- **DIPLO-1, MINORS-5, POWERS-B-7**: ningún acuerdo termina las guerras permanentes: nazaríes y España desde Zahara, España y Norte de África desde Cisneros, y toda potencia cristiana con las musulmanas desde la caída de Roma. Se leen de las marcas de los eventos, así que valen en partidas empezadas.
+- **DIPLO-7, MINORS-6, POWERS-A-11**: si Roma cae antes de *Muley Hacén Seizes Zahara*, la carta se ejecuta con todo su efecto.
+- **MINORS-7**: ya estaba corregido (el musulmán roba una carta al desactivar el Papado por alianza); ahora hay prueba.
+- **MINORS-8**: durante el régimen de Borgia las unidades papales están en guerra también con las menores, salvo Navarra inactiva.
+- **MINORS-9**: si el musulmán pierde el Papado en una comprobación, el régimen termina primero (PV, unidades papales a sus casillas natales, casillas devueltas) y después actúa el nuevo aliado.
+- **MINORS-11**: *Diplomatic Movements* marca como resuelta la menor que activa, y respeta que Venecia no se alíe con el musulmán durante su guerra.
+- **MOVE-20, MINORS-12**: se rechaza la entrada en Canarias de unidades terrestres aragonesas, Fernando, beltranejos y catalanes.
+- **MINORS-13, BATTLE-13**: ya estaban corregidos (mover, combatir y asaltar con los guanches en el impulso de la carta).
+- **MINORS-14**: con la Amenaza a Roma, el jugador cristiano del impulso abierto mueve y asalta con las unidades terrestres papales dentro de las casillas natales papales; lo que tomen queda para el Papado.
+- **MINORS-15, BATTLE-22, MOVE-22, DIPLO-13**: `deck_engine.tm_space_type` y `tm_independent_home` dicen qué es ahora una casilla. Gaeta, Cerignola y Garigliano son simples hasta *Death of Ferrante* (control, dado estratégico, invierno, PV, regreso de líderes, asalto, mapa); las casillas de Nápoles no son independientes para ceder hasta entonces.
+- **MINORS-16**: *Death of Ferrante* desplaza también las escuadras y los líderes, y quien rechaza la guerra retira de Nápoles todas sus unidades.
+- **DIPLO-3**: la guerra de las dos potencias musulmanas a Navarra es una sola comprobación; quien interviene queda en guerra con ambas.
+- **DIPLO-5**: las guerras por evento solo tienen las restricciones de todo momento (no la paz de esta fase, ni los turnos 2 y 3 de Norte de África, ni los tres tratados de Francia).
+- **DIPLO-10**: en una guerra por evento contra una potencia musulmana se pregunta al musulmán si incluye a la otra. *Holy War* con las dos ya estaba corregida.
+- **DIPLO-11**: ya estaba corregido (Pacheco es de Portugal; Roger, de Francia).
+- **DIPLO-12**: el servidor ya respetaba el orden de las declaraciones; ahora la página envía el orden en que se marcan.
+- **DIPLO-14**: no se propone ni se confirma un acuerdo por más cartas o recursos de los que tiene quien los entrega (sin contar las cartas Home ni la Bula Papal). Se suman todas las cláusulas del acuerdo.
+
+Lecturas adoptadas:
+
+- «Eligible to activate during this status check»: las potencias de la línea *Activate* que compitieron en esa comprobación; en una alineación directa, toda la línea; en una intervención, la línea menos el declarante.
+- La guerra con el Papado se lleva aparte (21.7): los pasos 2 y 5 de 21.2 no la tocan.
+- Una potencia que no puede declarar la guerra por las restricciones de todo momento cuenta como que la rechaza.
+- El caso especial a) de 9.4 vale para las guerras por evento y las gratuitas de 21.2, no para Zahara ni contra un aliado del declarante (dictamen del 19 de diciembre de 2026).
+- *Ottomans Seize Otranto*: la comprobación de Nápoles que pide la propia carta no deshace lo que la carta acaba de poner en Otranto. Las comprobaciones posteriores sí siguen 21.2 y 21.4.
+- Tras la caída de Roma, los dos movimientos de influencia del ganador del Papado los hace el musulmán, y solo si queda alguna menor italiana por comprobar.
+
+### Potencias, bodas y guerras exteriores
+
+- **POWERS-A-1**: la guerra permanente entre los nazaríes y España se lee del evento *Muley Hacén Seizes Zahara* (`muley_hacen_zahara`), no de la ficha; vale para partidas empezadas y el moderador no tiene que hacer nada. La pestaña de diplomacia dibuja «At war» aunque nadie girase la ficha.
+- **POWERS-A-2**: Arturo no tira en el Turno 4; el resto de la Tabla de Muertes coincide con la impresa.
+- **POWERS-A-3**: en el Turno 7 se resuelven primero las bodas y el aislamiento de Francia; las muertes automáticas llegan después, sin dado.
+- **POWERS-A-4**: una tirada por boda y turno. Se puede seguir tirando antes de la fase, y la fase no la repite.
+- **POWERS-A-5**: en rendición temporal, los beltranejos solo reciben CP de su carta propia jugada como evento.
+- **POWERS-A-9 / POWERS-B-13**: la Regencia de Argel desplaza de Argel a todos salvo Norte de África y otomanos; Barbarroja aparece en Argel; Kemal Reis sale del juego, o sigue en la guerra otomano-veneciana hasta que termine.
+- **POWERS-A-10 / VICTORY-7**: los nazaríes evacúan a una sola clave norteafricana amiga (Argel incluida tras la Regencia), solo regulares y caballería. Sin clave amiga, las unidades salen de la partida y el levantamiento morisco se resuelve igual.
+- **POWERS-A-12**: Manuel I, viudo de Isabel, puede casarse con María.
+- **POWERS-A-13**: tras Alcaçovas, los beltranejos repiten un solo asalto, en un solo espacio y solo si el impulso se amplió con un recurso.
+- **POWERS-A-15 / POWERS-A-A1**: la rendición abre un formulario para la evacuación y el levantamiento (ya corregido antes de esta tanda).
+- **VICTORY-12**: si queda una clave nazarí, la Fase de Victoria espera el formulario antes de registrar los PV y buscar ganador; después hay que pulsar otra vez el fin de turno.
+- **POWERS-B-1**: Francia puede firmar el Tratado de Barcelona entregando una carta y un recurso al azar (antes fallaba).
+- **POWERS-B-3**: en una guerra exterior en curso no salen unidades ni entran con un movimiento; sí puede sumarse un líder de ejército de la potencia. El moderador queda libre.
+- **POWERS-B-4**: hasta la rendición de Cataluña, ningún líder francés salvo Anjou entra en casillas propias catalanas.
+- **POWERS-B-5**: con las coronas separadas, Castilla y Aragón solo forman juntas en Italia o Sicilia bajo el Gran Capitán.
+- **POWERS-B-6**: en ese periodo, los castellanos solo entran en Italia con *Crown of Aragon*.
+- **POWERS-B-8**: *Cardinal Cisneros Regent* desplaza de Orán y Bugía todas las unidades no españolas, también navales y de terceros.
+- **POWERS-B-9**: Fernando solo va a Barcelona, o se libera, con la carta TM-118; no cuando Francia firma por su cuenta.
+- **POWERS-B-11**: Borgoña y Bretaña terminan cuando no quedan independientes, aunque siga allí la milicia castellana (cartas de Francia, Senlis, Mesta).
+- **POWERS-B-12**: los musulmanes vencedores de la guerra otomano-veneciana vuelven a un puerto bereber u Otranto.
+- **POWERS-B-14**: si la ronda del propio evento acaba con el ataque de Maximiliano, este acude a la guerra exterior activa.
+- **POWERS-B-15**: con Pamplona en manos francesas sin alianza, Foix-Navarra vale nivel 3.
+
+Lecturas adoptadas:
+
+- A-3: «Francia aislada» se concede antes de las muertes automáticas del Turno 7.
+- A-5: los recursos que amplían el impulso de otra carta tampoco pagan acciones beltranejas en rendición temporal.
+- A-9: «no norteafricanas» se lee al pie de la letra: también se desplaza a los nazaríes.
+- B-3: los líderes pueden salir de la carta de guerra; la regla solo retiene a las unidades.
+- B-6: quien ya está en Italia puede moverse por ella; pasar de Sicilia a Italia cuenta como entrar.
+- B-12: «Berber» se limita a las casillas propias norteafricanas, y Argel desde la Regencia.
+- B-14: vale cualquier final en la ronda del evento (derrota, pocas unidades o ciudad tomada), no los de rondas posteriores.
+- B-15: cuenta el control francés de Pamplona, sin mirar cómo se obtuvo.
+
+### Construcción, Invierno y moriscos
+
+- **WINTER-1**: ya corregido antes de esta ronda; los regulares otomanos invernan como norteafricanos (20.2). Ahora lo fija una prueba.
+- **WINTER-2, WINTER-18**: los moriscos no aparecen en el regreso de unidades (18.5) y se quedan donde están. Solo los de una formación sitiadora van a la casilla fortificada nazarí más cercana, o a otra si no hay ninguna (20.1), con el paso 18.5 del jugador musulmán.
+- **WINTER-3**: tras la rendición, las unidades nazaríes que quedan invernan como norteafricanas, en tierra y en el mar (22.1).
+- **WINTER-4, VICTORY-3**: tras la rendición, todas las casillas de color nazarí, con Granada, Málaga y Almería, son casillas propias castellanas para construir, reemplazar, invernar, desplegar, disolver milicias, recibir líderes, trazar líneas de comunicación y contar claves. La lectura está en un solo sitio: `deck_engine._tm_homes` y `_TmBoard.homes` / `home_keys`.
+- **WINTER-5**: ya corregido antes de esta ronda; no se construye en casillas bereberes antes del Turno 4. Ahora lo fija una prueba.
+- **WINTER-6**: el corsario se construye también en los puertos propios nazaríes, con la ficha nazarí (17.3).
+- **WINTER-7, VICTORY-4**: una potencia sin ninguna clave propia no construye unidades, terrestres ni navales (tampoco escoltas ni en cartas de Guerra Exterior), hasta recuperar una (2.1, 22.1). El menú dice el motivo. Siguen llegando la milicia de Invierno y las unidades de los eventos. Aragón construye aunque Castilla no pueda.
+- **WINTER-8**: la formación única de los franceses en Barcelona y de los portugueses en una clave beltraneja se cuenta solo con sus unidades. No se ha tocado la mitad de Zaragoza y el Gran Capitán.
+- **WINTER-10**: esa formación suma los líderes según 5.1 y admite una unidad más si hay caballería; en Atella, L'Aquila y Otranto, el mejor líder más una caballería.
+- **WINTER-11**: con los reemplazos, el Norte de África recibe un corsario en Argel si lo controla, se jugó la Regencia y queda una ficha (18.6).
+- **WINTER-13**: la milicia de reemplazo es para la potencia sin ninguna clave propia, no para la que las tiene en disturbios, y solo donde cabe según 18.5. París ya se ofrecía.
+- **WINTER-14**: solo un líder de ejército que pueda mandar a esa potencia evita la disolución; París es clave propia francesa.
+- **WINTER-16, POWERS-A-7**: el recurso de caravana se roba siempre que queden moriscos en el mapa tras la rendición, hayan hecho algo o no.
+- **WINTER-17, POWERS-A-6**: tras un levantamiento con éxito, Zahara queda en manos nazaríes (conserva el marcador nazarí, porque sin él sería castellana).
+- **WINTER-19**: las escuadras invernan en puertos de su propia potencia mayor: francesas y catalanas por separado, portuguesas y beltranejas por separado; Castilla y Aragón comparten armada.
+- **WINTER-20**: los eventos obligatorios se resuelven en el orden impreso, con Boabdil en su lugar en los Turnos 5 y 6.
+- **WINTER-21**: las Órdenes Militares tiran justo después de los eventos obligatorios (18.2), y los efectos moriscos se resuelven tras los reemplazos (18.6). Un Invierno ya empezado termina igual: lo que falte se hace, una sola vez, como muy tarde al cerrar el turno.
+- **WINTER-22**: los reemplazos de un jugador esperan al Invierno y a su paso 18.5. El moderador puede ponerlos cuando quiera.
+- **WINTER-23**: París no admite fortaleza.
+- **POWERS-A-8**: tras la rendición, los moriscos solo actúan con los CP de un único recurso (el impulso ha de estar ampliado) y en un solo impulso por turno: mover, controlar, asaltar, reclutar milicia morisca, construir el corsario nazarí o piratear con él. La milicia y el corsario entran en una clave controlada por los nazaríes o en una casilla nazarí que no sea clave y no tenga marcador. Los moriscos toman control solo de casillas propias nazaríes originales.
+- **SPRING-15**: antes de la rendición, los regulares moriscos despliegan con los nazaríes, solo a casillas propias nazaríes originales.
+
+Lecturas adoptadas:
+
+- 22.1 («all spaces») prevalece sobre 20.1 («non-key»): las tres claves nazaríes pasan a ser castellanas.
+- Zahara vuelve a los nazaríes, como dice 20.1, aunque también sea casilla propia castellana.
+- «Their major power» (18.7) es la potencia de la escuadra, no la compañera del mismo jugador.
+- El límite del visitante en Barcelona y en las claves beltranejas cuenta solo a los visitantes.
+- La prohibición de construir sin clave propia vale también para los beltranejos con su carta natal jugada como evento.
+- Un Nao no es una unidad naval a estos efectos (17 enumera «naval units, Naos» por separado): una potencia sin clave propia aún puede construirlos.
+- La piratería cuenta como acción morisca solo si el corsario nazarí está sin barcos norteafricanos en la zona marítima. El movimiento naval del corsario no se limita, porque mueve toda la armada.
+
+### Cartas, mano, recursos, Primavera e impulsos
+
+- **CARDS-1**: en TM los descartes y las cartas del nuevo turno se barajan en el mazo ANTES del reparto (6.2). Una partida en curso lo tiene bien desde su próximo Nuevo turno. VQ, IE y PIP también, desde esta misma revisión.
+- **CARDS-2**: un recurso naval o de caravana se revela al llegar al Almacén en cualquier fase (6.3, 18.8), también si lo da un evento, un saqueo o un asentamiento tomado: los PV se anotan, las unidades se colocan y «Draw Card» roba en el acto. En Invierno sigue siendo un marcador de +1 carta. Los de CP se quedan en la mano sin nombrarse.
+- **CARDS-3**: TM-090 El gobernante cae enfermo deja la administración en 0 este turno y pone un marcador de −1 carta (8.3), que cuenta en el siguiente robo y se retira después. En una partida que ya la había jugado, el marcador se pone al hacer el Nuevo turno.
+- **CARDS-4, CARDS-A1, PIRACY-9, PIRACY-10**: ya corregidos antes de esta ronda. El robo al azar compara cartas y recursos (6.3), las cartas propias no cuentan ni se roban, y se pagan de uno en uno. Ahora lo fija una prueba.
+- **CARDS-5**: «jugada este turno» (6.2) cuenta también las cartas jugadas en batallas, asedios y combates navales, en los titulares, en el Segmento de Guerra y como Preparativos de guerra. Hay una sola lectura: `deck_engine.tm_played_this_turn`.
+- **CARDS-6**: las cartas propias usadas no están en la pila de descartes (6.1): Tanto Monta y las demás recuperaciones no las ofrecen.
+- **CARDS-7, WINTER-12**: una unidad de un recurso o de reemplazo hace cambio con las demás fichas y solo se pierde si la reserva no tiene ninguna de ese tipo (17.1, 18.8).
+- **SPRING-1**: ya corregido antes de esta ronda. Con la última carta del último jugador activo, sus CP se gastan antes de que acabe la fase, y pasa al terminar su impulso si ya no tiene cartas. Ahora lo fija una prueba, con pases decididos de antemano y con el moderador.
+- **SPRING-2**: una carta de respuesta jugada como evento mientras hay un impulso abierto es siempre una interrupción (6.1), también si la juega el siguiente en el orden: ni cierra el impulso ni gasta el suyo. Sin ningún impulso abierto es su propio impulso. Jugada por sus CP es un impulso normal.
+- **SPRING-3**: ya corregido antes de esta ronda (el +1 no se aplica a las cartas propias).
+- **SPRING-4**: el +1 de la acción repetida al ampliar (11.0) se cobra también en lo que se hace desde el mapa: mover, transportar, asaltar, piratería, asentamientos, viajes de Naos, cartografía y guerras exteriores. El mapa enseña ya el coste con el recargo, y se rechaza si no alcanzan los CP.
+- **SPRING-5**: ya corregido antes de esta ronda (beltranejos y Cataluña despliegan).
+- **SPRING-6**: un impulso se amplía una sola vez (11.0, 18.8). El segundo recurso se rechaza y no se ofrece; al moderador solo se le avisa.
+- **SPRING-7**: la artillería de asedio despliega solo con una unidad de infantería por cada una (5.3), también en los eventos que mueven «con las reglas del Despliegue de primavera» (TM-007, TM-010).
+- **SPRING-8**: la artillería cuenta en el límite de cinco unidades por mar (10), aunque no en el de la formación.
+- **SPRING-9**: con Gibraltar en manos del jugador musulmán, sus potencias despliegan de Tánger o Ceuta a Gibraltar por una conexión normal, solo de sur a norte (2.4, 20.1).
+- **SPRING-10**: solo las escuadras cierran una zona marítima, levantan el bloqueo o van de escolta; los corsarios no (5.4, 10).
+- **SPRING-11**: las tropas de una clave asediada no despliegan (15).
+- **SPRING-12, SPRING-A1**: ya corregidos antes de esta ronda, con `movecheck.river_open` como única lectura de la regla de Sevilla y Jerez (2.4, 16.8). Ahora lo fijan pruebas.
+- **SPRING-13**: quien sale de una casilla con peste en la Primavera tira (13.1): 1–3 elimina la unidad, 1–2 manda al líder a la pista de turnos. Si hay que elegir bajas, el despliegue espera a que su jugador lo diga en el panel de Primavera (`tm_spring.plague`), o a que el moderador lo haga o cierre la fase. La escolta naval también tira.
+- **SPRING-14**: las escuadras de Cataluña y de los beltranejos en puerto cierran la zona marítima como las de cualquier otra potencia mayor (3.2, 9.4, 10).
+- **SPRING-A2**: ya corregido antes de esta ronda (Francia despliega desde París).
+- **BATTLE-23**: en el asalto a Sevilla, las escuadras del Gulf of Cadiz cuentan para el bloqueo solo si el atacante controla Jerez, o si su aliado que lo controla le ha dado paso (16.8). Usa el mismo `river_open`.
+
+Lecturas adoptadas:
+
+- Las cartas pagadas en el Segmento de Guerra cuentan como jugadas («as if they had been played for CP», 9.4), no como jugadas como evento. Lo mismo la carta de apoyo de un titular y el titular del cuarto puesto.
+- La ampliación especial de España (Mesta, Canarias) ocupa la única ampliación del impulso.
+- Un recurso sin CP que quedó en una mano de una partida en curso hace su efecto al jugarse, sin ampliar el impulso.
+- Tras la peste, los supervivientes de un despliegue siguen hasta su destino aunque el líder o la infantería se hayan perdido: la formación era correcta al salir y todos tiran a la vez.
+- La artillería cuenta en las cinco unidades por mar: la regla 10 dice «land units» y 5.3 la cuenta entre los tres tipos de unidad terrestre.
+
+Pendiente:
+
+- Los movimientos de TM-007 y TM-010 desde una clave con peste todavía no tiran por la peste (13.1). La auditoría no los nombraba.
+
+### Pendiente tras la auditoría
+
+- *Torrential Rains* limita cada unidad terrestre a una casilla: la segunda mitad de la carta no se comprueba (NAVAL-9).
+- Con peste en la clave de salida, los movimientos de TM-007 y TM-010 no tiran (13.1).
+- La línea de comunicación papal ampliada mientras Roma sea musulmana (21.7) se lleva a mano.
+- Un recurso de un asentamiento que el moderador pasa a una mano no se revela.
+- Una Nao dañada que ya está en el mar al llegar el Invierno conserva dos recursos si los llevaba.
+- El panel de Primavera sigue ofreciendo a los moriscos destinos fuera de las casillas nazaríes; el servidor los rechaza.
+
+## 69. TM: preguntas de la auditoría para la mesa (25 de diciembre)
+
+Se suman a las de la sección 67. Entre paréntesis, lo que hace CASTLE mientras tanto.
+
+1. CARDS-8: con las guerras de Borgoña y de Bretaña activas, ¿pierde Francia una carta o dos (20.9)? (Una.)
+2. CARDS-9: ¿se suman la carta que el musulmán roba por el Papado inactivo y la que roba por tener Roma? (No: una.)
+3. DIPLO-8: ¿puede empezar la guerra entre los nazaríes y España antes de *Muley Hacén Seizes Zahara*, por una
+   intervención musulmana en Génova (20.1)? (Sí.)
+4. DIPLO-9: ¿se puede declarar otra vez la guerra a una menor ya resuelta en ese turno? (No.)
+5. MOVE-25: ¿tira por peste quien intercepta desde una casilla con peste? (No.)
+6. WINTER-9: ¿hasta dónde llegan las excepciones de líder de 18.5 en las claves de la otra potencia del mismo jugador?
+7. POWERS-B-10: en el Tratado de Barcelona, ¿«French control» del Rosellón incluye a Cataluña?
+8. BATTLE-24: dos dueños vencidos ante una fortificación, ¿cómo se reparten las cuatro plazas y la casilla de retirada?
+   (Elige primero quien va antes en el orden de impulso; lo que queda fuera va a la casilla del primero.)
+9. BATTLE-7: ¿se elimina la artillería sobrante también al evitar batalla? (No: se rechaza la elección.)
+10. VICTORY-1: un levantamiento morisco, ¿anula también el PV de la propia casilla clave o estratégica (20.1)? (No.)
+11. MOVE-15: ¿se rechazan ya los movimientos de unidades asediadas? (Sigue el aviso acordado el 23 de noviembre.)
+12. MOVE-9: ¿puede un líder mandar una formación compuesta solo por unidades de otra potencia? (Sí, salvo Fernando por
+    su cara roja.)
+13. MOVE-17: tras no poder asediar, ¿puede la formación «seguir» por 1 CP a la casilla de la que vino, si no es una
+    retirada legal? (Sí.)
+14. MOVE-28: ¿qué es «controlled home key» en 12.5? (La fortificada más cercana de la propia potencia.)
+15. NAVAL-12: ¿hay combate naval inmediato también si la guerra se declara en la Fase de Diplomacia (9.4)? (Sí.)
+16. En un puerto con barcos de varios enemigos, 16.2 (paso 9) retira al atacante tras el primer combate y 16.1 (paso 9)
+    le hace combatir con cada uno. (Se sigue 16.2.)
+17. ¿Puede el Naval Move gratis de un evento enviar una escolta? (No: siempre 1 CP.)
+18. PIRACY-16: una Nao destruida en piratería, ¿sale de la partida (16.5) o vuelve al turno siguiente (17.4)? (Sale.)
+19. ¿Se pierde la carga de una Nao que se hunde o que funda un asentamiento? (Sí.)
+20. *Barbary Pirates of Tlemcen*: ¿cuenta para el límite de tres piraterías por turno, y pone marcador en el mapa de
+    exploración? (Ni lo uno ni lo otro.)
+21. ¿Sigue Otranto en manos musulmanas cuando otra potencia gana una comprobación posterior de Nápoles? (No: 21.2.)
+22. POWERS-B-14: ¿acude Maximiliano a la guerra también si toma la ciudad en la ronda del evento? (Sí.)
+23. POWERS-B-15: ¿vale nivel 3 una Pamplona cedida a Francia y no tomada al asalto? (Sí.)
+24. POWERS-A-9: ¿deben salir de Argel también los nazaríes con la Regencia? (Sí: «no norteafricanas».)
+25. Un regular morisco en Zahara, ¿produce por sí mismo efectos de Invierno? (No.)
+26. Zahara recuperada conserva un marcador nazarí: ¿se puede reclutar allí milicia morisca?
+27. WINTER-8: ¿cómo se cuenta el límite en Zaragoza con el Gran Capitán?
+28. WINTER-14: ¿protege un líder a más milicias de las que puede mandar, y tira la morisca para disolverse?
