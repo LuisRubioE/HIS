@@ -11,7 +11,7 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=8';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=5';
 import { toast } from './toast.js?v=1';
-import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=6';
+import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=7';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
 import { renderTmDice } from './tm-dice.js?v=5';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=5';

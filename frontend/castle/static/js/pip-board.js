@@ -1265,6 +1265,7 @@
     // (a page laid out as a table, tm-shell.js, fills the screen whole: the map with its panel and the hand)
     mk('⤢', 'Full screen', () => (container.dataset.full === 'table' && window.castleTableMode ? window.castleTableMode() : _toggleFull(target)));
     container.appendChild(box);
+    return box;
   }
   function _toggleFull(el) {
     const fs = document.fullscreenElement || document.webkitFullscreenElement;

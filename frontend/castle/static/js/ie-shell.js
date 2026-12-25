@@ -10,7 +10,7 @@
 //
 // A game without `ie_seq` keeps a hidden top bar and the pills without "acting now".
 // The page passes in what it owns (ctx): the API, the seat, the dialogs and the cue.
-import { shellShow } from './tm-shell.js?v=6';
+import { shellShow } from './tm-shell.js?v=7';
 
 const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
 const NAME = { germany: 'Germany', uk: 'the UK', france: 'France', austria: 'Austria-Hungary', russia: 'Russia',

@@ -1,5 +1,5 @@
 import { toast } from './toast.js?v=1';
-import { nowHost, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=6';
+import { nowHost, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=7';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Tanto Monta map for CASTLE: state, moves and the place panel.
@@ -1387,7 +1387,57 @@ async function finishMove(to) {
   }
 }
 
+// ── The place under the pointer: whose it is, who is there and, while a move or an action is
+// being chosen, what going there costs and whether it fights (25 Dec 2026).
+let _pcAt = null, _pcT = 0;
+const UNIT_WORD = { R: ['regular', 'regulars'], M: ['militia', 'militia'], cav: ['cavalry', 'cavalry'], art: ['siege artillery', 'siege artillery'], order: ['Military Order', 'Military Orders'], S: ['squadron', 'squadrons'], C: ['corsair', 'corsairs'] };
+function placeCard(id, ev) {
+  let box = document.getElementById('tm-pcard');
+  const off = () => { clearTimeout(_pcT); _pcAt = null; if (box) box.hidden = true; };
+  if (!id || !S || document.querySelector('.tm-radial')) { off(); return; }
+  const put = () => {
+    if (!box || box.hidden) return;
+    const w = box.offsetWidth, h = box.offsetHeight, x = ev.clientX, y = ev.clientY;
+    box.style.left = `${Math.max(6, x + 18 + w > innerWidth ? x - w - 14 : x + 18)}px`;
+    box.style.top = `${Math.max(6, Math.min(y + 16, innerHeight - h - 8))}px`;
+  };
+  if (id === _pcAt) { put(); return; }
+  clearTimeout(_pcT); if (box) box.hidden = true;
+  _pcAt = id;
+  _pcT = setTimeout(() => {
+    if (_pcAt !== id || !S) return;
+    if (!box) { box = document.createElement('div'); box.id = 'tm-pcard'; box.className = 'tm-pcard'; box.setAttribute('role', 'tooltip'); document.body.appendChild(box); }
+    box.innerHTML = placeCardHtml(id); box.hidden = false; put();
+  }, 140);
+}
+function placeCardHtml(id) {
+  const sp = spaceOf(id), who = sp ? controllerOf(id) : null, by = {};
+  const of = (p) => (by[p] = by[p] || { u: {}, l: [], n: 0 });
+  S.markers.filter(m => m.space === id).forEach(m => {
+    if (m.kind === 'unit') { const c = clsParts(clsOf(m) || '||'), k = c.face || c.unit, g = of(c.power); g.u[k] = (g.u[k] || 0) + (Number(m.v) || 1); }
+    else if (m.kind === 'leader') { const l = leaderOf(m.id); if (l) of(l.power).l.push(l); }
+    else if (m.kind === 'nao') of(naoPower(m.id) || naoOf(m.id)?.power).n++;
+  });
+  const lines = Object.entries(by).map(([p, g]) => {
+    const us = Object.entries(g.u).map(([k, n]) => `${n} ${(UNIT_WORD[k] || [k, k])[n === 1 ? 0 : 1]}`);
+    if (g.n) us.push(`${g.n} ${g.n === 1 ? 'Nao' : 'Naos'}`);
+    return `<div class="tm-pc-l">${swatch(p)}<span><strong>${ESC(powerName(p))}</strong> ${us.map(t => `<span>${ESC(t)}</span>`).join(', ')}${
+      g.l.map(l => `<div class="tm-pc-ld">★ ${ESC(l.name)}${l.battle != null ? ` <span>battle ${l.battle}</span>` : ''}${l.command != null ? ` <span>command ${l.command}</span>` : ''}</div>`).join('')}</span></div>`;
+  });
+  let go = '';
+  if (_moving && id !== _moving.from) {
+    const t = _moveLit.list && _moveLit.list.find(x => x.to === id), no = t && moveOff(t);
+    go = !_moveLit.list ? '' : !t ? '<div class="tm-pc-go is-no">Your move does not reach it</div>'
+      : no ? `<div class="tm-pc-go is-no">${ESC(no)}</div>`
+      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
+  } else if (_actPick) go = _actPick.places[id] ? `<div class="tm-pc-go">${ESC(_actPick.label)}: click</div>` : '';
+  const siege = (S.game.game_variables?.tm_sieges || {})[id];
+  return `<div class="tm-pc-h"><strong>${ESC(placeName(id))}</strong>${sp ? `<span>${TYPE_LABEL[typeNow(sp)] || ''}</span>` : ''}</div>
+    ${sp ? `<div class="tm-pc-c">${swatch(who)}<span>${ESC(powerName(who))}</span>${sp.home && !isHomeOf(sp, who) ? ` <span class="text-muted">home of ${ESC(powerName(homeNow(sp)))}</span>` : ''}</div>` : ''}
+    ${siege ? '<div class="tm-pc-s">🏰 Under siege</div>' : ''}${lines.join('')}${go}`;
+}
 function onPlaceClick(id, ev) {
+  placeCard(null);
   if (/^cart\.ocean_/.test(id)) id = id.slice(5);   // a Cartography box opens its Ocean Zone
   closeRadial();
   if (_actPick) { actPickPlace(id, ev); return; }                // an action chosen in the menu: where it is done
@@ -3986,7 +4036,7 @@ export async function renderTmMap(game, ctx) {
     S.vars = Object.fromEntries(Object.keys(VARS).map(k => [k, { cur: null, base: null, dirty: false, saving: 0 }]));
     _moving = null; _sel = null; _slot = null; S.pctrl = null; S.mctrl = null;
     document.getElementById('tm-board-canvas').dataset.full = 'table';        // ⤢: the whole table, not the map alone
-    S.ctrl = window.TmBoard.render(document.getElementById('tm-board-canvas'), def, { markers: [], onPlaceClick });
+    S.ctrl = window.TmBoard.render(document.getElementById('tm-board-canvas'), def, { markers: [], onPlaceClick, onHover: placeCard });
   } else {
     S.game = game; S.ctx = ctx;
     if (!S.dirty && !S.saving && !same(server, S.markers)) {
