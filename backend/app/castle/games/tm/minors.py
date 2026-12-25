@@ -15,7 +15,8 @@ writes one journal line.
   - Each roll: d6 + influence + the modifier given (a new Pope's affinity is
     filled in by the page; other effects by hand).
   - A winner among the Activate players makes the minor its ally; otherwise
-    the minor has no ally. The minor is resolved for the turn, except the
+    the minor has no ally. Both changes follow the printed procedures (activate,
+    21.2; deactivate, 21.4), the same for events, declarations of war and deals. The minor is resolved for the turn, except the
     Roman Curia (21.7), which sends the markers back to their starting boxes.
   - A new Pope called for the Papacy becomes the one in Rome.
 """
@@ -133,7 +134,7 @@ def resolve(st: dict, m: str, mode: str, resolver: Optional[str], adj: dict, rol
     return out
 
 
-def transfer_spaces(markers: list, board, d: dict, m: str, from_power: Optional[str], to_power: Optional[str]) -> List[str]:
+def transfer_spaces(markers: list, board, d: dict, m: str, from_power: Optional[str], to_power: Optional[str], keep=()) -> List[str]:
     """In place: the minor's spaces held by its old ally (or by itself) pass to
     the new one, or back to the minor (tm-map.js transferMinorSpaces)."""
     from ... import deck_engine as de
@@ -144,7 +145,7 @@ def transfer_spaces(markers: list, board, d: dict, m: str, from_power: Optional[
     moved = []
     for sid, sp in d["spaces"].items():
         first = next((x for x in markers if x.get("kind") == "control" and x.get("space") == sid), None)
-        if sp.get("home") != m and (first or {}).get("power") != m:
+        if sid in keep or sp.get("home") != m and (first or {}).get("power") != m:
             continue
         now = board.controller(sid)
         if norm(now) != frm and not (to_power and now == m):   # 21.2 step 3: its own spaces with no marker too
@@ -154,11 +155,179 @@ def transfer_spaces(markers: list, board, d: dict, m: str, from_power: Optional[
     return moved
 
 
+# ── 21.2 and 21.4: the two procedures, for every check, event, intervention and deal ──
+
+ASKS = "tm_dipl_asks"            # the choices 9.4 and 21.2 still owe the players, asked by events.py
+
+
+def _spanish(p: Optional[str]) -> Optional[str]:
+    return "spain" if p in SPANISH else p
+
+
+def _set_ally(gv: dict, m: str, power: Optional[str]) -> None:
+    from . import engagement as E
+    if m == "papacy":
+        gv["papacy_ally"] = (E.player_of(power) if power else None) or "none"
+        return
+    raw = dict(gv.get("tm_minors") or {}) if isinstance(gv.get("tm_minors"), dict) else {}
+    raw[m] = dict(raw.get(m) or {}, control=power) if isinstance(raw.get(m), dict) else {"control": power}
+    gv["tm_minors"] = raw
+
+
+def _on_map(gv: dict) -> bool:
+    return bool(gv.get("tm_board")) and isinstance(gv.get("tm_markers"), list)
+
+
+def _others_displaced(gv: dict, turn: int, spaces: list, keep: Callable[[str], bool]) -> List[str]:
+    """12.5, in place: every unit and leader in these spaces but those of the powers kept."""
+    from . import engagement as E
+    from . import events as EV
+    from . import moves as mv
+    out = []
+    for s in spaces:
+        here = sorted({E._power(x) for x in E._ms(gv) if x.get("space") == s and x.get("kind") in ("unit", "leader")
+                       and E._power(x)})
+        go = [q for q in here if q not in E.INDEPENDENT_POWERS and not keep(q)]
+        if go:
+            out += [f"{mv.place_name(s)}: {x}" for x in EV.displace(gv, turn, s, go)]
+    return out
+
+
+def _go_home(gv: dict, turn: int, m: str) -> List[str]:
+    """21.4, in place: the minor's land units to the nearest fortified home space it controls,
+    else the nearest unfortified one, else eliminated; its squadrons to its nearest home port,
+    else eliminated. Pieces off the map (a war card, a dungeon) or captured stay."""
+    from ... import deck_engine as de
+    from . import engagement as E
+    from . import events as EV
+    from . import movecheck as C
+    from . import moves as mv
+    d = de._tm_board_def()
+    b = E.board(gv, turn)
+    homes = [s for s, x in d["spaces"].items() if x.get("home") == m and b.controller(s) == m]
+    out, gone = [], []
+    for x in E._ms(gv):
+        at = x.get("space")
+        if x.get("kind") != "unit" or E._power(x) != m or x.get("boarded") or x.get("lent_to") or C.kind(at or "") is None:
+            continue
+        if (d["catalog"].get(x.get("ctype")) or {}).get("unit") == "ns":
+            tiers = [[s for s in homes if d["spaces"][s].get("ports")]]
+        else:
+            tiers = [[s for s in homes if E.fortified(gv, s)], homes]
+        to = next((at if at in t else EV._nearest(gv, turn, at, lambda y, t=t: y in t) for t in tiers if t), None)
+        if to == at:
+            continue
+        what = f"{mv.place_name(at)}: {mv.cls_short(EV.sp_cls(x), int(x.get('v') or 1))}"
+        if to:
+            x["space"] = to
+            out.append(f"{what} to {mv.place_name(to)}")
+        else:
+            gone.append(x)
+            out.append(f"{what} eliminated")
+    if gone:
+        gv["tm_markers"] = [x for x in gv["tm_markers"] if not any(x is y for y in gone)]
+    return out
+
+
+def deactivate(gv: dict, m: str, turn: int, keep=()) -> dict:
+    """21.4, in place: the minor loses its ally; the ally's control markers off its home
+    spaces, the units of other powers there displaced (12.5), and its own units home.
+    keep: spaces left as they are, because the card that calls for this has just set them."""
+    from types import SimpleNamespace
+    from ... import deck_engine as de
+    d = de._tm_board_def()
+    prev = ally_power(m, gv, minor_state(gv, m, d["powers"]))
+    rep = {"minor": (d["powers"].get(m) or {}).get("name", m), "previous_ally": prev, "moved": []}
+    _set_ally(gv, m, None)
+    if not prev or not _on_map(gv):
+        return rep
+    gv["tm_markers"] = [dict(x) for x in gv["tm_markers"] if isinstance(x, dict)]
+    board = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
+    lost = [s for s, x in d["spaces"].items() if x.get("home") == m and s not in keep
+            and _spanish(board.controller(s)) == _spanish(prev)]
+    rep["moved"] = transfer_spaces(gv["tm_markers"], board, d, m, prev, None, keep)
+    displaced = _others_displaced(gv, turn, lost, lambda q: q == m)
+    returned = _go_home(gv, turn, m)
+    if displaced:
+        rep["displaced"] = displaced
+    if returned:
+        rep["returned"] = returned
+    return rep
+
+
+def activate(gv: dict, m: str, power: str, turn: int, eligible, keep=()) -> dict:
+    """21.2, in place: an inactive minor becomes the ally of this power. eligible: the players
+    who could have won it in this status check, whose control markers come off its home spaces
+    (steps 3 and 4). A power at war with the minor may declare war on the new ally for free
+    (step 2): that choice is left in gv[ASKS] and events.py asks it; when it may not, its
+    units leave the minor's spaces at once. The Papacy's wars are its own (21.7) and stay.
+    keep: as in deactivate."""
+    from types import SimpleNamespace
+    from ... import deck_engine as de
+    from . import diplomacy as DIP
+    from . import engagement as E
+    d = de._tm_board_def()
+    pl = E.player_of(power)
+    at_war = [] if m == "papacy" else [q for q in DIP.MAJORS if E.player_of(q) != pl and DIP.relation(gv, q, m) == "war"]
+    _set_ally(gv, m, power)
+    rep = {"ally": power, "moved": []}
+    if not _on_map(gv):
+        return rep
+    gv["tm_markers"] = [dict(x) for x in gv["tm_markers"] if isinstance(x, dict)]
+    board = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
+    homes = [s for s, x in d["spaces"].items() if x.get("home") == m and s not in keep]
+    ctrl = {s: board.controller(s) for s in d["spaces"]}
+    own = [s for s, c in ctrl.items() if c == m]
+    displaced = []
+    # 2: a free declaration of war on the new ally, or its units leave the minor's spaces
+    for q in at_war:
+        if DIP.relation(gv, q, power) == "war":
+            continue                                       # at war with it already: nothing to choose
+        if DIP.may_declare(gv, turn, q, power):
+            ask(gv, {"kind": "activation", "player": E.player_of(q), "by": q, "target": power, "minor": m, "spaces": own})
+        else:
+            displaced += leave_spaces(gv, turn, q, own)
+    # 3, 4: the markers of the powers that could have activated it, then the activating power's
+    ok = set(eligible or ()) | {pl}
+    taken = [s for s in homes if ctrl[s] and ctrl[s] != m and _spanish(ctrl[s]) != _spanish(power)
+             and E.player_of(ctrl[s]) in ok]
+    rep["moved"] = transfer_spaces(gv["tm_markers"], board, d, m, None, power, keep)
+    for s in taken:
+        de._tm_set_control(gv["tm_markers"], d, s, power)
+        rep["moved"].append(d["spaces"][s].get("name", s))
+    displaced += _others_displaced(gv, turn, taken, lambda q: q == m or E.player_of(q) == pl)
+    # 5: the wars of the minor's column
+    for q in DIP.MAJORS if m != "papacy" else ():
+        slot = DIP._slot(q, m)
+        if any(x.get("type") == "allied" and x.get("space") == slot for x in gv["tm_markers"]):
+            DIP._set_relation(gv, q, m, None)
+            rep.setdefault("wars_ended", []).append(DIP.NAMES.get(q, q))
+    if displaced:
+        rep["displaced"] = displaced
+    return rep
+
+
+def leave_spaces(gv: dict, turn: int, q: str, spaces) -> List[str]:
+    """21.2 step 2, in place: the units of a power that declares no war leave these spaces (12.5)."""
+    return _others_displaced(gv, turn, list(spaces), lambda x: _spanish(x) != _spanish(q))
+
+
+def ask(gv: dict, item: dict) -> None:
+    """In place: a choice of 9.4 or 21.2 for a player, put to him by events.py's panel when
+    nothing else waits there (events.dipl_ask, deck_engine.tm_watch_map)."""
+    gv[ASKS] = list(gv.get(ASKS) or []) + [item]
+    gv["tm_event_queue"] = list(gv.get("tm_event_queue") or []) + [
+        {"nid": ASK_NID, "name": ASK_NAME, "player": item["player"], "headline": False}]
+
+
+ASK_NID = "9.4/war"
+ASK_NAME = "Declaration of war"
+
+
 def apply(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional[str], adj: dict,
-          roll: Callable[[int], List[int]], turn: int) -> (dict, dict):
+          roll: Callable[[int], List[int]], turn: int, keep=()) -> (dict, dict):
     """The whole resolution on a copy of the game's variables: (new gv, what the journal says)."""
     import copy
-    from types import SimpleNamespace
     from ... import deck_engine as de
     d = de._tm_board_def()
     powers = d["powers"]
@@ -190,23 +359,27 @@ def apply(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional[s
         if any(relation(gv, winner_player, q) == "allied" for q in ("nasrid", "north_africa")):
             res = dict(res, activates=False, muslim_ally=True)
     if m == "papacy":
-        v = winner_player if res["activates"] else "none"
-        if (papacy_ally(gv) or "none") != v:
-            gv["papacy_ally"] = v
-        new = MAIN_POWER[v] if v in PLAYERS else None
+        new = MAIN_POWER[winner_player] if res["activates"] else None
     else:
         new = None if barred else (control_power(m, winner_player) if res["activates"] else None)
-        entry["control"] = new
+        entry["control"] = prev
     raw[m] = entry
     gv["tm_minors"] = raw
-    moved = []
-    if new != prev:
-        ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)] if isinstance(gv.get("tm_markers"), list) else None
-        if ms is not None and gv.get("tm_board"):
-            board = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
-            moved = transfer_spaces(ms, board, d, m, prev, new)
-            gv["tm_markers"] = ms
+    regime_end = None
+    from . import borgia as BG
+    if m == "papacy" and BG.active(gv) and winner_player != "muslim":
+        # 21.7: the Muslim loses the Papacy: its VP, units and markers first, then the new ally's
+        regime_end = BG.end(gv, turn, "the Roman Curia" if mode == "curia" else "the Papacy's status check")
+    off, on = {}, {}
+    if new != prev:                                       # 21.6 step 4: nothing when it is the winner's already
+        off = deactivate(gv, m, turn, keep)
+        if new:
+            on = activate(gv, m, new, turn, [p for p in res["comps"] if p in LINES[m]["act"]], keep)
     journal = dict(res, minor=m, mode=mode, resolver=resolver, pope=pope if mode == "pope" else None,
-                   adj={k: v for k, v in (adj or {}).items() if v}, ally=new, previous_ally=prev, moved=moved,
+                   adj={k: v for k, v in (adj or {}).items() if v}, ally=new, previous_ally=prev,
+                   moved=on.get("moved") or off.get("moved") or [],
                    new_pope=gv.get("current_pope") if gv.get("current_pope") != old_pope else None)
+    journal.update({k: v for k, v in (("displaced", (off.get("displaced") or []) + (on.get("displaced") or [])),
+                                      ("returned", off.get("returned")), ("wars_ended", on.get("wars_ended")),
+                                      ("borgia_end", regime_end)) if v})
     return gv, journal
