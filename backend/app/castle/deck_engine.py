@@ -10033,6 +10033,10 @@ def _advance_turn(
     # PIP and TM boards: what waits on the Turn Track (naval units and leaders
     # eliminated last turn, naos home from a voyage) goes back to the pool —
     # off the board, ready to be built or brought back in.
+    if game.game_type_code == "tm":
+        from .games.tm import ocean_piracy as _op
+        from .games.tm.engagement_db import DbPort as _DbPort
+        _op.new_turn(_DbPort(db, game, user_id, user_name))
     _clear_turn_track(db, game, new_turn, user_id, user_name)
     if game.game_type_code == "tm":
         _tm_borgia_leaves(db, game, new_turn, user_id, user_name)

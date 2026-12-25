@@ -2,19 +2,19 @@
 rulebook), on the server (Phase 2, the TM rule gaps after PR 9;
 docs/CASTLE_FASE2_DISENO.md section 16).
 
-When a player moves Naos into an Ocean Zone (from another, or from the Built Naos
-box) in the Action Phase:
+When a player moves Naos into an Ocean Zone (from another, from the Built Naos box
+or from a settlement of the zone) in the Action Phase:
   - where it may go (16.1): on Turns 1 and 2 only Portugal, to the zone of the turn
     (any of 1, 2, 3 with School of Sagres, Henry the Navigator); from Turn 3 zones
     1, 2 and 3; the others only once Overseas Voyages has been played. At most two
     Naos of a player on the Exploration Map. These warn (the warn mode of PR 5).
-  - each Nao crossing a Hazardous Passage (the red borders) makes a Navigation
-    Check for each arrow (2D6 + crew; +1 Maritime Technology): 2-5 sunk (to the
-    Turn Track), 6-7 damaged (already damaged: sunk). The border between Zones 1
-    and A has two arrows, the others one (the printed map; Columbus "from two to
-    one", 16.7; Vasco da Gama's Nao none on its first attempt to explore Zone 4). None between Zone 1 and Zone A for a player who controls five or
-    more Canary Islands, and none with Experienced Pilot. Columbus's Nao, on its
-    first attempt to explore Zone A, makes one.
+  - each Nao crossing a Hazardous Passage (the arrows of the printed map: ARROWS)
+    makes a Navigation Check for each arrow (2D6 + crew; +1 Maritime Technology):
+    2-5 sunk (to the Turn Track), 6-7 damaged (already damaged: sunk). The border
+    between Zones 1 and A has two arrows (Columbus "from two to one", 16.7; Vasco da
+    Gama's Nao none on its first attempt to explore Zone 4). None between Zone 1 and
+    Zone A for a player who controls five or more Canary Islands, and none with
+    Experienced Pilot. Columbus's Nao, on its first attempt to explore Zone A, makes one.
   - into a zone the player has not explored, one Nao (the first the player moved)
     rolls on the Terra Incognita table (2D6 + crew; +1 Maritime Technology; +1 for
     the Muslim to zones 1, 2, 3, A and B with Ceuta, or Gibraltar taken before
@@ -45,7 +45,7 @@ def is_ocean(sid: str) -> bool:
 
 
 def border(a: str, b: str) -> Optional[str]:
-    """'blue', 'red' (a Hazardous Passage), or None if not adjacent."""
+    """'blue', 'red' (a zone closed until Overseas Voyages, 2.5), or None if not adjacent."""
     if {a, b} == {BUILT, "ocean_1"}:
         return "blue"
     for e in mv.raw().get("seaAdjacency", []):
@@ -54,15 +54,26 @@ def border(a: str, b: str) -> Optional[str]:
     return None
 
 
-DOUBLE_ARROWS = {frozenset(("ocean_1", "ocean_A"))}
+# 2.5, the Hazardous Passages: the arrows printed on the borders of the map, whatever their colour (the
+# red ones only recall that a zone waits for Overseas Voyages). None on 1-2, 2-3, 5-6 and 7-A.
+ARROWS = {frozenset(("ocean_1", "ocean_A")): 2, frozenset(("ocean_2", "ocean_B")): 1,
+          frozenset(("ocean_3", "ocean_B")): 1, frozenset(("ocean_3", "ocean_4")): 1,
+          frozenset(("ocean_4", "ocean_5")): 1, frozenset(("ocean_7", "ocean_8")): 1,
+          frozenset(("ocean_A", "ocean_B")): 1, frozenset(("ocean_8", "ocean_B")): 1}
+SPECIAL_NAOS = ("columbus", "vasco_da_gama")       # 16.7: outside the limit of two Naos
 COLUMBUS_A = "tm_columbus_tried_a"      # Columbus's first attempt to explore Zone A is made
 GAMA_4 = "tm_gama_tried_4"              # Vasco da Gama's first attempt to explore Zone 4 is made
 
 
 def adjacent_problem(frm: str, to: str, turn: int) -> Optional[str]:
-    """16.1: a Nao goes to an adjacent Ocean Zone, and the Built Naos box is adjacent only to
-    Ocean Zone 1. From the box to Zone 2 on Turn 2 is let through: Portugal's Naos go then only
-    to "the Ocean Zone corresponding to the current turn number" (a question for the table)."""
+    """16.1: a Nao goes to an adjacent Ocean Zone, the Built Naos box is adjacent only to Ocean
+    Zone 1 and a settlement only to the Ocean Zone of its own box. From the box to Zone 2 on Turn 2
+    is let through: Portugal's Naos go then only to "the Ocean Zone corresponding to the current
+    turn number" (a question for the table)."""
+    if frm != to and (settlement_zone(frm) or settlement_zone(to)):
+        if settlement_zone(frm) == to or settlement_zone(to) == frm:
+            return None
+        return f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)}: a settlement is adjacent only to its own Ocean Zone (16.1)"
     if frm == to or border(frm, to) or (turn == 2 and {frm, to} == {BUILT, "ocean_2"}):
         return None
     return f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)"
@@ -70,9 +81,21 @@ def adjacent_problem(frm: str, to: str, turn: int) -> Optional[str]:
 
 def arrows(a: str, b: str) -> int:
     """Hazardous Passage arrows on the border between two zones (the printed map)."""
-    if border(a, b) != "red":
-        return 0
-    return 2 if frozenset((a, b)) in DOUBLE_ARROWS else 1
+    return ARROWS.get(frozenset((a, b)), 0)
+
+
+def settlement_zone(sid: str) -> Optional[str]:
+    """The Ocean Zone of a settlement of the Exploration Map (16.1: adjacent only to it)."""
+    from . import founding as F
+    return F.zone_of(sid)
+
+
+def naos_on_map(gv: dict, player: str) -> List[str]:
+    """The player's Naos that count for the limit of two on the Exploration Map (5.2, 16.1): in its
+    Ocean Zones and settlements, not those in the Built Naos box, nor Columbus's and Vasco da Gama's (16.7)."""
+    return [m["id"] for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "nao"
+            and m.get("id") not in SPECIAL_NAOS and controller(gv, m.get("id")) == player
+            and (is_ocean(m.get("space") or "") or settlement_zone(m.get("space") or ""))]
 
 
 def nao(nid: str) -> dict:
@@ -130,8 +153,8 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
     why = adjacent_problem(frm, to, turn)
     if why:
         rep["warnings"].append(why)
-    on_map = [m for m in ms if m.get("kind") == "nao" and controller(gv, m.get("id")) == player and is_ocean(m.get("space") or "")]
-    if frm == BUILT and len(on_map) + len(ids) > 2:
+    more = [n for n in ids if n not in SPECIAL_NAOS]
+    if frm == BUILT and more and len(naos_on_map(gv, player)) + len(more) > 2:
         rep["warnings"].append("a player never has more than two Naos on the Exploration Map (16.1)")
     mk = {m["id"]: m for m in ms if m.get("kind") == "nao"}
     alive = []

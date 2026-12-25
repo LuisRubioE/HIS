@@ -460,6 +460,7 @@ def naval_move_powers(gv, player: str, turn: int = 0) -> List[dict]:
 def _free_naos(gv, player: str) -> List[str]:
     power = "north_africa" if player == "muslim" else player
     on = {m.get("id") for m in _ms(gv) if m.get("kind") == "nao"}
+    on.update(gv.get("tm_naos_lost") or [])          # removed from the game by piracy (16.5 step 3)
     return [x["id"] for x in mv.raw().get("naos", []) if x.get("power") == power and x["id"] not in on
             and x["id"] not in ("columbus", "vasco_da_gama")]
 
@@ -699,7 +700,9 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
     if grants.get("only"):
         notes.append(f"the CP only for naval actions ({grants.get('only_label') or 'the event'})")
     if grants.get("piracy_no_markers"):
-        notes.append("piracy places no marker and ignores the once-a-zone limits")
+        notes.append("piracy places no marker; each zone once, and not where a piracy marker of yours already is"
+                     if grants.get("piracy_limits") else
+                     "piracy places no marker and ignores those already there; each zone once")
     if grants.get("nao_settlement"):
         notes.append("a Nao may go straight into one of your settlements")
     if grants.get("guanche_cp"):

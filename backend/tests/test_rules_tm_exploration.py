@@ -69,7 +69,7 @@ def test_a_hazardous_passage_and_the_canaries():
 
 
 def test_zone_1_to_a_has_two_arrows_and_columbus_one_on_his_first_try():
-    # the printed map: two arrows between Zones 1 and A, one on the other red borders;
+    # the printed map: two arrows between Zones 1 and A, one on the other Hazardous Passages (2.5);
     # 16.7: Columbus's first attempt to explore Zone A, "from two to one"
     assert X.arrows("ocean_1", "ocean_A") == 2 and X.arrows("ocean_2", "ocean_B") == 1
     assert X.arrows("ocean_3", "ocean_4") == 1 and X.arrows("ocean_1", "ocean_2") == 0

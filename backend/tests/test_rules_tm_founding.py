@@ -74,8 +74,9 @@ def test_overseas_voyage_vp():
 
 def test_the_route(new_game, admin_api, player_api, db):
     import copy
+    from app.castle import deck_engine as de
     from app.castle import models as cm
-    from tests.conftest import FACTIONS
+    from tests.conftest import FACTIONS, tm_headlines_over
     from tests.test_rules_tm_engagement import D
     g = new_game("tm")
     gid = g["id"]
@@ -86,6 +87,12 @@ def test_the_route(new_game, admin_api, player_api, db):
         db.add(card)
         db.flush()
         db.add(cm.CastleGameCardInstance(game_id=gid, card_id=card.id, deck_type="naval", state="in_deck", draw_order=i))
+    db.commit()
+    # 16.6: founding is the Nao's move in a Naval Move of his own impulse (PIRACY-3)
+    tm_headlines_over(db, gid)
+    db.expire_all()
+    game = db.get(cm.CastleGame, gid)
+    de.tm_impulse_note(db, game, next(p for p in game.players if p.faction == "portugal"), "ops", None, "t", cp=2)
     db.commit()
     portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
     spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")

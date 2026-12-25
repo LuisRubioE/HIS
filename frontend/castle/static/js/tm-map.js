@@ -253,6 +253,17 @@ function neighbours(id, naval) {
   }
   return out;
 }
+// 16.1, a Nao's moves (exploration.adjacent_problem on the server): between adjacent Ocean Zones, the
+// Built Naos box and Ocean Zone 1 (Zone 2 too on Turn 2), a settlement and its own Ocean Zone
+function settlementZone(id) { const t = S.def.settlements.find(x => x.id === id); return t ? 'ocean_' + t.ocean : null; }
+function naoNeighbours(id) {
+  if (settlementZone(id)) return [{ id: settlementZone(id), how: 'sea' }];
+  const out = neighbours(id, true), t2 = Number(S.game.current_turn) === 2;
+  if (id === 'built_naos' && t2) out.push({ id: 'ocean_2', how: 'sea' });
+  if (id === 'ocean_1' || (id === 'ocean_2' && t2)) out.push({ id: 'built_naos', how: 'sea' });
+  return out;
+}
+function naoReaches(from, to) { return settlementZone(to) === from || naoNeighbours(from).some(o => o.id === to); }
 
 // ── saving: three-way merge against the server, one request at a time ────
 function persist(label) {
@@ -782,11 +793,11 @@ function renderPanel() {
   if (picks.length) {
     const naval = cat === 'naval';
     const back = warReturn(place, picks);
-    const opts = back ? back.map(id => ({ id, how: 'Back from the foreign war (20.9)' })) : neighbours(place, naval);
+    const opts = back ? back.map(id => ({ id, how: 'Back from the foreign war (20.9)' })) : picks.every(p => p.item?.kind === 'nao') ? naoNeighbours(place) : neighbours(place, naval);
     const groups = {};
     opts.forEach(o => { (groups[o.how] = groups[o.how] || []).push(o); });
     if (!back && picks.length === 1 && picks[0].item?.kind === 'nao') {
-      const homes = S.def.settlements.filter(t => t.id !== place && !naoSettlementBlock(t.id, picks));
+      const homes = S.def.settlements.filter(t => t.id !== place && (freeEdit() || naoReaches(place, t.id)) && !naoSettlementBlock(t.id, picks));
       if (homes.length) groups['Settlements of its power (one Nao each)'] = homes.map(t => ({ id: t.id }));
     }
     const all = back ? [] : [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name })),
@@ -914,10 +925,10 @@ function renderColonyPanel(box, place) {
       const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
       h += `<div class="tm-row"><span class="tm-lbl">Nao</span>${nao ? ctrImg(nao, 34) + ` <strong>${ESC(itemName({ kind: 'nao', id: nao.id }))}</strong>` + naoLoot(nao.id) : '<span class="text-muted">none</span>'}`;
       if (!ro && nao && _moving?.from !== place) h += `<button class="btn-secondary btn-sm" data-act="naomove" style="margin-left:auto">⤳ Move</button>`;
-      else if (!ro && !nao && own !== 'none') h += `<span class="text-muted text-xs" style="margin-left:auto">move one here from its Ocean Zone or the Built Naos box</span>`;
+      else if (!ro && !nao && own !== 'none') h += `<span class="text-muted text-xs" style="margin-left:auto">move one here from its Ocean Zone (16.1)</span>`;
       h += `</div>`;
       if (!ro && nao && _moving?.from === place) {
-        const dests = [['built_naos', 'Built Naos box'], ...S.def.seas.filter(z => z.kind === 'ocean').map(z => [z.id, z.name]),
+        const dests = !freeEdit() ? naoNeighbours(place).map(o => [o.id, placeName(o.id)]) : [['built_naos', 'Built Naos box'], ...S.def.seas.filter(z => z.kind === 'ocean').map(z => [z.id, z.name]),
           ...S.def.settlements.filter(t => t.id !== place && !naoSettlementBlock(t.id, _moving.picks)).map(t => [t.id, t.name + ' (settlement)'])];
         h += `<div class="tm-move-bar"><div class="tm-move-what">⤳ Moving ${ESC(itemName({ kind: 'nao', id: nao.id }))}</div>
           <div class="tm-move-to"><label for="tm-col-dest">to</label><select id="tm-col-dest"><option value="">choose a destination…</option>
@@ -1313,6 +1324,7 @@ function moveRefusal(mv, to) {
   if (naos && !((expl(to) || colony(to)) && (expl(mv.from) || colony(mv.from)))) {
     return 'Naos move between the Built Naos box, the Ocean Zones and the settlements (16.1)';
   }
+  if (naos && !naoReaches(mv.from, to)) return `${placeName(to)} is out of reach of these pieces in one move`;
   const list = _moveLit.list;
   const onMap = S.def.spaces.some(x => x.id === to) || S.def.seas.some(z => z.id === to);
   if (!naos && list && list.length && onMap && !list.some(t => t.to === to)) {
@@ -1574,7 +1586,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   p_losses: 'Piracy: the pirate chooses the squadrons lost (16.4 step 3)',
   p_rains: 'Piracy: Torrential Rains? (the other players; it prohibits it)', p_awards: 'Piracy: the target chooses the awards (16.4 step 5)',
   x_rains: 'Nao piracy: Torrential Rains? (the other players; it prohibits it)', x_awards: 'Nao piracy: the target chooses the awards (16.5 step 5)',
-  x_keep: 'Nao piracy: over its capacity, which resources the Nao keeps (16.5 step 6)', x_home: 'Nao piracy: does the Nao return home now? (16.5 step 7)' };
+  x_keep: 'A Nao over its capacity: which resources it keeps (5.2, 16.5 step 6)', x_home: 'Nao piracy: does the Nao return home now? (16.5 step 7)' };
 function engState() { const st = (S.game.game_variables || {}).tm_engagement; return st && st.step !== 'done' ? st : null; }
 // The numbers chosen in a picker survive the page redrawing itself (another
 // player's move, the 30-second poll): kept here by picker, class and size until
@@ -2037,6 +2049,7 @@ function openPiracy(pre = null) {     // pre: {zone} or {nao}, from the radial m
     ${players.length > 1 ? `<div class="text-xs">Pirate <select id="tm-pi-who">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
     <div class="tm-row text-xs"><span class="tm-lbl">Where</span><select id="tm-pi-mode"><option value="main">Main map: squadrons or corsairs in a Sea Zone (16.4)</option><option value="nao">Exploration Map: a Nao in an Ocean Zone (16.5)</option></select></div>
     <div class="tm-row text-xs" id="tm-pi-zone-row"><span class="tm-lbl">Sea Zone</span><select id="tm-pi-zone"></select></div>
+    <div class="tm-row text-xs" id="tm-pi-power-row" style="display:none"><span class="tm-lbl">Power</span><select id="tm-pi-power" title="One power pirates: only its ships roll, and only its wars count (16.4)"></select></div>
     <div class="tm-row text-xs" id="tm-pi-nao-row" style="display:none"><span class="tm-lbl">Nao</span><select id="tm-pi-nao"></select></div>
     <div class="tm-row text-xs"><span class="tm-lbl">Target</span><select id="tm-pi-target"></select></div>
     ${mod || !enforced() ? '<label class="text-xs"><input type="checkbox" id="tm-pi-event"> by hand: no CP and no piracy marker (Barbary Pirates of Tlemcen, Algiers Regency)</label>' : ''}
@@ -2046,6 +2059,16 @@ function openPiracy(pre = null) {     // pre: {zone} or {nao}, from the radial m
   const naosOf = (pl) => S.markers.filter(m => m.kind === 'nao' && String(m.space || '').startsWith('ocean_') && playerOf(S.def.naos.find(n => n.id === m.id)?.power) === pl);
   const settlers = (zone) => { const cols = (S.game.game_variables || {}).colonies || {};
     return [...new Set(Object.values(cols).filter(c => c && c.ocean === zone && PLAYERS.includes(c.owner) && c.owner !== who()).map(c => c.owner))]; };
+  // 16.4: the power that pirates, where the player has ships of two in the zone (impulses.fleet_of on the
+  // server: the Muslim's two, and France's and Catalonia's, one force on Turn 1)
+  const navyOf = (pl, pw) => pl === 'muslim' ? (pw === 'nasrid' ? pw : 'north_africa') : pl === 'france' ? (pw === 'catalonia' && Number(S.game.current_turn) > 1 ? pw : 'france') : pl;
+  const fillPower = () => {
+    const z = box.querySelector('#tm-pi-zone').value;
+    const ps = naoMode() ? [] : [...new Set(S.markers.filter(m => m.kind === 'unit' && m.space === z && cat(m.ctype)?.unit === 'ns' && playerOf(unitPower(m)) === who())
+      .map(m => navyOf(who(), unitPower(m))))];
+    box.querySelector('#tm-pi-power-row').style.display = ps.length > 1 ? '' : 'none';
+    box.querySelector('#tm-pi-power').innerHTML = ps.length > 1 ? ps.map(p => `<option value="${p}">${ESC(powerName(p))}</option>`).join('') : '';
+  };
   const fill = () => {
     box.querySelector('#tm-pi-zone-row').style.display = naoMode() ? 'none' : ''; box.querySelector('#tm-pi-nao-row').style.display = naoMode() ? '' : 'none';
     if (naoMode()) {
@@ -2053,23 +2076,26 @@ function openPiracy(pre = null) {     // pre: {zone} or {nao}, from the radial m
       box.querySelector('#tm-pi-nao').innerHTML = ns.map(m => `<option value="${m.id}">${ESC(itemName({ kind: 'nao', id: m.id }))} in ${ESC(placeName(m.space))}${m.damaged ? ' (damaged)' : ''}</option>`).join('') || '<option value="">(no Nao of yours in an Ocean Zone)</option>';
       const z = ns.find(m => m.id === box.querySelector('#tm-pi-nao').value)?.space;
       box.querySelector('#tm-pi-target').innerHTML = settlers(z).map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('') || '<option value="">(no settlement of another player there)</option>';
+      fillPower();
       return;
     }
     const zs = zonesOf(who());
     box.querySelector('#tm-pi-zone').innerHTML = zs.map(z => `<option value="${z}">${ESC(placeName(z))}</option>`).join('') || '<option value="">(no ships of yours at sea)</option>';
+    fillPower();
     box.querySelector('#tm-pi-target').innerHTML = PIRACY_TARGETS.filter(([, pw]) => playerOf(pw) !== who())
       .map(([t]) => `<option value="${t}">${ESC(t === 'spain' ? 'Spain (Castile and Aragon)' : powerName(t))}</option>`).join('');
   };
   box.querySelector('#tm-pi-who')?.addEventListener('change', fill);
   box.querySelector('#tm-pi-mode').addEventListener('change', fill);
+  box.querySelector('#tm-pi-zone').addEventListener('change', fillPower);
   box.querySelector('#tm-pi-nao').addEventListener('change', fill); fill();
   if (pre && pre.nao) { box.querySelector('#tm-pi-mode').value = 'nao'; fill(); box.querySelector('#tm-pi-nao').value = pre.nao; fill(); }
-  else if (pre && pre.zone) box.querySelector('#tm-pi-zone').value = pre.zone;
+  else if (pre && pre.zone) { box.querySelector('#tm-pi-zone').value = pre.zone; fillPower(); }
   box.querySelector('#tm-pi-go').addEventListener('click', async () => {
     const event = !!box.querySelector('#tm-pi-event')?.checked, target = box.querySelector('#tm-pi-target').value;
     try {
       if (naoMode()) await S.ctx.api.tmNaoPiracy(S.game.id, { nao: box.querySelector('#tm-pi-nao').value, target, event }, who());
-      else await S.ctx.api.tmPiracy(S.game.id, { zone: box.querySelector('#tm-pi-zone').value, target, event }, who());
+      else await S.ctx.api.tmPiracy(S.game.id, { zone: box.querySelector('#tm-pi-zone').value, target, event, power: box.querySelector('#tm-pi-power').value || null }, who());
       close(); S.ctx.reload();
     }
     catch (e) { alert('No piracy: ' + e.message); }
@@ -2236,7 +2262,7 @@ function renderEngage() {
   const onlyCard = !waiting.includes(me) && !!(st.hidden_wait && _engMine && _engMine.may_play) && PLAYERS.includes(me);
   const answerFor = waiting.includes(me) || onlyCard ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? ((st.maximilian || {}).mode === 'reconquer' ? `for Maximilian, attacking French-held ${ESC(placeName(st.to))} (20.7)` : `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)`) : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : st.kind === 'nao_cargo' ? '⛵' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'nao_cargo' ? `a damaged Nao in ${ESC(placeName(st.to))}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? ((st.maximilian || {}).mode === 'reconquer' ? `for Maximilian, attacking French-held ${ESC(placeName(st.to))} (20.7)` : `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)`) : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
@@ -4425,7 +4451,7 @@ function renderPool() {
     const naos = S.def.naos.filter(n => n.power === _poolPower);
     h += rows ? `<table class="text-xs" style="border-collapse:collapse;width:100%"><thead><tr class="text-muted"><th style="text-align:left">Unit</th><th style="text-align:left">Counter</th><th>Left to build</th><th style="text-align:left">In use</th></tr></thead><tbody>${rows}</tbody></table>`
       : '<div class="text-muted text-xs">No counters of its own.</div>';
-    if (naos.length) h += `<div class="text-xs" style="margin-top:.2rem">⚓ Naos: <strong>${naosOffMap(_poolPower).length}</strong> of ${naos.length} off the map</div>`;
+    if (naos.length) h += `<div class="text-xs" style="margin-top:.2rem">⚓ Naos: <strong>${naosOffMap(_poolPower).filter(n => !((S.game.game_variables || {}).tm_naos_lost || []).includes(n.id)).length}</strong> of ${naos.length} off the map</div>`;
     h += `<div class="text-muted text-xs" style="margin-top:.2rem">A counter on the Turn Track is still in use until it comes back at the start of the next turn. An infantry counter is a regular (R) on one face and militia (M) on the other; NS is a naval squadron. The counters the Scenario Book sets aside wait in the box "Not yet available" and come back to the pool when their event happens.</div>`;
   }
   box.open = _poolOpen;

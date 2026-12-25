@@ -1899,12 +1899,38 @@ def _tm_enforce_box_move(game, user, data) -> None:
                                  "back as escorts (the Send Naval Escort action, the Spring's Naval Escort Segment)")
     if naos and not all(expl(x) or tm_moves._colony_at(x) for x in (data.from_, data.to)):
         raise HTTPException(400, "Naos move between the Built Naos box, the Ocean Zones and the settlements (16.1)")
-    turn = game.current_turn or 1
-    if naos and expl(data.from_) and expl(data.to) and (game.game_variables or {}).get("tm_winter_started_turn") != turn:
-        from ..games.tm import exploration as tm_exp       # the Winter's return has its own rule (18.7)
-        why = tm_exp.adjacent_problem(data.from_, data.to, turn)
+    if naos and (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1):
+        raise HTTPException(400, "In the Winter your Naos return home, or stay, in the Winter panel (18.7)")
+
+
+_TM_NOT_THE_PHASE = ("Moves are made in the Action Phase, or in the impulse of your own Headline "
+                     "Event (10); the Spring deployment and the Naval Escort have their own panels")
+
+
+def _tm_nao_gate(db, game, user, player: str, nids: list, frm: str, to: Optional[str] = None) -> dict:
+    """16.1, 16.6: the one check of every way of using a Nao's move: to another Ocean Zone, a settlement or
+    the Built Naos box, founding a settlement and the Cartography roll. A player held to the rules moves his
+    own Naos from where they are, in the Action Phase, to an adjacent place, on a Naval Move of his impulse
+    (1 CP, or the one just taken, each Nao once). Returns the navy and marks tm_spend_cp takes."""
+    from ..games.tm import exploration as tm_exp
+    from ..games.tm import impulses as tm_imp
+    from ..games.tm import moves as tm_moves
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    if _tm_enforced(game, user):
+        at = {m.get("id"): m.get("space") for m in gv.get("tm_markers") or [] if isinstance(m, dict) and m.get("kind") == "nao"}
+        if any(at.get(n) != frm or tm_exp.controller(gv, n) != player for n in nids):
+            raise HTTPException(400, f"No such Nao of yours in {tm_moves.place_name(frm)}")
+        if not deck_engine.tm_cp_open_for(db, game, player):
+            raise HTTPException(400, _TM_NOT_THE_PHASE)
+        why = tm_exp.adjacent_problem(frm, to, turn) if to else None
         if why:
             raise HTTPException(400, why)
+    power = (tm_exp.nao(nids[0]) or {}).get("power") if nids else None
+    # frm: an impulse under way when the Naos began to leave only their own marks may hold places
+    naval = {"fleet": tm_imp.fleet_of(player, [power] if power else [], turn),
+             "start": [frm] + ([f"{frm}>{to}"] if to else []) + [m for n in nids for m in tm_imp.nao_marks(n, frm)]}
+    _tm_require_cp(db, game, user, player, "naval_move", 1, **naval)
+    return naval
 
 
 def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
@@ -1917,8 +1943,7 @@ def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
     from ..games.tm import engagement as tm_eng
     player = tm_eng.mover_player(gv, data.picks or [])
     if player and not deck_engine.tm_cp_open_for(db, game, player):
-        raise HTTPException(400, "Moves are made in the Action Phase, or in the impulse of your own Headline "
-                                 "Event (10); the Spring deployment and the Naval Escort have their own panels")
+        raise HTTPException(400, _TM_NOT_THE_PHASE)
 
 
 def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
@@ -2131,6 +2156,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     voyage = _tm_nao_voyage(db, game, current_user, gv, data)
     if voyage is not None:
         if not voyage["picks"]:
+            _tm_nao_cargo(db, game, current_user, voyage)
             db.commit()
             return {"text": None, "voyage": voyage["report"]}
         data = data.model_copy(update={"picks": voyage["picks"]})
@@ -2215,6 +2241,8 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_move", res)
     _tm_record_warnings(db, game, current_user, (res.get("warnings") or []) + ([res["warning"]] if res.get("warning") else []),
                         "Move", data.from_, data.to)
+    if voyage is not None:
+        _tm_nao_cargo(db, game, current_user, voyage)
     if res.get("siege"):
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_siege_start",
                          {"place": tm_moves.place_name(data.to), "besieger": player, "inside": 0})
@@ -2677,6 +2705,7 @@ class _TmPiracyIn(BaseModel):
     zone: str
     target: str
     event: bool = False          # by hand (the moderator): no piracy marker and no CP
+    power: Optional[str] = None  # the navy that pirates (16.4), when the player has ships of two there
 
 
 @router.post("/games/{game_id}/tm/piracy")
@@ -2698,16 +2727,16 @@ def tm_piracy(
     player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
     if not player or (player not in owned and not mod) or player not in tm_piracy_rules.MARKER:
         raise HTTPException(403, "Say for which player the piracy is")
-    # Barbary Pirates of Tlemcen and Algiers Regency: no marker, no once-a-zone limit, but their CP
+    # Barbary Pirates of Tlemcen and Algiers Regency: no marker, a zone once, and their CP
     # are spent. Said by hand (event: neither marker nor CP) only where the rules do not refuse:
     # the moderator, or a game with them off
     by_hand = bool(body.event) and not _tm_enforced(game, current_user)
-    no_markers = by_hand or deck_engine.tm_piracy_unmarked(game, player)
+    no_markers = tm_piracy_rules.BY_HAND if by_hand else deck_engine.tm_piracy_unmarked(game, player)
     if not by_hand:
         _tm_require_piracy(db, game, current_user, player)
     try:
         st = tm_piracy_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.zone,
-                                   body.target, player, event=no_markers)
+                                   body.target, player, event=no_markers, power=body.power)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
@@ -2746,19 +2775,18 @@ def tm_found_settlement(
     if not player or (player not in owned and not mod):
         raise HTTPException(403, "Say for which player the settlement is")
     turn = game.current_turn or 1
-    from ..games.tm import exploration as tm_exp
-    from ..games.tm import impulses as tm_imp
-    where = next((m.get("space") for m in (game.game_variables or {}).get("tm_markers") or []
-                  if isinstance(m, dict) and m.get("kind") == "nao" and m.get("id") == body.nao), None)
-    naval = {"fleet": tm_imp.fleet_of(player, [(tm_exp.nao(body.nao) or {}).get("power")], turn),
-             "start": [x for x in (where, *tm_imp.nao_marks(body.nao, where or "")) if x]}
-    _tm_require_cp(db, game, current_user, player, "naval_move", 1, **naval)      # 16.6: "as its move" in a Naval Move
+    from ..games.tm import ocean_piracy as tm_op
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    where = (tm_op.nao_marker(game.game_variables or {}, body.nao) or {}).get("space") or ""
+    naval = _tm_nao_gate(db, game, current_user, player, [body.nao], where)       # 16.6: "as its move" in a Naval Move
     gv = _copy.deepcopy(game.game_variables or {})
     try:
         rep = tm_found.found(gv, turn, player, body.nao, body.colony)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
+    before = game.game_variables or {}
     deck_engine._tm_save_gv(db, game, gv)
+    lost = tm_op.lose_loot(_EngPort(db, game, current_user.id, current_user.display_name), before)
     try:
         deck_engine.tm_set_colony_owner(db, game, body.colony, player, current_user.id, current_user.display_name,
                                         acting_faction=player)
@@ -2771,9 +2799,10 @@ def tm_found_settlement(
         "faction": player, "colony": body.colony, "colony_name": tm_found.name(body.colony), "zone": rep["zone"],
         "zone_name": tm_mv.place_name(rep["zone"]), "nao": body.nao,
         "nao_name": tm_mv.item_name({"kind": "nao", "id": body.nao}),
-        "warnings": rep["warnings"], **({"vp": vp["vp"], "vp_to": vp["player"]} if vp else {})})
+        "warnings": rep["warnings"], **({"loot_lost": lost} if lost else {}),
+        **({"vp": vp["vp"], "vp_to": vp["player"]} if vp else {})})
     deck_engine.tm_spend_cp(db, game, player, "naval_move", current_user.id, current_user.display_name, cp=1, auto=True,
-                            note=f"Settlement: {tm_found.name(body.colony)}", **naval)
+                            note=f"Settlement: {tm_found.name(body.colony)}", arrive=[f"nao:{body.nao}"], **naval)
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"ok": True, "warnings": rep["warnings"], "vp": rep.get("vp")}
@@ -2842,7 +2871,7 @@ def tm_nao_piracy(
         _tm_require_piracy(db, game, current_user, player, tm_op.piracy_cp(game.game_variables or {}, player, body.target))
     try:
         st = tm_op.start(_EngPort(db, game, current_user.id, current_user.display_name), body.nao, body.target, player,
-                         event=by_hand or deck_engine.tm_piracy_unmarked(game, player))
+                         event=tm_op.P.BY_HAND if by_hand else deck_engine.tm_piracy_unmarked(game, player))
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or [], "Piracy", st.get("to") or "", st.get("to") or "")
@@ -2941,33 +2970,56 @@ def _tm_flag_card_played(db, game, natural_id: Optional[str] = None, name_like: 
     return q.first() is not None
 
 
+def _tm_nao_cargo(db, game, user, voyage: dict) -> None:
+    """5.2: a Nao this voyage damaged with two resources aboard: its player keeps one (ocean_piracy.cargo_check)."""
+    from ..games.tm import ocean_piracy as tm_op
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    if any(x.get("result") == "damaged" for x in [*(voyage["report"].get("navigation") or []), voyage["report"].get("terra") or {}]):
+        tm_op.cargo_check(_EngPort(db, game, user.id, user.display_name), voyage["report"]["player"])
+
+
 def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
-    """16.1, 16.6 (castle/games/tm/exploration.py): a player's Naos sailing into an Ocean
-    Zone in the Action Phase: Navigation Checks, Terra Incognita, the limits (warned)."""
+    """16.1, 16.6 (castle/games/tm/exploration.py): a player's Naos moving in the Action Phase. Into an
+    Ocean Zone: Navigation Checks, Terra Incognita, the limits (warned). To a settlement or the Built
+    Naos box: no roll, and a Nao entering the box with loot is home with it (16.1 step 2)."""
     from ..games.tm import engagement as tm_eng
     from ..games.tm import exploration as tm_exp
     from ..games.tm import movecheck as tm_check
+    from ..games.tm import moves as tm_moves
+    from ..games.tm import ocean_piracy as tm_op
+    from ..games.tm.engagement_db import DbPort as _EngPort
     turn = game.current_turn or 1
     picks = data.picks or []
     if not picks or any((p.get("item") or {}).get("kind") != "nao" for p in picks):
         return None
-    if not tm_exp.is_ocean(data.to) or not (tm_exp.is_ocean(data.from_) or data.from_ == tm_exp.BUILT):
+    if not all(tm_exp.is_ocean(x) or x == tm_exp.BUILT or tm_exp.settlement_zone(x) for x in (data.from_, data.to)):
         return None
-    if not tm_check.action_phase(gv, turn):
-        return None
+    if not tm_check.action_phase(gv, turn) and not _tm_enforced(game, user):
+        return None                                   # by hand; a player held to the rules: _tm_nao_gate says why not
     player = tm_exp.controller(gv, picks[0]["item"]["id"])          # a boarded Nao sails for its captor (TM-049)
     if not player or not _plays_or_acts(db, game, user, player):
         return None                                   # the moderator by hand (G4)
-    from ..games.tm import impulses as tm_imp
-    power = (tm_exp.nao(picks[0]["item"]["id"]) or {}).get("power")
-    fleet = tm_imp.fleet_of(player, [power] if power else [], turn)
+    why = tm_moves.problem(gv, data.from_, data.to, picks, turn)
+    if why:
+        raise HTTPException(400, why)
     ids = [p["item"]["id"] for p in picks]
-    marks = [data.from_, f"{data.from_}>{data.to}"] + [m for n in ids for m in tm_imp.nao_marks(n, data.from_)]
-    _tm_require_cp(db, game, user, player, "naval_move", 1, fleet=fleet, start=marks)
+    naval = _tm_nao_gate(db, game, user, player, ids, data.from_, data.to)
+    port = _EngPort(db, game, user.id, user.display_name)
+    used = [f"nao:{n}" for n in ids]                      # 16.1: each has used its move of this Naval Move
+    route = f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}"
+    if not tm_exp.is_ocean(data.to):
+        deck_engine.tm_spend_cp(db, game, player, "naval_move", user.id, user.display_name, cp=1, auto=True,
+                                note=route, arrive=used, **naval)
+        home = [n for n in ids if data.to == tm_exp.BUILT and tm_op.cargo(port, port.gv(), n, player)]
+        for n in home:
+            deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_ocean_piracy_home",
+                             {"player": player, "resources": tm_op.bring_home(port, n, player)})
+        return {"picks": [p for p in picks if p["item"]["id"] not in home],
+                "report": {"from": data.from_, "to": data.to, "player": player, "home": home}}
     b = deck_engine._TmBoard(game, turn)
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
              "overseas": _tm_flag_card_played(db, game, natural_id="TM-028"),
-             "sagres": _tm_flag_card_played(db, game, name_like="Sagres"),
+             "sagres": bool(gv.get("tm_sagres_played")),      # its event, not the card spent for CP or discarded
              "pilot": deck_engine._tm_pilot_for(gv, turn) == player,
              "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
              "canaries5": tm_exp.islands_of(gv, turn, player) >= 5,
@@ -2976,14 +3028,14 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
     roll2 = lambda why: [rng.die(why=why), rng.die(why=why)]
     gv2, left, rep = tm_exp.voyage(gv, turn, player, data.from_, data.to, picks, roll2, flags)
     deck_engine._tm_save_gv(db, game, gv2)
+    lost = tm_op.lose_loot(port, gv)
+    if lost:
+        rep["loot_lost"] = lost
     deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_nao_voyage", rep)
-    from ..games.tm import moves as tm_moves
     deck_engine.tm_spend_cp(db, game, player, "naval_move", user.id, user.display_name, cp=1, auto=True,   # 16.1
-                            note=f"Nao: {tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}",
-                            fleet=fleet, start=marks,
-                            # 16.6: those that did not get through have used their move, and the others wait
-                            arrive=[data.to] if left else
-                            [m for n in ids for m in tm_imp.nao_marks(n, data.from_)] + [f"{data.from_}>{data.to}"])
+                            note=f"Nao: {route}", **naval,
+                            # 16.6: when they did not get through, the others wait for a new Naval Move
+                            arrive=used + ([] if left else [f"{data.from_}>{data.to}"]))
     if rep.get("cartography"):
         deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_cartography", dict(rep["cartography"], how="terra_incognita"))
     _tm_record_warnings(db, game, user, rep["warnings"], "Nao", data.from_, data.to)
@@ -3456,7 +3508,7 @@ def _tm_menu(db: Session, game, player: str) -> dict:
     from ..games.tm import actions as tm_actions
     from ..games.tm import undo as tm_undo
     gv, turn = game.game_variables or {}, game.current_turn or 1
-    out = tm_actions.menu(gv, turn, player, sagres=_tm_flag_card_played(db, game, name_like="Sagres"))
+    out = tm_actions.menu(gv, turn, player)
     out["undo"] = tm_undo.offer(gv, turn, player)
     return out
 
@@ -4940,30 +4992,33 @@ def tm_cartography(
     b = deck_engine._TmBoard(game, turn)
     p = data.player
     from ..games.tm import impulses as tm_imp
-    marks = [data.zone] + (tm_imp.nao_marks(data.nao, data.zone) if data.nao else [])
-    _tm_require_cp(db, game, current_user, p, "naval_move", 1, start=marks,
-                   fleet=tm_imp.fleet_of(p, [(tm_exp.nao(data.nao) or {}).get("power")] if data.nao else [], turn))
+    from ..games.tm import ocean_piracy as tm_op
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    naos = tm_exp.cartography_naos(gv, p, data.zone)
+    # by default one that has not used its move in this Naval Move, the best crew first
+    nid = data.nao or next((n for n in naos if not tm_imp.nao_used(gv.get("tm_impulse"), turn, p, n)), naos[0] if naos else None)
+    naval = _tm_nao_gate(db, game, current_user, p, [nid], data.zone) if nid else {}
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(p) or {}).get("tech")),
              "pilot": deck_engine._tm_pilot_for(gv, turn) == p,
              "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
              "mapping": int(_tm_imp_grants(gv, turn, p).get("mapping") or 0)}
     rng = deck_engine.rng_for(db, game)
     try:
-        new_gv, rep = tm_exp.cartography_roll(gv, p, data.zone, data.nao,
+        new_gv, rep = tm_exp.cartography_roll(gv, p, data.zone, nid,
                                               lambda why: [rng.die(why=why), rng.die(why=why)], flags)
     except ValueError as e:
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
+    lost = tm_op.lose_loot(_EngPort(db, game, current_user.id, current_user.display_name), gv)
+    if lost:
+        rep["loot_lost"] = lost
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_cartography_roll", rep)
     if rep.get("cartography"):
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_cartography",
                          dict(rep["cartography"], how="cartography_table"))
-    from ..games.tm import impulses as tm_imp
-    power = (tm_exp.nao(data.nao) or {}).get("power") if data.nao else None
     deck_engine.tm_spend_cp(db, game, p, "naval_move", current_user.id, current_user.display_name,
                             cp=1, auto=True, note=f"Cartography roll in {rep['zone_name']}",   # 16.1, 16.6
-                            fleet=tm_imp.fleet_of(p, [power] if power else [], turn), start=marks,
-                            arrive=tm_imp.nao_marks(rep["nao"], data.zone))      # its movement is used (16.6)
+                            arrive=tm_imp.nao_marks(rep["nao"], data.zone), **naval)     # its movement is used (16.6)
     db.commit()
     return rep
 
