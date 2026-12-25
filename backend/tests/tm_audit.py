@@ -677,13 +677,15 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 p = waiting[0]
                 ctx = st.get("pending") or {}
                 cands = [("pass", {}), ("decline", {}), ("done", {}), ("no_charge", {}), ("stay", {}), ("on", {}),
-                         ("relief", {}), ("withdraw", {})]
+                         ("relief", {}), ("withdraw", {}), ("resolve", {})]
                 step = st.get("step") or ""
                 if ctx.get("destinations"):
                     cands.append(("retreat", {"to": ctx["destinations"][0], "inside": []}))
                     cands.append(("", {"to": ctx["destinations"][0], "inside": []}))
                 if ctx.get("options"):
                     cands.append(("order", {"power": ctx["options"][0]}))
+                    if isinstance(ctx["options"][0], dict):
+                        cands.append(("place", {"to": ctx["options"][0].get("to")}))
                 if step == "b_losses" and st.get("loss_queue"):
                     lo = st["loss_queue"][0]
                     opts = B.loss_options(g, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True), lo.get("split", False))
