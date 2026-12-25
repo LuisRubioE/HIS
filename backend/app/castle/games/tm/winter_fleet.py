@@ -2,7 +2,7 @@
 
 Naos on the Exploration Map (an Ocean Zone), each by its player's choice:
   * to one of the player's settlements, if it is the closest to the Nao's Ocean
-    Zone and no Navigation arrow (a red border, a Hazardous Passage) lies between
+    Zone and no Navigation arrow (a Hazardous Passage, 2.5) lies between
     the two zones; a settlement holds at most one Nao; no check;
   * to the Built Naos box, with a Navigation Check at +2: with a resource on board
     (its loot, 16.5) the resource goes to the Warehouse and the Nao to the Turn
@@ -28,7 +28,7 @@ destroyed.
 
 CASTLE's readings, where the rules are silent:
   * "closest settlement": the player's settlements reachable without crossing a
-    red border, at the fewest zone crossings; only those, and only if free;
+    Navigation arrow, at the fewest zone crossings; only those, and only if free;
   * a Nao going to the Built Naos box that rolls "damaged" arrives damaged (one
     already damaged sinks, as in 16.6); a sunk Nao's loot is lost;
   * the Spanish player's squadrons count Castilian, Aragonese and Spanish ports as
@@ -129,13 +129,13 @@ def nearest(gv, turn, loc: str, power: str, targets: set) -> Tuple[Optional[int]
 
 
 def _ocean_dist(frm: str) -> Dict[str, int]:
-    """Ocean Zones reachable from frm without crossing a red border, with the crossings."""
+    """Ocean Zones reachable from frm without crossing an arrow (a Hazardous Passage, 2.5), with the crossings."""
     zones = [z["id"] for z in mv.raw().get("seas", []) if str(z.get("id", "")).startswith("ocean_")]
     seen, q = {frm: 0}, deque([frm])
     while q:
         x = q.popleft()
         for y in zones:
-            if y not in seen and XP.border(x, y) == "blue":
+            if y not in seen and XP.border(x, y) and not XP.arrows(x, y):
                 seen[y] = seen[x] + 1
                 q.append(y)
     return seen
