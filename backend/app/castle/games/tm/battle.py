@@ -165,8 +165,10 @@ def _even_ok(have: Dict[str, int], minors_have: int, lost: Dict[str, int], minor
 
 
 def loss_problem(classes: List[Tuple[str, int, str]], n: int, first_cav: bool, counts: Dict[str, int],
-                 half_regular: bool = True, split: bool = False) -> Optional[str]:
-    """Why these losses (counts by class) break 14 step 8 (or 15.1 step 8), or None."""
+                 half_regular: bool = True, split=False) -> Optional[str]:
+    """Why these losses (counts by class) break 14 step 8 (or 15.1 step 8), or None.
+    split: False, or how many each major power loses (loss_quota), or True for the even
+    split of a battle saved before the odd loss was rolled for."""
     kinds = {c: k for c, _h, k in classes}
     have_by = {c: h for c, h, _k in classes}
     cav = sum(k for c, k in counts.items() if kinds.get(c) == "cav")
@@ -193,13 +195,42 @@ def loss_problem(classes: List[Tuple[str, int, str]], n: int, first_cav: bool, c
             else:
                 mh += h
                 ml += counts.get(c, 0)
-        if not _even_ok(have, mh, lost, ml):
+        if isinstance(split, dict):
+            if any(lost.get(m, 0) > split.get(m, 0) for m in have):
+                return f"the losses are split evenly, the odd one by a die: {_quota_text(split)}, whatever the type (9.2)"
+        elif not _even_ok(have, mh, lost, ml):
             names = " and ".join(mv.power_name(m) for m in sorted(have) if have[m] > 0)
             return f"the losses must be split as evenly as possible between {names}, whatever the type (14 step 8)"
     return None
 
 
-def loss_rules(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = True, split: bool = False) -> List[str]:
+def _quota_text(quota: Dict[str, int]) -> str:
+    return ", ".join(f"{mv.power_name(m)} {k}" for m, k in sorted(quota.items()))
+
+
+def loss_quota(gv, sid, powers, n: int, first_cav: bool, half_regular: bool, roll):
+    """9.2: "battle and assault losses are split evenly between the powers until a power is
+    eliminated; roll randomly to see who suffers any odd loss": how many each major power of
+    one player loses, a die for the odd one when either could take it. Its allied minors'
+    losses count for whichever the owner says. False with one major power: nothing to split."""
+    classes = _classes(gv, sid, powers)
+    n = min(n, sum(h for _c, h, _k in classes))
+    majors = sorted({_major(c) for c, h, _k in classes if h > 0} - {None})
+    if len(majors) < 2 or n < 1:
+        return False
+    a, b = majors[0], majors[1]                      # a player has never more than two
+    can = [q for q in ({a: x, b: n - x} for x in range(n + 1))
+           if loss_options(gv, sid, powers, n, first_cav, half_regular, q)]
+    if not can:
+        return False
+    least = min(abs(q[a] - q[b]) for q in can)
+    can = [q for q in can if abs(q[a] - q[b]) == least]
+    if len(can) == 1:
+        return can[0]
+    return can[(roll(1, "TM 9.2 who takes the odd loss")[0] - 1) % len(can)]
+
+
+def loss_rules(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = True, split=False) -> List[str]:
     """What this player must respect, in words, for the form."""
     classes = _classes(gv, sid, powers)
     n = min(n, sum(c[1] for c in classes))
@@ -218,14 +249,18 @@ def loss_rules(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = Tr
         majors = sorted({m for c, h, _k in classes if h > 0 for m in [_major(c)] if m})
         if len(majors) > 1:
             minors = any(not _major(c) for c, h, _k in classes if h > 0)
-            out.append("Split them as evenly as possible between " + " and ".join(mv.power_name(m) for m in majors)
-                       + ", whatever the type" + (" (allied minor units count for either)" if minors else "") + ".")
+            either = " (allied minor units count for either)" if minors else ""
+            if isinstance(split, dict):
+                out.append(f"Split evenly, the odd loss by a die: {_quota_text(split)}, whatever the type{either}.")
+            else:
+                out.append("Split them as evenly as possible between " + " and ".join(mv.power_name(m) for m in majors)
+                           + ", whatever the type" + either + ".")
     if not half_regular and not split and not first:
         out.append("Any units you like.")
     return out
 
 
-def loss_options(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = True, split: bool = False) -> List[list]:
+def loss_options(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = True, split=False) -> List[list]:
     """Every distinct legal way to take n losses there (picks by class); stops at two."""
     classes = _classes(gv, sid, powers)
     total = sum(c[1] for c in classes)
@@ -247,7 +282,7 @@ def loss_options(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = 
 
 
 def why_illegal(gv, sid, powers, n: int, first_cav: bool, picks: list, half_regular: bool = True,
-                split: bool = False) -> Optional[str]:
+                split=False) -> Optional[str]:
     """None when the picks are a legal choice of the n losses, else the reason in words."""
     classes = _classes(gv, sid, powers)
     have = {c: h for c, h, _k in classes}
@@ -264,7 +299,7 @@ def why_illegal(gv, sid, powers, n: int, first_cav: bool, picks: list, half_regu
 
 
 def legal_loss(gv, sid, powers, n: int, first_cav: bool, picks: list, half_regular: bool = True,
-               split: bool = False) -> bool:
+               split=False) -> bool:
     return why_illegal(gv, sid, powers, n, first_cav, picks, half_regular, split) is None
 
 
@@ -301,6 +336,21 @@ def split_losses(gv, sid, powers, n: int, roll, groups: Optional[Dict[str, List[
     return out
 
 
+def _first_cavalry(gv, sid, groups: Dict[str, List[str]], split: Dict[str, int], roll) -> Optional[str]:
+    """14 step 8: after a charge "the first casualty" the side takes is a cavalry unit: one for
+    the side, not one per ally. Which group gives it: one that has cavalry and a loss to take,
+    by a die between several; a lone loss that fell on an ally without cavalry comes to it."""
+    cav = [g for g in split if any(h > 0 and k == "cav" for _c, h, k in _classes(gv, sid, groups[g]))]
+    if not cav:
+        return None
+    can = [g for g in cav if split[g] > 0] or cav
+    g = can[(roll(1, "TM 14 whose cavalry is the first loss")[0] - 1) % len(can)] if len(can) > 1 else can[0]
+    if split[g] == 0:
+        split[max(split, key=lambda x: split[x])] -= 1
+        split[g] = 1
+    return g
+
+
 # ── retreat (14.1) ───────────────────────────────────────────────────────────
 
 def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: str) -> List[str]:
@@ -325,10 +375,11 @@ def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: s
 
 # ── the battle as steps of the sequence ──────────────────────────────────────
 
-def _players_of(powers) -> List[str]:
+def _players_of(gv, powers) -> List[str]:
+    """The players with units on a side: an active minor's ally among them (21.3)."""
     ps = []
     for q in powers:
-        p = E.player_of(q)
+        p = E.power_player(gv, q)
         if p and p not in ps:
             ps.append(p)
     return sorted(ps, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
@@ -342,9 +393,12 @@ def init(port, st: dict) -> dict:
     sid = st["to"]
     spc = de._tm_board_def()["spaces"].get(sid) or {}
     ctrl = E.board(gv, st["turn"]).controller(sid)
+    dplayers = _players_of(gv, dpow)
+    # 14 step 3: a strategic space "controlled by the defender", who is a player: any of his powers holds it
+    held = ctrl in dpow or E.power_player(gv, ctrl) in dplayers
     st["battle"] = {"att": {"player": st["mover"], "powers": list(st["powers"])},
-                    "def": {"players": _players_of(dpow), "powers": dpow},
-                    "strategic": spc.get("type") == "strategic" and ctrl in dpow,
+                    "def": {"players": dplayers, "powers": dpow},
+                    "strategic": spc.get("type") == "strategic" and held,
                     "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                     "di": 0, "roll": None, "notes": []}
     relief = relief_of(gv, st)
@@ -378,8 +432,9 @@ def relief_of(gv, st: dict) -> Optional[dict]:
     siege = SG.sieges(gv).get(sid)
     if not siege or st.get("kind") == "assault":
         return None
-    inside = SG.inside_powers(gv, sid, siege["powers"])
-    if not any(q in st["powers"] or E.player_of(q) == st["mover"] for q in inside):
+    around = SG.outside_powers(siege)
+    inside = SG.inside_powers(gv, sid, around)
+    if not any(q in st["powers"] or E.power_player(gv, q) == st["mover"] for q in inside):
         return None
     moved = {p["cls"]: p["n"] for p in st["picks"] if p.get("cls")}
     moved_leaders = {p["item"]["id"] for p in st["picks"] if p.get("item")}
@@ -391,7 +446,7 @@ def relief_of(gv, st: dict) -> Optional[dict]:
                 was_inside.append({"cls": p["cls"], "n": k})
         elif p["item"]["id"] not in moved_leaders:
             was_inside.append(p)
-    return {"inside": was_inside, "held": [], "joined": was_inside, "besiegers": list(siege["powers"])}
+    return {"inside": was_inside, "held": [], "joined": was_inside, "besiegers": around}
 
 
 def _relief_join(port, st: dict, chosen: list) -> dict:
@@ -540,7 +595,8 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
     if st.get("foreign_war") and side == "def" and len(powers) > 1:
         from .foreign_war import alternate_split
         split = alternate_split(gv, st["to"], powers, n)          # 20.9: a Breton, then a Castilian militia
-        queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": first_cav, "side": side,
+        cav = _first_cavalry(gv, st["to"], {q: [q] for q in powers}, split, port.roll) if first_cav else None
+        queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": q == cav, "side": side,
                   "half": half, "split": False} for q, k in split.items() if k > 0]
     else:
         # 9.2 splits the losses between allied players; the powers of one player (an allied
@@ -548,13 +604,16 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
         # staging report of 13 Dec 2026: Venetians and North Africans assaulting Ragusa)
         groups = player_groups(gv, powers)
         split = split_losses(gv, st["to"], list(groups), n, port.roll, groups=groups)
+        cav = _first_cavalry(gv, st["to"], groups, split, port.roll) if first_cav else None
         # within one player's group, its major powers still split them evenly (14 step 8; 9.2:
         # French and Catalans under Anjou, Castilians and Aragonese under Ferdinand...), checked
         # on the player's choice: not in an assault's attacking formation (15.1 step 8) nor with
         # a relief force (15.2)
         even = half if step == "b_losses" else side == "def"
         queue = [{"player": E.player_of(groups[g][0]) or E.minor_player(gv, groups[g]) or None, "space": st["to"], "powers": groups[g],
-                  "n": k, "first_cav": first_cav, "side": side, "half": half, "split": even} for g, k in split.items() if k > 0]
+                  "n": k, "first_cav": g == cav, "side": side, "half": half,
+                  "split": even and loss_quota(gv, st["to"], groups[g], k, g == cav, half, port.roll)}
+                 for g, k in split.items() if k > 0]
     st.setdefault("loss_queue", [])
     st["loss_queue"] = queue + st["loss_queue"]
     if not st["loss_queue"]:
@@ -771,9 +830,8 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
         from . import sieges as SG
         gv = SG.record(gv, sid, b["att"]["player"], b["att"]["powers"], player, lp, st["turn"],
                        E._impulses(port, b["att"]["player"]), since=st["id"])
-        s = dict(E.sieges(gv))
-        s[sid] = dict(s[sid], pending_check=True)
-        gv = dict(gv, tm_sieges=s)
+        me = b["att"]["player"]
+        gv = SG.put(gv, sid, me, dict(SG.siege_of(gv, sid, me), pending_check=True))
     port.save_gv(dict(gv, tm_engagement=st))
     if outside or inside:                             # nobody left (a relief force wiped out): nothing retreats
         port.log("tm_battle_retreat", {"id": st["id"], "player": player, "to": mv.place_name(dest) if dest else None,
@@ -800,29 +858,30 @@ def _siege(port, st: dict) -> dict:
         port.log("tm_engage_end", {"id": st["id"], "result": "relief force: " + ("the siege is broken" if b["winner"] == "att"
                                                                                   else "the relief force is beaten")})
         return st
-    s = dict(E.sieges(gv))
+    from . import sieges as SG
+    me = b["att"]["player"]
+    mine = SG.siege_of(gv, sid, me)                   # an ally's siege there is not this one's (15)
     if b["winner"] == "att" and E.fortified(gv, sid):
         inside = sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if q in b["def"]["powers"])
         outside = forces(gv, sid, b["att"]["powers"])["total"]
-        if sid in s and inside > 0 and outside > inside:
-            s[sid].pop("pending_check", None)
-            port.save_gv(dict(gv, tm_sieges=s, tm_engagement=st))
+        if mine and inside > 0 and outside > inside:
+            gv = SG.put(gv, sid, me, {k: v for k, v in mine.items() if k != "pending_check"})
+            port.save_gv(dict(gv, tm_engagement=st))
             port.log("tm_engage_end", {"id": st["id"], "result": "siege", "inside": inside, "outside": outside, "place": mv.place_name(sid)})
-        elif sid in s and inside > 0:
-            s.pop(sid, None)
-            port.save_gv(dict(gv, tm_sieges=s, tm_engagement=st))
+        elif mine and inside > 0:
+            gv = SG.put(gv, sid, me, None)
+            port.save_gv(dict(gv, tm_engagement=st))
             dests = retreat_spaces(port.gv(), st["turn"], sid, b["att"]["powers"], False, "")
             st["step"] = "b_break_ask"
             st["waiting"] = [b["att"]["player"]]
             st["pending"] = {"ask": "break", "destinations": dests}
             port.log("tm_battle_break", {"id": st["id"], "inside": inside, "outside": outside})
             return st
-        elif sid not in s and outside > inside:
+        elif not mine and outside > inside:
             # 14 step 11: "check to see if the active formation has more units than the losing
             # player has inside the fortifications. If so, this space is now under siege" (an
             # empty fortress too: the audit of 16 Dec 2026 left four Portuguese regulars in
             # Gibraltar, won in the field, with no siege, and the Castilian replacement joined them)
-            from . import sieges as SG
             if SG.besiegeable(gv, st["turn"], sid, b["att"]["powers"]):
                 d_pl = b["def"].get("players") or []
                 gv = SG.record(gv, sid, b["att"]["player"], b["att"]["powers"], d_pl[0] if d_pl else None,

@@ -115,7 +115,7 @@ def _enemy_in(gv, sid: str, player: str) -> bool:
         if m.get("space") != sid or m.get("kind") not in ("unit", "leader"):
             continue
         q = E._power(m)
-        if not q or E.player_of(q) == player:
+        if not q or E.power_player(gv, q) == player:           # an allied minor's units are his (21.3)
             continue
         if q in E.INDEPENDENT_POWERS or any(E.at_war(gv, p, q) for p in mine):
             return True
@@ -123,13 +123,15 @@ def _enemy_in(gv, sid: str, player: str) -> bool:
 
 
 def _land_units(gv, sid: str, player: str) -> int:
-    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if E.player_of(q) == player)
+    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if E.power_player(gv, q) == player)
 
 
 def _enemy_land_units(gv, sid: str, player: str) -> int:
+    """Units that bar an action from next door. 2.2: "Adjacent independent units do not
+    prevent" it, being "neither friend nor enemy except for the special case of the Guanche"."""
     mine = powers_of(gv, player)
     return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items()
-               if E.player_of(q) != player and (q in E.INDEPENDENT_POWERS or any(E.at_war(gv, p, q) for p in mine)))
+               if E.power_player(gv, q) != player and (q == "guanche" or any(E.at_war(gv, p, q) for p in mine)))
 
 
 def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
@@ -317,7 +319,7 @@ def threat_to_rome(gv, turn: int) -> bool:
             continue
         if b.player_of(b.controller(s)) == "muslim":
             return True
-        if any(E.player_of(q) == "muslim" and E.n_units(f["units"]) for q, f in E.land_at(gv, s).items()):
+        if any(E.power_player(gv, q) == "muslim" and E.n_units(f["units"]) for q, f in E.land_at(gv, s).items()):
             return True
     return False
 
@@ -534,21 +536,25 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             owner = b.player_of(c)
             if owner == player:
                 continue
+            from . import borgia as BG
             from . import papal_front as PF
             if not PF.may_control(gv, player, s):
                 continue                                # the Papacy addendum, 4: at war with the Papacy itself
+            # 21.7: under the Muslim's Borgia the Papal units, at war with all, take spaces too
+            papal = ["papacy"] if BG.active(gv) and player == "muslim" and any(
+                "papacy" in E.land_at(gv, n) for n in [s, *E.neighbours(s, passes=False)]) else []
             if not (c in ("independent", None) or c in E.INDEPENDENT_CONTROL
-                    or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) for p in pw)
+                    or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) for p in pw + papal)
                     or (player == "portugal" and c == "beltranejos") or (player == "france" and c == "catalonia")):
                 continue
-            if any(E.player_of(q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
+            if any(E.power_player(gv, q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
                 continue
             here = _land_units(gv, s, player)
             if sp.get("type") == "strategic" and not here:
                 continue
             if sp.get("type") == "simple" and not here and not _adjacent_presence(gv, s, player):
                 continue
-            if not A.has_loc(gv, turn, pw, s):
+            if not A.has_loc(gv, turn, pw + papal, s):
                 continue
             out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else "")})
         return sorted(out, key=_by_name)
@@ -865,11 +871,11 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         tv["forts"] = forts
         gv["tm_vp"] = tv
     elif action == "control":
-        here = ["nasrid" if q == "morisco" else q for q in E.land_at(gv, choice) if E.player_of(q) == player]
+        here = [E.control_power(gv, q) for q in E.land_at(gv, choice) if E.power_player(gv, q) == player]
         if not here:
             # 12.2 (b) from next door: the power whose units are adjacent (the owner's ruling, 4 Dec 2026)
-            here = sorted({"nasrid" if q == "morisco" else q for n in E.neighbours(choice, passes=False)
-                           for q in E.land_at(gv, n) if E.player_of(q) == player and E.land_at(gv, n)[q]["units"]})
+            here = sorted({E.control_power(gv, q) for n in E.neighbours(choice, passes=False)
+                           for q in E.land_at(gv, n) if E.power_player(gv, q) == player and E.land_at(gv, n)[q]["units"]})
             if len(here) > 1:
                 here = []
         power = here[0] if here else ("castile" if player == "spain" else "north_africa" if player == "muslim" else player)

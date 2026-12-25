@@ -42,9 +42,9 @@ def at_war_with_papacy(gv, player: Optional[str]) -> bool:
     return bool(player) and DIP.relation(gv, player, "papacy") == "war"
 
 
-def _player(q: Optional[str]) -> Optional[str]:
+def _player(gv, q: Optional[str]) -> Optional[str]:
     from . import engagement as E
-    return E.player_of(q) if q else None
+    return E.player_of(E.major_of(gv, q))              # an active minor's units are its ally's (21.3)
 
 
 def front(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) -> bool:
@@ -55,8 +55,8 @@ def front(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) -> bool:
     ally = _ally(gv)
     if not ally:
         return False
-    side = lambda q: q == "papacy" or _player(q) == ally
-    foe = lambda q: q != "papacy" and _player(q) not in (None, ally) and at_war_with_papacy(gv, _player(q))
+    side = lambda q: q == "papacy" or _player(gv, q) == ally
+    foe = lambda q: q != "papacy" and _player(gv, q) not in (None, ally) and at_war_with_papacy(gv, _player(gv, q))
     return (side(a) and foe(b)) or (side(b) and foe(a))
 
 
@@ -65,7 +65,7 @@ def defends(gv, powers, sid: str, ctrl: Optional[str]) -> bool:
     against a power at war with that ally."""
     from . import engagement as E
     ally = _ally(gv)
-    return bool(sid in HOMES and ally and ctrl and _player(ctrl) == ally
+    return bool(sid in HOMES and ally and ctrl and _player(gv, ctrl) == ally
                 and any(E.at_war(gv, p, ctrl) for p in powers))
 
 
@@ -83,7 +83,7 @@ def joint_navy(gv, power: str, where: str) -> set:
     ally = _ally(gv)
     if where not in JOINT_SEAS or not ally:
         return {power}
-    if power == "papacy" or _player(power) == ally:
+    if power == "papacy" or _player(gv, power) == ally:
         from . import minors as MN
         return {power, "papacy", MN.MAIN_POWER.get(ally, ally)}
     return {power}

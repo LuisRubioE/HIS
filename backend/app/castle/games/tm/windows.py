@@ -273,7 +273,7 @@ def _ours(gv: dict, st: dict, player: str) -> bool:
     if not to:
         return False
     mine = powers_of(gv, player)
-    side = lambda q: bool(q) and (E.player_of(q) == player or q in mine or any(E.friendly(gv, p, q) for p in mine))
+    side = lambda q: bool(q) and (E.power_player(gv, q) == player or q in mine or any(E.friendly(gv, p, q) for p in mine))
     try:
         if side(E.board(gv, int(st.get("turn") or 1)).controller(to)):
             return True

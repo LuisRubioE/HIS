@@ -37,6 +37,7 @@ from ... import deck_engine as de
 from . import battle as B
 from . import engagement as E
 from . import moves as mv
+from . import sieges as SG
 
 CITIES = ("milan", "metz")
 RELIEF_UNITS = 8
@@ -48,8 +49,7 @@ IND = ["independent"]
 def besieged_by_france(gv: dict) -> List[str]:
     """Milan and Metz under a French siege now."""
     from .treaties import maximilian_cities
-    return [c for c in maximilian_cities(gv) if (E.sieges(gv).get(c) or {}).get("powers")
-            and all(E.player_of(q) == "france" for q in E.sieges(gv)[c]["powers"])]
+    return [c for c in maximilian_cities(gv) if (SG.siege_of(gv, c, "france") or {}).get("powers")]
 
 
 def executor(player: str) -> str:
@@ -79,7 +79,7 @@ def start(port, cities: List[str], player: str, war_after: Optional[str] = None)
     if E.state(gv):
         raise E.Refused(E.busy_text(E.state(gv)))
     sid, rest = cities[0], list(cities[1:])
-    siege = E.sieges(gv)[sid]
+    siege = SG.siege_of(gv, sid, "france")
     inside = _n(gv, sid)
     gv = _without_leader(gv)
     for _ in range(RELIEF_UNITS):
@@ -88,13 +88,14 @@ def start(port, cities: List[str], player: str, war_after: Optional[str] = None)
     dpow = [q for q in siege["powers"] if B.forces(gv, sid, [q])["total"] or B.forces(gv, sid, [q])["leaders"]]
     # "the units inside those cities join in the attack": independents, or the units of the
     # power holding the city when it is not independent (a Spanish or Portuguese Milan)
-    att = IND + [q for q in E.land_at(gv, sid) if q not in IND and q not in dpow]
+    around = SG.outside_powers(E.sieges(gv)[sid])                 # another besieger is not inside
+    att = IND + [q for q in E.land_at(gv, sid) if q not in IND and q not in dpow and q not in around]
     who = executor(player)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "maximilian", "turn": port.turn(),
           "mover": who, "powers": att, "from": sid, "to": sid, "picks": E.picks_of(gv, sid, att),
           "maximilian": {"inside": inside, "next": rest, "war_after": war_after, "player": player},
           "battle": {"att": {"player": who, "powers": att},
-                     "def": {"players": B._players_of(dpow), "powers": dpow},
+                     "def": {"players": B._players_of(gv, dpow), "powers": dpow},
                      "strategic": False, "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                      "di": 0, "roll": None, "notes": []},
           "step": "b_resp", "waiting": list(port.players()), "pending": {"cards": sorted(B.RESP)}, "notes": []}
@@ -191,7 +192,7 @@ def end(port, st: dict) -> dict:
 def french_held(gv: dict, turn: int) -> List[str]:
     from .treaties import maximilian_cities
     b = E.board(gv, turn)
-    return [c for c in maximilian_cities(gv) if E.player_of(b.controller(c)) == "france"]
+    return [c for c in maximilian_cities(gv) if E.power_player(gv, b.controller(c)) == "france"]
 
 
 def campaign(gv: dict) -> Optional[dict]:
@@ -200,7 +201,7 @@ def campaign(gv: dict) -> Optional[dict]:
 
 
 def _french(gv: dict, sid: str) -> List[str]:
-    return [q for q in E.land_at(gv, sid) if E.player_of(q) == "france"]
+    return [q for q in E.land_at(gv, sid) if E.power_player(gv, q) == "france"]
 
 
 def _french_n(gv: dict, sid: str) -> int:
@@ -280,7 +281,7 @@ def _field(port, c: dict) -> dict:
           "mover": c["executor"], "powers": IND, "from": sid, "to": sid, "picks": E.picks_of(gv, sid, IND),
           "maximilian": {"mode": "reconquer", "player": c["player"]},
           "battle": {"att": {"player": c["executor"], "powers": IND},
-                     "def": {"players": B._players_of(dpow), "powers": dpow},
+                     "def": {"players": B._players_of(gv, dpow), "powers": dpow},
                      "strategic": False, "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                      "di": 0, "roll": None, "notes": []},
           "step": "b_resp", "waiting": list(port.players()), "pending": {"cards": sorted(B.RESP)}, "notes": []}
@@ -302,7 +303,6 @@ def _assault(port, c: dict) -> dict:
 
 def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
     """France's choice with four units or fewer: take refuge inside (an assault at once) or fight in the field."""
-    from . import sieges as SG
     if st.get("step") != "m_refuge" or player != "france" or action not in ("refuge", "field"):
         raise E.Refused("Choose to take refuge inside or to fight in the field")
     gv = port.gv()

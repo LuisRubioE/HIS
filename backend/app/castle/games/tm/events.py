@@ -5235,7 +5235,7 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
             continue
         naval = (m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns") or \
                 (m.get("kind") == "leader" and (d["leaders"].get(m.get("id")) or {}).get("naval"))
-        pl = E.player_of(p)
+        pl = E.player_of(E.major_of(gv, p))
 
         def mine(x, p=p, pl=pl):
             c = b.controller(x)
@@ -5263,7 +5263,7 @@ def separate_at_war(gv, turn: int, a: str, b: str) -> List[str]:
     space's controller is read the same way. Sea Zones are not spaces: ships there fight
     (9.4, "fight an immediate naval battle"). Lines for the journal, "place: what to where"."""
     d = de._tm_board_def()
-    side = lambda q: E.player_of(q) or q
+    side = lambda q: E.player_of(E.major_of(gv, q)) or q        # an active minor with its ally (21.3)
     sa, sb = side(a), side(b)
     if sa == sb:
         return []
@@ -5754,13 +5754,14 @@ def _nobles_finish(port, player, p, answers):
 def _merc_spaces(gv, turn, player) -> list:
     """TM-061 first option: (space, power) where the player may add 4 militia: a
     space one of its powers controls, or one with its units not under siege."""
+    from . import sieges as SGS
     b = _board(gv, turn)
     sg = E.sieges(gv)
     out = []
     for sid in sorted(de._tm_board_def()["spaces"]):
         ctrl = b.controller(sid)
         mine = [q for q, f in E.land_at(gv, sid).items() if E.player_of(q) == player and f["units"]]
-        free = [q for q in mine if not (sid in sg and q not in (sg[sid].get("powers") or []))]
+        free = [q for q in mine if not (sid in sg and q not in SGS.outside_powers(sg[sid]))]
         powers = ([ctrl] if ctrl and E.player_of(ctrl) == player else []) + [q for q in free if q != ctrl]
         out += [(sid, q) for q in powers if q in de._tm_board_def()["powers"]]
     return out

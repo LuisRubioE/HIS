@@ -94,7 +94,7 @@ def ships(gv, loc: str) -> Dict[str, Dict[str, int]]:
 def naval_leaders(gv, loc: str, player: str) -> list:
     d = _d()["leaders"]
     return [m for m in E._ms(gv) if m.get("kind") == "leader" and m.get("space") == loc
-            and (d.get(m.get("id")) or {}).get("naval") and _player((d.get(m.get("id")) or {}).get("power")) == player]
+            and (d.get(m.get("id")) or {}).get("naval") and E.power_player(gv, (d.get(m.get("id")) or {}).get("power")) == player]
 
 
 def _br(leader_markers: list) -> int:
@@ -108,13 +108,13 @@ def war_at_sea(gv) -> bool:
 
 
 def naval_war(gv, a: Optional[str], b: Optional[str]) -> bool:
-    if not a or not b or _player(a) and _player(a) == _player(b):
+    if not a or not b or E.power_player(gv, a) and E.power_player(gv, a) == E.power_player(gv, b):
         return False
     if any(x in INDEPENDENT_NAVY for x in (a, b)):
         return True                                   # independent ships defend their port against anybody (21.8)
     if E.at_war(gv, a, b):
         return True
-    return war_at_sea(gv) and {_player(a), _player(b)} == {"portugal", "spain"}
+    return war_at_sea(gv) and {E.power_player(gv, a), E.power_player(gv, b)} == {"portugal", "spain"}
 
 
 def _hostile(gv, q: str, powers) -> bool:
@@ -150,7 +150,7 @@ def picks_at(gv, loc: str, powers, player: str) -> list:
 
 
 def player_powers_at(gv, loc: str, player: str) -> List[str]:
-    return sorted(q for q in ships(gv, loc) if _player(q) == player)
+    return sorted(q for q in ships(gv, loc) if E.power_player(gv, q) == player)
 
 
 def _mover(picks) -> List[str]:
@@ -158,7 +158,7 @@ def _mover(picks) -> List[str]:
 
 
 def enemies_at(gv, loc: str, powers, mover_player: str) -> List[str]:
-    return sorted(q for q in ships(gv, loc) if _player(q) != mover_player and _hostile(gv, q, powers))
+    return sorted(q for q in ships(gv, loc) if E.power_player(gv, q) != mover_player and _hostile(gv, q, powers))
 
 
 def intercept_candidates(gv, turn, to: str, powers, mover_player: str) -> List[dict]:
@@ -171,12 +171,12 @@ def intercept_candidates(gv, turn, to: str, powers, mover_player: str) -> List[d
            [y for y in C._seas() if C.sea_link(to, y)]
     for loc in sorted(set(locs)):
         there = ships(gv, loc)
-        if any(_player(q) == mover_player for q in there):
+        if any(E.power_player(gv, q) == mover_player for q in there):
             continue                                  # a place with the active power's ships may not intercept
         for pl in E.IMPULSE:
             if pl == mover_player:
                 continue
-            qs = [q for q in there if _player(q) == pl and _hostile(gv, q, powers)]
+            qs = [q for q in there if E.power_player(gv, q) == pl and _hostile(gv, q, powers)]
             if not qs:
                 continue
             link = C.sea_link(loc, to) if C.kind(loc) == "sea" else "port"
@@ -184,11 +184,17 @@ def intercept_candidates(gv, turn, to: str, powers, mover_player: str) -> List[d
                 continue
             if link == "port" and not C.river_open(gv, turn, loc, qs):
                 continue                              # 16.8: Seville without Jerez
-            if any(_player(r) not in (pl, mover_player) and _hostile(gv, r, qs) for r in here):
+            if any(E.power_player(gv, r) not in (pl, mover_player) and _hostile(gv, r, qs) for r in here):
                 continue                              # hostile ships already there, normally oriented
             out.append({"player": pl, "space": loc, "powers": qs})
     order = {p: i for i, p in enumerate(E.IMPULSE)}
     return sorted(out, key=lambda c: (order.get(c["player"], 9), c["space"]))
+
+
+def _stack(gv, q: str) -> str:
+    """The major power whose stack q's ships fight in: an active minor's ally (21.3), and the
+    Papacy's, whose squadron its ally controls "just like any minor power naval unit" (21.7)."""
+    return E.control_power(gv, q)
 
 
 def may_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
@@ -202,7 +208,7 @@ def may_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
     if not any(p.get("cls") for p in picks) or C.kind(frm) is None or C.kind(to) is None:
         return False
     powers = _mover(picks)
-    player = _player(powers[0]) if powers else None
+    player = E.power_player(gv, powers[0]) if powers else None
     return bool(player) and to in adjacent(gv, turn, frm, powers)
 
 
@@ -213,10 +219,10 @@ def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
     if not may_sequence(gv, turn, frm, to, picks):
         return False
     powers = _mover(picks)
-    player = _player(powers[0])
+    player = E.power_player(gv, powers[0])
     if enemies_at(gv, to, powers, player):
         return True
-    vertical = not any(_player(q) == player for q in ships(gv, to))
+    vertical = not any(E.power_player(gv, q) == player for q in ships(gv, to))
     return vertical and bool(intercept_candidates(gv, turn, to, powers, player))
 
 
@@ -230,10 +236,10 @@ def start(port, frm: str, to: str, picks: list, by: str, warnings: Optional[list
     if why:
         raise E.Refused(why)
     powers = _mover(picks)
-    mover = _player(powers[0])
+    mover = E.power_player(gv, powers[0])
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "naval", "turn": port.turn(),
           "mover": mover, "powers": powers, "from": frm, "to": to, "picks": picks,
-          "vertical": C.kind(to) == "sea" and not any(_player(q) == mover for q in ships(gv, to)),
+          "vertical": C.kind(to) == "sea" and not any(E.power_player(gv, q) == mover for q in ships(gv, to)),
           "step": "n_rains", "waiting": [p for p in port.players() if p != mover], "pending": {"cards": ["TM-059"]},
           "cands": None, "ci": 0, "iwin": None, "fogged": False, "avoiders": None, "ai": 0,
           "fought": [], "fight": None, "notes": []}
@@ -273,7 +279,7 @@ def advance(port, st: dict) -> dict:
             st["step"] = "n_fights"
         elif st["vertical"]:
             order = {p: i for i, p in enumerate(E.IMPULSE)}
-            players = sorted({_player(q) for q in enemies_at(gv, st["to"], st["powers"], st["mover"])},
+            players = sorted({E.power_player(gv, q) for q in enemies_at(gv, st["to"], st["powers"], st["mover"])},
                              key=lambda p: order.get(p, 9))
             st["avoiders"], st["ai"], st["step"] = [p for p in players if p], 0, "n_avoid"
         else:
@@ -320,7 +326,7 @@ def avoid_destinations(gv, turn, sid: str, player: str) -> List[str]:
     out = []
     for loc in adjacent(gv, turn, sid, powers):
         if C.kind(loc) == "space":
-            if _player(bd.controller(loc)) == player:
+            if E.power_player(gv, bd.controller(loc)) == player:
                 out.append(loc)
         elif not any(_hostile(gv, q, powers) for q in ships(gv, loc)):
             out.append(loc)
@@ -338,19 +344,24 @@ def _next_fight(port, st: dict) -> dict:
     left = [q for q in enemies_at(gv, st["to"], st["powers"], st["mover"]) if q not in st["fought"]]
     if not left:
         return _end(port, st, "no naval combat" if not st["fought"] else "naval combats fought")
-    if len(left) > 1:
-        st["waiting"], st["pending"] = [st["mover"]], {"ask": "n_order", "options": left}
+    # a minor's ships with their ally's are one stack, not one more enemy to fight (21.3)
+    heads = [q for q in left if q == _stack(gv, q) or _stack(gv, q) not in left]
+    heads = [q for i, q in enumerate(heads) if _stack(gv, q) not in [_stack(gv, x) for x in heads[:i]]]
+    if len(heads) > 1:
+        st["waiting"], st["pending"] = [st["mover"]], {"ask": "n_order", "options": heads}
         st["step"] = "n_order"
         return st
-    return _begin_fight(port, st, left[0])
+    return _begin_fight(port, st, heads[0])
 
 
 def _begin_fight(port, st: dict, q: str) -> dict:
     gv = port.gv()
-    st["fight"] = {"def_power": q, "def_player": _player(q) or q, "def_powers": [q],
+    dpow = [q] + [x for x in enemies_at(gv, st["to"], st["powers"], st["mover"])
+                  if x != q and x not in st["fought"] and _stack(gv, x) == _stack(gv, q)]
+    st["fight"] = {"def_power": q, "def_player": E.power_player(gv, q) or q, "def_powers": dpow,
                    "att_powers": player_powers_at(gv, st["to"], st["mover"]),
                    "cards": {"att": [], "def": []}, "extra": {"att": 0, "def": 0}, "roll": None, "notes": []}
-    st["fought"].append(q)
+    st["fought"] += dpow
     st["step"], st["waiting"], st["pending"] = "n_catt", [], None
     port.log("tm_naval_combat", {"id": st["id"], "place": mv.place_name(st["to"]), "attacker": st["mover"],
                                  "defender": mv.power_name(q), "port": C.kind(st["to"]) == "space"})
@@ -491,7 +502,7 @@ def retreat_destinations(gv, turn, loc: str, powers, player: str, in_port: bool)
     out = []
     for x in adjacent(gv, turn, loc, powers):
         if C.kind(x) == "space":
-            if not in_port and _player(bd.controller(x)) == player:
+            if not in_port and E.power_player(gv, bd.controller(x)) == player:
                 out.append(x)
         elif not any(_hostile(gv, q, powers) for q in ships(gv, x)):
             out.append(x)
@@ -759,9 +770,9 @@ def port_changed_hands(gv: dict, turn: int, sid: str, new_power: str) -> Tuple[d
     out = []
     pend = [p for p in (gv.get(PORT_RETREATS) or []) if p.get("space") != sid]
     for q in sorted(ships(gv, sid)):
-        if q == new_power or E.friendly(gv, q, new_power) or _player(q) == _player(new_power):
+        if q == new_power or E.friendly(gv, q, new_power) or E.power_player(gv, q) == E.power_player(gv, new_power):
             continue
-        pl = _player(q) or q
+        pl = E.power_player(gv, q) or q
         dests = _port_dests(gv, turn, sid, q)
         picks = picks_at(gv, sid, [q], pl)
         what = E.describe(gv, sid, picks)

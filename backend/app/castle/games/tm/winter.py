@@ -74,6 +74,7 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
     journal has something to say when it holds more than the turn."""
     from types import SimpleNamespace
     from ... import deck_engine as de
+    from . import engagement as E
     d = de._tm_board_def()
     b = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
     ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
@@ -102,7 +103,7 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
         per = {}
         for m in ms:
             if m.get("space") == sid and m.get("kind") == "unit":
-                pl = b.player_of(upower(m)) or upower(m)
+                pl = E.power_player(gv, upower(m)) or upower(m)     # an allied minor's units are the player's (21.3)
                 per[pl] = per.get(pl, 0) + int(m.get("v") or 0)
         rows = []
         for pl, n in sorted(per.items()):
@@ -160,11 +161,11 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
     # part of a besieging formation. In such a case, they are moved to the nearest fortified space
     # they control (or non-fortified if they do not control any)."
     from .events import _nearest
-    from . import engagement as E
+    from .sieges import outside_powers
     sieges = gv.get("tm_sieges") if isinstance(gv.get("tm_sieges"), dict) else {}
     g2 = dict(gv, tm_markers=ms)
     for sid, sg in sorted(sieges.items()):
-        if "morisco" not in (sg.get("powers") or []):
+        if "morisco" not in outside_powers(sg):
             continue
         movers = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"]
         if not movers:

@@ -107,6 +107,18 @@ def _morisco_as(game) -> str:
     return "north_africa" if (game.game_variables or {}).get("nasrids_surrender") else "nasrid"
 
 
+def major_of(gv, power: Optional[str]) -> Optional[str]:
+    """9.2, 21.3: "Units of an allied minor power are considered to be units of their controlling
+    major power": the power whose wars and alliances these units share. An active minor: its
+    ally ("spain" for Castile and Aragon); any other power, itself. An inactive minor stays
+    alone, and so does the Papacy, whose wars are "always tracked independently" (21.7)."""
+    if power in dip.MINORS:
+        ctrl = dip.minors(gv)[power].get("control")
+        if _player_of(ctrl):
+            return ctrl
+    return power
+
+
 def _friendly(game, me_power: str, other: Optional[str]) -> bool:
     if not other:
         return False
@@ -118,15 +130,14 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
         return False                     # 20.4: no longer allies after the Peace of Alcaçovas
     # a minor stands with the player that controls it (21.3), both ways: the audit of 17 Dec
     # 2026 found Navarre's units, under France, refused entry into the French spaces
-    side = lambda q: _player_of(q) or (_player_of(dip.minors(game.game_variables)[q].get("control"))
-                                       if q in dip.MINORS else None)
-    me = side(_DIP.get(me_power, me_power))
-    if me and side(_DIP.get(other, other)) == me:
+    me_power, other = major_of(game.game_variables, me_power), major_of(game.game_variables, other)
+    me = _player_of(me_power)
+    if me and _player_of(other) == me:
         return True
     a, b = _DIP.get(me_power, me_power), _DIP.get(other, other)
     if a in dip.MINORS or b in dip.MINORS:
-        return False
-    if me is None and side(b) is None:
+        return False                     # an inactive minor is nobody's friend (21.1)
+    if me is None and _player_of(b) is None:
         return True                      # two powers of no player (the independents), as before
     if a in dip.MAJORS and b in dip.MAJORS:
         return dip.relation(game.game_variables, a, b) == "allied"
@@ -150,10 +161,10 @@ MUSLIM_POWERS = ("nasrid", "north_africa")
 
 def _papal_friendly(game, a: str, b: str) -> bool:
     from . import borgia as BG
-    q = b if a == "papacy" else a
+    gv = game.game_variables or {}
+    q = major_of(gv, b if a == "papacy" else a)
     if q == "papacy":
         return True
-    gv = game.game_variables or {}
     if BG.active(gv):
         return False
     ally = gv.get("papacy_ally")
@@ -162,16 +173,18 @@ def _papal_friendly(game, a: str, b: str) -> bool:
 
 def _papal_war(game, a: str, b: str) -> bool:
     from . import borgia as BG
-    q = b if a == "papacy" else a
+    gv = game.game_variables or {}
+    q = major_of(gv, b if a == "papacy" else a)
     if q == "papacy" or not _player_of(q):
         return False
-    gv = game.game_variables or {}
     if BG.active(gv) or q in MUSLIM_POWERS:
         return True
     return dip.relation(gv, _DIP.get(q, q), "papacy") == "war"
 
 
 def _at_war(game, me_power, other) -> bool:
+    # 21.3: an active minor shares the wars of its ally, and has none of its own (21.2 step 5)
+    me_power, other = major_of(game.game_variables, me_power), major_of(game.game_variables, other)
     if other in LOCKED_WARS.get(me_power, ()) or me_power in LOCKED_WARS.get(other, ()):
         return True
     if "papacy" in (me_power, other):
@@ -629,7 +642,7 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
         if m.get("space") != origin or not _is_land_unit(m):
             continue
         up = _upower(m)
-        if up == power or (up in dip.MINORS and _friendly(game, power, up)):
+        if up == power or (up in dip.MINORS and _player_of(major_of(game.game_variables, up)) == _player_of(power)):
             pass
         elif up == comp and multi_here:
             pass
@@ -681,7 +694,7 @@ def destinations(game, power: str, origin: str, n_units: int, warprep: bool = Fa
         if warprep:
             return True
         ports = [sid for sid, sp in d["spaces"].items() if z in (sp.get("ports") or [])]
-        own = any(_is_squadron(m) and _friendly(game, power, _upower(m)) and _player_of(_upower(m)) == _player_of(power)
+        own = any(_is_squadron(m) and _player_of(major_of(game.game_variables, _upower(m))) == _player_of(power)
                   and (m.get("space") == z or (m.get("space") in ports and _port_open(game, m["space"], _upower(m)))) for m in ms)
         for m in ms:
             if not (_is_squadron(m) and m.get("space") in ports):
@@ -689,6 +702,7 @@ def destinations(game, power: str, origin: str, n_units: int, warprep: bool = Fa
             q = _upower(m)
             if not _port_open(game, m["space"], q):
                 continue                     # Seville without Jerez: cut off from the sea (2.4)
+            q = major_of(game.game_variables, q)              # an enemy's allied minor bars the way as he does (21.3)
             if _player_of(q) == _player_of(power) or q not in ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon"):
                 continue
             lent = any(x.get("kind") == "piece" and x.get("type") == f"loan_{_DIP.get(power, power)}" and x.get("space") == m.get("space") for x in ms)
@@ -777,7 +791,7 @@ def event_destinations(game, power: str, origin: str, n_units: int, *, passes: i
         if ignore_fleets:
             return True
         ports = [sid for sid, sp_ in d["spaces"].items() if z in (sp_.get("ports") or [])]
-        own = any(_is_squadron(m) and _friendly(game, power, _upower(m)) and _player_of(_upower(m)) == _player_of(power)
+        own = any(_is_squadron(m) and _player_of(major_of(game.game_variables, _upower(m))) == _player_of(power)
                   and (m.get("space") == z or (m.get("space") in ports and _port_open(game, m["space"], _upower(m)))) for m in ms)
         for m in ms:
             if not (_is_squadron(m) and m.get("space") in ports):
@@ -785,6 +799,7 @@ def event_destinations(game, power: str, origin: str, n_units: int, *, passes: i
             q = _upower(m)
             if not _port_open(game, m["space"], q):
                 continue                     # Seville without Jerez: cut off from the sea (2.4)
+            q = major_of(game.game_variables, q)              # an enemy's allied minor bars the way as he does (21.3)
             if _player_of(q) == _player_of(power) or q not in ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon"):
                 continue
             if _at_war(game, power, q) or not own:
@@ -1183,7 +1198,7 @@ def _formation_candidates(game, power, origin) -> list:
     ms = _ms(game)
     return [m for m in ms if m.get("space") == origin and (
         (m.get("kind") == "leader" and _upower(m) == power)
-        or (_is_land_unit(m) and (_upower(m) == power or (_upower(m) in dip.MINORS and _friendly(game, power, _upower(m))))))]
+        or (_is_land_unit(m) and (_upower(m) == power or (_upower(m) in dip.MINORS and _player_of(major_of(game.game_variables, _upower(m))) == _player_of(power)))))]
 
 
 def skip_all(port: Port, uid=None, uname="") -> dict:

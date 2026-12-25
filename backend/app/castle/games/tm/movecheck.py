@@ -86,8 +86,9 @@ def ports_of(sid: str) -> List[str]:
     return list(_space(sid).get("ports") or [])
 
 
-def _movers_player(powers) -> Optional[str]:
-    return next((_player(p) for p in powers or [] if _player(p)), None)
+def _movers_player(gv, powers) -> Optional[str]:
+    """The player who commands them, an active minor's ally among them (21.3)."""
+    return next((E.power_player(gv, p) for p in powers or [] if E.power_player(gv, p)), None)
 
 
 def river_open(gv, turn, sid: str, powers) -> bool:
@@ -99,8 +100,8 @@ def river_open(gv, turn, sid: str, powers) -> bool:
     if not river:
         return True
     ctrl = E.board(gv, turn).controller(river)
-    mine = _movers_player(powers)
-    if ctrl and (ctrl in powers or _player(ctrl) == mine):
+    mine = _movers_player(gv, powers)
+    if ctrl and (ctrl in powers or mine and E.power_player(gv, ctrl) == mine):
         return True
     return _on_side(gv, powers, ctrl) and PS.granted(gv, turn, mine, "jerez")
 
@@ -147,7 +148,7 @@ def _naval_powers_at(gv, pid: str) -> Dict[str, int]:
 
 
 def _has_ships(gv, pid: str, player: str) -> bool:
-    return any(_player(q) == player and n > 0 for q, n in _naval_powers_at(gv, pid).items())
+    return any(E.power_player(gv, q) == player and n > 0 for q, n in _naval_powers_at(gv, pid).items())
 
 
 def _enemy_ships(gv, pid: str, powers) -> bool:
@@ -162,7 +163,7 @@ def strait_open(gv, turn, a: str, b: str, powers) -> bool:
     if any(_on_side(gv, powers, bd.controller(s)) for s in keys):
         return True
     from . import passage as PS                       # 2.4: or one of them lets you through
-    return PS.granted(gv, turn, _movers_player(powers), PS.SEAS[frozenset((a, b))])
+    return PS.granted(gv, turn, _movers_player(gv, powers), PS.SEAS[frozenset((a, b))])
 
 
 def _power_of_unit(m) -> Optional[str]:
@@ -171,11 +172,12 @@ def _power_of_unit(m) -> Optional[str]:
 
 # ── 5.1 a single formation ───────────────────────────────────────────────────
 
-def formation_problem(units: list, leaders: list) -> Optional[str]:
-    """Why these land units and army leaders are not one formation (5.1), or None."""
+def formation_problem(units: list, leaders: list, gv: Optional[dict] = None) -> Optional[str]:
+    """Why these land units and army leaders are not one formation (5.1), or None. With gv,
+    an active minor's units are its ally's (21.3)."""
     cat = _d()["catalog"]
     powers = {(cat.get(m.get("ctype")) or {}).get("power") for m in units}
-    players = {_player(p) for p in powers if _player(p)}
+    players = {E.power_player(gv, p) for p in powers} - {None}
     if len(players) > 1:
         return "units of two players in one formation (5.1)"
     lids = [m.get("id") for m in leaders]
@@ -333,7 +335,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if "guanche" in powers:
         warn += _guanche_move(gv, frm, to, units, leaders)
     if units:
-        why = formation_problem(units, leaders)
+        why = formation_problem(units, leaders, gv)
         if why:
             warn.append(Hard(why))
     # 20.1: Castile and the Nasrids may fight in Gibraltar without a war
@@ -364,10 +366,11 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         allies = [q for q in here if _on_side(gv, powers, q)]
         enemies = [q for q in here if _enemy(gv, powers, q, to)]
         others = [q for q in here if q not in allies and q not in enemies]
+        from .sieges import outside_powers
         siege = E.sieges(gv).get(to) or {}
         sides_ok = False
         if siege and E.fortified(gv, to):
-            besiegers = siege.get("powers") or []
+            besiegers = outside_powers(siege)
             inside = [q for q in here if q not in besiegers and not any(E.friendly(gv, q, b) for b in besiegers)]
             outside = [q for q in here if q not in inside]
             sides_ok = (all(_on_side(gv, powers, q) for q in inside) and all(_enemy(gv, powers, q, to) for q in outside)) or \
@@ -397,8 +400,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
     if (to, "plague") in statuses:
         warn.append(Hard(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1)"))
-    siege = E.sieges(gv).get(frm)
-    if siege and siege.get("besieger") == player and siege.get("turn") == turn \
+    from .sieges import siege_of
+    siege = siege_of(gv, frm, player)
+    if siege and siege.get("turn") == turn \
             and impulse is not None and impulse <= int(siege.get("since_impulse") or 0):
         warn.append(Hard("besiegers may not move in the impulse they laid the siege (13.1)"))
     from .impulses import lost_here                   # PR 9c
@@ -432,7 +436,7 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
                              f"{keys}, or its controller lets you through (2.4): ask for passage (Passage, below the map)"))
     if kt == "space":
         ctrl = E.board(gv, turn).controller(to)
-        owner = _player(ctrl)
+        owner = E.power_player(gv, ctrl)
         if owner and owner != player and not _enemy_ships(gv, to, powers):
             warn.append(Hard(f"into another player's port ({mv.place_name(to)}) only to attack enemy naval units there (16.1)"))
     if lids and not ships:
@@ -587,7 +591,7 @@ def fight(gv: dict, turn: int, frm: str, to: str, picks: list, transport: bool =
         en = N.enemies_at(gv, to, powers, mp)
         if en:
             out = {"kind": "naval", "against": en}
-        if E.enabled(gv) and kind(to) == "sea" and not any(N._player(q) == mp for q in N.ships(gv, to)):
+        if E.enabled(gv) and kind(to) == "sea" and not any(E.power_player(gv, q) == mp for q in N.ships(gv, to)):
             ic = N.intercept_candidates(gv, turn, to, powers, mp)
             if ic:
                 out["intercept"] = sorted({c["player"] for c in ic}, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)

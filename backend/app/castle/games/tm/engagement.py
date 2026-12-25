@@ -105,7 +105,15 @@ def player_of(power: Optional[str]) -> Optional[str]:
     return sp._player_of(power) if power else None
 
 
+def major_of(gv, power: Optional[str]) -> Optional[str]:
+    """The power whose wars, alliances and control markers a power's units share (9.2, 21.3):
+    an active minor's ally, else the power itself (spring.major_of). For the player who
+    commands them: power_player."""
+    return sp.major_of(gv, power)
+
+
 def at_war(gv, a: Optional[str], b: Optional[str]) -> bool:
+    """At war, an active minor sharing its ally's wars (21.3)."""
     return bool(a and b) and (sp._at_war(_g(gv), a, b) or sp._at_war(_g(gv), b, a))
 
 
@@ -176,7 +184,7 @@ def sieges(gv) -> dict:
 
 def _besieged(gv, sid: str, power: str) -> bool:
     s = sieges(gv).get(sid)
-    return bool(s) and player_of(power) == s.get("defender")
+    return bool(s) and (power_player(gv, power) == s.get("defender") or power in (s.get("def_powers") or []))
 
 
 # ── picks: the same shape as a move ({cls, n} or {item}) ─────────────────────
@@ -310,6 +318,20 @@ def power_player(gv, power: Optional[str]) -> Optional[str]:
     return minor_player(gv, [power])
 
 
+def control_power(gv, q: Optional[str]) -> Optional[str]:
+    """Whose control marker a space gets when q's units win it: their major power's (9.2, 21.3),
+    a minor having none of its own; the Nasrid's for the Moriscos (20.1); for Papal units the
+    Papacy's own only while the Muslim runs it through Borgia, else its ally's (21.7)."""
+    if q == "morisco":
+        return "nasrid"
+    if q == "papacy":
+        from . import borgia as BG
+        from . import minors as MN
+        ally = BG.papal_player(gv)
+        return q if BG.active(gv) or not ally else MN.MAIN_POWER[ally]
+    return major_of(gv, q)
+
+
 def guanche_player(gv) -> Optional[str]:
     """21.8: "During that impulse, the Guanche units are controlled by the player that
     played one of these events": the player of the impulse under way whose event says so."""
@@ -372,6 +394,12 @@ def _enemy_of(gv, powers, q, sid: Optional[str] = None) -> bool:
     return any(at_war(gv, p, q) or gibraltar_fight(gv, p, q, sid) for p in powers)
 
 
+def _side_of(gv, q: Optional[str]) -> Optional[str]:
+    """The player q's units fight for, an active minor's ally included (21.3); the Papacy's
+    are nobody's here: it has wars of its own (21.7)."""
+    return player_of(major_of(gv, q))
+
+
 def defenders_in(gv, to: str, powers) -> Dict[str, dict]:
     """Land forces in the destination that fight the mover: enemies, and the
     powers allied with an enemy there (9.2: they combine their defence)."""
@@ -380,12 +408,34 @@ def defenders_in(gv, to: str, powers) -> Dict[str, dict]:
     enemies = {q for q in here if _enemy_of(gv, powers, q, to) or any(PF.front(gv, p, q, to) for p in powers)}
     if "papacy" in here and PF.defends(gv, powers, to, board(gv, 1).controller(to)):
         enemies.add("papacy")                       # the addendum, 8: they defend as the ally's allies
+    movers = {_side_of(gv, p) for p in powers} - {None}
     out = {}
     for q, f in here.items():
         if q in enemies or any(friendly(gv, q, e) for e in enemies):
-            if q not in powers and player_of(q) not in {player_of(p) for p in powers}:
+            if q not in powers and _side_of(gv, q) not in movers:
                 out[q] = f
     return out
+
+
+def avoid_groups(gv, sid: str, powers) -> List[dict]:
+    """13.3: "each major power may, in Impulse Order, announce and resolve an avoid battle
+    attempt", an allied minor's units "as a single group with units of their affiliated major
+    power": [{player, powers}]. Two powers of a player go together only with a leader there who
+    commands both (9.2, 5.1); Spain's minors go with whichever of its powers comes first."""
+    lead = [sp.MULTI.get(m.get("id"), set()) for m in _ms(gv) if m.get("kind") == "leader" and m.get("space") == sid]
+    groups: List[dict] = []
+    for q in sorted(powers, key=lambda q: q == "papacy" or major_of(gv, q) != q):   # the majors first
+        pl, mj = power_player(gv, q), major_of(gv, q)
+        mj = "nasrid" if mj == "morisco" else mj
+        for g in groups:
+            same = {mj, g["major"]}
+            if g["player"] == pl and (pl is None or len(same) == 1 or q == "papacy" or "spain" in same
+                                      or any(same <= x for x in lead)):
+                g["powers"].append(q)
+                break
+        else:
+            groups.append({"player": pl, "powers": [q], "major": mj})
+    return [{"player": g["player"], "powers": g["powers"]} for g in groups]
 
 
 def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str) -> List[dict]:
@@ -398,16 +448,20 @@ def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str)
     dest_units = {q for q, f in dest.items() if f["units"]}
     if dest_units and to in sieges(gv):
         return []
+    # 13.1: "Adjacent units from a power with units in the space are also considered as enemy
+    # units and may intercept into the space": an ally of the enemy, standing there with it
+    there = {major_of(gv, q) for q, f in defenders_in(gv, to, powers).items()
+             if f["units"] and not any(friendly(gv, p, q) for p in powers)}
     out = []
     for s in neighbours(to, passes=False):          # never across a pass
         if s == frm:
             pass                                     # the space it left may hold enemies too
         by_player: Dict[str, dict] = {}
         for q, f in land_at(gv, s).items():
-            if not _enemy_of(gv, powers, q, to) or _besieged(gv, s, q):   # the fight is in `to`
+            if not (_enemy_of(gv, powers, q, to) or major_of(gv, q) in there) or _besieged(gv, s, q):   # the fight is in `to`
                 continue
-            pl = player_of(q)
-            if not pl or pl == mover_player:
+            pl = power_player(gv, q)                 # an allied minor's units intercept as their ally's (21.3)
+            if not pl or pl == mover_player or q == "papacy" and _papal_bound(gv, to):
                 continue
             if not f["units"] and not any(friendly(gv, q, r) for r in dest_units):
                 continue                             # leaders alone: only to join friendly units
@@ -422,6 +476,13 @@ def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str)
         out += list(by_player.values())
     out.sort(key=lambda c: (IMPULSE.index(c["player"]) if c["player"] in IMPULSE else 9, c["space"]))
     return out
+
+
+def _papal_bound(gv, to: str) -> bool:
+    """21.7: Papal land units may not leave the Papal home spaces, but under the Muslim's Borgia."""
+    from . import borgia as BG
+    from . import papal_front as PF
+    return to not in PF.HOMES and not BG.active(gv)
 
 
 def avoid_destinations(gv, turn, to: str, frm: str, q: str) -> List[str]:
@@ -753,13 +814,9 @@ def _enter(port: Port, st: dict) -> None:
         st["step"] = "battle"
     else:
         defs = defenders_in(gv, to, st["powers"])
-        players = {}
-        for q, f in defs.items():
-            if f["units"] or f["leaders"]:
-                if _besieged(gv, to, q):
-                    continue
-                players.setdefault(player_of(q), []).append(q)
-        st["avoiders"] = [{"player": p, "powers": ps} for p, ps in sorted(players.items(), key=lambda kv: IMPULSE.index(kv[0]) if kv[0] in IMPULSE else 9)]
+        there = [q for q, f in defs.items() if (f["units"] or f["leaders"]) and not _besieged(gv, to, q)]
+        st["avoiders"] = sorted(avoid_groups(gv, to, there),
+                                key=lambda a: IMPULSE.index(a["player"]) if a["player"] in IMPULSE else 9)
         st["ai"] = 0
         st["step"] = "avoid"
     st["waiting"], st["pending"] = [], None
@@ -812,11 +869,13 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
         if guanches(st["powers"]):
             gv = guanche_clear(gv, to)                # 21.8
         from . import sieges as SG
-        if to not in sieges(gv) and SG.besiegeable(gv, st["turn"], to, st["powers"]) \
-                and any(f["units"] for q, f in land_at(gv, to).items() if q in st["powers"]):
-            # an empty fortified space of the enemy: under siege from now (15.1)
-            gv = SG.record(gv, to, st["mover"], st["powers"], None, [], st["turn"], _impulses(port, st["mover"]), since=st["id"])
-            port.log("tm_siege_start", {"place": mv.place_name(to), "besieger": st["mover"], "inside": 0})
+        inside = SG.may_begin(gv, st["turn"], to, st["mover"], st["powers"])
+        if inside is not None:
+            # an empty fortified space of the enemy: under siege from now (15.1); one that an
+            # ally besieges, by both if this formation too outnumbers those inside (15)
+            gv = SG.record(gv, to, st["mover"], st["powers"], (sieges(gv).get(to) or {}).get("defender"), list(defs),
+                           st["turn"], _impulses(port, st["mover"]), since=st["id"])
+            port.log("tm_siege_start", {"place": mv.place_name(to), "besieger": st["mover"], "inside": inside})
         port.save_gv(dict(gv, tm_engagement=st))
         if st.get("met", True):        # met: somebody stood there when the move began (absent: a state of before)
             port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
@@ -825,10 +884,10 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
     holder = next((q for q in outside if q == ctrl or friendly(gv, q, ctrl)), None)
     if st["step"] == "withdraw" and fortified(gv, to) and holder and units <= 4:
         if units == 0:                                # leaders alone in a fortified space go inside (13.3)
-            st = _withdrawn(port, gv, st, player_of(holder))
+            st = _withdrawn(port, gv, st, power_player(gv, holder))
             return
         st["step"] = "withdraw_ask"
-        st["waiting"] = [player_of(ctrl) if player_of(ctrl) in IMPULSE else player_of(holder)]
+        st["waiting"] = [next((p for p in (power_player(gv, ctrl), power_player(gv, holder)) if p in IMPULSE), None)]
         st["pending"] = {"ask": "withdraw", "units": units}
         port.save_gv(dict(gv, tm_engagement=st))
         return
@@ -1046,6 +1105,9 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         picks = data.get("picks") or ctx["avail"]
         if not _within(ctx["avail"], picks):
             raise Refused("Those units are not there")
+        from .battle import _papal_stay_home
+        if _papal_stay_home(gv, dest, picks):
+            raise Refused("Papal land units may not leave the Papal home spaces (21.7): choose the units that go without them")
         units, leaders = picked(gv, st["to"], picks)
         if not units and not any(n_units(f["units"]) for q, f in land_at(gv, st["to"]).items() if q in ctx["powers"]):
             raise Refused("A leader alone in a space may not avoid battle (13.3)")

@@ -8,7 +8,13 @@ game_variables.tm_sieges = {space: siege}, one per besieged fortified space:
                             turn (cards played or passes; the app tracks no
                             impulse until PR 9), for "not in the same impulse"
                             of the assault (15.1);
-  assaults                  the impulse counts at which it was assaulted.
+  assaults                  the impulse counts at which it was assaulted;
+  allies                    (only when there is one) the sieges of other players at the
+                            same space, records like this one: 15, "under siege by two
+                            powers at once if those powers are allies, both are at war
+                            with the power that controls this fortified space, and each
+                            power possesses more units in the space than the power inside".
+                            Each counts, assaults and breaks on its own (9.2).
 
 A siege begins (15) when the defenders withdraw into the fortification as the
 enemy enters (13.4) or after losing a field battle (14.1) and the enemy
@@ -40,6 +46,42 @@ def sieges(gv) -> dict:
     return E.sieges(gv)
 
 
+def parties(siege: Optional[dict]) -> List[dict]:
+    """Each player's siege of the space: the first besieger's, then its allies'."""
+    return [siege] + list(siege.get("allies") or []) if siege else []
+
+
+def siege_of(gv, sid: str, player: Optional[str]) -> Optional[dict]:
+    """This player's own siege of the space, or None."""
+    return next((x for x in parties(sieges(gv).get(sid)) if x.get("besieger") == player), None)
+
+
+def outside_powers(siege: Optional[dict]) -> List[str]:
+    """Every power besieging the space, whoever's it is."""
+    return sorted({q for x in parties(siege) for q in x.get("powers") or []})
+
+
+def _join(found: List[dict]) -> dict:
+    """One siege record of the space from each player's."""
+    first = {k: v for k, v in found[0].items() if k != "allies"}
+    rest = [{k: v for k, v in x.items() if k != "allies"} for x in found[1:]]
+    return dict(first, allies=rest) if rest else first
+
+
+def put(gv: dict, sid: str, player: Optional[str], new: Optional[dict]) -> dict:
+    """This player's siege of the space replaced by new (None: it ends); its allies' stay."""
+    s = dict(sieges(gv))
+    old = parties(s.pop(sid, None))
+    if any(x.get("besieger") == player for x in old):
+        found = [new if x.get("besieger") == player else x for x in old]
+    else:
+        found = old + [new]
+    found = [x for x in found if x]
+    if found:
+        s[sid] = _join(found)
+    return dict(gv, tm_sieges=s)
+
+
 def _units(gv, sid: str, powers) -> int:
     return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if q in (powers or []))
 
@@ -57,10 +99,12 @@ def _same_side(gv, q: str, b: str) -> bool:
 
 def besieging_allies(gv, sid: str, besiegers) -> List[str]:
     """The powers with land units in the space, not yet among the besiegers but
-    friendly to them (an allied minor's units that came with the besieger, or
-    joined it later): they are outside with the besiegers, never inside."""
+    of the same player (an allied minor's units that came with the besieger, or
+    joined it later): they are outside with the besiegers, never inside. Another
+    player's units do not add to them (9.2): they besiege on their own (15)."""
+    mine = {E.power_player(gv, b) for b in besiegers} - {None}
     return sorted(q for q, f in E.land_at(gv, sid).items()
-                  if q not in besiegers and f["units"] and any(_same_side(gv, q, b) for b in besiegers))
+                  if q not in besiegers and f["units"] and E.power_player(gv, q) in mine)
 
 
 def inside_powers(gv, sid: str, besiegers) -> List[str]:
@@ -88,10 +132,26 @@ def besiegeable(gv, turn, sid: str, powers) -> bool:
 
 def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], def_powers, turn: int,
            impulse: int, since: Optional[int] = None) -> dict:
-    s = dict(sieges(gv))
-    s[sid] = {"besieger": besieger, "powers": list(powers), "defender": defender, "def_powers": list(def_powers or []),
-              "turn": turn, "since_impulse": impulse, "assaults": [], **({"since": since} if since else {})}
-    return dict(gv, tm_sieges=s)
+    """A siege begins; beside an ally's already there, not in its place (15)."""
+    new = {"besieger": besieger, "powers": list(powers), "defender": defender, "def_powers": list(def_powers or []),
+           "turn": turn, "since_impulse": impulse, "assaults": [], **({"since": since} if since else {})}
+    old = sieges(gv).get(sid)
+    if old and any(_same_side(gv, p, q) for p in powers for q in outside_powers(old)):
+        return put(gv, sid, besieger, new)
+    return dict(gv, tm_sieges=dict(sieges(gv), **{sid: new}))
+
+
+def may_begin(gv, turn, sid: str, player: str, powers) -> Optional[int]:
+    """How many are inside if this player's stack there lays a siege by itself (15): an
+    enemy's fortified space, empty or besieged by its allies only, and more units than
+    those inside. None if not, or if it already besieges it."""
+    old = sieges(gv).get(sid)
+    if siege_of(gv, sid, player) or not besiegeable(gv, turn, sid, powers):
+        return None
+    if old and not any(_same_side(gv, p, q) for p in powers for q in outside_powers(old)):
+        return None
+    inside = _units(gv, sid, inside_powers(gv, sid, sorted(set(powers) | set(outside_powers(old)))))
+    return inside if _units(gv, sid, powers) > inside else None
 
 
 def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
@@ -134,7 +194,7 @@ def begin(gv: dict, turn: int, sid: str, player: str) -> Tuple[dict, dict]:
     2026: Aragon and the Beltranejos, the staging report of 30 November), or
     placed by hand. When it began nobody knows: it counts from an earlier
     impulse, so the stack may assault at once."""
-    if sid in sieges(gv):
+    if siege_of(gv, sid, player):
         raise E.Refused("That space is already under siege")
     open_eng = E.state(gv)
     if open_eng and open_eng.get("to") == sid:
@@ -142,22 +202,51 @@ def begin(gv: dict, turn: int, sid: str, player: str) -> Tuple[dict, dict]:
     if not E.fortified(gv, sid):
         raise E.Refused("Only a fortified space can be besieged (15)")
     here = E.land_at(gv, sid)
-    powers = sorted(q for q, f in here.items() if f["units"] and E.player_of(q) == player)
+    powers = sorted(q for q, f in here.items() if f["units"] and E.power_player(gv, q) == player)   # its minors' too (21.3)
     if not powers:
         raise E.Refused("You have no units there")
     if not besiegeable(gv, turn, sid, powers):
         raise E.Refused("The space is not held by an enemy at war with you, nor independent")
-    powers = powers + besieging_allies(gv, sid, powers)      # an allied minor's units there besiege too
+    old = sieges(gv).get(sid)
+    if old and not any(_same_side(gv, p, q) for p in powers for q in outside_powers(old)):
+        raise E.Refused("That space is already under siege")
     outside = _units(gv, sid, powers)
-    inside_p = inside_powers(gv, sid, powers)
+    inside_p = inside_powers(gv, sid, sorted(set(powers) | set(outside_powers(old))))
     inside = _units(gv, sid, inside_p)
     if outside <= inside:
         raise E.Refused(f"Your {outside} units do not outnumber the {inside} inside (15)")
-    defender = next((E.player_of(q) for q in inside_p), None)
-    s = dict(sieges(gv))
-    s[sid] = {"besieger": player, "powers": powers, "defender": defender, "def_powers": inside_p,
-              "turn": turn, "since_impulse": 0, "assaults": [], "detected": True}
-    return dict(gv, tm_sieges=s), {"place": mv.place_name(sid), "besieger": player, "inside": inside, "detected": True}
+    defender = next((E.power_player(gv, q) for q in inside_p), None)
+    new = {"besieger": player, "powers": powers, "defender": defender, "def_powers": inside_p,
+           "turn": turn, "since_impulse": 0, "assaults": [], "detected": True}
+    return put(gv, sid, player, new), {"place": mv.place_name(sid), "besieger": player, "inside": inside, "detected": True}
+
+
+def _own(gv, sid: str, siege: dict) -> dict:
+    """The siege with its own player's powers only: those there now (an allied minor's units
+    besiege too, 12 Dec 2026), without another player's that an older save counted in."""
+    me = siege["besieger"]
+    keep = [q for q in siege["powers"] if E.power_player(gv, q) in (me, None)]
+    keep += besieging_allies(gv, sid, keep)
+    return dict(siege, powers=keep) if keep else siege
+
+
+def _bystanders(gv, turn, sid: str, siege: dict, players: List[str]) -> List[dict]:
+    """The sieges that allied players with units outside, and none recorded, would have."""
+    by: Dict[str, List[str]] = {}
+    around = outside_powers(siege)
+    for q, f in E.land_at(gv, sid).items():
+        pl = E.power_player(gv, q)
+        if pl and pl not in players and f["units"] and any(_same_side(gv, q, p) for p in around):
+            by.setdefault(pl, []).append(q)
+    out = []
+    for pl, qs in sorted(by.items(), key=lambda kv: E.IMPULSE.index(kv[0]) if kv[0] in E.IMPULSE else 9):
+        if not besiegeable(gv, turn, sid, qs):
+            continue
+        old = any(q in siege["powers"] for q in qs)              # counted in the first siege: as old as it
+        out.append({"besieger": pl, "powers": sorted(qs), "defender": siege.get("defender"),
+                    "def_powers": list(siege.get("def_powers") or []), "turn": siege.get("turn") if old else turn,
+                    "since_impulse": siege.get("since_impulse") if old else 0, "assaults": [], "detected": True})
+    return out
 
 
 def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
@@ -172,36 +261,47 @@ def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
     for sid, siege in sorted(s.items()):
         if sid == busy:
             continue                                  # a move or battle there is still being resolved
-        joined = besieging_allies(gv, sid, siege["powers"])
-        if joined:                                    # 12 Dec 2026: an allied minor's units there besiege too
-            siege = s[sid] = dict(siege, powers=list(siege["powers"]) + joined)
-        outside = _units(gv, sid, siege["powers"])
-        inside = _units(gv, sid, inside_powers(gv, sid, siege["powers"]))
+        found = [_own(gv, sid, x) for x in parties(siege)]
+        around = sorted(set(outside_powers(siege)) | {q for x in found for q in x["powers"]})
+        inside = _units(gv, sid, inside_powers(gv, sid, around))
         ctrl = b.controller(sid)
         name = mv.place_name(sid)
-        if ctrl and any(_same_side(gv, ctrl, q) for q in siege["powers"]):
+        if ctrl and any(_same_side(gv, ctrl, q) for q in around):
             s.pop(sid)
             events.append({"space": name, "result": "taken", "besieger": siege["besieger"]})
             continue
-        if outside == 0:
-            s.pop(sid)
-            events.append({"space": name, "result": "lifted", "besieger": siege["besieger"]})
-            continue
-        if outside > inside:
-            continue
-        # 15.3: broken; the besiegers retreat
+        # each player's units count for his own siege only (15, 9.2)
+        stay, broken = [], []
+        for x in found:
+            n = _units(gv, sid, x["powers"])
+            if n == 0:
+                events.append({"space": name, "result": "lifted", "besieger": x["besieger"]})
+            else:
+                (stay if n > inside else broken).append((x, n))
+        # an ally's units there with no siege of their own (they came too few, or a siege saved
+        # before 25 Dec 2026 counted them with the first besieger): theirs from now if they
+        # outnumber those inside; if no siege is left, they leave with the besiegers
+        for x in _bystanders(gv, turn, sid, siege, [x["besieger"] for x in found]):
+            n = _units(gv, sid, x["powers"])
+            if n > inside:
+                stay.append((x, n))
+            elif not stay:
+                broken.append((x, n))
         s.pop(sid)
-        dests = retreat_spaces(dict(gv, tm_sieges=s), turn, sid, siege["powers"])
-        ev = {"space": name, "result": "broken", "besieger": siege["besieger"], "inside": inside, "outside": outside}
-        if len(dests) <= 1:
-            gv, how = _leave(dict(gv, tm_sieges=s), turn, sid, siege, dests[0] if dests else None)
-            ev.update(how)
-        else:
-            pending = [p for p in pending if p.get("space") != sid] + [
-                {"space": sid, "player": siege["besieger"], "powers": siege["powers"], "defender": siege.get("defender"),
-                 "destinations": dests}]
-            ev["choose"] = True
-        events.append(ev)
+        if stay:
+            s[sid] = _join([x for x, _n in stay])
+        for x, outside in broken:                     # 15.3: broken; the besiegers retreat
+            dests = retreat_spaces(dict(gv, tm_sieges=s), turn, sid, x["powers"])
+            ev = {"space": name, "result": "broken", "besieger": x["besieger"], "inside": inside, "outside": outside}
+            if len(dests) <= 1:
+                gv, how = _leave(dict(gv, tm_sieges=s), turn, sid, x, dests[0] if dests else None)
+                ev.update(how)
+            else:
+                pending = [p for p in pending if (p.get("space"), p.get("player")) != (sid, x["besieger"])] + [
+                    {"space": sid, "player": x["besieger"], "powers": x["powers"], "defender": x.get("defender"),
+                     "destinations": dests}]
+                ev["choose"] = True
+            events.append(ev)
     gv = dict(gv, tm_sieges=s)
     if pending or gv.get("tm_siege_retreats"):
         gv["tm_siege_retreats"] = pending
@@ -213,13 +313,13 @@ def retreat(gv: dict, turn: int, sid: str, player: str, dest: str) -> Tuple[dict
     pend = [p for p in (gv.get("tm_siege_retreats") or []) if p.get("space") == sid]
     if not pend:
         raise E.Refused("No broken siege to leave there")
-    p = pend[0]
-    if p["player"] != player:
+    p = next((x for x in pend if x["player"] == player), None)
+    if not p:
         raise E.Refused("Not your siege")
     if dest not in p["destinations"]:
         raise E.Refused("Not a legal space (15.3)")
     gv2, how = _leave(gv, turn, sid, {"powers": p["powers"], "defender": p.get("defender")}, dest)
-    gv2 = dict(gv2, tm_siege_retreats=[x for x in (gv.get("tm_siege_retreats") or []) if x.get("space") != sid])
+    gv2 = dict(gv2, tm_siege_retreats=[x for x in (gv.get("tm_siege_retreats") or []) if x is not p])
     return gv2, dict(how, space=mv.place_name(sid), player=player)
 
 

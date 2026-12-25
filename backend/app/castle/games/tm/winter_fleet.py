@@ -205,7 +205,7 @@ def _leaders(gv, turn, player: str, fleets: List[dict]) -> List[dict]:
         lid, loc = m.get("id"), m.get("space")
         if m.get("kind") != "leader" or loc not in seas or not (lds.get(lid) or {}).get("naval"):
             continue
-        if N._player((lds.get(lid) or {}).get("power")) != player:
+        if _player(gv, (lds.get(lid) or {}).get("power")) != player:
             continue
         with_units = sorted({p for f in fleets if f["space"] == loc for p in f["options"]})
         out.append({"id": lid, "space": loc, "options": with_units, "alone": not with_units})
