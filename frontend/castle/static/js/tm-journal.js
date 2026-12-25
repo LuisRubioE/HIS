@@ -40,7 +40,7 @@ const BY_LEVEL = {
     'tm_nasrid_surrender', 'tm_catalan_surrender', 'tm_beltranejos_surrender', 'tm_settlement_founded',
     // VP and the end of the game
     'tm_vp_from_map', 'turn_vp_recap', 'tm_vp_allah', 'tm_vp_atlantic', 'tm_vp_atlantic_lost',
-    'tm_barcelona_vp', 'tm_lord_of_italy', 'tm_gibraltar_before_zahara', 'headlines_rank1_bonus',
+    'tm_barcelona_vp', 'tm_lord_of_italy', 'tm_beltranejos_support', 'tm_gibraltar_before_zahara', 'headlines_rank1_bonus',
     'tm_victory', 'tm_victory_reverted', 'game_completed', 'game_end_pending', 'game_end_confirmed',
     // wars and peace
     'tm_dow', 'tm_dow_muslim_join', 'tm_minor_dow_resolved', 'tm_deal_carried_out', 'diplomacy_proposal_accepted',

@@ -10707,6 +10707,7 @@ function _formatLogEntryText(e) {
     case 'tm_gibraltar_before_zahara': return '🏰 The Muslim player takes Gibraltar before Muley Hacén Seizes Zahara (20.1): +2 VP (Gibraltar marker) and a permanent +1 Card marker; from now on Muslim Naos get +1 on the Terra Incognita table in zones 1, 2, 3, A and B, and the Muslim player gets a fifth settlement marker.';
     case 'tm_war_before_zahara': return '⚔ Spain and the Nasrid Kingdom are at war on the Diplomatic Status Display before Muley Hacén Seizes Zahara was played: the card leaves the game';
     case 'tm_alcacovas_broken': return '⚔ Portugal and Spain are at war again on the Diplomatic Status Display: the Peace of Alcaçovas is broken; the Treaty of Tordesillas leaves the game, and they may again found settlements and enter the Canaries freely';
+    case 'tm_beltranejos_support': return `⭐ The Portuguese and French armies meet in ${esc(d.space)} at the end of a French impulse: support for the Beltranejos, Portugal +2 VP and France +2 VP (20.4)`;
     case 'tm_barcelona_vp': return `⭐ Victory Phase, Turn ${d.turn}: the Principality of Catalonia holds Barcelona; France +1 VP (22.3)`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
     case 'turn_vp_recap': {
@@ -10893,7 +10894,7 @@ function _formatLogEntryText(e) {
     case 'tm_ransom_paid': return `💰 ${f(d.faction)} ransoms <strong>${esc(d.leader)}</strong> from ${f(d.captor)} with ${d.type === 'card' ? `the card ${esc(d.card || '')}` : 'a resource (taken at random)'}; he goes to ${esc(d.space || '?')}`;
     case 'tm_ransom_declined': return `${f(d.faction)} leaves <strong>${esc(d.leader)}</strong> captive`;
     case 'tm_leader_released': return `🕊 ${f(d.faction)} releases <strong>${esc(d.leader)}</strong> (agreed); he goes to ${esc(d.space || '?')}`;
-    case 'tm_captive_roll': return `🎲 ${f(d.faction)}, captive ${esc(d.leader)}: ${d.die} + ${d.battle} = ${d.total} → ${d.ok ? 'extra benefit' : 'nothing'}`;
+    case 'tm_captive_roll': return `🎲 ${f(d.faction)}, captive ${esc(d.leader)}: ${d.die} + ${d.battle} = ${d.total} → ${d.ok ? 'extra benefit' : 'nothing'}${d.last ? ' (Victory Phase of the last turn, 9.3)' : ''}`;
     case 'tm_captive_benefit': return `${f(d.faction)} takes ${d.choice === 'resource' ? 'a resource from the pool' : `Unrest in ${esc((d.spaces || []).join(', '))}`} for captive ${esc(d.leader)}`;
     case 'tm_vp_allah': return `⭐ The Muslim takes Rome for the first time (Turn ${d.turn}): Allah is Great, +5 VP for the rest of the game (22.3)`;
     case 'tm_vp_atlantic': return `⭐ Portugal holds every port from Tangier to Agadir (Turn ${d.turn}): Atlantic Coast Supremacy, +3 VP until a peace with the Muslim (22.3)`;

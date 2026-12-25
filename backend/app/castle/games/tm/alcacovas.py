@@ -57,6 +57,35 @@ def tordesillas_in_force(gv: dict) -> bool:
     return bool(gv.get("treaty_tordesillas")) and bool(gv.get("peace_alcacovas"))
 
 
+def counts(gv: dict, sid: str) -> bool:
+    """20.4, 20.7: a space returned that counts for the bonus: "fortifications, strategic spaces, and
+    keys" (22.3: "fortresses"), one built (2.1) too."""
+    from . import engagement as E
+    return de._tm_board_def()["spaces"][sid].get("type") in COUNTED or E.fortified(gv, sid)
+
+
+SUPPORT = ("burgos", "vitoria")
+
+
+def support(gv: dict) -> Optional[str]:
+    """20.4, Foreign Support for the Beltranejos Cause, looked at when a French impulse ends: the space
+    where a Portuguese stack with a leader and a French one (with a leader, or three units) meet;
+    None when they do not, once it was granted, or after the Peace of Alcaçovas."""
+    from . import engagement as E
+    gv = gv or {}
+    if gv.get("tm_beltranejos_support") or gv.get("peace_alcacovas") or gv.get("alcacovas_turn") is not None:
+        return None
+    store = ((gv.get("tm_vp") or {}).get("store") or {})
+    if any(isinstance(x, dict) and x.get("type") in ("vp_beltr_p", "vp_beltr_f") for xs in store.values() for x in xs or []):
+        return None                                   # placed by hand before CASTLE looked at it
+    for sid in SUPPORT:
+        here = E.land_at(gv, sid)
+        p, f = (here.get(q) or {"units": [], "leaders": []} for q in ("portugal", "france"))
+        if p["units"] and p["leaders"] and f["units"] and (f["leaders"] or E.n_units(f["units"]) >= 3):
+            return sid
+    return None
+
+
 def _power(m) -> Optional[str]:
     from . import engagement as E
     return E._power(m)
@@ -97,6 +126,14 @@ def _is(*powers):
     return lambda c: c in powers
 
 
+def _displace_others(gv: dict, turn: int, sid: str, new) -> List[str]:
+    """20.4: a space goes back "displacing any units that are there except those of the new
+    controller", a third power's too."""
+    there = sorted({_power(m) for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader") and _power(m)})
+    return [x for q in there if q not in new
+            for x in _displace(gv, turn, sid, q, _is(*(SPANISH if q in SPANISH else (q,))))]
+
+
 def sign(gv: dict, turn: int) -> Tuple[dict, dict]:
     """The immediate effects but the card of reparations (it needs Spain's choice)."""
     from . import weddings as WED
@@ -135,16 +172,15 @@ def sign(gv: dict, turn: int) -> Tuple[dict, dict]:
         c = b.controller(sid)
         if sp.get("home") == "portugal" and c in SPANISH:
             de._tm_set_control(ms, d, sid, "portugal")
-            for q in SPANISH:
-                rep["displaced"] += _displace(gv, turn, sid, q, _is(*SPANISH))
+            rep["displaced"] += _displace_others(gv, turn, sid, ("portugal",))
             rep["returned"]["spain"].append(mv.place_name(sid))
-            counted["spain"] += sp.get("type") in COUNTED
+            counted["spain"] += counts(gv, sid)
         elif c == "portugal" and homes & {"castile", "aragon"}:
             to = "aragon" if "aragon" in homes else "castile"
             de._tm_set_control(ms, d, sid, to)
-            rep["displaced"] += _displace(gv, turn, sid, "portugal", _is("portugal"))
+            rep["displaced"] += _displace_others(gv, turn, sid, SPANISH)
             rep["returned"]["portugal"].append(mv.place_name(sid))
-            counted["portugal"] += sp.get("type") in COUNTED
+            counted["portugal"] += counts(gv, sid)
     diff = counted["spain"] - counted["portugal"]
     if diff:
         who = "spain" if diff > 0 else "portugal"

@@ -459,6 +459,19 @@ def ransom(port: Port, player: str, lid: str, action: str, pay: Optional[str] = 
     return st
 
 
+def last_benefit(port: Port, c: dict, uid=None, uname="") -> None:
+    """9.3: the roll of the last turn's Victory Phase for a leader still captive: on 5+ a resource,
+    revealed (never Unrest)."""
+    die = port.die(why=f"TM 9.3 captive {c['id']}, the last turn's Victory Phase")
+    tot = die + c["battle"]
+    port.log(uid, uname, "tm_captive_roll", {"faction": c["captor"], "leader": c["name"], "die": die, "battle": c["battle"],
+                                             "total": tot, "ok": tot >= 5, "last": True})
+    got = port.draw_naval(c["captor"]) if tot >= 5 else None
+    if got is not None:
+        port.log(uid, uname, "tm_captive_benefit", {"faction": c["captor"], "leader": c["name"], "choice": "resource"})
+        port.reveal_resource(got, c["captor"], uid, uname)
+
+
 def benefit(port: Port, player: str, lid: str, action: str, spaces: Optional[list] = None,
             uid=None, uname="") -> dict:
     """The captor's extra benefit for a leader still captive: roll or skip, and

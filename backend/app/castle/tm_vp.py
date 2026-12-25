@@ -14,7 +14,7 @@ The sum, as computeVP has it (rules 22.3):
     Roussillon markers left out;
   * Muslim: the corsair track (0..12);
   * Spain: -1 per Nasrid Resistance the server has recorded;
-  * Roussillon: 1 to whoever (Spain or France) holds both Perpignan and Ceret.
+  * Roussillon: 1 to whoever (Spain or France) holds both Perpignan and Ceret, neither in unrest.
 Berber spaces enter play on turn 4; Algiers only counts after the Algiers Regency (20.2),
 and Gaeta, Cerignola and Garigliano only after the Death of Ferrante (21.7).
 The conditional VP of 22.3 (Granada, Anfa, Rome, Ragusa, Milan, Metz, the Canaries...)
@@ -51,6 +51,7 @@ class _Map:
         ms = gv.get("tm_markers")
         ms = ms if isinstance(ms, list) else d["initial"]
         self.markers = [m for m in ms if isinstance(m, dict)]
+        self._unrest: Dict[Optional[str], set] = {}
         self.ctrl = {}
         for m in self.markers:                     # the first marker on a space counts, as in the browser
             if m.get("kind") == "control" and m.get("space") not in self.ctrl:
@@ -77,6 +78,16 @@ class _Map:
     def in_play(self, sp):
         return not (sp.get("berber") and self.turn < 4)
 
+    def holder(self, sid):
+        """The player who may count sid toward an objective: "A space in unrest may not be counted by
+        a player toward any objective that requires control of one or more spaces" (12.4). Plague
+        says nothing of the kind."""
+        from .games.tm.engagement import unrest_spaces
+        c = self.controller(sid)
+        if c not in self._unrest:
+            self._unrest[c] = unrest_spaces(dict(self.gv, tm_markers=self.markers), [c])
+        return None if sid in self._unrest[c] else self.player_of(c)
+
 
 def _num(x) -> float:
     try:
@@ -85,11 +96,11 @@ def _num(x) -> float:
         return 0.0
 
 
-def conditional(gv: dict, mp: "_Map", blocked: set) -> Dict[str, list]:
+def conditional(gv: dict, mp: "_Map") -> Dict[str, list]:
     """22.3, the VP that hold while their condition does: [{type, label, vp}] a player.
-    A space in unrest or Plague still counts here (only the space VP of 22.3 say so)."""
+    A space in unrest does not count for them (12.4, _Map.holder); one with Plague does."""
     out = {p: [] for p in PLAYERS}
-    held = lambda sid: mp.player_of(mp.controller(sid))
+    held = mp.holder
     add = lambda p, t, label, vp: out[p].append({"type": t, "label": label, "vp": vp})
     once = gv.get("tm_vp_once") if isinstance(gv.get("tm_vp_once"), dict) else {}
     rulers = gv.get("rulers") if isinstance(gv.get("rulers"), dict) else {}
@@ -177,8 +188,9 @@ def compute(gv: dict, turn: int) -> Dict[str, dict]:
         two = typ == "key" and who in DOUBLE_HOME and who in (home, sp.get("home2"))
         out[pl]["base"] += 2 if two else 1
         out[pl]["spaces"].append(sid)
-    # Ottomans Seize Otranto (TM-023): 2 VP to the Muslim while he holds Otranto
-    if gv.get("otranto_seized") and mp.player_of(mp.controller("otranto")) == "muslim" and "otranto" not in blocked:
+    # Ottomans Seize Otranto (TM-023): 2 VP to the Muslim while he holds Otranto (not in unrest, 12.4;
+    # Plague cancels only the VP of the space itself, 22.3)
+    if gv.get("otranto_seized") and mp.holder("otranto") == "muslim":
         out["muslim"]["base"] += 2
         out["muslim"]["spaces"].append("otranto")
     # 20.4 Resistance of the Beltranejos: Tui is a key worth 1 VP to Portugal while the Beltranejos hold it
@@ -190,9 +202,9 @@ def compute(gv: dict, turn: int) -> Dict[str, dict]:
     store = tv.get("store") if isinstance(tv.get("store"), dict) else {}
     corsairs = int(max(0, min(12, _num(tv.get("corsairs")))))
     nres = len(gv.get("tm_nasrid_resistance") or [])
-    a, b = mp.player_of(mp.controller("perpignan")), mp.player_of(mp.controller("ceret"))
+    a, b = mp.holder("perpignan"), mp.holder("ceret")
     rous = a if a and a == b and a in ("spain", "france") else None
-    cond = conditional(gv, mp, blocked)
+    cond = conditional(gv, mp)
     for p in PLAYERS:
         items = [x for x in (store.get(p) or []) if isinstance(x, dict) and x.get("type") not in ROUSSILLON_VP
                  and x.get("type") not in CONDITIONAL_VP]
@@ -282,7 +294,7 @@ def _record(db, game, t: int, user_id, user_name) -> None:
     atl = dict(once["atlantic"]) if isinstance(once.get("atlantic"), dict) else None
     from .games.tm import diplomacy as DIP
     at_war = DIP.relation(gv, "portugal", "north_africa") == "war"
-    if atl is None and all(held(s) == "portugal" for s in ATLANTIC):
+    if atl is None and all(mp.holder(s) == "portugal" for s in ATLANTIC):
         atl = {"turn": t, "war_seen": at_war, "lost": False}
         logs.append(("tm_vp_atlantic", {"turn": t, "vp": 3}))
     elif atl and not atl.get("lost"):
@@ -294,8 +306,7 @@ def _record(db, game, t: int, user_id, user_name) -> None:
     if atl is not None:
         once["atlantic"] = atl
     gv["tm_vp_once"] = once
-    blocked = {m.get("space") for m in mp.markers if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
-    gv["tm_vp_cond"] = conditional(gv, mp, blocked)
+    gv["tm_vp_cond"] = conditional(gv, mp)
     if gv != gv0:
         game.game_variables = gv
         from sqlalchemy.orm.attributes import flag_modified

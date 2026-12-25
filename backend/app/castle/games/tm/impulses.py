@@ -210,18 +210,34 @@ def home_refusal(state: Optional[dict], turn: int, player: str, action: str, pow
             f"{who} land unit taking part (11.0)")
 
 
+def _beltranejos_down(gv: dict, turn: int) -> bool:
+    """22.1: the Beltranejos in temporary surrender."""
+    from ... import deck_engine as de
+    from .alcacovas import _board
+    if not isinstance((gv or {}).get("tm_markers"), list):
+        return False
+    return "temporary" in de.tm_power_statuses(_board(gv, turn), gv).get("beltranejos", [])
+
+
 def beltranejos_refusal(gv: dict, turn: int, player: str, action: str, powers) -> Optional[str]:
     """20.4: after the Peace of Alcaçovas "Beltranejos units on the map may only undertake
     move, recruit, and assault actions when the Beltranejos Home card is played as an event"
-    (its CP and a resource's that extends that impulse), or None."""
-    if player != "portugal" or not (gv or {}).get("peace_alcacovas") or (gv or {}).get("beltranejos_surrender") \
+    (its CP and a resource's that extends that impulse), or None. 22.1: the same while they hold
+    no home key (their temporary surrender)."""
+    if player != "portugal" or (gv or {}).get("beltranejos_surrender") \
             or "beltranejos" not in (powers or []) \
             or action not in HOME_BUILDS + ("squadron", "move_clear", "move_pass", "assault", "naval_transport"):
+        return None
+    peace = (gv or {}).get("peace_alcacovas")
+    if not peace and not _beltranejos_down(gv, turn):
         return None
     lim = home_limit((gv or {}).get("tm_impulse"), turn, player)
     imp = impulse_of((gv or {}).get("tm_impulse"), turn) or {}
     if lim and "beltranejos" in lim["powers"] and imp.get("kind") in ("event", "headline"):
         return None
+    if not peace:
+        return ("the Beltranejos hold none of their home keys (temporary surrender): their units act only with "
+                "the CP of their Home card played as an event, until they regain one (22.1)")
     return ("after the Peace of Alcaçovas the Beltranejos units move, recruit and assault only when "
             "their Home card is played as an event (20.4)")
 

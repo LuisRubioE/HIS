@@ -4067,7 +4067,11 @@ def _voyage_begin(nid):
         if not any(isinstance(x, dict) and x.get("type") == v["vp"] for x in store):
             tv = dict(gv.get("tm_vp") or {})
             st = dict(tv.get("store") or {})
-            st[v["who"]] = [x for x in store if not (isinstance(x, dict) and x.get("type") == "vp_voyages_1")]   # the 1 VP side flips
+            # 16.7: the 1 VP side of this voyage flips; the one of the other zone, its founder's, stays
+            ones = [i for i, x in enumerate(store) if isinstance(x, dict) and x.get("type") == "vp_voyages_1"]
+            other = any(z != v["zone"] and q == v["who"] for z, q in ((gv.get("tm_founded") or {}).get("voyage") or {}).items())
+            flips = ones[-1] if len(ones) > int(other) else None
+            st[v["who"]] = [x for i, x in enumerate(store) if i != flips]
             tv["store"] = st
             gv["tm_vp"] = tv
             _vp(gv, v["who"], v["vp"], v["label"] + " (2 VP)", 2)
@@ -5357,7 +5361,8 @@ def barcelona_apply(gv: dict, turn: int, rep: dict) -> dict:
     rep["roussillon"] = rous
     # the home spaces each still holds of the other are given back; the difference in VP
     b = _board(gv, turn)
-    worth = lambda sid: d["spaces"][sid].get("type") in ("key", "fortified", "strategic")
+    from .alcacovas import counts
+    worth = lambda sid: counts(gv, sid)
     returned = {"spain": [], "france": []}
     for sid, sp in d["spaces"].items():
         homes = {sp.get("home"), sp.get("home2")}

@@ -3104,10 +3104,17 @@ const CONDITIONAL_VP = new Set(['vp_granada', 'vp_anfa_m', 'vp_anfa_p', 'vp_tuni
 // Supremacy) come from the server's tm_vp_once.
 const CANARY = { 'Gran Canaria': ['galdar', 'telde', 'real_de_las_palmas'], Tenerife: ['anaza', 'acentejo', 'la_laguna', 'taoro'],
   'El Hierro': ['el_hierro'], Fuerteventura: ['fuerteventura'], 'La Gomera': ['la_gomera'], Lanzarote: ['lanzarote'], 'La Palma': ['benahoare'] };
+// 12.4: a space in unrest (for all but the Nasrid, a Morisco Uprising marker too, 20.1) counts for no
+// objective that requires its control; one with Plague does (as castle/tm_vp.py _Map.holder)
+function objectiveHolder(sid) {
+  const c = controllerOf(sid);
+  return S.markers.some(m => m.space === sid && ((m.kind === 'status' && m.type === 'unrest')
+    || (m.kind === 'piece' && m.type === 'moriscos_up' && c !== 'nasrid' && c !== 'morisco'))) ? null : playerOf(c);
+}
 function condAll() {
   const gv = S.game.game_variables || {}, once = gv.tm_vp_once || {}, rulers = gv.rulers || {};
   const out = Object.fromEntries(PLAYERS.map(p => [p, []]));
-  const held = sid => playerOf(controllerOf(sid));
+  const held = objectiveHolder;
   const add = (p, type, label, vp) => out[p].push({ type, label, vp });
   if (held('granada') === 'muslim') add('muslim', 'vp_granada', 'Granada', 1);
   if (held('anfa') === 'muslim') add('muslim', 'vp_anfa_m', 'Anfa', 1);
@@ -3147,7 +3154,7 @@ function condAll() {
 }
 function condVP(p) { return condAll()[p] || []; }
 function roussillonHolder() {
-  const a = playerOf(controllerOf('perpignan')), b = playerOf(controllerOf('ceret'));
+  const a = objectiveHolder('perpignan'), b = objectiveHolder('ceret');
   return a && a === b && (a === 'spain' || a === 'france') ? a : null;
 }
 function vpLabel(t) { return (pieceDef(t).name || t).replace(/\s*\(-?\d+ VP\)$/, ''); }
@@ -3203,7 +3210,7 @@ function computeVP() {
     (two ? out[pl].home : typ === 'key' ? out[pl].keys : out[pl].strat).push(sp.name);
   });
   // Ottomans Seize Otranto: 2 VP to the Muslim while he holds Otranto (server: tm_vp.py)
-  if ((S.game.game_variables || {}).otranto_seized && playerOf(controllerOf('otranto')) === 'muslim' && !blocked.has('otranto')) {
+  if ((S.game.game_variables || {}).otranto_seized && objectiveHolder('otranto') === 'muslim') {
     out.muslim.base += 2; out.muslim.spaces.push('Otranto ×2');
   }
   // 20.4 Resistance of the Beltranejos: Tui, a key worth 1 VP to Portugal while the Beltranejos hold it (server: tm_vp.py)
@@ -3223,9 +3230,9 @@ function computeVP() {
   return out;
 }
 // The main power's home keys a player must hold for the automatic victory
-// (22.2): Algiers counts once it is North African (after the Algiers Regency).
+// (22.2): Algiers counts once the Algiers Regency is played, whoever holds it (20.2).
 function requiredHomeKeys(pl) {
-  return MAIN_HOME_KEYS[pl].filter(k => inPlay(spaceOf(k)) && (k !== 'algiers' || controllerOf(k) === 'north_africa'));
+  return MAIN_HOME_KEYS[pl].filter(k => inPlay(spaceOf(k)) && (k !== 'algiers' || !!(S.game.game_variables || {}).algiers_regency));
 }
 // Keys held beyond a player's own home keys: one square leaves the card for
 // each; the last box of the row is Autowin.

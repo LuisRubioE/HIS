@@ -995,9 +995,10 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
         if case == "declared":
             morisco_here |= {k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"}
         to_spain, to_na = [], []
+        genoa_ally = ((gv.get("tm_minors") or {}).get("genoa") or {}).get("control") == "nasrid"
         for sid, sp in d["spaces"].items():
-            if b.controller(sid) != "nasrid":
-                continue
+            if b.controller(sid) != "nasrid" or genoa_ally and sp.get("home") == "genoa":
+                continue                          # 21.4: Genoa, deactivated below, takes its home spaces back
             if {sp.get("home"), sp.get("home2")} & {"castile", "aragon", "nasrid"}:
                 if sid not in morisco_here:
                     _tm_set_control(ms, d, sid, "castile", reconquista=False)   # 22.1: normal Spanish markers
@@ -1340,7 +1341,8 @@ def tm_autowin_players(game: models.CastleGame) -> list:
     out = []
     for pl in _TM_PLAYERS:
         homes = _TM_MAIN_HOME_KEYS[pl]
-        req = [k for k in homes if b.in_play(k) and (k != "algiers" or b.controller(k) == "north_africa")]
+        # 20.2: Algiers is a Berber home key once the Algiers Regency is played, whoever holds it
+        req = [k for k in homes if b.in_play(k) and (k != "algiers" or gv.get("algiers_regency"))]
         if any(b.controller(k) != _TM_MAIN_POWER[pl] or k in blocked for k in req):
             continue
         beyond = sum(1 for sid, sp in b.spaces.items() if sp.get("type") == "key" and b.in_play(sid)
@@ -1386,6 +1388,25 @@ def tm_watch_autowin(db: Session, game: models.CastleGame, user_id: Optional[int
 _TM_ITALY = _tm_victory_rules.ITALY
 
 
+def _tm_last_benefits(db: Session, game: models.CastleGame, ended: int, user_id: Optional[int], user_name: str) -> None:
+    """7, 9.3: in the last turn's Victory Phase a roll for the extra benefit of each leader still
+    captive, for a resource that may give VP ("Unrest is not placed in this case"); once."""
+    gv = dict(game.game_variables or {})
+    if gv.get("tm_last_benefits") is not None:
+        return
+    from .games.tm import diplomacy as _dip
+    from .games.tm.deals import no_roll as _no_roll
+    from .games.tm.diplomacy_db import DbPort as _DipPort
+    waived = _no_roll(gv, ended)
+    caps = [c for c in _dip.captives(gv) if c["id"] not in waived]
+    gv["tm_last_benefits"] = [c["id"] for c in caps]
+    _tm_save_gv(db, game, gv)
+    port = _DipPort(db, game)
+    for c in caps:
+        if port.has_player(c["captor"]):
+            _dip.last_benefit(port, c, user_id, user_name)
+
+
 def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
                       user_id: Optional[int], user_name: str) -> Optional[dict]:
     gv0 = dict(game.game_variables or {})
@@ -1409,7 +1430,9 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
         _log(db, game.id, ended, user_id, user_name, "tm_nasrid_resistance", {"turn": ended})
     # 22.3 France: 1 VP each turn the Principality of Catalonia holds Barcelona
     gv = dict(game.game_variables or {})
-    if map_on and not gv.get("catalans_surrender") and _TmBoard(game, ended).controller("barcelona") == "catalonia":
+    from .games.tm.engagement import unrest_spaces as _unrest       # 12.4: a space in unrest does not count
+    if map_on and not gv.get("catalans_surrender") and _TmBoard(game, ended).controller("barcelona") == "catalonia" \
+            and "barcelona" not in _unrest(gv, ["catalonia"]):
         done = _tm_victory_rules.barcelona_turns(gv, ended)
         if done is not None:
             gv["tm_barcelona_vp_turns"] = done
@@ -1422,7 +1445,8 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
     gv = dict(game.game_variables or {})
     if map_on:
         bi = _TmBoard(game, ended)
-        held = [s for s in _TM_ITALY if bi.player_of(bi.controller(s)) == "france"]
+        unrest = _unrest(gv, ["france"])
+        held = [s for s in _TM_ITALY if bi.player_of(bi.controller(s)) == "france" and s not in unrest]
         done = {str(k): v for k, v in (gv.get("tm_italy_vp") or {}).items()}
         if len(held) >= 5 and str(ended) not in done:
             n = len(held)
@@ -1434,6 +1458,8 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
             _log(db, game.id, ended, user_id, user_name, "tm_lord_of_italy", {
                 "turn": ended, "held": n, "vp": vp,
                 "spaces": [(_tm_board_def()["spaces"].get(s) or {}).get("name", s) for s in held]})
+    if ended >= (game.max_turns or 7):
+        _tm_last_benefits(db, game, ended, user_id, user_name)
     # The record: each player's VP as the turn closes, worked out from the map
     from .tm_vp import refresh as _tm_vp_refresh
     _tm_vp_refresh(db, game, user_id, user_name, turn=ended)
@@ -8082,6 +8108,21 @@ def tm_headline_close(db: Session, game: models.CastleGame) -> Optional[str]:
     return who
 
 
+def _tm_beltranejos_support(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str) -> None:
+    """20.4, at the end of a French impulse: 2 VP each to France and Portugal, once (games/tm/alcacovas.support)."""
+    from .games.tm.alcacovas import support
+    gv = dict(game.game_variables or {})
+    sid = support(gv) if isinstance(gv.get("tm_markers"), list) else None
+    if not sid:
+        return
+    gv["tm_beltranejos_support"] = {"turn": turn, "space": sid}
+    for p, t, who in (("portugal", "vp_beltr_p", "Portugal"), ("france", "vp_beltr_f", "France")):
+        _tm_add_vp(gv, p, [{"type": t, "label": f"Beltranejos support ({who}) (Turn {turn})", "vp": 2}])
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_beltranejos_support",
+         {"turn": turn, "space": (_tm_board_def()["spaces"].get(sid) or {}).get("name", sid)})
+
+
 def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, kind: str,
                     user_id: Optional[int], user_name: str, card=None, cp: int = 0) -> None:
     """PR 9a (games/tm/impulses.py): an impulse taken in the Action Phase, or a pass;
@@ -8094,6 +8135,10 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
     out_of_turn = bool(card) and _imp.out_of_turn_card(card.card_natural_id, card.card_type)
     gv = dict(game.game_variables or {})
     before = (_imp.open_impulse(gv.get("tm_impulse"), turn) or {}).get("player")
+    extends = card is not None and (card.deck_type or "") in ("naval", "caravan")
+    if before == "france" and not extends and not (out_of_turn and player.faction != (gv.get("tm_impulse") or {}).get("current")):
+        _tm_beltranejos_support(db, game, turn, user_id, user_name)      # France's impulse ends with the next one
+        gv = dict(game.game_variables or {})
     if card is not None and (card.deck_type or "") in ("naval", "caravan"):
         # 11.0: a resource extends the impulse in which the player played a card
         st, warnings = _imp.extend(gv.get("tm_impulse"), turn, player.faction, card.name, cp)
@@ -8110,6 +8155,9 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
         # another player goes on without the last one having ended his impulse: his empty hand passes now
         _auto_pass_if_hand_empty(db, game, next((p for p in game.players if p.faction == before and p.status == "confirmed"), None),
                                  turn, user_id, user_name)
+    if kind == "pass" and player.faction == "france":
+        _tm_beltranejos_support(db, game, turn, user_id, user_name)
+        gv = dict(game.game_variables or {})
     if warnings:
         from . import client_events
         for w in warnings:
@@ -11407,6 +11455,9 @@ def tm_end_impulse(db: Session, game: models.CastleGame, player: models.CastleGa
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, user_id, user_name, "tm_impulse_done",
          {"faction": player.faction, "next": st.get("current"), "cp_left": left})
+    if player.faction == "france":
+        _tm_beltranejos_support(db, game, turn, user_id, user_name)
+        gv = dict(game.game_variables or {})
     if gv.get("tm_renaissance"):             # TM-080: the card after its 2 CP; France's choice after the new impulse
         from .games.tm.events_db import EventPort as _EvPort
         _tev.renaissance_draw(_EvPort(db, game, user_id, user_name))
