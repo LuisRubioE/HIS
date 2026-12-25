@@ -242,6 +242,41 @@ def beltranejos_refusal(gv: dict, turn: int, player: str, action: str, powers) -
             "their Home card is played as an event (20.4)")
 
 
+def morisco_refusal(gv: dict, turn: int, cp: Optional[int] = None) -> Optional[str]:
+    """20.1, after the Nasrid surrender: "Each turn, the Muslim player may only use CPs from a
+    single resource (never a card)" to recruit Morisco militia or the Nasrid corsair and to move,
+    control, assault or pirate with them. Why such an action of cp CP may not be paid now, or None.
+    game_variables.tm_morisco_active, the Morisco Activated marker: {turn, n: the impulse, cp: spent}."""
+    if not (gv or {}).get("nasrids_surrender"):
+        return None
+    imp = impulse_of(gv.get("tm_impulse"), turn)
+    act = gv.get("tm_morisco_active")
+    act = act if isinstance(act, dict) and act.get("turn") == turn else {}
+    if act and act.get("n") != (imp or {}).get("n"):
+        return ("after the Nasrid surrender the Moriscos act in one impulse a turn, with the CP of a single "
+                "resource, never a card (20.1, the Morisco Activated marker)")
+    if not imp or imp.get("player") != "muslim":
+        return None                                       # whose impulse it is: may_spend
+    ext = max((int(x.get("cp") or 0) for x in imp.get("extensions") or []), default=0)
+    if not ext:
+        return ("after the Nasrid surrender the Moriscos act only with the CP of a resource, never a card: "
+                "extend your impulse with one first (20.1)")
+    left = ext - int(act.get("cp") or 0)
+    if cp and cp > left:
+        return (f"after the Nasrid surrender the Moriscos act with the CP of a single resource: it has {max(0, left)} left "
+                f"for them and this costs {cp} (20.1)")
+    return None
+
+
+def morisco_spend(gv: dict, turn: int, cp: int) -> dict:
+    """gv with the Morisco Activated marker and the CP this action took from the resource."""
+    imp = impulse_of(gv.get("tm_impulse"), turn)
+    act = gv.get("tm_morisco_active")
+    if not (isinstance(act, dict) and act.get("turn") == turn):
+        act = {"turn": turn, "n": imp.get("n") if imp else None}
+    return dict(gv, tm_morisco_active=dict(act, cp=int(act.get("cp") or 0) + int(cp or 0)))
+
+
 def _last(state: Optional[dict], turn: int) -> Optional[int]:
     """The index in the log of the impulse whose CP are being spent: the last one
     taken (not a response), unless it was a pass."""

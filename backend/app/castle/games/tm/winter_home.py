@@ -49,7 +49,11 @@ CASTLE's readings, where the rules are silent:
     its ally's control marker is the minor's; the Papal units never leave the Papal
     home spaces (21.7): Rome, Ravenna's one unit, and Ravenna without limit while the
     Muslim holds Rome;
-  * the four land units are counted over all the player's land units in the space;
+  * the four land units are counted over all the player's land units in the space, but the
+    one formation of the French in Barcelona and of the Portuguese in a Beltranejos key, over
+    theirs alone;
+  * Morisco units never go home (20.1): only those of a besieging formation move, to the
+    nearest fortified space of theirs, or another when they have none (winter.besiegers_home);
   * the strategic space's one unit, and exceptions 4 and 5's "winter in strategic
     spaces controlled by the other", allow units to stay, not to move there;
   * Atella, L'Aquila and Otranto let units stay, not move in;
@@ -74,9 +78,6 @@ SPECIAL = {"atella": (("castile", "aragon"), "naples_dissolved"),
            "l_aquila": (("france",), "naples_dissolved"),
            "otranto": (("north_africa",), "otranto_seized")}
 LIMIT = 4
-# 20.2: the Ottoman regulars are the North African power's reinforcements ("the same color
-# as the North African units"): they winter where the North Africans do
-AS_POWER = {"ottoman": "north_africa"}
 # the default losses to attrition: the cheapest first
 LOSS_ORDER = ("inf|M", "inf|R", "reg|", "order|", "cav|", "art|")
 
@@ -95,6 +96,12 @@ def _sp(sid: str) -> dict:
 
 # ── who may stand where ──────────────────────────────────────────────────────
 
+# 20.2: the Ottoman regulars are the North African power's reinforcements ("the same color
+# as the North African units"), and 22.1 makes the exiled Nasrids North African after the
+# surrender: they winter where the North Africans do
+_as_power = de._tm_winter_power
+
+
 def _ctrl(b, sid):
     return b.controller(sid)
 
@@ -102,13 +109,11 @@ def _ctrl(b, sid):
 def _is_key(sid) -> bool:
     """A key; and Paris, "the same characteristics as a French home key" (21.7 Paris and
     French Keys; the moderator's ruling of 17 Dec 2026), though the map draws it as a box."""
-    return _sp(sid).get("type") == "key" or sid == "paris"
+    return de._tm_is_key(sid)
 
 
-def _home(sid, power) -> bool:
-    sp = _sp(sid)
-    power = AS_POWER.get(power, power)
-    return power in (sp.get("home"), sp.get("home2"))
+def _home(gv, sid, power) -> bool:
+    return _as_power(power, gv) in de._tm_homes(sid, gv)
 
 
 def _holds(gv, b, sid: str, power: str) -> bool:
@@ -116,10 +121,10 @@ def _holds(gv, b, sid: str, power: str) -> bool:
     still the minor's (an activated minor's spaces carry its ally's markers: minors.apply);
     the Papacy review of 16 Dec 2026 found the Papal units in Rome sent to the ally's keys."""
     c = _ctrl(b, sid)
-    power = AS_POWER.get(power, power)
+    power = _as_power(power, gv)
     if c == power:
         return True
-    if c and E.player_of(power) is None and _home(sid, power):
+    if c and E.player_of(power) is None and _home(gv, sid, power):
         ally = E.power_player(gv, power)
         return bool(ally) and b.player_of(c) == ally
     return False
@@ -136,7 +141,7 @@ def home_keys(gv, turn, power: str) -> List[str]:
     Papacy's, which never leave the Papal home spaces (21.7, the Papacy addendum)."""
     b = E.board(gv, turn)
     out = {s for s, sp in _d()["spaces"].items() if _is_key(s) and b.in_play(s)
-           and _home(s, power) and _holds(gv, b, s, power)}
+           and _home(gv, s, power) and _holds(gv, b, s, power)}
     if power == "papacy":
         if _rome_lost(gv, b):
             out.add("ravenna")
@@ -146,7 +151,7 @@ def home_keys(gv, turn, power: str) -> List[str]:
         if ally:
             for q in _player_powers(ally):
                 out |= {s for s, sp in _d()["spaces"].items() if _is_key(s) and b.in_play(s)
-                        and _home(s, q) and _ctrl(b, s) == q}
+                        and _home(gv, s, q) and _ctrl(b, s) == q}
     return sorted(out)
 
 
@@ -161,58 +166,72 @@ def own_space(gv, turn, power: str, sid: str, leaders: Tuple[str, ...] = ()) -> 
     b = E.board(gv, turn)
     c = _ctrl(b, sid)
     sp = _sp(sid)
-    power = AS_POWER.get(power, power)
+    power = _as_power(power, gv)
     if not c or not b.in_play(sid):
         return False, None
     if _holds(gv, b, sid, power):
-        if power == "catalonia" and _home(sid, "france") and sp.get("zone") != "Ros":
+        if power == "catalonia" and _home(gv, sid, "france") and sp.get("zone") != "Ros":
             return False, None
         return True, None
     if power in SPANISH:
         if c == "spain":                                           # 2 c)
             return True, None
         if c == OTHER_CROWN[power]:
-            if power == "castile" and sp.get("zone") in ("Sicily", "Sardinia") and _home(sid, "aragon"):
+            if power == "castile" and sp.get("zone") in ("Sicily", "Sardinia") and _home(gv, sid, "aragon"):
                 return True, None                                  # 2 a)
-            if _home(sid, c):
+            if _home(gv, sid, c):
                 ok = any(l in CROWN_LEADERS for l in leaders)      # 2 b)
                 return ok, "crown"
             return False, None
     if power == "north_africa" and c == "nasrid":                  # 3
         return any(l in NASRID_LEADERS for l in leaders), "nasrid"
-    if power == "france" and c == "catalonia" and _home(sid, "catalonia"):
+    if power == "france" and c == "catalonia" and _home(gv, sid, "catalonia"):
         return True, None                                          # 4
     if power == "catalonia" and c == "france":
         if sid in CATALAN_ARAGON or sp.get("zone") == "Ros":
             return True, None
-        if _home(sid, "france"):
+        if _home(gv, sid, "france"):
             return "anjou" in leaders, "anjou"
         return False, None
-    if power == "portugal" and c == "beltranejos" and _home(sid, "beltranejos") \
+    if power == "portugal" and c == "beltranejos" and _home(gv, sid, "beltranejos") \
             and not (gv or {}).get("peace_alcacovas"):
         return True, None                                          # 5
     return False, None
 
 
-def _cap(gv, sid: str, power: str, leaders: List[dict]) -> int:
+def _guest_key(gv, sid: str, power: str) -> bool:
+    """Exceptions 4 and 5: Barcelona for the French, a Beltranejos home key for the Portuguese:
+    one valid formation of theirs, whatever the Catalans or Beltranejos in their own key."""
+    return (power == "france" and sid == "barcelona") or \
+           (power == "portugal" and _is_key(sid) and _home(gv, sid, "beltranejos"))
+
+
+def _counted(gv, sid: str, player: str) -> Optional[str]:
+    """Whose units count towards the space's limit: the visitors alone in _guest_key
+    ("French units ... may not exceed one valid formation"); None, all the player's."""
+    return next((q for q in _player_powers(player) if _guest_key(gv, sid, q)), None)
+
+
+def _formation(leaders: List[dict], cavalry: bool) -> int:
+    """5.1: what the leaders may command, and one more unit if it is cavalry (four units with none)."""
+    n, bonus = SP.formation_limit(leaders, [])
+    return n + (bonus if cavalry else 0)
+
+
+def _cap(gv, sid: str, power: str, leaders: List[dict], cavalry: bool = False) -> int:
     """The most land units the space may hold this winter (a key of one's own: no limit)."""
-    sp = _sp(sid)
-    if _is_key(sid) and _home(sid, power):
+    if _is_key(sid) and _home(gv, sid, power):
         return 10 ** 6
-    one_formation = (power == "france" and sid == "barcelona") or \
-                    (power == "portugal" and _is_key(sid) and _home(sid, "beltranejos"))
-    if one_formation and leaders:
-        return max(SP.formation_limit([l], [])[0] for l in leaders)
-    return LIMIT
+    return _formation(leaders, cavalry) if _guest_key(gv, sid, power) else LIMIT
 
 
-def special_stay(gv, power: str, sid: str, leaders: List[dict]) -> int:
+def special_stay(gv, power: str, sid: str, leaders: List[dict], cavalry: bool = False) -> int:
     """Exception 6 and the Canaries: how many may stay (0: no exception here)."""
     if _sp(sid).get("zone") == "Canarias":
         return 10 ** 6
     x = SPECIAL.get(sid)
-    if x and AS_POWER.get(power, power) in x[0] and (gv or {}).get(x[1]):
-        return max([SP.formation_limit([l], [])[0] for l in leaders] or [LIMIT])
+    if x and _as_power(power, gv) in x[0] and (gv or {}).get(x[1]):
+        return max([_formation([l], cavalry) for l in leaders] or [LIMIT])       # "a single leader present"
     return 0
 
 
@@ -320,14 +339,15 @@ def _leaders_at(gv, sid: str, player: str) -> List[dict]:
             and E.power_player(gv, E._power(m)) == player]
 
 
-def _leader_ok(m, power) -> bool:
-    power = AS_POWER.get(power, power)
+def _leader_ok(gv, m, power) -> bool:
+    power = _as_power(power, gv)
     return E._power(m) == power or power in SP.MULTI.get(m.get("id"), set())
 
 
-def _player_land_at(gv, sid: str, player: str) -> int:
+def _player_land_at(gv, sid: str, player: str, power: Optional[str] = None) -> int:
+    """The player's land units there; with power, that power's alone (_guest_key)."""
     return sum(int(m.get("v") or 1) for m in _land(gv) if m.get("space") == sid
-               and E.power_player(gv, E._power(m)) == player)
+               and E.power_player(gv, E._power(m)) == player and power in (None, E._power(m)))
 
 
 def stacks(gv, turn: int, player: str) -> List[dict]:
@@ -336,32 +356,34 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
     groups: Dict[Tuple[str, str], list] = {}
     for m in _land(gv):
         q = E._power(m)
-        if E.power_player(gv, q) != player:
-            continue
+        if E.power_player(gv, q) != player or q == "morisco":
+            continue                # 20.1: the Moriscos "remain in place and never return home" (but winter.besiegers_home)
         groups.setdefault((m["space"], q), []).append(m)
     out = []
     for (sid, q), units in sorted(groups.items()):
-        lds = [l for l in _leaders_at(gv, sid, player) if _leader_ok(l, q)]
+        lds = [l for l in _leaders_at(gv, sid, player) if _leader_ok(gv, l, q)]
         lids = tuple(l["id"] for l in lds)
         n = E.n_units(units)
+        cav = any((_d()["catalog"].get(m.get("ctype")) or {}).get("unit") == "cav" for m in units)
         own, _need = own_space(gv, turn, q, sid, lids)
         home = sorted(set(home_keys(gv, turn, q)) - {sid})
-        if _is_key(sid) and _home(sid, q) and own:
+        if _is_key(sid) and _home(gv, sid, q) and own:
             continue                                    # in a home key: they never move
         if q == "papacy" and sid == "ravenna" and _rome_lost(gv, b):
             continue                                    # 21.7: Rome the Muslim's, Ravenna takes them all
         fort = E.fortified(gv, sid) or _is_key(sid)
-        status, stay = "must", 0
+        status, stay, horse = "must", 0, False       # horse: the last of those who may stay must be cavalry (5.1)
         if fort and own:
-            status, stay = "may", _cap(gv, sid, q, lds)
+            status, stay = "may", _cap(gv, sid, q, lds, cav)
+            horse = stay > _cap(gv, sid, q, lds)
         elif E.player_of(q) is None and sid in home_keys(gv, turn, q):
             # a minor's units in a home key of their ally: they may stay there, without limit,
             # or go to a key of their minor (the moderator's ruling of 17 Dec 2026: Navarre
             # in Lyon may stay or go to Pamplona; in Pamplona they never move)
             status, stay = "may", 10 ** 6
-        extra = special_stay(gv, q, sid, lds)
+        extra = special_stay(gv, q, sid, lds, cav)
         if extra:
-            status, stay = ("may", max(stay, extra))
+            status, stay, horse = "may", max(stay, extra), extra > max(stay, special_stay(gv, q, sid, lds))
         elif status == "must" and de.tm_space_type(gv, sid) == "strategic" and (own or _strategic_other(gv, turn, q, sid)):
             stay = 1
         # the nearest fortified spaces the power holds (each with room for 4)
@@ -377,6 +399,7 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
                     excepts[s] = need
         dist, near = nearest(sid, targets) if status == "must" else (None, [])
         out.append({"ref": f"{sid}|{q}", "space": sid, "power": q, "n": n, "status": status, "stay": stay,
+                    **({"stay_horse": True} if horse else {}),
                     "classes": _classes(units), "leaders": list(lids), "nearest": near, "distance": dist,
                     "home": home, "needs_leader": {s: excepts[s] for s in near if s in excepts}})
     return out
@@ -404,7 +427,7 @@ def _leaders(gv, turn, player: str, sts: List[dict]) -> List[dict]:
         here = by_space.get(sid, [])
         units_here = _player_land_at(gv, sid, player)
         own_fort = E.fortified(gv, sid) and any(own_space(gv, turn, q, sid)[0] for q in powers)
-        home_key = _is_key(sid) and any(_home(sid, q) and own_space(gv, turn, q, sid)[0] for q in powers)
+        home_key = _is_key(sid) and any(_home(gv, sid, q) and own_space(gv, turn, q, sid)[0] for q in powers)
         out.append({"id": m["id"], "space": sid, "home": home, "stacks": [s["ref"] for s in here],
                     "alone": units_here == 0, "may_stay_alone": own_fort or home_key})
     return sorted(out, key=lambda x: x["id"])
@@ -450,9 +473,10 @@ def _keeps(gv, player: str, sts: List[dict]) -> List[int]:
         elif s["status"] == "may":
             sid = s["space"]
             if sid not in cap_left:
-                here = [st for st in sts if st["space"] == sid]
-                cap = max(st["stay"] for st in here if st["status"] == "may")
-                cap_left[sid] = cap - (_player_land_at(gv, sid, player) - sum(st["n"] for st in here))
+                q = _counted(gv, sid, player)
+                here = [st for st in sts if st["space"] == sid and q in (None, st["power"])]
+                cap = max(st["stay"] for st in sts if st["space"] == sid and st["status"] == "may")
+                cap_left[sid] = cap - (_player_land_at(gv, sid, player, q) - sum(st["n"] for st in here))
             keep = max(0, min(keep, s["n"], cap_left[sid]))
             cap_left[sid] -= keep
         out.append(keep)
@@ -524,8 +548,10 @@ def _room(gv, player: str, sts: List[dict]) -> Dict[str, int]:
     for s in sts:
         for x in s["nearest"]:
             if x not in room:
-                held = _player_land_at(gv, x, player) - sum(st["n"] for st in sts if st["space"] == x) \
-                    + sum(min(st["n"], st["stay"]) for st in sts if st["space"] == x)
+                q = _counted(gv, x, player)
+                here = [st for st in sts if st["space"] == x and q in (None, st["power"])]
+                held = _player_land_at(gv, x, player, q) - sum(st["n"] for st in here) \
+                    + sum(min(st["n"], st["stay"]) for st in here)
                 room[x] = min(_cap(gv, x, s["power"], []), 10 ** 6) - held
     return room
 
@@ -548,6 +574,7 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
     arriving: Dict[str, int] = {}
     staying: Dict[str, int] = {}
     strategic_used: Dict[str, int] = {}
+    horses = set()          # the spaces where cavalry stays
     leader_to = {}
     for x in opt["leaders"]:
         v = pl.get(x["id"])
@@ -561,7 +588,7 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
             # eliminated, as the default plan says (the audit of 17 Dec 2026: Beltranejos in
             # Atienza, Villena full, refused both ways and the Winter stuck)
             legal.add("eliminated")
-        tot_stay = 0
+        tot_stay, horse = 0, False
         for c, n in s["classes"].items():
             row = {k: int(v) for k, v in (want.get(c) or {}).items() if int(v or 0) > 0}
             if sum(row.values()) != n:
@@ -576,13 +603,19 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
             for dest, k in row.items():
                 if dest == "stay":
                     tot_stay += k
+                    horse = horse or c.split("|")[1] == "cav"
                     continue
                 moves.append((s, c, dest, k))
         if tot_stay > s["stay"]:
             raise Refused(f"In {s['space_name']} at most {s['stay']} {s['power_name']} land unit"
                           f"{'s' if s['stay'] != 1 else ''} may stay (18.5)")
-        if tot_stay:
+        if tot_stay == s["stay"] and s.get("stay_horse") and not horse:
+            raise Refused(f"In {s['space_name']} at most {s['stay'] - 1} {s['power_name']} land units may stay, "
+                          f"plus one that is cavalry (5.1, 18.5)")
+        if tot_stay and _counted(gv, s["space"], player) in (None, s["power"]):
             staying[s["space"]] = staying.get(s["space"], 0) + tot_stay
+            if horse:
+                horses.add(s["space"])
             if s["status"] == "must" and s["stay"] == 1:
                 strategic_used[s["space"]] = strategic_used.get(s["space"], 0) + tot_stay
     for sid, n in strategic_used.items():
@@ -593,16 +626,21 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
         if dest in s["nearest"]:
             arriving[dest] = arriving.get(dest, 0) + k
     def present(sid):      # the player's land units left in sid before anyone arrives
-        return _player_land_at(gv, sid, player) - sum(st["n"] for st in opt["stacks"] if st["space"] == sid) \
-            + staying.get(sid, 0)
+        q = _counted(gv, sid, player)
+        return _player_land_at(gv, sid, player, q) \
+            - sum(st["n"] for st in opt["stacks"] if st["space"] == sid and q in (None, st["power"])) + staying.get(sid, 0)
     for sid in {st["space"] for st in opt["stacks"] if st["status"] == "may" and staying.get(st["space"])}:
         cap = max(st["stay"] for st in opt["stacks"] if st["space"] == sid and st["status"] == "may")
         if present(sid) > cap:
             raise Refused(f"{mv.place_name(sid)} would hold {present(sid)} land units: at most {cap} (18.5); "
                           f"the excess go to a controlled home key")
     for dest, k in arriving.items():
-        lds = [x for x in opt["leaders"] if leader_to.get(x["id"]) == dest]
-        cap = max([_cap(gv, dest, s["power"], [{"id": x["id"]} for x in lds]) for s, c, d, k in moves if d == dest] or [LIMIT])
+        # the leaders who go there, and those there who stay
+        lds = [{"kind": "leader", "id": x["id"]} for x in opt["leaders"]
+               if leader_to.get(x["id"], "stay") == (dest if x["space"] != dest else "stay")]
+        horse = dest in horses or any(d == dest and c.split("|")[1] == "cav" for s, c, d, k in moves)
+        cap = max([_cap(gv, dest, s["power"], [l for l in lds if _leader_ok(gv, l, s["power"])], horse)
+                   for s, c, d, k in moves if d == dest] or [LIMIT])
         if present(dest) + k > cap:
             raise Refused(f"{mv.place_name(dest)} would hold {present(dest) + k} land units: at most {cap} "
                           f"(18.5); the rest go to a home key")
@@ -688,6 +726,11 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
         m = next(y for y in ms if y.get("kind") == "leader" and y.get("id") == x["id"])
         m["space"] = to
         rep["leaders"].append({"name": x["name"], "from": mv.place_name(x["space"]), "to": mv.place_name(to)})
+    if player == "muslim":                      # 20.1: the besieging Moriscos, with the rest
+        from .winter import besiegers_home
+        bs = besiegers_home(gv, turn, ms)
+        if bs:
+            rep["besiegers"] = bs
     gv["tm_markers"] = ms
     port.save_gv(gv)
     return rep

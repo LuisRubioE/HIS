@@ -1455,6 +1455,9 @@ def tm_replacements_post(
         raise HTTPException(400, "TM only")
     if not _tm_plays(game, current_user, data.faction):
         raise HTTPException(403, "You can only answer for your own power")
+    soon = deck_engine.tm_replacements_too_soon(game, data.faction) if _tm_enforced(game, current_user) else None
+    if soon:
+        raise HTTPException(400, soon)
     try:
         rep = deck_engine.tm_replacements_submit(db, game, data.faction, data.picks,
                                                  current_user.id, current_user.display_name)
@@ -1844,7 +1847,8 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
         why = str(e)
     if not why and units is not None:
         why = tm_imp.home_refusal(st, turn, player, action, units) \
-            or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units)
+            or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units) \
+            or ("morisco" in units and tm_imp.morisco_refusal(game.game_variables or {}, turn, cp or tm_imp.ACTIONS[action][1]))
         why = why and why[0].upper() + why[1:]
     if why:
         raise HTTPException(400, why)
@@ -2018,6 +2022,7 @@ def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Opti
             naval = {"fleet": tm_naval.navy(gv, game.current_turn or 1, player, tm_eng.mover_powers(data.picks)),
                      "start": data.from_, "arrive": data.to}
         return deck_engine.tm_spend_cp(db, game, player, what, user.id, user.display_name, cp=chk["cost"], auto=True,
+                                       morisco="morisco" in tm_eng.mover_powers(data.picks),
                                        note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}", **naval)
     return None
 
@@ -2739,7 +2744,7 @@ def tm_assault(
                         "Assault", body.space, body.space)
     if not body.card:
         deck_engine.tm_spend_cp(db, game, player, "assault", current_user.id, current_user.display_name, auto=True,
-                                note=body.space)
+                                morisco="morisco" in tm_eng.mover_powers(picks), note=body.space)
     elif body.card == "TM-095":
         # Treachery! is an event played in its player's impulse (the response cards are not)
         by = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
@@ -2767,6 +2772,7 @@ def tm_piracy(
 ):
     """Initiate Piracy on the main map (16.4; castle/games/tm/piracy.py)."""
     from ..games.tm import engagement as tm_eng
+    from ..games.tm import impulses as tm_imp
     from ..games.tm import piracy as tm_piracy_rules
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
@@ -2783,8 +2789,13 @@ def tm_piracy(
     # the moderator, or a game with them off
     by_hand = bool(body.event) and not _tm_enforced(game, current_user)
     no_markers = tm_piracy_rules.BY_HAND if by_hand else deck_engine.tm_piracy_unmarked(game, player)
+    morisco = tm_piracy_rules.nasrid_alone(game.game_variables or {}, body.zone, player)
     if not by_hand:
         _tm_require_piracy(db, game, current_user, player)
+        why = morisco and _tm_enforced(game, current_user) and tm_imp.morisco_refusal(
+            game.game_variables or {}, game.current_turn or 1, tm_imp.ACTIONS["piracy"][1])
+        if why:
+            raise HTTPException(400, why[0].upper() + why[1:])
     try:
         st = tm_piracy_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.zone,
                                    body.target, player, event=no_markers, power=body.power)
@@ -2794,7 +2805,7 @@ def tm_piracy(
                         "Piracy", body.zone, body.zone)
     if not by_hand:
         deck_engine.tm_spend_cp(db, game, player, "piracy", current_user.id, current_user.display_name, auto=True,
-                                note=_place_name(body.zone))
+                                morisco=morisco, note=_place_name(body.zone))
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
@@ -4634,6 +4645,7 @@ def tm_actions_do(
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine.tm_spend_cp(db, game, player, body.action, current_user.id, current_user.display_name, cp=cost,
                             note=rep.get("where") or "", auto=True, log=False,   # the tm_action line below says it
+                            morisco=bool(rep.pop("morisco", False)),
                             **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
     from .headlines import resume as _hl_resume
@@ -5377,16 +5389,8 @@ def tm_apply_forced_events(
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
 
-    # Boabdil conditional check (T5/T6/T7): the server reads it from the map
-    if turn in deck_engine.TM_BOABDIL_TURNS:
-        already_decided = gv.get("boabdil_last_decided_turn") == turn
-        already_removed = deck_engine._tm_card_in_state(
-            db, game, deck_engine.TM_BOABDIL_CARD, "removed",
-        )
-        if not already_decided and not already_removed:
-            deck_engine.tm_boabdil_winter(db, game, turn, current_user.id, current_user.display_name)
-
-    # Process all forced cards for this turn (skip already-removed).
+    # Process all forced cards for this turn (skip already-removed), Boabdil among them
+    # in Turns 5 to 7 if his conditions hold (the server reads them from the map).
     deck_engine._tm_process_forced_cards(db, game, turn, current_user.id, current_user.display_name)
 
     # Mark forced events as applied for this turn.

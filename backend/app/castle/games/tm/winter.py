@@ -13,9 +13,12 @@ Steps here so far:
     property (the special Spanish control marker turns to its normal side);
   - 18.9: the alliances between major powers end (wars, and alliances with
     minors, stay);
-  - the Winter upkeep before the Victory check (upkeep): Military Orders
-    against the corsairs, plague markers, Morisco effects, loan, piracy and
-    admin markers. Its dice come from the caller (roll), in the same order;
+  - 18.2, after the required events: Military Orders against the corsairs
+    (orders_against_corsairs);
+  - 18.6, after the replacements: the Morisco effects of 20.1 (morisco_effects);
+  - the Winter upkeep before the Victory check (upkeep): plague markers, loan,
+    piracy and admin markers, and either step above if it did not run. Their
+    dice come from the caller (roll), in the same order;
   - the new turn's Card Draw upkeep (8.1, 8.2, 20.2): fortresses back to two,
     the Leader Table, leaders back from the Plague quarantine, the Turn 4
     Berbers (the advance keeps its intermediate saves and journal lines).
@@ -65,10 +68,120 @@ def end_major_alliances(markers: list) -> Tuple[list, int]:
     return kept, len(markers) - len(kept)
 
 
-def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
-    """The Winter upkeep (18.2 Military Orders against the corsairs, 18.5
-    plague markers off (and the rolls nobody made), 20.1 Morisco effects, 18.4
-    / 18.9 / 18.10 loan, piracy and admin markers off). roll(n) rolls n dice,
+# 18: "complete the following actions in this order". 18.2 (the Military Orders) and the Morisco
+# effects of 18.6 run at their moment of the Winter (deck_engine._tm_winter_step), and these say
+# they have, by turn; the turn's close (upkeep) does either when its mark is missing: a Winter
+# that began before they existed, or one resolved without the Winter panel.
+ORDERS_DONE = "tm_winter_orders_turn"
+MORISCOS_DONE = "tm_winter_moriscos_turn"
+
+
+def _tools(gv: dict, turn: int):
+    from types import SimpleNamespace
+    from ... import deck_engine as de
+    d = de._tm_board_def()
+    b = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
+    return (de, d, b, lambda s: (d["spaces"].get(s) or {}).get("name", s),
+            lambda m: (d["catalog"].get(m.get("ctype")) or {}).get("power"))
+
+
+def orders_against_corsairs(gv: dict, turn: int, roll, ms: list) -> dict:
+    """18.2: a die for each space of the list Spain controls with a Military Order unit; each 5
+    or 6 takes one off the corsair piracy track (gv['tm_vp'], in place). {} with no die to roll."""
+    de, d, b, sname, _upower = _tools(gv, turn)
+    gv[ORDERS_DONE] = turn
+    spaces = [s for s in de._TM_ORDER_SPACES if b.in_play(s) and b.player_of(b.controller(s)) == "spain"
+              and any(m.get("kind") == "unit" and m.get("space") == s
+                      and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "order" for m in ms)]
+    if not spaces:
+        return {}
+    dice = roll(len(spaces))
+    hits = sum(1 for x in dice if x >= 5)
+    tv = dict(gv.get("tm_vp") or {})
+    before = max(0, min(12, int(tv.get("corsairs") or 0)))
+    tv["corsairs"] = max(0, before - hits)
+    gv["tm_vp"] = tv
+    return {"orders": {"spaces": [sname(s) for s in spaces], "dice": dice, "hits": hits, "before": before, "after": tv["corsairs"]}}
+
+
+def besiegers_home(gv: dict, turn: int, ms: list, sieges: Optional[dict] = None) -> list:
+    """20.1, on ms in place: "In winter, Moriscos units remain in place and never return home,
+    except if they are part of a besieging formation. In such a case, they are moved to the
+    nearest fortified space they control (or non-fortified if they do not control any)." """
+    _de, _d, b, sname, upower = _tools(gv, turn)
+    rows = []
+    from .events import _nearest
+    from .sieges import outside_powers
+    from . import engagement as E
+    if sieges is None:
+        sieges = gv.get("tm_sieges") if isinstance(gv.get("tm_sieges"), dict) else {}
+    g2 = dict(gv, tm_markers=ms)
+    for sid, sg in sorted(sieges.items()):
+        if "morisco" not in outside_powers(sg):
+            continue
+        movers = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"]
+        if not movers:
+            continue
+        ours = lambda x: x != sid and b.controller(x) == "nasrid"
+        to = _nearest(g2, turn, sid, lambda x: ours(x) and E.fortified(g2, x)) or _nearest(g2, turn, sid, ours)
+        if to:
+            for m in movers:
+                m["space"] = to
+        rows.append({"space": sname(sid), "what": "besiegers", "to": sname(to) if to else None,
+                     "n": sum(int(m.get("v") or 1) for m in movers)})
+    return rows
+
+
+def morisco_effects(gv: dict, turn: int, roll, ms: list, sieges: Optional[dict] = None) -> dict:
+    """The Winter effects of 20.1 (18.6), on ms in place: what the journal says ({}: nothing)."""
+    de, d, _b, sname, upower = _tools(gv, turn)
+    gv[MORISCOS_DONE] = turn
+    morisco = besiegers_home(gv, turn, ms, sieges)      # 18.5: those the home step did not move
+    from . import actions as _act
+
+    def _militia(sid: str, n: int) -> int:
+        """20.1: n Morisco militia into the space, as many as the force pool still has."""
+        put, holder = 0, {"tm_markers": ms}
+        for _ in range(n):
+            try:
+                _act._build(holder, "morisco", "mil", sid)
+            except _act.Refused:
+                break
+            put += 1
+        return put
+    nasrid_marker = lambda s: next((m for m in ms if m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid"), None)
+    for sid, sp in d["spaces"].items():
+        if sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key" \
+                and any(m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"
+                        and de._tm_face(m) != "M" for m in ms):          # a Morisco regular (20.1), not militia
+            mk = nasrid_marker(sid)
+            if mk is not None:
+                ms.remove(mk)
+                morisco.append({"space": sname(sid), "what": "regular", "militia": _militia(sid, 2)})
+    for up in [m for m in ms if m.get("kind") == "piece" and m.get("type") == "moriscos_up"]:
+        x = roll(1)[0]
+        sid = up.get("space")
+        if x >= 4:
+            ms.remove(up)
+            mk = nasrid_marker(sid)
+            # "the space is once again a Nasrid home space": Zahara, with no marker, would be
+            # Castile's (2.4, the bottom colour), so there the Nasrid marker stays
+            if mk is not None and not (d["spaces"].get(sid) or {}).get("home2"):
+                ms.remove(mk)
+            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": _militia(sid, 1)})
+        else:
+            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 0})
+    # "if the Nasrid kingdom has surrendered but there are Moriscos (regulars or militias) on the
+    # map", whether or not they did anything this Winter
+    caravan = bool(gv.get("nasrids_surrender")) and any(m.get("kind") == "unit" and upower(m) == "morisco" for m in ms)
+    return {**({"morisco": morisco} if morisco else {}), **({"caravan": caravan} if morisco or caravan else {})}
+
+
+def upkeep(gv: dict, turn: int, roll, sieges: Optional[dict] = None) -> Tuple[dict, list]:
+    """The Winter upkeep as the turn closes (18.5 plague markers off (and the
+    rolls nobody made), 18.4 / 18.9 / 18.10 loan, piracy and admin markers off;
+    18.2 Military Orders and 20.1 Morisco effects if their moment of the Winter
+    did not come). sieges: those that stood before the units went home. roll(n) rolls n dice,
     in the order they always were. Changes gv['tm_vp'] in place when the
     corsairs move. Returns (what the journal says, the markers after); the
     journal has something to say when it holds more than the turn."""
@@ -82,17 +195,8 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
     upower = lambda m: (d["catalog"].get(m.get("ctype")) or {}).get("power")
     info: dict = {"turn": turn}
     # 18.2 Military Orders against the corsairs
-    spaces = [s for s in de._TM_ORDER_SPACES if b.in_play(s) and b.player_of(b.controller(s)) == "spain"
-              and any(m.get("kind") == "unit" and m.get("space") == s
-                      and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "order" for m in ms)]
-    if spaces:
-        dice = roll(len(spaces))
-        hits = sum(1 for x in dice if x >= 5)
-        tv = dict(gv.get("tm_vp") or {})
-        before = max(0, min(12, int(tv.get("corsairs") or 0)))
-        tv["corsairs"] = max(0, before - hits)
-        gv["tm_vp"] = tv
-        info["orders"] = {"spaces": [sname(s) for s in spaces], "dice": dice, "hits": hits, "before": before, "after": tv["corsairs"]}
+    if gv.get(ORDERS_DONE) != turn:
+        info.update(orders_against_corsairs(gv, turn, roll, ms))
     # 18.5 plague: the dice are rolled by each player in the Winter rolls panel
     # (before disbanding and moving home); here only the markers come off. A
     # space nobody rolled for (a game mid-winter when this changed) is rolled here.
@@ -123,63 +227,8 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
     if plague:
         info["plague"] = plague
         info["back_turn"] = turn + 2
-    # 20.1 Morisco effects in winter
-    morisco = []
-    from . import actions as _act
-
-    def _militia(sid: str, n: int) -> int:
-        """20.1: n Morisco militia into the space, as many as the force pool still has."""
-        put, holder = 0, {"tm_markers": ms}
-        for _ in range(n):
-            try:
-                _act._build(holder, "morisco", "mil", sid)
-            except _act.Refused:
-                break
-            put += 1
-        return put
-    nasrid_marker = lambda s: next((m for m in ms if m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid"), None)
-    for sid, sp in d["spaces"].items():
-        if sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key" \
-                and any(m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"
-                        and de._tm_face(m) != "M" for m in ms):          # a Morisco regular (20.1), not militia
-            mk = nasrid_marker(sid)
-            if mk is not None:
-                ms.remove(mk)
-                morisco.append({"space": sname(sid), "what": "regular", "militia": _militia(sid, 2)})
-    for up in [m for m in ms if m.get("kind") == "piece" and m.get("type") == "moriscos_up"]:
-        x = roll(1)[0]
-        sid = up.get("space")
-        if x >= 4:
-            ms.remove(up)
-            mk = nasrid_marker(sid)
-            if mk is not None:
-                ms.remove(mk)
-            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": _militia(sid, 1)})
-        else:
-            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 0})
-    # 20.1: "In winter, Moriscos units remain in place and never return home, except if they are
-    # part of a besieging formation. In such a case, they are moved to the nearest fortified space
-    # they control (or non-fortified if they do not control any)."
-    from .events import _nearest
-    from .sieges import outside_powers
-    sieges = gv.get("tm_sieges") if isinstance(gv.get("tm_sieges"), dict) else {}
-    g2 = dict(gv, tm_markers=ms)
-    for sid, sg in sorted(sieges.items()):
-        if "morisco" not in outside_powers(sg):
-            continue
-        movers = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco"]
-        if not movers:
-            continue
-        ours = lambda x: x != sid and b.controller(x) == "nasrid"
-        to = _nearest(g2, turn, sid, lambda x: ours(x) and E.fortified(g2, x)) or _nearest(g2, turn, sid, ours)
-        if to:
-            for m in movers:
-                m["space"] = to
-        morisco.append({"space": sname(sid), "what": "besiegers", "to": sname(to) if to else None,
-                        "n": sum(int(m.get("v") or 1) for m in movers)})
-    if morisco:
-        info["morisco"] = morisco
-        info["caravan"] = bool(gv.get("nasrids_surrender")) and any(m.get("kind") == "unit" and upower(m) == "morisco" for m in ms)
+    if gv.get(MORISCOS_DONE) != turn:
+        info.update(morisco_effects(gv, turn, roll, ms, sieges))
     # 18.4 Loaned markers, 18.9 piracy markers, 18.10 Admin markers
     gone = {}
     from . import deals as TD
@@ -297,7 +346,7 @@ def naval_leader_home(board, power: str) -> Optional[str]:
             ships[m.get("space")] = ships.get(m.get("space"), 0) + 1
     rank = {"key": 0, "fortified": 1, "strategic": 2}
     spots = [(-ships.get(sid, 0), rank.get(sp.get("type"), 3), sid) for sid, sp in board.spaces.items()
-             if sp.get("ports") and power in (sp.get("home"), sp.get("home2")) and board.in_play(sid)
+             if sp.get("ports") and power in board.homes(sid)
              and (board.controller(sid) == power or (me and board.player_of(board.controller(sid)) == me))]
     return min(spots)[2] if spots else None
 

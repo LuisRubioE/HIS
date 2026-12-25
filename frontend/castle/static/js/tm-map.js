@@ -514,8 +514,15 @@ function controlMarker(place) { return S.markers.find(m => m.kind === 'control' 
 // Aragonese one, and Spain anywhere else.
 const SPANISH = new Set(['castile', 'aragon', 'spain']);
 function spanishSide(sp) {
-  const hs = [sp.home, sp.home2];
+  const hs = homesNow(sp);
   return hs.includes('castile') ? 'castile' : hs.includes('aragon') ? 'aragon' : 'spain';
+}
+// The powers whose home space it is now (deck_engine._tm_homes): after the Nasrid surrender every
+// space of the Nasrid colour is Castilian (22.1); Algiers North African after the Regency (20.2).
+function homesNow(sp) {
+  const gv = S.game?.game_variables || {}, hs = [sp.home, sp.home2].filter(Boolean);
+  if (hs.includes('nasrid') && gv.nasrids_surrender) return ['castile'];
+  return sp.id === 'algiers' && !gv.algiers_regency ? hs.filter(h => h !== 'north_africa') : hs;
 }
 // After the Catalan surrender (22.1) a Catalan home space is Aragon's with no marker
 // (all five are Aragonese homes too; the owner, 14 Dec 2026).
@@ -3560,7 +3567,7 @@ function nasridDeclarable() {
 // tm_power_status and journals every change): a major power with none of its
 // home keys may not build; the Beltranejos' temporary surrender; the surrenders
 // the coming Victory Phase will apply.
-function homeKeysOf(pw) { return S.def.spaces.filter(sp => sp.type === 'key' && (sp.home === pw || sp.home2 === pw) && inPlay(sp)).map(sp => sp.id); }
+function homeKeysOf(pw) { return S.def.spaces.filter(sp => (sp.type === 'key' || sp.id === 'paris') && homesNow(sp).includes(pw) && inPlay(sp)).map(sp => sp.id); }
 function powerStatus() {
   const gv = S.game.game_variables || {}, out = {};
   ['castile', 'aragon', 'portugal', 'north_africa'].forEach(pw => {

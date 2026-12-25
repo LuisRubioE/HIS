@@ -602,9 +602,18 @@ class _TmBoard:
         if p == "naples" and (self.gv or {}).get("naples_dissolved"):
             return "independent"                      # 21.7: after Ferrante's death the kingdom's spaces are independent
         if p in _TM_SPANISH and sp:
-            hs = (sp.get("home"), sp.get("home2"))
+            hs = _tm_homes(sid, self.gv)
             return "castile" if "castile" in hs else "aragon" if "aragon" in hs else "spain"
         return p
+
+    def homes(self, sid):
+        """The powers whose home space it is now (_tm_homes); none before it enters play (20.2)."""
+        return _tm_homes(sid, self.gv) if self.in_play(sid) else ()
+
+    def home_keys(self, power, held=True):
+        """The home keys of a power now, Paris among France's; held: those it controls."""
+        return sorted(sid for sid in self.spaces if _tm_is_key(sid) and power in self.homes(sid)
+                      and (not held or self.controller(sid) == power))
 
     def player_of(self, power):
         if power in _TM_SPANISH:
@@ -667,6 +676,25 @@ def tm_independent_home(gv: Optional[dict], sid: str) -> bool:
     if sp.get("home") == "naples":
         return bool((gv or {}).get("naples_dissolved"))
     return "independent" in (sp.get("home"), sp.get("home2"))
+
+
+def _tm_homes(sid: str, gv: Optional[dict]) -> tuple:
+    """The powers whose home space sid is now (2.4: a split space serves either). From the
+    Nasrid surrender on, every space printed in the Nasrid colour, the keys too, is a
+    Castilian home space (22.1) and no longer a Nasrid one (what the Moriscos may still do
+    there is 20.1's own); Algiers is North African only after the Algiers Regency (20.2)."""
+    sp = _tm_board_def()["spaces"].get(sid) or {}
+    hs = tuple(h for h in (sp.get("home"), sp.get("home2")) if h)
+    if "nasrid" in hs and (gv or {}).get("nasrids_surrender"):
+        hs = ("castile",)
+    if sid == "algiers" and not (gv or {}).get("algiers_regency"):
+        hs = tuple(h for h in hs if h != "north_africa")
+    return hs
+
+
+def _tm_is_key(sid: str) -> bool:
+    """A key; Paris has "the same characteristics as a French home key" (20.7)."""
+    return sid == "paris" or (_tm_board_def()["spaces"].get(sid) or {}).get("type") == "key"
 
 
 def _tm_nasrid_home(sp: dict) -> bool:
@@ -1135,8 +1163,7 @@ def tm_power_statuses(b: _TmBoard, gv: dict) -> dict:
     out: dict = {}
 
     def home_keys(pw):
-        return [sid for sid, sp in b.spaces.items() if sp.get("type") == "key"
-                and pw in (sp.get("home"), sp.get("home2")) and b.in_play(sid)]
+        return b.home_keys(pw, held=False)
 
     for pw in ("castile", "aragon", "portugal", "north_africa"):
         keys = home_keys(pw)
@@ -1574,6 +1601,7 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
     gv["tm_winter_done_turn"] = turn
     # the units go home: the sieges end, but on the Canary Islands map (21.8)
     from .games.tm import sieges as _tm_sieges
+    stood = _tm_sieges.sieges(gv)
     gv, ended = _tm_sieges.winter(gv)
     _tm_save_gv(db, game, gv)
     if ended:
@@ -1581,17 +1609,48 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
     gv = dict(gv)
     # the decisions and the dice, in their order: castle/games/tm/winter.py (PR 10)
     from .games.tm import winter as _tmw
-    info, ms = _tmw.upkeep(gv, turn, lambda n: rng_for(db, game).dice(n, why="TM 18 Winter upkeep"))
+    info, ms = _tmw.upkeep(gv, turn, lambda n: rng_for(db, game).dice(n, why="TM 18 Winter upkeep"), sieges=stood)
     if len(info) > 1:
         gv["tm_markers"] = ms
         _tm_save_gv(db, game, gv)
-        if info.get("caravan"):         # 20.1: Moriscos left after the surrender, a caravan resource
-            muslim = next((p for p in game.players if p.faction == "muslim"), None)
-            if muslim is not None:
-                got, _sk = tm_draw_cp_resource(db, game, muslim, turn, user_id, user_name,
-                                               reason="Moriscos in winter (20.1)", deck_type="caravan")
-                info["caravan_drawn"] = got.card.name if got is not None else None
+        _tm_morisco_caravan(db, game, turn, info, user_id, user_name)
         _log(db, game.id, turn, user_id, user_name, "tm_winter_upkeep", info)
+
+
+def _tm_morisco_caravan(db: Session, game: models.CastleGame, turn: int, info: dict,
+                        user_id: Optional[int], user_name: str) -> None:
+    """20.1: Moriscos on the map after the surrender, a caravan resource for the Muslim."""
+    muslim = next((p for p in game.players if p.faction == "muslim"), None) if info.get("caravan") else None
+    if muslim is not None:
+        got, _sk = tm_draw_cp_resource(db, game, muslim, turn, user_id, user_name,
+                                       reason="Moriscos in winter (20.1)", deck_type="caravan")
+        info["caravan_drawn"] = got.card.name if got is not None else None
+
+
+def _tm_winter_step(db: Session, game: models.CastleGame, step: str,
+                    user_id: Optional[int], user_name: str) -> None:
+    """18: "in this order". 'orders': 18.2, the dice of the Military Orders, once the required
+    events are resolved; 'moriscos': the effects of 20.1 (18.6), once every land unit is home
+    and the replacements are placed. Each once a turn; one that did not run here is done as the
+    turn closes (_tm_winter_upkeep), as all were before."""
+    from .games.tm import winter as _tmw
+    gv = dict(game.game_variables or {})
+    turn = game.current_turn or 1
+    fn, mark = {"orders": (_tmw.orders_against_corsairs, _tmw.ORDERS_DONE),
+                "moriscos": (_tmw.morisco_effects, _tmw.MORISCOS_DONE)}[step]
+    if gv.get("tm_winter_started_turn") != turn or gv.get(mark) == turn or gv.get("tm_winter_done_turn") == turn \
+            or _tm_winter_event_open(gv):
+        return
+    if step == "moriscos" and (tm_replacements_pending(game) or any(
+            it["kind"] in ("plague", "disband", "home") and not it.get("done") for it in tm_resources_items(game))):
+        return
+    ms = [dict(m) for m in gv.get("tm_markers") or [] if isinstance(m, dict)]
+    info = fn(gv, turn, lambda n: rng_for(db, game).dice(n, why="TM 18 Winter upkeep"), ms)
+    gv["tm_markers"] = ms
+    _tm_save_gv(db, game, gv)
+    if info:
+        _tm_morisco_caravan(db, game, turn, info, user_id, user_name)
+        _log(db, game.id, turn, user_id, user_name, "tm_winter_upkeep", dict({"turn": turn}, **info))
 
 
 # ── TM 18.6: Winter replacements, asked of every player at once ─────────────
@@ -1604,6 +1663,15 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
 # answered the units are placed together, and the turn waits for that.
 _TM_PLAYER_POWERS = {"muslim": ("north_africa", "nasrid"), "portugal": ("portugal", "beltranejos"),
                      "spain": ("castile", "aragon"), "france": ("france", "catalonia")}
+
+
+def _tm_winter_room(b: "_TmBoard", player: str, sid: str) -> bool:
+    """Room for one more land unit in a fortified or strategic space in the Winter: four
+    and one of the player's at most (18.5)."""
+    d = _tm_board_def()
+    n = sum(int(m.get("v") or 1) for m in b.markers if m.get("kind") == "unit" and m.get("space") == sid
+            and (d["catalog"].get(m.get("ctype")) or {}).get("unit") != "ns" and b.player_of(_tm_unit_power(m, d)) == player)
+    return n < (4 if (d["spaces"].get(sid) or {}).get("type") == "fortified" else 1)
 
 
 def tm_replacement_options(game: models.CastleGame) -> dict:
@@ -1619,15 +1687,16 @@ def tm_replacement_options(game: models.CastleGame) -> dict:
             if pw in gone:
                 continue
             # Paris has "the same characteristics as a French home key" (20.7)
-            keys = [sid for sid, sp in d["spaces"].items() if (sp.get("type") == "key" or sid == "paris")
-                    and pw in (sp.get("home"), sp.get("home2"))
-                    and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest]
+            held = b.home_keys(pw)
+            keys = [sid for sid in held if sid not in unrest]
             if keys:
                 kinds = ["regular", "cavalry"] if pw == "nasrid" else ["regular"]
                 mine[pw] = {"spaces": sorted(keys), "kinds": kinds}
-            elif pw not in ("catalonia", "beltranejos", "nasrid"):
-                spots = [sid for sid, sp in d["spaces"].items() if tm_space_type(gv, sid) in ("fortified", "strategic")
-                         and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest]
+            elif not held and pw not in ("catalonia", "beltranejos", "nasrid"):
+                # the militia is for a power that has surrendered: no home key at all, not all in unrest (18.6)
+                spots = [sid for sid in d["spaces"] if tm_space_type(gv, sid) in ("fortified", "strategic")
+                         and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest
+                         and _tm_winter_room(b, pl, sid)]
                 if spots:
                     mine[pw] = {"spaces": sorted(spots), "kinds": ["militia"]}
         out[pl] = mine
@@ -1648,6 +1717,18 @@ def tm_replacements_pending(game: models.CastleGame) -> list:
     picks = rep.get("picks") if rep.get("turn") == turn else {}
     seated = {p.faction for p in game.players if p.faction in _TM_PLAYER_POWERS}
     return [pl for pl in _TM_PLAYER_POWERS if pl in seated and pl not in (picks or {})]
+
+
+def tm_replacements_too_soon(game: models.CastleGame, faction: str) -> Optional[str]:
+    """18: "complete the following actions in this order": why this player's replacements (18.6)
+    wait, or None once the Winter is under way and their 18.5 is done."""
+    turn = game.current_turn or 1
+    confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
+    if (game.game_variables or {}).get("tm_winter_started_turn") != turn and not all(p.passed_current_turn for p in confirmed):
+        return "The replacements (18.6) are for the Winter, once every player has passed"
+    due = next((it for it in tm_resources_items(game) if it["player"] == faction and not it.get("done")
+                and it["kind"] in ("plague", "disband", "home")), None)
+    return f"First: {due['label']}" if due else None
 
 
 def tm_replacements_submit(db: Session, game: models.CastleGame, faction: str, picks: dict,
@@ -1679,6 +1760,7 @@ def tm_replacements_submit(db: Session, game: models.CastleGame, faction: str, p
     _log(db, game.id, turn, user_id, user_name, "tm_replacement_chosen", {"faction": faction})
     if not tm_replacements_pending(game):
         _tm_place_replacements(db, game, turn, user_id, user_name)
+        _tm_winter_step(db, game, "moriscos", user_id, user_name)          # 18.6, then 18.7
     return dict((game.game_variables or {}).get("tm_replacements") or {})
 
 
@@ -1706,6 +1788,15 @@ def _tm_place_replacements(db: Session, game: models.CastleGame, turn: int,
                 continue
             ms.append(dict({"kind": "unit", "space": pick["space"], "ctype": ctype}, **unit))
             placed.append({"power": pname, "kind": pick["kind"], "space": name})
+    # 18.6: "The North African Alliance also receives a corsair in Algiers if he controls this space,
+    # the Algiers Regency event has been played, and an unbuilt corsair is available"
+    if gv.get("algiers_regency") and _TmBoard(game, turn).controller("algiers") == "north_africa":
+        from .games.tm import actions as _act
+        try:
+            _act._build({"tm_markers": ms}, "north_africa", "ns", "algiers", face="C")
+            placed.append({"power": "North Africa", "kind": "corsair", "space": "Algiers"})
+        except _act.Refused:
+            short.append("North Africa (Algiers)")
     gv["tm_markers"] = ms
     rep["done"] = True
     gv["tm_replacements"] = rep
@@ -1795,8 +1886,7 @@ def _tm_leader_home(b: _TmBoard, power: str) -> Optional[str]:
         if m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("power") == power:
             units[m.get("space")] = units.get(m.get("space"), 0) + int(m.get("v") or 0)
     spots = [(rank[sp.get("type")], -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
-             if sp.get("type") in rank and power in (sp.get("home"), sp.get("home2"))
-             and b.in_play(sid) and b.controller(sid) == power]
+             if sp.get("type") in rank and power in b.homes(sid) and b.controller(sid) == power]
     return min(spots)[2] if spots else None
 
 
@@ -2127,11 +2217,11 @@ def _ie_wake(db, game, player, user_id, user_name) -> None:
 # the `removed` pile they are auto-played-and-removed (no CP cost).
 TM_FORCED_CARDS_BY_TURN = {
     1: ["TM-015"],
-    2: ["TM-018", "TM-020", "TM-022"],
-    3: ["TM-026", "TM-027", "TM-030"],
-    4: ["TM-028", "TM-032", "TM-034", "TM-035"],
-    5: ["TM-038", "TM-040", "TM-033"],   # TM-033 = Algiers (interrupt)
-    6: ["TM-037", "TM-039"],
+    2: ["TM-022", "TM-018", "TM-020"],       # "in the order indicated" (18.1)
+    3: ["TM-027", "TM-026", "TM-030"],
+    4: ["TM-032", "TM-035", "TM-034", "TM-028"],
+    5: ["TM-038", "TM-025", "TM-040", "TM-033"],   # TM-025 = Boabdil, if his conditions hold; TM-033 = Algiers (interrupt)
+    6: ["TM-039", "TM-025", "TM-037"],
     7: [],
 }
 # TM-025 Boabdil: conditionally forced in T5/T6/T7 (player decides yes/no).
@@ -2518,12 +2608,24 @@ def _tm_face(m: dict) -> str:
     return m.get("face") or c.get("default_face") or ("S" if c.get("unit") == "ns" else "R")
 
 
+def _tm_winter_power(power: Optional[str], gv: Optional[dict]) -> Optional[str]:
+    """Whose units these are for where they stand and winter: the Ottoman regulars are North
+    Africa's (20.2), and after the surrender so are the Nasrid ones left ("treated as if they
+    were North African units for all purposes until eliminated", 22.1)."""
+    if power == "ottoman" or (power == "nasrid" and (gv or {}).get("nasrids_surrender")):
+        return "north_africa"
+    return power
+
+
 def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
     d = _tm_board_def()
-    led = {}
+    from .games.tm.spring import MULTI
+    led = {}                                # the powers an army leader there may command ("in a formation with a leader", 5.1)
     for m in b.markers:
-        if m.get("kind") == "leader":
-            led.setdefault(m.get("space"), set()).add(b.player_of((d["leaders"].get(m.get("id")) or {}).get("power")))
+        ld = d["leaders"].get(m.get("id")) or {} if m.get("kind") == "leader" else {}
+        if ld and not ld.get("naval"):
+            led.setdefault(m.get("space"), set()).update(
+                _tm_winter_power(q, b.gv) for q in {ld.get("power")} | MULTI.get(m.get("id"), set()))
     out = {}
     for m in b.markers:
         cat = d["catalog"].get(m.get("ctype")) or {}
@@ -2534,10 +2636,11 @@ def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
             continue
         sid = m.get("space")
         sp = d["spaces"].get(sid)
-        if not sp or sp.get("zone") == "Canarias" or pl in led.get(sid, set()):
+        pw = _tm_winter_power(pw, b.gv)
+        if not sp or sp.get("zone") == "Canarias" or pw in led.get(sid, set()):
             continue
-        hs = (sp.get("home"), sp.get("home2"))
-        if sp.get("type") == "key" and (pw in hs or (pw in _TM_SPANISH and any(h in _TM_SPANISH for h in hs))):
+        hs = b.homes(sid)
+        if _tm_is_key(sid) and (pw in hs or (pw in _TM_SPANISH and any(h in _TM_SPANISH for h in hs))):
             continue
         out[sid] = out.get(sid, 0) + int(m.get("v") or 1)
     return out
@@ -2636,8 +2739,8 @@ def tm_resources_items(game: models.CastleGame) -> list:
             continue
         key = f"plague:{pl}"
         exp = _tm_plague_exposure(b, pl)
-        if not exp and key not in st["done"] and key not in st["pending"]:
-            continue
+        if (not exp or f"home:{pl}" in st["done"]) and key not in st["done"] and key not in st["pending"]:
+            continue                                  # nothing to roll, or units that came home since (after 18.5)
         items.append({"key": key, "kind": "plague", "player": pl, "label": "Plague (18.5)", "exposure": exp,
                       "done": st["done"].get(key), "pending": st["pending"].get(key)})
     # 18.5 Disbanding militia
@@ -2646,7 +2749,7 @@ def tm_resources_items(game: models.CastleGame) -> list:
             continue
         key = f"disband:{pl}"
         elig = _tm_militia_eligible(b, pl)
-        if not elig and key not in st["done"] and key not in st["pending"]:
+        if (not elig or f"home:{pl}" in st["done"]) and key not in st["done"] and key not in st["pending"]:
             continue
         pend = st["pending"].get(key)
         if pend and int(pend.get("lost") or 0) > sum(elig.values()):
@@ -2825,7 +2928,7 @@ def tm_winter_home(db: Session, game: models.CastleGame, player: str, plan: dict
         rep = _wh.apply(DbPort(db, game, uid, uname), player, plan)
     except _wh.Refused as e:
         raise ValueError(str(e))
-    if rep["moves"] or rep["eliminated"] or rep["leaders"]:
+    if rep["moves"] or rep["eliminated"] or rep["leaders"] or rep.get("besiegers"):
         _log(db, game.id, game.current_turn or 1, uid, uname, "tm_winter_home", {"faction": player, **rep})
     return rep
 
@@ -2864,6 +2967,8 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         st["done"][key] = res
         _tm_res_save(db, game, st)
         _log(db, game.id, turn, uid, uname, "tm_winter_step_done", {"faction": item["player"], "label": item["label"]})
+        if item["kind"] == "home":
+            _tm_winter_step(db, game, "moriscos", uid, uname)      # the last turn has no replacements to wait for
         if item["kind"] == "fleet":
             _tm_auto_resources(db, game, uid, uname)
         return res
@@ -3173,9 +3278,6 @@ def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], u
     # 18.1 the forced events (TM-025 Boabdil's conditions are read from the map)
     algiers = False
     if gv.get("forced_events_applied_turn") != turn:
-        if turn in TM_BOABDIL_TURNS and gv.get("boabdil_last_decided_turn") != turn \
-                and not _tm_card_in_state(db, game, TM_BOABDIL_CARD, "removed"):
-            tm_boabdil_winter(db, game, turn, uid, uname)
         algiers = _tm_process_forced_cards(db, game, turn, uid, uname)
         gv = dict(game.game_variables or {})
         gv["forced_events_applied_turn"] = turn
@@ -3227,6 +3329,7 @@ def _tm_winter_event_open(gv: dict) -> Optional[str]:
 
 
 def _tm_winter_dice(db: Session, game: models.CastleGame, uid: Optional[int], uname: str) -> None:
+    _tm_winter_step(db, game, "orders", uid, uname)                 # 18.2, right after 18.1
     for it in tm_resources_items(game):
         if it["kind"] == "plague" and not it.get("done") and not it.get("pending"):
             tm_resources_roll(db, game, it["key"], {}, uid, uname, auto=True)
@@ -3337,7 +3440,7 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
             if mk.get("kind") == "unit" and (d["catalog"].get(mk.get("ctype")) or {}).get("power") == pw:
                 units[mk.get("space")] = units.get(mk.get("space"), 0) + int(mk.get("v") or 1)
         spots = sorted((rank.get(sp.get("type"), 4), -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
-                       if pw in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and b.controller(sid) == pw)
+                       if pw in b.homes(sid) and b.controller(sid) == pw)
         # never under siege, in Unrest or beside enemy units without asking
         from .games.tm.actions import _enemy_in
         g0 = game.game_variables or {}
@@ -8236,11 +8339,13 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
 
 def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str, user_id: Optional[int], user_name: str,
                 cp: Optional[int] = None, note: str = "", auto: bool = False, fleet: Optional[str] = None,
-                start: Optional[str] = None, arrive: Optional[str] = None, log: bool = True) -> Optional[dict]:
+                start: Optional[str] = None, arrive: Optional[str] = None, log: bool = True,
+                morisco: bool = False) -> Optional[dict]:
     """PR 9b: CP spent on an action, in the impulse of its player (games/tm/impulses.py):
     by the server for its own actions (auto), or as the player notes it. Warn mode.
     log=False when the caller writes its own fuller journal entry with the CP (the action
-    menu's tm_action): one line per action, not two (owner, 11 December 2026)."""
+    menu's tm_action): one line per action, not two (owner, 11 December 2026).
+    morisco: an action of the Moriscos, whose CP after the surrender are a resource's (20.1)."""
     if not tm_cp_open_for(db, game, faction) or faction not in ("muslim", "portugal", "spain", "france"):
         if not auto:
             raise ValueError("CP are spent in the Action Phase (or in your own Headline Event)")
@@ -8251,6 +8356,8 @@ def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str,
     st, entry, warnings = _imp.spend(gv.get("tm_impulse"), turn, faction, action, cp=cp, note=note, auto=auto,
                                      fleet=fleet, start=start, arrive=arrive)
     gv["tm_impulse"] = st
+    if morisco and gv.get("nasrids_surrender"):
+        gv = _imp.morisco_spend(gv, turn, entry.get("cp") or 0)
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
@@ -9857,8 +9964,15 @@ def _tm_process_forced_cards(
     if game.game_type_code != "tm":
         return False
     forced_list = TM_FORCED_CARDS_BY_TURN.get(old_turn, [])
+    if old_turn in TM_BOABDIL_TURNS and TM_BOABDIL_CARD not in forced_list:
+        forced_list = [TM_BOABDIL_CARD] + forced_list
     halted = False
     for natural_id in forced_list:
+        if natural_id == TM_BOABDIL_CARD:                # only if his conditions hold (read from the map)
+            if (game.game_variables or {}).get("boabdil_last_decided_turn") != old_turn \
+                    and not _tm_card_in_state(db, game, TM_BOABDIL_CARD, "removed"):
+                tm_boabdil_winter(db, game, old_turn, user_id, user_name)
+            continue
         inst = (
             db.query(models.CastleGameCardInstance)
             .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)

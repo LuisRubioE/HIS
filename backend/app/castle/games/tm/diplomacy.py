@@ -415,10 +415,8 @@ def _cap(st, lid):
 
 
 def home_keys(gv: dict, turn: int, power: str) -> list:
-    d = de._tm_board_def()
     b = _board(gv, turn)
-    keys = [sid for sid, sp in d["spaces"].items() if sp.get("type") == "key"
-            and power in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and b.controller(sid) == power]
+    keys = b.home_keys(power)
     best = de._tm_leader_home(b, power)      # key with most of his units first (8.1)
     if best in keys:
         keys = [best] + [k for k in keys if k != best]
@@ -581,7 +579,7 @@ def unrest_options(gv: dict, turn: int, power: str) -> list:
     b = _board(gv, turn)
     have = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "unrest"}
     return [sid for sid, sp in d["spaces"].items()
-            if power in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and sid not in have
+            if power in b.homes(sid) and sid not in have
             and sid != "paris"]                         # 21.7: Paris never has Unrest
 
 

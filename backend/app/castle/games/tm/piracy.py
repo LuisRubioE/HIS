@@ -98,18 +98,25 @@ def pirate_powers(player: str, power: Optional[str], turn: int) -> List[str]:
 
 
 def _navy(gv, player: str, power: Optional[str], turn: int) -> List[str]:
-    """pirate_powers and the active minors allied to them, whose ships are theirs (21.3)."""
-    return _of(gv, pirate_powers(player, power, turn))
+    """pirate_powers with the active minors allied to them, whose ships are theirs (21.3), and, after
+    the Nasrid surrender, the Muslim's two as one (22.1; naval.fleet)."""
+    if power is None:
+        return _of(gv, pirate_powers(player, None, turn))
+    return [q for q in _of(gv, player_powers(player)) if _navy_of(gv, turn, player, q) == power] \
+        or _of(gv, pirate_powers(player, power, turn))
+
+
+def _navy_of(gv, turn: int, player: str, q: str) -> str:
+    from . import impulses as IMP
+    return N.navy(gv, turn, player, [q]) or (IMP.NAVIES.get(player) or (player,))[0]
 
 
 def pirates_in(gv, turn, zone: str, player: str) -> Dict[str, Dict[str, dict]]:
     """{navy of the player: its ships in the zone}, who may pirate there."""
-    from . import impulses as IMP
     out: Dict[str, Dict[str, dict]] = {}
-    first = (IMP.NAVIES.get(player) or (player,))[0]
     for q, e in N.ships(gv, zone).items():
         if E.power_player(gv, q) == player:           # an allied minor's with its ally's (21.3)
-            out.setdefault(IMP.fleet_of(player, [E.major_of(gv, q)], turn) or first, {})[q] = e
+            out.setdefault(_navy_of(gv, turn, player, q), {})[q] = e
     return out
 
 
@@ -169,6 +176,13 @@ def note_event_zone(gv, turn, player: str, zone: str) -> dict:
     if gv.get("tm_winter_started_turn") != turn:
         return gv
     return dict(gv, **{WINTER_ZONES: {"turn": turn, "zones": event_zones(gv, turn, player) + [zone]}})
+
+
+def nasrid_alone(gv, zone: str, player: str) -> bool:
+    """The Nasrid corsair without a North African ship in the zone: after the surrender, an
+    action of the Moriscos (20.1)."""
+    mine = {q for q in N.ships(gv, zone) if E.power_player(gv, q) == player}
+    return mine == {"nasrid"}
 
 
 def limits(gv, turn, zone: str, player: str, event) -> List[dict]:
