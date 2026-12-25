@@ -172,8 +172,8 @@ def test_holy_war_with_both_powers_on_navarre_is_one_status_check():
     who = p["asks"]
     assert len(port.logged("tm_minor_dow_resolved")) == 1
     EV.answer(port, who, {"choice": ["intervene"]})
-    for q in ("nasrid", "north_africa"):
-        assert DIP.relation(port._gv, q, "navarre") == "war"
+    for q in ("nasrid", "north_africa"):                     # 21.2 step 5: the war is with Navarre's new ally
+        assert DIP.relation(port._gv, q, who) == "war" and DIP.relation(port._gv, q, "navarre") is None
 
 
 # ── B21: 6.2, a card played in a battle this turn is not taken back ──────────

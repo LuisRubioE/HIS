@@ -743,33 +743,22 @@ def reset_infl(gv, m: str) -> None:
     _entry(gv, m)["infl"] = dict(st["init"])
 
 
-def deactivate(gv, m: str, turn: int) -> dict:
-    """The minor loses its ally; its spaces held by that ally go back to it (21.6)."""
-    from types import SimpleNamespace
-    st = _mstate(gv, m)
-    prev = MN.ally_power(m, gv, st)
-    if m == "papacy":
-        gv["papacy_ally"] = "none"
-    else:
-        _entry(gv, m)["control"] = None
-    moved = []
-    if prev and gv.get("tm_board") and isinstance(gv.get("tm_markers"), list):
-        ms = gv["tm_markers"]
-        board = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
-        moved = MN.transfer_spaces(ms, board, de._tm_board_def(), m, prev, None)
-    return {"minor": _mname(m), "previous_ally": prev, "moved": moved}
+deactivate = MN.deactivate                 # 21.4, the one procedure (minors.py)
 
 
-def check(port, m: str, mode: str, resolver: Optional[str], pope: Optional[str] = None, adj=None) -> Optional[dict]:
+def check(port, m: str, mode: str, resolver: Optional[str], pope: Optional[str] = None, adj=None, keep=()) -> Optional[dict]:
     """A diplomatic status check (21.6) with the server's dice; None if the minor is already resolved."""
     gv = port.gv()
     if mode not in ("pope", "curia") and _mstate(gv, m)["resolved"]:
         port.log("tm_event", {"nid": "check", "minor": _mname(m), "skipped": "already resolved this turn"})
         return None
     gv2, j = MN.apply(gv, m, mode, resolver, pope, adj or {}, lambda n: port.roll(n, f"TM 21.6 diplomatic status of {_mname(m)}"),
-                      port.turn())
+                      port.turn(), keep)
     port.save_gv(gv2)
+    end = j.pop("borgia_end", None)
     port.log("tm_minor_resolved", j)
+    if end:                                                # 21.7: the Muslim lost the Papacy in this check
+        port.log("tm_borgia_papacy_end", dict(end, nid="TM-089" if mode == "curia" else None))
     return j
 
 
@@ -898,13 +887,13 @@ def _curia_begin(port, player):
                  text="After either option every Papal influence marker goes back to its starting box.")
 
 
-def _two_moves_form(port, winner: str, title: str) -> dict:
+def _two_moves_form(port, winner: str, title: str, among=ITALIAN) -> dict:
     """21.7: the winner of the Papacy's status check moves two influence markers (anybody's) one level
     up or down on the Italian minors; the Muslim does it while Rome is his."""
     gv = port.gv()
     b = _board(gv, port.turn())
     mover = "muslim" if b.player_of(b.controller("rome")) == "muslim" else winner
-    opts = _infl_move_opts(gv)
+    opts = _infl_move_opts(gv, among)
     return _form(title, [_pick("m1", "First move", opts, 0, 1), _pick("m2", "Second move", opts, 0, 1)],
                  text=f"{PNAME[winner]} won the Papacy's status check: move two influence markers (anybody's) one level up or down, "
                       "on any minor but Navarre and the Papacy (21.7).") | {"who": mover, "data": {"winner": winner, "step": "moves"}}
@@ -934,11 +923,6 @@ def _curia_finish(port, player, p, answers):
         if _wants(p, answers):
             port.log("tm_event", rep)
             j = check(port, "papacy", "curia", player)      # 21.7: the markers then go back to their boxes
-            gv = port.gv()
-            if BG.active(gv) and (j or {}).get("winner") not in (None, "muslim"):
-                r = BG.end(gv, port.turn(), "the Roman Curia")      # the Muslim loses the Papacy
-                port.save_gv(gv)
-                port.log("tm_borgia_papacy_end", dict(r, nid="TM-089"))
             winner = (j or {}).get("winner")
             return _two_moves_form(port, winner, "Roman Curia: two influence moves") if winner in PNAME else None
     else:
@@ -1061,9 +1045,9 @@ def _papal_spaces() -> List[str]:
     return [s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("home") == "papacy"]
 
 
-def _infl_move_opts(gv) -> list:
+def _infl_move_opts(gv, among=ITALIAN) -> list:
     out = []
-    for m in ITALIAN:
+    for m in among:
         st = _mstate(gv, m)
         for q in PLAYERS:
             if st["infl"][q] < 6:
@@ -1830,7 +1814,7 @@ def _otranto(port, player):
         rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), "otranto", others)]
     port.save_gv(gv)
     port.log("tm_event", rep)
-    check(port, "naples", "all", None)                   # 21.6 step 1a: all compete
+    check(port, "naples", "all", None, keep=("otranto",))     # 21.6 step 1a: all compete; Otranto stays as the card left it
     return None
 
 
@@ -1842,14 +1826,15 @@ def _cisneros(port, player):
         rep["note"] = "not playable: Isabella has not died"
         port.log("tm_event", rep)
         return None
-    gv["cisneros_regent"] = True              # 22.3: Oran and Béjaïa VP from now on
+    at_war = DIP.relation(gv, "spain", "north_africa") == "war"
+    gv["cisneros_regent"] = True              # 22.3: Oran and Béjaïa VP from now on; 20.5: the war for good
     moved = []
     for s in ("oran", "bejaia"):
         moved += displace(gv, port.turn(), s, _others_at(gv, s, SPANISH))      # ships too, war or no war before (20.5)
         _add_units(gv, s, "castile.order.1", 2)
         de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "castile")
     rep.update(units=["2 Order units in Oran", "2 Order units in Béjaïa"] + ["displaced: " + x for x in moved], control=["Oran", "Béjaïa"])
-    if DIP.relation(gv, "spain", "north_africa") != "war":
+    if not at_war:
         DIP._set_relation(gv, "spain", "north_africa", "war")
         rep["war"] = "Spain and North Africa now at war"
         # allies until now, they may share spaces (the owner's ruling, 19 Dec 2026, as 9.4 Intervention)
@@ -3271,13 +3256,15 @@ def _ferrante_apply(port, player, refuse: bool = False):
     rep["units"].append(f"{sum(int(m.get('v') or 1) for m in gone)} Neapolitan units removed")
     others = [s for s, x in d["spaces"].items() if x.get("home") == "naples" and s not in ("naples", "otranto")]
     for s in others:
-        foreign = [q for q in E.land_at(gv, s) if q not in ("naples", "independent")]
+        foreign = sorted({E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")}
+                         - {"naples", "independent", None})                # the squadrons in port too
         rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), s, foreign)]
     _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "control" and m.get("space") in others)]
     # the cases, by who held the city of Naples
     holder = b.player_of(naples_ctrl)
     if holder and refuse:                                # they leave Naples: Case Three
-        theirs = [q for q in E.land_at(gv, "naples") if E.player_of(q) == holder]
+        theirs = sorted({E._power(m) for m in _ms(gv) if m.get("space") == "naples" and m.get("kind") in ("unit", "leader")
+                         and E.player_of(E._power(m)) == holder})          # "move all their units from Naples"
         rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), "naples", theirs)]
         _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "control" and m.get("space") == "naples")]
         rep["note"] = f"{PNAME[holder]} refuses the war and leaves Naples"
@@ -4246,13 +4233,13 @@ def _dipmov_finish(port, player, p, answers):
     m = _chosen(answers, _field(p, "minor"))[0]
     gv = port.gv()
     rep = {"nid": "TM-072", "player": player, "deactivated": [deactivate(gv, m, port.turn())]}
-    if player in MN.LINES[m]["act"]:
-        from types import SimpleNamespace
-        new = MN.control_power(m, player)
-        _entry(gv, m)["control"] = new
-        b = de._TmBoard(SimpleNamespace(game_variables=gv), port.turn())
-        moved = MN.transfer_spaces(gv["tm_markers"], b, de._tm_board_def(), m, None, new)
-        rep["note"] = f"{_mname(m)} now allied to {PNAME[player]}" + (f" ({', '.join(moved)})" if moved else "")
+    from .ov_war import venice_barred
+    if player in MN.LINES[m]["act"] and not venice_barred(gv, m, player):
+        on = MN.activate(gv, m, MN.control_power(m, player), port.turn(), MN.LINES[m]["act"])
+        _entry(gv, m)["resolved"] = True                  # 21.2: a direct alignment resolves it for the turn
+        rep["note"] = f"{_mname(m)} now allied to {PNAME[player]}" + (f" ({', '.join(on['moved'])})" if on["moved"] else "")
+        if on.get("displaced"):
+            rep["displaced"] = on["displaced"]
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -5041,17 +5028,10 @@ REGISTRY.update({
 
 # ── completing the partial cards: free declarations of war, the discard pile ─
 
-def _tordesillas_in_force(gv) -> bool:
-    from .alcacovas import tordesillas_in_force
-    return tordesillas_in_force(gv)
-
-
 def war_targets(gv, turn: int, player: str, majors_only: bool = True, only=None) -> list:
     """The declarations this player may make now (diplomacy.dow_options, 9.4), as options "by|target"."""
-    from types import SimpleNamespace
-    port = SimpleNamespace(gv=gv, turn=turn, tordesillas_played=lambda: _tordesillas_in_force(gv))
     out = []
-    for o in DIP.dow_options(port, player):
+    for o in DIP.event_dow_options(gv, turn, player):
         if o["cost"] is None or (majors_only and o["minor"]) or (only and o["target"] not in only):
             continue
         out.append({"value": f"{o['by']}|{o['target']}", "label": f"{DIP.NAMES.get(o['by'], o['by'])} on {DIP.NAMES.get(o['target'], o['target'])}"})
@@ -5069,6 +5049,9 @@ def free_war(port, player: str, value: str, card: str) -> dict:
         infl[player] = 0
         e["infl"] = infl
         e["banned"] = sorted(set(e.get("banned") or []) | {player})
+    other = DIP.muslim_other(gv, by, tgt)
+    if other:                                              # 9.4, special case a): asked to the Muslim
+        MN.ask(gv, {"kind": "join", "player": "muslim", "by": other, "target": by})
     port.save_gv(gv)
     port.log("tm_dow", {"faction": player, "wars": [{"by": DIP.NAMES.get(by, by), "target": DIP.NAMES.get(tgt, tgt)}], "cost": 0,
                         "paid": [], "war_preparations": False, "free": card})
@@ -5121,10 +5104,8 @@ def _intervene_finish(port, p, answers) -> None:
     yes = _chosen(answers, _field(p, "choice"))[0] == "intervene"
     gv, moved, displaced = port.gv(), [], []
     if yes:
-        gv, moved, displaced = DIP.intervention(gv, port.turn(), m, winner, dt["by"])
-        if dt.get("also"):                 # Holy War declared with both Muslim powers (9.4 b)
-            gv, more, d2 = DIP.intervention(gv, port.turn(), m, winner, dt["also"])
-            moved, displaced = moved + more, displaced + d2
+        # also: Holy War declared with both Muslim powers (9.4 b)
+        gv, moved, displaced = DIP.intervention(gv, port.turn(), m, winner, dt["by"], dt.get("also"))
     _entry(gv, m)["resolved"] = True
     port.save_gv(gv)
     port.log("tm_minor_intervention", {"faction": winner, "minor": DIP.NAMES[m], "intervene": yes,
@@ -5132,6 +5113,118 @@ def _intervene_finish(port, p, answers) -> None:
                                        "spaces": moved,
                                        **({"displaced": displaced} if displaced else {})})
     return None
+
+
+# the choices 9.4 and 21.2 leave to a player in the middle of something else (minors.ask):
+# the free war of a power at war with a minor just activated, and the Muslim's other power
+# in a war declared by an event. Asked here, one by one, when the panel is free.
+def _dipl_ask_begin(port, player):
+    gv = port.gv()
+    todo = list(gv.get(MN.ASKS) or [])
+    if not todo:
+        return None
+    it = todo.pop(next((i for i, x in enumerate(todo) if x.get("player") == player), 0))
+    gv[MN.ASKS] = todo
+    by, tgt = it["by"], it["target"]
+    names = DIP.NAMES.get(by, by), DIP.NAMES.get(tgt, tgt)
+    yes_no = lambda yes, no: [{"value": "yes", "label": yes}, {"value": "no", "label": no}]
+    if it["kind"] == "join":
+        port.save_gv(gv)
+        if DIP.relation(gv, by, tgt) in ("war", "allied"):
+            return None
+        return _form("Declaration of war (9.4)", [_pick("war", f"{names[1]} declared war on one of your powers", yes_no(
+            f"Bring {names[0]} into the war too, for free", f"Leave {names[0]} out of it"))]) | {"who": it["player"], "data": {"ask": it}}
+    m = it["minor"]
+    if DIP.relation(gv, by, tgt) == "war" or MN.ally_power(m, gv, _mstate(gv, m)) != tgt:
+        port.save_gv(gv)                                   # at war already, or the minor's ally changed meanwhile
+        return None
+    if not DIP.may_declare(gv, port.turn(), by, tgt):
+        return _dipl_ask_stay_out(port, gv, it)
+    port.save_gv(gv)
+    return _form(f"{_mname(m)} activated (21.2)", [_pick("war", f"{names[0]} was at war with {_mname(m)}, now allied to {names[1]}", yes_no(
+        f"Declare war on {names[1]} for free", f"No war: the units of {names[0]} leave the spaces {_mname(m)} controlled (12.5)"))]) \
+        | {"who": it["player"], "data": {"ask": it}}
+
+
+def _dipl_ask_stay_out(port, gv, it) -> None:
+    out = MN.leave_spaces(gv, port.turn(), it["by"], it.get("spaces") or [])
+    port.save_gv(gv)
+    port.log("tm_event", {"nid": MN.ASK_NID, "player": it["player"], "note": f"no war on {DIP.NAMES.get(it['target'], it['target'])}",
+                          **({"displaced": out} if out else {})})
+    return None
+
+
+def _dipl_ask_finish(port, player, p, answers):
+    it = p["data"]["ask"]
+    yes = _chosen(answers, _field(p, "war"))[0] == "yes"
+    gv = port.gv()
+    if it["kind"] == "join":
+        if yes:
+            DIP._set_relation(gv, it["by"], it["target"], "war")
+            port.save_gv(gv)
+        port.log("tm_dow_muslim_join", {"faction": "muslim", "join": yes, "power": DIP.NAMES[it["by"]], "against": DIP.NAMES[it["target"]]})
+        return None
+    if yes:
+        free_war(port, it["player"], f"{it['by']}|{it['target']}", MN.ASK_NAME)
+        return None
+    return _dipl_ask_stay_out(port, gv, it)
+
+
+# 21.7, Enemy of Islam: the Muslim takes Rome (rome.py queues it): every minor power's status
+# checked in random order, all competing (as with the Sultanate of Fez) and the Muslim's
+# markers at 0; those already resolved this turn from their starting boxes.
+ROME_CHECKS = "21.7/rome"
+ROME_CHECKS_NAME = "The Muslim takes Rome"
+_ROME_TODO = "tm_rome_checks"
+
+
+def _rome_checks_begin(port, player):
+    gv = port.gv()
+    todo = [m for m in MN.MINORS if not (m == "naples" and gv.get("naples_dissolved"))]
+    todo = list(getattr(port, "shuffled", lambda items, why: items)(todo, "TM 21.7 the Muslim takes Rome: the order of the minor powers"))
+    for m in todo:
+        st = _mstate(gv, m)
+        e = _entry(gv, m)
+        e["infl"] = dict(st["init"] if st["resolved"] else st["infl"], muslim=0)
+        e["resolved"] = False
+    gv[_ROME_TODO] = todo
+    port.save_gv(gv)
+    return _rome_checks_next(port)
+
+
+def _rome_checks_next(port):
+    while True:
+        gv = port.gv()
+        todo = list(gv.get(_ROME_TODO) or [])
+        if not todo:
+            gv.pop(_ROME_TODO, None)
+            port.save_gv(gv)
+            return None
+        m = todo.pop(0)
+        gv[_ROME_TODO] = todo
+        port.save_gv(gv)
+        j = check(port, m, "curia" if m == "papacy" else "all", None)      # the Papacy's markers then go to their boxes
+        if m != "papacy" or not j:
+            continue
+        gv = port.gv()
+        gv["papacy_ally_exile"] = MN.papacy_ally(gv)       # the Pope is in exile, with the ally of this check
+        port.save_gv(gv)
+        left = [x for x in todo if x in ITALIAN]
+        if left:                                           # its winner's two influence moves, where they still count
+            return _two_moves_form(port, j["winner"], "The Muslim takes Rome: two influence moves", left)
+
+
+def _rome_checks_finish(port, player, p, answers):
+    _two_moves_finish(port, ROME_CHECKS, p, answers)
+    return _rome_checks_next(port)
+
+
+HANDLERS[ROME_CHECKS] = H(_rome_checks_begin, _rome_checks_finish)
+REGISTRY[ROME_CHECKS] = _e("auto", "The status of every minor power checked in random order (21.7), and the influence moves of the "
+                                   "Papacy's check.")
+HANDLERS[MN.ASK_NID] = H(_dipl_ask_begin, _dipl_ask_finish)
+REGISTRY[MN.ASK_NID] = _e("auto", "The free declaration of war of a power at war with a minor just activated (21.2), and the Muslim's "
+                                  "other power in a war declared by an event (9.4).")
 
 
 def _war_field(gv, turn, player, majors_only=True, only=None, label="Declare war for free on (optional)"):
@@ -5261,6 +5354,7 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
     d = de._tm_board_def()
     b = _board(gv, turn)
     out = []
+    papal_ally = MN.papacy_ally(gv)
     for m in [m for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader")]:
         p = E._power(m)
         if p not in powers:
@@ -5270,7 +5364,10 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
         pl = E.player_of(E.major_of(gv, p))
 
         def own(x, p=p, pl=pl):
-            return b.controller(x) == ("nasrid" if p == "morisco" else p) or (pl == "spain" and b.player_of(b.controller(x)) == "spain")
+            c = b.controller(x)
+            if p == "papacy" and papal_ally and d["spaces"][x].get("home") == p and b.player_of(c) == papal_ally:
+                return True                            # 21.7: the Papal homes carry the ally's markers
+            return c == ("nasrid" if p == "morisco" else p) or (pl == "spain" and b.player_of(b.controller(x)) == "spain")
 
         def mine(x, p=p, pl=pl):
             return own(x) or (pl is not None and b.player_of(b.controller(x)) == pl)
@@ -5619,6 +5716,20 @@ def _set_form(p: dict, form: dict) -> None:
 
 def asks(p: dict) -> Optional[str]:
     return (p or {}).get("asks") or (p or {}).get("player")
+
+
+OWN_QUEUE = (MN.ASK_NID, ROME_CHECKS)      # what CASTLE itself queues outside an event
+
+
+def pump(port) -> None:
+    """What was left for the panel outside any event (minors.ask, rome.py), once nothing waits there."""
+    gv = port.gv()
+    q = list(gv.get("tm_event_queue") or [])
+    if pending(gv) or not q or (q[0] or {}).get("nid") not in OWN_QUEUE:
+        return
+    nxt = q.pop(0)
+    port.save_gv(dict(gv, tm_event_queue=q))
+    _run(port, nxt["nid"], nxt["name"], nxt["player"], nxt.get("headline", False))
 
 
 def _done(port, p: dict) -> None:

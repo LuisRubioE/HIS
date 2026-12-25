@@ -8,9 +8,9 @@ the war with the Papacy over, five regulars and a squadron restored), and the
 Papacy becomes the conqueror's ally.
 
 The Muslim takes Rome: every Christian major power is at war, for good, with
-both Muslim powers; the Papacy's influence markers go back to their starting
-boxes; the Christian ally of the Papacy is its ally in exile (the 5 VP are
-tm_vp's Allah is Great)."""
+both Muslim powers; every minor power's status is checked, the Papacy's too
+(events.py, ROME_CHECKS, queued here); the Christian ally of the Papacy is its
+ally in exile (the 5 VP are tm_vp's Allah is Great)."""
 from typing import List, Tuple
 
 from ... import deck_engine as de
@@ -59,11 +59,10 @@ def _christian_conquest(gv: dict, turn: int, pl: str):
             de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "papacy")
             rep["returned"].append(s)
     rep.update(EV._papal_succession(gv, turn, held, at_war))
-    # the Papacy allied with the conqueror
-    gv["papacy_ally"] = pl
-    ms = gv["tm_markers"]
-    rep["moved"] = MN.transfer_spaces(ms, _board(gv, turn), de._tm_board_def(), "papacy", None, MN.MAIN_POWER[pl])
-    gv["tm_markers"] = ms
+    # the Papacy allied with the conqueror (21.2)
+    on = MN.activate(gv, "papacy", MN.MAIN_POWER[pl], turn, ())
+    rep["moved"] = on["moved"]
+    rep["displaced"] = list(rep.get("displaced") or []) + (on.get("displaced") or [])
     return gv, [("tm_rome_conquered", rep)]
 
 
@@ -83,5 +82,6 @@ def _muslim_conquest(gv: dict, turn: int):
                 DIP._set_relation(gv, q, mu, "war")
                 wars.append(f"{q}-{mu}")
     gv["tm_muslim_perpetual_war"] = True
-    EV.reset_infl(gv, "papacy")
+    gv["tm_event_queue"] = list(gv.get("tm_event_queue") or []) + [
+        {"nid": EV.ROME_CHECKS, "name": EV.ROME_CHECKS_NAME, "player": "muslim", "headline": False}]
     return gv, [("tm_rome_muslim", {"turn": turn, "exile": exile, "wars": wars})]

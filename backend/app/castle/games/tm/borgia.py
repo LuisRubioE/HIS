@@ -114,8 +114,8 @@ def take(gv, turn: int) -> Dict:
     return rep
 
 
-def _vp_space(gv, sid: str, sp: dict) -> bool:
-    return sp.get("type") in ("key", "strategic", "fortified") or any(
+def _vp_space(gv, sid: str) -> bool:
+    return de.tm_space_type(gv, sid) in ("key", "strategic", "fortified") or any(
         m.get("kind") == "status" and m.get("type") == "fortress" and m.get("space") == sid for m in E._ms(gv))
 
 
@@ -127,13 +127,11 @@ def end(gv, turn: int, why: str) -> Dict:
     homes = set(_homes())
     b = E.board(gv, turn)
     held = [s for s, sp in d["spaces"].items() if s not in homes and sp.get("zone") in VP_ZONES
-            and b.controller(s) == "papacy" and _vp_space(gv, s, sp)]
+            and b.controller(s) == "papacy" and _vp_space(gv, s)]
     rep = {"why": why, "vp": len(held), "vp_spaces": [mv.place_name(s) for s in held], "displaced": [], "returned": [], "restored": []}
     if held:
         de._tm_add_vp(gv, "muslim", [{"type": "vp_borgia_papacy", "label": f"Papal spaces when the Muslim's Papacy ended (Turn {turn})",
                                       "vp": len(held)}])
-    for s in sorted({m.get("space") for m in E._ms(gv) if m.get("kind") == "unit" and E._power(m) == "papacy"} - homes - {None}):
-        rep["displaced"] += displace(gv, turn, s, ["papacy"])
     ms = gv["tm_markers"]
     initial = [m for m in d.get("initial") or [] if isinstance(m, dict) and m.get("kind") == "unit"]
     for m in [m for m in ms if isinstance(m, dict) and m.get("kind") == "control" and m.get("power") == "papacy"]:
@@ -143,12 +141,16 @@ def end(gv, turn: int, why: str) -> Dict:
         home = (d["spaces"].get(s) or {}).get("home") or "independent"
         de._tm_set_control(ms, d, s, home)
         rep["returned"].append(mv.place_name(s))
-        if home in DIP.MINORS and not DIP.minors(gv)[home].get("control"):      # an inactive minor
+        if home in DIP.MINORS and not DIP.minors(gv)[home].get("control") \
+                and not (home == "naples" and gv.get("naples_dissolved")):      # an inactive minor
             back = [dict(u) for u in initial if u.get("space") == s and E._power(u) == home]
             if back:
                 ms.extend(back)
                 n = sum(int(u.get("v") or 1) for u in back)
                 rep["restored"].append(f"{n} {(d['powers'].get(home) or {}).get('name', home)} unit(s) in {mv.place_name(s)}")
+    # the Papal units, once the markers are off: to the Papal home spaces, not to a space they lose
+    for s in sorted({m.get("space") for m in E._ms(gv) if m.get("kind") == "unit" and E._power(m) == "papacy"} - homes - {None}):
+        rep["displaced"] += displace(gv, turn, s, ["papacy"])
     for q in CHRISTIAN:
         if DIP.relation(gv, q, "papacy") == "war":
             DIP._set_relation(gv, q, "papacy", None)

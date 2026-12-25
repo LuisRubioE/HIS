@@ -1749,9 +1749,13 @@ def tm_resolve_minor(
     roll = lambda n: rng.dice(n, why=f"TM 21.6 diplomatic status of {name}")
     new_gv, res = tm_minors.apply(gv, data.minor, data.mode, data.resolver, data.pope, adj, roll,
                                   game.current_turn or 1)
+    end = res.pop("borgia_end", None)
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
                      "tm_minor_resolved", res)
+    if end:                               # 21.7: the Muslim lost the Papacy he held through Borgia
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                         "tm_borgia_papacy_end", end)
     db.commit()
     return res
 

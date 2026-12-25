@@ -419,7 +419,7 @@ def propose(
         if game.game_type_code != "tm":
             raise HTTPException(400, "Binding terms are for Tanto Monta only")
         frm, to = data.from_faction.strip().lower(), data.to_faction.strip().lower()
-        terms = _tm_check(game, frm, to, data.terms)
+        terms = _tm_check(db, game, frm, to, data.terms)
         gv = game.game_variables or {}
         bind = "Binding: " + "; ".join(TD.describe(gv, t) for t in terms) + "."
         text = (text + " | " + bind) if text else bind
@@ -479,9 +479,11 @@ def _carry_out(db, game, user, pid, frm: str, to: str, terms: list) -> None:
     store.log(db, game, user, "tm_deal_carried_out", dict(rep, proposal_id=pid, from_faction=frm, to_faction=to))
 
 
-def _tm_check(game, frm: str, to: str, terms: list, why: str = "") -> list:
+def _tm_check(db, game, frm: str, to: str, terms: list, why: str = "") -> list:
+    from ..games.tm.deals_db import DealPort
     try:
-        return TD.check(game.game_variables or {}, game.current_turn or 1, frm, to, terms)
+        return TD.check(game.game_variables or {}, game.current_turn or 1, frm, to, terms,
+                        DealPort(db, game, None, "").can_give)
     except TD.Refused as e:
         raise HTTPException(400, why + str(e))
 
@@ -524,7 +526,7 @@ def respond(
     row = next((p for p in phase.proposals if p.id == proposal_id), None)
     if terms and row is not None and row.status == "pending":
         # 9.1: every agreement must still be possible when it is confirmed
-        _tm_check(game, row.from_faction, row.to_faction, terms,
+        _tm_check(db, game, row.from_faction, row.to_faction, terms,
                   "This deal can no longer be carried out, so it can only be declined: ")
 
         def after(state):

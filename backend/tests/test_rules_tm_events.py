@@ -1260,7 +1260,8 @@ def test_the_prince_on_a_minor_rolls_its_status_and_the_winner_intervenes():
     gv = port._gv
     st = MN.minor_state(gv, "venice", de._tm_board_def()["powers"])
     assert st["control"] == "north_africa" and st["resolved"] and "spain" in st["banned"]
-    assert DIP.relation(gv, "spain", "venice") == "war" and DIP.relation(gv, "north_africa", "spain") == "war"
+    # 21.2 step 5: no At War marker stays in the column of a minor with an ally; the war is its ally's
+    assert DIP.relation(gv, "spain", "venice") is None and DIP.relation(gv, "north_africa", "spain") == "war"
     b = E.board(gv, 1)
     assert all(b.controller(s) == "north_africa" for s in _venice_spaces() if s in port.logged("tm_minor_intervention")[0]["spaces"]
                or de._tm_board_def()["spaces"][s]["name"] in port.logged("tm_minor_intervention")[0]["spaces"])

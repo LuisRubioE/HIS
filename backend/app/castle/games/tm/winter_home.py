@@ -341,7 +341,6 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
         groups.setdefault((m["space"], q), []).append(m)
     out = []
     for (sid, q), units in sorted(groups.items()):
-        sp = _sp(sid)
         lds = [l for l in _leaders_at(gv, sid, player) if _leader_ok(l, q)]
         lids = tuple(l["id"] for l in lds)
         n = E.n_units(units)
@@ -363,7 +362,7 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
         extra = special_stay(gv, q, sid, lds)
         if extra:
             status, stay = ("may", max(stay, extra))
-        elif status == "must" and sp.get("type") == "strategic" and (own or _strategic_other(gv, turn, q, sid)):
+        elif status == "must" and de.tm_space_type(gv, sid) == "strategic" and (own or _strategic_other(gv, turn, q, sid)):
             stay = 1
         # the nearest fortified spaces the power holds (each with room for 4)
         targets = set()

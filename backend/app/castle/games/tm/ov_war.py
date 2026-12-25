@@ -127,8 +127,9 @@ def setup(port, player: str) -> dict:
     st = MN.minor_state(gv, "venice", _d()["powers"])
     if E.player_of(MN.ally_power("venice", gv, st)) == "muslim":
         from .events import deactivate
-        deactivate(gv, "venice", port.turn())
+        off = deactivate(gv, "venice", port.turn())
         rep["venice_deactivated"] = True
+        rep.update({k: off[k] for k in ("displaced", "returned") if off.get(k)})
     gv["tm_ov_war"] = {"active": True, "player": player, "kemal_back": barbarossa, "since_turn": port.turn()}
     port.save_gv(gv)
     rep["venice_by"] = venice_by(gv)

@@ -36,6 +36,11 @@ class DbPort:
             self._rng = rng_for(self.db, self.game)
         return self._rng.dice(n, why=why)
 
+    def shuffled(self, items: list, why: str) -> list:
+        if self._rng is None:
+            self._rng = rng_for(self.db, self.game)
+        return self._rng.shuffled(items, why=why)
+
     def impulses(self, faction: str) -> int:
         """The player's impulses this turn so far: cards played and passes (no
         impulse is tracked until PR 9; this is the stand-in 15.1 needs)."""

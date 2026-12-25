@@ -26,6 +26,10 @@ class DealPort(DbPort):
         # 9.1: Home cards and the Papal Bull are ignored when drawing at random from a hand
         return [i for i in rows if not i.card.is_home_card and i.card.card_natural_id != PAPAL_BULL]
 
+    def can_give(self, faction: str, resources: bool) -> int:
+        """How many cards (Home cards and the Papal Bull aside) or resources it could give now."""
+        return len(self._pick(faction, resources))
+
     def random_give(self, frm: str, to: str, resources: bool, n: int) -> int:
         dest = self._player(to)
         if dest is None:

@@ -649,6 +649,24 @@ class _TmBoard:
 # Principality surrenders to the Spanish, and its effects are applied here.
 _TM_CAT_PAIR_SPACES = {"perpignan", "ceret", "gerona", "palamos", "tarragona"}
 _TM_SHAPE = {"key": "square", "strategic": "triangle"}
+_TM_NAPLES_LATE_STRATEGIC = ("gaeta", "cerignola", "garigliano")
+
+
+def tm_space_type(gv: Optional[dict], sid: str) -> Optional[str]:
+    """A space's type now: until the Death of Ferrante of Naples, the kingdom's strategic
+    spaces are "considered simple unfortified (circular) spaces" (21.7)."""
+    if sid in _TM_NAPLES_LATE_STRATEGIC and not (gv or {}).get("naples_dissolved"):
+        return "simple"
+    return (_tm_board_def()["spaces"].get(sid) or {}).get("type")
+
+
+def tm_independent_home(gv: Optional[dict], sid: str) -> bool:
+    """Whether a space is an independent one by itself now, whoever holds it: the kingdom of
+    Naples' spaces only once Ferrante has died (21.7); before, they are a minor power's."""
+    sp = _tm_board_def()["spaces"].get(sid) or {}
+    if sp.get("home") == "naples":
+        return bool((gv or {}).get("naples_dissolved"))
+    return "independent" in (sp.get("home"), sp.get("home2"))
 
 
 def _tm_nasrid_home(sp: dict) -> bool:
@@ -1185,6 +1203,10 @@ def tm_watch_treaties(db: Session, game: models.CastleGame, user_id: Optional[in
     if not gv.get("muley_hacen_zahara") and _tm_at_war(ms, "spain", "nasrid"):
         _log(db, game.id, turn, user_id, user_name, "tm_war_before_zahara", {})
         tm_activate_toggle(db, game, "muley_hacen_zahara", "TM-022", user_id, user_name)
+        if gv.get("tm_rome_muslim_turn") is not None:    # 9.4: Rome in Muslim hands plays the card: its event too
+            from .games.tm import events as _tev
+            from .games.tm.events_db import EventPort as _EvPort
+            _tev.forced(_EvPort(db, game, user_id, user_name), "TM-022", "Muley Hacén Seizes Zahara")
     gv = dict(game.game_variables or {})
     if gv.get("peace_alcacovas") and _tm_at_war(ms, "portugal", "spain"):
         gv["peace_alcacovas"] = False
@@ -1245,6 +1267,10 @@ def tm_watch_map(db: Session, game: models.CastleGame, user_id: Optional[int] = 
     tm_watch_power_status(db, game, user_id, user_name)
     tm_watch_treaties(db, game, user_id, user_name)
     tm_watch_autowin(db, game, user_id, user_name)
+    if (game.game_variables or {}).get("tm_event_queue"):      # the choices of 21.2 and 9.4, and Rome's checks (21.7)
+        from .games.tm import events as _tev
+        from .games.tm.events_db import EventPort as _EvPort
+        _tev.pump(_EvPort(db, game, user_id, user_name))
 
 
 def tm_peace_signed_cleanup(db: Session, game: models.CastleGame,
@@ -1600,7 +1626,7 @@ def tm_replacement_options(game: models.CastleGame) -> dict:
                 kinds = ["regular", "cavalry"] if pw == "nasrid" else ["regular"]
                 mine[pw] = {"spaces": sorted(keys), "kinds": kinds}
             elif pw not in ("catalonia", "beltranejos", "nasrid"):
-                spots = [sid for sid, sp in d["spaces"].items() if sp.get("type") in ("fortified", "strategic")
+                spots = [sid for sid, sp in d["spaces"].items() if tm_space_type(gv, sid) in ("fortified", "strategic")
                          and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest]
                 if spots:
                     mine[pw] = {"spaces": sorted(spots), "kinds": ["militia"]}

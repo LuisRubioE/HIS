@@ -117,6 +117,21 @@ def zahara_war(gv: dict, a: str, b: str) -> bool:
     return bool((gv or {}).get("muley_hacen_zahara")) and "nasrid" in (a, b) and bool({a, b} & {"spain", "castile", "aragon"})
 
 
+def permanent_war(gv: dict, a: str, b: str) -> bool:
+    """The wars no agreement ends, for the rest of the game: the Nasrids and Spain since Zahara
+    (9.4, 20.1); Spain and North Africa since Cardinal Cisneros Regent (20.5); every Christian
+    major power and the Muslim ones since the Muslim took Rome (21.7). Read from the events' own
+    flags, in the games where they already happened too."""
+    gv = gv or {}
+    if zahara_war(gv, a, b):
+        return True
+    x, y = ("spain" if p in ("castile", "aragon") else p for p in (a, b))
+    if gv.get("cisneros_regent") and {x, y} == {"spain", "north_africa"}:
+        return True
+    muslim = {x, y} & {"nasrid", "north_africa"}
+    return bool(gv.get("tm_muslim_perpetual_war")) and len(muslim) == 1 and bool({x, y} & {"spain", "france", "portugal"})
+
+
 def player_of(power: str) -> Optional[str]:
     if power in ("nasrid", "north_africa"):
         return "muslim"
@@ -164,7 +179,7 @@ def minors(gv: dict) -> dict:
 
 def relation(gv: dict, a: str, b: str) -> Optional[str]:
     """'war', 'allied' or None between a major and another power."""
-    if zahara_war(gv, a, b):
+    if permanent_war(gv, a, b):
         return "war"
     if b in MINORS or a in MINORS:
         maj, mn = (a, b) if b in MINORS else (b, a)
@@ -226,9 +241,12 @@ def _alc_in_force(gv: dict, turn: int) -> bool:
     return in_force(gv, turn)
 
 
-def dow_options(port: Port, player: str) -> list:
+def dow_options(port: Port, player: str, segment: bool = True) -> list:
     """Every declaration this player's powers may make now, with its cost, and
-    the ones he may not, with the reason."""
+    the ones he may not, with the reason. segment False: outside the War Segment
+    (an event, the activation of a minor), where only 9.4's "restrictions at all
+    times" apply: not the peace made this Diplomacy Phase, North Africa's Turns 2
+    and 3, nor France's three treaties ("in the declarations of war phase", 20.7)."""
     gv = port.gv or {}
     turn = port.turn
     start = gv.get("tm_dip_start") if (gv.get("tm_dip_start") or {}).get("turn") == turn else None
@@ -256,23 +274,50 @@ def dow_options(port: Port, player: str) -> list:
                 why = f"allied to {NAMES.get(mins[tgt]['control'], mins[tgt]['control'])}: declare war on that power instead"
             elif tgt in MINORS and mins[tgt].get("resolved"):
                 why = "already resolved this turn"
-            elif start and _key(by, tgt) in start.get("war", []):
+            elif segment and start and _key(by, tgt) in start.get("war", []):
                 why = "peace was made with it in this Diplomacy Phase"
             elif {by, tgt} == {"portugal", "spain"} and _alc_in_force(gv, turn):
                 why = f"the Peace of Alcaçovas binds Portugal and Spain until the end of Turn {int(gv['alcacovas_turn']) + 1} (20.4)"
-            elif tgt == "spain" and by == "north_africa" and (not gv.get("muley_hacen_zahara") or turn in (2, 3)):
+            elif tgt == "spain" and by == "north_africa" and (not gv.get("muley_hacen_zahara") or segment and turn in (2, 3)):
                 why = "not before Muley Hacen Seizes Zahara, nor on Turns 2 and 3"
             elif tgt == "navarre":
                 me = mins["navarre"]["infl"].get(player, 0)
                 if not any(mins["navarre"]["infl"].get(p, 0) - me >= 2 for p in ORDER if p != player):
                     why = "only with your influence two levels below another player's"
-            elif by == "france" and tgt in ("genoa", "florence", "venice") and not (
+            elif segment and by == "france" and tgt in ("genoa", "florence", "venice") and not (
                     flags_fr.get("etaples") and flags_fr.get("senlis") and gv.get("treaty_barcelona")):
                 why = "France needs the three treaties (Etaples, Barcelona, Senlis)"
             cost = None if why else _cost(port, by, tgt)
             out.append({"by": by, "target": tgt, "cost": cost, "why_not": why,
                         "minor": tgt in MINORS})
     return out
+
+
+def event_dow_options(gv: dict, turn: int, player: str) -> list:
+    """The declarations of war outside the War Segment (9.4, "at all times")."""
+    from .alcacovas import tordesillas_in_force
+    port = SimpleNamespace(gv=gv, turn=turn, tordesillas_played=lambda: tordesillas_in_force(gv))
+    return dow_options(port, player, segment=False)
+
+
+def may_declare(gv: dict, turn: int, by: str, tgt: str) -> bool:
+    """9.4: this power may declare war on that one outside the War Segment."""
+    return any(o["by"] == by and o["target"] == tgt and o["cost"] is not None
+               for o in event_dow_options(gv, turn, player_of(by)))
+
+
+def muslim_other(gv: dict, by: str, tgt: str) -> Optional[str]:
+    """9.4, special case a): the other Muslim power, which may enter for free the war `by` has just
+    declared on `tgt`; None if it may not. Not with an ally of the declarer: 9.4 never lets a power
+    declare war on its ally, and the case does not say "even if they were allied" (the owner's
+    ruling, 19 Dec 2026)."""
+    if tgt not in ("nasrid", "north_africa") or player_of(by) == "muslim":
+        return None
+    other = "nasrid" if tgt == "north_africa" else "north_africa"
+    if other in powers_of(gv, "muslim") and relation(gv, by, other) not in ("war", "allied") \
+            and cost_raw(by, other) not in ("NA", "ALLIED", "WAR"):
+        return other
+    return None
 
 
 # ── state ───────────────────────────────────────────────────────────────────
@@ -637,14 +682,14 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
     # 9.4 step 4: "the order of resolution is chosen by the active player": the order he declared them in
     w["queue"] = list(dict.fromkeys(dc["target"] for dc in decls if dc["target"] in MINORS))
     w["declarer"] = player
-    w["by_of"] = {t: b for b, t in seen}
+    w["by_of"], w["also"] = {}, {}                    # both Muslim powers on Navarre: one check, two declarers (9.4)
+    for dc in decls:
+        if w["by_of"].setdefault(dc["target"], dc["by"]) != dc["by"]:
+            w["also"][dc["target"]] = dc["by"]
     if muslim_hit and player != "muslim":
-        other = "nasrid" if muslim_hit[0] == "north_africa" else "north_africa"
         dclr = w["by_of"][muslim_hit[0]]
-        # not with an ally of the declarer: 9.4 never lets a power declare war on its ally, and
-        # special case a) does not say "even if they were allied" (the owner's ruling, 19 Dec 2026)
-        if other in powers_of(port.gv, "muslim") and relation(port.gv, dclr, other) not in ("war", "allied") \
-                and cost_raw(dclr, other) not in ("NA", "ALLIED", "WAR"):
+        other = muslim_other(port.gv, dclr, muslim_hit[0])
+        if other:
             w["step"] = "muslim_join"
             w["cur"] = {"declarer_power": dclr, "other": other}
             _save(port, st)
@@ -696,16 +741,23 @@ def _next_minor(port: Port, st, uid, uname):
         if venice_barred(port.gv, m, winner):             # 20.9: no Muslim alliance with Venice during the war
             _resolved(port, m)
             port.log(uid, uname, "tm_minor_intervention", {"faction": winner, "minor": NAMES[m], "intervene": False,
-                                                           "against": NAMES[w["by_of"][m]], "spaces": [], "barred": True})
+                                                           "against": _against(w["by_of"][m], (w.get("also") or {}).get(m)),
+                                                           "spaces": [], "barred": True})
             continue
         w["step"] = "intervene"
         w["cur"] = {"minor": m, "winner": winner, "rolls": rolls, "declarer_power": w["by_of"][m]}
+        if (w.get("also") or {}).get(m):
+            w["cur"]["also"] = w["also"][m]
         _save(port, st)
         return
     w["done"].append(w["declarer"])
     w["idx"] += 1
     w["step"], w["cur"], w["declarer"] = "declare", None, None
     _advance(port, st, uid, uname)
+
+
+def _against(by: str, also: Optional[str] = None) -> str:
+    return " and ".join(NAMES[q] for q in (by, also) if q)
 
 
 def _resolved(port: Port, m):
@@ -718,35 +770,26 @@ def _resolved(port: Port, m):
     port.save_gv(gv)
 
 
-def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: str):
-    """9.4 step 4, Intervention: the minor becomes the winner's ally, at war with the power
-    that declared war on it, and its own spaces pass to its new ally (as the Minor Powers
-    tab does); where units of the winner and of the declarer share a space, those not in a
-    space their power controls are displaced (12.5, events.separate_at_war). (new gv, the
-    names of the spaces moved, the displacement lines). Used by the War Segment and by the
-    events that declare war on a minor for free (events.py)."""
-    import copy as _copy
-    d = de._tm_board_def()
-    power = MINOR_LINES[m].get("muslim", "north_africa") if player == "muslim" else MAIN_POWER[player]
-    b = _board(gv_now, turn)                   # the map as it stands, before this change
-    gv = dict(gv_now or {})
-    mins = dict(gv.get("tm_minors") or {})
-    mv = dict(mins.get(m) or {})
-    mv["control"] = power
-    mins[m] = mv
-    gv["tm_minors"] = mins
-    _set_relation(gv, power, declarer_power, "war")
-    ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)]
-    moved = []
-    for sid, sp in d["spaces"].items():
-        if b.controller(sid) == m and (sp.get("home") == m or any(
-                x.get("kind") == "control" and x.get("space") == sid and x.get("power") == m for x in ms)):
-            de._tm_set_control(ms, d, sid, power)
-            moved.append(sp.get("name", sid))
-    gv["tm_markers"] = _copy.deepcopy(ms)       # the displacement moves markers: not the caller's
+def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: str, also: Optional[str] = None):
+    """9.4 step 4, Intervention: the minor becomes the winner's ally (21.2, minors.activate), at
+    war with the power that declared war on it, and with the other Muslim power if it did too
+    (also); where units of the winner and of a declarer share a space, those not in a space
+    their power controls are displaced (12.5, events.separate_at_war). (new gv, the names of
+    the spaces moved, the displacement lines). Used by the War Segment and by the events that
+    declare war on a minor for free (events.py)."""
     from . import events as EV
-    displaced = EV.separate_at_war(gv, turn, power, declarer_power)
-    return gv, moved, displaced
+    from . import minors as MN
+    gv = dict(gv_now or {})
+    power = MN.control_power(m, player)
+    declarers = [q for q in (declarer_power, also) if q]
+    for q in declarers:
+        _set_relation(gv, power, q, "war")
+    who = {player_of(q) for q in declarers}
+    rep = MN.activate(gv, m, power, turn, [p for p in MINOR_LINES[m]["act"] if p not in who])
+    displaced = list(rep.get("displaced") or [])
+    for q in declarers:
+        displaced += EV.separate_at_war(gv, turn, power, q)
+    return gv, rep["moved"], displaced
 
 
 def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
@@ -758,11 +801,12 @@ def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
     m = cur["minor"]
     moved, displaced = [], []
     if yes:
-        gv, moved, displaced = intervention(port.gv, port.turn, m, player, cur["declarer_power"])
+        gv, moved, displaced = intervention(port.gv, port.turn, m, player, cur["declarer_power"], cur.get("also"))
         port.save_gv(gv)
     _resolved(port, m)
     port.log(uid, uname, "tm_minor_intervention", {
-        "faction": player, "minor": NAMES[m], "intervene": yes, "against": NAMES[cur["declarer_power"]],
+        "faction": player, "minor": NAMES[m], "intervene": yes,
+        "against": _against(cur["declarer_power"], cur.get("also")),
         "spaces": moved, **({"displaced": displaced} if displaced else {})})
     w["step"], w["cur"] = "declare", None
     _next_minor(port, st, uid, uname)

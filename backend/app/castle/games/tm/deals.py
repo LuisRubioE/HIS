@@ -51,7 +51,6 @@ The rules work on game_variables; what they need from the game goes through a
 port: gv(), save_gv(gv), turn(), random_give(frm, to, resources, n) -> int.
 """
 import copy
-from types import SimpleNamespace
 from typing import List, Optional
 
 from ... import deck_engine as de
@@ -109,7 +108,7 @@ def leader_spaces(gv: dict, turn: int, power: str) -> list:
     d = de._tm_board_def()
     b = DIP._board(gv, turn)
     return [sid for sid, sp in d["spaces"].items() if power in (sp.get("home"), sp.get("home2"))
-            and sp.get("type") in ("fortified", "strategic") and b.in_play(sid) and b.controller(sid) == power]
+            and de.tm_space_type(gv, sid) in ("fortified", "strategic") and b.in_play(sid) and b.controller(sid) == power]
 
 
 PS = {"portugal", "spain"}
@@ -187,7 +186,7 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
         if k == "peace":
             if rel != "war":
                 raise Refused(f"{_name(a)} and {_name(b)} are not at war")
-            if DIP.cost_raw(a, b) == "WAR" or DIP.zahara_war(gv, a, b):
+            if DIP.cost_raw(a, b) == "WAR" or DIP.permanent_war(gv, a, b):
                 raise Refused(f"The war between {_name(a)} and {_name(b)} never ends")
             if {a, b} == PS and _first_war(gv):
                 if turn < 3:
@@ -199,7 +198,7 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
                     ms.append({"kind": "piece", "type": "war_at_sea", "space": "dip.portugal.spain", "src": "alcacovas"})
             DIP._set_relation(gv, a, b, None)
             return
-        if DIP.zahara_war(gv, a, b):
+        if DIP.permanent_war(gv, a, b):
             raise Refused(f"The war between {_name(a)} and {_name(b)} never ends")
         if rel == "war":
             raise Refused(f"{_name(a)} and {_name(b)} are at war: make the peace first in this deal (9.2)")
@@ -440,7 +439,7 @@ def yield_problem(gv: dict, turn: int, sid: str, f: str, r: str) -> Optional[str
         return None                                                   # b)
     if "aragon" in homes and pair == {"spain", "france"}:
         return None                                                   # c)
-    if "independent" in homes and not ally:
+    if de.tm_independent_home(gv, sid) and not ally:
         return None                                                   # d)
     if sp.get("zone") == "Navarre" and pair == {"spain", "france"}:
         return None                                                   # e)
@@ -618,9 +617,11 @@ def _ship(gv, frm, to, t) -> None:
         m.pop(k, None)
 
 
-def check(gv: dict, turn: int, frm: str, to: str, terms: list) -> list:
+def check(gv: dict, turn: int, frm: str, to: str, terms: list, have=None) -> list:
     """The terms, normalised, if every one is possible now (in order, each on
-    the state the ones before it leave); else Refused."""
+    the state the ones before it leave); else Refused. have(player, resources):
+    how many cards or resources that player could give now (9.1: "Each agreement
+    ... must be possible at the time it is declared")."""
     if not isinstance(terms, list) or len(terms) > 12:
         raise Refused("Up to twelve agreements in a deal")
     g = copy.deepcopy(gv or {})
@@ -630,6 +631,11 @@ def check(gv: dict, turn: int, frm: str, to: str, terms: list) -> list:
         t = _norm(t)
         _check_one(g, turn, frm, to, t, book)
         out.append(t)
+    for kind in ("cards", "resources") if have else ():
+        for f in PLAYERS:
+            n = sum(t["n"] for t in out if t["kind"] == kind and t["from"] == f)
+            if n and have(f, kind == "resources") < n:
+                raise Refused(f"{_name(f)} does not have {n} {kind} to give (9.1)")
     return out
 
 
@@ -646,20 +652,16 @@ def _papacy_off(gv: dict, turn: int, player: str) -> Optional[str]:
     player deactivates it."""
     if MN.papacy_ally(gv) != player:
         return None
-    gv["papacy_ally"] = "none"
-    if gv.get("tm_board") and isinstance(gv.get("tm_markers"), list):
-        ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
-        board = de._TmBoard(SimpleNamespace(game_variables=gv), turn)
-        MN.transfer_spaces(ms, board, de._tm_board_def(), "papacy", MN.MAIN_POWER[player], None)
-        gv["tm_markers"] = ms
-    return f"the Papacy is no longer allied to {_name(player)} (9.2)"
+    rep = MN.deactivate(gv, "papacy", turn)                # 21.4
+    moved = (rep.get("displaced") or []) + (rep.get("returned") or [])
+    return f"the Papacy is no longer allied to {_name(player)} (9.2)" + (f"; displaced (12.5): {'; '.join(moved)}" if moved else "")
 
 
 def apply(port, frm: str, to: str, terms: list) -> dict:
     """Carry out a deal confirmed: checked again, then each term in order."""
     turn = port.turn()
     gv = copy.deepcopy(port.gv())
-    terms = check(gv, turn, frm, to, terms)
+    terms = check(gv, turn, frm, to, terms, getattr(port, "can_give", None))
     book = _book(gv, turn)
     done, notes, later = [], [], []
     alcacovas = papacy_lost = False

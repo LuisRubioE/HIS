@@ -398,14 +398,13 @@ def init(port, st: dict) -> dict:
     dpow = [q for q in defs if not E._besieged(gv, st["to"], q)]
     st = dict(st)
     sid = st["to"]
-    spc = de._tm_board_def()["spaces"].get(sid) or {}
     ctrl = E.board(gv, st["turn"]).controller(sid)
     dplayers = _players_of(gv, dpow)
     # 14 step 3: a strategic space "controlled by the defender", who is a player: any of his powers holds it
     held = ctrl in dpow or E.power_player(gv, ctrl) in dplayers
     st["battle"] = {"att": {"player": st["mover"], "powers": list(st["powers"])},
                     "def": {"players": dplayers, "powers": dpow},
-                    "strategic": spc.get("type") == "strategic" and held,
+                    "strategic": de.tm_space_type(gv, sid) == "strategic" and held,
                     "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                     "di": 0, "roll": None, "notes": []}
     relief = relief_of(gv, st)

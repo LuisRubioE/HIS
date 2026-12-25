@@ -173,8 +173,12 @@ def _papal_friendly(game, a: str, b: str) -> bool:
 
 def _papal_war(game, a: str, b: str) -> bool:
     from . import borgia as BG
+    q = b if a == "papacy" else a
     gv = game.game_variables or {}
-    q = major_of(gv, b if a == "papacy" else a)
+    if BG.active(gv) and q in dip.MINORS:
+        # 21.7: at war with every power on the map; an inactive Navarre is the one they leave alone
+        return q != "navarre" or bool(dip.minors(gv)["navarre"].get("control"))
+    q = major_of(gv, q)
     if q == "papacy" or not _player_of(q):
         return False
     if BG.active(gv) or q in MUSLIM_POWERS:

@@ -379,7 +379,7 @@ def control_powers(gv, turn: int, player: str, sid: str) -> List[str]:
     has = lambda s: [q for q, f in E.land_at(gv, s).items() if E.power_player(gv, q) == player and f["units"]]
     sp = _d()["spaces"].get(sid) or {}
     here = has(sid)
-    if not here and sp.get("type") == "simple":
+    if not here and de.tm_space_type(gv, sid) == "simple":
         here = [q for n in E.neighbours(sid, passes=False) for q in has(n)]
     c = E.board(gv, turn).controller(sid)
     if not here:
@@ -587,7 +587,8 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
         out = []
         pw = powers_of(gv, player)
         for s, sp in _d()["spaces"].items():
-            if sp.get("type") not in ("simple", "strategic") or s == "paris":
+            typ = de.tm_space_type(gv, s)
+            if typ not in ("simple", "strategic") or s == "paris":
                 continue                                # 21.7: Paris is France's, unconquerable
             if E.fortified(gv, s) or not b.in_play(s):
                 continue                                # 12.2: a fortress built there; 2.4: Tlemcen before Turn 4
@@ -609,14 +610,14 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             if any(E.power_player(gv, q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
                 continue
             here = _land_units(gv, s, player)
-            if sp.get("type") == "strategic" and not here:
+            if typ == "strategic" and not here:
                 continue
-            if sp.get("type") == "simple" and not here and not _adjacent_presence(gv, s, player):
+            if typ == "simple" and not here and not _adjacent_presence(gv, s, player):
                 continue
             gain = control_powers(gv, turn, player, s)
             if not gain:
                 continue
-            out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if sp.get("type") == "strategic" else ""),
+            out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if typ == "strategic" else ""),
                         **({"powers": [{"value": q, "label": mv.power_name(q)} for q in gain]} if len(gain) > 1 else {})})
         return sorted(out, key=_by_name)
     if action == "unrest":

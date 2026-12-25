@@ -9698,6 +9698,7 @@ async function renderTmDiplomacySegments(game) {
       const legal = w.options.filter(o => o.cost != null), no = w.options.filter(o => o.cost == null);
       h += `<div class="text-sm"><strong>Your declarations of war</strong></div>
         ${legal.length ? legal.map((o, i) => `<label class="tm-resp-row"><input type="checkbox" class="tmd-dow" data-by="${o.by}" data-t="${o.target}" data-c="${o.cost}"> ${esc(nm(o.by))} → <strong>${esc(nm(o.target))}</strong>${o.minor ? ' <span class="text-xs text-muted">(minor)</span>' : ''} · ${o.cost} CP</label>`).join('') : '<p class="text-sm text-muted">None possible.</p>'}
+        ${legal.filter(o => o.minor).length > 1 ? '<p class="text-xs text-muted">Minor powers are resolved in the order you tick them (9.4).</p>' : ''}
         ${no.length ? `<details class="text-xs" style="margin:.25rem 0"><summary>Not possible (${no.length})</summary>${no.map(o => `<div>${esc(nm(o.by))} → ${esc(nm(o.target))}: ${esc(o.why_not)}</div>`).join('')}</details>` : ''}
         <div class="text-sm" style="margin-top:.35rem"><strong>Pay with</strong> <span class="text-xs text-muted">(cost <span class="tmd-cost">0</span> CP · chosen <span class="tmd-paid">0</span> CP)</span></div>
         ${(w.pay_cards || []).map(c => `<label class="tm-resp-row"><input type="checkbox" class="tmd-pay" value="${c.id}" data-cp="${c.cp}" data-wp="${c.war_prep ? 1 : 0}"> ${esc(c.name)} · ${c.cp} CP${c.resource ? ' <span class="text-xs text-muted">(resource)</span>' : ''}${c.war_prep ? ' <span class="text-xs">(pays every war)</span>' : ''}</label>`).join('') || '<p class="text-xs text-muted">No card can pay.</p>'}
@@ -9708,7 +9709,7 @@ async function renderTmDiplomacySegments(game) {
     } else if (w.step === 'intervene') {
       const c = w.cur, rolls = (c.rolls || []).map(r => `${esc(nm(r.faction))} ${r.die}+${r.infl}=${r.total}`).join(' · ');
       h += `<p class="text-sm">War on <strong>${esc(nm(c.minor))}</strong>: ${rolls}. <strong>${esc(nm(c.winner))}</strong> wins.</p>`
-        + (c.winner === me ? `<p class="text-sm">Intervene (${esc(nm(c.minor))} becomes your ally and you are at war with ${esc(nm(c.declarer_power))}), or leave it isolated?</p>
+        + (c.winner === me ? `<p class="text-sm">Intervene (${esc(nm(c.minor))} becomes your ally and you are at war with ${esc(nm(c.declarer_power))}${c.also ? ` and ${esc(nm(c.also))}` : ''}), or leave it isolated?</p>
           <button class="btn-primary btn-sm tmd-int" data-y="1">Intervene</button> <button class="btn-secondary btn-sm tmd-int" data-y="0">Leave it isolated</button>` : `<p class="text-sm text-muted">Waiting for ${esc(nm(c.winner))}'s choice.</p>`);
     } else h += `<p class="text-sm text-muted">Waiting for ${esc(nm(w.current))} to declare.</p>`;
   }
@@ -9744,8 +9745,10 @@ async function renderTmDiplomacySegments(game) {
     if (p) p.textContent = wp ? 'all (War Preparations)' : paid;
   };
   sec.querySelectorAll('.tmd-dow, .tmd-pay').forEach(x => x.addEventListener('change', recalc));
+  let ticks = 0;                          // 9.4 step 4: the declarer chooses the order: the one he ticks them in
+  sec.querySelectorAll('.tmd-dow').forEach(x => x.addEventListener('change', () => { x.dataset.n = ++ticks; }));
   qs('.tmd-declare', sec)?.addEventListener('click', async () => {
-    const decls = [...sec.querySelectorAll('.tmd-dow:checked')].map(x => ({ by: x.dataset.by, target: x.dataset.t }));
+    const decls = [...sec.querySelectorAll('.tmd-dow:checked')].sort((a, b) => (+a.dataset.n || 0) - (+b.dataset.n || 0)).map(x => ({ by: x.dataset.by, target: x.dataset.t }));
     if (!decls.length) return err({ message: 'Tick at least one declaration, or press "No declarations".' });
     recalc();
     const pays = [...sec.querySelectorAll('.tmd-pay:checked')];
@@ -10901,7 +10904,7 @@ function _formatLogEntryText(e) {
     case 'tm_vp_atlantic': return `⭐ Portugal holds every port from Tangier to Agadir (Turn ${d.turn}): Atlantic Coast Supremacy, +3 VP until a peace with the Muslim (22.3)`;
     case 'tm_vp_atlantic_lost': return `⭐ Portugal and the Muslim are at peace again: Atlantic Coast Supremacy lost, −3 VP (22.3)`;
     case 'tm_rome_conquered': return `🏛 ${f(d.by)} takes <strong>Rome</strong> while at war with the Papacy (21.7): the Papacy becomes its ally after the Succession steps${Object.keys(d.papal_vp || {}).length ? `; ${Object.entries(d.papal_vp).map(([q, n]) => `${f(q)} +${n} VP for giving back Rome or Ravenna`).join(', ')}` : ''}${(d.displaced || []).length ? `; displaced: ${esc(d.displaced.map(x => typeof x === 'string' ? x : (x.text || x.space || '')).join(', '))}` : ''}`;
-    case 'tm_rome_muslim': return `☪ The Muslim takes <strong>Rome</strong> (21.7, 20.2): every Christian power is at war, for good, with both Muslim powers; the Papacy's influence markers back to their starting boxes${d.exile ? `; ${f(d.exile)} is the Papacy's ally in exile` : ''}`;
+    case 'tm_rome_muslim': return `☪ The Muslim takes <strong>Rome</strong> (21.7, 20.2): every Christian power is at war, for good, with both Muslim powers; every minor power's diplomatic status is checked, in random order${d.exile ? `; ${f(d.exile)} is the Papacy's ally in exile` : ''}`;
     case 'tm_alcacovas_signed': {
       const parts = ['the war between Portugal and Spain is over (peace binding this turn and the next; the War at Sea goes on as long)'];
       if ((d.displaced || []).length) parts.push(`Portugal and the Beltranejos part ways, units displaced: ${esc(d.displaced.join('; '))}`);
@@ -11140,7 +11143,10 @@ function _formatLogEntryText(e) {
       if (d.barred) return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} wins: Venice leaves its ally, but during the Ottoman-Venetian War it cannot ally with the Muslim (20.9), so it stays inactive. Ally → ${d.ally ? pn(d.ally) : 'NONE'}.`
         + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
       return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
-        + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
+        + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '')
+        + ((d.displaced || []).length ? ` Displaced (12.5): ${d.displaced.map(esc).join('; ')}.` : '')
+        + ((d.returned || []).length ? ` Its units go home (21.4): ${d.returned.map(esc).join('; ')}.` : '')
+        + ((d.wars_ended || []).length ? ` Its war with ${d.wars_ended.map(esc).join(' and ')} is over (21.2).` : '');
     }
     case 'tm_engage_start': case 'tm_engage_card': case 'tm_engage_intercept': case 'tm_engage_enter': case 'tm_engage_avoid':
     case 'tm_engage_pursuit': case 'tm_engage_losses': case 'tm_engage_withdraw': case 'tm_engage_withdrawn': case 'tm_engage_end':
@@ -11349,7 +11355,9 @@ function _formatLogEntryText(e) {
       const parts = [];
       if (d.skipped) return `🕊 ${esc(d.minor)}: no status check (${esc(d.skipped)})`;
       if ((d.infl || []).length) parts.push('influence ' + d.infl.map(c => `${esc(c.minor)} ${factionTag(c.player)} ${c.from}→${c.to}`).join(', '));
-      if ((d.deactivated || []).length) parts.push('deactivated ' + d.deactivated.map(x => esc(x.minor) + ((x.moved || []).length ? ` (${x.moved.map(esc).join(', ')} back to it)` : '')).join(', '));
+      if ((d.deactivated || []).length) parts.push('deactivated ' + d.deactivated.map(x => esc(x.minor) + ((x.moved || []).length ? ` (${x.moved.map(esc).join(', ')} back to it)` : '')
+        + ((x.displaced || []).length ? `; displaced: ${x.displaced.map(esc).join('; ')}` : '')
+        + ((x.returned || []).length ? `; its units go home: ${x.returned.map(esc).join('; ')}` : '')).join(', '));
       if (Array.isArray(d.returned) && d.returned.length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
       if ((d.displaced || []).length) parts.push(`displaced: ${d.displaced.map(esc).join(', ')}`);
       if (d.eliminated) parts.push(`eliminated: ${esc(d.eliminated)}`);
@@ -11411,7 +11419,7 @@ function _formatLogEntryText(e) {
         : d.result === 'beaten' ? `🦅 Maximilian is beaten at ${esc(d.place)}: his whole formation leaves the map`
         : `🦅 Maximilian has too few units left to besiege ${esc(d.place)}: his formation leaves the map`;
     case 'tm_ov_war_start':
-      return `⚓ The Ottoman-Venetian War begins (20.9): a Venetian and a Spanish squadron with the Great Captain against three Ottoman squadrons with Kemal Reis; ${f(d.venice_by)} fights the Venetian one${d.venice_deactivated ? ' (Venice, the Muslim\'s ally, is deactivated)' : ''}`;
+      return `⚓ The Ottoman-Venetian War begins (20.9): a Venetian and a Spanish squadron with the Great Captain against three Ottoman squadrons with Kemal Reis; ${f(d.venice_by)} fights the Venetian one${d.venice_deactivated ? ' (Venice, the Muslim\'s ally, is deactivated)' : ''}${(d.displaced || []).length ? `; displaced: ${d.displaced.map(esc).join('; ')}` : ''}${(d.returned || []).length ? `; its units go home: ${d.returned.map(esc).join('; ')}` : ''}`;
     case 'tm_ov_war_round': {
       const c = d.christian || {}, m = d.muslim || {};
       return `⚓ Ottoman-Venetian War, ${f(d.player)} fights${d.first ? ' (the free first round)' : ''}: Christians ${(c.dice || []).join(' ')} → ${c.hits} hit${c.hits === 1 ? '' : 's'}${c.great_captain ? ` (Great Captain ${c.great_captain} ${c.great_captain === 1 ? 'die' : 'dice'})` : ''} · Muslims ${(m.dice || []).join(' ')} → ${m.hits}; ${d.ottoman_sunk} Ottoman sunk, ${d.christian_sunk} Christian sunk${(d.christian_lost || []).length ? ` (${d.christian_lost.map(esc).join(', ')})` : ''}`;
