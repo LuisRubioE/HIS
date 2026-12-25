@@ -112,7 +112,7 @@ def test_powers_a_4_one_roll_a_turn_for_each_wedding(new_game, admin_api, db):
                 if x.action_data.get("action") == "wedding"]
     game = _get(db, gid)
     game.current_turn = 4                                            # the next turn, before its phase as today
-    game.game_variables = dict(game.game_variables, tm_weddings=dict(game.game_variables["tm_weddings"], dead=[], deathTurns=[]))
+    game.game_variables = dict(game.game_variables, tm_weddings={"dowry": {"isabella": 1}, "rolled": {"isabella": 3}})   # whoever the Death Table took
     db.commit()
     assert say().status_code == 200
     r = say()

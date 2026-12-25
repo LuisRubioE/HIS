@@ -245,7 +245,7 @@ def cartography_naos(gv: dict, player: str, zone: str) -> List[str]:
 def escorts_in(gv: dict, player: str, zone: str) -> int:
     from . import engagement as E
     return sum(1 for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "unit"
-               and m.get("space") == zone and E.player_of(E._power(m)) == player)
+               and m.get("space") == zone and E.power_player(gv, E._power(m)) == player)
 
 
 def cartography_roll(gv: dict, player: str, zone: str, nid: Optional[str], roll2, flags: dict) -> Tuple[dict, dict]:

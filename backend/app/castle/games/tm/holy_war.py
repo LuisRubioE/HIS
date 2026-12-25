@@ -38,14 +38,14 @@ def active(gv, turn: int) -> bool:
     return bool(imp and imp.get("player") == MUSLIM and (imp.get("grants") or {}).get(GRANT))
 
 
-def _sides(st: dict):
+def _sides(gv, st: dict):
     """(the Muslim's powers, the opposing powers) of the combat, or None if the Muslim is not in it."""
     b = (st or {}).get("battle") or {}
     att, dfn = b.get("att") or {}, b.get("def") or {}
     if att.get("player") == MUSLIM:
         return list(att.get("powers") or []), list(dfn.get("powers") or [])
     if MUSLIM in (dfn.get("players") or []):
-        mine = [q for q in dfn.get("powers") or [] if E.player_of(q) == MUSLIM]
+        mine = [q for q in dfn.get("powers") or [] if E.power_player(gv, q) == MUSLIM]
         return mine, list(att.get("powers") or [])
     return None
 
@@ -58,7 +58,7 @@ def _units(gv, sid: str, powers) -> List[dict]:
 def offer(gv, turn: int) -> Optional[Dict]:
     """What the Muslim may trade now, for the page: space, his units, the opposing ones; None if nothing."""
     st = gv.get("tm_engagement") or {}
-    sides = _sides(st)
+    sides = _sides(gv, st)
     if not active(gv, turn) or not sides or st.get(GRANT) or st.get("turn") != turn or st.get("step") in DURING:
         return None
     sid = st.get("to")
@@ -76,7 +76,7 @@ def offer(gv, turn: int) -> Optional[Dict]:
 def trade(gv, turn: int, own: str, theirs: str) -> Dict:
     """In place on gv: one of the Muslim's units for one opposing unit of the same type. Raises E.Refused."""
     st = gv.get("tm_engagement") or {}
-    sides = _sides(st)
+    sides = _sides(gv, st)
     if not active(gv, turn):
         raise E.Refused("Only in the impulse of Holy War (TM-079)")
     if not sides or st.get("turn") != turn:

@@ -2231,7 +2231,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         if chk["cost"]:
             res["cost"] = chk["cost"]
     land = [p for p in data.picks if tm_moves.pick_cat(p) == "land"]
-    if land and player and data.to not in tm_sieges.sieges(new_gv) and tm_sieges.besiegeable(new_gv, turn, data.to, powers) \
+    if land and player and not tm_sieges.siege_of(new_gv, data.to, player) and tm_sieges.besiegeable(new_gv, turn, data.to, powers) \
             and not tm_eng.defenders_in(new_gv, data.to, powers) and any(p.get("cls") for p in land):
         # an empty fortified space of the enemy: under siege from now (15.1)
         new_gv = tm_sieges.record(new_gv, data.to, player, powers, None, [], turn, impulses_of(db, game, player))
@@ -2905,6 +2905,7 @@ def _tm_imp_grants(gv, turn, player) -> dict:
 class _TmSiegeRetreatIn(BaseModel):
     space: str
     to: str
+    player: Optional[str] = None      # whose siege, when two allies' of one space broke (15)
 
 
 @router.post("/games/{game_id}/tm/siege-retreat")
@@ -2918,7 +2919,10 @@ def tm_siege_retreat(
     from ..games.tm import sieges as tm_sieges
     game = _tm_participant(db, game_id, current_user)
     gv = game.game_variables or {}
-    pend = next((p for p in (gv.get("tm_siege_retreats") or []) if p.get("space") == body.space), None)
+    pends = [p for p in (gv.get("tm_siege_retreats") or []) if p.get("space") == body.space]
+    seats = {p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"}
+    pends = [p for p in pends if p["player"] == body.player] or pends
+    pend = next((p for p in pends if p["player"] in seats), pends[0] if pends else None)     # 15: two allied besiegers
     if not pend:
         raise HTTPException(400, "No broken siege to leave there")
     mod = any(

@@ -2414,6 +2414,7 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
     m = next((x for x in b.markers if x.get("kind") == "mesta"), None)
     if not m:
         return {"from": None, "ports": [], "paths": {}}
+    from .games.tm.engagement import major_of
     start = m.get("space")
     d = _tm_board_def()
     ms = b.markers
@@ -2424,7 +2425,7 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
         for x in ms:
             if x.get("space") != sid or x.get("kind") not in ("unit", "leader"):
                 continue
-            pw = _tm_power_of_marker(d, x)
+            pw = major_of(b.gv, _tm_power_of_marker(d, x))         # an active minor's units are its ally's (21.3)
             pl = b.player_of(pw)
             if pl == "spain":
                 continue
@@ -2519,7 +2520,8 @@ def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
 def _tm_plague_exposure(b: "_TmBoard", pl: str) -> dict:
     """18.5: the player's units (land and naval) and leaders in each space
     with a Plague marker; whether the losses can be taken without a choice
-    (one kind of infantry only)."""
+    (one kind of infantry only). His allied minors' units are his (21.3), and the Moriscos'."""
+    from .games.tm.engagement import power_player
     d = _tm_board_def()
     out = {}
     for sid in sorted({m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "plague"}):
@@ -2529,33 +2531,37 @@ def _tm_plague_exposure(b: "_TmBoard", pl: str) -> dict:
                 continue
             if m.get("kind") == "unit":
                 cat = d["catalog"].get(m.get("ctype")) or {}
-                if b.player_of(cat.get("power")) == pl:
+                if power_player(b.gv, cat.get("power")) == pl:
                     units += int(m.get("v") or 1)
-                    groups.add((cat.get("power"), cat.get("unit"), m.get("face")))
+                    groups.add((cat.get("power"), cat.get("unit"), _tm_face(m) if cat.get("unit") == "inf" else None))
             elif m.get("kind") == "leader":
-                if b.player_of((d["leaders"].get(m.get("id")) or {}).get("power")) == pl:
+                if power_player(b.gv, (d["leaders"].get(m.get("id")) or {}).get("power")) == pl:
                     leaders.append(m.get("id"))
         if units or leaders:
             g = next(iter(groups)) if len(groups) == 1 else None
             out[sid] = {"units": units, "leaders": leaders,
-                        "auto": bool(g and g[1] == "inf"), "face": g[2] if g else None}
+                        "auto": bool(g and g[1] in ("inf", "reg")), "face": g[2] if g else None}
     return out
 
 
-def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", face: str = "M") -> int:
+def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", face: Optional[str] = "M",
+                       allies: bool = False) -> int:
     """Take n infantry points (militia unless face says otherwise) off a space, the
     stacks re-made within the force pool (5.3, engagement.remove_units: change made
     with the other stacks; if the counters left still cannot show the rest, more
     are lost there). Before 16 Dec 2026 the rest was made of 1-value counters the
-    pool might not have (found by the audit). Returns the points asked that were taken."""
+    pool might not have (found by the audit). Returns the points asked that were taken.
+    allies (the Plague, 18.5): his allied minors' and Moriscos' regulars and militia too (21.3)."""
     from .games.tm import engagement as _eng
     d = _tm_board_def()
     have: dict = {}
     for m in ms:
         c = d["catalog"].get(m.get("ctype")) or {}
-        if m.get("kind") == "unit" and m.get("space") == sid and m.get("face") == face and c.get("unit") == "inf" \
-                and b.player_of(c.get("power")) == pl:
-            k = f"{c.get('power')}|inf|{face}"
+        if m.get("kind") == "unit" and m.get("space") == sid and (
+                c.get("unit") in ("inf", "reg") and (c.get("unit") == "reg" or _tm_face(m) == face)
+                and _eng.power_player(b.gv, c.get("power")) == pl if allies else
+                m.get("face") == face and c.get("unit") == "inf" and b.player_of(c.get("power")) == pl):
+            k = f"{c.get('power')}|{c.get('unit')}|{face if c.get('unit') == 'inf' else ''}"
             have[k] = have.get(k, 0) + int(m.get("v") or 1)
     picks, done = [], 0
     for cls, t in sorted(have.items(), key=lambda x: (x[1], x[0])):
@@ -2848,7 +2854,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
             lost = dice.count(1)
             row = {"dice": dice, "lost": lost, "ill": []}
             if lost and e["auto"]:
-                row["removed"] = _tm_remove_militia(ms, pl, sid, lost, b, face=e["face"])
+                row["removed"] = _tm_remove_militia(ms, pl, sid, lost, b, face=e["face"], allies=True)
             elif lost:
                 manual[sid] = lost
             for lid in e["leaders"]:
@@ -11742,9 +11748,9 @@ def tm_gate_playable(db: Session, game: models.CastleGame, gv: dict, nxt: str):
     def assault_ok(card: str) -> bool:
         if card not in memo:
             ok = False
-            for sid, sg in _SG.sieges(gv).items():
+            for sid, sg in [(k, x) for k, v in _SG.sieges(gv).items() for x in _SG.parties(v)]:
                 imp = impulses_of(db, game, sg.get("besieger")) if sg.get("besieger") else 0
-                why = _AS.immediate_problem(gv, turn, sid, card, imp)
+                why = _AS.immediate_problem(gv, turn, sid, card, imp, sg.get("besieger"))
                 if why is None or why.get("ok"):
                     ok = True
                     break

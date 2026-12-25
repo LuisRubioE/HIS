@@ -41,6 +41,7 @@ import copy
 from typing import Dict, List, Optional
 
 from ... import deck_engine as de
+from . import diplomacy as DIP
 from . import engagement as E
 from . import movecheck as C
 from . import moves as mv
@@ -58,6 +59,13 @@ TARGETS = {"spain": ("castile", "aragon", "spain"), "portugal": ("portugal",), "
 
 def target_powers(target: str) -> List[str]:
     return list(TARGETS.get(target) or ())
+
+
+def _of(gv, powers) -> List[str]:
+    """These powers and the active minors allied to them: their ships and spaces count as
+    theirs (21.3), and the Papacy's squadron as its ally's (21.7)."""
+    ally = lambda q: DIP.MAIN_POWER.get(E.power_player(gv, q)) if q == "papacy" else E.major_of(gv, q)
+    return list(powers) + [q for q in ("papacy", *DIP.MINORS) if q not in powers and ally(q) in powers]
 
 
 def target_player(target: str) -> Optional[str]:
@@ -89,14 +97,19 @@ def pirate_powers(player: str, power: Optional[str], turn: int) -> List[str]:
     return [q for q in own if (IMP.fleet_of(player, [q], turn) or first) == power]
 
 
+def _navy(gv, player: str, power: Optional[str], turn: int) -> List[str]:
+    """pirate_powers and the active minors allied to them, whose ships are theirs (21.3)."""
+    return _of(gv, pirate_powers(player, power, turn))
+
+
 def pirates_in(gv, turn, zone: str, player: str) -> Dict[str, Dict[str, dict]]:
     """{navy of the player: its ships in the zone}, who may pirate there."""
     from . import impulses as IMP
     out: Dict[str, Dict[str, dict]] = {}
     first = (IMP.NAVIES.get(player) or (player,))[0]
     for q, e in N.ships(gv, zone).items():
-        if E.player_of(q) == player:
-            out.setdefault(IMP.fleet_of(player, [q], turn) or first, {})[q] = e
+        if E.power_player(gv, q) == player:           # an allied minor's with its ally's (21.3)
+            out.setdefault(IMP.fleet_of(player, [E.major_of(gv, q)], turn) or first, {})[q] = e
     return out
 
 
@@ -117,7 +130,7 @@ def _at_war(gv, q: Optional[str], powers) -> bool:
 
 def _may_target(gv, turn, zone, player, power, mine, target) -> bool:
     """16.4: at war with the target, or the Muslim's corsairs, or France's squadrons with Casanove."""
-    if any(_at_war(gv, t, list(mine) or pirate_powers(player, power, turn)) for t in target_powers(target)):
+    if any(_at_war(gv, t, list(mine) or _navy(gv, player, power, turn)) for t in target_powers(target)):
         return True
     if player == "muslim" and any(e["C"] for e in mine.values()):
         return True
@@ -128,7 +141,7 @@ def _may_target(gv, turn, zone, player, power, mine, target) -> bool:
 def target_ports(gv, turn, zone: str, target: str, pirate_powers) -> List[str]:
     """The ports on the zone held by the target power."""
     bd = E.board(gv, turn)
-    tp = target_powers(target)
+    tp = _of(gv, target_powers(target))
     out = []
     for sid, x in _d()["spaces"].items():
         if zone in (x.get("ports") or []) and bd.controller(sid) in tp:
@@ -186,9 +199,9 @@ def limits(gv, turn, zone: str, player: str, event) -> List[dict]:
 def requirements(gv, turn, zone: str, player: str, target: str, event, power: Optional[str] = None) -> List[dict]:
     """power: the navy that pirates (pirates_in), as start settles it."""
     out = []
-    mine = {q: e for q, e in N.ships(gv, zone).items() if q in pirate_powers(player, power, turn)}
+    mine = {q: e for q, e in N.ships(gv, zone).items() if q in _navy(gv, player, power, turn)}
     out.append({"code": "ships", "ok": bool(mine), "refuse": True, "text": "naval units of yours in the Sea Zone (16.4)"})
-    powers = list(mine) or pirate_powers(player, power, turn)
+    powers = list(mine) or _navy(gv, player, power, turn)
     ports = target_ports(gv, turn, zone, target, powers)
     out.append({"code": "port", "ok": bool(ports) and target_player(target) not in (None, player), "refuse": True,
                 "text": "a port on that Sea Zone held by the target, another player's power (16.4)"})
@@ -207,8 +220,8 @@ def _next_to(gv, turn, zone: str, powers) -> List[str]:
 
 
 def defence_dice(gv, turn, zone: str, player: str, target: str, peacetime: bool, power: Optional[str] = None) -> Dict[str, int]:
-    tp = target_powers(target)
-    pp = pirate_powers(player, power, turn)
+    tp = _of(gv, target_powers(target))
+    pp = _navy(gv, player, power, turn)
     bd = E.board(gv, turn)
     side = lambda q: q in tp or _at_war(gv, q, pp)       # "or another power at war with the active power"
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
@@ -246,7 +259,7 @@ def pirate_losses(sq: int, cor: int, hits: int, muslim: bool) -> tuple:
 
 def award_caps(gv, turn, zone: str, player: str, target: str, hand: int, by_corsairs: bool) -> Dict[str, int]:
     """How many times each award can still be given (0: none of benefit)."""
-    tp = target_powers(target)
+    tp = _of(gv, target_powers(target))
     ships = 0
     for loc in [zone] + _next_to(gv, turn, zone, tp):
         ships += sum(e["S"] + e["C"] for q, e in N.ships(gv, loc).items() if q in tp)
@@ -337,11 +350,11 @@ def _end(port, st, result: str) -> dict:
 def _roll(port, st: dict) -> dict:
     gv = port.gv()
     turn, zone, player, target = st["turn"], st["to"], st["mover"], st["target"]
-    pp = pirate_powers(player, st.get("power"), turn)
-    tp = target_powers(target)
+    pp = _navy(gv, player, st.get("power"), turn)
+    tp = _of(gv, target_powers(target))
     tpl = st.get("target_player") or target_player(target)
     mine = {q: e for q, e in N.ships(gv, zone).items() if q in pp}
-    war = any(N.naval_war(gv, q, t) for q in mine for t in tp)
+    war = any(N.naval_war(gv, q, t) for q in mine for t in target_powers(target))     # the Papacy's wars are not its ally's (21.7)
     peacetime = not war
     dd = defence_dice(gv, turn, zone, player, target, peacetime, st.get("power"))
     d = port.roll(dd["total"], "TM 16.4 piracy: the target's dice against the pirates")
@@ -363,11 +376,11 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
     then the piracy dice."""
     gv = port.gv()
     turn, zone, player, target = st["turn"], st["to"], st["mover"], st["target"]
-    pp = pirate_powers(player, st.get("power"), turn)
-    tp = target_powers(target)
+    pp = _navy(gv, player, st.get("power"), turn)
+    tp = _of(gv, target_powers(target))
     tpl = st.get("target_player") or target_player(target)
     mine = {q: e for q, e in N.ships(gv, zone).items() if q in pp}
-    peacetime = not any(N.naval_war(gv, q, t) for q in mine for t in tp)
+    peacetime = not any(N.naval_war(gv, q, t) for q in mine for t in target_powers(target))
     r = st.pop("defence")
     d, hits, dd, ks, kc = r["dice"], r["hits"], r["from"], r["ks"], r["kc"]
     picks = [{"cls": p["cls"], "n": int(p["n"])} for p in chosen or [] if int(p.get("n") or 0)]
@@ -386,7 +399,7 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
     if picks:
         gv = E.relocate(gv, zone, N.TURN_TRACK, picks)
     lead = [m for m in E._ms(gv) if m.get("kind") == "leader" and m.get("space") == zone
-            and (_d()["leaders"].get(m.get("id")) or {}).get("naval") and E.player_of((_d()["leaders"].get(m.get("id")) or {}).get("power")) == player]
+            and (_d()["leaders"].get(m.get("id")) or {}).get("naval") and E.power_player(gv, (_d()["leaders"].get(m.get("id")) or {}).get("power")) == player]
     left = {q: e for q, e in N.ships(gv, zone).items() if q in pp}
     gone = []
     if lead and not any(E.player_of(q) == player for q in N.ships(gv, zone)):     # no ship of his to stay with
@@ -438,7 +451,7 @@ def _even(caps: Dict[str, int], n: int) -> Dict[str, int]:
 
 
 def _ship_avail(gv, turn, zone, target) -> list:
-    tp = target_powers(target)
+    tp = _of(gv, target_powers(target))
     out = []
     for loc in [zone] + _next_to(gv, turn, zone, tp):
         for p in N.picks_at(gv, loc, [q for q in N.ships(gv, loc) if q in tp], target_player(target)):

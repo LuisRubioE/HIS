@@ -115,7 +115,7 @@ def _enemy_in(gv, sid: str, player: str) -> bool:
         if m.get("space") != sid or m.get("kind") not in ("unit", "leader"):
             continue
         q = E._power(m)
-        if not q or E.player_of(q) == player:
+        if not q or E.power_player(gv, q) == player:           # an allied minor's units are his (21.3)
             continue
         if q in E.INDEPENDENT_POWERS or any(E.at_war(gv, p, q) for p in mine):
             return True
@@ -123,13 +123,15 @@ def _enemy_in(gv, sid: str, player: str) -> bool:
 
 
 def _land_units(gv, sid: str, player: str) -> int:
-    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if E.player_of(q) == player)
+    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if E.power_player(gv, q) == player)
 
 
 def _enemy_land_units(gv, sid: str, player: str) -> int:
+    """Units that bar an action from next door. 2.2: "Adjacent independent units do not
+    prevent" it, being "neither friend nor enemy except for the special case of the Guanche"."""
     mine = powers_of(gv, player)
     return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items()
-               if E.player_of(q) != player and (q in E.INDEPENDENT_POWERS or any(E.at_war(gv, p, q) for p in mine)))
+               if E.power_player(gv, q) != player and (q == "guanche" or any(E.at_war(gv, p, q) for p in mine)))
 
 
 def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
@@ -317,7 +319,7 @@ def threat_to_rome(gv, turn: int) -> bool:
             continue
         if b.player_of(b.controller(s)) == "muslim":
             return True
-        if any(E.player_of(q) == "muslim" and E.n_units(f["units"]) for q, f in E.land_at(gv, s).items()):
+        if any(E.power_player(gv, q) == "muslim" and E.n_units(f["units"]) for q, f in E.land_at(gv, s).items()):
             return True
     return False
 
@@ -374,21 +376,22 @@ def control_powers(gv, turn: int, player: str, sid: str) -> List[str]:
     With more than one, "that player chooses which power gains control"."""
     from . import assault as A
     from . import papal_front as PF
-    has = lambda s: [q for q, f in E.land_at(gv, s).items() if E.player_of(q) == player and f["units"]]
+    has = lambda s: [q for q, f in E.land_at(gv, s).items() if E.power_player(gv, q) == player and f["units"]]
     sp = _d()["spaces"].get(sid) or {}
     here = has(sid)
     if not here and sp.get("type") == "simple":
         here = [q for n in E.neighbours(sid, passes=False) for q in has(n)]
     c = E.board(gv, turn).controller(sid)
-    if not here:                                       # an allied minor's units: the player's own main power
+    if not here:
         here = ["castile" if player == "spain" else "north_africa" if player == "muslim" else player]
     out = []
     for q in sorted(set(here)):
-        to = E.control_for(gv, q, sid)
+        to = E.control_for(gv, E.control_power(gv, q), sid)      # an allied minor's units gain it for its ally (9.2, 21.3)
         if E.limited_barred(gv, q, sid) or (q == "morisco" and "nasrid" not in (sp.get("home"), sp.get("home2"))):
             continue                                   # 9.4, 20.1: not in that space
         if not (c is None or c in E.INDEPENDENT_CONTROL or (to, c) in (("portugal", "beltranejos"), ("france", "catalonia"))
-                or E.player_of(c) != player and (E.at_war(gv, q, c) or PF.front(gv, q, c, sid) or E.limited_war(gv, q, c, sid))):
+                or E.player_of(c) != player and any(E.at_war(gv, p, c) or PF.front(gv, p, c, sid) or E.limited_war(gv, p, c, sid)
+                                                    for p in {q, to})):
             continue
         if E.player_of(to) == "spain" and out:
             continue                                   # one Spain: the same marker
@@ -569,13 +572,17 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             taken = (player, c) in (("portugal", "beltranejos"), ("france", "catalonia"))     # 12.2, 20.8
             if owner == player and not taken:
                 continue
+            from . import borgia as BG
             from . import papal_front as PF
             if not PF.may_control(gv, player, s):
                 continue                                # the Papacy addendum, 4: at war with the Papacy itself
+            # 21.7: under the Muslim's Borgia the Papal units, at war with all, take spaces too
+            papal = ["papacy"] if BG.active(gv) and player == "muslim" and any(
+                "papacy" in E.land_at(gv, n) for n in [s, *E.neighbours(s, passes=False)]) else []
             if not (c in ("independent", None) or c in E.INDEPENDENT_CONTROL
-                    or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) or E.limited_war(gv, p, c, s) for p in pw) or taken):
+                    or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) or E.limited_war(gv, p, c, s) for p in pw + papal) or taken):
                 continue
-            if any(E.player_of(q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
+            if any(E.power_player(gv, q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
                 continue
             here = _land_units(gv, s, player)
             if sp.get("type") == "strategic" and not here:

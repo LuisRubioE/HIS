@@ -251,17 +251,19 @@ def test_the_battle_splits_castile_and_aragon_losses_by_itself_when_there_is_one
     assert lost["auto"] and lost["lost"] == "1R Aragon + 1R Castile"            # not 2 Castilians
 
 
-def test_the_battle_asks_castile_and_aragon_for_an_even_split_and_says_so():
-    port, st, frm, to, side = _start(lambda f, t, s: {"portugal": [(f, 4, None)], "castile": [(t, 3, None)],
+def test_the_battle_splits_the_odd_loss_of_castile_and_aragon_by_a_die_and_says_so():
+    """9.2: "roll randomly to see who suffers any odd loss" (the audit of 25 Dec 2026: the player chose it)."""
+    port, st, frm, to, side = _start(lambda f, t, s: {"portugal": [(f, 4, None)], "castile": [(t, 3, None), (t, 1, "castile.cav.2-1")],
                                                       "aragon": [(t, 2, "aragon.inf.1")]},
-                                     dice=[6, 6, 6, 1, 1, 1, 1, 1, 1, 1, 1])   # 3 hits: 2 + 1, either way round
+                                     dice=[6, 6, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1])   # 3 hits: 2 + 1; the die: Aragon 1, Castile 2
     st = _walk(port, st, {}, stop=("battle", "b_losses"))
     assert st["step"] == "b_losses" and st["waiting"] == ["spain"]
     rules = " ".join(st["pending"]["rules"])
-    assert "Castile" in rules and "Aragon" in rules and "evenly" in rules and "at least 1" in rules
-    cas = next(p["cls"] for p in st["pending"]["avail"] if p.get("cls", "").startswith("castile|"))
+    assert "evenly" in rules and "Aragon 1, Castile 2" in rules and "at least 1" in rules
+    cas = next(p["cls"] for p in st["pending"]["avail"] if p.get("cls", "").startswith("castile|inf"))
     ara = next(p["cls"] for p in st["pending"]["avail"] if p.get("cls", "").startswith("aragon|"))
-    with pytest.raises(E.Refused, match="evenly"):
-        E.answer(port, "spain", "losses", {"picks": [{"cls": cas, "n": 3}]})
-    E.answer(port, "spain", "losses", {"picks": [{"cls": cas, "n": 1}, {"cls": ara, "n": 2}]})
-    assert port.logged("tm_engage_losses")[-1]["lost"] == "1R Castile + 2R Aragon"
+    for picks in ([{"cls": cas, "n": 3}], [{"cls": cas, "n": 1}, {"cls": ara, "n": 2}]):
+        with pytest.raises(E.Refused, match="evenly"):
+            E.answer(port, "spain", "losses", {"picks": picks})
+    E.answer(port, "spain", "losses", {"picks": [{"cls": cas, "n": 2}, {"cls": ara, "n": 1}]})
+    assert port.logged("tm_engage_losses")[-1]["lost"] == "2R Castile + 1R Aragon"

@@ -64,7 +64,7 @@ def open_already(gv: dict, turn: int, asker: str, pid: str) -> bool:
         ctrl = bd.controller(s)
         if not ctrl:
             continue
-        if E.player_of(ctrl) == asker:
+        if E.power_player(gv, ctrl) == asker:
             return True
         if not PASSAGES[pid]["ally_only"] and any(E.friendly(gv, q, ctrl) for q in mine):
             return True
@@ -78,7 +78,7 @@ def holders(gv: dict, turn: int, asker: str, pid: str) -> List[str]:
     out = []
     for s in PASSAGES[pid]["keys"]:
         ctrl = bd.controller(s)
-        who = E.player_of(ctrl) if ctrl else None
+        who = E.power_player(gv, ctrl) if ctrl else None
         if not who or who == asker or who not in ORDER:
             continue
         if PASSAGES[pid]["ally_only"] and not any(E.friendly(gv, q, ctrl) for q in _powers_of(asker)):

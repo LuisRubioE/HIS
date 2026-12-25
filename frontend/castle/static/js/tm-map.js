@@ -646,7 +646,7 @@ function picksHere() { return _moving && _moving.from === S.place ? _moving.pick
 // through the server as any other.
 function movablePicks(place, cat) {
   const me = S.ctx.faction?.();
-  const mine = (power) => !me || me === 'moderator' || playerOf(power) === me || (power === 'guanche' && guanchePlayer() === me);
+  const mine = (power) => !me || me === 'moderator' || commanderOf(power) === me || (power === 'guanche' && guanchePlayer() === me);
   const out = [];
   const here = S.markers.filter(m => m.space === place);
   [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort().forEach(cls => {
@@ -2045,7 +2045,7 @@ function enforced() { return ((S.game.game_variables || {}).tm_rules || {}).enfo
 function openPiracy(pre = null) {     // pre: {zone} or {nao}, from the radial menu on the map
   const me = S.ctx.faction(), mod = S.ctx.canEnable();
   const players = PLAYERS.includes(me) ? [me] : PLAYERS.slice();
-  const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(unitPower(m)) === pl
+  const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && commanderOf(unitPower(m)) === pl
     && (S.def.seas || []).some(z => z.id === m.space && !String(z.id).startsWith('ocean_'))).map(m => m.space))];
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">☠ Initiate Piracy (16.4, 16.5)</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem">The server rolls the target's dice against your ships, then yours; the target chooses the awards. A declaration against the rules (not at war, the marker limits) is refused.</div>
@@ -2104,11 +2104,22 @@ function openPiracy(pre = null) {     // pre: {zone} or {nao}, from the radial m
     catch (e) { alert('No piracy: ' + e.message); }
   });
 }
+// every player's siege of each space: [space, siege], an ally's own siege of the same space after
+// the first (15: two allied powers may besiege it at once; sieges.parties)
+function siegeList() {
+  return Object.entries((S.game.game_variables || {}).tm_sieges || {}).flatMap(([sid, x]) => [x, ...(x.allies || [])].map(y => [sid, y]));
+}
+function siegeBy(sid, player) { return (siegeList().find(([s, x]) => s === sid && x.besieger === player) || [])[1]; }
+// the player who commands a power's units: an active minor's are its ally's (21.3), Papal ones its ally's (21.7)
+function commanderOf(power) {
+  if (power !== 'papacy') return playerOf(power) || playerOf(((S.game.game_variables || {}).tm_minors || {})[power]?.control);
+  return (S.game.game_variables || {}).tm_papal_muslim ? 'muslim' : papacyAllyPlayer();
+}
 // a stack of this player's in another power's fortified space with no siege recorded
 // (it got there before the war, or by hand): the siege may be begun (sieges.begin)
 function unrecordedSieges(me) {
   const sg = (S.game.game_variables || {}).tm_sieges || {};
-  return [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit !== 'ns' && playerOf(cat(m.ctype)?.power) === me)
+  return [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit !== 'ns' && commanderOf(cat(m.ctype)?.power) === me)
     .map(m => m.space))].filter(sid => !sg[sid] && ['key', 'fortified'].includes(spaceOf(sid)?.type)
       && controllerOf(sid) && playerOf(controllerOf(sid)) !== me
       && playerOf(((S.game.game_variables || {}).tm_minors || {})[controllerOf(sid)]?.control) !== me);   // not my allied minor's
@@ -2165,8 +2176,11 @@ function renderSieges(box) {
   const myImpulse = !!(lastImp && lastImp.player === me && imp.turn === (S.game.current_turn || 1));
   // the owner's ruling (14 Dec 2026): no button on the moderator's own seat; acting for a power he sees that power's cards
   const respBtn = (sid, x) => PLAYERS.includes(me) && immCards.length && !(myImpulse && x.besieger === me);
-  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && respBtn(sid, x) ? `<span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Response card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
-    ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside`}</div>`);
+  // inside: who is on no besieger's side; a card for a space with two sieges is played for one's own, or the first's
+  const out = (sid) => [sg[sid], ...(sg[sid].allies || [])].flatMap(x => x.powers || []);
+  const byCard = (sid, x) => x === (siegeBy(sid, me) || sg[sid]);
+  const rows = siegeList().map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && byCard(sid, x) && respBtn(sid, x) ? `<span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Response card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
+    ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, out(sid), true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, out(sid), true)} inside, ${count(sid, x.powers)} outside`}</div>`);
   // a stack of mine in another power's fortified space with no siege recorded (it got
   // there before the war, or by hand): its player may begin the siege (sieges.begin)
   if (!ro && !busy && me) {
@@ -2175,11 +2189,11 @@ function renderSieges(box) {
   }
   // (the foreign wars, 20.9, are fought from the action menu, "Fight foreign war", 1 CP:
   // no row here; the moderator, 17 Dec 2026)
-  pend.forEach(p => {
+  pend.forEach((p, i) => {
     const mine = p.player === me || mod;
     rows.push(`<div class="tm-row text-xs">⚠ The siege of <strong>${ESC(placeName(p.space))}</strong> is broken: ${ESC(PLAYER_LABEL[p.player] || p.player)} must retreat (15.3)
-      ${mine && !ro ? `<span class="tm-acts"><select data-sr="${p.space}">${p.destinations.map(d => `<option value="${d}">${ESC(placeName(d))}</option>`).join('')}</select>
-      <button class="btn-primary btn-sm" data-srgo="${p.space}">Retreat</button></span>` : ''}</div>`);
+      ${mine && !ro ? `<span class="tm-acts"><select data-sr="${i}">${p.destinations.map(d => `<option value="${d}">${ESC(placeName(d))}</option>`).join('')}</select>
+      <button class="btn-primary btn-sm" data-srgo="${i}">Retreat</button></span>` : ''}</div>`);
   });
   // 12.2: a port taken with the Control action; the ships' owner chooses the free Sea Zone (ruling of 17 Dec 2026)
   ports.forEach((p, i) => {
@@ -2200,16 +2214,16 @@ function renderSieges(box) {
     catch (e) { alert('Not done: ' + e.message); b.disabled = false; }
   }));
   div.querySelectorAll('[data-assault]').forEach(b => b.addEventListener('click', () => openAssault(b.dataset.assault, sg[b.dataset.assault])));
-  div.querySelectorAll('[data-imm]').forEach(b => b.addEventListener('click', () => openImmediateAssault(b.dataset.imm, sg[b.dataset.imm])));
+  div.querySelectorAll('[data-imm]').forEach(b => b.addEventListener('click', () => openImmediateAssault(b.dataset.imm, siegeBy(b.dataset.imm, me) || sg[b.dataset.imm])));
   div.querySelectorAll('[data-begin]').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true;
     try { await S.ctx.api.tmSiegeBegin(S.game.id, { space: b.dataset.begin }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { alert('No siege: ' + e.message); b.disabled = false; }
   }));
   div.querySelectorAll('[data-srgo]').forEach(b => b.addEventListener('click', async () => {
-    const sid = b.dataset.srgo, to = div.querySelector(`[data-sr="${sid}"]`).value;
+    const p = pend[+b.dataset.srgo], to = div.querySelector(`[data-sr="${b.dataset.srgo}"]`).value;
     b.disabled = true;
-    try { await S.ctx.api.tmSiegeRetreat(S.game.id, { space: sid, to }, S.ctx.faction()); S.ctx.reload(); }
+    try { await S.ctx.api.tmSiegeRetreat(S.game.id, { space: p.space, to, player: p.player }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { alert('Not done: ' + e.message); b.disabled = false; }
   }));
 }
@@ -4047,7 +4061,7 @@ const DIALOG_ACTIONS = {
   // an assault from the menu: for 1 CP; with a response card held (Master of Siege Artillery, Sabotaged
   // Port Entrance: no CP); or, when Treachery! is the event just played, the card's own assault
   assault: {
-    none: () => Object.values((S.game.game_variables || {}).tm_sieges || {}).some(x => x.besieger === S.ctx.faction())
+    none: () => siegeList().some(([, x]) => x.besieger === S.ctx.faction())
       ? 'not in the impulse the siege began, and once an impulse (15.1)' : 'no siege of yours',
     choices: () => {
       const gv = S.game.game_variables || {}, me = S.ctx.faction(), held = _winAlert.assault_cards || [];
@@ -4057,7 +4071,7 @@ const DIALOG_ACTIONS = {
         return (f ? f.options : []).map(o => ({ value: `${o.value}|TM-095`, label: `${o.label} · Treachery! (every requirement waived)`, cp: 0 }));
       }
       const out = [];
-      Object.entries(gv.tm_sieges || {}).filter(([, x]) => x.besieger === me).forEach(([sid, x]) => {
+      siegeList().filter(([, x]) => x.besieger === me).forEach(([sid, x]) => {
         // 15.1: not in the impulse the siege began, once an impulse (assault.requirements); a response card may
         if (!enforced() || S.ctx.canEnable() || assaultReady(x)) out.push({ value: sid, label: `${placeName(sid)} (1 CP)`, cp: 1 });
         if (held.includes('TM-052')) out.push({ value: `${sid}|TM-052`, label: `${placeName(sid)} · Master of Siege Artillery, no CP`, cp: 0 });
@@ -4068,7 +4082,7 @@ const DIALOG_ACTIONS = {
       return out;
     },
     open: async (v) => {
-      const [sid, card] = String(v).split('|'), gv = S.game.game_variables || {}, sg = (gv.tm_sieges || {})[sid];
+      const [sid, card] = String(v).split('|'), gv = S.game.game_variables || {}, sg = siegeBy(sid, S.ctx.faction()) || (gv.tm_sieges || {})[sid];
       if (card === 'TM-095') {
         if (!confirm(`Treachery! on ${placeName(sid)}: the server rolls the assault now.`)) return;
         try { await S.ctx.api.tmEvent(S.game.id, { action: 'answer', answers: { space: [sid] } }); S.ctx.reload(); }
@@ -4080,7 +4094,7 @@ const DIALOG_ACTIONS = {
           await S.ctx.api.tmSiegeBegin(S.game.id, { space: sid }, S.ctx.faction());
           const g = await S.ctx.api.getGame(S.game.id);
           const now = ((g && g.game_variables) || {}).tm_sieges || {};
-          if (now[sid]) { S.game.game_variables = g.game_variables; openAssault(sid, now[sid]); } else S.ctx.reload();
+          if (now[sid]) { S.game.game_variables = g.game_variables; openAssault(sid, siegeBy(sid, S.ctx.faction()) || now[sid]); } else S.ctx.reload();
         } catch (e) { alert('No siege: ' + e.message); }
         return;
       }
@@ -4148,7 +4162,7 @@ function radialItems(id, m) {
   const pir = row('piracy');
   if (pir) {
     const sea = (S.def.seas || []).find(z => z.id === id);
-    const ships = sea && !id.startsWith('ocean_') && S.markers.some(x => x.kind === 'unit' && x.space === id && cat(x.ctype)?.unit === 'ns' && playerOf(unitPower(x)) === me);
+    const ships = sea && !id.startsWith('ocean_') && S.markers.some(x => x.kind === 'unit' && x.space === id && cat(x.ctype)?.unit === 'ns' && commanderOf(unitPower(x)) === me);
     const nao = id.startsWith('ocean_') && S.markers.find(x => x.kind === 'nao' && x.space === id && playerOf(S.def.naos.find(n => n.id === x.id)?.power) === me);
     if (ships || nao) out.push({ key: 'piracy', icon: '☠', label: 'Piracy', sub: `${pir.cost ?? '?'} CP`, title: 'Initiate piracy (16.4, 16.5)',
       off: pir.why_not || over(pir.cost), go: () => openPiracy(nao ? { nao: nao.id } : { zone: id }) });
@@ -4275,7 +4289,7 @@ function dialogPlaceIds(key) {
   if (key === 'assault') return [...new Set(DIALOG_ACTIONS.assault.choices().map(o => String(o.value).split('|')[0]))];
   if (key === 'foreign_war') return [...new Set(myWars().map(o => String(o.value).split('|')[0]))];
   if (key === 'piracy') return [...new Set(S.markers.filter(x => x.space && (
-    (x.kind === 'unit' && !x.space.startsWith('ocean_') && cat(x.ctype)?.unit === 'ns' && playerOf(unitPower(x)) === me)
+    (x.kind === 'unit' && !x.space.startsWith('ocean_') && cat(x.ctype)?.unit === 'ns' && commanderOf(unitPower(x)) === me)
     || (x.kind === 'nao' && x.space.startsWith('ocean_') && playerOf(S.def.naos.find(n => n.id === x.id)?.power) === me))).map(x => x.space))];
   return [];
 }

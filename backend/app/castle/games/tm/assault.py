@@ -65,16 +65,17 @@ def _navy(p: Optional[str]) -> Optional[str]:
     return "spain" if p in SPANISH else p
 
 
-def squadrons(gv, where: str, power: str) -> int:
-    """Naval squadrons of a power in a space or Sea Zone (corsairs are ignored); in the
-    Tyrrhenian Sea and the Central Mediterranean the Papacy's and its ally's are joint
-    (the Papacy addendum, 10)."""
+def squadrons(gv, where: str, *powers: str) -> int:
+    """Naval squadrons of a power (or of several, each ship once) in a space or Sea Zone
+    (corsairs are ignored), an active minor's being its ally's (21.3); in the Tyrrhenian
+    Sea and the Central Mediterranean the Papacy's and its ally's are joint (the Papacy
+    addendum, 10)."""
     from . import papal_front as PF
     d = de._tm_board_def()
-    navies = {_navy(x) for x in PF.joint_navy(gv, power, where)}
+    navies = {_navy(x) for p in powers for x in PF.joint_navy(gv, E.major_of(gv, p), where)}
     return sum(int(m.get("v") or 0) for m in E._ms(gv) if m.get("kind") == "unit" and m.get("space") == where
                and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns" and (m.get("face") or "S") == "S"
-               and _navy(de._tm_unit_power(m, d)) in navies)
+               and _navy(E.major_of(gv, de._tm_unit_power(m, d))) in navies)
 
 
 # ── the requirements (15.1), one by one ──────────────────────────────────────
@@ -170,7 +171,8 @@ def _extended(gv, turn) -> bool:
 
 def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: int) -> List[dict]:
     out = []
-    siege = SG.sieges(gv).get(sid)
+    whole = SG.sieges(gv).get(sid)
+    siege = SG.siege_of(gv, sid, player) or whole     # 15: each allied besieger from its own siege
     alcacovas = bool(gv.get("peace_alcacovas")) and set(powers) <= {"beltranejos"}
     morisco = bool(gv.get("nasrids_surrender")) and set(powers) <= {"morisco"}
     ok = bool(siege) and (siege.get("besieger") == player or E.guanches(powers) and "guanche" in (siege.get("powers") or []))
@@ -204,7 +206,7 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
                     "text": "the controller has no naval unit in an adjacent Sea Zone (15.1)"})
         inport = squadrons(gv, sid, ctrl)
         if inport:
-            mine = sum(squadrons(gv, z, p) for z in zones for p in set(_navy(p) for p in powers))
+            mine = sum(squadrons(gv, z, *powers) for z in zones)
             out.append({"code": "blockade_port", "ok": mine > inport, "refuse": False, "hard": True,
                         "text": "more squadrons than the defender's in the port, in adjacent Sea Zones (15.1)"})
     river = (spc.get("riverPort"))
@@ -216,7 +218,7 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
                     "text": "no assault on Seville while the besieged power controls Jerez, unless with Treachery (16.8)"})
     units, leaders = E.picked(gv, sid, picks)
     from .movecheck import formation_problem           # the same 5.1 as a move (PR 5)
-    why = (formation_problem(units, leaders) or sp.entry_problem(
+    why = (formation_problem(units, leaders, gv) or sp.entry_problem(
         gv, sid, sid, {E._power(m) for m in units}, [m.get("id") for m in leaders])) if units else None              # 20.5: the split crowns
     out.append({"code": "formation", "ok": why is None, "refuse": False, "hard": True,
                 "text": f"a single formation: {why}" if why else "a single formation (5.1)"})
@@ -288,9 +290,9 @@ IMMEDIATE = {"TM-052": ("previous",), "TM-055": ("previous", "blockade", "blocka
              "TM-095": ("previous", "blockade", "blockade_port", "loc", "once", "river", "units", "formation")}
 
 
-def immediate_problem(gv, turn, sid: str, card: str, impulse: int) -> Optional[dict]:
+def immediate_problem(gv, turn, sid: str, card: str, impulse: int, besieger: Optional[str] = None) -> Optional[dict]:
     """The card's own condition, as a requirement row (None when it has none)."""
-    siege = SG.sieges(gv).get(sid) or {}
+    siege = SG.siege_of(gv, sid, besieger) or SG.sieges(gv).get(sid) or {}
     if card == "TM-055":
         port_space = bool((de._tm_board_def()["spaces"].get(sid) or {}).get("ports"))
         return {"code": "card", "ok": port_space, "refuse": True,
@@ -318,7 +320,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
     if card:
         if card not in IMMEDIATE:
             raise E.Refused("That card does not start an assault")
-        siege = SG.sieges(gv).get(sid)
+        siege = SG.siege_of(gv, sid, by) or SG.sieges(gv).get(sid)      # his own, or the first besieger's
         if not siege:
             raise E.Refused("the space must be under siege (15.1)")
         if not played and not port.holds(by, card):          # played: already played as an event (Treachery!)
@@ -336,7 +338,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
         for r in reqs:
             if r["code"] in IMMEDIATE[card] and not r["ok"]:
                 r["ok"], r["waived"] = True, card
-        extra = immediate_problem(gv, turn, sid, card, impulse)
+        extra = immediate_problem(gv, turn, sid, card, impulse, player)
         if extra:
             reqs.append(extra)
     if waived:                                          # an assault the rules exempt (Maximilian's forces, 15)
@@ -352,18 +354,17 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
           "mover": player, "powers": powers, "from": sid, "to": sid, "picks": picks, "warnings": warn,
           "battle": {"att": {"player": player, "powers": list(powers)},
-                     "def": {"players": B._players_of(inside), "powers": inside},
+                     "def": {"players": B._players_of(gv, inside), "powers": inside},
                      "cards": {"att": [], "def": []}, "di": 0, "roll": None, "notes": [],
                      **({"immediate": card, "immediate_by": by} if card else {})},
           "step": "a_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]},
           **(extra or {})}
-    s = dict(SG.sieges(gv))
-    if sid in s:
-        s[sid] = dict(s[sid], assaults=list(s[sid].get("assaults") or []) + [impulse], assault_turn=turn)
-        gv = dict(gv, tm_sieges=s)
     if gv.get("peace_alcacovas") and set(powers) <= {"beltranejos"}:                # 20.4, the one repeated
         gv = dict(gv, tm_beltranejos_assaults={"turn": turn, "impulse": impulse,
                                                "spaces": _beltranejos_assaults(gv, turn, impulse) + [sid]})
+    siege = SG.siege_of(gv, sid, player) or SG.sieges(gv).get(sid)
+    if siege:
+        gv = SG.put(gv, sid, siege["besieger"], dict(siege, assaults=list(siege.get("assaults") or []) + [impulse], assault_turn=turn))
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_assault_start", {"id": st["id"], "player": player, "place": mv.place_name(sid),
                                   "what": E.describe(gv, sid, picks), "warnings": warn,
@@ -547,10 +548,11 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
     units, _l = E.picked(gv, sid, st["picks"])
     by_power: Dict[str, int] = {}
     for m in units:
-        by_power[E._power(m)] = by_power.get(E._power(m), 0) + int(m.get("v") or 0)
-    power = max(sorted(by_power), key=lambda p: by_power[p]) if by_power else b["att"]["powers"][0]
-    b["prev_owner"] = E.player_of(E.board(gv, st["turn"]).controller(sid))     # for Sack
+        q = E.control_power(gv, E._power(m))              # an allied minor's units win it for its ally (9.2)
+        by_power[q] = by_power.get(q, 0) + int(m.get("v") or 0)
+    power = max(sorted(by_power), key=lambda p: by_power[p]) if by_power else E.control_power(gv, b["att"]["powers"][0])
     power = st.get("control_to") or E.control_for(gv, power, sid)   # 20.8: chosen; 20.1, 9.4: whose marker
+    b["prev_owner"] = E.power_player(gv, E.board(gv, st["turn"]).controller(sid))     # for Sack
     from . import papal_front as PF
     if PF.may_control(gv, st.get("mover") or E.player_of(power), sid):
         de._tm_set_control(ms, d, sid, power)

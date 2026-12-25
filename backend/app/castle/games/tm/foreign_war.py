@@ -113,7 +113,7 @@ def start(port, box: str, player: str, home: Optional[str] = None) -> dict:
           "mover": player, "powers": att, "from": box, "to": box, "picks": E.picks_of(gv, box, att),
           "foreign_war": {"box": box, "home": home or (hs[0] if hs else None)},
           "battle": {"att": {"player": player, "powers": list(att)},
-                     "def": {"players": B._players_of(dpow), "powers": dpow},
+                     "def": {"players": B._players_of(gv, dpow), "powers": dpow},
                      "strategic": False, "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                      "di": 0, "roll": None, "notes": []},
           "step": "b_resp", "waiting": list(port.players()), "pending": {"cards": sorted(B.RESP)}, "notes": []}
