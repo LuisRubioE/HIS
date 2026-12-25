@@ -95,7 +95,7 @@ def has_loc(gv, turn, powers, target: str) -> bool:
                      and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
                      and any(_navy(E._power(m)) == _navy(p) or E.friendly(gv, p, E._power(m)) for p in powers)}
     homes = [sid for sid, s in d["spaces"].items() if b.in_play(sid) and mine(b.controller(sid))
-             and (s.get("type") in ("key", "fortified", "strategic"))
+             and (de.tm_space_type(gv, sid) in ("key", "fortified", "strategic"))
              and any(h and (h == p or E.friendly(gv, p, h) or (h in SPANISH and p in SPANISH)) for p in powers
                      for h in (s.get("home"), s.get("home2")))]
     homes += [sid for sid, s in d["spaces"].items() if s.get("zone") == SG.CANARIES and s.get("ports") and mine(b.controller(sid))]
@@ -155,7 +155,8 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
     siege = SG.sieges(gv).get(sid)
     alcacovas = bool(gv.get("peace_alcacovas")) and set(powers) <= {"beltranejos"}
     morisco = bool(gv.get("nasrids_surrender")) and set(powers) <= {"morisco"}
-    ok = bool(siege) and (siege.get("besieger") == player or E.guanches(powers) and "guanche" in (siege.get("powers") or []))
+    ok = bool(siege) and (siege.get("besieger") == player or E.guanches(powers) and "guanche" in (siege.get("powers") or [])
+                          or set(powers) == {"papacy"} and "papacy" in (siege.get("powers") or []))
     out.append({"code": "siege", "ok": ok or alcacovas, "refuse": True,
                 "text": "the space must be under siege by this power (15.1)"})
     guanche = set(powers) <= {"guanche"}           # 15.1, 21.8: the Guanches assault without a siege first
@@ -504,7 +505,8 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
     if power == "morisco":
         power = "nasrid"                                  # 20.1: a Nasrid control marker
     from . import papal_front as PF
-    if PF.may_control(gv, st.get("mover") or E.player_of(power), sid):
+    # an inactive Papacy's own units (21.7, Threat to Rome) take the space for the Papacy
+    if power == "papacy" and E.power_player(gv, power) is None or PF.may_control(gv, st.get("mover") or E.player_of(power), sid):
         de._tm_set_control(ms, d, sid, power)
     else:                                                 # the Papacy addendum, 9: the units inside eliminated, Rome not taken
         b["no_control"] = "not at war with the Papacy before the assault (the Papacy addendum)"

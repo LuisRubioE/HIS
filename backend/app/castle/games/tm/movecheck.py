@@ -287,6 +287,11 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if "portugal" in powers and gv.get("peace_alcacovas") \
             and (de._tm_board_def()["spaces"].get(to) or {}).get("zone") == "Canarias":
         warn.append(Hard("Portugal may no longer enter the Canary Islands after the Peace of Alcaçovas (20.4)"))
+    if (de._tm_board_def()["spaces"].get(to) or {}).get("zone") == "Canarias":
+        if any(_power_of_unit(m) == "aragon" for m in units) or any(l.get("id") in ("ferdinand", "ferdinand_aragon") for l in leaders):
+            warn.append(Hard("Aragonese land units and Ferdinand never go to the Canary Islands (21.8, Castile Only)"))
+        if {E._power(m) for m in units + leaders} & {"beltranejos", "catalonia"}:
+            warn.append(Hard("Beltranejos and Catalan units may not enter the Canary Islands (21.8)"))
     if "morisco" in powers and gv.get("nasrids_surrender") and _morisco_again(gv, turn):
         warn.append(Hard("after the Nasrid surrender the Moriscos act in one impulse a turn, with the CP of a single "
                     "resource, never a card (20.1, the Morisco Activated marker)"))

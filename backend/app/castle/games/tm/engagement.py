@@ -320,6 +320,19 @@ def guanche_player(gv) -> Optional[str]:
     return o["player"] if g.get("guanche_ok") or g.get("guanche_move") else None
 
 
+def threat_player(gv) -> Optional[str]:
+    """21.7 Threat to Rome: "a Christian player may spend CPs to recruit, move, or assault with
+    Papal land units (within Papal home spaces), even though they are not a Papal ally": the
+    Christian player of the impulse under way, while the threat lasts."""
+    from . import impulses as IMP
+    from .actions import threat_to_rome
+    st = (gv or {}).get("tm_impulse") or {}
+    o = IMP.open_impulse(st, st.get("turn"))
+    if not o or o.get("player") not in ("spain", "france", "portugal"):
+        return None
+    return o["player"] if threat_to_rome(gv, st.get("turn")) else None
+
+
 def guanches(powers) -> bool:
     """A formation of Guanches alone (21.8)."""
     return bool(powers) and set(powers) <= {"guanche"}
@@ -345,6 +358,8 @@ def mover_player(gv, picks: list) -> Optional[str]:
             return pl
         if q == "guanche":
             return guanche_player(gv)
+        if q == "papacy" and "papacy" in land_unit_powers(picks):
+            return threat_player(gv)
     if any((p.get("item") or {}).get("id") == "borgia" for p in picks):
         return (gv or {}).get("tm_borgia_by")
     return None
