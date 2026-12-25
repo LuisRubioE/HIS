@@ -213,6 +213,24 @@ def home_refusal(state: Optional[dict], turn: int, player: str, action: str, pow
             f"{who} land unit taking part (11.0)")
 
 
+GUANCHE_ACTS = ("move_clear", "move_pass", "assault")
+
+
+def guanche_refusal(state: Optional[dict], turn: int, player: str, action: str, cp: Optional[int], powers=None) -> Optional[str]:
+    """TM-111 Bencomo, Guanche Leader: "take 5 CP to move, assault, or add Guanches units. Finally
+    take 2 CP for use on any desired actions". Why these CP may not pay for something else, or None
+    (the owner's ruling of 25 Dec 2026: the 5 CP are kept for the Guanches, in any order; a
+    resource's CP are as free as the 2). An impulse opened before it has no guanche_keep."""
+    keep = int(grants_of(state, turn, player).get("guanche_keep") or 0)
+    if not keep or action == "guanche" or (action in GUANCHE_ACTS and "guanche" in (powers or [])):
+        return None
+    imp = impulse_of(state, turn) or {}
+    others = sum(int(s.get("cp") or 0) for s in imp.get("spent") or [] if not s.get("guanche"))
+    if others + int(cp or 0) <= max(0, budget(state, turn, player)["total"] - keep) or not cp:
+        return None
+    return f"{keep} of this impulse's CP are only for building, moving or assaulting with Guanche units (21.8)"
+
+
 def _beltranejos_out(gv: dict, turn: int) -> bool:
     """22.1: the Beltranejos in temporary surrender, read from the map as it stands."""
     if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
@@ -431,11 +449,11 @@ def rains_bar(state: Optional[dict], turn: int, player: str, action: str) -> Opt
 
 def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = None, note: str = "",
           auto: bool = False, fleet: Optional[str] = None, start: Optional[str] = None,
-          arrive: Optional[str] = None) -> Tuple[dict, dict, List[str]]:
+          arrive: Optional[str] = None, guanche: bool = False) -> Tuple[dict, dict, List[str]]:
     """CP spent on an action: (new state, the entry, warnings). Warns when it is not
     the player's impulse, when the impulse has not the CP left, and, after a
     resource extended the impulse, when an action the card already paid for is
-    repeated without its +1 (11.0). A naval move (fleet, start, arrive: a stack or
+    repeated without its +1 (11.0). guanche: Guanche units do it (guanche_refusal). A naval move (fleet, start, arrive: a stack or
     Nao moving) joins the Naval Move action just taken at no cost (16.1)."""
     if action not in ACTIONS:
         raise ValueError("Unknown action")
@@ -492,7 +510,8 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
                         f"{', '.join(ACTIONS[a][0].lower() for a in g['only'] if a in ACTIONS)}")
     if used + cp > total:
         warnings.append(f"{label(player)} spends {used + cp} CP in an impulse that has {total} (11.1)")
-    entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": extended, **({"free": True} if free else {})}
+    entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": extended, **({"free": True} if free else {}),
+             **({"guanche": True} if guanche or action == "guanche" else {})}
     if action == "naval_move":                                 # a Naval Move action opens (16.1)
         entry.update(fleet=fleet, arrived=_list(arrive), moves=1 if moving else 0)
     spent.append(entry)

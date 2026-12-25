@@ -108,3 +108,44 @@ def test_the_route(new_game, admin_api, player_api, db):
     db.expire_all()
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_settlement_founded").count() == 1
     assert found(portugal, "portugal", "arguin").status_code == 400          # the Nao is on the Turn Track now
+
+
+def test_the_settlement_counters_of_each_player():
+    """16.6: "only ... if additional settlement counters for your player remain in the counter mix"."""
+    ids = [x["id"] for x in F.mv.raw()["settlements"] if x["id"] != "elmina"]
+    own = lambda who, n: {i: {"owner": who, "ocean": "ocean_8"} for i in ids[:n]}
+    for who, n in (("spain", 10), ("portugal", 12), ("france", 4), ("muslim", 4)):
+        gv = _with_nao(nid="nao_s01")
+        gv["colonies"] = own(who, n - 1)
+        assert F.counters_left(gv, 3, who) == 1
+        gv["colonies"] = own(who, n)
+        assert F.counters_left(gv, 3, who) == 0
+    gv["colonies"] = own("spain", 10)
+    assert not F.options(gv, 3, "spain")
+    with pytest.raises(E.Refused, match="counter"):
+        F.found(gv, 3, "spain", "nao_s01", "elmina")
+
+
+def test_the_fifth_muslim_counter():
+    """20.1 Gibraltar before Zahara, 20.2 Ceuta: a fifth, kept; never a sixth."""
+    gv = _with_nao()
+    assert F.counters_left(gv, 3, "muslim") == 4
+    assert F.counters_left(dict(gv, gibraltar_before_zahara=True, tm_fifth_settlement=True), 3, "muslim") == 5
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("kind") == "control" and m.get("space") == "ceuta")] + \
+        [{"kind": "control", "space": "ceuta", "power": "north_africa", "shape": "key"}]
+    assert F.counters_left(gv, 3, "muslim") == 5
+
+
+def test_ceuta_once_muslim_leaves_the_fifth_counter(new_game, admin_api, db):
+    from app.castle import deck_engine as de
+    from app.castle import models as cm
+    gid = new_game("tm")["id"]
+    ms = [m for m in de._tm_board_def()["initial"] if not (m.get("kind") == "control" and m.get("space") == "ceuta")]
+    ceuta = {"kind": "control", "space": "ceuta", "power": "north_africa", "shape": "key"}
+    for markers in (ms + [ceuta], ms):
+        admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": markers, "tm_board": True}})
+        db.expire_all()
+        game = db.query(cm.CastleGame).get(gid)
+        de.tm_watch_treaties(db, game, 1, "t")
+        db.commit()
+        assert game.game_variables["tm_fifth_settlement"] and F.counters_left(game.game_variables, 3, "muslim") == 5

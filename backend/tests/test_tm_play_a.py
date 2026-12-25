@@ -225,6 +225,41 @@ def test_a4_the_rules_of_their_moves():
     assert "never leave" in chk(_g_picks(gv, 3) + ben, "lisbon")
 
 
+def test_bencomo_keeps_5_of_his_7_cp_for_the_guanches():
+    """TM-111: "take 5 CP to move, assault, or add Guanches units. Finally take 2 CP for use on any desired actions"."""
+    st = I.grant(_imp("france", kind="event", cp=7), 1, "france", "Bencomo", guanche_ok=True, guanche_cp=5, guanche_keep=5)
+    no = lambda s, a, cp, pw=None: I.guanche_refusal(s, 1, "france", a, cp, pw)
+    assert no(st, "militia", 2) is None and "Guanche" in no(st, "regular", 3)
+    assert no(st, "guanche", 5) is None and no(st, "assault", 5, ["guanche"]) is None and no(st, "assault", 5, ["france"])
+    st, _e, _w = I.spend(st, 1, "france", "militia", cp=2)
+    assert no(st, "control", 1) and no(st, "move_clear", 1, ["guanche"]) is None and no(st, "naval_move", 0) is None
+    st, e, _w = I.spend(st, 1, "france", "move_clear", cp=1, guanche=True)
+    assert e["guanche"] and no(st, "control", 1)                                   # the 2 free CP are gone all the same
+    st, _w = I.extend(st, 1, "france", "a resource", 2)
+    assert no(st, "control", 2) is None and no(st, "control", 3)                    # a resource's CP are free
+    old = I.grant(_imp("france", kind="event", cp=7), 1, "france", "Bencomo", guanche_ok=True, guanche_cp=5)
+    assert no(old, "regular", 3) is None                                          # an impulse opened before the ruling
+
+
+def test_bencomo_through_the_page(new_game, admin_api, player_api, db):
+    gid = _game(new_game, admin_api, db, *[{"kind": "unit", "space": "acentejo", "ctype": "guanche.reg.1", "v": 1}] * 2, drop=("acentejo",))
+    _impulse(db, gid, "france", 7, kind="event")
+    game = db.query(cm.CastleGame).get(gid)
+    gv = copy.deepcopy(game.game_variables)
+    gv["tm_impulse"] = I.grant(gv["tm_impulse"], game.current_turn, "france", "Bencomo", guanche_ok=True, guanche_cp=5, guanche_keep=5)
+    game.game_variables = gv
+    db.commit()
+    row = lambda k: next(a for a in A.menu(gv, game.current_turn, "france")["actions"] if a["key"] == k)
+    assert not row("militia").get("why_not") and not row("guanche").get("why_not")
+    note = lambda a, cp: _api(player_api, "france")("POST", f"/games/{gid}/tm/cp", params={"faction": "france"}, ok=False,
+                                                    json={"action": a, "cp": cp})
+    r = note("other", 3)
+    assert r.status_code == 400 and "Guanche" in r.text
+    assert note("other", 2).status_code == 200
+    assert note("other", 1).status_code == 400
+    assert note("guanche", 1).status_code == 200
+
+
 def test_a4_the_route_moves_them_and_clears_the_marker(new_game, admin_api, player_api, db):
     to = next(s for s in E.neighbours("acentejo") if D["spaces"][s].get("zone") == "Canarias")
     gid = _game(new_game, admin_api, db, *[{"kind": "unit", "space": "acentejo", "ctype": "guanche.reg.1", "v": 1}] * 2,

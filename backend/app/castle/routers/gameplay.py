@@ -1859,6 +1859,9 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
             or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units) \
             or ("morisco" in units and tm_imp.morisco_refusal(game.game_variables or {}, turn, cp or tm_imp.ACTIONS[action][1]))
         why = why and why[0].upper() + why[1:]
+    if not why:
+        need = tm_imp.cp_now(st, turn, player, action, cp, fleet=fleet, start=start)
+        why = tm_imp.guanche_refusal(st, turn, player, action, need, units)
     if why:
         raise HTTPException(400, why)
 
@@ -2032,6 +2035,7 @@ def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Opti
                      "start": data.from_, "arrive": data.to}
         return deck_engine.tm_spend_cp(db, game, player, what, user.id, user.display_name, cp=chk["cost"], auto=True,
                                        morisco="morisco" in tm_eng.mover_powers(data.picks),
+                                       guanche="guanche" in tm_eng.land_unit_powers(data.picks),
                                        note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}", **naval)
     return None
 
@@ -2763,7 +2767,8 @@ def tm_assault(
     if not body.card:
         deck_engine.tm_spend_cp(db, game, player, "assault", current_user.id, current_user.display_name, auto=True,
                                 cp=_tm_map_cp(game, player, "assault"),
-                                morisco="morisco" in tm_eng.mover_powers(picks), note=body.space)
+                                morisco="morisco" in tm_eng.mover_powers(picks),
+                                guanche="guanche" in tm_eng.land_unit_powers(picks), note=body.space)
     elif body.card == "TM-095":
         # Treachery! is an event played in its player's impulse (the response cards are not)
         by = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)

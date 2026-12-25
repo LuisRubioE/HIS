@@ -1225,6 +1225,9 @@ def tm_watch_treaties(db: Session, game: models.CastleGame, user_id: Optional[in
         _tm_add_vp(gv, "muslim", [{"type": "vp_gibraltar", "label": "Gibraltar before Muley Hacén Seizes Zahara", "vp": 2}])
         changed = True
         _log(db, game.id, turn, user_id, user_name, "tm_gibraltar_before_zahara", {"holder": holder})
+    if not gv.get("tm_fifth_settlement") and b.player_of(b.controller("ceuta")) == "muslim":
+        gv["tm_fifth_settlement"] = True             # 20.2: a counter kept even if Ceuta is lost later (founding.py)
+        changed = True
     if changed:
         _tm_save_gv(db, game, gv)
     if not gv.get("muley_hacen_zahara") and _tm_at_war(ms, "spain", "nasrid"):
@@ -8422,7 +8425,7 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
 def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str, user_id: Optional[int], user_name: str,
                 cp: Optional[int] = None, note: str = "", auto: bool = False, fleet: Optional[str] = None,
                 start: Optional[str] = None, arrive: Optional[str] = None, log: bool = True,
-                morisco: bool = False) -> Optional[dict]:
+                morisco: bool = False, guanche: bool = False) -> Optional[dict]:
     """PR 9b: CP spent on an action, in the impulse of its player (games/tm/impulses.py):
     by the server for its own actions (auto), or as the player notes it. Warn mode.
     log=False when the caller writes its own fuller journal entry with the CP (the action
@@ -8436,7 +8439,7 @@ def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str,
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
     st, entry, warnings = _imp.spend(gv.get("tm_impulse"), turn, faction, action, cp=cp, note=note, auto=auto,
-                                     fleet=fleet, start=start, arrive=arrive)
+                                     fleet=fleet, start=start, arrive=arrive, guanche=guanche)
     gv["tm_impulse"] = st
     if morisco and gv.get("nasrids_surrender"):
         gv = _imp.morisco_spend(gv, turn, entry.get("cp") or 0)

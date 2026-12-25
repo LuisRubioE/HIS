@@ -1880,7 +1880,7 @@ Los estados guardados sin los campos nuevos (`met`, `defence`) se cargan igual q
 ## 67. TM: preguntas para la mesa (24 de diciembre)
 
 Salieron al jugar partidas enteras. Entre paréntesis, lo que hacía CASTLE al escribirlas.
-Contestadas en la sección 70: 11 y 12; en la 71: 2, 9, 10, 13 (la primera mitad) y 14. Las demás siguen abiertas.
+Contestadas en la sección 70: 11 y 12; en la 71: 2, 9, 10, 13 (la primera mitad) y 14; en la 72: 5 y 8. Las demás siguen abiertas.
 
 1. Tras la Paz de Alcaçovas, ¿pueden los Beltranejos hacer un despliegue de Primavera (20.4)? (No.)
 2. Al comparar cartas y recursos para un robo al azar (6.3), ¿cuentan las Home cards como cartas? (No.)
@@ -2219,7 +2219,7 @@ el moderador pasa a una mano no se revela, porque su movimiento es una correcci�
 ## 69. TM: preguntas de la auditoría para la mesa (25 de diciembre)
 
 Se suman a las de la sección 67. Entre paréntesis, lo que hacía CASTLE al escribirlas. Contestadas en la sección 70: 1 a 5,
-10 a 12, 15, 16, 18, 21 y 24; en la 71: 6, 7, 9, 14, 17, 20, 27 y 28. Las demás siguen abiertas.
+10 a 12, 15, 16, 18, 21 y 24; en la 71: 6, 7, 9, 14, 17, 20, 27 y 28; en la 72: 8 y 25. Las demás siguen abiertas.
 
 1. CARDS-8: con las guerras de Borgoña y de Bretaña activas, ¿pierde Francia una carta o dos (20.9)? (Una.)
 2. CARDS-9: ¿se suman la carta que el musulmán roba por el Papado inactivo y la que roba por tener Roma? (No: una.)
@@ -2317,9 +2317,26 @@ que *Kingdom Tribute*, *Diplomatic Movements* y *The Desert* ya no dejan descart
 artillería atrás se rechaza, como hasta ahora. Escoltar es su propia acción de 1 CP. La piratería de *Barbary Pirates of
 Tlemcen* ni cuenta para el límite ni pone marcador.
 
-**Zahara y los moriscos sigue abierta** (69, pregunta 25). Es casilla de Castilla y de los nazaríes (2.4), así que su marcador nazarí no
+**Zahara y los moriscos** (69, pregunta 25; resuelta en la 72: se queda así). Es casilla de Castilla y de los nazaríes (2.4), así que su marcador nazarí no
 se retira al «recuperar» la casilla: con el texto literal de 20.1, un regular morisco allí daría dos milicias cada Invierno, sin fin.
 CASTLE no aplica el efecto.
 
 Las partidas guardadas siguen valiendo: `tm_place_asks` es nueva y opcional, y un formulario abierto antes del cambio se
 contesta con sus opciones de entonces. *Italian Renaissance* es la excepción: rechaza una casa que ya está en el mínimo.
+
+## 72. TM: tercera tanda de decisiones del dueño (25 de diciembre)
+
+| Asunto | Decisión | Dónde |
+|---|---|---|
+| Beltranejos tras Alcaçovas (67, pregunta 5) | Pueden tomar el control de una casilla con cualquier carta: 20.4 solo limita mover, reclutar y asaltar (como estaba) | `impulses.beltranejos_refusal` |
+| TM-111 Bencomo (67, pregunta 8) | De los 7 CP, 5 son solo para construir, mover o asaltar con guanches. Los otros 2, y los de un recurso, son libres. No importa el orden | `impulses.guanche_refusal` |
+| Dos dueños vencidos ante una fortificación (69, pregunta 8) | Elige primero quien va antes en el orden de impulso, y los que quedan fuera van a su casilla (como estaba) | `battle.py` |
+| Regular morisco en Zahara (69, pregunta 25) | No produce los efectos de Invierno de 20.1 (como estaba) | `winter.morisco_effects` |
+| Fichas de asentamiento (16.6) | Sin fichas no se funda: se rechaza. España 10, Portugal 12, Francia 4, el musulmán 4 | `founding.COUNTERS`, `counters_left` |
+
+**De dónde salen las fichas.** Del módulo de Vassal 4.1: su carpeta «Settlement» y las 14 partidas iniciales que las colocan
+dan los mismos números. La quinta musulmana está aparte, como dice el reglamento: llega con Gibraltar tomado antes de *Muley Hacén
+Seizes Zahara* (20.1) o con Ceuta en manos musulmanas (20.2), y ya no se pierde (`tm_fifth_settlement`, clave nueva y opcional).
+
+*Settlement Surrenders* y *Without Previous Declaration* ya no preguntan si quedan fichas: CASTLE las cuenta. Un formulario abierto
+antes se contesta como entonces, y un impulso de Bencomo abierto antes sigue sin reserva (`guanche_keep` es del impulso).

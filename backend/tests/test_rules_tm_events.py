@@ -917,15 +917,18 @@ def test_settlement_surrenders_and_without_declaration():
     port = FakeCols(_cols(_gv(), explored=("ocean_1",)))
     p = _play(port, "TM-093", "portugal")
     assert {o["value"] for o in _field_of(p, "colony")["options"]} == {"cape_verde", "elmina"}     # zone 2 not explored
-    EV.answer(port, "portugal", {"colony": "cape_verde", "pool": "yes"})
+    EV.answer(port, "portugal", {"colony": "cape_verde"})
     assert port._gv["colonies"]["cape_verde"]["owner"] == "portugal"
     assert ("colony_take", {"name": "cape_verde", "state": "in_hand", "to": "portugal"}) in port.journal
     port = FakeCols(_cols(_gv()))
     p = _play(port, "TM-098", "portugal")                                             # nothing explored: only the war
     assert [f["key"] for f in p["form"]["fields"]] == ["war"]
     port = FakeCols(_cols(_gv(), explored=("ocean_1",)))
-    _play(port, "TM-093", "portugal")
-    EV.answer(port, "portugal", {"colony": "cape_verde", "pool": "no"})               # no counter left: removed
+    ids = [x["id"] for x in EV.mv.raw()["settlements"] if x["id"] not in ("cape_verde", "elmina")][:12]
+    port._gv["colonies"].update({n: {"owner": "portugal", "ocean": "ocean_8", "resource_id": None} for n in ids})
+    p = _play(port, "TM-093", "portugal")
+    assert [f["key"] for f in p["form"]["fields"]] == ["colony"]                       # CASTLE counts his 12 counters
+    EV.answer(port, "portugal", {"colony": "cape_verde"})                             # no counter left: removed
     assert port._gv["colonies"]["cape_verde"]["owner"] == "none"
     assert ("colony_take", {"name": "cape_verde", "state": "in_hand", "to": "portugal"}) in port.journal
     assert "removed" in port.logged("tm_event")[-1]["note"]
@@ -963,7 +966,7 @@ def test_settlement_surrenders_for_real(new_game, admin_api, db):
     assert rid
     port = EventPort(db, game, 1, "t")
     EV.on_play(port, "TM-093", "Settlement Surrenders", "portugal")
-    EV.answer(port, "portugal", {"colony": "cape_verde", "pool": "yes"})
+    EV.answer(port, "portugal", {"colony": "cape_verde"})
     db.commit()
     game = db.query(cm.CastleGame).get(gid)
     assert game.game_variables["colonies"]["cape_verde"]["owner"] == "portugal"

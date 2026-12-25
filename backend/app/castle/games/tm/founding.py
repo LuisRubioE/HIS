@@ -10,16 +10,15 @@ Founding Settlements; 16.7; 20.4).
 
 REFUSED: the Nao is not the player's or not in an Ocean Zone; the space is not
 a free settlement space of that zone; a space printed in Portugal's colour
-(Cape Verde in Zone 1, São Tomé in Zone 2) founded by another player.
+(Cape Verde in Zone 1, São Tomé in Zone 2) founded by another player; no
+settlement counter left in the player's force pool (COUNTERS).
 
 WARNED (G3, the players may know better): a second settlement in the same zone
 in one impulse; on Turns 1 and 2 Portugal founding off its own coloured spaces
 (unless School of Sagres was played, which frees Zones 1 to 3); Portugal
 founding a grey space while its coloured space in that zone is still free; the
 Peace of Alcaçovas (Spain not in Zones 1 and 2) and the Treaty of Tordesillas
-(Portugal not in Zones 7 and 8, Spain not in 4 to 6) while they hold; the
-settlement counters left in the force pool (the counter mix is not known to
-CASTLE: the players say so).
+(Portugal not in Zones 7 and 8, Spain not in 4 to 6) while they hold.
 
 Overseas Voyage (16.6): the first settlement founded in Zone 7 gives Spain 2 VP
 when Columbus's Nao founds it, else 1 VP to whoever founds it; the same in
@@ -41,6 +40,14 @@ VOYAGE_ZONE = {"ocean_7": ("spain", "columbus", "vp_voyages_s"), "ocean_5": ("po
 KEY = "tm_founded"            # {"turn", "impulse", "zones": [...]} and "voyage": {zone: player}
 
 
+# "A settlement may only be created if additional settlement counters for your player
+# remain in the counter mix" (16.6). The counters of each player, counted in the Vassal
+# module 4.1 (its Settlement folder and the 14 set-ups that place them; the owner's
+# request of 25 Dec 2026). The Muslim's fifth is set apart until Gibraltar is his before
+# Muley Hacén Seizes Zahara (20.1), or Ceuta at any time (20.2); once received it stays.
+COUNTERS = {"spain": 10, "portugal": 12, "france": 4, "muslim": 4}
+
+
 def _colonies(gv) -> dict:
     return gv.get("colonies") if isinstance(gv.get("colonies"), dict) else {}
 
@@ -53,6 +60,18 @@ def name(colony: str) -> str:
 def zone_of(colony: str) -> Optional[str]:
     z = next((x.get("ocean") for x in mv.raw().get("settlements") or [] if x.get("id") == colony), None)
     return f"ocean_{z}" if z is not None else None
+
+
+def counters_left(gv, turn: int, player: str) -> int:
+    """The settlement counters the player still has in his force pool (never below 0)."""
+    have = COUNTERS.get(player, 0)
+    if player == "muslim":
+        b = E.board(gv, turn)
+        if gv.get("gibraltar_before_zahara") or gv.get("gibraltar_controlled_by_nasrids") or gv.get("tm_fifth_settlement") \
+                or b.player_of(b.controller("ceuta")) == "muslim":
+            have += 1
+    ids = {x.get("id") for x in mv.raw().get("settlements") or []}
+    return max(0, have - sum(1 for n, c in _colonies(gv).items() if n in ids and isinstance(c, dict) and c.get("owner") == player))
 
 
 def free_spaces(gv, zone: str) -> List[str]:
@@ -96,6 +115,8 @@ def requirements(gv, turn: int, player: str, nid: str, colony: str) -> List[dict
             "text": "a Nao of yours in an Ocean Zone (16.6)"},
            {"code": "space", "ok": bool(m) and colony in free_spaces(gv, zone or ""), "refuse": True,
             "text": "a vacant settlement space in the Nao's Ocean Zone (16.6)"}]
+    out.append({"code": "counters", "ok": counters_left(gv, turn, player) > 0, "refuse": True,
+                "text": "a settlement counter left in your force pool (16.6)"})
     reserved_here = RESERVED.get(zone or "")
     out.append({"code": "reserved", "ok": colony not in RESERVED.values() or player == "portugal", "refuse": True,
                 "text": "Cape Verde and São Tomé are reserved for Portuguese settlements (16.6)"})

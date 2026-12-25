@@ -838,6 +838,10 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
         wet = IMP.rains_bar(st, turn, player, key)
         if wet:
             row["why_not"] = wet
+        elif not row.get("why_not") and not row.get("free") and key not in IMP.GUANCHE_ACTS:   # those may be the Guanches'
+            kept = IMP.guanche_refusal(st, turn, player, key, row["cost"])
+            if kept:
+                row["why_not"] = kept
         out.append(row)
     notes = []
     if int(grants.get("naval_move") or 0) > 0:

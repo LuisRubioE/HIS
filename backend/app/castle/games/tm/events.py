@@ -1973,7 +1973,7 @@ def _bencomo(port, player):
         rep["units"] = ["Bencomo in Acentejo"]
     _add_units(gv, "acentejo", "guanche.reg.1", 3)
     rep["units"] = rep.get("units", []) + ["3 Guanche units in Acentejo"]
-    ok = _grant(gv, port, player, "Bencomo, Guanche Leader", guanche_ok=True, guanche_cp=5)
+    ok = _grant(gv, port, player, "Bencomo, Guanche Leader", guanche_ok=True, guanche_cp=5, guanche_keep=5)
     rep["note"] = "of the 7 CP, 5 are only for building, moving or assaulting with Guanche units" + \
         (" (Guanche units are built from the action menu)" if ok else "")
     port.save_gv(gv)
@@ -3921,16 +3921,15 @@ def _take_settlement(nid: str, zones):
                 return None
             # "Then declare war on a major power at no CP cost if desired": with no settlement too
             return _form(REG_TITLE[nid], [f], text="There is no settlement to take. You may still declare war (9.4), at no CP cost.")
-        fields = [_pick("colony", "The settlement", _col_opts(gv, names)),
-                  _pick("pool", "Do you still have a settlement counter in your force pool? (if not, it is simply removed)",
-                        [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}])]
+        fields = [_pick("colony", "The settlement", _col_opts(gv, names))]
         if nid == "TM-098":
             f = _war_field(gv, port.turn(), player)
             if f:
                 fields.append(f)
         return _form(REG_TITLE.get(nid, nid), fields,
-                     text="It becomes yours (with no settlement counter left in your force pool it is removed instead); "
-                          "its resource goes to your Player Card either way.")
+                     text="It becomes yours; its resource goes to your Player Card."
+                     if FD.counters_left(gv, port.turn(), player) else
+                     "You have no settlement counter left in your force pool: it is removed; its resource goes to your Player Card.")
 
     def finish(port, player, p, answers):
         if not any(f["key"] == "colony" for f in p["form"]["fields"]):        # TM-098: only the war
@@ -3943,7 +3942,8 @@ def _take_settlement(nid: str, zones):
         before = (_colonies(port.gv()).get(n) or {}).get("owner")
         label = _col_label(port.gv(), n)
         f = next((f for f in p["form"]["fields"] if f["key"] == "pool"), None)
-        has_counter = not f or (_chosen(answers, f) or ["yes"])[0] == "yes"
+        # a form opened before CASTLE counted them still asks it
+        has_counter = (_chosen(answers, f) or ["yes"])[0] == "yes" if f else FD.counters_left(port.gv(), port.turn(), player) > 0
         if has_counter:
             _capture_settlement(port, n, player)
             note = f"{label} taken from {PNAME.get(before, before)}"
@@ -4109,6 +4109,7 @@ REGISTRY.update({
 # ── batch 9: the great voyages, Etaples, Albuquerque, diplomacy and raids ───
 
 from . import exploration as XP
+from . import founding as FD
 
 
 def _nao_on(gv, nid: str) -> Optional[dict]:
@@ -4184,7 +4185,6 @@ def _voyage_begin(nid):
             if total >= 11 and not WED.cartography_problem(gv, z, v["who"]):
                 gv, _c = WED.cartography(gv, z, v["who"])
                 rep["units"].append("a Cartography VP")
-        from . import founding as FD
         for m in _ms(gv):                                  # the Nao founds the settlement "as usual" (16.6): to the Turn Track
             if m.get("kind") == "nao" and m.get("id") == nao:
                 m["space"] = FD.TURN_TRACK
