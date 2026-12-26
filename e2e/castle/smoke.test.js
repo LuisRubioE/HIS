@@ -587,6 +587,23 @@ async function checkTmBadJournalLine(page, who) {
   await settle(page, 'tm', who);
 }
 
+// TM (26 Dec 2026): the odds of a fight: the endpoint answers a player (nothing is being fought here),
+// and the page's module draws both bars, the dice and what is not counted.
+async function checkTmOdds(page, who) {
+  assert.deepEqual(await api(who, 'GET', `/games/${M.games.tm.id}/tm/odds`), { odds: [] }, 'no fight, no odds');
+  const drawn = await page.evaluate(async () => {
+    const m = await import('/castle/static/js/tm-odds.js?v=1');
+    const side = (p, dice, units) => ({ player: p, players: [p], powers: [p], dice, units, hits: 1.3, loses: 0.9 });
+    const d = document.createElement('div');
+    d.innerHTML = m.fightOddsHtml([{ kind: 'battle', win: 62, tie: 11, att: side('spain', 4, 3), def: side('france', 3, 2), charge: [] }],
+      { name: (p) => p, color: () => '#123456' }, 'move');
+    return { pct: [...d.querySelectorAll('.tmo-pct')].map(x => x.textContent), dice: [...d.querySelectorAll('tbody td:nth-child(2)')].map(x => x.textContent),
+      not: d.querySelector('.tmo-not').textContent, none: m.fightOddsHtml([], {}, 'now') };
+  });
+  assert.deepEqual([drawn.pct, drawn.dice, drawn.none], [['62%', '38%'], ['4', '3'], ''], 'the odds are drawn');
+  assert.match(drawn.not, /interception/, 'the odds say what they do not count');
+}
+
 // TM, step 3: a player's page no longer sets control (or edits the board) by hand;
 // the panel still opens, without the picker.
 async function checkTmPlayerClosed(page) {
@@ -1394,6 +1411,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         await checkChat(ctx.page, code, who);
         await checkMyTable(ctx.page, code, who);
         if (code === 'tm') await checkTmPlayerClosed(ctx.page);
+        if (code === 'tm') await checkTmOdds(ctx.page, who);
         if (code === 'tm') await checkTmFormsSurvive(ctx.page);
         if (code === 'tm') await checkTmBadJournalLine(ctx.page, who);
         if (code === 'pip') await checkPipMap(ctx.page, who);

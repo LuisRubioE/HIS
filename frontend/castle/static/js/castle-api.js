@@ -1011,6 +1011,17 @@ const CastleAPI = {
     if (faction) q.set('faction', faction);
     return _request('GET', `/games/${gameId}/tm/move-targets?${q}`);
   },
+  // The odds of a fight (backend games/tm/odds.py): of the one being resolved, or of an assault not yet begun
+  async tmOdds(gameId, assault = null, faction = null) {
+    const q = new URLSearchParams();
+    if (assault) {
+      q.set('space', assault.space); q.set('picks', JSON.stringify(assault.picks || []));
+      if (Object.keys(assault.dismount || {}).length) q.set('dismount', JSON.stringify(assault.dismount));
+      if (assault.card) q.set('card', assault.card);
+      if (faction) q.set('faction', faction);
+    }
+    return _request('GET', `/games/${gameId}/tm/odds${assault ? `?${q}` : ''}`);
+  },
   async tmMove(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/move${q}`, body);

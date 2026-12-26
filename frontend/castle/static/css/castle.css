@@ -3213,6 +3213,29 @@ body.tm-table-mode #ie-passage { position: fixed; z-index: 25; bottom: calc(.6re
 .tmb-odds { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .4rem; padding: .35rem .6rem; margin: .45rem 0; background: var(--steel-wash); border-radius: 6px; }
 .tmb-odds:empty { display: none; }
 .tmb-pct { font-weight: 700; font-size: 1.35rem; color: var(--steel); }
+/* the odds of a fight before it is fought (tm-odds.js) */
+.tmo { max-width: 34rem; margin: .5rem 0; padding: .5rem .65rem .55rem; background: var(--steel-wash); border-radius: 6px; font-size: .82rem; color: var(--ink); text-align: left; }
+.tmo-h { font-weight: 700; font-size: .78rem; color: var(--steel); margin-bottom: .3rem; }
+.tmo-vs { font-weight: 700; margin: .4rem 0 .15rem; }
+.tmo-row { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 3rem; align-items: center; gap: .5rem; margin: .18rem 0; }
+.tmo-who { line-height: 1.2; overflow-wrap: anywhere; }
+.tmo-bar { height: .7rem; border-radius: 4px; background: var(--line); overflow: hidden; }
+.tmo-bar i { display: block; height: 100%; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
+.tmo-pct { text-align: right; font-weight: 700; font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--steel); }
+.tmo-row.def .tmo-pct { color: var(--ink-soft); }
+.tmo-t { width: 100%; border-collapse: collapse; margin-top: .4rem; font-size: .76rem; font-variant-numeric: tabular-nums; }
+.tmo-t th { font: inherit; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink-soft); text-align: left; overflow-wrap: normal; word-break: normal; }
+.tmo-t :is(th[scope="col"], tbody td) { text-align: right; }
+.tmo-t :is(td, th) { padding: .12rem 0 .12rem .5rem; border: 0; background: none; line-height: 1.25; }
+.tmo-t :is(td, th):first-child { padding-left: 0; }
+.tmo-t tbody td { font-weight: 700; }
+.tmo-fold > summary { cursor: pointer; padding: .3rem 0; font-size: .76rem; color: var(--steel); }
+.tmo-of { font-weight: 400; color: var(--ink-faint); }
+.tmo-more { list-style: none; margin: .4rem 0 0; padding: .35rem 0 0; border-top: 1px solid var(--line-strong); font-size: .76rem; line-height: 1.4; }
+.tmo-not { margin-top: .35rem; font-size: .72rem; line-height: 1.35; color: var(--ink-soft); }
+.tmb-fight-odds { padding: 0 .8rem; }
+.tmb-fight-odds:empty { display: none; }
+.tm-pc-odds { font-weight: 700; color: #f3ead6; }
 .tmb-tally { font-weight: 700; font-size: .82rem; color: var(--rubric); }
 .tmb-tally.ok { color: var(--ok); }
 .tmb-btns { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .6rem; }

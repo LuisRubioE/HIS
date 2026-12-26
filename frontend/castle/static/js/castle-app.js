@@ -1,7 +1,7 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, setGate } from './castle-api.js?v=140';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, setGate } from './castle-api.js?v=141';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=1';
-import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=184';
+import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=185';
 import { renderIeMap, ieBusy, ieSpot, iePlaces } from './ie-map.js?v=35';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -1732,7 +1732,7 @@ function _tmCtx(game) {
     toHand: () => _toHand(),
     onVp: (totals) => { _tmVp = totals; _tmPills(currentGame || game); },
     onTab: (name) => tmShellTab(name),
-    confirmIrreversible: (what) => _confirmIrreversible(currentGame || game, what),
+    confirmIrreversible: (what, more) => _confirmIrreversible(currentGame || game, what, more),
     spring: () => _tmSpringView,
   };
 }
@@ -1783,15 +1783,16 @@ function _tmPills(game) {
 // Before spending CP on what cannot be undone (a move, a Nao drawn at random): one more
 // click, against the misclicks (the owner, 21 Dec 2026). The focus rests on Cancel, so
 // Enter does not confirm by accident. "Don't ask again" holds for this game, in this browser.
-async function _confirmIrreversible(game, what) {
+async function _confirmIrreversible(game, what, more = '') {
   if (confirmMode(game && game.id) === 'never') return true;
   return new Promise((resolve) => {
     const back = document.createElement('div');
     back.className = 'castle-choice-back';
     back.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:1000;display:flex;align-items:center;justify-content:center';
-    back.innerHTML = `<div class="panel castle-irrev" role="dialog" aria-modal="true" style="max-width:28rem;width:calc(100% - 2rem);padding:1rem;background:var(--bg, #fff)">
+    back.innerHTML = `<div class="panel castle-irrev" role="dialog" aria-modal="true" style="max-width:28rem;width:calc(100% - 2rem);max-height:calc(100dvh - 2rem);overflow-y:auto;padding:1rem;background:var(--bg, #fff)">
       <div class="section-title" style="margin-bottom:.4rem">This cannot be undone</div>
       <div class="text-sm" style="margin-bottom:.4rem"><strong>${esc(what)}</strong></div>
+      ${more}
       <div class="text-xs text-muted" style="margin-bottom:.7rem">It spends CP of your impulse, and only the moderator can put it back.</div>
       <label class="text-xs" style="display:flex;gap:.35rem;align-items:center;margin-bottom:.7rem"><input type="checkbox" data-noask> Don't ask me again in this game</label>
       <div class="flex gap-sm" style="justify-content:flex-end">

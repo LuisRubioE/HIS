@@ -766,14 +766,22 @@ def arquebusiers(gv, loc: str, powers) -> int:
     return 4 if there and set(powers) & {"spain", "castile", "aragon"} else 3
 
 
-def _roll(port, st: dict) -> dict:
-    gv = port.gv()
+def fight_dice(gv, st: dict) -> Tuple[int, int]:
+    """The dice of the attacker and the defender in the combat at hand (16.2), with the cards played."""
     f = st["fight"]
     loc = st["to"]
     att = side_dice(gv, loc, f["att_powers"], st["mover"], st["turn"]) + (arquebusiers(gv, loc, f["att_powers"]) if "TM-042" in f["cards"]["att"] else 0) + f["extra"]["att"]
     dfn = side_dice(gv, loc, f["def_powers"], f["def_player"], st["turn"]) + (arquebusiers(gv, loc, f["def_powers"]) if "TM-042" in f["cards"]["def"] else 0) + f["extra"]["def"]
     if C.kind(loc) == "space":
         dfn += 2 if loc == RAGUSA else 1              # the defender in a port (21.8 Ragusa: 2)
+    return att, dfn
+
+
+def _roll(port, st: dict) -> dict:
+    gv = port.gv()
+    f = st["fight"]
+    loc = st["to"]
+    att, dfn = fight_dice(gv, st)
     a = port.roll(max(0, att), "TM 16.2 naval combat: attacker")
     d = port.roll(max(0, dfn), "TM 16.2 naval combat: defender")
     hits = lambda xs: sum(1 for x in xs if x >= 5)
@@ -797,32 +805,38 @@ def losses_for(sq: int, cor: int, hits: int, loser: bool) -> tuple:
     return ks, kc
 
 
+def fleet_counts(gv, loc: str, powers) -> Tuple[int, int]:
+    """(squadrons, corsairs) of these powers in a place."""
+    here = [e for q, e in ships(gv, loc).items() if q in powers]
+    return sum(e["S"] for e in here), sum(e["C"] for e in here)
+
+
+def loss_plan(have: Dict[str, tuple], hits: Dict[str, int], dice: Dict[str, int]) -> tuple:
+    """16.2 steps 7 to 9, by side ("att", "def"): who wins, what each loses ({sq, cor, ks, kc}: present and
+    lost) and, both wiped out, the side that keeps one (the one with more dice)."""
+    winner = "att" if hits["att"] > hits["def"] else "def"
+    plan = {}
+    for side in ("att", "def"):
+        sq, cor = have[side]
+        ks, kc = losses_for(sq, cor, hits["def" if side == "att" else "att"], loser=(side != winner))
+        plan[side] = {"sq": sq, "cor": cor, "ks": ks, "kc": kc}
+    keep = None
+    if all(p["ks"] == p["sq"] and p["kc"] == p["cor"] and (p["sq"] + p["cor"]) > 0 for p in plan.values()):
+        keep = "att" if dice["att"] > dice["def"] else "def"
+        plan[keep]["ks" if plan[keep]["ks"] else "kc"] -= 1
+    return winner, plan, keep
+
+
 def _result(port, st: dict) -> dict:
     gv = port.gv()
     f = st["fight"]
     loc = st["to"]
     r = f["roll"]
     ah, dh = r["att"]["hits"], r["def"]["hits"]
-    winner = "att" if ah > dh else "def"
+    winner, plan, keep = loss_plan({s: fleet_counts(gv, loc, f[f"{s}_powers"]) for s in ("att", "def")}, {"att": ah, "def": dh},
+                                   {s: len(r[s]["dice"]) + int(r[s].get("more") or 0) for s in ("att", "def")})    # Admiralty's dice too
     f["winner"] = winner
-    sides = {"att": (f["att_powers"], st["mover"]), "def": (f["def_powers"], f["def_player"])}
-    plan = {}
-    for side, (powers, _pl) in sides.items():
-        here = {q: e for q, e in ships(gv, loc).items() if q in powers}
-        sq = sum(e["S"] for e in here.values())
-        cor = sum(e["C"] for e in here.values())
-        taken = dh if side == "att" else ah
-        ks, kc = losses_for(sq, cor, taken, loser=(side != winner))
-        plan[side] = {"sq": sq, "cor": cor, "ks": ks, "kc": kc}
-    wiped = {s: p["ks"] == p["sq"] and p["kc"] == p["cor"] and (p["sq"] + p["cor"]) > 0 for s, p in plan.items()}
-    if wiped["att"] and wiped["def"]:
-        n = {x: len(r[x]["dice"]) + int(r[x].get("more") or 0) for x in ("att", "def")}    # Admiralty's dice too
-        keep = "att" if n["att"] > n["def"] else "def"
-        p = plan[keep]
-        if p["ks"]:
-            p["ks"] -= 1
-        else:
-            p["kc"] -= 1
+    if keep:
         f["notes"].append(f"both sides wiped out: the {'attacker' if keep == 'att' else 'defender'} keeps one (16.2)")
     f["plan"] = plan
     port.log("tm_naval_result", {"id": st["id"], "place": mv.place_name(loc), "winner": winner,

@@ -1,6 +1,7 @@
 import { toast } from './toast.js?v=1';
 import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=10';
 import { dieHtml } from './tm-dice.js?v=8';       // the same version as castle-app.js
+import { fightOddsHtml } from './tm-odds.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Tanto Monta map for CASTLE: state, moves and the place panel.
@@ -1313,11 +1314,15 @@ function fightText(f) {
   const ic = (f.intercept || []).length ? `may be intercepted by ${f.intercept.map(p => PLAYER_LABEL[p] || p).join(', ')}` : '';
   return [what, ic].filter(Boolean).join('; ');
 }
+// The odds of a fight (tm-odds.js), as the server counts them: with the move's targets, for an assault
+// as its formation is chosen, and in the battle panel while its cards are
+const oddsLook = { name: (p) => PLAYER_LABEL[p] || (p ? powerName(p) : ''), color: (q) => S.def.powers[q]?.color };
+const oddsWin = (f) => (f && f.odds && f.odds.length === 1 ? f.odds[0].win : null);
 function fightTag(t) {
   const f = t.fight;
   if (!f) return '';
   const k = f.kind === 'battle' ? ` ⚔ ${(f.against || []).join(', ')}` : f.kind === 'siege' ? ' 🏰 siege' : f.kind === 'naval' ? ` ⚓ ${(f.against || []).join(', ')}` : f.kind === 'capture' ? ' ⚔ leaders' : '';
-  return k + ((f.intercept || []).length ? ' · interception?' : '');
+  return k + (oddsWin(f) != null ? ` ${oddsWin(f)}%` : '') + ((f.intercept || []).length ? ' · interception?' : '');
 }
 function lightMove(back) {
   if (!_moving) dropMoveHint();
@@ -1387,11 +1392,11 @@ async function finishMove(to) {
   const refused = moveRefusal(mv, to);
   if (refused) { toast(`${placeName(to)}: ${refused}`, 'notice'); return `Not moved: ${refused}`; }
   // a move in one's own impulse spends CP and is never undone: one more click (21 Dec 2026)
+  const goes = _moveLit.list && _moveLit.list.find(x => x.to === to), fights = goes && fightText(goes.fight);
   if (myImpulseOpen() && S.ctx.confirmIrreversible
-      && !(await S.ctx.confirmIrreversible(`Move ${moveWhat(mv)} from ${placeName(mv.from)} to ${placeName(to)}${(() => {
-        const t = _moveLit.list && _moveLit.list.find(x => x.to === to), f = t && fightText(t.fight);
-        return f ? `. ${f}: the server runs it now, and stops for the response and Combat cards of whoever asked to be asked` : '';
-      })()}`))) {
+      && !(await S.ctx.confirmIrreversible(`Move ${moveWhat(mv)} from ${placeName(mv.from)} to ${placeName(to)}`, fights ? `<div class="text-sm">${ESC(fights)}</div>
+        <div class="text-xs text-muted">The server runs it now, and stops for the Response and Combat cards of whoever asked to be asked.</div>
+        ${fightOddsHtml(goes.fight.odds, oddsLook, 'move')}` : ''))) {
     return 'Not moved: pick the destination again, or untick what stays.';
   }
   _moveBusy = true;
@@ -1469,7 +1474,7 @@ function placeCardHtml(id) {
     const t = _moveLit.list && _moveLit.list.find(x => x.to === id), no = t && moveOff(t);
     go = !_moveLit.list ? '' : !t ? '<div class="tm-pc-go is-no">Your move does not reach it</div>'
       : no ? `<div class="tm-pc-go is-no">${ESC(no)}</div>`
-      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
+      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}${oddsWin(t.fight) != null ? `<div class="tm-pc-odds">You win ${oddsWin(t.fight)}% of the time</div>` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
   } else if (_actPick) go = _actPick.places[id] ? `<div class="tm-pc-go">${ESC(_actPick.label)}: click</div>` : '';
   const siege = (S.game.game_variables?.tm_sieges || {})[id];
   return `<div class="tm-pc-h"><strong>${ESC(placeName(id))}</strong>${sp ? `<span>${TYPE_LABEL[typeNow(sp)] || ''}</span>` : ''}</div>
@@ -2121,6 +2126,22 @@ function popWinAlert(me) {
 }
 // Sieges (backend castle/games/tm/sieges.py): who besieges what, and a
 // broken siege's retreat for its besieger to choose (15.3).
+// The odds of the assault as chosen in its dialog, asked again when the choice changes
+function liveAssaultOdds(box, read, faction) {
+  const slot = box.querySelector('[data-assault-odds]');
+  let last = null, wait = 0;
+  const ask = () => {
+    const body = read(), key = JSON.stringify(body);
+    if (key === last) return;
+    last = key;
+    S.ctx.api.tmOdds(S.game.id, body, faction)
+      .then(r => { if (last === key && slot.isConnected) slot.innerHTML = fightOddsHtml(r?.odds, oddsLook, 'assault'); })
+      .catch(() => { if (last === key) { slot.innerHTML = ''; last = null; } });
+  };
+  const soon = () => { clearTimeout(wait); wait = setTimeout(ask, 150); };
+  ['input', 'change', 'click'].forEach(e => box.addEventListener(e, soon));      // the steppers change the number by themselves
+  ask();
+}
 // The assault (backend castle/games/tm/assault.py): the formation, then the server.
 function openAssault(sid, siege) {
   const powers = siege.powers || [];
@@ -2134,7 +2155,13 @@ function openAssault(sid, siege) {
     <div class="text-muted text-xs" style="margin-bottom:.5rem">A single formation of the besiegers there. The server checks the requirements (siege laid in an earlier impulse, one assault per impulse, line of communication, naval blockade, formation size)${enforced() && !S.ctx.canEnable() ? ' and refuses what they forbid.' : ': what they forbid is noted in the journal.'}</div>
     <div class="text-xs">${picksEditor(avail, 'asl')}</div>
     ${avail.filter(p => p.cls && clsParts(p.cls).unit === 'cav').map(p => `<div class="text-xs" style="margin-top:.4rem">🐎 Dismount <input type="number" data-dis="${ESC(clsParts(p.cls).power)}" min="0" max="${p.n}" value="0" style="width:3rem"> of the ${p.n} ${ESC(powerName(clsParts(p.cls).power))} cavalry first: in an assault cavalry rolls no dice, regulars do (15.1 step 3). Irreversible.</div>`).join('')}
+    <div data-assault-odds></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-asl-go">Assault →</button></div>`);
+  liveAssaultOdds(box, () => {
+    const dismount = {};
+    box.querySelectorAll('[data-dis]').forEach(i => { const n = parseInt(i.value, 10) || 0; if (n > 0) dismount[i.dataset.dis] = n; });
+    return { space: sid, picks: readPicks(box, avail, 'asl'), dismount };
+  }, siege.besieger);
   box.querySelector('#tm-asl-go').addEventListener('click', async () => {
     const picks = readPicks(box, avail, 'asl');
     const dismount = {};
@@ -2162,6 +2189,7 @@ function openImmediateAssault(sid, siege, pick) {
     ${offer('TM-055') ? `<label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'} ${first === 'TM-055' && port ? 'checked' : ''}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>` : ''}
     ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
     <div id="tm-imm-picks" class="text-xs" style="margin-top:.4rem"></div>
+    <div data-assault-odds></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
   let avail = [];
   if (mine) {
@@ -2173,6 +2201,7 @@ function openImmediateAssault(sid, siege, pick) {
         .map(m => ({ item: { kind: 'leader', id: m.id } })));
     box.querySelector('#tm-imm-picks').innerHTML = picksEditor(avail, 'imm');
   }
+  liveAssaultOdds(box, () => ({ space: sid, picks: mine ? readPicks(box, avail, 'imm') : [], card: box.querySelector('input[name="tm-imm"]:checked')?.value }), siege.besieger);
   box.querySelector('#tm-imm-go').addEventListener('click', async () => {
     const card = box.querySelector('input[name="tm-imm"]:checked')?.value;
     const by = box.querySelector('#tm-imm-by')?.value || me;
@@ -2695,6 +2724,19 @@ function oddsHtml(st, ask, picks) {
     <div class="tmb-note">two dice, 9 or more</div>${L.br ? `<div class="tmb-note">+${L.br} ${ESC(leaderOf(L.id).name)}</div>` : ''}${c > 0 ? '<div class="tmb-note">+1 more cavalry</div>' : c < 0 ? '<div class="tmb-note">−1 less cavalry</div>' : ''}`;
 }
 let _tmbOpen = {};   // the folds of the battle panel the reader opened, kept while the page redraws itself
+// The odds of the fight being resolved, until its dice are thrown: asked once for each state of it
+const ODDS_STEPS = /^(avoid|organized|withdraw_ask|b_(relief_ask|resp|trade|charge_att|charge_def|catt|cdef|cancel|resp_done)|a_(rains|resp|trade|catt|cdef|cancel)|n_(avoid|order|board|catt|cdef|cancel|adm_before|adm_before_open))$/;
+let _oddsNow = null;
+function fightOddsNow(st, slot) {
+  if (!slot) return;
+  if (!ODDS_STEPS.test(st.step) || st.battle?.roll || st.fight?.roll) return;
+  const fight = `${S.game.id}:${st.id}:${st.to}`, key = `${fight}:${st.step}:${S.game.sync_token || ''}:${JSON.stringify([st.battle?.cards, st.battle?.charge, st.fight?.cards])}`;
+  const put = () => { const el = document.querySelector('#tm-engage [data-fight-odds]'); if (el) el.innerHTML = fightOddsHtml(_oddsNow.odds, oddsLook, 'now', shellNarrow()); };
+  if (_oddsNow?.fight === fight && _oddsNow.odds) put();      // while the new figures come, the last ones of this fight
+  if (_oddsNow?.key === key) return;
+  _oddsNow = { fight, key, odds: _oddsNow?.fight === fight ? _oddsNow.odds : null };
+  S.ctx.api.tmOdds(S.game.id).then(r => { if (_oddsNow?.key === key) { _oddsNow.odds = r?.odds || []; put(); } }).catch(() => {});
+}
 function renderEngage() {
   const box = askPanel('tm-engage', 'tm-engage');
   if (!box) return;
@@ -2897,6 +2939,7 @@ function renderEngage() {
     <header class="tmb-head">${fightTitle(st)}${stagesHtml(st)}</header>
     <div class="tmb-ask">${whose ? `<div class="tmb-whose">${whose}</div>` : ''}<div class="tmb-q">${fightQuestion(st, pend)}</div></div>
     <div class="tmb-sides${sides.def ? '' : ' one'}">${sideHtml(sides.att, 'att')}${sides.def ? sideHtml(sides.def, 'def') : ''}</div>
+    <div class="tmb-fight-odds" data-fight-odds></div>
     ${ctl && !forOther ? `<div class="tmb-answer">${ctl}</div>` : ''}
     <div id="tm-eng-msg" class="tm-msg" role="alert"></div>${modBox}${cfgBox}</div>`;
   box.querySelectorAll('details[data-fold]').forEach(d => d.addEventListener('toggle', () => { _tmbOpen[d.dataset.fold] = d.open; }));
@@ -2910,6 +2953,7 @@ function renderEngage() {
       t.textContent = `${k} of ${n} chosen`; t.classList.toggle('ok', k === n); }
   };
   live(); box.querySelector('.tmb').addEventListener('input', live);
+  fightOddsNow(st, box.querySelector('[data-fight-odds]'));
   box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
   box.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
   box.querySelector('#tm-orders')?.addEventListener('click', () => openBattleOrders());
