@@ -1378,6 +1378,8 @@ def tm_nasrid_surrender_choice(
     gv = dict(game.game_variables or {})
     if gv.get("nasrids_surrender"):
         raise HTTPException(400, "The Nasrid Kingdom has already surrendered")
+    if gv.get(deck_engine.TM_NASRID_DECLARED) is not None:
+        raise HTTPException(400, "The surrender is under way: the Muslim player answers its form first (22.1)")
     turn = game.current_turn or 1
     if not deck_engine.tm_nasrid_optional(deck_engine._TmBoard(game, turn)):
         raise HTTPException(400, "Spain does not hold Granada and one other Nasrid key")

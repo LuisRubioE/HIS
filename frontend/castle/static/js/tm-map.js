@@ -567,6 +567,7 @@ function setNasridHomeControl(sp, power) {
   let next = null, note = '';
   if (marker === 'spain') {
     if (old?.power === 'spain') next = old;
+    else if (!old && (S.game.game_variables || {}).nasrids_surrender) next = { kind: 'control', space: place, power: 'spain', shape };   // 20.1: no special ones after the surrender
     else if (!old) { next = { kind: 'control', space: place, power: 'spain', shape, special: true }; note = ' (special marker: lost as a Nasrid home space in the Winter Phase unless retaken)'; }
     else { next = { kind: 'control', space: place, power: 'spain', shape }; note = ' (no longer a Nasrid home space)'; }
   } else if (marker === 'nasrid') {

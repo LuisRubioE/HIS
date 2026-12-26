@@ -3061,8 +3061,7 @@ def _rebel_after(port, player, sid: str):
     if army:
         gv = E.capture(gv, army, player)
         rep["captured"] = {"leader": ", ".join((de._tm_board_def()["leaders"].get(i) or {}).get("name", i) for i in army), "from": mv.place_name(sid)}
-    homes = _rebel_homes(gv, sid)
-    _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "control" and m.get("space") == sid)]
+    homes = _rebel_homes(gv, sid)               # the old marker stays until then: 20.1 reads it (a normal Spanish one)
     if len(homes) > 1:
         port.save_gv(gv)
         if rep.get("captured"):
@@ -3209,12 +3208,14 @@ SURRENDER_TITLE = "The Nasrid Kingdom surrenders"
 def surrender_due(port) -> Optional[dict]:
     if not ((port.gv().get("tm_nasrid_evacuation") or {}).get("form")):
         return None
+    if surrender_hold(port.gv()):                      # asked already, or in the queue: once only
+        return pending(port.gv())
     return on_play(port, SURRENDER, SURRENDER_TITLE, "muslim")
 
 
 def surrender_hold(gv) -> Optional[str]:
     """Why the others wait, while the Muslim's answer to the surrender is due."""
-    if (pending(gv) or {}).get("nid") != SURRENDER:
+    if SURRENDER not in [(q or {}).get("nid") for q in [pending(gv)] + list((gv or {}).get("tm_event_queue") or [])]:
         return None
     return "The Nasrid Kingdom has surrendered (22.1): first the Muslim player answers its form on the map"
 
@@ -3227,6 +3228,8 @@ def _surrender_units(gv) -> list:
 
 def _surrender_begin(port, player):
     gv = port.gv()
+    if not gv.get("tm_nasrid_evacuation"):          # answered already (queued twice before 26 Dec 2026)
+        return None
     b = _board(gv, port.turn())
     keys = de.tm_na_home_keys(b)
     held = list((gv.get("tm_nasrid_evacuation") or {}).get("morisco_keys") or [])
@@ -3249,7 +3252,11 @@ def _surrender_finish(port, player, p, answers):
         if not set(reg) & set(held):
             raise Refused(f"One Morisco regular at least goes to {' or '.join(mv.place_name(k) for k in held)}, "
                           "still held by the Nasrids (22.1)")
-        return _morisco_finish(port, player, p, answers)
+        _morisco_finish(port, player, p, answers)
+        rest = getattr(port, "nasrid_uprising_over", None)
+        if rest:                                     # the Alhambra and the hand-over, on the map the uprising left
+            rest()
+        return None
     key = _chosen(answers, _field(p, "key"))[0]
     picks = _chosen(answers, _field(p, "units")) if any(f["key"] == "units" for f in p["form"]["fields"]) else []
     _evacuate(port, key, picks)

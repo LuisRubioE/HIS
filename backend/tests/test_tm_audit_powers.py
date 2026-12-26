@@ -256,7 +256,7 @@ def test_victory_12_the_uprising_comes_before_the_record_and_the_winner(new_game
     db.commit()
     game = _get(db, gid)
     assert res["halted"] and game.current_turn == 1 and "1" not in (game.game_variables.get("tm_vp_record") or {})
-    assert game.game_variables["nasrids_surrender"] and EV.surrender_hold(game.game_variables)
+    assert not game.game_variables.get("nasrids_surrender") and EV.surrender_hold(game.game_variables)   # the uprising first (22.1)
     with pytest.raises(ValueError, match="22.1"):
         de.advance_turn_manually(db, game, None, "t")
     say = lambda a: admin_api("POST", f"/games/{gid}/tm/event", params={"faction": "muslim"}, json={"answers": a})
@@ -265,7 +265,7 @@ def test_victory_12_the_uprising_comes_before_the_record_and_the_winner(new_game
     ups = {f["key"]: [o["value"] for o in f["options"]][:f["min"]] for f in p["form"]["fields"] if f["key"] == "up"}
     say(dict({"reg": ["almeria"]}, **ups))
     game = _get(db, gid)
-    assert _n(game.game_variables, "almeria", "morisco") == 2
+    assert _n(game.game_variables, "almeria", "morisco") == 2 and game.game_variables["nasrids_surrender"]
     assert not de.advance_turn_manually(db, game, None, "t")["halted"]
     game = _get(db, gid) if db.commit() is None else None
     assert game.current_turn == 2 and "1" in game.game_variables["tm_vp_record"]

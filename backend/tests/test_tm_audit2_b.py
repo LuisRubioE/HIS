@@ -172,3 +172,149 @@ def test_rula11_the_fourth_place_moves_only_markers_on_the_table(new_game, admin
     r = move("spain")
     assert r.status_code == 400 and "no influence marker" in r.text        # and the move is not spent
     assert move("france").status_code == 200
+
+
+# ── 22.1, the surrender Spain declares: the uprising, the Alhambra, the hand-over ──
+
+def _declared(new_game, admin_api, db, *add, **ctrl):
+    """Spain has declared the surrender with Almería still Nasrid; the turn is about to end."""
+    gid = _game(new_game, admin_api, db)
+    game = _get(db, gid)
+    gv = copy.deepcopy(game.game_variables)
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("kind") in ("unit", "leader") and m.get("space") in D["spaces"])] + list(add)
+    for k, pw in dict({"granada": "castile", "malaga": "castile"}, **ctrl).items():
+        _own(gv, k, pw)
+    gv.update(tm_nasrid_choice={"turn": 1, "compel": True}, tm_winter_started_turn=1)
+    game.game_variables = gv
+    for p in game.players:
+        p.passed_current_turn = True
+    db.commit()
+    return gid
+
+
+def _end_turn(db, gid):
+    res = de.advance_turn_manually(db, _get(db, gid), None, "t")
+    db.commit()
+    return res
+
+
+def _say(admin_api, gid, answers, who="muslim", ok=True):
+    return admin_api("POST", f"/games/{gid}/tm/event", params={"faction": who}, json={"answers": answers}, ok=ok)
+
+
+def _options(db, gid, key):
+    p = EV.pending(_get(db, gid).game_variables)
+    return [o["value"] for f in p["form"]["fields"] if f["key"] == key for o in f["options"]]
+
+
+def test_rule3_the_uprising_comes_before_the_alhambra_and_the_hand_over(new_game, admin_api, db):
+    gid = _declared(new_game, admin_api, db, zahara="castile", jerez="nasrid")
+    assert _end_turn(db, gid)["halted"]
+    assert admin_api("POST", f"/games/{gid}/tm/nasrid-surrender-choice", json={"value": False}, ok=False).status_code == 400
+    _say(admin_api, gid, {"key": "fez", "units": []})
+    assert _options(db, gid, "up") == ["zahara"]                           # what Spain held before the surrender
+    assert set(_options(db, gid, "reg")) == {"almeria", "granada", "malaga", "zahara", "gibraltar"}
+    _say(admin_api, gid, {"reg": ["almeria"], "up": ["zahara"]})
+    gv = _get(db, gid).game_variables
+    info = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_nasrid_surrender").one().action_data
+    assert (info["alhambra_spaces"], info["alhambra_vp"]) == (3, 1)        # Zahara counts two, and Jerez
+    b = E.board(gv, 1)
+    assert gv["nasrids_surrender"] and b.controller("jerez") == "castile" and b.controller("guadix") == "castile"
+    assert b.controller("zahara") == "nasrid" and b.controller("almeria") == "nasrid"
+    assert not _end_turn(db, gid)["halted"] and _get(db, gid).current_turn == 2
+    assert EV.surrender_hold(_get(db, gid).game_variables) is None
+
+
+def test_regc3_another_form_open_does_not_let_the_turn_end(new_game, admin_api, db):
+    gid = _declared(new_game, admin_api, db)
+    game = _get(db, gid)
+    game.game_variables = dict(game.game_variables, tm_event={
+        "nid": "TM-128", "name": "x", "player": "france", "asks": "france", "turn": 1, "headline": False, "data": {},
+        "form": EV._miscue_begin(None, "france")})
+    db.commit()
+    assert _end_turn(db, gid)["halted"]
+    gv = _get(db, gid).game_variables
+    assert [q["nid"] for q in gv["tm_event_queue"]] == [EV.SURRENDER] and EV.surrender_hold(gv)
+    assert "1" not in (gv.get("tm_vp_record") or {})
+    EV.surrender_due(EV_port(db, gid))
+    assert len(_get(db, gid).game_variables["tm_event_queue"]) == 1       # once only
+
+
+def EV_port(db, gid):
+    from app.castle.games.tm.events_db import EventPort
+    return EventPort(db, _get(db, gid), None, "t")
+
+
+def test_regc3_a_second_copy_in_a_game_in_progress_asks_nothing():
+    gv = _gv()
+    gv["nasrids_surrender"] = True
+    port = FakeHands(gv)
+    assert EV.on_play(port, EV.SURRENDER, EV.SURRENDER_TITLE, "muslim") is None
+
+
+def test_regc13_the_alhambra_counts_nasrid_control_only(new_game, admin_api, db):
+    gid = _declared(new_game, admin_api, db, almeria="castile", gibraltar="nasrid", jerez="north_africa")
+    game = _get(db, gid)
+    de._tm_nasrid_surrender(db, game, 1, 1, None, "t", "keys")
+    info = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_nasrid_surrender").one().action_data
+    assert (info["alhambra_spaces"], info["alhambra_vp"]) == (2, 0)
+
+
+# ── 22.1 and 21.4, Genoa after the surrender ─────────────────────────────────
+
+def test_regc7_genoa_is_deactivated_with_its_units(new_game, admin_api, db):
+    gid = _declared(new_game, admin_api, db, _unit("almeria", "genoa.ns"), _unit("bastia", "north_africa.inf.1"),
+                    almeria="castile", genoa="nasrid", bastia="nasrid")
+    game = _get(db, gid)
+    game.game_variables = dict(game.game_variables, tm_minors={"genoa": {"control": "nasrid", "infl": {"muslim": 3, "france": 1}}})
+    de._tm_nasrid_surrender(db, game, 1, 1, None, "t", "keys")
+    db.commit()
+    gv = _get(db, gid).game_variables
+    where = {m["ctype"]: m["space"] for m in gv["tm_markers"] if m.get("ctype") in ("genoa.ns", "north_africa.inf.1")}
+    assert where["genoa.ns"] in ("genoa", "bastia") and where["north_africa.inf.1"] != "bastia"
+    assert MN.minor_state(gv, "genoa", D["powers"])["infl"] == {"muslim": 0, "portugal": 2, "spain": 0, "france": 1}
+
+
+def test_rulb3_the_muslim_has_no_more_to_do_with_genoa():
+    gv = _gv()
+    gv.update(nasrids_surrender=True, tm_minors={"genoa": {"infl": {"muslim": 4, "france": 1, "spain": 1, "portugal": 2}}})
+    assert "genoa" not in [o["value"] for o in A.choices(gv, 5, "muslim", "influence")]
+    assert "genoa" in [o["value"] for o in A.choices(gv, 5, "france", "influence")]
+    port = FakeHands(gv, dice=[6, 1, 1, 1])
+    j = EV.check(port, "genoa", "all", None)
+    assert j and j["winner"] != "muslim" and "muslim" not in j["totals"]
+    port = FakeHands(gv, dice=[1] * 9)                                    # Diplomatic Movements does not ally it to him
+    port._gv["tm_impulse"] = {}
+    EV._dipmov_finish(port, "muslim", {"form": {"fields": [{"key": "minor", "options": [{"value": "genoa", "label": "Genoa"}],
+                                                           "min": 1, "max": 1}]}, "data": {}}, {"minor": "genoa"})
+    assert not port._gv["tm_minors"]["genoa"].get("control")
+
+
+# ── 20.1, the Reconquista markers ────────────────────────────────────────────
+
+def _ctrl_marker(gv, sid):
+    return next((m for m in gv["tm_markers"] if m.get("kind") == "control" and m.get("space") == sid), None)
+
+
+def test_rule4_city_state_rebels_leave_a_lost_space_lost():
+    gv = _gv()
+    gv["tm_markers"].append({"kind": "control", "space": "baza", "power": "spain", "shape": "triangle"})
+    port = FakeEv(gv, dice=[1] * 6)
+    _play(port, "TM-069", "muslim")
+    EV.answer(port, "muslim", {"space": "baza"})
+    m = _ctrl_marker(port._gv, "baza")
+    assert m and m["power"] == "nasrid" and m.get("lost") and _at(port._gv, "baza") == [("nasrid.inf.1", 1)]
+
+
+def test_rule12_no_special_marker_after_the_surrender(new_game, admin_api, db):
+    gid = _game(new_game, admin_api, db)
+    game = _get(db, gid)
+    gv = copy.deepcopy(game.game_variables)
+    gv["nasrids_surrender"] = True
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") != "albox"]
+    _own(gv, "albox", "castile")
+    de._tm_save_gv(db, game, gv)
+    gv = copy.deepcopy(game.game_variables)
+    assert "special" not in _ctrl_marker(gv, "albox")
+    _own(gv, "albox", "nasrid")
+    assert _ctrl_marker(gv, "albox")["lost"]
