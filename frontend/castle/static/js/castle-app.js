@@ -1,4 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=140';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, setGate } from './castle-api.js?v=140';
+import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=1';
 import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=184';
 import { renderIeMap, ieBusy } from './ie-map.js?v=35';
@@ -33,7 +34,7 @@ window.addEventListener('error', (e) => {
 window.addEventListener('unhandledrejection', (e) => {
   const r = e && e.reason;
   const msg = (r && (r.message || String(r))) || 'unhandled rejection';
-  if (r && r.status) return;      // a refused request: already reported by the API client
+  if (r && (r.status || r.cancelled)) return;      // the player said no (confirm-step.js), or a refused request: already reported by the API client
   reportClientEvent('js_error', `Unhandled: ${msg}`, _curGameId(),
     { stack: r && r.stack ? String(r.stack).slice(0, 1500) : null });
 });
@@ -60,6 +61,9 @@ onStale(() => {
 let currentUser   = null;
 let currentGameId = null;
 let currentGame   = null;
+const _cardNames  = new Map();   // the cards of my hand, by instance: what the confirmation of a play says
+setGate(gate);
+setConfirmContext(() => ({ gameId: currentGameId, gameType: currentGame?.game_type_code, seat: isObserver ? null : activeFaction, card: (id) => _cardNames.get(id) }));
 let activeFaction = null;   // used when a user plays multiple factions
 let isObserver    = false;  // true when viewing a game the user is not a player in
 let _backScreen   = 'games'; // which list to go back to from game detail
@@ -1776,8 +1780,7 @@ function _tmPills(game) {
 // click, against the misclicks (the owner, 21 Dec 2026). The focus rests on Cancel, so
 // Enter does not confirm by accident. "Don't ask again" holds for this game, in this browser.
 async function _confirmIrreversible(game, what) {
-  const key = `castle-noask-${game && game.id}`;
-  try { if (localStorage.getItem(key)) return true; } catch (_) { /* private mode: ask */ }
+  if (confirmMode(game && game.id) === 'never') return true;
   return new Promise((resolve) => {
     const back = document.createElement('div');
     back.className = 'castle-choice-back';
@@ -1792,7 +1795,7 @@ async function _confirmIrreversible(game, what) {
         <button class="btn-primary btn-sm" data-yes>Confirm</button>
       </div></div>`;
     const done = (v) => {
-      if (v && back.querySelector('[data-noask]').checked) { try { localStorage.setItem(key, '1'); } catch (_) { /* private mode */ } }
+      if (v) { alreadyConfirmed(); if (back.querySelector('[data-noask]').checked) noAskInGame(game && game.id); }
       document.removeEventListener('keydown', onKey); back.remove(); resolve(v);
     };
     const onKey = (e) => { if (e.key === 'Escape') done(false); };
@@ -3830,6 +3833,7 @@ function _cardValueLabel(c, game) {
 }
 
 function renderHand(cards, game) {
+  (cards || []).forEach(i => { if (i && i.id != null && i.card) _cardNames.set(i.id, i.card.name); });
   const sec = qs('#hand-section');
   sec.innerHTML = '';
   shellHandClear();

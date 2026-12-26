@@ -254,8 +254,12 @@ async function _request(method, path, body = null) {
     p.then(done, done);
     return p.then(copy);
   }
+  // a decision that binds: one more click first (confirm-step.js)
+  if (_gate && !_ASIDE.test(path) && !(await _gate(method, path, body))) throw Object.assign(new Error('Nothing was sent.'), { cancelled: true });
   return _request1(method, path, body);
 }
+let _gate = null;
+function setGate(fn) { _gate = fn; }
 
 async function _request1(method, path, body = null) {
   const busy = _busyStart(method, path);
@@ -1431,4 +1435,4 @@ const CastleAPI = {
   async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
-export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent, beginDraw };
+export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent, beginDraw, setGate };

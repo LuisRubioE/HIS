@@ -3332,3 +3332,19 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
 .tms-head { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .tms-no { margin-left: auto; display: inline-flex; align-items: center; gap: .3rem; cursor: pointer; }
 .tm-step.is-home .tms-go { display: none; }
+
+/* one more click before a decision that binds (confirm-step.js) */
+.castle-ask-veil { position: fixed; inset: 0; z-index: 1200; background: rgba(20,14,8,.18); }
+.castle-ask { position: fixed; z-index: 1201; left: 50%; top: 40%; transform: translate(-50%, -50%); width: max-content; max-width: min(24rem, calc(100vw - 1.2rem));
+  padding: .8rem .9rem .6rem; background: var(--bg, #fff); color: var(--text); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 10px 34px rgba(0,0,0,.35); }
+.castle-ask.is-here { transform: none; }
+.castle-ask-t { font-family: var(--font-heading, inherit); font-weight: 600; margin-bottom: .25rem; }
+.castle-ask-a { font-size: .85rem; color: var(--text-muted); }
+.castle-ask-w { font-size: .95rem; line-height: 1.35; overflow-wrap: anywhere; }
+.castle-ask-b { display: flex; gap: .5rem; margin: .65rem 0 .35rem; }
+.castle-ask-b button { flex: 1; min-height: 40px; min-width: 6.5rem; }
+.castle-ask-n { display: flex; gap: .4rem; align-items: center; font-size: .82rem; min-height: 32px; cursor: pointer; }
+@media (max-width: 700px) {
+  .castle-ask { left: .6rem; right: .6rem; top: auto; bottom: calc(.6rem + env(safe-area-inset-bottom, 0px)); transform: none; width: auto; max-width: none; }
+  .castle-ask-b button { min-height: 46px; }
+}

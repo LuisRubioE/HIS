@@ -67,6 +67,17 @@ async function startServer() {
   return m;
 }
 
+// The confirm step (confirm-step.js): one click with no way back is asked for, next to it. Nothing is
+// sent before the yes, and the second half of a double click is no yes (350 ms).
+async function sayYes(page, what) {
+  const ask = page.locator('.castle-ask');
+  await ask.waitFor({ timeout: 10000 });
+  if (what) assert.match(await ask.innerText(), what, 'the confirm step says what is sent');
+  await page.waitForTimeout(400);
+  await ask.locator('[data-yes]').click();
+  await ask.waitFor({ state: 'detached', timeout: 5000 });
+}
+
 // ── the API, as a script (no Sec-Fetch-Site: not held to the client version) ──
 async function api(who, method, p, body) {
   const r = await fetch(`${M.base_url}/api/castle${p}`, {
@@ -824,7 +835,12 @@ async function checkIeInfluence(page, who) {
   await btn.first().waitFor({ timeout: 20000 });
   assert.match(await btn.first().innerText(), /Place influence in Morocco · 1 CP/, 'IE: the panel offers influence with its cost');
   assert.ok(await btn.first().isEnabled(), 'IE: influence in an uncontrolled space, in my impulse');
+  // no first: nothing is sent, and the button works again
   await btn.first().click();
+  await page.locator('.castle-ask [data-no]').click({ timeout: 10000 });
+  assert.ok(!(await api(who, 'GET', `/games/${gid}`)).game_variables.ie_markers.some(m => m.type === `${me}_infl` && m.space === 'morocco'), 'IE: a no sends nothing');
+  await btn.first().click();
+  await sayYes(page, /Place influence in Morocco/);
   await waitFor(async () => (await api(who, 'GET', `/games/${gid}`)).game_variables.ie_markers
     .some(m => m.type === `${me}_infl` && m.space === 'morocco'), 'the influence marker on the server');
   const log = await api(who, 'GET', `/games/${gid}/log`);
@@ -869,7 +885,7 @@ async function checkIeBuild(page, who) {
   await page.locator('#ie-board-canvas [data-place="berlin"]').first().dispatchEvent('click');
   const btn = page.locator('.ie-place-panel .ie-build-here .ie-build-do', { hasText: /Recruit Germany 3rd Army \(1 step\) in Berlin · 1 CP/ });
   await btn.first().waitFor({ timeout: 20000 });
-  await btn.first().click();
+  await btn.first().click(); await sayYes(page);
   await waitFor(async () => ((await api(who, 'GET', `/games/${gid}`)).game_variables.ie_markers || [])
     .some(m => m.type === 'germany_army_3' && m.space === 'berlin' && m.face === 1), 'IE: the army recruited on the map (API)');
   assert.equal((await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left, before - 1, 'IE: 1 CP spent from the impulse');
@@ -1024,7 +1040,7 @@ async function checkIeWarDeclare(page, who) {
   assert.match(await paris.getAttribute('title'), /capital.*the moderator does it by hand/, 'IE: a capital refused as a target, with the reason');
   assert.ok(await paris.locator('input').isDisabled(), 'IE: the refused target cannot be ticked');
   await alsace.first().locator('input').check();
-  await form.locator('button.ie-war-go').click();
+  await form.locator('button.ie-war-go').click(); await sayYes(page);
   const war = await waitFor(async () => {
     const w = ((await api(who, 'GET', `/games/${gid}/ie/seq`)).seq || {}).war;
     return w && w.stage && w;
@@ -1177,6 +1193,7 @@ async function checkIeWar(page) {
   await neg.locator('select.ie-war-deal-options').selectOption('1');
   await neg.locator('input.ie-war-deal-terms').fill('Alsace-Lorraine stays German');
   await neg.locator('button.ie-war-deal-offer').click();
+  await sayYes(page);
   const offer = await waitFor(async () => ((await api('p1', 'GET', `/games/${gid}/ie/war`)).war || {}).offer, 'IE war: the offer');
   assert.deepEqual(offer.deal, { winner: 'attacker', options: 1, terms: 'Alsace-Lorraine stays German' }, 'IE war: the terms');
   await page.locator('.ie-impulse .ie-war-offer', { hasText: /Your offer: 1 treaty option for the attacker's side; terms: Alsace-Lorraine stays German/ })
