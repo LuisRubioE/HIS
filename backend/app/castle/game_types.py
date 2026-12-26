@@ -60,7 +60,7 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         # settings are private to their holder (deck_engine._TM_RESP_KEY,
         # tm_espionage.PRIVATE, games/tm/windows.PRIVATE_KEY).
         private_gv_keys=frozenset({"tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_impulse_gate",
-                                   "tm_battle_orders"}),
+                                   "tm_battle_orders", "tm_stolen_cards"}),
         # the same settings games/tm/undo.py leaves out of its check
         undo_keep_keys=frozenset({"tm_window_cfg", "tm_resp_cfg", "tm_pass_plan", "tm_battle_orders"}),
         phases=(

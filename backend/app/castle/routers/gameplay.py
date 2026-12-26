@@ -286,7 +286,9 @@ def play_card(
 
     # TM 11.0 enforced: a card only in the Action Phase and in its player's own impulse
     if game.game_type_code == "tm" and inst.state == "in_hand" and _tm_enforced(game, current_user):
-        why = deck_engine.tm_play_problem(db, game, player, inst.card, inst.deck_type, data.play_type)
+        from ..games.tm import engagement as tm_eng
+        why = tm_eng.STOLEN_TEXT if inst.id in tm_eng.stolen(game.game_variables, game.current_turn or 1) \
+            else deck_engine.tm_play_problem(db, game, player, inst.card, inst.deck_type, data.play_type)
         if why:
             raise HTTPException(400, why)
 
@@ -1572,6 +1574,9 @@ def tm_resources_get(
         raise HTTPException(400, "TM only")
     if deck_engine.tm_winter_start(db, game, current_user.id, current_user.display_name):
         db.commit()          # everyone had passed by another way: start the Winter now
+    before = (game.game_variables or {}).get("tm_impulse")
+    if deck_engine.tm_winter_cp(db, game, "muslim") and (game.game_variables or {}).get("tm_impulse") != before:
+        db.commit()          # a game already at the Algiers Regency's step gets its 6 CP (18.1)
     d = deck_engine._tm_board_def()
     items = deck_engine.tm_resources_items(game)
     for it in items:   # a Warehouse is private: others see only how many
@@ -1677,16 +1682,10 @@ def tm_resources_roll(
         # of 16 Dec 2026: Portuguese units stayed in Seville and Valladolid after their sieges
         # ended, and the Castilian replacement joined them there)
         from ..games.tm import moves as tm_moves, winter_home as tm_wh
-        left, one = [], {}            # a strategic space keeps one of the player's land units in all
-        for x in tm_wh.stacks(game.game_variables or {}, game.current_turn or 1, it["player"]):
-            if x["status"] != "must":
-                continue
-            stay = x["stay"]
-            if stay == 1:
-                stay = one.get(x["space"], 1)
-                one[x["space"]] = 0
-            if x["n"] > stay:
-                left.append((x["space"], x["n"] - stay))
+        # a strategic space keeps one of the player's land units in all, a fortified one four (18.5, 1)
+        sts = tm_wh.stacks(game.game_variables or {}, game.current_turn or 1, it["player"])
+        left = [(x["space"], x["n"] - keep) for x, keep in
+                zip(sts, tm_wh.keeps(game.game_variables or {}, it["player"], sts)) if x["n"] > keep]
         if left:
             raise HTTPException(400, "18.5: these units must go home first: " + ", ".join(
                 f"{n} in {tm_moves.place_name(sid)}" for sid, n in left)
@@ -1740,6 +1739,8 @@ def tm_resources_by_hand(
     if not _tm_res_may(game, current_user, it):
         raise HTTPException(403, "That roll is not yours")
     acting.tm_still_played(game, current_user.id)
+    if (game.game_variables or {}).get("tm_winter_started_turn") != (game.current_turn or 1) and _tm_enforced(game, current_user):
+        raise HTTPException(400, "The Winter has not begun yet: its steps come once every player has passed (18)")
     try:
         deck_engine.tm_resources_by_hand(db, game, data.key, current_user.id, current_user.display_name)
     except ValueError as e:
@@ -1944,12 +1945,12 @@ def _tm_players_place(pid) -> bool:
                 or tm_fw.is_war(pid) or pid == tm_ov.BOX)
 
 
-def _tm_enforce_box_move(game, user, data) -> None:
+def _tm_enforce_box_move(db, game, user, data) -> None:
     """The audits of 14 and 16 Dec 2026: a player moved the Garrison against England,
     or the units not yet available, straight onto the map (Braga, Perpignan...)."""
     if not _tm_enforced(game, user):
         return
-    from ..games.tm import moves as tm_moves
+    from ..games.tm import engagement as tm_eng, moves as tm_moves
     for place in (data.from_, data.to):
         if not _tm_players_place(place):
             raise HTTPException(400, f"{tm_moves.place_name(place)}: its counters are moved by the server "
@@ -1970,7 +1971,8 @@ def _tm_enforce_box_move(game, user, data) -> None:
                                  "back as escorts (the Send Naval Escort action, the Spring's Naval Escort Segment)")
     if naos and not all(expl(x) or tm_moves._colony_at(x) for x in (data.from_, data.to)):
         raise HTTPException(400, "Naos move between the Built Naos box, the Ocean Zones and the settlements (16.1)")
-    if naos and (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1):
+    if naos and (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1) \
+            and not deck_engine.tm_winter_cp(db, game, tm_eng.mover_player(game.game_variables or {}, naos)):
         raise HTTPException(400, "In the Winter your Naos return home, or stay, in the Winter panel (18.7)")
 
 
@@ -2017,7 +2019,13 @@ def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
         raise HTTPException(400, _TM_NOT_THE_PHASE)
 
 
-def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
+def _tm_all_at_sea(picks) -> bool:
+    """Only squadrons, corsairs, naval leaders and Naos: what a Naval Move moves (16.1)."""
+    from ..games.tm import moves as tm_moves
+    return bool(picks) and all((p.get("item") or {}).get("kind") == "nao" or tm_moves.pick_cat(p) == "naval" for p in picks)
+
+
+def _tm_enforce_winter_move(db, game, user, gv: dict, data) -> None:
     """18.5 by hand: once the Winter has begun a player's land units move only to go
     home, to the places the rule leaves them (games/tm/winter_home.py: a home key of
     their power, or the nearest fortified space it holds). The audit of 14 Dec 2026
@@ -2030,18 +2038,33 @@ def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
         return
     from ..games.tm import engagement as tm_eng, moves as tm_moves, winter_home as tm_wh
     picks = data.picks or []
-    if any("|" in (p.get("cls") or "") and (p.get("cls") or "").split("|")[1] == "ns" for p in picks):
-        from ..games.tm import winter_fleet as tm_wf
+    if _tm_all_at_sea(picks) and deck_engine.tm_winter_cp(db, game, tm_eng.mover_player(gv, picks)):
+        return                                  # 18.1, the Algiers Regency: naval moves with its 6 CP (checked as such)
+    lids = [p["item"]["id"] for p in picks if (p.get("item") or {}).get("kind") == "leader"]
+    units = any(p.get("cls") for p in picks)
+    if any(tm_moves.pick_cat(p) == "naval" and (p.get("item") or {}).get("kind") != "nao" for p in picks):
+        from ..games.tm import naval as tm_naval, winter_fleet as tm_wf
         player = tm_eng.mover_player(gv, picks)
         st = (gv.get("tm_resources") or {}) if isinstance(gv.get("tm_resources"), dict) else {}
         if player and st.get("turn") == turn and (st.get("done") or {}).get(f"fleet:{player}"):
             raise HTTPException(400, "Your naval units are already in port for this Winter (18.7): ask the moderator for a correction")
-        here = [x for x in tm_wf._fleets(gv, turn, player) if x["space"] == data.from_] if player else []
+        fleets = tm_wf._fleets(gv, turn, player) if player else []
+        here = [x for x in fleets if x["space"] == data.from_]
         ok = {d for x in here for d in x["options"]}
+        if not units:                           # a leader alone: only once no ship is left for him to go with (18.7, 8.1)
+            alone = {x["id"] for x in tm_wf._leaders(gv, turn, player, fleets) if x["alone"]} if player else set()
+            alone |= {l for l in lids if not here}
+            ok = {d for m in tm_eng._ms(gv) if m.get("id") in lids and tm_naval.leader_power(m)
+                  for d in tm_wf._home_ports(gv, turn, tm_naval.leader_power(m))} if set(lids) <= alone else set()
+            if data.to not in ok:
+                raise HTTPException(400, "In the Winter a naval leader goes with his ships, or, with none left there, to a home port of his power (18.7)")
+        left = tm_naval.left_alone(gv, turn, data.from_, tm_naval.by_power(picks), lids)
+        if left:
+            raise HTTPException(400, tm_naval.alone_text(left[0]))
         if data.to not in ok:
             names = ", ".join(sorted(tm_moves.place_name(d) for d in ok)) or "none: they are eliminated (the panel does it)"
             raise HTTPException(400, f"In the Winter naval units go to the nearest port their power controls (18.7): {names}")
-    if not any("|" in (p.get("cls") or "") and (p.get("cls") or "").split("|")[1] in ("inf", "cav", "art") for p in picks):
+    if not any(tm_moves.pick_cat(p) != "naval" for p in picks) or not units and not lids:
         return
     player = tm_eng.mover_player(gv, picks)
     if not player:
@@ -2058,6 +2081,12 @@ def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
     if st.get("turn") == turn and (st.get("done") or {}).get(f"home:{player}"):
         raise HTTPException(400, "Your land units are already home for this Winter (18.5): ask the moderator for a correction")
     here = [x for x in tm_wh.stacks(gv, turn, player) if x["space"] == data.from_]
+    if not units:                               # 18.5, 3: with units leaving the space, or to a controlled home key
+        homes = [set(x["home"]) for x in tm_wh._leaders(gv, turn, player, []) if x["id"] in lids]
+        ok = {d for x in here for d in x["nearest"] or []} | (set.intersection(*homes) if homes else set())
+        if data.to not in ok:
+            raise HTTPException(400, "In the Winter an army leader goes with land units that leave his space, or to a home key his power controls (18.5)")
+        return
     if not here:
         raise HTTPException(400, f"In the Winter land units move only to go home (18.5): those in "
                                  f"{tm_moves.place_name(data.from_)} stay where they are")
@@ -2098,7 +2127,7 @@ def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> 
     turn = game.current_turn or 1
     powers = tm_eng.mover_powers(picks or [])
     player = tm_eng.mover_player(gv, picks or [])
-    if not player or not tm_check.action_phase(gv, turn):
+    if not player or not (tm_check.action_phase(gv, turn) or deck_engine.tm_winter_cp(db, game, player)):
         return None
     if not _plays_or_acts(db, game, user, player):
         return None
@@ -2150,8 +2179,10 @@ def tm_move_targets(
     _tm_own_pieces(game, current_user, gv, pk)
     player = tm_eng.mover_player(gv, pk)
     turn = game.current_turn or 1
-    if not player or not tm_check.action_phase(gv, turn):
+    if not player or not (tm_check.action_phase(gv, turn) or (
+            deck_engine.tm_winter_cp(db, game, player) and tm_eng.mover_powers(pk) and _tm_all_at_sea(pk))):
         return {"targets": []}
+    gv = game.game_variables or {}
     out = tm_check.targets(gv, turn, from_, pk, impulse=impulses_of(db, game, player))
     from ..games.tm import impulses as tm_imp, moves as tm_moves
     st = gv.get("tm_impulse")
@@ -2200,7 +2231,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm import impulses as tm_imp, naval as tm_naval
     if tm_naval.gathering(gv, data.picks):
-        return _tm_naval_stack(db, game, current_user, gv, data)
+        return _tm_naval_stack(db, game, current_user, gv, data, plague_done)
     if tm_eng.state(gv):
         raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
     if gv.get("tm_plague"):
@@ -2208,38 +2239,21 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     _tm_own_pieces(game, current_user, gv, data.picks)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     if not plague_done:
-        _tm_enforce_box_move(game, current_user, data)
+        _tm_enforce_box_move(db, game, current_user, data)
         _tm_enforce_move_phase(db, game, current_user, gv, data)
         _tm_enforce_move(db, game, current_user, gv, chk, data)
-        _tm_enforce_winter_move(game, current_user, gv, data)
+        _tm_enforce_winter_move(db, game, current_user, gv, data)
     from ..games.tm import plague as tm_plague
     if not plague_done and chk is not None and tm_plague.here(gv, data.from_) \
             and (tm_plague.units_of(data.picks) or tm_plague.leaders_of(data.picks)):
-        # 13.1: a die for each unit (1-3 eliminated, the player chooses which) and each leader (1-2: Turn Track)
-        rng = deck_engine.rng_for(db, game)
-        r = tm_plague.roll(data.picks, lambda why: rng.die(why=why))
-        turn = game.current_turn or 1
-        mover = tm_eng.mover_player(gv, data.picks)
-        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_leave",
-                         dict(r, place=tm_moves.place_name(data.from_), player=mover))
-        losses = tm_plague.auto_losses(data.picks, r["hits"])
-        if losses is None:
-            pend = {"from": data.from_, "to": data.to, "picks": data.picks, "hits": r["hits"],
-                    "leaders_out": r["leaders_out"], "player": mover, "turn": turn}
-            deck_engine._tm_save_gv(db, game, dict(gv, tm_plague=pend))
+        left, waits = _tm_plague_leave(db, game, current_user, gv, data)
+        if waits:
             db.commit()
-            return {"plague": pend, "text": None}
-        gv2, left = tm_plague.apply(gv, data.from_, data.picks, losses, r["leaders_out"])
-        deck_engine._tm_save_gv(db, game, gv2)
-        if losses or r["leaders_out"]:
-            deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_losses",
-                             {"place": tm_moves.place_name(data.from_), "player": mover,
-                              "lost": tm_eng.describe(gv, data.from_, losses) if losses else None,
-                              "leaders": r["leaders_out"], "auto": True})
-        if not tm_plague.units_of(left) and not tm_plague.leaders_of(left):
+            return waits
+        if not left:
             _tm_charge_move(db, game, current_user, gv, chk, data)      # 13.1 step 3: the CP were spent all the same
             db.commit()
-            return {"text": "nobody left to move: lost to the Plague", "plague": r}
+            return {"text": "nobody left to move: lost to the Plague"}
         data = data.model_copy(update={"picks": left})
         gv = game.game_variables or {}
         chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
@@ -2348,20 +2362,56 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     return res
 
 
-def _tm_naval_stack(db, game, user, gv: dict, data) -> dict:
+def _tm_plague_leave(db, game, user, gv: dict, data) -> tuple:
+    """13.1: a die for each unit that leaves a Plague space (1-3 eliminated, the player chooses which)
+    and each leader (1-2: Turn Track). (the picks that still move, the answer when the move waits)."""
+    from ..games.tm import engagement as tm_eng, moves as tm_moves, plague as tm_plague
+    rng = deck_engine.rng_for(db, game)
+    r = tm_plague.roll(data.picks, lambda why: rng.die(why=why))
+    turn = game.current_turn or 1
+    mover = tm_eng.mover_player(gv, data.picks)
+    deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_plague_leave",
+                     dict(r, place=tm_moves.place_name(data.from_), player=mover))
+    losses = tm_plague.auto_losses(data.picks, r["hits"])
+    if losses is None:
+        pend = {"from": data.from_, "to": data.to, "picks": data.picks, "hits": r["hits"],
+                "leaders_out": r["leaders_out"], "player": mover, "turn": turn}
+        deck_engine._tm_save_gv(db, game, dict(gv, tm_plague=pend))
+        return None, {"plague": pend, "text": None}
+    gv2, left = tm_plague.apply(gv, data.from_, data.picks, losses, r["leaders_out"])
+    deck_engine._tm_save_gv(db, game, gv2)
+    if losses or r["leaders_out"]:
+        deck_engine._log(db, game.id, turn, user.id, user.display_name, "tm_plague_losses",
+                         {"place": tm_moves.place_name(data.from_), "player": mover,
+                          "lost": tm_eng.describe(gv, data.from_, losses) if losses else None,
+                          "leaders": r["leaders_out"], "auto": True})
+    return left if tm_plague.units_of(left) or tm_plague.leaders_of(left) else [], None
+
+
+def _tm_naval_stack(db, game, user, gv: dict, data, plague_done: bool = False) -> dict:
     """Another stack of the Naval Move that waits for them (16.1 step 2: "all moves are considered
     simultaneous"): kept with the others at no further CP; it sails when the player has it resolved."""
-    from ..games.tm import engagement as tm_eng, naval as tm_naval
+    from ..games.tm import engagement as tm_eng, naval as tm_naval, plague as tm_plague
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
+    if gv.get("tm_plague"):
+        raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
     _tm_own_pieces(game, user, gv, data.picks)
-    _tm_enforce_box_move(game, user, data)
+    _tm_enforce_box_move(db, game, user, data)
+    picks = data.picks
     try:
         chk = _tm_move_check(db, game, user, tm_naval.unmoved(gv, tm_eng.state(gv)), data.from_, data.to, data.picks)
         if chk and chk.get("hard") and _tm_enforced(game, user):
             raise HTTPException(400, "; ".join(chk["hard"]))
-        st = tm_naval.add_stack(_EngPort(db, game, user.id, user.display_name), data.from_, data.to, data.picks,
-                                warnings=(chk or {}).get("warnings"))
+        port = _EngPort(db, game, user.id, user.display_name)
+        if not plague_done and chk is not None and tm_plague.here(gv, data.from_):
+            tm_naval.check_stack(port, data.from_, data.to, picks)
+            picks, waits = _tm_plague_leave(db, game, user, gv, data)
+            if waits or not tm_plague.units_of(picks):          # its naval leader does not sail alone (16.1)
+                db.commit()
+                return waits or {"engagement": _public(tm_eng.state(game.game_variables or {})),
+                                 "text": "nobody left to move: lost to the Plague"}
+        st = tm_naval.add_stack(port, data.from_, data.to, picks, warnings=(chk or {}).get("warnings"))
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
@@ -2409,6 +2459,8 @@ def tm_engagement(
             player = mine[0] if mine else None
         if not player or (player not in owned and not mod):
             raise HTTPException(403, "You do not answer for that power")
+        if (game.game_variables or {}).get("tm_plague"):
+            raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
     try:
         st = deck_engine.tm_play_window_card(db, game, {"call": "engagement", "player": player, "action": body.action,
                                                         "data": body.data or {}, "mod": mod},
@@ -3239,7 +3291,9 @@ def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Q
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     whole = _TmMoveIn(**{"from": pend["from"], "to": pend["to"], "picks": pend["picks"]})
-    chk = _tm_move_check(db, game, current_user, gv, pend["from"], pend["to"], pend["picks"])
+    from ..games.tm import naval as tm_naval
+    stack = tm_naval.gathering(gv, pend["picks"])         # one more of a Naval Move already paid (16.1)
+    chk = None if stack else _tm_move_check(db, game, current_user, gv, pend["from"], pend["to"], pend["picks"])
     gv2, left = tm_plague.apply(gv, pend["from"], pend["picks"], body.losses, pend.get("leaders_out") or [])
     gv2 = dict(gv2)
     gv2.pop("tm_plague", None)
@@ -3248,7 +3302,7 @@ def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Q
                      {"place": tm_moves.place_name(pend["from"]), "player": pend["player"],
                       "lost": tm_eng.describe(gv, pend["from"], body.losses), "leaders": pend.get("leaders_out") or [],
                       "auto": False})
-    if not tm_plague.units_of(left) and not tm_plague.leaders_of(left):
+    if not tm_plague.units_of(left) and (stack or not tm_plague.leaders_of(left)):
         _tm_charge_move(db, game, current_user, gv, chk, whole)         # 13.1 step 3: the CP were spent all the same
         db.commit()
         return {"text": "nobody left to move: lost to the Plague"}
@@ -4736,6 +4790,11 @@ def tm_actions_do(
     if not deck_engine.tm_cp_open_for(db, game, player):
         raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
     gv = game.game_variables or {}
+    from ..games.tm import engagement as tm_eng
+    if tm_eng.state(gv):                  # 11.1: the action begun is "executed to completion" first
+        raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
+    if gv.get("tm_plague"):
+        raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
     turn = game.current_turn or 1
     bud = tm_imp.budget(gv.get("tm_impulse"), turn, player)
     if bud is None:
@@ -4761,7 +4820,8 @@ def tm_actions_do(
     try:
         rng = deck_engine.rng_for(db, game)
         new_gv, rep = tm_actions.execute(gv, turn, player, body.action, body.choice, power=body.power,
-                                         pick=lambda xs: drew.append(1) or rng.choice(sorted(xs), why="TM 17.4 a Nao drawn from the force pool"))
+                                         pick=lambda xs: drew.append(1) or rng.choice(sorted(xs), why="TM 17.4 a Nao drawn from the force pool"),
+                                         die=lambda why: drew.append(1) or rng.die(why=why))
     except tm_actions.Refused as e:
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
@@ -4769,7 +4829,12 @@ def tm_actions_do(
                             note=rep.get("where") or "", auto=True, log=False,   # the tm_action line below says it
                             morisco=bool(rep.pop("morisco", False)), resistance=bool(rep.pop("resistance", False)),
                             **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
+    plague = rep.pop("plague", None)
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
+    if plague:                            # 13.1: the squadron left a Plague port
+        from ..games.tm import moves as tm_moves
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_plague_leave",
+                         dict(plague, place=tm_moves.place_name(body.choice.split("|")[0]), player=player))
     from .headlines import resume as _hl_resume
     moved_on = _hl_resume(db, game)       # 10: a headline impulse with all its CP spent ends
     after = game.game_variables or {}
@@ -5132,6 +5197,8 @@ def tm_weddings(
     why = tm_wed.problem(gv, data.action, data.bride, turn)
     if why:
         raise HTTPException(400, why)
+    if data.action == "death" and not acting.is_moderator(game, current_user.id):
+        raise HTTPException(409, "CASTLE rolls the Death Table as the Marriage Resolution Phase ends, after the weddings (19.3)")
     rng = rng_for(db, game)
     w = tm_wed.wed_state(gv)
     if data.action == "wedding":
@@ -5518,13 +5585,17 @@ def tm_apply_forced_events(
 
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
+    if gv.get("tm_winter_started_turn") != turn and not acting.is_moderator(game, current_user.id):
+        raise HTTPException(400, "The required events come in the Winter, once every player has passed (18, 18.1)")
 
     # Process all forced cards for this turn (skip already-removed), Boabdil among them
     # in Turns 5 to 7 if his conditions hold (the server reads them from the map).
-    deck_engine._tm_process_forced_cards(db, game, turn, current_user.id, current_user.display_name)
+    algiers = deck_engine._tm_process_forced_cards(db, game, turn, current_user.id, current_user.display_name)
 
     # Mark forced events as applied for this turn.
     gv = dict(game.game_variables or {})
+    if algiers:
+        gv["tm_algiers_due"] = turn       # its 6 CP are still a step of the Winter (18.1), when it starts
     gv["forced_events_applied_turn"] = turn
     game.game_variables = gv
     db.flush()

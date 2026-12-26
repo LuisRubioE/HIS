@@ -7,6 +7,7 @@ from ... import deck_engine as de
 from ... import models as m
 from ...rng import rng_for
 from ..common.cards import ACTION_TO_STATE
+from . import engagement as E
 from .engagement import IMPULSE
 
 
@@ -62,7 +63,8 @@ class DbPort:
             return None
         return (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
                 .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "in_hand",
-                        m.CastleGameCardInstance.held_by_player_id == pl.id, m.CastleCard.card_natural_id == nid).first())
+                        m.CastleGameCardInstance.held_by_player_id == pl.id, m.CastleCard.card_natural_id == nid,
+                        m.CastleGameCardInstance.id.notin_(E.stolen(self.game.game_variables, self.game.current_turn or 1))).first())
 
     def war_card_over(self, nid: str) -> Optional[str]:
         """A Foreign War won (20.9): its card leaves the table for its pile, by the card's

@@ -4456,12 +4456,19 @@ def _voyage_naos(gv, who: str) -> List[str]:
             and (XP.is_ocean(m.get("space") or "") or XP.settlement_zone(m.get("space") or "") or m.get("space") == "built_naos")]
 
 
+# 16.6: "only ... if additional settlement counters for your player remain in the counter mix"
+NO_COUNTER = "not playable: {0} has no settlement counter left (16.6)"
+
+
 def _voyage_begin(nid):
     def begin(port, player):
         v = VOYAGE[nid]
         gv = port.gv()
         naos = _voyage_naos(gv, v["who"])
         spots = [n for n, c in _colonies(gv).items() if isinstance(c, dict) and str(c.get("ocean")) == v["zone"] and c.get("owner") in (None, "none")]
+        if not FD.counters_left(gv, port.turn(), v["who"]):
+            port.log("tm_event", {"nid": nid, "player": player, "note": NO_COUNTER.format(PNAME[v["who"]])})
+            return None
         if not naos or not spots:
             port.log("tm_event", {"nid": nid, "player": player, "note": f"not playable: {PNAME[v['who']]} needs a Nao on the Exploration Map "
                                                                        f"or in the Built Naos box, and a free settlement space in {mv.place_name(v['zone'])}"})
@@ -4475,6 +4482,9 @@ def _voyage_begin(nid):
         nao = _chosen(answers, _field(p, "nao"))[0]
         spot = _chosen(answers, _field(p, "spot"))[0]
         gv = port.gv()
+        if not FD.counters_left(gv, port.turn(), v["who"]):          # asked before CASTLE looked at it
+            port.log("tm_event", {"nid": nid, "player": player, "note": NO_COUNTER.format(PNAME[v["who"]])})
+            return None
         rep = {"nid": nid, "player": v["who"], "units": []}
         store = ((gv.get("tm_vp") or {}).get("store") or {}).get(v["who"]) or []
         if not any(isinstance(x, dict) and x.get("type") == v["vp"] for x in store):

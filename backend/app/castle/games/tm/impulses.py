@@ -366,7 +366,7 @@ def _last(state: Optional[dict], turn: int, granted: bool = True) -> Optional[in
     log = state.get("log") or []
     i = next((i for i in range(len(log) - 1, -1, -1) if log[i].get("kind") != "response"
               and not (log[i].get("kind") == "granted" and (log[i].get("done") or not granted))), None)
-    return i if i is not None and log[i].get("kind") not in ("pass", "headline_end") else None
+    return i if i is not None and log[i].get("kind") not in ("pass", "headline_end", "winter_end") else None
 
 
 def impulse_of(state: Optional[dict], turn: int, granted: bool = True) -> Optional[dict]:
@@ -749,6 +749,31 @@ def close_headline(state: Optional[dict], turn: int) -> Optional[dict]:
     st = dict(state)
     st["log"] = list(st.get("log") or []) + [{"n": 0, "player": p, "kind": "headline_end"}]
     return st
+
+
+# ── the Winter's Algiers Regency step (18.1; TM-033 required by the Winter of Turn 5): "up to 6 CP
+# to conduct naval moves and/or piracy". An entry of kind "winter", spent like an impulse's, which
+# "winter_end" closes; it is no impulse of the Action Phase.
+
+def open_winter(state: Optional[dict], turn: int, player: str, card: str, cp: int, **grants) -> dict:
+    st = dict(state) if state and state.get("turn") == turn else fresh(turn, set())
+    st["n"] = int(st.get("n") or 0) + 1               # what was lost at sea in the last impulse may move again (16.1)
+    st["log"] = [dict(e) for e in (st.get("log") or [])]
+    st["log"].append({"n": st["n"], "player": player, "kind": "winter", "card": card, "cp": int(cp), "grants": dict(grants)})
+    return st
+
+
+def winter_player(state: Optional[dict], turn: int) -> Optional[str]:
+    """The player whose CP of the Winter's Algiers Regency step are open, or None."""
+    imp = impulse_of(state, turn)
+    return imp.get("player") if imp and imp.get("kind") == "winter" else None
+
+
+def close_winter(state: Optional[dict], turn: int) -> Optional[dict]:
+    p = winter_player(state, turn)
+    if p is None:
+        return state
+    return dict(state, log=list(state.get("log") or []) + [{"n": state.get("n"), "player": p, "kind": "winter_end"}])
 
 
 # ── what an event allows for the rest of its impulse ─────────────────────────

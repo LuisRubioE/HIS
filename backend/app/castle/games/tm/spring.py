@@ -1113,6 +1113,12 @@ def explored_oceans(game, player: str) -> list:
                    and str(m.get("space") or "").startswith("ocean_")})
 
 
+def _may_escort(gv, turn, m: dict) -> bool:
+    """16.1, 2.4: a squadron that leaves no naval leader alone, nor Seville without Jerez."""
+    from . import movecheck as C, naval as N
+    return not N.left_alone(gv, turn, m["space"], {N._ns(m): 1}) and C.river_open(gv, turn, m["space"], [N._ns(m)])
+
+
 def naval_options(game, player: str) -> dict:
     d = _d()
     b = de._TmBoard(game, game.current_turn or 1)
@@ -1123,9 +1129,9 @@ def naval_options(game, player: str) -> dict:
     powers = NAV_POWERS[player]
     homeports = [sid for sid, sp in d["spaces"].items() if sp.get("ports")
                  and set(b.homes(sid)) & (set(powers) | ({"castile", "aragon"} if "spain" in powers else set()))
-                 and _player_of(b.controller(sid)) == player]
+                 and _player_of(b.controller(sid)) == player and _port_open(game, sid, powers[0])]
     sq = [m for m in ms if _is_squadron(m) and _upower(m) in powers]
-    out = sorted({m["space"] for m in sq if m.get("space") in homeports})
+    out = sorted({m["space"] for m in sq if m.get("space") in homeports and _may_escort(b.gv, b.turn, m)})
     back = sorted({m["space"] for m in sq if str(m.get("space") or "").startswith("ocean_")})
     return {"oceans": oceans, "out": out, "back": back, "ports": homeports}
 
@@ -1220,7 +1226,8 @@ def naval_move(port: Port, player: str, frm: Optional[str], to: Optional[str], u
             raise ValueError("No squadron of yours there")
         gv = dict(game.game_variables or {})
         ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
-        m = next(m for m in ms if _is_squadron(m) and m.get("space") == frm and _upower(m) in NAV_POWERS[player])
+        m = next(m for m in ms if _is_squadron(m) and m.get("space") == frm and _upower(m) in NAV_POWERS[player]
+                 and (frm in o["back"] or _may_escort(gv, st["turn"], m)))
         nm = lambda s: (d["spaces"].get(s) or {}).get("name") or s.replace("ocean_", "Ocean Zone ")
         if PL.here(gv, frm):                     # 13.1: a die for the unit that leaves
             lost = PL.roll([{"cls": _cls(m), "n": 1}], port.die)

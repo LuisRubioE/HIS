@@ -10,6 +10,10 @@ Naos on the Exploration Map (an Ocean Zone), each by its player's choice:
   * stay, with a Navigation Check (+1 when at least two Naos of the same player
     try to stay in that zone); none for Columbus's and Vasco da Gama's Naos on the
     turn Overseas Voyages was played.
+  A Nao already in a settlement may return to the Built Naos box the same way ("You can
+  voluntarily return a Nao with or without a resource directly to the Built Naos Box");
+  otherwise it keeps there.
+  The player with the Experienced Pilot (TM-075) makes none of these checks.
   Every check also takes the crew and Maritime Technology, as in 16.6. Columbus's
   and Vasco da Gama's Naos, sunk, leave the game (16.7).
 
@@ -19,8 +23,8 @@ Messina and Seville's river as for any naval move, naval.adjacent); a squadron o
 a controlled minor may go instead to the nearest home port of that minor held by
 it or by its ally. Equidistant ports are the player's choice, a stack may split.
 No interception, no combat, no attrition. With no valid port the unit is
-eliminated. Naval leaders in a Sea Zone go with one of the units that started
-there.
+eliminated. Naval leaders in a Sea Zone, or in a port these units leave empty (16.1),
+go with one of the units that started there.
 
 An escort squadron in an Ocean Zone stays, or tries to go home: Navigation Check
 at +3; arrives in a controlled home port of its power, damaged stays, sunk is
@@ -163,7 +167,9 @@ def settlement_options(gv, nid: str, player: str) -> List[str]:
 
 
 def _naos(gv, player: str) -> List[dict]:
-    return sorted((m for m in E._ms(gv) if m.get("kind") == "nao" and XP.is_ocean(m.get("space") or "")
+    """The player's Naos on the Exploration Map: in an Ocean Zone or in a settlement."""
+    cols = F._colonies(gv)
+    return sorted((m for m in E._ms(gv) if m.get("kind") == "nao" and (XP.is_ocean(m.get("space") or "") or m.get("space") in cols)
                    and XP.controller(gv, m.get("id")) == player), key=lambda m: m["id"])
 
 
@@ -179,7 +185,8 @@ def _escorts(gv, player: str) -> List[Tuple[str, dict]]:
 def _home_ports(gv, turn, power: str) -> List[str]:
     b = E.board(gv, turn)
     ok = _major_set(gv, power) | ({power} if power not in MAJOR_POWERS else set())
-    return sorted(s for s, sp in _ports(gv, turn).items() if (set(de._tm_homes(s, gv)) & ok) and b.controller(s) in ok)
+    return sorted(s for s, sp in _ports(gv, turn).items() if (set(de._tm_homes(s, gv)) & ok) and b.controller(s) in ok
+                  and C.river_open(gv, turn, s, [power]))                   # 2.4: Seville only with Jerez
 
 
 def _fleets(gv, turn, player: str) -> List[dict]:
@@ -210,8 +217,9 @@ def _leaders(gv, turn, player: str, fleets: List[dict]) -> List[dict]:
     out = []
     for m in E._ms(gv):
         lid, loc = m.get("id"), m.get("space")
-        if m.get("kind") != "leader" or loc not in seas or not (lds.get(lid) or {}).get("naval"):
-            continue
+        if m.get("kind") != "leader" or not (lds.get(lid) or {}).get("naval") or loc not in seas and (
+                not any(f["space"] == loc and not f["stay"] for f in fleets) or any(f["space"] == loc and f["stay"] for f in fleets)):
+            continue                                    # in a port: only if all his player's ships there leave it (16.1)
         if _player(gv, (lds.get(lid) or {}).get("power")) != player:
             continue
         with_units = sorted({p for f in fleets if f["space"] == loc for p in f["options"]})
@@ -225,10 +233,11 @@ def options(gv, turn: int, player: str, flags: Optional[dict] = None) -> dict:
     for m in _naos(gv, player):
         nid = m["id"]
         loot = (gv.get(OP.LOOT_KEY) or {}).get(nid)
-        naos.append({"id": nid, "name": mv.item_name({"kind": "nao", "id": nid}), "zone": m["space"],
-                     "zone_name": mv.place_name(m["space"]), "damaged": bool(m.get("damaged")),
+        ashore = not XP.is_ocean(m["space"])
+        naos.append({"id": nid, "name": mv.item_name({"kind": "nao", "id": nid}), "zone": m["space"], "ashore": ashore,
+                     "zone_name": F.name(m["space"]) if ashore else mv.place_name(m["space"]), "damaged": bool(m.get("damaged")),
                      "crew": int(XP.nao(nid).get("crew") or 0), "loot": bool(loot),
-                     "settlements": [{"id": c, "name": F.name(c)} for c in settlement_options(gv, nid, player)],
+                     "settlements": [] if ashore else [{"id": c, "name": F.name(c)} for c in settlement_options(gv, nid, player)],
                      "no_check": nid in EXPLORERS and bool(flags.get("overseas_turn"))})
     escorts = [{"ref": ref, "zone": m["space"], "zone_name": mv.place_name(m["space"]),
                 "name": f"{(_d()['powers'].get(E._power(m)) or {}).get('name', E._power(m))} squadron",
@@ -243,7 +252,7 @@ def options(gv, turn: int, player: str, flags: Optional[dict] = None) -> dict:
     for x in leaders:
         x["name"] = (_d()["leaders"].get(x["id"]) or {}).get("name", x["id"])
         x["option_names"] = {s: mv.place_name(s) for s in x["options"]}
-    return {"player": player, "tech": bool(flags.get("tech")), "naos": naos, "escorts": escorts,
+    return {"player": player, "tech": bool(flags.get("tech")), "pilot": bool(flags.get("pilot")), "naos": naos, "escorts": escorts,
             "fleets": [f for f in fleets if not f["stay"]], "staying": [f for f in fleets if f["stay"]],
             "leaders": leaders}
 
@@ -269,8 +278,13 @@ def apply(port, player: str, plan: dict, flags: Optional[dict] = None) -> dict:
     pn, pe, pf, pl = (plan.get("naos") or {}), (plan.get("escorts") or {}), (plan.get("fleets") or {}), (plan.get("leaders") or {})
     # validate everything first
     used = set()
+    pn = dict({x["id"]: "keep" for x in opt["naos"] if x["ashore"]}, **pn)       # in its settlement, unless told otherwise
     for x in opt["naos"]:
         c = pn.get(x["id"])
+        if x["ashore"]:
+            if c not in ("keep", "built"):
+                raise Refused(f"{x['name']} keeps in {x['zone_name']} or returns to the Built Naos box (18.7)")
+            continue
         if c not in ("built", "stay") and not (isinstance(c, str) and c.startswith("settlement:")):
             raise Refused(f"Say where {x['name']} goes: a settlement, the Built Naos box, or stay")
         if c.startswith("settlement:"):
@@ -319,12 +333,19 @@ def apply(port, player: str, plan: dict, flags: Optional[dict] = None) -> dict:
             s = c.split(":", 1)[1]
             m["space"] = s
             row["to"] = F.name(s)
+        elif c == "keep":
+            continue
         elif c == "stay" and x["no_check"]:
             row["result"] = "stays (no check: Overseas Voyages this turn)"
+        elif c == "stay" and opt["pilot"]:
+            row["result"] = "stays (no check: Experienced Pilot)"
         else:
             mods = 2 if c == "built" else (1 if staying.get(x["zone"], 0) >= 2 else 0)
-            d, res = _nav(port, nid, x["crew"], tech, mods, x["damaged"])
-            row.update(dice=d, mods=mods, result=res)
+            if opt["pilot"]:                               # TM-075: "does not have to make any Navigation Checks"
+                res = "ok"
+            else:
+                d, res = _nav(port, nid, x["crew"], tech, mods, x["damaged"])
+                row.update(dice=d, mods=mods, result=res)
             cont = loot.get(nid)
             if res == "sunk":
                 if nid in EXPLORERS:                       # 16.7: sunk, they leave the game
@@ -353,8 +374,11 @@ def apply(port, player: str, plan: dict, flags: Optional[dict] = None) -> dict:
         c = pe.get(x["ref"], "stay")
         row = {"zone": x["zone_name"], "name": x["name"], "choice": c}
         if c.startswith("home:"):
-            d, res = _nav(port, f"escort in {x['zone_name']}", 0, tech, 3, False)
-            row.update(dice=d, result=res)
+            if opt["pilot"]:
+                res = "ok"
+            else:
+                d, res = _nav(port, f"escort in {x['zone_name']}", 0, tech, 3, False)
+                row.update(dice=d, result=res)
             m = esc[x["ref"]]
             if res == "sunk":
                 ms.remove(m)

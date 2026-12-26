@@ -4,13 +4,14 @@
 power or ... a controlled home key", naval ones to the nearest port, and "if two spaces are
 equidistant, the space is chosen by the owning player". 20.9: the Great Captain comes home to a
 controlled Castilian or Aragonese home space. 18.8: a resource's units go to a space of the best
-kind available.
+kind available. 8.1: a leader who enters or comes back goes to "any" controlled home space of
+the best kind available, a naval leader to "any home port under friendly control".
 
 CASTLE places them at once, as it always did, so that nothing else waits with pieces in the air;
 when there was more than one lawful place, the owner is then asked whether to leave them there or
 take them to another (events.py's panel, through the queue, as minors.ask). Optional key of the
 game's variables: tm_place_asks = [{"player", "power", "from", "to", "units": {cls: n},
-"leaders": [ids], "options": [space ids], "why": "displaced" | "gran_capitan" | "resource" |
+"leaders": [ids], "options": [space ids], "why": "displaced" | "gran_capitan" | "resource" | "enters" |
 "split" (20.5, Ferdinand's stack at Isabella's death)}]."""
 from typing import List, Optional
 
@@ -27,6 +28,7 @@ def _label(it: dict, what: str) -> str:
     frm = mv.place_name(it["from"]) if it.get("from") else ""
     return {"displaced": f"{what}, displaced from {frm} (12.5)", "gran_capitan": f"{what}, back from the Ottoman-Venetian War (20.9)",
             "resource": f"{what}, from the resource revealed (18.8)",
+            "enters": f"{what}, who enters play (8.1)",
             "split": f"{what}, Ferdinand's stack after Isabella's death (20.5)"}[it["why"]]
 
 

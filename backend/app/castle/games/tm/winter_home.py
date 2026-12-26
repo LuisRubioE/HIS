@@ -471,6 +471,7 @@ def options(gv, turn: int, player: str) -> dict:
         s["space_name"] = nm(s["space"])
         s["power_name"] = (_d()["powers"].get(s["power"]) or {}).get("name", s["power"])
         s["class_names"] = {c: _label(c) for c in s["classes"]}
+        s["cheapest"] = sorted(s["classes"], key=_loss_key)         # what attrition takes first unless the player says
         s["dest_names"] = {x: nm(x) for x in s["nearest"] + s["home"]}
         s["safe"] = {x: safe_path(gv, turn, s["power"], s["space"], x) for x in s["nearest"] + s["home"]}
     lds = _leaders(gv, turn, player, sts)
@@ -489,7 +490,7 @@ def options(gv, turn: int, player: str) -> dict:
     return opt
 
 
-def _keeps(gv, player: str, sts: List[dict]) -> List[int]:
+def keeps(gv, player: str, sts: List[dict]) -> List[int]:
     """How many of each stack stay by default: a strategic space keeps one land unit of
     the player's, whichever power; a fortified space no more than its limit with the
     units that never move (in a home key) counted."""
@@ -501,12 +502,12 @@ def _keeps(gv, player: str, sts: List[dict]) -> List[int]:
         if s["status"] == "must" and s["stay"] == 1:
             keep = one_left.get(s["space"], 1)
             one_left[s["space"]] = 0
-        elif s["status"] == "may":
+        elif s["status"] == "may" and _counts(gv, _counted(gv, s["space"], player), s["power"]):
             sid = s["space"]
             if sid not in cap_left:
                 q = _counted(gv, sid, player)
                 here = [st for st in sts if st["space"] == sid and _counts(gv, q, st["power"])]
-                cap = max(st["stay"] for st in sts if st["space"] == sid and st["status"] == "may")
+                cap = max(st["stay"] for st in here if st["status"] == "may")
                 cap_left[sid] = cap - (_player_land_at(gv, sid, player, q) - sum(st["n"] for st in here))
             keep = max(0, min(keep, s["n"], cap_left[sid]))
             cap_left[sid] -= keep
@@ -516,10 +517,14 @@ def _keeps(gv, player: str, sts: List[dict]) -> List[int]:
 
 def _defaults(gv, player: str, sts: List[dict], mode: str) -> None:
     room = _room(gv, player, sts)
-    for s, keep in zip(sts, _keeps(gv, player, sts)):
+    for s, keep in zip(sts, keeps(gv, player, sts)):
         if mode == "whole" and keep < s["n"]:
             keep = 0                       # the whole stack goes: no counter is split
-        s["default"] = _default(s, room if mode == "near" else {x: 0 for x in s["nearest"]}, keep)
+        # the visitors' one formation in a key leaves its own power's units out (WINTER-8)
+        host = {x: 10 ** 6 for x in s["nearest"] if not _counts(gv, _counted(gv, x, player), s["power"])}
+        left = dict(room, **host)
+        s["default"] = _default(s, left if mode == "near" else {x: 0 for x in s["nearest"]}, keep)
+        room.update({x: v for x, v in left.items() if x not in host})
 
 
 class _DryPort:
@@ -578,8 +583,8 @@ def _room(gv, player: str, sts: List[dict]) -> Dict[str, int]:
     room = {}
     for s in sts:
         for x in s["nearest"]:
-            if x not in room:
-                q = _counted(gv, x, player)
+            q = _counted(gv, x, player)
+            if x not in room and _counts(gv, q, s["power"]):
                 here = [st for st in sts if st["space"] == x and _counts(gv, q, st["power"])]
                 held = _player_land_at(gv, x, player, q) - sum(st["n"] for st in here) \
                     + sum(min(st["n"], st["stay"]) for st in here)
@@ -658,15 +663,17 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
         if n > 1:
             raise Refused(f"One land unit may remain in {mv.place_name(sid)} (a strategic space, 18.5)")
     # the four in a fortified space: who is there and stays, and who comes
-    for s, c, dest, k in moves:
-        if dest in s["nearest"]:
-            arriving[dest] = arriving.get(dest, 0) + k
+    limited = [(s, c, d, k) for s, c, d, k in moves
+               if d in s["nearest"] and _counts(gv, _counted(gv, d, player), s["power"])]     # WINTER-8: not the host's own
+    for s, c, dest, k in limited:
+        arriving[dest] = arriving.get(dest, 0) + k
     def present(sid):      # the player's land units left in sid before anyone arrives
         q = _counted(gv, sid, player)
         return _player_land_at(gv, sid, player, q) \
             - sum(st["n"] for st in opt["stacks"] if st["space"] == sid and _counts(gv, q, st["power"])) + staying.get(sid, 0)
     for sid in {st["space"] for st in opt["stacks"] if st["status"] == "may" and staying.get(st["space"])}:
-        cap = max(st["stay"] for st in opt["stacks"] if st["space"] == sid and st["status"] == "may")
+        cap = max((st["stay"] for st in opt["stacks"] if st["space"] == sid and st["status"] == "may"
+                   and _counts(gv, _counted(gv, sid, player), st["power"])), default=10 ** 6)
         if present(sid) > cap:
             raise Refused(f"{mv.place_name(sid)} would hold {present(sid)} land units: at most {cap} (18.5); "
                           f"the excess go to a controlled home key")
@@ -682,9 +689,9 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
         # the leaders who go there, and those there who stay
         lds = [{"kind": "leader", "id": x["id"]} for x in opt["leaders"]
                if leader_to.get(x["id"], "stay") == (dest if x["space"] != dest else "stay")]
-        horse = dest in horses or any(d == dest and c.split("|")[1] == "cav" for s, c, d, k in moves)
+        horse = dest in horses or any(d == dest and c.split("|")[1] == "cav" for s, c, d, k in limited)
         cap = max([_cap(gv, dest, s["power"], [l for l in lds if _leader_ok(gv, l, s["power"])], horse)
-                   for s, c, d, k in moves if d == dest] or [LIMIT])
+                   for s, c, d, k in limited if d == dest] or [LIMIT])
         if present(dest) + k > cap:
             raise Refused(f"{mv.place_name(dest)} would hold {present(dest) + k} land units: at most {cap} "
                           f"(18.5); the rest go to a home key")

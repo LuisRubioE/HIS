@@ -240,16 +240,25 @@ def picked(gv, sid: str, picks: list) -> Tuple[list, list]:
     return units, leaders
 
 
+def by_class(picks: list) -> Dict[str, int]:
+    """The units of the picks, {class: n}: a class given twice adds up."""
+    out: Dict[str, int] = {}
+    for p in picks or []:
+        if p.get("cls"):
+            out[p["cls"]] = out.get(p["cls"], 0) + int(p.get("n") or 0)
+    return out
+
+
 def _within(avail: list, picks: list) -> bool:
-    have = {p["cls"]: p["n"] for p in avail if p.get("cls")}
+    have = by_class(avail)
     items = {p["item"]["id"] for p in avail if p.get("item")}
     for p in picks:
         if p.get("cls"):
-            if not isinstance(p.get("n"), int) or p["n"] < 1 or p["n"] > have.get(p["cls"], 0):
+            if not isinstance(p.get("n"), int) or p["n"] < 1:
                 return False
         elif (p.get("item") or {}).get("id") not in items:
             return False
-    return bool(picks)
+    return bool(picks) and all(n <= have.get(c, 0) for c, n in by_class(picks).items())
 
 
 def picks_minus(picks: list, gone: list) -> list:
@@ -349,6 +358,24 @@ def note_tried(gv: dict, turn, sid: str, picks: list, key: str = "tm_tried") -> 
             here[p["cls"]] = here.get(p["cls"], 0) + int(p.get("n") or 0)
     leaders = sorted(set(old.get("leaders") or []) | {p["item"]["id"] for p in picks if p.get("item")})
     return dict(gv, **{key: {"at": at, "units": units, "leaders": leaders}})
+
+
+# 16.4: the card a pirate draws from a hand "cannot be played until a future impulse": its instance id,
+# with the impulse (game_variables.tm_stolen_cards, private: it would tell which card it is).
+STOLEN = "tm_stolen_cards"
+STOLEN_TEXT = "Taken by piracy in this impulse: it may not be played until a future one (16.4)"
+
+
+def note_stolen(gv: dict, turn, inst_id: int) -> dict:
+    at = _impulse_at(gv, turn)
+    if at is None:
+        return gv
+    return dict(gv, **{STOLEN: {"at": at, "ids": stolen(gv, turn) + [inst_id]}})
+
+
+def stolen(gv, turn) -> List[int]:
+    """The cards taken by piracy in the impulse going on."""
+    return list(_tried(gv, turn, STOLEN).get("ids") or [])
 
 
 # Torrential Rains (TM-059): "For the rest of the impulse, no land unit of that player may move more
@@ -1420,11 +1447,12 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
     if action == "close":
         if not by_moderator:
             raise Refused("Only the moderator closes the sequence")
+        from .naval import outbreak_closed
         st["step"], st["waiting"], st["pending"] = "done", [], None
         if (st.get("battle") or {}).get("relief"):
             from .battle import _relief_back
             gv = _relief_back(gv, st)                 # 15.2: the units held back stay inside, on the map
-        port.save_gv(dict(gv, tm_engagement=st))
+        port.save_gv(dict(outbreak_closed(gv, st), tm_engagement=st))
         port.log("tm_engage_end", {"id": st["id"], "result": "closed by the moderator"})
         return st
     if action == "resume":
