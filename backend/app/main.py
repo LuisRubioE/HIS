@@ -1087,12 +1087,15 @@ def _castle_tm_set_aside():
     """TM games begun before the set-aside box get its counters (castle/setup_repair.py)."""
     try:
         from .database import SessionLocal
-        from .castle.setup_repair import backfill_tm_set_aside
+        from .castle.setup_repair import backfill_tm_counters, backfill_tm_set_aside
         db = SessionLocal()
         try:
             ids = backfill_tm_set_aside(db)
             if ids:
                 logger.info("TM: set-aside counters added to games %s", ids)
+            ids = backfill_tm_counters(db)
+            if ids:
+                logger.info("TM: counters of no power made real in games %s", ids)
         finally:
             db.close()
     except Exception as e:

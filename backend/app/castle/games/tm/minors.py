@@ -51,8 +51,45 @@ MODES = ("all", "event", "pope", "curia")
 SPANISH = {"castile", "aragon", "spain"}
 
 
+def gone(gv: Optional[dict], m: str) -> bool:
+    """21.7: with the Death of Ferrante Naples "ceases to exist as a Minor Power": no status
+    check, no influence, no declaration of war, whatever its entry in tm_minors says."""
+    return m == "naples" and bool((gv or {}).get("naples_dissolved"))
+
+
+def out_of_table(gv: Optional[dict], m: str) -> tuple:
+    """The players with no influence marker on a minor for good: the Muslim on Genoa once the
+    Nasrid Kingdom, the power that activates it, has surrendered (22.1); everyone on Naples (21.7)."""
+    if gone(gv, m):
+        return PLAYERS
+    return ("muslim",) if m == "genoa" and (gv or {}).get("nasrids_surrender") else ()
+
+
+def standing(gv: Optional[dict], ms=MINORS, player: Optional[str] = None) -> List[str]:
+    """The minor powers still in play; with a player, those where he still has an influence marker."""
+    return [m for m in ms if not gone(gv, m) and player not in out_of_table(gv, m)]
+
+
+def _no_marker(m: str, player: str) -> str:
+    from .moves import power_name
+    return f"{player.capitalize()} has no influence marker on {power_name(m)} any more"
+
+
+def marker_problem(gv: dict, m: str, player: str, powers: dict) -> Optional[str]:
+    """Why this player's influence marker on this minor cannot be moved now, or None."""
+    if gone(gv, m):
+        return "Naples is no longer a minor power (Death of Ferrante of Naples, 21.7)"
+    st = minor_state(gv, m, powers)
+    if player in (st.get("banned") or []):
+        return _no_marker(m, player)
+    return "Already resolved this turn" if st["resolved"] else None
+
+
 def minor_state(gv: dict, m: str, powers: dict) -> dict:
     """One minor as the page reads it (tm-map.js minorsFrom)."""
+    if gone(gv, m):
+        zero = {p: 0 for p in PLAYERS}
+        return {"infl": zero, "resolved": True, "init": dict(zero), "banned": list(PLAYERS), "control": None}
     raw = (gv or {}).get("tm_minors")
     src = (raw.get(m) if isinstance(raw, dict) else None) or {}
     src = src if isinstance(src, dict) else {}
@@ -62,9 +99,15 @@ def minor_state(gv: dict, m: str, powers: dict) -> dict:
         v = (src.get("infl") or {}).get(p) if isinstance(src.get("infl"), dict) else None
         infl[p] = max(0, min(6, v)) if isinstance(v, int) and not isinstance(v, bool) else init[p]
     banned = [p for p in (src.get("banned") or []) if p in PLAYERS] if isinstance(src.get("banned"), list) else []
+    lost = out_of_table(gv, m)
+    banned += [p for p in lost if p not in banned]
     for p in banned:
         infl[p] = 0
+    for p in lost:
+        init[p] = 0
     out = {"infl": infl, "resolved": bool(src.get("resolved")), "init": init}
+    if lost:
+        out["out"] = list(lost)                       # they do not compete in its status checks either
     if banned:
         out["banned"] = banned
     if m != "papacy":
@@ -105,17 +148,20 @@ def problem(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional
         return "Pick the new Pope"
     if any(k not in PLAYERS or not isinstance(v, int) or isinstance(v, bool) or abs(v) > 12 for k, v in (adj or {}).items()):
         return "Modifiers are whole numbers for the four players"
-    if m == "naples" and (gv or {}).get("naples_dissolved"):
+    if gone(gv, m):
         return "Naples is no longer a minor power (Death of Ferrante of Naples, 21.7)"
-    if minor_state(gv, m, powers)["resolved"]:
+    st = minor_state(gv, m, powers)
+    if st["resolved"]:
         return "Already resolved this turn"
+    if mode == "event" and resolver in (st.get("out") or []):
+        return _no_marker(m, resolver)
     return None
 
 
 def resolve(st: dict, m: str, mode: str, resolver: Optional[str], adj: dict, roll: Callable[[int], List[int]]) -> dict:
     """Who rolls, the dice, the totals and the winner (tm-map.js resolveMinor)."""
     L = LINES[m]
-    order = list(L["act"]) + [L["deact"]]          # also the tie order
+    order = [p for p in list(L["act"]) + [L["deact"]] if p not in (st.get("out") or [])]     # also the tie order
     infl, adj = st["infl"], adj or {}
     comps, winner, out = order, None, {"outright": False, "tie": False, "dice": [], "totals": {}}
     if mode == "event" and m != "papacy":

@@ -770,6 +770,48 @@ def tm_catalan_tidy(game: models.CastleGame) -> int:
     return len(ms) - len(keep)
 
 
+def tm_ghost_counters(gv: dict) -> list:
+    """The land counters of class "spain", which has none (its land units are Castile's or
+    Aragon's): the two regulars the Death of Ferrante left so in a Spanish Naples until 26 Dec 2026."""
+    ms = (gv or {}).get("tm_markers")
+    cat = _tm_board_def()["catalog"]
+    return [m for m in (ms if isinstance(ms, list) else []) if isinstance(m, dict) and m.get("kind") == "unit"
+            and str(m.get("ctype") or "").startswith("spain.") and m.get("ctype") not in cat]
+
+
+def tm_real_counters(db: Session, game: models.CastleGame) -> int:
+    """Those counters become what 21.7 gives, Aragonese regulars, as many as the force pool has
+    (5.3); displaced (12.5) if somebody else took the space meanwhile. Run after every write
+    (castle/derived.py) and at start-up (setup_repair). How many counters were put right."""
+    gv = game.game_variables or {}
+    ghosts = tm_ghost_counters(gv)
+    if not ghosts:
+        return 0
+    from .games.tm import events as EV
+    from .games.tm.spring import class_totals, fit_pool
+    gv = dict(gv, tm_markers=[dict(m) for m in gv["tm_markers"] if m not in ghosts])
+    before, turn = class_totals(gv["tm_markers"]), game.current_turn or 1
+    b = EV._board(gv, turn)
+    out = []
+    for sid in sorted({m["space"] for m in ghosts}):
+        new = [EV.unit_marker("aragon", "reg", sid) for m in ghosts if m["space"] == sid for _ in range(int(m.get("v") or 1))]
+        if b.player_of(b.controller(sid)) == "spain" or any(_tm_unit_power(m) in _TM_SPANISH and m.get("space") == sid
+                                                            for m in gv["tm_markers"] if m.get("kind") == "unit"):
+            gv["tm_markers"] += new
+            continue
+        others = [m for m in gv["tm_markers"] if m.get("space") == sid]
+        rest = [m for m in gv["tm_markers"] if m.get("space") != sid]
+        gv["tm_markers"] = rest + new                 # they alone leave
+        out += EV.displace(gv, turn, sid, ["aragon"])
+        gv["tm_markers"] = gv["tm_markers"] + others
+    gv["tm_markers"], _short = fit_pool(gv["tm_markers"], before)
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, None, "CASTLE", "tm_event",
+         {"nid": "TM-034", "player": "spain", "displaced": out,
+          "note": "the regulars received in Naples, whose counters belonged to no power, are Aragonese now (21.7)"})
+    return len(ghosts)
+
+
 def _tm_set_control(gv_markers: list, d: dict, sid: str, power: str, reconquista: bool = True) -> None:
     """Hand a space to a power the way the map's setController does: the
     marker takes the space's shape; a home power needs none, except a major

@@ -183,13 +183,19 @@ def markers(gv: dict) -> list:
 
 
 def minors(gv: dict) -> dict:
+    from .minors import gone, out_of_table
     raw = (gv or {}).get("tm_minors") or {}
     out = {}
     for m in MINORS:
+        if gone(gv, m):                               # 21.7: no longer a minor power
+            out[m] = {"infl": {p: 0 for p in ORDER}, "resolved": True, "control": None, "banned": list(ORDER), "dissolved": True}
+            continue
         src = raw.get(m) if isinstance(raw.get(m), dict) else {}
         infl = {p: (src.get("infl") or {}).get(p, INFL_START[m].get(p, 0)) for p in ORDER}
+        lost = out_of_table(gv, m)                    # 22.1: the Muslim on Genoa after the Nasrid surrender
+        infl.update({p: 0 for p in lost})
         out[m] = dict(src, infl=infl, resolved=bool(src.get("resolved")), control=src.get("control"),
-                      banned=list(src.get("banned") or []))
+                      banned=list(dict.fromkeys(list(src.get("banned") or []) + list(lost))))
     return out
 
 
@@ -273,7 +279,7 @@ def dow_options(port: Port, player: str, segment: bool = True) -> list:
         for tgt in MAJORS + MINORS:
             if tgt == by or player_of(tgt) == player:
                 continue
-            if tgt == "nasrid" and gv.get("nasrids_surrender"):
+            if tgt == "nasrid" and gv.get("nasrids_surrender") or tgt in MINORS and mins[tgt].get("dissolved"):
                 continue
             raw = cost_raw(by, tgt)
             why = None
@@ -737,7 +743,8 @@ def _next_minor(port: Port, st, uid, uname):
         m = w["queue"].pop(0)
         mins = minors(port.gv)
         L = MINOR_LINES[m]
-        comps = [p for p in L["act"] if p != w["declarer"] and port.has_player(p)]
+        from .minors import out_of_table
+        comps = [p for p in L["act"] if p != w["declarer"] and port.has_player(p) and p not in out_of_table(port.gv, m)]
         if not comps:
             _resolved(port, m)
             port.log(uid, uname, "tm_minor_dow_resolved", {"minor": NAMES[m], "rolls": [], "winner": None})

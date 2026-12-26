@@ -13873,9 +13873,12 @@ function openMinorPowerModal(game) {
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxWidth = '460px';
-  const opts = ['papacy', 'navarre', 'genoa', 'venice', 'florence', 'naples'];
-  const players = ['muslim', 'portugal', 'spain', 'france'];
-  const mins = (game.game_variables || {}).tm_minors || {};
+  const gv = game.game_variables || {}, mins = gv.tm_minors || {};
+  // only the markers still on the table (minors.marker_problem): not a minor resolved this turn (21.4), one
+  // whose player declared war on it (9.4), Naples once dissolved (21.7), nor the Muslim's on Genoa after 22.1
+  const playersOn = (m) => mins[m]?.resolved || (m === 'naples' && gv.naples_dissolved) ? []
+    : ['muslim', 'portugal', 'spain', 'france'].filter(p => !(mins[m]?.banned || []).includes(p) && !(m === 'genoa' && p === 'muslim' && gv.nasrids_surrender));
+  const opts = ['papacy', 'navarre', 'genoa', 'venice', 'florence', 'naples'].filter(m => playersOn(m).length);
   const lvl = (m, p) => { const v = mins[m]?.infl?.[p]; return Number.isInteger(v) ? v : null; };
   box.innerHTML = `
     <div class="overlay-header"><h3>Move an influence marker</h3></div>
@@ -13883,7 +13886,7 @@ function openMinorPowerModal(game) {
       influence marker on a Minor Power one space up or down (10). CASTLE moves it on the Diplomatic Influence Table.</p>
     <div class="flex gap" style="flex-wrap:wrap;align-items:center">
       <label class="text-sm">Minor <select id="mp-minor">${opts.map(o => `<option value="${o}">${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
-      <label class="text-sm">Marker of <select id="mp-player">${players.map(p => `<option value="${p}">${_facLabel(p)}</option>`).join('')}</select></label>
+      <label class="text-sm">Marker of <select id="mp-player"></select></label>
       <span class="text-xs text-muted" id="mp-now"></span>
     </div>
     <div class="flex gap" style="justify-content:flex-end;margin-top:.6rem;flex-wrap:wrap">
@@ -13898,7 +13901,11 @@ function openMinorPowerModal(game) {
   const close = () => overlay.remove();
   const now = () => { const v = lvl(qs('#mp-minor', box).value, qs('#mp-player', box).value);
     qs('#mp-now', box).textContent = v == null ? '(at its starting level)' : `now at ${v}`; };
-  qs('#mp-minor', box).addEventListener('change', now); qs('#mp-player', box).addEventListener('change', now); now();
+  const fill = () => { const sel = qs('#mp-player', box), was = sel.value;
+    sel.innerHTML = playersOn(qs('#mp-minor', box).value).map(p => `<option value="${p}"${p === was ? ' selected' : ''}>${_facLabel(p)}</option>`).join('');
+    now(); };
+  if (!opts.length) box.querySelectorAll('[data-d]').forEach(b => { b.disabled = true; });
+  qs('#mp-minor', box).addEventListener('change', fill); qs('#mp-player', box).addEventListener('change', now); fill();
   qs('#mp-cancel', box).addEventListener('click', close);
   const send = async (body) => {
     try { await CastleAPI.tmPickMinorPower(game.id, body); close(); await loadGameDetail(game.id); }

@@ -18,6 +18,9 @@ def refresh(db, game) -> dict:
     code = getattr(game, "game_type_code", None)
     out = {}
     if code == "tm":
+        # counters of no power, left by the Death of Ferrante before 26 Dec 2026, made real (21.7)
+        from .deck_engine import tm_real_counters
+        out["counters"] = tm_real_counters(db, game)
         # the sieges first (a broken siege moves units and may capture leaders)
         from .games.tm.sieges import refresh as tm_sieges
         out["sieges"] = tm_sieges(db, game)

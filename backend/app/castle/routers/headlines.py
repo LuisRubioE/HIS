@@ -872,6 +872,9 @@ def pick_minor_power(
         if whose not in MN.PLAYERS:
             raise HTTPException(400, "Whose influence marker: muslim, portugal, spain or france")
         gv = dict(game.game_variables or {})
+        why = MN.marker_problem(gv, minor, whose, deck_engine._tm_board_def()["powers"])
+        if why:
+            raise HTTPException(400, why)
         st = MN.minor_state(gv, minor, deck_engine._tm_board_def()["powers"])
         before = st["infl"][whose]
         after = rules.influence_move(before, data.delta)

@@ -500,6 +500,18 @@ def _replay_one(client, cmd: dict, gid: int, tokens: dict, creator: int, ids: _I
             finally:
                 db.close()
             return OK, ""
+        if verb == "system.tm_real_counters":        # setup_repair.backfill_tm_counters, at start-up
+            from . import commands
+            from .deck_engine import tm_real_counters
+            db = SessionLocal()
+            try:
+                game = db.get(cm.CastleGame, gid)
+                commands.begin_system_command(db, game, verb, args)
+                tm_real_counters(db, game)
+                db.commit()
+            finally:
+                db.close()
+            return OK, ""
         return SKIP, f"system command {verb} has no replay"
     if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
         return SKIP, f"recorded by {method}, not by a request"

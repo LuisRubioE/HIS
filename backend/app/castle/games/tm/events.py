@@ -756,6 +756,9 @@ deactivate = MN.deactivate                 # 21.4, the one procedure (minors.py)
 def check(port, m: str, mode: str, resolver: Optional[str], pope: Optional[str] = None, adj=None, keep=()) -> Optional[dict]:
     """A diplomatic status check (21.6) with the server's dice; None if the minor is already resolved."""
     gv = port.gv()
+    if MN.gone(gv, m):
+        port.log("tm_event", {"nid": "check", "minor": _mname(m), "skipped": "no longer a minor power (21.7)"})
+        return None
     if mode not in ("pope", "curia") and _mstate(gv, m)["resolved"]:
         port.log("tm_event", {"nid": "check", "minor": _mname(m), "skipped": "already resolved this turn"})
         return None
@@ -828,8 +831,8 @@ def _offensive_finish(port, player, p, answers):
         opt = _chosen(answers, _field(p, "option"))[0]
         if opt == "infl":
             return _form("Diplomatic Offensive", [
-                _pick("minor", "Influence in", [{"value": m, "label": f"{_mname(m)} (+{2 if m in ITALIAN else 1})"} for m in MN.MINORS]),
-                _pick("check", "Then check the status of (optional; not the Papacy)", _minor_opts(_checkable(gv, [m for m in MN.MINORS if m != "papacy"])), 0, 1)],
+                _pick("minor", "Influence in", [{"value": m, "label": f"{_mname(m)} (+{2 if m in ITALIAN else 1})"} for m in MN.standing(gv, player=player)]),
+                _pick("check", "Then check the status of (optional; not the Papacy)", _minor_opts(_checkable(gv, [m for m in MN.standing(gv, player=player) if m != "papacy"])), 0, 1)],
                 ) | {"data": {"step": "infl"}}
         allied = _allied(gv, [m for m in MN.MINORS if m != "papacy"])
         if not allied:
@@ -1023,7 +1026,7 @@ def _miscue_finish(port, player, p, answers):
 # TM-124 Machiavelli's "The Prince" (partial)
 def _prince_begin(port, player):
     gv = port.gv()
-    fields = [_pick("minor", "+1 influence in", _minor_opts(ITALIAN))]
+    fields = [_pick("minor", "+1 influence in", _minor_opts(MN.standing(gv, ITALIAN, player)))]
     f = _war_field(gv, port.turn(), player, majors_only=False)
     if f:
         fields.append(f)
@@ -1054,7 +1057,7 @@ def _papal_spaces() -> List[str]:
 
 def _infl_move_opts(gv, among=ITALIAN) -> list:
     out = []
-    for m in among:
+    for m in MN.standing(gv, among):
         st = _mstate(gv, m)
         for q in PLAYERS:
             if st["infl"][q] < 6:
@@ -2230,7 +2233,7 @@ def _fez_finish(port, player, p, answers):
         sp = home_spaces(gv, port.turn(), "north_africa", "muslim")
         others = [m for m in MN.MINORS if m != "papacy"]
         return _form("Sultanate of Fez", _slots([("Cavalry", ["cav"]), ("Regular", ["reg"]), ("Militia", ["mil"]), ("Militia", ["mil"])], sp) + [
-            _pick("minor", "+1 influence in", _minor_opts(others)),
+            _pick("minor", "+1 influence in", _minor_opts(MN.standing(gv, others, "muslim"))),
             _pick("check", "Then resolve another minor (all compete; optional)", _minor_opts(_checkable(gv, others)), 0, 1)]) \
             | {"data": {"step": "units"}}
     return _fez_war_form(port, player, p, gv)
@@ -3337,11 +3340,12 @@ def _ferrante_apply(port, player, refuse: bool = False):
     _ms(gv)[:] = [m for m in _ms(gv) if m not in gone]
     rep["units"].append(f"{sum(int(m.get('v') or 1) for m in gone)} Neapolitan units removed")
     others = [s for s, x in d["spaces"].items() if x.get("home") == "naples" and s not in ("naples", "otranto")]
+    # 21.7: the markers come off first, so that no displaced unit counts on a space of the kingdom
+    _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "control" and m.get("space") in others)]
     for s in others:
         foreign = sorted({E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")}
                          - {"naples", "independent", None})                # the squadrons in port too
         rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), s, foreign)]
-    _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "control" and m.get("space") in others)]
     # the cases, by who held the city of Naples
     holder = b.player_of(naples_ctrl)
     if holder and refuse:                                # they leave Naples: Case Three
@@ -3352,7 +3356,7 @@ def _ferrante_apply(port, player, refuse: bool = False):
         rep["note"] = f"{PNAME[holder]} refuses the war and leaves Naples"
         holder, naples_ctrl = None, None
     if holder:
-        pw = naples_ctrl if naples_ctrl not in ("castile", "aragon") else "aragon"
+        pw = "aragon" if holder == "spain" else naples_ctrl           # one Spain on the map: its regulars here are Aragon's
         for _ in range(2):
             _ms(gv).append(unit_marker(pw, "reg", "naples"))
         for enemy in ("spain", "france"):
@@ -3369,7 +3373,7 @@ def _ferrante_apply(port, player, refuse: bool = False):
         for _ in range(2):
             _ms(gv).append({"kind": "unit", "space": "naples", "ctype": "independent.reg.2-1", "v": 1})
         rep["units"].append("2 Independents in Naples")
-        if not b.player_of(otranto_ctrl):
+        if otranto_ctrl in (None, "naples", "independent"):          # "if no power controls Otranto": the Papacy is one
             for _ in range(2):
                 _ms(gv).append({"kind": "unit", "space": "otranto", "ctype": "independent.reg.2-1", "v": 1})
             rep["units"].append("2 Independents in Otranto")
@@ -4298,7 +4302,7 @@ def _albuq_finish(port, player, p, answers):
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
-    return _form("Albuquerque, Lion of the Seas", [_pick("minor", "+1 influence for Portugal in", _minor_opts(("florence", "naples"))), _yes_no()]) \
+    return _form("Albuquerque, Lion of the Seas", [_pick("minor", "+1 influence for Portugal in", _minor_opts(MN.standing(gv, ("florence", "naples")))), _yes_no()]) \
         | {"data": {"step": "infl"}}
 
 
@@ -4331,7 +4335,7 @@ def _dipmov_finish(port, player, p, answers):
     gv = port.gv()
     rep = {"nid": "TM-072", "player": player, "deactivated": [deactivate(gv, m, port.turn())]}
     from .ov_war import venice_barred
-    if player in MN.LINES[m]["act"] and not venice_barred(gv, m, player):
+    if player in MN.LINES[m]["act"] and player not in MN.out_of_table(gv, m) and not venice_barred(gv, m, player):
         on = MN.activate(gv, m, MN.control_power(m, player), port.turn(), MN.LINES[m]["act"])
         _entry(gv, m)["resolved"] = True                  # 21.2: a direct alignment resolves it for the turn
         rep["note"] = f"{_mname(m)} now allied to {PNAME[player]}" + (f" ({', '.join(on['moved'])})" if on["moved"] else "")
@@ -5174,8 +5178,8 @@ def _minor_step4(port, player: str, war: Optional[dict]) -> Optional[dict]:
         return None
     m = war["target"]
     L = DIP.MINOR_LINES[m]
-    comps = [q for q in L["act"] if q != player]
     gv = port.gv()
+    comps = [q for q in L["act"] if q != player and q not in MN.out_of_table(gv, m)]
     infl = _mstate(gv, m)["infl"]
     if not comps:
         _entry(gv, m)["resolved"] = True
