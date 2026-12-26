@@ -177,7 +177,7 @@ def test_catalan_presses_unrest_and_the_remences_vp():
 
 def test_poisoned_wine_sends_a_leader_to_the_turn_track():
     gv = _gv()
-    gv["tm_markers"].append({"kind": "leader", "id": "louis_xi", "space": "paris"})
+    gv["tm_markers"].append({"kind": "leader", "id": "louis_xi", "space": "orleans"})
     port = FakeEv(gv)
     _play(port, "TM-086", "spain")
     EV.answer(port, "spain", {"leader": "louis_xi"})
@@ -223,7 +223,7 @@ def test_black_plague_next_to_the_first_by_road():
 
 def test_events_queue_behind_the_one_waiting_and_can_be_done_by_hand():
     gv = _gv()
-    gv["tm_markers"].append({"kind": "leader", "id": "louis_xi", "space": "paris"})
+    gv["tm_markers"].append({"kind": "leader", "id": "louis_xi", "space": "orleans"})
     port = FakeEv(gv)
     _play(port, "TM-105", "france")
     _play(port, "TM-086", "spain")

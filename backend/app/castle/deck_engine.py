@@ -620,6 +620,11 @@ class _TmBoard:
             return "spain"
         return (self.powers.get(power) or {}).get("player")
 
+    def in_unrest(self, sid):
+        """12.4: in Unrest for whoever holds it, a Morisco Uprising too for all but the Nasrids (20.1)."""
+        from .games.tm.engagement import unrest_spaces
+        return sid in unrest_spaces(dict(self.gv, tm_board=True, tm_markers=self.markers), [self.controller(sid)])
+
     def held_by(self, player, sid):
         return self.player_of(self.controller(sid)) == player
 
@@ -948,7 +953,9 @@ def tm_alcacovas_unmet(b: _TmBoard) -> Optional[str]:
 def _tm_beltranejos_surrender(db: Session, game: models.CastleGame, turn: int, ended: int,
                               user_id: Optional[int], user_name: str, why: str) -> bool:
     gv = dict(game.game_variables or {})
-    if game.game_type_code != "tm" or gv.get("beltranejos_surrender"):
+    # 22.1: those back with Resistance of the Beltranejos (TM-107, tui_key) surrender again at the Treaty of Tordesillas
+    again = why == "tordesillas" and "tui_key" in gv
+    if game.game_type_code != "tm" or (gv.get("beltranejos_surrender") and not again):
         return False
     d = _tm_board_def()
     info = {"turn": ended, "why": why, "units": 0, "leaders": [], "handed": []}
@@ -972,6 +979,7 @@ def _tm_beltranejos_surrender(db: Session, game: models.CastleGame, turn: int, e
             _tm_set_control(ms, d, sid, pw)
         info["handed"] = [[(d["spaces"].get(sid) or {}).get("name", sid), (d["powers"].get(pw) or {}).get("name", pw)] for sid, pw in handed.items()]
         gv["tm_markers"] = ms
+    gv.pop("tui_key", None)
     gv["beltranejos_surrender"] = True
     gv["beltranejos_surrender_turn"] = ended
     _tm_save_gv(db, game, gv)
@@ -1962,17 +1970,19 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
 
 def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
     """The checks a power makes in the Card Draw Phase: dicts with name,
-    eligible, auto (no roll) and lo/hi (the winning range on one die)."""
+    eligible, auto (no roll) and lo/hi (the winning range on one die). 12.4: a space
+    in unrest may "prevent die rolls to obtain cards"."""
     out = []
+    calm = lambda sid: not b.in_unrest(sid)
     if faction == "spain":
         for name, turns, sid, lo in _TM_ARAGON_KINGDOMS:
             if turns == "all" or (turns == "odd") == (turn % 2 == 1):
-                out.append({"name": name, "eligible": b.controller(sid) in _TM_SPANISH, "lo": lo, "hi": 6})
+                out.append({"name": name, "eligible": b.controller(sid) in _TM_SPANISH and calm(sid), "lo": lo, "hi": 6})
     elif faction == "france":
         for h, name, sid in _TM_NOBLES:
             lv = b.noble_level(h)
-            out.append({"name": f"House of {name}", "eligible": lv > 0 and (sid is None or b.french_holds(sid)), "lo": 1, "hi": lv})
-        held = b.french_holds("perpignan")
+            out.append({"name": f"House of {name}", "eligible": lv > 0 and (sid is None or b.french_holds(sid) and calm(sid)), "lo": 1, "hi": lv})
+        held = b.french_holds("perpignan") and calm("perpignan")
         if b.loyal_houses() < 3:
             out.append({"name": "Perpignan", "eligible": held, "auto": True})
         else:
@@ -1989,7 +1999,8 @@ def _tm_card_markers(b: _TmBoard, faction: str) -> int:
         # the old '1470 setup' markers are not cards any more (the map drops them too)
         if isinstance(m, dict) and m.get("note") != "1470 setup":
             n += -1 if (m.get("sign") or 0) < 0 else 1
-    lost = lambda keys, who: sum(1 for k in keys if b.in_play(k) and not b.held_by(who, k))
+    # 12.4: a key in unrest "may subtract 1 from a Ruler's Charisma" as one lost
+    lost = lambda keys, who: sum(1 for k in keys if b.in_play(k) and (not b.held_by(who, k) or b.in_unrest(k)))
     if faction == "muslim":
         if b.gv.get("gibraltar_before_zahara") or b.gv.get("gibraltar_controlled_by_nasrids") or b.held_by("muslim", "ceuta"):
             n += 1

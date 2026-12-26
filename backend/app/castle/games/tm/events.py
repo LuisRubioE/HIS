@@ -233,9 +233,10 @@ def _set_flag(gv, player: str, key: str, val=True) -> None:
     gv["tm_vp"] = tv
 
 
-def _main_spaces() -> List[str]:
-    # Paris is a special zone, never an event's target (2.3), never under Plague or Unrest (21.7)
-    return [s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("type") and s != "paris"]
+def _main_spaces(b=None) -> List[str]:
+    # Paris is a special zone, never an event's target (2.3), never under Plague or Unrest (21.7); with the board b,
+    # only the spaces in play: the Berber ones "enter play on Turn 4; before that time they are ignored" (2.4)
+    return [s for s, sp in de._tm_board_def()["spaces"].items() if sp.get("type") and s != "paris" and (b is None or b.in_play(s))]
 
 
 # ── the noble houses (20.7) ──────────────────────────────────────────────────
@@ -517,7 +518,7 @@ def _unrest_ok(gv, sid) -> bool:
 
 def _peasants_begin(port, player):
     gv = port.gv()
-    opts = [s for s in _main_spaces() if _unrest_ok(gv, s)]
+    opts = [s for s in _main_spaces(_board(gv, port.turn())) if _unrest_ok(gv, s)]
     return _form("Peasant Revolts", [_pick("spaces", "Unrest in 5 unoccupied spaces", _space_opts(opts), min(5, len(opts)), 5)])
 
 
@@ -555,7 +556,8 @@ def _leaders_on_map(gv) -> list:
     out = []
     for m in _ms(gv):
         sp = str(m.get("space") or "")
-        if m.get("kind") == "leader" and sp and not sp.startswith(("dungeon.", "turn_track")) and sp in d["spaces"] | d.get("seas", {}):
+        if m.get("kind") == "leader" and sp and not sp.startswith(("dungeon.", "turn_track")) and sp in d["spaces"] | d.get("seas", {}) \
+                and sp != "paris":                        # 2.4
             out.append({"value": m["id"], "label": f"{(d['leaders'].get(m['id']) or {}).get('name', m['id'])} ({mv.place_name(sp)})"})
     return sorted(out, key=lambda o: o["label"])
 
@@ -643,7 +645,7 @@ def _tech_finish(port, player, p, answers):
 # TM-117 The Plague: one Plague marker and two more next to it (not by sea or passes)
 def _plague_begin(port, player):
     gv = port.gv()
-    opts = [s for s in _main_spaces() if not _status(gv, s, "plague")]
+    opts = [s for s in _main_spaces(_board(gv, port.turn())) if not _status(gv, s, "plague")]
     return _form("The Plague", [_pick("first", "The first Plague marker", _space_opts(opts))])
 
 
@@ -654,7 +656,7 @@ def _plague_finish(port, player, p, answers):
     if "first" in keys:
         first = _chosen(answers, _field(p, "first"))[0]
         near = sorted(s for s in set(E.neighbours(first, passes=False)) if s != first and not _status(gv, s, "plague")
-                      and s in set(_main_spaces()))
+                      and s in set(_main_spaces(_board(gv, port.turn()))))
         n = min(2, len(near))
         nf = _pick("next", f"Two more, next to {mv.place_name(first)} by a road (not by sea or passes)",
                    _space_opts(near), n, n)
@@ -1371,7 +1373,7 @@ def _spice_begin(port, player):
         rep["note"] = "the Muslim does not hold both Agadir and Tangier"
     elif player in ("spain", "france"):
         b = _board(gv, t)
-        ok = any(b.player_of(b.controller(m)) == player or MN.ally_power(m, gv, _mstate(gv, m)) == MN.MAIN_POWER[player]
+        ok = any(_holds(gv, t, player, m) or MN.ally_power(m, gv, _mstate(gv, m)) == MN.MAIN_POWER[player]
                  for m in ("genoa", "venice"))
         if ok:
             return _form("Spice Trade", [_pick("who", "Who gains 1 VP", [
@@ -1441,7 +1443,7 @@ def _tribute_finish(port, player, p, answers):
 
 def _tribute_spaces(gv, turn, player) -> List[str]:
     b = _board(gv, turn)
-    return [s for s in de._tm_board_def()["spaces"] if b.player_of(b.controller(s)) == player and _unrest_ok(gv, s)]
+    return [s for s in _main_spaces(b) if b.player_of(b.controller(s)) == player and _unrest_ok(gv, s)]
 
 
 def _tribute_ask(port, player, p):
@@ -2347,7 +2349,8 @@ def _joanna_finish(port, player, p, answers):
         if g == "a":
             sp = [s for s in homes if _units_of(gv, s, ("beltranejos",)) and s not in sg]
         else:
-            sp = [s for s in homes if b.controller(s) == "beltranejos" and not E.land_at(gv, s)]
+            sp = [s for s in homes if b.controller(s) == "beltranejos"
+                  and not any(q == "beltranejos" or E.at_war(gv, "beltranejos", q) for q in E.land_at(gv, s))]
         sp = calm(gv, sp, "beltranejos")
         rolls, six = [], []
         for s in sp:
@@ -2895,7 +2898,7 @@ def _auto_losses(gv, sid: str, powers, n: int, naval: bool = False) -> List[str]
 # TM-076 Famine
 def famine_stacks(gv, player: str) -> list:
     out = []
-    for sid in de._tm_board_def()["spaces"]:
+    for sid in _main_spaces():
         here = E.land_at(gv, sid)
         sides: Dict[str, list] = {}
         for q, f in here.items():
@@ -2936,7 +2939,7 @@ def _famine_finish(port, player, p, answers):
 def _shortage_begin(port, player):
     gv = port.gv()
     opts = []
-    for sid in de._tm_board_def()["spaces"]:
+    for sid in _main_spaces():
         here = E.land_at(gv, sid)
         sides = {}
         for q, f in here.items():
@@ -2978,11 +2981,11 @@ def rebel_targets(gv, turn) -> List[str]:
     b = _board(gv, turn)
     sg = E.sieges(gv)
     out = []
-    for s, sp in de._tm_board_def()["spaces"].items():
-        if sp.get("type") not in ("fortified", "key") or s in sg:
+    for s in _main_spaces(b):
+        if not E.fortified(gv, s) or s in sg:             # a fortress built there too (2.1)
             continue
         c = b.controller(s)
-        homes = {sp.get("home"), sp.get("home2")} - {None}
+        homes = set(_rebel_homes(gv, s))
         if c and c not in homes and not (c in ("castile", "aragon", "spain") and homes & {"castile", "aragon"}):
             out.append(s)
     return calm(gv, out, "independent")
@@ -3002,10 +3005,16 @@ REBEL_GARRISON = {"ragusa": [("independent.reg.5-1", 5)],                      #
 
 
 def _rebel_homes(gv, sid: str) -> List[str]:
-    """The space's home powers the player may give it to (Naples gone after Ferrante's death)."""
+    """The home powers the space has now, for the player to give it to: not Naples after Ferrante's death,
+    nor the independents before it (21.7); not Catalonia or the Beltranejos once they surrender (22.1);
+    Algiers independent before its Regency and North African from then on (20.2). The Nasrid homes stay
+    in the list: after the surrender the Moriscos rebel there (20.1)."""
     sp = de._tm_board_def()["spaces"][sid]
-    out = [h for h in (sp.get("home"), sp.get("home2")) if h and not (h == "naples" and gv.get("naples_dissolved"))]
-    return out or ["independent"]
+    gone = {"naples" if gv.get("naples_dissolved") else "independent" if sp.get("home") == "naples" else None,
+            "catalonia" if gv.get("catalans_surrender") else None, "beltranejos" if gv.get("beltranejos_surrender") else None}
+    if sid == "algiers":
+        gone.add("independent" if gv.get("algiers_regency") else "north_africa")
+    return [h for h in (sp.get("home"), sp.get("home2")) if h and h not in gone] or ["independent"]
 
 
 def _rebel_regular(home: str) -> dict:
@@ -3545,14 +3554,14 @@ def _budget_place(port, gv, player: str, p: dict, answers: dict, budget: int, fi
 
 
 PLAYER_POWERS = {"spain": ("castile", "aragon", "spain"), "portugal": ("portugal", "beltranejos"), "france": ("france", "catalonia"),
-                 "muslim": ("north_africa", "nasrid")}
+                 "muslim": ("north_africa", "nasrid", "ottoman")}
 
 
 # TM-096 Unexpected Reinforcements
 def _reinf_begin(port, player):
     gv = port.gv()
     b = _board(gv, port.turn())
-    sp = sorted({s for s in de._tm_board_def()["spaces"] if b.player_of(b.controller(s)) == player}
+    sp = sorted({s for s in de._tm_board_def()["spaces"] if b.in_play(s) and b.player_of(b.controller(s)) == player}
                 | {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and m.get("space") in de._tm_board_def()["spaces"]
                    and E.player_of((de._tm_board_def()["catalog"].get(m.get("ctype")) or {}).get("power")) == player})
     sp = calm(gv, sp, lambda s: _power_for(player, s))
@@ -5446,7 +5455,8 @@ def _nearest_all(gv, turn: int, start: str, ok) -> List[str]:
     """Breadth first from start, Sea Zones counting as spaces (12.5): the nearest ones, by name."""
     from collections import deque
     d = de._tm_board_def()
-    seen, q = {start}, deque([start])
+    b = _board(gv, turn)
+    seen, q = {start} | {s for s in d["spaces"] if not b.in_play(s)}, deque([start])      # 2.4: no Berber space before Turn 4
     while q:
         layer = []
         for _ in range(len(q)):
@@ -5489,7 +5499,7 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
             c = b.controller(x)
             if p == "papacy" and papal_ally and d["spaces"][x].get("home") == p and b.player_of(c) == papal_ally:
                 return True                            # 21.7: the Papal homes carry the ally's markers
-            return c == ("nasrid" if p == "morisco" else p) or (pl == "spain" and b.player_of(b.controller(x)) == "spain")
+            return c == {"morisco": "nasrid", "ottoman": "north_africa"}.get(p, p) or (pl == "spain" and b.player_of(b.controller(x)) == "spain")
 
         def mine(x, p=p, pl=pl):
             return own(x) or (pl is not None and b.player_of(b.controller(x)) == pl)
@@ -5520,7 +5530,7 @@ def ask_displaced(gv, turn: int, sid: str, went: list) -> None:
     for m, p, naval, hits in went:
         groups.setdefault((p, naval, m["space"]), []).append((m, hits))
     for (p, naval, to), rows in groups.items():
-        keys = [] if naval else WH.home_keys(gv, turn, "nasrid" if p == "morisco" else p)
+        keys = [] if naval else WH.home_keys(gv, turn, {"morisco": "nasrid", "ottoman": "north_africa"}.get(p, p))
         units = {}
         for m, _h in rows:
             if m.get("kind") == "unit" and sp_cls(m):
@@ -6003,7 +6013,7 @@ REGISTRY["TM-120"] = _e("auto", "Borgia and 4 of your militia in your Italian sp
 def _militia_stacks(gv, exclude=()) -> list:
     """(space, power, militia) for every stack with militia on the main map."""
     out = []
-    for sid in sorted(de._tm_board_def()["spaces"]):
+    for sid in sorted(_main_spaces()):
         if sid in exclude:
             continue
         for q, f in E.land_at(gv, sid).items():

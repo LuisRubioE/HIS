@@ -320,7 +320,7 @@ def commands(gv, lid: str, power: str) -> bool:
     if power == "papacy":
         return _player_of(own) is not None and _player_of(own) == gv.get("papacy_ally")
     q = major_of(gv, power)
-    q = {"morisco": "nasrid", "ottoman": "north_africa"}.get(q, q)      # 20.1; 20.2
+    q = "nasrid" if q == "morisco" else q
     if q == "nasrid" and own == "north_africa" and gv.get("nasrids_surrender") and power != "morisco":
         return True                                       # 22.1: "treated as if they were North African units"
     mine = {own} | MULTI.get(lid, set())

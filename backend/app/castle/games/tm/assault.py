@@ -572,7 +572,9 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
     b["prev_owner"] = E.power_player(gv, E.board(gv, st["turn"]).controller(sid))     # for Sack
     from . import papal_front as PF
     # an inactive Papacy's own units (21.7, Threat to Rome) take the space for the Papacy
-    if power == "papacy" and E.power_player(gv, power) is None or PF.may_control(gv, st.get("mover") or E.player_of(power), sid):
+    if sid == "paris" and power != "france":              # 20.7: its control is France's alone
+        b["no_control"] = "the control of Paris is France's alone (20.7)"
+    elif power == "papacy" and E.power_player(gv, power) is None or PF.may_control(gv, st.get("mover") or E.player_of(power), sid):
         de._tm_set_control(ms, d, sid, power)
     else:                                                 # the Papacy addendum, 9: the units inside eliminated, Rome not taken
         b["no_control"] = "not at war with the Papacy before the assault (the Papacy addendum)"

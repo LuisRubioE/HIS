@@ -3667,11 +3667,12 @@ const CANARY = { 'Gran Canaria': ['galdar', 'telde', 'real_de_las_palmas'], Tene
   'El Hierro': ['el_hierro'], Fuerteventura: ['fuerteventura'], 'La Gomera': ['la_gomera'], Lanzarote: ['lanzarote'], 'La Palma': ['benahoare'] };
 // 12.4: a space in unrest (for all but the Nasrid, a Morisco Uprising marker too, 20.1) counts for no
 // objective that requires its control; one with Plague does (as castle/tm_vp.py _Map.holder)
-function objectiveHolder(sid) {
+function inUnrest(sid) {
   const c = controllerOf(sid);
   return S.markers.some(m => m.space === sid && ((m.kind === 'status' && m.type === 'unrest')
-    || (m.kind === 'piece' && m.type === 'moriscos_up' && c !== 'nasrid' && c !== 'morisco'))) ? null : playerOf(c);
+    || (m.kind === 'piece' && m.type === 'moriscos_up' && c !== 'nasrid' && c !== 'morisco')));
 }
+function objectiveHolder(sid) { return inUnrest(sid) ? null : playerOf(controllerOf(sid)); }
 function condAll() {
   const gv = S.game.game_variables || {}, once = gv.tm_vp_once || {}, rulers = gv.rulers || {};
   const out = Object.fromEntries(PLAYERS.map(p => [p, []]));
@@ -3931,7 +3932,7 @@ function renderPowerBoards() {
 // ── Cards next turn (8.3): the ruler's Charisma, Aragon's kingdoms (20.6),
 // France's noble houses and Perpignan (20.7), then the +1/−1 Card markers.
 // Markers drawn from the game state are listed with the ones on the card.
-const NA_KEYS = ['marrakech', 'fez', 'tangier', 'tlemcen'];   // Algiers stays independent until the Algiers Regency
+const naKeys = () => ['marrakech', 'fez', 'tangier', 'tlemcen', ...((S.game.game_variables || {}).algiers_regency ? ['algiers'] : [])];   // Algiers stays independent until the Algiers Regency
 const PT_KEYS = ['ceuta', 'coimbra', 'oporto', 'lisbon'];
 const ARAGON_KINGDOMS = [
   { k: 'valencia', name: 'Valencia', turns: 'all', space: 'valencia', min: 4 },
@@ -3963,37 +3964,39 @@ function nobleLevel(h) {
 // The checks a power makes in the Card Draw Phase of turn t.
 function drawChecks(pl, t) {
   if (pl === 'spain') return ARAGON_KINGDOMS.filter(x => x.turns === 'all' || (x.turns === 'odd') === (t % 2 === 1)).map(x => ({
-    k: x.k, name: x.name, why: spaceOf(x.space).name, eligible: spanishHolds(x.space), off: 'not held', hit: d => d >= x.min, need: x.min === 6 ? '6' : `${x.min}–6` }));
+    k: x.k, name: x.name, why: spaceOf(x.space).name, eligible: spanishHolds(x.space) && !inUnrest(x.space), off: spanishHolds(x.space) ? 'in unrest' : 'not held', hit: d => d >= x.min, need: x.min === 6 ? '6' : `${x.min}–6` }));
   if (pl !== 'france') return [];
   const out = NOBLE_HOUSES.map(h => {
     const lv = nobleLevel(h.k);
-    return { k: h.k, name: 'House of ' + h.name, why: h.space ? spaceOf(h.space).name : 'no space needed', eligible: lv > 0 && (!h.space || frenchHolds(h.space)), off: lv ? 'not held' : 'no roll',
+    return { k: h.k, name: 'House of ' + h.name, why: h.space ? spaceOf(h.space).name : 'no space needed', eligible: lv > 0 && (!h.space || (frenchHolds(h.space) && !inUnrest(h.space))), off: !lv ? 'no roll' : frenchHolds(h.space) ? 'in unrest' : 'not held',
       hit: d => d <= lv, need: lv ? (lv === 1 ? '1' : `1–${lv}`) : 'loyalty 0' };
   });
   const loyal = NOBLE_HOUSES.filter(h => h.k !== 'navarre' && nobleLevel(h.k) >= 5).length;
+  const roussillon = frenchHolds('perpignan') && !inUnrest('perpignan');
   out.push(loyal < 3
-    ? { k: 'perpignan', name: 'Perpignan', why: 'Roussillon', eligible: frenchHolds('perpignan'), auto: true, need: 'automatic' }
-    : { k: 'perpignan', name: 'Perpignan', why: `Roussillon; ${loyal} houses loyal`, eligible: frenchHolds('perpignan'), off: 'not held', hit: d => d <= 2, need: '1–2' });
+    ? { k: 'perpignan', name: 'Perpignan', why: 'Roussillon', eligible: roussillon, auto: true, need: 'automatic' }
+    : { k: 'perpignan', name: 'Perpignan', why: `Roussillon; ${loyal} houses loyal`, eligible: roussillon, off: frenchHolds('perpignan') ? 'in unrest' : 'not held', hit: d => d <= 2, need: '1–2' });
   return out;
 }
 function derivedCardMarkers(pl) {
   const gv = S.game.game_variables || {}, busy = warOn, out = [];
-  const lost = (keys, who) => keys.filter(k => inPlay(spaceOf(k)) && !heldBy(who, k)).map(k => spaceOf(k).name);
+  const lost = (keys, who) => keys.filter(k => inPlay(spaceOf(k)) && (!heldBy(who, k) || inUnrest(k))).map(k => spaceOf(k).name);
   if (pl === 'muslim') {
     if (gv.gibraltar_before_zahara || gv.gibraltar_controlled_by_nasrids) out.push({ sign: 1, note: 'Gibraltar taken before Zahara (permanent)' });
     else if (heldBy('muslim', 'ceuta')) out.push({ sign: 1, note: 'Ceuta held by a Muslim power' });
-    const l = lost(NA_KEYS, 'muslim');
-    if (l.length >= 2) out.push({ sign: -1, note: `North African home keys lost: ${l.join(', ')}` });
+    const l = lost(naKeys(), 'muslim');
+    if (l.length >= 2) out.push({ sign: -1, note: `North African home keys lost or in unrest: ${l.join(', ')}` });
     const christian = ['spain', 'france', 'portugal'].includes(papacyAllyPlayer());
     if (heldBy('muslim', 'rome')) out.push({ sign: 1, note: 'Rome held by the Muslim player' });
-    else if (!christian) out.push({ sign: 1, note: 'The Papacy has no Christian ally' });
+    if (!christian) out.push({ sign: 1, note: 'The Papacy has no Christian ally' });
   }
   if (pl === 'portugal') {
     const l = lost(PT_KEYS, 'portugal');
-    if (l.length >= 2) out.push({ sign: -1, note: `Portuguese home keys lost: ${l.join(', ')}` });
+    if (l.length >= 2) out.push({ sign: -1, note: `Portuguese home keys lost or in unrest: ${l.join(', ')}` });
     if (busy('tribal_insurrection')) out.push({ sign: -1, note: 'Foreign war: Tribal Insurrection' });
   }
-  if (pl === 'france' && (busy('war_burgundy') || busy('war_brittany'))) out.push({ sign: -1, note: 'Foreign war under way (off-board box)' });
+  if (pl === 'france' && busy('war_burgundy')) out.push({ sign: -1, note: 'Foreign war: Burgundy' });      // 20.9: a card for each
+  if (pl === 'france' && busy('war_brittany')) out.push({ sign: -1, note: 'Foreign war: Brittany' });
   return out;
 }
 // Cards dealt from the deck to pl in the Card Draw Phase of turn t.
