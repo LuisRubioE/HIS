@@ -1,5 +1,5 @@
 import { toast } from './toast.js?v=1';
-import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=8';
+import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=9';
 import { dieHtml } from './tm-dice.js?v=7';       // the same version as castle-app.js
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');

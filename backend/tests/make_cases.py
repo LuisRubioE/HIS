@@ -869,7 +869,7 @@ def main(argv=None) -> int:
                         for pw, o in ((info.get("options") or {}).get(f) or {}).items():
                             sp = o.get("spaces") or []
                             picks[pw] = ({"space": rnd.choice(sp), "kind": rnd.choice(o.get("kinds") or [None])}
-                                         if sp and rnd.random() < 0.8 else {"space": "none"})
+                                         if sp else {"space": "none"})
                         act(f, "POST", f"/games/{gid}/tm/replacements", json={"faction": f, "picks": picks})
             if a.code == "ie":      # 20.1: once every power has passed, each chooses its Militarism (13 Dec 2026)
                 for f in FACTIONS["ie"]:

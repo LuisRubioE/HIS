@@ -39,7 +39,7 @@ def _scrub_game_variables(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
         # Castles of Sand: the initiative bids and the face-down Main Events
         # (games/cos/year.py); each power reads its own at /cos/year/mine
         gv = {k: v for k, v in gv.items() if k != "cos_secret"}
-    _tm_private = ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_impulse_gate", "tm_battle_orders",
+    _tm_private = ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_plans", "tm_impulse_gate", "tm_battle_orders",
                    "tm_stolen_cards")
     if any(k in gv for k in _tm_private):
         # TM response-card settings, the Espionage decision and the card-window

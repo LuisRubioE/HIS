@@ -18,6 +18,9 @@ def refresh(db, game) -> dict:
     code = getattr(game, "game_type_code", None)
     out = {}
     if code == "tm":
+        # what a player decided ahead of his turn (no war, his Spring deployment...), now that it has come
+        from .tm_plans import run as tm_plans
+        out["plans"] = tm_plans(db, game)
         # counters of no power, left by the Death of Ferrante before 26 Dec 2026, made real (21.7)
         from .deck_engine import tm_real_counters
         out["counters"] = tm_real_counters(db, game)
@@ -39,6 +42,8 @@ def refresh(db, game) -> dict:
         # the Winter's Plague and militia dice, held back while an 18.1 event waited for an answer
         from .deck_engine import tm_winter_resume
         out["winter_dice"] = tm_winter_resume(db, game)
+        if out["winter_dice"]:
+            out["plans"] += tm_plans(db, game)                   # 18.6 comes after them
         # 18.5: the Plague markers off the map once its losses are taken
         from .deck_engine import tm_plague_over
         out["plague_over"] = tm_plague_over(db, game)

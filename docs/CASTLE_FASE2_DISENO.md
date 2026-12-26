@@ -2424,3 +2424,22 @@ Las ocho propuestas aprobadas por el dueño, más lo aprovechable de comparar co
   líder naval no se queda solo.
 - **Página**: lo elegido en un formulario sobrevive a la actualización; un panel nuevo con formulario se añade a `_TM_FORMS`.
 - **Partidas en curso**: sin migración. Las claves nuevas son opcionales y las fichas españolas erróneas de Nápoles se reparan solas.
+
+## 77. TM: el Invierno tira solo y lo que se decide por adelantado (26 de diciembre)
+
+- **Dados del Invierno**: la peste y la milicia (18.5) no se piden nunca. CASTLE las tira en cuanto están contestados los eventos
+  obligatorios (18.1), y al abrir el panel si alguna quedó debida (`tm_winter_resume`). Al jugador solo se le pregunta de dónde
+  salen las bajas cuando hay más de una posibilidad. «Done by hand» es solo del moderador, en la página y en el servidor.
+- **Decidir por adelantado** (`tm_plans.py`, clave privada `tm_plans`): declarar guerra o no (9.4), la escolta y el despliegue de
+  primavera (10), y la unidad nueva del Invierno (18.6). Solo lo ve su dueño, que puede cancelarlo o cambiarlo.
+  - Cuándo: la guerra, desde las negociaciones (entonces solo «ninguna»; las guerras concretas, desde el rescate); la primavera,
+    desde los Titulares; la unidad nueva, desde la Fase de Acción (la página la ofrece a quien ya pasó).
+  - `tm_plans.run` corre tras cada escritura y usa las mismas comprobaciones y las mismas rutas que una decisión normal.
+  - Si ya no es posible, no se hace nada: el plan queda como `dropped` con su motivo y CASTLE vuelve a preguntar. También pregunta
+    si entretanto empieza una guerra del jugador, cambia el precio o la peste llega a la clave de salida.
+- **Unidad nueva (18.6)**: con un solo lugar y un solo tipo, CASTLE la coloca sin preguntar. Un jugador no puede contestar «ninguna»:
+  la regla dice que cada potencia añade una. El moderador sí.
+- **Barra**: a quien espera se le ofrece un botón que abre el formulario, y se le recuerda lo que dejó decidido.
+- **Partidas en curso**: sin migración; `tm_plans` es opcional.
+- **Traducción** (`i18n.js`): un hueco de un patrón ya no toma media etiqueta. En español y chino, la línea del diario «played
+  **caravan resource** for 2 CP» dejaba la página en un bucle sin fin.

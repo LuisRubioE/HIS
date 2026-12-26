@@ -851,7 +851,7 @@ def _compute_sync_token(db: Session, game: castle_models.CastleGame) -> str:
         # what a player saves in private (the card windows, a pass decided ahead, the battle orders,
         # who a moment waits for) shows nowhere else either; that a moment is open, everybody sees
         from .. import deck_engine
-        for k in ("tm_window_cfg", "tm_pass_plan", "tm_battle_orders", deck_engine.GATE):
+        for k in ("tm_window_cfg", "tm_pass_plan", "tm_plans", "tm_battle_orders", deck_engine.GATE):
             gv.pop(k, None)
         gv["tm_moment"] = bool(deck_engine.tm_gate(game.game_variables or {}, game.current_turn or 1))
     blob = _json.dumps(

@@ -31,7 +31,7 @@ class Refused(Exception):
 
 # a player's private settings (the response card windows) change nothing in the
 # game: saving them must not make the last action stale (12 Dec 2026)
-SETTINGS = ("tm_window_cfg", "tm_resp_cfg", "tm_pass_plan", "tm_battle_orders")
+SETTINGS = ("tm_window_cfg", "tm_resp_cfg", "tm_pass_plan", "tm_plans", "tm_battle_orders")
 
 
 def _bare(gv: dict) -> dict:

@@ -1815,23 +1815,39 @@ def tm_replacements_too_soon(game: models.CastleGame, faction: str) -> Optional[
     return f"First: {due['label']}" if due else None
 
 
-def tm_replacements_submit(db: Session, game: models.CastleGame, faction: str, picks: dict,
-                           user_id: Optional[int], user_name: str) -> dict:
-    """Record one player's choice; when all have answered, place the units."""
+def tm_replacements_check(game: models.CastleGame, faction: str, picks: dict) -> dict:
+    """One player's choice against the board as it is; ValueError if it is not valid."""
     if faction not in _TM_PLAYER_POWERS:
         raise ValueError("Unknown player")
-    turn = game.current_turn or 1
-    opts = tm_replacement_options(game).get(faction, {})
+    d = _tm_board_def()
     clean = {}
-    for pw, o in opts.items():
+    for pw, o in tm_replacement_options(game).get(faction, {}).items():
         pick = (picks or {}).get(pw) or {}
         space, kind = pick.get("space"), pick.get("kind") or o["kinds"][0]
         if space in (None, "", "none"):
             clean[pw] = None
             continue
         if space not in o["spaces"] or kind not in o["kinds"]:
-            raise ValueError(f"{pw}: not a valid choice")
+            name = lambda t, k: (d[t].get(k) or {}).get("name", k)
+            raise ValueError(f"{name('powers', pw)}: its new unit cannot go to {name('spaces', space)} (18.6)")
         clean[pw] = {"space": space, "kind": kind}
+    return clean
+
+
+def tm_replacements_forced(game: models.CastleGame, faction: str) -> Optional[dict]:
+    """The player's answer when nothing is left to choose (one place and one kind of unit for
+    each of his powers, or no power that takes one): CASTLE gives it (tm_plans). None: he chooses."""
+    opts = tm_replacement_options(game).get(faction, {})
+    if any(len(o["spaces"]) > 1 or len(o["kinds"]) > 1 for o in opts.values()):
+        return None
+    return {pw: {"space": o["spaces"][0], "kind": o["kinds"][0]} for pw, o in opts.items()}
+
+
+def tm_replacements_submit(db: Session, game: models.CastleGame, faction: str, picks: dict,
+                           user_id: Optional[int], user_name: str) -> dict:
+    """Record one player's choice; when all have answered, place the units."""
+    clean = tm_replacements_check(game, faction, picks)
+    turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
     rep = dict(gv.get("tm_replacements") or {})
     if rep.get("turn") != turn:
@@ -3047,6 +3063,11 @@ def tm_resources_items(game: models.CastleGame) -> list:
     for it in items:   # who has to act now (the roll, or placing the results)
         if "actor" not in it:
             it["actor"] = None if it.get("done") else it["player"]
+        # 18.5: the Plague and militia dice are CASTLE's, never a player's to roll (the owner, 26 Dec 2026):
+        # they wait only for the required events (18.1); a player is asked which units go, if there is a choice
+        if it["kind"] in ("plague", "disband") and not it.get("done") and not it.get("pending"):
+            it["actor"] = None
+            it["auto_wait"] = True
         # 18.8 is rolled by CASTLE once every player has placed Naos and squadrons; until then nobody acts.
         if not st.get("auto_res") and it["kind"] in ("naval", "trade", "caravan_send", "caravan") \
                 and not it.get("done") and not it.get("pending"):
@@ -3142,7 +3163,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     # Rule 18 order, for each player: forced events, discard, Plague, militia,
     # units home, Naos and squadrons, resources, reveal.
     if not auto:
-        if item.get("auto_wait"):
+        if item.get("auto_wait") and item["kind"] not in ("plague", "disband"):
             raise ValueError("CASTLE rolls this by itself once every player has placed Naos and squadrons (18.7)")
         first = _tm_res_rules.first_due(tm_resources_items(game), item)
         if first:
@@ -3583,8 +3604,15 @@ def tm_winter_resume(db: Session, game: models.CastleGame) -> bool:
     gv = game.game_variables or {}
     turn = game.current_turn or 1
     st = _tm_res_state(gv, turn)
-    if gv.get("tm_winter_started_turn") != turn or not st.get("await_events") or _tm_winter_event_open(gv):
+    if gv.get("tm_winter_started_turn") != turn or _tm_winter_event_open(gv):
         return False
+    if not st.get("await_events"):
+        # dice still owed for any other reason (a correction on the map, a game from before 26 Dec 2026,
+        # when a player had to press a button for them): CASTLE rolls them now
+        owed = st.get("started") and any(it["kind"] in ("plague", "disband") and it.get("auto_wait") for it in tm_resources_items(game))
+        if owed:
+            _tm_winter_dice(db, game, None, "system")
+        return bool(owed)
     st = dict(st, turn=turn)
     st.pop("await_events", None)
     _tm_res_save(db, game, st)

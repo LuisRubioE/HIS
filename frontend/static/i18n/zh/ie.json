@@ -231,7 +231,6 @@
 "Land battle action (15.2.6): CASTLE works out both sides' strength from the map, the defender and you declare support, elite and other modifiers, and CASTLE rolls the dice (18.0)":"陆战行动（15.2.6）：CASTLE 根据地图计算双方实力，防守方和你申报支援、精锐及其他修正，然后由 CASTLE 掷骰（18.0）",
 "⚔ Land battle":"⚔ 陆战",
 "against {0}":"对阵{0}",
-"from {0}":"从 {0}",
 "Against whom (the enemy players)":"对阵谁（敌方玩家）",
 "against whoever has ships here":"对阵在此有舰船的任何一方",
 "Where your ships came from (19.7: they retreat there; 19.2: the enemy cannot avoid there)":"你的舰船从哪里来（19.7：它们撤退到那里；19.2：敌方不能避战到那里）",

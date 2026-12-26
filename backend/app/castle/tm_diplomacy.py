@@ -94,5 +94,29 @@ def skip(db: Session, game, uid=None, uname="") -> dict:
     return rules.skip(DbPort(db, game), uid, uname)
 
 
+def check(db: Session, game, player: str, decls: list, pay: list) -> int:
+    """What the declarations cost; ValueError if they could not be made now (tm_plans)."""
+    if not decls:
+        raise ValueError("Say on whom")
+    return rules.check_declarations(DbPort(db, game), player, decls, pay)["total"]
+
+
+def ahead(db: Session, game, me: str) -> Optional[dict]:
+    """What the player may decide before his turn of the War Segment comes, or None:
+    {"none_only"} while the negotiations go on (whom he may attack is not known yet)."""
+    if game.game_type_code != "tm" or (game.current_turn or 1) < 2 or not DbPort(db, game).has_player(me):
+        return None
+    st = rules.state(DbPort(db, game))
+    if st is None:
+        ph = db.query(models.CastleDiplomacyPhase).filter_by(game_id=game.id, turn_number=game.current_turn, status="active").first()
+        return {"none_only": True} if ph is not None else None
+    return {} if rules.to_declare(st, me) else None
+
+
 def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
-    return rules.view(DbPort(db, game), me)
+    out = rules.view(DbPort(db, game), me)
+    if out is None and me and ahead(db, game, me):
+        # the negotiations go on: he may already say that he will declare no war (tm_plans)
+        out = {"turn": game.current_turn, "stage": "negotiation", "captives": [], "war": None, "names": rules.NAMES,
+               "ahead": {"none_only": True}}
+    return out

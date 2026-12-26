@@ -635,22 +635,9 @@ def payment_cards(port: Port, player: str) -> list:
     return out
 
 
-def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
-            espionage: Optional[dict] = None) -> dict:
-    """decls: [{'by': power, 'target': power}], [] for none. pay: card ids.
-    espionage: ignored (Espionage is played in the Headline Phase since 17 Dec 2026)."""
-    st = state(port)
-    if not st or st["stage"] != "war" or st["war"]["step"] != "declare":
-        raise ValueError("The War Segment is not waiting for declarations")
-    w = st["war"]
-    if w["order"][w["idx"]] != player:
-        raise ValueError(f"It is {NAMES[w['order'][w['idx']]]}'s turn to declare")
-    if not decls:
-        port.log(uid, uname, "tm_dow_none", {"faction": player})
-        w["done"].append(player)
-        w["idx"] += 1
-        _advance(port, st, uid, uname)
-        return st
+def check_declarations(port: Port, player: str, decls: list, pay: list) -> dict:
+    """The declarations and what pays them, against the board and the hand as they are;
+    ValueError when they may not be made. {seen, total, cards, pay, warprep}."""
     opts = {(o["by"], o["target"]): o for o in dow_options(port, player)}
     legal = {k: o for k, o in opts.items() if o["cost"] is not None}
     seen = set()
@@ -673,6 +660,27 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
     paid = sum(cards[p]["cp"] for p in pay)
     if not warprep and paid < total:
         raise ValueError(f"The declarations cost {total} CP; the cards chosen give {paid}")
+    return {"seen": seen, "total": total, "cards": cards, "pay": pay, "warprep": warprep}
+
+
+def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
+            espionage: Optional[dict] = None) -> dict:
+    """decls: [{'by': power, 'target': power}], [] for none. pay: card ids.
+    espionage: ignored (Espionage is played in the Headline Phase since 17 Dec 2026)."""
+    st = state(port)
+    if not st or st["stage"] != "war" or st["war"]["step"] != "declare":
+        raise ValueError("The War Segment is not waiting for declarations")
+    w = st["war"]
+    if w["order"][w["idx"]] != player:
+        raise ValueError(f"It is {NAMES[w['order'][w['idx']]]}'s turn to declare")
+    if not decls:
+        port.log(uid, uname, "tm_dow_none", {"faction": player})
+        w["done"].append(player)
+        w["idx"] += 1
+        _advance(port, st, uid, uname)
+        return st
+    c = check_declarations(port, player, decls, pay)
+    seen, total, cards, pay, warprep = c["seen"], c["total"], c["cards"], c["pay"], c["warprep"]
     port.discard(list(pay))
     drew = None
     if warprep:                                       # TM-097: "After playing this event for either option, draw 1 card."
@@ -844,6 +852,15 @@ def skip(port: Port, uid=None, uname="") -> dict:
 
 # ── what one player sees ────────────────────────────────────────────────────
 
+def to_declare(st, player: str) -> bool:
+    """Has this player still to take his turn of the War Segment (9.4)?"""
+    w = (st or {}).get("war") or {}
+    if not st or st.get("stage") not in ("ransom", "war") or player not in (w.get("order") or []):
+        return False
+    at = w["order"].index(player)
+    return at > w["idx"] or (at == w["idx"] and w.get("step") == "declare")
+
+
 def view(port: Port, me: Optional[str]) -> Optional[dict]:
     st = state(port)
     if not st:
@@ -872,6 +889,8 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
         if me and st["stage"] == "war" and w.get("step") == "declare" and cur == me:
             out["war"]["options"] = dow_options(port, me)
             out["war"]["pay_cards"] = payment_cards(port, me)
+    if me and to_declare(st, me) and "options" not in (out["war"] or {}):      # before his turn: he may decide ahead (tm_plans)
+        out["ahead"] = {"options": dow_options(port, me), "pay_cards": payment_cards(port, me)}
     return out
 
 

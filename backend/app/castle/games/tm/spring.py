@@ -1206,6 +1206,20 @@ def _current(st):
     return st["order"][st["idx"]] if st.get("stage") in ("naval", "troops") and st["idx"] < len(st["order"]) else None
 
 
+def check_naval(game, player: str, frm: Optional[str], to: Optional[str]) -> dict:
+    """One squadron from a home port to an Ocean Zone explored, or back; ValueError if it may not."""
+    o = naval_options(game, player)
+    if frm in o["out"]:
+        if to not in o["oceans"]:
+            raise ValueError("Send it to an Ocean Zone you have explored")
+    elif frm in o["back"]:
+        if to not in o["ports"]:
+            raise ValueError("Bring it back to one of your home ports")
+    else:
+        raise ValueError("No squadron of yours there")
+    return o
+
+
 def naval_move(port: Port, player: str, frm: Optional[str], to: Optional[str], uid=None, uname="") -> dict:
     game = port
     st = state(game)
@@ -1215,15 +1229,7 @@ def naval_move(port: Port, player: str, frm: Optional[str], to: Optional[str], u
     lost = None
     if frm:
         from . import plague as PL
-        o = naval_options(game, player)
-        if frm in o["out"]:
-            if to not in o["oceans"]:
-                raise ValueError("Send it to an Ocean Zone you have explored")
-        elif frm in o["back"]:
-            if to not in o["ports"]:
-                raise ValueError("Bring it back to one of your home ports")
-        else:
-            raise ValueError("No squadron of yours there")
+        o = check_naval(game, player, frm, to)
         gv = dict(game.game_variables or {})
         ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
         m = next(m for m in ms if _is_squadron(m) and m.get("space") == frm and _upower(m) in NAV_POWERS[player]
@@ -1342,26 +1348,15 @@ def _check_plan(game, st, player: str, plan: dict, ms: list) -> dict:
             "classes": classes, "wp": wp_on, "by_sea": dests.get(dest) == "sea"}
 
 
-def deploy_all(port: Port, player: str, plans: list, uid=None, uname="") -> dict:
-    """The player's deployments, one per power still to deploy, given together
-    and run together (10: they are simultaneous). Each plan: {power, origin,
-    units, leaders, dest} or {power, skip: True}. All are checked against the
-    board as it was, so troops arriving with one never leave with the other,
-    while those already at a key may still leave from it."""
-    game = port
-    st = state(game)
-    if not st or st["stage"] != "troops" or _current(st) != player:
-        raise ValueError("Not your Spring Deployment now")
-    if st.get("plague"):
-        raise ValueError("First say which units were lost to the Plague (13.1)")
+def check_deployments(game, st, player: str, plans: list) -> tuple:
+    """The player's deployments, one answer for each power still to deploy, all against the board
+    as it is; ValueError if they may not be made. (the powers, their answers, what to execute)."""
     todo = [p for p in deploy_powers(game, player) if not st["done"].get(f"troops:{p}")]
     by_power = {p.get("power"): p for p in plans or []}
     if set(by_power) != set(todo):
         raise ValueError("Give one answer for each of your powers: " + ", ".join(NAMES.get(p, p) for p in todo))
-    d = _d()
-    nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
-    gv = game.game_variables or {}
-    ms0 = [dict(m) for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+    nm = lambda s: (_d()["spaces"].get(s) or {}).get("name", s)
+    ms0 = [dict(m) for m in _ms(game)]
     checked = [_check_plan(game, st, player, by_power[p], ms0) for p in todo if not by_power[p].get("skip")]
     # the same counters or leaders may not leave twice
     use = {}
@@ -1374,6 +1369,24 @@ def deploy_all(port: Port, player: str, plans: list, uid=None, uname="") -> dict
     lids_all = [l for c in checked for l in c["lids"]]
     if len(lids_all) != len(set(lids_all)):
         raise ValueError("A leader can lead only one deployment")
+    return todo, by_power, checked
+
+
+def deploy_all(port: Port, player: str, plans: list, uid=None, uname="") -> dict:
+    """The player's deployments, one per power still to deploy, given together
+    and run together (10: they are simultaneous). Each plan: {power, origin,
+    units, leaders, dest} or {power, skip: True}. All are checked against the
+    board as it was, so troops arriving with one never leave with the other,
+    while those already at a key may still leave from it."""
+    game = port
+    st = state(game)
+    if not st or st["stage"] != "troops" or _current(st) != player:
+        raise ValueError("Not your Spring Deployment now")
+    if st.get("plague"):
+        raise ValueError("First say which units were lost to the Plague (13.1)")
+    todo, by_power, checked = check_deployments(game, st, player, plans)
+    nm = _space_name
+    gv = game.game_variables or {}
     from . import plague as PL
     rolls = {}
     for c in checked:
@@ -1489,6 +1502,68 @@ def skip_all(port: Port, uid=None, uname="") -> dict:
     return st
 
 
+def _to_come(game, me: str) -> dict:
+    """The Spring as it is; before it starts (while the Headlines go on), one with all to come."""
+    return state(game) or {"turn": game.current_turn or 1, "stage": "naval", "order": [me], "idx": -1, "done": {}}
+
+
+def ahead_parts(game, me: str) -> list:
+    """The parts of the Spring the player may decide before his turn of each comes (tm_plans)."""
+    st = _to_come(game, me)
+    if st["stage"] not in ("naval", "troops") or me not in st["order"]:
+        return []
+    later = st["order"].index(me) > st["idx"]             # his turn of the stage under way is still to come
+    out = ["naval"] if st["stage"] == "naval" and later and _pending(game, st, me) else []
+    if (st["stage"] == "naval" or later) and _pending(game, dict(st, stage="troops"), me):
+        out.append("troops")
+    return out
+
+
+def ahead(game, me: str) -> dict:
+    """{"naval": .., "troops": ..}, those parts in the same shape as view gives them in his turn."""
+    st = _to_come(game, me)
+    return {k: _naval_rows(game, me) if k == "naval" else _troop_rows(game, st, me) for k in ahead_parts(game, me)}
+
+
+def _space_name(s: str) -> str:
+    return (_d()["spaces"].get(s) or {}).get("name") or s.replace("ocean_", "Ocean Zone ")
+
+
+def _naval_rows(game, me: str) -> dict:
+    return {k: [{"id": s, "name": _space_name(s)} for s in v] for k, v in naval_options(game, me).items()}
+
+
+def _troop_rows(game, st, me: str) -> list:
+    """For each of the player's powers still to deploy: its keys, what is in them, where it may go."""
+    d, nm = _d(), _space_name
+    rows = []
+    ms = _ms(game)
+    for p in [p for p in deploy_powers(game, me) if not st["done"].get(f"troops:{p}")]:
+        wp_on = st.get("wp_power") == p
+        keys = []
+        for k in home_keys_with_troops(game, p, st):
+            classes = _classes_at(game, p, k, ms, st)
+            leaders = [{"id": l, "label": f"{(d['leaders'].get(l) or {}).get('name', l)} (command {(d['leaders'].get(l) or {}).get('command')})"
+                        + (" · commands both powers" if l in MULTI and {p, COMPANION.get(p)} <= MULTI[l] else ""),
+                        "command": (d["leaders"].get(l) or {}).get("command")}
+                       for l in _leaders_at(game, p, k, ms, st)]
+            dests = destinations(game, p, k, 1, warprep=wp_on, units=())
+            dests5 = dests if wp_on else destinations(game, p, k, 6, units=())
+            only = {}                                  # 9.4, 20.1: where the units with spaces barred to them may go
+            for pw in sorted({c["cls"].split("|")[0] for c in classes}):
+                may = set(destinations(game, p, k, 1, warprep=wp_on, units={pw}))
+                if may != set(dests):
+                    only[pw] = sorted(may)
+            keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
+                         **({"dests_of": only} if only else {}),
+                         "plague": any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == k for m in ms),
+                         "dests": [{"id": s2, "name": nm(s2), "sea": how == "sea"} for s2, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
+                         "land_only": sorted(dests5)})
+        keys.sort(key=lambda k: (not k["dests"], k["name"]))     # keys with somewhere to go first
+        rows.append({"power": p, "name": NAMES.get(p, p), "keys": keys, "war_prep": wp_on})
+    return rows
+
+
 def view(port: Port, me: Optional[str]) -> Optional[dict]:
     game = port
     st = state(game)
@@ -1500,8 +1575,7 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
     out = {"turn": st["turn"], "stage": st["stage"], "order": st["order"], "current": cur,
            "done": st["done"], "names": NAMES}
     if me and me == cur and st["stage"] == "naval":
-        o = naval_options(game, me)
-        out["naval"] = {k: [{"id": s, "name": nm(s)} for s in v] for k, v in o.items()}
+        out["naval"] = _naval_rows(game, me)
     if me and me == cur and st["stage"] == "troops" and st.get("plague"):
         from . import moves as mv
         out["plague"] = [{"power": p, "name": NAMES.get(p, p), "place": nm(r["origin"]), "hits": r["hits"],
@@ -1512,30 +1586,9 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
         if not st.get("wp_power") and port.war_prep_card(me) is not None:
             out["war_prep"] = {"keys": [{"id": k, "name": nm(k), "power": NAMES.get(pw, pw)} for k, pw in _regular_keys(game, me)],
                                "powers": [{"id": p, "name": NAMES.get(p, p)} for p in todo]}
-        rows = []
-        ms = _ms(game)
-        for p in todo:
-            wp_on = st.get("wp_power") == p
-            keys = []
-            for k in home_keys_with_troops(game, p, st):
-                classes = _classes_at(game, p, k, ms, st)
-                leaders = [{"id": l, "label": f"{(d['leaders'].get(l) or {}).get('name', l)} (command {(d['leaders'].get(l) or {}).get('command')})"
-                            + (" · commands both powers" if l in MULTI and {p, COMPANION.get(p)} <= MULTI[l] else ""),
-                            "command": (d["leaders"].get(l) or {}).get("command")}
-                           for l in _leaders_at(game, p, k, ms, st)]
-                dests = destinations(game, p, k, 1, warprep=wp_on, units=())
-                dests5 = dests if wp_on else destinations(game, p, k, 6, units=())
-                only = {}                                  # 9.4, 20.1: where the units with spaces barred to them may go
-                for pw in sorted({c["cls"].split("|")[0] for c in classes}):
-                    may = set(destinations(game, p, k, 1, warprep=wp_on, units={pw}))
-                    if may != set(dests):
-                        only[pw] = sorted(may)
-                keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
-                             **({"dests_of": only} if only else {}),
-                             "plague": any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == k for m in ms),
-                             "dests": [{"id": s2, "name": nm(s2), "sea": how == "sea"} for s2, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
-                             "land_only": sorted(dests5)})
-            keys.sort(key=lambda k: (not k["dests"], k["name"]))     # keys with somewhere to go first
-            rows.append({"power": p, "name": NAMES.get(p, p), "keys": keys, "war_prep": wp_on})
-        out["troops"] = rows
+        out["troops"] = _troop_rows(game, st, me)
+    if me and st["stage"] != "done":
+        more = ahead(game, me)
+        if more:
+            out["ahead"] = more
     return out

@@ -2755,7 +2755,7 @@ html:lang(zh-Hans) :is(em, i, .eyebrow, .log-card-desc) { font-style: normal; le
 .tm-now > #tm-plague { order: 2; }
 .tm-now > #tm-engage { order: 3; }
 .tm-now > #tm-win-alert { order: 4; }
-.tm-now > #tm-winter-panel { order: 5; }
+.tm-now > :is(#tm-winter-panel, #tm-winter-ahead) { order: 5; }
 .tm-now > :is(#diplomacy-section, #tm-dipl-section, #tm-esp-section, #headlines-section, #tm-spring-section) { order: 6; }
 .tm-now > :is(#tm-impulse, #ie-impulse) { order: 7; }
 .tm-now > #tm-engage.is-idle { order: 8; }
@@ -3264,6 +3264,11 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
 .tm-repl-row > span:first-child { flex: 0 0 6rem; }
 .tm-repl-row .tm-repl-space { flex: 1 1 8rem; min-width: 0; }
 .tm-repl-row .tm-repl-kind { flex: 0 1 6.5rem; min-width: 0; }
+.tm-plan-box { background: var(--paper); }
+.tm-plan-box > :is(button, details), .tm-plan-box > div > :is(button, details) { margin-top: .3rem; }
+.tm-plan-note { margin: .3rem 0; padding: .3rem .5rem; border-left: 3px solid var(--accent); background: var(--paper-deep); font-size: .82rem; line-height: 1.45; }
+.tm-plan-note.is-dropped { border-left-color: var(--warn-ink, #b8862e); }
+.tm-plan-fold > summary { cursor: pointer; padding: .2rem 0; color: var(--ink-soft); }
 .tm-repl-rule { margin-top: .5rem; font-size: .76rem; line-height: 1.4; color: var(--ink-soft); }
 .tmw-end { width: 100%; margin-top: .5rem; padding: .55rem; font-size: .92rem; }
 .tmw-after { margin-top: .5rem; font-size: .78rem; color: var(--ink-soft); }

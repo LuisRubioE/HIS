@@ -553,6 +553,14 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/passage${q}`, body);
   },
+  async tmPlan(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/plan${q}`, body);
+  },
+  async tmCancelPlan(gameId, what, faction = null) {
+    const q = `?what=${encodeURIComponent(what)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+    return _request('DELETE', `/games/${gameId}/tm/plan${q}`);
+  },
   async tmCancelPassPlan(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('DELETE', `/games/${gameId}/tm/pass-plan${q}`);
@@ -1005,8 +1013,8 @@ const CastleAPI = {
   async tmCombat(gameId, body) {
     return _request('POST', `/games/${gameId}/tm/combat`, body);
   },
-  async tmReplacements(gameId) {
-    return _request('GET', `/games/${gameId}/tm/replacements`);
+  async tmReplacements(gameId, faction = null) {
+    return _request('GET', `/games/${gameId}/tm/replacements${faction ? `?faction=${encodeURIComponent(faction)}` : ''}`);
   },
   async tmReplacementsSubmit(gameId, faction, picks) {
     return _request('POST', `/games/${gameId}/tm/replacements`, { faction, picks });

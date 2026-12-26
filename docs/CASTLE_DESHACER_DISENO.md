@@ -260,7 +260,7 @@ Lo que añadió el PR 1, además de lo previsto: la tabla nueva entra en las cop
 - Endpoints, solo para el moderador de la partida (un administrador que no la modera recibe 403):
   - `GET /api/castle/games/{id}/moderator/undo`: las últimas decisiones, de la más reciente a la más antigua, cada una con su rango de bitácora y si se puede deshacer hasta ella;
   - `POST /api/castle/games/{id}/moderator/undo` con `{"to_seq": k}`: deshace k y todas las posteriores. Devuelve el rango de bitácora deshecho, que también queda en la entrada nueva `moderator_undo`.
-- Ajustes privados (7.3): campo `undo_keep_keys` de `game_types`. En TM: `tm_window_cfg`, `tm_resp_cfg` y `tm_pass_plan`, los mismos que ignora el deshacer del jugador. Los demás juegos no tienen ninguno conocido.
+- Ajustes privados (7.3): campo `undo_keep_keys` de `game_types`. En TM: `tm_window_cfg`, `tm_resp_cfg`, `tm_pass_plan` y `tm_plans` (lo decidido por adelantado), los mismos que ignora el deshacer del jugador. Los demás juegos no tienen ninguno conocido.
 - Deshacer hasta una decisión anterior a otro deshacer deshace también ese deshacer: el resultado es el estado anterior a la decisión elegida.
 - Verificado:
   - en cada caso grabado, el deshacer real, por el camino de escritura de la base, devuelve todas las decisiones (319 en la partida de TM) al estado inicial exacto, salvo los dados, y también funciona a mitad de camino (`tests/undo_chain_check.py`);

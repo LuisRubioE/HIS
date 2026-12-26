@@ -85,3 +85,11 @@ test('a long text is quick', () => {
   const b = new m.exports.Book(), d = {}; for (let n = 0; n < 200; n++) d[`{0} moves {1} to {2}, and {3} takes part ${n} of {4}`] = '{0} {1} {2} {3} {4}';
   b.add(d, 0); const t = Date.now(); b.text('France moves an army to Milan, and nobody takes part 7 in it; '.repeat(60)); assert.ok(Date.now() - t < 2000);
 });
+
+// 26 Dec 2026: "{0} resource{1}" read this line with half of the bold in each hole, and the page looped for ever on it
+test('a hole never takes half of a tag', () => {
+  const b = new m.exports.Book(); b.add({ '{0} resource{1}': '{0} recurso{1?s|}', 'played {0} for {1} CP': 'jugó {0} por {1} CP', 'caravan resource': 'recurso de caravana', 'caravan': 'caravana' });
+  for (const s of ['played <1>caravan resource</1> for 2 CP', 'he <1>caravan resource</1> x 2'])
+    for (const t of [b.edges(s, 0, true), b.edges(s, 0), b.text(s)]) if (t !== null) assert.ok(/<1>[^<]*<\/1>/.test(t), t);
+  assert.equal(b.text('played <1>caravan resource</1> for 2 CP'), 'jugó <1>recurso de caravana</1> por 2 CP');
+});

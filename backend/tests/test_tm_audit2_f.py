@@ -188,7 +188,7 @@ def test_sec8_by_hand_only_once_the_winter_has_begun(table):
     tm_headlines_over(t.db, t.gid)
     key = {"key": "disband:portugal"}
     r = t.call("portugal", "POST", "/tm/resources/by-hand", key)
-    assert r.status_code == 400 and "Winter has not begun" in r.text, r.text
+    assert r.status_code == 403 and "Only the moderator" in r.text, r.text
     assert t.call("moderator", "POST", "/tm/resources/by-hand", key).status_code == 200
 
 
@@ -304,11 +304,9 @@ def test_ruld1_the_owner_chooses_the_units_lost_and_they_go(table, monkeypatch):
 def test_ruld1_squadrons_alone_leave_nothing_to_choose_and_the_moderator_may_do_it_on_the_map(table, monkeypatch):
     t = table([SHIP("lisbon", "portugal")] * 3 + _reg("tangier", "castile") + _reg("tangier", "castile", 1, "M")
               + [PLAGUE("lisbon"), PLAGUE("tangier")], clear=("lisbon", "tangier"), **winter())
-    dice(monkeypatch, 1, 1, 6)
-    assert t.call("portugal", "POST", "/tm/resources/roll", {"key": "plague:portugal"}).status_code == 200
+    dice(monkeypatch, 1, 1, 6, 6, 6, 1, 6)                                             # nobody asks for them: CASTLE rolls (26 Dec 2026)
+    t.call("spain", "GET", "/tm/resources")
     assert t.ships("lisbon", "portugal") == 1 and "plague:portugal" in t.gv["tm_resources"]["done"]
-    dice(monkeypatch, 1, 6)
-    t.call("spain", "POST", "/tm/resources/roll", {"key": "plague:spain"})
     assert any(m.get("type") == "plague" for m in t.gv["tm_markers"])            # RULD-2: not before every player's losses
     assert t.call("spain", "POST", "/tm/resources/assign", {"key": "plague:spain", "assign": {}}).status_code == 400
     assert t.call("moderator", "POST", "/tm/resources/by-hand", {"key": "plague:spain"}).status_code == 200
@@ -318,11 +316,10 @@ def test_ruld1_squadrons_alone_leave_nothing_to_choose_and_the_moderator_may_do_
 def test_ruld5_the_owner_chooses_between_two_powers_in_one_space(table, monkeypatch):
     t = table(_reg("villena", "castile", 1, "M") + _reg("villena", "aragon", 1, "M"), clear=("villena",), **winter())
     key = "disband:spain"
+    from app.castle.rng import GameRng                                              # one die of Spain's is a 1, none of the others'
+    monkeypatch.setattr(GameRng, "dice", lambda self, n, sides=6, *, why="": ([1] if key in why else [6]) + [6] * (n - 1))
     it = next(x for x in t.call("spain", "GET", "/tm/resources").json()["items"] if x["key"] == key)
-    assert {c["key"] for c in it["choices"]} >= {"villena|castile", "villena|aragon"}
-    n = it["count"]
-    dice(monkeypatch, 1, then=6)
-    assert t.call("spain", "POST", "/tm/resources/roll", {"key": key}).status_code == 200 and n >= 2
+    assert {c["key"] for c in it["choices"]} >= {"villena|castile", "villena|aragon"} and it["pending"]
     r = t.call("spain", "POST", "/tm/resources/assign", {"key": key, "assign": {"villena|castile": 1}})
     assert r.status_code == 200, r.text
     assert _classes(t, "villena") == {"aragon|inf|M": 1}

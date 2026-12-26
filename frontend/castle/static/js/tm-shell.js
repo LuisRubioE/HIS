@@ -97,7 +97,7 @@ let _wasMine = null, _picked = 0;       // when the reader last chose a tab: for
 export const shellPicked = () => Date.now() - _picked < 4000;
 export function shellMine(mine, cards) {
   // it becomes my move: what is asked. It is no longer mine: the tab stays, what I did is there
-  if (_wasMine !== !!mine) { if (shellOn() && (mine || _wasMine === null) && !shellPicked()) shellPart(mine ? 'now' : 'journal'); _wasMine = !!mine; }
+  if (_wasMine !== !!mine) { if (shellOn() && (mine || _wasMine === null) && !shellPicked() && !(_wasMine === null && _picked)) shellPart(mine ? 'now' : 'journal'); _wasMine = !!mine; }
   document.body.classList.toggle('tm-my-move', !!mine);
   const n = document.querySelector('#tm-phone-nav [data-n="hand"]');
   document.querySelector('.tm-side-tabs [data-part="now"]')?.classList.toggle('has-mine', !!mine);
@@ -179,7 +179,7 @@ export function applyTmShell(game) {
     document.getElementById('tm-phone-nav')?.remove();
     document.body.classList.remove('tm-my-move', 'tm-hand-folded', 'tm-site-open');
     document.getElementById('tm-site-menu')?.remove();
-    delete document.body.dataset.tmPart; _wasMine = null;
+    delete document.body.dataset.tmPart; _wasMine = null; _picked = 0;
     shellSheet(null); shellFullScreen(false);
   }
   if (!cfg) {

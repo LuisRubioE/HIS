@@ -369,7 +369,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
             # 4. the private settings: no player reads another's
             for f in FACTIONS:
                 pg = api(seat[f], "GET", f"/games/{gid}").json().get("game_variables") or {}
-                for k in ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_impulse_gate"):
+                for k in ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_plans", "tm_impulse_gate"):
                     v = pg.get(k)
                     if isinstance(v, dict) and any(o in v for o in FACTIONS if o != f):
                         invariant(f"{f} reads another player's {k}", label)
@@ -1391,6 +1391,48 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 act(f, "POST", f"/games/{gid}/diplomacy/ready", json={"faction": f})
             return True
 
+        def plan_ahead():
+            """Now and then a player decides ahead of his turn (castle/tm_plans.py, 26 Dec 2026)."""
+            f = rnd.choice(list(seat))
+            if f not in ("muslim", "portugal", "spain", "france") or rnd.random() < 0.5:
+                return
+            w = api(seat[f], "GET", f"/games/{gid}/tm/waiting", params={"faction": f}).json() or {}
+            for k, x in (w.get("my_plans") or {}).items():
+                if x.get("dropped") is not None:
+                    stats["plans_dropped"] += 1
+                    refused[("a decision ahead dropped", x["dropped"][:140])] += 1
+                    api(seat[f], "DELETE", f"/games/{gid}/tm/plan", params={"faction": f, "what": k})
+            for what in (w.get("may_plan") or []) + (["winter"] if w.get("winter_ahead") and "winter" not in (w.get("my_plans") or {}) else []):
+                body = {"what": what, "none": True}
+                if what == "winter":
+                    info = api(seat[f], "GET", f"/games/{gid}/tm/replacements").json()
+                    body = {"what": what, "picks": {pw: {"space": rnd.choice(o["spaces"]), "kind": rnd.choice(o["kinds"])}
+                                                    for pw, o in ((info.get("options") or {}).get(f) or {}).items()}}
+                elif what == "war" and rnd.random() < 0.5:
+                    pick = war_to_declare(f, (tm_view(f) or {}).get("ahead") or {})
+                    body = dict(pick, what=what) if pick else body
+                elif what == "troops" and rnd.random() < 0.7:
+                    v = api(seat[f], "GET", f"/games/{gid}/tm/spring", params={"faction": f}).json() or {}
+                    body = {"what": what, "plans": troop_plans((v.get("ahead") or {}).get("troops") or [])}
+                r = act(f, "POST", f"/games/{gid}/tm/plan", json=body)
+                stats["plans_made" if r.status_code < 300 else "plans_refused"] += 1
+                if r.status_code >= 300 and body.get("none"):
+                    finding("STUCK", f"cannot leave decided: no {what}", r.text[:200])
+            settle()
+
+        def troop_plans(rows):
+            plans = []
+            for row in rows:
+                keys = [k for k in row.get("keys") or [] if k.get("dests") and k.get("classes")]
+                k = rnd.choice(keys) if keys and rnd.random() >= 0.3 else None
+                c = rnd.choice(k["classes"]) if k else None
+                if not c or c.get("needs_multi"):
+                    plans.append({"power": row["power"], "skip": True})
+                    continue
+                plans.append({"power": row["power"], "origin": k["id"], "units": {c["cls"]: c["options"][0]},
+                              "leaders": [], "dest": rnd.choice(k["dests"])["id"]})
+            return plans
+
         def diplomacy():
             from app.castle.games.tm import diplomacy as DIP
             proposed = set()
@@ -1508,6 +1550,9 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                         continue
                     return
                 if step == "declare" and cur in seat:
+                    plan_ahead()
+                    if (((tm_view() or {}).get("war") or {}).get("current")) != cur:
+                        continue
                     mine = tm_view(cur) or {}
                     body = {"decls": [], "pay_ids": []}
                     pick = war_to_declare(cur, mine.get("war") or {})
@@ -1527,6 +1572,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
 
         def headlines():
             for _ in range(30):
+                plan_ahead()
                 r = api("admin", "GET", f"/games/{gid}/tm/headlines")
                 if r.status_code != 200:
                     return
@@ -1621,6 +1667,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
 
         def spring():
             for _ in range(40):
+                plan_ahead()
                 v = api("admin", "GET", f"/games/{gid}/tm/spring").json() or {}
                 cur, stage = v.get("current"), v.get("stage")
                 if stage not in ("naval", "troops") or cur not in seat:
@@ -1634,19 +1681,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     if act(cur, "POST", f"/games/{gid}/tm/spring/naval", json=body).status_code >= 300 and body["frm"]:
                         act(cur, "POST", f"/games/{gid}/tm/spring/naval", json={"frm": None, "to": None})
                     continue
-                plans = []
-                for row in mine.get("troops") or []:
-                    keys = [k for k in row.get("keys") or [] if k.get("dests") and k.get("classes")]
-                    if not keys or rnd.random() < 0.3:
-                        plans.append({"power": row["power"], "skip": True})
-                        continue
-                    k = rnd.choice(keys)
-                    c = rnd.choice(k["classes"])
-                    if c.get("needs_multi"):
-                        plans.append({"power": row["power"], "skip": True})
-                        continue
-                    plans.append({"power": row["power"], "origin": k["id"], "units": {c["cls"]: c["options"][0]},
-                                  "leaders": [], "dest": rnd.choice(k["dests"])["id"]})
+                plans = troop_plans(mine.get("troops") or [])
                 if act(cur, "POST", f"/games/{gid}/tm/spring/deploy", json={"plans": plans}).status_code >= 300:
                     if act(cur, "POST", f"/games/{gid}/tm/spring/deploy",
                            json={"plans": [{"power": p["power"], "skip": True} for p in plans]}).status_code >= 300:
@@ -1823,6 +1858,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     why[it["key"]] = r.text[:300] + (f" | sent {json.dumps(sent)[:200]} for {json.dumps(it.get('eligible'))[:200]}"
                                                      if p else "")
                 if progressed:
+                    plan_ahead()
                     continue
                 # the item that blocks: the first a player was refused, else the first left
                 it = next((x for x in todo if x["key"] in why), todo[0])

@@ -30,7 +30,8 @@ def ret_row(total: int) -> str:
 def first_due(items: list, item: dict) -> Optional[dict]:
     """The step the same player must do before this one (rule 18's order), if any."""
     rank = WINTER_RANK.get(item["kind"], 0)
-    return next((it for it in items if it.get("actor") == item.get("actor") and not it.get("done")
+    owed = lambda it: it["kind"] in ("plague", "disband") and it.get("auto_wait") and it["player"] == item["player"]   # CASTLE's dice (18.5)
+    return next((it for it in items if (it.get("actor") == item.get("actor") or owed(it)) and not it.get("done")
                  and WINTER_RANK.get(it["kind"], 0) < rank), None)
 
 

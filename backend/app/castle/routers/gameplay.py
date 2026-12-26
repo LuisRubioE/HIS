@@ -506,6 +506,49 @@ def tm_pass_plan_cancel(
     return {"ok": True, "cancelled": gone}
 
 
+class _TmPlanIn(BaseModel):
+    what: str                         # war | naval | troops | winter
+    none: bool = False
+    decls: list = []
+    pay_ids: list = []
+    frm: Optional[str] = None
+    to: Optional[str] = None
+    plans: Plans = []
+    picks: dict = {}
+
+
+@router.post("/games/{game_id}/tm/plan")
+def tm_plan_decide(game_id: int, data: _TmPlanIn, faction: Optional[str] = Query(None),
+                   db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """A decision taken ahead of the player's turn (castle/tm_plans.py): his wars or none,
+    his Spring, his new units of the Winter. Private until CASTLE carries it out."""
+    from .. import tm_plans
+    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
+    if data.what == "winter" and _tm_enforced(game, current_user):
+        _tm_no_unit_missing(game, f, data.picks)
+    try:
+        out = tm_plans.decide(db, game, f, data.what, data.model_dump(), current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    if out["result"] != "done":
+        live.quiet(db)                # nothing the others may see
+    db.commit()
+    return dict(out, plans=tm_plans.of(game, f))
+
+
+@router.delete("/games/{game_id}/tm/plan")
+def tm_plan_cancel(game_id: int, what: str = Query(...), faction: Optional[str] = Query(None),
+                   db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """Take it back, before its moment comes."""
+    from .. import tm_plans
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    gone = tm_plans.cancel(db, game, player.faction, what)
+    live.quiet(db)
+    db.commit()
+    return {"ok": True, "cancelled": gone, "plans": tm_plans.of(game, player.faction)}
+
+
 @router.post("/games/{game_id}/unpass")
 def unpass_turn(
     game_id: int,
@@ -1447,6 +1490,7 @@ def tm_victory_revert(
 @router.get("/games/{game_id}/tm/replacements")
 def tm_replacements_get(
     game_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -1465,12 +1509,28 @@ def tm_replacements_get(
     pnames = {pw: (d["powers"].get(pw) or {}).get("name", pw) for powers in opts.values() for pw in powers}
     return {"turn": turn, "options": opts, "names": names, "power_names": pnames,
             "answered": sorted((mine.get("picks") or {}).keys()), "done": bool(mine.get("done")),
-            "pending": deck_engine.tm_replacements_pending(game)}
+            "pending": deck_engine.tm_replacements_pending(game),
+            **({"my_plan": _tm_plan_of(game, faction, "winter")} if faction and _tm_plays(game, current_user, faction) else {})}
+
+
+def _tm_plan_of(game, faction: str, what: str) -> Optional[dict]:
+    from .. import tm_plans
+    return tm_plans.of(game, faction).get(what)
 
 
 class _ReplIn(BaseModel):
     faction: str
     picks: dict
+
+
+def _tm_no_unit_missing(game, faction: str, picks: dict) -> None:
+    """18.6: "each major power ... adds one regular": a player places every one of them; only the
+    moderator says that one was already placed by hand."""
+    names = deck_engine._tm_board_def()["powers"]
+    left = [(names.get(pw) or {}).get("name", pw) for pw in deck_engine.tm_replacement_options(game).get(faction, {})
+            if ((picks or {}).get(pw) or {}).get("space") in (None, "", "none")]
+    if left:
+        raise HTTPException(400, f"Say where the new unit of {', '.join(left)} goes (18.6)")
 
 
 @router.post("/games/{game_id}/tm/replacements")
@@ -1488,6 +1548,8 @@ def tm_replacements_post(
     soon = deck_engine.tm_replacements_too_soon(game, data.faction) if _tm_enforced(game, current_user) else None
     if soon:
         raise HTTPException(400, soon)
+    if _tm_enforced(game, current_user):
+        _tm_no_unit_missing(game, data.faction, data.picks)
     try:
         rep = deck_engine.tm_replacements_submit(db, game, data.faction, data.picks,
                                                  current_user.id, current_user.display_name)
@@ -1572,8 +1634,8 @@ def tm_resources_get(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
-    if deck_engine.tm_winter_start(db, game, current_user.id, current_user.display_name):
-        db.commit()          # everyone had passed by another way: start the Winter now
+    if deck_engine.tm_winter_start(db, game, current_user.id, current_user.display_name) or deck_engine.tm_winter_resume(db, game):
+        db.commit()          # everyone had passed by another way: start the Winter now; or its dice were still owed (18.5)
     before = (game.game_variables or {}).get("tm_impulse")
     if deck_engine.tm_winter_cp(db, game, "muslim") and (game.game_variables or {}).get("tm_impulse") != before:
         db.commit()          # a game already at the Algiers Regency's step gets its 6 CP (18.1)
@@ -1731,16 +1793,17 @@ def tm_resources_by_hand(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """A roll already made at the table (or one that does not apply): mark it done."""
+    """A roll already made at the table (or one that does not apply): mark it done. The moderator's
+    only, where the rules are enforced (the owner, 26 Dec 2026: CASTLE rolls, the players choose)."""
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
     it = _tm_res_item(game, data.key)
     if not _tm_res_may(game, current_user, it):
         raise HTTPException(403, "That roll is not yours")
+    if _tm_enforced(game, current_user):
+        raise HTTPException(403, "Only the moderator marks a step of the Winter as done by hand")
     acting.tm_still_played(game, current_user.id)
-    if (game.game_variables or {}).get("tm_winter_started_turn") != (game.current_turn or 1) and _tm_enforced(game, current_user):
-        raise HTTPException(400, "The Winter has not begun yet: its steps come once every player has passed (18)")
     try:
         deck_engine.tm_resources_by_hand(db, game, data.key, current_user.id, current_user.display_name)
     except ValueError as e:
@@ -3381,6 +3444,10 @@ def tm_waiting(
             out["who"], out["what"] = [faction], "an answer in the battle panel"
     if faction and _acts_for(db, game, current_user, faction):
         out["my_pass_plan"] = ((game.game_variables or {}).get("tm_pass_plan") or {}).get(faction)
+        from .. import tm_plans
+        out["my_plans"] = tm_plans.of(game, faction)
+        out["may_plan"] = tm_plans.offered(db, game, faction)
+        out["winter_ahead"] = tm_plans.winter_open(db, game, faction)
     return out
 
 
@@ -5797,9 +5864,12 @@ def tm_diplomacy_get(
         raise HTTPException(400, "TM only")
     f = (faction or "").strip().lower()
     me = f if f in tm_diplomacy.ORDER and _tm_plays(game, current_user, f) else None
-    out = tm_diplomacy.view(db, game, me)
+    out = tm_diplomacy.view(db, game, me) or {"stage": None}
+    if me:
+        from .. import tm_plans
+        out["my_plans"] = tm_plans.of(game, me)
     db.commit()
-    return out or {"stage": None}
+    return out
 
 
 def _tm_dipl_post(game_id, faction, db, user, fn):
@@ -5891,7 +5961,11 @@ def tm_spring_get(game_id: int, faction: Optional[str] = Query(None),
         raise HTTPException(400, "TM only")
     f = (faction or "").strip().lower()
     me = f if f in tm_spring.ORDER and _tm_plays(game, current_user, f) else None
-    return tm_spring.view(db, game, me) or {"stage": None}
+    out = tm_spring.view(db, game, me) or {"stage": None}
+    if me:
+        from .. import tm_plans
+        out["my_plans"] = tm_plans.of(game, me)
+    return out
 
 
 @router.post("/games/{game_id}/tm/spring/naval")

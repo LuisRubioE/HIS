@@ -59,10 +59,10 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         # Response-card settings, the Espionage decision and the card-window
         # settings are private to their holder (deck_engine._TM_RESP_KEY,
         # tm_espionage.PRIVATE, games/tm/windows.PRIVATE_KEY).
-        private_gv_keys=frozenset({"tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_impulse_gate",
+        private_gv_keys=frozenset({"tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_plans", "tm_impulse_gate",
                                    "tm_battle_orders", "tm_stolen_cards"}),
         # the same settings games/tm/undo.py leaves out of its check
-        undo_keep_keys=frozenset({"tm_window_cfg", "tm_resp_cfg", "tm_pass_plan", "tm_battle_orders"}),
+        undo_keep_keys=frozenset({"tm_window_cfg", "tm_resp_cfg", "tm_pass_plan", "tm_plans", "tm_battle_orders"}),
         phases=(
             PhaseSpec("card_draw", "8", note="server: Charisma, Aragon, noble houses, Perpignan rolls, the deal"),
             PhaseSpec("diplomacy", "9", _DIPLOMACY, "the panel's rounds (common); ransoms 9.3 and wars 9.4: tm_diplomacy.py"),

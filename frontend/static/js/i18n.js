@@ -95,6 +95,15 @@
   // of a text left in English; a name is little (it may be a word that opens a sentence), a number nothing
   function letters(x) { var n = x.replace(/<[^>]*>|[^A-Za-z]/g, '').length; return NAME.test(x.trim()) ? n / (/ of /.test(x) ? 20 : 10) : n; }          // ("Gulf of Cadiz" is one name, not two)
   // `this.kept`: how many letters the last answer left in English
+  // A hole never takes half of a tag: "{0} resource{1}" is no way to read "<1>caravan resource</1> for 2 CP"
+  function halves(g) {
+    return Object.keys(g).some(function (k) {
+      if (k[0] !== 'p' || !g[k] || g[k].indexOf('<') < 0) return false;
+      var open = [], bad = false;
+      g[k].replace(/<(\/?)(\d+)>/g, function (_, c, n) { if (!c) open.push(n); else if (open.pop() !== n) bad = true; });
+      return bad || open.length > 0;
+    });
+  }
   Book.prototype.whole = function (s, depth, strict) {
     this.kept = 0;
     var e = this.exact.get(s); if (e) return e.v;
@@ -115,7 +124,7 @@
       var p = cand[i], m;
       if (!fits(p, low)) continue;
       if (!p.re) compile(p);
-      if (!(m = p.re.exec(s))) continue;
+      if (!(m = p.re.exec(s)) || m.groups && halves(m.groups)) continue;
       var g = m.groups || {}, vals = Object.keys(g).filter(function (k) { return k[0] === 'p'; }).map(function (k) { return g[k]; });
       if (p.n < (strict ? 16 : TAIL.test(p.k) ? 8 : 0) && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses ("{0} left": "built a fort · 1 CP · 2 CP left")
       // "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least; else a sentence would come out half and half
@@ -124,7 +133,7 @@
       tried++;
       if (take(this.fill(p, g, s, depth))) break;
       // "{0} {1} influence", two holes side by side: "United | Kingdom's neutral", or "United Kingdom's | neutral"
-      if (s.length < 200 && splits(p).some(function (re) { m = re.exec(s); return m && take(self.fill(p, m.groups, s, depth)); })) break;
+      if (s.length < 200 && splits(p).some(function (re) { m = re.exec(s); return m && !halves(m.groups) && take(self.fill(p, m.groups, s, depth)); })) break;
     }
     this.kept = best === null ? 0 : least;
     return best;
@@ -331,7 +340,8 @@
       text(s.slice(pos, m.index)); pos = re.lastIndex;
       var el = els[m[1] - 1]; if (!el) continue;
       if (!m[2]) {
-        var end = s.indexOf('</' + m[1] + '>', pos), inner = s.slice(pos, end); pos = re.lastIndex = end + m[1].length + 3;
+        var end = s.indexOf('</' + m[1] + '>', pos); if (end < 0) continue;          // half a tag: what it held stays outside, never a loop
+        var inner = s.slice(pos, end); pos = re.lastIndex = end + m[1].length + 3;
         if (!kept(el)) { var kids = build(inner, els, null, null, raw); while (el.firstChild) el.removeChild(el.firstChild); kids.forEach(function (k) { el.appendChild(k); }); }
       }
       order.push(el);
@@ -444,7 +454,7 @@
     return (loaded[scope] = fetch('/static/i18n/' + lang + '/' + scope + '.json?v=' + VERSION).then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) { book.add(d, rank); gen++; }).catch(function () { delete loaded[scope]; }));
   }
-  var VERSION = '14';
+  var VERSION = '15';
   api.protect = function (names) { (names || []).forEach(function (n) { n = n && norm(String(n)); if (n && !book.names.has(n)) { book.names.add(n); book.cache.clear(); } }); };
   api.game = function (code) {
     if (!/^(tm|ie|cos|pip)$/.test(code || '')) return;

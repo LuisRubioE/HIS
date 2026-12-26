@@ -230,7 +230,6 @@
 "Land battle action (15.2.6): CASTLE works out both sides' strength from the map, the defender and you declare support, elite and other modifiers, and CASTLE rolls the dice (18.0)",
 "⚔ Land battle",
 "against {0}",
-"from {0}",
 "Against whom (the enemy players)",
 "against whoever has ships here",
 "Where your ships came from (19.7: they retreat there; 19.2: the enemy cannot avoid there)",

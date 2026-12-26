@@ -231,7 +231,6 @@
 "Land battle action (15.2.6): CASTLE works out both sides' strength from the map, the defender and you declare support, elite and other modifiers, and CASTLE rolls the dice (18.0)":"Acción de batalla terrestre (15.2.6): CASTLE calcula la fuerza de los dos bandos a partir del mapa, el defensor y tú declaran el apoyo, la élite y los demás modificadores, y CASTLE tira los dados (18.0)",
 "⚔ Land battle":"⚔ Batalla terrestre",
 "against {0}":"contra {0}",
-"from {0}":"desde {0}",
 "Against whom (the enemy players)":"Contra quién (los jugadores enemigos)",
 "against whoever has ships here":"contra quien tenga barcos aquí",
 "Where your ships came from (19.7: they retreat there; 19.2: the enemy cannot avoid there)":"De dónde vinieron tus barcos (19.7: se retiran allí; 19.2: el enemigo no puede evitar la batalla yendo allí)",
