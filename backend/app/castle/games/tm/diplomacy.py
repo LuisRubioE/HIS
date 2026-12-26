@@ -452,10 +452,7 @@ def _place_leader(gv_now: dict, lid: str, where: Optional[str]):
     ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
     for m in ms:
         if m.get("kind") == "leader" and m.get("id") == lid:
-            if where:
-                m["space"] = where
-            else:
-                ms.remove(m)          # nowhere to go: off the map until a home key is held
+            m["space"] = where or "turn_track"      # 8.1: no home space for him: there, and "try again next turn"
             break
     gv["tm_markers"] = ms
     return gv
@@ -483,7 +480,7 @@ def ransom(port: Port, player: str, lid: str, action: str, pay: Optional[str] = 
         c["status"] = "released"
         port.log(uid, uname, "tm_leader_released", {
             "faction": player, "leader": c["name"], "owner": c["owner"],
-            "space": (d["spaces"].get(where) or {}).get("name", where)})
+            "space": (d["spaces"].get(where) or {}).get("name", where or "the Turn Track")})
     else:
         if c["owner"] != player or c["status"] != "open":
             raise ValueError("Not yours to ransom")
@@ -516,7 +513,7 @@ def ransom(port: Port, player: str, lid: str, action: str, pay: Optional[str] = 
             port.save_gv(gv)
             c["status"] = "ransomed"
             port.log(uid, uname, "tm_ransom_paid", dict(paid, faction=player, captor=c["captor"],
-                     leader=c["name"], space=(d["spaces"].get(where) or {}).get("name", where)),
+                     leader=c["name"], space=(d["spaces"].get(where) or {}).get("name", where or "the Turn Track")),
                      card_instance_id=inst["id"])
         else:
             raise ValueError("Unknown action")

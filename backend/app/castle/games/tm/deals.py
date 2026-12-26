@@ -177,6 +177,9 @@ def _sides(frm: str, to: str, a: str, b: str, what: str):
 def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> None:
     """Raises Refused if the term is not possible now; else changes gv/book as it will."""
     k = t["kind"]
+    if gv.get("nasrids_surrender") and "nasrid" in (t.get("a"), t.get("b"), t.get("to"),
+                                                    t.get("from") if k == "space" else None):
+        raise Refused("The Nasrid Kingdom has surrendered: it is out of the game (22.1)")
     if k in ("peace", "alliance"):
         a, b = t.get("a"), t.get("b")
         if a not in MAJORS or b not in MAJORS or a == b:
@@ -423,7 +426,7 @@ def yield_problem(gv: dict, turn: int, sid: str, f: str, r: str) -> Optional[str
     b = DIP._board(gv, turn)
     if not b.in_play(sid) or b.controller(sid) not in _crowns(f):
         return f"{_name(f)} does not control {_place(sid)}"
-    homes = {h for h in (sp.get("home"), sp.get("home2")) if h}
+    homes = set(b.homes(sid))                     # Castile's too, the Nasrid ones after the surrender (22.1)
     minor = sp.get("home") if sp.get("home") in MN.MINORS else None
     ally = None
     if minor:
@@ -566,7 +569,7 @@ def _militia(gv, turn, frm, to, t, book) -> None:
         sp = de._tm_board_def()["spaces"][sid]
         if sp.get("type") == "strategic" and _land_units({"tm_markers": ms}, sid, _pl(r)) + k > 1:
             raise Refused(f"{_place(sid)}: one land unit at most in a strategic space in Winter")
-        p = r if r != "spain" else next(h for h in (sp.get("home"), sp.get("home2")) if h in SPANISH_CROWNS)
+        p = r if r != "spain" else next(h for h in DIP._board(gv, turn).homes(sid) if h in SPANISH_CROWNS)
         cls = f"{p}|inf|M"
         cur = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
         nxt = SP._remake(ms, cls, [(sid, cur + k)])

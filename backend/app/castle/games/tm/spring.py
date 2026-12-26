@@ -339,7 +339,8 @@ def formation_limit(leaders: list, units, gv=None) -> tuple:
     for i in range(len(ls)):
         for j in range(i + 1, len(ls)):
             a, b = ls[i], ls[j]
-            if a[1] in _NO_COMBINE and b[1] in _NO_COMBINE or a[2] | b[2] != set(n):
+            if a[1] in _NO_COMBINE and b[1] in _NO_COMBINE or a[2] | b[2] != set(n) \
+                    or ((gv or {}).get("boabdil_freed") and {a[1], b[1]} == {"boabdil", "el_zagal"}):    # TM-112
                 continue
             only_a, only_b = (sum(n[p] for p in x - y) for x, y in ((a[2], b[2]), (b[2], a[2])))
             # what each may take of the units only he commands, and both of the rest

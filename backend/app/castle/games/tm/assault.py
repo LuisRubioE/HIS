@@ -602,11 +602,10 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
 
 
 def displace(gv: dict, turn: int, leader_ids: list, powers) -> Tuple[dict, dict]:
-    """12.5: to the nearest fortified space controlled by their power (counting Sea Zones as spaces); their
+    """12.5: to the nearest fortified space of their power or their player (events.displaced_to); their
     owner may choose another as near, or a controlled home key (events.ask_displaced)."""
     from . import events as EV
     d = de._tm_board_def()
-    b = E.board(gv, turn)
     gv = copy.deepcopy(gv)
     out, went = {}, {}
     for m in gv.get("tm_markers") or []:
@@ -614,7 +613,7 @@ def displace(gv: dict, turn: int, leader_ids: list, powers) -> Tuple[dict, dict]
             continue
         p = (d["leaders"].get(m.get("id")) or {}).get("power")
         start = m.get("space")
-        hits = EV._nearest_all(gv, turn, start, lambda x: b.controller(x) == p and E.fortified(gv, x))
+        hits = EV.displaced_to(gv, turn, start, p)
         if hits:
             m["space"] = hits[0]
             went.setdefault(start, []).append((m, p, False, hits))

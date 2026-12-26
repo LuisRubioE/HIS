@@ -7,6 +7,7 @@ import pytest
 from app.castle import deck_engine as de
 from app.castle import models as cm
 from app.castle.games.tm import actions as A
+from app.castle.games.tm import deals as TD
 from app.castle.games.tm import diplomacy as DIP
 from app.castle.games.tm import engagement as E
 from app.castle.games.tm import events as EV
@@ -16,6 +17,7 @@ from app.castle.games.tm import spring as SP
 from app.castle.games.tm import winter as W
 from tests.test_rules_tm_engagement import D
 from tests.test_rules_tm_events import FakeEv, FakeHands, _gv, _own, _play
+from tests.test_rules_tm_ransom_war import FakePort, card
 from tests.test_tm_headlines_tradeoff import _revealed_at_rank_4
 from tests.test_tm_play_a import _api, _game, _get, _n
 
@@ -385,3 +387,249 @@ def test_rule2_formations_and_deployment_together():
     rows = SP._classes_at(game, "north_africa", "fez", gv["tm_markers"], {})
     assert [r["cls"] for r in rows if r["cls"].startswith("nasrid")] and not any(r["needs_multi"] for r in rows)
     assert "north_africa" in E.home_card_powers(gv, ["nasrid"]) and "north_africa" not in E.home_card_powers(_gv(), ["nasrid"])
+
+
+# ── the spaces of the Nasrid colour are Castile's from the surrender on (22.1) ──
+
+def _surrendered(**where):
+    gv = _exiles(**where)
+    for s in ("granada", "malaga", "almeria", "loja"):
+        _own(gv, s, "castile")
+    return gv
+
+
+class _Deal:
+    def __init__(self, gv, turn=6):
+        self._gv, self._t = gv, turn
+
+    def gv(self): return copy.deepcopy(self._gv)
+    def save_gv(self, gv): self._gv = gv
+    def turn(self): return self._t
+
+
+def test_rulb4_militia_given_to_spain_in_granada():
+    gv = _surrendered(portugal=[("lisbon", 1, "portugal.inf.1")])
+    next(m for m in gv["tm_markers"] if m.get("ctype") == "portugal.inf.1")["face"] = "M"
+    _rel(gv, "portugal", "spain", None)
+    port = _Deal(gv)
+    TD.apply(port, "portugal", "spain", [{"kind": "militia", "from": "portugal", "to": "spain", "take": {"lisbon": 1}, "place": {"granada": 1}}])
+    assert _at(port._gv, "granada") == [("castile.inf.1", 1)] and not _at(port._gv, "lisbon")
+
+
+def test_rulb5_a_nasrid_space_goes_back_to_spain_and_never_to_the_nasrids():
+    gv = _surrendered()
+    for s in ("granada", "guadix"):
+        _own(gv, s, "portugal")
+        assert TD.yield_problem(gv, 6, s, "portugal", "spain") is None
+        assert TD.yield_problem(dict(gv, nasrids_surrender=False), 6, s, "portugal", "spain")
+    _own(gv, "malaga", "france")
+    for t in ({"kind": "alliance", "a": "nasrid", "b": "france"}, {"kind": "space", "from": "france", "to": "nasrid", "id": "malaga"}):
+        with pytest.raises(TD.Refused, match="surrendered"):
+            TD.check(gv, 6, "muslim", "france", [t])
+
+
+def test_ev1_10_the_events_take_them_as_castilian_home_spaces():
+    gv = _surrendered()
+    home = EV.home_spaces(gv, 6, "castile", "spain")
+    assert {"granada", "malaga", "almeria", "loja"} <= set(home)
+    assert "granada" not in EV.home_spaces(dict(gv, nasrids_surrender=False), 6, "castile", "spain")
+    assert "algiers" not in EV.home_spaces(gv, 6, "north_africa", "muslim")
+
+
+def test_rule13_barcelona_gives_them_back():
+    gv = _surrendered()
+    _own(gv, "setenil", "france")
+    _own(gv, "fuenterrabia", "france")
+    port = FakeEv(gv)
+    port.turn = lambda: 6
+    _play(port, "TM-118", "spain")
+    b = E.board(port._gv, 6)
+    assert b.controller("setenil") == "castile" and b.controller("fuenterrabia") == "castile"
+    rep = port.logged("tm_event")[0]
+    assert len(rep["returned"]["france"]) == 2
+
+
+def test_ev5_12_no_nasrid_unit_is_recruited():
+    gv = _exiles()
+    _own(gv, "sohail", "north_africa")
+    assert EV._power_for("muslim", "sohail", gv) == "north_africa" and EV._power_for("muslim", "sohail", _gv()) == "nasrid"
+
+
+def test_ev6_4_north_african_aid_reaches_zahara_and_gibraltar():
+    gv = _gv()
+    _own(gv, "zahara", "nasrid")
+    _own(gv, "gibraltar", "nasrid")
+    p = _play(FakeEv(gv), "TM-113", "muslim")
+    vals = {str(v).split("|")[-1] for v in _values(p)}
+    assert {"zahara", "gibraltar", "granada"} <= vals
+
+
+# ── the leaders ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("action", ["release", "pay"])
+def test_rulc10_a_leader_with_no_home_waits_on_the_turn_track(action):
+    gv = _surrendered()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != "boabdil"] + [{"kind": "leader", "id": "boabdil", "space": "dungeon.spain"}]
+    port = FakePort(turn=6, gv=gv, hands={"muslim": [card(7, deck="naval")]})
+    if action == "pay":
+        DIP.ransom(port, "muslim", "boabdil", "pay", pay="resource")
+    else:
+        DIP.ransom(port, "spain", "boabdil", "release")
+    assert [m["space"] for m in port.gv["tm_markers"] if m.get("id") == "boabdil"] == ["turn_track"]
+    line = next(e[2] for e in port.effects if e[0] == "log" and e[1] in ("tm_ransom_paid", "tm_leader_released"))
+    assert line["space"] == "the Turn Track"
+
+
+def test_ev6_8_boabdil_freed_never_adds_up_with_el_zagal():
+    units = {"nasrid|inf|M": 14}
+    ls = [{"id": "boabdil"}, {"id": "el_zagal"}]
+    assert SP.formation_limit(ls, units, {})[0] == 15 and SP.formation_limit(ls, units, {"boabdil_freed": True})[0] == 8
+    gv = _gv()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != "boabdil"] + [{"kind": "leader", "id": "boabdil", "space": "malaga"}]
+    port = FakeHands(gv)
+    _play(port, "TM-112", "france")
+    EV.answer(port, "spain", {"free": "free"})
+    assert port._gv["boabdil_freed"]
+
+
+def test_ev3_21_a_nasrid_squadron_recaptured_is_nasrid_again():
+    gv = _gv()
+    sea = "alboran"
+    gv["tm_markers"] += [{"kind": "unit", "space": sea, "ctype": "north_africa.ns", "v": 1, "face": "S"},
+                         {"kind": "unit", "space": sea, "ctype": "spain.ns", "v": 1, "face": "S", "boarded": "spain", "orig": "nasrid.ns"}]
+    port = FakeEv(gv)
+    p = _play(port, "TM-049", "muslim")
+    EV.answer(port, "muslim", {"target": next(v for v in _values(p) if v.startswith("ns|"))})
+    m = [m for m in port._gv["tm_markers"] if m.get("space") == sea and m.get("ctype") == "nasrid.ns"]
+    assert len(m) == 1 and not {"boarded", "orig", "lent_to"} & set(m[0])
+
+
+# ── 12.5, the displacements ─────────────────────────────────────────────────
+
+def test_rulc12_after_a_failed_assault_spain_is_one_and_a_player_too():
+    from app.castle.games.tm import assault as AS
+    gv = _gv()
+    gv["tm_markers"] += [{"kind": "leader", "id": "isabella", "space": "perpignan"}]
+    g, out = AS.displace(gv, 2, ["isabella"], ["castile"])
+    assert out == {"Isabella": "Gerona"}
+    gv = _gv()
+    for s in D["spaces"]:
+        if E.board(gv, 2).controller(s) == "catalonia":
+            _own(gv, s, "aragon")
+    gv["tm_markers"] += [{"kind": "leader", "id": "roger", "space": "lerida"}]
+    _g, out = AS.displace(gv, 2, ["roger"], ["catalonia"])
+    assert out                                                             # another power of the player's: France
+
+
+def test_displaced_exiles_go_to_north_africa():
+    gv = _exiles(nasrid=[("oran", 2, "nasrid.inf.1")])
+    _own(gv, "oran", "castile")
+    out = EV.displace(gv, 6, "oran", ["nasrid"])
+    b = E.board(gv, 6)
+    assert out and all(b.controller(m["space"]) == "north_africa" for m in gv["tm_markers"] if m.get("ctype") == "nasrid.inf.1")
+
+
+def test_regc4_a_space_given_back_is_no_longer_offered():
+    from app.castle.games.tm import placement as PL
+    gv = _gv(portugal=[("guarda", 2, "portugal.inf.1")])
+    it = {"player": "portugal", "power": "portugal", "from": "avila", "to": "guarda", "units": {"portugal|inf|R": 2}, "leaders": [],
+          "options": ["guarda", "ceuta", "lisbon", "plasencia"], "why": "displaced"}
+    _own(gv, "plasencia", "portugal")
+    gv[PL.ASKS] = [copy.deepcopy(it)]
+    port = FakeEv(gv)
+    f = PL.begin(port, "portugal")
+    assert "plasencia" in _values(f)
+    _own(gv, "plasencia", "castile")
+    port = FakeEv(gv)
+    f = PL.begin(port, "portugal")
+    assert "plasencia" not in _values(f) and "lisbon" in _values(f)
+    with pytest.raises(EV.Refused, match="no longer yours"):               # a form opened before
+        PL.finish(port, "portugal", {"form": {"fields": [EV._pick("p0", "x", [{"value": s, "label": s} for s in it["options"]])]},
+                                     "data": {"place": [it]}}, {"p0": ["plasencia"]})
+
+
+def test_regc8_ships_alone_in_the_port_are_displaced_too():
+    gv = _gv()
+    _own(gv, "baza", "castile")
+    _own(gv, "guadix", "castile")
+    _own(gv, "almeria", "nasrid")
+    gv["tm_markers"] += [{"kind": "unit", "space": "almeria", "ctype": "north_africa.ns", "v": 1, "face": "S"}]
+    port = FakeEv(gv)
+    _play(port, "TM-110", "spain")
+    left = [m["space"] for m in port._gv["tm_markers"] if m.get("ctype") == "north_africa.ns"]
+    b = E.board(port._gv, 1)
+    assert left and all(D["spaces"][s].get("ports") and b.player_of(b.controller(s)) == "muslim" for s in left)
+    gv = _gv()
+    gv["tm_markers"] += [{"kind": "unit", "space": "otranto", "ctype": "spain.ns", "v": 1, "face": "S"}]
+    port = FakeEv(gv, dice=[1] * 12)
+    _play(port, "TM-023", "muslim")
+    at = [m["space"] for m in port._gv["tm_markers"] if m.get("ctype") == "spain.ns"]
+    assert at and at[0] in D["spaces"] and at[0] != "otranto"
+
+
+def test_ev5_17_no_enemy_stays_with_the_militia_in_alhama():
+    gv = _gv(north_africa=[("alhama", 2, "north_africa.inf.1")], portugal=[("alhama", 1, "portugal.inf.1")])
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != "el_zagal"] + [{"kind": "leader", "id": "el_zagal", "space": "alhama"}]
+    _rel(gv, "spain", "north_africa", "war")
+    _rel(gv, "portugal", "spain", None)
+    port = FakeEv(gv)
+    _play(port, "TM-100", "spain")
+    here = {k for k, _v in _at(port._gv, "alhama")}
+    assert here == {"castile.inf.1", "portugal.inf.1"}                     # not at war with Castile: Portugal stays
+
+
+# ── 20.5, Isabella dies ─────────────────────────────────────────────────────
+
+def _isabella(ferdinand, **where):
+    gv = _gv(**where)
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") not in ("ferdinand", "ferdinand_aragon")]
+    gv["tm_markers"].append({"kind": "leader", "id": "ferdinand_aragon", "space": ferdinand})
+    port = FakeEv(gv)
+    port.turn = lambda: 5
+    _play(port, "TM-038", "spain")
+    return port
+
+
+def _where(port, *ids):
+    return sorted({m["space"] for m in port._gv["tm_markers"] if (m.get("ctype") or m.get("id")) in ids})
+
+
+def test_rule8_each_crowns_units_leave_the_others_home_spaces():
+    port = _isabella("zaragoza", castile=[("zaragoza", 2, "castile.inf.1"), ("valencia", 3, "castile.inf.1"), ("palermo", 1, "castile.inf.1")],
+                     aragon=[("zaragoza", 2, "aragon.inf.1"), ("seville", 1, "aragon.inf.1")])
+    b = E.board(port._gv, 5)
+    cas, ara = _where(port, "castile.inf.1"), _where(port, "aragon.inf.1")
+    assert "palermo" in cas and all("castile" in b.homes(s) for s in cas if s != "palermo")
+    assert all("aragon" in b.homes(s) for s in ara) and _where(port, "ferdinand_aragon") == ["zaragoza"]
+    assert len(port.logged("tm_event")[0]["units"]) >= 3
+
+
+def test_rule8_ferdinands_stack_leaves_a_castilian_home_space():
+    port = _isabella("seville", castile=[("seville", 2, "castile.inf.1")], aragon=[("seville", 2, "aragon.inf.1")])
+    assert _where(port, "castile.inf.1") == ["seville"]                    # they are at home
+    to = _where(port, "ferdinand_aragon", "aragon.inf.1")
+    assert len(to) == 1 and "aragon" in E.board(port._gv, 5).homes(to[0])
+    asks = [a for a in EV.pending(port._gv)["data"]["place"] if a["why"] == "split"]
+    assert asks and "zaragoza" in asks[0]["options"]
+
+
+def test_rule8_in_italy_the_stack_may_stay():
+    gv_naples = dict(castile=[("bari", 2, "castile.inf.1")], aragon=[("bari", 2, "aragon.inf.1")])
+    port = _isabella("bari", **gv_naples)
+    b = E.board(port._gv, 5)
+    assert all("castile" in b.homes(s) for s in _where(port, "castile.inf.1"))
+    assert _where(port, "ferdinand_aragon", "aragon.inf.1") == ["bari"]
+    p = EV.pending(port._gv)
+    i, it = next((i, a) for i, a in enumerate(p["data"]["place"]) if a["why"] == "split")
+    assert it["to"] == "bari"
+    ans = {f["key"]: f["options"][0]["value"] for f in p["form"]["fields"]}
+    EV.answer(port, "spain", dict(ans, **{f"p{i}": "zaragoza"}))           # "voluntarily chooses to displace"
+    assert _where(port, "ferdinand_aragon", "aragon.inf.1") == ["zaragoza"]
+
+
+def test_ev1_22_a_spanish_leader_left_in_zahara_is_said():
+    gv = _gv()
+    gv["tm_markers"] += [{"kind": "leader", "id": "isabella", "space": "zahara"}]
+    port = FakeEv(gv)
+    _play(port, "TM-022", "muslim")
+    assert "Isabella" in port.logged("tm_event")[0]["note"]

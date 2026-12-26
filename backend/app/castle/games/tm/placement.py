@@ -10,7 +10,8 @@ CASTLE places them at once, as it always did, so that nothing else waits with pi
 when there was more than one lawful place, the owner is then asked whether to leave them there or
 take them to another (events.py's panel, through the queue, as minors.ask). Optional key of the
 game's variables: tm_place_asks = [{"player", "power", "from", "to", "units": {cls: n},
-"leaders": [ids], "options": [space ids], "why": "displaced" | "gran_capitan" | "resource"}]."""
+"leaders": [ids], "options": [space ids], "why": "displaced" | "gran_capitan" | "resource" |
+"split" (20.5, Ferdinand's stack at Isabella's death)}]."""
 from typing import List, Optional
 
 from . import engagement as E
@@ -24,7 +25,8 @@ NAME = "Where the pieces go"
 def _label(it: dict, what: str) -> str:
     frm = mv.place_name(it["from"]) if it.get("from") else ""
     return {"displaced": f"{what}, displaced from {frm} (12.5)", "gran_capitan": f"{what}, back from the Ottoman-Venetian War (20.9)",
-            "resource": f"{what}, from the resource revealed (18.8)"}[it["why"]]
+            "resource": f"{what}, from the resource revealed (18.8)",
+            "split": f"{what}, Ferdinand's stack after Isabella's death (20.5)"}[it["why"]]
 
 
 def ask(gv: dict, player: Optional[str], power: str, frm: Optional[str], to: Optional[str], options: List[str],
@@ -54,6 +56,13 @@ def _here(gv: dict, it: dict) -> list:
                     if any(m.get("kind") == "leader" and m.get("id") == i for m in at)]
 
 
+def _still(gv: dict, turn: int, it: dict) -> List[str]:
+    """The item's options that still hold: where the pieces stand, and what their player still
+    controls (the same event may have given a space back since, 12.5, 20.4)."""
+    b = E.board(gv, turn)
+    return [s for s in it["options"] if s == it["to"] or E.power_player(gv, b.controller(s)) == it["player"]]
+
+
 def _words(picks: list) -> str:
     return ", ".join(mv.item_name(p["item"]) if p.get("item") else mv.cls_short(p["cls"], p["n"]) for p in picks)
 
@@ -66,7 +75,8 @@ def begin(port, player):
     mine = [it for it in todo if it.get("player") == player]
     gv[ASKS] = [it for it in todo if it.get("player") != player]
     port.save_gv(gv)
-    mine = [it for it in mine if _here(gv, it)]
+    mine = [dict(it, options=_still(gv, port.turn(), it)) for it in mine if _here(gv, it)]
+    mine = [it for it in mine if len(it["options"]) > 1]
     if not mine:
         return None
     fields = [EV._pick(f"p{i}", _label(it, _words(_here(gv, it))),
@@ -84,6 +94,8 @@ def finish(port, player, p, answers):
         picks = _here(gv, it)
         if to == it["to"] or not picks:
             continue
+        if to not in _still(gv, port.turn(), it):
+            raise EV.Refused(f"{mv.place_name(to)} is no longer yours: choose another space (12.5)")
         try:
             gv = E.relocate(gv, it["to"], to, picks)
         except E.Refused as e:

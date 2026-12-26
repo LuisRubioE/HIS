@@ -9510,8 +9510,8 @@ def _tm_replace_leader(db: Session, game: models.CastleGame, turn: int, user_id:
 # ruling, 24 November 2026). So the side follows the Spanish ruler: red while
 # it is Ferdinand II. The map keeps the sides as two leader ids; this puts the
 # right one wherever Ferdinand is, after every write (castle/derived.py), which
-# also corrects games set up with the red side. (20.5's displacements stay with
-# the players.)
+# also corrects games set up with the red side. (20.5's displacements:
+# games/tm/events.py, split_crowns_apart.)
 TM_FERDINAND_SIDES = ("ferdinand", "ferdinand_aragon")
 
 
