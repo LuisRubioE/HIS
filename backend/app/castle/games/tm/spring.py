@@ -116,7 +116,11 @@ def major_of(gv, power: Optional[str]) -> Optional[str]:
     """9.2, 21.3: "Units of an allied minor power are considered to be units of their controlling
     major power": the power whose wars and alliances these units share. An active minor: its
     ally ("spain" for Castile and Aragon); any other power, itself. An inactive minor stays
-    alone, and so does the Papacy, whose wars are "always tracked independently" (21.7)."""
+    alone, and so does the Papacy, whose wars are "always tracked independently" (21.7).
+    After the surrender the exiled Nasrids are "treated as if they were North African units
+    for all purposes" (22.1); a space still under a Nasrid marker is the Moriscos': engagement.holder."""
+    if power == "nasrid" and (gv or {}).get("nasrids_surrender"):
+        return "north_africa"
     if power in dip.MINORS:
         ctrl = dip.minors(gv)[power].get("control")
         if _player_of(ctrl):
@@ -199,6 +203,8 @@ def _at_war(game, me_power, other) -> bool:
     if "papacy" in (me_power, other):
         return _papal_war(game, me_power, other)
     if "morisco" in (me_power, other):
+        if (game.game_variables or {}).get("nasrids_surrender") and "spain" in (_player_of(me_power), _player_of(other)):
+            return True                  # 9.4: the revolt goes on, whatever Spain agrees with North Africa
         me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
     a, b = _DIP.get(me_power, me_power), _DIP.get(other, other)
     if a in dip.MAJORS and (b in dip.MAJORS or b in dip.MINORS):
@@ -297,8 +303,6 @@ def commands(gv, lid: str, power: str) -> bool:
         return _player_of(own) is not None and _player_of(own) == gv.get("papacy_ally")
     q = major_of(gv, power)
     q = {"morisco": "nasrid", "ottoman": "north_africa"}.get(q, q)      # 20.1; 20.2
-    if q == "nasrid" and own == "north_africa" and gv.get("nasrids_surrender") and power != "morisco":
-        return True                                       # 22.1: "treated as if they were North African units"
     mine = {own} | MULTI.get(lid, set())
     if q == "spain":
         return bool(mine & {"castile", "aragon"})
@@ -722,7 +726,8 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
     command both (5.0); whatever already deployed this Spring stays put."""
     d = _d()
     comp = COMPANION.get(power)
-    multi_here = any(m.get("kind") == "leader" and m.get("space") == origin and {power, comp} <= MULTI.get(m.get("id"), set())
+    exiles = major_of(game.game_variables, comp) == power          # 22.1: the Nasrids left are North African units
+    multi_here = exiles or any(m.get("kind") == "leader" and m.get("space") == origin and {power, comp} <= MULTI.get(m.get("id"), set())
                      for m in ms) if comp else False
     locked, _ml = _locked(st, origin)
     out = {}
@@ -749,7 +754,7 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
         kind = {"inf": "militia" if face == "M" else "regulars", "cav": "cavalry", "art": "artillery"}.get(unit, unit)
         opts = [k for k in range(1, avail + 1) if k == tot or _can_split(ms, c, origin, tot, k)]
         rows.append({"cls": c, "total": tot, "avail": avail, "unit": unit, "options": opts,
-                     "needs_multi": pw == comp,
+                     "needs_multi": pw == comp and not exiles,
                      "label": f"{NAMES.get(pw, (d['powers'].get(pw) or {}).get('name', pw))} {kind}"})
     return sorted(rows, key=lambda r: (r["needs_multi"], r["label"]))
 

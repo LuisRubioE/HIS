@@ -126,6 +126,7 @@ def besiegeable(gv, turn, sid: str, powers) -> bool:
     if E.guanches(powers):                            # 21.8: only one defended by enemy units; an empty one is theirs at once
         return any(f["units"] for q, f in E.land_at(gv, sid).items() if q not in E.INDEPENDENT_POWERS)
     from . import papal_front as PF
+    ctrl = E.holder(gv, ctrl)
     return ctrl is None or ctrl in E.INDEPENDENT_CONTROL or any(E.at_war(gv, p, ctrl) or PF.front(gv, p, ctrl, sid)
                                                                 or E.gibraltar_fight(gv, p, ctrl, sid)
                                                                 or E.limited_war(gv, p, ctrl, sid) for p in powers)

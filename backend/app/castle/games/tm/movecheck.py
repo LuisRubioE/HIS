@@ -198,7 +198,7 @@ def formation_problem(units: list, leaders: list, gv: Optional[dict] = None) -> 
     lids = [m.get("id") for m in leaders]
     for a in sorted(powers):
         b = sp.COMPANION.get(a)
-        if b in powers and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):
+        if b in powers and sp.major_of(gv, a) != sp.major_of(gv, b) and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):
             names = ", ".join(sorted({(_d()["leaders"].get(l) or {}).get("name", l)
                                       for l, ps in sp.MULTI.items() if {a, b} <= ps}))
             return (f"{mv.power_name(a)} and {mv.power_name(b)} units together only under a leader who "
@@ -383,7 +383,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if why:
         warn.append(Hard(why))
     # 20.1: Castile and the Nasrids may fight in Gibraltar without a war
-    truce = to == "gibraltar" and not E.at_war(gv, "castile", "nasrid")
+    truce = to == "gibraltar" and E.gibraltar_truce(gv)
     gib = truce and (set(powers) & {"castile", "nasrid"})
     if gib:
         by_sea = not link
@@ -394,7 +394,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if truce and any(q in ("aragon", "north_africa") for q in {_power_of_unit(m) for m in units}):
         warn.append(Hard("Aragonese and North African units may not enter Gibraltar (Ferdinand may) (20.1)"))
     # the destination's control (13.1)
-    ctrl = bd.controller(to)
+    ctrl = E.holder(gv, bd.controller(to))
     if gib and ctrl in ("castile", "nasrid"):
         ctrl = None                                   # the other side's Gibraltar: open to them (20.1)
     from .spring import italy_allied_gv                # TM-010: the Papacy's spaces allied to France this turn

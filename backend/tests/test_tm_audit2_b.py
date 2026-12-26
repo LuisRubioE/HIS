@@ -11,6 +11,8 @@ from app.castle.games.tm import diplomacy as DIP
 from app.castle.games.tm import engagement as E
 from app.castle.games.tm import events as EV
 from app.castle.games.tm import minors as MN
+from app.castle.games.tm import movecheck as C
+from app.castle.games.tm import spring as SP
 from app.castle.games.tm import winter as W
 from tests.test_rules_tm_engagement import D
 from tests.test_rules_tm_events import FakeEv, FakeHands, _gv, _own, _play
@@ -318,3 +320,68 @@ def test_rule12_no_special_marker_after_the_surrender(new_game, admin_api, db):
     assert "special" not in _ctrl_marker(gv, "albox")
     _own(gv, "albox", "nasrid")
     assert _ctrl_marker(gv, "albox")["lost"]
+
+
+# ── 22.1, the exiles are North African units for all purposes ────────────────
+
+def _exiles(**where):
+    gv = _gv(**where)
+    gv.update(nasrids_surrender=True, muley_hacen_zahara=True)
+    return gv
+
+
+def _rel(gv, a, b, how):
+    DIP._set_relation(gv, a, b, how)
+    return gv
+
+
+
+def _land(gv, frm, to, picks, player, turn):
+    powers = E.mover_powers(picks)
+    warn, _notes, _cost = C._land(gv, turn, frm, to, picks, powers, player, None)
+    return [str(w) for w in warn]
+
+
+def _pick(cls, n=1):
+    return {"cls": cls, "n": n}
+
+
+def test_rule2_the_exiles_share_north_africas_wars():
+    gv = _exiles(portugal=[("ceuta", 4, "portugal.inf.1")], nasrid=[("tangier", 2, "nasrid.inf.1")])
+    _own(gv, "ceuta", "portugal")
+    _own(gv, "tangier", "north_africa")
+    _rel(gv, "portugal", "north_africa", "war")
+    assert E.at_war(gv, "portugal", "nasrid") and E.at_war(gv, "nasrid", "portugal")
+    assert not [w for w in _land(gv, "ceuta", "tangier", [_pick("portugal|inf|R", 4)], "portugal", 6) if "neither at war" in w]
+    assert not [w for w in _land(gv, "tangier", "ceuta", [_pick("nasrid|inf|R", 2)], "muslim", 6) if "neither at war" in w]
+
+
+def test_rega1_and_its_peace_with_spain():
+    gv = _exiles(nasrid=[("tangier", 2, "nasrid.inf.1")], castile=[("ceuta", 1, "castile.inf.1")])
+    _own(gv, "ceuta", "castile")
+    _own(gv, "tangier", "north_africa")
+    assert not E.at_war(gv, "nasrid", "castile")
+    assert [w for w in _land(gv, "tangier", "ceuta", [_pick("nasrid|inf|R", 2)], "muslim", 6) if "neither at war" in w]
+    assert not E.gibraltar_fight(gv, "castile", "nasrid", "gibraltar") and not E.gibraltar_truce(gv)
+
+
+def test_rega1_the_morisco_spaces_stay_open_to_spain():
+    gv = _exiles(castile=[("loja", 3, "castile.inf.1")])                  # at peace with North Africa
+    _own(gv, "loja", "castile")
+    gv["tm_markers"] += [{"kind": "control", "space": "alhama", "power": "nasrid", "shape": "triangle", "lost": True},
+                         {"kind": "unit", "space": "alhama", "ctype": "morisco.reg.1", "v": 1}]
+    assert not _land(gv, "loja", "alhama", [_pick("castile|inf|R", 3)], "spain", 6)
+    from app.castle.games.tm import sieges as SG
+    assert SG.besiegeable(gv, 6, "alhama", ["castile"])
+    assert not SG.besiegeable(gv, 6, "tangier", ["castile"])
+
+
+def test_rule2_formations_and_deployment_together():
+    units = [_unit("fez", "nasrid.inf.1"), _unit("fez", "north_africa.inf.1")]
+    assert C.formation_problem(units, [], _exiles()) is None
+    assert C.formation_problem(units, [], _gv())                          # two powers before the surrender
+    gv = _exiles(nasrid=[("fez", 2, "nasrid.inf.1")], north_africa=[("fez", 1, "north_africa.inf.1")])
+    game = type("G", (), {"game_variables": gv, "current_turn": 6})()
+    rows = SP._classes_at(game, "north_africa", "fez", gv["tm_markers"], {})
+    assert [r["cls"] for r in rows if r["cls"].startswith("nasrid")] and not any(r["needs_multi"] for r in rows)
+    assert "north_africa" in E.home_card_powers(gv, ["nasrid"]) and "north_africa" not in E.home_card_powers(_gv(), ["nasrid"])

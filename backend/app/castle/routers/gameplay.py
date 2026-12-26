@@ -1857,7 +1857,9 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
     except ValueError as e:
         why = str(e)
     if not why and units is not None:
-        why = tm_imp.home_refusal(st, turn, player, action, units) \
+        from ..games.tm.engagement import home_card_powers
+        why = tm_imp.home_refusal(st, turn, player, action, home_card_powers(game.game_variables, units)
+                                  if action in tm_imp.HOME_WITH_UNIT else units) \
             or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units) \
             or ("morisco" in units and tm_imp.morisco_refusal(game.game_variables or {}, turn, cp or tm_imp.ACTIONS[action][1]))
         why = why and why[0].upper() + why[1:]
