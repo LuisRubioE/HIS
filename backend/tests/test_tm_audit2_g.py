@@ -416,7 +416,8 @@ def test_the_besiegers_camp_has_no_limit_of_four():
     _siege(gv, "malaga", "spain", ["castile"], "muslim")
     DIP._set_relation(gv, "castile", "nasrid", "war")
     port, _p = _reinf(gv, "spain")
-    assert EV.answer(port, "spain", {"u0": "reg|malaga", "u1": "reg|malaga"}) is None and _n(port, "malaga", "castile") == 6
+    EV.answer(port, "spain", {"u0": "reg|malaga", "u1": "reg|malaga"})
+    assert EV.answer(port, "spain", {"q0": "castile", "q1": "castile"}) is None and _n(port, "malaga", "castile") == 6
     # the besieged: one more, not two; and no ship (EV5-8)
     port, p = _reinf(gv, "muslim")
     assert "ns|malaga" not in _opts(p, "u0") and "cor|malaga" not in _opts(p, "u0") and "reg|malaga" in _opts(p, "u0")
@@ -427,6 +428,7 @@ def test_the_besiegers_camp_has_no_limit_of_four():
     with pytest.raises(EV.Refused, match="No naval squadron"):
         EV.answer(port, "muslim", {"u0": "ns|malaga"})
     EV.answer(port, "muslim", {"u0": "mil|malaga"})
+    EV.answer(port, "muslim", {"q0": "nasrid"})
     assert _n(port, "malaga", "nasrid") == 4
 
 
@@ -436,11 +438,14 @@ def test_nasrid_cavalry_costs_two_and_the_muslim_builds_corsairs():
     label = {o["value"]: o["label"] for o in p["form"]["fields"][0]["options"]}
     assert label["cav|granada"].endswith("(2 CP)") and label["cav|fez"].endswith("(3 CP)") and label["cor|malaga"].endswith("(1 CP)")
     EV.answer(port, "muslim", {"u0": "cav|granada", "u1": "cav|granada", "u2": "cor|malaga"})
+    with pytest.raises(EV.Refused, match="cost 7 CP"):
+        EV.answer(port, "muslim", {"q0": "north_africa", "q1": "north_africa", "q2": "north_africa"})
+    EV.answer(port, "muslim", {"q0": "nasrid", "q1": "nasrid", "q2": "north_africa"})
     assert _n(port, "granada", "nasrid") >= 2
     assert any(m.get("space") == "malaga" and m.get("ctype") == "north_africa.ns" and m.get("face") == "C" for m in port._gv["tm_markers"])
     with pytest.raises(EV.Refused, match="6 CP"):
         q, _p = _reinf(_gv(), "muslim")
-        EV.answer(q, "muslim", {"u0": "cav|fez", "u1": "cav|fez"})
+        EV.answer(q, "muslim", {"u0": "cav|fez", "u1": "cav|fez", "u2": "cav|fez"})      # the cheapest: Nasrid, 2 CP each
     assert not any(v.startswith("cor|") for v in _opts(_reinf(_gv(), "portugal")[1], "u0"))
 
 

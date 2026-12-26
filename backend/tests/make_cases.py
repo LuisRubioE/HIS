@@ -467,6 +467,11 @@ def main(argv=None) -> int:
                 if ph["status"] != "revealed":
                     return
                 es = ph.get("extra_state") or {}
+                q = (game().get("game_variables") or {}).get("tm_event") or {}
+                if (q.get("asks") or q.get("player")) in seat and (q.get("form") or {}).get("fields"):
+                    # a question left open (a leader given back: his owner says where, 9.1): the first options of each
+                    act(q.get("asks") or q["player"], "POST", f"/games/{gid}/tm/event", json={"action": "answer", "answers": {
+                        x["key"]: [o["value"] for o in x.get("options") or []][:x.get("min") or 1] for x in q["form"]["fields"]}})
                 w = es.get("waiting")
                 given = [e for e in ((game().get("game_variables") or {}).get("tm_impulse") or {}).get("log") or []
                          if e.get("kind") == "granted" and not e.get("done")]
@@ -505,6 +510,12 @@ def main(argv=None) -> int:
                     continue
                 if act(f, "POST", f"/games/{gid}/tm/headlines/play-current", json={"notes": "scripted"}).status_code >= 300:
                     return
+
+        def drop(f, c):
+            """A card out of the hand: in TM no player discards by himself (26 Dec 2026), its moderator does."""
+            if a.code == "tm":
+                return act("moderator", "POST", f"/games/{gid}/admin/move-card", json={"instance_id": c["id"], "target_state": "discarded"})
+            return act(f, "POST", f"/games/{gid}/cards/{c['id']}/discard-hand")
 
         def card_to_hand(nid):
             """The moderator puts this card (by natural id) in a random player's hand."""
@@ -762,7 +773,7 @@ def main(argv=None) -> int:
                     tm_end_impulse(f)
                 elif roll < 0.62:
                     c = rnd.choice(cards)
-                    act(f, "POST", f"/games/{gid}/cards/{c['id']}/discard-hand")
+                    drop(f, c)
                 elif roll < 0.72 and a.code != "tm":    # TM: the free roller is the moderator's only
                     act(f, "POST", f"/games/{gid}/dice", json={"sides": 6, "count": rnd.randint(1, 4), "comment": "scripted"})
                 elif roll < 0.90:
@@ -784,7 +795,7 @@ def main(argv=None) -> int:
                                           json={"play_type": "ops", "notes": "scripted"}).status_code < 300:
                                 tm_end_impulse(f)
                             elif cs:
-                                act(f, "POST", f"/games/{gid}/cards/{cs[-1]['id']}/discard-hand")
+                                drop(f, cs[-1])
                             elif accepted["n"] == before:
                                 break
                     return
@@ -828,7 +839,7 @@ def main(argv=None) -> int:
                         if m:   # over the admin limit: discard down to it
                             others = [c for c in hand(f) if not c.get("card", {}).get("is_home_card")]
                             for c in others[:int(m.group(1))]:
-                                act(f, "POST", f"/games/{gid}/cards/{c['id']}/discard-hand")
+                                drop(f, c)
                             continue
                         break
             pass_all()

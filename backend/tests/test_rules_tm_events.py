@@ -873,7 +873,8 @@ def test_sea_dog_war_preparations_canaries():
     port = FakeHands(gv)
     p = _play(port, "TM-101", "spain")
     reg = next(o["value"] for o in _field_of(p, "u0")["options"] if o["value"] == "reg|lanzarote")
-    EV.answer(port, "spain", {"u0": reg, "u1": reg, "u2": reg})
+    p = EV.answer(port, "spain", {"u0": reg, "u1": reg, "u2": reg})      # Castile's or Aragon's, the player says (26 Dec 2026)
+    EV.answer(port, "spain", {f["key"]: "castile" for f in p["form"]["fields"]})
     assert _n(port, "lanzarote", "castile") >= 3 and port.cps == []
 
 
@@ -900,8 +901,9 @@ class FakeCols(FakeHands):
         self._gv["colonies"][name]["resource_id"] = None
         self.journal.append(("colony_take", {"name": name, "state": state, "to": faction}))
 
-    def colony_owner(self, name, owner):
+    def colony_owner(self, name, owner, refill=True):
         self._gv["colonies"][name]["owner"] = owner
+        self.refills = getattr(self, "refills", []) + [refill]
 
 
 def _cols(gv, explored=()):
@@ -1116,7 +1118,7 @@ def test_algiers_regency_in_the_action_phase():
     b = E.board(port._gv, 1)
     assert b.controller("algiers") == "north_africa" and _n(port, "algiers", "ottoman") == 4
     assert any(m.get("id") == "barbarossa" and m.get("space") == "algiers" for m in port._gv["tm_markers"])
-    assert not any(m.get("id") == "kemal_reis" for m in port._gv["tm_markers"]) and port.cps == [("muslim", 6)]
+    assert not any(m.get("id") == "kemal_reis" for m in port._gv["tm_markers"]) and port.cps == [("muslim", 9)]
 
 
 def test_boarding_a_squadron():
@@ -1265,7 +1267,8 @@ def test_the_prince_on_a_minor_rolls_its_status_and_the_winner_intervenes():
     assert p["asks"] == "muslim" and p["data"]["step"] == "intervene"
     r = port.logged("tm_minor_dow_resolved")[0]
     assert [x["faction"] for x in r["rolls"]] == ["france", "muslim"] and r["winner"] == "muslim"
-    assert EV.answer(port, "muslim", {"choice": ["intervene"]}) is None
+    p = EV.answer(port, "muslim", {"choice": ["intervene"]})             # the war first, then the influence (26 Dec 2026)
+    assert p["asks"] == "spain" and EV.answer(port, "spain", {"minor": ["genoa"]}) is None
     gv = port._gv
     st = MN.minor_state(gv, "venice", de._tm_board_def()["powers"])
     assert st["control"] == "north_africa" and st["resolved"] and "spain" in st["banned"]
@@ -1307,7 +1310,8 @@ def test_a_war_on_a_major_asks_nothing_more():
     major = next((v for v in opts if v.split("|")[1] not in EV.DIP.MINORS), None)
     if major is None:
         pytest.skip("no major Spain may declare war on in this board")
-    assert EV.answer(port, "spain", {"minor": ["genoa"], "war": [major]}) is None
+    p = EV.answer(port, "spain", {"war": [major]})
+    assert p["asks"] == "spain" and EV.answer(port, "spain", {"minor": ["genoa"]}) is None
     assert not port.logged("tm_minor_dow_resolved")
 
 

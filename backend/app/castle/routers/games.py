@@ -567,6 +567,12 @@ def get_game_log(
             if data.get("given"):
                 data["given_n"] = len(data.pop("given"))
                 entry = _log_copy(entry, data)
+        if tm and entry.action_type == "tm_ransom_paid" and not is_mod:
+            # the owner's ruling of 26 Dec 2026: the card paid is named to who paid and who got it
+            data = dict(entry.action_data or {})
+            if data.get("card") and not my_factions & {data.get("faction"), data.get("captor")}:
+                data.pop("card")
+                entry = _log_copy(entry, data)
         if tm and not is_mod and entry.card_instance_id is not None \
                 and not any((entry.action_data or {}).get(k) for k in ("card_name", "card_natural_id")):
             # 6.3: the number of a card the line does not name tells which it is, once another line
@@ -2118,6 +2124,8 @@ def discard_from_hand(
     if game.game_type_code == "tm":
         from .. import acting as _acting
         _acting.tm_still_played(game, current_user.id)
+        # only a rule or a card makes a player discard, and CASTLE asks for it then (the owner, 26 Dec 2026)
+        _acting.tm_manual_only_moderator(game, current_user.id, "discard a card")
 
     my_players = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
@@ -4508,6 +4516,12 @@ def witchcraft_response(
         if deferred.get("kind") in ("replay_play", "window_card"):
             # the whole play was held: the card discarded, its impulse just 2 CP, no extension
             deck_engine.tm_witchcraft_cancelled_impulse(db, game, deferred, current_user.id, current_user.display_name)
+            if deferred.get("call") == "event":      # a card of an event's answer: the event goes on without it
+                gv = dict(game.game_variables or {})
+                gv.pop("pending_witchcraft", None)
+                deck_engine._tm_save_gv(db, game, gv)
+                deck_engine.tm_play_window_card(db, game, dict(deferred, answers=deferred.get("decline") or {}),
+                                                current_user.id, current_user.display_name, may_pause=False)
         elif cancelled_id:
             cancelled_inst = db.query(castle_models.CastleGameCardInstance).filter(
                 castle_models.CastleGameCardInstance.id == cancelled_id,

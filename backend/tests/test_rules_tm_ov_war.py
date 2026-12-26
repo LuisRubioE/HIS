@@ -157,6 +157,7 @@ def test_a_free_war_on_venice_won_by_the_muslim_leaves_it_isolated():
     port = FakeHands(_gv(), dice=[1, 6])                                 # Spain declares on Venice: France 1+2, Muslim 6+1
     OV.setup(port, "france")
     EV.on_play(port, "TM-124", "TM-124", "spain")
-    assert EV.answer(port, "spain", {"minor": ["genoa"], "war": ["spain|venice"]}) is None
+    p = EV.answer(port, "spain", {"war": ["spain|venice"]})
+    assert p["asks"] == "spain" and EV.answer(port, "spain", {"minor": ["genoa"]}) is None      # the influence after the war
     i = port.logged("tm_minor_intervention")[0]
     assert i["faction"] == "muslim" and i["barred"] and not i["intervene"]

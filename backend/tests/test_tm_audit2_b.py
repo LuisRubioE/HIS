@@ -466,18 +466,24 @@ def test_ev6_4_north_african_aid_reaches_zahara_and_gibraltar():
 
 # ── the leaders ─────────────────────────────────────────────────────────────
 
+@pytest.mark.parametrize("home", [False, True])
 @pytest.mark.parametrize("action", ["release", "pay"])
-def test_rulc10_a_leader_with_no_home_waits_on_the_turn_track(action):
+def test_rulc10_a_leader_with_no_home_waits_on_the_turn_track(action, home):
+    """After the surrender Boabdil goes to a North African key (the owner's ruling of 26 Dec 2026)."""
     gv = _surrendered()
+    if not home:
+        b = E.board(gv, 6)
+        for s in [s for s in D["spaces"] if "north_africa" in b.homes(s)]:
+            _own(gv, s, "portugal")
     gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != "boabdil"] + [{"kind": "leader", "id": "boabdil", "space": "dungeon.spain"}]
     port = FakePort(turn=6, gv=gv, hands={"muslim": [card(7, deck="naval")]})
     if action == "pay":
         DIP.ransom(port, "muslim", "boabdil", "pay", pay="resource")
     else:
         DIP.ransom(port, "spain", "boabdil", "release")
-    assert [m["space"] for m in port.gv["tm_markers"] if m.get("id") == "boabdil"] == ["turn_track"]
+    assert [m["space"] for m in port.gv["tm_markers"] if m.get("id") == "boabdil"] == ["fez" if home else "turn_track"]
     line = next(e[2] for e in port.effects if e[0] == "log" and e[1] in ("tm_ransom_paid", "tm_leader_released"))
-    assert line["space"] == "the Turn Track"
+    assert line["space"] == ("Fez" if home else "the Turn Track")
 
 
 def test_ev6_8_boabdil_freed_never_adds_up_with_el_zagal():

@@ -502,7 +502,7 @@ def test_the_muslim_plays_algiers_regency_as_ever(table):
     t = table()
     t.ready("muslim", 4, {"muslim": ["TM-033", "TM-055"], "spain": ["TM-083"]})
     t.play("muslim", "TM-033")
-    assert t.budget("muslim")["total"] == 6 and t.impulse()["kind"] == "event"
+    assert t.budget("muslim")["total"] == 9 and t.impulse()["kind"] == "event"      # 6 naval and the card's own 3
 
 
 @pytest.mark.parametrize("who", ["spain", "france"])

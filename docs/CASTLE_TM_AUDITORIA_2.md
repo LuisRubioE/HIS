@@ -43,7 +43,7 @@ qué hace CASTLE ahora, las lecturas tomadas y lo que queda por decidir. Las sig
 - **Naval (RULE-1):** los barcos otomanos cuentan como norteafricanos para la escolta de Primavera, el movimiento naval y la piratería.
 - **Argel y Nápoles (EV4-11):** «independent» solo se ofrece mientras el espacio lo es hoy.
 
-### Preguntas para el responsable
+### Preguntas para el responsable (contestadas: diseño, sección 78)
 
 - ¿Se pierde la carta por Ceuta, o la carta por Roma, si la plaza está en disturbios? Hoy se conservan.
 - ¿Pueden los eventos que colocan unidades (por ejemplo TM-096) ponerlas en París? Reglamento 2.4 dice que no es «valid target for events»; hoy se permite a Francia.
@@ -83,7 +83,7 @@ qué hace CASTLE ahora, las lecturas tomadas y lo que queda por decidir. Las sig
 - **EV5-17**: la carta solo nombra a los nazaríes; se desplaza también a quien está en guerra con Castilla porque no pueden compartir el espacio. Quien no está en guerra se queda.
 - **REGC-4**: cuenta como propia una casilla que controla el jugador, no solo la potencia exacta de la pieza.
 
-### Preguntas para el responsable
+### Preguntas para el responsable (contestadas: diseño, sección 78)
 
 - **RULC-10 (pregunta 13)**: Boabdil, rescatado después de la rendición, espera en la pista de turnos. ¿Debe ir a una clave del Norte de África?
 - **EV1-22 (pregunta 19)**: el líder español que está en Zahara cuando la toma *Muley Hacén Seizes Zahara* sigue allí; el diario ahora lo avisa. ¿Se elimina, se captura o se desplaza?
@@ -129,7 +129,7 @@ qué hace CASTLE ahora, las lecturas tomadas y lo que queda por decidir. Las sig
 - «En respuesta a los CP que otro evento ha dado» incluye los CP del titular de cualquier jugador, también el propio.
 - *Supply Shortage* solo impide ampliar con un recurso: las ampliaciones de España sin recurso (16.3, 20.9) y los tratados siguen permitidos, según el texto de la carta.
 
-### Preguntas para el responsable
+### Preguntas para el responsable (contestadas: diseño, sección 78)
 - **EV1-20**: ¿los CP que da un Evento Obligatorio sustituyen a sus 3 CP o se suman? Queda como estaba: el musulmán que juega *Algiers Regency* recibe 6, no 9.
 - *Tanto Monta* como titular: ¿puede jugarse la carta recuperada dentro del segmento de titulares?
 - ¿Puede Francia firmar un tratado en su turno de impulso antes de jugar una carta? Queda como estaba (permitido).
@@ -180,7 +180,7 @@ qué hace CASTLE ahora, las lecturas tomadas y lo que queda por decidir. Las sig
 - RULC-7: solo en el mar, que es donde lo dice la regla; en tierra sigue el orden de CASTLE.
 - PLAY-5: un recurso sin CP (con efecto propio) no prolonga el impulso y no se rechaza.
 
-### Preguntas para el responsable
+### Preguntas para el responsable (contestadas: diseño, sección 78)
 
 1. Paz de Alcaçovas: ¿los sitiadores se retiran según 15.3 y, sin casilla legal, se desplazan según 12.5 (lo hecho)? Es la pregunta 8 del informe.
 2. Intercepción en tierra: ¿elige también el dueño el orden de sus pilas (RULC-7)?
@@ -228,7 +228,7 @@ qué hace CASTLE ahora, las lecturas tomadas y lo que queda por decidir. Las sig
 - Las milicias de Bretaña vuelven a una clave natal que su potencia controle.
 - TM-049 antes de un combate naval: se pregunta una vez por zona, antes del primer combate de ella, y solo en la Fase de Acción.
 
-### Preguntas para el responsable
+### Preguntas para el responsable (contestadas: diseño, sección 78)
 
 - 9.1 no dice quién elige el destino del líder devuelto: ahora lo propone quien ofrece el acuerdo y el otro lo ve antes de aceptar.
 - *Witchcraft* no puede responder a *Power of the Crown* jugada como respuesta (TM-008) ni a *Arquebusiers* en la Guerra Otomano-Veneciana. ¿Se quiere también ahí?
@@ -282,7 +282,7 @@ qué hace CASTLE ahora, las lecturas tomadas y lo que queda por decidir. Las sig
 - 16.4: «future impulse» es cualquier impulso posterior, también el de otro jugador (para jugarla como respuesta).
 - 16.6: un viaje sin fichas disponibles no se puede jugar, en vez de jugarse sin fundar.
 
-### Preguntas para el responsable
+### Preguntas para el responsable (contestadas: diseño, sección 78)
 
 - ¿El líder naval cuyo puerto se vacía en el Invierno debe ir con los barcos (lo hecho), o ir a la pista de turnos según 5.1 («Remove a naval leader from the map if there are no longer naval units present»)?
 - ¿La última escuadra de un puerto con líder naval puede escoltar en Primavera si el líder se retira, o no puede (lo hecho)?
@@ -336,7 +336,7 @@ qué hace CASTLE ahora, las lecturas tomadas y lo que queda por decidir. Las sig
 - TM-129: si los cristianos conservan una unidad, elige cuál quien gasta los CP, como en las demás pérdidas.
 - TM-069: la escuadra perdida en la revuelta se trata como perdida en combate (17.3).
 
-### Preguntas para el responsable
+### Preguntas para el responsable (contestadas: diseño, sección 78)
 
 - Tras *Lorenzo the Magnificent*, ¿puede una menor ya resuelta volver a comprobar su estado ese turno? Hoy, no.
 - TM-096 y TM-101: ¿elige el jugador cuál de sus potencias construye en cada casilla? Hoy lo fija la casilla.

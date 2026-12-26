@@ -227,8 +227,26 @@ class DbPort:
                                     action_type="tm_ocean_piracy_resource", extra_data={"piracy": True},
                                     container=container, acting_faction=faction, secret=True)
 
-    def loot_home(self, faction: str, container: int) -> int:
-        """A Nao home with its loot: the resources to the Warehouse, revealed as in 18.8."""
+    def loot_to_hand(self, faction: str, container: int) -> List[int]:
+        """A damaged Nao home with more than it may carry (17.4): both resources to the player's hand, not
+        revealed, until he says which one is delivered (events 18.7/cargo)."""
+        pl, ids = self._player(faction), self.loot_ids(faction, container)
+        for i in ids:
+            inst = self.db.query(m.CastleGameCardInstance).filter(m.CastleGameCardInstance.id == i).first()
+            inst.state, inst.held_by_player_id, inst.loot_container = "in_hand", pl.id, None
+        self.db.flush()
+        return ids
+
+    def reveal_resource(self, faction: str, inst_id: int) -> None:
+        inst = self.db.query(m.CastleGameCardInstance).filter(m.CastleGameCardInstance.id == inst_id).first()
+        if inst is not None and inst.state == "in_hand":
+            inst.drawn_at = datetime.now(timezone.utc)
+            self.db.flush()
+            de._tm_reveal_resource(self.db, self.game, inst, faction, self.uid, self.uname)      # in the Winter
+
+    def loot_home(self, faction: str, container: int, now: bool = True) -> int:
+        """A Nao home with its loot: the resources to the Warehouse, revealed as in 18.8. now: outside
+        the Winter, when a "draw card" draws at once (6.3); in the Winter it is a +1 Card marker."""
         pl = self._player(faction)
         ids = self.loot_ids(faction, container)
         for i in ids:
@@ -236,7 +254,7 @@ class DbPort:
             inst.state, inst.held_by_player_id, inst.loot_container = "in_hand", pl.id, None
             inst.drawn_at = datetime.now(timezone.utc)
             self.db.flush()
-            de._tm_reveal_resource(self.db, self.game, inst, faction, self.uid, self.uname, now=True)
+            de._tm_reveal_resource(self.db, self.game, inst, faction, self.uid, self.uname, now=now)
         self.db.flush()
         return len(ids)
 

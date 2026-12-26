@@ -860,15 +860,22 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
     if step == "a_after":
         r = b["roll"]
         if nid == "TM-001":                            # the Alhambra: the attacker rerolls with three fewer dice
-            n = max(0, len(r["att"]["dice"]) - 3)
-            dice = port.roll(n, "TM The Alhambra of Granada: the attacker rerolls with three fewer dice")
+            # all of them, the ones a card added too; the three come off the ordinary dice first, and Master of
+            # Siege Artillery's still hit on 3 or more (the owner's ruling of 26 Dec 2026)
+            plain, extra = len(r["att"]["dice"]), len(r["att"].get("siege") or [])
+            off = min(3, plain)
+            plain, extra = plain - off, max(0, extra - (3 - off))
+            dice = port.roll(plain, "TM The Alhambra of Granada: the attacker rerolls with three fewer dice")
+            siege = port.roll(extra, "TM The Alhambra of Granada: Master of Siege Artillery's dice again, hitting on 3-6") if extra else []
             before = r["att"]["hits"]
-            r["att"] = {"dice": dice, "hits": de._tm_hits(dice, 0, 0)}
-            port.log("tm_assault_alhambra", {"id": st["id"], "player": player, "dice": dice, "hits": r["att"]["hits"], "before": before})
+            r["att"] = {"dice": dice, "hits": de._tm_hits(dice, 0, 0) + sum(1 for x in siege if x >= 3), **({"siege": siege} if siege else {})}
+            port.log("tm_assault_alhambra", {"id": st["id"], "player": player, "dice": dice, "hits": r["att"]["hits"], "before": before,
+                                             **({"siege": siege} if siege else {})})
         elif nid == "TM-052":                            # Master of Siege Artillery: 3 more attacking dice, hitting on 3-6
             dice = port.roll(3, "TM Master of Siege Artillery")
             add = sum(1 for x in dice if x >= 3)
             r["att"]["hits"] += add
+            r["att"]["siege"] = dice
             port.log("tm_assault_siege_master", {"id": st["id"], "player": player, "dice": dice, "added": add})
         else:                                          # Leadership
             side = "att" if player == b["att"]["player"] else "def"

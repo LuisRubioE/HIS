@@ -1068,18 +1068,40 @@ def _miscue_finish(port, player, p, answers):
 
 
 # TM-124 Machiavelli's "The Prince" (partial)
+# In the card's order: the war, with what follows from it (9.4: the minor's status and its winner's
+# intervention), then the influence (the owner's ruling of 26 Dec 2026).
+PRINCE = 'Machiavelli\'s "The Prince"'
+ACTION_PHASE_ONLY = "playable in the Action Phase only, never as a Headline"
+
+
 def _prince_begin(port, player):
-    gv = port.gv()
-    fields = [_pick("minor", "+1 influence in", _minor_opts(MN.standing(gv, ITALIAN, player)))]
-    f = _war_field(gv, port.turn(), player, majors_only=False)
-    if f:
-        fields.append(f)
-    return _form('Machiavelli\'s "The Prince"', fields)
+    if getattr(port, "headline_now", False):              # one committed before the ruling: no event
+        port.log("tm_event", {"nid": "TM-124", "player": player, "note": ACTION_PHASE_ONLY})
+        return None
+    f = _war_field(port.gv(), port.turn(), player, majors_only=False)
+    return _form(PRINCE, [f]) | {"data": {"step": "war"}} if f else _prince_influence(port, player)
+
+
+def _prince_influence(port, player):
+    opts = _minor_opts(MN.standing(port.gv(), ITALIAN, player))
+    if not opts:
+        port.log("tm_event", {"nid": "TM-124", "player": player, "note": "no Italian minor where your influence may go up"})
+        return None
+    return _form(PRINCE, [_pick("minor", "+1 influence in", opts)]) | {"who": player, "data": {"step": "infl"}}
 
 
 def _prince_finish(port, player, p, answers):
-    if (p.get("data") or {}).get("step") == "intervene":
-        return _intervene_finish(port, p, answers)
+    step = (p.get("data") or {}).get("step")
+    if step == "intervene":
+        _intervene_finish(port, p, answers)
+        return _prince_influence(port, player) if p["data"].get("prince") else None
+    if step == "war":
+        form = _minor_step4(port, player, _declare_if(port, player, p, answers, PRINCE))
+        if form:
+            form["data"]["prince"] = True
+            return form
+        return _prince_influence(port, player)
+    # step "infl", or a form of before the ruling: the influence and the war together
     m = _chosen(answers, _field(p, "minor"))[0]
     gv = port.gv()
     ch = shift_infl(gv, m, player, 1)
@@ -1164,7 +1186,9 @@ def _papal_succession(gv, turn: int, held: dict, at_war: list) -> dict:
 def _borgia_to_the_papacy(port, nid: str, winner: str) -> None:
     """21.7: Alexander VI comes in while Borgia is on the map and the Papacy is now allied with
     another Christian player than Borgia's: Borgia and the Papal units with him go to Rome, now
-    that player's. A Muslim win changes nothing for Borgia."""
+    that player's. A Muslim win changes nothing for Borgia. Rome not Papal: Ravenna, then Ancona, as the
+    Muslim's Borgia (21.7), and with none of the three the nearest fortified space of his new master
+    (the owner's ruling of 26 Dec 2026)."""
     gv = port.gv()
     ally = gv.get("papacy_ally")
     bm = next((m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") == "borgia"), None)
@@ -1172,13 +1196,16 @@ def _borgia_to_the_papacy(port, nid: str, winner: str) -> None:
             or ally not in ("spain", "france", "portugal") or gv.get("tm_borgia_by") == ally:
         return
     frm = bm.get("space")
+    bd = _board(gv, port.turn())
+    to = next((s for s in BG.SEAT if bd.controller(s) == "papacy" or bd.player_of(bd.controller(s)) == ally), None) \
+        or next(iter(displaced_to(gv, port.turn(), frm, MN.MAIN_POWER[ally], False)), None) or frm
     for m in _ms(gv):
         if m.get("space") == frm and (m is bm or (m.get("kind") == "unit" and E._power(m) == "papacy")):
-            m["space"] = "rome"
+            m["space"] = to
     gv["tm_borgia_by"] = ally
     port.save_gv(gv)
     port.log("tm_event", {"nid": nid, "player": ally, "note": f"Borgia and the Papal units with him go from {mv.place_name(frm)} "
-                                                              f"to Rome: now {PNAME[ally]}'s, the Papacy's ally (21.7)"})
+                                                              f"to {mv.place_name(to)}: now {PNAME[ally]}'s, the Papacy's ally (21.7)"})
 
 
 def _pope(nid: str):
@@ -1545,7 +1572,8 @@ def _tribute_finish(port, player, p, answers):
     port.save_gv(gv)
     rep = {"nid": "TM-081", "player": player, "drawn": _draw(port, player, "main", n), "minus_card": True}
     if n == 3:
-        rep["resources"] = _draw(port, player, "naval")
+        # "a resource from the pool", with no kind named: the Muslim's is a caravan (the owner, 26 Dec 2026)
+        rep["resources"] = _draw(port, player, "caravan" if player == "muslim" else "naval")
     port.log("tm_event", rep)
     if n != 3:
         return None
@@ -1759,6 +1787,11 @@ def _jews(port, player):
     ids = [t["id"] for t in taken if t["id"]]
     if len(ids) < 2 or not getattr(port, "hand_cards", None):
         return None
+    must = [c["id"] for c in port.hand_cards(player) if c["id"] in ids and c.get("mandatory")]
+    if len(must) == 1:                                    # 6.1: a Mandatory Event is never discarded unplayed
+        ids_keep = must                                   # (the owner's ruling of 26 Dec 2026)
+        return _form("Jews Expelled", [_hand_pick("keep", "Keep this one: a Mandatory Event cannot be discarded (the other is)", player,
+                                                  only=ids_keep)]) | {"data": {"ids": ids}}
     return _form("Jews Expelled", [_hand_pick("keep", "Keep this one (the other is discarded)", player, only=ids,
                                                 resources=bool(getattr(port, "payables", None)))]) | {"data": {"ids": ids}}
 
@@ -2102,6 +2135,7 @@ def _gomera(port, player):
     survivors = [q for q in E.land_at(gv, "la_gomera") if q not in ("guanche", "independent")]
     if survivors:
         rep["units"] += ["displaced: " + x for x in displace(gv, port.turn(), "la_gomera", survivors)]
+    gv = E.guanche_clear(gv, "la_gomera")                     # only Guanches left: independent again (the owner, 26 Dec 2026)
     _grant(gv, port, player, "Guanche Rebellion on La Gomera", guanche_move=True)     # its 3 CP may move them or attack with them
     port.save_gv(gv)
     port.log("tm_event", rep)
@@ -2169,14 +2203,15 @@ def _pride_begin(port, player):
     if not any(all(E.player_of(q) is None for q in E.land_at(gv, s)) for s in indep):
         port.log("tm_event", {"nid": "TM-019", "player": player, "note": "every independent Canary space holds a major power's units"})
         return None
-    ok = _grant(gv, port, player, "Island People's Pride", guanche_ok=True, guanche_only=True,
-                only=["guanche", "move_clear", "move_pass", "assault"], only_label="Island People's Pride")
+    # the event's 5 CP and the 3 of every Mandatory Event (6.1) add up (the owner's ruling of 26 Dec 2026)
+    ok = _grant(gv, port, player, "Island People's Pride", guanche_ok=True, guanche_cp=5, guanche_keep=5)
     port.save_gv(gv)
     setter = getattr(port, "event_cp", None)
     if setter:
-        setter(player, 5)
+        setter(player, 8)
     port.log("tm_event", {"nid": "TM-019", "player": player,
-                          "note": "5 CP to build (the action menu), move or assault with Guanche units; Guanches assault without a siege"
+                          "note": "5 CP to build (the action menu), move or assault with Guanche units, and the Mandatory Event's 3 CP for "
+                                  "any action; Guanches assault without a siege"
                           + ("" if ok else " (by hand: no impulse of yours)")})
     return None
 
@@ -2317,6 +2352,8 @@ def home_spaces(gv, turn: int, home, player: str, besieged: bool = False, anyhow
     out = [s for s in de._tm_board_def()["spaces"]
            if set(b.homes(s)) & set(homes) and b.in_play(s) and b.player_of(b.controller(s)) == player      # 20.2: the Berber spaces from Turn 4
            and (besieged or (s not in sg and not _enemy_in(gv, s, player)))]
+    if homes[0] == "nasrid" and not anyhow:           # 20.1: a Morisco Uprising gives the space, "but not the home space property"
+        out = [s for s in out if s not in E.uprising_spaces(gv)]
     return out if anyhow else calm(gv, out, homes[0])
 
 
@@ -3129,6 +3166,9 @@ def _auto_losses(gv, sid: str, powers, n: int, naval: bool = False) -> List[str]
 
 # TM-076 Famine
 def famine_stacks(gv, player: str) -> list:
+    """TM-076: "Count all friendly units from major powers and their minor power allies when determining
+    the size of a stack": allied majors together make one stack, and the card's player loses one unit only
+    from a stack with his own in it (the owner's ruling of 26 Dec 2026)."""
     out = []
     for sid in _main_spaces():
         here = E.land_at(gv, sid)
@@ -3137,10 +3177,20 @@ def famine_stacks(gv, player: str) -> list:
             if q in E.INDEPENDENT_POWERS or not E.n_units(f["units"]):
                 continue
             sides.setdefault(_side(gv, q) or q, []).append(q)
+        groups: List[list] = []
         for side, powers in sides.items():
+            g = next((g for g in groups if any(E.friendly(gv, a, b) for a in powers for _s, ps in g for b in ps)), None)
+            if g is None:
+                groups.append([(side, powers)])
+            else:
+                g.append((side, powers))
+        for g in groups:
+            powers = [q for _s, ps in g for q in ps]
             n = sum(E.n_units(here[q]["units"]) for q in powers)
             if n >= 5:
-                out.append({"space": sid, "side": side, "powers": powers, "n": n, "lose": 1 if side == player else 2})
+                names = [s for s, _p in g]
+                out.append({"space": sid, "side": player if player in names else names[0], "powers": powers, "n": n,
+                            "lose": 1 if player in names else 2, **({"sides": names} if len(names) > 1 else {})})
     return out
 
 
@@ -3152,7 +3202,7 @@ def _famine_begin(port, player):
         return None
     fields = []
     for i, s in enumerate(st):
-        f = _pick(f"s{i}", f"{mv.place_name(s['space'])}, {PNAME.get(s['side'], _mname(s['side']))} ({s['n']} units): {s['lose']} lost",
+        f = _pick(f"s{i}", f"{mv.place_name(s['space'])}, {' and '.join(PNAME.get(x, _mname(x)) for x in s.get('sides') or [s['side']])} ({s['n']} units): {s['lose']} lost",
                   _slots_of(gv, s["space"], s["powers"]), s["lose"], s["lose"])
         fields.append(f)
     return _form("Famine", fields) | {"data": {"stacks": st}}
@@ -3674,7 +3724,7 @@ HANDLERS.update({
     "TM-034": H(_ferrante, _ferrante_finish),
 })
 REGISTRY.update({
-    "TM-076": _e("auto", "Every stack of 5 or more land units (with allied minors) loses 2, the player's own 1; the player picks the units."),
+    "TM-076": _e("auto", "Every stack of 5 or more land units (allied minors and allied major powers together) loses 2, or 1 with units of the player in it; the player picks the units."),
     "TM-094": _e("auto", "The space and player chosen lose half their land units (rounded up); the owner picks them (independents: at once)."),
     "TM-069": _e("auto", "The 6 dice (5-6 hit), the owner's losses and, if none remain, the leaders captured or to the Turn Track, "
                          "the space to a home power (the player's choice when it has two) with its regular; Ragusa and Milan with "
@@ -3815,15 +3865,69 @@ def _budget_fields(gv, player: str, spaces: List[str], kinds: List[str], n: int,
     return fields
 
 
-def _budget_place(port, gv, player: str, p: dict, answers: dict, budget: int, fixed_power: Optional[str] = None) -> List[str]:
-    picks = [v for i in range(len([f for f in p["form"]["fields"] if f["key"].startswith("u")])) for v in _chosen(answers, _field(p, f"u{i}"))]
-    cost = sum(_cost(k, None if k == "nao" else _builder(player, k, s, fixed_power, gv)) for k, s in (v.split("|") for v in picks))
+def _unit_powers(gv, player: str, kind: str, sid: str) -> List[str]:
+    """The powers of the player this unit may belong to there, CASTLE's usual one first (the owner's ruling
+    of 26 Dec 2026: with two that could, the player chooses): Castile or Aragon; North Africa or the Nasrids
+    (until their surrender; their ships only in a home port of theirs)."""
+    first = _builder(player, kind, sid, None, gv)
+    pair = {"spain": ("castile", "aragon"), "muslim": ("north_africa", "nasrid")}.get(player, ())
+    if first not in pair or (kind in SHIPS and player != "muslim"):
+        return [first]
+    out = [first]
+    for q in pair:
+        if q == first or (q == "nasrid" and gv.get("nasrids_surrender")):
+            continue
+        if kind in SHIPS and q == "nasrid" and "nasrid" not in de._tm_homes(sid, gv):
+            continue
+        if unit_marker(q, kind, sid)["ctype"] in de._tm_board_def()["catalog"] and calm(gv, [sid], q) \
+                and (kind in SHIPS or not E.barred(gv, q, sid)):
+            out.append(q)
+    return out
+
+
+def _budget_picks(p: dict, answers: dict) -> List[str]:
+    return [v for i in range(len([f for f in p["form"]["fields"] if f["key"].startswith("u")])) for v in _chosen(answers, _field(p, f"u{i}"))]
+
+
+def _budget_two_powers(port, gv, player: str, p: dict, answers: dict, budget: int, title: str):
+    """(units placed, None), or (None, the second form) when some of the units may be of either of the
+    player's two powers. The units are checked first, with the cheapest powers."""
+    import copy
+    if (p.get("data") or {}).get("step") == "powers":
+        picks = [f"{v}|{_chosen(answers, _field(p, f'q{i}'))[0]}" if ways else v for i, (v, ways) in enumerate(p["data"]["picks"])]
+        return _budget_place(port, gv, player, p, answers, budget, picks=picks), None
+    rows = []
+    for v in _budget_picks(p, answers):
+        k, s = v.split("|")
+        ways = [] if k == "nao" else _unit_powers(gv, player, k, s)
+        rows.append([v, ways if len(ways) > 1 else []])
+    if not any(w for _v, w in rows):
+        return _budget_place(port, gv, player, p, answers, budget), None
+    cheap = [f"{v}|{min(w, key=lambda q: _cost(v.split('|')[0], q))}" if w else v for v, w in rows]
+    _budget_place(port, copy.deepcopy(gv), player, p, answers, budget, picks=cheap)
+    fields = []
+    for i, (v, ways) in enumerate(rows):
+        if ways:
+            k, s = v.split("|")
+            fields.append(_pick(f"q{i}", f"{KIND[k]} in {mv.place_name(s)}: of which power",
+                                [{"value": q, "label": f"{mv.power_name(q)} ({_cost(k, q)} CP)"} for q in ways]))
+    return None, _form(title, fields, text=f"{budget} CP at most in all.") | {
+        "who": asks(p), "data": {"step": "powers", "picks": rows}}
+
+
+def _budget_place(port, gv, player: str, p: dict, answers: dict, budget: int, fixed_power: Optional[str] = None,
+                  picks: Optional[List[str]] = None) -> List[str]:
+    """picks: "kind|space", or "kind|space|power" when the player said which of his powers."""
+    picks = _budget_picks(p, answers) if picks is None else picks
+    whose = [v.split("|")[2] if v.count("|") == 2 else fixed_power for v in picks]
+    picks = ["|".join(v.split("|")[:2]) for v in picks]
+    cost = sum(_cost(k, None if k == "nao" else _builder(player, k, s, w, gv)) for (k, s), w in zip((v.split("|") for v in picks), whose))
     if cost > budget:
         raise Refused(f"Those units cost {cost} CP: {budget} at most")
     out = []
     if any(v.split("|")[0] == "nao" for v in picks) and not _nao_ok(port, player):
         raise Refused(NAO_EARLY)
-    for v in picks:
+    for v, fixed_power in zip(picks, whose):
         k, s = v.split("|")
         if k == "nao":
             ids = _free_naos(gv, player if player != "muslim" else "north_africa", 1)
@@ -3856,7 +3960,9 @@ def _reinf_begin(port, player):
 
 def _reinf_finish(port, player, p, answers):
     gv = port.gv()
-    units = _budget_place(port, gv, player, p, answers, 5)
+    units, form = _budget_two_powers(port, gv, player, p, answers, 5, "Unexpected Reinforcements")
+    if form:
+        return form
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-096", "player": player, "units": units})
     return None
@@ -4065,7 +4171,10 @@ def _canary_finish(port, player, p, answers):
         return _canary_units(port, _chosen(answers, _field(p, "power"))[0])
     gv = port.gv()
     who = p["data"].get("for") or player          # absent: a form of before
-    units = _budget_place(port, gv, who, p, answers, 6)
+    units, form = _budget_two_powers(port, gv, who, p, answers, 6, "Canary Islands Conquest")
+    if form:
+        form["data"]["for"] = who
+        return form
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-101", "player": who, "units": units})
     return None
@@ -4202,7 +4311,7 @@ def _capture_settlement(port, name: str, player: str) -> None:
     if take and (_colonies(port.gv()).get(name) or {}).get("resource_id"):
         take(name, "in_hand", player, "settlement taken")
     if owner:
-        owner(name, player)
+        owner(name, player, refill=False)             # its next resource comes in the Card Draw Phase (8)
 
 
 def _explored_zones(gv, player: str, zones) -> List[str]:
@@ -4980,6 +5089,11 @@ def _muslims_cp(player, p):
     return 6 if player == "muslim" else None
 
 
+def _algiers_cp(player, p):
+    """TM-033: the Muslim's own 6 and the 3 of a Mandatory Event (6.1) add up (the owner's ruling of 26 Dec 2026)."""
+    return 9 if player == "muslim" else None
+
+
 def _muslim_grant(gv, port, player, source: str, **grants) -> bool:
     """In place: the event's grants, and its 6 CP when somebody else played it, for the Muslim."""
     from . import impulses as IMP
@@ -5025,7 +5139,8 @@ def _algiers(port, player):
         rep["player"] = "muslim"
         rep["note"] = "forced in the Winter: the Muslim's 6 CP of naval moves and piracy are the Winter's Algiers Regency step"
     else:
-        ok = _muslim_grant(gv, port, player, "Algiers Regency", only=["naval_move", "piracy"], only_label="Algiers Regency", piracy_no_markers=True)
+        kinds = {"naval_keep": 6, "keep_for": ["naval_move", "piracy"]} if player == "muslim" else {"only": ["naval_move", "piracy"]}
+        ok = _muslim_grant(gv, port, player, "Algiers Regency", only_label="Algiers Regency", piracy_no_markers=True, **kinds)
         rep["note"] = "the Muslim's 6 CP are for naval moves and piracy only, ignoring earlier piracy and placing no piracy markers" + \
             ("" if ok else " (by hand: no impulse under way)")
     port.save_gv(gv)
@@ -5109,7 +5224,7 @@ def _boarding_finish(port, player, p, answers):
     return None
 
 
-HANDLERS.update({"TM-013": H(_maximilian, _maximilian_finish), "TM-033": H(_algiers, cp=_muslims_cp), "TM-049": H(_boarding_begin, _boarding_finish)})
+HANDLERS.update({"TM-013": H(_maximilian, _maximilian_finish), "TM-033": H(_algiers, cp=_algiers_cp), "TM-049": H(_boarding_begin, _boarding_finish)})
 REGISTRY.update({
     "TM-013": _e("auto", "All five steps of 20.7: Maximilian's relief of a French-besieged Milan or Metz (8 independents, the "
                          "battle at once, its outcome; both cities in the order chosen); his attack on a French-held one (8 "
@@ -5117,7 +5232,7 @@ REGISTRY.update({
                          "field battle, or an assault once France takes refuge inside or he besieges it); Milan and Metz back to "
                          "their starting garrison (if independent and not besieged); France's foreign wars reinforced with 5 "
                          "independents and Maximilian; the event marker for the Treaty of Senlis."),
-    "TM-033": _e("auto", "Played in the Action Phase: Algiers North African, 4 Ottoman regulars, 3 corsairs, Barbarossa for Kemal Reis, 6 CP only for naval moves and piracy (with no marker, ignoring earlier piracy). Required by the Winter: its own Winter step."),
+    "TM-033": _e("auto", "Played in the Action Phase: Algiers North African, 4 Ottoman regulars, 3 corsairs, Barbarossa for Kemal Reis, 6 CP only for naval moves and piracy (with no marker, ignoring earlier piracy), and 3 CP more for the Muslim who plays it. Required by the Winter: its own Winter step."),
     "TM-049": _e("auto", "The opponent's Nao or squadron sharing a zone with yours is boarded: the squadron joins your fleet, the "
                          "Nao is marked and sails, founds settlements and takes piracy loot for its captor; one of yours "
                          "boarded by an opponent may be recaptured the same way."),
@@ -5792,11 +5907,11 @@ def _tanto_take(port, player, p, cid: int):
         # a used Home card, offered before it was left out of the discard pile (6.1): Spain chooses again
         return _tanto_retrieve_form(port, player, p, port.gv())
     gv, note = port.gv(), ""
-    if not p.get("headline"):           # "playing or holding that card": it may be played in this same impulse
-        nid = next((c["nid"] for c in port.hand_cards(player) if c["id"] == cid), None) if getattr(port, "hand_cards", None) else None
-        if nid and _grant(gv, port, player, "Tanto Monta, Monta Tanto", new_impulse=True, new_card=nid, new_card_name=name):
-            port.save_gv(gv)
-            note = ": play it now, or hold it and end the impulse"
+    # "playing or holding that card": it may be played in this same impulse, or Headline (10)
+    nid = next((c["nid"] for c in port.hand_cards(player) if c["id"] == cid), None) if getattr(port, "hand_cards", None) else None
+    if nid and _grant(gv, port, player, "Tanto Monta, Monta Tanto", new_impulse=True, new_card=nid, new_card_name=name):
+        port.save_gv(gv)
+        note = ": play it now, or hold it and end the " + ("Headline" if p.get("headline") else "impulse")
     port.log("tm_event", {"nid": "TM-005", "player": player, "note": f"{name} retrieved from the discard pile{note}"})
     return None
 
@@ -5951,6 +6066,29 @@ def separate_at_war(gv, turn: int, a: str, b: str) -> List[str]:
     return out
 
 
+def separate_new_war(gv, turn: int, a: str, b: str) -> List[str]:
+    """In place: the same for a war that opens between two powers only while others of their players
+    may be at war, with sieges, already (TM-022 between Spain and the Nasrids; the Muslim takes Rome,
+    21.7; the owner's ruling of 26 Dec 2026): only the units of these two powers and their minor
+    allies, and never a siege in progress."""
+    d = de._tm_board_def()
+    fam = lambda q: "spain" if q in SPANISH else q
+    who = lambda q: fam(E.major_of(gv, q) or q)
+    a, b = fam(a), fam(b)
+    bd = _board(gv, turn)
+    sg = E.sieges(gv)
+    out = []
+    for s in sorted({m.get("space") for m in _ms(gv) if m.get("kind") in ("unit", "leader") and m.get("space") in d["spaces"]}):
+        here = {E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")} - {None}
+        if s in sg or not {a, b} <= {who(q) for q in here}:
+            continue
+        owner = E.player_of(who(bd.controller(s))) if bd.controller(s) else None
+        go = sorted(q for q in here if who(q) in (a, b) and E.player_of(who(q)) != owner)
+        if go:
+            out += [f"{mv.place_name(s)}: {x}" for x in displace(gv, turn, s, go)]
+    return out
+
+
 # ── the cards with rules of their own ───────────────────────────────────────
 
 SPANISH = ("castile", "aragon", "spain")
@@ -5969,9 +6107,10 @@ def _zahara(port, player):
                      and E._power(m) not in ("nasrid",) + SPANISH})
     if others:
         rep["displaced"] = displace(gv, turn, "zahara", others)
-    stay = [mv.item_name(m) for m in _ms(gv) if m.get("space") == "zahara" and m.get("kind") == "leader" and E._power(m) in SPANISH]
-    if stay:                                             # an open question for the owner: said, not decided
-        rep["note"] = f"{', '.join(stay)} still in Zahara: the card does not say where a Spanish leader goes"
+    caught = [m for m in _ms(gv) if m.get("space") == "zahara" and m.get("kind") == "leader" and E._power(m) in SPANISH]
+    if caught:                                           # captured, with the VP of a first one (the owner's ruling, 26 Dec 2026)
+        rep["note"] = f"{', '.join(mv.item_name(m) for m in caught)} captured by the Muslim in Zahara"
+        gv = E.capture(gv, [m["id"] for m in caught], "muslim")
     de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "zahara", "nasrid")
     from . import set_aside as SA
     back = SA.release(_ms(gv), "zahara")      # the Nasrid 4 set aside at the start (Scenario Book)
@@ -5989,6 +6128,9 @@ def _zahara(port, player):
         rep["units"].append(f"back to the force pool: {SA.note(back)}")
     if _vp(gv, "muslim", "vp_zahara", "Muley Hacén seizes Zahara (1 VP)", 1):
         rep["vp"] = 1
+    apart = separate_new_war(gv, turn, "spain", "nasrid")      # allies until now (9.4, 12.5)
+    if apart:
+        rep["displaced"] = list(rep.get("displaced") or []) + apart
     from . import naval as NV
     NV.war_broke_out(gv, "spain", "nasrid")           # 9.4: their fleets in the same Sea Zone fight at once
     port.save_gv(gv)
@@ -6178,6 +6320,7 @@ REGISTRY.update({
                          "nor be built there (the action menu), and leaving them is checked (13.1)."),
     "TM-019": _e("auto", "With units of yours in the Canaries, the two Guanche units you choose (not with Bencomo) eliminated; "
                          "otherwise 5 CP only for Guanche units (built from the action menu, moved and assaulting on the map); "
+                         "besides the 3 CP; "
                          "the card out of the game when no Canary space is independent."),
     "TM-111": _e("auto", "Checks Acentejo, places Bencomo (if not in play) and 3 Guanche units; the 7 CP, 5 of them for Guanche units "
                          "(built from the action menu); the card out of the game if Bencomo was already there."),
@@ -6261,7 +6404,46 @@ def asks(p: dict) -> Optional[str]:
     return (p or {}).get("asks") or (p or {}).get("player")
 
 
-OWN_QUEUE = (MN.ASK_NID, ROME_CHECKS, PL.NID)      # what CASTLE itself queues outside an event
+# 18.7, 17.4: a Nao damaged on the way home with two resources delivers one; its owner says which, and the
+# other goes to the discard pile (the owner's ruling of 26 Dec 2026). Queued by winter_fleet.apply.
+CARGO_NID, CARGO_KEY, CARGO_NAME = "18.7/cargo", "tm_cargo_asks", "A damaged Nao comes home"
+
+
+def ask_cargo(gv: dict, cargo: list) -> None:
+    """In place: [{player, nao, ids}] noted, one question each."""
+    gv[CARGO_KEY] = list(gv.get(CARGO_KEY) or []) + cargo
+    gv["tm_event_queue"] = list(gv.get("tm_event_queue") or []) + [
+        {"nid": CARGO_NID, "name": CARGO_NAME, "player": c["player"], "headline": False} for c in cargo]
+
+
+def _cargo_begin(port, player):
+    gv = port.gv()
+    todo = list(gv.get(CARGO_KEY) or [])
+    it = next((x for x in todo if x.get("player") == player), None)
+    if it is None:
+        return None
+    todo.remove(it)
+    gv[CARGO_KEY] = todo
+    port.save_gv(gv)
+    return _form(CARGO_NAME, [_hand_pick("keep", f"{it['nao']} is damaged and brings one resource: the one it delivers",
+                                         player, only=it["ids"], resources=True)],
+                 text="The other one is discarded.") | {"who": player, "data": {"cargo": it}}
+
+
+def _cargo_finish(port, player, p, answers):
+    keep = _hand_chosen(port, p, answers, "keep")[0]
+    for i in p["data"]["cargo"]["ids"]:
+        if i != keep:
+            port.discard_payable(player, i)
+    port.reveal_resource(player, keep)
+    port.log("tm_event", {"nid": CARGO_NID, "player": player, "note": f"{p['data']['cargo']['nao']}, damaged, delivers one resource; the other is discarded"})
+    return None
+
+
+HANDLERS[CARGO_NID] = H(_cargo_begin, _cargo_finish)
+REGISTRY[CARGO_NID] = _e("auto", "A Nao damaged on its way home in the Winter with two resources: its owner chooses the one it delivers.")
+
+OWN_QUEUE = (MN.ASK_NID, ROME_CHECKS, PL.NID, CARGO_NID)      # what CASTLE itself queues outside an event
 
 
 def pump(port) -> None:
@@ -6336,7 +6518,8 @@ REGISTRY.update({
                          "(only the legal ones, 9.4) and 4 CP unless it is against Spain."),
     "TM-005": _e("auto", "Either Ferdinand to the space chosen and 5 CP, or (Isabella alive) the card chosen from the discard pile "
                          "(not the Papal Bull, The Plague, a Mandatory Event, nor one you played this turn); a card already played "
-                         "as an event this turn is refused as an event again (6.2)."),
+                         "as an event this turn is refused as an event again (6.2). As a Headline too, the card may be "
+                         "played in it or held."),
     "TM-008": _e("auto", "Either a house's loyalty, the 2 regulars and the cavalry (at home or on a foreign war card); or, as a "
                          "response, France is asked when Spain plays Tanto Monta to retrieve a card, and cancels it."),
     "TM-062": _e("auto", "Cancels a card in the battle windows, and in the Action Phase any card another player plays as an "
@@ -6369,7 +6552,8 @@ REGISTRY.update({
     "TM-098": _e("auto", "The opponent's settlement in Zones 1 to 3 becomes yours (or is removed when your force pool has no "
                          "settlement counter left), its resource to your card, the optional free declaration of war, the 3 CP."),
     "TM-124": _e("auto", "+1 influence on an Italian minor, the optional free declaration of war (on a minor, its status "
-                         "check and the winner's intervention or isolation, 9.4 step 4), the 3 CP."),
+                         "check and the winner's intervention or isolation, 9.4 step 4) first and the influence after it, "
+                         "the 3 CP. In the Action Phase only, not as a Headline."),
 })
 
 
@@ -6380,7 +6564,7 @@ REGISTRY.update({
     "TM-037": _e("auto", "The new ruler; with Isabella dead, the enemy units in Oran and Béjaïa displaced (12.5), 2 Order units and "
                          "control in each, and Spain and North Africa at war."),
     "TM-110": _e("auto", "Checks the condition, gives Spain the third space and displaces the opposing units there (12.5); the 4 CP."),
-    "TM-104": _e("auto", "A die per major power unit on La Gomera (4-6 eliminates it), the survivors displaced (12.5), 2 Guanche units, the 3 CP."),
+    "TM-104": _e("auto", "A die per major power unit on La Gomera (4-6 eliminates it), the survivors displaced (12.5), 2 Guanche units, the control marker removed, the 3 CP."),
     "TM-100": _e("auto", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick) and the rest displaced "
                          "(12.5), the event marker; from then on Castile's militia recruitment in Alhama (the action menu)."),
     "TM-034": _e("auto", "21.7: Naples dissolved (influence, units, control; its spaces independent), the foreign units displaced (12.5), "
@@ -6556,6 +6740,8 @@ REGISTRY["TM-061"] = _e("auto", "In a battle's window either option; at any othe
 def event_problem(gv: dict, turn: int, nid: Optional[str], player: Optional[str],
                   headline: bool = False) -> Optional[str]:
     """Why this card's event cannot happen now (its own "playable if"), or None."""
+    if nid in ("TM-124", "TM-074") and headline:
+        return ACTION_PHASE_ONLY
     if nid == "TM-130":                                  # "Events are only available if you control the Papacy"
         return None if player and BG.papal_player(gv) == player else NOT_THE_PAPACY
     if nid == "TM-128":

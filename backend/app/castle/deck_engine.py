@@ -628,6 +628,12 @@ class _TmBoard:
     def held_by(self, player, sid):
         return self.player_of(self.controller(sid)) == player
 
+    def benefits(self, player, sid):
+        """12.4: controlled by the player and not in Unrest. Such a space gives no benefit of its
+        control: plunder, trade, caravans, the Canary Islands and Ceuta (the owner's ruling of
+        26 Dec 2026)."""
+        return self.held_by(player, sid) and not self.in_unrest(sid)
+
     def in_play(self, sid):
         sp = self.spaces.get(sid) or {}
         return not (sp.get("berber") and self.turn < 4)
@@ -1982,7 +1988,10 @@ _TM_LEADER_TABLE = {   # turn: [(action, leader, new leader or None, power of th
 
 def _tm_leader_homes(b: _TmBoard, power: str) -> list:
     """The controlled home spaces of the best kind there is, key, then fortified, then strategic (8.1),
-    the one with most of that power's units first: where CASTLE puts him, and his owner may change it."""
+    the one with most of that power's units first: where CASTLE puts him, and his owner may change it.
+    Boabdil after the surrender: a North African one, where 22.1 sent him (the owner's ruling of 26 Dec 2026)."""
+    if power == "nasrid" and b.gv.get("nasrids_surrender"):
+        power = "north_africa"
     d = _tm_board_def()
     rank = {"key": 0, "fortified": 1, "strategic": 2}
     units = {}
@@ -2104,15 +2113,17 @@ def _tm_card_markers(b: _TmBoard, faction: str) -> int:
     # 12.4: a key in unrest "may subtract 1 from a Ruler's Charisma" as one lost
     lost = lambda keys, who: sum(1 for k in keys if b.in_play(k) and (not b.held_by(who, k) or b.in_unrest(k)))
     if faction == "muslim":
-        if b.gv.get("gibraltar_before_zahara") or b.gv.get("gibraltar_controlled_by_nasrids") or b.held_by("muslim", "ceuta"):
+        if b.gv.get("gibraltar_before_zahara") or b.gv.get("gibraltar_controlled_by_nasrids") or b.benefits("muslim", "ceuta"):
             n += 1
         if lost(_TM_NA_KEYS + (("algiers",) if b.gv.get("algiers_regency") else ()), "muslim") >= 2:
             n -= 1
         # 21.7: a card for the Papacy inactive and another for Rome held: they add up (the owner's ruling
-        # of 25 Dec 2026, CARDS-9)
-        if b.gv.get("papacy_ally") not in ("spain", "france", "portugal"):
+        # of 25 Dec 2026, CARDS-9). Not with Borgia's regime: he rules the Papacy and has Papal Bull
+        # instead (p. 55 diagram; the owner's ruling of 26 Dec 2026). None from a space in Unrest (12.4).
+        from .games.tm import borgia as _BG
+        if b.gv.get("papacy_ally") not in ("spain", "france", "portugal") and not _BG.active(b.gv):
             n += 1
-        if b.held_by("muslim", "rome"):
+        if b.benefits("muslim", "rome"):
             n += 1
     elif faction == "portugal":
         if lost(_TM_PT_KEYS, "portugal") >= 2:
@@ -2549,7 +2560,7 @@ def _tm_plunderer(b: "_TmBoard") -> Optional[str]:
     pts = {}
     for sid, n in _TM_PLUNDER_PORTS.items():
         pl = b.player_of(b.controller(sid))
-        if pl:
+        if pl and not b.in_unrest(sid):               # 12.4
             pts[pl] = pts.get(pl, 0) + n
     best = [p for p, n in pts.items() if n >= 5]
     return best[0] if best else None
@@ -2597,14 +2608,14 @@ def _tm_caravan_dests(b: "_TmBoard", name: str) -> set:
         cands = [sid for sid, sp in b.spaces.items() if sp.get("berber") and sp.get("ports") and b.in_play(sid)]
     else:
         cands = list(_TM_ATLANTIC_PORTS)
-    return {sid for sid in cands if b.player_of(b.controller(sid)) == "muslim"}
+    return {sid for sid in cands if b.benefits("muslim", sid)}
 
 
 def _tm_caravan_paths(b: "_TmBoard", name: str, cap: int = 4000) -> list:
-    """Every simple path of Muslim-controlled spaces from the caravan's key to
-    its first destination port, shortest first."""
+    """Every simple path of Muslim-controlled spaces, none in Unrest (12.4), from the
+    caravan's key to its first destination port, shortest first."""
     adj = _tm_land_adj()
-    ok = lambda sid: b.player_of(b.controller(sid)) == "muslim" and b.in_play(sid)
+    ok = lambda sid: b.benefits("muslim", sid) and b.in_play(sid)
     dests = _tm_caravan_dests(b, name)
     if not ok(name) or not dests:
         return []
@@ -2918,7 +2929,7 @@ def tm_resources_items(game: models.CastleGame) -> list:
     has_vp = lambda p, t: any(isinstance(x, dict) and x.get("type") == t for x in (store.get(p) or []))
     plunderer = _tm_plunderer(b)
     canaries = [sid for sid, sp in d["spaces"].items() if sp.get("zone") == "Canarias"]
-    spain_canaries = bool(canaries) and all(b.player_of(b.controller(s)) == "spain" for s in canaries)
+    spain_canaries = bool(canaries) and all(b.benefits("spain", s) for s in canaries)
     forts = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "fortress"}
     items = []
     # 18.1 Algiers Regency (TM-033): the Muslim player's 6 CP of naval moves and piracy
@@ -3031,7 +3042,7 @@ def tm_resources_items(game: models.CastleGame) -> list:
     # Trade
     if "france" in seated:
         med = [[f"{(d['spaces'].get(s) or {}).get('name', s)} held", n] for s, n in (("genoa", 1), ("florence", 1), ("venice", 2))
-               if b.player_of(b.controller(s)) == "france"]
+               if b.benefits("france", s)]
         items.append({"key": "trade:france_med", "kind": "trade", "player": "france", "label": "French Mediterranean trade",
                       "mods": med, "done": st["done"].get("trade:france_med")})
         items.append({"key": "trade:france_ns", "kind": "trade", "player": "france", "label": "French North Sea trade",
@@ -3046,7 +3057,7 @@ def tm_resources_items(game: models.CastleGame) -> list:
                       "brittany": b.busy("war_brittany"),
                       "done": st["done"].get("trade:mesta")})
     rp = b.player_of(b.controller("ragusa"))
-    if rp in seated:
+    if rp in seated and not b.in_unrest("ragusa"):    # 12.4
         ns = sum(1 for m in b.markers if m.get("kind") == "unit" and m.get("space") == "ragusa" and m.get("face") != "C"
                  and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
                  and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == rp)
@@ -4053,8 +4064,10 @@ def tm_set_colony_owner(
     colony_name: str, new_owner: str,
     user_id: int, user_name: str,
     acting_faction: Optional[str] = None,
+    refill: bool = True,
 ) -> dict:
-    """Set colony owner. If the colony is empty, auto-refill."""
+    """Set colony owner. If the colony is empty, auto-refill (refill False: a settlement taken by a
+    card gets its next resource in the Card Draw Phase, 8; the owner's ruling of 26 Dec 2026)."""
     gv = dict(game.game_variables or {})
     colonies = dict(gv.get("colonies", {}))
     col = colonies.get(colony_name)
@@ -4116,7 +4129,7 @@ def tm_set_colony_owner(
             inst.drawn_at = None
             db.flush()
     # If new owner set and colony is empty, auto-refill
-    if new_owner != "none" and col.get("resource_id") is None:
+    if refill and new_owner != "none" and col.get("resource_id") is None:
         _tm_refill_single_colony(
             db, game, colony_name, col, turn, user_id, user_name,
             acting_faction=acting_faction,
@@ -8536,7 +8549,7 @@ def tm_piracy_unmarked(game: models.CastleGame, faction: Optional[str]) -> bool:
     Winter's Algiers Regency step (18.1). Their CP are spent all the same."""
     from .games.tm import impulses as _imp
     gv, turn = game.game_variables or {}, game.current_turn or 1
-    if _imp.grants_of(gv.get("tm_impulse"), turn, faction).get("piracy_no_markers"):
+    if _imp.piracy_unmarked(gv.get("tm_impulse"), turn, faction):
         return True
     if faction != "muslim" or gv.get("tm_winter_started_turn") != turn:
         return False
@@ -8585,14 +8598,14 @@ def _tm_algiers_close(db: Session, game: models.CastleGame) -> None:
     _tm_save_gv(db, game, dict(gv, tm_impulse=_imp.close_winter(gv.get("tm_impulse"), game.current_turn or 1)))
 
 
-def tm_headline_open(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, card) -> None:
+def tm_headline_open(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, card, ops: bool = False) -> None:
     """10: the headline about to be executed opens its impulse; a Mandatory Event gives 3 CP (6.1),
-    an event's own CP are set when it is resolved."""
+    an event's own CP are set when it is resolved. ops: the card Tanto Monta retrieved, played for its CP."""
     from .games.tm import impulses as _imp
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
     gv["tm_impulse"] = _imp.open_headline(gv.get("tm_impulse"), turn, player.faction, card.name,
-                                          cp=3 if _is_mandatory(card) else 0,
+                                          cp=(card.ops_value or 0) if ops else 3 if _is_mandatory(card) else 0,
                                           home=_imp.home_powers(card.card_natural_id))
     _tm_save_gv(db, game, gv)
 
@@ -8788,6 +8801,15 @@ def _tm_event_destination(game: models.CastleGame, player: models.CastleGamePlay
     return new_state if leaves is None else "removed" if leaves else "discarded"
 
 
+def _tm_headline_retrieved(game: models.CastleGame, player: models.CastleGamePlayer, card) -> bool:
+    """The card Tanto Monta, executed as a Headline, has just retrieved, played in that segment."""
+    if game.game_type_code != "tm":
+        return False
+    from .games.tm import impulses as _imp
+    nid = _imp.headline_new_card((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player.faction)
+    return nid is not None and nid == card.card_natural_id
+
+
 def play_card(
     db: Session,
     game: models.CastleGame,
@@ -8861,6 +8883,7 @@ def play_card(
         _ie_ctx = _ie_seq.check_play(db, game, player, card, play_type, user_id)
 
     turn = _current_turn(db, game.id)
+    retrieved = not from_headlines and _tm_headline_retrieved(game, player, card)      # TM-005's, within the Headline
 
     # where it goes: after_event_action, resources, the games' exceptions
     new_state = _cards.destination(
@@ -8913,10 +8936,10 @@ def play_card(
     }, card_instance_id=card_instance.id)
 
     # TM 10: an executed headline is treated as an impulse, its CP spent through the server
-    if game.game_type_code == "tm" and from_headlines and play_type == "event":
-        tm_headline_open(db, game, player, card)
+    if game.game_type_code == "tm" and ((from_headlines and play_type == "event") or retrieved):
+        tm_headline_open(db, game, player, card, ops=play_type == "ops")
     # TM (PR 9a): the impulse this card play takes
-    if game.game_type_code == "tm" and not from_headlines:
+    if game.game_type_code == "tm" and not from_headlines and not retrieved:
         tm_impulse_note(db, game, player, play_type, user_id, user_name, card=card,
                         cp=(card.ops_value or 0) if play_type == "ops" else (3 if _is_mandatory(card) else 0))
 
@@ -8958,7 +8981,7 @@ def play_card(
             if _tm_events.has_handler(card.card_natural_id):
                 from .games.tm.events_db import EventPort
                 _tm_events.on_play(EventPort(db, game, user_id, user_name), card.card_natural_id, card.name,
-                                   player.faction, headline=from_headlines)
+                                   player.faction, headline=from_headlines or retrieved)
 
     # Mandatory-card ruler succession (VQ): some mandatory events change the
     # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
@@ -11781,7 +11804,8 @@ def tm_hold_play_for_response(
     if a response-card holder asked to pause for it, hold the whole play and
     ask him (returns True). The card stays in hand until it is decided."""
     nid = inst.card.card_natural_id if inst.card else None
-    if game.game_type_code != "tm" or (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1):
+    if game.game_type_code != "tm" or (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1) \
+            or (inst.card and _tm_headline_retrieved(game, player, inst.card)):      # in the Headlines, as the headline itself
         return False
     if play_type == "event" and nid in TM_RESPONSE_EVENTS and nid != "TM-090":
         key = nid
@@ -11808,6 +11832,18 @@ def tm_hold_play_for_response(
     return True
 
 
+def _tm_cancel_waiting(db: Session, game: models.CastleGame, by: str) -> Optional[str]:
+    """Who, holding Witchcraft, is asked against a Combat card played outside a battle's own window
+    (Arquebusiers in the Ottoman-Venetian War, 20.9): the setting of the battles' cancel group."""
+    from .games.tm import windows as _W
+    from .games.tm.engagement_db import DbPort as _DbPort
+    port = _DbPort(db, game, None, "CASTLE")
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    st = {"step": "a_cancel", "to": "ottoman_venetian_war", "picks": [], "turn": turn, "mover": by}
+    return next((f for f in _TM_PLAYERS if f != by and port.holds(f, TM_WITCHCRAFT_CARD)
+                 and _W.wants(gv, st, f, port.holds)), None)
+
+
 def tm_hold_window_card(db: Session, game: models.CastleGame, faction: str, inst: models.CastleGameCardInstance,
                         play: dict, user_id: Optional[int], user_name: str) -> bool:
     """TM-062 cancels "a card played by another player ... of any type (including ... Response
@@ -11815,9 +11851,10 @@ def tm_hold_window_card(db: Session, game: models.CastleGame, faction: str, inst
     holder who asked to pause for it. play: what to do if nobody cancels it (tm_play_window_card);
     until then the card stays in the hand and the window as it is. True when it is held."""
     nid = inst.card.card_natural_id
-    if nid not in TM_RESPONSE_EVENTS or not _tm_in_action_phase(db, game):
+    if (nid not in TM_RESPONSE_EVENTS and play.get("call") != "event") or not _tm_in_action_phase(db, game):
         return False
-    waiting = _tm_response_waiting(db, game, nid, faction)
+    # Arquebusiers in the Ottoman-Venetian War: as in the battle windows, the setting of their cancel group
+    waiting = _tm_response_waiting(db, game, nid, faction) if nid in TM_RESPONSE_EVENTS else _tm_cancel_waiting(db, game, faction)
     pl = _tm_res_player(game, faction)
     if not waiting or pl is None:
         return False
@@ -11841,6 +11878,12 @@ def tm_play_window_card(db: Session, game: models.CastleGame, play: dict, user_i
     whatever card it plays: at once, or, may_pause, held for Witchcraft (engagement_db.Paused)."""
     from .games.tm import engagement as _eng, assault as _AS
     from .games.tm.engagement_db import DbPort as _EP
+    if play["call"] == "event":                   # a card played in an answer of the events' panel
+        from .games.tm import events as _tev
+        from .games.tm.events_db import EventPort as _EvPort
+        port = _EvPort(db, game, user_id, user_name)
+        port.pause_as = play if may_pause else None
+        return _tev.answer(port, play["by"], play.get("answers") or {}, moderator=True)
     port = _EP(db, game, user_id, user_name)
     port.pause_as = play if may_pause else None
     if play["call"] == "engagement":
@@ -12502,6 +12545,9 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     if _imp.out_of_turn_card(card.card_natural_id, card.card_type):
         # out of his impulse a Response or Combat card is played for its event, never for CP
         # (audit, 14 Dec 2026: the play was taken, logged as a response, and its CP lost)
+        if play_type == "ops" and _imp.headline_new_card((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
+                                                         player.faction) == card.card_natural_id:
+            return _tm_headline_card_problem(game, player, card, "ops")
         if play_type == "ops" and _tm_in_action_phase(db, game):
             for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
             why = _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
@@ -12517,6 +12563,9 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
             return tm_response_problem(db, game, player, card)
         return "Cards are played in the Action Phase (11.0); a Headline is played from the Headlines panel"
     resource = (deck_type or "") in ("naval", "caravan")
+    if _imp.headline_new_card((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
+                              player.faction) == card.card_natural_id:
+        return _tm_headline_card_problem(game, player, card, play_type)
     if not _tm_in_action_phase(db, game):
         return ("Cards are played in the Action Phase (11.0); a Headline is played from the Headlines panel"
                 if not resource else "A resource extends an impulse of the Action Phase (11.0)")
@@ -12549,6 +12598,22 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
         if cond:
             return f"{card.name}: its event cannot happen now ({cond}). Play it for CP"
     return why
+
+
+def _tm_headline_card_problem(game: models.CastleGame, player: models.CastleGamePlayer, card: models.CastleCard,
+                              play_type: str) -> Optional[str]:
+    """TM-005 as a Headline: why the card just retrieved may not be played now, in the same segment, or None."""
+    from .games.tm import engagement as _eng, events as _tev
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    if _tev.pending(gv):
+        return "The event's question is not answered yet"
+    if _eng.state(gv):
+        return _eng.busy_text(_eng.state(gv))
+    if play_type == "ops":
+        return ("After the Peace of Alcaçovas this Home card is played as an event or for the Headline, never for CP (20.4)"
+                if card.card_natural_id == "TM-004" and gv.get("peace_alcacovas") else None)
+    cond = tm_event_problem(game, player.faction, card.card_natural_id, headline=True)
+    return f"{card.name}: its event cannot happen now ({cond}). Play it for CP" if cond else None
 
 
 def tm_forced_espionage(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
@@ -12620,7 +12685,7 @@ def tm_response_problem(db: Session, game: models.CastleGame, player: models.Cas
             + " (CASTLE pauses there if you ask it to: Response cards management)")
 
 
-def tm_event_problem(game: models.CastleGame, faction: Optional[str], nid: Optional[str]) -> Optional[str]:
+def tm_event_problem(game: models.CastleGame, faction: Optional[str], nid: Optional[str], headline: bool = False) -> Optional[str]:
     """Why this card's event cannot happen now (its own "playable if"), or None."""
     gv = game.game_variables or {}
     turn = game.current_turn or 1
@@ -12632,7 +12697,7 @@ def tm_event_problem(game: models.CastleGame, faction: Optional[str], nid: Optio
         return tm_alcacovas_unmet(_TmBoard(game, turn))
     from .games.tm import events as _tev
     try:
-        return _tev.event_problem(gv, turn, nid, faction)
+        return _tev.event_problem(gv, turn, nid, faction, headline=headline)
     except Exception:   # noqa: BLE001 — a board half set up must not hide the button; the resolution decides
         return None
 
@@ -12678,6 +12743,10 @@ def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleG
             out[inst.id] = {"ops": ops, "event": tm_play_problem(db, game, player, card, inst.deck_type, "event")}
             continue
         # a Response or Combat card: for CP only in his own impulse, like any card
+        if _imp.headline_new_card(gv.get("tm_impulse"), turn, player.faction) == nid:
+            out[inst.id] = {"ops": _tm_headline_card_problem(game, player, card, "ops"),
+                            "event": tm_response_problem(db, game, player, card)}
+            continue
         own = "Cards are played in the Action Phase (11.0)"
         if action:
             for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}

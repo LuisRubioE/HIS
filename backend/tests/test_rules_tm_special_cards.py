@@ -176,9 +176,9 @@ def test_island_peoples_pride_reserves_5_cp_for_guanches_and_builds_them_from_th
                         "log": [{"n": 1, "player": "france", "kind": "event", "card": "x", "cp": 0}]}
     port = FakeCols(gv)
     EV.on_play(port, "TM-019", "TM-019", "france")
-    assert port.cps == [("france", 5)]
+    assert port.cps == [("france", 8)]            # the 5 besides the general 3 (the owner's ruling of 26 Dec 2026)
     g = IMP.grants_of(port._gv["tm_impulse"], 1, "france")
-    assert g["guanche_ok"] and "guanche" in g["only"]
+    assert g["guanche_ok"] and g["guanche_cp"] == g["guanche_keep"] == 5 and not g.get("only")
     m = A.menu(dict(port._gv, tm_impulse=dict(port._gv["tm_impulse"], log=[dict(port._gv["tm_impulse"]["log"][0], cp=5)])), 1, "france")
     row = next(r for r in m["actions"] if r["key"] == "guanche")
     assert not row["why_not"] and row["cost"] == 1 and row["choices"]

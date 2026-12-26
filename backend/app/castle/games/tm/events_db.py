@@ -113,8 +113,8 @@ class EventPort(DbPort):
         if state == "in_hand" and faction:           # 6.3: revealed as it arrives (the state is written: read it again)
             de._tm_resource_arrives(self.db, self.game, inst, faction, self.uid, self.uname)
 
-    def colony_owner(self, name: str, owner: str) -> None:
-        de.tm_set_colony_owner(self.db, self.game, name, owner, self.uid, self.uname)
+    def colony_owner(self, name: str, owner: str, refill: bool = True) -> None:
+        de.tm_set_colony_owner(self.db, self.game, name, owner, self.uid, self.uname, refill=refill)
 
     def in_action_phase(self) -> bool:
         return de._tm_in_action_phase(self.db, self.game)
@@ -204,6 +204,9 @@ class EventPort(DbPort):
     def play_response(self, faction: str, inst_id: int, against: str) -> str:
         """A card of faction's hand played as a response to another card (Power of the Crown)."""
         inst = self._inst(inst_id)
+        if self.pause_as and de.tm_hold_window_card(self.db, self.game, faction, inst, self.pause_as, self.uid, self.uname):
+            from .engagement_db import Paused
+            raise Paused()                                # Witchcraft may cancel it (TM-062)
         de.tm_play_response(self.db, self.game, self._player(faction), inst, against, self.uid, self.uname)
         return inst.card.name
 

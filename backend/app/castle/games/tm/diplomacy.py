@@ -438,6 +438,8 @@ def _cap(st, lid):
 
 def home_keys(gv: dict, turn: int, power: str) -> list:
     b = _board(gv, turn)
+    if power == "nasrid" and (gv or {}).get("nasrids_surrender"):      # 22.1: Boabdil goes to North Africa
+        power = "north_africa"
     keys = b.home_keys(power)
     best = de._tm_leader_home(b, power)      # key with most of his units first (8.1)
     if best in keys:
@@ -476,6 +478,8 @@ def ransom(port: Port, player: str, lid: str, action: str, pay: Optional[str] = 
             raise ValueError("Only the captor can release him, before any roll")
         where = de._tm_leader_home(_board(port.gv, turn), c["power"])
         gv = _place_leader(port.gv, lid, where)
+        from . import placement as PL          # 9.1: his owner says which (the owner's ruling of 26 Dec 2026)
+        PL.ask(gv, c["owner"], c["power"], None, where, home_keys(gv, turn, c["power"]), leaders=[lid], why="returned")
         port.save_gv(gv)
         c["status"] = "released"
         port.log(uid, uname, "tm_leader_released", {

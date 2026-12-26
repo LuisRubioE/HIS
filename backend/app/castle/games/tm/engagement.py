@@ -761,6 +761,15 @@ def avoid_groups(gv, sid: str, powers) -> List[dict]:
     return [{"player": g["player"], "powers": g["powers"]} for g in groups]
 
 
+def _may_go_first(gv, st: dict) -> List[dict]:
+    """The other stacks of the player asked that may still try to intercept (13.2), as with ships (16.1)."""
+    i, cands = st["ci"], st["cands"] or []
+    if i >= len(cands):
+        return []
+    return [c for c in cands[i + 1:] if c["player"] == cands[i]["player"]
+            and (not st.get("iwin") or _still_may(gv, st, c["powers"])) and may_try(gv, st["turn"], c["space"], c["powers"])]
+
+
 def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str) -> List[dict]:
     """13.2 (printed): the enemy stacks that may try to intercept, in Impulse Order."""
     b = board(gv, turn)
@@ -1075,6 +1084,9 @@ def _advance(port: Port) -> dict:
                 avail = may_try(gv, st["turn"], c["space"], c["powers"])
                 st["waiting"] = [c["player"]]
                 st["pending"] = {"ask": "intercept", "space": c["space"], "powers": c["powers"], "avail": avail}
+                rest = [x["space"] for x in _may_go_first(gv, st)]
+                if rest:                              # his stacks in the order he wants (the owner, 26 Dec 2026)
+                    st["pending"]["others"] = rest
                 why = _one_formation(gv, *picked(gv, c["space"], avail))
                 if why:                               # the page then asks for a part of the stack
                     st["pending"]["too_many"] = why
@@ -1523,6 +1535,15 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             return _advance(port)
         raise Refused("Answer pass, or play the card")
     if step == "intercept":
+        if action == "first":
+            c = next((c for c in _may_go_first(gv, st) if c["space"] == data.get("space")), None)
+            if c is None:
+                raise Refused("Not a stack of yours still to try (13.2)")
+            i = st["ci"]
+            st["cands"] = st["cands"][:i] + [c] + [x for x in st["cands"][i:] if x is not c]
+            st["waiting"], st["pending"] = [], None
+            port.save_gv(dict(gv, tm_engagement=st))
+            return _advance(port)
         if action == "decline":
             port.log("tm_engage_intercept", {"id": st["id"], "player": player, "space": mv.place_name(ctx["space"]), "tried": False})
             st["ci"] += 1

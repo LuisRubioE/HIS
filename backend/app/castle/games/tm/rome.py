@@ -34,7 +34,9 @@ def watch(gv: dict, turn: int) -> Tuple[dict, List[tuple]]:
     pl = b.player_of(b.controller("rome"))
     if pl in CHRISTIAN and DIP.relation(gv, pl, "papacy") == "war" and MN.papacy_ally(gv) != pl:
         return _christian_conquest(dict(gv), turn, pl)
-    if pl == "muslim" and gv.get("tm_rome_muslim_turn") is None:
+    # 21.7: "the first time" is said of the 5 VP only; each new conquest has its checks (the owner's ruling
+    # of 26 Dec 2026). tm_rome_muslim_held False: a Christian took it back since
+    if pl == "muslim" and (gv.get("tm_rome_muslim_turn") is None or gv.get("tm_rome_muslim_held") is False):
         return _muslim_conquest(dict(gv), turn)
     if pl != "muslim" and gv.get("tm_rome_muslim_turn") is not None and gv.get("tm_rome_muslim_held"):
         gv = dict(gv)
@@ -69,11 +71,14 @@ def _christian_conquest(gv: dict, turn: int, pl: str):
 def _muslim_conquest(gv: dict, turn: int):
     from . import events as EV
     exile = MN.papacy_ally(gv)
-    gv["tm_rome_muslim_turn"] = turn
+    again = gv.get("tm_rome_muslim_turn") is not None
+    if not again:
+        gv["tm_rome_muslim_turn"] = turn
     gv["tm_rome_muslim_held"] = True
+    gv["tm_markers"] = [dict(m) if isinstance(m, dict) else m for m in gv["tm_markers"]]
     if exile:
         gv["papacy_ally_exile"] = exile
-    wars = []
+    wars, displaced = [], []
     for q in CHRISTIAN:
         for mu in MUSLIM_POWERS:
             if mu == "nasrid" and gv.get("nasrids_surrender"):
@@ -81,7 +86,10 @@ def _muslim_conquest(gv: dict, turn: int):
             if DIP.relation(gv, q, mu) != "war":
                 DIP._set_relation(gv, q, mu, "war")
                 wars.append(f"{q}-{mu}")
+                displaced += EV.separate_new_war(gv, turn, q, mu)      # allies until now (9.4, 12.5)
     gv["tm_muslim_perpetual_war"] = True
     gv["tm_event_queue"] = list(gv.get("tm_event_queue") or []) + [
         {"nid": EV.ROME_CHECKS, "name": EV.ROME_CHECKS_NAME, "player": "muslim", "headline": False}]
-    return gv, [("tm_rome_muslim", {"turn": turn, "exile": exile, "wars": wars})]
+    return gv, [("tm_rome_muslim", dict(
+        {"turn": turn, "exile": exile, "wars": wars}, **({"again": True} if again else {}),
+        **({"displaced": displaced} if displaced else {})))]

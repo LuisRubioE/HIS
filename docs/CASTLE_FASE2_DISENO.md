@@ -2443,3 +2443,53 @@ Las ocho propuestas aprobadas por el dueño, más lo aprovechable de comparar co
 - **Partidas en curso**: sin migración; `tm_plans` es opcional.
 - **Traducción** (`i18n.js`): un hueco de un patrón ya no toma media etiqueta. En español y chino, la línea del diario «played
   **caravan resource** for 2 CP» dejaba la página en un bucle sin fin.
+
+## 78. TM: las decisiones del responsable del 26 de diciembre
+
+Cierran las preguntas de la segunda auditoría. Donde esta sección y `CASTLE_TM_AUDITORIA_2.md` difieran, vale esta.
+Pruebas: `tests/test_tm_rulings_1226.py`.
+
+**Cartas**
+- El texto de carta de CASTLE manda. *TM-124* solo en la Fase de Acción, nunca de titular; primero la guerra (con la intervención o
+  el aislamiento) y después la influencia.
+- Los CP propios de un evento (5 guanches de *TM-019*, 6 navales de *TM-033*) se suman a los 3 generales.
+- *TM-123*: un Evento obligatorio no se descarta; si lo son las dos, elige el jugador.
+- Un jugador no descarta de su mano por su cuenta; el moderador, sí.
+- *Tanto Monta* de titular: la carta recuperada se juega en ese segmento o se guarda.
+- *TM-096* y *TM-101*: con dos potencias posibles en un sitio, el jugador dice de cuál es cada unidad (segundo formulario, `q0`…).
+- *Witchcraft* contesta también a *Power of the Crown* y a *Arquebusiers* en la Guerra Otomano-Veneciana (pausa `call: "event"`).
+- *Alhambra* no refuerza un espacio sitiado. Al repetir, los tres dados que se quitan salen antes de los normales; los de *Maestro
+  de la artillería de asedio* siguen impactando con 3 o más.
+- *Famine*: las potencias mayores aliadas forman un solo grupo; con tropas del jugador en él pierde 1, si no 2.
+- *TM-104* quita también el marcador de control de La Gomera.
+
+**Disturbios**: el espacio no da ningún beneficio a quien lo controla (`_TmBoard.benefits`): saqueo, comercio, caravanas, Canarias,
+Ceuta, y la carta extra de Roma.
+
+**Guerras y Papado**
+- *Muley Hacén* y la caída de Roma separan a los antiguos aliados que quedan en guerra (12.5). El líder español de Zahara es capturado.
+- Alcaçovas: los sitiadores se desplazan siempre (12.5), sin la retirada de 15.3.
+- Boabdil, tras la rendición, vuelve a una clave norteafricana que elige el musulmán.
+- Segunda conquista musulmana de Roma: se repiten las comprobaciones, sin PV. Con el régimen de Borgia, solo la Bula papal.
+- Roma, Rávena y Ancona solo se ceden a una potencia en guerra con el Papado. Borgia va a la primera que siga siendo papal, en ese
+  orden; si no queda ninguna, al espacio fortificado más próximo de su nuevo dueño.
+
+**Recursos**
+- «De la reserva», sin tipo, es caravana para el musulmán (*TM-074*, *TM-081*).
+- Un asentamiento tomado por *TM-093* o *TM-098* no recibe otro recurso hasta el reparto de cartas.
+- Nao dañada con dos recursos en la vuelta del Invierno: entrega uno, el que elija su dueño (`tm_cargo_asks`, privada).
+- Defecto antiguo corregido: `winter_fleet.apply` guardaba después de las entregas una copia vieja de las variables y borraba los PV y
+  las unidades recién entregados; y «Draw Card» robaba en el acto en vez de dar el marcador de +1 carta (18.8).
+
+**Resto**
+- Francia: una extensión por impulso, tratados (uno o los dos) **o** un recurso. Firmar antes de la carta cuenta para ese impulso.
+- Los nazaríes no reclutan en Zahara ni Sohail con el marcador de levantamiento morisco.
+- Un líder devuelto en un acuerdo: su dueño elige el destino al cerrarse.
+- Intercepciones en tierra: el dueño ordena sus grupos (acción `first`).
+- La carta pagada como rescate solo la ven quien paga, quien cobra y el moderador.
+- Muerte de Juan en el turno 4: el reglamento (solo con 1), no la tabla del tablero; el panel de bodas lo advierte.
+
+**Sin cambios**: transporte a Canarias 4 CP y 5 unidades; Francia sin −1 de Carisma; las unidades reclutadas con un titular sí se
+despliegan en primavera; Francia puede reforzar París con sus eventos; 2 niveles cedidos en total por jugador (influencia).
+
+**Partidas en curso**: sin migración; las claves nuevas son opcionales.

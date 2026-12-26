@@ -103,7 +103,7 @@ def nao(nid: str) -> dict:
 
 def islands_of(gv, turn, player: str) -> int:
     b = de._TmBoard(_g(gv), turn)
-    return sum(1 for spaces in ISLANDS.values() if all(b.player_of(b.controller(s)) == player for s in spaces))
+    return sum(1 for spaces in ISLANDS.values() if all(b.benefits(player, s) for s in spaces))      # 12.4
 
 
 def _g(gv):

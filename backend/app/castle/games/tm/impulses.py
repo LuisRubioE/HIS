@@ -246,7 +246,10 @@ def guanche_refusal(state: Optional[dict], turn: int, player: str, action: str, 
     take 2 CP for use on any desired actions". Why these CP may not pay for something else, or None
     (the owner's ruling of 25 Dec 2026: the 5 CP are kept for the Guanches, in any order; a
     resource's CP are as free as the 2). An impulse opened before it has no guanche_keep."""
-    keep = int(grants_of(state, turn, player).get("guanche_keep") or 0)
+    g = grants_of(state, turn, player)
+    if g.get("naval_keep"):
+        return _naval_keep_refusal(state, turn, player, action, cp, g)
+    keep = int(g.get("guanche_keep") or 0)
     if not keep or action == "guanche" or (action in GUANCHE_ACTS and "guanche" in (powers or [])):
         return None
     imp = impulse_of(state, turn) or {}
@@ -254,6 +257,31 @@ def guanche_refusal(state: Optional[dict], turn: int, player: str, action: str, 
     if others + int(cp or 0) <= max(0, budget(state, turn, player)["total"] - keep) or not cp:
         return None
     return f"{keep} of this impulse's CP are only for building, moving or assaulting with Guanche units (21.8)"
+
+
+def _naval_keep_refusal(state, turn: int, player: str, action: str, cp: Optional[int], g: dict) -> Optional[str]:
+    """TM-033 played by the Muslim: 6 CP for naval moves and piracy, and the 3 of every Mandatory Event
+    for anything (6.1; the owner's ruling of 26 Dec 2026: they add up)."""
+    keep, acts = int(g["naval_keep"]), g.get("keep_for") or []
+    if action in acts or not cp:
+        return None
+    imp = impulse_of(state, turn) or {}
+    others = sum(int(s.get("cp") or 0) for s in imp.get("spent") or [] if s.get("action") not in acts)
+    if others + int(cp) <= max(0, budget(state, turn, player)["total"] - keep):
+        return None
+    return f"{keep} of this impulse's CP are only for naval moves and piracy ({g.get('only_label') or 'the event'})"
+
+
+def piracy_unmarked(state: Optional[dict], turn: int, player: Optional[str]) -> bool:
+    """Whether the piracy the player starts now is the event's, with no marker: while any of the
+    event's own CP are left, when they share the impulse with others (naval_keep)."""
+    g = grants_of(state, turn, player)
+    if not g.get("piracy_no_markers"):
+        return False
+    if not g.get("naval_keep"):
+        return True
+    imp = impulse_of(state, turn) or {}
+    return sum(int(s.get("cp") or 0) for s in imp.get("spent") or [] if s.get("action") in (g.get("keep_for") or [])) < int(g["naval_keep"])
 
 
 def _beltranejos_out(gv: dict, turn: int) -> bool:
@@ -676,6 +704,43 @@ def _spend_owed(st: dict, player: str, action: str, note: str, auto: bool, fleet
     return entry
 
 
+TREATY_BEFORE = "treaty_before"        # of the turn's state: France signed at its impulse, before its card
+
+
+def signed_before(st: Optional[dict], turn: int, e: Optional[dict]) -> bool:
+    """France signed a treaty before the card of this impulse: its one extension is taken
+    (11.0; the owner's ruling of 26 Dec 2026: one extension an impulse, treaties or a resource)."""
+    n = (st or {}).get(TREATY_BEFORE)
+    if n is None or not e or e.get("player") != "france" or (st or {}).get("turn") != turn:
+        return False
+    first = next((x for x in st.get("log") or [] if x.get("player") == "france"
+                  and x.get("kind") in ("ops", "event") and int(x.get("n") or 0) > int(n)), None)
+    return first is not None and first.get("n") == e.get("n")
+
+
+def treaty_problem(st: Optional[dict], turn: int) -> Optional[str]:
+    """Why France may not extend its open impulse by signing (11.0, 21.7), or None: not after a resource;
+    a second treaty goes in the same extension."""
+    e = impulse_of(st, turn) or {}
+    if e.get("player") == "france" and not e.get("done") and e.get("extensions"):
+        return "This impulse was already extended with a resource: one extension an impulse, the treaties or a resource (11.0)"
+    return None
+
+
+def note_treaty(st: Optional[dict], turn: int, name: str) -> Optional[dict]:
+    """The treaty just signed noted as the impulse's extension (None: outside the Action Phase)."""
+    if not st or st.get("turn") != turn:
+        return st
+    st = dict(st, log=[dict(e) for e in (st.get("log") or [])])
+    i = _last(st, turn)
+    e = st["log"][i] if i is not None else {}
+    if e.get("player") == "france" and not e.get("done"):
+        e["special_ext"] = {"kind": "treaty", "names": list((e.get("special_ext") or {}).get("names") or []) + [name]}
+    else:
+        st[TREATY_BEFORE] = int(st.get("n") or 0)
+    return st
+
+
 def extend(state: Optional[dict], turn: int, player: str, card: str, cp: int) -> Tuple[dict, List[str]]:
     """A resource played to extend the impulse (11.0): its CP join the impulse's."""
     st = dict(state or {})
@@ -690,7 +755,7 @@ def extend(state: Optional[dict], turn: int, player: str, card: str, cp: int) ->
         warnings.append(f"{label(player)}'s impulse cannot be extended: its card was cancelled by {e['no_extend']} (TM-062)")
     elif resource_barred(e):
         warnings.append(resource_barred(e))
-    if e.get("extensions") or e.get("special_ext"):
+    if e.get("extensions") or e.get("special_ext") or signed_before(st, turn, e):
         warnings.append(f"{label(player)}'s impulse was already extended: one resource an impulse (11.0, 18.8)")
     e["extensions"] = list(e.get("extensions") or []) + [{"card": card, "cp": int(cp or 0)}]
     st["log"][idx] = e
@@ -1049,6 +1114,16 @@ def _cap(s: str) -> str:
     return s[:1].upper() + s[1:]
 
 
+def headline_new_card(state: Optional[dict], turn: int, player: Optional[str]) -> Optional[str]:
+    """TM-005 executed as a Headline: the card just retrieved, which may be played in that same
+    segment ("playing or holding that card", 10: "Treat this segment as a normal impulse"; the owner's
+    ruling of 26 Dec 2026). None when there is none, or it was played."""
+    e = impulse_of(state, turn) or {}
+    if e.get("kind") != "headline" or e.get("player") != player or e.get("bonus_taken"):
+        return None
+    return (e.get("grants") or {}).get("new_card")
+
+
 def new_impulse_problem(state: Optional[dict], turn: int, player: str, nid: str) -> Optional[str]:
     """TM-005: the impulse under way goes on only with the card retrieved, "playing or holding that card"."""
     e = impulse_of(state, turn) or {}
@@ -1079,7 +1154,7 @@ def may_play(state: Optional[dict], turn: int, player: str, for_good, resource: 
             why = resource_barred(mine)
             if why:
                 return why
-            if mine.get("extensions") or mine.get("special_ext"):
+            if mine.get("extensions") or mine.get("special_ext") or signed_before(st, turn, mine):
                 # "by playing one of those resources"; 18.8 "assuming the impulse has not already been extended"
                 return "This impulse was already extended: one resource an impulse (11.0, 18.8)"
             return None

@@ -1727,9 +1727,10 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     return "played"
                 m = re.search(r"(?:Discard|Play) (\d+)(?: more)? before passing", r.text)
                 if m and cards:
-                    for c in [c for c in cards if not c.get("card", {}).get("is_home_card")][:int(m.group(1))]:
-                        act(f, "POST", f"/games/{gid}/cards/{c['id']}/discard-hand")
-                    continue
+                    # a card too many is played, in an impulse of its own: no player discards by himself (26 Dec 2026)
+                    c = next((c for c in cards if not c.get("card", {}).get("is_home_card")), cards[0])
+                    impulse(f, forced=c)
+                    return "played"
                 last_pass[f] = r.text[:300]
                 return False
             last_pass[f] = "still asked to play or discard after 5 tries: " + r.text[:250]

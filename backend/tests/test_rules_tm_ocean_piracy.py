@@ -34,7 +34,7 @@ class OFake(Fake):
         cols[col]["resource_id"] = None
         self.loot.setdefault((f, c), []).append(rid)
 
-    def loot_home(self, f, c):
+    def loot_home(self, f, c, now=True):
         ids = self.loot.pop((f, c), [])
         self.home += ids
         return len(ids)

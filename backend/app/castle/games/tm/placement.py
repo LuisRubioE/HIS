@@ -12,7 +12,7 @@ when there was more than one lawful place, the owner is then asked whether to le
 take them to another (events.py's panel, through the queue, as minors.ask). Optional key of the
 game's variables: tm_place_asks = [{"player", "power", "from", "to", "units": {cls: n},
 "leaders": [ids], "options": [space ids], "why": "displaced" | "gran_capitan" | "resource" | "enters" |
-"split" (20.5, Ferdinand's stack at Isabella's death)}]."""
+"returned" (9.1, a captive leader given back) | "split" (20.5, Ferdinand's stack at Isabella's death)}]."""
 from typing import List, Optional
 
 from ... import deck_engine as de
@@ -29,6 +29,7 @@ def _label(it: dict, what: str) -> str:
     return {"displaced": f"{what}, displaced from {frm} (12.5)", "gran_capitan": f"{what}, back from the Ottoman-Venetian War (20.9)",
             "resource": f"{what}, from the resource revealed (18.8)",
             "enters": f"{what}, who enters play (8.1)",
+            "returned": f"{what}, given back (9.1)",
             "split": f"{what}, Ferdinand's stack after Isabella's death (20.5)"}[it["why"]]
 
 

@@ -97,7 +97,7 @@ def test_algiers_regency_reserves_its_cp_for_naval_moves_and_piracy():
     port = FakeHands(gv)
     EV.on_play(port, "TM-033", "TM-033", "muslim")
     g = IMP.grants_of(port._gv["tm_impulse"], 1, "muslim")
-    assert g["only"] == ["naval_move", "piracy"] and g["piracy_no_markers"]
+    assert g["naval_keep"] == 6 and g["keep_for"] == ["naval_move", "piracy"] and g["piracy_no_markers"] and not g.get("only")
 
 
 def test_the_route_spends_nothing_for_a_free_naval_move(new_game, admin_api, db, monkeypatch):

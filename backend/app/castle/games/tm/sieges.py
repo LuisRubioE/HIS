@@ -215,8 +215,10 @@ def holds(gv: dict, sid: str, player: str) -> bool:
 
 def peace(gv: dict, turn: int, a: str, b: str) -> Tuple[dict, List[dict]]:
     """Two players no longer at war (20.4): with no "enemy land units in that space" (15) the sieges
-    of one against the other are over. The besiegers leave as from any siege that ends without a
-    battle (15.3); a power of theirs still at war with the space goes on besieging it."""
+    of one against the other are over. The besiegers are displaced, to the nearest fortified space of
+    theirs or a home key (12.5; the owner's ruling of 26 Dec 2026: not a retreat of 15.3); a power of
+    theirs still at war with the space goes on besieging it."""
+    from . import events as EV
     events = []
     board = E.board(gv, turn)
     for sid, siege in sorted(sieges(gv).items()):
@@ -230,15 +232,9 @@ def peace(gv: dict, turn: int, a: str, b: str) -> Tuple[dict, List[dict]]:
                 continue
             left = [q for q in x["powers"] if q not in go]
             gv = put(gv, sid, x["besieger"], dict(x, powers=left) if _units(gv, sid, left) else None)
-            if not retreat_spaces(gv, turn, sid, go):       # a peace kills nobody: displaced (12.5), the owner's to confirm
-                from . import events as EV
-                gv = copy.deepcopy(gv)
-                events.append({"space": mv.place_name(sid), "result": "peace", "besieger": x["besieger"],
-                               "displaced": EV.displace(gv, turn, sid, go)})
-                continue
-            gv, ev = _break(gv, turn, sid, dict(x, powers=go),
-                            {"space": mv.place_name(sid), "result": "peace", "besieger": x["besieger"]})
-            events.append(ev)
+            gv = copy.deepcopy(gv)
+            events.append({"space": mv.place_name(sid), "result": "peace", "besieger": x["besieger"],
+                           "displaced": EV.displace(gv, turn, sid, go)})
     return gv, events
 
 

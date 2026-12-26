@@ -324,6 +324,9 @@ def play_card(
         raise HTTPException(400, str(exc))
     if game.game_type_code == "tm" and inst.card and inst.card.card_natural_id in ("TM-058", "TM-060"):
         deck_engine.tm_gate_after_card(db, game)      # the moment before the impulse is over
+    if game.game_type_code == "tm":
+        from .headlines import resume as _hl_resume
+        _hl_resume(db, game)             # the card Tanto Monta gave back, played in the Headlines (10): the segment goes on
     if takeback is not None:
         from ..games.tm import undo as tm_undo
         new = (db.query(castle_models.CastleActionLog)
@@ -3307,7 +3310,7 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
              "overseas": deck_engine.tm_event_happened(db, game, "TM-028"),
              "sagres": bool(gv.get("tm_sagres_played")),      # its event, not the card spent for CP or discarded
              "pilot": deck_engine._tm_pilot_for(gv, turn) == player,
-             "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
+             "muslim_bonus": b.benefits("muslim", "ceuta") or bool(gv.get("gibraltar_before_zahara")),
              "canaries5": tm_exp.islands_of(gv, turn, player) >= 5,
              "mapping": int(_tm_imp_grants(gv, turn, player).get("mapping") or 0)}   # Sea Dog: +1 this impulse
     rng = deck_engine.rng_for(db, game)
@@ -3600,10 +3603,21 @@ def _tm_treaty_window(db, game, what: str) -> None:
         mine = imp.get("player") == "france" and not imp.get("done")
         if mine and imp.get("no_extend"):
             raise HTTPException(400, tm_imp.resource_barred(imp))
+        if mine and tm_imp.treaty_problem(st, turn):
+            raise HTTPException(400, tm_imp.treaty_problem(st, turn))
         if not mine and st.get("current") != "france":
             raise HTTPException(400, "In the Action Phase France signs it by extending its own impulse (21.7)")
     elif db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
+
+
+def _tm_treaty_signed(db, game, name: str) -> None:
+    """The treaty was France's extension of its impulse (11.0): no resource extends it too."""
+    from ..games.tm import impulses as tm_imp
+    gv = dict(game.game_variables or {})
+    if gv.get("tm_impulse"):
+        gv["tm_impulse"] = tm_imp.note_treaty(gv["tm_impulse"], game.current_turn or 1, name)
+        deck_engine._tm_save_gv(db, game, gv)
 
 
 class _BarcelonaIn(BaseModel):
@@ -3643,6 +3657,7 @@ def tm_barcelona(
         _tm_treaty_window(db, game, "The Treaty of Barcelona")
         new_gv = tm_ev.barcelona_apply(dict(gv), turn, rep, by_event=False)
         deck_engine._tm_save_gv(db, game, new_gv)
+        _tm_treaty_signed(db, game, "Barcelona")
     elif data.mode == "c":
         st = tm_spring.state(game)
         if not st or st.get("stage") not in ("naval", "troops") or tm_spring._current(st) != "france":
@@ -3741,6 +3756,7 @@ def tm_senlis(
         paid = {"how": data.pay, "card_name": inst.card.name}
     new_gv, rep = TR.senlis_sign(game.game_variables or {}, turn)
     deck_engine._tm_save_gv(db, game, new_gv)
+    _tm_treaty_signed(db, game, "Senlis")
     rep.update(paid=paid, removed=[deck_engine._tm_board_def()["spaces"].get(x, {}).get("name", x) for x in rep["removed"]])
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_senlis", rep)
     db.commit()
@@ -5109,13 +5125,21 @@ def tm_event_answer(
     if body.action == "skip" and not mod:
         # the audit: a player who skips keeps the event's benefit and avoids its cost
         raise HTTPException(403, "Only the moderator resolves an event by hand")
-    port = EventPort(db, game, current_user.id, current_user.display_name)
+    from ..games.tm.engagement_db import Paused
     by = tm_events.asks(pend)
     try:
         if body.action == "skip":
-            nxt = tm_events.skip(port, by, moderator=True)
+            nxt = tm_events.skip(EventPort(db, game, current_user.id, current_user.display_name), by, moderator=True)
         else:
-            nxt = tm_events.answer(port, by, body.answers, moderator=True)
+            _tm_held_card(game)
+            # a card played in this answer waits for a possible Witchcraft (TM-062); cancelled, the answer is "no"
+            no = {f["key"]: "no" for f in (pend.get("form") or {}).get("fields") or []
+                  if any(o.get("value") == "no" for o in f.get("options") or [])}
+            nxt = deck_engine.tm_play_window_card(db, game, {"call": "event", "by": by, "answers": body.answers, "decline": no},
+                                                  current_user.id, current_user.display_name)
+    except Paused:
+        db.commit()
+        return {"event": tm_events.pending(game.game_variables or {}), "paused": True}
     except tm_events.Refused as e:
         raise HTTPException(400, str(e))
     from .headlines import resume as _hl_resume
@@ -5333,7 +5357,7 @@ def tm_cartography(
     naval = _tm_nao_gate(db, game, current_user, p, [nid], data.zone) if nid else {}
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(p) or {}).get("tech")),
              "pilot": deck_engine._tm_pilot_for(gv, turn) == p,
-             "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
+             "muslim_bonus": b.benefits("muslim", "ceuta") or bool(gv.get("gibraltar_before_zahara")),
              "mapping": int(_tm_imp_grants(gv, turn, p).get("mapping") or 0)}
     rng = deck_engine.rng_for(db, game)
     try:

@@ -320,6 +320,7 @@ def apply(port, player: str, plan: dict, flags: Optional[dict] = None) -> dict:
     rep = {"player": player, "naos": [], "escorts": [], "fleets": [], "leaders": []}
     ms = E._ms(gv)
     loot = dict(gv.get(OP.LOOT_KEY) or {})
+    cargo, home = [], []
     # Naos
     staying = {}
     for x in opt["naos"]:
@@ -363,7 +364,14 @@ def apply(port, player: str, plan: dict, flags: Optional[dict] = None) -> dict:
                 if res == "damaged":
                     m["damaged"] = True
                 if c == "built":
-                    n = port.loot_home(player, int(cont)) if cont else 0
+                    # a damaged Nao brings one resource only (17.4): its owner says which (26 Dec 2026)
+                    ids = port.loot_ids(player, int(cont)) if cont else []
+                    n = len(ids)
+                    if m.get("damaged") and n > OP.capacity(True):
+                        n = OP.capacity(True)
+                        cargo.append((x["name"], int(cont)))
+                    elif n:
+                        home.append(int(cont))
                     loot.pop(nid, None)
                     m["space"] = XP.TURN_TRACK if n else XP.BUILT
                     row["resources"] = n
@@ -412,5 +420,11 @@ def apply(port, player: str, plan: dict, flags: Optional[dict] = None) -> dict:
         rep["leaders"].append({"name": x["name"], "to": mv.place_name(to) if to else None})
     gv["tm_markers"] = ms
     gv[OP.LOOT_KEY] = loot
+    if cargo:
+        from . import events as EV
+        EV.ask_cargo(gv, [{"player": player, "nao": name, "ids": port.loot_to_hand(player, c)} for name, c in cargo])
     port.save_gv(gv)
+    # after the save: a resource revealed may write VP, units or a +1 Card marker of its own (18.8)
+    for c in home:
+        port.loot_home(player, c, now=False)
     return rep

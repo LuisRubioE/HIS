@@ -432,12 +432,12 @@ class FPort:
     def roll(self, n, why=""):
         return [self.faces.pop(0) for _ in range(n)]
 
-    def loot_home(self, player, cont):
+    def loot_home(self, player, cont, now=True):
         self.home.append(cont)
         return 1
 
     def loot_ids(self, player, cont):
-        return []
+        return [cont]
 
     def discard_loot(self, ids):
         pass

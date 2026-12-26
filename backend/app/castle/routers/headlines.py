@@ -642,6 +642,9 @@ def submit(
             deck_type=inst.deck_type, card_type=inst.card.card_type, forced_espionage=forced == inst.id)
         if why:
             raise HTTPException(400, why)
+    if headline_inst.card.card_natural_id == "TM-124" and not _is_moderator(game, current_user):
+        from ..games.tm.events import ACTION_PHASE_ONLY
+        raise HTTPException(400, f"{headline_inst.card.name}: {ACTION_PHASE_ONLY}")
 
     if existing is not None:
         existing.headline_card_instance_id = headline_inst.id
@@ -785,7 +788,8 @@ def _headline_busy(game: castle_models.CastleGame, faction: str, cp_left_counts:
         return True
     from ..games.tm import impulses as _imp
     st, turn = gv.get("tm_impulse"), game.current_turn or 1
-    left = lambda who: bool(_imp.cp_left(st, turn, who) or _imp.free_moves(st, turn, who))
+    left = lambda who: bool(_imp.cp_left(st, turn, who) or _imp.free_moves(st, turn, who)
+                            or _imp.headline_new_card(st, turn, who))      # TM-005: play the card retrieved, or hold it
     other = deck_engine._tm_granted_player(game)
     if other and left(other):                # the CP the event gave another player (TM-033, TM-079): he ends them
         return True

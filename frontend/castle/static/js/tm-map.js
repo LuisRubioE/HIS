@@ -2781,7 +2781,8 @@ function renderEngage() {
       // more than one formation there (5.1): nothing chosen beforehand, and why
       ctl = `<div class="tmb-lbl">Who goes from ${ESC(placeName(pend.space))}</div>${picksEditor(pend.avail, 'eng', !pend.too_many)}
         ${pend.too_many ? `<div class="tmb-note">All together they are not one formation: ${ESC(pend.too_many)}</div>` : ''}
-        <div class="tmb-odds" data-odds></div>${btns(act('primary', 'intercept', 'Try to intercept'), act('secondary', 'decline', 'Do not intercept'))}`;
+        <div class="tmb-odds" data-odds></div>${btns(act('primary', 'intercept', 'Try to intercept'), act('secondary', 'decline', 'Do not intercept'))}
+        ${(pend.others || []).length ? `<div class="tmb-note">You choose the order of your attempts (13.2).</div>${btns(...pend.others.map(x => act('ghost', 'first', `First the units in ${ESC(placeName(x))}`, ` data-space="${ESC(x)}"`)))}` : ''}`;
     } else if (ask === 'avoid') {
       const can = (pend.destinations || []).length;
       ctl = can ? `<div class="tmb-lbl">Who leaves</div>${picksEditor(pend.avail, 'eng')}${destSel(pend.destinations, 'They go to')}<div class="tmb-odds" data-odds></div>`
@@ -3594,6 +3595,7 @@ function weddingTools(ro) {
       ? `<span class="text-xs">${atRisk.map(k => `${ESC(royalName(k))} (${!DEATH[k][t] ? 'dies' : DEATH[k][t][0] === DEATH[k][t][1] ? DEATH[k][t][0] : DEATH[k][t].join('–')})`).join(', ')}</span>
          ${!freeEdit() ? `<span class="text-muted text-xs">${deathDone ? 'rolled this turn' : 'CASTLE rolls as the phase ends'}</span>` : `<button class="btn-secondary btn-sm" data-bact="death" ${deathDone ? 'disabled' : ''}>${deathDone ? 'rolled this turn' : t >= 7 ? '✝ They die' : '🎲 Roll for them'}</button>`}`
       : '<span class="text-muted text-xs">nobody at risk this turn</span>'}</div>
+    ${royalAlive('john') && t <= 4 ? '<div class="tm-row text-xs text-muted">The table printed on the board says that John dies on 1–4 in Turn 4. CASTLE follows the rulebook (19.3): only on a 1.</div>' : ''}
     <div class="tm-row"><span class="tm-lbl">France isolated (19.2)</span><span class="text-xs">${houses.size} of 3 dynastic alliances${houses.size ? ` (${[...houses].map(h => HOUSE_NAME[h]).join(', ')})` : ''}</span>
       ${all3 && !ro ? `<button class="btn-secondary btn-sm" data-bact="isolated" ${w.isolated.includes(t) ? 'disabled' : ''}>${w.isolated.includes(t) ? 'awarded this turn' : '+1 VP to Spain'}</button>` : ''}</div></div>`;
 }
@@ -5143,6 +5145,8 @@ function renderImpulse() {
   const what = (e) => e.kind === 'winter' ? 'has 6 CP for naval moves and piracy in the Winter (Algiers Regency, 18.1)' : e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'granted' ? `spends the CP that “${ESC(e.card)}” gives` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
   const under = last && last.kind === 'granted' ? imps.filter(e => e.kind !== 'granted').slice(-1)[0] : null;    // whose event it was
   const inHeadline = !!last && (under || last).kind === 'headline';
+  // 21.7: a treaty is France's one extension of the impulse (both go in the same one), or a resource is
+  const mayTreaty = !(last && last.player === me && !last.done && (last.extensions || []).length);
   const extendable = !!last && !['pass', 'headline', 'granted', 'winter'].includes(last.kind) && !last.done && last.player === me && !last.no_extend;
   const sp = gv.tm_spring;
   if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }
@@ -5192,12 +5196,12 @@ function renderImpulse() {
   }
   // 21.7 Treaty of Senlis: France may sign it by extending its impulse
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
-  if (!ro && me === 'france' && S.ctx.senlis && !inHeadline && (extendable || (st.current === me && (last?.player !== me || last.done || last.kind === 'pass')))
+  if (!ro && me === 'france' && S.ctx.senlis && !inHeadline && mayTreaty && (extendable || (st.current === me && (last?.player !== me || last.done || last.kind === 'pass')))
       && !ffl.senlis && (S.game.current_turn || 1) >= 3
       && !warOn('war_burgundy') && !warOn('war_brittany')) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-senlis="1" title="21.7: France extends its impulse to sign it">✒ Sign the Treaty of Senlis…</button></div>`;
   }
-  if (!ro && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && !inHeadline && (extendable || (st.current === me && (last?.player !== me || last.done || last.kind === 'pass')))) {
+  if (!ro && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && !inHeadline && mayTreaty && (extendable || (st.current === me && (last?.player !== me || last.done || last.kind === 'pass')))) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-barcelona="1" title="21.7 (a): France extends its impulse to sign it">✒ Sign the Treaty of Barcelona…</button></div>`;
   }
   bar.hidden = false;

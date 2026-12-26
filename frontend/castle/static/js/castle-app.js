@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=139';
-import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=182';
+import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=183';
 import { renderIeMap, ieBusy } from './ie-map.js?v=35';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -2191,7 +2191,8 @@ async function _tmEndImpulse(game) {
       if (o.ok && (o.mesta || {}).ok) other.push({ label: 'Extend: the extra Mesta roll', value: 'special', why: 'take the extra Mesta roll, with your militias in Brittany (20.9)' });
     } catch (_) { /* nothing offered */ }
   }
-  if (activeFaction === 'france' && !granted && !last.no_extend) {
+  // one extension an impulse: the treaties (both, if he likes) or a resource
+  if (activeFaction === 'france' && !granted && !last.no_extend && !(last.extensions || []).length) {
     if (_tmSenlisOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Senlis', value: 'senlis', why: 'sign the Treaty of Senlis (21.7)' });
     if (_tmBarcelonaOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Barcelona', value: 'barcelona', why: 'sign the Treaty of Barcelona (21.7)' });
   }
@@ -11371,7 +11372,7 @@ function _formatLogEntryText(e) {
     case 'tm_dipl_started': return `⚖️ Diplomacy Phase, Turn ${d.turn}: the negotiations are over; now the Ransom Segment${d.captives ? ` (${d.captives} leader${d.captives === 1 ? '' : 's'} captive)` : ''}, then the declarations of war`;
     case 'tm_dipl_war_started': return `⚔️ War Segment (9.4): declarations of war, in impulse order`;
     case 'tm_dipl_done': return `⚖️ Ransom and War Segments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Headline Phase opens`;
-    case 'tm_ransom_paid': return `💰 ${f(d.faction)} ransoms <strong>${esc(d.leader)}</strong> from ${f(d.captor)} with ${d.type === 'card' ? `the card ${esc(d.card || '')}` : 'a resource (taken at random)'}; he goes to ${esc(d.space || '?')}`;
+    case 'tm_ransom_paid': return `💰 ${f(d.faction)} ransoms <strong>${esc(d.leader)}</strong> from ${f(d.captor)} with ${d.type === 'card' ? (d.card ? `the card ${esc(d.card)}` : 'a card') : 'a resource (taken at random)'}; he goes to ${esc(d.space || '?')}`;
     case 'tm_ransom_declined': return `${f(d.faction)} leaves <strong>${esc(d.leader)}</strong> captive`;
     case 'tm_leader_released': return `🕊 ${f(d.faction)} releases <strong>${esc(d.leader)}</strong> (agreed); he goes to ${esc(d.space || '?')}`;
     case 'tm_captive_roll': return `🎲 ${f(d.faction)}, captive ${esc(d.leader)}: ${d.die} + ${d.battle} = ${d.total} → ${d.ok ? 'extra benefit' : 'nothing'}${d.last ? ' (Victory Phase of the last turn, 9.3)' : ''}`;
@@ -11380,7 +11381,7 @@ function _formatLogEntryText(e) {
     case 'tm_vp_atlantic': return `⭐ Portugal holds every port from Tangier to Agadir (Turn ${d.turn}): Atlantic Coast Supremacy, +3 VP until a peace with the Muslim (22.3)`;
     case 'tm_vp_atlantic_lost': return `⭐ Portugal and the Muslim are at peace again: Atlantic Coast Supremacy lost, −3 VP (22.3)`;
     case 'tm_rome_conquered': return `🏛 ${f(d.by)} takes <strong>Rome</strong> while at war with the Papacy (21.7): the Papacy becomes its ally after the Succession steps${Object.keys(d.papal_vp || {}).length ? `; ${Object.entries(d.papal_vp).map(([q, n]) => `${f(q)} +${n} VP for giving back Rome or Ravenna`).join(', ')}` : ''}${(d.displaced || []).length ? `; displaced: ${esc(d.displaced.map(x => typeof x === 'string' ? x : (x.text || x.space || '')).join(', '))}` : ''}`;
-    case 'tm_rome_muslim': return `☪ The Muslim takes <strong>Rome</strong> (21.7, 20.2): every Christian power is at war, for good, with both Muslim powers; every minor power's diplomatic status is checked, in random order${d.exile ? `; ${f(d.exile)} is the Papacy's ally in exile` : ''}`;
+    case 'tm_rome_muslim': return `☪ The Muslim takes <strong>Rome</strong>${d.again ? ' again' : ''} (21.7, 20.2): every Christian power is at war, for good, with both Muslim powers; every minor power's diplomatic status is checked, in random order${d.exile ? `; ${f(d.exile)} is the Papacy's ally in exile` : ''}${(d.displaced || []).length ? `; allies until now, their units part ways: ${esc(d.displaced.join('; '))}` : ''}`;
     case 'tm_alcacovas_signed': {
       const parts = ['the war between Portugal and Spain is over (peace binding this turn and the next; the War at Sea goes on as long)'];
       if ((d.displaced || []).length) parts.push(`Portugal and the Beltranejos part ways, units displaced: ${esc(d.displaced.join('; '))}`);
@@ -11933,6 +11934,7 @@ function _formatLogEntryText(e) {
       const why = d.result === 'peace' ? `The siege of ${d.space} ends with the peace (20.4)`
         : d.leaders ? `The siege of ${d.space} is lifted: ${P} has only leaders left there`
         : `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside)`;
+      if (d.displaced && d.result === 'peace') return `${why}: ${P}'s stack is displaced: ${d.displaced.map(esc).join('; ')} (12.5)`;
       if (d.displaced) return `${why}: with no legal retreat, ${P}'s stack is displaced: ${d.displaced.map(esc).join('; ')} (12.5)`;
       return `${why}: ${P} `
         + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`) + ' (15.3)';
@@ -11947,7 +11949,7 @@ function _formatLogEntryText(e) {
     case 'tm_assault_result': return d.success
       ? `${d.no_control ? `${d.place}: the defenders are eliminated, but nobody takes control (${d.no_control})` : `${d.place} is taken: ${d.control} gains control`}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${(d.removed || []).length ? `; removed: ${d.removed.join(', ')}` : ''}${(d.turn_track || []).length ? `; to the Turn Track: ${d.turn_track.join(', ')}` : ''}`
       : `The assault on ${d.place} fails${d.displaced && Object.keys(d.displaced).length ? `; leaders displaced: ${Object.entries(d.displaced).map(([l, p]) => `${l} → ${p}`).join(', ')}` : ''}`;
-    case 'tm_assault_alhambra': return `The Alhambra of Granada: the attacker rerolls with three fewer dice: ${(d.dice || []).join(' ') || 'no dice'} → ${d.hits} hit${d.hits === 1 ? '' : 's'} (was ${d.before})`;
+    case 'tm_assault_alhambra': return `The Alhambra of Granada: the attacker rerolls with three fewer dice: ${(d.dice || []).join(' ') || (d.siege ? '—' : 'no dice')}${(d.siege || []).length ? ` · Master of Siege Artillery (3-6): ${d.siege.join(' ')}` : ''} → ${d.hits} hit${d.hits === 1 ? '' : 's'} (was ${d.before})`;
     case 'tm_assault_siege_master': return `Master of Siege Artillery: ${(d.dice || []).join(' ')} → +${d.added} hits (3-6)`;
     case 'tm_battle_independents_hold':
       return `🛡 The independents hold ${esc(d.place || '')}: in an unfortified space they never retreat; not eliminated, the attacker retreats (21.8)`;
@@ -13837,7 +13839,9 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
   } else if (waiting) {
     // 10: the executed headline is an impulse: its CP spent with the action menu on the map
     action = (waiting === meFac || isMod)
-      ? `<div style="margin-top:.5rem" class="text-xs">Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map, then end it.
+      ? `<div style="margin-top:.5rem" class="text-xs">${(lastImp.grants || {}).new_card && !lastImp.bonus_taken
+          ? 'You may play now the card you took back, from your hand, or hold it and end the impulse.'
+          : 'Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map, then end it.'}
           <div style="margin-top:.3rem"><button class="btn-primary btn-sm" id="headlines-end-impulse-btn">End the headline impulse</button></div>
           <p class="error-msg" id="headlines-end-error"></p></div>`
       : `<p class="text-muted text-xs" style="margin-top:.5rem">${_facLabel(waiting)} is spending the CP of their headline…</p>`;
@@ -13906,7 +13910,9 @@ async function openHeadlinesSubmitModal(game, phase) {
   const mainCards = (hand || []).filter(i =>
     i.deck_type === 'main' && (i.state === 'in_hand' || i.state === 'headlines_committed')
   );
-  const headlineOptions = mainCards.filter(i => _HEADLINE_ALLOWED_TYPES.has(_cardTypeOf(i.card)));
+  // TM-124: "An Action Phase only event"
+  const headlineOptions = mainCards.filter(i => _HEADLINE_ALLOWED_TYPES.has(_cardTypeOf(i.card))
+    && !(game.game_type_code === 'tm' && i.card.card_natural_id === 'TM-124'));
   const supportOptions  = mainCards.filter(i => _SUPPORT_ALLOWED_TYPES.has(_cardTypeOf(i.card)));
 
   if (headlineOptions.length === 0 || supportOptions.length === 0) {
@@ -14903,7 +14909,7 @@ async function _tmTermsBuilder(game, box, me, to) {
       const k = kind.value;
       fields.innerHTML = k === 'peace' ? `<select class="dt-pair">${pairOpts(o.peace)}</select>`
         : k === 'alliance' ? `<select class="dt-pair">${pairOpts(o.alliance)}</select>`
-        : (k === 'leader' || k === 'no_roll') ? `<select class="dt-leader">${o.captives.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (held by ${esc(nm(c.captor))})</option>`).join('')}</select>${k === 'leader' ? ' to <select class="dt-home"></select>' : ''}`
+        : (k === 'leader' || k === 'no_roll') ? `<select class="dt-leader">${o.captives.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (held by ${esc(nm(c.captor))})</option>`).join('')}</select>${k === 'leader' ? ' <span class="text-xs text-muted">his owner chooses where he returns once the deal is closed (9.1)</span>' : ''}`
         : k === 'influence' ? `<select class="dt-dir">${dirOpts}</select> <select class="dt-minor">${o.minors.map(m => `<option value="${esc(m)}">${esc(nm(m))}</option>`).join('')}</select> <select class="dt-n"><option>1</option><option>2</option></select>`
         : k === 'loan' ? `<select class="dt-fleet">${o.fleets.map((x, i) => `<option value="${i}">${esc(nm(x.power))}: ${x.n} in ${esc(x.name)}</option>`).join('')}</select> to <select class="dt-recv"></select> <select class="dt-n"></select>`
         : k === 'space' ? `<select class="dt-space">${o.spaces.map((x, i) => `<option value="${i}">${esc(x.name)}: ${esc(nm(x.from))} to ${esc(nm(x.to))}</option>`).join('')}</select>`
@@ -14918,11 +14924,6 @@ async function _tmTermsBuilder(game, box, me, to) {
           fields.querySelector('.dt-recv').innerHTML = opt(f.to.map(p => ({ value: p })), x => nm(x.value));
           fields.querySelector('.dt-n').innerHTML = Array.from({ length: f.n }, (_, i) => `<option>${i + 1}</option>`).join(''); };
         fields.querySelector('.dt-fleet').addEventListener('change', sync); sync();
-      }
-      if (k === 'leader') {                       // 9.1: a home key if possible; which one is agreed here
-        const sync = () => { fields.querySelector('.dt-home').innerHTML = opt((((o.captives.find(c => c.id === fields.querySelector('.dt-leader').value) || {}).spaces) || [])
-          .map(x => ({ value: x.id, name: x.name })), x => x.name) || '<option value="">(no space for him: the Turn Track)</option>'; };
-        fields.querySelector('.dt-leader').addEventListener('change', sync); sync();
       }
       if (k === 'militia') {
         const sync = () => { const g = fields.querySelector('.dt-giver').value;
@@ -14942,7 +14943,7 @@ async function _tmTermsBuilder(game, box, me, to) {
       const back = v('.dt-dir') === 'them', from = back ? to : me, dest = back ? me : to;
       let t;
       if (k === 'peace' || k === 'alliance') { const [a, b] = (v('.dt-pair') || '').split('|'); t = { kind: k, a, b }; }
-      else if (k === 'leader' || k === 'no_roll') t = Object.assign({ kind: k, id: v('.dt-leader') }, v('.dt-home') ? { space: v('.dt-home') } : {});
+      else if (k === 'leader' || k === 'no_roll') t = { kind: k, id: v('.dt-leader') };
       else if (k === 'influence') t = { kind: k, from, to: dest, minor: v('.dt-minor'), n: +v('.dt-n') };
       else if (k === 'loan') { const f = o.fleets[+v('.dt-fleet')]; if (!f || !v('.dt-recv')) return; t = { kind: k, from: f.power, to: v('.dt-recv'), space: f.space, name: f.name, n: +v('.dt-n') }; }
       else if (k === 'space') { const x = o.spaces[+v('.dt-space')]; if (!x) return; t = { kind: k, id: x.id, from: x.from, to: x.to, name: x.name }; }

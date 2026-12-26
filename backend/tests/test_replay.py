@@ -66,8 +66,11 @@ def _play_a_bit(code, g, admin_api, player_api, db):
     admin_api("POST", f"/games/{gid}/admin/reshuffle", params={"faction": "moderator"})
     hand = player_api("p2")("GET", f"/games/{gid}/hand", params={"faction": FACTIONS[code][1]}).json()
     if hand:
-        player_api("p2")("POST", f"/games/{gid}/cards/{hand[0]['id']}/discard-hand",
-                         params={"faction": FACTIONS[code][1]})
+        if code == "tm":        # no player discards by himself (26 Dec 2026): the moderator moves the card
+            admin_api("POST", f"/games/{gid}/admin/move-card", json={"instance_id": hand[0]["id"], "target_state": "discarded"},
+                      params={"faction": "moderator"})
+        else:
+            player_api("p2")("POST", f"/games/{gid}/cards/{hand[0]['id']}/discard-hand", params={"faction": FACTIONS[code][1]})
     admin_api("POST", f"/games/{gid}/dice", json={"sides": 20, "count": 2})
 
 

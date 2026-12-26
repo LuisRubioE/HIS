@@ -166,6 +166,7 @@ def test_the_power_in_the_canaries_receives_the_6_cp():
     assert p["asks"] == "spain"
     reg = next(o["value"] for o in _field_of(p, "u0")["options"] if o["value"] == "reg|lanzarote")
     EV.answer(port, "spain", {"u0": reg, "u1": reg, "u2": reg})
+    EV.answer(port, "spain", {"q0": "castile", "q1": "castile", "q2": "castile"})
     assert _n(port, "lanzarote", "castile") >= 3 and port.cps == [("france", 4)]
 
 

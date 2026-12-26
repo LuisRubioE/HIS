@@ -165,7 +165,9 @@ def _home_spaces0(gv, turn, player, ports=False) -> List[tuple]:
             continue
         home = c if c in homes else homes[0]
         if _enemy_in(gv, s, player) or _status(gv, s, "unrest") or _status(gv, s, "plague") \
-                or (player != "muslim" and s in E.uprising_spaces(gv)):
+                or ((player != "muslim" or home == "nasrid") and s in E.uprising_spaces(gv)):
+            # the marker gives the Nasrid the space "but not the home space property" (20.1's example;
+            # the owner's ruling of 26 Dec 2026), Zahara included
             continue
         if ports and not sp.get("ports"):
             continue
@@ -841,7 +843,7 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
         wet = IMP.rains_bar(st, turn, player, key)
         if wet:
             row["why_not"] = wet
-        elif not row.get("why_not") and not row.get("free") and key not in IMP.GUANCHE_ACTS:   # those may be the Guanches'
+        elif not row.get("why_not") and not row.get("free") and (key not in IMP.GUANCHE_ACTS or grants.get("naval_keep")):   # those may be the Guanches'
             kept = IMP.guanche_refusal(st, turn, player, key, row["cost"])
             if kept:
                 row["why_not"] = kept
@@ -858,6 +860,8 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                      "piracy places no marker and ignores those already there; each zone once")
     if grants.get("nao_settlement"):
         notes.append("a Nao may go straight into one of your settlements")
+    if grants.get("naval_keep"):
+        notes.append(f"{grants['naval_keep']} of the CP only for naval moves and piracy ({grants.get('only_label') or 'the event'})")
     if grants.get("guanche_cp"):
         notes.append(f"{grants['guanche_cp']} of the CP only for building, moving or assaulting with Guanche units")
     if grants.get("no_resource"):

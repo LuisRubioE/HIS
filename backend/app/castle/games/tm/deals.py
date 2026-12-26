@@ -101,6 +101,8 @@ def _leader(gv: dict, lid: str):
 def leader_spaces(gv: dict, turn: int, power: str) -> list:
     """Where a returned leader may go (9.1): a home key if possible, if not a
     friendly home fortress or strategic space."""
+    if power == "nasrid" and (gv or {}).get("nasrids_surrender"):      # 22.1: Boabdil goes to North Africa
+        power = "north_africa"
     keys = [k for k in DIP.home_keys(gv, turn, power)
             if DIP._board(gv, turn).controller(k) == power]
     if keys:
@@ -233,7 +235,10 @@ def _check_one(gv: dict, turn: int, frm: str, to: str, t: dict, book: dict) -> N
         opts = leader_spaces(gv, turn, L.get("power"))
         if t.get("space") and t["space"] not in opts:
             raise Refused(f"{L.get('name')}: a home key of his power, or a friendly home fortress or strategic space")
-        gv.update(DIP._place_leader(gv, t["id"], t.get("space") or (opts[0] if opts else None)))
+        where = t.get("space") or (opts[0] if opts else None)      # a space: a proposal of before 26 Dec 2026
+        gv.update(DIP._place_leader(gv, t["id"], where))
+        from . import placement as PL
+        PL.ask(gv, owner, L.get("power"), None, where, opts, leaders=[t["id"]], why="returned")      # his owner chooses
         return
     if k in ("cards", "resources"):
         f, r, n = t.get("from"), t.get("to"), t.get("n", 0)
@@ -438,6 +443,10 @@ def yield_problem(gv: dict, turn: int, sid: str, f: str, r: str) -> Optional[str
             _pl(MN.minor_state(gv, minor, d["powers"]).get("control") or "")
         ally = ally if ally in PLAYERS else None
     pair = {_pl(f), _pl(r)}
+    from .papal_front import may_control
+    if not may_control(gv, _pl(r), sid):
+        # the Papacy's own rule rules (point 4 of its addendum): the owner's ruling of 26 Dec 2026
+        return f"{_place(sid)} goes only to a power at war with the Papacy (21.7)"
     if r in homes or (r == "spain" and homes & set(SPANISH_CROWNS)):
         return None                                                   # a) back home
     if minor and ally == _pl(r):
