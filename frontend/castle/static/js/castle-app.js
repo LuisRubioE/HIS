@@ -1475,7 +1475,7 @@ async function _tmRenderWinter(box, game) {
     body: () => '<div class="tm-repl"></div>' });
   auto({ id: 'morisco', rule: '18.6', title: 'Morisco Uprising effects', when: 'when every land unit is home and the new units are placed' });
   you({ id: 'fleet', rule: '18.7', title: 'Naos and naval squadrons', kinds: ['fleet'], who: 'Every player, on the map' });
-  mixed({ id: 'res', rule: '18.8', title: 'Resources and trade', when: 'when every player has finished step 10', kinds: ['naval', 'caravan_send', 'caravan', 'trade'],
+  mixed({ id: 'res', rule: '18.8', title: 'Resources and trade', when: `when every player has finished step ${S.length}`, kinds: ['naval', 'caravan_send', 'caravan', 'trade'],
     who: 'CASTLE rolls everything; a player chooses only with a fortress in the zone, two caravans needing the same port, or 9+ on a blocked caravan',
     extra: () => kit.pilotBox + (isMod && !r.auto_res && players.includes('france')
       ? `<div class="text-xs" style="margin-top:.3rem">France, North Sea trade improvements (counted after the Treaty of Étaples; a correction by hand, moderator only): <input type="number" min="0" max="4" value="${r.ns_improvements || 0}" id="tm-ns-impr" style="width:3.2rem"> <button class="btn-ghost btn-sm" id="tm-ns-save">Save</button></div>`

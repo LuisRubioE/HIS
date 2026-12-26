@@ -685,3 +685,59 @@ def test_rula6_the_owner_chooses_among_the_best_home_spaces(table):
     r = t.call("spain", "POST", "/tm/event", {"action": "answer", "answers": ans})
     assert r.status_code == 200, r.text
     assert t.at("gran_capitan") == "valladolid"
+
+
+# ── RULD-4: the card taken by piracy waits for a future impulse (16.4) ───────
+
+def test_ruld4_the_card_taken_by_piracy_is_not_played_in_the_same_impulse(table):
+    from app.castle.games.tm import piracy as P
+    from app.castle.games.tm.engagement_db import DbPort
+    from app.castle.schemas import _scrub_game_variables
+    t = table([SHIP("alboran", "north_africa", "C")], clear=NO_SHIPS)
+    impulse(t, "muslim")
+    t.db.query(cm.CastleGameCardInstance).filter_by(game_id=t.gid).delete()                    # only this card in the hands
+    cid = card(t, "TM-045", "Arquebusiers", holder="spain", card_type="combat")
+    port = DbPort(t.db, t.game, None, "x")
+    st = {"id": 1, "kind": "piracy", "step": "p_awards", "to": "alboran", "mover": "muslim", "target": "spain", "turn": 1, "waiting": [], "pending": None}
+    port.save_gv(dict(port.gv(), tm_engagement=st))
+    P._award(port, st, {"card": 1}, None)
+    t.db.commit()
+    assert E.stolen(t.gv, 1) == [cid] and "tm_stolen_cards" not in _scrub_game_variables(t.gv)
+    assert not DbPort(t.db, t.game, None, "x").holds("muslim", "TM-045")
+    r = t.call("muslim", "POST", f"/cards/{cid}/play", {"play_type": "ops"})
+    assert r.status_code == 400 and "16.4" in r.text, r.text
+    me = next(p for p in t.game.players if p.faction == "muslim")
+    assert "16.4" in de.tm_hand_options(t.db, t.game, me, [t.db.get(cm.CastleGameCardInstance, cid)])[cid]["event"]
+    impulse(t, "spain")                                                  # a future impulse
+    assert DbPort(t.db, t.game, None, "x").holds("muslim", "TM-045")
+
+
+# ── EV6-12, PAGE-7 ───────────────────────────────────────────────────────────
+
+def test_ev6_12_a_voyage_founds_nothing_without_a_settlement_counter(table):
+    from app.castle.games.tm import events as EV, founding as FD
+    from app.castle.games.tm import moves as mv
+    from app.castle.games.tm.events_db import EventPort
+    full = [x["id"] for x in mv.raw()["settlements"] if str(x.get("ocean")) != "5" and (de.TM_COLONIES.get(x["id"]) or {}).get("type") != "caravan"]
+    cols = {n: {"owner": "portugal", "ocean": "1"} for n in full[:FD.COUNTERS["portugal"]]}
+    free = {"goa": {"owner": None, "ocean": "ocean_5"}}
+    begin, finish = EV._voyage_begin("TM-126")
+    nao = NAO(_nao_of("portugal"), "built_naos")
+    t = table([nao], turn=4, colonies=dict(cols, **free))
+    assert FD.counters_left(t.gv, 4, "portugal") == 0
+    assert begin(EventPort(t.db, t.game, None, "x"), "portugal") is None
+    assert "no settlement counter left" in _logs(t, "tm_event")[-1]["note"]
+    p = {"form": {"fields": [EV._pick("nao", "", [nao["id"]]), EV._pick("spot", "", ["goa"])]}}
+    assert finish(EventPort(t.db, t.game, None, "x"), "portugal", p, {"nao": nao["id"], "spot": "goa"}) is None
+    assert t.gv["colonies"]["goa"]["owner"] is None
+    cols.popitem()
+    t.put({"colonies": dict(cols, **free)})
+    assert begin(EventPort(t.db, t.game, None, "x"), "portugal")["fields"]
+
+
+def test_page7_the_resources_step_waits_for_the_ships_step_by_its_own_number():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[2] / "frontend/castle/static/js/castle-app.js").read_text(encoding="utf-8")
+    fleet, res = js.index("you({ id: 'fleet'"), js.index("mixed({ id: 'res'")
+    assert "S.push" not in js[fleet:res] and js[fleet:res].count("({ id:") == 1        # the step just before: S.length is its number
+    assert "every player has finished step ${S.length}" in js[res:res + 300]

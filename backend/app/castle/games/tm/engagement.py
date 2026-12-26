@@ -351,6 +351,24 @@ def note_tried(gv: dict, turn, sid: str, picks: list, key: str = "tm_tried") -> 
     return dict(gv, **{key: {"at": at, "units": units, "leaders": leaders}})
 
 
+# 16.4: the card a pirate draws from a hand "cannot be played until a future impulse": its instance id,
+# with the impulse (game_variables.tm_stolen_cards, private: it would tell which card it is).
+STOLEN = "tm_stolen_cards"
+STOLEN_TEXT = "Taken by piracy in this impulse: it may not be played until a future one (16.4)"
+
+
+def note_stolen(gv: dict, turn, inst_id: int) -> dict:
+    at = _impulse_at(gv, turn)
+    if at is None:
+        return gv
+    return dict(gv, **{STOLEN: {"at": at, "ids": stolen(gv, turn) + [inst_id]}})
+
+
+def stolen(gv, turn) -> List[int]:
+    """The cards taken by piracy in the impulse going on."""
+    return list(_tried(gv, turn, STOLEN).get("ids") or [])
+
+
 # Torrential Rains (TM-059): "For the rest of the impulse, no land unit of that player may move more
 # than 1 space": the units that have moved theirs, kept in the same way (game_variables.tm_wet).
 WET = "tm_wet"

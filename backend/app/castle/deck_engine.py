@@ -12386,15 +12386,19 @@ def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleG
     response card, in a moment open for it). Read only; the server enforces the same."""
     if game.game_type_code != "tm" or game.status != "active":
         return {}
-    from .games.tm import impulses as _imp
+    from .games.tm import engagement as _eng, impulses as _imp
     gv = game.game_variables or {}
     turn = game.current_turn or 1
     action = _tm_in_action_phase(db, game)
     g = tm_gate(gv, turn) if action else None
+    taken = _eng.stolen(gv, turn)
     out: Dict[int, dict] = {}
     for inst in insts:
         card = inst.card
         if card is None:
+            continue
+        if inst.id in taken:
+            out[inst.id] = {"ops": _eng.STOLEN_TEXT, "event": _eng.STOLEN_TEXT}
             continue
         nid = card.card_natural_id
         ops = tm_play_problem(db, game, player, card, inst.deck_type, "ops")

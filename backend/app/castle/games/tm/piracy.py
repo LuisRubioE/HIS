@@ -572,7 +572,9 @@ def _award(port, st: dict, choice: Dict[str, int], ships: Optional[list]) -> dic
     port.save_gv(dict(gv, tm_engagement=st))
     if choice.get("card"):
         for _ in range(choice["card"]):
-            if port.steal_card(st.get("target_player") or target_player(target), player):
+            got = port.steal_card(st.get("target_player") or target_player(target), player)
+            if got and got is not True:
+                port.save_gv(E.note_stolen(port.gv(), st["turn"], got))
                 done.append("a card drawn at random from the hand (it may not be played this impulse)")
     port.log("tm_piracy_awards", {"id": st["id"], "player": player, "target": target, "target_name": mv.power_name(target),
                                   "awards": done})

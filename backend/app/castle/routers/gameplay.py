@@ -285,7 +285,9 @@ def play_card(
 
     # TM 11.0 enforced: a card only in the Action Phase and in its player's own impulse
     if game.game_type_code == "tm" and inst.state == "in_hand" and _tm_enforced(game, current_user):
-        why = deck_engine.tm_play_problem(db, game, player, inst.card, inst.deck_type, data.play_type)
+        from ..games.tm import engagement as tm_eng
+        why = tm_eng.STOLEN_TEXT if inst.id in tm_eng.stolen(game.game_variables, game.current_turn or 1) \
+            else deck_engine.tm_play_problem(db, game, player, inst.card, inst.deck_type, data.play_type)
         if why:
             raise HTTPException(400, why)
 
