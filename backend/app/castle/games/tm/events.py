@@ -1001,7 +1001,8 @@ def _miscue_options(gv, player) -> list:
     opts = []
     n = sum(lv for _m, _q, lv in _miscue_rivals(gv, player))
     if n:
-        opts.append({"value": "reduce", "label": f"Reduce other major powers' influence by {min(4, n)} level{'s' if n > 1 else ''} in any combination"})
+        opts.append({"value": "reduce", "label": "Reduce other major powers' influence by 4 levels in any combination"
+                     if n >= 4 else "Reduce other major powers' influence to 0 (fewer than 4 levels in all)"})
     if _allied(gv, [m for m in MN.MINORS if m != "papacy"]):
         opts.append({"value": "deact", "label": "Deactivate a minor power (not the Papacy)"})
     return opts
@@ -1364,7 +1365,7 @@ REGISTRY.update({
     "TM-082": _e("auto", "Either option: Florence's influence and the optional check, or (Turns 1-2) France's VP and the four minors deactivated and reset."),
     "TM-089": _e("auto", "Either option (the Papacy's influence and the Roman Curia check, or its deactivation); the markers back to their "
                          "boxes; after the check, the winner's two influence moves (the Muslim's while Rome is his)."),
-    "TM-109": _e("auto", "Venice's influence (2 with the Papacy as ally or Rome), the optional check and, if won, two markers back on other Italian minors."),
+    "TM-109": _e("auto", "Venice's influence (2 with the Papacy as ally or Rome), the optional check and, if Venice becomes yours or you deactivate it, two markers back on other Italian minors."),
     "TM-122": _e("auto", "Navarre's influence (2 for Spain with Julius II) and the optional status check."),
     "TM-128": _e("auto", "Either option: four levels off the other powers' influence, or a minor deactivated."),
     "TM-124": _e("partial", "+1 influence on the Italian minor the player chooses; the 3 CP.", "The free declaration of war."),
@@ -1523,8 +1524,8 @@ def _tribute_unrest(port, player, p, answers):
 def _missive(port, player):
     port.log("tm_event", {"nid": "TM-083", "player": player, "drawn": _draw(port, player, "main", 2),
                           "resources": _draw(port, player, "naval")})
-    if not getattr(port, "hand_cards", None):
-        return None
+    if not any(not c.get("home") and c.get("nid") != "TM-130" for c in getattr(port, "hand_cards", lambda f: [])(player)):
+        return None                                        # no card to give away
     others = [q for q in getattr(port, "players", lambda: list(PLAYERS))() if q != player]
     return _form("Missive between Kings", [_hand_pick("card", "Give this card", player, exclude=("home", "bull")),
                                            _pick("to", "To", [{"value": q, "label": PNAME[q]} for q in others])])
@@ -2501,7 +2502,7 @@ def _units_card(nid, title, opts, plans):
                 check_fn([v.split("|")[0] for v in picks])
             for box, room in _fw_room(gv).items():
                 if sum(1 for v in picks if v.split("|")[1] == box) > room:
-                    raise Refused(f"{mv.place_name(box)}: room for {room} more unit{'s' if room != 1 else ''} on the card, no more (20.9)")
+                    raise Refused(f"{mv.place_name(box)}: units the card still takes: {max(0, room)} (20.9)")
             units = _place(port, gv, power, p, answers, n)
             rep = {"nid": nid, "player": player, "units": units}
             if "house" in [f["key"] for f in p["form"]["fields"]]:
@@ -2602,7 +2603,7 @@ def _evmove_step(port, player, p, answers):
         odd = [f"{r['label']} {', '.join(map(str, r['options']))}" for r in f["classes"]
                if r["options"] != list(range(1, r["avail"] + 1))]      # 5.3: what the counters allow
         return _form(title, fields, text="A single-leader formation (5.1): the command rating of one leader, one more "
-                                         "if cavalry goes; other leaders may go with him but add no units; without a leader, 4 units."
+                                         "if cavalry goes; other leaders may go along but add no units; without a leader, 4 units."
                                          + (f" The counters split only as: {'; '.join(odd)}." if odd else "")) \
             | {"data": {"step": "mv_units", "power": power, "origin": origin}}
     if step == "mv_units":
@@ -2741,7 +2742,7 @@ _b9, _f9 = _units_card("TM-009", "Council of the Principality", [("a", "If Catal
 
 def _tlemcen_b(port, player, p, gv):
     if not home_spaces(gv, port.turn(), "north_africa", "muslim"):
-        return _tlemcen_resource(port, player, [], NO_SPACE)       # no space for them: the rest of the card goes on
+        return _tlemcen_resource(port, player, None)       # no space for them: the rest of the card goes on
     return _form("Barbary Pirates of Tlemcen", [
         _pick("mix", "Add", [{"value": "reg", "label": "2 regulars"}, {"value": "mil", "label": "3 militia"}])]) | {"data": {"step": "tlemcen_mix"}}
 
@@ -2753,7 +2754,7 @@ def _tlemcen_step(port, player, p, answers):
         mix = _chosen(answers, _field(p, "mix"))[0]
         sp = home_spaces(gv, port.turn(), "north_africa", "muslim")
         if not sp:                                         # shut since the question was put
-            return _tlemcen_resource(port, player, [], NO_SPACE)
+            return _tlemcen_resource(port, player, None)
         return _form("Barbary Pirates of Tlemcen", _slots([(f"{KIND[mix].capitalize()} {i}", [mix]) for i in range(1, 3 if mix == "reg" else 4)], sp)) \
             | {"data": {"step": "tlemcen_units"}}
     if p["data"]["step"] == "tlemcen_units":
@@ -2768,18 +2769,20 @@ def _tlemcen_step(port, player, p, answers):
     return _tlemcen_resource(port, player, units)
 
 
-def _tlemcen_resource(port, player, units: list, why: str = ""):
-    """"Take the Tlemcen caravan resource directly to your Player Card and fill its space"."""
-    rep = {"nid": "TM-012", "player": player, "units": units}
+def _tlemcen_resource(port, player, units: Optional[list]):
+    """"Take the Tlemcen caravan resource directly to your Player Card and fill its space". units: None
+    when there was no space for any."""
+    if units is None:
+        port.log("tm_event", {"nid": "TM-012", "player": player, "note": NO_SPACE})
+    rep = {"nid": "TM-012", "player": player, "units": units or []}
     col = (port.gv().get("colonies") or {}).get("tlemcen") or {}
     if col.get("resource_id") and getattr(port, "colony_take", None):
         port.colony_take("tlemcen", "in_hand", "muslim", "Barbary Pirates of Tlemcen")
         rep["resources"] = 1
-        note = "the Tlemcen caravan resource to the Muslim's card" + \
+        rep["note"] = "the Tlemcen caravan resource to the Muslim's card" + \
             (", and a new one in its space" if getattr(port, "colony_refill", lambda n: False)("tlemcen") else "")
     else:
-        note = "no caravan resource in Tlemcen to take"
-    rep["note"] = f"{why}; {note}" if why else note
+        rep["note"] = "no caravan resource in Tlemcen to take"
     port.log("tm_event", rep)
     return None
 
@@ -3800,7 +3803,7 @@ REGISTRY.update({
     "TM-021": _e("auto", "The Mediterranean Trade roll (Spain allied to or holding Genoa; Portugal if Genoa is inactive) and, for the Muslim or France, "
                          "the naval resource and the card from the other's hand."),
     "TM-029": _e("auto", "Spain's Mesta roll (with its Cantabrian ports) and, for Portugal or France, the naval resource and the card from the other's hand."),
-    "TM-096": _e("auto", "Up to 5 CP of units (land, squadrons in ports, Naos), where you control or have units; besieged stacks up to 4."),
+    "TM-096": _e("auto", "Up to 5 CP of units (land, squadrons in ports, the Muslim's corsairs, Naos), where you control or have units; besieged stacks up to 4."),
     "TM-113": _e("auto", "Up to 5 CP of North African land units in Nasrid home spaces held by the Muslim; Kemal Reis to a Nasrid "
                          "naval unit if the player wants (back in a later Card Draw Phase when asked, from his marker); the 2 CP."),
     "TM-006": _e("auto", "The 5 units in Castilian home spaces, the Naos box or one qualifying Canary space (up to 3), one of each type but regulars."),
@@ -4147,7 +4150,7 @@ def _disaster_finish(port, player, p, answers):
     k = min(sum(1 for d in dice if d >= 5), len(unfortified_settlements(port.gv())))
     if not k:
         return None
-    return _form("Natural Disasters", [_pick("cols", f"Up to {k} more unfortified settlement{'s' if k > 1 else ''} to remove, if you want (any zone)",
+    return _form("Natural Disasters", [_pick("cols", f"More unfortified settlements to remove, if you want: up to {k} (any zone)",
                                              _col_opts(port.gv(), unfortified_settlements(port.gv())), 0, k)]) | {"data": {"step": "dice"}}
 
 
@@ -4246,7 +4249,7 @@ REGISTRY.update({
     "TM-093": _e("auto", "The opponent's unfortified settlement in a zone you explored becomes yours (or is removed when your force pool "
                          "has no settlement counter left); its resource to your Player Card."),
     "TM-098": _e("partial", "The same in Ocean Zones 1 to 3; the 3 CP.", "The free declaration of war; the force pool check."),
-    "TM-115": _e("auto", "Two unfortified settlements (in two zones) and their resources removed, the three dice and one more per 5-6; "
+    "TM-115": _e("auto", "Two unfortified settlements (in two zones) and their resources removed, the three dice and up to one more per 5-6; "
                          "France's or the Muslim's VP."),
 })
 
@@ -5016,7 +5019,7 @@ def _desert_formations(gv) -> Dict[str, list]:
 
 def _desert_losses(found: Dict[str, list], sid: str) -> dict:
     k = min(3, len(found[sid]))
-    return _form("The Desert", [_pick("units", f"{k} land unit{'s' if k > 1 else ''} of one formation", found[sid], k, k)]) \
+    return _form("The Desert", [_pick("units", "3 land units of one formation" if k == 3 else f"All the land units of the formation ({k})", found[sid], k, k)]) \
         | {"data": {"step": "units", "cp": 2}}
 
 
@@ -5931,7 +5934,7 @@ REGISTRY.update({
     "TM-118": _e("auto", "Ferdinand to Barcelona (even captive; Zaragoza if Spain does not hold Barcelona), Roussillon to Aragon "
                          "(non-Spanish units displaced), each one's home spaces held by the other given back with the difference "
                          "as Barcelona VP, and peace between Spain and France (20.7); not on Turn 1 nor after Ferrante's death."),
-    "TM-130": _e("auto", "For the Papacy's ally: the Excommunication (a random card of a Christian player allied to the Muslim or "
+    "TM-130": _e("auto", "For whoever controls the Papacy: the Excommunication (a random card of a Christian player allied to the Muslim or "
                          "at war with the Papacy, discarded) or the Crusade (a free war on a Muslim power and/or a random card of an "
                          "allied Muslim's hand discarded); the 4 CP."),
     "TM-125": _e("auto", "The caravan resource that awards CP (the others back to the pool); the two Morisco regulars and up "

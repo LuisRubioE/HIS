@@ -12,9 +12,10 @@ from app.castle.games.tm import engagement as E
 from app.castle.games.tm import events as EV
 from app.castle.games.tm import minors as MN
 from app.castle.games.tm import ov_war as OV
+from app.castle.games.tm import sieges as SG
 from app.castle.games.tm import spring as SPR
 from app.castle.games.tm import winter as WT
-from tests.test_rules_tm_assault import _besieged, _immediate, _walk
+from tests.test_rules_tm_assault import _immediate, _walk
 from tests.test_rules_tm_events import _cols, _gv, _n, _own, _vp
 from tests.test_rules_tm_hand_cards import C, FakeCards
 from tests.test_rules_tm_special_cards import FakeCols
@@ -261,7 +262,7 @@ def test_power_of_the_crown_keeps_the_foreign_wars_limit():
     _play(port, "TM-008", "france")
     p = EV.answer(port, "france", {"option": "units"})
     war = {"u0": "reg|war_brittany", "u1": "reg|war_brittany", "u2": "cav|war_brittany"}
-    with pytest.raises(EV.Refused, match="room for 1"):
+    with pytest.raises(EV.Refused, match="still takes: 1"):
         EV.answer(port, "france", dict(_first(p), **war))
     home = _opts(p, "u0")[0]
     EV.answer(port, "france", dict(_first(p), u0="reg|war_brittany", u1=home))
@@ -533,6 +534,13 @@ def test_espionage_asks_for_no_more_cards_than_may_be_discarded():
     assert EV.answer(port, "spain", {"discard": ["1"]}) is None and port.discarded == [("spain", 1)]
 
 
+def test_missive_between_kings_with_no_card_to_give_asks_nothing():
+    port = At(_gv(), hands={"spain": [C(1, home=True), C(2, "TM-130")]})
+    assert _play(port, "TM-083", "spain") is None
+    port = At(_gv(), hands={"spain": [C(1, home=True), C(2)]})
+    assert _play(port, "TM-083", "spain")
+
+
 def _captive(gv, power, holder):
     lid = next(x for x, l in de._tm_board_def()["leaders"].items() if l.get("power") == power and not l.get("naval"))
     gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != lid] + [{"kind": "leader", "id": lid, "space": f"dungeon.{holder}"}]
@@ -561,12 +569,15 @@ def test_ransomed_leaders_return_to_shared_and_acquired_home_spaces():
 
 def test_treachery_sends_the_squadrons_inside_to_the_turn_track():
     """EV5-16 (17.3)."""
-    gv, to = _besieged(n_out=4, n_in=1, impulse=0)
-    gv["tm_markers"].append({"kind": "unit", "space": to, "ctype": "spain.ns", "v": 1, "face": "S"})
-    port, st = _immediate(gv, to, "portugal", "TM-095", dice=[1] * 9, hands={"portugal": ["TM-095"]}, impulse=1)
+    gv = _gv(castile=[("malaga", 4, None)], nasrid=[("malaga", 1, "nasrid.inf.1")])
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("kind") == "leader" and m.get("space") == "malaga")]
+    DIP._set_relation(gv, "castile", "nasrid", "war")
+    gv["tm_markers"].append({"kind": "unit", "space": "malaga", "ctype": "nasrid.ns", "v": 1, "face": "S"})
+    gv = SG.record(gv, "malaga", "spain", ["castile"], "muslim", ["nasrid"], 1, 0)
+    port, st = _immediate(gv, "malaga", "spain", "TM-095", dice=[1] * 9, hands={"spain": ["TM-095"]}, impulse=1)
     _walk(port, st, {}, stop=("battle",))
     assert port.logged("tm_assault_treachery")[0]["eliminated"] == 1
-    assert _at(port, "turn_track") == ["spain.ns"] and not [c for c in _at(port, to) if not c.startswith("portugal")]
+    assert _at(port, "turn_track") == ["nasrid.ns"] and not [c for c in _at(port, "malaga") if c.startswith("nasrid")]
 
 
 def test_a_squadron_alone_counts_for_great_drowsiness():
