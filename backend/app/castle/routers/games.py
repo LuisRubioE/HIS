@@ -4342,6 +4342,11 @@ def tm090_ruler_falls_ill(
     rm = (game.game_variables or {}).get("ruler_modifiers") or {}
     if any((rm.get(f) or {}).get("ruler_falls_ill") for f in rm):
         raise HTTPException(400, "TM-090 Ruler Falls Ill is already active this turn")
+    from .gameplay import _tm_enforced
+    if _tm_enforced(game, current_user):         # 11.0, as any other event (gameplay.play_card)
+        why = deck_engine.tm_play_problem(db, game, player, inst.card, inst.deck_type, "event")
+        if why:
+            raise HTTPException(400, why)
 
     # Run the standard play-as-event flow (writes play_event log + moves card
     # to its after_event_action state).

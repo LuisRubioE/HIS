@@ -2945,10 +2945,28 @@ def _famine_finish(port, player, p, answers):
     return None
 
 
+# TM-090 Ruler Falls Ill, executed as a Headline Event (10). In the Action Phase it has its own route, which
+# asks the ruler before the card is played (routers/games.py).
+def _ill_begin(port, player):
+    if not getattr(port, "headline_now", False):
+        return None
+    return _form("Ruler Falls Ill", [_pick("target", "The player whose ruler falls ill",
+                                          [{"value": f, "label": PNAME[f]} for f in PLAYERS if f != player])],
+                 text="That ruler's administrative rating is 0 for the rest of the turn, and a -1 Card marker is placed "
+                      "for the next Card Draw.")
+
+
+def _ill_finish(port, player, p, answers):
+    port.ruler_ill(_chosen(answers, _field(p, "target"))[0])
+    return None
+
+
 # TM-094 Supply Shortage
 def _shortage_begin(port, player):
     gv = port.gv()
     opts = []
+    if _grant(gv, port, player, "Supply Shortage", no_resource=True):     # "you may not extend your impulse with a resource"
+        port.save_gv(gv)
     for sid in de._tm_board_def()["spaces"]:
         here = E.land_at(gv, sid)
         sides = {}
@@ -3413,6 +3431,7 @@ def _ferrante_apply(port, player, refuse: bool = False):
 
 HANDLERS.update({
     "TM-076": H(_famine_begin, _famine_finish),
+    "TM-090": H(_ill_begin, _ill_finish),
     "TM-094": H(_shortage_begin, _shortage_finish),
     "TM-069": H(_rebel_begin, _rebel_finish),
     "TM-125": H(_morisco_begin, _morisco_finish),
@@ -4154,12 +4173,17 @@ VOYAGE = {"TM-121": {"who": "spain", "zone": "ocean_7", "vp": "vp_voyages_s", "l
           "TM-126": {"who": "portugal", "zone": "ocean_5", "vp": "vp_voyages_p", "label": "Overseas voyages (Portugal)"}}
 
 
+def _voyage_naos(gv, who: str) -> List[str]:
+    """16.7: "a Nao on the map or in the Built Naos box": in an Ocean Zone, in a settlement or in the box."""
+    return [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == who
+            and (XP.is_ocean(m.get("space") or "") or XP.settlement_zone(m.get("space") or "") or m.get("space") == "built_naos")]
+
+
 def _voyage_begin(nid):
     def begin(port, player):
         v = VOYAGE[nid]
         gv = port.gv()
-        naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == v["who"]
-                and (XP.is_ocean(m.get("space") or "") or m.get("space") == "built_naos")]
+        naos = _voyage_naos(gv, v["who"])
         spots = [n for n, c in _colonies(gv).items() if isinstance(c, dict) and str(c.get("ocean")) == v["zone"] and c.get("owner") in (None, "none")]
         if not naos or not spots:
             port.log("tm_event", {"nid": nid, "player": player, "note": f"not playable: {PNAME[v['who']]} needs a Nao on the Exploration Map "
@@ -4298,7 +4322,7 @@ def _albuq_finish(port, player, p, answers):
         if p["data"].get("step") != "nao":
             f = _nao_settle_field(gv, "portugal", "In a settlement of yours instead of the Built Naos box (optional)")
             if f:
-                return _form("Albuquerque, Lion of the Seas", [f]) | {"data": {"step": "nao"}}
+                return _form("Albuquerque, Lion of the Seas", [f]) | {"who": "portugal", "data": {"step": "nao"}}
         settle = _chosen(answers, _field(p, "settle")) if p["data"].get("step") == "nao" else []
         on_map = XP.naos_on_map(gv, "portugal")
         rep = {"nid": "TM-067", "player": player}
@@ -4312,7 +4336,7 @@ def _albuq_finish(port, player, p, answers):
         port.log("tm_event", rep)
         return None
     return _form("Albuquerque, Lion of the Seas", [_pick("minor", "+1 influence for Portugal in", _minor_opts(("florence", "naples"))), _yes_no()]) \
-        | {"data": {"step": "infl"}}
+        | {"who": "portugal", "data": {"step": "infl"}}        # 11.0: "the player listed on the card resolves the action"
 
 
 # TM-072 Diplomatic Movements
@@ -4661,6 +4685,27 @@ def _maximilian_finish(port, player, p, answers):
     return None
 
 
+# TM-033, TM-079: "The Muslim player now gains up to 6 CP", "The Muslim ... then takes 6 CP", whoever
+# plays the card ("the player listed on the card resolves the action, not the active player", 11.0).
+def _muslims_cp(player, p):
+    """The event's CP on the impulse of the player who played it: the Muslim's own 6; another keeps
+    what the card gives him (a Mandatory Event's 3), the 6 being the Muslim's (_muslim_grant)."""
+    return 6 if player == "muslim" else None
+
+
+def _muslim_grant(gv, port, player, source: str, **grants) -> bool:
+    """In place: the event's grants, and its 6 CP when somebody else played it, for the Muslim."""
+    from . import impulses as IMP
+    if player == "muslim":
+        return _grant(gv, port, player, source, **grants)
+    st = IMP.grant_cp(gv.get("tm_impulse"), port.turn(), "muslim", source, 6, **grants)
+    if st is None:
+        return False
+    gv["tm_impulse"] = st
+    port.log("tm_event_cp", {"faction": "muslim", "cp": 6})
+    return True
+
+
 # TM-033 Algiers Regency, played in the Action Phase (the Winter has its own step)
 def _algiers(port, player):
     gv = port.gv()
@@ -4693,9 +4738,9 @@ def _algiers(port, player):
         rep["player"] = "muslim"
         rep["note"] = "forced in the Winter: the Muslim's 6 CP of naval moves and piracy are the Winter's Algiers Regency step"
     else:
-        ok = _grant(gv, port, player, "Algiers Regency", only=["naval_move", "piracy"], only_label="Algiers Regency", piracy_no_markers=True)
-        rep["note"] = "the 6 CP are for naval moves and piracy only, ignoring earlier piracy and placing no piracy markers" + \
-            ("" if ok else " (by hand: no impulse of yours)")
+        ok = _muslim_grant(gv, port, player, "Algiers Regency", only=["naval_move", "piracy"], only_label="Algiers Regency", piracy_no_markers=True)
+        rep["note"] = "the Muslim's 6 CP are for naval moves and piracy only, ignoring earlier piracy and placing no piracy markers" + \
+            ("" if ok else " (by hand: no impulse under way)")
     port.save_gv(gv)
     port.log("tm_event", rep)
     return None
@@ -4779,7 +4824,7 @@ def _boarding_finish(port, player, p, answers):
     return None
 
 
-HANDLERS.update({"TM-013": H(_maximilian, _maximilian_finish), "TM-033": H(_algiers, cp=6), "TM-049": H(_boarding_begin, _boarding_finish)})
+HANDLERS.update({"TM-013": H(_maximilian, _maximilian_finish), "TM-033": H(_algiers, cp=_muslims_cp), "TM-049": H(_boarding_begin, _boarding_finish)})
 REGISTRY.update({
     "TM-013": _e("auto", "All five steps of 20.7: Maximilian's relief of a French-besieged Milan or Metz (8 independents, the "
                          "battle at once, its outcome; both cities in the order chosen); his attack on a French-held one (8 "
@@ -4912,7 +4957,7 @@ def _desert_fez_pay(port, player, p, answers):
 # TM-079 Holy War: the trade in its battles is games/tm/holy_war.py, on the impulse's grant
 def _holywar(port, player):
     gv = port.gv()
-    if _grant(gv, port, "muslim", "Holy War", holy_war=True):
+    if _muslim_grant(gv, port, player, "Holy War", holy_war=True):
         port.save_gv(gv)
         port.log("tm_event", {"nid": "TM-079", "player": player,
                               "note": "in a field battle or assault of these CP, the Muslim may trade one of his infantry or "
@@ -5013,7 +5058,7 @@ def renaissance_due(port, ended: bool = False) -> Optional[dict]:
     if not r:
         return None
     st = gv.get("tm_impulse") or {}
-    last = next((e for e in reversed(st.get("log") or []) if e.get("kind") != "response"), None)
+    last = next((e for e in reversed(st.get("log") or []) if e.get("kind") not in ("response", "granted")), None)
     if st.get("turn") == r.get("turn") and (not last or int(last.get("n") or 0) <= int(r.get("n") or 0)
                                          or (last.get("bonus") and not ended)):
         return None
@@ -5126,7 +5171,7 @@ def ask_later(port, nid: str, name: str, player: str, form: dict) -> dict:
 HANDLERS.update({
     "TM-068": H(_armagnac_begin, _armagnac_finish),
     "TM-071": H(_desert_begin, _desert_finish, cp=_cp_d),
-    "TM-079": H(_holywar, _holywar_finish, cp=6),
+    "TM-079": H(_holywar, _holywar_finish, cp=_muslims_cp),
     "TM-080": H(_renaissance_begin, _renaissance_finish, cp=lambda player, p: 2),
     REN_LATER: H(lambda port, player: _renaissance_form(port), _renaissance_finish, cp=None),
     "TM-129": H(_otto_venice, _otto_venice_finish, cp=lambda player, p: None if (p.get("data") or {}).get("later") else 2),
@@ -5401,7 +5446,8 @@ def _crown_card(port, player):
 
 def _tanto_retrieve(port, player, p, answers):
     cid = int(_chosen(answers, _field(p, "card"))[0])
-    crown = _crown_card(port, player)
+    # a Response card answers a Headline only when it gives CP (6.1), and this option gives none
+    crown = None if p.get("headline") else _crown_card(port, player)
     if crown:
         # France says whether CASTLE asks it here (Response cards management, group crown;
         # held by default: asked while it holds the card)
@@ -5436,7 +5482,13 @@ def _tanto_take(port, player, p, cid: int):
     if name is None:
         # a used Home card, offered before it was left out of the discard pile (6.1): Spain chooses again
         return _tanto_retrieve_form(port, player, p, port.gv())
-    port.log("tm_event", {"nid": "TM-005", "player": player, "note": f"{name} retrieved from the discard pile"})
+    gv, note = port.gv(), ""
+    if not p.get("headline"):           # "playing or holding that card": it may be played in this same impulse
+        nid = next((c["nid"] for c in port.hand_cards(player) if c["id"] == cid), None) if getattr(port, "hand_cards", None) else None
+        if nid and _grant(gv, port, player, "Tanto Monta, Monta Tanto", new_impulse=True, new_card=nid, new_card_name=name):
+            port.save_gv(gv)
+            note = ": play it now, or hold it and end the impulse"
+    port.log("tm_event", {"nid": "TM-005", "player": player, "note": f"{name} retrieved from the discard pile{note}"})
     return None
 
 
@@ -6151,8 +6203,7 @@ def event_problem(gv: dict, turn: int, nid: Optional[str], player: Optional[str]
         return None
     if nid in VOYAGE:
         v = VOYAGE[nid]
-        naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == v["who"]
-                and (XP.is_ocean(m.get("space") or "") or m.get("space") == "built_naos")]
+        naos = _voyage_naos(gv, v["who"])
         spots = [n for n, c in _colonies(gv).items() if isinstance(c, dict) and str(c.get("ocean")) == v["zone"]
                  and c.get("owner") in (None, "none")]
         if not naos or not spots:

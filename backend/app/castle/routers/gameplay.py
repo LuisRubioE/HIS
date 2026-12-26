@@ -3207,6 +3207,8 @@ def tm_impulse_done(
         st = deck_engine.tm_end_impulse(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    from .headlines import resume as _hl_resume
+    _hl_resume(db, game)                  # 10: CP another player's headline gave are over, the segment goes on
     db.commit()
     return {"impulse": st, "next": st.get("current")}
 
@@ -3377,7 +3379,13 @@ def _tm_treaty_window(db, game, what: str) -> None:
     if gv.get("tm_winter_started_turn") == turn:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
     if st.get("turn") == turn:                       # the Action Phase has begun: on France's own impulse
-        if tm_imp.budget(st, turn, "france") is None and st.get("current") != "france":
+        imp = tm_imp.impulse_of(st, turn) or {}
+        if imp.get("kind") == "headline":
+            raise HTTPException(400, "The Headline Event is never extended (10)")
+        mine = imp.get("player") == "france" and not imp.get("done")
+        if mine and imp.get("no_extend"):
+            raise HTTPException(400, tm_imp.resource_barred(imp))
+        if not mine and st.get("current") != "france":
             raise HTTPException(400, "In the Action Phase France signs it by extending its own impulse (21.7)")
     elif db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")

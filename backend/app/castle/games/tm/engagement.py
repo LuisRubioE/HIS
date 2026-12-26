@@ -492,7 +492,7 @@ def guanche_player(gv) -> Optional[str]:
     played one of these events": the player of the impulse under way whose event says so."""
     from . import impulses as IMP
     st = (gv or {}).get("tm_impulse") or {}
-    o = IMP.open_impulse(st, st.get("turn"))
+    o = IMP.spending(st, st.get("turn"))              # a Headline's too (10)
     g = (o or {}).get("grants") or {}
     return o["player"] if g.get("guanche_ok") or g.get("guanche_move") else None
 
@@ -504,7 +504,7 @@ def threat_player(gv) -> Optional[str]:
     from . import impulses as IMP
     from .actions import threat_to_rome
     st = (gv or {}).get("tm_impulse") or {}
-    o = IMP.open_impulse(st, st.get("turn"))
+    o = IMP.spending(st, st.get("turn"))              # a Headline's too (10)
     if not o or o.get("player") not in ("spain", "france", "portugal"):
         return None
     return o["player"] if threat_to_rome(gv, st.get("turn")) else None

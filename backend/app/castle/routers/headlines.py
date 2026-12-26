@@ -726,6 +726,8 @@ def play_current_headline(
         raise HTTPException(400, "Headline already played")
     if (phase.extra_state or {}).get("waiting"):
         raise HTTPException(400, "The previous headline's impulse is not over yet")
+    if _tradeoff_pending(game, phase) and not _is_moderator(game, current_user):
+        raise HTTPException(400, "Decide first whether to give Admin points for the VP: only then is your event executed (10)")
 
     # Play via the engine. Mandatory cards become event+CP automatically.
     # Play via the engine. Mandatory cards become event+CP automatically.
@@ -763,6 +765,17 @@ def play_current_headline(
     return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
 
 
+def _tradeoff_pending(game: castle_models.CastleGame, phase: castle_models.CastleHeadlinesPhase) -> bool:
+    """The rank-2 player still has to say whether he gives Admin points to reach the 5 (10), and can."""
+    es = phase.extra_state or {}
+    if phase.current_rank != 2 or es.get("rank2_outcome") != "admin_tradeoff" or es.get("rank2_admin_tradeoff"):
+        return False
+    rank2 = next((s for s in phase.submissions if s.rank == 2), None)
+    cost = rules.tradeoff_cost(int(es.get("rank2_d6") or 0))
+    eff = deck_engine._effective_ruler(game, rank2.player.faction) if rank2 else None
+    return bool(cost and eff and eff["admin"] >= cost)
+
+
 def _headline_busy(game: castle_models.CastleGame, faction: str, cp_left_counts: bool = True) -> bool:
     """Whether the executed headline still holds the segment: its event waits for an
     answer, a battle it started is open, or (unless told otherwise) it has CP left."""
@@ -770,11 +783,15 @@ def _headline_busy(game: castle_models.CastleGame, faction: str, cp_left_counts:
     from ..games.tm import engagement as _eng
     if gv.get("tm_event") or gv.get("tm_event_queue") or _eng.state(gv):
         return True
+    from ..games.tm import impulses as _imp
+    st, turn = gv.get("tm_impulse"), game.current_turn or 1
+    left = lambda who: bool(_imp.cp_left(st, turn, who) or _imp.free_moves(st, turn, who))
+    other = deck_engine._tm_granted_player(game)
+    if other and left(other):                # the CP the event gave another player (TM-033, TM-079): he ends them
+        return True
     if not cp_left_counts or deck_engine._tm_headline_player(game) != faction:
         return False
-    from ..games.tm import impulses as _imp
-    bud = _imp.budget(gv.get("tm_impulse"), game.current_turn or 1, faction)
-    return bool(bud and bud["left"] > 0)
+    return left(faction)
 
 
 def resume(db: Session, game: castle_models.CastleGame, force: bool = False) -> bool:
@@ -789,6 +806,7 @@ def resume(db: Session, game: castle_models.CastleGame, force: bool = False) -> 
     faction = es.get("waiting")
     if not phase or phase.status != "revealed" or not faction:
         return False
+    deck_engine.tm_granted_spent(db, game)
     if _headline_busy(game, faction, cp_left_counts=not force):
         return False
     es.pop("waiting", None)
@@ -817,7 +835,8 @@ def end_headline_impulse(
     if faction not in _user_factions(game, current_user) and not _is_moderator(game, current_user):
         raise HTTPException(403, "Only its player (or the moderator) ends it")
     if _headline_busy(game, faction, cp_left_counts=False):
-        raise HTTPException(400, "Its event or a battle is not over yet")
+        raise HTTPException(400, "Its event or a battle is not over yet" if not deck_engine._tm_granted_player(game) else
+                            "The Muslim player is still spending the CP this event gives")
     resume(db, game, force=True)
     db.commit()
     db.refresh(phase)
@@ -962,6 +981,8 @@ def headlines_admin_tradeoff(
         raise HTTPException(400, "No rank-2 submission")
     if rank2.player.user_id != current_user.id and not _is_moderator(game, current_user):
         raise HTTPException(403, "Only the rank-2 player can decide on the tradeoff")
+    if rank2.headline_played and not _is_moderator(game, current_user):
+        raise HTTPException(400, "Your headline has been executed: the Admin points were to be given before it (10)")
 
     if data.accept:
         roll = int(es.get("rank2_d6") or 0)

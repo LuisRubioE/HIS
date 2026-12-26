@@ -65,7 +65,7 @@ def problem(gv: dict, turn: int, player: str) -> Optional[str]:
     if e.get("done"):
         return "This impulse is over"
     if e.get("no_extend"):
-        return f"This impulse cannot be extended: its card was cancelled by {e['no_extend']} (TM-062)"
+        return I.resource_barred(e)
     if e.get("extensions"):
         return "This impulse was already extended with a resource: it is one or the other (16.3, 20.9)"
     if e.get("special_ext"):
