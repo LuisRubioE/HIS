@@ -2134,6 +2134,87 @@ function _typedSnapshot() {
   });
   return out;
 }
+// TM: what is chosen in a form (lists, boxes, numbers) and not sent yet, kept across redraws
+// (audit, 26 Dec 2026: any action or message of another player put every form back to its first
+// options). Only the panels that ask something, never the controls that save at once; a choice
+// comes back only while it is still offered, and is forgotten once its form is sent.
+const _TM_FORMS = ['#tm-engage', '#tm-plague', '#tm-passage-ask', '#tm-winter-panel', '#tm-dipl-section', '#tm-esp-section', '#tm-spring-section', '#diplomacy-section'];
+const _TM_FORM_SKIP = '#tm-pilot-for, [data-draft], .tm-step[data-ri] *';      // save at once, or keep their own draft
+const _TM_FORM_QUIET = '#diplo-target';                                        // its change handler empties the terms already agreed
+const _formDraft = new Map();       // key -> { root, v, text, sent }, in the order they were chosen
+let _formPutting = false;
+function _formRoot(x) { return _TM_FORMS.find(s => x.closest(s)) || null; }
+function _formControls(root) {
+  const box = document.querySelector(root), out = new Map();
+  if (!box || !currentGame) return out;
+  const scope = [currentGame.id, currentGame.current_turn, activeFaction, root, box.querySelector('[data-q]')?.dataset.q || ''].join('·');
+  box.querySelectorAll('select, input[type="checkbox"], input[type="radio"], input[type="number"], details.diplo-terms').forEach(x => {
+    if (x.matches(_TM_FORM_SKIP)) return;
+    const data = Object.entries(x.dataset).filter(([k]) => k !== 'n').map(([k, v]) => `${k}=${v}`).sort().join(',');      // data-n: the order of the ticks
+    const base = [scope, x.id || x.name || x.className, data, ['checkbox', 'radio'].includes(x.type) ? x.value : ''].join('·');
+    let k = base; for (let i = 2; out.has(k); i++) k = `${base}#${i}`;
+    out.set(k, x);
+  });
+  return out;
+}
+const _formText = (x) => x.tagName === 'SELECT' ? (x.selectedOptions[0]?.textContent || '') : '';
+const _formValue = (x) => x.tagName === 'DETAILS' ? x.open : ['checkbox', 'radio'].includes(x.type) ? x.checked : x.value;
+function _formNote(e) {
+  const x = e.target;
+  if (_formPutting || !currentGame || currentGame.game_type_code !== 'tm' || !x.closest) return;
+  const root = _formRoot(x); if (!root) return;
+  const controls = _formControls(root), key = [...controls].find(([, y]) => y === x)?.[0];
+  if (!key) return;
+  _formDraft.forEach(d => { if (d.root === root) d.sent = false; });
+  if (x.type === 'radio') controls.forEach((y, k) => { if (y.type === 'radio' && y.name === x.name) _formDraft.delete(k); });
+  _formDraft.delete(key);
+  _formDraft.set(key, { root, v: _formValue(x), text: _formText(x), runs: 0, at: 0 });
+}
+function _formForget(box) { const root = _formRoot(box); if (root) _formControls(root).forEach((x, k) => { if (box.contains(x)) _formDraft.delete(k); }); }      // the part of a form that was used up
+function _formPut() {
+  if (!_formDraft.size || _formPutting) return;
+  _formPutting = true;
+  try {
+    for (const root of new Set([..._formDraft.values()].map(d => d.root))) {
+      let controls = _formControls(root);
+      for (const [key, d] of [..._formDraft]) {
+        const x = d.root === root ? controls.get(key) : null;
+        if (!x || x === document.activeElement || _formValue(x) === d.v) continue;
+        if (x.tagName === 'DETAILS') { x.open = d.v; continue; }
+        if (x.disabled) continue;
+        if (x.tagName === 'SELECT') {
+          const o = [...x.options].find(y => y.value === d.v && y.textContent === d.text && !y.disabled);
+          if (!o) continue;
+          x.value = d.v;
+        } else if (x.type === 'number') {
+          if ((x.max !== '' && +d.v > +x.max) || (x.min !== '' && d.v !== '' && +d.v < +x.min)) continue;
+          x.value = d.v;
+        } else x.checked = d.v;
+        if (Date.now() - d.at > 1000) d.runs = 0;
+        d.at = Date.now();
+        if (++d.runs > 20) { _formDraft.delete(key); continue; }      // a form that would never take it does not go round for ever
+        if (x.matches(_TM_FORM_QUIET)) continue;
+        x.dispatchEvent(new Event('input', { bubbles: true }));
+        x.dispatchEvent(new Event('change', { bubbles: true }));
+        controls = _formControls(root);      // the choice may have drawn the ones that hang from it
+      }
+    }
+  } finally { _formPutting = false; }
+}
+{
+  const screen = document.getElementById('screen-game');
+  if (screen) {
+    screen.addEventListener('input', _formNote, true);
+    screen.addEventListener('change', _formNote, true);
+    screen.addEventListener('toggle', (e) => { if (e.target.matches?.('details.diplo-terms') && e.target.isConnected && (e.target.open || _formDraft.size)) _formNote(e); }, true);
+    // sent: its own reload (never a quiet one) forgets it, see loadGameDetail
+    screen.addEventListener('click', (e) => {
+      const root = e.target.closest?.('button') && _formRoot(e.target);
+      if (root) _formDraft.forEach(d => { if (d.root === root) d.sent = true; });
+    }, true);
+    new MutationObserver(_formPut).observe(screen, { childList: true, subtree: true });
+  }
+}
 function _typedRestore(typed) {
   for (const [id, v] of typed) {
     const f = document.getElementById(id);
@@ -2258,6 +2339,7 @@ async function loadGameDetail(gameId, opts = {}) {
   const quiet = !!opts.quiet && !switching;
   const _scrollY = quiet ? window.scrollY : null;
   if (!quiet) {
+    _formDraft.forEach((d, k) => { if (d.sent || switching) _formDraft.delete(k); });
     qs('#game-detail-title').textContent = 'Loading…';
     qs('#game-detail-meta').textContent = '';
     qs('#game-players-section').innerHTML = '';
@@ -9833,10 +9915,10 @@ async function renderTmDiplomacySegments(game) {
       if (c.status === 'ransomed') body = '✔ ransomed';
       else if (c.status === 'released') body = '✔ released';
       else if (c.status === 'open' && c.owner === me) {
-        body = `<div class="tm-row"><label class="text-xs">Back to <select class="tmd-key">${(c.keys || []).map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}</select></label></div>
+        body = `<div class="tm-row"><label class="text-xs">Back to <select class="tmd-key" data-l="${esc(c.id)}">${(c.keys || []).map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}</select></label></div>
           <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.25rem">
             <button class="btn-primary btn-sm tmd-pay-res" data-l="${esc(c.id)}" ${v.has_resource ? '' : 'disabled title="You have no resource"'}>Pay a resource (at random)</button>
-            <select class="tmd-card">${(v.ransom_cards || []).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+            <select class="tmd-card" data-l="${esc(c.id)}">${(v.ransom_cards || []).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
             <button class="btn-primary btn-sm tmd-pay-card" data-l="${esc(c.id)}" ${(v.ransom_cards || []).length ? '' : 'disabled'}>Pay this card</button>
             <button class="btn-secondary btn-sm tmd-keep" data-l="${esc(c.id)}">Leave him captive</button></div>`;
       } else if (c.status === 'open') body = `<span class="text-muted">waiting for ${esc(nm(c.owner))}</span>`;
@@ -9844,7 +9926,7 @@ async function renderTmDiplomacySegments(game) {
         if (c.no_roll && r == null) body = 'no benefit roll (agreed in the negotiations, 9.1)';
         else if (c.captor === me && !anyOpen && r == null) body = `<button class="btn-primary btn-sm tmd-roll" data-l="${esc(c.id)}">Roll d6 + ${c.battle}</button> <button class="btn-ghost btn-sm tmd-skip" data-l="${esc(c.id)}">No roll</button>`;
         else if (c.captor === me && r && r.ok && !r.choice) body = `${esc(rollTxt)}: <button class="btn-primary btn-sm tmd-res" data-l="${esc(c.id)}" ${c.pool ? '' : 'disabled title="The naval pool is empty"'}>Draw a resource</button>
-            <span class="text-xs">or Unrest in up to 3:</span> ${(c.unrest_options || []).map(o => `<label class="text-xs"><input type="checkbox" class="tmd-un" value="${esc(o.id)}"> ${esc(o.name)}</label>`).join(' ')} <button class="btn-secondary btn-sm tmd-unrest" data-l="${esc(c.id)}">Place Unrest</button>`;
+            <span class="text-xs">or Unrest in up to 3:</span> ${(c.unrest_options || []).map(o => `<label class="text-xs"><input type="checkbox" class="tmd-un" data-l="${esc(c.id)}" value="${esc(o.id)}"> ${esc(o.name)}</label>`).join(' ')} <button class="btn-secondary btn-sm tmd-unrest" data-l="${esc(c.id)}">Place Unrest</button>`;
         else body = rollTxt ? esc(rollTxt) : (anyOpen ? 'stays captive (the captor rolls once every ransom is answered)' : `<span class="text-muted">waiting for ${esc(nm(c.captor))}'s roll</span>`);
         if (c.captor === me && r == null) body += ` <button class="btn-ghost btn-sm tmd-release" data-l="${esc(c.id)}" title="Agreed in the negotiations: he goes home for free">Release him</button>`;
       }
@@ -11145,7 +11227,7 @@ function _formatLogEntryText(e) {
     case 'tm_war_at_sea_over': return '🕊 The obligation of the Peace of Alcaçovas has expired: the war at sea between Portugal and Spain is over';
     case 'tm_rome_retaken': return `🏛 Rome is back in Christian hands (${f(d.by)}); the wars with the Muslim powers stay (21.7)`;
     case 'tm_barcelona': return d.mode === 'c'
-      ? `✒ France signs the <strong>Treaty of Barcelona</strong> in its Spring Deployment (21.7 c), giving Spain: ${esc((d.given || []).join(', '))}. The war state is unchanged.`
+      ? `✒ France signs the <strong>Treaty of Barcelona</strong> in its Spring Deployment (21.7 c), giving Spain${d.given ? `: ${esc(d.given.join(', '))}` : ` ${d.given_n || 2} cards`}. The war state is unchanged.`
       : `✒ France signs the <strong>Treaty of Barcelona</strong> (21.7 a)${(d.roussillon || []).length ? `: ${esc(d.roussillon.join(' and '))} to Aragon` : ''}${d.returned ? `; given back: ${Object.entries(d.returned).map(([q, v]) => `${esc(_tmFacName(q))} ${esc(v.join(', '))}`).join('; ')}` : ''}${d.vp ? `; ${esc(_tmFacName(d.vp_to))} +${d.vp} VP` : ''}${d.peace ? '; Spain and France at peace' : ''}`;
     case 'tm_senlis': return `✒ France signs the <strong>Treaty of Senlis</strong> (21.7)${d.paid ? `, paying ${d.paid.how === 'resource' ? 'a random resource' : 'a card'}: ${esc(d.paid.card_name || '')}` : ''}. No Maximilian event this turn; he no longer intervenes over Metz${(d.removed || []).length ? `; Maximilian and his army (${d.units || 0}) leave ${esc(d.removed.join(', '))}` : ''}`;
     case 'tm_papacy_war': return `⚔️ ${f(d.faction)} declares war on <strong>the Papacy</strong> (21.7), paying a random card: ${esc(d.card_name || '')} (no Diplomatic Status check)`;
@@ -14619,7 +14701,8 @@ async function _tmTermsBuilder(game, box, me, to) {
   // 20.4: the first peace between Portugal and Spain is the Peace of Alcaçovas, with all its effects
   const alc = (a, b) => o.alcacovas && [a, b].sort().join() === 'portugal,spain';
   const pairOpts = list => list.map(([a, b]) => `<option value="${esc(a)}|${esc(b)}">${esc(nm(a))} and ${esc(nm(b))}${alc(a, b) ? ': the Peace of Alcaçovas (20.4)' : ''}</option>`).join('');
-  const descr = t => t.kind === 'peace' ? (alc(t.a, t.b) ? 'the Peace of Alcaçovas between Portugal and Spain (20.4)' : `peace: ${nm(t.a)} and ${nm(t.b)}`) : t.kind === 'alliance' ? `alliance: ${nm(t.a)} and ${nm(t.b)}`
+  const homeOf = t => (((o.captives.find(c => c.id === t.id) || {}).spaces || []).find(x => x.id === t.space) || {}).name;
+  const descr = t => t.kind === 'leader' && homeOf(t) ? `${(o.captives.find(c => c.id === t.id) || {}).name || t.id} returned to ${homeOf(t)}` : t.kind === 'peace' ? (alc(t.a, t.b) ? 'the Peace of Alcaçovas between Portugal and Spain (20.4)' : `peace: ${nm(t.a)} and ${nm(t.b)}`) : t.kind === 'alliance' ? `alliance: ${nm(t.a)} and ${nm(t.b)}`
     : t.kind === 'leader' ? `${(o.captives.find(c => c.id === t.id) || {}).name || t.id} returned home`
     : t.kind === 'no_roll' ? `no benefit roll for ${(o.captives.find(c => c.id === t.id) || {}).name || t.id}`
     : t.kind === 'influence' ? `${t.n} influence on ${nm(t.minor)}: ${nm(t.from)} to ${nm(t.to)}`
@@ -14650,7 +14733,7 @@ async function _tmTermsBuilder(game, box, me, to) {
       const k = kind.value;
       fields.innerHTML = k === 'peace' ? `<select class="dt-pair">${pairOpts(o.peace)}</select>`
         : k === 'alliance' ? `<select class="dt-pair">${pairOpts(o.alliance)}</select>`
-        : (k === 'leader' || k === 'no_roll') ? `<select class="dt-leader">${o.captives.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (held by ${esc(nm(c.captor))})</option>`).join('')}</select>`
+        : (k === 'leader' || k === 'no_roll') ? `<select class="dt-leader">${o.captives.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (held by ${esc(nm(c.captor))})</option>`).join('')}</select>${k === 'leader' ? ' to <select class="dt-home"></select>' : ''}`
         : k === 'influence' ? `<select class="dt-dir">${dirOpts}</select> <select class="dt-minor">${o.minors.map(m => `<option value="${esc(m)}">${esc(nm(m))}</option>`).join('')}</select> <select class="dt-n"><option>1</option><option>2</option></select>`
         : k === 'loan' ? `<select class="dt-fleet">${o.fleets.map((x, i) => `<option value="${i}">${esc(nm(x.power))}: ${x.n} in ${esc(x.name)}</option>`).join('')}</select> to <select class="dt-recv"></select> <select class="dt-n"></select>`
         : k === 'space' ? `<select class="dt-space">${o.spaces.map((x, i) => `<option value="${i}">${esc(x.name)}: ${esc(nm(x.from))} to ${esc(nm(x.to))}</option>`).join('')}</select>`
@@ -14665,6 +14748,11 @@ async function _tmTermsBuilder(game, box, me, to) {
           fields.querySelector('.dt-recv').innerHTML = opt(f.to.map(p => ({ value: p })), x => nm(x.value));
           fields.querySelector('.dt-n').innerHTML = Array.from({ length: f.n }, (_, i) => `<option>${i + 1}</option>`).join(''); };
         fields.querySelector('.dt-fleet').addEventListener('change', sync); sync();
+      }
+      if (k === 'leader') {                       // 9.1: a home key if possible; which one is agreed here
+        const sync = () => { fields.querySelector('.dt-home').innerHTML = opt((((o.captives.find(c => c.id === fields.querySelector('.dt-leader').value) || {}).spaces) || [])
+          .map(x => ({ value: x.id, name: x.name })), x => x.name) || '<option value="">(no space for him: the Turn Track)</option>'; };
+        fields.querySelector('.dt-leader').addEventListener('change', sync); sync();
       }
       if (k === 'militia') {
         const sync = () => { const g = fields.querySelector('.dt-giver').value;
@@ -14684,7 +14772,7 @@ async function _tmTermsBuilder(game, box, me, to) {
       const back = v('.dt-dir') === 'them', from = back ? to : me, dest = back ? me : to;
       let t;
       if (k === 'peace' || k === 'alliance') { const [a, b] = (v('.dt-pair') || '').split('|'); t = { kind: k, a, b }; }
-      else if (k === 'leader' || k === 'no_roll') t = { kind: k, id: v('.dt-leader') };
+      else if (k === 'leader' || k === 'no_roll') t = Object.assign({ kind: k, id: v('.dt-leader') }, v('.dt-home') ? { space: v('.dt-home') } : {});
       else if (k === 'influence') t = { kind: k, from, to: dest, minor: v('.dt-minor'), n: +v('.dt-n') };
       else if (k === 'loan') { const f = o.fleets[+v('.dt-fleet')]; if (!f || !v('.dt-recv')) return; t = { kind: k, from: f.power, to: v('.dt-recv'), space: f.space, name: f.name, n: +v('.dt-n') }; }
       else if (k === 'space') { const x = o.spaces[+v('.dt-space')]; if (!x) return; t = { kind: k, id: x.id, from: x.from, to: x.to, name: x.name }; }
@@ -14697,6 +14785,7 @@ async function _tmTermsBuilder(game, box, me, to) {
       else if (k === 'ship') t = { kind: k, ref: v('.dt-ship') };
       else t = { kind: k, from, to: dest, n: +v('.dt-n') };
       _diploTerms.push(t);
+      _formForget(box);
       draw();
     });
   };

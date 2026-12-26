@@ -60,10 +60,11 @@ RAGUSA = "ragusa"
 # (the Djerba corsair, based in Tunis, is the ship of whoever holds Tunis: djerba.py)
 INDEPENDENT_NAVY = ("independent", "ragusa")
 CARD_NAME = {"TM-059": "Torrential Rains", "TM-057": "Sea Fog", "TM-047": "Admiralty", "TM-042": "Arquebusiers",
-             "TM-062": "Witchcraft"}
-WINDOW_STEPS = ("n_rains", "n_fog_i", "n_fog_a", "n_adm_before", "n_after", "n_cancel")
+             "TM-062": "Witchcraft", "TM-049": "Boarding and Capture"}
+WINDOW_STEPS = ("n_rains", "n_fog_i", "n_fog_a", "n_board", "n_adm_before", "n_after", "n_cancel")
 WINDOW_CARD = {"n_rains": "TM-059", "n_fog_i": "TM-057", "n_fog_a": "TM-057", "n_adm_before": "TM-047",
-               "n_after": "TM-047", "n_cancel": "TM-062"}
+               "n_after": "TM-047", "n_cancel": "TM-062", "n_board": "TM-049"}
+GREAT_CAPTAIN = "gran_capitan"
 
 
 def _d():
@@ -462,6 +463,7 @@ def _may_not_intercept(st: dict, c: dict) -> bool:
 
 
 def advance(port, st: dict) -> dict:
+    from . import impulses as IMP
     gv = port.gv()
     step = st["step"]
     if step == "n_gather":
@@ -472,6 +474,7 @@ def advance(port, st: dict) -> dict:
     if step == "n_intercept":
         if st["cands"] is None:
             st["cands"] = intercept_candidates(gv, st["turn"], st["to"], st["powers"], st["mover"]) if st["vertical"] else []
+            st["fogged"] = bool(st["fogged"]) or IMP.fogged(gv.get("tm_impulse"), st["turn"], st["to"])   # by an earlier move
         cands = st["cands"]
         while st["ci"] < len(cands) and _may_not_intercept(st, cands[st["ci"]]):
             st["ci"] += 1
@@ -520,7 +523,7 @@ def advance(port, st: dict) -> dict:
     if step == "n_adm_before_open":
         f = st["fight"]
         if "nasrid" in f["att_powers"] + f["def_powers"] and not f.get("admiralty"):
-            st["step"], st["waiting"], st["pending"] = "n_adm_before", list(port.players()), {"cards": ["TM-047"]}
+            st["step"], st["waiting"], st["pending"] = "n_adm_before", list(port.players()), dict({"cards": ["TM-047"]}, **({"kemal": True} if _kemal_in_play(gv) else {}))
         else:
             st["step"] = "n_roll"
         return st
@@ -614,11 +617,56 @@ def _next_fight(port, st: dict) -> dict:
     left = _against(gv, st) if fleet_at(gv, st["turn"], st["to"], st["powers"]) else []
     if not left:
         return _place_done(port, st, "no naval combat" if not st["fought"] else "naval combats fought")
+    may = _may_board(port, gv, st)
+    if may:                                           # TM-049: "playable even before a naval combat"
+        st["asked_board"] = (st.get("asked_board") or []) + [st["to"]]
+        st["step"], st["waiting"], st["pending"] = "n_board", may, {"cards": ["TM-049"]}
+        return st
     if len(left) > 1:
         st["waiting"], st["pending"] = [st["mover"]], {"ask": "n_order", "options": left}
         st["step"] = "n_order"
         return st
     return _begin_fight(port, st, left[0])
+
+
+def _may_board(port, gv: dict, st: dict) -> List[str]:
+    """Who could capture a squadron in the Sea Zone at hand (TM-049), asked once before its combats."""
+    from .events import boarding_targets
+    if C.kind(st["to"]) != "sea" or st["to"] in (st.get("asked_board") or []) \
+            or (gv.get("tm_impulse") or {}).get("turn") != st["turn"]:      # a Response card: in the Action Phase (6.1)
+        return []
+    here = lambda p: [i for i in boarding_targets(gv, p)[1] if E._ms(gv)[i].get("space") == st["to"]]
+    return [p for p in port.players() if here(p)]
+
+
+def _board(port, st: dict, player: str, data: dict) -> dict:
+    """TM-049 in the window before the combats: the squadron {cls} of the zone changes sides, and
+    whoever still has an enemy there fights."""
+    from . import events as EV
+    gv = port.gv()
+    i = _boardable(gv, st, player, data)
+    form = EV._form("Boarding and Capture", [EV._pick("target", "Capture", [f"ns|{i}"])])
+    EV._boarding_finish(port, player, {"form": form, "data": {}}, {"target": f"ns|{i}"})
+    st["step"], st["waiting"], st["pending"] = "n_fights", [], None
+    return st
+
+
+def board_options(gv: dict, st: dict, player: str) -> List[dict]:
+    """The squadrons of the Sea Zone the player's Boarding and Capture may take, one of each kind."""
+    from . import spring as SP
+    from .events import boarding_targets
+    kinds = {SP._cls(E._ms(gv)[i]) for i in boarding_targets(gv, player)[1] if E._ms(gv)[i].get("space") == st["to"]}
+    return [{"cls": c, "label": mv.cls_label(c)} for c in sorted(kinds)]
+
+
+def _boardable(gv: dict, st: dict, player: str, data: dict) -> int:
+    from . import spring as SP
+    from .events import boarding_targets
+    got = [i for i in boarding_targets(gv, player)[1] if E._ms(gv)[i].get("space") == st["to"]
+           and data.get("cls") in (None, SP._cls(E._ms(gv)[i]))]
+    if not got or (data.get("cls") is None and len({SP._cls(E._ms(gv)[i]) for i in got}) > 1):
+        raise E.Refused("Choose the squadron of an opponent to capture, in this Sea Zone")
+    return got[0]
 
 
 def _begin_fight(port, st: dict, q: str) -> dict:
@@ -648,12 +696,19 @@ def _kemal_in_play(gv) -> bool:
                and not str(m.get("space") or "").startswith("dungeon") for m in E._ms(gv))
 
 
+def arquebusiers(gv, loc: str, powers) -> int:
+    """TM-042 in a naval combat: 3 dice, and "if the Great Captain is present for your side in any of
+    these types of combats add 1 additional die"."""
+    there = any(m.get("kind") == "leader" and m.get("id") == GREAT_CAPTAIN and m.get("space") == loc for m in E._ms(gv))
+    return 4 if there and set(powers) & {"spain", "castile", "aragon"} else 3
+
+
 def _roll(port, st: dict) -> dict:
     gv = port.gv()
     f = st["fight"]
     loc = st["to"]
-    att = side_dice(gv, loc, f["att_powers"], st["mover"], st["turn"]) + 3 * f["cards"]["att"].count("TM-042") + f["extra"]["att"]
-    dfn = side_dice(gv, loc, f["def_powers"], f["def_player"], st["turn"]) + 3 * f["cards"]["def"].count("TM-042") + f["extra"]["def"]
+    att = side_dice(gv, loc, f["att_powers"], st["mover"], st["turn"]) + (arquebusiers(gv, loc, f["att_powers"]) if "TM-042" in f["cards"]["att"] else 0) + f["extra"]["att"]
+    dfn = side_dice(gv, loc, f["def_powers"], f["def_player"], st["turn"]) + (arquebusiers(gv, loc, f["def_powers"]) if "TM-042" in f["cards"]["def"] else 0) + f["extra"]["def"]
     if C.kind(loc) == "space":
         dfn += 2 if loc == RAGUSA else 1              # the defender in a port (21.8 Ragusa: 2)
     a = port.roll(max(0, att), "TM 16.2 naval combat: attacker")
@@ -828,6 +883,8 @@ def window_closed(port, st: dict) -> dict:
         port.log("tm_naval_avoid_end", {"id": st["id"], "player": st["avoid"]["player"], "success": False})
         st["ai"] += 1
         st["step"] = "n_avoid"
+    elif step == "n_board":
+        st["step"] = "n_fights"
     elif step == "n_adm_before":
         st["step"] = "n_roll"
     elif step == "n_after":
@@ -866,6 +923,10 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused(f"Only {CARD_NAME[nid]} fits here")
         if not port.holds(player, nid):
             raise E.Refused(f"{CARD_NAME[nid]} is not in your hand")
+        if step == "n_after" and data.get("side") not in ("att", "def"):       # before the card is spent
+            raise E.Refused("Say which side Admiralty helps")
+        if step == "n_board":
+            _boardable(gv, st, player, data)
         name = port.play_out(player, nid)
         return _card(port, st, player, nid, name, data)
     if step == "n_intercept":
@@ -954,7 +1015,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused("Arquebusiers is not in your hand")
         name = port.play_out(player, nid)
         st["fight"]["cards"][side].append(nid)
-        port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name, "effect": "3 more dice"})
+        port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name,
+                                   "effect": f"{arquebusiers(gv, st['to'], st['fight'][side + '_powers'])} more dice"})
         st["fight"]["cancel_of"] = {"side": side, "nid": nid}
         st["fight"]["cancel_back"] = "n_cdef" if step == "n_catt" else "n_adm_before_open"
         st["step"], st["waiting"], st["pending"] = "n_cancel", [p for p in port.players() if p != player], {"cards": ["TM-062"]}
@@ -997,6 +1059,10 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
     if step == "n_fog_i":
         w = st.pop("iwait")
         st["fogged"] = True
+        gv = port.gv()
+        if gv.get("tm_impulse"):                      # "into that zone this impulse": the next moves too
+            from . import impulses as IMP
+            port.save_gv(dict(gv, tm_impulse=IMP.fog(gv["tm_impulse"], st["turn"], st["to"])))
         st["ci"] += 1
         port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name,
                                    "effect": f"the interception from {mv.place_name(w['space'])} fails; no more interceptions into that zone"})
@@ -1006,12 +1072,15 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
         port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name, "effect": "the avoid battle succeeds"})
         _avoid_out(port, st)
         return copy.deepcopy(port.gv()["tm_engagement"])
+    if step == "n_board":
+        return _board(port, st, player, data)
     f = st["fight"]
     if step == "n_adm_before":
         side = "att" if "nasrid" in f["att_powers"] else "def"
         from . import kemal as KR
         gv = port.gv()
-        kemal = KR.lend_admiralty(gv, port.turn(), st["to"])
+        # "he may be immediately loaned": the player of the card says (an answer that does not: he is)
+        kemal = data.get("kemal") is not False and KR.lend_admiralty(gv, port.turn(), st["to"])
         if kemal:
             port.save_gv(gv)
         f["extra"][side] += 4
@@ -1023,9 +1092,7 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
         st["step"], st["waiting"], st["pending"] = "n_roll", [], None
         return st
     if step == "n_after":
-        side = data.get("side")
-        if side not in ("att", "def"):
-            raise E.Refused("Say which side Admiralty helps")
+        side = data["side"]
         dice = port.roll(5, "TM Admiralty: 5 more dice")
         add = sum(1 for x in dice if x >= 5)
         f["roll"][side]["hits"] += add

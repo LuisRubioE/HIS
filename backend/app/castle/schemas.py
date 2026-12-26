@@ -1,9 +1,34 @@
-from pydantic import computed_field, BaseModel, field_serializer
+from pydantic import computed_field, BaseModel, Field, field_serializer
 from typing import Optional, List, Any, Dict
 from datetime import datetime
 
 
-def _scrub_game_variables(gv: Dict[str, Any]) -> Dict[str, Any]:
+def _scrub_tm_ids(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
+    """TM 6.3: a resource lies face down, a card drawn from a hand is its holder's to see. Their
+    instance numbers follow the catalogue and the journal names the cards played, so a number is
+    as good as the name (audit, 26 Dec 2026). A settlement says only that it holds a resource
+    (True), and an event's form names the cards to choose from only to who answers it (viewer:
+    the reader's factions). The moderator reads it all."""
+    viewer = set(viewer or ())
+    if "moderator" in viewer:
+        return gv
+    cols = gv.get("colonies")
+    if isinstance(cols, dict) and any(isinstance(c, dict) and c.get("resource_id") for c in cols.values()):
+        gv = {**gv, "colonies": {n: ({**c, "resource_id": True} if isinstance(c, dict) and c.get("resource_id") else c)
+                                 for n, c in cols.items()}}
+    ev = gv.get("tm_event")
+    if isinstance(ev, dict) and (ev.get("asks") or ev.get("player")) not in viewer:
+        ev = {k: v for k, v in ev.items() if k != "data"}
+        form = ev.get("form")
+        if isinstance(form, dict) and any(isinstance(f, dict) and isinstance(f.get("hand"), dict) for f in form.get("fields") or []):
+            ev["form"] = {**form, "fields": [
+                {**f, "hand": {k: v for k, v in f["hand"].items() if k != "only"}}
+                if isinstance(f, dict) and isinstance(f.get("hand"), dict) else f for f in form["fields"]]}
+        gv = {**gv, "tm_event": ev}
+    return gv
+
+
+def _scrub_game_variables(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
     """Strip fields whose presence would leak private info to any player who
     inspects the API response. Currently just `pending_witchcraft.no_responses`
     (which would reveal who has declined and, by implication, who might still
@@ -31,7 +56,7 @@ def _scrub_game_variables(gv: Dict[str, Any]) -> Dict[str, Any]:
             p["no_responses_count"] = len(p.pop("no_responses") or [])
         p.pop("waiting", None)   # who is being asked stays secret
         gv["pending_witchcraft"] = p
-    return gv
+    return _scrub_tm_ids(gv, viewer)
 
 
 class CastleGamePlayerOut(BaseModel):
@@ -77,12 +102,15 @@ class CastleGameOut(BaseModel):
     # already changed the same thing (first change wins). Only the variables
     # PATCH fills it in; human-readable labels for the notice to the player.
     merge_conflicts: Optional[List[str]] = None
+    # The reader's own factions, for what only some may read (_scrub_tm_ids); never sent. Only
+    # GET /games/{id} fills it in: the other answers read as an observer's.
+    viewer_factions: Optional[List[str]] = Field(default=None, exclude=True)
 
     model_config = {"from_attributes": True}
 
     @field_serializer("game_variables")
     def _serialize_game_variables(self, v):
-        return _scrub_game_variables(v)
+        return _scrub_game_variables(v, self.viewer_factions)
 
 
 class CastlePlayerAssignment(BaseModel):

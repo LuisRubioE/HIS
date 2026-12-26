@@ -142,6 +142,7 @@ def check_ticket(ticket: str, game_id: int) -> Optional[int]:
 # ── Which games a commit touched ─────────────────────────────────────────────
 
 _KEY = "castle_live_games"
+_QUIET = "castle_live_quiet"
 
 
 def _game_of(obj) -> Optional[int]:
@@ -168,9 +169,16 @@ def _after_flush(session: Session, flush_context) -> None:
     _collect(session)
 
 
+def quiet(session: Session) -> None:
+    """This request saves something private to one player (his card windows, his battle orders, a
+    pass decided ahead): nothing the others see changes, so no page is told. The session is the
+    request's own, so the mark ends with it."""
+    session.info[_QUIET] = True
+
+
 def _after_commit(session: Session) -> None:
     games = session.info.pop(_KEY, None)
-    if not games:
+    if session.info.get(_QUIET) or not games:
         return
     for gid in games:
         try:

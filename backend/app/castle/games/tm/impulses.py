@@ -50,6 +50,25 @@ def next_after(player: Optional[str], passed: set) -> Optional[str]:
     return None
 
 
+# The kinds of an impulse of the Action Phase in which its player acts (anticipation: Strategic Foresight's 3 CP)
+OPEN = ("ops", "event", "anticipation")
+
+
+def is_response(st: dict, turn: int, player: str, kind: str) -> bool:
+    """Whether a Response or Combat card played now is out of turn, no impulse of its player's."""
+    return player != st.get("current") or (kind == "event" and bool(open_impulse(st, turn)))
+
+
+def just_had_impulse(state: Optional[dict], turn: int, player: Optional[str]) -> bool:
+    """TM-058: "not immediately after one of your impulses has concluded": the last impulse taken
+    was the player's (his pass and another Strategic Foresight are impulses too; one the Holy
+    Inquisition took away, and the CP an event gave another player, never were one)."""
+    if not state or state.get("turn") != turn:
+        return False
+    last = next((e for e in reversed(state.get("log") or []) if e.get("kind") not in ("response", "skipped", "granted")), None)
+    return bool(last) and last.get("player") == player and last.get("kind") in OPEN + ("pass",)
+
+
 def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, card: Optional[str] = None,
          cp: int = 0, out_of_turn: bool = False, home: Optional[List[str]] = None) -> Tuple[dict, List[str]]:
     """An impulse taken (or an out-of-turn card): the new state and the warnings.
@@ -58,7 +77,7 @@ def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, 
     st["log"] = list(st.get("log") or [])
     warnings = []
     expected = st.get("current")
-    if out_of_turn and (player != expected or (kind == "event" and open_impulse(st, turn))):
+    if out_of_turn and is_response(st, turn, player, kind):
         # 6.1: a Response card "interrupts a player's impulse", so while one is under way it is never
         # the next player's own impulse (`current` is already his since the card was played)
         st["log"].append({"n": st["n"], "player": player, "kind": "response", "card": card})
@@ -510,6 +529,21 @@ def rained(state: Optional[dict], turn: int, player: str) -> Optional[dict]:
     return st
 
 
+def fog(state: Optional[dict], turn: int, zone: str) -> Optional[dict]:
+    """16.1 step 5, Sea Fog: "No further interception attempts may be made into that zone this
+    impulse": the zone is kept on the impulse ("fog")."""
+    i = _last(state, turn)
+    if i is None:
+        return state
+    st = dict(state, log=[dict(e) for e in state.get("log") or []])
+    st["log"][i]["fog"] = sorted(set(st["log"][i].get("fog") or []) | {zone})
+    return st
+
+
+def fogged(state: Optional[dict], turn: int, zone: str) -> bool:
+    return zone in ((impulse_of(state, turn) or {}).get("fog") or [])
+
+
 def rains_on(state: Optional[dict], turn: int, player: Optional[str]) -> bool:
     """Did Torrential Rains fall on this player in the impulse going on?"""
     return player in ((impulse_of(state, turn) or {}).get("rains") or [])
@@ -931,13 +965,13 @@ def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: O
 def open_impulse(state: Optional[dict], turn: int) -> Optional[dict]:
     """The impulse still under way (a card played, not ended, not a pass), or None."""
     e = impulse_of(state, turn)
-    return e if e and e.get("kind") in ("ops", "event", "anticipation", "granted") and not e.get("done") else None
+    return e if e and e.get("kind") in OPEN + ("granted",) and not e.get("done") else None
 
 
 def under_way(state: Optional[dict], turn: int, player: str) -> bool:
     """The player has an impulse not ended, also while another spends the CP its event gave him."""
     return any(e is not None and e.get("player") == player and not e.get("done")
-               and e.get("kind") in ("ops", "event", "anticipation", "granted")
+               and e.get("kind") in OPEN + ("granted",)
                for e in (impulse_of(state, turn), impulse_of(state, turn, granted=False)))
 
 
@@ -1016,7 +1050,7 @@ def may_play(state: Optional[dict], turn: int, player: str, for_good, resource: 
     st = state if state and state.get("turn") == turn else fresh(turn, set(for_good))
     mine = impulse_of(st, turn)
     if resource:
-        if mine and mine.get("player") == player and mine.get("kind") in ("ops", "event") and not mine.get("done"):
+        if mine and mine.get("player") == player and mine.get("kind") in OPEN and not mine.get("done"):
             why = resource_barred(mine)
             if why:
                 return why

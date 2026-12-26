@@ -778,10 +778,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused("That card is not in your hand")
         if step == "a_resp":
             data = B.check_resp(port, st, player, nid, data)    # before the card is spent
-        if nid == "TM-051" and (data.get("option") or "reroll") != "reroll":
-            f = counts(gv, st["to"], st["picks"], b["att"]["powers"]) if player == b["att"]["player"] \
-                else B.forces(gv, st["to"], b["def"]["powers"])
-            B.check_leader(gv, player, data.get("leader"), f["leaders"])
+        if step == "a_after" and nid == "TM-051":
+            B.check_leadership(gv, st, player, data)
         name = port.play_out(player, nid)
         port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step})
         return _card(port, st, player, nid, data)

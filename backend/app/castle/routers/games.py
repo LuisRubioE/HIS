@@ -481,6 +481,9 @@ def get_game(
     # before the per-viewer scrub below, so it matches /sync-token).
     game.sync_token = _compute_sync_token(db, game)
 
+    game.viewer_factions = sorted(p.faction for p in game.players if p.user_id == current_user.id and p.faction
+                                  and p.status == "confirmed")
+
     # Filter HRE preference: only visible to HRE player and moderator
     gv = dict(game.game_variables or {})
     if "hre_preference" in gv:
@@ -536,6 +539,7 @@ def get_game_log(
     # owner of a settlement whose resource lies face down (TM 16.6). The page writes "a card" for all.
     _SECRET_TYPES = {"draw_card": ("faction",), "give_card": ("from_faction", "to_faction"),
                      "colony_refill": ("faction",)}
+    tm = game.game_type_code == "tm"
     result = []
     from ..rng import SEAL_LOG_TYPES, seal_public
     hide_seal = current_user.role != his_models.UserRole.admin and not seal_public()   # rollout gate: commitments only, never seeds
@@ -557,6 +561,18 @@ def get_game_log(
                 data.pop("card_name", None)
                 data.pop("card_natural_id", None)
                 entry = _log_copy(entry, data)
+        if tm and entry.action_type == "tm_barcelona" and not is_mod and not my_factions & {"france", "spain"}:
+            # 20.7: the cards given to Spain are named only to who gave and who got them
+            data = dict(entry.action_data or {})
+            if data.get("given"):
+                data["given_n"] = len(data.pop("given"))
+                entry = _log_copy(entry, data)
+        if tm and not is_mod and entry.card_instance_id is not None \
+                and not any((entry.action_data or {}).get(k) for k in ("card_name", "card_natural_id")):
+            # 6.3: the number of a card the line does not name tells which it is, once another line
+            # names that number (schemas._scrub_tm_ids)
+            entry = _log_copy(entry, dict(entry.action_data or {}))
+            entry.card_instance_id = None
         result.append(entry)
     return result
 
@@ -572,6 +588,10 @@ def log_action(
     _assert_participant(game, current_user)
     if game.status not in ("setup", "active"):
         raise HTTPException(400, "Game is not active")
+    # the engine reads the journal (which cards were played as events this turn, 6.2) and
+    # everybody trusts it: a player does not write its lines (audit, 26 Dec 2026)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "write a line of the game's journal")
     entry = _append_log(db, game_id, current_user, data.action_type, data.action_data,
                         card_instance_id=data.card_instance_id)
     db.commit()
@@ -826,9 +846,16 @@ def _compute_sync_token(db: Session, game: castle_models.CastleGame) -> str:
          bool(p.passed_current_turn), p.status)
         for p in game.players
     )
+    gv = {k: v for k, v in (game.game_variables or {}).items() if k not in ("tm_resp_cfg", "tm_esp_private")}
+    if game.game_type_code == "tm":
+        # what a player saves in private (the card windows, a pass decided ahead, the battle orders,
+        # who a moment waits for) shows nowhere else either; that a moment is open, everybody sees
+        from .. import deck_engine
+        for k in ("tm_window_cfg", "tm_pass_plan", "tm_battle_orders", deck_engine.GATE):
+            gv.pop(k, None)
+        gv["tm_moment"] = bool(deck_engine.tm_gate(game.game_variables or {}, game.current_turn or 1))
     blob = _json.dumps(
-        [game.current_turn, game.status, max_seq,
-         {k: v for k, v in (game.game_variables or {}).items() if k not in ("tm_resp_cfg", "tm_esp_private")}, players],
+        [game.current_turn, game.status, max_seq, gv, players],
         sort_keys=True, separators=(",", ":"), default=str,
     )
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()
@@ -1024,6 +1051,12 @@ def update_variables(
         # On a genuine conflict the value already stored wins (first change
         # stands) and the rejected change is reported back to this client.
         from ..merge3 import merge_variable, MISSING
+        if game.game_type_code == "tm":
+            # a settlement's resource as the page reads it (True: there is one, _scrub_tm_ids)
+            for d in (data.game_variables, data.base or {}):
+                for n, c in (d.get("colonies") or {}).items() if isinstance(d.get("colonies"), dict) else ():
+                    if isinstance(c, dict) and c.get("resource_id") is True:
+                        c["resource_id"] = ((old_vars.get("colonies") or {}).get(n) or {}).get("resource_id")
         incoming = dict(data.game_variables)
         merged_keys = []
         merge_conflicts: list = []
@@ -1848,6 +1881,13 @@ def get_home_cards_status(
         .filter(castle_models.CastleGameCardInstance.game_id == game_id)
         .all()
     )
+    # A Home card submitted as this turn's Headline (or its support) is secret until all are
+    # revealed: until then it reads as in hand, like the counts of the hand (get_game)
+    secret = ()
+    if game.game_type_code == "tm":
+        from .. import deck_engine
+        if deck_engine._tm_before_headlines_revealed(db, game):
+            secret = ("headlines_committed",)
     out = []
     for i in insts:
         c = i.card
@@ -1857,7 +1897,7 @@ def get_home_cards_status(
             "card_natural_id": c.card_natural_id,
             "name": c.name,
             "home_card_faction": c.home_card_faction,
-            "state": i.state,
+            "state": "in_hand" if i.state in secret else i.state,
             "holder": faction_of.get(i.held_by_player_id),
             "played_at": i.played_at,
         })
@@ -2075,6 +2115,9 @@ def discard_from_hand(
 ):
     from sqlalchemy.orm import joinedload
     game = _get_game_or_404(db, game_id)
+    if game.game_type_code == "tm":
+        from .. import acting as _acting
+        _acting.tm_still_played(game, current_user.id)
 
     my_players = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
@@ -4462,7 +4505,7 @@ def witchcraft_response(
         # matches the rules regardless of the card's default routing.
         cancelled_id = pending.get("card_instance_id")
         deferred = pending.get("deferred") or {}
-        if deferred.get("kind") == "replay_play":
+        if deferred.get("kind") in ("replay_play", "window_card"):
             # the whole play was held: the card discarded, its impulse just 2 CP, no extension
             deck_engine.tm_witchcraft_cancelled_impulse(db, game, deferred, current_user.id, current_user.display_name)
         elif cancelled_id:

@@ -31,6 +31,8 @@ With "held" the window then asks when I hold a fitting card and a rule holds;
 with "ask", whenever a rule holds. A player who holds a fitting card in a group
 set to never is warned (alerts), in private.
 """
+import hashlib
+import json
 from typing import Callable, Dict, List, Optional
 
 PRIVATE_KEY = "tm_window_cfg"
@@ -77,14 +79,17 @@ WINDOWS: Dict[str, tuple] = {
     "i_merc": ("mercenary", ("TM-061",)),
     "i_assault": ("immediate_assault", ("TM-052", "TM-055")),
     "i_board": ("boarding", ("TM-049",)),
+    "i_nobles": ("nobles", ("TM-053",)),
+    # before the naval combats of a Sea Zone (naval.py): "playable even before a naval combat" (TM-049)
+    "n_board": ("boarding", ("TM-049",)),
     # Tanto Monta, Monta Tanto played to retrieve a card (events._tanto_retrieve)
     "t_crown": ("crown", ("TM-008",)),
 }
 # The steps of the moment before an impulse, one per group (deck_engine.tm_open_gate)
-GATE_STEPS = ("i_gate", "i_merc", "i_assault", "i_board")
+GATE_STEPS = ("i_gate", "i_merc", "i_assault", "i_board", "i_nobles")
 # The cards played "at any moment": also after every action of the impulse under way
 # (deck_engine.tm_open_action_moment; the owner's ruling of 14 Dec 2026)
-ANY_MOMENT_STEPS = ("i_merc", "i_assault", "i_board")
+ANY_MOMENT_STEPS = ("i_merc", "i_assault", "i_board", "i_nobles")
 # A group only one player can ever use (a Home card)
 ONLY = {"crown": "france"}
 # A group's mode before the player chooses: never (11 Dec 2026), but France was always
@@ -92,7 +97,7 @@ ONLY = {"crown": "france"}
 GROUP_DEFAULT = {"crown": "held"}
 # The parts of a condition that mean something for each group (the others: all four)
 COND_PARTS = {"impulse_start": ("movers",), "mercenary": ("movers",), "immediate_assault": ("movers",),
-              "boarding": ("movers",), "crown": ()}
+              "boarding": ("movers",), "nobles": ("movers",), "crown": ()}
 GROUPS = {
     "rains": "Torrential Rains, before any roll: another player's land move (any, into the enemy or not), naval move, naval transport, assault or piracy",
     "ambush": "Ambush, after a failed interception",
@@ -108,7 +113,8 @@ GROUPS = {
     "impulse_start": "Strategic Foresight or Holy Inquisition, before another player's impulse begins",
     "mercenary": "Mercenary Militias at any other moment: before each impulse begins and after every action of another player (in a battle: the group of Nobles Return Home)",
     "immediate_assault": "Master of Siege Artillery (second option) or Sabotaged Port Entrance, an immediate assault: before each impulse and after every action of another player, while a siege allows one",
-    "boarding": "Boarding and Capture: before each impulse and after every action of another player, while an opponent's Nao or squadron shares a zone with yours",
+    "boarding": "Boarding and Capture: before each impulse and after every action of another player, while an opponent's Nao or squadron shares a zone with yours; and before a naval combat there",
+    "nobles": "Nobles Return Home at any other moment: before each impulse begins and after every action of another player (in a battle: its own group)",
     "crown": "The Power of the Crown (second option): when Spain plays Tanto Monta, Monta Tanto to retrieve a card",
 }
 
@@ -387,11 +393,27 @@ def alerts(gv: dict, player: str, hand: List[str]) -> List[dict]:
     return out
 
 
+def question(st: Optional[dict]) -> Optional[str]:
+    """What the sequence asks now, as a short mark the page sends back with the answer: an answer
+    sent twice, or late, does not decide the next question (audit, 26 Dec 2026). Not who is still
+    waited for: the others' answers do not change the question."""
+    if not st or st.get("step") in (None, "done"):
+        return None
+    b = st.get("battle") or {}
+    ask = {k: v for k, v in (st.get("pending") or {}).items() if k != "eligible"}
+    mark = [st.get("id"), st.get("step"), ask, st.get("to"), [st.get(k) for k in ("ci", "ai", "k")], b.get("di"), b.get("cards"),
+            st.get("loss_queue"), None if is_window(st) else st.get("waiting")]
+    return hashlib.sha256(json.dumps(mark, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
 def public(st: Optional[dict]) -> Optional[dict]:
     """The sequence as everybody may see it: an open window does not say who it waits for."""
-    if not is_window(st):
+    q = question(st)
+    if q is None:
         return st
-    out = dict(st)
+    if not is_window(st):
+        return dict(st, q=q)
+    out = dict(st, q=q)
     out["waiting"] = []
     out["hidden_wait"] = True
     return out

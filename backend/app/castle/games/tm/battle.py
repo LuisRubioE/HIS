@@ -1122,9 +1122,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused("You cannot cancel your own card")
         if step == "b_resp":
             data = check_resp(port, st, player, nid, data)      # before the card is spent
-        if step == "b_after" and (data.get("option") or "reroll") != "reroll":
-            check_leader(gv, player, data.get("leader"),
-                         forces(gv, st["to"], b["att" if player == b["att"]["player"] else "def"]["powers"])["leaders"])
+        if step == "b_after" and nid == "TM-051":
+            check_leadership(gv, st, player, data)
         name = port.play_out(player, nid)
         port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step, "data": data})
         return _card_played(port, st, player, nid, data)
@@ -1367,6 +1366,24 @@ def apply_combat_card_effects(port, st: dict, side: str, nid: str, back: str, by
         _queue_losses(port, st, other, n, first_cav=False, then="b_pre_losses_done", half=False)
 
 
+def check_leadership(gv: dict, st: dict, player: str, data: dict) -> None:
+    """Leadership's second option names one of his side's leaders, seen before the card is spent."""
+    b = st["battle"]
+    if (data.get("option") or "reroll") == "reroll":
+        return
+    if player == b["att"]["player"]:
+        from . import assault as A
+        f = A.counts(gv, st["to"], st["picks"], b["att"]["powers"]) if st["step"].startswith("a_") else forces(gv, st["to"], b["att"]["powers"])
+    else:
+        f = forces(gv, st["to"], b["def"]["powers"])
+    check_leader(gv, player, data.get("leader"), f["leaders"])
+
+
+def _stack_of(gv: dict, sid: str, power: str) -> List[str]:
+    """The powers whose units make one stack with this power's in a space: the friendly ones there."""
+    return sorted(q for q in E.land_at(gv, sid) if q == power or E.friendly(gv, q, power))
+
+
 def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
     """Nobles Return Home (TM-053) and Mercenary Militias (TM-061) in a battle's or an
     assault's window, checked against their texts before the card is spent (the owner,
@@ -1391,18 +1408,30 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
     if nid == "TM-053":
         if add:
             raise E.Refused("Nobles Return Home only sends militia home: it adds none")
-        if not remove or len(remove) > 2:
+        if not remove:
             raise E.Refused("Nobles Return Home: one stack, and up to two militia from another")
-        for i, r in enumerate(remove):
+        stacks: list = []                              # [(space, powers), units taken], the first stack first
+        for r in remove:
             if not str(r.get("cls") or "").endswith("|M"):
                 raise E.Refused("Nobles Return Home removes only militia")
-            have = militia(r.get("space"), r["cls"])
-            want = math.ceil(have / 2) if i == 0 else min(2, have)
-            if r["n"] != want:
-                raise E.Refused(f"Nobles Return Home: {want} militia from {mv.place_name(r.get('space'))} "
-                                + ("(half, rounded up)" if i == 0 else "(up to two from the second stack)"))
-        if len(remove) == 2 and remove[0].get("space") == remove[1].get("space"):
+            if r["n"] > militia(r.get("space"), r["cls"]):
+                raise E.Refused(f"Nobles Return Home: not that many militia in {mv.place_name(r.get('space'))}")
+            key = (r.get("space"), _stack_of(gv, r.get("space"), r["cls"].split("|")[0]))
+            row = next((s for s in stacks if s[0] == key), None)
+            if row is None:
+                stacks.append([key, r["n"]])
+            else:
+                row[1] += r["n"]
+        if len(stacks) > 2:
+            raise E.Refused("Nobles Return Home: one stack, and up to two militia from another")
+        if len(stacks) == 2 and stacks[0][0][0] == stacks[1][0][0]:
             raise E.Refused("Nobles Return Home: the second stack must be in another space")
+        (sid, powers), n = stacks[0]
+        want = math.ceil(sum(militia(sid, f"{q}|inf|M") for q in powers) / 2)
+        if n != want:
+            raise E.Refused(f"Nobles Return Home: {want} militia from {mv.place_name(sid)} (half of the stack's, rounded up)")
+        if len(stacks) == 2 and stacks[1][1] > 2:
+            raise E.Refused(f"Nobles Return Home: up to two militia from {mv.place_name(stacks[1][0][0])} (the second stack)")
         return dict(data, remove=remove, add=[])
     if nid != "TM-061":
         return data

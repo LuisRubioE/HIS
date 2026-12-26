@@ -149,9 +149,53 @@ def fought_now(gv: dict, turn: int) -> bool:
     return bool(imp) and list((state(gv) or {}).get("fought") or []) == [turn, int(imp.get("n") or 0)]
 
 
-def fight(port, actor: str, cp: int = 1, first: bool = False) -> Optional[dict]:
-    """One round. Returns a form when a player must choose (the Christian losses,
-    the way home), else None."""
+ARQ = "TM-042"
+
+
+def _arq_players(port, gv: dict) -> List[str]:
+    """Who is asked for Arquebusiers before the dice ("the usual rules for naval combat", 20.9; 6.1):
+    the players with units on the card, as in any combat (windows.COMBAT_GROUP: always, unless the
+    player set otherwise in Combat cards management, or has nothing in hand but Home cards)."""
+    from . import windows as W
+    if not callable(getattr(port, "has_cards", None)):
+        return []
+    out = []
+    for p in fighters(gv):
+        st = {"step": "n_catt" if p != "muslim" else "n_cdef", "to": BOX, "picks": [], "turn": port.turn(), "mover": p}
+        if W.wants(gv, st, p, port.holds, port.has_cards):
+            out.append(p)
+    return out
+
+
+def _ask_arq(todo: List[str], data: dict) -> dict:
+    return {"title": "Ottoman-Venetian War: Combat cards",
+            "text": "Before the dice of this round: Arquebusiers, 3 more dice for your side (4 with the Great Captain on it).",
+            "fields": [{"key": "arq", "label": "Arquebusiers", "min": 1, "max": 1,
+                        "options": [{"value": "no", "label": "No Combat card"}, {"value": "yes", "label": "Play Arquebusiers"}]}],
+            "who": todo[0], "data": dict(data, step="ov_arq", todo=todo)}
+
+
+def arquebusiers(port, data: dict, yes: bool) -> Optional[dict]:
+    """The answer of the player asked; then the next one's, or the round."""
+    who = data["todo"][0]
+    if yes:
+        side = "muslim" if who == "muslim" else "christian"
+        if side in data["played"]:
+            raise E.Refused("Already played in this combat")
+        if not port.holds(who, ARQ):
+            raise E.Refused("Arquebusiers is not in your hand")
+        name = port.play_out(who, ARQ)
+        port.log("tm_naval_card", {"player": who, "card": name, "effect": "more dice in the Ottoman-Venetian War (20.9)"})
+        data = dict(data, played=data["played"] + [side])
+    todo = [p for p in data["todo"][1:] if ("muslim" if p == "muslim" else "christian") not in data["played"]]
+    if todo:
+        return _ask_arq(todo, data)
+    return fight(port, data["actor"], cp=data["cp"], first=data["first"], arq=data["played"])
+
+
+def fight(port, actor: str, cp: int = 1, first: bool = False, arq: Optional[list] = None) -> Optional[dict]:
+    """One round. Returns a form when a player must choose (a Combat card, the Christian losses,
+    the way home), else None. arq: the sides that played Arquebusiers (None: not asked yet)."""
     gv = port.gv()
     st = state(gv)
     if not st:
@@ -162,11 +206,17 @@ def fight(port, actor: str, cp: int = 1, first: bool = False) -> Optional[dict]:
     imp = IMP.impulse_of(gv.get("tm_impulse"), port.turn()) or {}
     gv["tm_ov_war"] = dict(st, fought=[port.turn(), int(imp.get("n") or 0)])     # once an impulse (fought_now)
     side = "muslim" if actor == "muslim" else "christian"
+    if arq is None:
+        todo = _arq_players(port, gv)
+        if todo:
+            port.save_gv(gv)                          # the war is fought in this impulse from now on
+            return _ask_arq(todo, {"actor": actor, "cp": cp, "first": first, "played": []})
     cs, ms_ = ships(gv, "christian"), ships(gv, "muslim")
     gc = _leader_on(gv, GC)
     gc_dice = (2 if (first and st["player"] != "muslim") or (cp >= 2 and side == "christian") else 1) if gc else 0
     nc = 2 * len(cs) + gc_dice + (1 if side == "christian" else 0)
-    nm = 2 * len(ms_) + (1 if _leader_on(gv, KEMAL) else 0) + (1 if side == "muslim" else 0)
+    nc += (4 if gc else 3) if "christian" in (arq or ()) else 0      # TM-042, and its die for the Great Captain
+    nm = (3 if "muslim" in (arq or ()) else 0) + 2 * len(ms_) + (1 if _leader_on(gv, KEMAL) else 0) + (1 if side == "muslim" else 0)
     cd = port.roll(nc, "TM 20.9 Ottoman-Venetian War: the Christians")
     md = port.roll(nm, "TM 20.9 Ottoman-Venetian War: the Muslims")
     sink_m, sink_c = min(_hits(cd) // 2, len(ms_)), min(_hits(md) // 2, len(cs))

@@ -130,7 +130,8 @@ def describe(gv: dict, t: dict) -> str:
     if k in ("leader", "no_roll"):
         L = de._tm_board_def()["leaders"].get(t.get("id")) or {}
         n = L.get("name", t.get("id"))
-        return f"{n} returned home" if k == "leader" else f"no benefit roll for the captive {n}"
+        home = f" ({_place(t['space'])})" if t.get("space") else ""      # 9.1: agreed before it is signed
+        return f"{n} returned home{home}" if k == "leader" else f"no benefit roll for the captive {n}"
     if k in ("cards", "resources"):
         what = "card" if k == "cards" else "resource"
         return f"{t['n']} {what}{'s' if t['n'] != 1 else ''} at random from {_name(t['from'])} to {_name(t['to'])}"
@@ -406,6 +407,9 @@ def end_loans(ms: list) -> int:
     """18.4: the Loaned markers come off; the squadrons are their owners' again."""
     n = 0
     for m in ms:
+        if m.get("kind") == "unit" and m.get("boarded") and m.get("orig") and not m.get("lent_to") and m.get("space") == "turn_track":
+            m["ctype"] = m.pop("orig")                # captured before its own counter was kept (TM-049): eliminated, its owner's again
+            m.pop("boarded")
         if m.get("kind") == "unit" and m.get("lent_to") and m.get("ctype") != "tunis.ns":     # 21.8: his while he holds Tunis
             if m.get("boarded") and m.get("space") != "turn_track":
                 continue                              # TM-049: captured, not lent: "until eliminated or recaptured"
@@ -713,7 +717,7 @@ def options(gv: dict, turn: int, frm: str, to: str) -> dict:
         L, captor, owner = _leader(gv, m.get("id"))
         if captor and not L.get("naval") and {captor, owner} == {frm, to} and frm != to:
             caps.append({"id": m["id"], "name": L.get("name", m["id"]), "captor": captor,
-                         "spaces": leader_spaces(gv, turn, L.get("power"))})
+                         "spaces": [{"id": s, "name": _place(s)} for s in leader_spaces(gv, turn, L.get("power"))]})
     powers = de._tm_board_def()["powers"]
     infl = {m: MN.minor_state(gv, m, powers)["infl"] for m in MN.MINORS}
     def ok(terms):

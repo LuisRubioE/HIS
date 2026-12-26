@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session, joinedload
 from ...database import get_db
 from ... import models as his_models
 from ..auth import get_castle_user
-from .. import models as castle_models, deck_engine, acting
+from .. import models as castle_models, deck_engine, acting, live
 from ..rng import rng_for
+from ..games.tm.payload import Choices, Counts, Losses, PanelAnswer, Picks, Plans, check_picks
 from ..schemas import (
     CastleCardInstanceOut,
     CastleDeckStateOut,
@@ -394,6 +395,8 @@ def end_turn(
         raise HTTPException(400, "The Spring deployments are not over yet: you cannot pass until they are.")
 
     planned = None
+    log_lines = lambda: db.query(func.count(castle_models.CastleActionLog.id)).filter_by(game_id=game_id).scalar()
+    before = log_lines()
     try:
         if game.game_type_code == "tm" and _tm_enforced(game, current_user):
             # 11.0 in order: a pass out of the player's impulse is kept, unannounced, and made when it comes
@@ -403,6 +406,8 @@ def end_turn(
             deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name, once=once)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    if planned and log_lines() == before:
+        live.quiet(db)                       # a pass decided ahead, unannounced
     db.commit()
     db.refresh(game)
     return {
@@ -472,9 +477,13 @@ def tm_impulse_gate(game_id: int, body: _TmGateIn, faction: Optional[str] = Quer
         if not mod:
             raise HTTPException(403, "Only the moderator ends the moment for everyone")
         done = deck_engine.tm_gate_answer(db, game, None, moderator=True)
+    elif body.action != "pass":
+        raise HTTPException(400, "Answer the moment with pass (or, the moderator, close)")
     else:
         player = _get_player(db, game_id, current_user.id, faction)
         done = deck_engine.tm_gate_answer(db, game, player.faction)
+        if not done:
+            live.quiet(db)                   # others are still asked: nobody else sees anything
     db.commit()
     return {"ok": True, "begins": done}
 
@@ -490,6 +499,7 @@ def tm_pass_plan_cancel(
     game   = _game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
     gone = deck_engine.tm_cancel_pass_plan(db, game, player.faction)
+    live.quiet(db)
     db.commit()
     return {"ok": True, "cancelled": gone}
 
@@ -1505,7 +1515,7 @@ def _tm_res_may(game, user, it) -> bool:
 
 class _TmResponseCfgIn(BaseModel):
     mode: str
-    targets: dict = {}
+    targets: Choices = {}
 
 
 @router.get("/games/{game_id}/tm/response-config")
@@ -1545,6 +1555,7 @@ def tm_response_config_post(
         out = deck_engine.tm_response_config_set(db, game, player, data.mode, data.targets)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    live.quiet(db)
     db.commit()
     return out
 
@@ -1728,6 +1739,7 @@ def tm_resources_by_hand(
     it = _tm_res_item(game, data.key)
     if not _tm_res_may(game, current_user, it):
         raise HTTPException(403, "That roll is not yours")
+    acting.tm_still_played(game, current_user.id)
     try:
         deck_engine.tm_resources_by_hand(db, game, data.key, current_user.id, current_user.display_name)
     except ValueError as e:
@@ -1759,6 +1771,8 @@ def tm_resolve_minor(
         raise HTTPException(400, "TM only")
     if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
+    # 21.2: an event, a new Pope or a declaration of war calls for it, and those roll it themselves
+    acting.tm_manual_only_moderator(game, current_user.id, "resolve a minor power's status")
     gv = game.game_variables or {}
     adj = {k: v for k, v in (data.adj or {}).items() if v}
     why = tm_minors.problem(gv, data.minor, data.mode, data.resolver, data.pope, adj,
@@ -1808,7 +1822,7 @@ class _TmMoveIn(BaseModel):
     model_config = {"populate_by_name": True}
     from_: str = Field(..., alias="from")
     to: str
-    picks: list
+    picks: Picks
 
 
 def _tm_own_pieces(game, user, gv: dict, picks: list) -> None:
@@ -1914,8 +1928,20 @@ def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Non
 
 # Off-map boxes whose counters only the server (an event, the Winter, a ransom) or the
 # moderator moves: the units not yet available, the Garrison against England (it
-# leaves with the Treaty of Etaples), the captives and the Turn Track
-_TM_SERVER_BOXES = ("set_aside", "england_garrison", "turn_track")
+# leaves with the Treaty of Etaples), the captives, the Turn Track, the Djerba corsair's
+# box, the Overseas Voyages... So any place that is not one of those a move of 13.1 or 16.1
+# joins: a box of the map stood between any two spaces, for no CP (the audit of 26 Dec 2026)
+
+
+def _tm_players_place(pid) -> bool:
+    """A place a player's own move may leave or enter: a space, a Sea Zone, an Ocean Zone, the
+    Built Naos box, a settlement or a Foreign War card (its own limits: card_move_problem)."""
+    from ..games.tm import exploration as tm_exp, foreign_war as tm_fw, movecheck as tm_check, moves as tm_moves
+    from ..games.tm import ov_war as tm_ov
+    if not isinstance(pid, str):
+        return False
+    return bool(tm_check.kind(pid) or tm_exp.is_ocean(pid) or pid == tm_exp.BUILT or tm_moves._colony_at(pid)
+                or tm_fw.is_war(pid) or pid == tm_ov.BOX)
 
 
 def _tm_enforce_box_move(game, user, data) -> None:
@@ -1925,18 +1951,19 @@ def _tm_enforce_box_move(game, user, data) -> None:
         return
     from ..games.tm import moves as tm_moves
     for place in (data.from_, data.to):
-        if place in _TM_SERVER_BOXES or str(place or "").startswith("dungeon."):
+        if not _tm_players_place(place):
             raise HTTPException(400, f"{tm_moves.place_name(place)}: its counters are moved by the server "
                                      f"or by the moderator, not by a player's move")
     from ..games.tm import foreign_war as tm_fw
-    why = tm_fw.card_move_problem(game.game_variables or {}, data.from_, data.to, [p for p in data.picks if isinstance(p, dict)])
+    why = tm_fw.card_move_problem(game.game_variables or {}, data.from_, data.to, [p for p in data.picks if isinstance(p, dict)],
+                                 game.current_turn or 1)
     if why:
         raise HTTPException(400, why)
     # 16.1: "Only Naos can move between Ocean Zones", and Ocean Zone 1 is adjacent to the
     # Built Naos box; squadrons reach an Ocean Zone only as escorts (the Send Naval Escort
     # action, the Spring's Naval Escort Segment), never by a move (the audit of 16 Dec 2026
     # sailed a squadron from Ocean Zone 3 to Meknes, and from Ocean Zone 2 to Orleans)
-    expl = lambda pid: str(pid or "").startswith("ocean_") or pid == "built_naos"
+    expl = lambda pid: str(pid).startswith("ocean_") or pid == "built_naos"
     naos = [p for p in data.picks if isinstance(p, dict) and (p.get("item") or {}).get("kind") == "nao"]
     if (expl(data.from_) or expl(data.to)) and len(naos) < len(data.picks):
         raise HTTPException(400, "Only Naos move on the Exploration Map (16.1); squadrons go to an Ocean Zone and "
@@ -2117,7 +2144,7 @@ def tm_move_targets(
     gv = game.game_variables or {}
     try:
         pk = _json.loads(picks)
-        assert isinstance(pk, list) and all(isinstance(p, dict) for p in pk)
+        check_picks(pk)
     except Exception:  # noqa: BLE001
         raise HTTPException(422, "picks: a JSON list of the pieces chosen")
     _tm_own_pieces(game, current_user, gv, pk)
@@ -2328,6 +2355,7 @@ def _tm_naval_stack(db, game, user, gv: dict, data) -> dict:
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     _tm_own_pieces(game, user, gv, data.picks)
+    _tm_enforce_box_move(game, user, data)
     try:
         chk = _tm_move_check(db, game, user, tm_naval.unmoved(gv, tm_eng.state(gv)), data.from_, data.to, data.picks)
         if chk and chk.get("hard") and _tm_enforced(game, user):
@@ -2343,7 +2371,14 @@ def _tm_naval_stack(db, game, user, gv: dict, data) -> dict:
 
 class _TmEngageIn(BaseModel):
     action: str
-    data: dict = {}
+    data: PanelAnswer = {}
+    q: Optional[str] = None           # which question it answers (windows.question); none: whatever is asked
+
+
+def _tm_held_card(game) -> None:
+    """A card played waits for a possible Witchcraft: nothing else goes on meanwhile."""
+    if (game.game_variables or {}).get("pending_witchcraft"):
+        raise HTTPException(400, "Paused for a possible response card: no actions until it is resolved")
 
 
 @router.post("/games/{game_id}/tm/engagement")
@@ -2356,7 +2391,8 @@ def tm_engagement(
     pass or play a card in a window, intercept, avoid battle, withdraw...
     The moderator may answer for the player named in ``faction`` and may close it."""
     from ..games.tm import engagement as tm_eng
-    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.engagement_db import Paused
+    from ..games.tm.windows import public as _public, question
     game = _tm_participant(db, game_id, current_user)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
@@ -2364,14 +2400,22 @@ def tm_engagement(
     player = (faction or "").strip().lower() or None
     if body.action not in ("close", "resume"):         # resume: a sequence stopped on a garrison nobody plays
         st = tm_eng.state(game.game_variables or {}) or {}
+        _tm_held_card(game)
+        if body.q and body.q != question(st):
+            # sent twice, or late: the sequence asks something else by now
+            raise HTTPException(409, "That question has been answered already: look at what is asked now")
         if not player:
             mine = [f for f in (st.get("waiting") or []) if f in owned]
             player = mine[0] if mine else None
         if not player or (player not in owned and not mod):
             raise HTTPException(403, "You do not answer for that power")
     try:
-        st = tm_eng.answer(_EngPort(db, game, current_user.id, current_user.display_name), player, body.action,
-                           body.data or {}, by_moderator=mod)
+        st = deck_engine.tm_play_window_card(db, game, {"call": "engagement", "player": player, "action": body.action,
+                                                        "data": body.data or {}, "mod": mod},
+                                             current_user.id, current_user.display_name)
+    except Paused:                                      # the card played waits for a possible Witchcraft
+        db.commit()
+        return {"engagement": _public(tm_eng.state(game.game_variables or {})), "paused": True}
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     if body.action == "on" and st.get("step") == "done" and (body.data or {}).get("to"):
@@ -2385,7 +2429,6 @@ def tm_engagement(
             raise
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
-    from ..games.tm.windows import public as _public
     return {"engagement": _public(st)}
 
 
@@ -2424,6 +2467,14 @@ def tm_engagement_mine(
            "may_play": may, "cards": held}
     if mod:
         out["waiting"] = waiting
+    # what a card of the window may be played on, for its form (public: it is on the map)
+    who = f if f and (may or f in waiting) else (waiting[0] if mod and waiting else None)
+    if who and st.get("step") == "n_board":
+        from ..games.tm.naval import board_options
+        out["board"] = board_options(game.game_variables or {}, st, who)
+    if who and st.get("step") in ("b_resp", "a_resp"):
+        from ..games.tm.events import nobles_options
+        out["nobles"] = nobles_options(game.game_variables or {})
     return out
 
 
@@ -2556,6 +2607,7 @@ def tm_window_config_set(
     allcfg[faction][W.COMBAT_GROUP] = W.stored(cmode, cwhen)
     gv[W.PRIVATE_KEY] = allcfg
     deck_engine._tm_save_gv(db, game, gv)
+    live.quiet(db)
     db.commit()
     return _tm_window_cfg_out(db, game, gv, faction)
 
@@ -2606,6 +2658,7 @@ def tm_battle_orders_set(
         raise HTTPException(400, "Heavy Cavalry is not playable by the Muslim player")
     gv = OR.save(dict(game.game_variables or {}), faction, o)
     deck_engine._tm_save_gv(db, game, gv)
+    live.quiet(db)
     db.commit()
     return _tm_orders_out(db, game, gv, faction)
 
@@ -2721,9 +2774,9 @@ def last_roll(
 
 class _TmAssaultIn(BaseModel):
     space: str
-    picks: list = []
+    picks: Picks = []
     card: Optional[str] = None       # TM-052 (second option) or TM-055: an immediate assault
-    dismount: dict = {}              # {power: n}: cavalry of the formation dismounted first (15.1 step 3)
+    dismount: Counts = {}            # {power: n}: cavalry of the formation dismounted first (15.1 step 3)
 
 
 @router.post("/games/{game_id}/tm/assault")
@@ -2736,7 +2789,7 @@ def tm_assault(
     The requirements are checked one by one; most only warn for now."""
     from ..games.tm import assault as tm_assault_rules
     from ..games.tm import engagement as tm_eng
-    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.engagement_db import DbPort as _EngPort, Paused
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
     if not body.card:                     # an immediate assault is one of the cards the moment is for
@@ -2764,6 +2817,7 @@ def tm_assault(
             raise HTTPException(403, "You do not assault for that power")
     if tm_eng.state(game.game_variables or {}):
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
+    _tm_held_card(game)
     if not body.card:
         _tm_require_cp(db, game, current_user, player, "assault", _tm_map_cp(game, player, "assault"), units=tm_eng.land_unit_powers(body.picks))
     picks = list(body.picks)
@@ -2791,8 +2845,16 @@ def tm_assault(
                 deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
                                  "tm_dismount", dict(res, why="assault"))
     try:
-        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, picks,
-                                    player, card=body.card, enforce=_tm_enforced(game, current_user))
+        if body.card:
+            st = deck_engine.tm_play_window_card(db, game, {
+                "call": "assault", "space": body.space, "picks": picks, "player": player, "card": body.card,
+                "enforce": _tm_enforced(game, current_user)}, current_user.id, current_user.display_name)
+        else:
+            st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, picks,
+                                        player, enforce=_tm_enforced(game, current_user))
+    except Paused:                                      # the card played waits for a possible Witchcraft
+        db.commit()
+        return {"engagement": None, "paused": True}
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
@@ -2803,13 +2865,6 @@ def tm_assault(
                                 morisco="morisco" in tm_eng.mover_powers(picks),
                                 resistance="beltranejos" in tm_eng.land_unit_powers(picks),
                                 guanche="guanche" in tm_eng.land_unit_powers(picks), note=body.space)
-    elif body.card == "TM-095":
-        # Treachery! is an event played in its player's impulse (the response cards are not)
-        by = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
-        by_pl = next((p for p in game.players if p.faction == by and p.status == "confirmed"), None)
-        card = db.query(castle_models.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-095").first()
-        if by_pl is not None and card is not None:
-            deck_engine.tm_impulse_note(db, game, by_pl, "event", current_user.id, current_user.display_name, card=card, cp=0)
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
@@ -3159,7 +3214,7 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
 
 
 class _TmPlagueIn(BaseModel):
-    losses: list = []                 # [{cls, n}]: the units lost to the Plague
+    losses: Picks = []                # [{cls, n}]: the units lost to the Plague
 
 
 @router.post("/games/{game_id}/tm/plague")
@@ -4817,7 +4872,7 @@ def tm_passage(game_id: int, body: _TmPassageIn, faction: Optional[str] = Query(
 
 class _TmEventIn(BaseModel):
     action: str = "answer"            # answer | skip (resolve it by hand)
-    answers: dict = {}
+    answers: Choices = {}
 
 
 # ── The moderator's way out of a stuck pending state ─────────────────────────
@@ -5459,6 +5514,8 @@ def tm_apply_forced_events(
     if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
 
+    acting.tm_still_played(game, current_user.id)
+
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
 
@@ -5492,13 +5549,14 @@ def tm_boabdil_decision(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Record the player's Boabdil decision for the current turn. After
-    answering the player should re-click End Turn to actually advance."""
+    """The moderator records Boabdil's check for the current turn by hand. The server reads his
+    conditions from the map every Winter (deck_engine.tm_boabdil_winter): no player answers it."""
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "Boabdil check only applies to TM games")
     if not any(p.user_id == current_user.id for p in game.players):
         raise HTTPException(403, "You are not in this game")
+    acting.tm_manual_only_moderator(game, current_user.id, "decide Boabdil's succession")
     if game.current_turn not in deck_engine.TM_BOABDIL_TURNS:
         raise HTTPException(400, "Boabdil check only applies in turns 5–7")
     decision = (data.decision or "").strip().lower()
@@ -5525,6 +5583,7 @@ def tm_boabdil_decision(
             reason="boabdil_triggered",
             source_card=deck_engine.TM_BOABDIL_CARD,
         )
+        gv = dict(game.game_variables or {})             # the succession is in it
         gv["boabdil_last_decided_turn"] = game.current_turn
         gv["boabdil_last_decision"] = "yes"
     else:
@@ -5748,8 +5807,8 @@ class _TmSpringIn(BaseModel):
     by_hand: bool = False
     war_prep: bool = False
     wp_key: Optional[str] = None
-    plans: list = []
-    losses: dict = {}                 # {power: [{cls, n}]}: the units lost to the Plague (13.1)
+    plans: Plans = []
+    losses: Losses = {}               # {power: [{cls, n}]}: the units lost to the Plague (13.1)
 
 
 @router.get("/games/{game_id}/tm/spring")

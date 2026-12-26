@@ -11481,6 +11481,9 @@ TM_RESPONSE_EVENTS = (
     "TM-013", "TM-033", "TM-049",
     # batch 12
     "TM-068", "TM-071", "TM-079", "TM-080", "TM-129",
+    # the Response cards played in a window of a move or a battle, or as an immediate assault
+    # (tm_hold_window_card); a Combat card has a cancel window of its own
+    "TM-047", "TM-048", "TM-050", "TM-051", "TM-052", "TM-054", "TM-055", "TM-056", "TM-057", "TM-059",
     # Response cards played outside a battle; Espionage in the Action Phase
     "TM-053", "TM-061", "TM-074",
 )
@@ -11631,6 +11634,53 @@ def tm_hold_play_for_response(
     return True
 
 
+def tm_hold_window_card(db: Session, game: models.CastleGame, faction: str, inst: models.CastleGameCardInstance,
+                        play: dict, user_id: Optional[int], user_name: str) -> bool:
+    """TM-062 cancels "a card played by another player ... of any type (including ... Response
+    cards ...)": one played in a window of the panel, or an immediate assault, waits too for a
+    holder who asked to pause for it. play: what to do if nobody cancels it (tm_play_window_card);
+    until then the card stays in the hand and the window as it is. True when it is held."""
+    nid = inst.card.card_natural_id
+    if nid not in TM_RESPONSE_EVENTS or not _tm_in_action_phase(db, game):
+        return False
+    waiting = _tm_response_waiting(db, game, nid, faction)
+    pl = _tm_res_player(game, faction)
+    if not waiting or pl is None:
+        return False
+    gv = dict(game.game_variables or {})
+    gv["pending_witchcraft"] = {
+        "mode": "config", "card_natural_id": nid, "card_name": inst.card.name, "card_instance_id": inst.id,
+        "player_id": pl.id, "player_faction": faction, "waiting": waiting,
+        # Treachery! alone is the event of its player's impulse; the others are out of turn
+        "deferred": dict(play, kind="window_card", instance_id=inst.id, player_id=pl.id,
+                         play_type="event" if nid == "TM-095" else "response"),
+    }
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_response_pause", {
+        "faction": faction, "card_natural_id": nid, "card_name": inst.card.name}, card_instance_id=inst.id)
+    return True
+
+
+def tm_play_window_card(db: Session, game: models.CastleGame, play: dict, user_id: Optional[int], user_name: str,
+                        may_pause: bool = True) -> dict:
+    """An answer to the panel's sequence ("engagement") or an immediate assault ("assault"), with
+    whatever card it plays: at once, or, may_pause, held for Witchcraft (engagement_db.Paused)."""
+    from .games.tm import engagement as _eng, assault as _AS
+    from .games.tm.engagement_db import DbPort as _EP
+    port = _EP(db, game, user_id, user_name)
+    port.pause_as = play if may_pause else None
+    if play["call"] == "engagement":
+        return _eng.answer(port, play["player"], play["action"], play.get("data") or {}, by_moderator=bool(play.get("mod")))
+    st = _AS.start(port, play["space"], play.get("picks") or [], play["player"], card=play["card"], enforce=bool(play.get("enforce")))
+    if play["card"] == "TM-095":
+        # Treachery! is an event played in its player's impulse (the response cards are not)
+        pl = _tm_res_player(game, play["player"])
+        card = db.query(models.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-095").first()
+        if pl is not None and card is not None:
+            tm_impulse_note(db, game, pl, "event", user_id, user_name, card=card, cp=0)
+    return st
+
+
 def tm_open_response_window(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str, *,
@@ -11694,7 +11744,7 @@ def tm_witchcraft_cancelled_impulse(db: Session, game: models.CastleGame, deferr
     receives just 2CP of actions and is not able to extend the impulse."
     The held play's card is discarded (a Home card counts among the two a turn)
     and the impulse noted with 2 CP and no extension. Returns its player."""
-    if (deferred or {}).get("kind") != "replay_play":
+    if (deferred or {}).get("kind") not in ("replay_play", "window_card"):
         return None
     inst = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.id == deferred.get("instance_id")).first()
@@ -11707,10 +11757,16 @@ def tm_witchcraft_cancelled_impulse(db: Session, game: models.CastleGame, deferr
     if _is_home(card):
         _tm_note_hc_play(db, game, pl.faction, turn, user_id, user_name, card)
     from .games.tm import impulses as _imp
-    if not _tm_in_action_phase(db, game) or _imp.out_of_turn_card(card.card_natural_id, card.card_type):
-        return pl.faction
     passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     gv = dict(game.game_variables or {})
+    st = gv.get("tm_impulse") or {}
+    st = st if st.get("turn") == turn else _imp.fresh(turn, passed)
+    kind = deferred.get("play_type") or "event"
+    # a Response or Combat card played for its CP, or as the event of his own impulse, was his impulse
+    if not _tm_in_action_phase(db, game) or kind == "response" or (
+            kind == "event" and _imp.out_of_turn_card(card.card_natural_id, card.card_type)
+            and (card.card_natural_id in ("TM-058", "TM-060") or _imp.is_response(st, turn, pl.faction, kind))):
+        return pl.faction
     st, warnings = _imp.note(gv.get("tm_impulse"), turn, pl.faction, "ops", passed,
                              card=f"{card.name} (cancelled by Witchcraft)", cp=_imp.WITCHCRAFT_CP)
     st = _imp.no_extension(st, turn, pl.faction, "Witchcraft")
@@ -11741,6 +11797,16 @@ def _fire_witchcraft_deferred(
         if inst and pl and inst.state == "in_hand" and inst.held_by_player_id == pl.id:
             play_card(db, game, pl, inst, deferred.get("play_type") or "event", user_id, user_name,
                       deferred.get("notes") or "", pip_target=deferred.get("pip_target"))
+            if inst.card.card_natural_id in ("TM-058", "TM-060"):
+                tm_gate_after_card(db, game)      # as the route does: the moment before the impulse is over
+        return
+    if kind == "window_card":
+        from .games.tm.engagement import Refused as _Refused
+        try:
+            tm_play_window_card(db, game, deferred, user_id, user_name, may_pause=False)
+        except _Refused:
+            return                                # no longer possible: the card stays in the hand
+        tm_open_action_moment(db, game)
         return
     if kind == "ruler_succession":
         _apply_ruler_succession(
@@ -12107,7 +12173,7 @@ def tm_open_action_moment(db: Session, game: models.CastleGame) -> None:
         return
     st = gv.get("tm_impulse") or {}
     e = _imp.open_impulse(st, turn)
-    if not e or e.get("kind") not in ("ops", "event", "granted"):
+    if not e:
         return
     key = [turn, st.get("n"), len(e.get("spent") or []), (gv.get("tm_engagement") or {}).get("id")] \
         + (["granted"] if e["kind"] == "granted" else [])
@@ -12146,7 +12212,7 @@ def tm_gate_playable(db: Session, game: models.CastleGame, gv: dict, nxt: str):
     an immediate assault while a siege allows one (assault.immediate_problem: a port for
     Sabotaged Port Entrance, laid in the besieger's current impulse for Master of Siege
     Artillery); Boarding and Capture while an opponent's ship shares a zone with yours."""
-    from .games.tm import sieges as _SG, assault as _AS, events as _tev
+    from .games.tm import sieges as _SG, assault as _AS, events as _tev, impulses as _imp
     from .games.tm.engagement_db import impulses_of
     turn = game.current_turn or 1
     christian = nxt in ("portugal", "spain", "france")
@@ -12165,6 +12231,8 @@ def tm_gate_playable(db: Session, game: models.CastleGame, gv: dict, nxt: str):
         return memo[card]
 
     def ok(f: str, c: str) -> bool:
+        if c == "TM-058":
+            return not _imp.just_had_impulse(gv.get("tm_impulse"), turn, f)
         if c == "TM-060":
             return christian and turn >= 2
         if c == "TM-061":
@@ -12363,7 +12431,8 @@ def tm_response_problem(db: Session, game: models.CastleGame, player: models.Cas
         return None if tm_gate_playable(db, game, gv, e["player"])(player.faction, nid) else "it cannot be played in this moment"
     if g and g.get("next") != player.faction and (mode == "any" or g.get("kind") != "action"):
         if not tm_gate_playable(db, game, gv, g["next"])(player.faction, nid):
-            return {"TM-060": "only just before a Christian player's impulse",
+            return {"TM-058": "not immediately after one of your own impulses",
+                    "TM-060": "only just before a Christian player's impulse",
                     "TM-049": "no Nao or squadron of an opponent shares a zone with one of yours"}.get(
                 nid, "it cannot be played in this moment")
         return None
