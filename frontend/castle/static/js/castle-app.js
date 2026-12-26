@@ -10022,7 +10022,7 @@ async function renderTmSpring(game) {
     h += '<button class="btn-primary btn-sm tms-plgo">Lose these and move on</button>';
   } else if (v.troops) {
     if (v.war_prep) h += `<div class="tms-wpbox"><div class="text-sm"><strong>War Preparations</strong> is in your hand. Play it first: 1 regular on a key you control, then one deployment may cross passes, take more than 5 units by sea and cross a Sea Zone with other powers' fleets; then you draw 1 card.</div>
-      <div class="text-xs" style="margin-top:.25rem">Regular in <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select>
+      <div class="text-xs" style="margin-top:.25rem">${v.war_prep.keys.length ? `Regular in <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select>` : 'No key of yours is free of Unrest and Plague: no regular'}
       · for the deployment of <select class="tms-wppow">${v.war_prep.powers.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
       <button class="btn-secondary btn-sm tms-wpplay">Play War Preparations</button></div></div>`;
     v.troops.forEach((row, ri) => {
@@ -10056,7 +10056,7 @@ async function renderTmSpring(game) {
     qs('.tms-nav', sec)?.addEventListener('click', () => act('naval', { frm: from.value, to: to.value }));
     qs('.tms-nonav', sec)?.addEventListener('click', () => act('naval', {}));
   }
-  qs('.tms-wpplay', sec)?.addEventListener('click', () => act('deploy', { war_prep: true, power: qs('.tms-wppow', sec).value, wp_key: qs('.tms-wpkey', sec).value }));
+  qs('.tms-wpplay', sec)?.addEventListener('click', () => act('deploy', { war_prep: true, power: qs('.tms-wppow', sec).value, wp_key: qs('.tms-wpkey', sec)?.value }));
   qs('.tms-plgo', sec)?.addEventListener('click', () => act('deploy', { losses: Object.fromEntries([...sec.querySelectorAll('.tms-pl')].map(b =>
     [b.dataset.power, [...b.querySelectorAll('.tms-pln')].map(x => ({ cls: x.dataset.cls, n: +x.value })).filter(x => x.n)])) }));
   const collect = [];
@@ -11111,7 +11111,7 @@ function _formatLogEntryText(e) {
     case 'tm_spring_troops': return d.naval_skipped ? `🌱 Naval Escort Segment skipped: ${esc(d.naval_skipped)}. Troop Deployment Segment` : `🌱 Troop Deployment Segment`;
     case 'tm_spring_done': return `🌱 Spring deployments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Action Phase starts`;
     case 'tm_naval_escort': return d.skip ? `${f(d.faction)}: no Naval Escort` : `⚓ ${f(d.faction)} Naval Escort: a squadron from ${esc(d.from)} to ${esc(d.to)}`;
-    case 'tm_war_preparations': return `⚔️ ${f(d.faction)} plays <strong>War Preparations</strong> for ${esc(d.power)}'s Spring deployment${d.regular ? `: +1 regular in ${esc(d.regular)}` : ' (no regular left in the pool)'}; ${d.drew === false ? 'no card left to draw' : 'draws 1 card'}`;
+    case 'tm_war_preparations': return `⚔️ ${f(d.faction)} plays <strong>War Preparations</strong> for ${esc(d.power)}'s Spring deployment${d.regular ? `: +1 regular in ${esc(d.regular)}` : d.no_key ? ' (no key free of Unrest and Plague for the regular)' : ' (no regular left in the pool)'}; ${d.drew === false ? 'no card left to draw' : 'draws 1 card'}`;
     case 'tm_spring_deploy': return d.skip ? `${f(d.faction)}: no Spring deployment for ${esc(d.power)}` : d.by_hand ? `${f(d.faction)}: ${esc(d.power)} deployed by hand (a card allows it)`
       : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${(d.detail || []).length ? esc(d.detail.join(', ')) : `${d.units} unit${d.units === 1 ? '' : 's'}`}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
     case 'ie_cards_drawn': return `🎴 End of Diplomacy, card draw (11.1): ${(d.draws || []).map(x => `${f(x.from)} → ${f(x.to)}: ${x.drawn} card${x.drawn === 1 ? '' : 's'} drawn at random${x.drawn < x.n ? ` (of ${x.n} announced: the hand ran out)` : ''}`).join('; ')}`;

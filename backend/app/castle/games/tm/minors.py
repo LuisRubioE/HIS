@@ -67,10 +67,18 @@ def minor_state(gv: dict, m: str, powers: dict) -> dict:
     out = {"infl": infl, "resolved": bool(src.get("resolved")), "init": init}
     if banned:
         out["banned"] = banned
+    if src.get("checked"):
+        out["checked"] = True
     if m != "papacy":
         c = src.get("control")
         out["control"] = c if isinstance(c, str) and c in powers else None
     return out
+
+
+def evaluated(st: dict) -> bool:
+    """21.6: its status was evaluated this turn, once per turn: its markers in "Resolved this turn", or
+    back in their starting boxes since (Lorenzo the Magnificent, events.reset_infl)."""
+    return bool(st.get("resolved") or st.get("checked"))
 
 
 def papacy_ally(gv: dict) -> Optional[str]:
@@ -107,7 +115,8 @@ def problem(gv: dict, m: str, mode: str, resolver: Optional[str], pope: Optional
         return "Modifiers are whole numbers for the four players"
     if m == "naples" and (gv or {}).get("naples_dissolved"):
         return "Naples is no longer a minor power (Death of Ferrante of Naples, 21.7)"
-    if minor_state(gv, m, powers)["resolved"]:
+    st = minor_state(gv, m, powers)
+    if st["resolved"] or st.get("checked") and mode not in ("pope", "curia"):
         return "Already resolved this turn"
     return None
 

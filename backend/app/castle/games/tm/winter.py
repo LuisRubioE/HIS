@@ -32,6 +32,8 @@ def reset_resolved_minors(tm_minors: dict) -> List[str]:
     """18.10, in place. Returns the minors reset."""
     reset = []
     for mk, mv in tm_minors.items():
+        if isinstance(mv, dict):
+            mv.pop("checked", None)               # evaluated this turn, its markers back since (events.reset_infl)
         if isinstance(mv, dict) and mv.get("resolved"):
             if isinstance(mv.get("init"), dict):
                 mv["infl"] = dict(mv["init"])

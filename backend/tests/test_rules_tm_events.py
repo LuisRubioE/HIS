@@ -706,8 +706,9 @@ def test_tlemcen_and_the_bull():
     port = FakeHands(_gv())
     _play(port, "TM-012", "muslim")
     p = EV.answer(port, "muslim", {"option": "units"})
-    s = _opt0(p, "space")
-    EV.answer(port, "muslim", {"space": s, "mix": "mil"})
+    p = EV.answer(port, "muslim", {"mix": "mil"})
+    s = _opt0(p, "u0").split("|")[1]
+    EV.answer(port, "muslim", {f"u{i}": f"mil|{s}" for i in range(3)})
     assert _n(port, s, "north_africa") >= 3
     port = FakeHands(_gv())
     _play(port, "TM-130", "spain")

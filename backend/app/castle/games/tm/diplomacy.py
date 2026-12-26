@@ -288,7 +288,7 @@ def dow_options(port: Port, player: str, segment: bool = True) -> list:
                 why = "allied with you"
             elif tgt in MINORS and mins[tgt].get("control"):
                 why = f"allied to {NAMES.get(mins[tgt]['control'], mins[tgt]['control'])}: declare war on that power instead"
-            elif tgt in MINORS and mins[tgt].get("resolved"):
+            elif tgt in MINORS and (mins[tgt].get("resolved") or mins[tgt].get("checked")):      # 21.6: once per turn
                 why = "already resolved this turn"
             elif segment and start and _key(by, tgt) in start.get("war", []):
                 why = "peace was made with it in this Diplomacy Phase"

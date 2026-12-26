@@ -346,6 +346,13 @@ def formation_limit(leaders: list, units, gv=None) -> tuple:
     return (best, 1) if best else (4, 0)
 
 
+def single_leader_limit(lids: list, units, gv=None) -> tuple:
+    """5.1, Single-Leader Formations (TM-007, TM-010): "the Command Rating of just one Leader, plus 1
+    additional unit which must be cavalry. Other leaders may accompany the designated leader but do
+    not contribute to the maximum formation size"."""
+    return max([formation_limit([{"id": l}], units, gv) for l in lids] or [formation_limit([], units, gv)], key=lambda x: (x[0] + x[1], x[1]))
+
+
 def _locked(st: Optional[dict], space: str) -> tuple:
     """What already moved this Spring and may not move again: ({cls: n}, {leader ids})."""
     st = st or {}
@@ -984,8 +991,6 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
         if c not in classes or n > classes[c]["avail"] or n not in classes[c]["options"]:
             raise ValueError(f"Those units are not in {nm(origin)} (or the pool has no counters for that split)")
     lids = [l for l in (leaders or []) if l in set(_leaders_at(game, power, origin, ms, {}))]
-    if len(lids) > 1:
-        raise ValueError("A single-leader formation: one leader at most")
     if not amounts and not lids:
         raise ValueError("Pick the units and the leader that move")
     comp = COMPANION.get(power)
@@ -993,7 +998,7 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
         raise ValueError(f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers")
     n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
     cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
-    lim, bonus = formation_limit([{"id": l} for l in lids], amounts, game.game_variables)
+    lim, bonus = single_leader_limit(lids, amounts, game.game_variables)
     if n > lim + (bonus if cav else 0):
         raise ValueError(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
     if artillery_alone(amounts):
@@ -1042,6 +1047,7 @@ WAR_PREP = "TM-097"
 def _regular_keys(game, player: str) -> list:
     """The keys where War Preparations may add its regular: keys a power of
     this player controls (the regular is of that power)."""
+    from . import events as EV
     d = _d()
     b = de._TmBoard(game, game.current_turn or 1)
     out = []
@@ -1052,7 +1058,7 @@ def _regular_keys(game, player: str) -> list:
         if _player_of(c) != player:
             continue
         pw = "castile" if c == "spain" else c
-        if f"{pw}.inf.1" in d["catalog"]:
+        if f"{pw}.inf.1" in d["catalog"] and EV.calm(game.game_variables or {}, [sid], pw):      # 17: no Unrest nor Plague
             out.append((sid, pw))
     return sorted(out, key=lambda x: (d["spaces"][x[0]].get("name") or x[0]))
 
@@ -1118,8 +1124,10 @@ def _pending(game, st, player):
         o = naval_options(game, player)
         return [] if (not o["oceans"] or not (o["out"] or o["back"]) or st["done"].get(f"naval:{player}")) else ["naval"]
     if st["stage"] == "troops":
-        return [p for p in deploy_powers(game, player)
-                if not st["done"].get(f"troops:{p}") and home_keys_with_troops(game, p, st)]
+        todo = [p for p in deploy_powers(game, player) if not st["done"].get(f"troops:{p}")]
+        # TM-097 is played "during the Spring Deployment Phase", with no troops needed before it: without
+        # any, the player is asked all the same, card in hand or not (stopping only at its holder would tell)
+        return [p for p in todo if home_keys_with_troops(game, p, st)] or (todo if _regular_keys(game, player) else [])
     return []
 
 
@@ -1212,14 +1220,16 @@ def play_war_preparations(port: Port, player: str, power: str, key: str, uid=Non
     if not wp:
         raise ValueError("You do not hold War Preparations")
     keys = dict(_regular_keys(game, player))
-    if key not in keys:
-        raise ValueError("Pick a key you control for the regular")
+    if key not in keys and keys:                     # no key free of Unrest and Plague: the rest of the card goes on
+        raise ValueError("Pick a key you control for the regular, free of Unrest and Plague")
     d = _d()
     gv = dict(game.game_variables or {})
     ms = [dict(m) for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
-    c = f"{keys[key]}|inf|R"
-    here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == key and _cls(m) == c)
-    nxt = _remake(ms, c, [(key, here + 1)])
+    nxt = None
+    if keys:
+        c = f"{keys[key]}|inf|R"
+        here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == key and _cls(m) == c)
+        nxt = _remake(ms, c, [(key, here + 1)])
     added = None
     if nxt is not None:
         ms = nxt
@@ -1235,7 +1245,8 @@ def play_war_preparations(port: Port, player: str, power: str, key: str, uid=Non
     except ValueError:
         drew = False
     port.log(uid, uname, "tm_war_preparations", {
-        "faction": player, "power": NAMES.get(power, power), "regular": added, "drew": drew}, card_instance_id=wp)
+        "faction": player, "power": NAMES.get(power, power), "regular": added, "drew": drew,
+        **({} if keys else {"no_key": True})}, card_instance_id=wp)
     return state(game)
 
 

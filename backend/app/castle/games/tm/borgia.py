@@ -139,9 +139,10 @@ def end(gv, turn: int, why: str) -> Dict:
         if s in homes:
             continue
         home = (d["spaces"].get(s) or {}).get("home") or "independent"
-        de._tm_set_control(ms, d, s, home)
+        ally = DIP.minors(gv)[home].get("control") if home in DIP.MINORS else None
+        de._tm_set_control(ms, d, s, ally or home)            # an active minor's space: its ally's marker (9.1, 21.2)
         rep["returned"].append(mv.place_name(s))
-        if home in DIP.MINORS and not DIP.minors(gv)[home].get("control") \
+        if home in DIP.MINORS and not ally \
                 and not (home == "naples" and gv.get("naples_dissolved")):      # an inactive minor
             back = [dict(u) for u in initial if u.get("space") == s and E._power(u) == home]
             if back:

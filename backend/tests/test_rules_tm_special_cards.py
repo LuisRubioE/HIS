@@ -247,6 +247,7 @@ def test_barbary_pirates_second_option_takes_the_tlemcen_caravan():
     port = FakeCols(gv)
     EV.on_play(port, "TM-012", "TM-012", "muslim")
     p = EV.answer(port, "muslim", {"option": ["units"]})
+    p = EV.answer(port, "muslim", {"mix": ["reg"]})
     ans = {f["key"]: [f["options"][0]["value"]] for f in p["form"]["fields"]}
     EV.answer(port, "muslim", ans)
     assert port.taken == [("tlemcen", "muslim")] and port.filled == ["tlemcen"]
