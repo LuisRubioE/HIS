@@ -133,7 +133,6 @@ class Table:
         HL._do_reveal(self.db, game, ph)
         for sub in ph.submissions:                     # the order asked for, whatever the supports are worth
             sub.rank = 1 + [x[0] for x in order].index(sub.player.faction)
-        ph.extra_state = dict(ph.extra_state or {}, rank2_outcome="no_vp")       # whatever the die said
         self.db.commit()
 
     def seat_id(self, f):
@@ -144,6 +143,11 @@ class Table:
                 .filter(cm.CastleGameCardInstance.game_id == self.gid, cm.CastleCard.card_natural_id == nid).one())
 
     def headline(self, f, code=200):
+        ph = self.phase()
+        if code == 200 and (ph.extra_state or {}).get("rank2_outcome") == "admin_tradeoff" \
+                and not ph.extra_state.get("rank2_admin_tradeoff"):           # whatever the second place's die said
+            ph.extra_state = dict(ph.extra_state, rank2_admin_tradeoff="declined")
+            self.db.commit()
         return self.call(f, "POST", "/tm/headlines/play-current", code, {"notes": ""})
 
     def phase(self):
@@ -302,7 +306,7 @@ def test_island_peoples_pride_leaves_when_no_canary_space_is_independent(table):
     for s in EV.CANARIES:
         t.own(s, "castile")
         t.put(s, clear=True)
-    t.put("telde", ("castile.reg.1", 1))
+    t.put("telde", ("castile.inf.1", 1, "R"))
     assert t.play("spain", "TM-019")["state"] == "removed"
 
 
@@ -331,9 +335,9 @@ def test_a_voyage_headline_without_a_nao_gives_no_cp_nor_leaves_the_game(table):
 @pytest.mark.parametrize("nid,flag", [("TM-033", "algiers_regency"), ("TM-037", "cisneros_regent")])
 def test_a_fourth_place_headline_has_not_happened(table, nid, flag):  # EV2-1 (10)
     t = table()
-    t.headlines(("muslim", "TM-081", "TM-055"), ("portugal", "TM-093", "TM-053"), ("spain", "TM-084", "TM-061"),
-                ("france", nid, "TM-062"), turn=4)
-    assert t.inst(nid).state != "removed"
+    t.headlines(("muslim", "TM-081", "TM-055"), ("portugal", "TM-093", "TM-058"), ("spain", "TM-084", "TM-060"),
+                ("france", nid, "TM-053"), turn=4)                    # France's 2 CP: the fourth place
+    assert t.inst(nid).state == "discarded" and t.inst(nid).played_at
     tm_vp._record(t.db, t.game(), 4, None, "t")
     t.db.commit()
     assert not t.gv.get(flag)
