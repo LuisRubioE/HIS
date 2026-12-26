@@ -5,11 +5,11 @@ import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=5';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=11';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=11';
-import { renderCosVp, cosVpBusy } from './cos-vp.js?v=3';
-import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=8';
-import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=5';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=12';
+import { renderCosVp, cosVpBusy } from './cos-vp.js?v=4';
+import { renderCosMove, cosMoveBusy } from './cos-move.js?v=5';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=9';
+import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=6';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=8';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM

@@ -39,6 +39,7 @@ export async function renderCosUpkeep(game, ctx) {
   host.hidden = false;
   if (cosUpkeepBusy()) return;
   if (host.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // someone is typing
+  const was = host.querySelector(':scope > details'); if (was && S.drawn) S.open = was.open; S.drawn = true;      // opened a moment ago, its toggle event still to come
   host.innerHTML = `<details class="cos-ctl cos-up" ${S.open ? 'open' : ''}>
     <summary>Upkeep: attrition, wages, Foreign Trade</summary>
     <div class="cos-ctl-body">${html(game, ctx)}</div></details>`;

@@ -47,6 +47,7 @@ export async function renderCosControl(game, ctx) {
     try { S.data = await ctx.api.cosControl(game.id); S.key = key; } catch (e) { if (!S.data) throw e; }
   }
   if (!S.data) return;
+  const was = host.querySelector(':scope > details'); if (was && S.drawn) S.open = was.open; S.drawn = true;      // opened a moment ago, its toggle event still to come
   host.innerHTML = `<details class="cos-ctl" ${S.open ? 'open' : ''}>
     <summary>Map control: locations, Local Trade, Harvest, Construction</summary>
     <div class="cos-ctl-body">${html(ctx)}</div></details>`;

@@ -86,6 +86,7 @@ export async function renderCosBattle(game, ctx) {
     S.rowsKey = rk;
   }
   const locs = ro ? [] : await locations();
+  const was = host.querySelector(':scope > details'); if (was && S.drawn) S.open = was.open; S.drawn = true;      // opened a moment ago, its toggle event still to come
   host.innerHTML = `<details class="cos-battle" ${S.open || (b && b.open) ? 'open' : ''}><summary>Dice and battles</summary>
     <div class="cos-battle-body">
       ${ro ? '' : diceHtml()}

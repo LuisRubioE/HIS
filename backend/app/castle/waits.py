@@ -210,9 +210,11 @@ def of_games(db: Session, games: list, user_id: int) -> Dict[int, dict]:
 
 def open_for(db: Session, user_id: int) -> List[dict]:
     """The tables that wait for this member, the longest wait first."""
-    games = (db.query(m.CastleGame).join(m.CastleGamePlayer, m.CastleGamePlayer.game_id == m.CastleGame.id)
-             .filter(m.CastleGamePlayer.user_id == user_id, m.CastleGame.deleted_at.is_(None),
-                     m.CastleGame.status == "active", m.CastleGame.game_type_code.in_(list(WAITING))).distinct().all())
+    # the games by id: a DISTINCT over whole rows fails on Postgres (their JSON columns have no equality)
+    seats = db.query(m.CastleGamePlayer.game_id).filter(m.CastleGamePlayer.user_id == user_id)
+    games = (db.query(m.CastleGame)
+             .filter(m.CastleGame.id.in_(seats), m.CastleGame.deleted_at.is_(None),
+                     m.CastleGame.status == "active", m.CastleGame.game_type_code.in_(list(WAITING))).all())
     of = of_games(db, games, user_id)
     out = [dict(of[g.id]["my_wait"], id=g.id, name=g.name, game_type_code=g.game_type_code, turn=g.current_turn)
            for g in games if (of.get(g.id) or {}).get("my_wait")]

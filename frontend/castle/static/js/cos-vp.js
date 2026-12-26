@@ -31,6 +31,7 @@ export async function renderCosVp(game, ctx) {
     S.key = key;
   }
   if (!S.data) return;
+  const was = host.querySelector(':scope > details'); if (was && S.drawn) S.open = was.open; S.drawn = true;      // opened a moment ago, its toggle event still to come
   host.innerHTML = html(S.data, ctx.readOnly(), ctx.faction());
   host.querySelector('details').addEventListener('toggle', (e) => { S.open = e.target.open; });
   if (!ctx.readOnly()) wire(host, game, ctx);

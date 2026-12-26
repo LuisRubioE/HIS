@@ -40,6 +40,7 @@ export async function renderCosMove(game, ctx) {
     try { S.keeping = (await ctx.api.cosMoveMine(game.id, me)).keeping || []; S.keepKey = key; } catch (e) { S.keeping = []; }
   } else if (!mustKeep) S.keeping = [];
   const open = moves.filter(m => m.open);
+  const was = host.querySelector(':scope > details'); if (was && S.drawn) S.open = was.open; S.drawn = true;      // opened a moment ago, its toggle event still to come
   host.innerHTML = `<details class="cos-move" ${S.open || S.keeping.length || (me && open.some(m => m.power === me)) ? 'open' : ''}>
     <summary>Movement: hidden speed${open.length ? ` · ${open.length} moving` : ''}</summary>
     <div class="cos-move-body">${html(moves, me, ro)}</div></details>`;
