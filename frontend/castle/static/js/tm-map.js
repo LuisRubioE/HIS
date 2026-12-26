@@ -3556,7 +3556,7 @@ function weddingTools(ro) {
   return `<div class="tm-tool"><div class="tm-tool-head">Royal weddings (19): 2D6 + dowry, 9 or more marries them (1 VP to Spain)</div>${rows}
     <div class="tm-row"><span class="tm-lbl">Death table, Turn ${t}</span>${atRisk.length
       ? `<span class="text-xs">${atRisk.map(k => `${ESC(royalName(k))} (${!DEATH[k][t] ? 'dies' : DEATH[k][t][0] === DEATH[k][t][1] ? DEATH[k][t][0] : DEATH[k][t].join('–')})`).join(', ')}</span>
-         ${ro ? '' : `<button class="btn-secondary btn-sm" data-bact="death" ${deathDone ? 'disabled' : ''}>${deathDone ? 'rolled this turn' : t >= 7 ? '✝ They die' : '🎲 Roll for them'}</button>`}`
+         ${!freeEdit() ? `<span class="text-muted text-xs">${deathDone ? 'rolled this turn' : 'CASTLE rolls as the phase ends'}</span>` : `<button class="btn-secondary btn-sm" data-bact="death" ${deathDone ? 'disabled' : ''}>${deathDone ? 'rolled this turn' : t >= 7 ? '✝ They die' : '🎲 Roll for them'}</button>`}`
       : '<span class="text-muted text-xs">nobody at risk this turn</span>'}</div>
     <div class="tm-row"><span class="tm-lbl">France isolated (19.2)</span><span class="text-xs">${houses.size} of 3 dynastic alliances${houses.size ? ` (${[...houses].map(h => HOUSE_NAME[h]).join(', ')})` : ''}</span>
       ${all3 && !ro ? `<button class="btn-secondary btn-sm" data-bact="isolated" ${w.isolated.includes(t) ? 'disabled' : ''}>${w.isolated.includes(t) ? 'awarded this turn' : '+1 VP to Spain'}</button>` : ''}</div></div>`;

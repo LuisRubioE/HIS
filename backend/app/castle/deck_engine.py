@@ -1252,7 +1252,8 @@ def _tm_marriage_phase(db: Session, game: models.CastleGame, turn: int,
                        user_id: Optional[int], user_name: str) -> None:
     """Phase 6, the Marriage Resolution Phase (from Turn 3, 19): every promoted marriage
     not rolled yet this turn is rolled, France isolated is checked (19.2) and the Death
-    Table rolled (19.3), each once, by the server. The buttons stay for doing them earlier."""
+    Table rolled (19.3), each once, by the server. The buttons stay for the weddings (and, for
+    the moderator, the Death Table: a player may not know the deaths before the weddings)."""
     gv = game.game_variables or {}
     if game.game_type_code != "tm" or turn < 3 or gv.get("tm_marriage_phase_turn") == turn:
         return
@@ -9522,6 +9523,17 @@ TM_LEADER_SUCCESSION = {
 }
 
 
+def tm_dead_leaders(gv: dict) -> dict:
+    """{the leader of a dead ruler: the reigning one's leader}, for the rulers of now."""
+    out = {}
+    for r in ((gv or {}).get("rulers") or {}).values():
+        new = TM_LEADER_SUCCESSION[r][1] if r in TM_LEADER_SUCCESSION else None
+        while r in TM_LEADER_SUCCESSION:
+            r = TM_LEADER_SUCCESSION[r][0]
+            out[r] = new
+    return out
+
+
 def _tm_replace_leader(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str,
                        old: str, new: str) -> None:
     gv = dict(game.game_variables or {})
@@ -9533,8 +9545,15 @@ def _tm_replace_leader(db: Session, game: models.CastleGame, turn: int, user_id:
     if om is not None:
         ms.remove(om)
     placed = bool(where) and not str(where).startswith(("dungeon.", "turn_track"))
-    if placed:
-        ms.append({"kind": "leader", "space": where, "id": new})
+    why = None if placed else "captured" if where and str(where).startswith("dungeon.") else "not on the map"
+    if gv.get("tm_quarantine"):                        # 18.5: the dead one does not come back from the Plague
+        gv["tm_quarantine"] = [q for q in gv["tm_quarantine"] if q.get("id") != old]
+    waits = False
+    if not placed and gv.get("tm_board"):              # 8.1, 18.5: "treated as a newly arriving leader"
+        where = _tm_leader_home(_TmBoard(game, turn), (_tm_board_def()["leaders"].get(new) or {}).get("power"))
+        placed, waits = bool(where), not where
+    if placed or waits:
+        ms.append({"kind": "leader", "space": where if placed else "turn_track", "id": new})
     gv["tm_markers"] = ms
     _tm_save_gv(db, game, gv)
     names = {l["id"]: l.get("name", l["id"]) for l in (_tm_board_def().get("leaders") or {}).values()} \
@@ -9542,7 +9561,7 @@ def _tm_replace_leader(db: Session, game: models.CastleGame, turn: int, user_id:
     _log(db, game.id, turn, user_id, user_name, "tm_leader_replaced", {
         "old": names.get(old, old), "new": names.get(new, new),
         "place": (_tm_board_def()["spaces"].get(where) or {}).get("name", where) if placed else None,
-        "why": None if placed else ("captured" if where and str(where).startswith("dungeon.") else "not on the map"),
+        "why": why, "waits": waits,
     })
 
 

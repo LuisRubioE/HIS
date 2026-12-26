@@ -336,3 +336,78 @@ def test_ruld5_the_militia_a_leader_keeps_are_not_a_choice():
     top = de._tm_militia_shield(b.gv, led, row)                             # he commands only Castilians
     assert top == 2 and de._tm_militia_choices(b, "spain") == [
         {"key": "talavera", "space": "talavera", "power": "aragon", "power_name": "Aragon", "n": 3}]
+
+
+# ── REGB-2, REGB-3: no other action while a sequence is open (11.1) ──────────
+
+def impulse(t, player, cp=5, turn=None):
+    """An impulse of the player's, open, with that many CP."""
+    tm_headlines_over(t.db, t.gid)
+    n = turn or t.game.current_turn or 1
+    t.put({"tm_impulse": IMP.note(t.gv.get("tm_impulse"), n, player, "ops", set(), card="A card", cp=cp)[0]})
+
+
+NO_SHIPS = tuple({m["space"] for m in D["initial"] if ".ns" in str(m.get("ctype"))})
+
+
+def test_regb2_and_3_no_escort_leaves_a_naval_move_declared_or_a_battle(table):
+    t = table([SHIP("cadiz")] * 2 + [SHIP("cantabrian")] * 2 + [SHIP("portuguese", "portugal")] * 3
+              + [{"kind": "control", "space": "ocean_1", "power": "spain", "shape": "hex"}], clear=NO_SHIPS)
+    impulse(t, "spain")
+    assert t.move("spain", "cadiz", "portuguese", SQ("spain", 2)).json()["engagement"]["step"] == "n_gather"
+    act = lambda: t.call("spain", "POST", "/tm/actions", {"action": "send_escort", "choice": "cadiz|spain|ocean_1"})
+    r = act()
+    assert r.status_code == 409 and t.ships("cadiz", "spain") == 2, r.text
+    st = dict(t.gv["tm_engagement"], step="n_retreat")
+    t.put({"tm_engagement": st})
+    assert act().status_code == 409
+    t.put({"tm_engagement": None, "tm_plague": {"player": "spain", "turn": 1}})
+    assert act().status_code == 409
+
+
+# ── RULD-3: the Death Table closes the Marriage phase ────────────────────────
+
+def test_ruld3_a_player_does_not_roll_the_death_table_early(table):
+    t = table(turn=4)
+    r = t.call("spain", "POST", "/tm/weddings", {"action": "death"})
+    assert r.status_code == 409 and "19.3" in r.text and not (t.gv.get("tm_weddings") or {}).get("deathTurns")
+    assert t.call("moderator", "POST", "/tm/weddings", {"action": "death"}).status_code == 200
+
+
+# ── EV1-1, EV2-6, EV1-9: the new king's leader enters all the same ───────────
+
+@pytest.mark.parametrize("old,where,power,ruler,new", [
+    ("louis_xi", "dungeon.spain", "france", "charles_viii", "charles_viii"),
+    ("charles_viii", None, "france", "louis_xii", "louis_xii"),
+    ("joao_ii", "turn_track", "portugal", "manuel_i", "manuel_i"),
+    ("alfonso_v", "dungeon.spain", "portugal", "joao_ii", "braganza")])
+def test_ev1_1_the_successor_of_a_king_off_the_map_is_a_new_arrival(table, old, where, power, ruler, new):
+    t = table([LEAD(old, where)] if where else [])
+    if not where:
+        t.put({"tm_quarantine": [{"id": old, "back": 3, "power": power}],
+               "tm_markers": [m for m in t.gv["tm_markers"] if m.get("id") != old]})
+    assert t.at(new) is None
+    de._apply_ruler_succession(t.db, t.game, 1, None, "x", faction=power, new_ruler=ruler, reason="test")
+    t.db.commit()
+    home = D["spaces"][t.at(new)]
+    assert t.at(old) is None and not t.gv.get("tm_quarantine") and home["type"] == "key"
+
+
+def test_ev1_1_a_king_on_the_map_is_replaced_where_he_stands_and_with_no_home_the_new_one_waits(table, monkeypatch):
+    t = table([LEAD("louis_xi", "narbonne")])
+    de._apply_ruler_succession(t.db, t.game, 1, None, "x", faction="france", new_ruler="charles_viii", reason="test")
+    assert t.at("charles_viii") == "narbonne"
+    t.put({"tm_markers": [dict(m, space="dungeon.spain") if m.get("id") == "charles_viii" else m for m in t.gv["tm_markers"]]})
+    monkeypatch.setattr(de, "_tm_leader_home", lambda b, p: None)
+    de._apply_ruler_succession(t.db, t.game, 1, None, "x", faction="france", new_ruler="louis_xii", reason="test")
+    assert t.at("louis_xii") == "turn_track"
+
+
+def test_ev1_9_a_dead_king_already_in_quarantine_does_not_come_back_his_successor_enters(table):
+    from app.castle.games.tm import winter as W
+    t = table(rulers={"france": "louis_xii", "portugal": "ferdinand_ii"})
+    ms = [m for m in t.gv["tm_markers"] if m.get("id") not in ("charles_viii", "louis_xi", "louis_xii")]
+    q = [{"id": "charles_viii", "back": 3, "power": "france"}]
+    left, ch = W.quarantine_returns(ms, q, 3, de._TmBoard(t.game, 3))
+    assert left == [] and [m["id"] for m in ms if m.get("id") in ("charles_viii", "louis_xii")] == ["louis_xii"]
+    assert ch[0]["change"] == "enters"

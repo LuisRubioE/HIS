@@ -316,17 +316,19 @@ def quarantine_returns(ms: list, quarantine: list, turn: int, board) -> Tuple[li
     on_map = lambda i: next((m for m in ms if m.get("kind") == "leader" and m.get("id") == i), None)
     gone_by_table = {lid for t, rows in de._TM_LEADER_TABLE.items() if t <= turn
                      for action, lid, _n, _p in rows if action in ("remove", "replace")}
+    dead = de.tm_dead_leaders(board.gv)
     keep_q, changes = [], []
     for q in quarantine:
         if int(q.get("back") or 0) > turn:
             keep_q.append(q)
             continue
-        lid = q.get("id")
+        lid = dead.get(q.get("id"), q.get("id"))                    # a dead king's successor enters instead
         if lid in gone_by_table or on_map(lid) is not None:
             continue
         where = de._tm_leader_home(board, q.get("power"))
         ms.append({"kind": "leader", "space": where or TURN_TRACK, "id": lid})       # 8.1: or it waits on the Turn Track
-        changes.append({"leader": lname(lid), "change": "back from the Plague", "space": sname(where)})
+        changes.append({"leader": lname(lid), "change": "back from the Plague" if lid == q.get("id") else "enters",
+                        "space": sname(where)})
     return keep_q, changes
 
 

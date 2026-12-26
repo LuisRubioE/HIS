@@ -4650,6 +4650,11 @@ def tm_actions_do(
     if not deck_engine.tm_cp_open_for(db, game, player):
         raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
     gv = game.game_variables or {}
+    from ..games.tm import engagement as tm_eng
+    if tm_eng.state(gv):                  # 11.1: the action begun is "executed to completion" first
+        raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
+    if gv.get("tm_plague"):
+        raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
     turn = game.current_turn or 1
     bud = tm_imp.budget(gv.get("tm_impulse"), turn, player)
     if bud is None:
@@ -5045,6 +5050,8 @@ def tm_weddings(
     why = tm_wed.problem(gv, data.action, data.bride, turn)
     if why:
         raise HTTPException(400, why)
+    if data.action == "death" and not acting.is_moderator(game, current_user.id):
+        raise HTTPException(409, "CASTLE rolls the Death Table as the Marriage Resolution Phase ends, after the weddings (19.3)")
     rng = rng_for(db, game)
     w = tm_wed.wed_state(gv)
     if data.action == "wedding":

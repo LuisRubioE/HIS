@@ -1480,7 +1480,7 @@ async function _tmRenderWinter(box, game) {
       : me === 'france' && players.includes('france') ? `<div class="text-xs" style="margin-top:.3rem">France, North Sea trade improvements: <strong>${r.ns_improvements || 0}</strong> of 4 (bought with 2 CP in your impulse, in the action menu).</div>` : '') });
   auto({ id: 'reveal', rule: '18.8', title: 'Reveal what arrived', when: 'as each resource arrives', desc: 'VP onto the player card, a card draw as a +1 Card marker, units to a controlled home space (key, fortified, strategic, unfortified); CP stay in the hand for next turn.' });
   auto({ id: 'alliances', rule: '18.9, 18.10', title: 'End of alliances; diplomacy reset', desc: 'Alliances between major powers end; piracy and Admin markers come off; the minor powers resolved this turn are reset.' });
-  if (turn >= 3) S.push({ id: 'weddings', type: 'info', rule: '19', title: 'Royal weddings (Marriage phase)', who: 'The players concerned, Weddings tab', body: () => '<span class="text-xs">Resolve the weddings and the deaths of the children and suitors, and check whether France is isolated, in the Weddings tab.</span>' });
+  if (turn >= 3) S.push({ id: 'weddings', type: 'info', rule: '19', title: 'Royal weddings (Marriage phase)', who: 'The players concerned, Weddings tab', body: () => '<span class="text-xs">Resolve the weddings in the Weddings tab. As the phase ends CASTLE rolls the weddings left, checks whether France is isolated and rolls the deaths of the children and suitors.</span>' });
   if (nasAsked) you({ id: 'nasrid', rule: '22.1', title: 'Nasrid surrender: Spain decides', who: 'Spain',
     state: (p) => p !== 'spain' ? 'na' : nasDone ? 'done' : 'todo',
     body: () => `<span class="text-xs">Spain holds Granada and one other Nasrid key: compel the surrender now (with a Morisco Uprising at once), or let them hold out.${nasDone ? ` Spain's answer: <strong>${gv.tm_nasrid_choice.compel ? 'compel the surrender' : 'let them hold out'}</strong>.` : ''}</span>
@@ -11660,7 +11660,7 @@ function _formatLogEntryText(e) {
     case 'tm_event_ask': return `🃏 ${esc(d.name)}: ${f(d.player)} chooses (${esc(d.title)})`;
     case 'tm_event_queued': return `🃏 ${esc(d.name)} (${f(d.player)}) waits for the event before it`;
     case 'tm_event_by_hand': return `🃏 ${esc(d.name)}: done by hand on the map`;
-    case 'tm_leader_replaced': return `👑 ${esc(d.new)} replaces ${esc(d.old)}${d.place ? ` in ${esc(d.place)}` : d.why === 'captured' ? ' (the old one was captured: place the new one by hand)' : ' (not on the map: place the new one by hand)'}`;
+    case 'tm_leader_replaced': return `👑 ${esc(d.new)} replaces ${esc(d.old)}${d.place ? ` in ${esc(d.place)}` : d.waits ? ' (no home space under its control: it waits on the Turn Track and tries again next turn)' : d.why === 'captured' ? ' (the old one was captured: place the new one by hand)' : ' (not on the map: place the new one by hand)'}`;
     case 'tm_maximilian_relief_start':
       return `🦅 Maximilian relieves ${esc(d.place)} (20.7): 8 independent regulars join the ${d.inside} inside against the French besiegers (${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}); ${f(d.player)} answers for him`;
     case 'tm_maximilian_relief':
