@@ -281,6 +281,29 @@ async function checkPanels(page, code, who) {
   assert.equal(await page.locator('#castle-stale-banner').count(), 0, 'no "new version" banner on a current page');
 }
 
+// TM: what is chosen in a form and not sent survives the page being drawn again, while it is still
+// offered (audit, 26 Dec 2026). A form of its own, in the section the Spring uses, drawn twice.
+async function checkTmFormsSurvive(page) {
+  const r = await page.evaluate(async () => {
+    const sec = document.getElementById('tm-spring-section'), was = sec.innerHTML;
+    const draw = (opts, max = 9) => { sec.innerHTML = `<select class="e2e-to">${opts.map(o => `<option value="${o}">${o}</option>`).join('')}</select>
+      <input type="checkbox" class="e2e-box" value="x"> <input type="radio" name="e2e-r" value="a" checked><input type="radio" name="e2e-r" value="b"> <input type="number" class="e2e-n" value="0" max="${max}">`; };
+    const q = (s) => sec.querySelector(s), tick = () => new Promise(f => setTimeout(f, 50));
+    const put = (x, k, v) => { x[k] = v; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); };
+    const read = () => [q('.e2e-to').value, q('.e2e-box').checked, q('[name="e2e-r"]:checked').value, q('.e2e-n').value];
+    draw(['arevalo', 'toledo', 'zamora']); await tick();
+    put(q('.e2e-to'), 'value', 'toledo'); put(q('.e2e-box'), 'checked', true); put(q('[value="b"]'), 'checked', true); put(q('.e2e-n'), 'value', '4');
+    draw(['arevalo', 'toledo', 'zamora']); await tick();
+    const kept = read();
+    draw(['arevalo', 'zamora'], 3); await tick();          // no longer offered: not put back
+    const gone = read();
+    sec.innerHTML = was;
+    return { kept, gone };
+  });
+  assert.deepEqual(r.kept, ['toledo', true, 'b', '4'], 'TM: a half-filled form survives a redraw');
+  assert.deepEqual(r.gone, ['arevalo', true, 'b', '0'], 'TM: only what is still offered comes back');
+}
+
 async function checkChat(page, code, who) {
   await side(page, 'journal');
   const gid = M.games[code].id;
@@ -1281,6 +1304,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         await checkPanels(ctx.page, code, who);
         await checkChat(ctx.page, code, who);
         if (code === 'tm') await checkTmPlayerClosed(ctx.page);
+        if (code === 'tm') await checkTmFormsSurvive(ctx.page);
         if (code === 'tm') await checkTmBadJournalLine(ctx.page, who);
         if (code === 'pip') await checkPipMap(ctx.page, who);
         if (code === 'cos') await checkCosCalendar(ctx.page);
