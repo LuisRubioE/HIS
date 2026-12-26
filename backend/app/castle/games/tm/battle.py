@@ -137,7 +137,7 @@ MAJORS = {"castile", "aragon", "france", "catalonia", "north_africa", "nasrid", 
 
 def _major(cls: str) -> Optional[str]:
     p = (cls or "").split("|")[0]
-    p = "nasrid" if p == "morisco" else p
+    p = {"morisco": "nasrid", "ottoman": "north_africa"}.get(p, p)      # 20.1; 20.2
     return p if p in MAJORS else None
 
 
@@ -377,7 +377,7 @@ def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: s
         if any(E.at_war(gv, q, r) for q in powers for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
             continue
         out.append(s)
-    return out
+    return E.open_to(gv, sid, powers, out)
 
 
 # ── the battle as steps of the sequence ──────────────────────────────────────

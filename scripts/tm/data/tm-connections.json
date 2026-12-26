@@ -145,7 +145,7 @@
    "x": 3969,
    "y": 1323,
    "r": 78,
-   "zone": "Italy"
+   "zone": "Corsica"
   },
   "Bayonne": {
    "x": 2741,
@@ -715,7 +715,7 @@
    "x": 5228,
    "y": 1274,
    "r": 72,
-   "zone": "Italy"
+   "zone": "Dalmatia"
   },
   "Ravenna": {
    "x": 4550,
@@ -1015,7 +1015,7 @@
    "x": 5027,
    "y": 1126,
    "r": 76,
-   "zone": "Italy"
+   "zone": "Dalmatia"
   },
   "Zaragoza": {
    "x": 2439,
@@ -1028,11 +1028,6 @@
   {
    "a": "A Coruña",
    "b": "Laredo",
-   "kind": "road"
-  },
-  {
-   "a": "A Coruña",
-   "b": "Leon",
    "kind": "road"
   },
   {
@@ -1217,11 +1212,6 @@
   },
   {
    "a": "Atella",
-   "b": "Naples",
-   "kind": "road"
-  },
-  {
-   "a": "Atella",
    "b": "Seminara",
    "kind": "road"
   },
@@ -1307,11 +1297,6 @@
   },
   {
    "a": "Badis",
-   "b": "Ceuta",
-   "kind": "road"
-  },
-  {
-   "a": "Badis",
    "b": "Taza",
    "kind": "road"
   },
@@ -1359,6 +1344,11 @@
    "a": "Bastia",
    "b": "Sasari",
    "kind": "pass"
+  },
+  {
+   "a": "Bayonne",
+   "b": "Hondarribia",
+   "kind": "road"
   },
   {
    "a": "Baza",
@@ -1443,11 +1433,6 @@
   {
    "a": "Bourges",
    "b": "Orleans",
-   "kind": "road"
-  },
-  {
-   "a": "Bourges",
-   "b": "Paris",
    "kind": "road"
   },
   {
@@ -1898,11 +1883,6 @@
   {
    "a": "Granada",
    "b": "Loja",
-   "kind": "road"
-  },
-  {
-   "a": "Granada",
-   "b": "Malaga",
    "kind": "road"
   },
   {

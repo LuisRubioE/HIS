@@ -70,10 +70,11 @@ SUPPORT = ("burgos", "vitoria")
 def support(gv: dict) -> Optional[str]:
     """20.4, Foreign Support for the Beltranejos Cause, looked at when a French impulse ends: the space
     where a Portuguese stack with a leader and a French one (with a leader, or three units) meet;
-    None when they do not, once it was granted, or after the Peace of Alcaçovas."""
+    None when they do not, once it was granted, after the Peace of Alcaçovas, or while "France and
+    Portugal (and this includes the Beltranejos; 9.2)" are not allies."""
     from . import engagement as E
     gv = gv or {}
-    if gv.get("tm_beltranejos_support") or gv.get("peace_alcacovas") or gv.get("alcacovas_turn") is not None:
+    if gv.get("tm_beltranejos_support") or not E.sp.beltranejos_french(gv):
         return None
     store = ((gv.get("tm_vp") or {}).get("store") or {})
     if any(isinstance(x, dict) and x.get("type") in ("vp_beltr_p", "vp_beltr_f") for xs in store.values() for x in xs or []):

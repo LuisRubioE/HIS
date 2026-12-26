@@ -1856,7 +1856,7 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
         why = str(e)
     if not why and units is not None:
         why = tm_imp.home_refusal(st, turn, player, action, units) \
-            or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units) \
+            or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units, cp or tm_imp.ACTIONS[action][1]) \
             or ("morisco" in units and tm_imp.morisco_refusal(game.game_variables or {}, turn, cp or tm_imp.ACTIONS[action][1]))
         why = why and why[0].upper() + why[1:]
     if not why:
@@ -2035,6 +2035,7 @@ def _tm_charge_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Opti
                      "start": data.from_, "arrive": data.to}
         return deck_engine.tm_spend_cp(db, game, player, what, user.id, user.display_name, cp=chk["cost"], auto=True,
                                        morisco="morisco" in tm_eng.mover_powers(data.picks),
+                                       resistance="beltranejos" in tm_eng.land_unit_powers(data.picks),
                                        guanche="guanche" in tm_eng.land_unit_powers(data.picks),
                                        note=f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}", **naval)
     return None
@@ -2768,6 +2769,7 @@ def tm_assault(
         deck_engine.tm_spend_cp(db, game, player, "assault", current_user.id, current_user.display_name, auto=True,
                                 cp=_tm_map_cp(game, player, "assault"),
                                 morisco="morisco" in tm_eng.mover_powers(picks),
+                                resistance="beltranejos" in tm_eng.land_unit_powers(picks),
                                 guanche="guanche" in tm_eng.land_unit_powers(picks), note=body.space)
     elif body.card == "TM-095":
         # Treachery! is an event played in its player's impulse (the response cards are not)
@@ -4670,7 +4672,7 @@ def tm_actions_do(
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine.tm_spend_cp(db, game, player, body.action, current_user.id, current_user.display_name, cp=cost,
                             note=rep.get("where") or "", auto=True, log=False,   # the tm_action line below says it
-                            morisco=bool(rep.pop("morisco", False)),
+                            morisco=bool(rep.pop("morisco", False)), resistance=bool(rep.pop("resistance", False)),
                             **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action", dict(rep, faction=player, cp=cost))
     from .headlines import resume as _hl_resume

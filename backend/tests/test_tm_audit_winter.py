@@ -320,9 +320,9 @@ def test_morisco_regulars_deploy_with_the_nasrids_into_nasrid_homes_only():
     g = type("G", (), {"game_variables": gv, "current_turn": 3, "players": []})()
     ms = gv["tm_markers"]
     assert "morisco|reg|" in {r["cls"] for r in SP._classes_at(g, "nasrid", "granada", ms, {"placed": {}})}
-    SP._morisco_dest({"morisco|reg|": 1}, "baza")
+    SP._barred_dest(g, {"morisco|reg|": 1}, "baza")
     with pytest.raises(ValueError, match="20.1"):
-        SP._morisco_dest({"morisco|reg|": 1}, "seville")
+        SP._barred_dest(g, {"morisco|reg|": 1}, "seville")
     gv["nasrids_surrender"] = True
     assert "morisco|reg|" not in {r["cls"] for r in SP._classes_at(g, "nasrid", "granada", ms, {"placed": {}})}
 

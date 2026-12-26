@@ -453,7 +453,7 @@ def _control_power(sid: str, r: str) -> str:
         return r
     sp = de._tm_board_def()["spaces"][sid]
     homes = {sp.get("home"), sp.get("home2")}
-    if "aragon" in homes or sp.get("zone") in ("Italy", "Sicily", "Sardinia"):
+    if "aragon" in homes or sp.get("zone") in ("Italy", "Sicily", "Sardinia", "Corsica", "Dalmatia"):
         return "aragon"
     return "castile"
 

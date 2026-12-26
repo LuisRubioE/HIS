@@ -132,6 +132,8 @@ ONE = [  # single-faced: (power, unit, piece name, image, value)
     ('morisco', 'reg', 'Morisco 1', '1 Morisco 1.png', 1),
     ('ottoman', 'reg', 'Ottoman 1', '4 ottoman 1.png', 1),
     ('ottoman', 'reg', 'Ottoman war 1', '4 ottoman war.png', 1),
+    ('ottoman', 'reg', 'Ottoman war 11', '4 ottoman war.png', 1),      # three in all (Scenario Book, p. 3)
+    ('ottoman', 'reg', 'Ottoman war 1x', '4 ottoman war.png', 1),
     ('castile', 'order', 'Military o 1', '6 ordenes mil.png', 1),
     ('castile', 'order', 'Military o 1a', '5 ordenes m.png', 1),
     ('aragon', 'reg', 'Aragon  war 1', '7 Aragon war 1.png', 1),
@@ -330,7 +332,7 @@ STRATEGIC = '''evora faro trujillo jerez calatrava vitoria vic ampurias zahara l
 FORTIFIED = '''braganza guarda castelo_branco sagres sanabria leon arevalo avila cordoba burgos fuenterrabia calatayud
   villena cartagena lerida gerona setenil baza alhama perpignan poitiers bourges limoges bayonne zara bastia
   l_aquila atella otranto asilah badis alcacer_quibir melilla oran anfa mazagan bejaia benahoare acentejo
-  lanzarote anaza la_gomera telde'''.split()
+  lanzarote la_gomera telde'''.split()
 # Home power by colour. Split spaces (2.4): the bottom colour is the power that
 # holds the space when no marker is on it; the top colour is a second home power.
 SPLIT = {  # bottom (default holder), top

@@ -304,7 +304,7 @@ def test_the_muslim_crosses_to_gibraltar_only_northwards_and_while_he_holds_it()
     closed = [_u(s, "spain.ns", face="S") for s in ("palos", "cartagena")]      # no way by sea
     go = lambda power, origin, gib: R.destinations(_board(*closed, drop=lambda m: ships(m) or at("gibraltar")(m), control={
         "gibraltar": gib, "tangier": "north_africa", "ceuta": "north_africa"},
-        diplomacy={}, tm_relations={}), power, origin, 1, warprep=False)
+        diplomacy={}, tm_relations={}, muley_hacen_zahara=True), power, origin, 1, warprep=False)       # no truce (20.1)
     assert go("north_africa", "fez", "nasrid").get("gibraltar") == "land"
     assert go("north_africa", "fez", "castile").get("gibraltar") is None
     assert go("nasrid", "granada", "nasrid").get("tangier") != "land"            # not southwards

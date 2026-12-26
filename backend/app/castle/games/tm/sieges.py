@@ -171,7 +171,7 @@ def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
                for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
             continue
         out.append(s)
-    return out
+    return E.open_to(gv, sid, powers, out)
 
 
 def _leave(gv, turn, sid: str, siege: dict, dest: Optional[str]) -> Tuple[dict, dict]:

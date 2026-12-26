@@ -196,9 +196,12 @@ def formation_problem(units: list, leaders: list, gv: Optional[dict] = None) -> 
     if len(players) > 1:
         return "units of two players in one formation (5.1)"
     lids = [m.get("id") for m in leaders]
-    for a in sorted(powers):
+    as_ = {sp.formation_as(gv, p) for p in powers if p}
+    if {"morisco", "north_africa"} <= as_:
+        return "Moriscos never form with North African units, whoever leads them (20.1)"
+    for a in sorted(as_):
         b = sp.COMPANION.get(a)
-        if b in powers and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):
+        if b in as_ and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):
             names = ", ".join(sorted({(_d()["leaders"].get(l) or {}).get("name", l)
                                       for l, ps in sp.MULTI.items() if {a, b} <= ps}))
             return (f"{mv.power_name(a)} and {mv.power_name(b)} units together only under a leader who "
@@ -317,17 +320,14 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard("Aragonese land units and Ferdinand never go to the Canary Islands (21.8, Castile Only)"))
         if {E._power(m) for m in units + leaders} & {"beltranejos", "catalonia"}:
             warn.append(Hard("Beltranejos and Catalan units may not enter the Canary Islands (21.8)"))
-    if "morisco" in powers and "nasrid" not in homes:
-        warn.append(Hard("Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)"))
-    for q in sorted({_power_of_unit(m) for m in units}):
-        if E.limited_barred(gv, q, to):
-            warn.append(Hard(f"{mv.power_name(q)} units may not enter {mv.place_name(to)}: they enter only the home "
-                             f"spaces of {', '.join(mv.power_name(h) for h in sorted(E.limited_homes(gv, q)))} (9.4)"))
+    for why in dict.fromkeys(E.barred(gv, q, to) for q in sorted({_power_of_unit(m) for m in units})):
+        if why:                                        # 9.4, 20.1: not in that space, whoever holds it
+            warn.append(Hard(why))
     if gv.get("nasrids_surrender") and set(powers) & {"portugal", "france"} and not homes & {"castile", "nasrid"} \
             and any(E._power(m) == "morisco" for m in E._ms(gv) if m.get("space") == to and E._is_land_unit(m)):
         warn.append(Hard("Portugal and France attack Morisco units only in Castilian or Nasrid home spaces (9.4)"))
     from . import borgia as BG
-    if BG.active(gv) and set(powers) & set(MUSLIM) and (bd.controller(to) == "papacy"
+    if BG.active(gv) and any(_player(q) == "muslim" for q in powers) and (bd.controller(to) == "papacy"
                                                         or any(E._power(m) == "papacy" for m in E._ms(gv)
                                                                if m.get("space") == to and E._is_land_unit(m))):
         warn.append(Hard("Muslim units may not attack Papal units nor enter Papal-controlled spaces while the Muslim "
@@ -361,9 +361,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard(f"a naval transport may not end in a port with enemy naval units ({mv.place_name(to)}, 16.3)"))
     else:
         warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (13.1)"))
-    if "morisco" in powers:
-        from . import impulses as IMP
-        why = IMP.morisco_refusal(gv, turn, cost)
+    from . import impulses as IMP
+    for q, refusal in (("morisco", IMP.morisco_refusal), ("beltranejos", IMP.resistance_refusal)):     # 20.1; 20.4, TM-107
+        why = q in powers and refusal(gv, turn, cost)
         if why:
             warn.append(Hard(why))
     wet = E.wet_problem(gv, turn, frm, picks, player)
@@ -391,8 +391,6 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard("without a war, the Nasrids enter Gibraltar only from Sohail or by naval transport (20.1)"))
         if "castile" in powers and not (frm == "jerez" or by_sea):
             warn.append(Hard("without a war, Castile enters Gibraltar only from Jerez or by naval transport (20.1)"))
-    if truce and any(q in ("aragon", "north_africa") for q in {_power_of_unit(m) for m in units}):
-        warn.append(Hard("Aragonese and North African units may not enter Gibraltar (Ferdinand may) (20.1)"))
     # the destination's control (13.1)
     ctrl = bd.controller(to)
     if gib and ctrl in ("castile", "nasrid"):
@@ -537,7 +535,11 @@ def _impulse_n(gv, turn) -> Optional[int]:
 
 
 def morisco_mark(gv: dict, turn: int, picks: list) -> dict:
-    """gv with the Morisco Activated marker when Moriscos move after the surrender (in place)."""
+    """gv with the Morisco Activated marker when Moriscos move after the surrender (in place), or the
+    Beltranejos Resistance Activated one when the Beltranejos do after TM-107 (20.4)."""
+    from . import impulses as IMP
+    if IMP.resistance(gv) and "beltranejos" in E.mover_powers(picks):
+        gv[IMP.RESISTANCE_ACTIVE] = IMP.resource_mark(gv, turn, IMP.RESISTANCE_ACTIVE)[IMP.RESISTANCE_ACTIVE]
     if gv.get("nasrids_surrender") and "morisco" in E.mover_powers(picks):
         act = gv.get("tm_morisco_active")
         if not (isinstance(act, dict) and act.get("turn") == turn):

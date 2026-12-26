@@ -10069,9 +10069,9 @@ async function renderTmSpring(game) {
       const k = key();
       const n = [...itemsBox.querySelectorAll('.tms-n')].reduce((a, x) => a + (+x.value || 0), 0);
       const land = new Set(k.land_only);
-      // 20.1: with Moriscos in the formation, only into original Nasrid home spaces
-      const moor = k.morisco_dests && [...itemsBox.querySelectorAll('.tms-n')].some(x => +x.value > 0 && x.dataset.cls.startsWith('morisco|')) ? new Set(k.morisco_dests) : null;
-      const list = k.dests.filter(d => (row.war_prep || n <= 5 || land.has(d.id)) && (!moor || moor.has(d.id)));
+      // 9.4, 20.1: the powers picked that may not enter every space (Beltranejos, Catalonia, Moriscos, Gibraltar)
+      const only = Object.entries(k.dests_of || {}).filter(([pw]) => [...itemsBox.querySelectorAll('.tms-n')].some(x => +x.value > 0 && x.dataset.cls.startsWith(pw + '|'))).map(([, ds]) => new Set(ds));
+      const list = k.dests.filter(d => (row.war_prep || n <= 5 || land.has(d.id)) && only.every(o => o.has(d.id)));
       const keep = destSel.value;
       destSel.innerHTML = list.map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.sea && !(land.has(d.id)) ? ' *' : ''}</option>`).join('')
         || '<option value="">(nowhere to go)</option>';

@@ -294,10 +294,10 @@ def finish(port, dest: Optional[str], face: str = "S") -> dict:
     if winner == "muslim":
         opts = _muslim_ports(gv, turn)
         to = fleet_to = dest if dest in opts else (opts[0] if opts else None)
-        for i, m in enumerate(ms_):
+        for m in ms_:
             if to:
                 m["space"], m["face"] = to, ("C" if face == "C" else "S")
-                ms.append({"kind": "unit", "space": to, "ctype": "ottoman.reg.1w" if i == 0 else "ottoman.reg.1", "v": 1})
+                ms.append({"kind": "unit", "space": to, "ctype": "ottoman.reg.1w", "v": 1})      # three of its own
             else:
                 ms.remove(m)
         rep["home"]["Ottoman"] = mv.place_name(to) if to else None
