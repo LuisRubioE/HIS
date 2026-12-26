@@ -66,7 +66,8 @@ function kindsFor(cls) {   // counter kinds a class can be made of
   let ks = Object.entries(S.def.catalog).filter(([, c]) => c.power === power && c.unit === unit
     && (unit !== 'ns' || c.faces.some(f => f.face === face)));
   const plain = ks.filter(([, c]) => !c.special);
-  if (plain.length) ks = plain;
+  // 20.2: only events bring the Ottomans, so all their counters make change, the crossed swords ones last
+  if (plain.length) ks = power === 'ottoman' ? [...ks.filter(([, c]) => c.special), ...plain] : plain;
   return ks.map(([ct, c]) => ({ ct, values: [...new Set(c.faces.filter(f => !face || !f.face || f.face === face).map(f => f.v))] }));
 }
 const SET_ASIDE = 'set_aside';   // the scenario's counters not yet available (games/tm/set_aside.py)
@@ -4729,7 +4730,8 @@ function springRadial(id, ev) {
       const k = (row.keys || []).find(x => x.id === id);
       if (!k) return;
       const units = (k.classes || []).reduce((a, c) => a + (c.unit === 'art' ? 0 : c.avail || 0), 0), lds = (k.leaders || []).length;
-      const dests = (k.dests || []).map(d => d.id);
+      const own = (k.dests_of || {})[row.power];       // 9.4, 20.1: where its own units may enter
+      const dests = (k.dests || []).map(d => d.id).filter(d => !own || own.includes(d));
       items.push({ icon: '➜', label: 'Deploy', sub: row.name, title: `Spring deployment of ${row.name} from ${placeName(id)}: ${units} unit${units === 1 ? '' : 's'}${lds ? ` and ${lds} leader${lds === 1 ? '' : 's'}` : ''}`,
         off: dests.length ? null : 'nowhere it may go', go: () => {
           _springPick = { power: row.power, name: row.name, key: id, dests };

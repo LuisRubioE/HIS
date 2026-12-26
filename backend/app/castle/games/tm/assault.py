@@ -169,6 +169,13 @@ def _beltranejos_assaults(gv, turn, impulse: int) -> list:
     return list(x.get("spaces") or []) if (x.get("turn"), x.get("impulse")) == (turn, impulse) else []
 
 
+def _alcacovas_rules(gv, powers) -> bool:
+    """20.4: the Beltranejos assault on arrival after the Peace of Alcaçovas, and after TM-107,
+    Peace or no Peace ("the rules described for Beltranejos under the Peace of Alcaçovas")."""
+    from .impulses import resistance
+    return set(powers) <= {"beltranejos"} and (bool(gv.get("peace_alcacovas")) or resistance(gv))
+
+
 def _extended(gv, turn) -> bool:
     from .impulses import impulse_of
     return bool((impulse_of(gv.get("tm_impulse"), turn) or {}).get("extensions"))
@@ -178,7 +185,7 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
     out = []
     whole = SG.sieges(gv).get(sid)
     siege = SG.siege_of(gv, sid, player) or whole     # 15: each allied besieger from its own siege
-    alcacovas = bool(gv.get("peace_alcacovas")) and set(powers) <= {"beltranejos"}
+    alcacovas = _alcacovas_rules(gv, powers)
     morisco = bool(gv.get("nasrids_surrender")) and set(powers) <= {"morisco"}
     ok = bool(siege) and (siege.get("besieger") == player or E.guanches(powers) and "guanche" in (siege.get("powers") or [])
                           or set(powers) == {"papacy"} and "papacy" in (siege.get("powers") or []))
@@ -369,7 +376,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
                      **({"immediate": card, "immediate_by": by} if card else {})},
           "step": "a_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]},
           **(extra or {})}
-    if gv.get("peace_alcacovas") and set(powers) <= {"beltranejos"}:                # 20.4, the one repeated
+    if _alcacovas_rules(gv, powers):                # 20.4, the one repeated
         gv = dict(gv, tm_beltranejos_assaults={"turn": turn, "impulse": impulse,
                                                "spaces": _beltranejos_assaults(gv, turn, impulse) + [sid]})
     siege = SG.siege_of(gv, sid, player) or SG.sieges(gv).get(sid)

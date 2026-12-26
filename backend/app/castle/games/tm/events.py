@@ -1805,7 +1805,7 @@ def _remove(gv, sid: str, cls: str, n: int) -> dict:
 
 
 def _major_units_in(gv, sids) -> bool:
-    majors = {"castile", "aragon", "spain", "portugal", "beltranejos", "france", "north_africa", "nasrid"}
+    majors = {"castile", "aragon", "spain", "portugal", "beltranejos", "france", "north_africa", "nasrid", "ottoman"}
     return any(_units_of(gv, s, majors) for s in sids)
 
 
@@ -4846,7 +4846,7 @@ def _desert_finish(port, player, p, answers):
     for s, x in de._tm_board_def()["spaces"].items():
         if x.get("home") != "north_africa" or is_port(s):
             continue
-        powers = [q for q in E.land_at(gv, s) if q not in MUSLIM_POWERS and q not in E.INDEPENDENT_POWERS]
+        powers = [q for q in E.land_at(gv, s) if E.player_of(q) != "muslim" and q not in E.INDEPENDENT_POWERS]      # 20.2
         opts += _slots_of(gv, s, powers)
     if not opts:
         port.log("tm_event", {"nid": "TM-071", "player": player, "note": "no non-Muslim formation in an inland North African home space"})

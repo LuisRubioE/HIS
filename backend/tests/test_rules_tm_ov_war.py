@@ -90,7 +90,7 @@ def test_muslim_victory_home_as_corsairs_with_kemal_and_2_vp():
     dest = form["fields"][0]["options"][0]["value"]
     OV.finish(port, dest, "C")
     assert sum(1 for m in port._gv["tm_markers"] if m.get("space") == dest and m.get("ctype") == "ottoman.ns" and m.get("face") == "C") == 3
-    assert _units(port, dest, "ottoman.reg.1w") == 1 and _units(port, dest, "ottoman.reg.1") == 2
+    assert _units(port, dest, "ottoman.reg.1w") == 3 and _units(port, dest, "ottoman.reg.1") == 0
     assert _at(port, "kemal_reis") == dest and _vp(port, "muslim") == 2
 
 

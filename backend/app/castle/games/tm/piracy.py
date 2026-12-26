@@ -66,7 +66,8 @@ def _of(gv, powers) -> List[str]:
     """These powers and the active minors allied to them: their ships and spaces count as
     theirs (21.3), and the Papacy's squadron as its ally's (21.7)."""
     ally = lambda q: DIP.MAIN_POWER.get(E.power_player(gv, q)) if q == "papacy" else E.major_of(gv, q)
-    return list(powers) + [q for q in ("papacy", *DIP.MINORS) if q not in powers and ally(q) in powers]
+    return list(powers) + [q for q in ("papacy", "ottoman", *DIP.MINORS)      # the Ottomans: 20.2
+                           if q not in powers and ally(q) in powers]
 
 
 def target_player(target: str) -> Optional[str]:

@@ -397,7 +397,7 @@ def test_adjacent_independents_do_not_bar_the_way_but_the_guanches_do():
     assert "lucca" in _values(_gv(*ships, **base), "spain", "control")
     near = next(s for s in E.neighbours("lucca", passes=False) if s != "genoa")
     assert "lucca" in _values(_gv(*ships, independent=[(near, 2)], **base), "spain", "control")
-    assert AC._enemy_land_units(_gv(guanche=[(near, 1)]), near, "spain") == 1
+    assert "lucca" not in _values(_gv(*ships, guanche=[(near, 1)], **base), "spain", "control")
     # an enemy's allied minor does bar it, and one at peace does not
     war = _gv(*ships, wars=[("spain", "france")], minors={"florence": "france", "venice": "france"}, venice=[(near, 1)], **base)
     assert "lucca" not in _values(war, "spain", "control")

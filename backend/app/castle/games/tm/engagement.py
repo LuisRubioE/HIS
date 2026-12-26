@@ -126,9 +126,12 @@ def board(gv, turn):
 
 
 def fortified(gv, sid: str) -> bool:
-    """Is this space fortified now: printed so, or with a fortress built there (2.1)."""
+    """Is this space fortified now: printed so, or with a fortress built there (2.1); Paris has "the
+    same characteristics as a French home key" (20.7)."""
+    if de._tm_is_key(sid) or sid == "anaza" and sid in sieges(gv):       # a siege laid while CASTLE had Añaza fortified
+        return True
     t = (de._tm_board_def()["spaces"].get(sid) or {}).get("type")
-    return t in ("key", "fortified") or any(m.get("kind") == "status" and m.get("type") == "fortress" and m.get("space") == sid
+    return t == "fortified" or any(m.get("kind") == "status" and m.get("type") == "fortress" and m.get("space") == sid
                                             for m in _ms(gv))
 
 
@@ -144,7 +147,7 @@ def strait_road(gv, turn, frm: str, to: str, powers) -> bool:
     """2.4, 20.1: from Tangier or Ceuta to Gibraltar (only that way) the pass is a normal
     connection for the Muslim's powers while the Muslim controls Gibraltar."""
     return to == "gibraltar" and frm in ("tangier", "ceuta") and bool(powers) \
-        and set(powers) <= {"north_africa", "nasrid"} and player_of(board(gv, turn).controller(to)) == "muslim"
+        and all(player_of(p) == "muslim" for p in powers) and player_of(board(gv, turn).controller(to)) == "muslim"
 
 
 def neighbours(sid: str, passes: bool = True) -> List[str]:
@@ -562,9 +565,14 @@ def limited_homes(gv, q: Optional[str]) -> Optional[set]:
     """9.4: whose home spaces this power's units may enter; None: any."""
     if q == "beltranejos":                          # Portugal's too while they are its allies
         return {"castile", "beltranejos"} | (set() if (gv or {}).get("peace_alcacovas") else {"portugal"})
-    if q == "catalonia":
+    if q == "catalonia":                            # and Roussillon (limited_barred)
         return {"catalonia", "aragon", "france"}
     return None
+
+
+# 18.5 "Catalan units may return to spaces with French control markers in Roussillon"; 22.1 counts the
+# Catalan control markers there; the Scenario Book's example, p. 16, takes them across it
+ROUSSILLON = ("perpignan", "ceret")
 
 
 def home_of(gv, sid: str) -> set:
@@ -577,7 +585,29 @@ def home_of(gv, sid: str) -> set:
 def limited_barred(gv, q: Optional[str], sid: str) -> bool:
     """9.4: units of a limited power may not enter, control or fight in this space."""
     homes = limited_homes(gv, q)
-    return homes is not None and not homes & home_of(gv, sid)
+    return homes is not None and not homes & home_of(gv, sid) and not (q == "catalonia" and sid in ROUSSILLON)
+
+
+def truce_barred(gv, q: Optional[str], sid: str) -> bool:
+    """20.1: while Castile and the Nasrids are not at war, "units from either Aragon or the North
+    African Alliance are not able to enter Gibraltar, though Ferdinand may enter"."""
+    return sid == "gibraltar" and q in ("aragon", "north_africa", "ottoman") and not at_war(gv, "castile", "nasrid")
+
+
+def barred(gv, q: Optional[str], sid: str) -> Optional[str]:
+    """Why units of this power may not enter this space whoever holds it, or None: the limited
+    powers (9.4), the Moriscos (20.1), Gibraltar under the truce (20.1). One test for every way in:
+    moves, interceptions, avoiding battle, retreats and the Spring Deployment."""
+    if limited_barred(gv, q, sid):
+        return (f"{mv.power_name(q)} units may not enter {mv.place_name(sid)}: they enter only the home "
+                f"spaces of {', '.join(mv.power_name(h) for h in sorted(limited_homes(gv, q)))}"
+                f"{' and Roussillon' if q == 'catalonia' else ''} (9.4)")
+    sp_ = de._tm_board_def()["spaces"].get(sid) or {}
+    if q == "morisco" and "nasrid" not in (sp_.get("home"), sp_.get("home2")):
+        return "Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)"
+    if truce_barred(gv, q, sid):
+        return "Aragonese and North African units may not enter Gibraltar (Ferdinand may) (20.1)"
+    return None
 
 
 def control_for(gv, q: str, sid: str) -> str:
@@ -592,6 +622,14 @@ def control_for(gv, q: str, sid: str) -> str:
     return "nasrid" if q == "morisco" else q
 
 
+def open_to(gv, sid: str, powers, spaces: List[str]) -> List[str]:
+    """The spaces a stack of these powers may leave sid for (barred): those open to all its land units,
+    or, if there is none, to some of them (a retreat takes the stack together, 14.1, 15.3)."""
+    here = [q for q in powers if (land_at(gv, sid).get(q) or {}).get("units")]
+    shut = {s: sum(1 for q in here if barred(gv, q, s)) for s in spaces}
+    return [s for s in spaces if not shut[s]] or [s for s in spaces if shut[s] < len(here)]
+
+
 # who may fight them so, and the crown whose home spaces are open to those attacks too
 _LIMITED_FOES = {"beltranejos": (("france", "nasrid", "north_africa"), "castile"),
                  "catalonia": (("portugal", "nasrid", "north_africa"), "aragon")}
@@ -601,6 +639,7 @@ def limited_war(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) -> b
     """9.4: a may enter, control and attack b in this space though they are not at war: one is
     a limited power, the other is at war with Spain (for the Beltranejos, only after the Peace
     of Alcaçovas). The limited power attacks so only in its own home spaces."""
+    a, b = major_of(gv, a), major_of(gv, b)              # the Ottomans, North African units (20.2)
     lim, foe = (b, a) if b in _LIMITED_FOES else (a, b)
     if not sid or lim not in _LIMITED_FOES or foe not in _LIMITED_FOES[lim][0] or not at_war(gv, foe, "castile") \
             or (lim == "beltranejos" and not (gv or {}).get("peace_alcacovas")) or friendly(gv, a, b):
@@ -689,7 +728,7 @@ def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str)
         for q, f in land_at(gv, s).items():
             if not (_enemy_of(gv, powers, q, to, by_them=True) or major_of(gv, q) in there) or _besieged(gv, s, q):   # the fight is in `to`
                 continue
-            if limited_barred(gv, q, to) or (s in straits and q not in MUSLIM_LAND):
+            if barred(gv, q, to) or (s in straits and player_of(q) != "muslim"):
                 continue
             left = may_try(gv, turn, s, [q])         # those that have not tried yet in this impulse
             f = {"units": [p for p in left if p.get("cls")], "leaders": [p for p in left if p.get("item")]}
@@ -729,7 +768,7 @@ def avoid_destinations(gv, turn, to: str, frm: str, q: str) -> List[str]:
     blocked = {m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "plague"} \
         | unrest_spaces(gv, [q])                    # the Morisco Uprising markers too (20.1)
     for s in neighbours(to):
-        if s == frm or s in blocked or not b.in_play(s):
+        if s == frm or s in blocked or not b.in_play(s) or barred(gv, q, s):
             continue
         c = b.controller(s)
         if not (c == q or friendly(gv, q, c)):

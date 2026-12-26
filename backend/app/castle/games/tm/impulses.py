@@ -202,7 +202,7 @@ def home_refusal(state: Optional[dict], turn: int, player: str, action: str, pow
     lim = home_limit(state, turn, player)
     if not lim or action not in HOME_BUILDS + HOME_WITH_UNIT:
         return None
-    if any(p in lim["powers"] for p in (powers or [])):
+    if any(("north_africa" if p == "ottoman" else p) in lim["powers"] for p in (powers or [])):      # 20.2
         return None
     from .moves import power_name
     who = " or ".join(power_name(p) for p in lim["powers"])
@@ -240,11 +240,20 @@ def _beltranejos_out(gv: dict, turn: int) -> bool:
     return "temporary" in (de.tm_power_statuses(board(gv, turn), gv).get("beltranejos") or [])
 
 
-def beltranejos_refusal(gv: dict, turn: int, player: str, action: str, powers) -> Optional[str]:
+def resistance(gv: Optional[dict]) -> bool:
+    """20.4: the Beltranejos surrendered and came back with TM-107 (which sets tui_key, True or False since)."""
+    return bool((gv or {}).get("beltranejos_surrender")) and "tui_key" in gv
+
+
+def beltranejos_refusal(gv: dict, turn: int, player: str, action: str, powers, cp: Optional[int] = None) -> Optional[str]:
     """20.4: after the Peace of Alcaçovas "Beltranejos units on the map may only undertake
     move, recruit, and assault actions when the Beltranejos Home card is played as an event"
     (its CP and a resource's that extends that impulse); 22.1: nor, Peace or no Peace, while
-    they hold none of their home keys (the temporary surrender). None if they may."""
+    they hold none of their home keys (the temporary surrender). After TM-107, with a resource's
+    CP only (resistance_refusal). None if they may."""
+    if resistance(gv) and player == "portugal" and "beltranejos" in (powers or []) \
+            and action in HOME_BUILDS + ("squadron", "move_clear", "move_pass", "assault", "naval_transport", "control"):
+        return resistance_refusal(gv, turn, cp)
     if player != "portugal" or (gv or {}).get("beltranejos_surrender") or "beltranejos" not in (powers or []) \
             or action not in HOME_BUILDS + ("squadron", "move_clear", "move_pass", "assault", "naval_transport"):
         return None
@@ -269,32 +278,58 @@ def morisco_refusal(gv: dict, turn: int, cp: Optional[int] = None) -> Optional[s
     game_variables.tm_morisco_active, the Morisco Activated marker: {turn, n: the impulse, cp: spent}."""
     if not (gv or {}).get("nasrids_surrender"):
         return None
+    return _resource_only(gv, turn, MORISCO_ACTIVE, "muslim", "after the Nasrid surrender the Moriscos",
+                          "20.1", "the Morisco Activated marker", cp)
+
+
+def resistance_refusal(gv: dict, turn: int, cp: Optional[int] = None) -> Optional[str]:
+    """20.4, after Resistance of the Beltranejos (TM-107): their units "may only expend CPs for actions
+    from a single resource that is played to extend a single Portuguese impulse". As morisco_refusal, with
+    game_variables.tm_resistance_active, the Beltranejos Resistance Activated marker."""
+    if not resistance(gv):
+        return None
+    return _resource_only(gv, turn, RESISTANCE_ACTIVE, "portugal", "after their resistance event the Beltranejos",
+                          "20.4", "the Beltranejos Resistance Activated marker", cp)
+
+
+MORISCO_ACTIVE, RESISTANCE_ACTIVE = "tm_morisco_active", "tm_resistance_active"
+
+
+def _resource_only(gv: dict, turn: int, key: str, player: str, who: str, rule: str, marker: str,
+                   cp: Optional[int]) -> Optional[str]:
+    """Units that act only with the CP of one resource, in one impulse a turn."""
     imp = impulse_of(gv.get("tm_impulse"), turn)
-    act = gv.get("tm_morisco_active")
+    act = gv.get(key)
     act = act if isinstance(act, dict) and act.get("turn") == turn else {}
     if act and act.get("n") != (imp or {}).get("n"):
-        return ("after the Nasrid surrender the Moriscos act in one impulse a turn, with the CP of a single "
-                "resource, never a card (20.1, the Morisco Activated marker)")
-    if not imp or imp.get("player") != "muslim":
+        return (f"{who} act in one impulse a turn, with the CP of a single "
+                f"resource, never a card ({rule}, {marker})")
+    if not imp or imp.get("player") != player:
         return None                                       # whose impulse it is: may_spend
     ext = max((int(x.get("cp") or 0) for x in imp.get("extensions") or []), default=0)
     if not ext:
-        return ("after the Nasrid surrender the Moriscos act only with the CP of a resource, never a card: "
-                "extend your impulse with one first (20.1)")
+        return (f"{who} act only with the CP of a resource, never a card: "
+                f"extend your impulse with one first ({rule})")
     left = ext - int(act.get("cp") or 0)
     if cp and cp > left:
-        return (f"after the Nasrid surrender the Moriscos act with the CP of a single resource: it has {max(0, left)} left "
-                f"for them and this costs {cp} (20.1)")
+        return (f"{who} act with the CP of a single resource: it has {max(0, left)} left "
+                f"for them and this costs {cp} ({rule})")
     return None
+
+
+def resource_mark(gv: dict, turn: int, key: str, cp: int = 0) -> dict:
+    """gv with that marker (Morisco or Beltranejos Resistance Activated) and the CP this action took
+    from the resource."""
+    imp = impulse_of(gv.get("tm_impulse"), turn)
+    act = gv.get(key)
+    if not (isinstance(act, dict) and act.get("turn") == turn):
+        act = {"turn": turn, "n": imp.get("n") if imp else None}
+    return dict(gv, **{key: dict(act, cp=int(act.get("cp") or 0) + int(cp or 0))})
 
 
 def morisco_spend(gv: dict, turn: int, cp: int) -> dict:
     """gv with the Morisco Activated marker and the CP this action took from the resource."""
-    imp = impulse_of(gv.get("tm_impulse"), turn)
-    act = gv.get("tm_morisco_active")
-    if not (isinstance(act, dict) and act.get("turn") == turn):
-        act = {"turn": turn, "n": imp.get("n") if imp else None}
-    return dict(gv, tm_morisco_active=dict(act, cp=int(act.get("cp") or 0) + int(cp or 0)))
+    return resource_mark(gv, turn, MORISCO_ACTIVE, cp)
 
 
 def _last(state: Optional[dict], turn: int) -> Optional[int]:

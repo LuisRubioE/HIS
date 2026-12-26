@@ -675,7 +675,8 @@ def tm_independent_home(gv: Optional[dict], sid: str) -> bool:
     sp = _tm_board_def()["spaces"].get(sid) or {}
     if sp.get("home") == "naples":
         return bool((gv or {}).get("naples_dissolved"))
-    return "independent" in (sp.get("home"), sp.get("home2"))
+    # 2.1: Tunis, Ragusa and the Canary Islands too, whose home in the data is their own
+    return bool({"independent", "tunis", "ragusa", "guanche"} & {sp.get("home"), sp.get("home2")})
 
 
 def _tm_homes(sid: str, gv: Optional[dict]) -> tuple:
@@ -8427,12 +8428,13 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
 def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str, user_id: Optional[int], user_name: str,
                 cp: Optional[int] = None, note: str = "", auto: bool = False, fleet: Optional[str] = None,
                 start: Optional[str] = None, arrive: Optional[str] = None, log: bool = True,
-                morisco: bool = False, guanche: bool = False) -> Optional[dict]:
+                morisco: bool = False, guanche: bool = False, resistance: bool = False) -> Optional[dict]:
     """PR 9b: CP spent on an action, in the impulse of its player (games/tm/impulses.py):
     by the server for its own actions (auto), or as the player notes it. Warn mode.
     log=False when the caller writes its own fuller journal entry with the CP (the action
     menu's tm_action): one line per action, not two (owner, 11 December 2026).
-    morisco: an action of the Moriscos, whose CP after the surrender are a resource's (20.1)."""
+    morisco: an action of the Moriscos, whose CP after the surrender are a resource's (20.1);
+    resistance: one of the Beltranejos, whose CP after TM-107 are a resource's too (20.4)."""
     if not tm_cp_open_for(db, game, faction) or faction not in ("muslim", "portugal", "spain", "france"):
         if not auto:
             raise ValueError("CP are spent in the Action Phase (or in your own Headline Event)")
@@ -8445,6 +8447,8 @@ def tm_spend_cp(db: Session, game: models.CastleGame, faction: str, action: str,
     gv["tm_impulse"] = st
     if morisco and gv.get("nasrids_surrender"):
         gv = _imp.morisco_spend(gv, turn, entry.get("cp") or 0)
+    if resistance and _imp.resistance(gv):
+        gv = _imp.resource_mark(gv, turn, _imp.RESISTANCE_ACTIVE, entry.get("cp") or 0)
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")

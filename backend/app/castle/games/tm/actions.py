@@ -78,7 +78,7 @@ def powers_of(gv, player: str) -> List[str]:
     out = list(DIP.powers_of(gv, player))
     if player == "spain":
         out = ["castile", "aragon"]
-    if player == "portugal" and not gv.get("beltranejos_surrender"):
+    if player == "portugal" and (not gv.get("beltranejos_surrender") or IMP.resistance(gv)):      # 20.4: back with TM-107
         out.append("beltranejos")
     if player == "france":
         out.append("catalonia")
@@ -128,12 +128,14 @@ def _land_units(gv, sid: str, player: str) -> int:
     return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if E.power_player(gv, q) == player)
 
 
-def _enemy_land_units(gv, sid: str, player: str) -> int:
-    """Units that bar an action from next door. 2.2: "Adjacent independent units do not
-    prevent" it, being "neither friend nor enemy except for the special case of the Guanche"."""
-    mine = powers_of(gv, player)
-    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items()
-               if E.power_player(gv, q) != player and (q == "guanche" or any(E.at_war(gv, p, q) for p in mine)))
+def _adjacent_powers(gv, sid: str, player: str) -> List[str]:
+    """12.2 (b), 12.4: the player's powers with land units next to the space (passes not counting) and no
+    enemy land unit next to it: an enemy is one of the active power's own (2.2), not of another power
+    of the same player. 2.2: "Adjacent independent units do not prevent" it, being "neither friend
+    nor enemy except for the special case of the Guanche"."""
+    there = {q for n in E.neighbours(sid, passes=False) for q, f in E.land_at(gv, n).items() if f["units"]}
+    mine = {q for q in there if E.power_player(gv, q) == player}
+    return sorted(q for q in mine if not any(r == "guanche" or E.at_war(gv, q, r) for r in there - mine))
 
 
 def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
@@ -156,10 +158,11 @@ def _home_spaces0(gv, turn, player, ports=False) -> List[tuple]:
             continue
         # 2.4: a space split between two home powers is a home space for whichever of them holds it
         # (Zahara and Gibraltar, the Catalan and Beltranejo spaces; Algiers for North Africa after the Regency)
-        homes = [h for h in b.homes(s) if h in pw and h not in gone]
+        c = b.controller(s)
+        homes = [h for h in b.homes(s) if h in pw and (h not in gone or (
+            h == c == "beltranejos" and s in ("tui", "sanabria") and IMP.resistance(gv)))]        # 20.4, after TM-107
         if not homes:
             continue
-        c = b.controller(s)
         home = c if c in homes else homes[0]
         if _enemy_in(gv, s, player) or _status(gv, s, "unrest") or _status(gv, s, "plague") \
                 or (player != "muslim" and s in E.uprising_spaces(gv)):
@@ -249,7 +252,7 @@ def _opts(pairs, tag=None) -> list:
 FW_LIMITS: Dict[str, tuple] = {"war_burgundy": (6, 10), "war_brittany": (5, 8),      # the printed cards
                                "tribal_insurrection": (5, 9)}                         # (TM-016, TM-017, TM-024)
 FW_CASTILE_PER_IMPULSE = 2
-ITALY_ZONES = ("Italy", "Sardinia", "Sicily")     # Corsica and Nice lie in the Italy zone of the map
+ITALY_ZONES = ("Italy", "Sardinia", "Corsica", "Sicily")     # Nice lies in the Italy zone of the map; Zara and Ragusa do not (2.1)
 
 
 def _fw_units(gv, box: str, powers) -> int:
@@ -410,7 +413,7 @@ def _home_card_ok(gv, turn: int, player: str, action: str, pairs: List[tuple]) -
     """11.0: with a Home card's CP, only the units of its power are recruited."""
     st = gv.get("tm_impulse")
     return [(s, p) for s, p in pairs if not IMP.home_refusal(st, turn, player, action, [p])
-            and not IMP.beltranejos_refusal(gv, turn, player, action, [p])
+            and not IMP.beltranejos_refusal(gv, turn, player, action, [p], IMP.ACTIONS[action][1])
             and not (_as_morisco(gv, p) and IMP.morisco_refusal(gv, turn, IMP.ACTIONS[action][1]))]
 
 
@@ -424,9 +427,8 @@ def _target_power(gv, turn: int, player: str, action: str, choice: Optional[str]
 
 
 def _adjacent_presence(gv, sid: str, player: str) -> bool:
-    """12.2 (b), 12.4: the player's land units next to it (passes not counting) and no enemy land unit next to it."""
-    near = E.neighbours(sid, passes=False)
-    return any(_land_units(gv, n, player) for n in near) and not any(_enemy_land_units(gv, n, player) for n in near)
+    """12.2 (b), 12.4: a power of the player's that may act from next door (_adjacent_powers)."""
+    return bool(_adjacent_powers(gv, sid, player))
 
 
 def control_powers(gv, turn: int, player: str, sid: str) -> List[str]:
@@ -441,15 +443,15 @@ def control_powers(gv, turn: int, player: str, sid: str) -> List[str]:
     sp = _d()["spaces"].get(sid) or {}
     here = has(sid)
     if not here and de.tm_space_type(gv, sid) == "simple":
-        here = [q for n in E.neighbours(sid, passes=False) for q in has(n)]
+        here = _adjacent_powers(gv, sid, player)
     c = E.board(gv, turn).controller(sid)
     if not here:
         here = ["castile" if player == "spain" else "north_africa" if player == "muslim" else player]
     out = []
     for q in sorted(set(here)):
         to = E.control_for(gv, E.control_power(gv, q), sid)      # an allied minor's units gain it for its ally (9.2, 21.3)
-        if E.limited_barred(gv, q, sid) or (q == "morisco" and "nasrid" not in (sp.get("home"), sp.get("home2"))):
-            continue                                   # 9.4, 20.1: not in that space
+        if E.barred(gv, q, sid) or q == "beltranejos" and IMP.beltranejos_refusal(gv, turn, player, "control", [q], 1):
+            continue                                   # 9.4, 20.1: not in that space; 20.4: only with a resource
         if not (c is None or c in E.INDEPENDENT_CONTROL or (to, c) in (("portugal", "beltranejos"), ("france", "catalonia"))
                 or E.player_of(c) != player and any(E.at_war(gv, p, c) or PF.front(gv, p, c, sid) or E.limited_war(gv, p, c, sid)
                                                     for p in {q, to})):
@@ -538,7 +540,7 @@ def naval_move_powers(gv, player: str, turn: int = 0) -> List[dict]:
     the Muslim and France name the power; Muslim Naos move with North Africa). "Exception: On
     Turn 1 the Catalan and French navies are considered to be a single force": one choice then."""
     navy = {"spain": ["spain"], "portugal": ["portugal"], "muslim": ["north_africa", "nasrid"], "france": ["france", "catalonia"]}
-    has = {de._tm_unit_power(m, _d()) for m in _ms(gv)                  # lent squadrons: the receiver's (9.2)
+    has = {E.sp.formation_as(gv, de._tm_unit_power(m, _d())) for m in _ms(gv)      # lent squadrons: the receiver's (9.2)
            if m.get("kind") == "unit" and (_d()["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"}
     naos = any(m.get("kind") == "nao" and (XPN.nao(m.get("id")).get("power") in ("portugal", "spain", "france", "north_africa")
                                          and E.player_of(XPN.nao(m.get("id")).get("power")) == player) for m in _ms(gv))
@@ -988,6 +990,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
     rep = {"action": action, "label": IMP.ACTIONS[action][0], "where": legal[choice]}
     if action in ("militia", "corsair") and _as_morisco(gv, _target_power(gv, turn, player, action, choice)):
         rep["morisco"] = True                          # paid with the resource of the Moriscos (20.1)
+    if action in _BUILDS and IMP.resistance(gv) and _target_power(gv, turn, player, action, choice) == "beltranejos":
+        rep["resistance"] = True                       # and with that of the Beltranejos after TM-107 (20.4)
     if action in ("regular", "militia", "cavalry", "artillery"):
         kind = {"regular": "reg", "militia": "mil", "cavalry": "cav", "artillery": "art"}[action]
         pw = _target_power(gv, turn, player, action, choice)
@@ -1040,6 +1044,8 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
             rep["where"] = f"{legal[choice]} (control: {mv.power_name(power)})"
         if player == "muslim" and _by_moriscos(gv, choice):
             rep["morisco"] = True
+        if power == "beltranejos" and IMP.resistance(gv):
+            rep["resistance"] = True
         de._tm_set_control(_ms(gv), _d(), choice, power)
         if _d()["spaces"].get(choice, {}).get("ports"):
             from . import naval as NV

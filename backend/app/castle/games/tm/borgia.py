@@ -24,7 +24,7 @@ The state is game_variables.tm_papal_muslim ({"turn"}), with tm_borgia_by
 It ends when Alexander VI dies (Julius II, TM-039) or when the Muslim loses the
 Papacy by the Roman Curia (TM-089): the Muslim gains 1 VP for every key,
 strategic or fortified space (or fortress) with a Papal control marker in
-Italy (Nice and Corsica are in its zone), Sardinia or Sicily, the Papal home
+Italy (Nice is in its zone), Sardinia, Corsica or Sicily, the Papal home
 spaces excepted; Papal units outside the Papal home spaces are displaced; the
 Papal control markers come off, each space back to its home power, and an
 inactive minor that regains one gets back the units it started the game with
@@ -52,7 +52,7 @@ POPE = "alexander_vi"
 PAPAL_BULL = "TM-130"
 REG = "papacy.reg.2-1"
 SEAT = ("rome", "ravenna", "ancona")
-VP_ZONES = ("Italy", "Sardinia", "Sicily")
+VP_ZONES = ("Italy", "Sardinia", "Corsica", "Sicily")
 CHRISTIAN = ("spain", "france", "portugal")
 
 

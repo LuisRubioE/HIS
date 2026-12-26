@@ -220,7 +220,9 @@ def test_at_war_with_spain_they_may_attack_the_limited_powers(power, frm, to, pe
     calm = _gv(_u(frm, power, 2), _u(to, q, 1), peace=[(main, "spain")], peace_alcacovas=peace)
     assert _hard(calm, frm, to, [power])
     if peace:                                                          # before the Peace, they are Portugal's allies
-        assert _hard(dict(gv, peace_alcacovas=False), frm, to, [power])
+        before = dict(gv, peace_alcacovas=False)
+        assert not E.defenders_in(before, to, [power]) and not SG.besiegeable(before, 1, to, [power])
+        assert bool(_hard(before, frm, to, [power])) == (power != "france")     # 9.2: France, Portugal's ally, may enter
     # the other way round, only in the limited power's own home spaces
     away = {"beltranejos": "segovia", "catalonia": "teruel"}[q]
     assert E.limited_war(gv, power, q, away) and not E.limited_war(gv, q, power, away)
