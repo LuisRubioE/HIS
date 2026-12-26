@@ -154,6 +154,13 @@ def prune(db: Session, game_id: int) -> int:
             .delete(synchronize_session=False))
 
 
+def kept_for_replay(game) -> bool:
+    """The replay of a finished game walks its recipes back (castle/film.py): those
+    of a game that offers one stay."""
+    from .game_types import spec_for
+    return bool(spec_for(game.game_type_code).replay)
+
+
 def undoable(db: Session, game, limit: int = 60) -> list:
     """The latest commands, newest first, each with whether the moderator may undo
     back to it: its recipe and every recipe after it are there."""

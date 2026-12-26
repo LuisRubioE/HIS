@@ -417,7 +417,7 @@ function resourcePiece(type, face, space, where, solid) {
   const kind = type === 'caravan' ? 'caravan resource' : 'naval resource';
   const f = face && resFace(face);
   return f
-    ? { kind: 'status', img: `tm-res/${f}.png?v=2`, space, derived: true, solid, title: `${where || ''}${face.name} (${kind}; only you see it)` }
+    ? { kind: 'status', img: `tm-res/${f}.png?v=2`, space, derived: true, solid, title: `${where || ''}${face.name} (${kind}${S?.ctx.openHands ? '' : '; only you see it'})` }
     : { kind: 'status', type: back, space, derived: true, solid, title: `${where || ''}a ${kind}, face down${face ? ': ' + face.name : ''}` };
 }
 function loadFaces() {

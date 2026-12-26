@@ -790,6 +790,9 @@ function boardPanel(canvasId, panel) {
 
 // ── entry point ───────────────────────────────────────────────────────────
 // ctx: { api, faction(), readOnly(), canEnable(), log(text), notify(text), reload() }
+// the places a play of the replay changed, lit on the map (game-film.js)
+export const ieSpot = (ids) => { if (S && S.ctrl) S.ctrl.targets(ids || []); };
+export const iePlaces = () => (S ? [...S.def.spaces, ...S.def.seas, ...S.def.boxes].map(p => p.id) : []);
 export async function renderIeMap(game, ctx) {
   const host = document.getElementById('ie-tabs');
   if (!host) return;

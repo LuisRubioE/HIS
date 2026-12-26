@@ -355,6 +355,7 @@ const CastleAPI = {
   async gamesWaiting()               { return _request('GET', '/games/waiting'); },   // the tables that wait for me
   async listAllGames()               { return _request('GET', '/games/all'); },
   async getGame(id)                  { return _request('GET', `/games/${id}`); },
+  async gameReplay(id)               { return _request('GET', `/games/${id}/replay`); },      // a finished game, play by play (game-film.js)
   // Cheap fingerprint of the game for auto-refresh (same as getGame().sync_token).
   async getSyncToken(id)             { return _request('GET', `/games/${id}/sync-token`); },
   async liveTicket(id)               { return _request('POST', `/games/${id}/live-ticket`); },

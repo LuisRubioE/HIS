@@ -11,13 +11,13 @@ from sqlalchemy.orm import sessionmaker
 def main(url: str) -> int:
     from app import models as _his_models  # noqa: F401  (User, for the mappers)
     from app.castle import models as m
-    from app.castle.undo_steps import check_chain
+    from app.castle.undo_steps import check_chain, kept_for_replay
     db = sessionmaker(bind=create_engine(url))()
     rc, out = 0, {}
     for g in db.query(m.CastleGame).all():
         n = db.query(m.CastleCommand).filter_by(game_id=g.id).count()
-        if g.status == "completed":
-            # a finished game keeps no recipe: they go when it ends (7.4)
+        if g.status == "completed" and not kept_for_replay(g):
+            # a finished game keeps no recipe: they go when it ends (7.4), but for the games with a replay
             left = db.query(m.CastleUndoStep).filter_by(game_id=g.id).count()
             out[g.id] = {"completed": True, "recipes_left": left, "commands": n}
             rc = rc or (1 if left else 0)

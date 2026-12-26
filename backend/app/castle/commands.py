@@ -618,11 +618,11 @@ def _before_commit(session: Session) -> None:
             except Exception:  # noqa: BLE001
                 logger.exception("CASTLE undo recipe not kept (game %s, %s)", ctx.game_id, ctx.verb)
         # The game has just ended: nothing is undone any more, and its recipes go
-        # (docs/CASTLE_DESHACER_DISENO.md, 7.4).
+        # (docs/CASTLE_DESHACER_DISENO.md, 7.4), unless its replay is made of them (castle/film.py).
         if ctx.status_before != "completed":
             try:
                 game = session.get(m.CastleGame, ctx.game_id)
-                if game is not None and game.status == "completed":
+                if game is not None and game.status == "completed" and not undo_steps.kept_for_replay(game):
                     with session.begin_nested():
                         undo_steps.prune(session, ctx.game_id)
             except Exception:  # noqa: BLE001

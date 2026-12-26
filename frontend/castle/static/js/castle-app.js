@@ -2,7 +2,7 @@ import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, setGate }
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=1';
 import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=184';
-import { renderIeMap, ieBusy } from './ie-map.js?v=35';
+import { renderIeMap, ieBusy, ieSpot, iePlaces } from './ie-map.js?v=35';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=5';
@@ -20,7 +20,8 @@ import { renderTmDice } from './tm-dice.js?v=8';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=8';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=15';
 import { setReplay } from './tm-replay.js?v=2';
-import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=9';
+import { filmBar, filmOpen } from './game-film.js?v=1';
+import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=9';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
@@ -2665,13 +2666,14 @@ async function loadGameDetail(gameId, opts = {}) {
     await renderPipBoard(game);
     // The TM map loads on its own: the hand, the journal and the panels must
     // not wait for the board data and its counters to come down the wire.
-    renderTmMap(game, _tmCtx(game)).catch(e => { console.warn('TM map:', e); reportClientEvent('load_failed', `TM map: ${e && e.message || e}`, game.id); });
+    if (!filmOpen()) renderTmMap(game, _tmCtx(game)).catch(e => { console.warn('TM map:', e); reportClientEvent('load_failed', `TM map: ${e && e.message || e}`, game.id); });
     _tmRenderWaiting(game);
     _renderEndPending(game);
     _renderClocks(game);
     renderMyTable(game, CastleAPI, { member: !isObserver });
     _tmCelebrate(game);
-    renderIeMap(game, _tmCtx(game)).catch(e => { console.warn('IE map:', e); reportClientEvent('load_failed', `IE map: ${e && e.message || e}`, game.id); });
+    _filmBar(game);
+    if (!filmOpen()) renderIeMap(game, _tmCtx(game)).catch(e => { console.warn('IE map:', e); reportClientEvent('load_failed', `IE map: ${e && e.message || e}`, game.id); });
     renderPipTurn1(game);
     _pipLeaderRotation(game);
     _pipSyncRulerTokens(game);
@@ -10853,6 +10855,20 @@ function _resPic(c) {
   if (!['naval', 'caravan', 'treasure'].includes(c.card_type) || !/^TM-/.test(c.card_natural_id || '')) return '';
   const f = tmResFace(c);
   return `<img class="tm-dock-res" src="/castle/static/img/${f ? `tm-res/${f}.png?v=2` : `tm/marker_resource_${c.card_type === 'caravan' ? 'caravan' : 'naval'}.webp`}" alt="">`;
+}
+// The replay of a finished game, every hand face up (game-film.js; TM and IE)
+function _filmBar(game) {
+  const ie = game.game_type_code === 'ie';
+  if (!ie && game.game_type_code !== 'tm') { filmBar(null); return; }
+  const render = ie ? renderIeMap : renderTmMap;
+  filmBar({
+    game, api: CastleAPI, tabs: ie ? 'ie-tabs' : 'tm-tabs', marks: ie ? 'ie_markers' : 'tm_markers', render, ctx: _tmCtx(game), live: () => { if (currentGame) render(currentGame, _tmCtx(currentGame)).catch(() => {}); },
+    line: formatLogEntry, fold: ie ? foldIeCpLines : tmFoldCpLines, isPlay: t => ['play_ops', 'play_event'].includes(t),
+    scheme: ie ? IE_JOURNAL : { ...TM_SCHEME, group: groupTmJournal }, order: _turnOrderFor(game),
+    spot: ie ? ieSpot : tmSpot, places: ie ? iePlaces : () => tmSpotPlaces().map(p => p.id), vp: ie ? ieVp : null,
+    cardPic: nid => (ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? `/castle/static/img/tm-cards/${nid}.webp` : ''), cardAttr: ie ? 'data-iecard' : 'data-tmcard',
+    resPic: c => (ie ? '' : `/castle/static/img/${tmResFace(c) ? `tm-res/${tmResFace(c)}.png?v=2` : `tm/marker_resource_${c.deck === 'caravan' ? 'caravan' : 'naval'}.webp`}`),
+  });
 }
 function _tmReplay(entries, isNew, struck) {
   const host = tmSpotHost();
