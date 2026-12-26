@@ -121,6 +121,12 @@ def friendly(gv, a: Optional[str], b: Optional[str]) -> bool:
     return bool(a and b) and sp._friendly(_g(gv), a, b)
 
 
+def holder(gv, ctrl: Optional[str]) -> Optional[str]:
+    """Who holds a space with this control marker, for wars: after the Nasrid surrender the
+    Moriscos (20.1), the only ones still taking spaces for the Nasrid marker (22.1)."""
+    return "morisco" if ctrl == "nasrid" and (gv or {}).get("nasrids_surrender") else ctrl
+
+
 def board(gv, turn):
     return de._TmBoard(_g(gv), turn)
 
@@ -456,6 +462,12 @@ def land_unit_powers_at(gv, place: str) -> List[str]:
     return [q for q, f in land_at(gv, place).items() if n_units(f["units"]) > 0]
 
 
+def home_card_powers(gv, powers) -> List[str]:
+    """The powers of the land units taking part, for a Home card's CP (11.0): the Nasrid exiles
+    are North African units too (22.1)."""
+    return list(powers) + (["north_africa"] if "nasrid" in powers and (gv or {}).get("nasrids_surrender") else [])
+
+
 INDEPENDENT_POWERS = ("independent", "guanche", "tribal")
 # the controllers of independent spaces: Ragusa's home is independent too (21.8; its
 # garrison and squadron are independent units), the staging report of 13 Dec 2026; and
@@ -566,7 +578,12 @@ def gibraltar_fight(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) 
     are able to fight in the Gibraltar space even if those two powers are not currently
     at war." (Staging, 22 Dec 2026: the Muslim moved a big stack into Gibraltar, full of
     Castilians, and no battle started: every test here asked only for a war.)"""
-    return sid == "gibraltar" and {a, b} == set(GIB_TRUCE)
+    return sid == "gibraltar" and {a, b} == set(GIB_TRUCE) and not (gv or {}).get("nasrids_surrender")
+
+
+def gibraltar_truce(gv) -> bool:
+    """20.1's special rules for Gibraltar hold: Castile and the Nasrid Kingdom, while it stands, not at war."""
+    return not (gv or {}).get("nasrids_surrender") and not at_war(gv, "castile", "nasrid")
 
 
 # 9.4 "Limited Major Power Units" (the Beltranejos and Catalonia): the home spaces their
@@ -758,7 +775,7 @@ def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str)
             if not dest_units and fortified(gv, to) and not (ctrl == q or friendly(gv, q, ctrl)):
                 continue                             # an empty fortified space: its controller or an ally
             if not (ctrl is None or ctrl in INDEPENDENT_CONTROL       # no power's (2.2): not barred
-                    or ctrl == q or friendly(gv, q, ctrl) or at_war(gv, q, ctrl)
+                    or ctrl == q or friendly(gv, q, ctrl) or at_war(gv, q, holder(gv, ctrl))
                     or gibraltar_fight(gv, q, ctrl, to) or limited_war(gv, q, ctrl, to)):
                 continue
             e = by_player.setdefault(pl, {"player": pl, "space": s, "powers": []})

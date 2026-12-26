@@ -71,6 +71,10 @@ class EventPort(DbPort):
         """The Pope of the card is now the one in Rome (and the journal says so)."""
         de._apply_pope_succession(self.db, self.game, self.turn(), self.uid, self.uname, new_pope=key, source_card=nid)
 
+    def nasrid_uprising_over(self) -> None:
+        """22.1: what follows the Morisco Uprising of a declared surrender."""
+        de.tm_nasrid_uprising_over(self.db, self.game, self.uid, self.uname)
+
     def card_to_hand(self, nid: str, faction: str):
         """A named card to a player's hand from wherever it is (21.7: the Papal Bull to the Muslim);
         a player who held it draws a card from the deck instead. Who held it (or None)."""

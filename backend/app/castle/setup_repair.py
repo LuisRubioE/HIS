@@ -227,3 +227,18 @@ def backfill_tm_set_aside(db: Session) -> List[int]:
         db.commit()
         done.append(game.id)
     return done
+
+
+def backfill_tm_counters(db: Session) -> List[int]:
+    """At start-up: the active TM games with counters of no power (deck_engine.tm_ghost_counters)
+    get real ones, so that they are right when read, not only after the next write."""
+    done = []
+    for game in db.query(m.CastleGame).filter(m.CastleGame.game_type_code == "tm", m.CastleGame.status == "active"):
+        if not de.tm_ghost_counters(game.game_variables):
+            continue
+        from . import commands
+        commands.begin_system_command(db, game, "system.tm_real_counters", {})    # recorded, replayable
+        de.tm_real_counters(db, game)
+        db.commit()
+        done.append(game.id)
+    return done

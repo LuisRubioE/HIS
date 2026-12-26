@@ -108,7 +108,8 @@ def _player_of(power):
 
 def _morisco_as(game) -> str:
     """20.1: "the Morisco regular units on the map are considered Nasrid for all purposes" while
-    the Nasrid Kingdom stands; after its surrender CASTLE reads them as the North African's side."""
+    the Nasrid Kingdom stands; after its surrender CASTLE reads them as the North African's side
+    (but against Spain, always their enemy: _at_war)."""
     return "north_africa" if (game.game_variables or {}).get("nasrids_surrender") else "nasrid"
 
 
@@ -117,8 +118,10 @@ def major_of(gv, power: Optional[str]) -> Optional[str]:
     major power": the power whose wars and alliances these units share. An active minor: its
     ally ("spain" for Castile and Aragon); any other power, itself. An inactive minor stays
     alone, and so does the Papacy, whose wars are "always tracked independently" (21.7).
+    After the surrender the exiled Nasrids are "treated as if they were North African units
+    for all purposes" (22.1); a space still under a Nasrid marker is the Moriscos': engagement.holder.
     The Ottomans are reinforcements of the North African power (20.2): theirs."""
-    if power == "ottoman":
+    if power == "ottoman" or power == "nasrid" and (gv or {}).get("nasrids_surrender"):
         return "north_africa"
     if power in dip.MINORS:
         ctrl = dip.minors(gv)[power].get("control")
@@ -212,6 +215,8 @@ def _at_war(game, me_power, other) -> bool:
     if "papacy" in (me_power, other):
         return _papal_war(game, me_power, other)
     if "morisco" in (me_power, other):
+        if (game.game_variables or {}).get("nasrids_surrender") and "spain" in (_player_of(me_power), _player_of(other)):
+            return True                  # 9.4: the revolt goes on, whatever Spain agrees with North Africa
         me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
     a, b = _DIP.get(me_power, me_power), _DIP.get(other, other)
     if (game.game_variables or {}).get("nasrids_surrender") and "nasrid" in (a, b) \
@@ -320,9 +325,7 @@ def commands(gv, lid: str, power: str) -> bool:
     if power == "papacy":
         return _player_of(own) is not None and _player_of(own) == gv.get("papacy_ally")
     q = major_of(gv, power)
-    q = "nasrid" if q == "morisco" else q
-    if q == "nasrid" and own == "north_africa" and gv.get("nasrids_surrender") and power != "morisco":
-        return True                                       # 22.1: "treated as if they were North African units"
+    q = {"morisco": "nasrid", "ottoman": "north_africa"}.get(q, q)      # 20.1; 20.2
     mine = {own} | MULTI.get(lid, set())
     if q == "spain":
         return bool(mine & {"castile", "aragon"})
@@ -359,7 +362,8 @@ def formation_limit(leaders: list, units, gv=None) -> tuple:
     for i in range(len(ls)):
         for j in range(i + 1, len(ls)):
             a, b = ls[i], ls[j]
-            if a[1] in _NO_COMBINE and b[1] in _NO_COMBINE or a[2] | b[2] != set(n):
+            if a[1] in _NO_COMBINE and b[1] in _NO_COMBINE or a[2] | b[2] != set(n) \
+                    or ((gv or {}).get("boabdil_freed") and {a[1], b[1]} == {"boabdil", "el_zagal"}):    # TM-112
                 continue
             only_a, only_b = (sum(n[p] for p in x - y) for x, y in ((a[2], b[2]), (b[2], a[2])))
             # what each may take of the units only he commands, and both of the rest
@@ -755,7 +759,8 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
     command both (5.0); whatever already deployed this Spring stays put."""
     d = _d()
     comp = COMPANION.get(power)
-    multi_here = any(m.get("kind") == "leader" and m.get("space") == origin and {power, comp} <= MULTI.get(m.get("id"), set())
+    exiles = major_of(game.game_variables, comp) == power          # 22.1: the Nasrids left are North African units
+    multi_here = exiles or any(m.get("kind") == "leader" and m.get("space") == origin and {power, comp} <= MULTI.get(m.get("id"), set())
                      for m in ms) if comp else False
     locked, _ml = _locked(st, origin)
     out = {}
@@ -780,7 +785,7 @@ def _classes_at(game, power: str, origin: str, ms: list, st=None) -> list:
         kind = {"inf": "militia" if face == "M" else "regulars", "cav": "cavalry", "art": "artillery"}.get(unit, unit)
         opts = [k for k in range(1, avail + 1) if k == tot or _can_split(ms, c, origin, tot, k)]
         rows.append({"cls": c, "total": tot, "avail": avail, "unit": unit, "options": opts,
-                     "needs_multi": formation_as(game.game_variables, pw) == comp,
+                     "needs_multi": formation_as(game.game_variables, pw) == comp and not exiles,
                      "label": f"{NAMES.get(pw, (d['powers'].get(pw) or {}).get('name', pw))} {kind}"})
     return sorted(rows, key=lambda r: (r["needs_multi"], r["label"]))
 

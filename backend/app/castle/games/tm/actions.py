@@ -453,7 +453,7 @@ def control_powers(gv, turn: int, player: str, sid: str) -> List[str]:
         if E.barred(gv, q, sid) or q == "beltranejos" and IMP.beltranejos_refusal(gv, turn, player, "control", [q], 1):
             continue                                   # 9.4, 20.1: not in that space; 20.4: only with a resource
         if not (c is None or c in E.INDEPENDENT_CONTROL or (to, c) in (("portugal", "beltranejos"), ("france", "catalonia"))
-                or E.player_of(c) != player and any(E.at_war(gv, p, c) or PF.front(gv, p, c, sid) or E.limited_war(gv, p, c, sid)
+                or E.player_of(c) != player and any(E.at_war(gv, p, E.holder(gv, c)) or PF.front(gv, p, c, sid) or E.limited_war(gv, p, c, sid)
                                                     for p in {q, to})):
             continue
         if E.player_of(to) == "spain" and out:
@@ -672,7 +672,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             papal = ["papacy"] if BG.active(gv) and player == "muslim" and any(
                 "papacy" in E.land_at(gv, n) for n in [s, *E.neighbours(s, passes=False)]) else []
             if not (c in ("independent", None) or c in E.INDEPENDENT_CONTROL
-                    or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) or E.limited_war(gv, p, c, s) for p in pw + papal) or taken):
+                    or any(E.at_war(gv, p, E.holder(gv, c)) or PF.front(gv, p, c, s) or E.limited_war(gv, p, c, s) for p in pw + papal) or taken):
                 continue
             if any(E.power_player(gv, q) != player and not any(E.friendly(gv, p, q) for p in pw)
                    for q, f in E.land_at(gv, s).items() if f["units"]):     # 12.2: "land units", not leaders (5)
@@ -832,7 +832,7 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                 # on the card (the Catalan card never fights France's wars, the owner, 20 Dec 2026)
                 from . import foreign_war as FW
                 boxes = list(FW.WARS) + ["ottoman_venetian_war"]
-                if not any(not IMP.home_refusal(st, turn, player, key, E.land_unit_powers_at(gv, b)) for b in boxes):
+                if not any(not IMP.home_refusal(st, turn, player, key, E.home_card_powers(gv, E.land_unit_powers_at(gv, b))) for b in boxes):
                     row["why_not"] = IMP.home_refusal(st, turn, player, key, [])
         else:
             row["how"] = "note it with its cost"

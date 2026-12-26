@@ -164,8 +164,8 @@ def test_rule_11_rega_8_who_may_form_with_the_moriscos(gone):
         assert say((moor, other))                                             # no leader of both
         assert bool(say((moor, other), "boabdil")) == gone                    # 20.1: "never in the same formation" after it
     nasrid = _u("granada", "nasrid")
-    assert say((nasrid, turk)) and not say((nasrid, turk), "boabdil")
-    assert not say((na, turk)) and (gone or not say((nasrid, moor)))
+    assert bool(say((nasrid, turk))) == (not gone) and not say((nasrid, turk), "boabdil")      # 22.1: then North African both
+    assert not say((na, turk)) and bool(say((nasrid, moor))) == gone
 
 
 # ── 9.2, 9.4: Beltranejos, Catalans, Moriscos (RULB-2, PLAY-4, REGA-2, REGA-7) ──

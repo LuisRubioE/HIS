@@ -571,6 +571,7 @@ function setNasridHomeControl(sp, power) {
   let next = null, note = '';
   if (marker === 'spain') {
     if (old?.power === 'spain') next = old;
+    else if (!old && (S.game.game_variables || {}).nasrids_surrender) next = { kind: 'control', space: place, power: 'spain', shape };   // 20.1: no special ones after the surrender
     else if (!old) { next = { kind: 'control', space: place, power: 'spain', shape, special: true }; note = ' (special marker: lost as a Nasrid home space in the Winter Phase unless retaken)'; }
     else { next = { kind: 'control', space: place, power: 'spain', shape }; note = ' (no longer a Nasrid home space)'; }
   } else if (marker === 'nasrid') {
@@ -3092,6 +3093,13 @@ function persistVar(k, label) {
 }
 
 // ── Minor Powers (PIP's panel; 21.5–21.7) ─────────────────────────────────
+// Who has no marker on a minor for good, as the server reads it (minors.out_of_table): everybody on
+// Naples once it is no longer a minor power (21.7), the Muslim on Genoa after the Nasrid surrender (22.1).
+function outOfTable(m) {
+  const gv = (S && S.game && S.game.game_variables) || {};
+  if (m === 'naples' && gv.naples_dissolved) return PLAYERS.slice();
+  return m === 'genoa' && gv.nasrids_surrender ? ['muslim'] : [];
+}
 function minorsFrom(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const out = {};
@@ -3104,6 +3112,7 @@ function minorsFrom(raw) {
     });
     // 9.4: a player who declared war on this minor has no marker on it for the rest of the game
     const banned = Array.isArray(src.banned) ? src.banned.filter(p => PLAYERS.includes(p)) : [];
+    outOfTable(m).forEach(p => { init[p] = 0; if (!banned.includes(p)) banned.push(p); });
     banned.forEach(p => { infl[p] = 0; });
     out[m] = { infl, resolved: !!src.resolved, init };
     if (banned.length) out[m].banned = banned;
@@ -3173,19 +3182,22 @@ function renderMinors() {
   // The printed board above shows influence, control, the resolved minors and
   // the activation lines. Only the markers removed by a declaration of war
   // (9.4) need words; the columns are the moderator's corrections.
-  const out = MINORS.flatMap(m => (M[m].banned || []).map(p => `${PLAYER_LABEL[p]} on ${powerName(m)}`));
-  const outNote = out.length ? `<p class="text-xs text-muted" style="margin:.4rem 0 0">⚔ No influence marker for the rest of the game (declared war, 9.4): ${ESC(out.join(' · '))}.</p>` : '';
+  const lost = m => outOfTable(m), gone = m => lost(m).length === PLAYERS.length;
+  const out = MINORS.flatMap(m => (M[m].banned || []).filter(p => !lost(m).includes(p)).map(p => `${PLAYER_LABEL[p]} on ${powerName(m)}`));
+  const outNote = (out.length ? `<p class="text-xs text-muted" style="margin:.4rem 0 0">⚔ No influence marker for the rest of the game (declared war, 9.4): ${ESC(out.join(' · '))}.</p>` : '')
+    + (gone('naples') ? '<p class="text-xs text-muted" style="margin:.4rem 0 0">Naples is no longer a minor power (Death of Ferrante of Naples, 21.7)</p>' : '')
+    + (lost('genoa').length ? '<p class="text-xs text-muted" style="margin:.4rem 0 0">The Muslim has no influence marker on Genoa since the Nasrid surrender (22.1)</p>' : '');
   drawMinorsBoard();
   if (!freeEdit()) { wrap.innerHTML = outNote; return; }
   const open = wrap.querySelector('details')?.open ? ' open' : '';
-  wrap.innerHTML = outNote + `<details class="tm-minors-mod"${open}><summary class="text-xs text-muted">Moderator corrections: influence, control, Resolve</summary><div class="pip-minors-grid">` + MINORS.map(m => {
+  wrap.innerHTML = outNote + `<details class="tm-minors-mod"${open}><summary class="text-xs text-muted">Moderator corrections: influence, control, Resolve</summary><div class="pip-minors-grid">` + MINORS.filter(m => !gone(m)).map(m => {
     const st = M[m], L = MINOR_LINES[m], color = S.def.powers[m]?.color || '#888';
     const rows = PLAYERS.map(p => {
       const canAct = L.act.includes(p), inf = st.infl[p];
       const tag = `<span class="pip-minor-tag ${canAct ? 'act' : 'deact'}" title="${canAct ? 'Can activate' : 'Can only deactivate'}">${canAct ? 'ACT' : 'DE'}</span>`;
       const nm = `<span class="tm-minor-pl">${PLAYER_LABEL[p]}</span>`;
       if (st.resolved) return `<div class="pip-minor-maj resolved">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">—</span></div>`;
-      if ((st.banned || []).includes(p)) return `<div class="pip-minor-maj resolved" title="Declared war on it: no marker for the rest of the game (9.4)">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">⚔ out</span></div>`;
+      if ((st.banned || []).includes(p)) return `<div class="pip-minor-maj resolved" title="${lost(m).includes(p) ? 'No influence marker since the Nasrid surrender (22.1)' : 'Declared war on it: no marker for the rest of the game (9.4)'}">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">⚔ out</span></div>`;
       return `<div class="pip-minor-maj">${pswatch(p)}${tag}${nm}
         <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="-1" ${inf <= 0 || !freeEdit() ? 'disabled' : ''}>−</button>
         <span class="pip-minor-val">${inf}</span>
@@ -3230,6 +3242,7 @@ function drawMinorsBoard() {
 function minorInfl(m, p, d) {
   const st = S.vars.minors.cur[m];
   if (st.resolved) return;
+  if (outOfTable(m).includes(p)) return;
   if ((st.banned || []).includes(p)) { S.ctx.notify(`${PLAYER_LABEL[p]} declared war on ${powerName(m)}: no influence on it for the rest of the game (9.4).`); return; }
   const before = st.infl[p];
   st.infl[p] = Math.max(0, Math.min(6, before + d));

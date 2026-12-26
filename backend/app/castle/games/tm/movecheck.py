@@ -196,12 +196,12 @@ def formation_problem(units: list, leaders: list, gv: Optional[dict] = None) -> 
     if len(players) > 1:
         return "units of two players in one formation (5.1)"
     lids = [m.get("id") for m in leaders]
-    as_ = {sp.formation_as(gv, p) for p in powers if p}
+    as_ = {sp.major_of(gv, p) if p == "nasrid" else sp.formation_as(gv, p) for p in powers if p}      # the exiles: 22.1
     if {"morisco", "north_africa"} <= as_:
         return "Moriscos never form with North African units, whoever leads them (20.1)"
     for a in sorted(as_):
         b = sp.COMPANION.get(a)
-        if b in as_ and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):
+        if b in as_ and sp.major_of(gv, a) != sp.major_of(gv, b) and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):
             names = ", ".join(sorted({(_d()["leaders"].get(l) or {}).get("name", l)
                                       for l, ps in sp.MULTI.items() if {a, b} <= ps}))
             return (f"{mv.power_name(a)} and {mv.power_name(b)} units together only under a leader who "
@@ -383,7 +383,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     if why:
         warn.append(Hard(why))
     # 20.1: Castile and the Nasrids may fight in Gibraltar without a war
-    truce = to == "gibraltar" and not E.at_war(gv, "castile", "nasrid")
+    truce = to == "gibraltar" and E.gibraltar_truce(gv)
     gib = truce and (set(powers) & {"castile", "nasrid"})
     if gib:
         by_sea = not link
@@ -392,7 +392,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         if "castile" in powers and not (frm == "jerez" or by_sea):
             warn.append(Hard("without a war, Castile enters Gibraltar only from Jerez or by naval transport (20.1)"))
     # the destination's control (13.1)
-    ctrl = bd.controller(to)
+    ctrl = E.holder(gv, bd.controller(to))
     if gib and ctrl in ("castile", "nasrid"):
         ctrl = None                                   # the other side's Gibraltar: open to them (20.1)
     from .spring import italy_allied_gv                # TM-010: the Papacy's spaces allied to France this turn

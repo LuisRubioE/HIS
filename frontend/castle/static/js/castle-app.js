@@ -11783,7 +11783,7 @@ function _formatLogEntryText(e) {
     case 'tm_major_alliances_ended': return `🤝 End of turn (18.9): ${d.removed} alliance${d.removed === 1 ? '' : 's'} between major powers over`;
     case 'tm_catalan_surrender':     return `🏳 Victory Phase, Turn ${d.turn}: ${esc(d.holder === 'aragon' || d.holder === 'castile' || d.holder === 'spain' ? 'Spain' : (d.holder || '?'))} holds Barcelona, so the Principality of Catalonia surrenders (22.1). ${d.units} Catalan unit${d.units === 1 ? '' : 's'} removed from the game (Anjou included)${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. France +${d.vp} VP (Barcelona: ${d.pairs} spaces in pairs, ${d.threes} in threes). Council of the Principality leaves the game.`;
     case 'tm_beltranejos_surrender': return `🏳 ${d.why === 'tordesillas' ? 'Treaty of Tordesillas' : `Victory Phase, Turn ${d.turn}: the Beltranejos hold no key or strategic home space`}, so the Beltranejos faction surrenders for good (22.1). ${d.units || 0} unit counter${d.units === 1 ? '' : 's'}${(d.leaders || []).length ? ` and ${esc(d.leaders.join(', '))}` : ''} removed${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. Joanna la Beltraneja (TM-004) leaves the game.`;
-    case 'tm_nasrid_surrender': return `🏳 Victory Phase, Turn ${d.turn}: ${d.case === 'declared' ? 'Spain declares' : 'the Nasrids hold none of their home keys:'} the Nasrid Kingdom surrenders (22.1). Spain +1 VP (Reconquest)${d.alhambra_vp ? `; Muslim +${d.alhambra_vp} VP (Alhambra, ${d.alhambra_spaces} Castilian or Aragonese home spaces)` : ''}${(d.to_spain || []).length ? `; to Spain: ${esc(d.to_spain.join(', '))}` : ''}${(d.to_north_africa || []).length ? `; to North Africa: ${esc(d.to_north_africa.join(', '))}` : ''}${(d.leaders || []).length ? `; ${esc(d.leaders.join(', '))} removed` : ''}${d.genoa ? '; Genoa deactivated' : ''}. The Sultans of Fez rule; the Nasrid cards leave the game. The Muslim player now moves up to four Nasrid land units to a North African home key (Power Boards tab).`;
+    case 'tm_nasrid_surrender': return `🏳 Victory Phase, Turn ${d.turn}: ${d.case === 'declared' ? 'Spain declares' : 'the Nasrids hold none of their home keys:'} the Nasrid Kingdom surrenders (22.1). Spain +1 VP (Reconquest)${d.alhambra_vp ? `; Muslim +${d.alhambra_vp} VP (Alhambra, ${d.alhambra_spaces} Castilian or Aragonese home spaces)` : ''}${(d.to_spain || []).length ? `; to Spain: ${esc(d.to_spain.join(', '))}` : ''}${(d.to_north_africa || []).length ? `; to North Africa: ${esc(d.to_north_africa.join(', '))}` : ''}${(d.leaders || []).length ? `; ${esc(d.leaders.join(', '))} removed` : ''}${d.genoa ? '; Genoa deactivated' : ''}. The Sultans of Fez rule; the Nasrid cards leave the game.${d.case === 'declared' ? '' : ' The Muslim player now moves up to four Nasrid land units to a North African home key (Power Boards tab).'}`;
     case 'tm_nasrid_evacuation_done': return `🏳 Nasrid surrender: ${d.kept} Nasrid land unit${d.kept === 1 ? '' : 's'} kept in North Africa, ${d.removed} removed from the game${d.boabdil ? `; Boabdil goes to ${esc(d.key)}` : ''}.`;
     case 'tm_power_status': {
       const nm = { castile: 'Castile', aragon: 'Aragon', portugal: 'Portugal', north_africa: 'North Africa', beltranejos: 'The Beltranejos', catalonia: 'Catalonia', nasrid: 'The Nasrid Kingdom' }[d.power] || d.power;
@@ -13890,9 +13890,12 @@ function openMinorPowerModal(game) {
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxWidth = '460px';
-  const opts = ['papacy', 'navarre', 'genoa', 'venice', 'florence', 'naples'];
-  const players = ['muslim', 'portugal', 'spain', 'france'];
-  const mins = (game.game_variables || {}).tm_minors || {};
+  const gv = game.game_variables || {}, mins = gv.tm_minors || {};
+  // only the markers still on the table (minors.marker_problem): not a minor resolved this turn (21.4), one
+  // whose player declared war on it (9.4), Naples once dissolved (21.7), nor the Muslim's on Genoa after 22.1
+  const playersOn = (m) => mins[m]?.resolved || (m === 'naples' && gv.naples_dissolved) ? []
+    : ['muslim', 'portugal', 'spain', 'france'].filter(p => !(mins[m]?.banned || []).includes(p) && !(m === 'genoa' && p === 'muslim' && gv.nasrids_surrender));
+  const opts = ['papacy', 'navarre', 'genoa', 'venice', 'florence', 'naples'].filter(m => playersOn(m).length);
   const lvl = (m, p) => { const v = mins[m]?.infl?.[p]; return Number.isInteger(v) ? v : null; };
   box.innerHTML = `
     <div class="overlay-header"><h3>Move an influence marker</h3></div>
@@ -13900,7 +13903,7 @@ function openMinorPowerModal(game) {
       influence marker on a Minor Power one space up or down (10). CASTLE moves it on the Diplomatic Influence Table.</p>
     <div class="flex gap" style="flex-wrap:wrap;align-items:center">
       <label class="text-sm">Minor <select id="mp-minor">${opts.map(o => `<option value="${o}">${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
-      <label class="text-sm">Marker of <select id="mp-player">${players.map(p => `<option value="${p}">${_facLabel(p)}</option>`).join('')}</select></label>
+      <label class="text-sm">Marker of <select id="mp-player"></select></label>
       <span class="text-xs text-muted" id="mp-now"></span>
     </div>
     <div class="flex gap" style="justify-content:flex-end;margin-top:.6rem;flex-wrap:wrap">
@@ -13915,7 +13918,11 @@ function openMinorPowerModal(game) {
   const close = () => overlay.remove();
   const now = () => { const v = lvl(qs('#mp-minor', box).value, qs('#mp-player', box).value);
     qs('#mp-now', box).textContent = v == null ? '(at its starting level)' : `now at ${v}`; };
-  qs('#mp-minor', box).addEventListener('change', now); qs('#mp-player', box).addEventListener('change', now); now();
+  const fill = () => { const sel = qs('#mp-player', box), was = sel.value;
+    sel.innerHTML = playersOn(qs('#mp-minor', box).value).map(p => `<option value="${p}"${p === was ? ' selected' : ''}>${_facLabel(p)}</option>`).join('');
+    now(); };
+  if (!opts.length) box.querySelectorAll('[data-d]').forEach(b => { b.disabled = true; });
+  qs('#mp-minor', box).addEventListener('change', fill); qs('#mp-player', box).addEventListener('change', now); fill();
   qs('#mp-cancel', box).addEventListener('click', close);
   const send = async (body) => {
     try { await CastleAPI.tmPickMinorPower(game.id, body); close(); await loadGameDetail(game.id); }

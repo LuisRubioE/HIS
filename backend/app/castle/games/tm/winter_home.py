@@ -243,7 +243,7 @@ def _counts(gv, q: Optional[str], power: str) -> bool:
 def _formation(gv, power: str, leaders: List[dict], cavalry: bool) -> int:
     """5.1: what the leaders may command of this power, and one more unit if it is cavalry (four
     units with none)."""
-    n, bonus = SP.formation_limit([l for l in leaders if SP.commands(gv, l.get("id"), power)], [])
+    n, bonus = SP.formation_limit([l for l in leaders if SP.commands(gv, l.get("id"), power)], [], gv)
     return n + (bonus if cavalry else 0)
 
 

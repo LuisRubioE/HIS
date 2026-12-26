@@ -1394,6 +1394,8 @@ def tm_nasrid_surrender_choice(
     gv = dict(game.game_variables or {})
     if gv.get("nasrids_surrender"):
         raise HTTPException(400, "The Nasrid Kingdom has already surrendered")
+    if gv.get(deck_engine.TM_NASRID_DECLARED) is not None:
+        raise HTTPException(400, "The surrender is under way: the Muslim player answers its form first (22.1)")
     turn = game.current_turn or 1
     if not deck_engine.tm_nasrid_optional(deck_engine._TmBoard(game, turn)):
         raise HTTPException(400, "Spain does not hold Granada and one other Nasrid key")
@@ -1871,7 +1873,9 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
     except ValueError as e:
         why = str(e)
     if not why and units is not None:
-        why = tm_imp.home_refusal(st, turn, player, action, units) \
+        from ..games.tm.engagement import home_card_powers
+        why = tm_imp.home_refusal(st, turn, player, action, home_card_powers(game.game_variables, units)
+                                  if action in tm_imp.HOME_WITH_UNIT else units) \
             or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units, cp or tm_imp.ACTIONS[action][1]) \
             or ("morisco" in units and tm_imp.morisco_refusal(game.game_variables or {}, turn, cp or tm_imp.ACTIONS[action][1]))
         why = why and why[0].upper() + why[1:]

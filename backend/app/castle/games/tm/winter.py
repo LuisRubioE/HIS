@@ -34,7 +34,7 @@ def reset_resolved_minors(tm_minors: dict) -> List[str]:
     for mk, mv in tm_minors.items():
         if isinstance(mv, dict):
             mv.pop("checked", None)               # evaluated this turn, its markers back since (events.reset_infl)
-        if isinstance(mv, dict) and mv.get("resolved"):
+        if isinstance(mv, dict) and mv.get("resolved") and not mv.get("dissolved"):      # 21.7: Naples is gone for good
             if isinstance(mv.get("init"), dict):
                 mv["infl"] = dict(mv["init"])
             for bp in mv.get("banned") or []:     # 9.4: no marker after declaring war on it

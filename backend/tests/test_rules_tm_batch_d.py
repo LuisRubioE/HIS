@@ -652,8 +652,9 @@ def test_the_moriscos_are_the_muslims_and_nasrid_at_war():
     assert E.player_of("morisco") == "muslim"
     assert E.at_war(gv, "morisco", "castile") and E.friendly(gv, "morisco", "nasrid")
     assert E.mover_player(gv, [{"cls": "morisco|reg|", "n": 1}]) == "muslim"
-    gv["nasrids_surrender"] = True                         # then on the North African's side
-    assert E.at_war(gv, "morisco", "castile") == E.at_war(gv, "north_africa", "castile")
+    gv["nasrids_surrender"] = True                         # then on the North African's side, but always against Spain (9.4)
+    assert E.at_war(gv, "morisco", "portugal") == E.at_war(gv, "north_africa", "portugal")
+    assert E.at_war(gv, "morisco", "castile") and not E.at_war(gv, "north_africa", "castile")
 
 
 def test_the_moriscos_move_only_into_nasrid_spaces():
