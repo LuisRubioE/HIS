@@ -3921,6 +3921,7 @@
 "Battle",
 "a possible card in the battle panel (who is not shown)",
 "an answer in the battle panel",
+"a retreat to choose in the Sieges panel (15.3, 12.2)",
 "the negotiation: Ready when done ({0} of {1} ready)",
 "the announcements of deals (9.1)",
 "to intervene in the war on a minor power, or not (9.4)",

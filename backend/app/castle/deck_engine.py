@@ -12698,6 +12698,10 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
             return dict(out("Battle", [], "a possible card in the battle panel (who is not shown)"),
                         _hidden_who=list(eng.get("waiting") or []))
         return out("Battle", list(eng.get("waiting") or []), "an answer in the battle panel")
+    # a broken siege (15.3) or a port that changed hands (12.2): its player chooses where to retreat, at once
+    leave = {r.get("player") for k in ("tm_siege_retreats", "tm_port_retreats") for r in gv.get(k) or []}
+    if leave & set(_TM_PLAYERS):
+        return out("Retreat", [f for f in _TM_PLAYERS if f in leave], "a retreat to choose in the Sieges panel (15.3, 12.2)")
     # the Negotiation Segment and its announcements (the common Diplomacy panel, 9.1)
     ph = db.query(models.CastleDiplomacyPhase).filter_by(game_id=game.id, turn_number=turn, status="active").first()
     if ph is not None:

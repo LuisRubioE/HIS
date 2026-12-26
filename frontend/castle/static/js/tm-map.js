@@ -2361,7 +2361,7 @@ function renderSieges(box) {
   });
   if (!rows.length) return;
   const div = document.createElement('details');
-  div.className = 'tm-sieges text-sm';
+  div.id = 'tm-sieges-box'; div.className = 'tm-sieges text-sm';
   const n = siegeList().length, asks = rows.some(r => r.includes('<button'));
   div.open = asks || _siegesOpen;
   div.innerHTML = `<summary>🏰 <strong>Sieges</strong> <span class="text-muted">${n}</span></summary>${rows.join('')}`;

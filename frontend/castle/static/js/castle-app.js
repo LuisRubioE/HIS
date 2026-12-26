@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=138';
-import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=180';
+import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=181';
 import { renderIeMap, ieBusy } from './ie-map.js?v=35';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -1793,7 +1793,7 @@ async function _tmRenderWaiting(game) {
   // the pop-up of a question answered meanwhile (in another page, or by the moderator) goes away
   document.querySelectorAll('.castle-choice-back[data-ask]').forEach(x => { if (!mine || x.dataset.ask !== askKey) x.querySelector('[data-k="0"]')?.click(); });
   const below = !panel && ({ Winter: ['tm-winter-panel'], Headlines: ['tm-esp-section', 'headlines-section'],
-    Diplomacy: ['diplomacy-section', 'tm-dipl-section'], Spring: ['tm-spring-section'] }[w.phase] || []);
+    Diplomacy: ['diplomacy-section', 'tm-dipl-section'], Spring: ['tm-spring-section'], Retreat: ['tm-sieges-box'] }[w.phase] || []);
   if (mine && below && below.length) {
     _tmAskFirst(askKey, () => { const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.childElementCount); if (x) shellShow(x); });
     bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm tm-only-narrow" data-goto>Show me</button>');
