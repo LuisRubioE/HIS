@@ -6,7 +6,7 @@
 // IE has the same tray (22 Dec 2026): GET /games/{id}/last-roll, the rules' dice ("IE ...") and
 // the free dice roller's (any number of sides: a die over 6 shows its number).
 
-import { IE_JOURNAL, iePlaceName } from './ie-journal.js?v=13';       // the same version as castle-app.js
+import { IE_JOURNAL, iePlaceName } from './ie-journal.js?v=14';       // the same version as castle-app.js
 
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const STYLE = `

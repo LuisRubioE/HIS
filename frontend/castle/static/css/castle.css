@@ -2838,15 +2838,15 @@ body.tm-my-move .tm-now > :is(#tm-event, #tm-plague, #tm-impulse.is-mine, #tm-en
   .tm-side-tabs .is-on { color: var(--ink); border-bottom-color: var(--rubric); }
   .tm-side-tabs .has-mine::after { content: ''; display: inline-block; width: .55rem; height: .55rem; margin-left: .35rem; border-radius: 50%; background: var(--rubric); }
   body.tm-shell-on:not([data-tm-part="now"]) .tm-shell-side > .tm-now, body.tm-shell-on:not([data-tm-part="journal"]) .tm-shell-side > .tm-side-journal, body.tm-shell-on:not([data-tm-part="table"]) .tm-shell-side > .tm-side-table { display: none; }
-  /* one head: the site's own opens from ☰ */
-  body.tm-shell-on:not(.tm-site-open) .castle-header > :not(.env-ribbon) { display: none; }
-  body.tm-shell-on:not(.tm-site-open) .env-ribbon { padding: .08rem; font-size: .62rem; }
-  body.tm-shell-on:not(.tm-site-open) .castle-header::after { display: none; }
-  body.tm-shell-on:not(.tm-site-open) main { padding-top: 0; }
-  body.tm-shell-on:not(.tm-site-open) .tm-shell .game-head { margin-top: 0; }
-  .tm-shell .tm-pills-label { display: none; }
-  #tm-site-menu { order: 9; font-size: 1rem; padding: .2rem .55rem; }
 }
+/* one head, at any width: the site's own opens from ☰ */
+body.tm-shell-on:not(.tm-site-open) .castle-header > :not(.env-ribbon) { display: none; }
+body.tm-shell-on:not(.tm-site-open) .env-ribbon { padding: .08rem; font-size: .62rem; }
+body.tm-shell-on:not(.tm-site-open) .castle-header::after { display: none; }
+body.tm-shell-on:not(.tm-site-open) main { padding-top: 0; }
+body.tm-shell-on:not(.tm-site-open) .tm-shell .game-head { margin-top: 0; }
+.tm-shell .tm-pills-label { display: none; }
+#tm-site-menu { order: 9; font-size: 1rem; padding: .2rem .55rem; }
 .tm-shell-main #tm-tabs { margin-bottom: .4rem !important; }
 .tm-shell .game-head { margin-bottom: .45rem; }
 .tm-shell .tm-waiting-bar { margin-bottom: .5rem; }
@@ -2910,7 +2910,7 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
   .tm-nav-n:not(:empty) { position: absolute; top: .25rem; left: calc(50% + .6rem); min-width: 1.15rem; padding: 0 .25rem; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: .7rem; line-height: 1.15rem; text-align: center; }
   body.tm-my-move .tm-nav-n[data-n="now"]::before { content: ''; position: absolute; top: .3rem; left: calc(50% + .6rem); width: .7rem; height: .7rem; border-radius: 50%; background: var(--rubric); box-shadow: 0 0 0 2px var(--paper); }
   .tm-side-head { order: -1; }
-  .tm-side-tabs, #tm-site-menu { display: none; }
+  .tm-side-tabs { display: none; }
   .tm-now, .tm-side-journal, .tm-side-table, .tm-shell-hand.is-dock { display: none; }
   body[data-tm-sheet="now"] #tm-now, body[data-tm-sheet="journal"] .tm-side-journal, body[data-tm-sheet="table"] .tm-side-table, body[data-tm-sheet="hand"] .tm-shell-hand.is-dock {
     display: flex; flex-direction: column; position: fixed; z-index: 75; left: 0; right: 0; bottom: calc(3.3rem + env(safe-area-inset-bottom)); max-height: 64vh; overflow-y: auto; overscroll-behavior: contain;
@@ -2930,6 +2930,7 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
   .tm-shell .btn-sm, .tm-shell select { min-height: 2.4rem; }
   .tm-ab { min-height: 3rem; }
   .tm-ab-l { font-size: .9rem; }
+  .tm-ab-row { grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr)); }
   .tm-ab-c, .tm-ab-gl { font-size: .78rem; }
   .castle-toasts { bottom: 4.2rem; }
 }
@@ -2949,7 +2950,16 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
   .tm-shell:not(.ie-shell) .tm-pill > .tm-pill-res { display: none; }
   .tm-shell .tm-pill-user { display: none; }
   .tm-shell .game-head > .tm-dice { display: none; }
-  .tm-shell .game-head > :is(#refresh-game-btn, .live-dot) { order: 1; }
+  .tm-shell .game-head > :is(#refresh-game-btn, .live-dot, #tm-site-menu) { order: 1; }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  .tm-shell .game-head { gap: .35rem .7rem; padding: .35rem 0 .4rem; }
+  .tm-shell .game-head-title { display: flex; align-items: baseline; gap: .6rem; flex: 1 1 8rem; min-width: 0; }
+  .tm-shell .game-head-title h2 { font-size: 1.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tm-shell .game-head > .tm-pills { order: 10; flex: 1 0 100%; flex-wrap: nowrap; }
+  .tm-shell .tm-pill { flex: 1 1 0; }
+  .tm-shell .game-head > .tm-dice { flex: 0 1 16rem; }
+  .tm-shell #tm-board-canvas { max-width: calc((100vh - var(--tm-top, 9rem) - 7.5rem) * var(--map-ratio, 100)); margin-inline: auto; }
 }
 /* the two heads of the page, lower on a wide screen: the map gains their height */
 @media (min-width: 1101px) {
@@ -2958,6 +2968,8 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
   .tm-shell .game-head-title { display: flex; align-items: baseline; gap: .7rem; }
   .tm-shell .game-head-title h2 { font-size: 1.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 22rem; }
   .tm-shell .game-head-title p { white-space: nowrap; }
+  .tm-shell .game-head-title:has(.act-as-box) > p { display: none; }
+  .tm-shell .game-head-title:has(.act-as-box) { flex: 0 0 auto; max-width: 19rem; }
   .tm-shell .act-as-box { margin: 0 !important; flex-wrap: nowrap !important; align-self: center; }
   .tm-shell .act-as-box label { display: none; }
   .tm-shell .act-as-box select { max-width: 11rem !important; font-size: .82rem; }
@@ -2976,7 +2988,7 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
 .tm-pc-u { display: flex; align-items: center; gap: .15rem .4rem; margin-top: .2rem; }
 .tm-pc-r { opacity: .75; font-size: .92em; }
 /* the game's own counters on the action buttons, the ring and the resources */
-.tm-ab-i img { display: block; width: auto; height: 1.75rem; max-width: 2.6rem; object-fit: contain; }
+.tm-ab-i img { display: block; width: auto; height: 1.75rem; max-width: 2.3rem; object-fit: contain; }
 .tm-pill-res img { height: 1.05rem; width: auto; vertical-align: -.22rem; margin-left: .1rem; }
 .tm-dock-res { display: block; width: 74%; height: auto; margin: 0 auto .25rem; }
 /* the place under the pointer */
@@ -3012,7 +3024,15 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
 .tm-rp-t a, .tm-rp-t .tm-cref { color: #f3dca0; }
 .tm-rp-f { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .5rem; }
 .tm-rp-f .btn-ghost { color: #f3ead6; border-color: rgba(243, 234, 214, .4); background: transparent; }
-@media (max-width: 700px) { .tm-rp-b { max-height: 11rem; } .tm-rp-b img { width: 58px; } .tm-replay { left: .4rem; bottom: .4rem; } }
+@media (max-width: 700px) {
+  .tm-replay { left: .4rem; bottom: .4rem; }
+  /* the map stays in sight: what happened goes under it, over the bar */
+  .tm-replay.is-open { position: fixed; z-index: 74; left: .4rem; right: .4rem; top: auto !important; bottom: calc(3.6rem + env(safe-area-inset-bottom)) !important; width: auto; transform: none; }
+  .tm-rp-b { max-height: 30vh; } .tm-rp-b img { width: 58px; }
+  .tm-rp-f button { min-height: 2.6rem; flex: 1; }
+  #tm-board-canvas { scroll-margin-top: 5.5rem; }
+  body[data-tm-sheet] > .tm-replay, body:not(.tm-shell-on) > .tm-replay { display: none; }
+}
 /* === Whose move === (castle-app.js _waitLine, _navWaiting, _nextTableHint; 25 Dec 2026) */
 .nav-count { display: inline-block; min-width: 1.25em; margin-left: .4rem; padding: .05em .35em; border-radius: 999px; text-align: center;
   background: var(--leaf-bright, #e3c26b); color: #221a10; font-size: .72rem; font-weight: 700; line-height: 1.45; letter-spacing: 0; vertical-align: .1em; }
@@ -3234,3 +3254,21 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
 .tmw-after > summary { cursor: pointer; }
 .tmw-h { margin: .7rem 0 .1rem; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); }
 .tmw-foot { margin-top: .4rem; font-size: .74rem; color: var(--ink-faint); }
+/* the battle panel inside the side column: its own frame is enough */
+.tm-now > #tm-engage:not(.is-idle):has(> .tmb) { padding: 0; border: 0 !important; background: none; box-shadow: none !important; }
+.tm-now > #tm-engage > .tmb { margin-top: 0; max-width: none; }
+/* a stack in the side column, on one line: its counters, what it is, how many go */
+.tm-now .tm-lbl { min-width: 6.5rem; }
+.tm-now .tm-stack-row { flex-wrap: wrap; row-gap: .1rem; }
+.tm-now .tm-stack-row > .tm-pick { order: 0; }
+.tm-now .tm-stack-row > .tm-ctrs { order: 1; }
+.tm-now .tm-stack-row > .tm-ctrs img { height: 30px !important; }
+.tm-now .tm-stack-row > .tm-ctrs img + img { margin-left: -.5rem; }
+.tm-now .tm-stack-row > .tm-stack-t { order: 2; }
+.tm-now .tm-stack-row > .tm-lbl { order: 3; flex: 1 1 5rem; min-width: 0; line-height: 1.2; }
+.tm-now .tm-stack-row > .tm-acts { order: 4; margin-left: auto; }
+.tm-now .tm-stack-row > .tm-split { order: 5; flex: 1 1 100%; text-align: right; }
+.tm-now .tm-stack-row > :is(.tm-stack-of, .tm-split.is-all), .tm-now .tm-stack-row.picked > .tm-stack-t, .tm-now .tm-qty > .text-muted:first-child { display: none; }
+.tm-now .tm-qty { flex-wrap: nowrap; }
+.tm-now .tm-qty .tm-qn { width: 2.8rem; }
+.tm-now .tm-row > img[style*="38px"] { height: 30px !important; }

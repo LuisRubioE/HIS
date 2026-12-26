@@ -1,6 +1,6 @@
 import { toast } from './toast.js?v=1';
-import { nowHost, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=7';
-import { dieHtml } from './tm-dice.js?v=5';       // the same version as castle-app.js
+import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=8';
+import { dieHtml } from './tm-dice.js?v=6';       // the same version as castle-app.js
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Tanto Monta map for CASTLE: state, moves and the place panel.
@@ -754,7 +754,7 @@ function renderPanel() {
     h += `<div class="tm-row tm-stack-row ${pk ? 'picked' : ''}" data-cls="${cls}">`;
     if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="u:${cls}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
     h += `<span class="tm-lbl">${ESC(clsLabel(cls))}</span><span class="tm-ctrs">${ms.map(m => ctrImg(m)).join('')}</span>
-      <strong>${T}</strong> <span class="text-muted text-xs">(${ms.map(m => m.v).join('+')})</span>`;
+      <strong class="tm-stack-t">${T}</strong> <span class="tm-stack-of text-muted text-xs">(${ms.map(m => m.v).join('+')})</span>`;
     if (!ro && pk) {
       const pv = splitPreview(place, cls, pk.n);
       h += `<span class="tm-acts tm-qty"><span class="text-muted text-xs">move</span>
@@ -762,7 +762,7 @@ function renderPanel() {
         <input type="number" class="tm-qn" min="1" max="${T}" value="${pk.n}">
         <button class="btn-ghost btn-sm" data-act="qinc" aria-label="Move more">＋</button>
         <span class="text-muted text-xs">of ${T}</span></span>
-        <span class="tm-split text-xs ${pv ? 'text-muted' : 'tm-warn'}">${pv
+        <span class="tm-split text-xs ${pv ? 'text-muted' : 'tm-warn'}${pv && !pv[0].length ? ' is-all' : ''}">${pv
           ? (pv[0].length ? `${pv[0].join('+')} stay · ` : '') + `${pv[1].join('+')} go`
           : `no counters for that split; can move ${splitOptions(place, cls).join(', ') || 'none'}`}</span>`;
     } else if (!ro) {
@@ -1487,6 +1487,7 @@ function onPlaceClick(id, ev) {
   }
   S.place = id;
   renderPanel();
+  if (nowHost()) shellPart('now');                               // the place is read there, whatever tab was open
 }
 
 // ── off-board boxes (foreign wars, the tribal insurrection…) ──────────────

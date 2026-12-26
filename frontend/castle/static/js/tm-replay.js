@@ -2,7 +2,7 @@
 // others did, one impulse at a time, with the card played, what it did in a few lines and its places lit
 // up on the map. With nothing new, the last impulses of the table, for whoever wants to see them again.
 // A pill at the foot of the map opens it; ‹ and › (or the arrow keys) go through it.
-import { groupTmJournal, levelOf } from './tm-journal.js?v=7';
+import { groupTmJournal, levelOf } from './tm-journal.js?v=8';
 
 const PLAY = new Set(['play_ops', 'play_event', 'player_passed']);
 const TELL = new Set(['action', 'winter', 'spring', 'headlines', 'diplomacy']);
@@ -43,7 +43,8 @@ export function setReplay(o) {
   if (!fresh) steps = groups.filter(g => g.kind === 'impulse' && g.start.action_type !== 'player_passed').slice(-4).map(g => build(g, () => true)).filter(Boolean);
   const open = R && R.gameId === o.gameId && R.at >= 0;
   const id = open ? R.steps[R.at]?.g.id : null;
-  R = { gameId: o.gameId, steps, fresh, o, at: open ? steps.findIndex(s => s.g.id === id) : -1 };
+  if (R && R.gameId !== o.gameId) R.box?.remove();
+  R = { box: R && R.gameId === o.gameId ? R.box : null, gameId: o.gameId, steps, fresh, o, at: open ? steps.findIndex(s => s.g.id === id) : -1 };
   draw();
 }
 document.addEventListener('tm:pick', () => closeReplay());
@@ -60,19 +61,23 @@ function go(d) {
 }
 function draw() {
   const { o, steps, at } = R;
-  let box = o.host.querySelector(':scope > .tm-replay');
+  const narrow = matchMedia('(max-width: 700px)').matches, home = narrow && at >= 0 ? document.body : o.host;      // a phone: under the map, over the bar
+  let box = R.box?.isConnected ? R.box : o.host.querySelector(':scope > .tm-replay');
   if (!steps.length) { box?.remove(); return; }
   if (!box) {
-    box = document.createElement('div'); box.className = 'tm-replay'; o.host.appendChild(box);
+    box = document.createElement('div'); box.className = 'tm-replay'; R.box = box;
     ['mousedown', 'touchstart', 'wheel', 'click'].forEach(t => box.addEventListener(t, e => e.stopPropagation(), { passive: true }));
     box.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'Escape') { e.stopPropagation(); shut(); } });
   }
+  if (box.parentNode !== home) home.appendChild(box);
   const shut = () => { R.at = -1; draw(); o.show(null); };
   if (at < 0) {
     const f = R.fresh && !R.done;
     box.className = `tm-replay${f ? ' is-new' : ''}`;
     box.innerHTML = `<button type="button" class="tm-rp-pill" title="What happened, one impulse at a time, on the map">${f ? `▶ Since your last visit <b>${steps.length}</b>` : '▶ The last impulses'}</button>`;
-    box.querySelector('button').addEventListener('click', () => { R.at = 0; draw(); box.querySelector('[data-r="1"]')?.focus(); });
+    box.querySelector('button').addEventListener('click', () => { R.at = 0; draw();
+      if (narrow) o.host.scrollIntoView({ block: 'start' });      // the map above, what happened under it
+ box.querySelector('[data-r="1"]')?.focus({ preventScroll: true }); });
     return;
   }
   const { g, lines } = steps[at], nid = g.kind === 'impulse' && g.start.action_type !== 'player_passed' ? g.start.action_data?.card_natural_id : null;
@@ -90,6 +95,6 @@ function draw() {
     <div class="tm-rp-f"><button type="button" class="btn-ghost btn-sm" data-r="-1" ${at ? '' : 'disabled'}>‹ Before</button><button type="button" class="btn-primary btn-sm" data-r="1">${at + 1 < steps.length ? 'Next ›' : 'Done ✓'}</button></div></div>`;
   box.querySelectorAll('.log-card-desc, details').forEach(x => x.remove());
   box.querySelector('[data-x]').addEventListener('click', shut);
-  box.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => { go(Number(b.dataset.r)); o.host.querySelector('.tm-replay [data-r="1"]')?.focus(); }));
+  box.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => { go(Number(b.dataset.r)); R.box?.querySelector('[data-r="1"]')?.focus({ preventScroll: true }); }));
   o.show([...ids]);
 }

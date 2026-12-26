@@ -86,7 +86,7 @@ export function shellShow(el) {
   if (shellNarrow()) {
     shellSheet(partOf(el));
     el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  } else side.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop - 8), behavior: 'smooth' });
+  } else side.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop - 8 - (side.querySelector('.tm-side-head')?.offsetHeight || 0)), behavior: 'smooth' });
   el.classList.add('tm-flash'); setTimeout(() => el.classList.remove('tm-flash'), 2200);
   return true;
 }
@@ -243,7 +243,9 @@ export function applyTmShell(game) {
     const b = document.createElement('button');
     b.type = 'button'; b.id = 'tm-site-menu'; b.className = 'btn-ghost btn-sm'; b.textContent = '☰'; b.title = 'The site’s menu: your games, language, account';
     b.setAttribute('aria-expanded', 'false');
-    b.addEventListener('click', () => { const on = document.body.classList.toggle('tm-site-open'); b.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+    b.addEventListener('click', () => { const on = document.body.classList.toggle('tm-site-open'); b.setAttribute('aria-expanded', on ? 'true' : 'false');
+      const bg = document.getElementById('castle-burger');      // a narrow window: its links open with it
+      if (on && bg && bg.offsetParent && bg.getAttribute('aria-expanded') !== 'true') bg.click(); });
     gh.appendChild(b);
   }
   // the narrow layout's bar at the foot
