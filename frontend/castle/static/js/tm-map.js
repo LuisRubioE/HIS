@@ -1422,7 +1422,6 @@ const picking = () => document.dispatchEvent(new Event('tm:pick'));      // a ch
 // ── The place under the pointer: whose it is, who is there and, while a move or an action is
 // being chosen, what going there costs and whether it fights (25 Dec 2026).
 let _pcAt = null, _pcT = 0;
-const UNIT_WORD = { R: ['regular', 'regulars'], M: ['militia', 'militia'], cav: ['cavalry', 'cavalry'], art: ['siege artillery', 'siege artillery'], order: ['Military Order', 'Military Orders'], S: ['squadron', 'squadrons'], C: ['corsair', 'corsairs'] };
 function placeCard(id, ev) {
   let box = document.getElementById('tm-pcard');
   const off = () => { clearTimeout(_pcT); _pcAt = null; if (box) box.hidden = true; };

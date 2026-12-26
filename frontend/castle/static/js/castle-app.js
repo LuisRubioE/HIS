@@ -1090,20 +1090,21 @@ async function _tmRenderReplacements(box, game) {
   const mine = isMod ? r.pending : r.pending.filter(f => f === activeFaction);
   const form = (f) => {
     const powers = r.options[f] || {};
-    const rows = Object.entries(powers).map(([pw, o]) => `<div style="display:flex;gap:.4rem;align-items:center;margin:.2rem 0;flex-wrap:wrap">
-        <span style="min-width:7.5rem">${esc(r.power_names[pw] || pw)}</span>
+    const rows = Object.entries(powers).map(([pw, o]) => `<div class="tm-repl-row">
+        <span>${esc(r.power_names[pw] || pw)}</span>
         <select data-f="${f}" data-pw="${pw}" class="tm-repl-space">
           ${o.spaces.map(s => `<option value="${s}">${esc(r.names[s] || s)}</option>`).join('')}
           <option value="none">None (already placed by hand)</option>
         </select>
         ${o.kinds.length > 1 ? `<select data-f="${f}" data-pw="${pw}" class="tm-repl-kind">${o.kinds.map(k => `<option value="${k}">${k}</option>`).join('')}</select>` : `<span class="text-muted text-xs">${o.kinds[0]}</span>`}
       </div>`).join('');
-    return `<div class="tm-repl-form" data-f="${f}" style="margin-top:.35rem"><strong>${P(f)}</strong>${rows || ' <span class="text-muted text-xs">no power can take a replacement</span>'}
+    return `<div class="tm-repl-form" data-f="${f}" style="margin-top:.35rem">${isMod ? `<strong>${P(f)}</strong>` : ''}${rows || ' <span class="text-muted text-xs">no power can take a replacement</span>'}
       <button class="btn-primary btn-sm tm-repl-go" data-f="${f}" style="margin-top:.25rem">Confirm ${P(f)}'s replacements</button></div>`;
   };
-  box.innerHTML = `<div class="tm-surrender todo"><strong>🪖 Winter replacements (18.6):</strong> each power adds one regular to a home key it controls (not in unrest); the Nasrids may take a cavalry; a power with no home key, a militia. Everyone answers now; the units are placed when all have, and the turn waits for it.
-    <div style="margin-top:.3rem">Answered: ${r.answered.length ? esc(r.answered.map(P).join(', ')) : 'nobody yet'} · waiting for: ${esc(r.pending.map(P).join(', ')) || '—'}</div>
-    ${mine.map(form).join('')}
+  // the choice first, the rule under it (25 Dec 2026)
+  box.innerHTML = `<div class="tm-repl-in">${mine.map(form).join('')}
+    <div class="tm-repl-rule"><strong>🪖 Winter replacements (18.6):</strong> each power adds one regular to a home key it controls (not in unrest); the Nasrids may take a cavalry; a power with no home key, a militia. Everyone answers now; the units are placed when all have, and the turn waits for it.</div>
+    <div class="tm-repl-rule">Answered: ${r.answered.length ? esc(r.answered.map(P).join(', ')) : 'nobody yet'} · waiting for: ${esc(r.pending.map(P).join(', ')) || '—'}</div>
     <p class="error-msg tm-repl-err"></p></div>`;
   box.querySelectorAll('.tm-repl-go').forEach(b => b.addEventListener('click', async () => {
     const f = b.dataset.f, picks = {};
@@ -1190,7 +1191,7 @@ function _tmFleetPlan(box, i, f) {
 // 18.5 Land units return: where each stack goes, carried out by CASTLE
 // (castle/games/tm/winter_home.py), with attrition (the cheapest units lost first).
 function _tmHomeForm(h, i) {
-  const out = [];
+  const out = [], still = [];       // still: the stacks that may stay and stay, unless the player says otherwise
   const num = (attrs, v, max) => `<input type="number" min="0" max="${max}" value="${v}" ${attrs} style="width:3rem">`;
   (h.stacks || []).forEach(s => {
     const names = s.dest_names || {};
@@ -1215,15 +1216,18 @@ function _tmHomeForm(h, i) {
       }
       return `<div style="margin-left:1rem">${n} ${esc((s.class_names || {})[c] || c)}: ${parts.join(' ')}</div>`;
     });
-    out.push(`<div>${head}${rows.join('')}</div>`);
+    const stays = s.status === 'may' && Object.entries(s.classes || {}).every(([c, n]) => ((s.default || {})[c] || {}).stay === n);
+    (stays ? still : out).push(`<div>${head}${rows.join('')}</div>`);
   });
+  const nStill = still.length;
   (h.leaders || []).forEach(l => {
     const opts = [['', 'as CASTLE sees fit'], ['stay', 'stays'], ...(l.home || []).map(x => [x, `home to ${(l.home_names || {})[x] || x}`])];
     const near = [...new Set((h.stacks || []).filter(s => s.space === l.space).flatMap(s => s.nearest || []))];
     near.forEach(x => opts.push([x, `with the units to ${((h.stacks || []).find(s => (s.dest_names || {})[x]) || {}).dest_names?.[x] || x}`]));
     out.push(`<div>👤 ${esc(l.name)}: <select data-whl="${i}" data-id="${esc(l.id)}" style="width:auto;padding:.1rem .3rem">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>`);
   });
-  if (!out.length) out.push('<div class="text-muted">Nothing to move: your land units are in home keys.</div>');
+  if (!out.length && !nStill) out.push('<div class="text-muted">Nothing to move: your land units are in home keys.</div>');
+  if (nStill) out.push(`<details class="tmw-still-list"><summary>${nStill === 1 ? '1 stack stays where it is: open to send units home' : `${nStill} stacks stay where they are: open to send units home`}</summary>${still.join('')}</details>`);
   return `<div class="text-xs" style="display:flex;flex-direction:column;gap:.25rem">${out.join('')}</div>`;
 }
 function _tmHomePlan(box, i) {
@@ -1389,6 +1393,7 @@ function _tmResKit(r, game) {
 // when) or the players do, its state for every player, and where each player
 // is now. The buttons of a step live inside it; a player's later steps stay
 // locked until their earlier ones are done.
+const _tmwOpen = new Map();      // the lines of the Winter panel opened or folded by hand, in this visit
 async function _tmRenderWinter(box, game) {
   const turn = game.current_turn ?? 1, last = turn >= (game.max_turns || 7), gv = game.game_variables || {};
   let r = { items: [], names: {} }, rep = null;
@@ -1451,65 +1456,123 @@ async function _tmRenderWinter(box, game) {
   S.push({ id: 'end', type: 'end', title: 'End Turn', who: 'Any player or the moderator' });
   auto({ id: 'next', when: 'when the next turn starts', rule: '8', title: 'Card Draw of the next turn', desc: 'The Aragonese and French extra-card rolls and the deal, fortress markers back to two, the Mesta marker, new leaders, the spent resources mixed back into their pools, settlements and caravans refilled (Tlemcen from Turn 4), and a CP resource for each leader still in a dungeon (8.4).' });
   S.forEach((s, k) => { s.n = k + 1; });
-  const myNow = me && players.includes(me) ? nowOf(me) : null;
-  const CHIP = { done: ['✔', 'done'], todo: ['●', 'to do'], wait: ['⏳', 'waiting'], na: ['–', 'nothing to do'] };
-  const chips = (s) => players.map(p => {
-    const st = s.st[p], isNow = nowOf(p) === s;
-    return `<span class="tm-chip ${st}${isNow ? ' now' : ''}" title="${P(p)}: ${isNow ? 'is here now' : CHIP[st][1]}">${P(p)} ${isNow ? '▶' : CHIP[st][0]}</span>`;
-  }).join('');
+  // ── What the panel shows (25 Dec 2026): the step under way open, what is asked of the reader
+  // first; the steps done, one line each with what came of them; the steps to come, dimmed.
+  // Every player goes through the steps at their own pace: "under way" is the reader's own step,
+  // or, with nothing left for them, the first one that waits for somebody (the moderator: every
+  // step where a player is now).
+  const playing = !isMod && !!me && players.includes(me);
+  const myNow = playing ? nowOf(me) : null;
+  const over = (s) => s.type === 'you' && players.every(p => s.st[p] === 'done' || s.st[p] === 'na');
+  const step = (id) => S.find(s => s.id === id);
+  const isOver = (s) => {
+    if (s.type === 'you') return over(s) && !(s.id === 'forced' && forcedPending);
+    if (s.id === 'orders') return true;                                        // when the last player passed
+    if (s.id === 'morisco') return over(step('home')) && (!step('repl') || over(step('repl')));
+    if (s.id === 'reveal') return over(step('res'));
+    return false;                                                              // at End Turn, or after it
+  };
+  const endStep = step('end');
+  const first = youSteps.find(s => !isOver(s));
+  const nowSteps = isMod && !ready ? S.filter(s => players.some(p => nowOf(p) === s)) : [];
+  if (!nowSteps.length) nowSteps.push(ready ? endStep : myNow || first || endStep);
+  // the weddings have no state of their own: they are to be seen to when their moment comes
+  const wed = step('weddings');
+  if (wed && (nowSteps[0].n > wed.n) && !nowSteps.includes(wed)) nowSteps.unshift(wed);
+  const cur = nowSteps.find(s => s !== wed) || endStep;
+  // Where a step goes: a player's own steps behind them are done, though others are still at them
+  const place = (s) => nowSteps.includes(s) ? 'now' : isOver(s) || (playing && s.type === 'you' && s.n < cur.n && s.st[me] !== 'todo' && s.st[me] !== 'wait') ? 'done' : 'next';
+  const list = (ps) => ps.map(P).join(', ');
+  const awaited = (s) => (s.st ? players.filter(p => s.st[p] === 'todo') : []);
   const rowsFor = (s, locked) => {
     let xs = indexed.filter(([it]) => (s.kinds || []).includes(it.kind));
     if (!isMod) xs = xs.filter(([it]) => it.player === me || it.actor === me);
+    // what the reader has to do goes first
+    const asked = ([it]) => (!it.done && it.actor && (isMod || it.actor === me) ? 0 : 1);
+    xs = xs.map((x, k) => [x, k]).sort((x, y) => asked(x[0]) - asked(y[0]) || x[1] - y[1]).map(x => x[0]);
     return xs.map(([it, i]) => kit.row(it, i, locked && !isMod, isMod)).join('');
   };
-  const stepHtml = (s) => {
-    const rule = s.rule ? `<span class="tm-step-rule">${esc(s.rule)}</span>` : '';
-    if (s.type === 'auto') {
-      return `<div class="tm-step auto"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span><span class="tm-badge auto">⚙️ CASTLE</span><span class="tm-step-t">${esc(s.title)}</span>${rule}<span class="tm-step-st">automatic, ${esc(s.when)}</span></div>${s.desc ? `<div class="tm-step-who text-xs text-muted">${esc(s.desc)}</div>` : ''}</div>`;
+  const bodyOf = (s, locked) => (s.body ? s.body() : rowsFor(s, locked)) + (s.extra ? s.extra() : '');
+  // what came of a step, for its line
+  const resultOf = (it) => {
+    const d = it.done || {}, m = d.home || d.fleet;
+    if (m) {
+      const n = (m.moves || m.fleets || []).length + (m.naos || []).length + (m.escorts || []).length, gone = (m.eliminated || []).length;
+      return [n && (n === 1 ? '1 group moved' : `${n} groups moved`), gone && `${gone} eliminated`].filter(Boolean).join(', ') || 'nothing to move';
     }
-    if (s.type === 'info') {
-      return `<div class="tm-step info"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span><span class="tm-badge you">🙋 Players</span><span class="tm-step-t">${esc(s.title)}</span>${rule}<span class="tm-step-st">${esc(s.who)}</span></div><div class="tm-step-b">${s.body()}</div></div>`;
-    }
-    if (s.type === 'end') {
-      const can = !isObserver;
-      return `<div class="tm-step ${ready ? 'now' : 'later'}"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span><span class="tm-badge you">🙋 ${esc(s.who)}</span><span class="tm-step-t">End Turn</span><span class="tm-step-st">${ready ? '▶ now' : 'when every step above is done'}</span></div>
-        <div class="tm-step-b"><span class="text-xs">${ready ? 'Everything above is done. End Turn runs the automatic steps (⚙️) and starts the next turn.' : 'It stays locked until every player has done their steps above.'}</span>
-        ${ready && can ? '<div style="margin-top:.25rem"><button class="btn-primary btn-sm" id="tm-winter-end" style="background:var(--accent);color:#fff">End Turn →</button></div>' : ''}</div></div>`;
-    }
-    const mine = me && s.st[me];
-    const isNow = myNow === s;
-    const myLocked = !isMod && mine === 'todo' && !isNow;
-    const autoPending = s.autoStep && players.every(p => s.st[p] !== 'todo') && players.some(p => s.st[p] === 'wait');
-    const autoDone = s.autoStep && players.every(p => s.st[p] === 'done' || s.st[p] === 'na');
-    const status = s.autoStep && !isNow && mine !== 'todo'
-      ? (autoDone ? '✔ done by CASTLE' : autoPending ? `automatic, ${esc(s.when)}` : mine === 'wait' ? '⏳ waiting for another player' : '✔ done by CASTLE')
-      : isMod ? '' : isNow ? (s.autoStep ? '▶ your choice now' : '▶ your step now') : mine === 'done' ? '✔ done' : mine === 'wait' ? '⏳ waiting for another player' : mine === 'todo' ? 'after your steps above' : '– nothing for you';
-    const cls = isMod ? (players.some(p => s.st[p] === 'todo') ? 'now' : 'done') : isNow ? 'now' : mine === 'done' || mine === 'na' ? 'done' : 'later';
-    const open = isMod ? players.some(p => s.st[p] === 'todo' || s.st[p] === 'wait') : (isNow || mine === 'wait');
-    const body = s.body ? s.body() : rowsFor(s, myLocked);
-    const manualNote = isMod && (s.kinds || []).length === 1 && kit.MANUAL[s.kinds[0]] ? `<div class="text-xs" style="margin-bottom:.15rem">${kit.MANUAL[s.kinds[0]][0]}</div>` : '';
-    const showBody = open || (s.body && !myLocked) || (!isMod && mine === 'done' && body) || (s.extra && !r.auto_res);
-    const badge = s.autoStep ? `<span class="tm-badge auto">⚙️ CASTLE</span>${players.some(p => s.st[p] === 'todo') || (s.kinds || []).some(k => ['algiers'].includes(k)) ? '<span class="tm-badge you">🙋 if a choice is left</span>' : ''}` : '<span class="tm-badge you">🙋 Players</span>';
-    const showChips = !s.autoStep || players.some(p => s.st[p] === 'todo');
-    return `<div class="tm-step ${cls}${s.autoStep && !isNow && !open ? ' auto' : ''}"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span>${badge}<span class="tm-step-t">${esc(s.title)}</span>${rule}${status ? `<span class="tm-step-st">${status}</span>` : ''}</div>
-      ${s.who || showChips ? `<div class="tm-step-who text-xs"><span class="text-muted">${esc(s.who)}</span> ${showChips ? chips(s) : ''}</div>` : ''}
-      ${showBody ? `<div class="tm-step-b">${s.note && open ? `<div class="text-xs" style="margin-bottom:.15rem"><em>${esc(s.note)}</em></div>` : ''}${open ? manualNote : ''}${body || ''}${s.extra && (open || !r.auto_res) ? s.extra() : ''}</div>` : ''}</div>`;
+    return d.confirmed && kit.MANUAL[it.kind] ? 'done' : _tmResSummary(d, r.names);
   };
-  // the banner: where this player (or each player) is now
-  let banner;
-  if (ready) banner = `<strong>Every player has done their part.</strong> Next: step ${S.find(s => s.id === 'end').n}, End Turn.`;
-  else if (isMod || !myNow) {
-    const where = players.map(p => { const s = nowOf(p); return `${P(p)}: ${s ? `step ${s.n}, ${esc(s.title)}` : 'done'}`; }).join(' · ');
-    banner = `${!isMod && me && players.includes(me) ? '<strong>Your part is done.</strong> ' : ''}Where each player is: ${where}.`;
-  } else banner = `<strong>You are at step ${myNow.n}: ${esc(myNow.title)}.</strong> ${players.filter(p => p !== me && nowOf(p)).map(p => `${P(p)} at step ${nowOf(p).n}`).join(', ') || 'The others are done.'}`;
-  box.innerHTML = `<div class="section-title" style="border-color:var(--accent)">❄️ Winter, Turn ${turn}${last ? ' (last turn)' : ''}${!isMod && me && players.includes(me) ? ` · ${P(me)}` : ''}</div>
-    <div class="tm-wbanner text-sm">${banner}</div>
-    <div class="tm-legend text-xs text-muted">⚙️ CASTLE does it by itself: do <u>not</u> do it by hand. 🙋 A player does it here or on the map. All players go through their steps at the same time, each in this order.</div>
-    <div class="tm-steps">${S.map(stepHtml).join('')}</div>
+  const result = (s) => {
+    if (s.type === 'auto') return 'done by CASTLE';
+    const xs = indexed.filter(([it]) => (s.kinds || []).includes(it.kind) && it.done && (isMod || it.player === me));
+    if (xs.length) return xs.map(([it]) => `${isMod ? `${P(it.player)}: ` : ''}${resultOf(it)}`).join(' · ');
+    if (playing && s.st && s.st[me] === 'na' && players.some(p => s.st[p] !== 'na')) return 'nothing for you';
+    return s.autoStep ? 'done by CASTLE' : 'done';
+  };
+  const num = (s) => `<div class="tmw-n">${s.n}</div>`;
+  // a step opened or folded by hand stays so while the panel is drawn again
+  const lineOf = (s, cls, mark, right, body) => {
+    const k = `${game.id}:${turn}:${s.id}:${cls}`;
+    const head = `<div class="tmw-mark" aria-hidden="true">${mark}</div>${num(s)}<div class="tmw-t">${esc(s.title)}</div>${right ? `<div class="tmw-r">${right}</div>` : ''}`;
+    if (!body) return `<div class="tmw-line ${cls}">${head}</div>`;
+    const open = _tmwOpen.has(k) ? _tmwOpen.get(k) : /id="tm-pilot-for"/.test(body);      // a choice still to be made stays in sight
+    return `<details class="tmw-line ${cls}" data-tmw="${esc(k)}"${open ? ' open' : ''}><summary>${head}</summary><div class="tmw-b">${body}</div></details>`;
+  };
+  const doneLine = (s) => {
+    const still = awaited(s);
+    return lineOf(s, 'is-done', '✓', `${result(s)}${still.length ? ` <span class="tmw-still" title="${esc(list(still))}: still at this step">⏳ ${list(still)}</span>` : ''}`,
+      s.type === 'auto' ? (s.desc ? `<div class="text-xs">${esc(s.desc)}</div>` : '') : bodyOf(s, false));
+  };
+  const nextLine = (s) => {
+    const mine = playing && s.st ? s.st[me] : null;
+    const right = s.type === 'auto' || s.autoStep ? '⚙️ CASTLE' : s.type === 'end' ? '' : mine === 'na' ? 'nothing for you' : mine === 'todo' ? 'your turn later' : '';
+    const body = s.type === 'auto' ? `<div class="text-xs">${esc(s.desc || '')} <span class="text-muted">(${esc(s.when)})</span></div>`
+      : s.type === 'end' || s.type === 'info' ? '' : isMod ? bodyOf(s, false) || (s.who ? `<div class="text-xs">${esc(s.who)}</div>` : '')
+        : `${s.who ? `<div class="text-xs">${esc(s.who)}.</div>` : ''}${s.extra && !r.auto_res ? s.extra() : ''}`;
+    return lineOf(s, 'is-next', '', right, body);
+  };
+  const nowCard = (s) => {
+    const rule = s.rule ? `<div class="tmw-rule">${esc(s.rule)}</div>` : '';
+    const head = `<div class="tmw-now-h">${num(s)}<div class="tmw-t">${esc(s.title)}</div>${rule}</div>`;
+    if (s.type === 'info') return `<section class="tmw-now is-info">${head}<div class="tmw-b">${s.body()}</div></section>`;
+    if (s.type === 'end') {
+      return `<section class="tmw-now is-mine">${head}
+        <div class="tmw-ask"><strong>Every player has done their part.</strong></div>
+        <div class="tmw-b"><div class="text-sm">End Turn runs the automatic steps (⚙️) and starts the next turn. Any player or the moderator may press it.</div>
+        ${isObserver ? '' : '<button class="btn-primary btn-sm tmw-end" id="tm-winter-end">End Turn →</button>'}
+        <details class="tmw-after"><summary>After End Turn, read the journal</summary><ul>
+          <li>A new leader, or one back from the Plague, went to the key of its power with most units: move it to another controlled home key if you prefer.</li>
+          <li>After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.</li></ul></details></div></section>`;
+    }
+    const todo = awaited(s), others = todo.filter(p => p !== me);
+    const asked = playing && s.st[me] === 'todo';
+    const ask = asked ? `<strong>${s.autoStep ? 'Your choice now' : 'Your turn'}</strong>${others.length ? `<div class="tmw-with">Also here: ${list(others)}</div>` : ''}`
+      : isMod ? (todo.length ? `Waiting for <strong>${list(todo)}</strong>` : 'CASTLE does it as soon as the steps above are done')
+      : `<strong>${playing && s.st[me] === 'done' ? 'You have done this step.' : playing && s.st[me] === 'wait' ? 'Your part is done.' : 'Nothing for you in this step.'}</strong> ${others.length ? `Waiting for ${list(others)}.` : 'CASTLE does it as soon as the steps above are done.'}`;
+    const note = isMod && (s.kinds || []).length === 1 && kit.MANUAL[s.kinds[0]] ? `<div class="text-xs">${kit.MANUAL[s.kinds[0]][0]}</div>` : '';
+    const body = bodyOf(s, false);
+    return `<section class="tmw-now${asked || (isMod && todo.length) ? ' is-mine' : ''}">${head}<div class="tmw-ask">${ask}</div>${note || body ? `<div class="tmw-b">${note}${body}</div>` : ''}</section>`;
+  };
+  // where each player is, in one row
+  const where = players.map(p => {
+    const s = nowOf(p);
+    return `<div class="tmw-who${s ? '' : ' is-done'}${p === me ? ' is-me' : ''}" title="${P(p)}: ${s ? `step ${s.n}, ${esc(s.title)}` : 'done'}"><span>${P(p)}</span> <span>${s ? `step ${s.n}` : '✓'}</span></div>`;
+  }).join('');
+  const done = S.filter(s => place(s) === 'done'), next = S.filter(s => place(s) === 'next');
+  // the steps of End Turn are CASTLE's own: one line for all of them, that opens
+  const atEnd = next.filter(s => s.type === 'auto' && ['loans', 'alliances', 'victory', 'next'].includes(s.id));
+  const toCome = next.filter(s => !atEnd.includes(s));
+  const endKey = `${game.id}:${turn}:at-end`;
+  box.innerHTML = `<div class="section-title" style="border-color:var(--accent)">❄️ Winter, Turn ${turn}${last ? ' (last turn)' : ''}${playing ? ` · ${P(me)}` : ''}</div>
+    <div class="tmw-where" aria-label="Where each player is">${where}</div>
     <p class="error-msg tm-res-err"></p>
-    <div class="tm-wi"><div class="tm-wi-h">👀 After End Turn, read the journal and</div><ul class="text-sm">
-      <li>A new leader, or one back from the Plague, went to the key of its power with most units: move it to another controlled home key if you prefer.</li>
-      <li>After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.</li></ul></div>`;
+    ${done.length ? `<div class="tmw-list">${done.map(doneLine).join('')}</div>` : ''}
+    ${nowSteps.map(nowCard).join('')}
+    ${toCome.length || atEnd.length ? `<div class="tmw-h">Still to come</div><div class="tmw-list">${toCome.map(nextLine).join('')}
+      ${atEnd.length ? `<details class="tmw-line is-next" data-tmw="${endKey}"${_tmwOpen.get(endKey) ? ' open' : ''}><summary><div class="tmw-mark" aria-hidden="true">⚙️</div><div class="tmw-t">What CASTLE does at End Turn</div><div class="tmw-r">${atEnd.length} steps</div></summary>
+        <div class="tmw-b"><ol>${atEnd.map(s => `<li value="${s.n}"><strong>${esc(s.title)}</strong>${s.desc ? `<div>${esc(s.desc)}</div>` : ''}</li>`).join('')}</ol></div></details>` : ''}</div>
+      <div class="tmw-foot">⚙️ CASTLE does it by itself: do <u>not</u> do it by hand.</div>` : ''}`;
+  box.querySelectorAll('details[data-tmw] > summary').forEach(x => x.addEventListener('click', () => { _tmwOpen.set(x.parentNode.dataset.tmw, !x.parentNode.open); }));
   kit.wire(box);
   const replBox = box.querySelector('.tm-repl');
   if (replBox) _tmRenderReplacements(replBox, game);
@@ -2862,7 +2925,11 @@ function renderObserverLog(entries) {
   const sec = qs('#log-section');
   sec.innerHTML = '';
   const logDiv = el('div', 'card');
-  logDiv.innerHTML = '<div class="section-title">Game Log</div><div id="log-entries-obs"></div>';
+  const one = ['tm', 'ie'].includes(currentGame?.game_type_code);
+  if (one) logDiv.classList.replace('card', 'panel');
+  if (one) logDiv.classList.add('tmj-panel');
+  logDiv.innerHTML = `${one ? '<div class="tmj-top"><div class="section-title">Journal</div><div class="tmj-top-levels"></div></div>'
+    : '<div class="section-title">Game Log</div>'}<div id="log-entries-obs"></div>`;
   sec.appendChild(logDiv);
   const container = qs('#log-entries-obs', logDiv);
   if (!entries.length) { container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>'; return; }
@@ -2870,7 +2937,7 @@ function renderObserverLog(entries) {
   const allDesc = [...entries].reverse().filter(_logWorthy);
   const struck = _undoneSeqs(entries);
   _seenWindow(entries);
-  if (['tm', 'ie'].includes(currentGame?.game_type_code)) { _tmJournal(logDiv, entries, allDesc, buildEl); return; }
+  if (one) { _tmJournal(logDiv, entries, allDesc, buildEl); return; }
   _newBadge(logDiv, allDesc);
   function buildEl(e) {
     const div = el('div', 'log-entry');
@@ -10245,8 +10312,28 @@ function renderLog(entries) {
   // moderator, as the way out by hand (12 Dec 2026)
   const _diceOff = currentGame?.game_type_code === 'tm'
     && !(currentGame.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
-  const toolsDiv = el('div', 'panel mb');
-  toolsDiv.innerHTML = `
+  // TM and IE (25 Dec 2026): the message, the dice and the journal in one panel; the message a line that
+  // grows with what is written, and the dice folded where the server rolls the game's own (TM)
+  const one = ['tm', 'ie'].includes(currentGame?.game_type_code);
+  const _dice = `<div class="dice-form">
+      <select id="dice-sides">
+        ${[2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===6?' selected':''}>${n}-sided</option>`).join('')}
+      </select>
+      <input type="number" id="dice-count" value="1" min="1" max="20" style="width:4rem" />
+      <button class="btn-secondary btn-sm" id="dice-roll-btn">Roll!</button>
+      <textarea id="dice-comment" placeholder="Comment…" rows="${one ? 1 : 2}" style="${one ? '' : 'flex-basis:100%;font-size:.9rem;padding:.5rem .7rem;resize:vertical;min-height:3rem'}"></textarea>
+    </div>
+    <div id="dice-result" class="dice-result"></div>`;
+  const toolsDiv = el('div', 'panel');
+  toolsDiv.classList.add(one ? 'tmj-panel' : 'mb');
+  toolsDiv.innerHTML = one ? `
+    <div class="tmj-top"><div class="section-title">Journal</div><div class="tmj-top-levels"></div></div>
+    <div class="tmj-chat">
+      <textarea id="msg-input" placeholder="Write a message…" aria-label="Write a message…" title="Enter sends it; Shift+Enter starts a new line" rows="1"></textarea>
+      <button class="btn-primary btn-sm" id="msg-send-btn" title="Send message">Send</button>
+    </div>
+    <details class="tmj-dice"${_diceOff ? ' hidden' : ''}${_tmjDiceOpen ?? currentGame.game_type_code === 'ie' ? ' open' : ''}><summary>🎲 Dice Roller</summary>${_dice}</details>
+    <div id="log-entries"></div>` : `
     <div class="section-title">Journal</div>
     <div class="form-group">
       <textarea id="msg-input" placeholder="Write a message…" rows="2" style="font-size:.82rem"></textarea>
@@ -10255,20 +10342,14 @@ function renderLog(entries) {
       <button class="btn-primary btn-sm" id="msg-send-btn">Send message</button>
     </div>
     <div${_diceOff ? ' hidden' : ''}><div class="section-title" style="margin-top:.5rem">Dice Roller</div>
-    <div class="dice-form">
-      <select id="dice-sides">
-        ${[2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===6?' selected':''}>${n}-sided</option>`).join('')}
-      </select>
-      <input type="number" id="dice-count" value="1" min="1" max="20" style="width:4rem" />
-      <button class="btn-secondary btn-sm" id="dice-roll-btn">Roll!</button>
-      <textarea id="dice-comment" placeholder="Comment…" rows="2" style="flex-basis:100%;font-size:.9rem;padding:.5rem .7rem;resize:vertical;min-height:3rem"></textarea>
-    </div>
-    <div id="dice-result" class="dice-result"></div></div>`;
+    ${_dice}</div>`;
   sec.appendChild(toolsDiv);
+  if (one) _tmjChat(toolsDiv);
   for (const d of drafts) {
     const f = qs(`#${d.id}`, toolsDiv);
     f.value = d.value;
     if (d.on) { f.focus({ preventScroll: true }); f.setSelectionRange(...d.at); }
+    if (one) f.dispatchEvent(new Event('input'));       // as high as what it holds
   }
   // sent: out of the box at once (the journal may be drawn again meanwhile); back in it if it was not sent
   const put = (id, v) => { const f = document.getElementById(id); if (f && !f.value) f.value = v; };
@@ -10277,6 +10358,7 @@ function renderLog(entries) {
     const msg = qs('#msg-input', toolsDiv).value.trim();
     if (!msg) return;
     qs('#msg-input', toolsDiv).value = '';
+    if (one) qs('#msg-input', toolsDiv).dispatchEvent(new Event('input'));
     try { await CastleAPI.postMessage(currentGameId, msg, activeFaction); }
     catch (err) { put('msg-input', msg); alert(err.message); return; }
     try { renderLog(await CastleAPI.getLog(currentGameId)); } catch (err) { alert(err.message); }
@@ -10309,15 +10391,17 @@ function renderLog(entries) {
   });
 
   // Log entries — show 5 most recent, expand for full log
-  const logDiv = el('div', 'card');
-  logDiv.innerHTML = `<div class="section-title">Recent Actions</div><div id="log-entries"></div>`;
-  sec.appendChild(logDiv);
+  const logDiv = one ? toolsDiv : el('div', 'card');
+  if (!one) {
+    logDiv.innerHTML = `<div class="section-title">Recent Actions</div><div id="log-entries"></div>`;
+    sec.appendChild(logDiv);
+  }
 
   const container = qs('#log-entries', logDiv);
   const struck = _undoneSeqs(entries);
   const allDesc = [...entries].reverse().filter(_logWorthy); // most recent first
   _seenWindow(entries);
-  if (['tm', 'ie'].includes(currentGame?.game_type_code)) {      // IE as TM (22 Dec 2026)
+  if (one) {      // IE as TM (22 Dec 2026)
     _tmJournal(logDiv, entries, allDesc, buildLogEntryEl);
     _loadUndoInfo(entries);
     return;
@@ -10372,6 +10456,23 @@ function renderLog(entries) {
   }
 }
 
+// The message line of TM and IE: one line high, more as it is written; Enter sends it with a
+// keyboard (on a phone Enter is a new line and the button sends), but not while an input
+// method is choosing a character (Chinese).
+let _tmjDiceOpen = null;      // the dice, opened or folded by hand in this visit
+function _tmjChat(panel) {
+  const box = qs('#msg-input', panel);
+  const grow = () => { box.style.height = ''; if (box.value) box.style.height = `${Math.min(box.scrollHeight + 2, 160)}px`; };
+  box.addEventListener('input', grow);
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || window.matchMedia('(pointer:coarse)').matches) return;
+    e.preventDefault();
+    qs('#msg-send-btn', panel).click();
+  });
+  const dice = qs('.tmj-dice', panel);
+  qs('summary', dice).addEventListener('click', () => { _tmjDiceOpen = !dice.open; });
+}
+
 // TM: the journal by detail level (Key, Normal, All) and by impulse, the impulse now
 // open and the earlier ones folded (tm-journal.js; docs/CASTLE_FASE2_DISENO.md 52).
 // The lines, the marks of what is new and the card images are the journal's own.
@@ -10403,12 +10504,14 @@ function _tmJournal(logDiv, entries, allDesc, buildEl) {
     if (gid !== currentGameId || !logDiv.isConnected) return;
     const level = tmJournalLevel(gid);
     const title = qs('.section-title', logDiv);
-    title.textContent = 'Game journal';
-    _newBadge(logDiv, allDesc.filter(e => levelOf(e.action_type) <= level));
-    renderTmJournal(qs('#log-entries, #log-entries-obs', logDiv), oldestFirst, {
+    title.textContent = 'Journal';
+    const told = renderTmJournal(qs('#log-entries, #log-entries-obs', logDiv), oldestFirst, {
       gameId: gid, buildLine: buildEl, isNew, isStruck: seq => struck.has(seq),
       tagCard: (e, html) => (ie ? ieTagCard(e, html) : _tmTagCardsInLog(e, html)), onLevel: draw, ...(ie ? { scheme: IE_JOURNAL } : {}),
+      levelsInto: qs('.tmj-top-levels', logDiv), me: isObserver || activeFaction === 'moderator' ? null : activeFaction, lineHtml: formatLogEntry,
     });
+    // "Since your last visit" says it already when it is there
+    if (!told) _newBadge(logDiv, allDesc.filter(e => levelOf(e.action_type) <= level));
   };
   if (!ie) _tmReplay(oldestFirst, isNew, struck);
   draw();
@@ -11172,7 +11275,10 @@ function _formatLogEntryText(e) {
         ? `played aligned (${(d.aligned_faction || '?').toUpperCase()}) event & CP`
         : isMand ? 'played MANDATORY event & ops' : 'played event';
       const opsTag  = d.ops_used != null ? ` <span class="text-muted text-xs">(${d.ops_used} ops)</span>` : '';
-      const desc    = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
+      // TM and IE: the name shows the card on hover, so its text waits folded (25 Dec 2026)
+      const text    = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
+      const desc    = text && ['tm', 'ie'].includes(currentGame?.game_type_code)
+        ? `<details class="log-card-more"><summary>Card text</summary>${text}</details>` : text;
       const notes   = note(d.notes);
       return `${f(d.faction)} ${label}: ${esc(d.card_name)}${opsTag}${desc}${notes}`;
     }
