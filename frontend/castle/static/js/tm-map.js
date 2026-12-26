@@ -1690,6 +1690,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   losses: 'Losses', b_resp: 'Before the battle: Nobles Return Home or Mercenary Militias? (any player, 14 step 1)',
   b_charge_att: 'Attacker: cavalry charge?', b_charge_def: 'Defender: cavalry charge?', b_catt: "Attacker's Combat cards (14 step 4)",
   b_cdef: "Defender's Combat cards (14 step 5)", b_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
+  b_trade: 'Holy War: the trade of a unit? (the Muslim player)', a_trade: 'Holy War: the trade of a unit? (the Muslim player)',
   b_after: 'Leadership? (either side, after the roll)', b_losses: 'Casualties (14 step 8)', b_pursuit: 'Cavalry Pursuit? (the winner)',
   b_relief_ask: 'Relief force (15.2): which units inside join the battle?', m_refuge: 'Maximilian attacks (20.7): France takes refuge inside or fights in the field', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
@@ -2249,6 +2250,11 @@ function siegeList() {
 }
 function siegeBy(sid, player) { return (siegeList().find(([s, x]) => s === sid && x.besieger === player) || [])[1]; }
 // the player who commands a power's units: an active minor's are its ally's (21.3), Papal ones its ally's (21.7)
+// Leadership (TM-051): "one of your participating leaders", not an ally's
+function ownLeader(id, player) {
+  const m = S.markers.find(x => x.kind === 'leader' && x.id === id), c = m && commanderOf(leaderPower(m));
+  return !c || c === player;
+}
 function commanderOf(power) {
   if (power !== 'papacy') return playerOf(power) || playerOf(((S.game.game_variables || {}).tm_minors || {})[power]?.control);
   return (S.game.game_variables || {}).tm_papal_muslim ? 'muslim' : papacyAllyPlayer();
@@ -2379,18 +2385,18 @@ function renderSieges(box) {
 // dice counted before a roll follow battle.side_dice, assault.attacker_dice/defender_dice and
 // naval.side_dice. A window for a response card never says who it waits for (st.hidden_wait).
 const RULE_OF = { rains: '13.1', intercept: '13.2', ambush: '13.2', avoid: '13.3', organized: '13.3', pursuit: '13.3', withdraw_ask: '13.4', after_withdraw: '13.4',
-  losses: '13.1', b_resp: '14', b_charge_att: '14', b_charge_def: '14', b_catt: '14', b_cdef: '14', b_cancel: '14', b_after: '14', b_losses: '14', b_pursuit: '14',
+  losses: '13.1', b_resp: '14', b_charge_att: '14', b_charge_def: '14', b_catt: '14', b_cdef: '14', b_cancel: '14', b_after: '14', b_trade: '14', b_losses: '14', b_pursuit: '14',
   b_relief_ask: '15.2', m_refuge: '20.7', b_retreat_ask: '14.1', b_break_ask: '15.3', a_rains: '15.1', a_resp: '15.1', a_catt: '15.1', a_cdef: '15.1', a_cancel: '15.1',
-  a_after: '15.1', a_losses: '15.1', a_control: '12.2', a_sack: '15.1', n_gather: '16.1', n_place: '16.1', n_rains: '16.1', n_intercept: '16.1', n_fog_i: '16.1', n_avoid: '16.1',
+  a_after: '15.1', a_trade: '15.1', a_losses: '15.1', a_control: '12.2', a_sack: '15.1', n_gather: '16.1', n_place: '16.1', n_rains: '16.1', n_intercept: '16.1', n_fog_i: '16.1', n_avoid: '16.1',
   n_fog_a: '16.1', n_order: '16.1', n_catt: '16.2', n_cdef: '16.2', n_cancel: '16.2', n_adm_before: '16.2', n_after: '16.2', n_losses: '16.2', n_retreat: '16.2',
   p_losses: '16.4', p_rains: '16.4', p_awards: '16.4', x_rains: '16.5', x_awards: '16.5', x_keep: '5.2', x_home: '16.5' };
 // the stages of each kind of fight, and the one each step belongs to
 const STAGES = { land: ['Interception', 'Avoid battle', 'Battle', 'Losses', 'Retreat'], naval: ['Interception', 'Avoid battle', 'Combat', 'Losses', 'Retreat'],
   assault: ['Before the assault', 'Combat cards', 'Dice', 'Losses', 'Outcome'] };
 const STAGE_OF = { rains: 0, intercept: 0, ambush: 0, losses: 0, avoid: 1, organized: 1, pursuit: 1, withdraw_ask: 1, after_withdraw: 1,
-  b_relief_ask: 2, b_resp: 2, b_charge_att: 2, b_charge_def: 2, b_catt: 2, b_cdef: 2, b_cancel: 2, b_after: 2, m_refuge: 2, b_losses: 3, b_pursuit: 4, b_retreat_ask: 4, b_break_ask: 4,
+  b_relief_ask: 2, b_resp: 2, b_charge_att: 2, b_charge_def: 2, b_catt: 2, b_cdef: 2, b_cancel: 2, b_after: 2, b_trade: 2, m_refuge: 2, b_losses: 3, b_pursuit: 4, b_retreat_ask: 4, b_break_ask: 4,
   n_gather: 0, n_place: 0, n_rains: 0, n_intercept: 0, n_fog_i: 0, n_avoid: 1, n_fog_a: 1, n_order: 2, n_catt: 2, n_cdef: 2, n_cancel: 2, n_adm_before: 2, n_after: 2, n_losses: 3, n_retreat: 4,
-  a_rains: 0, a_resp: 0, a_catt: 1, a_cdef: 1, a_cancel: 1, a_after: 2, a_losses: 3, a_control: 4, a_sack: 4 };
+  a_rains: 0, a_resp: 0, a_trade: 0, a_catt: 1, a_cdef: 1, a_cancel: 1, a_after: 2, a_losses: 3, a_control: 4, a_sack: 4 };
 const chargeDice = (cav) => cav >= 1 ? 1 + Math.floor((cav - 1) / 2) : 0;
 const isLand = (m) => m.kind === 'unit' && cat(m.ctype) && cat(m.ctype).unit !== 'ns';
 const isShip = (m) => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns';
@@ -2536,7 +2542,7 @@ function fightSides(st) {
     (st.loss_queue || []).forEach(x => { if (x.side in lose) lose[x.side] += Number(x.n) || 0; });
     ['att', 'def'].forEach(k => { const x = k === 'att' ? att : def, o = k === 'att' ? def : att;
       x.cards = bt.cards?.[k] || [];
-      if (r[k]) { const di = r.dice_info?.[k] || {}; x.roll = { dice: r[k].dice, hits: r[k].hits, src: di.src ?? r[k].src ?? 0, min: di.min || 5 }; }
+      if (r[k] && !bt.no_battle) { const di = r.dice_info?.[k] || {}; x.roll = { dice: r[k].dice, hits: r[k].hits, src: di.src ?? r[k].src ?? 0, min: di.min || 5 }; }
       else if (!bt.winner) {
         x.dice = landDice(st, k, x, o, bt);
         const cav = tally(x, st.to).cav, asked = k === 'att' ? ['b_relief_ask', 'b_resp', 'b_charge_att'] : ['b_relief_ask', 'b_resp', 'b_charge_att', 'b_charge_def'];
@@ -2606,8 +2612,9 @@ function fightQuestion(st, pend) {
     case 'b_catt': case 'a_catt': case 'n_catt': return 'Does the attacker play a Combat card?';
     case 'b_cdef': case 'a_cdef': case 'n_cdef': return 'Does the defender play a Combat card?';
     case 'b_cancel': case 'a_cancel': case 'n_cancel': return card ? `${card} was played. Does anyone cancel it?` : 'A Combat card was played. Does anyone cancel it?';
-    case 'b_after': return 'The dice are on the table. Does either side play Leadership?';
-    case 'a_after': return 'The dice are on the table. Does anyone play a card before the losses?';
+    case 'b_trade': case 'a_trade': return 'Holy War: does the Muslim player trade a unit for one of the enemy?';
+    case 'b_after': return pend.first ? 'Surprise Attack rolled first. Does that side play Leadership before the enemy rolls?' : 'The dice are on the table. Does either side play Leadership?';
+    case 'a_after': return pend.first ? 'Surprise Attack rolled first. Does that side play Leadership before the enemy rolls?' : 'The dice are on the table. Does anyone play a card before the losses?';
     case 'n_after': return 'The dice are on the table. Does anyone play Admiralty?';
     case 'n_adm_before': return 'Before the dice: does anyone play Admiralty for the Nasrids?';
     case 'b_losses': case 'a_losses': return n === 1 ? 'Which unit is lost?' : `Which ${n} units are lost?`;
@@ -2753,11 +2760,13 @@ function renderEngage() {
       if (st.step === 'n_after') ctl += `<div class="tmb-form"><strong>Admiralty: 5 more dice</strong> <label class="tmb-radio"><input type="radio" name="tm-adm" value="att" checked> <span>for the attacker</span></label> <label class="tmb-radio"><input type="radio" name="tm-adm" value="def"> <span>for the defender</span></label></div>`;
       if ((st.step === 'b_after' || st.step === 'a_after') && (cards || []).includes('TM-051')) ctl += `<div class="tmb-form"><strong>Leadership</strong> <label class="tmb-radio"><input type="radio" name="tm-lead" value="reroll" checked> <span>Roll again the dice that missed (hit on 5-6)</span></label>
         <label class="tmb-radio"><input type="radio" name="tm-lead" value="leader"> <span>Add a leader's Battle Rating + 1 hits; the leader leaves the game</span></label>
-        <select id="tm-lead-id" aria-label="Leader">${(st.battle?.att?.player === answerFor ? sides.att : sides.def).leaders.map(id => `<option value="${id}">${ESC(leaderOf(id)?.name || id)}</option>`).join('')}</select></div>`;      // his own side's
+        <select id="tm-lead-id" aria-label="Leader">${(st.battle?.att?.player === answerFor ? sides.att : sides.def).leaders.filter(id => ownLeader(id, answerFor)).map(id => `<option value="${id}">${ESC(leaderOf(id)?.name || id)}</option>`).join('')}</select></div>`;      // his own side's
       if (formed.length && (cards || []).length) ctl += respForm(st, cards, answerFor);
       const plays = (cards || []).filter(c => !formed.includes(c)).map(c => `<button class="btn-primary" data-eng="card" data-nid="${c}" data-tmcard="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`);
       if (mine && !onlyCard && !(cards || []).length) ctl += '<div class="tmb-note">You hold no card for this.</div>';
       ctl += btns(...plays, onlyCard ? '' : act((cards || []).length ? 'secondary' : 'primary', 'pass', 'Pass'));
+    } else if (ask === 'trade') {      // the units to trade are chosen below (renderHolyWar)
+      ctl = btns(act('secondary', 'pass', 'No trade'));
     } else if (ask === 'intercept') {
       // more than one formation there (5.1): nothing chosen beforehand, and why
       ctl = `<div class="tmb-lbl">Who goes from ${ESC(placeName(pend.space))}</div>${picksEditor(pend.avail, 'eng', !pend.too_many)}
@@ -2830,7 +2839,8 @@ function renderEngage() {
         ${btns(act('primary', 'awards', 'Give these'))}`;
     } else if (ask === 'n_intercept') {
       ctl = `<div class="tmb-lbl">Who goes from ${ESC(placeName(pend.space))}</div>${picksEditor(pend.avail, 'eng')}
-        <div class="tmb-odds" data-odds></div>${btns(act('primary', 'intercept', 'Try to intercept'), act('secondary', 'decline', 'Do not intercept'))}`;
+        <div class="tmb-odds" data-odds></div>${btns(act('primary', 'intercept', 'Try to intercept'), act('secondary', 'decline', 'Do not intercept'))}
+        ${(pend.others || []).length ? `<div class="tmb-note">You choose the order of your attempts (16.1 step 4).</div>${btns(...pend.others.map(x => act('ghost', 'first', `First the ships in ${ESC(placeName(x))}`, ` data-space="${ESC(x)}"`)))}` : ''}`;
     } else if (ask === 'n_avoid') {
       const can = (pend.destinations || []).length;
       ctl = can ? `<div class="tmb-note">All your ships there go, with their leaders.</div>${destSel(pend.destinations, 'They go to')}<div class="tmb-odds" data-odds></div>` : '<div class="tmb-note">There is no place to go to.</div>';
@@ -2919,6 +2929,7 @@ function renderEngage() {
     else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');
     else if (a === 'on') body.data.to = dest;
     else if (a === 'control') body.data.power = b.dataset.power;
+    else if (a === 'first') body.data.space = b.dataset.space;
     else if (a === 'order') body.data.power = box.querySelector('#tm-eng-pw')?.value;
     else if (a === 'place') body.data.to = box.querySelector('#tm-eng-place')?.value;
     else if (a === 'awards') {
