@@ -322,6 +322,8 @@ function paint() {
 function what(s, c) {
   const { o, film } = F, el = F.box.querySelector('.film-what');
   let lines = o.fold(s ? s.log : film.start_log);
+  const said = lines.filter(e => e.action_type !== 'tm_impulse_gate');      // the pause for Response cards: nothing was played
+  if (said.length) lines = said;
   const all = lines.length;
   // the leap of a part without its plays, the set-up, a whole phase in one command: its results only
   if (lines.length > 14) { const key = lines.filter(e => o.scheme.levelOf(e.action_type) === 1); lines = (key.length ? key : lines).slice(0, 40); }
@@ -461,7 +463,7 @@ body.film-on { overflow: hidden; }
   .film-played img { width: 72px; } .film-card img { width: 46px; }
   .film-foot { grid-row: 5; padding: .3rem .6rem calc(.4rem + env(safe-area-inset-bottom)); }
   .film-ctl { justify-content: space-between; gap: .3rem; margin-top: .4rem; } .film-ctl button { min-height: 2.75rem; min-width: 2.75rem; }
-  .film-ctl .film-play { flex: 1; min-width: 5rem; }
+  .film-ctl .film-play { flex: 1; min-width: 5rem; padding-inline: .3rem; white-space: nowrap; font-size: .92rem; }
   .film-n { margin: 0; min-width: 0; font-size: .8rem; }
   .film-lab > span, .film-x span, .film-name, .film-head strong { display: none; }
   .film-where { text-align: left; overflow: hidden; text-overflow: ellipsis; }
