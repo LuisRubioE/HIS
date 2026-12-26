@@ -1128,7 +1128,7 @@ function _tmResSummary(d, names) {
   if (d.by_hand) return 'done by hand';
   if (d.spaces) {
     const nm = (k) => esc((d.names || {})[k] || names[k] || k);
-    return Object.entries(d.spaces).map(([k, x]) => `${nm(k)}: ${x.dice.length ? x.dice.join(' ') : 'no units'}${x.lost ? `, <strong>${x.lost} lost</strong>${x.removed ? ' (removed)' : ' (remove them by hand)'}` : ''}${x.ill.length ? `; <strong>${esc(x.ill.join(', '))} falls ill</strong>, back on Turn ${d.back}` : ''}`).join('; ');
+    return Object.entries(d.spaces).map(([k, x]) => `${nm(k)}: ${x.dice.length ? x.dice.join(' ') : 'no units'}${x.lost ? `, <strong>${x.lost} lost</strong>${x.what ? ` (${esc(x.what)})` : x.removed ? ' (removed)' : ''}` : ''}${x.ill.length ? `; <strong>${esc(x.ill.join(', '))} falls ill</strong>, back on Turn ${d.back}` : ''}`).join('; ');
   }
   if (d._pend != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')})`;
   if (d.lost != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')}): ${d.lost ? `${d.lost} militia disbanded${Object.keys(d.removed || {}).length ? ` (${Object.entries(d.removed).map(([k, n]) => `${N(k)} ${n}`).join(', ')})` : ''}` : 'no militia disbanded'}`;
@@ -1290,9 +1290,11 @@ function _tmResKit(r, game) {
     if (it.kind === 'home' && it.home) return wrap(_tmHomeForm(it.home, i), `<button class="btn-primary btn-sm" data-roll="${i}">Carry out 18.5</button>`);
     if (MANUAL[it.kind]) return wrap(brief ? '' : MANUAL[it.kind][0], `<button class="btn-primary btn-sm" data-roll="${i}">${MANUAL[it.kind][1]}</button>`);
     if (it.kind === 'plague' && it.pending) {
-      const man = Object.entries(it.pending.manual || {}).map(([k, n]) => `${N(k)} ${n}`).join(', ');
-      return wrap(`${_tmResSummary(it.pending, r.names)}.<br>You have more than one kind of unit there: <strong>remove on the map the units lost (${man}), your choice which</strong>, then confirm.`,
-        `<button class="btn-primary btn-sm" data-plok="${i}">Done, I removed them</button>`);
+      return wrap(`${_tmResSummary(it.pending, r.names)}.<div style="margin-top:.2rem">${Object.entries(it.pending.manual || {}).map(([sid, lost]) => {
+        const e = (it.exposure || {})[sid] || {}, cls = Object.entries(e.classes || {}), need = Math.min(lost, e.units || 0);
+        return `<div><strong>${N(sid)}: choose the ${need} lost</strong> ${cls.map(([c, n]) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${esc((e.class_names || {})[c] || c)} <input type="number" min="0" max="${n}" value="${cls.length === 1 ? need : 0}" data-pll="${i}" data-s="${sid}" data-c="${esc(c)}" style="width:3.2rem;padding:.1rem .3rem"> <span class="text-muted">of ${n}</span></label>`).join('')}</div>`;
+      }).join('')}</div>`,
+        `<button class="btn-primary btn-sm" data-plok="${i}">Remove them</button>`);
     }
     if (it.kind === 'plague') {
       return wrap(`Your units in spaces with Plague: ${Object.entries(it.exposure).map(([k, e]) => `${N(k)} (${e.units} unit${e.units === 1 ? '' : 's'}${e.leaders.length ? `, ${e.leaders.length} leader${e.leaders.length > 1 ? 's' : ''}` : ''})`).join('; ')}. One die per unit, each 1 kills one; one die per leader, a 1 sends him to quarantine for two turns.`,
@@ -1300,8 +1302,8 @@ function _tmResKit(r, game) {
     }
     if (it.kind === 'disband' && it.pending) {
       const pd = it.pending;
-      return wrap(`${_tmResSummary(_tmResPend(pd), r.names)}: <strong>${pd.lost} militia disband</strong>. Choose which (from the spaces where they could):
-        <div style="margin-top:.2rem">${Object.entries(it.eligible || {}).map(([sid, n]) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${N(sid)} <input type="number" min="0" max="${n}" value="0" data-mil="${i}" data-s="${sid}" style="width:3.2rem;padding:.1rem .3rem"> <span class="text-muted">of ${n}</span></label>`).join('')}</div>`,
+      return wrap(`${_tmResSummary(_tmResPend(pd), r.names)}: <strong>${pd.lost} militia disband</strong>. Choose which (from where they could):
+        <div style="margin-top:.2rem">${(it.choices || []).map(({ key, space, power_name, n }) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${N(space)}${key === space ? '' : ` · ${esc(power_name)}`} <input type="number" min="0" max="${n}" value="0" data-mil="${i}" data-s="${esc(key)}" style="width:3.2rem;padding:.1rem .3rem"> <span class="text-muted">of ${n}</span></label>`).join('')}</div>`,
         `<button class="btn-primary btn-sm" data-milgo="${i}">Disband them</button>`);
     }
     if (it.kind === 'disband') {
@@ -1384,7 +1386,11 @@ function _tmResKit(r, game) {
       _tmHomeLosses(box, i, it.home);
       box.querySelectorAll(`[data-whu="${i}"],[data-whh="${i}"],[data-whk="${i}"]`).forEach(x => x.addEventListener('input', () => _tmHomeLosses(box, i, it.home)));
     });
-    box.querySelectorAll('[data-plok]').forEach(b => b.addEventListener('click', () => go(() => CastleAPI.tmResourcesAssign(game.id, r.items[+b.dataset.plok].key, {}))));
+    box.querySelectorAll('[data-plok]').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.plok, assign = {};
+      box.querySelectorAll(`[data-pll="${i}"]`).forEach(x => { if (+x.value > 0) (assign[x.dataset.s] ||= {})[x.dataset.c] = +x.value; });
+      go(() => CastleAPI.tmResourcesAssign(game.id, r.items[i].key, assign));
+    }));
     box.querySelectorAll('[data-milgo]').forEach(b => b.addEventListener('click', () => {
       const i = +b.dataset.milgo, assign = {};
       box.querySelectorAll(`[data-mil="${i}"]`).forEach(x => { if (+x.value > 0) assign[x.dataset.s] = +x.value; });
@@ -1459,7 +1465,7 @@ async function _tmRenderWinter(box, game) {
   auto({ id: 'orders', rule: '18.2', title: 'Military Orders; Nasrid home spaces', when: START, desc: 'Military Orders roll against the corsairs. At End Turn, the Nasrid home spaces held by Spain lose their home status.' });
   mixed({ id: 'discard', rule: '18.3', title: 'Discard unused resources', when: START, kinds: ['discard'], who: 'CASTLE discards every resource still in a hand' });
   auto({ id: 'loans', rule: '18.4', title: 'Loaned markers removed from naval units' });
-  mixed({ id: 'plague', rule: '18.5', title: 'Plague', when: START, kinds: ['plague'], who: 'CASTLE rolls; a player removes the losses only if they could be of more than one kind' });
+  mixed({ id: 'plague', rule: '18.5', title: 'Plague', when: START, kinds: ['plague'], who: 'CASTLE rolls; a player chooses the losses only if they could be of more than one kind' });
   mixed({ id: 'disband', rule: '18.5', title: 'Disbanding militia', when: START, kinds: ['disband'], who: 'CASTLE rolls and removes; a player chooses only if they could come from several spaces' });
   you({ id: 'home', rule: '18.5', title: 'Land units back home', kinds: ['home'], who: 'Every player, on the map' });
   if (!last) you({ id: 'repl', rule: '18.6', title: 'New regular for each power', who: 'Every player chooses; CASTLE places them when all have answered',

@@ -2653,9 +2653,9 @@ def _tm_militia_shield(gv: Optional[dict], leaders: list, have: dict) -> int:
                for k in range(len(qs) + 1) for t in combinations(qs, k))
 
 
-def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
-    """18.5: {space: militia of the player's that roll for disbanding}. The Moriscos' too, for the
-    Muslim player (the owner's ruling of 25 Dec 2026): their home keys are the Nasrids'."""
+def _tm_militia_there(b: "_TmBoard", pl: str) -> dict:
+    """18.5: {space: ({power: militia}, leaders)} of the player's militia that may disband there. The
+    Moriscos' too, for the Muslim player (the owner's ruling of 25 Dec 2026): their home keys are the Nasrids'."""
     d = _tm_board_def()
     led, have = {}, {}
     for m in b.markers:
@@ -2679,11 +2679,34 @@ def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
             continue
         row = have.setdefault(sid, {})
         row[pw] = row.get(pw, 0) + int(m.get("v") or 1)
-    out = {}
-    for sid, row in have.items():
-        n = sum(row.values()) - _tm_militia_shield(b.gv, led.get(sid) or [], row)
-        if n > 0:
-            out[sid] = n
+    return {sid: (row, led.get(sid) or []) for sid, row in have.items()}
+
+
+def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
+    """18.5: {space: militia of the player's that roll for disbanding}."""
+    out = {sid: sum(row.values()) - _tm_militia_shield(b.gv, led, row) for sid, (row, led) in _tm_militia_there(b, pl).items()}
+    return {sid: n for sid, n in out.items() if n > 0}
+
+
+def _tm_militia_spares(b: "_TmBoard", row: dict, led: list, gone: dict) -> bool:
+    """Whether these militia ({power: n}) of a space may be the ones that disband: the others still fill
+    the leaders' formations there."""
+    rest = {q: n - gone.get(q, 0) for q, n in row.items()}
+    return min(rest.values()) >= 0 and _tm_militia_shield(b.gv, led, rest) == _tm_militia_shield(b.gv, led, row)
+
+
+def _tm_militia_choices(b: "_TmBoard", pl: str) -> list:
+    """18.5, "your choice as to which": [{key, space, power, n}], each space where militia may disband
+    and, when more than one power of the player's has some there, each power (key 'space|power')."""
+    from .games.tm.moves import power_name
+    out, elig = [], _tm_militia_eligible(b, pl)
+    for sid, (row, led) in _tm_militia_there(b, pl).items():
+        if sid not in elig:
+            continue
+        per = {q: max(k for k in range(n + 1) if _tm_militia_spares(b, row, led, {q: k})) for q, n in sorted(row.items())}
+        per = {q: k for q, k in per.items() if k}
+        out += [{"key": f"{sid}|{q}" if len(per) > 1 else sid, "space": sid, "power": q, "power_name": power_name(q),
+                 "n": min(k, elig[sid])} for q, k in per.items()]
     return out
 
 
@@ -2693,49 +2716,58 @@ def _tm_militia_player(b: "_TmBoard", power: Optional[str]) -> Optional[str]:
 
 def _tm_plague_exposure(b: "_TmBoard", pl: str) -> dict:
     """18.5: the player's units (land and naval) and leaders in each space
-    with a Plague marker; whether the losses can be taken without a choice
-    (one kind of infantry only). His allied minors' units are his (21.3), and the Moriscos'."""
+    with a Plague marker, the units by class. His allied minors' units are his (21.3), and the Moriscos'."""
     from .games.tm.engagement import power_player
+    from .games.tm.moves import cls_label
+    from .games.tm.spring import _cls
     d = _tm_board_def()
     out = {}
     for sid in sorted({m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "plague"}):
-        units, groups, leaders = 0, set(), []
+        classes, leaders = {}, []
         for m in b.markers:
             if m.get("space") != sid:
                 continue
             if m.get("kind") == "unit":
                 cat = d["catalog"].get(m.get("ctype")) or {}
                 if power_player(b.gv, cat.get("power")) == pl:
-                    units += int(m.get("v") or 1)
-                    groups.add((cat.get("power"), cat.get("unit"), _tm_face(m) if cat.get("unit") == "inf" else None))
+                    classes[_cls(m)] = classes.get(_cls(m), 0) + int(m.get("v") or 1)
             elif m.get("kind") == "leader":
                 if power_player(b.gv, (d["leaders"].get(m.get("id")) or {}).get("power")) == pl:
                     leaders.append(m.get("id"))
-        if units or leaders:
-            g = next(iter(groups)) if len(groups) == 1 else None
-            out[sid] = {"units": units, "leaders": leaders,
-                        "auto": bool(g and g[1] in ("inf", "reg")), "face": g[2] if g else None}
+        if classes or leaders:
+            out[sid] = {"units": sum(classes.values()), "leaders": leaders, "classes": classes,
+                        "class_names": {c: cls_label(c) for c in classes}}
     return out
 
 
-def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", face: Optional[str] = "M",
-                       allies: bool = False) -> int:
-    """Take n infantry points (militia unless face says otherwise) off a space, the
+def tm_plague_over(db: Session, game: models.CastleGame) -> bool:
+    """After every write (castle/derived.py): "Now remove the Plague markers from the board" (18.5),
+    once every player's Plague dice are rolled and their losses taken, before the steps that read them."""
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    plague = lambda m: isinstance(m, dict) and m.get("kind") == "status" and m.get("type") == "plague"
+    if gv.get("tm_winter_started_turn") != turn or gv.get("tm_plague_over") == turn or _tm_winter_event_open(gv) \
+            or not any(plague(m) for m in gv.get("tm_markers") or []) \
+            or any(it["kind"] == "plague" and not it.get("done") for it in tm_resources_items(game)):
+        return False
+    _tm_save_gv(db, game, dict(gv, tm_plague_over=turn, tm_markers=[m for m in gv["tm_markers"] if not plague(m)]))
+    _log(db, game.id, turn, None, "system", "tm_winter_upkeep", {"turn": turn, "plague_removed": True})
+    return True
+
+
+def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", power: Optional[str] = None) -> int:
+    """Take n militia of the player's (of one power, if given) off a space, the
     stacks re-made within the force pool (5.3, engagement.remove_units: change made
     with the other stacks; if the counters left still cannot show the rest, more
     are lost there). Before 16 Dec 2026 the rest was made of 1-value counters the
-    pool might not have (found by the audit). Returns the points asked that were taken.
-    allies (the Plague, 18.5): his allied minors' and Moriscos' regulars and militia too (21.3)."""
+    pool might not have (found by the audit). Returns the points asked that were taken."""
     from .games.tm import engagement as _eng
     d = _tm_board_def()
     have: dict = {}
     for m in ms:
         c = d["catalog"].get(m.get("ctype")) or {}
-        if m.get("kind") == "unit" and m.get("space") == sid and (
-                c.get("unit") in ("inf", "reg") and (c.get("unit") == "reg" or _tm_face(m) == face)
-                and _eng.power_player(b.gv, c.get("power")) == pl if allies else
-                _tm_face(m) == face and c.get("unit") == "inf" and _tm_militia_player(b, c.get("power")) == pl):
-            k = f"{c.get('power')}|{c.get('unit')}|{face if c.get('unit') == 'inf' else ''}"
+        if m.get("kind") == "unit" and m.get("space") == sid and _tm_face(m) == "M" and c.get("unit") == "inf" \
+                and _tm_militia_player(b, c.get("power")) == pl and power in (None, c.get("power")):
+            k = f"{c.get('power')}|inf|M"
             have[k] = have.get(k, 0) + int(m.get("v") or 1)
     picks, done = [], 0
     led = [m.get("id") for m in ms if m.get("kind") == "leader" and m.get("space") == sid]
@@ -2805,7 +2837,7 @@ def tm_resources_items(game: models.CastleGame) -> list:
             # between the roll and the choice must not leave a choice no answer can meet
             pend = dict(pend, lost=sum(elig.values()), rolled_lost=pend.get("lost"))
         items.append({"key": key, "kind": "disband", "player": pl, "label": "Disbanding militia (18.5)",
-                      "eligible": elig, "count": sum(elig.values()),
+                      "eligible": elig, "count": sum(elig.values()), "choices": _tm_militia_choices(b, pl),
                       "done": st["done"].get(key), "pending": pend})
     # Naval resources, by player and Ocean Zone
     zones = {}
@@ -3026,17 +3058,18 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     if item["kind"] == "plague":
         pl = item["player"]
         dd = _tm_board_def()
+        from .games.tm import engagement as _eng
         g2 = dict(game.game_variables or {})
         ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
-        b = _TmBoard(game, turn)
         spaces, manual = {}, {}
         quarantine = list(g2.get("tm_quarantine") or [])
         for sid, e in item["exposure"].items():
             dice = rng_for(db, game).dice(e["units"], why=f"TM 18.5 plague: {sid}")
             lost = dice.count(1)
             row = {"dice": dice, "lost": lost, "ill": []}
-            if lost and e["auto"]:
-                row["removed"] = _tm_remove_militia(ms, pl, sid, lost, b, face=e["face"], allies=True)
+            if lost and (len(e["classes"]) == 1 or lost >= e["units"]):       # nothing to choose
+                ms = _eng.remove_units({"tm_markers": ms}, sid, [{"cls": c, "n": min(n, lost)} for c, n in e["classes"].items()])["tm_markers"]
+                row["removed"] = lost
             elif lost:
                 manual[sid] = lost
             for lid in e["leaders"]:
@@ -3067,7 +3100,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         dice = rng_for(db, game).dice(item["count"], why=f"TM 18.5 militia: {key}")
         lost = sum(1 for x in dice if x == 1)
         res.update({"dice": dice, "lost": lost, "eligible": elig})
-        if lost and len(elig) > 1 and lost < item["count"]:
+        if lost and len(item["choices"]) > 1 and lost < item["count"]:
             st["pending"][key] = dict(res, left=[], colonies=[])
             _tm_res_save(db, game, st)
             _log(db, game.id, turn, uid, uname, "tm_militia_disband", dict(res, faction=item["player"], choose=True))
@@ -3203,9 +3236,11 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
 
 
 def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: dict,
-                        uid: Optional[int], uname: str) -> dict:
+                        uid: Optional[int], uname: str, by_hand: bool = False) -> dict:
     """The owner with a fortress in the zone places the results (18.8); the
-    Muslim player chooses for a blocked caravan on 9 or more."""
+    Muslim player chooses for a blocked caravan on 9 or more; the units lost to the
+    Plague, {space: {class: n}} (18.5: by_hand, with none given, the moderator has
+    taken them off the map), and the militia that disband."""
     turn = game.current_turn or 1
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
@@ -3217,11 +3252,13 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
     if key.startswith("plague:"):
         res = {k: v for k, v in p.items() if k not in ("left", "colonies")}
         res["confirmed"] = True
+        if assign or not by_hand:
+            res["spaces"] = _tm_plague_losses(db, game, key.split(":", 1)[1], res, assign or {})
         st["pending"].pop(key, None)
         st["done"][key] = res
         _tm_res_save(db, game, st)
         _log(db, game.id, turn, uid, uname, "tm_plague_removed", {"faction": key.split(":", 1)[1],
-             "manual": {res["names"].get(k, k): n for k, n in (res.get("manual") or {}).items()}})
+             "manual": {res["names"].get(k, k): res["spaces"].get(k, {}).get("what") or n for k, n in (res.get("manual") or {}).items()}})
         _tm_auto_disband(db, game, key.split(":", 1)[1], uid, uname)
         return res
     if key.startswith("disband:"):
@@ -3229,12 +3266,22 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
         b = _TmBoard(game, turn)
         elig = _tm_militia_eligible(b, pl)
         need = min(int(p["lost"]), sum(elig.values()))     # a moderator's correction since the roll (see above)
-        want = {k: int(v or 0) for k, v in (assign or {}).items() if int(v or 0) > 0}
-        if sum(want.values()) != need or any(k not in elig or v > elig[k] for k, v in want.items()):
+        want = {k: int(v or 0) for k, v in (assign or {}).items() if int(v or 0) > 0}       # space, or space|power
+        there, per, by = _tm_militia_there(b, pl), {}, {}
+        for k, v in want.items():
+            sid, _x, q = k.partition("|")
+            per[sid] = per.get(sid, 0) + v
+            if q:
+                by.setdefault(sid, {})[q] = v
+        if sum(want.values()) != need or any(sid not in elig or v > elig[sid] for sid, v in per.items()) \
+                or any(set(gone) - set(there[sid][0]) or not _tm_militia_spares(b, *there[sid], gone) for sid, gone in by.items()):
             raise ValueError(f"Choose {need} militia among the ones that could disband")
         g2 = dict(game.game_variables or {})
         ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
-        removed = {sid: _tm_remove_militia(ms, pl, sid, n, b) for sid, n in want.items()}
+        removed = {}
+        for k, n in want.items():
+            sid, _x, q = k.partition("|")
+            removed[sid] = removed.get(sid, 0) + _tm_remove_militia(ms, pl, sid, n, b, power=q or None)
         g2["tm_markers"] = ms
         _tm_save_gv(db, game, g2)
         res = {k: v for k, v in p.items() if k not in ("left", "colonies")}
@@ -3267,6 +3314,28 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
     _tm_res_save(db, game, st)
     _log(db, game.id, turn, uid, uname, "tm_resource_assigned", res)
     return res
+
+
+def _tm_plague_losses(db: Session, game: models.CastleGame, pl: str, res: dict, assign: dict) -> dict:
+    """18.5: "For each roll of “1”, eliminate one unit of your choice from that space": the classes
+    chosen in each space off the map. Returns res["spaces"] with what was lost."""
+    from .games.tm import engagement as _eng
+    exp = _tm_plague_exposure(_TmBoard(game, game.current_turn or 1), pl)
+    gv = dict(game.game_variables or {})
+    spaces = {k: dict(v) for k, v in res["spaces"].items()}
+    for sid, lost in (res.get("manual") or {}).items():
+        have = (exp.get(sid) or {}).get("classes") or {}
+        need = min(int(lost), sum(have.values()))          # a moderator's correction since the roll
+        want = {c: int(n or 0) for c, n in (assign.get(sid) or {}).items() if int(n or 0) != 0}
+        if sum(want.values()) != need or any(n < 0 or n > have.get(c, 0) for c, n in want.items()):
+            raise ValueError(f"The Plague in {res['names'].get(sid, sid)}: choose the {need} unit{'s' if need != 1 else ''} lost")
+        picks = [{"cls": c, "n": n} for c, n in want.items()]
+        if picks:
+            spaces[sid]["what"] = _eng.describe(gv, sid, picks)
+            gv = _eng.remove_units(gv, sid, picks)
+        spaces[sid]["removed"] = need
+    _tm_save_gv(db, game, gv)
+    return spaces
 
 
 def tm_resources_by_hand(db: Session, game: models.CastleGame, key: str, uid: Optional[int], uname: str) -> None:

@@ -268,3 +268,71 @@ def test_ruld_a2_a_class_given_twice_adds_up(table):
     from app.castle.games.tm import piracy as P
     av = [{"space": "alboran", "cls": "spain|ns|S", "n": 1}, {"space": "cadiz", "cls": "spain|ns|S", "n": 1}]
     assert not P.among(av, [dict(av[0])] * 2, 2) and P.among(av, av, 2)
+
+
+# ── RULD-1, RULD-2, RULD-5: the Plague and the militia of 18.5 ───────────────
+
+PLAGUE = lambda sid: {"kind": "status", "type": "plague", "space": sid}
+
+
+def _classes(t, sid):
+    from app.castle.games.tm.spring import _cls
+    out = {}
+    for m in t.gv["tm_markers"]:
+        if m.get("space") == sid and m.get("kind") == "unit":
+            out[_cls(m)] = out.get(_cls(m), 0) + int(m.get("v") or 1)
+    return out
+
+
+def test_ruld1_the_owner_chooses_the_units_lost_and_they_go(table, monkeypatch):
+    t = table(_reg("lisbon", "portugal", 2) + _reg("lisbon", "portugal", 2, "M") + [PLAGUE("lisbon")], clear=("lisbon",), **winter())
+    dice(monkeypatch, 1, 1, 5, 6)
+    key = "plague:portugal"
+    r = t.call("portugal", "POST", "/tm/resources/roll", {"key": key})
+    assert r.status_code == 200 and t.gv["tm_resources"]["pending"][key]["manual"] == {"lisbon": 2}
+    it = next(x for x in t.call("portugal", "GET", "/tm/resources").json()["items"] if x["key"] == key)
+    assert it["exposure"]["lisbon"]["classes"] == {"portugal|inf|R": 2, "portugal|inf|M": 2}
+    go = lambda **a: t.call("portugal", "POST", "/tm/resources/assign", {"key": key, "assign": a})
+    for bad in ({}, {"lisbon": {"portugal|inf|M": 1}}, {"lisbon": {"portugal|inf|M": 3}}, {"lisbon": {"spain|ns|S": 2}}):
+        assert go(**bad).status_code == 400
+    r = go(lisbon={"portugal|inf|M": 1, "portugal|inf|R": 1})
+    assert r.status_code == 200, r.text
+    assert _classes(t, "lisbon") == {"portugal|inf|R": 1, "portugal|inf|M": 1}
+    assert not any(m.get("type") == "plague" for m in t.gv["tm_markers"])       # RULD-2: the markers go now
+
+
+def test_ruld1_squadrons_alone_leave_nothing_to_choose_and_the_moderator_may_do_it_on_the_map(table, monkeypatch):
+    t = table([SHIP("lisbon", "portugal")] * 3 + _reg("tangier", "castile") + _reg("tangier", "castile", 1, "M")
+              + [PLAGUE("lisbon"), PLAGUE("tangier")], clear=("lisbon", "tangier"), **winter())
+    dice(monkeypatch, 1, 1, 6)
+    assert t.call("portugal", "POST", "/tm/resources/roll", {"key": "plague:portugal"}).status_code == 200
+    assert t.ships("lisbon", "portugal") == 1 and "plague:portugal" in t.gv["tm_resources"]["done"]
+    dice(monkeypatch, 1, 6)
+    t.call("spain", "POST", "/tm/resources/roll", {"key": "plague:spain"})
+    assert any(m.get("type") == "plague" for m in t.gv["tm_markers"])            # RULD-2: not before every player's losses
+    assert t.call("spain", "POST", "/tm/resources/assign", {"key": "plague:spain", "assign": {}}).status_code == 400
+    assert t.call("moderator", "POST", "/tm/resources/assign", {"key": "plague:spain", "assign": {}}).status_code == 200
+    assert not any(m.get("type") == "plague" for m in t.gv["tm_markers"])
+
+
+def test_ruld5_the_owner_chooses_between_two_powers_in_one_space(table, monkeypatch):
+    t = table(_reg("villena", "castile", 1, "M") + _reg("villena", "aragon", 1, "M"), clear=("villena",), **winter())
+    key = "disband:spain"
+    it = next(x for x in t.call("spain", "GET", "/tm/resources").json()["items"] if x["key"] == key)
+    assert {c["key"] for c in it["choices"]} >= {"villena|castile", "villena|aragon"}
+    n = it["count"]
+    dice(monkeypatch, 1, then=6)
+    assert t.call("spain", "POST", "/tm/resources/roll", {"key": key}).status_code == 200 and n >= 2
+    r = t.call("spain", "POST", "/tm/resources/assign", {"key": key, "assign": {"villena|castile": 1}})
+    assert r.status_code == 200, r.text
+    assert _classes(t, "villena") == {"aragon|inf|M": 1}
+
+
+def test_ruld5_the_militia_a_leader_keeps_are_not_a_choice():
+    from types import SimpleNamespace as NS
+    b = de._TmBoard(NS(game_variables={"tm_board": True, "tm_markers": _reg("talavera", "castile", 2, "M") + _reg("talavera", "aragon", 3, "M")
+                                       + [LEAD("duke_alba", "talavera")]}), 1)
+    row, led = de._tm_militia_there(b, "spain")["talavera"]
+    top = de._tm_militia_shield(b.gv, led, row)                             # he commands only Castilians
+    assert top == 2 and de._tm_militia_choices(b, "spain") == [
+        {"key": "talavera", "space": "talavera", "power": "aragon", "power_name": "Aragon", "n": 3}]

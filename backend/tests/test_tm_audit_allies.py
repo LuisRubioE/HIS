@@ -421,13 +421,10 @@ def test_the_plague_counts_allied_minors_and_moriscos():
         if str(m.get("ctype")).startswith("morisco"):
             m.pop("face")                                                 # one kind of face, militia
     b = de._TmBoard(SimpleNamespace(game_variables=gv), 1)
-    assert de._tm_plague_exposure(b, "france") == {"pamplona": {"units": 2, "leaders": [], "auto": True, "face": None}}
+    assert de._tm_plague_exposure(b, "france") == {
+        "pamplona": {"units": 2, "leaders": [], "classes": {"navarre|reg|": 2}, "class_names": {"navarre|reg|": "Navarre regulars"}}}
     assert de._tm_plague_exposure(b, "muslim")["setenil"]["units"] == 1 and de._tm_plague_exposure(b, "spain")["setenil"]["units"] == 1
-    ms = copy.deepcopy(gv["tm_markers"])
-    assert de._tm_remove_militia(ms, "france", "pamplona", 1, b, face=None, allies=True) == 1
-    assert de._tm_remove_militia(ms, "muslim", "setenil", 1, b, face="M", allies=True) == 1
-    left = {q: E.n_units(f["units"]) for s in ("pamplona", "setenil") for q, f in E.land_at({"tm_markers": ms}, s).items()}
-    assert left == {"navarre": 1, "castile": 1}
+    assert de._tm_plague_exposure(b, "muslim")["setenil"]["classes"] == {"morisco|inf|M": 1}
     # the disbanding of 18.5 is of his own powers' militia and the Moriscos' (the owner's ruling of 25 Dec 2026)
     ms = copy.deepcopy(gv["tm_markers"])
     assert de._tm_remove_militia(ms, "muslim", "setenil", 1, b) == 1
