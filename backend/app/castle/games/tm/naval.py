@@ -445,6 +445,13 @@ def _end(port, st: dict, result: str) -> dict:
     return st
 
 
+def _may_go_first(gv, st: dict) -> List[dict]:
+    """16.1 step 4: the player's other stacks still to try, any of which may go before the one asked."""
+    cands, i = st["cands"], st["ci"]
+    return [c for c in cands[i + 1:] if c["player"] == cands[i]["player"] and not _may_not_intercept(st, c)
+            and any(p.get("cls") for p in picks_at(gv, c["space"], c["powers"], c["player"], st["turn"]))]
+
+
 def _may_not_intercept(st: dict, c: dict) -> bool:
     """Sea Fog stops them all; once one power succeeds, no other tries (16.1)."""
     if st["fogged"]:
@@ -476,6 +483,9 @@ def advance(port, st: dict) -> dict:
                 return st
             st["waiting"] = [c["player"]]
             st["pending"] = {"ask": "n_intercept", "space": c["space"], "powers": c["powers"], "avail": avail}
+            rest = [x["space"] for x in _may_go_first(gv, st)]
+            if rest:                                  # "the owning player chooses the order of those attempts"
+                st["pending"]["others"] = rest
             return st
         if not _next_stop(st, "n_intercept"):
             st["step"] = "n_avoid"
@@ -859,6 +869,14 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         name = port.play_out(player, nid)
         return _card(port, st, player, nid, name, data)
     if step == "n_intercept":
+        if action == "first":
+            c = next((c for c in _may_go_first(gv, st) if c["space"] == data.get("space")), None)
+            if c is None:
+                raise E.Refused("Not a stack of yours still to try (16.1)")
+            i = st["ci"]
+            st["cands"] = st["cands"][:i] + [c] + [x for x in st["cands"][i:] if x is not c]
+            st["waiting"], st["pending"] = [], None
+            return st
         if action == "decline":
             port.log("tm_naval_intercept", {"id": st["id"], "player": player, "space": mv.place_name(ctx["space"]), "tried": False})
             st["ci"] += 1

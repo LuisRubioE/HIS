@@ -1324,8 +1324,11 @@ def tm_peace_signed_cleanup(db: Session, game: models.CastleGame,
     from .games.tm import alcacovas as _alc
     turn = game.current_turn or 1
     gv, rep = _alc.sign(gv, turn)
+    ends = rep.pop("sieges", [])
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, user_id, user_name, "tm_alcacovas_signed", rep)
+    for ev in ends:
+        _log(db, game.id, turn, user_id, user_name, "tm_siege_end", ev)
     from .games.tm import events as _tev
     from .games.tm.events_db import EventPort as _EvPort
     _tev.alcacovas_reparation(_EvPort(db, game, user_id, user_name))
@@ -12135,6 +12138,10 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
                 if not resource else "A resource extends an impulse of the Action Phase (11.0)")
     if resource and not card.ops_value:
         return None            # no CP: its own effect, not an extension (6.3; play_card)
+    from .games.tm import engagement as _eng
+    if _eng.state(game.game_variables or {}):
+        # 11.1: an action "is then executed to completion before any remaining CP are spent"
+        return _eng.busy_text(_eng.state(game.game_variables or {}))
     g = tm_gate(game.game_variables or {}, game.current_turn or 1)
     if g and g.get("next") == player.faction and g.get("kind") == "action":
         return tm_moment_problem(game.game_variables or {}, game.current_turn or 1)

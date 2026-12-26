@@ -5430,7 +5430,7 @@ function _tmEngageLine(t, d) {
       const c = [...((d.cards || {}).att || []), ...((d.cards || {}).def || [])];
       return `Attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · Defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
     }
-    case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})`;
+    case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})${d.kept ? `. Both sides were eliminated: the ${d.kept === 'att' ? 'attacker' : 'defender'} keeps one unit (14 step 8)` : ''}`;
     case 'tm_battle_capture': return `${P(d.captor)} captures ${(d.leaders || []).join(', ')}`;
     case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
     case 'tm_battle_cancel': return `${P(d.player)} cancels ${d.cancelled}`;
@@ -11675,8 +11675,11 @@ function _formatLogEntryText(e) {
     case 'tm_siege_end': {
       const P = ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger;
       if (d.result === 'taken') return `The siege of ${d.space} ends: the space is ${P}'s`;
-      if (d.result === 'lifted') return `The siege of ${d.space} is lifted: ${P} has no units left there`;
-      return `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside): ${P} `
+      if (d.result === 'lifted' && !d.leaders) return `The siege of ${d.space} is lifted: ${P} has no units left there`;
+      const why = d.result === 'peace' ? `The siege of ${d.space} ends with the peace (20.4)`
+        : d.leaders ? `The siege of ${d.space} is lifted: ${P} has only leaders left there`
+        : `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside)`;
+      return `${why}: ${P} `
         + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`) + ' (15.3)';
     }
     case 'tm_assault_start': return `${d.card ? `${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.by] || d.by} plays ${d.card}: immediate assault. ` : ''}${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.player] || d.player} assaults ${d.place} with ${d.what} (${d.defenders} defender${d.defenders === 1 ? '' : 's'})`

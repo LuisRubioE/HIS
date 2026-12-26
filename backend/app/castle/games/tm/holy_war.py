@@ -15,7 +15,8 @@ cards) or after it (once its casualties are taken, or the sequence is over);
 never in the middle of it.
 
 CASTLE's readings: "infantry" covers regulars and militia alike, and the Muslim
-chooses the opposing unit (the card names no one else); one trade a combat.
+chooses the opposing unit (the card names no one else); one trade a combat. He is asked before
+the dice and after the casualties (battle.offer_trade); after an assault, once it ends.
 """
 from typing import Dict, List, Optional
 
@@ -27,6 +28,9 @@ GRANT = "holy_war"
 MUSLIM = "muslim"
 DURING = {"b_catt", "b_cancel", "b_cdef", "b_roll", "b_after", "b_after_done", "b_losses", "b_pre_losses_done",
           "a_catt", "a_cancel", "a_cdef", "a_roll", "a_after", "a_after_done", "a_losses"}
+
+
+ASKED = ("b_trade", "a_trade")                          # the Muslim is asked for it (battle.offer_trade)
 
 
 def _cat(kind: str) -> Optional[str]:
@@ -68,7 +72,8 @@ def offer(gv, turn: int) -> Optional[Dict]:
         return None
     return {"space": sid, "place": mv.place_name(sid), "id": st.get("id"),
             "mine": [u for u in mine if u["cat"] in cats], "theirs": [u for u in theirs if u["cat"] in cats],
-            "when": "after" if st.get("step") == "done" or st.get("step", "").endswith(("retreat", "retreat_ask", "siege",
+            "when": st["pending"]["when"] if st.get("step") in ASKED and st.get("pending") else
+            "after" if st.get("step") == "done" or st.get("step", "").endswith(("retreat", "retreat_ask", "siege",
                                                                                         "capture", "result", "sack",
                                                                                         "pursuit", "break_ask")) else "before"}
 
@@ -99,5 +104,7 @@ def trade(gv, turn: int, own: str, theirs: str) -> Dict:
     gv.update(new)
     st = dict(st)
     st[GRANT] = True
+    if st.get("step") in ASKED:                       # the question is answered: the combat goes on (the route advances it)
+        st["step"], st["waiting"], st["pending"] = st["battle"]["trade_then"], [], None
     gv["tm_engagement"] = st
     return {"space": sid, "place": mv.place_name(sid), "own": lost_own, "theirs": lost_their}

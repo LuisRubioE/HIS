@@ -674,7 +674,8 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             if not (c in ("independent", None) or c in E.INDEPENDENT_CONTROL
                     or any(E.at_war(gv, p, c) or PF.front(gv, p, c, s) or E.limited_war(gv, p, c, s) for p in pw + papal) or taken):
                 continue
-            if any(E.power_player(gv, q) != player and not any(E.friendly(gv, p, q) for p in pw) for q in E.land_at(gv, s)):
+            if any(E.power_player(gv, q) != player and not any(E.friendly(gv, p, q) for p in pw)
+                   for q, f in E.land_at(gv, s).items() if f["units"]):     # 12.2: "land units", not leaders (5)
                 continue
             here = _land_units(gv, s, player)
             if typ == "strategic" and not here:

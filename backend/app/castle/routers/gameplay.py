@@ -427,6 +427,22 @@ def _tm_moment_guard(db, game, user, faction: Optional[str] = None) -> None:
         raise HTTPException(409, deck_engine.tm_moment_problem(game.game_variables or {}, game.current_turn or 1))
 
 
+def _tm_busy(game, user) -> Optional[str]:
+    """11.1: "CPs are spent on one action at a time. That action is then executed to completion before
+    any remaining CP are spent": why no other action may be taken while a move, an interception or a
+    battle is being resolved, or None. Never for the moderator. Its own answers, the combat cards, the
+    cards of any moment and a dismount (5.3: "at any time") do not ask it."""
+    from ..games.tm import engagement as tm_eng
+    st = tm_eng.state(game.game_variables or {}) if _tm_enforced(game, user) else None
+    return tm_eng.busy_text(st) if st else None
+
+
+def _tm_busy_guard(game, user) -> None:
+    why = _tm_busy(game, user)
+    if why:
+        raise HTTPException(409, why)
+
+
 def _tm_rains_wanted(db, game, gv: dict, frm: str, to: str, picks: list) -> bool:
     """A land move or naval transport with no enemy to answer it still opens the
     Torrential Rains window when another player wants to be asked there (the owner's
@@ -2444,6 +2460,10 @@ def tm_holy_war_post(game_id: int, body: _TmHolyWarIn, db: Session = Depends(get
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_holy_war_trade", rep)
+    if tm_eng.state(gv) and not gv["tm_engagement"].get("waiting"):        # it was the question asked: the combat goes on
+        from ..games.tm.engagement_db import DbPort as _EngPort
+        tm_eng._advance(_EngPort(db, game, current_user.id, current_user.display_name))
+        deck_engine.tm_open_action_moment(db, game)
     db.commit()
     return {"ok": True, **rep}
 
@@ -2717,6 +2737,7 @@ def tm_assault(
     game = _tm_participant(db, game_id, current_user)
     if not body.card:                     # an immediate assault is one of the cards the moment is for
         _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -2725,6 +2746,13 @@ def tm_assault(
         player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
         if not player or (player not in owned and not mod):
             raise HTTPException(403, "Say for which power you play the card")
+        if body.card == "TM-095" and _tm_enforced(game, current_user):
+            # an event, not a response card: in its player's own impulse and as its card, as from the hand (6.1, 11)
+            by_pl = next((p for p in game.players if p.faction == player and p.status == "confirmed"), None)
+            card = db.query(castle_models.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-095").first()
+            why = by_pl and card and deck_engine.tm_play_problem(db, game, by_pl, card, card.deck_type, "event")
+            if why:
+                raise HTTPException(400, why)
     else:
         powers = tm_eng.mover_powers(body.picks)
         player = tm_eng.mover_player(game.game_variables or {}, body.picks)
@@ -2804,6 +2832,7 @@ def tm_piracy(
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
     _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -2856,6 +2885,7 @@ def tm_found_settlement(
     from ..games.tm import moves as tm_mv
     game = _tm_participant(db, game_id, current_user)
     _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -2948,6 +2978,7 @@ def tm_nao_piracy(
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
     _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
@@ -3191,6 +3222,7 @@ def tm_cp(game_id: int, body: _TmCpIn, faction: Optional[str] = Query(None),
     (recruit, build, influence, control...). Warn mode: never refused for the budget."""
     game = _tm_participant(db, game_id, current_user)
     _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
     player = _get_player(db, game_id, current_user.id, faction)
     _tm_require_cp(db, game, current_user, player.faction, body.action, body.cp)
     try:
@@ -3311,6 +3343,7 @@ def tm_siege_begin(
     from ..games.tm import sieges as tm_sieges
     game = _game_or_404(db, game_id)
     _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
     player = _get_player(db, game_id, current_user.id, faction)
     gv = game.game_variables or {}
     try:
@@ -3597,16 +3630,22 @@ def tm_actions_menu(
     """The actions of this player's impulse (castle/games/tm/actions.py): costs, what may be done, the choices."""
     game = _tm_participant(db, game_id, current_user)
     player = _tm_actor(game, current_user, faction)
-    return _tm_menu(db, game, player)
+    return _tm_menu(db, game, player, current_user)
 
 
-def _tm_menu(db: Session, game, player: str) -> dict:
+def _tm_menu(db: Session, game, player: str, user=None) -> dict:
     """The action menu, with the last action this player may still undo (games/tm/undo.py)."""
     from ..games.tm import actions as tm_actions
     from ..games.tm import undo as tm_undo
     gv, turn = game.game_variables or {}, game.current_turn or 1
     out = tm_actions.menu(gv, turn, player)
     out["undo"] = tm_undo.offer(gv, turn, player)
+    busy = _tm_busy(game, user) if user is not None else None
+    if busy:                                          # 11.1; the other stacks of a Naval Move still sail (16.1)
+        gather = (gv.get("tm_engagement") or {}).get("step") == "n_gather"
+        for row in out.get("actions") or []:
+            if not (gather and row.get("key") == "naval_move"):
+                row["why_not"] = busy
     return out
 
 
@@ -4637,6 +4676,7 @@ def tm_actions_do(
     from ..games.tm import impulses as tm_imp
     game = _tm_participant(db, game_id, current_user)
     _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
     player = _tm_actor(game, current_user, faction)
     if not deck_engine.tm_cp_open_for(db, game, player):
         raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
@@ -4657,7 +4697,7 @@ def tm_actions_do(
     # what the Player Card refuses (a Nao before Turn 3 but Portugal's, a corsair but the
     # Muslim's, the naval-only CP of an event...) is refused here too, not only in the menu
     # (audit, 14 Dec 2026)
-    row = next((a for a in _tm_menu(db, game, player).get("actions") or [] if a.get("key") == body.action), None)
+    row = next((a for a in _tm_menu(db, game, player, current_user).get("actions") or [] if a.get("key") == body.action), None)
     if row and row.get("why_not"):
         raise HTTPException(400, f"{row.get('label') or body.action}: {row['why_not']}")
     from ..games.tm import undo as tm_undo
@@ -4685,7 +4725,7 @@ def tm_actions_do(
     flag_modified(game, "game_variables")
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
-    return _tm_menu(db, game, player)
+    return _tm_menu(db, game, player, current_user)
 
 
 @router.post("/games/{game_id}/tm/actions/undo")
@@ -4725,12 +4765,12 @@ def tm_actions_undo(
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_card_taken_back",
                          {"faction": player, "card_name": card["name"]}, card_instance_id=inst.id)
         db.commit()
-        return _tm_menu(db, game, player)
+        return _tm_menu(db, game, player, current_user)
     deck_engine._tm_save_gv(db, game, back)
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_action_undone",
                      dict(what, faction=player))
     db.commit()
-    return _tm_menu(db, game, player)
+    return _tm_menu(db, game, player, current_user)
 
 
 class _TmPassageIn(BaseModel):
@@ -4927,6 +4967,7 @@ def tm_foreign_war(
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
     _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
     if body.box == "ottoman_venetian_war":
         return _tm_ov_war_fight(db, game, current_user, body, faction)
     mod = any(

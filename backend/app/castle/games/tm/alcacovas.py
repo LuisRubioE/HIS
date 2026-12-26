@@ -198,6 +198,12 @@ def sign(gv: dict, turn: int) -> Tuple[dict, dict]:
         rep["vp"] = 3
     # the wedding of Isabella and Afonso
     gv["peace_alcacovas"] = True
+    # the sieges between them end: no enemy besieges (2.2, 15). Where the besiegers go is the owner's to
+    # say (12.5 or 15.3); until then as from any siege that ends without a battle (sieges.peace)
+    from . import sieges as SG
+    gv, ends = SG.peace(gv, turn, "portugal", "spain")
+    if ends:
+        rep["sieges"] = ends
     why = WED.problem(gv, "alcacovas", None, turn)
     if why is None:
         gv, _ = WED.apply(gv, "alcacovas", None, turn, lambda n: [])

@@ -347,6 +347,13 @@ def impulse_of(state: Optional[dict], turn: int) -> Optional[dict]:
     return (state.get("log") or [])[i] if i is not None else None
 
 
+def under_way(state: Optional[dict], turn: int) -> Optional[list]:
+    """Which impulse is being taken now, whoever's: [turn, its place in the log]; None between two
+    impulses, or when none is kept."""
+    e = impulse_of(state, turn)
+    return [turn, _last(state, turn)] if e and not e.get("done") else None
+
+
 # 16.1: one Naval Move action (1 CP) moves every naval unit and Nao of one major
 # power, wherever they are, each to an adjacent place, all at once. Spain's navy is
 # one; the Muslim and France name the power that moves (North Africa or the Nasrids;
@@ -742,6 +749,24 @@ def mark_lost(state: Optional[dict], turn: int, space: str, powers, units: int, 
         {"n": st.get("n"), "space": space, "powers": sorted(set(powers)), "units": int(units),
          **({"leaders": sorted(leaders)} if leaders else {})}]
     return st
+
+
+def move_lost(state: Optional[dict], turn: int, frm: str, to: str, powers, units: int) -> Optional[dict]:
+    """The marks of mark_lost go with the units that avoid battle: 13.3 speaks of a field battle
+    lost "during this impulse", wherever they are now."""
+    left = min(int(units or 0), lost_here(state, turn, frm, powers))
+    if left <= 0:
+        return state
+    out = []
+    for x in state.get("lost") or []:
+        k = min(left, int(x.get("units") or 0)) if x.get("n") == state.get("n") and x.get("space") == frm \
+            and set(x.get("powers") or []) & set(powers) else 0
+        left -= k
+        if k:
+            out.append(dict(x, space=to, units=k))
+        if not k or k < x["units"]:
+            out.append(dict(x, units=x["units"] - k, **({"leaders": []} if k and x.get("leaders") else {})))
+    return dict(state, lost=out)
 
 
 def lost_here(state: Optional[dict], turn: int, space: str, powers) -> int:

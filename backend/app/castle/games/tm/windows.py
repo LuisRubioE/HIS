@@ -315,6 +315,8 @@ def may_answer(st: dict, player: str) -> tuple:
     offered = (st.get("pending") or {}).get("cards")
     dfn = list((b.get("def") or {}).get("players") or [])
     sides = [(b.get("att") or {}).get("player")] + dfn
+    if player in ((st.get("pending") or {}).get("led") or []):      # after his Surprise Attack: before the other roll only
+        cards = tuple(c for c in cards if c != "TM-051")
     return tuple(c for c in cards if (offered is None or c in offered)
                  and (c != "TM-001" or player in dfn) and (c != "TM-051" or player in sides))
 
