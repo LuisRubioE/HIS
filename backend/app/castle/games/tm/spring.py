@@ -108,7 +108,8 @@ def _player_of(power):
 
 def _morisco_as(game) -> str:
     """20.1: "the Morisco regular units on the map are considered Nasrid for all purposes" while
-    the Nasrid Kingdom stands; after its surrender CASTLE reads them as the North African's side."""
+    the Nasrid Kingdom stands; after its surrender CASTLE reads them as the North African's side
+    (but against Spain, always their enemy: _at_war)."""
     return "north_africa" if (game.game_variables or {}).get("nasrids_surrender") else "nasrid"
 
 

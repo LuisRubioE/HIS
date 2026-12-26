@@ -622,9 +622,10 @@ def test_rule8_in_italy_the_stack_may_stay():
     p = EV.pending(port._gv)
     i, it = next((i, a) for i, a in enumerate(p["data"]["place"]) if a["why"] == "split")
     assert it["to"] == "bari"
+    next(m for m in port._gv["tm_markers"] if m.get("id") == "ferdinand_aragon")["id"] = "ferdinand"        # his other side
     ans = {f["key"]: f["options"][0]["value"] for f in p["form"]["fields"]}
     EV.answer(port, "spain", dict(ans, **{f"p{i}": "zaragoza"}))           # "voluntarily chooses to displace"
-    assert _where(port, "ferdinand_aragon", "aragon.inf.1") == ["zaragoza"]
+    assert _where(port, "ferdinand", "aragon.inf.1") == ["zaragoza"]
 
 
 def test_ev1_22_a_spanish_leader_left_in_zahara_is_said():

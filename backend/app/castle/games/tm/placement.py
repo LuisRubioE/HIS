@@ -14,6 +14,7 @@ game's variables: tm_place_asks = [{"player", "power", "from", "to", "units": {c
 "split" (20.5, Ferdinand's stack at Isabella's death)}]."""
 from typing import List, Optional
 
+from ... import deck_engine as de
 from . import engagement as E
 from . import moves as mv
 
@@ -52,8 +53,10 @@ def _here(gv: dict, it: dict) -> list:
         have = sum(int(m.get("v") or 1) for m in at if m.get("kind") == "unit" and SP._cls(m) == cls)
         if min(have, int(n)) > 0:
             picks.append({"cls": cls, "n": min(have, int(n))})
-    return picks + [{"item": {"kind": "leader", "id": i}} for i in it.get("leaders") or []
-                    if any(m.get("kind") == "leader" and m.get("id") == i for m in at)]
+    ids = set(it.get("leaders") or [])
+    if ids & set(de.TM_FERDINAND_SIDES):                  # one counter, turned over since (20.5)
+        ids |= set(de.TM_FERDINAND_SIDES)
+    return picks + [{"item": {"kind": "leader", "id": m["id"]}} for m in at if m.get("kind") == "leader" and m.get("id") in ids]
 
 
 def _still(gv: dict, turn: int, it: dict) -> List[str]:
