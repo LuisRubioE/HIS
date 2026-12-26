@@ -310,6 +310,18 @@ async function checkTmFormsSurvive(page) {
   assert.ok(r, 'TM: the section stays still long enough to try');
   assert.deepEqual(r.kept, ['toledo', true, 'b', '4'], 'TM: a half-filled form survives a redraw');
   assert.deepEqual(r.gone, ['arevalo', true, 'b', '0'], 'TM: only what is still offered comes back');
+  // and what was unfolded by hand stays unfolded; what was not, folded
+  const folds = await page.evaluate(async () => {
+    const host = document.createElement('div'); host.id = 'e2e-folds'; document.getElementById('screen-game').appendChild(host);
+    const draw = (n) => { host.innerHTML = `<details><summary>Not now (${n})</summary>a</details><details><summary>Other</summary>b</details>`; };
+    const tick = () => new Promise(f => setTimeout(f, 50)), read = () => [...host.children].map(d => d.open);
+    draw(3); await tick(); host.querySelector('summary').click(); await tick();
+    draw(5); await tick(); const kept = read();
+    host.querySelector('summary').click(); await tick(); draw(6); await tick(); const shut = read();
+    host.remove();
+    return { kept, shut };
+  });
+  assert.deepEqual(folds, { kept: [true, false], shut: [false, false] }, 'TM: what was unfolded survives a redraw');
 }
 
 async function checkChat(page, code, who) {
@@ -326,6 +338,29 @@ async function checkChat(page, code, who) {
 // a write with a wrong or missing X-Castle-Client is refused with 409; the
 // page's own API module (imported with the URL castle-app.js imports it with,
 // so it is the same module instance) still writes.
+// My notes and notifications (my-table.js): saved on the server and read back; and a visit reads the
+// game once (the live channel's ticket counted as a move and drew it twice, until 26 Dec 2026)
+async function checkMyTable(page, code, who) {
+  const gid = M.games[code].id, note = `remember (${code})`;
+  await page.locator('#my-table:not([hidden]) .mt-note').waitFor({ state: 'attached', timeout: SETTLE_MS });
+  await page.evaluate((t) => {
+    document.querySelector('#my-table .mt-notes').open = true;
+    const n = document.querySelector('#my-table .mt-note');
+    n.value = t; n.dispatchEvent(new Event('input', { bubbles: true }));
+  }, note);
+  await waitFor(async () => (await api(who, 'GET', `/games/${gid}/my-table`)).note === note, `${code}: the note is saved`);
+  const reads = [], seen = (r) => { if (new RegExp(`/castle/games/${gid}(\\?|$)`).test(r.url()) && r.resourceType() === 'fetch') reads.push(r.url()); };
+  page.on('request', seen);
+  await page.reload();
+  await settle(page, code, who);
+  await page.waitForFunction(() => document.querySelector('#live-dot.is-up'), null, { timeout: SETTLE_MS });
+  await page.waitForTimeout(1200);
+  page.off('request', seen);
+  await page.locator(`#players-tbody .pl-name.is-here[data-uid="${M.users[who].id}"]`).waitFor({ state: 'attached', timeout: SETTLE_MS });
+  assert.equal(reads.length, 1, `${code}: a visit reads the game once`);
+  assert.equal(await page.locator('.mt-note').inputValue(), note, `${code}: the note is there on coming back`);
+}
+
 async function checkStaleGuard(page, ctx, code, who) {
   const gid = M.games[code].id;
   ctx.expected.add(`409 /api/castle/games/${gid}/message`);
@@ -1311,6 +1346,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
       await onPage(t, who, code, async (ctx) => {
         await checkPanels(ctx.page, code, who);
         await checkChat(ctx.page, code, who);
+        await checkMyTable(ctx.page, code, who);
         if (code === 'tm') await checkTmPlayerClosed(ctx.page);
         if (code === 'tm') await checkTmFormsSurvive(ctx.page);
         if (code === 'tm') await checkTmBadJournalLine(ctx.page, who);

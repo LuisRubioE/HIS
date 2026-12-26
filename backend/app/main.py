@@ -7,6 +7,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from sqlalchemy import inspect as sa_inspect, text
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+import asyncio
 import csv as csv_mod
 import logging
 import os
@@ -19,6 +20,7 @@ from .routers import auth, users, games, tournaments, karma, admin_import, admin
 from .castle.routers import games as castle_games_router
 from .castle.routers import cards as castle_cards_router
 from .castle.routers import client_events as castle_client_events_router
+from .castle.routers import table as castle_table_router
 from .castle.routers import gameplay as castle_gameplay_router
 from .castle.routers import diplomacy as castle_diplomacy_router
 from .castle.routers import headlines as castle_headlines_router
@@ -34,6 +36,8 @@ from .castle import models as castle_models  # noqa: F401 — registers tables w
 from .castle.commands import command_context  # also registers the recorder's session hooks
 from .castle import live as _castle_live
 _castle_live.install()  # tells open game pages when a commit changed their game
+from .castle import push_queue as _castle_push_queue, reminders as _castle_reminders
+_castle_push_queue.install()  # sends the notifications of a command once it is committed
 
 logger = logging.getLogger(__name__)
 
@@ -929,6 +933,7 @@ def _migrate_schema():
             "castle_cards", "castle_game_card_instances", "castle_action_log",
             "castle_shown_cards",
             "castle_game_rng", "castle_commands", "castle_snapshots", "castle_undo_steps", "castle_waits",
+            "castle_player_prefs",
             "cities",
             "pending_registrations",
             "achievements", "user_achievements",
@@ -1131,7 +1136,9 @@ async def lifespan(app: FastAPI):
     _backfill_skill()
     _castle_tm_set_aside()
     _castle_catalog_sync()
+    reminding = asyncio.create_task(_castle_reminders.loop())     # to the players a table waits for
     yield
+    reminding.cancel()
 
 
 _ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
@@ -1273,6 +1280,7 @@ app.include_router(activity.router)
 _castle_write_lock = [Depends(command_context)]
 app.include_router(castle_games_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_cards_router.router)
+app.include_router(castle_table_router.router)           # each player's own notifications, notes and presence: idem
 app.include_router(castle_client_events_router.router)   # not a game write: no lock, no command
 app.include_router(_castle_bundle.router)                 # its reads go through the app itself (castle/bundle.py)
 app.include_router(castle_gameplay_router.router, dependencies=_castle_write_lock)

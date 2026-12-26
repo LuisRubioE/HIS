@@ -715,6 +715,8 @@ BACKUP_TABLES = [
     "castle_undo_steps",
     # The moderator's clocks (castle/waits.py).
     "castle_waits",
+    # What each player keeps for a game: notifications, reminders, private notes (castle/prefs.py).
+    "castle_player_prefs",
     "castle_client_events",
 ]
 # NOTE on compatibility: build_backup_dict skips tables missing from the DB, and

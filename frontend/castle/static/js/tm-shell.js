@@ -232,6 +232,7 @@ export function applyTmShell(game) {
   }
   move(center, jour);
   move(document.getElementById('mod-clocks'), shell.querySelector('.tm-side-table'));
+  move(document.getElementById('my-table'), shell.querySelector('.tm-side-table'));
   // the players' table and the game's facts, folded at the foot of the side column
   const more = document.createElement('details');
   more.className = 'tm-shell-more';
@@ -326,6 +327,24 @@ document.addEventListener('keydown', (e) => {
   if (document.body.classList.contains('tm-table-mode')) shellFullScreen(false);
 });
 
+// Who has the page in view now, and who said they are away (my-table.js): a dot by the player's name.
+let _presence = { gid: null, here: [], away: {} };
+export function shellPresence(p) { _presence = p; paintPresence(); }
+function paintPresence() {
+  document.querySelectorAll('#tm-pills .tm-pill[data-uid]').forEach(x => {
+    const uid = +x.dataset.uid, on = String(_presence.gid) === x.dataset.gid;
+    const here = on && _presence.here.includes(uid), away = on && !here ? _presence.away[uid] : null;
+    x.classList.toggle('is-here', here);
+    const u = x.querySelector('.tm-pill-user');
+    if (!u) return;
+    let a = x.querySelector('.tm-pill-away');
+    if (!away) { a?.remove(); u.title = here ? 'At the table now' : ''; return; }
+    if (!a) { a = document.createElement('span'); a.className = 'tm-pill-away'; u.after(a); }
+    const day = new Date(`${away}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    a.textContent = `away until ${day}`;
+  });
+}
+
 // The powers in impulse order in the masthead: VP (a click opens that power's board
 // and VP), cards in hand, and who acts now. IE: `extra` adds a short note per power
 // (its stability), and `who` is empty in a game without the sequence of play.
@@ -353,7 +372,7 @@ export function renderTmPills(game, { who = [], vp = null, me = null, onVp = nul
     const v = vp && vp[f] != null ? vp[f] : null;
     // the player's name, visible (it was only in a tooltip, and under the wrong field)
     const user = p.user_display_name || p.user_name || '';
-    return `<span class="tm-pill${now ? ' is-now' : ''}${mine ? ' is-me' : ''}${passed ? ' is-passed' : ''}" style="--pc:${COLOR[f]}"
+    return `<span class="tm-pill${now ? ' is-now' : ''}${mine ? ' is-me' : ''}${passed ? ' is-passed' : ''}" style="--pc:${COLOR[f]}"${p.user_id ? ` data-uid="${p.user_id}" data-gid="${game.id}"` : ''}
         title="${esc(LABEL[f])}${user ? ` · ${esc(user)}` : ''}${now ? ' · acting now' : ''}${passed ? ' · passed' : ''}">
       <span class="tm-pill-dot"></span><span class="tm-pill-who"><span class="tm-pill-name">${esc(LABEL[f])}</span>${user ? `<span class="tm-pill-user">${esc(user)}</span>` : ''}</span>
       ${v != null ? `<button type="button" class="tm-pill-vp" data-vp="${f}" title="${esc(LABEL[f])}: ${esc(cfg.vpTitle)}">${v}</button>` : ''}
@@ -361,4 +380,5 @@ export function renderTmPills(game, { who = [], vp = null, me = null, onVp = nul
       extra && extra[f] ? `<span class="tm-pill-extra" title="${esc(extra[f].title || '')}">${esc(extra[f].text)}</span>` : ''}</span>`;
   }).join('');
   box.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => onVp && onVp(b.dataset.vp)));
+  paintPresence();
 }

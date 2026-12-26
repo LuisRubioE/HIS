@@ -1,4 +1,4 @@
-from sqlalchemy import (Column, Integer, BigInteger, String, Boolean, DateTime, ForeignKey, Text,
+from sqlalchemy import (Column, Integer, BigInteger, String, Boolean, Date, DateTime, ForeignKey, Text,
                         UniqueConstraint, JSON, Index, LargeBinary)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
@@ -441,6 +441,25 @@ class CastleWait(Base):
     turn       = Column(Integer, nullable=True)
     started_at = Column(DateTime(timezone=True), nullable=False)
     ended_at   = Column(DateTime(timezone=True), nullable=True)    # open while still waited for
+    reminders   = Column(Integer, nullable=True)                    # sent for this wait (castle/reminders.py)
+    reminded_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class CastlePlayerPrefs(Base):
+    """What one player keeps for one game (castle/prefs.py): which notifications, when to be
+    reminded, "away until", and private notes nobody else reads. Not game state: no
+    fingerprint, no undo, no replay."""
+    __tablename__ = "castle_player_prefs"
+    __table_args__ = (UniqueConstraint("game_id", "user_id", name="uq_castle_player_prefs"),)
+
+    id           = Column(Integer, primary_key=True)
+    game_id      = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    user_id      = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    notify       = Column(String(8), nullable=True)       # all (also when empty), mine, off
+    remind_hours = Column(Integer, nullable=True)         # empty: prefs.REMIND_DEFAULT; 0: never
+    email        = Column(Boolean, nullable=True)
+    away_until   = Column(Date, nullable=True)
+    note         = Column(Text, nullable=True)
 
 
 class CastleSnapshot(Base):

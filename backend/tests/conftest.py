@@ -14,6 +14,8 @@ os.environ["DATABASE_URL"] = _URL
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ["CASTLE_COMMANDS"] = "record"
+os.environ["CASTLE_PUSH"] = "inline"            # castle/push_queue.py: at the commit, no waiting
+os.environ["CASTLE_REMINDERS"] = "off"          # castle/reminders.py: its own tests call it
 os.environ["CASTLE_IE_READY_GATE"] = "off"      # see new_game below
 
 from app.database import Base, SessionLocal, engine  # noqa: E402

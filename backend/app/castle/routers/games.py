@@ -881,7 +881,8 @@ def game_live_ticket(
 
 
 @router.get("/games/{game_id}/live")
-async def game_live(game_id: int, request: Request, ticket: str = Query("")):
+async def game_live(game_id: int, request: Request, ticket: str = Query(""), page: str = Query("", max_length=40),
+                    visible: bool = Query(False)):
     """Server-Sent Events: a ping every 15 s and a line whenever the game changes.
     No database session is held while the stream is open."""
     from fastapi.responses import StreamingResponse
@@ -905,7 +906,7 @@ async def game_live(game_id: int, request: Request, ticket: str = Query("")):
     if not await run_in_threadpool(_exists):
         raise HTTPException(404, "Game not found")
     return StreamingResponse(
-        live.stream(game_id, request.is_disconnected),
+        live.stream(game_id, request.is_disconnected, uid, page, visible),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
                  "Connection": "keep-alive"},

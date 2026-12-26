@@ -1,5 +1,6 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=139';
-import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=183';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=140';
+import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=1';
+import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=184';
 import { renderIeMap, ieBusy } from './ie-map.js?v=35';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -11,10 +12,10 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=5';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=9';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=6';
 import { toast } from './toast.js?v=1';
-import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=9';
+import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=10';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice } from './tm-dice.js?v=7';
-import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=7';
+import { renderTmDice } from './tm-dice.js?v=8';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=8';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=15';
 import { setReplay } from './tm-replay.js?v=2';
 import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=9';
@@ -1255,9 +1256,12 @@ function _tmHomeForm(h, i) {
       }
       return `<div style="margin-left:1rem">${n} ${esc((s.class_names || {})[c] || c)}: ${parts.join(' ')}</div>`;
     });
-    rows.push(`<div data-whx="${i}" data-ref="${esc(s.ref)}" style="margin-left:1rem"></div>`);
+    const loss = `<div data-whx="${i}" data-ref="${esc(s.ref)}" style="margin-left:1rem"></div>`;
     const stays = s.status === 'may' && Object.entries(s.classes || {}).every(([c, n]) => ((s.default || {})[c] || {}).stay === n);
-    (stays ? still : out).push(`<div>${head}${rows.join('')}</div>`);
+    // one line says what CASTLE proposes; the numbers are behind "Change" (26 Dec 2026: seven stacks were a
+    // wall of boxes, and nearly always confirmed as they came)
+    if (stays) still.push(`<div>${head}${rows.join('')}${loss}</div>`);
+    else out.push(`<div class="tmw-stack"><details><summary><span class="tmw-say" data-whs="${i}" data-ref="${esc(s.ref)}"></span><span class="tmw-chg">Change</span></summary><div class="text-muted">${head}</div>${rows.join('')}</details>${loss}</div>`);
   });
   const nStill = still.length;
   (h.leaders || []).forEach(l => {
@@ -1274,6 +1278,15 @@ function _tmHomeForm(h, i) {
 // first unless the player says otherwise; drawn again as the units are shared out.
 function _tmHomeLosses(box, i, h) {
   const units = _tmHomePlan(box, i).units;
+  box.querySelectorAll(`[data-whs="${i}"]`).forEach(x => {
+    const s = (h.stacks || []).find(y => y.ref === x.dataset.ref), to = {};
+    Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => { (to[d] ||= []).push(`${n} ${(s.class_names || {})[c] || c}`); }));
+    const parts = Object.entries(to).sort(([a], [b]) => (a === 'stay') - (b === 'stay')).map(([d, u]) => (d === 'stay' ? `${esc(u.join(' + '))}: no move`
+      : d === 'eliminated' ? `<span class="tm-warn">${esc(u.join(' + '))}: nowhere to go, eliminated</span>`
+        : `${esc(u.join(' + '))} → <strong>${esc((s.dest_names || {})[d] || d)}</strong>${s.safe && s.safe[d] === false ? ' <span class="tm-warn">⚠ attrition</span>' : ''}`));
+    const html = `🛡 ${esc(s.space_name)}: ${parts.join(' · ') || '?'}`;
+    if (x.dataset.h !== html) { x.dataset.h = html; x.innerHTML = html; }
+  });
   box.querySelectorAll(`[data-whx="${i}"]`).forEach(x => {
     const s = (h.stacks || []).find(y => y.ref === x.dataset.ref), going = {};
     Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => {
@@ -1864,6 +1877,7 @@ async function _tmRenderWaiting(game) {
   }
   _tmWinterAhead(game, w);
   _yourTurnCue(game, mine);
+  _waitingWhere();
   shellMine(mine);
   // the panel that asks is beside the map (tm-shell.js #tm-now), or its sheet on a phone
   const panel = { Event: 'tm-event', Battle: 'tm-engage' }[w.phase];
@@ -1874,7 +1888,7 @@ async function _tmRenderWaiting(game) {
   const below = !panel && ({ Winter: ['tm-winter-panel'], Headlines: ['tm-esp-section', 'headlines-section'],
     Diplomacy: ['diplomacy-section', 'tm-dipl-section'], Spring: ['tm-spring-section'], Retreat: ['tm-sieges-box'] }[w.phase] || []);
   if (mine && below && below.length) {
-    _tmAskFirst(askKey, () => { const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.childElementCount); if (x) shellShow(x); });
+    _tmAskFirst(askKey, () => { const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.childElementCount); if (x) shellShow(x); return !!x; });
     bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm tm-only-narrow" data-goto>Show me</button>');
     bar.querySelector('[data-goto]').addEventListener('click', () => {
       const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.offsetParent && e.childElementCount);
@@ -1920,7 +1934,14 @@ function _toHand() {
 function _tmAskFirst(key, show) {
   let seen = false;
   try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (_) { /* private mode */ }
-  if (!seen && !shellPicked()) requestAnimationFrame(show);
+  if (seen || shellPicked()) return;
+  // its panel may still be on its way (the Spring's, on a phone: its sheet never opened): wait for it
+  const gid = currentGameId, until = Date.now() + 4000;
+  const go = () => {
+    if (gid !== currentGameId || shellPicked()) return;
+    if (show() === false && Date.now() < until) setTimeout(go, 150);
+  };
+  requestAnimationFrame(go);
 }
 
 // IE, the same top bar from its sequence of play (ie-shell.js); without the sequence it stays
@@ -1990,7 +2011,7 @@ function _yourTurnCue(game, mine) {
   if (mine) {
     document.title = `● Your move · ${name}`;
     link.href = _dotIcon();
-    if (!_cue.mine && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    if (!_cue.mine && document.hidden && !window.CastlePushUI?.on && 'Notification' in window && Notification.permission === 'granted') {
       try { new Notification('CASTLE: your move', { body: name, tag: `castle-${game.id}` }); } catch (_) { /* some phones only notify from a service worker */ }
     }
   } else if (_cue.mine) {
@@ -2087,9 +2108,15 @@ async function _renderClocks(game) {
     </table>
     <div class="text-sm" style="margin-top:.35rem">${c.last ? `Last: <strong>${esc(who(c.last.faction))}</strong> took ${_fmtDur(c.last.seconds)}${c.last.phase ? ` (${esc(c.last.phase)})` : ''}.` : 'No wait has ended yet.'}</div>
     ${negLine}
+    ${cur.some(x => x.faction !== 'moderator') ? `<div class="text-sm mod-remind">Remind: ${cur.filter(x => x.faction !== 'moderator').map(x => `<button type="button" class="btn-ghost btn-sm" data-remind="${esc(x.faction)}" title="A notification to that player (and an email, if they asked for it): once an hour at most">🔔 ${esc(who(x.faction))}</button>`).join(' ')}</div>` : ''}
     <div class="text-xs text-muted">A player's clock runs while the table waits for them (an impulse, an answer, a Headline card, the negotiation until they are Ready). Several clocks run at once when the table waits for several players.</div>`;
   box.open = open;
   box.dataset.skew = String(skew);
+  box.querySelectorAll('[data-remind]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await CastleAPI.remindPlayer(game.id, b.dataset.remind); toast('Reminder sent'); }
+    catch (e) { toast(e.message, 'notice'); b.disabled = false; }
+  }));
   if (!_clockTick) {
     _clockTick = setInterval(() => {
       const b = document.getElementById('mod-clocks');
@@ -2333,6 +2360,41 @@ function _formPut() {
     new MutationObserver(_formPut).observe(screen, { childList: true, subtree: true });
   }
 }
+// What the reader unfolded stays unfolded when a redraw makes its panel anew (another player's move
+// folded it from under them; 26 Dec 2026). Only what was opened by hand, in this turn of this game,
+// and never the other way: a panel that opens by itself because it asks something still does.
+const _foldOpen = new Set();
+function _foldKeys() {
+  const out = new Map(), seen = new Map();
+  document.querySelectorAll('#screen-game details').forEach(x => {
+    const data = Object.entries(x.dataset).filter(([k]) => k !== 'own').map(([k, v]) => `${k}=${v}`).sort().join(',');
+    const ref = x.querySelector('[data-ref]')?.dataset.ref;      // a stack: its line says something else once changed
+    const base = [currentGame?.id, currentGame?.current_turn, activeFaction, x.parentElement?.closest('[id]')?.id, x.className, data,
+      ref || (x.querySelector(':scope > summary')?.textContent || '').replace(/[\d\s]+/g, ' ')].join('·');
+    const n = (seen.get(base) || 0) + 1; seen.set(base, n);
+    out.set(x, `${base}#${n}`);
+  });
+  return out;
+}
+document.getElementById('screen-game')?.addEventListener('click', (e) => {
+  const s = e.target.closest?.('summary'), x = s?.parentElement;
+  if (!x || x.tagName !== 'DETAILS' || e.target.closest('button, a, input, select, label')) return;
+  const k = _foldKeys().get(x);
+  if (x.open) _foldOpen.delete(k); else _foldOpen.add(k);        // it turns after this click
+}, true);
+const _foldDrawn = new WeakSet();
+function _foldPut() {
+  if (!_foldOpen.size) return;
+  _foldKeys().forEach((k, x) => {
+    if (_foldDrawn.has(x)) return;                               // put once: the page may fold it later
+    _foldDrawn.add(x);
+    if (_foldOpen.has(k) && !x.open) x.open = true;
+  });
+}
+{
+  const screen = document.getElementById('screen-game');
+  if (screen) new MutationObserver(_foldPut).observe(screen, { childList: true, subtree: true });
+}
 function _typedRestore(typed) {
   for (const [id, v] of typed) {
     const f = document.getElementById(id);
@@ -2401,16 +2463,20 @@ async function _liveOpen(gid, wasOpen = false) {
   try { t = await CastleAPI.liveTicket(gid); } catch (_) { _liveStatus(false); again(15000); return; }
   if (_live !== me) return;
   if (!t || !t.enabled || !t.ticket) { _liveClose(); return; }   // switched off on the server: the poll alone
-  const es = new EventSource(`/api/castle/games/${gid}/live?ticket=${encodeURIComponent(t.ticket)}`);
+  _viewTold = `${gid}:${_inView()}`;
+  const es = new EventSource(`/api/castle/games/${gid}/live?ticket=${encodeURIComponent(t.ticket)}&page=${encodeURIComponent(pageId)}&visible=${_inView()}`);
   me.es = es;
   es.onopen = () => {
     if (_live !== me) return;
     me.heardAt = Date.now();
     _liveStatus(true);
     if (me.opened) _syncPoll(true);   // back after a drop: catch up on what was missed
+    _presenceRead(gid);
+    _tellView();                      // it may have changed while the channel opened
     me.opened = true;
   };
   es.onmessage = () => { if (_live !== me) return; me.heardAt = Date.now(); _liveKick(); };
+  es.addEventListener('presence', () => { if (_live !== me) return; me.heardAt = Date.now(); _presenceRead(gid); });
   es.addEventListener('ping', () => {
     if (_live !== me) return;
     me.pings = true; me.heardAt = Date.now(); _liveStatus(true);
@@ -2431,6 +2497,40 @@ setInterval(_liveWatch, 5000);
 window.addEventListener('online', () => { if (_live) _liveOpen(_live.gid, true); else _liveWatch(); });
 window.addEventListener('offline', () => _liveStatus(false));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) _liveWatch(); });
+// Who is at the table (my-table.js): this page says when it is looked at and when it no longer is.
+// A page in view but left alone for ten minutes is nobody at the table: its notifications go out.
+const _VIEW_IDLE_MS = 600000;
+let _viewTold = null, _viewAt = Date.now(), _viewTimer = null;
+const _inView = () => !document.hidden && Date.now() - _viewAt < _VIEW_IDLE_MS;
+function _tellView() {
+  const gid = _live?.up ? _live.gid : null, now = `${gid}:${_inView()}`;
+  if (!gid || now === _viewTold) return;
+  _viewTold = now;
+  CastleAPI.setPresence(gid, pageId, _inView()).catch(() => { _viewTold = null; });
+}
+function _viewSoon() { clearTimeout(_viewTimer); _viewTimer = setTimeout(_tellView, 600); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) _viewAt = Date.now(); _viewSoon(); });
+['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(k => document.addEventListener(k, () => {
+  const was = _inView(); _viewAt = Date.now(); if (!was) _viewSoon();
+}, { passive: true, capture: true }));
+setInterval(_tellView, 30000);
+const _presenceRead = (gid) => readPresence(gid, CastleAPI, () => { if (String(gid) === String(currentGameId)) { paintPlayers(currentGame?.id); _waitingWhere(); } });
+// The top bar says of whom it waits for whether they are here, or away until a day
+function _waitingWhere() {
+  const bar = qs('#tm-waiting-bar');
+  bar?.querySelector('.tm-wait-where')?.remove();
+  if (!bar || bar.hidden || !currentGame || bar.classList.contains('tm-waiting-mine')) return;
+  const seats = _tmWho.map(f => currentGame.players.find(p => p.faction === f)).filter(p => p && p.user_id !== currentUser?.id);
+  const at = seats.map(p => whereIs(currentGame.id, p.user_id));
+  const text = seats.length === 1 && at[0] ? (at[0] === 'here' ? 'at the table now' : `away until ${dayText(at[0])}`)
+    : at.some(x => x === 'here') ? `${at.filter(x => x === 'here').length} of ${seats.length} at the table now` : '';
+  if (!text) return;
+  const s = document.createElement('span');
+  s.className = `tm-wait-where${at.includes('here') ? ' is-here' : ''}`;
+  s.innerHTML = `(<span>${esc(text)}</span>)`;
+  const name = [...bar.querySelectorAll(':scope > strong')].pop();      // right after whom it waits for
+  if (name) name.after(' ', s); else bar.appendChild(s);
+}
 let _loadStartedAt = 0;   // when the page last began reading the game (_scheduleGameRefresh)
 let _loadGen = 0;         // the newest drawing: an older one whose reads come back later draws nothing
 async function loadGameDetail(gameId, opts = {}) {
@@ -2564,6 +2664,7 @@ async function loadGameDetail(gameId, opts = {}) {
     _tmRenderWaiting(game);
     _renderEndPending(game);
     _renderClocks(game);
+    renderMyTable(game, CastleAPI, { member: !isObserver });
     _tmCelebrate(game);
     renderIeMap(game, _tmCtx(game)).catch(e => { console.warn('IE map:', e); reportClientEvent('load_failed', `IE map: ${e && e.message || e}`, game.id); });
     renderPipTurn1(game);
@@ -3334,12 +3435,13 @@ function renderPlayers(game) {
       ? FACTION_ORDER_NO_MOD.indexOf(p.faction) + 1 : 0;
     tr.innerHTML = `
       <td style="white-space:nowrap">${_pos > 0 ? `<span class="text-muted" title="Position in this year's turn order">${_pos}.</span> ` : ''}<span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
-      <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
+      <td${p.user_id ? ` class="pl-name" data-uid="${p.user_id}"` : ''}>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
       ${rulerCell}${adminCell}${indCell}${chainCell}
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
   }
+  paintPlayers(game.id);
   if (showRulers) {
     tbody.querySelectorAll('.rip-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -5612,16 +5714,17 @@ function _pipDealHomeCard(minorKey) {
 function _tmEngageLine(t, d) {
   const P = (p) => ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[p] || p || '?');
   const roll = (x) => `${(x.dice || []).join('+')} + leader ${x.br || 0}${x.cav ? ` ${x.cav > 0 ? '+1' : '−1'} cavalry` : ''} = ${x.total}: ${x.success ? 'succeeds' : 'fails (needs 9)'}`;
+  const none = !d.player;      // independents, or a minor nobody plays: they decide nothing by themselves
   const side = (f) => f ? `${f.reg || 0}R ${f.mil || 0}M ${f.cav || 0}C${f.art ? ` ${f.art}A` : ''}, leader ${f.br || 0}` : '';
   switch (t) {
     case 'tm_engage_start': return `${P(d.mover)} moves ${d.what}: ${d.from} → ${d.to}${d.cost === 2 ? ' (over a pass, 2 CP)' : ''}${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
     case 'tm_engage_card': return `${P(d.player)} plays ${d.card}${d.effect ? `: ${d.effect}` : ''}`;
     case 'tm_engage_intercept': return d.tried ? `${P(d.player)} intercepts from ${d.space} with ${d.what}: ${roll(d)}` : `${P(d.player)} does not intercept from ${d.space}`;
     case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? `; captured, alone there: ${d.captured.join(', ')}` : ''}`;
-    case 'tm_engage_avoid': return d.tried ? `${P(d.player)} tries to avoid battle with ${d.what} to ${d.to}: ${roll(d)}` : `${P(d.player)} does not avoid battle`;
+    case 'tm_engage_avoid': return d.tried ? `${P(d.player)} tries to avoid battle with ${d.what} to ${d.to}: ${roll(d)}` : none ? 'The defenders do not avoid battle' : `${P(d.player)} does not avoid battle`;
     case 'tm_engage_pursuit': return `Cavalry Pursuit in ${d.place}: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
     case 'tm_engage_losses': return `${d.player ? `${P(d.player)} loses` : 'The independents lose'} ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
-    case 'tm_engage_withdraw': return `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
+    case 'tm_engage_withdraw': return none ? (d.withdraw ? 'The defenders withdraw into the fortification' : 'The defenders stay outside to fight') : `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
     case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
     case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}${d.lost ? `: ${d.lost}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
     case 'tm_battle_start': return `${d.relief ? 'Relief force: field battle' : 'Field battle'} in ${d.place}: attacker ${side(d.attacker)} · defender ${side(d.defender)}${d.strategic ? ' (strategic space: +1 die to the defender)' : ''}`;
@@ -10233,11 +10336,11 @@ async function renderTmSpring(game) {
   const navForm = (o, late) => `<div class="tm-row text-sm">Squadron from <select class="tms-from">${o.out.map(x => `<option value="${esc(x.id)}" data-k="out">${esc(x.name)}</option>`).join('')}${o.back.map(x => `<option value="${esc(x.id)}" data-k="back">${esc(x.name)}</option>`).join('')}</select>
       to <select class="tms-to"></select></div>
       <div style="display:flex;gap:.35rem;margin-top:.35rem"><button class="btn-primary btn-sm tms-nav">${late ? 'Leave it decided' : 'Move it'}</button><button class="btn-secondary btn-sm tms-nonav">No escort</button></div>`;
-  const troForm = (rows, late) => rows.map((row, ri) => `<div class="tm-step" style="padding:.4rem .5rem;margin:.3rem 0" data-ri="${ri}"><div class="text-sm"><strong>${esc(row.name)}</strong>${row.war_prep ? ' <span class="tm-chip now">War Preparations</span>' : ''}</div>
-        ${row.keys.length ? `<div class="tm-row text-sm">From <select class="tms-key">${row.keys.map((k, ki) => `<option value="${ki}">${esc(k.name)}</option>`).join('')}</select></div>
+  const troForm = (rows, late) => rows.map((row, ri) => `<div class="tm-step" style="padding:.4rem .5rem;margin:.3rem 0" data-ri="${ri}"><div class="text-sm tms-head"><strong>${esc(row.name)}</strong>${row.war_prep ? ' <span class="tm-chip now">War Preparations</span>' : ''}
+        ${row.keys.length ? `<label class="tms-no"><input type="checkbox" class="tms-skip"> <span>Stay at home</span></label>` : ''}</div>
+        ${row.keys.length ? `<div class="tms-go"><div class="tm-row text-sm">From <select class="tms-key">${row.keys.map((k, ki) => `<option value="${ki}">${esc(k.name)}</option>`).join('')}</select></div>
         <div class="tms-items"></div>
-        <div class="tm-row text-sm">To <select class="tms-dest"></select> <span class="text-xs text-muted">(* crosses a Sea Zone)</span></div>` : '<p class="text-sm text-muted">No troops left to deploy.</p>'}
-        ${row.keys.length ? `<label class="text-sm" style="display:block;margin-top:.25rem"><input type="checkbox" class="tms-skip"> No deployment for ${esc(row.name)}</label>` : ''}</div>`).join('')
+        <div class="tm-row text-sm">To <select class="tms-dest"></select> <span class="text-xs text-muted">(* crosses a Sea Zone)</span></div></div>` : '<p class="text-sm text-muted">No troops left to deploy.</p>'}</div>`).join('')
     + `${rows.length > 1 ? `<p class="text-xs text-muted">Your deployments are simultaneous: set them all, then confirm. Troops that arrive with one cannot leave again with the other; those already at a key can.</p>` : ''}
       <button class="btn-primary btn-sm tms-confirm">${late ? 'Leave it decided' : rows.length > 1 ? 'Confirm my deployments' : 'Confirm'}</button>`;
   const placeName = (id) => { for (const r of tro || []) for (const k of r.keys) { if (k.id === id) return k.name; const d = k.dests.find(x => x.id === id); if (d) return d.name; } return id; };
@@ -10257,9 +10360,9 @@ async function renderTmSpring(game) {
   };
   let h = early ? '<div class="section-title" style="border-color:var(--accent)">🌱 After the Headlines: your Spring Phase (10)</div>' : `<div class="section-title" style="border-color:var(--accent)">🌱 Spring Phase, Turn ${v.turn}: Naval Escort and Troop Deployment</div>
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .4rem">${chip('Headlines ✓', 'done')}${chip('Naval Escort', v.stage === 'naval' ? 'now' : 'done')}${chip('Troop Deployment', v.stage === 'troops' ? 'now' : 'later')}${chip('Then: Action Phase', 'later')}</div>
-    <div class="text-xs text-muted" style="margin-bottom:.35rem">One player after another, in impulse order. ${v.stage === 'naval'
+    <details class="tms-rules text-xs text-muted"><summary>How it works (10)</summary>One player after another, in impulse order. ${v.stage === 'naval'
       ? 'Naval Escort: a power with an explored Ocean Zone may send one squadron from a home port to it, or bring one back to a home port, with no Navigation Check.'
-      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most, siege artillery included. CASTLE lists only the places it can reach. A leader who commands two powers may take units of both. War Preparations, if you hold it, is played here first.'}</div>
+      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most, siege artillery included. CASTLE lists only the places it can reach. A leader who commands two powers may take units of both. War Preparations, if you hold it, is played here first.'}</details>
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.4rem">${(v.order || []).map(p => chip(esc(pl(p)), p === v.current ? 'now' : 'later')).join('')}</div>`;
   if (!early && (alive('naval') == null && plans.naval && v.naval)) h += _tmPlanNote(plans.naval, '', 'naval');
   if (!early && (alive('troops') == null && plans.troops && v.troops)) h += _tmPlanNote(plans.troops, '', 'troops');
@@ -10274,6 +10377,7 @@ async function renderTmSpring(game) {
     });
     h += '<button class="btn-primary btn-sm tms-plgo">Lose these and move on</button>';
   } else if (v.troops) {
+    if (v.troops.some(r => r.keys.length)) h += '<p class="text-sm" style="margin:.1rem 0 .3rem">Click one of your home keys on the map to deploy from it, or do it here:</p>';
     if (v.war_prep) h += `<div class="tms-wpbox"><div class="text-sm"><strong>War Preparations</strong> is in your hand. Play it first: 1 regular on a key you control, then one deployment may cross passes, take more than 5 units by sea and cross a Sea Zone with other powers' fleets; then you draw 1 card.</div>
       <div class="text-xs" style="margin-top:.25rem">${v.war_prep.keys.length ? `Regular in <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select>` : 'No key of yours is free of Unrest and Plague: no regular'}
       · for the deployment of <select class="tms-wppow">${v.war_prep.powers.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
@@ -10313,6 +10417,12 @@ async function renderTmSpring(game) {
   qs('.tms-plgo', sec)?.addEventListener('click', () => act('deploy', { losses: Object.fromEntries([...sec.querySelectorAll('.tms-pl')].map(b =>
     [b.dataset.power, [...b.querySelectorAll('.tms-pln')].map(x => ({ cls: x.dataset.cls, n: +x.value })).filter(x => x.n)])) }));
   const collect = [];
+  // the button says what it does: nobody deploys, or these do
+  const springWord = () => {
+    const b = qs('.tms-confirm', sec); if (!b || !v.troops) return;
+    const go = [...sec.querySelectorAll('.tms-skip')].some(x => !x.checked);
+    b.textContent = !go ? 'No deployment this Spring' : tro.length > 1 ? 'Confirm my deployments' : 'Deploy';
+  };
   if (tro) sec.querySelectorAll('.tm-step[data-ri]').forEach(box => {
     const row = tro[+box.dataset.ri];
     if (!row.keys.length) { collect.push(() => ({ power: row.power, skip: true })); return; }
@@ -10341,7 +10451,8 @@ async function renderTmSpring(game) {
     };
     keySel.addEventListener('change', fillItems); fillItems();
     const skip = qs('.tms-skip', box);
-    skip.addEventListener('change', () => { box.querySelectorAll('.tms-key, .tms-n, .tms-ld, .tms-dest').forEach(x => { x.disabled = skip.checked; }); });
+    // staying at home shows no numbers; whoever unticks it, or deploys from the map, gets them
+    skip.addEventListener('change', () => { box.querySelectorAll('.tms-key, .tms-n, .tms-ld, .tms-dest').forEach(x => { x.disabled = skip.checked; }); box.classList.toggle('is-home', skip.checked); springWord(); });
     // the draft: saved on every change, put back after a redraw
     const dk = `${game.id}:${v.turn}:${row.power}`;
     const save = () => {

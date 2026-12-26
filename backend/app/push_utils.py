@@ -12,6 +12,7 @@ Railway allows. Dead subscriptions (HTTP 404/410) are auto-purged from the DB.
 import os
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
@@ -39,6 +40,20 @@ def is_configured() -> bool:
     return bool(vapid_public_key() and _vapid_private_key())
 
 
+# How long the push service keeps what a phone that is off or asleep has not taken yet. The library's
+# own default is 0, "deliver now or forget it": a player whose phone slept never heard of their turn.
+TTL_SECONDS = 3 * 86400
+
+
+def _headers(payload: dict) -> dict:
+    """A silent one may wait for the phone to wake; of those with the same tag not delivered
+    yet, only the last is kept (RFC 8030, 5.3 and 5.4)."""
+    h = {"Urgency": "low" if payload.get("silent") else "high"}
+    if payload.get("tag"):
+        h["Topic"] = re.sub(r"[^A-Za-z0-9_-]", "", str(payload["tag"]))[:32]
+    return h
+
+
 def _send_one(sub: models.PushSubscription, payload: dict) -> tuple[bool, Optional[int]]:
     """Returns (success, http_status_code or None)."""
     try:
@@ -51,6 +66,8 @@ def _send_one(sub: models.PushSubscription, payload: dict) -> tuple[bool, Option
             vapid_private_key=_vapid_private_key(),
             vapid_claims=_vapid_claims(),
             timeout=10,
+            ttl=TTL_SECONDS,
+            headers=_headers(payload),
         )
         return True, None
     except WebPushException as e:
@@ -81,15 +98,17 @@ def send_push_to_user(
     url: Optional[str] = None,
     commit: bool = True,
     localize: Optional[Callable[[str], tuple[str, str]]] = None,
+    extra: Optional[dict] = None,
 ) -> int:
     """Send a push to every active subscription of a user.
     Auto-purges subscriptions that return 404/410. Returns the count delivered.
 
-    commit=False (CASTLE's journal, castle/push_dispatcher.py): the housekeeping
-    rides on the caller's transaction. A commit here, in the middle of a game
-    command, closed the command half way: the values worked out at commit
-    (castle/derived.py: VP, an automatic victory) ran before the rest of the
-    command, which the journal then showed out of order (14 Dec 2026).
+    commit=False: the housekeeping rides on the caller's transaction. Never call it
+    inside a game command: CASTLE notes what to tell and sends it after the commit,
+    with a session of its own (castle/push_queue.py).
+
+    extra: more of the payload for the service worker (static/sw.js): tag (the
+    notification it replaces), silent, renotify.
 
     title and body are English; a member who chose another language gets
     localize(lang) → (title, body), by default the hub's dictionary (i18n.py).
@@ -108,6 +127,8 @@ def send_push_to_user(
     payload = {"title": title, "body": body}
     if url:
         payload["url"] = url
+    if extra:
+        payload.update(extra)
 
     delivered = 0
     to_delete: list[int] = []

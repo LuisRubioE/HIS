@@ -16,6 +16,10 @@ const STYLE = `
 .tm-dice[hidden] { display: none; }
 .tm-dice:hover { background: rgba(255,255,255,.12); }
 .tm-dice-lbl { opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9rem; }
+.tm-dice > .tm-dice-lbl { flex: 0 1 auto; min-width: 4.6rem; }
+.tm-dice > .tm-dice-grp { flex: none; }
+.tm-dice > .tm-dice-grp + .tm-dice-grp { border-left: 1px solid rgba(255,255,255,.28); padding-left: .35rem; }
+.tm-dice > .tm-dice-grp .tm-die { --s: 16px; }
 .tm-dice-grp { display: inline-flex; align-items: center; gap: .18rem; }
 .tm-die { --s: 18px; width: var(--s); height: var(--s); display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   padding: calc(var(--s) * .12); box-sizing: border-box; background: linear-gradient(145deg, #fffdf6, #e9dfc8);
@@ -144,8 +148,14 @@ function draw(fresh) {
   tray.hidden = !r;
   if (!r) return;
   const g = r.groups;
-  tray.innerHTML = `<span aria-hidden="true">🎲</span>${g.slice(0, 2).map(x =>
-    `<span class="tm-dice-lbl">${esc(rollLabel(x.why))}</span><span class="tm-dice-grp">${x.dice.slice(0, 6).map((v, i) => dieHtml(v, fresh ? 'rolling' : '', i * 0.07, x.sides || 6)).join('')}${x.dice.length > 6 ? `<span class="tm-dice-more">+${x.dice.length - 6}</span>` : ''}</span>`).join('')}${g.length > 2 ? `<span class="tm-dice-more">+${g.length - 2} more</span>` : ''}`;
+  // what the roll was for once, then its dice: two labels side by side left two letters of each
+  const names = g.map(x => rollLabel(x.why)), common = names[0].split(':')[0];
+  const lbl = names.length > 1 && names.every(n => n.split(':')[0] === common) ? common : names[0];
+  let room = 9;
+  const shown = [];
+  for (const x of g) { if (room < 1) break; const n = Math.min(x.dice.length, room, 6); shown.push([x, n]); room -= n; }
+  tray.innerHTML = `<span aria-hidden="true">🎲</span><span class="tm-dice-lbl" title="${esc(names.join(' · '))}">${esc(lbl)}</span>${shown.map(([x, n]) =>
+    `<span class="tm-dice-grp" title="${esc(rollLabel(x.why))}">${x.dice.slice(0, n).map((v, i) => dieHtml(v, fresh ? 'rolling' : '', i * 0.07, x.sides || 6)).join('')}${x.dice.length > n ? `<span class="tm-dice-more">+${x.dice.length - n}</span>` : ''}</span>`).join('')}${g.length > shown.length ? `<span class="tm-dice-more">+${g.length - shown.length} more</span>` : ''}`;
 }
 
 // Called with each render of a TM or IE game: fetches the last rolls when the game changed

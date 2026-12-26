@@ -1,5 +1,5 @@
-"""The two emails to members, in their language (User.lang_pref): the password reset and the
-welcome. Each text of the templates is translated whole, by its English, in the table; English
+"""The emails to members, in their language (User.lang_pref): the password reset, the welcome
+and the reminder of a game. Each text of the templates is translated whole, by its English, in the table; English
 when a language or a text is missing. The admin's own emails (the SMTP test, the backup) are in
 email_utils.py and stay in English. scripts/i18n does not read this file."""
 
@@ -29,6 +29,11 @@ _TEXTS = {
         "Click the button below to set your password and access the community hub:":
             "Haz clic en el botón para crear tu contraseña y entrar en el portal de la comunidad:",
         "Set my password": "Crear mi contraseña",
+        "Your move in {game}": "Te toca en {game}",
+        "The table is waiting for you:": "La mesa te está esperando:",
+        "Open the game": "Abrir la partida",
+        "You asked for this email in the game's notifications; there you can also turn it off, or say until when you are away.":
+            "Pediste este correo en las notificaciones de la partida; allí también puedes desactivarlo o decir hasta cuándo estarás fuera.",
     },
     "zh": {
         "Hi {name},": "{name}，你好：",
@@ -55,6 +60,11 @@ _TEXTS = {
         "Click the button below to set your password and access the community hub:":
             "请点击下面的按钮设置密码，进入社区：",
         "Set my password": "设置我的密码",
+        "Your move in {game}": "{game}：轮到你了",
+        "The table is waiting for you:": "大家正在等你：",
+        "Open the game": "打开对局",
+        "You asked for this email in the game's notifications; there you can also turn it off, or say until when you are away.":
+            "这封邮件是你在对局的通知设置中要求发送的；你也可以在那里关闭它，或说明你将离开到什么时候。",
     },
 }
 
@@ -120,5 +130,29 @@ def welcome(display_name: str, set_password_url: str, lang=None):
     {t("This link expires in 7 days. If you have any questions, please contact an administrator.")}
   </p>
   <p>{t("Welcome to the community!")}</p>
+</body></html>"""
+    return subject, text, html
+
+
+def your_move(display_name: str, game_name: str, asked: str, url: str, lang=None):
+    """(subject, text, html) of the reminder of a game (castle/reminders.py). `asked` is already in their language."""
+    from html import escape
+    t = _texts(lang, display_name)
+    h = _texts(lang, escape(display_name))
+    subject = t("Your move in {game}").replace("{game}", game_name).replace("\n", " ").replace("\r", " ")
+    why = t("You asked for this email in the game's notifications; there you can also turn it off, or say until when you are away.")
+    text = f"{t('Hi {name},')}\n\n{t('The table is waiting for you:')} {asked}\n\n{t('Open the game')}: {url}\n\n{why}"
+    html = f"""
+<html><body style="font-family:Arial,sans-serif;color:#333;max-width:500px;margin:auto">
+  <h2 style="color:#8a6820">{escape(subject)}</h2>
+  <p>{h("Hi <strong>{name}</strong>,")}</p>
+  <p>{t("The table is waiting for you:")} <strong>{escape(asked)}</strong></p>
+  <p style="margin:2rem 0">
+    <a href="{escape(url)}"
+       style="background:#8a6820;color:#fff;padding:12px 24px;border-radius:4px;text-decoration:none;font-weight:bold">
+      {t("Open the game")}
+    </a>
+  </p>
+  <p style="color:#999;font-size:0.85rem">{escape(why)}</p>
 </body></html>"""
     return subject, text, html

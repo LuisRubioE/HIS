@@ -22,7 +22,7 @@ import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-from .email_texts import password_reset, welcome
+from .email_texts import password_reset, welcome, your_move
 
 logger = logging.getLogger(__name__)
 
@@ -172,6 +172,22 @@ def send_welcome_email(to_email: str, display_name: str, set_password_url: str, 
 
     return _send_via_smtp(host, port, user, password, from_addr or user,
                           to_email, subject, text, html)
+
+
+def send_your_move_email(to_email: str, display_name: str, game_name: str, asked: str, path: str, lang=None) -> bool:
+    """CASTLE's reminder to a player who asked for it by email (castle/reminders.py)."""
+    app_url = os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
+    from_addr = os.getenv("RESEND_FROM") or os.getenv("SMTP_FROM") or os.getenv("SMTP_USER") or ""
+    subject, text, html = your_move(display_name, game_name, asked, app_url + path, lang)
+    key = _resend_key()
+    if key:
+        return bool(from_addr) and _send_via_resend(key, from_addr, to_email, subject, text, html)
+    host, user = os.getenv("SMTP_HOST", ""), os.getenv("SMTP_USER", "")
+    if not host or not user:
+        logger.warning("Email not configured: a game reminder was not sent.")
+        return False
+    return _send_via_smtp(host, int(os.getenv("SMTP_PORT") or "587"), user, os.getenv("SMTP_PASSWORD", ""),
+                          from_addr or user, to_email, subject, text, html)
 
 
 def send_test_email_via_smtp(

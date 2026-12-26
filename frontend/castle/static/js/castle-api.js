@@ -26,8 +26,11 @@ function _clearToken() {
 // without each call site remembering to refresh.
 let _mutationHook = null;
 function onMutation(fn) { _mutationHook = fn; }
+// Sent like a write, but the game is the same after it: no reload, no "busy", nothing read before is
+// old. (The live channel's ticket counted as a move: every visit drew the whole game twice, until 26 Dec 2026.)
+const _ASIDE = /\/(live-ticket|presence|my-table|remind)(\?|$)/;
 function _fireMutation(method, path, data) {
-  if (method === 'GET' || !_mutationHook) return;
+  if (method === 'GET' || !_mutationHook || _ASIDE.test(path || '')) return;
   try { _mutationHook(path, method, data); } catch (_) { /* never break the action */ }
 }
 
@@ -103,7 +106,7 @@ function _busyPaint() {
   if (!on) _timingEnd();
 }
 function _busyStart(method, path) {
-  if (method === 'GET' || !/^\/games\/\d+\//.test(path) || /\/(variables|live-ticket|message|dice)(\?|$)/.test(path)) return false;
+  if (method === 'GET' || _ASIDE.test(path) || !/^\/games\/\d+\//.test(path) || /\/(variables|message|dice)(\?|$)/.test(path)) return false;
   if (!_busyN && !_busySettle) _timingStart(method, path);
   _busyN += 1;
   if (_busySettle) { clearTimeout(_busySettle); _busySettle = null; }
@@ -275,9 +278,9 @@ async function _request0(method, path, body = null) {
   if (method !== 'GET') headers['X-Castle-Request-Id'] = _requestId();
   const gid = _gidOfPath(path);
   if (method !== 'GET' && gid != null) {
-    _forgetReads(gid);                                 // a write: what was read before is old now
+    if (!_ASIDE.test(path)) _forgetReads(gid);         // a write: what was read before is old now
     const recipe = _recipe.get(gid);
-    if (recipe && recipe.length && !/\/(variables|message|dice|live-ticket)(\?|$)/.test(path))
+    if (recipe && recipe.length && !_ASIDE.test(path) && !/\/(variables|message|dice)(\?|$)/.test(path))
       headers['X-Castle-Bundle'] = recipe.map(encodeURIComponent).join(',');
   }
   const opts = { method, headers, credentials: 'include' };
@@ -294,7 +297,7 @@ async function _request0(method, path, body = null) {
   }
   // again now that it is done: the live channel may have drawn the page while the write was on its
   // way, with reads from before it (the dice tray never showed the roll just made, 24 Dec 2026)
-  if (method !== 'GET' && gid != null) _forgetReads(gid);
+  if (method !== 'GET' && gid != null && !_ASIDE.test(path)) _forgetReads(gid);
   if (timing && method !== 'GET' && timing.write_ms == null) {
     const st = _serverTiming(res);
     timing.write_ms = Math.round(performance.now() - t0);
@@ -351,6 +354,11 @@ const CastleAPI = {
   // Cheap fingerprint of the game for auto-refresh (same as getGame().sync_token).
   async getSyncToken(id)             { return _request('GET', `/games/${id}/sync-token`); },
   async liveTicket(id)               { return _request('POST', `/games/${id}/live-ticket`); },
+  async myTable(id)                  { return _request('GET', `/games/${id}/my-table`); },          // my notifications and notes (my-table.js)
+  async setMyTable(id, body)         { return _request('PUT', `/games/${id}/my-table`, body); },
+  async presence(id)                 { return _request('GET', `/games/${id}/presence`); },
+  async setPresence(id, page, visible) { return _request('POST', `/games/${id}/presence`, { page, visible }); },
+  async remindPlayer(id, faction)    { return _request('POST', `/games/${id}/remind`, { faction }); },
   async createGame(payload)          { return _request('POST', '/games', payload); },
   // Many panels refresh the journal after their own save, often several at once.
   // Coalesce: at most one request in flight per game plus one queued behind it;

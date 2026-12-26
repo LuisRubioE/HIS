@@ -158,8 +158,13 @@ def test_the_migration_adds_and_removes_the_columns(monkeypatch):
 
 def _push(db, users, game_id, kind, data):
     game = db.get(cm.CastleGame, game_id)
-    entry = cm.CastleActionLog(game_id=game_id, action_type=kind, action_data=data, user_name="France Dupont")
+    last = max((e.sequence_number for e in game.action_logs), default=0)
+    entry = cm.CastleActionLog(game_id=game_id, action_type=kind, action_data=data, user_name="France Dupont",
+                               turn_number=1, sequence_number=last + 1)
+    db.add(entry)
+    db.flush()
     push_dispatcher.dispatch_castle_push(db, game, entry, users["p2"]["id"])
+    db.commit()
 
 
 def test_a_push_in_spanish_and_the_english_for_the_rest(new_game, db, users, member, sent, dictionaries):

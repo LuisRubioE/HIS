@@ -2493,3 +2493,41 @@ Ceuta, y la carta extra de Roma.
 despliegan en primavera; Francia puede reforzar París con sus eventos; 2 niveles cedidos en total por jugador (influencia).
 
 **Partidas en curso**: sin migración; las claves nuevas son opcionales.
+
+## 79. La partida en tres ritmos: en directo, lenta y asíncrona (26 de diciembre)
+
+Revisión de la página pensando en quien juega seguido, en quien juega un rato cada noche y en quien vuelve a los tres días.
+
+**Defectos encontrados al revisar**
+- El canal en directo anunciaba el cambio en un `savepoint`, antes del `commit`: otra página podía leer la partida vieja y no enterarse
+  hasta el sondeo (2 minutos). `live._after_commit` ignora ahora las transacciones anidadas.
+- Cada línea del diario enviaba su propia notificación, dentro del comando y con la partida bloqueada.
+- Las notificaciones salían con `ttl=0`: un teléfono dormido no las recibía nunca. Ahora esperan tres días.
+- En TM e IE muchas decían el nombre interno («[SYSTEM] tm impulse gate»). `push_lines.py` da su frase a lo que importa y calla lo demás.
+- Abrir una partida la leía y dibujaba dos veces: pedir el pase del canal contaba como jugada (`_ASIDE` en `castle-api.js`).
+- En el teléfono, la hoja de la primavera no se abría sola si su panel llegaba tarde.
+- El diario ponía «? no evita la batalla» cuando defendían independientes o una potencia menor.
+
+**Notificaciones** (`push_queue.py`): se anotan durante el comando y salen tras el `commit` desde otro hilo. Una por partida, que
+sustituye a la anterior (`tag`). Lo propio (turno, mensaje, acuerdo) suena y sale al segundo y medio; lo ajeno se agrupa, en silencio,
+tras 45 s de calma (4 minutos como mucho; 8 s en los juegos sin esperas). No se envía a quien tiene la partida a la vista.
+`CASTLE_PUSH=inline` las envía en el acto (pruebas).
+
+**Mis notas y notificaciones** (`castle_player_prefs`, migración 0015; `prefs.py`, `routers/table.py`, `my-table.js`), en los cinco juegos:
+notas privadas, qué se notifica (todo, solo lo mío, nada), recordatorio, correo y «estoy fuera hasta». Nadie más, tampoco el moderador
+ni un administrador, lee las notas.
+
+**Recordatorios** (`reminders.py`, cada 10 minutos): si la mesa espera a un jugador, a las 24 h (o lo que elija), al triple y a los siete
+tantos; tres como mucho; no si está fuera o mirando la partida, ni en esperas de más de 30 días. El correo es opcional. El moderador
+puede mandar uno a mano desde los relojes, uno por hora y jugador; nunca por una ventana de respuesta privada, que delataría una carta.
+`CASTLE_REMINDERS=off` los apaga. Solo TM e IE saben a quién se espera.
+
+**Quién está** (`live.py`, evento `presence`): un punto verde junto al nombre, y en la barra «en la mesa ahora» o «fuera hasta el 10 de
+enero». Una página a la vista sin tocar diez minutos no cuenta como presencia.
+
+**Formularios**
+- Invierno, unidades a casa: una línea por formación con lo que propone CASTLE; los números, tras «Cambiar».
+- Primavera: «Se queda en casa» por potencia (marcado); los campos salen al quitarlo o al desplegar desde el mapa; el botón dice lo que hará.
+- Bandeja de dados: para qué fue la tirada, una vez, y sus dados.
+- La presencia se ve también en la tabla de jugadores, en los cinco juegos.
+- Lo que el lector despliega a mano sigue desplegado cuando la jugada de otro redibuja su panel (`_foldPut` en `castle-app.js`).

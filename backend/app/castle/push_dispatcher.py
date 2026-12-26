@@ -2,8 +2,7 @@
 Castle push dispatcher.
 
 Called from `_append_log` and `deck_engine._log` after every action log insert.
-Sends a Web Push notification to every other player in the game who has a
-registered push subscription.
+What the notifications say; when they go, to whom and how many: push_queue.py.
 
 The notification body mirrors the in-game journal (frontend formatLogEntry +
 the special-cased dice_roll / message renders). Plain-text only — push bodies
@@ -21,8 +20,8 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from .. import i18n
-from ..push_utils import send_push_to_user, is_configured
-from . import models as castle_models
+from ..push_utils import is_configured
+from . import models as castle_models, push_lines, push_queue
 
 logger = logging.getLogger(__name__)
 
@@ -552,7 +551,7 @@ def _describe(action_type: str, data: dict, actor: str, own=str) -> str:
     return f"{who} {action_type.replace('_', ' ')}"
 
 
-def _describe_in(lang: str, game, entry, actor: str) -> str:
+def _describe_in(lang: str, game, entry, actor: str, said: Optional[str] = None) -> str:
     """The body in the player's language. What people wrote is out of the text while
     it is translated and goes back untouched."""
     kept = []
@@ -563,7 +562,7 @@ def _describe_in(lang: str, game, entry, actor: str) -> str:
 
     scopes = i18n.castle_scopes(game.game_type_code)
     out = "\n".join(i18n.text(lang, line, scopes) for line in
-                    _describe(entry.action_type, entry.action_data or {}, actor, own).split("\n"))
+                    (said or _describe(entry.action_type, entry.action_data or {}, actor, own)).split("\n"))
     for f in {p.faction for p in game.players if p.faction}:          # [FRANCE] → [FRANCIA]
         name = f.replace("_", " ").title()
         there = i18n.text(lang, name, scopes)
@@ -578,52 +577,50 @@ def dispatch_castle_push(
     entry: castle_models.CastleActionLog,
     actor_user_id: Optional[int],
 ) -> None:
+    """A line of the journal, for the others at the table: noted now, sent after the commit,
+    grouped with the rest of its command (push_queue.py)."""
     if not is_configured():
-        logger.debug("Push not configured, skipping dispatch")
         return
     try:
-        title = f"CASTLE — {game.name}"
-        actor = entry.user_name or "Someone"
-        body  = _describe(entry.action_type, entry.action_data or {}, actor)
-        url   = f"/castle/games/{game.id}"
-
-        # Targets: every player+moderator in the game with a user_id,
-        # except the actor. Opt-in is implicit: only users with a registered
-        # push subscription will actually receive anything.
-        target_user_ids = set()
-        for p in game.players:
-            if p.user_id and p.user_id != actor_user_id and p.faction:
-                target_user_ids.add(p.user_id)
-
-        logger.info(
-            "CASTLE push: game=%s type=%s actor=%s targets=%s body=%r",
-            game.id, entry.action_type, actor_user_id, sorted(target_user_ids), body[:80],
-        )
-
-        if not target_user_ids:
-            return
-
-        for uid in target_user_ids:
-            try:
-                delivered = send_push_to_user(db, uid, title=title, body=body, url=url, commit=False,   # never commit a game command half way
-                                              localize=lambda lang: (title, _describe_in(lang, game, entry, actor)))
-                logger.info("  → user_id=%s delivered=%s", uid, delivered)
-            except Exception as e:
-                logger.warning("CASTLE push to user_id=%s failed: %s", uid, e)
+        push_queue.line(db, game, entry, actor_user_id)
     except Exception as e:
         logger.exception("CASTLE push dispatcher crashed (swallowed): %s", e)
 
 
-def push_your_move(db: Session, game: castle_models.CastleGame, user_id: int, phase: str, what: str) -> int:
+def push_your_move(db: Session, game: castle_models.CastleGame, user_id: int, phase: str, what: str) -> None:
     """"Your move": to one player the table has begun to wait for, with what it asks
-    (castle/waits.py notify). It rides on the command's transaction, as the others."""
-    def body(tr) -> str:
-        return ": ".join(tr(x) for x in (phase, what) if x)
+    (castle/waits.py notify). Sent once the command is committed, like the rest."""
+    push_queue.your_move(db, game, user_id, phase, what)
 
-    def there(lang: str) -> tuple:
-        scopes = i18n.castle_scopes(game.game_type_code)
-        tr = lambda s: i18n.text(lang, s, scopes)
-        return f"{tr('⏳ Your move')} · {game.name}", body(tr)
 
-    return send_push_to_user(db, user_id, title=f"⏳ Your move · {game.name}", body=body(str),
-                             url=f"/castle/games/{game.id}", commit=False, localize=there)
+def asked(lang: Optional[str], game, phase: str, what: str) -> str:
+    """What the table asks of a player, in their language: "Diplomacy: the announcements"."""
+    if not lang or lang == "en":
+        return ": ".join(x for x in (phase, what) if x)
+    scopes = i18n.castle_scopes(game.game_type_code)
+    return ": ".join(i18n.text(lang, x, scopes) for x in (phase, what) if x)
+
+
+def compose(lang: Optional[str], game, entries: list, move: Optional[tuple], reminder: bool = False,
+            places: Optional[dict] = None) -> tuple:
+    """(title, body) of a game's one notification: what is asked of the player, if it is their
+    move, then the last lines of the journal, the newest last."""
+    there = bool(lang) and lang != "en"
+    scopes = i18n.castle_scopes(game.game_type_code)
+    tr = (lambda s: i18n.text(lang, s, scopes)) if there else str
+    said = []
+    for e in entries:
+        s = push_lines.line(game.game_type_code, e.action_type, e.action_data, places)
+        if s is None:
+            continue
+        who = e.user_name or "Someone"
+        said.append((_describe_in(lang, game, e, who, s) if there else s or _describe(e.action_type, e.action_data or {}, who)))
+    lines = []
+    if move:
+        lines.append(asked(lang, game, *move))
+    last = said[-(push_queue.SHOWN - 1 if move else push_queue.SHOWN):]
+    if len(said) > len(last):
+        lines.append(tr(f"… and {len(said) - len(last)} earlier"))
+    lines += last
+    head = ("⏳ Still your move" if reminder else "⏳ Your move") if move else ""
+    return (f"{tr(head)} · {game.name}" if move else f"CASTLE — {game.name}"), "\n".join(lines)

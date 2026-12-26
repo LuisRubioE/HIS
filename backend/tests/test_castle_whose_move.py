@@ -145,6 +145,8 @@ def test_the_window_s_push_goes_to_its_player_and_a_failure_blocks_nothing(new_g
     gid = new_game("tm")["id"]
     _turn2(db, gid)
     waits.notify(db, gid, _window(db, gid, ["spain"]), None)
+    assert not _moves(pushes)                                                 # not before the commit
+    db.commit()
     assert [(n, p["body"]) for n, p in _moves(pushes)] == [("p3", "Battle: an answer in the battle panel")]
     _window(db, gid, [])
 
@@ -166,7 +168,10 @@ def test_your_move_in_the_player_s_language(new_game, db, users, pushes, monkeyp
     db.commit()
     monkeypatch.setattr(i18n, "text", lambda lang, s, scopes=("site",): f"[{lang}] {s}")
     try:
+        db.add(cm.CastleWait(game_id=gid, faction="portugal", phase="Action Phase", what="an impulse: a card, or a pass",
+                             started_at=datetime.now(timezone.utc)))
         push_dispatcher.push_your_move(db, db.get(cm.CastleGame, gid), users["p2"]["id"], "Action Phase", "an impulse: a card, or a pass")
+        db.commit()
         p = pushes[-1][1]
         assert p["title"].startswith("[es] ⏳ Your move · ") and p["body"] == "[es] Action Phase: [es] an impulse: a card, or a pass"
     finally:

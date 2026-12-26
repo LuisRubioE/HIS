@@ -23,7 +23,9 @@ self.addEventListener("push", (event) => {
     icon:  "/static/ihisf-logo.png",
     badge: "/static/ihisf-logo.png",
     data:  { url: payload.url || "/" },
-    tag:   payload.tag || undefined,
+    tag:   payload.tag || undefined,          // one per game: the newest replaces the one before
+    silent: !!payload.silent,                 // what the others did; what is mine to do rings again
+    renotify: !!(payload.tag && payload.renotify),
   };
   event.waitUntil(self.registration.showNotification(payload.title, options));
 });

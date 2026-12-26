@@ -29,6 +29,7 @@
     btn.hidden = false;
 
     const s = await _state();
+    if (window.CastlePushUI) window.CastlePushUI.on = s.kind === "subscribed";
     switch (s.kind) {
       case "subscribed":
         btn.textContent = "🔔"; btn.title = "Browser notifications: ON (click to disable)"; break;
@@ -62,7 +63,7 @@
     } catch (err) {
       alert(err.message || "Could not change notification state");
     }
-    render();
+    return render();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -80,6 +81,7 @@
     }
   });
 
-  // Expose for castle-app.js if it wants to force a refresh after login.
-  window.CastlePushUI = { refresh: render };
+  // For castle-app.js (a refresh after login; `on`: this device gets the server's own, so the page
+  // sends none) and my-table.js (the same switch, in the game).
+  window.CastlePushUI = { refresh: render, state: _state, toggle: onClick, on: false };
 })();

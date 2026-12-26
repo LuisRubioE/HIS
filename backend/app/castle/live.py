@@ -43,6 +43,9 @@ PING = "event: ping\ndata: {}\n\n"
 _lock = threading.Lock()
 # game_id -> set of (loop, queue)
 _subs: dict[int, set[tuple[asyncio.AbstractEventLoop, asyncio.Queue]]] = {}
+# Who has the page in view (26 Dec 2026): game_id -> {stream: [user id, the page's own id, in view]}.
+# The table sees who is at it, and nobody is sent a notification of what they are looking at.
+_pages: dict[int, dict[tuple, list]] = {}
 
 
 def enabled() -> bool:
@@ -51,11 +54,16 @@ def enabled() -> bool:
 
 # ── Subscribers ──────────────────────────────────────────────────────────────
 
-def subscribe(game_id: int) -> tuple[asyncio.AbstractEventLoop, asyncio.Queue]:
+def subscribe(game_id: int, user_id: Optional[int] = None, page: str = "",
+              visible: bool = False) -> tuple[asyncio.AbstractEventLoop, asyncio.Queue]:
     """Register a stream for `game_id`; call from the event loop."""
     entry = (asyncio.get_running_loop(), asyncio.Queue(maxsize=100))
     with _lock:
         _subs.setdefault(game_id, set()).add(entry)
+        if user_id is not None:
+            _pages.setdefault(game_id, {})[entry] = [user_id, page, visible]
+    if visible:
+        publish_presence(game_id)
     return entry
 
 
@@ -66,6 +74,33 @@ def unsubscribe(game_id: int, entry) -> None:
             s.discard(entry)
             if not s:
                 _subs.pop(game_id, None)
+        pages = _pages.get(game_id)
+        gone = pages.pop(entry, None) if pages is not None else None
+        if pages is not None and not pages:
+            _pages.pop(game_id, None)
+    if gone and gone[2]:
+        publish_presence(game_id)
+
+
+def here(game_id: int) -> set[int]:
+    """The members with this game's page open and in view."""
+    with _lock:
+        return {uid for uid, _page, visible in _pages.get(game_id, {}).values() if visible}
+
+
+def watching(game_id: int, user_id: int) -> bool:
+    return user_id in here(game_id)
+
+
+def set_visible(game_id: int, user_id: int, page: str, visible: bool) -> None:
+    """That page of that member came into view, or went out of it."""
+    before = here(game_id)
+    with _lock:
+        for p in _pages.get(game_id, {}).values():
+            if p[0] == user_id and p[1] == page:
+                p[2] = visible
+    if here(game_id) != before:
+        publish_presence(game_id)
 
 
 def subscriber_count(game_id: Optional[int] = None) -> int:
@@ -86,9 +121,17 @@ def _offer(q: asyncio.Queue, msg: str) -> None:
 
 def publish(game_id: int) -> None:
     """Tell every open page of `game_id` that it changed. Safe from any thread."""
+    _send(game_id, "data: " + json.dumps({"type": "game", "id": game_id}) + "\n\n")
+
+
+def publish_presence(game_id: int) -> None:
+    """Who is at the table, or away, changed: the pages ask GET .../presence."""
+    _send(game_id, "\n".join(("event:presence", "data:{}", "", "")))
+
+
+def _send(game_id: int, msg: str) -> None:
     if not enabled():
         return
-    msg = "data: " + json.dumps({"type": "game", "id": game_id}) + "\n\n"
     with _lock:
         targets = list(_subs.get(game_id, ()))
     for loop, q in targets:
@@ -99,10 +142,10 @@ def publish(game_id: int) -> None:
             unsubscribe(game_id, (loop, q))
 
 
-async def stream(game_id: int, is_disconnected):
+async def stream(game_id: int, is_disconnected, user_id: Optional[int] = None, page: str = "", visible: bool = False):
     """The body of one live response: a retry hint, a ping at once and every
     PING_SECONDS, and a data line whenever the game changes."""
-    entry = subscribe(game_id)
+    entry = subscribe(game_id, user_id, page, visible)
     _, q = entry
     try:
         yield "retry: 5000\n\n"
@@ -177,6 +220,10 @@ def quiet(session: Session) -> None:
 
 
 def _after_commit(session: Session) -> None:
+    # SQLAlchemy tells it of every savepoint released too: the pages asked before the command
+    # was committed, saw nothing new, and looked again two minutes later (found 26 Dec 2026)
+    if session.in_nested_transaction():
+        return
     games = session.info.pop(_KEY, None)
     if session.info.get(_QUIET) or not games:
         return

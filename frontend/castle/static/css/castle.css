@@ -3293,3 +3293,42 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
 .tm-now .tm-qty { flex-wrap: nowrap; }
 .tm-now .tm-qty .tm-qn { width: 2.8rem; }
 .tm-now .tm-row > img[style*="38px"] { height: 30px !important; }
+
+/* ── My notes and notifications (my-table.js), who is at the table, and the shorter forms of the
+   Spring and the Winter (26 Dec 2026) ─────────────────────────────────────────────────────── */
+.my-table { margin: .6rem 0 .8rem; }
+@media (max-width: 900px) { .tm-shell .tm-pill-away { display: none; } }
+.my-table[hidden] { display: none; }
+.mt-card { border: 1px solid var(--line, #ccc); border-radius: 8px; padding: .45rem .7rem; margin-bottom: .5rem; background: var(--surface, transparent); }
+.mt-card > summary { cursor: pointer; }
+.mt-note { width: 100%; margin-top: .45rem; resize: vertical; min-height: 5.5rem; font: inherit; font-size: .9rem; line-height: 1.45; box-sizing: border-box; }
+.mt-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-top: .5rem; font-size: .85rem; }
+.mt-row > select { flex: 1 1 12rem; min-width: 0; max-width: 100%; }
+.mt-row > input[type=date] { width: auto; }
+.mt-check { gap: .4rem; }
+.mt-device { margin-top: .45rem; }
+.mt-said { min-height: 1.1em; margin: .1rem 0; color: #2e7d32; }
+.mt-said.error-msg { color: var(--accent, #8b1a1a); }
+.mod-remind { margin: .4rem 0; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.tm-pill.is-here:not(.is-me) .tm-pill-user::before { content: ''; display: inline-block; width: .42rem; height: .42rem; border-radius: 50%; background: #57c777; margin-right: .28rem; vertical-align: .06em; }
+.pl-away { font-size: .75rem; color: var(--text-muted, #777); }
+.pl-name.is-here::after { content: ''; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: #2e9d4f; margin-left: .4rem; }
+@media (min-width: 900px) { .my-table { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .8rem; align-items: start; }
+  .tm-side-table .my-table { display: block; }
+  .my-table[hidden] { display: none; }
+  .mt-said { grid-column: 1 / -1; } }
+.tm-pill-away { font-size: .66rem; opacity: .85; white-space: nowrap; font-style: italic; }
+.tm-wait-where { color: var(--text-muted, #777); white-space: nowrap; }
+.tm-wait-where.is-here > span::before { content: ''; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: #2e9d4f; margin-right: .3rem; }
+.tmw-stack > details > summary { display: flex; align-items: baseline; gap: .5rem; cursor: pointer; list-style: none; padding: .2rem 0; }
+.tmw-stack > details > summary::-webkit-details-marker { display: none; }
+.tmw-say { flex: 1 1 auto; }
+.tmw-chg { flex: none; text-decoration: underline; text-underline-offset: 2px; opacity: .75; }
+.tmw-stack > details[open] > summary .tmw-chg { visibility: hidden; }
+.tmw-stack > details[open] { border-left: 2px solid var(--line, #ccc); padding-left: .5rem; margin-bottom: .3rem; }
+.tmw-stack label { display: inline-flex; align-items: center; gap: .25rem; margin: .1rem .35rem .1rem 0; }
+.tms-rules { margin-bottom: .35rem; }
+.tms-rules > summary { cursor: pointer; }
+.tms-head { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.tms-no { margin-left: auto; display: inline-flex; align-items: center; gap: .3rem; cursor: pointer; }
+.tm-step.is-home .tms-go { display: none; }
