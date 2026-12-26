@@ -2252,6 +2252,10 @@ def tm_move_targets(
     out = tm_check.targets(gv, turn, from_, pk, impulse=impulses_of(db, game, player))
     from ..games.tm import impulses as tm_imp, moves as tm_moves
     st = gv.get("tm_impulse")
+    from ..games.tm import odds as tm_odds
+    for t in out:                 # the odds of the fight it would start (the owner, 26 Dec 2026)
+        if (t.get("fight") or {}).get("kind") in ("battle", "naval"):
+            t["fight"]["odds"] = tm_odds.move(gv, turn, from_, t["to"], pk)
     for t in out:                 # 11.0: with a resource's CP, 1 more for an action its card paid for
         if t.get("cost"):
             t["cost"] = _tm_map_cp(game, player, _tm_move_action(
@@ -2594,6 +2598,46 @@ def tm_engagement_mine(
         from ..games.tm.events import nobles_options
         out["nobles"] = nobles_options(game.game_variables or {})
     return out
+
+
+@router.get("/games/{game_id}/tm/odds")
+def tm_fight_odds(
+    game_id: int, space: Optional[str] = Query(None), picks: Optional[str] = Query(None),
+    dismount: Optional[str] = Query(None), card: Optional[str] = Query(None), faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The odds of a fight, exact and from what is on the map only (games/tm/odds.py): nothing is
+    rolled, written or logged. Without space, those of the fight being resolved, for whoever may open
+    the game; with space and picks, those of the player's own assault before it begins."""
+    import json as _json
+    from ..games.tm import assault as tm_assault_rules
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import odds as tm_odds
+    if space is None:
+        game = _game_or_404(db, game_id)
+        if game.game_type_code != "tm":
+            raise HTTPException(400, "TM only")
+        return {"odds": tm_odds.now(game.game_variables or {})}
+    game = _tm_participant(db, game_id, current_user)
+    gv = game.game_variables or {}
+    try:
+        pk, dis = _json.loads(picks or "[]"), _json.loads(dismount or "{}")
+        check_picks(pk)
+        dis = {str(k): int(v or 0) for k, v in dis.items()}
+    except Exception:  # noqa: BLE001
+        raise HTTPException(422, "picks: a JSON list of the pieces chosen")
+    card = card if card in tm_assault_rules.IMMEDIATE else None
+    if card and not pk:                          # played for another besieger: every besieging unit there assaults
+        from ..games.tm import sieges as tm_sieges
+        siege = tm_sieges.siege_of(gv, space, (faction or "").strip().lower()) or tm_sieges.sieges(gv).get(space)
+        pk = tm_eng.picks_of(gv, space, siege["powers"]) if siege else []
+    else:
+        _tm_own_pieces(game, current_user, gv, pk)
+    try:
+        return {"odds": tm_odds.assault_plan(gv, game.current_turn or 1, space, pk, dis, card)}
+    except (tm_eng.Refused, ValueError):
+        return {"odds": []}                      # what the assault itself will refuse, and say why
 
 
 class _TmHolyWarIn(BaseModel):

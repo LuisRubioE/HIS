@@ -2531,3 +2531,36 @@ enero». Una página a la vista sin tocar diez minutos no cuenta como presencia.
 - Bandeja de dados: para qué fue la tirada, una vez, y sus dados.
 - La presencia se ve también en la tabla de jugadores, en los cinco juegos.
 - Lo que el lector despliega a mano sigue desplegado cuando la jugada de otro redibuja su panel (`_foldPut` en `castle-app.js`).
+
+## 80. Probabilidades de un combate antes de comprometerse (26 de diciembre)
+
+Al estilo de los porcentajes de realineamiento de los juegos de guerra fría en línea: quien va a atacar ve lo que se juega antes de pulsar.
+
+**El cálculo** (`games/tm/odds.py`, puro, sin dados ni azar): probabilidades exactas, por enumeración, con las funciones del motor
+(`battle.forces`, `side_dice`, `charge_dice`, `hits`, `assault.attacker_dice`, `defender_dice`, `naval.fight_dice`, `loss_plan`), de modo
+que una regla que cambie en el motor cambia aquí. Por bando: dados, impactos y pérdidas esperados (nunca más que las unidades que hay), y
+la probabilidad de ganar con la regla real de cada combate: batalla y combate naval, el empate es del defensor; asalto, al atacante
+le hace falta un impacto al menos, que no quede nadie dentro y conservar una unidad (salvo ¡Traición!). Con Ataque por sorpresa el bando que recibe primero pierde las unidades que menos le cuestan.
+Si alguien puede cargar, van también las cifras con carga; con sitiados que pueden salir, las cifras si se quedan dentro; contra varias
+flotas, una tras otra.
+
+**Por dónde sale**: `GET /tm/move-targets` añade `fight.odds` a cada destino con batalla o combate naval; `GET /tm/odds` da las del combate
+en curso, o las de un asalto aún sin empezar (`space`, `picks`, `dismount`, `card`), solo con piezas propias. No escriben nada. Usan solo lo
+que está en el mapa y las cartas de combate ya declaradas: ni manos ni órdenes privadas, y dan lo mismo a todos.
+
+**En la página** (`tm-odds.js`): en la confirmación de un movimiento contra el enemigo, en la ventana del asalto (cambia con la formación y
+con lo que se desmonta) y en el panel de batalla hasta que se tiran los dados. En el mapa, el destino dice «Ganas el 62% de las veces», y la
+lista de destinos lleva el mismo número. Una línea dice siempre lo que no se cuenta: cartas por jugar, intercepción, evitar la batalla. En
+el teléfono el panel de batalla pliega la tabla de impactos y pérdidas.
+
+**Partidas en curso**: sin migración ni claves nuevas.
+
+**Ideas para más adelante** (sin fecha)
+- Impulso en borrador: preparar el impulso entero en una copia privada del mapa y ejecutarlo de una vez; se detiene si un dado o un rival lo altera.
+- La Gaceta: al acabar cada turno, una portada de periódico de época con lo que pasó de verdad, como imagen para compartir.
+- Gran final: página de cierre de la partida, con la curva de PV por turno, la batalla decisiva, el turno en que cambió todo y los galardones de la mesa.
+- Convocatoria de sesión: proponer un rato para jugar juntos, con la hora de cada uno, y avisar cuando la mesa se reúne.
+- Memoria pública: lo que todos han visto y se olvida entre sesiones (cartas jugadas y descartadas, tratados, promesas públicas), en un sitio.
+- Cancillería: los acuerdos negociados, escritos y con su estado (propuesto, aceptado, cumplido, roto).
+- Emparejador: encontrar jugadores para una mesa por ritmo, idioma y experiencia.
+- Voz en la mesa durante las sesiones en directo.
