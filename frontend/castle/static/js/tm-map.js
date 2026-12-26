@@ -1,5 +1,6 @@
 import { toast } from './toast.js?v=1';
 import { nowHost, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=7';
+import { dieHtml } from './tm-dice.js?v=5';       // the same version as castle-app.js
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Tanto Monta map for CASTLE: state, moves and the place panel.
@@ -630,6 +631,17 @@ const NAMED_NAOS = { columbus: 'Columbus', vasco_da_gama: 'Vasco da Gama' };
 function naosOffMap(power) { return S.def.naos.filter(n => n.power === power && !S.markers.some(m => m.kind === 'nao' && m.id === n.id)); }
 function naoOf(id) { return S.def.naos.find(n => n.id === id); }
 function ctrImg(m, h = 34) { const a = S.ctrl.artOf(m); return a ? `<img src="${a.src}" alt="" style="height:${h}px;width:auto;vertical-align:middle">` : ''; }
+// n units of a class as the game's own counters, the largest that fit first (the owner, 25 Dec 2026:
+// never an invented sign for what has its marker)
+function unitCtrs(cls, n, h = 26) {
+  const { power, unit, face, ct } = clsParts(cls), fs = [];
+  Object.entries(S.def.catalog).filter(([id, c]) => ct ? id === ct : c.power === power && c.unit === unit)
+    .forEach(([id, c]) => c.faces.forEach(f => { if (!face || !f.face || f.face === face) fs.push({ ctype: id, v: f.v, face: f.face }); }));
+  fs.sort((a, b) => b.v - a.v);
+  const out = []; let left = Number(n) || 0;
+  while (left > 0 && out.length < 12) { const f = fs.find(x => x.v <= left); if (!f) break; out.push(f); left -= f.v; }
+  return out.length ? `<span class="tm-uc">${out.map(f => ctrImg({ kind: 'unit', ...f }, h)).join('')}</span>` : swatch(power);
+}
 function swatch(p) { return `<span class="tm-swatch" style="background:${S.def.powers[p]?.color || '#888'}"></span>`; }
 function pickCat(p) {
   if (p.cls) return clsParts(p.cls).unit === 'ns' ? 'naval' : 'land';
@@ -1434,15 +1446,15 @@ function placeCardHtml(id) {
   const sp = spaceOf(id), who = sp ? controllerOf(id) : null, by = {};
   const of = (p) => (by[p] = by[p] || { u: {}, l: [], n: 0 });
   S.markers.filter(m => m.space === id).forEach(m => {
-    if (m.kind === 'unit') { const c = clsParts(clsOf(m) || '||'), k = c.face || c.unit, g = of(c.power); g.u[k] = (g.u[k] || 0) + (Number(m.v) || 1); }
+    if (m.kind === 'unit') { const k = clsOf(m); if (k) { const g = of(clsParts(k).power); g.u[k] = (g.u[k] || 0) + (Number(m.v) || 1); } }
     else if (m.kind === 'leader') { const l = leaderOf(m.id); if (l) of(l.power).l.push(l); }
-    else if (m.kind === 'nao') of(naoPower(m.id) || naoOf(m.id)?.power).n++;
+    else if (m.kind === 'nao') of(naoPower(m.id) || naoOf(m.id)?.power).nao = [...(of(naoPower(m.id) || naoOf(m.id)?.power).nao || []), m];
   });
   const lines = Object.entries(by).map(([p, g]) => {
-    const us = Object.entries(g.u).map(([k, n]) => `${n} ${(UNIT_WORD[k] || [k, k])[n === 1 ? 0 : 1]}`);
-    if (g.n) us.push(`${g.n} ${g.n === 1 ? 'Nao' : 'Naos'}`);
-    return `<div class="tm-pc-l">${swatch(p)}<span><strong>${ESC(powerName(p))}</strong> ${us.map(t => `<span>${ESC(t)}</span>`).join(', ')}${
-      g.l.map(l => `<div class="tm-pc-ld">★ ${ESC(l.name)}${l.battle != null ? ` <span>battle ${l.battle}</span>` : ''}${l.command != null ? ` <span>command ${l.command}</span>` : ''}</div>`).join('')}</span></div>`;
+    return `<div class="tm-pc-l"><div><strong>${ESC(powerName(p))}</strong>${
+      Object.entries(g.u).map(([k, n]) => `<div class="tm-pc-u">${unitCtrs(k, n, 30)}<span>${unitWords(k, n)}</span></div>`).join('')}${
+      (g.nao || []).map(m => `<div class="tm-pc-u">${ctrImg(m, 30)}<span>${ESC(itemName({ kind: 'nao', id: m.id }))}</span></div>`).join('')}${
+      g.l.map(l => `<div class="tm-pc-u">${ctrImg({ kind: 'leader', id: l.id }, 30)}<span>${ESC(l.name)}</span>${l.battle != null ? ` <span class="tm-pc-r">battle ${l.battle}</span>` : ''}${l.command != null ? ` <span class="tm-pc-r">command ${l.command}</span>` : ''}</div>`).join('')}</div></div>`;
   });
   let go = '';
   if (_moving && id !== _moving.from) {
@@ -1622,12 +1634,14 @@ function militiaStacks() {     // [{space, cls, power, n}] of every stack with m
   return Object.values(out).filter(x => x.cls && x.cls.endsWith('|M'));
 }
 function respForm(st, cards, who) {
-  const stacks = militiaStacks(), b = st.battle || {};
+  const stacks = militiaStacks().sort((x, y) => (y.space === st.to) - (x.space === st.to)), b = st.battle || {};      // the place of the fight first
   const stOpt = (x) => `<option value="${ESC(x.space)}#${ESC(x.cls)}">${ESC(placeName(x.space))}: ${ESC(powerName(x.power))} (${x.n} militia)</option>`;
   let h = '';
   if (cards.includes('TM-053')) {
-    h += `<div class="text-xs"><strong>Nobles Return Home:</strong> half (rounded up) of the militia of <select id="tm-nrh-1">${stacks.map(stOpt).join('')}</select>
-      and up to two from <select id="tm-nrh-2"><option value="">(no second stack)</option>${stacks.map(stOpt).join('')}</select> go home.</div>`;
+    h += `<details class="tmb-form" data-fold="TM-053"${_tmbOpen['TM-053'] ? ' open' : ''}><summary data-tmcard="TM-053">Nobles Return Home</summary>
+      <label><span>Half its militia go home (rounded up)</span> <select id="tm-nrh-1">${stacks.map(stOpt).join('')}</select></label>
+      <label><span>And up to two militia of a second stack</span> <select id="tm-nrh-2"><option value="">(no second stack)</option>${stacks.map(stOpt).join('')}</select></label>
+      <span class="tmb-btns"><button class="btn-primary btn-sm" data-eng="card" data-nid="TM-053">Play Nobles Return Home</button></span></details>`;
   }
   if (cards.includes('TM-061')) {
     const mine = Object.keys(S.def.powers).filter(q => playerOf(q) === who);
@@ -1636,11 +1650,16 @@ function respForm(st, cards, who) {
     const canSwitch = st.step === 'b_resp' && side;
     const foes = canSwitch ? stacks.filter(x => x.space === st.to && (b[side === 'att' ? 'def' : 'att'].powers || []).includes(x.power)) : [];
     const myBattle = canSwitch ? (b[side].powers || []).filter(q => mine.includes(q)) : [];
-    h += `<div class="text-xs"><strong>Mercenary Militias:</strong>
-      <label><input type="radio" name="tm-mm" value="add" checked> add 4 militia of <select id="tm-mm-pw">${mine.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select>
-      to <select id="tm-mm-sp">${places.map(x => `<option value="${ESC(x)}">${ESC(placeName(x))}</option>`).join('')}</select> (a space you control, or with your units not under siege)</label>
-      ${canSwitch && foes.length && myBattle.length ? `<br><label><input type="radio" name="tm-mm" value="switch"> switch <input type="number" id="tm-mm-n" min="1" max="5" value="1" style="width:3.2rem">
-        of <select id="tm-mm-foe">${foes.map(stOpt).join('')}</select> to <select id="tm-mm-mine">${myBattle.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select> (up to five, this field battle)</label>` : ''}</div>`;
+    const sw = canSwitch && foes.length && myBattle.length;
+    h += `<details class="tmb-form" data-fold="TM-061"${_tmbOpen['TM-061'] ? ' open' : ''}><summary data-tmcard="TM-061">Mercenary Militias</summary>
+      <label class="tmb-radio"><input type="radio" name="tm-mm" value="add" checked${sw ? '' : ' hidden'}> <span>Add 4 militia</span></label>
+      <span class="tmb-sub"><select id="tm-mm-pw" aria-label="Power">${mine.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select>
+        <select id="tm-mm-sp" aria-label="Space">${places.map(x => `<option value="${ESC(x)}">${ESC(placeName(x))}</option>`).join('')}</select>
+        </span><div class="tmb-note">(a space you control, or with your units not under siege)</div>
+      ${sw ? `<label class="tmb-radio"><input type="radio" name="tm-mm" value="switch"> <span>Win over up to five enemy militia of this battle</span></label>
+      <span class="tmb-sub"><input type="number" id="tm-mm-n" min="1" max="5" value="1" aria-label="How many"> <select id="tm-mm-foe" aria-label="From">${foes.map(stOpt).join('')}</select>
+        <select id="tm-mm-mine" aria-label="To">${myBattle.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select></span>` : ''}
+      <span class="tmb-btns"><button class="btn-primary btn-sm" data-eng="card" data-nid="TM-061">Play Mercenary Militias</button></span></details>`;
   }
   return h;
 }
@@ -1701,17 +1720,34 @@ function engState() { const st = (S.game.game_variables || {}).tm_engagement; re
 const PICK_DRAFT = {};
 let PICK_SCOPE = null;
 function pickDraftScope(sig) { if (sig !== PICK_SCOPE) { PICK_SCOPE = sig; Object.keys(PICK_DRAFT).forEach(k => delete PICK_DRAFT[k]); } }
+// "2 militia (Castile)", not "2M Castile": the kind of unit in words, its power aside
+function unitWords(cls, n) {
+  const { unit, face } = clsParts(cls), one = n === 1;
+  if (face === 'M') return `${n} militia`;
+  if (face === 'C') return one ? '1 corsair' : `${n} corsairs`;
+  if (unit === 'ns') return one ? '1 squadron' : `${n} squadrons`;
+  if (unit === 'cav') return `${n} cavalry`;
+  if (unit === 'art') return `${n} siege artillery`;
+  if (unit === 'order') return one ? '1 Military Order' : `${n} Military Orders`;
+  return one ? '1 regular' : `${n} regulars`;
+}
+function unitName(cls, n) {
+  const { power, ct } = clsParts(cls);
+  return `${unitCtrs(cls, n)}<span class="tmb-un">${unitWords(cls, n)}</span> <span class="tmb-pw">(${ESC(powerName(power))}${ESC(lentNote(ct))})</span>`;
+}
+const stepper = (max, v, attrs) => `<span class="tm-stepper"><button type="button" class="tm-step" data-step="-1" aria-label="one less">−</button><input type="number" inputmode="numeric" min="0" max="${max}" value="${v}" ${attrs}><button type="button" class="tm-step" data-step="1" aria-label="one more">+</button></span>`;
 function picksEditor(avail, name, full = true) {
-  return (avail || []).map((p, i) => {
+  // blocks, not spans: the page's translator (i18n.js) reads a run of inline elements as one text, and a long one stops the page
+  return `<div class="tmb-picks">${(avail || []).map((p, i) => {
     if (!p.cls) {
       const k = name === 'englead' ? `${name}|${p.item.id}` : '';
-      return `<label class="tm-cb-f"><input type="checkbox" ${(k && k in PICK_DRAFT ? PICK_DRAFT[k] : full) ? 'checked' : ''} data-${name}="${i}"${k ? ` data-draft="${ESC(k)}"` : ''}> ${ESC(itemName(p.item))}</label>`;
+      const br = p.item.kind === 'leader' ? leaderOf(p.item.id)?.battle : null;
+      return `<label class="tmb-pick"><input type="checkbox" ${(k && k in PICK_DRAFT ? PICK_DRAFT[k] : full) ? 'checked' : ''} data-${name}="${i}"${k ? ` data-draft="${ESC(k)}"` : ''}> <span class="tmb-un">${ESC(itemName(p.item))}</span>${br != null ? ` <span class="tmb-br" title="Battle Rating">★${br}</span>` : ''}</label>`;
     }
     const key = ['eng', 'engin', 'pl'].includes(name) ? `${name}|${p.cls}|${p.n}` : '';   // the panels that redraw themselves
     const v = key && key in PICK_DRAFT ? PICK_DRAFT[key] : (full ? p.n : 0);
-    return `<span class="tm-cb-f tm-stepper">${ESC(clsShort(p.cls, p.n))}
-      <button type="button" class="tm-step" data-step="-1" aria-label="one less">−</button><input type="number" inputmode="numeric" min="0" max="${p.n}" value="${v}" data-${name}="${i}"${key ? ` data-draft="${ESC(key)}"` : ''}><button type="button" class="tm-step" data-step="1" aria-label="one more">+</button></span>`;
-  }).join(' ');
+    return `<div class="tmb-pick"><div>${unitName(p.cls, p.n)}</div>${stepper(p.n, v, `data-${name}="${i}"${key ? ` data-draft="${ESC(key)}"` : ''}`)}</div>`;
+  }).join('')}</div>`;
 }
 // the − and + of a number field. Only these buttons: "tm-step" is also the class of the
 // panels' boxes (the Spring deployments, the turn's steps), and catching any click in
@@ -2338,6 +2374,312 @@ function renderSieges(box) {
     catch (e) { alert('Not done: ' + e.message); b.disabled = false; }
   }));
 }
+// ── the battle panel: who fights, with what, the dice, and what is asked now ──
+// Everything here is read from the state (game_variables.tm_engagement and the markers); the
+// dice counted before a roll follow battle.side_dice, assault.attacker_dice/defender_dice and
+// naval.side_dice. A window for a response card never says who it waits for (st.hidden_wait).
+const RULE_OF = { rains: '13.1', intercept: '13.2', ambush: '13.2', avoid: '13.3', organized: '13.3', pursuit: '13.3', withdraw_ask: '13.4', after_withdraw: '13.4',
+  losses: '13.1', b_resp: '14', b_charge_att: '14', b_charge_def: '14', b_catt: '14', b_cdef: '14', b_cancel: '14', b_after: '14', b_losses: '14', b_pursuit: '14',
+  b_relief_ask: '15.2', m_refuge: '20.7', b_retreat_ask: '14.1', b_break_ask: '15.3', a_rains: '15.1', a_resp: '15.1', a_catt: '15.1', a_cdef: '15.1', a_cancel: '15.1',
+  a_after: '15.1', a_losses: '15.1', a_control: '12.2', a_sack: '15.1', n_gather: '16.1', n_place: '16.1', n_rains: '16.1', n_intercept: '16.1', n_fog_i: '16.1', n_avoid: '16.1',
+  n_fog_a: '16.1', n_order: '16.1', n_catt: '16.2', n_cdef: '16.2', n_cancel: '16.2', n_adm_before: '16.2', n_after: '16.2', n_losses: '16.2', n_retreat: '16.2',
+  p_losses: '16.4', p_rains: '16.4', p_awards: '16.4', x_rains: '16.5', x_awards: '16.5', x_keep: '5.2', x_home: '16.5' };
+// the stages of each kind of fight, and the one each step belongs to
+const STAGES = { land: ['Interception', 'Avoid battle', 'Battle', 'Losses', 'Retreat'], naval: ['Interception', 'Avoid battle', 'Combat', 'Losses', 'Retreat'],
+  assault: ['Before the assault', 'Combat cards', 'Dice', 'Losses', 'Outcome'] };
+const STAGE_OF = { rains: 0, intercept: 0, ambush: 0, losses: 0, avoid: 1, organized: 1, pursuit: 1, withdraw_ask: 1, after_withdraw: 1,
+  b_relief_ask: 2, b_resp: 2, b_charge_att: 2, b_charge_def: 2, b_catt: 2, b_cdef: 2, b_cancel: 2, b_after: 2, m_refuge: 2, b_losses: 3, b_pursuit: 4, b_retreat_ask: 4, b_break_ask: 4,
+  n_gather: 0, n_place: 0, n_rains: 0, n_intercept: 0, n_fog_i: 0, n_avoid: 1, n_fog_a: 1, n_order: 2, n_catt: 2, n_cdef: 2, n_cancel: 2, n_adm_before: 2, n_after: 2, n_losses: 3, n_retreat: 4,
+  a_rains: 0, a_resp: 0, a_catt: 1, a_cdef: 1, a_cancel: 1, a_after: 2, a_losses: 3, a_control: 4, a_sack: 4 };
+const chargeDice = (cav) => cav >= 1 ? 1 + Math.floor((cav - 1) / 2) : 0;
+const isLand = (m) => m.kind === 'unit' && cat(m.ctype) && cat(m.ctype).unit !== 'ns';
+const isShip = (m) => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns';
+const leaderPower = (m) => m.loaned || leaderOf(m.id)?.power;
+// the fleet a power's ships sail with (naval.fleet)
+function fleetName(q) {
+  const gv = S.game.game_variables || {};
+  if (!q || ['independent', 'ragusa', 'tunis', 'guanche'].includes(q)) return q;
+  if (!playerOf(q)) {
+    const pl = commanderOf(q); if (!pl) return q;
+    const c = q === 'papacy' ? '' : ((gv.tm_minors || {})[q] || {}).control;
+    q = c && c !== 'muslim' && playerOf(c) ? c : MAIN_POWER[pl];
+  }
+  if (q === 'catalonia' && turnNow() === 1) return 'france';
+  if ((q === 'nasrid' || q === 'morisco') && gv.nasrids_surrender) return 'north_africa';
+  return { castile: 'spain', aragon: 'spain', beltranejos: 'portugal', ottoman: 'north_africa' }[q] || q;
+}
+// the pieces of these powers in a place, by class: { units: [{cls, n}], leaders: [ids] }
+function forceAt(space, powers, naval = false) {
+  const here = S.markers.filter(m => m.space === space), units = {};
+  here.filter(m => (naval ? isShip(m) : isLand(m)) && powers.includes(unitPower(m)))
+    .forEach(m => { const c = clsOf(m); units[c] = (units[c] || 0) + (Number(m.v) || 0); });
+  const fl = naval ? new Set(powers.map(fleetName)) : null;
+  const leaders = here.filter(m => m.kind === 'leader' && !!leaderOf(m.id)?.naval === naval
+    && (naval ? fl.has(fleetName(leaderPower(m))) : powers.includes(leaderPower(m)))).map(m => m.id);
+  return { units: Object.entries(units).map(([cls, n]) => ({ cls, n })), leaders };
+}
+const forceOf = (picks) => ({ units: (picks || []).filter(p => p.cls).map(p => ({ cls: p.cls, n: p.n })),
+  leaders: (picks || []).filter(p => p.item?.kind === 'leader').map(p => p.item.id) });
+// how a side's units count in a land battle (battle._kind, battle.forces)
+function tally(f, space) {
+  const bencomo = S.markers.some(m => m.kind === 'leader' && m.id === 'bencomo' && m.space === space), t = { reg: 0, mil: 0, cav: 0, art: 0 };
+  f.units.forEach(({ cls, n }) => {
+    const { power, unit, face } = clsParts(cls);
+    t[power === 'tribal' ? 'mil' : unit === 'cav' ? 'cav' : unit === 'art' ? 'art' : face === 'M' || (power === 'guanche' && !bencomo) ? 'mil' : 'reg'] += n;
+  });
+  return t;
+}
+function bestLeader(ids) {
+  return (ids || []).map(id => ({ id, br: leaderOf(id)?.battle || 0 })).sort((a, b) => b.br - a.br)[0] || { id: null, br: 0 };
+}
+// the dice a side rolls and where they come from: [[number, text]…]; text null when nothing adds
+function landDice(st, side, f, foe, bt) {
+  const t = tally(f, st.to), L = bestLeader(f.leaders), mine = bt.cards?.[side] || [], theirs = bt.cards?.[side === 'att' ? 'def' : 'att'] || [], out = [];
+  if (st.kind === 'assault') {
+    const inf = t.reg + t.mil, art = Math.min(t.art, inf);
+    if (side === 'att') {
+      const defended = foe.units.length > 0;
+      out.push([defended ? Math.ceil(inf / 2) : inf, defended ? 'infantry (half, rounded up)' : 'infantry units']);
+      if (art) out.push([defended ? art : 2 * art, 'siege artillery']);
+      if (L.br) out.push([L.br, leaderOf(L.id).name]);
+      if (mine.includes('TM-042')) out.push([2 + (f.leaders.includes('gran_capitan') ? 1 : 0), ENG_CARD['TM-042']]);
+      if (bt.immediate === 'TM-052') out.push([1, ENG_CARD['TM-052']]);
+    } else {
+      out.push([inf, 'infantry units']);
+      if (L.br) out.push([L.br, leaderOf(L.id).name]);
+      out.push([1, 'as the defender']);
+      if (mine.includes('TM-042')) out.push([2 + (f.leaders.includes('gran_capitan') ? 1 : 0), ENG_CARD['TM-042']]);
+      if (mine.includes('TM-044')) out.push([inf, ENG_CARD['TM-044']]);
+    }
+    return out;
+  }
+  const units = t.reg + t.mil + t.cav;
+  out.push([units, units === 1 ? 'unit that fights' : 'units that fight']);
+  if (L.br) out.push([L.br, leaderOf(L.id).name]);
+  if (side === 'def' && !st.foreign_war) { out.push([1, 'as the defender']); if (bt.strategic) out.push([1, 'strategic space']); }
+  if (bt.charge?.[side] && !theirs.includes('TM-042') && t.cav) out.push([chargeDice(t.cav), 'cavalry charge']);
+  if (mine.includes('TM-042')) out.push([3 + (f.leaders.includes('gran_capitan') ? 1 : 0), ENG_CARD['TM-042']]);
+  if (mine.includes('TM-043') && side === 'att') out.push([st.mover === 'muslim' && t.cav ? 6 : 4, ENG_CARD['TM-043']]);
+  if (mine.includes('TM-044') && side === 'def') out.push([Math.ceil(units / 2), ENG_CARD['TM-044']]);
+  return out;
+}
+function navalDice(st, side, f, fight) {
+  const c = f.units.reduce((t, u) => { t[clsParts(u.cls).face === 'C' ? 1 : 0] += u.n; return t; }, [0, 0]), L = bestLeader(f.leaders), out = [];
+  if (c[0]) out.push([2 * c[0], 'squadrons (two each)']);
+  if (c[1]) out.push([c[1], 'corsairs (one each)']);
+  if (L.br) out.push([L.br, leaderOf(L.id).name]);
+  const arq = (fight.cards?.[side] || []).filter(x => x === 'TM-042').length;
+  if (arq) out.push([3 * arq, ENG_CARD['TM-042']]);
+  if (fight.extra?.[side]) out.push([fight.extra[side], 'from cards']);
+  if (side === 'def' && spaceOf(st.to)) out.push([st.to === 'ragusa' ? 2 : 1, 'in port']);
+  return out;
+}
+// both sides of the fight as they stand: { att, def }, each { player, name, powers, units, leaders, dice, roll, … }
+function fightSides(st) {
+  const who = (p) => PLAYER_LABEL[p] || (p ? powerName(p) : '');
+  const names = (ps) => [...new Set(ps)].map(who).filter(Boolean).join(' + ');
+  const att = { role: 'Attacker', name: who(st.mover), powers: st.powers || [], units: [], leaders: [] }, def = { role: 'Defender', name: '', powers: [], units: [], leaders: [] };
+  const pack = (side, f) => Object.assign(side, { units: f.units, leaders: f.leaders });
+  if (['piracy', 'ocean_piracy', 'nao_cargo'].includes(st.kind)) {
+    att.role = st.kind === 'nao_cargo' ? 'Nao' : 'Pirate'; def.role = 'Target';
+    if (st.kind === 'piracy') {
+      const fl = st.power ? fleetName(st.power) : null;
+      const ps = [...new Set(S.markers.filter(m => m.space === st.to && isShip(m) && commanderOf(unitPower(m)) === st.mover && (!fl || fleetName(unitPower(m)) === fl)).map(unitPower))];
+      pack(att, forceAt(st.to, ps, true));
+    } else {
+      const m = S.markers.find(x => x.kind === 'nao' && x.id === st.nao);
+      const n = naoOf(st.nao);
+      att.lines = n ? [`Nao: crew ${n.crew}, piracy ${n.piracy}`] : []; if (m?.damaged) att.notes = ['damaged'];
+    }
+    def.name = who(st.target_player || st.target);
+    if (st.target && st.target !== (st.target_player || st.target)) def.lines = [powerName(st.target)];
+    if (st.defence) { def.roll = { dice: st.defence.dice, hits: st.defence.hits };
+      const F = st.defence.from || {}; def.dice = [[F.in_zone, 'ships in the zone (two each)'], [F.ships, 'squadrons nearby'], [F.fortresses, 'fortresses nearby'], [F.order, 'Military Orders']].filter(x => x[0]); }
+    if (st.roll) { att.roll = { dice: st.roll.dice, hits: st.roll.hits };
+      if (st.roll.base != null) att.dice = [[st.roll.base, 'for the piracy'], [st.roll.rating, 'naval leader']].filter(x => x[0]); }
+    return { att, def: st.target ? def : null };
+  }
+  if (st.kind === 'naval') {
+    const F = st.fight;
+    if (F) {
+      pack(att, forceAt(st.to, F.att_powers || st.powers || [], true)); pack(def, forceAt(st.to, F.def_powers || [F.def_power], true));
+      def.name = who(F.def_player); def.powers = F.def_powers || [];
+      const r = F.roll || {};
+      ['att', 'def'].forEach(k => { const x = k === 'att' ? att : def;
+        x.cards = F.cards?.[k] || [];
+        if (r[k]) x.roll = { dice: r[k].dice, hits: r[k].hits, more: r[k].more };
+        else x.dice = navalDice(st, k, x, F);
+        if (F.winner) x.won = F.winner === k;
+        const p = F.plan?.[k]; if (p && (p.ks || p.kc)) x.loses = [p.ks ? unitWords('spain|ns|S', p.ks) : '', p.kc ? unitWords('spain|ns|C', p.kc) : ''].filter(Boolean); });
+    } else {
+      const stacks = st.stacks?.length ? st.stacks.filter(x => x.to === st.to).flatMap(x => x.picks || []) : st.picks;
+      pack(att, forceOf(stacks));
+      const ps = [...new Set(S.markers.filter(m => m.space === st.to && isShip(m) && commanderOf(unitPower(m)) !== st.mover).map(unitPower))];
+      const f = forceAt(st.to, ps, true); pack(def, f); def.role = 'Ships there'; def.powers = ps;
+      def.name = names(ps.map(p => commanderOf(p) || p)) || '';
+      if (!f.units.length) def.lines = ['no enemy ships'];
+    }
+    return { att, def };
+  }
+  const bt = st.battle;
+  if (bt) {
+    att.name = who(bt.att?.player) || att.name; att.powers = bt.att?.powers || att.powers; def.powers = bt.def?.powers || [];
+    def.name = names((bt.def?.players || []).length ? bt.def.players : def.powers);
+    if (st.maximilian) att.name = 'Maximilian';
+    const all = forceAt(st.to, att.powers);
+    if (st.kind === 'assault' || st.step === 'b_relief_ask') {     // only the formation chosen, as many as are left
+      const f = forceOf(st.picks), left = Object.fromEntries(all.units.map(u => [u.cls, u.n]));
+      pack(att, { units: f.units.map(u => ({ cls: u.cls, n: Math.min(u.n, left[u.cls] || 0) })).filter(u => u.n), leaders: f.leaders.filter(l => all.leaders.includes(l)) });
+    } else pack(att, all);
+    pack(def, forceAt(st.to, def.powers));
+    const r = bt.roll || {}, lose = { att: 0, def: 0 };
+    (st.loss_queue || []).forEach(x => { if (x.side in lose) lose[x.side] += Number(x.n) || 0; });
+    ['att', 'def'].forEach(k => { const x = k === 'att' ? att : def, o = k === 'att' ? def : att;
+      x.cards = bt.cards?.[k] || [];
+      if (r[k]) { const di = r.dice_info?.[k] || {}; x.roll = { dice: r[k].dice, hits: r[k].hits, src: di.src ?? r[k].src ?? 0, min: di.min || 5 }; }
+      else if (!bt.winner) {
+        x.dice = landDice(st, k, x, o, bt);
+        const cav = tally(x, st.to).cav, asked = k === 'att' ? ['b_relief_ask', 'b_resp', 'b_charge_att'] : ['b_relief_ask', 'b_resp', 'b_charge_att', 'b_charge_def'];
+        if (st.kind !== 'assault' && cav && !bt.charge?.[k] && asked.includes(st.step)) x.maybe = chargeDice(cav);
+      }
+      if (bt.winner && r[k]) x.won = bt.winner === k;
+      if (lose[k]) x.loses = lose[k] === 1 ? ['1 unit'] : [`${lose[k]} units`]; });
+  } else {
+    pack(att, forceOf(st.picks));
+    if (st.maximilian) att.name = 'Maximilian';
+    const av = (st.avoiders || []).flatMap(a => a.powers || []);
+    const ps = av.length ? av : [...new Set(S.markers.filter(m => m.space === st.to && (isLand(m) || (m.kind === 'leader' && !leaderOf(m.id)?.naval))).map(m => m.kind === 'unit' ? unitPower(m) : leaderPower(m)))]
+      .filter(q => !(st.powers || []).includes(q) && commanderOf(q) !== st.mover);
+    pack(def, forceAt(st.to, ps)); def.powers = ps; def.name = names(ps.map(p => commanderOf(p) || p));
+    if (!av.length) def.role = 'In the space';
+    if (['avoid', 'organized'].includes(st.step) && av.length && def.units.length) {
+      const b0 = { strategic: typeNow(spaceOf(st.to) || {}) === 'strategic' && ps.some(q => commanderOf(q) && commanderOf(q) === commanderOf(controllerOf(st.to))) };
+      att.dice = landDice(st, 'att', att, def, b0); def.dice = landDice(st, 'def', def, att, b0);
+      att.ifFight = def.ifFight = true;
+    }
+    if (!def.units.length && !def.leaders.length) def.lines = ['nobody'];
+  }
+  return { att, def };
+}
+// the dice drawn, those that hit marked: 5 and 6 (only 6 against Favorable Terrain), and as many 4s as the rules let hit
+function rollHtml(r) {
+  const min = r.min || 5; let fours = min === 6 ? 0 : (r.src >= 2 ? 1 : 0) + (r.src >= 4 ? 1 : 0);
+  const dice = (r.dice || []).map(v => ({ v, hit: v >= min || (v === 4 && fours-- > 0) })).sort((a, b) => b.hit - a.hit || b.v - a.v);
+  return `<div class="tmb-dice">${dice.map(d => dieHtml(d.v, d.hit ? 'hit' : 'miss')).join('')}${r.more ? `<span class="tmb-note">+${r.more} Admiralty</span>` : ''}</div>
+    <div class="tmb-hits">${r.hits === 1 ? `<b>${r.hits}</b> hit` : `<b>${r.hits}</b> hits`}</div>`;
+}
+function sideHtml(x, cls) {
+  const dice = (x.dice || []).filter(d => d[0]), n = dice.reduce((t, d) => t + d[0], 0);
+  const color = S.def.powers[(x.units[0] && clsParts(x.units[0].cls).power) || x.powers[0]]?.color || 'var(--line-strong)';
+  return `<section class="tmb-side ${cls}${x.won === true ? ' won' : ''}" style="--side:${color}">
+    <div class="tmb-role"><div>${ESC(x.role)}</div>${x.won === true ? '<div class="tmb-won">wins</div>' : ''}</div>
+    <div class="tmb-name">${ESC(x.name || '')}</div>
+    <ul class="tmb-force">${x.units.map(u => `<li>${unitName(u.cls, u.n)}</li>`).join('')}
+      ${x.leaders.map(id => `<li class="tmb-leader">${ctrImg({ kind: 'leader', id }, 30)}<span>${ESC(leaderOf(id)?.name || id)}</span>${leaderOf(id)?.battle != null ? `<span class="tmb-br" title="Battle Rating">★${leaderOf(id).battle}</span>` : ''}</li>`).join('')}
+      ${(x.lines || []).map(t => `<li>${ESC(t)}</li>`).join('')}${(x.notes || []).map(t => `<li class="tmb-note">${ESC(t)}</li>`).join('')}</ul>
+    ${(x.cards || []).length ? `<div class="tmb-cards">${x.cards.map(c => `<div class="tmb-card" data-tmcard="${c}">${ESC(ENG_CARD[c] || c)}</div>`).join('')}</div>` : ''}
+    ${x.roll ? rollHtml(x.roll) : ''}
+    ${!x.roll && dice.length ? `<div class="tmb-count"><div class="tmb-n">${n}</div><div>${x.ifFight ? 'dice if you fight now' : n === 1 ? 'die' : 'dice'}</div></div>` : ''}
+    ${dice.length ? `<ul class="tmb-from">${dice.map(([k, t]) => `<li><b>${k}</b><div>${ESC(t)}</div></li>`).join('')}${x.maybe ? `<li class="tmb-maybe"><b>+${x.maybe}</b><div>if the cavalry charges</div></li>` : ''}</ul>` : ''}
+    ${x.loses ? `<div class="tmb-loses"><div>Loses</div>${x.loses.map(t => `<div><b>${ESC(t)}</b></div>`).join('')}</div>` : ''}
+  </section>`;
+}
+// what is asked now, as one question anybody at the table understands
+function fightQuestion(st, pend) {
+  const to = ESC(placeName(st.to)), n = pend.n, sp = ESC(placeName(pend.space));
+  const card = pend.card && !/^[a-z]/.test(pend.card) ? ESC(pend.card) : '';
+  switch (st.step) {
+    case 'rains': return 'Does anyone play Torrential Rains against this move?';
+    case 'intercept': return `Do the units in ${sp} try to intercept before the enemy enters?`;
+    case 'ambush': return 'The interception failed. Does anyone play Ambush?';
+    case 'losses': return n === 1 ? 'The Plague takes a unit of those that intercept. Which one?' : `The Plague takes ${n} units of those that intercept. Which ones?`;
+    case 'avoid': return `Fight in ${to}, or try to avoid the battle?`;
+    case 'organized': return 'They could not avoid the battle. Does anyone play Organized Retreat?';
+    case 'pursuit': return 'They avoided the battle. Does the attacker play Cavalry Pursuit?';
+    case 'withdraw_ask': return `Withdraw inside the walls of ${to}, or fight outside?`;
+    case 'after_withdraw': return 'The defenders are inside the walls. Go back, or move on?';
+    case 'b_relief_ask': return 'Which of the besieged come out to fight?';
+    case 'm_refuge': return 'Take refuge inside the walls, or fight in the field?';
+    case 'b_resp': case 'a_resp': return 'Before the dice: does anyone play Nobles Return Home or Mercenary Militias?';
+    case 'b_charge_att': return "Does the attacker's cavalry charge?";
+    case 'b_charge_def': return "Does the defender's cavalry charge?";
+    case 'b_catt': case 'a_catt': case 'n_catt': return 'Does the attacker play a Combat card?';
+    case 'b_cdef': case 'a_cdef': case 'n_cdef': return 'Does the defender play a Combat card?';
+    case 'b_cancel': case 'a_cancel': case 'n_cancel': return card ? `${card} was played. Does anyone cancel it?` : 'A Combat card was played. Does anyone cancel it?';
+    case 'b_after': return 'The dice are on the table. Does either side play Leadership?';
+    case 'a_after': return 'The dice are on the table. Does anyone play a card before the losses?';
+    case 'n_after': return 'The dice are on the table. Does anyone play Admiralty?';
+    case 'n_adm_before': return 'Before the dice: does anyone play Admiralty for the Nasrids?';
+    case 'b_losses': case 'a_losses': return n === 1 ? 'Which unit is lost?' : `Which ${n} units are lost?`;
+    case 'n_losses': case 'p_losses': return n === 1 ? 'Which squadron is lost?' : `Which ${n} squadrons are lost?`;
+    case 'b_pursuit': return 'The battle is won. Does the winner play Cavalry Pursuit?';
+    case 'b_retreat_ask': case 'n_retreat': return 'Where does the beaten side retreat?';
+    case 'b_break_ask': return 'The siege is broken. Where does the besieger go?';
+    case 'a_rains': return 'Does anyone play Torrential Rains? It would stop the assault.';
+    case 'p_rains': case 'x_rains': return 'Does anyone play Torrential Rains? It would stop the piracy.';
+    case 'a_control': return `${to} has fallen. Which power takes control?`;
+    case 'a_sack': return `${to} has fallen. Does the attacker play Sack?`;
+    case 'n_gather': return 'Have all the ships of this Naval Move been moved?';
+    case 'n_place': return 'There are several naval combats. Where is the first?';
+    case 'n_rains': return 'Does anyone play Torrential Rains against this Naval Move?';
+    case 'n_intercept': return `Do the ships in ${sp} try to intercept?`;
+    case 'n_fog_i': return 'The interception succeeded. Does anyone play Sea Fog?';
+    case 'n_avoid': return 'Fight at sea, or try to avoid the battle?';
+    case 'n_fog_a': return 'They could not avoid the battle. Does anyone play Sea Fog?';
+    case 'n_order': return 'There are several enemies. Which one is fought first?';
+    case 'p_awards': case 'x_awards': return n === 1 ? 'The pirates scored a hit. What do they take?' : `The pirates scored ${n} hits. What do they take?`;
+    case 'x_keep': return 'The Nao carries more than it can hold. What does it keep?';
+    case 'x_home': return 'Does the Nao return home now?';
+    default: return ESC(ENG_STEP[st.step] || st.step);
+  }
+}
+// the title: who does what, where (the place is a button: it shows it on the map)
+function fightTitle(st) {
+  const who = ESC(PLAYER_LABEL[st.mover] || st.mover), at = (id) => `<button type="button" class="tmb-place" data-tmb-focus="${ESC(id)}" title="Show it on the map">${ESC(placeName(id))}</button>`;
+  const M = st.maximilian;
+  const [icon, kind, what] = st.kind === 'ocean_piracy' ? ['☠', 'Nao piracy', `<b>${who}</b> raids <b>${ESC(PLAYER_LABEL[st.target] || st.target)}</b> in`]
+    : st.kind === 'piracy' ? ['☠', 'Piracy', `<b>${who}</b> raids <b>${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}</b> in`]
+    : st.kind === 'nao_cargo' ? ['⚓', 'Cargo of a Nao', `A damaged Nao of <b>${who}</b> in`]
+    : st.kind === 'naval' ? ['⚓', st.fight ? 'Naval combat' : 'Naval move', st.outbreak ? 'War has broken out (9.4): the fleets meet in' : `<b>${who}</b> sails to`]
+    : st.kind === 'assault' ? ['🏰', 'Assault', `<b>${who}</b> assaults`]
+    : st.kind === 'foreign_war' ? ['⚔', 'Foreign War', `<b>${who}</b> fights the`]
+    : M ? ['⚔', 'Field battle', M.mode === 'reconquer' ? 'Maximilian attacks the French in' : 'Maximilian relieves from the French siege']
+    : ['⚔', st.battle ? 'Field battle' : 'Move against the enemy', `<b>${who}</b> attacks`];
+  const from = st.from && st.from !== st.to && !st.outbreak && !M && ![ 'piracy', 'ocean_piracy', 'nao_cargo', 'foreign_war'].includes(st.kind);
+  // what kind of place it is, and who besieges it, for a fight on land
+  const sp = spaceOf(st.to), tags = [];
+  if (sp && st.kind !== 'foreign_war') {
+    const t = { key: 'Key', fortified: 'Fortified space', strategic: 'Strategic space' }[typeNow(sp)]; if (t) tags.push(t);
+    if (S.markers.some(m => m.kind === 'status' && m.type === 'fortress' && m.space === st.to)) tags.push('Fortress');
+    const by = [...new Set(siegeList().filter(([s]) => s === st.to).map(([, x]) => PLAYER_LABEL[x.besieger] || x.besieger))]; if (by.length) tags.push(`Besieged by ${by.map(ESC).join(' + ')}`);
+  }
+  return `<div class="tmb-kind"><span aria-hidden="true">${icon}</span><div>${kind}</div>${RULE_OF[st.step] ? `<div class="tmb-rule" title="${ESC(ENG_STEP[st.step] || '')}">§ ${RULE_OF[st.step]}</div>` : ''}</div>
+    <div class="tmb-title"><span>${what}</span> ${at(st.to)}</div>
+    ${from || tags.length ? `<div class="tmb-route">${from ? `<div>coming from</div><div>${at(st.from)}</div>` : ''}${tags.map(t => `<div class="tmb-tag">${t}</div>`).join('')}</div>` : ''}`;
+}
+function stagesHtml(st) {
+  const list = STAGES[st.kind === 'naval' ? 'naval' : st.kind === 'assault' ? 'assault' : st.kind && !['foreign_war', 'maximilian'].includes(st.kind) ? '' : 'land'], k = STAGE_OF[st.step];
+  return !list || k == null || st.kind === 'foreign_war' || st.kind === 'maximilian' || st.outbreak ? '' : `<ol class="tmb-stages">${list.map((t, i) => `<li class="${i < k ? 'done' : i === k ? 'now' : ''}"${i === k ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`;
+}
+// 13.2, 13.3, 16.1: two dice plus the best leader who goes, +1 or −1 on land for more or fewer cavalry than the enemy; 9 or more
+function oddsHtml(st, ask, picks) {
+  const naval = ask[0] === 'n', units = (picks || []).filter(p => p.cls), imp = (S.game.game_variables || {}).tm_impulse || {}, cav = (ps) => ps.filter(p => p.cls && clsParts(p.cls).unit === 'cav').reduce((t, p) => t + p.n, 0);
+  let ids = (picks || []).filter(p => p.item?.kind === 'leader').map(p => p.item.id), avoiding = ask === 'avoid' || ask === 'n_avoid';
+  if (ask === 'n_avoid') {                                         // all the ships there go, with their leaders
+    const a = (st.avoiders || [])[st.ai], ps = st.pending?.powers || a?.powers || [...new Set(S.markers.filter(m => m.space === st.to && isShip(m) && commanderOf(unitPower(m)) === (a?.player || a)).map(unitPower))];
+    ids = forceAt(st.to, ps, true).leaders;
+  } else if (!units.length && !(ask === 'avoid' && ids.length)) return '<span class="tmb-note">Choose who goes to see the odds.</span>';
+  if (ask === 'avoid' && imp.turn === st.turn) {                    // 13.3: those that all lost a battle earlier in this impulse
+    const lost = (imp.lost || []).filter(x => x.n === imp.n && x.space === st.to && (x.powers || []).some(q => (st.pending?.powers || []).includes(q))).reduce((t, x) => t + (Number(x.units) || 0), 0);
+    const k = units.reduce((t, p) => t + p.n, 0);
+    if (k && k <= lost) return '<div class="tmb-pct">100%</div><div>No roll: these units lost a battle earlier in this impulse.</div>';
+  }
+  const L = bestLeader(ids), mine = cav(units), theirs = cav(st.picks || []), c = naval ? 0 : Math.sign(mine - theirs), need = 9 - L.br - c;
+  let ways = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= need) ways++;
+  return `<div class="tmb-pct">${Math.round(ways / 36 * 100)}%</div><div>${avoiding ? 'to avoid it' : 'to intercept'}</div>
+    <div class="tmb-note">two dice, 9 or more</div>${L.br ? `<div class="tmb-note">+${L.br} ${ESC(leaderOf(L.id).name)}</div>` : ''}${c > 0 ? '<div class="tmb-note">+1 more cavalry</div>' : c < 0 ? '<div class="tmb-note">−1 less cavalry</div>' : ''}`;
+}
+let _tmbOpen = {};   // the folds of the battle panel the reader opened, kept while the page redraws itself
 function renderEngage() {
   const box = askPanel('tm-engage', 'tm-engage');
   if (!box) return;
@@ -2393,130 +2735,160 @@ function renderEngage() {
   const onlyCard = !waiting.includes(me) && !!(st.hidden_wait && _engMine && _engMine.may_play) && PLAYERS.includes(me);
   const answerFor = waiting.includes(me) || onlyCard ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : st.kind === 'nao_cargo' ? '⛵' : '⚔'} <span>${ESC(PLAYER_LABEL[st.mover] || st.mover)}:</span> <span>${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'nao_cargo' ? `a damaged Nao in ${ESC(placeName(st.to))}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : st.kind === 'foreign_war' ? `fights the ${ESC(placeName(st.to))} (20.9: no extra defender dice, no retreat)` : st.kind === 'maximilian' ? ((st.maximilian || {}).mode === 'reconquer' ? `for Maximilian, attacking French-held ${ESC(placeName(st.to))} (20.7)` : `for Maximilian, relieving ${ESC(placeName(st.to))} from the French siege (20.7)`) : st.outbreak ? `naval battle in ${ESC(placeName(st.to))}, war has broken out (9.4)` : `<span>${ESC(placeName(st.from))}</span> → <span>${ESC(placeName(st.to))}</span>`}</span></strong>
-    <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
-      ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
-      : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
-    <span class="tm-acts">${cfgBtn}${mod && !ro ? ` <button class="btn-ghost btn-sm" data-eng="close" title="Close the sequence; the map stays as it is">Close (moderator)</button>` : ''}</span></div>`;
+  const sides = fightSides(st), label = (p) => ESC(PLAYER_LABEL[p] || p);
+  const mine = answerFor === me && !ro;
+  const btns = (...xs) => `<div class="tmb-btns">${xs.filter(Boolean).join(' ')}</div>`;
+  const act = (cls, a, text, extra = '') => `<button class="btn-${cls}" data-eng="${a}"${extra}>${text}</button>`;
+  const destSel = (list, title, none = '') => `<label class="tmb-field"><span>${title}</span> <select id="tm-eng-dest">${(list || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || (none ? `<option value="">${none}</option>` : '')}</select></label>`;
+  const counter = (n) => `<div class="tmb-tally" data-tally="${n}"></div>`;
   let ctl = '';
   if (answerFor && !ro) {
-    let who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
     // a player in a card window: only the cards of it he holds and that are in play this turn (the server
     // says which, privately); the moderator answering for someone sees them all
     const cards = st.hidden_wait && answerFor === me && Array.isArray(_engMine.cards) ? _engMine.cards : (pend.cards || ENG_WINDOW_CARD[st.step]);
     if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
          'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains', 'x_rains'].includes(st.step)) {
-      if (onlyCard) who += ` <span class="text-xs">You are not asked in this window (Response cards management), but you may still play your card while it is open:</span>`;
-      ctl = `${who}<span class="tm-acts">${onlyCard ? '' : '<button class="btn-secondary btn-sm" data-eng="pass">Pass</button>'}
-        ${(cards || []).map(c => `<button class="btn-primary btn-sm" data-eng="card" data-nid="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`).join(' ')}</span>`;
-      if (st.step === 'n_after') ctl += `<div class="text-xs">Admiralty: 5 more dice for <label><input type="radio" name="tm-adm" value="att" checked> the attacker</label> <label><input type="radio" name="tm-adm" value="def"> the defender</label></div>`;
-      if ((st.step === 'b_after' || st.step === 'a_after') && (cards || []).includes('TM-051')) ctl += `<div class="text-xs">Leadership: <label><input type="radio" name="tm-lead" value="reroll" checked> reroll the dice that missed (hit on 5-6)</label>
-        <label><input type="radio" name="tm-lead" value="leader"> add a leader's Battle Rating + 1 hits (he leaves the game):</label>
-        <select id="tm-lead-id">${S.markers.filter(m => m.kind === 'leader' && m.space === st.to).map(m => `<option value="${m.id}">${ESC(leaderOf(m.id)?.name || m.id)}</option>`).join('')}</select></div>`;
-      if ((st.step === 'b_resp' || st.step === 'a_resp') && (cards || []).length) ctl += respForm(st, cards, answerFor);
+      const formed = st.step === 'b_resp' || st.step === 'a_resp' ? ['TM-053', 'TM-061'] : [];      // these two are played from their own form
+      if (onlyCard) ctl += `<div class="tmb-note">You are not asked in this window (Response cards management), but you may still play your card while it is open.</div>`;
+      if (st.step === 'n_after') ctl += `<div class="tmb-form"><strong>Admiralty: 5 more dice</strong> <label class="tmb-radio"><input type="radio" name="tm-adm" value="att" checked> <span>for the attacker</span></label> <label class="tmb-radio"><input type="radio" name="tm-adm" value="def"> <span>for the defender</span></label></div>`;
+      if ((st.step === 'b_after' || st.step === 'a_after') && (cards || []).includes('TM-051')) ctl += `<div class="tmb-form"><strong>Leadership</strong> <label class="tmb-radio"><input type="radio" name="tm-lead" value="reroll" checked> <span>Roll again the dice that missed (hit on 5-6)</span></label>
+        <label class="tmb-radio"><input type="radio" name="tm-lead" value="leader"> <span>Add a leader's Battle Rating + 1 hits; the leader leaves the game</span></label>
+        <select id="tm-lead-id" aria-label="Leader">${(st.battle?.att?.player === answerFor ? sides.att : sides.def).leaders.map(id => `<option value="${id}">${ESC(leaderOf(id)?.name || id)}</option>`).join('')}</select></div>`;      // his own side's
+      if (formed.length && (cards || []).length) ctl += respForm(st, cards, answerFor);
+      const plays = (cards || []).filter(c => !formed.includes(c)).map(c => `<button class="btn-primary" data-eng="card" data-nid="${c}" data-tmcard="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`);
+      if (mine && !onlyCard && !(cards || []).length) ctl += '<div class="tmb-note">You hold no card for this.</div>';
+      ctl += btns(...plays, onlyCard ? '' : act((cards || []).length ? 'secondary' : 'primary', 'pass', 'Pass'));
     } else if (ask === 'intercept') {
       // more than one formation there (5.1): nothing chosen beforehand, and why
-      ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng', !pend.too_many)}</div>
-        ${pend.too_many ? `<div class="text-xs">Choose who goes. All together they are not one formation: ${ESC(pend.too_many)}</div>` : ''}
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="intercept">Try to intercept (2D6 + leader, 9+)</button> <button class="btn-secondary btn-sm" data-eng="decline">Do not intercept</button></span>`;
+      ctl = `<div class="tmb-lbl">Who goes from ${ESC(placeName(pend.space))}</div>${picksEditor(pend.avail, 'eng', !pend.too_many)}
+        ${pend.too_many ? `<div class="tmb-note">All together they are not one formation: ${ESC(pend.too_many)}</div>` : ''}
+        <div class="tmb-odds" data-odds></div>${btns(act('primary', 'intercept', 'Try to intercept'), act('secondary', 'decline', 'Do not intercept'))}`;
     } else if (ask === 'avoid') {
-      ctl = `${who}<div class="text-xs">${picksEditor(pend.avail, 'eng')} → <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select></div>
-        <span class="tm-acts">${(pend.destinations || []).length ? '<button class="btn-primary btn-sm" data-eng="avoid">Try to avoid battle (2D6 + leader, 9+)</button>' : '<span class="text-muted text-xs">no legal space to go</span>'} <button class="btn-secondary btn-sm" data-eng="decline">Stay</button></span>`;
+      const can = (pend.destinations || []).length;
+      ctl = can ? `<div class="tmb-lbl">Who leaves</div>${picksEditor(pend.avail, 'eng')}${destSel(pend.destinations, 'They go to')}<div class="tmb-odds" data-odds></div>`
+        : '<div class="tmb-note">There is no legal space to go to.</div>';
+      ctl += btns(can ? act('primary', 'avoid', 'Try to avoid the battle') : '', act(can ? 'secondary' : 'primary', 'decline', 'Stay and fight'));
     } else if (ask === 'withdraw') {
-      ctl = `${who}<span class="tm-acts"><button class="btn-primary btn-sm" data-eng="withdraw">Withdraw inside (all ${pend.units})</button> <button class="btn-secondary btn-sm" data-eng="stay">Stay and fight</button></span>`;
+      ctl = `<div class="tmb-note">Inside nobody rolls dice now, but the enemy may lay siege.</div>${btns(act('primary', 'withdraw', pend.units === 1 ? 'Withdraw inside with the unit' : `Withdraw inside with all ${pend.units} units`), act('secondary', 'stay', 'Stay and fight'))}`;
     } else if (ask === 'after_withdraw') {
       // the server's list; a sequence opened before it was sent: every neighbour, and the server checks
       const onward = pend.onward || S.def.edges.filter(e => e.a === st.to || e.b === st.to).map(e => ({ to: e.a === st.to ? e.b : e.a }));
-      ctl = `${who}<span class="text-xs">${pend.inside} inside, your ${pend.outside} outside: not enough for a siege.</span>
-        <span class="tm-acts">${pend.back === false
-          ? `<button class="btn-danger btn-sm" data-eng="back" title="14.1: a retreat only to a space you or an ally control, free of enemies, unrest and Plague, and never by sea">No legal way back: lose the formation</button>`
-          : `<button class="btn-primary btn-sm" data-eng="back">Go back to ${ESC(placeName(st.from))}</button>`}</span>
-        ${onward.length ? `<span class="tm-acts"><select id="tm-eng-dest">${onward.map(x => `<option value="${x.to}">${ESC(placeName(x.to))}${x.cost != null ? ` (${x.cost} CP)` : ''}</option>`).join('')}</select>
-          <button class="btn-secondary btn-sm" data-eng="on">Move on there</button></span>` : '<span class="text-muted text-xs">no space to move on to</span>'}`;
+      ctl = `<div class="tmb-note">${pend.inside} inside, ${pend.outside} of yours outside: not enough for a siege.</div>
+        ${pend.back === false ? '' : btns(act('primary', 'back', `Go back to ${ESC(placeName(st.from))}`))}
+        ${onward.length ? `<label class="tmb-field"><span>Or move on to</span> <select id="tm-eng-dest">${onward.map(x => `<option value="${x.to}">${ESC(placeName(x.to))}${x.cost != null ? ` (${x.cost} CP)` : ''}</option>`).join('')}</select></label>
+          ${btns(act('secondary', 'on', 'Move on there'))}` : '<div class="tmb-note">There is no space to move on to.</div>'}
+        ${pend.back === false ? btns(act('danger', 'back', 'No legal way back: lose the formation', ' title="14.1: a retreat only to a space you or an ally control, free of enemies, unrest and Plague, and never by sea"')) : ''}`;
     } else if (ask === 'control') {
-      ctl = `${who}<span class="text-xs">Units of more than one of your powers took ${ESC(placeName(st.to))}: choose which gains control.</span>
-        <span class="tm-acts">${(pend.powers || []).map(x => `<button class="btn-primary btn-sm" data-eng="control" data-power="${ESC(x.value)}">${ESC(x.label)}</button>`).join(' ')}</span>`;
+      ctl = btns(...(pend.powers || []).map(x => act('primary', 'control', ESC(x.label), ` data-power="${ESC(x.value)}"`)));
     } else if (ask === 'charge') {
-      ctl = `${who}<span class="tm-acts"><button class="btn-primary btn-sm" data-eng="charge">Charge</button> <button class="btn-secondary btn-sm" data-eng="no_charge">No charge</button></span>`;
+      const f = pend.side === 'def' ? sides.def : sides.att, k = chargeDice(tally(f, st.to).cav);
+      ctl = `<div class="tmb-note">${k === 1 ? 'A charge rolls 1 more die, but the first unit lost must then be cavalry.' : `A charge rolls ${k} more dice, but the first unit lost must then be cavalry.`}</div>
+        ${btns(act('primary', 'charge', 'Charge'), act('secondary', 'no_charge', 'No charge'))}`;
     } else if (ask === 'combat') {
       if (st.kind === 'assault' && pend.side === 'def') {
-        const me = S.ctx.faction();
         const cav = {};
         S.markers.filter(m => m.kind === 'unit' && m.space === st.to && cat(m.ctype)?.unit === 'cav' && playerOf(cat(m.ctype)?.power) === me)
           .forEach(m => { const pw = cat(m.ctype).power; cav[pw] = (cav[pw] || 0) + (Number(m.v) || 0); });
-        Object.entries(cav).forEach(([pw, n]) => { who += `<div class="text-xs">🐎 Your ${n} ${ESC(powerName(pw))} cavalry inside roll no dice in the assault: <button class="btn-ghost btn-sm" data-dismount="${ESC(pw)}" data-n="${n}">Dismount them</button> (they become regulars, for good; 15.1 step 4)</div>`; });
+        Object.entries(cav).forEach(([pw, n]) => { ctl += `<div class="tmb-note">🐎 Your ${n} ${ESC(powerName(pw))} cavalry inside roll no dice in the assault: <button class="btn-ghost btn-sm" data-dismount="${ESC(pw)}" data-n="${n}">Dismount them</button> (they become regulars, for good; 15.1 step 4)</div>`; });
       }
       // a player: only the cards he holds (the server says which, in private); the moderator: them all
       const ccs = st.hidden_wait && answerFor === me && Array.isArray(_engMine.cards) ? _engMine.cards : (pend.cards || []);
-      ctl = `${who}<span class="tm-acts">${ccs.length ? '' : '<span class="text-muted text-xs">You hold no Combat card for this.</span>'}<select id="tm-eng-cc"${ccs.length ? '' : ' hidden'}>${ccs.map(c => `<option value="${c}">${ESC(ENG_CARD[c] || c)}</option>`).join('')}</select>
-        ${ccs.length ? '<button class="btn-primary btn-sm" data-eng="combat">Play it</button>' : ''} <button class="btn-secondary btn-sm" data-eng="done">No more Combat cards</button></span>`;
+      ctl += `${ccs.length ? '' : '<div class="tmb-note">You hold no Combat card for this.</div>'}
+        ${btns(...ccs.map(c => `<button class="btn-primary" data-eng="combat" data-nid="${c}" data-tmcard="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`), act(ccs.length ? 'secondary' : 'primary', 'done', 'No more Combat cards'))}`;
     } else if (ask === 'losses') {
       // 14 step 8 / 15.1 step 8, in words, from the server (which refuses any other choice)
-      const rules = (pend.rules || []).length
-        ? `<ul class="tm-loss-rules">${pend.rules.map(r => `<li>${ESC(r)}</li>`).join('')}</ul>`
-        : (pend.first_cav ? '<div>The first loss is a cavalry unit: your side charged.</div>' : '');
-      ctl = `${who}<div class="text-xs"><strong>Choose ${pend.n} unit${pend.n === 1 ? '' : 's'} lost.</strong>${rules}${picksEditor((pend.avail || []).filter(p => p.cls), 'eng', false)}</div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="losses">Take these losses</button></span>`;
+      const avail = (pend.avail || []).filter(p => p.cls);
+      ctl = `${(pend.rules || []).length ? `<ul class="tm-loss-rules">${pend.rules.map(r => `<li>${ESC(r)}</li>`).join('')}</ul>`
+        : (pend.first_cav ? '<div class="tmb-note">The first loss is a cavalry unit: your side charged.</div>' : '')}
+        ${picksEditor(avail, 'eng', false)}${counter(Math.min(pend.n, avail.reduce((t, p) => t + p.n, 0)))}${btns(act('primary', 'losses', 'Take these losses'))}`;
     } else if (ask === 'retreat') {
-      ctl = `${who}<div class="text-xs">${(pend.powers || []).length ? `<div>Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}${pend.relief ? '<div>The relief force lost on equal hits (15.2): choose who goes inside</div>' : ''}${pend.inside_max ? `<div>Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)}</div>` : ''}
-        ${(pend.inside_max || pend.leaders_in) && (pend.avail || []).some(p => p.item) ? `<div>Leaders who go inside (any number, with units or alone): ${picksEditor(pend.avail.filter(p => p.item), 'englead', !(pend.destinations || []).length)}</div>` : ''}
-        <div>the rest to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div></div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
+      ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
+        ${pend.relief ? '<div class="tmb-note">The relief force lost on equal hits (15.2): choose who goes inside.</div>' : ''}
+        ${pend.inside_max ? `<div class="tmb-lbl">Into the fortification (up to ${pend.inside_max})</div>${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)}` : ''}
+        ${(pend.inside_max || pend.leaders_in) && (pend.avail || []).some(p => p.item) ? `<div class="tmb-lbl">Leaders who go inside (any number)</div>${picksEditor(pend.avail.filter(p => p.item), 'englead', !(pend.destinations || []).length)}` : ''}
+        ${destSel(pend.destinations, pend.inside_max ? 'The rest retreat to' : 'Retreat to', '(no legal space: eliminated)')}
+        ${btns(act('primary', 'retreat', 'Retreat'))}`;
     } else if (ask === 'x_keep') {
-      ctl = `${who}<div class="text-xs">The Nao carries ${pend.keep}: choose ${pend.keep === 1 ? 'the resource it keeps' : 'the resources it keeps'}; the rest are discarded. <span id="tm-keep-list">…</span></div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="keep">Keep these</button></span>`;
+      ctl = `<div class="tmb-note">${pend.keep === 1 ? 'It holds 1 resource; the rest are discarded.' : `It holds ${pend.keep} resources; the rest are discarded.`}</div><div class="tmb-picks" id="tm-keep-list">…</div>
+        ${btns(act('primary', 'keep', 'Keep these'))}`;
       S.ctx.api.getStoredLoot(S.game.id, answerFor).then(rows => {     // names: only the pirate sees them
         const el = document.getElementById('tm-keep-list'); if (!el) return;
         el.innerHTML = (pend.ids || []).map(id => { const r = (rows || []).find(x => x.id === id);
-          return `<label class="tm-cb-f"><input type="checkbox" data-keep="${id}"> ${ESC(r?.card?.name || r?.card_name || ('resource #' + id))}</label>`; }).join(' ');
+          return `<label class="tmb-pick"><input type="checkbox" data-keep="${id}"> <span class="tmb-un">${ESC(r?.card?.name || r?.card_name || ('resource #' + id))}</span></label>`; }).join('');
       }).catch(() => {});
     } else if (ask === 'x_home') {
-      ctl = `${who}<span class="text-xs">Its resources to your Warehouse (revealed) and the Nao to the Turn Track, or it stays in the Ocean Zone.</span>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="home">Return home</button> <button class="btn-secondary btn-sm" data-eng="stay">Stay</button></span>`;
+      ctl = `<div class="tmb-note">Its resources go to your Warehouse (revealed) and the Nao to the Turn Track, or it stays in the Ocean Zone.</div>
+        ${btns(act('primary', 'home', 'Return home'), act('secondary', 'stay', 'Stay at sea'))}`;
     } else if (ask === 'p_awards' || ask === 'x_awards') {
-      const caps = pend.caps || {}, NAME = { ship: 'naval units of yours eliminated', card: 'cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed', resource: 'resources from your settlements' };
-      ctl = `${who}<div class="text-xs">${pend.n} hit${pend.n === 1 ? '' : 's'}: divide them as equally as possible among the awards that help the pirate (none a second time until each possible one is given once).
-        ${['ship', 'card', 'resource', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<span class="tm-cb-f tm-stepper"><span>${NAME[a]} (max ${caps[a]})</span> <button type="button" class="tm-step" data-step="-1">−</button><input type="number" inputmode="numeric" min="0" max="${caps[a]}" value="${PICK_DRAFT['aw|' + a] ?? 0}" data-aw="${a}" data-draft="aw|${a}"><button type="button" class="tm-step" data-step="1">+</button></span>`).join(' ')}
-        ${(pend.colonies || []).length ? `<div>Your fortress let you choose the settlements the resources come from: ${pend.colonies.map(c => `<label class="tm-cb-f"><input type="checkbox" data-awc="${c}"> ${ESC(placeName(c))}</label>`).join(' ')}</div>` : ''}
-        ${caps.ship > 0 ? `<div>Which naval units: ${(pend.ships || []).map((x, i) => `<span class="tm-cb-f tm-stepper">${ESC(clsShort(x.cls, x.n))} in ${ESC(placeName(x.space))} <button type="button" class="tm-step" data-step="-1">−</button><input type="number" inputmode="numeric" min="0" max="${x.n}" value="${PICK_DRAFT['aws|' + i] ?? 0}" data-aws="${i}" data-draft="aws|${i}"><button type="button" class="tm-step" data-step="1">+</button></span>`).join(' ')}</div>` : ''}</div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="awards">Give these awards</button></span>`;
+      const caps = pend.caps || {}, NAME = { ship: 'Naval units of yours eliminated', card: 'Cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed', resource: 'Resources from your settlements' };
+      const total = Math.min(pend.n, ['ship', 'card', 'resource', 'vp', 'order'].reduce((t, a) => t + (caps[a] || 0), 0));
+      ctl = `<div class="tmb-note">Share the hits as equally as possible among what the pirate can take: nothing a second time until each has been given once.</div>
+        <div class="tmb-picks">${['ship', 'card', 'resource', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<div class="tmb-pick"><div><div class="tmb-un">${NAME[a]}</div><div class="tmb-pw">(max ${caps[a]})</div></div>${stepper(caps[a], PICK_DRAFT['aw|' + a] ?? 0, `data-aw="${a}" data-draft="aw|${a}"`)}</div>`).join('')}</div>
+        ${counter(total)}
+        ${(pend.colonies || []).length ? `<div class="tmb-lbl">Your fortress lets you choose the settlements that pay</div><div class="tmb-picks">${pend.colonies.map(c => `<label class="tmb-pick"><input type="checkbox" data-awc="${c}"> <span class="tmb-un">${ESC(placeName(c))}</span></label>`).join('')}</div>` : ''}
+        ${caps.ship > 0 ? `<div class="tmb-lbl">Which naval units, if any</div><div class="tmb-picks">${(pend.ships || []).map((x, i) => `<div class="tmb-pick"><div>${unitName(x.cls, x.n)}<div class="tmb-pw">${ESC(placeName(x.space))}</div></div>${stepper(x.n, PICK_DRAFT['aws|' + i] ?? 0, `data-aws="${i}" data-draft="aws|${i}"`)}</div>`).join('')}</div>` : ''}
+        ${btns(act('primary', 'awards', 'Give these'))}`;
     } else if (ask === 'n_intercept') {
-      ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng')}</div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="intercept">Try to intercept (2D6 + naval leader, 9+)</button> <button class="btn-secondary btn-sm" data-eng="decline">Do not intercept</button></span>`;
+      ctl = `<div class="tmb-lbl">Who goes from ${ESC(placeName(pend.space))}</div>${picksEditor(pend.avail, 'eng')}
+        <div class="tmb-odds" data-odds></div>${btns(act('primary', 'intercept', 'Try to intercept'), act('secondary', 'decline', 'Do not intercept'))}`;
     } else if (ask === 'n_avoid') {
-      ctl = `${who}<div class="text-xs">All your ships there, with their leaders → <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select></div>
-        <span class="tm-acts">${(pend.destinations || []).length ? '<button class="btn-primary btn-sm" data-eng="avoid">Try to avoid battle (2D6 + naval leader, 9+)</button>' : '<span class="text-muted text-xs">no place to go</span>'} <button class="btn-secondary btn-sm" data-eng="decline">Stay and fight</button></span>`;
+      const can = (pend.destinations || []).length;
+      ctl = can ? `<div class="tmb-note">All your ships there go, with their leaders.</div>${destSel(pend.destinations, 'They go to')}<div class="tmb-odds" data-odds></div>` : '<div class="tmb-note">There is no place to go to.</div>';
+      ctl += btns(can ? act('primary', 'avoid', 'Try to avoid the battle') : '', act(can ? 'secondary' : 'primary', 'decline', 'Stay and fight'));
     } else if (ask === 'n_gather') {
-      const list = (st.stacks || []).map(x => `${ESC((x.picks || []).filter(p => p.cls).map(p => clsShort(p.cls, p.n)).join(' + '))}: ${ESC(placeName(x.from))} → ${ESC(placeName(x.to))}`).join('; ');
-      ctl = `${who}<div class="text-xs">${list}. All the moves of one Naval Move are made together: move your other ships of the same navy on the map now, at no further CP, and then have it resolved.</div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="resolve">Resolve the Naval Move</button></span>`;
+      ctl = `<ul class="tmb-moves">${(st.stacks || []).map(x => `<li>${(x.picks || []).filter(p => p.cls).map(p => `<div>${unitName(p.cls, p.n)}</div>`).join('')}<div class="tmb-pw">${ESC(placeName(x.from))} → ${ESC(placeName(x.to))}</div></li>`).join('')}</ul>
+        <div class="tmb-note">All the moves of one Naval Move are made together: move your other ships of the same navy on the map now, at no further CP, and then have it resolved.</div>
+        ${btns(act('primary', 'resolve', 'Resolve the Naval Move'))}`;
     } else if (ask === 'n_place') {
-      ctl = `${who}<span class="tm-acts"><select id="tm-eng-place">${(pend.options || []).map(x => `<option value="${x.to}">${ESC(placeName(x.to))} (${(x.against || []).map(q => ESC(powerName(q))).join(', ')})</option>`).join('')}</select>
-        <button class="btn-primary btn-sm" data-eng="place">Fight here first</button></span>`;
+      ctl = `<label class="tmb-field"><span>First combat</span> <select id="tm-eng-place">${(pend.options || []).map(x => `<option value="${x.to}">${ESC(placeName(x.to))} (${(x.against || []).map(q => ESC(powerName(q))).join(', ')})</option>`).join('')}</select></label>
+        ${btns(act('primary', 'place', 'Fight here first'))}`;
     } else if (ask === 'n_order') {
-      ctl = `${who}<span class="tm-acts"><select id="tm-eng-pw">${(pend.options || []).map(x => `<option value="${x}">${ESC(powerName(x))}</option>`).join('')}</select>
-        <button class="btn-primary btn-sm" data-eng="order">Fight this one first</button></span>`;
+      ctl = `<label class="tmb-field"><span>First enemy</span> <select id="tm-eng-pw">${(pend.options || []).map(x => `<option value="${x}">${ESC(powerName(x))}</option>`).join('')}</select></label>
+        ${btns(act('primary', 'order', 'Fight this one first'))}`;
     } else if (ask === 'n_losses') {
-      ctl = `${who}<div class="text-xs">Choose ${pend.n} squadron${pend.n === 1 ? '' : 's'} lost: ${picksEditor(pend.avail, 'eng', false)}</div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="losses">Take these losses</button></span>`;
+      ctl = `${picksEditor(pend.avail, 'eng', false)}${counter(pend.n)}${btns(act('primary', 'losses', 'Take these losses'))}`;
     } else if (ask === 'n_retreat') {
-      ctl = `${who}<div class="text-xs">Retreat to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select></div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
+      ctl = `${destSel(pend.destinations, 'Retreat to')}${btns(act('primary', 'retreat', 'Retreat'))}`;
     } else if (ask === 'relief') {
-      ctl = `${who}<div class="text-xs">Your formation relieves the besieged. Those inside that join fight with it (and may be lost); those held back neither roll nor suffer, and stay inside: ${picksEditor(pend.avail, 'eng')}</div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="relief">Join the battle with these</button></span>`;
+      ctl = `<div class="tmb-note">Those inside that join fight with the relief force and may be lost; those held back neither roll nor suffer, and stay inside.</div>${picksEditor(pend.avail, 'eng')}
+        ${btns(act('primary', 'relief', 'Join the battle with these'))}`;
     } else if (ask === 'm_refuge') {
-      ctl = `${who}<div class="text-xs">Maximilian attacks ${ESC(placeName(st.to))} with ${(st.picks || []).filter(p => p.cls).reduce((t, p) => t + p.n, 0)} independent units. With your ${pend.n} unit${pend.n === 1 ? '' : 's'} you may take refuge inside the fortifications (he assaults at once, and again each impulse of the event's player while he outnumbers you) or fight him in a field battle (20.7).</div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="refuge">Take refuge inside</button> <button class="btn-secondary btn-sm" data-eng="field">Fight in the field</button></span>`;
+      ctl = `<div class="tmb-note">Maximilian attacks ${ESC(placeName(st.to))} with ${(st.picks || []).filter(p => p.cls).reduce((t, p) => t + p.n, 0)} independent units. With your ${pend.n} unit${pend.n === 1 ? '' : 's'} you may take refuge inside the fortifications (he assaults at once, and again each impulse of the event's player while he outnumbers you) or fight him in a field battle (20.7).</div>
+        ${btns(act('primary', 'refuge', 'Take refuge inside'), act('secondary', 'field', 'Fight in the field'))}`;
     } else if (ask === 'break') {
-      ctl = `${who}<div class="text-xs">to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
-        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="break">Leave</button></span>`;
+      ctl = `${destSel(pend.destinations, 'Leave for', '(no legal space: eliminated)')}${btns(act('primary', 'break', 'Leave'))}`;
     }
   }
   // a question left to a garrison nobody plays (a game saved before the server answered it): anyone may set it going again
-  if (!ro && !st.hidden_wait && waiting.length && !waiting.some(p => PLAYERS.includes(p)))
-    ctl = `<span class="text-xs">Nobody plays this garrison: the server answers for it.</span> <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="resume">Go on</button></span>`;
-  box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
+  const orphan = !ro && !st.hidden_wait && waiting.length && !waiting.some(p => PLAYERS.includes(p));
+  if (orphan) ctl = `<div class="tmb-note">Nobody plays this garrison: the server answers for it.</div>${btns(act('primary', 'resume', 'Go on'))}`;
+  // of whom it is asked; an open card window does not say it (only the moderator is told, below)
+  const whose = orphan ? '' : mine ? (onlyCard ? 'You may play a card' : 'Your decision') : st.hidden_wait ? 'Waiting for a possible card (who is not shown)'
+    : waiting.length ? `Waiting for ${waiting.map(label).join(', ')}` : '';
+  // the moderator's own: who is asked, the answer in a player's place, closing the sequence. Folded, never among a player's answers
+  const forOther = !!ctl && !orphan && answerFor !== me, opened = (k, def) => (k in _tmbOpen ? _tmbOpen[k] : def) ? ' open' : '';
+  const modBox = mod && !ro ? `<details class="tmb-fold tmb-mod" data-fold="mod"${opened('mod', forOther && !PLAYERS.includes(me))}><summary>⚙ Moderator</summary>
+      ${st.hidden_wait && waiting.length && !mine ? `<div class="tmb-note">Waiting for ${waiting.map(label).join(', ')} (only you see who)</div>` : ''}
+      ${forOther ? `<div class="tmb-lbl">Answer for ${label(answerFor)}</div>${ctl}` : ''}
+      <div class="tmb-btns tmb-btns-mod"><button class="btn-ghost btn-sm" data-eng="close" title="Close the sequence; the map stays as it is">Close the sequence by hand</button></div></details>` : '';
+  const cfgBox = cfgBtn ? `<details class="tmb-fold" data-fold="cfg"${opened('cfg', false)}><summary>🃏 When CASTLE stops to ask you (private)</summary><div class="tmb-cfg">${cfgBtn}</div></details>` : '';
+  box.innerHTML = `<div class="tmb${mine ? ' tmb-mine' : ''}">
+    <header class="tmb-head">${fightTitle(st)}${stagesHtml(st)}</header>
+    <div class="tmb-ask">${whose ? `<div class="tmb-whose">${whose}</div>` : ''}<div class="tmb-q">${fightQuestion(st, pend)}</div></div>
+    <div class="tmb-sides${sides.def ? '' : ' one'}">${sideHtml(sides.att, 'att')}${sides.def ? sideHtml(sides.def, 'def') : ''}</div>
+    ${ctl && !forOther ? `<div class="tmb-answer">${ctl}</div>` : ''}
+    <div id="tm-eng-msg" class="tm-msg" role="alert"></div>${modBox}${cfgBox}</div>`;
+  box.querySelectorAll('details[data-fold]').forEach(d => d.addEventListener('toggle', () => { _tmbOpen[d.dataset.fold] = d.open; }));
+  box.querySelectorAll('[data-tmb-focus]').forEach(b => b.addEventListener('click', () => {
+    showTab('map'); tmScrollTo(document.getElementById('tm-board-canvas')); S.ctrl?.select(b.dataset.tmbFocus); S.ctrl?.focus(b.dataset.tmbFocus);      // marked, and in the middle when the map is zoomed in
+  }));
+  const live = () => {      // the odds and the count follow what is chosen
+    const o = box.querySelector('[data-odds]'); if (o) o.innerHTML = oddsHtml(st, ask, ask === 'n_avoid' ? null : readPicks(box, pend.avail, 'eng'));
+    const t = box.querySelector('[data-tally]');
+    if (t) { const n = +t.dataset.tally, k = [...box.querySelectorAll('.tmb input[type="number"][data-eng], .tmb input[type="number"][data-aw]')].reduce((x, i) => x + (parseInt(i.value, 10) || 0), 0);
+      t.textContent = `${k} of ${n} chosen`; t.classList.toggle('ok', k === n); }
+  };
+  live(); box.querySelector('.tmb').addEventListener('input', live);
   box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
   box.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
   box.querySelector('#tm-orders')?.addEventListener('click', () => openBattleOrders());
@@ -2529,7 +2901,7 @@ function renderEngage() {
     try { await S.ctx.api.tmDismount(S.game.id, { space: st.to, power: pw, n }, S.ctx.faction()); S.ctx.reload(); }
     catch (e) { alert('Not dismounted: ' + e.message); b.disabled = false; }
   }));
-  box.querySelectorAll('[data-eng]').forEach(b => b.addEventListener('click', async () => {
+  box.querySelectorAll('button[data-eng]').forEach(b => b.addEventListener('click', async () => {      // the steppers of the units carry data-eng too
     const a = b.dataset.eng, dest = box.querySelector('#tm-eng-dest')?.value || null;
     let body = { action: a, data: {} };
     if (a === 'card') {
@@ -2539,7 +2911,7 @@ function renderEngage() {
       if (st.step === 'b_resp' || st.step === 'a_resp') Object.assign(body.data, respData(box, st, b.dataset.nid));
     } else if (a === 'intercept') body.data.picks = readPicks(box, pend.avail, 'eng');
     else if (a === 'avoid') { body.data.picks = readPicks(box, pend.avail, 'eng'); body.data.to = dest; }
-    else if (a === 'combat') { body = { action: 'card', data: { nid: box.querySelector('#tm-eng-cc').value } }; }
+    else if (a === 'combat') { body = { action: 'card', data: { nid: b.dataset.nid } }; }
     else if (a === 'losses') body.data.picks = readPicks(box, (pend.avail || []).filter(p => p.cls), 'eng');
     else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, (pend.avail || []).filter(p => p.cls), 'engin');
       if (pend.inside_max || pend.leaders_in) body.data.leaders = readPicks(box, (pend.avail || []).filter(p => p.item), 'englead').map(p => p.item.id); }

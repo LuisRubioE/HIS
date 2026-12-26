@@ -11007,7 +11007,7 @@ function _formatLogEntryText(e) {
     case 'tm_spring_started': return `🌱 Spring Phase, Turn ${d.turn}: Naval Escort, then Troop Deployment, one player after another`;
     case 'tm_spring_troops': return d.naval_skipped ? `🌱 Naval Escort Segment skipped: ${esc(d.naval_skipped)}. Troop Deployment Segment` : `🌱 Troop Deployment Segment`;
     case 'tm_spring_done': return `🌱 Spring deployments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Action Phase starts`;
-    case 'tm_naval_escort': return d.skip ? `${f(d.faction)}: no Naval Escort` : `⛵ ${f(d.faction)} Naval Escort: a squadron from ${esc(d.from)} to ${esc(d.to)}`;
+    case 'tm_naval_escort': return d.skip ? `${f(d.faction)}: no Naval Escort` : `⚓ ${f(d.faction)} Naval Escort: a squadron from ${esc(d.from)} to ${esc(d.to)}`;
     case 'tm_war_preparations': return `⚔️ ${f(d.faction)} plays <strong>War Preparations</strong> for ${esc(d.power)}'s Spring deployment${d.regular ? `: +1 regular in ${esc(d.regular)}` : ' (no regular left in the pool)'}; ${d.drew === false ? 'no card left to draw' : 'draws 1 card'}`;
     case 'tm_spring_deploy': return d.skip ? `${f(d.faction)}: no Spring deployment for ${esc(d.power)}` : d.by_hand ? `${f(d.faction)}: ${esc(d.power)} deployed by hand (a card allows it)`
       : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${(d.detail || []).length ? esc(d.detail.join(', ')) : `${d.units} unit${d.units === 1 ? '' : 's'}`}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
@@ -11381,7 +11381,7 @@ function _formatLogEntryText(e) {
     case 'cos_wages':
       return `💸 ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Worked out by CASTLE from the counts the power gave">⚙ auto</span>`;
     case 'cos_foreign_trade':
-      return `⛵ ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Worked out by CASTLE from the counts the power gave">⚙ auto</span>`;
+      return `⚓ ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Worked out by CASTLE from the counts the power gave">⚙ auto</span>`;
     case 'cos_construction':
       return `🏗 Construction: ${(d.lines || []).map(esc).join(' · ')} <span class="auto-badge auto-full" title="Done by CASTLE on the map's tiles">⚙ auto</span>`;
     case 'cos_harvest':
