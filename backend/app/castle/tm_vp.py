@@ -255,13 +255,6 @@ def refresh(db, game, user_id: Optional[int] = None, user_name: str = "system",
     return new
 
 
-def _card_played(db, game, nid: str) -> bool:
-    from . import models as m
-    return db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleCard.id == m.CastleGameCardInstance.card_id) \
-        .filter(m.CastleGameCardInstance.game_id == game.id, m.CastleCard.card_natural_id == nid,
-                m.CastleGameCardInstance.played_at.isnot(None)).first() is not None
-
-
 def _record(db, game, t: int, user_id, user_name) -> None:
     """The facts the conditional VP hang on that the map alone does not keep:
       * Algiers Regency (TM-033) and Cardinal Cisneros Regent (TM-037) played, read
@@ -271,13 +264,13 @@ def _record(db, game, t: int, user_id, user_name) -> None:
         Tangier to Agadir, lost when Portugal and North Africa make peace afterwards
         (a war between them seen after it, then no war);
     and, for the page, the conditional VP of each player (tm_vp_cond)."""
-    from .deck_engine import _log
+    from .deck_engine import _log, tm_event_happened
     gv0 = game.game_variables or {}
     gv = dict(gv0)
     once = dict(gv.get("tm_vp_once") or {}) if isinstance(gv.get("tm_vp_once"), dict) else {}
     logs = []
     for flag, nid in (("algiers_regency", "TM-033"), ("cisneros_regent", "TM-037")):
-        if not gv.get(flag) and _card_played(db, game, nid):      # however it was played (impulse, Headline, Winter)
+        if not gv.get(flag) and tm_event_happened(db, game, nid):      # however it was played (impulse, Headline, Winter)
             gv[flag] = True
     if not gv.get("tm_vp_synced"):
         gv["tm_vp_synced"] = True

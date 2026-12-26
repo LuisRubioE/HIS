@@ -394,6 +394,9 @@ function naoLoot(nid) {
   return ` <span class="text-xs text-muted" title="The loot this Nao carries home to its Warehouse (18.8)">loot:</span> ${rows.map(r =>
     ctrImg(resourcePiece(r.deck_type, r.hidden ? null : r, null, 'Loot: '), 24)).join('')}`;
 }
+// An entry of the impulses' record that may be the one under way: not a response, nor the CP an event gave
+// another player (Algiers Regency, Holy War) once that player has ended them (games/tm/impulses.py)
+export const liveImpulse = (e) => e.kind !== 'response' && !(e.kind === 'granted' && e.done);
 // ── the resources' faces (the moderator, 15 Dec 2026): a player sees his own face
 // up, on his settlements and caravans and in his Warehouse; the others face down.
 // The moderator and the observers see them all face down. The server decides
@@ -687,7 +690,7 @@ function movablePicks(place, cat) {
 }
 // 21.8: the player of the impulse whose event gives the Guanches (backend engagement.guanche_player)
 function guanchePlayer() {
-  const last = (((S.game?.game_variables || {}).tm_impulse || {}).log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const last = (((S.game?.game_variables || {}).tm_impulse || {}).log || []).filter(liveImpulse).slice(-1)[0];
   const g = last && !last.done && last.grants;
   return g && (g.guanche_ok || g.guanche_move) ? last.player : null;
 }
@@ -1983,7 +1986,7 @@ async function openCombatConfig() {
 // (impulses.spend). The menu said only "free (1 left)" and read as one move left (22 Dec 2026).
 function navalUnderWay() {
   const st = (S.game.game_variables || {}).tm_impulse, me = S.ctx.faction();
-  const last = st && (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const last = st && (st.log || []).filter(liveImpulse).slice(-1)[0];
   const sp = last && last.player === me && !last.done ? (last.spent || []).slice(-1)[0] : null;
   if (!sp || sp.action !== 'naval_move') return '';
   if (sp.closed) return `<div class="text-xs" style="margin:.2rem 0">⚓ This Naval Move has been resolved: only your Naos may still move as part of it. Moving ships again is another Naval Move (16.1).</div>`;
@@ -2323,7 +2326,7 @@ function renderSieges(box) {
   // In the player's own impulse their own sieges are assaulted from the action menu; the row button stays only
   // for a response played out of it (Sabotaged Port Entrance works whatever the impulse)
   const immCards = (_winAlert.assault_cards || []).filter(c => c !== 'TM-095');
-  const imp = gv.tm_impulse, lastImp = ((imp && imp.log) || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const imp = gv.tm_impulse, lastImp = ((imp && imp.log) || []).filter(liveImpulse).slice(-1)[0];
   const myImpulse = !!(lastImp && lastImp.player === me && imp.turn === (S.game.current_turn || 1));
   // the owner's ruling (14 Dec 2026): no button on the moderator's own seat; acting for a power he sees that power's cards
   const respBtn = (sid, x) => PLAYERS.includes(me) && immCards.length && !(myImpulse && x.besieger === me);
@@ -2959,7 +2962,7 @@ function renderEngage() {
 function holyWarDue() {
   const gv = S.game.game_variables || {};
   const imp = gv.tm_impulse || {}, st = gv.tm_engagement || {};
-  const last = [...(imp.log || [])].reverse().find(e => e.kind !== 'response');
+  const last = [...(imp.log || [])].reverse().find(liveImpulse);
   return imp.turn === S.game.current_turn && last && last.player === 'muslim' && (last.grants || {}).holy_war
     && st.battle && st.turn === S.game.current_turn && !st.holy_war;
 }
@@ -4537,7 +4540,7 @@ const TM_ACTIONS = [['move_clear', 'Move formation in clear', 1], ['move_pass', 
 function myWars() {
   const me = S.ctx.faction(), out = [];
   // 20.9: a war is fought once an impulse ("in a future impulse" again)
-  const gvw = S.game.game_variables || {}, stw = gvw.tm_impulse, lastw = ((stw && stw.log) || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const gvw = S.game.game_variables || {}, stw = gvw.tm_impulse, lastw = ((stw && stw.log) || []).filter(liveImpulse).slice(-1)[0];
   const fought = (box) => enforced() && ((lastw && lastw.player === me && (lastw.spent || []).some(x => x.action === 'foreign_war' && x.note === box))
     || (box === 'ottoman_venetian_war' && lastw && String((gvw.tm_ov_war || {}).fought) === String([S.game.current_turn || 1, lastw.n || 0])));
   const WARS = { war_burgundy: 'france', war_brittany: 'france', tribal_insurrection: 'portugal' };
@@ -4648,7 +4651,7 @@ function myImpulseOpen() {
   const gv = S.game.game_variables || {}, st = gv.tm_impulse, me = S.ctx.faction();
   if (S.ctx.readOnly() || S.game.status !== 'active' || !PLAYERS.includes(me) || !st
       || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) return false;
-  const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  const last = (st.log || []).filter(liveImpulse).slice(-1)[0];
   return !!(last && last.player === me && !last.done && !['pass', 'headline_end', 'skipped'].includes(last.kind));
 }
 // The picture of an action: the game's own counter (the owner, 25 Dec 2026: no invented icon where the
@@ -5112,10 +5115,12 @@ function renderImpulse() {
   const gv = S.game.game_variables || {}, st = gv.tm_impulse;
   if (!st || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) { bar.hidden = true; return; }
   const me = S.ctx.faction(), ro = S.ctx.readOnly() || (!!gv.castle_end_pending && !S.ctx.canEnable());   // ended: nothing left to do
-  const imps = (st.log || []).filter(e => e.kind !== 'response');
+  const imps = (st.log || []).filter(liveImpulse);
   const last = imps.slice(-1)[0];
-  const what = (e) => e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
-  const inHeadline = last && last.kind === 'headline';
+  const what = (e) => e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'granted' ? `spends the CP that “${ESC(e.card)}” gives` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
+  const under = last && last.kind === 'granted' ? imps.filter(e => e.kind !== 'granted').slice(-1)[0] : null;    // whose event it was
+  const inHeadline = !!last && (under || last).kind === 'headline';
+  const extendable = !!last && !['pass', 'headline', 'granted'].includes(last.kind) && !last.done && last.player === me && !last.no_extend;
   const sp = gv.tm_spring;
   if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }
   const mine = !!(last && last.player === me && !last.done && !['pass', 'headline_end', 'skipped'].includes(last.kind));
@@ -5128,7 +5133,7 @@ function renderImpulse() {
     const lab = (a) => (TM_ACTIONS.find(x => x[0] === a) || [a, a])[1];
     const undo = mine && _menu.data && _menu.data.undo;
     const busy = !!(engState() || gv.tm_plague || (gv.tm_event && gv.tm_event.form));       // an answer comes first: its panel is above
-    const endable = !busy && !ro && S.game.status === 'active' && last.player === me && !last.done && ['ops', 'event', 'anticipation'].includes(last.kind);
+    const endable = !busy && !ro && S.game.status === 'active' && last.player === me && !last.done && ['ops', 'event', 'anticipation', 'granted'].includes(last.kind);
     // the head: what is left, and the two things always at hand (undo, end), in sight while the panel scrolls
     h += mine ? `<div class="tm-imp-head"><div class="tm-imp-left">${total ? `<strong>${left}</strong><span>of ${total} CP left</span>` : '<span>An event, with no CP to spend</span>'}
         ${total && total <= 12 ? `<span class="tm-pips" aria-hidden="true">${Array.from({ length: total }, (_, k) => `<i class="${k < used ? 'is-used' : ''}"></i>`).join('')}</span>` : ''}</div>
@@ -5137,7 +5142,7 @@ function renderImpulse() {
     h += `<div class="tm-imp-line text-xs">${inHeadline ? '📰 ' : ''}<strong>${ESC(PLAYER_LABEL[last.player] || last.player)}</strong>
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
       ${mine ? '' : `· CP ${used} of ${total} spent`}${used > total ? ' ⚠' : ''}${spent.length ? ` · ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}${
-      endable && st.current ? ` · <span class="text-muted">then ${ESC(PLAYER_LABEL[st.current] || st.current)}</span>` : ''}</div>`;
+      endable && (under || st.current) ? ` · <span class="text-muted">then ${ESC(PLAYER_LABEL[under ? under.player : st.current] || st.current)}</span>` : ''}</div>`;
     if (!ro && last.player === me && !last.done) h += menuHtml(last, used, total);
     else if (!ro && S.ctx.canEnable() && PLAYERS.includes(last.player)) h += modUndoHtml(last, used, total);
     // "Or note by hand" is gone (the moderator, 17 Dec 2026): the action menu and the server count the CP
@@ -5164,12 +5169,12 @@ function renderImpulse() {
   }
   // 21.7 Treaty of Senlis: France may sign it by extending its impulse
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
-  if (!ro && me === 'france' && S.ctx.senlis && (st.current === me || (last && last.kind !== 'pass' && last.player === me))
+  if (!ro && me === 'france' && S.ctx.senlis && !inHeadline && (extendable || (st.current === me && (last?.player !== me || last.done || last.kind === 'pass')))
       && !ffl.senlis && (S.game.current_turn || 1) >= 3
       && !warOn('war_burgundy') && !warOn('war_brittany')) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-senlis="1" title="21.7: France extends its impulse to sign it">✒ Sign the Treaty of Senlis…</button></div>`;
   }
-  if (!ro && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && (st.current === me || (last && last.kind !== 'pass' && last.player === me))) {
+  if (!ro && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && !inHeadline && (extendable || (st.current === me && (last?.player !== me || last.done || last.kind === 'pass')))) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-barcelona="1" title="21.7 (a): France extends its impulse to sign it">✒ Sign the Treaty of Barcelona…</button></div>`;
   }
   bar.hidden = false;

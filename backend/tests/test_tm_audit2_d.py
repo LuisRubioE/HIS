@@ -242,7 +242,7 @@ def _log(gv, *players):
 def test_ev3_18_an_assault_of_an_earlier_impulse_does_not_bar_a_card_s():
     gv, sid, _z = _port_siege()
     gv = _log(gv, "portugal")
-    gv["tm_sieges"][sid].update(assaults=[1], assault_turn=1, assault_at=[IMP.under_way(gv["tm_impulse"], 1)])
+    gv["tm_sieges"][sid].update(assaults=[1], assault_turn=1, assault_at=[IMP.place_now(gv["tm_impulse"], 1)])
     port = Fake(gv, hands={"portugal": ["TM-055"]})
     port.impulses = lambda p: 1
     with pytest.raises(E.Refused, match="already been assaulted"):
@@ -257,7 +257,7 @@ def test_ev3_19_the_same_impulse_of_the_siege_is_the_one_under_way():
     gv = _log(gv, "portugal")
     gv["tm_sieges"] = {}
     gv = SG.record(gv, sid, "portugal", ["portugal"], "spain", ["castile"], 1, 1)
-    assert gv["tm_sieges"][sid]["since_at"] == IMP.under_way(gv["tm_impulse"], 1) and "since_impulse" in gv["tm_sieges"][sid]
+    assert gv["tm_sieges"][sid]["since_at"] == IMP.place_now(gv["tm_impulse"], 1) and "since_impulse" in gv["tm_sieges"][sid]
     same = lambda g, n: A.immediate_problem(g, 1, sid, "TM-052", n, "portugal")["ok"]
     assert same(gv, 1) and not same(_log(gv, "france"), 1)            # France's: Portugal's own count is still 1
     old = copy.deepcopy(gv)

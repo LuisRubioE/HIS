@@ -80,9 +80,13 @@ class DbPort:
         inst.state = ACTION_TO_STATE.get(inst.card.after_event_action, "discarded")
         if inst.state == "in_play":
             inst.state = "discarded"
-        inst.held_by_player_id = None
+        home = de._is_home(inst.card)
+        if not home:                          # a used Home card stays its owner's (6.1)
+            inst.held_by_player_id = None
         inst.played_at = datetime.now(timezone.utc)
         self.db.flush()
+        if home:                              # 6.1: two Home cards a turn, the Alhambra in an assault too
+            de._tm_note_hc_play(self.db, self.game, faction, self.turn(), self.uid, self.uname or "CASTLE", inst.card)
         return inst.card.name
 
 
@@ -153,6 +157,8 @@ class DbPort:
         self.db.flush()
         if deck_type in ("naval", "caravan"):
             de._tm_resource_arrives(self.db, self.game, inst, faction, self.uid, self.uname)
+        else:
+            de._wake(self.db, self.game, pl, self.uid, self.uname, inst)
         return True
 
     def steal_card(self, from_faction: str, to_faction: str) -> bool:
@@ -173,6 +179,7 @@ class DbPort:
                                 else f"TM 6.3: a resource from {from_faction}'s hand")
         inst.held_by_player_id = to.id
         self.db.flush()
+        de._wake(self.db, self.game, to, self.uid, self.uname, inst)
         return inst.id                                     # truthy: which card (events.py keeps track of it)
 
 

@@ -819,14 +819,14 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                 why = "only in the impulse of Island People's Pride or Bencomo, Guanche Leader (21.8)"
             only = grants.get("only")
             if only and key not in only and not why:
-                why = f"this impulse's CP ({grants.get('only_label') or 'the event'}) are only for naval actions"
+                why = IMP.only_text(grants)
             row["why_not"] = why
             row["server"] = True
         elif key in ON_THE_MAP:
             row["how"] = ON_THE_MAP[key]
             only = grants.get("only")
             if only and key not in only:
-                row["why_not"] = f"this impulse's CP ({grants.get('only_label') or 'the event'}) are only for naval actions"
+                row["why_not"] = IMP.only_text(grants)
             elif key == "foreign_war" and IMP.home_limit(st, turn, player):
                 # 11.0: a Home card's CP fight a foreign war only with a land unit of its power
                 # on the card (the Catalan card never fights France's wars, the owner, 20 Dec 2026)
@@ -850,7 +850,8 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
     if int(grants.get("naval_move") or 0) > 0:
         notes.append(f"{grants['naval_move']} free naval move{'s' if grants['naval_move'] != 1 else ''}")
     if grants.get("only"):
-        notes.append(f"the CP only for naval actions ({grants.get('only_label') or 'the event'})")
+        notes.append(f"the CP only for {'the Guanche units' if grants.get('guanche_only') else 'naval actions'} "
+                     f"({grants.get('only_label') or 'the event'})")
     if grants.get("piracy_no_markers"):
         notes.append("piracy places no marker; each zone once, and not where a piracy marker of yours already is"
                      if grants.get("piracy_limits") else
@@ -859,6 +860,8 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
         notes.append("a Nao may go straight into one of your settlements")
     if grants.get("guanche_cp"):
         notes.append(f"{grants['guanche_cp']} of the CP only for building, moving or assaulting with Guanche units")
+    if grants.get("no_resource"):
+        notes.append("no resource extends this impulse (Supply Shortage)")
     if grants.get("mapping"):
         notes.append(f"+{grants['mapping']} on Cartography rolls")
     lim = IMP.home_limit(st, turn, player)

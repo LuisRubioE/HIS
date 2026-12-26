@@ -87,9 +87,14 @@ class EventPort(DbPort):
         inst.state, inst.held_by_player_id = "in_hand", pl.id
         inst.drawn_at = datetime.now(timezone.utc)
         self.db.flush()
+        de._wake(self.db, self.game, pl, self.uid, self.uname, inst)
         if holder:
             self.draw_to_hand(holder, "main")
         return holder
+
+    def ruler_ill(self, faction: str) -> None:
+        """TM-090's effect on a player's ruler."""
+        de._apply_tm090_ruler_falls_ill(self.db, self.game, self.turn(), self.uid, self.uname, target_faction=faction)
 
     def remove_card(self, nid: str, reason: str) -> None:
         """A card out of the game (from the deck or a hand: its holder draws another)."""
@@ -115,15 +120,21 @@ class EventPort(DbPort):
 
     def discard_pile(self, faction: str) -> list:
         """The main deck's discard pile (public), with what 6.2 needs to know of each card. A used
-        Home card is not in it: 6.1 puts it on its player's card, "not into the discard pile"."""
+        Home card is not in it: 6.1 puts it on its player's card, "not into the discard pile"; nor are the
+        Headline and Support cards while the Headlines are executed: "Finally, all cards selected
+        by the players are discarded" (10)."""
         from ... import models as m
+        shown = {x for s in self.db.query(m.CastleHeadlinesSubmission).join(m.CastleHeadlinesPhase).filter(
+                     m.CastleHeadlinesPhase.game_id == self.game.id, m.CastleHeadlinesPhase.turn_number == self.turn(),
+                     m.CastleHeadlinesPhase.status == "revealed")
+                 for x in (s.headline_card_instance_id, s.support_card_instance_id)}
         mine = {x for f, x, _ev in de.tm_played_this_turn(self.db, self.game, self.turn()) if f == faction}
         rows = (self.db.query(m.CastleGameCardInstance).join(m.CastleCard, m.CastleGameCardInstance.card_id == m.CastleCard.id)
                 .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "discarded",
                         m.CastleGameCardInstance.deck_type == "main").all())
         return [{"id": i.id, "nid": i.card.card_natural_id, "name": i.card.name, "mandatory": de._is_mandatory(i.card),
                  "mine_this_turn": i.card.card_natural_id in mine or i.card.name in mine} for i in rows
-                if not de._is_home(i.card)]
+                if not de._is_home(i.card) and i.id not in shown]
 
     def retrieve(self, inst_id: int, faction: str):
         from ... import models as m

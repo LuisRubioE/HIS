@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=138';
-import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=179';
+import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=179';
 import { renderIeMap, ieBusy } from './ie-map.js?v=35';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -1835,8 +1835,8 @@ async function _tmImpulseStrip(game, bar) {
   strip.className = 'tm-imp-strip';
   // an impulse open with no CP (an event that gives none): it is there to be ended, not a card to play
   const st = (game.game_variables || {}).tm_impulse || {};
-  const last = st.turn === (game.current_turn || 1) ? (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0] : null;
-  const open = !!(last && last.player === activeFaction && !last.done && ['ops', 'event', 'anticipation'].includes(last.kind));
+  const last = st.turn === (game.current_turn || 1) ? (st.log || []).filter(tmLiveImpulse).slice(-1)[0] : null;
+  const open = !!(last && last.player === activeFaction && !last.done && ['ops', 'event', 'anticipation', 'granted'].includes(last.kind));
   if (!b.total && !open) {
     strip.innerHTML = ' <button type="button" class="btn-primary btn-sm" data-hand>Play a card ↓</button>';
     strip.querySelector('[data-hand]').addEventListener('click', _toHand);
@@ -2054,7 +2054,7 @@ async function _tmEndImpulse(game) {
   const g0 = game || currentGame || {};
   const gv = g0.game_variables || {};
   const st = gv.tm_impulse || {};
-  const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0] || {};
+  const last = (st.log || []).filter(tmLiveImpulse).slice(-1)[0] || {};
   const total = (last.cp || 0) + (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
   const left = Math.max(0, total - (last.spent || []).reduce((t, x) => t + (x.cp || 0), 0));
   let res = [];
@@ -2062,18 +2062,19 @@ async function _tmEndImpulse(game) {
     res = (await CastleAPI.getHand(currentGameId, activeFaction))
       .filter(c => c.state === 'in_hand' && ['naval', 'caravan'].includes(c.deck_type));
   } catch (_) { res = []; }
-  if (last.no_extend || last.special_ext || (last.extensions || []).length) res = [];      // 11.0: one extension an impulse
+  const granted = last.kind === 'granted';                  // the CP another player's event gave: never extended
+  if (granted || last.no_extend || (last.grants || {}).no_resource || last.special_ext || (last.extensions || []).length) res = [];      // 11.0: one extension an impulse
   // 11.0: Spain may also extend by a leader to the Canaries (16.3) or the extra Mesta
   // roll (20.9); France by signing the Treaty of Barcelona or of Senlis (21.7)
   const other = [];
-  if (activeFaction === 'spain' && !last.no_extend && !(last.extensions || []).length) {
+  if (activeFaction === 'spain' && !granted && !last.no_extend && !(last.extensions || []).length) {
     try {
       const o = await CastleAPI.tmSpainExtendOptions(currentGameId, 'spain');
       if (o.ok && (o.canary || []).length) other.push({ label: 'Extend: move a leader to the Canaries (free)', value: 'special', why: 'move a Castilian leader to a Canary port at no cost (16.3)' });
       if (o.ok && (o.mesta || {}).ok) other.push({ label: 'Extend: the extra Mesta roll', value: 'special', why: 'take the extra Mesta roll, with your militias in Brittany (20.9)' });
     } catch (_) { /* nothing offered */ }
   }
-  if (activeFaction === 'france' && !last.no_extend) {
+  if (activeFaction === 'france' && !granted && !last.no_extend) {
     if (_tmSenlisOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Senlis', value: 'senlis', why: 'sign the Treaty of Senlis (21.7)' });
     if (_tmBarcelonaOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Barcelona', value: 'barcelona', why: 'sign the Treaty of Barcelona (21.7)' });
   }
@@ -11331,7 +11332,8 @@ function _formatLogEntryText(e) {
     case 'tm_impulse_extended': return d.kind === 'mesta'
       ? `🐑 ${f(d.faction)} extends its impulse with the extra Mesta roll (20.9; ${d.militia} militia in Brittany): ${(d.trade || {}).dice ? `${(d.trade.dice || []).join('+')}${(d.trade.mods || []).length ? ` +${d.trade.mods.reduce((t, x) => t + x[1], 0)}` : ''} = ${d.trade.total}, ` : ''}${(d.trade || {}).won ? `${d.trade.won} resource${d.trade.won > 1 ? 's' : ''}` : 'no resource'}`
       : `🏝 ${f(d.faction)} extends its impulse by moving ${esc(d.leader_name || d.leader)} from ${esc(d.from_name || d.from || '')} to ${esc(d.to_name || d.to)}, at no cost (16.3)`;
-    case 'tm_impulse_done':  return `${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
+    case 'tm_impulse_done':  if (d.granted) return `${f(d.faction)} ends the CP the event gave${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · <strong>${f(d.next)} goes on with its impulse</strong>`;
+      return `${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
     case 'tm_action_phase_over': return `Every player has passed in a row: the Action Phase is over (11.0)`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
@@ -13430,7 +13432,7 @@ async function renderHeadlinesPanel(game) {
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
     qs('#headlines-end-impulse-btn', section)?.addEventListener('click', async (ev) => {
       const btn = ev.currentTarget;      // null after an await
-      const last = (((game.game_variables || {}).tm_impulse || {}).log || []).filter(e => e.kind !== 'response').slice(-1)[0] || {};
+      const last = (((game.game_variables || {}).tm_impulse || {}).log || []).filter(tmLiveImpulse).slice(-1)[0] || {};
       const left = last.kind === 'headline' ? Math.max(0, (last.cp || 0) - (last.spent || []).reduce((t, x) => t + (x.cp || 0), 0)) : 0;
       if (left) {
         const v = await _choiceDialog({ title: 'End the headline impulse?',
@@ -13571,7 +13573,16 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
 
   let action = '';
   const waiting = phase.extra_state?.waiting;
-  if (waiting) {
+  const lastImp = (((currentGame?.game_variables || {}).tm_impulse || {}).log || []).filter(tmLiveImpulse).slice(-1)[0] || {};
+  const rank2 = ordered.find(s => s.rank === 2);        // 10: the Admin points are given before the event is executed
+  const rank2Cost = d6 >= 1 && d6 < 5 ? 5 - d6 : 0;
+  const deciding = phase.current_rank === 2 && rank2outcome === 'admin_tradeoff' && !phase.extra_state?.rank2_admin_tradeoff
+    && rank2Cost > 0 && (_effectiveRuler(currentGame, rank2?.faction)?.admin ?? -1) >= rank2Cost;
+  if (waiting && lastImp.kind === 'granted') {
+    action = lastImp.player === meFac
+      ? `<p class="text-xs" style="margin-top:.5rem">This headline gives you CP: spend them with the <strong>Actions</strong> menu on the map, then end the impulse there.</p>`
+      : `<p class="text-muted text-xs" style="margin-top:.5rem">${_facLabel(lastImp.player)} is spending the CP this headline gives…</p>`;
+  } else if (waiting) {
     // 10: the executed headline is an impulse: its CP spent with the action menu on the map
     action = (waiting === meFac || isMod)
       ? `<div style="margin-top:.5rem" class="text-xs">Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map, then end it.
@@ -13579,7 +13590,9 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
           <p class="error-msg" id="headlines-end-error"></p></div>`
       : `<p class="text-muted text-xs" style="margin-top:.5rem">${_facLabel(waiting)} is spending the CP of their headline…</p>`;
   } else if (phase.current_rank >= 1 && phase.current_rank <= 3) {
-    if (meIsCurrent) {
+    if (meIsCurrent && deciding) {
+      action = '<p class="text-xs" style="margin-top:.5rem">Decide first whether to give Admin points for the VP: only then is your event executed (10).</p>';
+    } else if (meIsCurrent) {
       action = `<div style="margin-top:.5rem">
         <textarea id="headlines-play-notes" placeholder="How are you playing it? (notes for the log)…" rows="2" style="width:100%;font-size:.78rem;margin-bottom:.3rem"></textarea>
         <button class="btn-primary btn-sm" id="headlines-play-btn">Play your Headline (rank #${phase.current_rank})</button>

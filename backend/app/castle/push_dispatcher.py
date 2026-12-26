@@ -268,6 +268,8 @@ def _describe(action_type: str, data: dict, actor: str, own=str) -> str:
         return f"{fac} passed their turn"
     if action_type == "tm_impulse_done":
         nxt = _fac(d.get("next"))
+        if d.get("granted"):
+            return f"{fac} ends the CP the event gave · {nxt} goes on with its impulse"
         return f"{fac} ends its impulse · {nxt + ' is up next' if nxt else 'everybody has passed'}"
     if action_type == "tm_passage_asked":
         return f"{_fac(d.get('asker'))} asks {', '.join(_fac(h) for h in d.get('holders') or [])} for passage through {d.get('name', '?')}"

@@ -3082,18 +3082,6 @@ def tm_port_retreat(
     return res
 
 
-def _tm_flag_card_played(db, game, natural_id: Optional[str] = None, name_like: Optional[str] = None) -> bool:
-    q = (db.query(castle_models.CastleGameCardInstance)
-         .join(castle_models.CastleCard, castle_models.CastleCard.id == castle_models.CastleGameCardInstance.card_id)
-         .filter(castle_models.CastleGameCardInstance.game_id == game.id,
-                 castle_models.CastleGameCardInstance.played_at.isnot(None)))
-    if natural_id:
-        q = q.filter(castle_models.CastleCard.card_natural_id == natural_id)
-    if name_like:
-        q = q.filter(castle_models.CastleCard.name.ilike(f"%{name_like}%"))
-    return q.first() is not None
-
-
 def _tm_nao_cargo(db, game, user, voyage: dict) -> None:
     """5.2: a Nao this voyage damaged with two resources aboard: its player keeps one (ocean_piracy.cargo_check)."""
     from ..games.tm import ocean_piracy as tm_op
@@ -3142,7 +3130,7 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
                 "report": {"from": data.from_, "to": data.to, "player": player, "home": home}}
     b = deck_engine._TmBoard(game, turn)
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
-             "overseas": _tm_flag_card_played(db, game, natural_id="TM-028"),
+             "overseas": deck_engine.tm_event_happened(db, game, "TM-028"),
              "sagres": bool(gv.get("tm_sagres_played")),      # its event, not the card spent for CP or discarded
              "pilot": deck_engine._tm_pilot_for(gv, turn) == player,
              "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),
@@ -3253,6 +3241,8 @@ def tm_impulse_done(
         st = deck_engine.tm_end_impulse(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    from .headlines import resume as _hl_resume
+    _hl_resume(db, game)                  # 10: CP another player's headline gave are over, the segment goes on
     db.commit()
     return {"impulse": st, "next": st.get("current")}
 
@@ -3424,7 +3414,13 @@ def _tm_treaty_window(db, game, what: str) -> None:
     if gv.get("tm_winter_started_turn") == turn:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
     if st.get("turn") == turn:                       # the Action Phase has begun: on France's own impulse
-        if tm_imp.budget(st, turn, "france") is None and st.get("current") != "france":
+        imp = tm_imp.impulse_of(st, turn) or {}
+        if imp.get("kind") == "headline":
+            raise HTTPException(400, "The Headline Event is never extended (10)")
+        mine = imp.get("player") == "france" and not imp.get("done")
+        if mine and imp.get("no_extend"):
+            raise HTTPException(400, tm_imp.resource_barred(imp))
+        if not mine and st.get("current") != "france":
             raise HTTPException(400, "In the Action Phase France signs it by extending its own impulse (21.7)")
     elif db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")

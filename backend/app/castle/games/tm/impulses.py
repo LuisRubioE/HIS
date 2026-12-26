@@ -7,6 +7,8 @@ game_variables.tm_impulse = {
   n           impulses taken this turn;
   current     the player whose impulse it is now (None: nobody left);
   log         [{n, player, kind ('ops' | 'event' | 'pass'), card, cp, out_of_order}];
+              a kind 'granted': the CP an event gives a player who did not play it (TM-033,
+              TM-079), on top of the impulse it was played in until that player ends them (grant_cp);
   passes      passes in a row (11.0: all four in a row end the phase; the table's
               own end, every player passed, is kept as it is);
 }
@@ -88,8 +90,12 @@ def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, 
 
 
 def unpass(state: Optional[dict], turn: int, player: str, passed: set) -> dict:
-    """A player takes back a pass: if nobody is left, the impulse is his."""
+    """A player takes back a pass: if nobody is left, the impulse is his; while another's is under
+    way, the next one is worked out again with him in it (11.0: the order Muslim, Portugal, Spain, France)."""
     st = dict(state) if state and state.get("turn") == turn else fresh(turn, passed)
+    e = impulse_of(st, turn, granted=False)
+    if e and e.get("kind") in ("ops", "event") and not e.get("done"):
+        st["current"] = next_after(e.get("player"), set(passed))
     if st.get("current") is None:
         st["current"] = player
     return st
@@ -332,26 +338,54 @@ def morisco_spend(gv: dict, turn: int, cp: int) -> dict:
     return resource_mark(gv, turn, MORISCO_ACTIVE, cp)
 
 
-def _last(state: Optional[dict], turn: int) -> Optional[int]:
+def _last(state: Optional[dict], turn: int, granted: bool = True) -> Optional[int]:
     """The index in the log of the impulse whose CP are being spent: the last one
-    taken (not a response), unless it was a pass."""
+    taken (not a response, nor CP an event granted to another player and already over),
+    unless it was a pass. granted False: the impulse below such CP, still being spent."""
     if not state or state.get("turn") != turn:
         return None
     log = state.get("log") or []
-    i = next((i for i in range(len(log) - 1, -1, -1) if log[i].get("kind") != "response"), None)
+    i = next((i for i in range(len(log) - 1, -1, -1) if log[i].get("kind") != "response"
+              and not (log[i].get("kind") == "granted" and (log[i].get("done") or not granted))), None)
     return i if i is not None and log[i].get("kind") not in ("pass", "headline_end") else None
 
 
-def impulse_of(state: Optional[dict], turn: int) -> Optional[dict]:
-    i = _last(state, turn)
+def impulse_of(state: Optional[dict], turn: int, granted: bool = True) -> Optional[dict]:
+    i = _last(state, turn, granted)
     return (state.get("log") or [])[i] if i is not None else None
 
 
-def under_way(state: Optional[dict], turn: int) -> Optional[list]:
+def place_now(state: Optional[dict], turn: int) -> Optional[list]:
     """Which impulse is being taken now, whoever's: [turn, its place in the log]; None between two
     impulses, or when none is kept."""
     e = impulse_of(state, turn)
     return [turn, _last(state, turn)] if e and not e.get("done") else None
+
+
+def grant_cp(state: Optional[dict], turn: int, player: str, card: str, cp: int, **grants) -> Optional[dict]:
+    """The CP an event gives a player who did not play it ("the player listed on the card resolves the
+    action, not the active player", 11.0): an entry of their own on top of the impulse under way, which
+    goes on when that player ends them. None with no impulse under way."""
+    if spending(state, turn) is None:
+        return None
+    st = dict(state)
+    st["log"] = list(st.get("log") or []) + [
+        {"n": int(st.get("n") or 0), "player": player, "kind": "granted", "card": card, "cp": int(cp or 0),
+         "grants": dict(grants, **{"from": [card]})}]
+    return st
+
+
+def granted_player(state: Optional[dict], turn: int) -> Optional[str]:
+    """Who is spending CP another player's event gave him, or None."""
+    e = impulse_of(state, turn)
+    return e.get("player") if e and e.get("kind") == "granted" else None
+
+
+def spending(state: Optional[dict], turn: int) -> Optional[dict]:
+    """The impulse whose CP may be spent now: the one under way, or an executing Headline Event's,
+    "a normal impulse for the purposes of resolving the event" (10). None between impulses."""
+    e = impulse_of(state, turn)
+    return e if e and not e.get("done") and e.get("kind") != "skipped" else None
 
 
 # 16.1: one Naval Move action (1 CP) moves every naval unit and Nao of one major
@@ -620,6 +654,8 @@ def extend(state: Optional[dict], turn: int, player: str, card: str, cp: int) ->
     warnings = []
     if e.get("no_extend"):
         warnings.append(f"{label(player)}'s impulse cannot be extended: its card was cancelled by {e['no_extend']} (TM-062)")
+    elif resource_barred(e):
+        warnings.append(resource_barred(e))
     if e.get("extensions") or e.get("special_ext"):
         warnings.append(f"{label(player)}'s impulse was already extended: one resource an impulse (11.0, 18.8)")
     e["extensions"] = list(e.get("extensions") or []) + [{"card": card, "cp": int(cp or 0)}]
@@ -667,7 +703,7 @@ def open_headline(state: Optional[dict], turn: int, player: str, card: Optional[
 
 def headline_player(state: Optional[dict], turn: int) -> Optional[str]:
     """The player whose Headline Event impulse is open, or None."""
-    imp = impulse_of(state, turn)
+    imp = impulse_of(state, turn, granted=False)
     return imp.get("player") if imp and imp.get("kind") == "headline" else None
 
 
@@ -736,7 +772,7 @@ def count_for(state: Optional[dict], turn: int, player: str, extra: bool = False
     same impulse": the siege laid in the impulse before may be assaulted with them."""
     if not state or state.get("turn") != turn:
         return None
-    kinds = ("ops", "event", "pass") + (("anticipation",) if extra else ())
+    kinds = ("ops", "event", "pass") + (("anticipation", "granted") if extra else ())
     return sum(1 for e in state.get("log") or [] if e.get("player") == player and e.get("kind") in kinds)
 
 
@@ -835,6 +871,12 @@ def cp_now(state: Optional[dict], turn: int, player: str, action: str, cp: Optio
     return int(entry.get("cp") or 0)
 
 
+def only_text(grants: dict) -> str:
+    """Why the event's CP do not pay for an action it does not name (TM-012, TM-019, TM-033)."""
+    what = "the Guanche units (21.8)" if grants.get("guanche_only") else "naval actions"
+    return f"this impulse's CP ({grants.get('only_label') or 'the event'}) are only for {what}"
+
+
 def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Optional[int],
               fleet: Optional[str] = None, start: Optional[str] = None) -> Optional[str]:
     """Why the player may not take this action now, the rules enforced (11.0, 11.1),
@@ -855,6 +897,9 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
     if imp.get("done"):
         return "You have ended this impulse: its CP are gone (11.1)"
     need = cp_now(state, turn, player, action, cp, fleet=fleet, start=start)
+    g = imp.get("grants") or {}
+    if need and g.get("only") and action not in g["only"] and not imp.get("extensions"):
+        return only_text(g)
     left = budget(state, turn, player)["left"]
     if need > left:
         return f"{ACTIONS[action][0]} costs {need} CP and your impulse has {left} left (11.1)"
@@ -886,7 +931,14 @@ def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: O
 def open_impulse(state: Optional[dict], turn: int) -> Optional[dict]:
     """The impulse still under way (a card played, not ended, not a pass), or None."""
     e = impulse_of(state, turn)
-    return e if e and e.get("kind") in ("ops", "event", "anticipation") and not e.get("done") else None
+    return e if e and e.get("kind") in ("ops", "event", "anticipation", "granted") and not e.get("done") else None
+
+
+def under_way(state: Optional[dict], turn: int, player: str) -> bool:
+    """The player has an impulse not ended, also while another spends the CP its event gave him."""
+    return any(e is not None and e.get("player") == player and not e.get("done")
+               and e.get("kind") in ("ops", "event", "anticipation", "granted")
+               for e in (impulse_of(state, turn), impulse_of(state, turn, granted=False)))
 
 
 def close(state: Optional[dict], turn: int, player: str) -> dict:
@@ -896,14 +948,19 @@ def close(state: Optional[dict], turn: int, player: str) -> dict:
     e = impulse_of(st, turn)
     if e is not None and e.get("kind") == "headline":
         raise ValueError("A Headline Event is ended in the Headlines panel")
-    if e is None or e.get("player") != player or e.get("kind") not in ("ops", "event", "anticipation"):
+    if e is None or e.get("player") != player or e.get("kind") not in ("ops", "event", "anticipation", "granted"):
         raise ValueError(f"{label(player)} has no impulse under way to end")
     if e.get("done"):
         raise ValueError(f"{label(player)} has already ended this impulse")
     st["log"][_last(st, turn)] = dict(e, done=True)
-    if (e.get("grants") or {}).get("new_impulse") and not e.get("bonus_taken"):
+    if (e.get("grants") or {}).get("new_impulse") and not e["grants"].get("new_card") and not e.get("bonus_taken"):
         st["current"] = player            # Italian Renaissance (TM-080): his brand new impulse comes next
     return st
+
+
+def free_moves(state: Optional[dict], turn: int, player: str) -> int:
+    """The free naval moves the event gave that the player's impulse still has (TM-003, TM-011, TM-067, TM-092)."""
+    return int(grants_of(state, turn, player).get("naval_move") or 0)
 
 
 def cp_left(state: Optional[dict], turn: int, player: str) -> int:
@@ -933,6 +990,24 @@ def _cap(s: str) -> str:
     return s[:1].upper() + s[1:]
 
 
+def new_impulse_problem(state: Optional[dict], turn: int, player: str, nid: str) -> Optional[str]:
+    """TM-005: the impulse under way goes on only with the card retrieved, "playing or holding that card"."""
+    e = impulse_of(state, turn) or {}
+    g = e.get("grants") or {}
+    if e.get("player") != player or e.get("done") or e.get("bonus_taken") or g.get("new_card") in (None, nid):
+        return None
+    return f"Only the card just retrieved ({g.get('new_card_name') or g['new_card']}) may be played in this impulse (TM-005). End it, or play that card"
+
+
+def resource_barred(e: dict) -> Optional[str]:
+    """Why no resource extends this impulse: its card was cancelled (TM-062), or the card itself says so."""
+    if e.get("no_extend"):
+        return f"This impulse cannot be extended: its card was cancelled by {e['no_extend']} (TM-062)"
+    if (e.get("grants") or {}).get("no_resource"):
+        return "Supply Shortage, played as an event, does not let you extend this impulse with a resource (TM-094)"
+    return None
+
+
 def may_play(state: Optional[dict], turn: int, player: str, for_good, resource: bool = False) -> Optional[str]:
     """Why the player may not play a card now in the Action Phase, the rules enforced
     (11.0), or None. A card (for CP or as an event) only in his own impulse, once the
@@ -942,6 +1017,9 @@ def may_play(state: Optional[dict], turn: int, player: str, for_good, resource: 
     mine = impulse_of(st, turn)
     if resource:
         if mine and mine.get("player") == player and mine.get("kind") in ("ops", "event") and not mine.get("done"):
+            why = resource_barred(mine)
+            if why:
+                return why
             if mine.get("extensions") or mine.get("special_ext"):
                 # "by playing one of those resources"; 18.8 "assuming the impulse has not already been extended"
                 return "This impulse was already extended: one resource an impulse (11.0, 18.8)"
@@ -953,6 +1031,8 @@ def may_play(state: Optional[dict], turn: int, player: str, for_good, resource: 
     if o and o.get("player") != player:
         return f"{_cap(label(o.get('player')))}'s impulse is still under way: wait for it to end (11.0)"
     if o:
+        if o.get("kind") == "granted":
+            return f"You are spending the CP of {o.get('card')}: end them first (End impulse)"
         if (o.get("grants") or {}).get("new_impulse") and not o.get("bonus_taken"):
             return None                       # Italian Renaissance (TM-080): a brand new impulse
         return "Your impulse is under way: one card an impulse (11.0). End it, or extend it with a resource"

@@ -204,7 +204,7 @@ export function groupTmJournal(entries, { isStruck = () => false } = {}) {
         else start = true;
       } else if (imp && e.action_type === 'tm_card_taken_back' && imp.faction === d.faction) {
         imp.takenBack = true;
-      } else if (imp && e.action_type === 'tm_impulse_done') {
+      } else if (imp && e.action_type === 'tm_impulse_done' && !d.granted) {   // granted: the impulse of the event's player goes on
         imp.closed = imp.done = true; imp.cpLeft = d.cp_left; next = d.next || null;
       }
     }

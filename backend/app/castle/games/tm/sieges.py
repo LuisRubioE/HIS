@@ -8,7 +8,7 @@ game_variables.tm_sieges = {space: siege}, one per besieged fortified space:
                             turn (cards played or passes; the app tracks no
                             impulse until PR 9), for "not in the same impulse"
                             of the assault (15.1);
-  since_at                  the impulse, whoever's, in which it began (impulses.under_way;
+  since_at                  the impulse, whoever's, in which it began (impulses.place_now;
                             absent: none was kept), for "besieged this same impulse" (TM-052);
   assaults                  the impulse counts at which it was assaulted; assault_at: the
                             impulses, whoever's ("one assault in a single impulse", 15.1);
@@ -138,7 +138,7 @@ def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], d
            impulse: int, since: Optional[int] = None) -> dict:
     """A siege begins; beside an ally's already there, not in its place (15)."""
     from . import impulses as IMP
-    at = IMP.under_way(gv.get("tm_impulse"), turn)
+    at = IMP.place_now(gv.get("tm_impulse"), turn)
     new = {"besieger": besieger, "powers": list(powers), "defender": defender, "def_powers": list(def_powers or []),
            "turn": turn, "since_impulse": impulse, "assaults": [], **({"since": since} if since else {}),
            **({"since_at": at} if at else {})}

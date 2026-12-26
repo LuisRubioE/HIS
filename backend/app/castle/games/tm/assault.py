@@ -186,7 +186,7 @@ def _extended(gv, turn) -> bool:
 def _moment(gv, turn) -> Optional[list]:
     """The impulse under way, or the moment after the last one (immediate assaults are played there too)."""
     last = IMP._last(gv.get("tm_impulse"), turn)
-    return IMP.under_way(gv.get("tm_impulse"), turn) or (None if last is None else [turn, last, "after"])
+    return IMP.place_now(gv.get("tm_impulse"), turn) or (None if last is None else [turn, last, "after"])
 
 
 def _assaulted(gv, turn, siege: Optional[dict], impulse: int) -> bool:
@@ -337,7 +337,7 @@ def immediate_problem(gv, turn, sid: str, card: str, impulse: int, besieger: Opt
                 "text": "Sabotaged Port Entrance: a besieged fortified port space"}
     if card == "TM-052":
         if siege.get("since_at"):
-            same = siege["since_at"] == IMP.under_way(gv.get("tm_impulse"), turn)
+            same = siege["since_at"] == IMP.place_now(gv.get("tm_impulse"), turn)
         else:
             same = siege.get("turn") == turn and impulse <= int(siege.get("since_impulse") or 0)
         return {"code": "card", "ok": same, "refuse": False,
