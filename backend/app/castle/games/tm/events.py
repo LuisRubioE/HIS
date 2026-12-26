@@ -2570,7 +2570,8 @@ def _evmove_step(port, player, p, answers):
             raise Refused(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
         if SPR.artillery_alone(amounts):
             raise Refused(SPR.ART_ALONE.format(n=SPR.artillery_alone(amounts)))
-        dests = {s: how for s, how in SPR.event_destinations(_shim(port), d["power"], d["origin"], sum(amounts.values()), **(d.get("priv") or {})).items()
+        dests = {s: how for s, how in SPR.event_destinations(_shim(port), d["power"], d["origin"], sum(amounts.values()),
+                                                                  units={c.split("|")[0] for c in amounts}, **(d.get("priv") or {})).items()
                  if not SPR.entry_problem(port.gv(), d["origin"], s, {c.split("|")[0] for c in amounts}, lids,
                                           crown_of_aragon=bool((d.get("priv") or {}).get("med_chain")))}
         if not dests:
