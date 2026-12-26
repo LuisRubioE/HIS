@@ -176,13 +176,19 @@ def _extended(gv, turn) -> bool:
     return bool((impulse_of(gv.get("tm_impulse"), turn) or {}).get("extensions"))
 
 
+def _moment(gv, turn) -> Optional[list]:
+    """The impulse under way, or the moment after the last one (immediate assaults are played there too)."""
+    last = IMP._last(gv.get("tm_impulse"), turn)
+    return IMP.under_way(gv.get("tm_impulse"), turn) or (None if last is None else [turn, last, "after"])
+
+
 def _assaulted(gv, turn, siege: Optional[dict], impulse: int) -> bool:
     """15.1: "one assault in a single impulse", the one under way, whoever's (an immediate assault
     may come in another player's). A siege of before: by its besieger's count of impulses."""
     if not siege:
         return False
     if siege.get("assault_at"):
-        return IMP.under_way(gv.get("tm_impulse"), turn) in siege["assault_at"]
+        return _moment(gv, turn) in siege["assault_at"]
     return impulse in (siege.get("assaults") or []) and siege.get("assault_turn") == turn
 
 
@@ -394,7 +400,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
                                                "spaces": _beltranejos_assaults(gv, turn, impulse) + [sid]})
     siege = SG.siege_of(gv, sid, player) or SG.sieges(gv).get(sid)
     if siege:
-        now = IMP.under_way(gv.get("tm_impulse"), turn)
+        now = _moment(gv, turn)
         gv = SG.put(gv, sid, siege["besieger"], dict(siege, assaults=list(siege.get("assaults") or []) + [impulse], assault_turn=turn,
                                                      **({"assault_at": list(siege.get("assault_at") or []) + [now]} if now else {})))
     port.save_gv(dict(gv, tm_engagement=st))
@@ -451,10 +457,12 @@ def _siege_over(port, st: dict) -> bool:
     than are in the fortification", by a card before the dice too: then there is no assault. (The
     stack retreats with the recount of the sieges, sieges.check.)"""
     gv = port.gv()
-    if st.get("maximilian") or SG.siege_of(gv, st["to"], st["mover"]) is None or SG.holds(gv, st["to"], st["mover"]):
+    left = B.forces(gv, st["to"], st["battle"]["att"]["powers"])["total"]
+    if st.get("maximilian") or left and (SG.siege_of(gv, st["to"], st["mover"]) is None or SG.holds(gv, st["to"], st["mover"])):
         return False
     st["step"], st["waiting"], st["pending"] = "done", [], None
-    port.log("tm_engage_end", {"id": st["id"], "result": "the siege is broken before the dice: no assault"})
+    port.log("tm_engage_end", {"id": st["id"], "result": "the siege is broken before the dice: no assault" if left
+                               else "no assault: the attacker has no units left"})
     return True
 
 
