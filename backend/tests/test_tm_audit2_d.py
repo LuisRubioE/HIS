@@ -350,8 +350,9 @@ def test_rulc_a1_the_leader_left_behind_by_the_besiegers_retreats():
 
 def test_rulc8_the_winner_who_must_leave_goes_by_15_3():
     gv = _gv(_u("avila", "france", 3), _u("avila", "castile", 3), _u("guarda", "north_africa", 1),
-             ctrl={"guarda": "portugal", "segovia": "france", "avila": "castile"}, war=[("france", "spain")],
-             peace=[("france", "north_africa")], allied=[("france", "portugal")])
+             ctrl={"guarda": "portugal", "segovia": "france", "avila": "castile",
+                   "arevalo": "castile", "plasencia": "castile", "toledo": "castile"},      # else Beltranejo: France's friends (9.2)
+             war=[("france", "spain")], peace=[("france", "north_africa")], allied=[("france", "portugal")])
     gv = SG.record(gv, "avila", "france", ["france"], "spain", ["castile"], 2, 0)
     port = Fake(gv)
     st = B._siege(port, {"id": 1, "turn": 2, "to": "avila", "from": "segovia", "step": "b_siege", "waiting": [], "pending": None,
@@ -515,6 +516,10 @@ def test_ev5_1_the_sieges_end_at_the_signing():
     assert _n(gv, "segovia", "portugal") == 0 or "segovia" in due
     assert _n(gv, "faro", "castile") == 0 or "faro" in due
     assert _n(gv, "segovia", "castile") == 1 and _n(gv, "faro", "portugal") == 1
+    # a peace kills nobody: with no legal retreat the stack is displaced (12.5), whole
+    total = lambda g, p: sum(m["v"] for m in g["tm_markers"] if m.get("kind") == "unit" and E._power(m) == p)
+    assert total(gv, "portugal") == 5 and total(gv, "castile") == 5
+    assert any(x.get("displaced") for x in rep["sieges"])
 
 
 def test_ev5_1_no_assault_without_a_war():

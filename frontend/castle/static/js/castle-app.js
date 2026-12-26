@@ -11679,6 +11679,7 @@ function _formatLogEntryText(e) {
       const why = d.result === 'peace' ? `The siege of ${d.space} ends with the peace (20.4)`
         : d.leaders ? `The siege of ${d.space} is lifted: ${P} has only leaders left there`
         : `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside)`;
+      if (d.displaced) return `${why}: with no legal retreat, ${P}'s stack is displaced: ${d.displaced.map(esc).join('; ')} (12.5)`;
       return `${why}: ${P} `
         + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`) + ' (15.3)';
     }
