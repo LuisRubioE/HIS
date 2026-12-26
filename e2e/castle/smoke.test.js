@@ -15,7 +15,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const HERE = __dirname;
-const ARTIFACTS = path.join(HERE, 'artifacts');
+const ARTIFACTS = process.env.CASTLE_E2E_ARTIFACTS || path.join(HERE, 'artifacts');      // one per part when the parts run side by side
 const PYTHON = process.env.PYTHON || 'python3';
 const PORTS = (process.env.CASTLE_E2E_PORTS || '8781-8789').split('-').map(Number);
 const SETTLE_MS = 20000;
@@ -83,6 +83,7 @@ async function api(who, method, p, body) {
 // real numbers here, one with a picture (IE-018) and one with none (IE-150, no card has it; IE-082 and
 // IE-222, missing from the module, are made by scripts/ie/recreate_missing.py).
 async function checkIeCardPictures(page) {
+  await side(page, 'journal');
   const gid = M.games.ie.id;
   const hand = await api('p1', 'GET', `/games/${gid}/hand`);
   assert.ok(hand.length >= 2, 'IE: the seat holds cards');
@@ -227,11 +228,18 @@ async function onPage(t, who, code, body) {
 }
 
 const visible = (page, sel) => page.locator(sel).first().isVisible();
+// TM and IE: the side column shows one part at a time, "now", "journal" or "table" (tm-shell.js)
+async function side(page, part) {
+  await page.waitForLoadState('networkidle', { timeout: SETTLE_MS });      // the page opens a part itself when it becomes my move
+  const b = page.locator(`.tm-side-tabs [data-part="${part}"]`);
+  if (await b.isVisible().catch(() => false)) await b.click();
+}
 
 // ── checks ────────────────────────────────────────────────────────────────
 const MAP = { tm: '#tm-board-canvas', ie: '#ie-board-canvas', pip: '#pip-board-canvas' };
 
 async function checkPanels(page, code, who) {
+  await side(page, 'journal');
   const g = M.games[code];
   // players table: one row per faction (plus the moderator); in TM it is folded at the
   // foot of the side column (tm-shell.js), so its text, not what is on screen
@@ -274,12 +282,13 @@ async function checkPanels(page, code, who) {
 }
 
 async function checkChat(page, code, who) {
+  await side(page, 'journal');
   const gid = M.games[code].id;
   const text = `e2e ${code} ${who} ${Date.now()}`;
   await page.fill('#msg-input', text);
   await page.click('#msg-send-btn');
   await waitFor(async () => (await logTexts(who, gid)).includes(text), 'the message in the journal (API)');
-  await page.locator('#log-entries').getByText(text).first().waitFor({ timeout: 10000 });
+  await page.locator('#log-entries').getByText(text).first().waitFor({ state: 'attached', timeout: 10000 });
 }
 
 // The version guard (backend castle/client_version.py): from inside the page,
@@ -379,6 +388,7 @@ async function openCaravan(page) {
 // TM: Combat cards management (17 Dec 2026): the dialog opens, a mode and a condition
 // (I defend) are saved, and come back when it opens again.
 async function checkTmCombatCardsManagement(page) {
+  await side(page, 'table');
   const btn = page.locator('#tm-cc-cfg');
   await btn.waitFor({ timeout: 10000 });
   await btn.click();
@@ -413,6 +423,7 @@ async function checkTmDiceTray(page) {
 }
 
 async function checkTmBattleOrders(page) {
+  await side(page, 'table');
   const btn = page.locator('#tm-orders');
   await btn.waitFor({ timeout: 10000 });
   await btn.click();
@@ -510,6 +521,7 @@ async function checkTmPlayerClosed(page) {
   assert.equal(await page.locator('#tm-place-panel [data-colact]').count(), 0, 'no resource corrections for a player');
   await page.locator('#tm-place-panel [data-act="close"]').click();
   // the force pool stays readable for a player (17.1): open it, a power's counters listed
+  await side(page, 'table');
   await page.locator('#tm-pool > summary').click();
   await page.locator('#tm-pool table tbody tr').first().waitFor({ timeout: 10000 });
   assert.ok(await page.locator('#tm-pool table tbody tr').count() > 0, 'the force pool lists counters');
@@ -530,6 +542,7 @@ async function turnDreyfusOn(page) {
 // IE: the lasting events panel; a player turns Dreyfus Affair on by hand and
 // the server has it (castle/games/ie/effects.py).
 async function checkIeEffects(page, who) {
+  await side(page, 'now');
   const gid = M.games.ie.id;
   await page.waitForFunction(() => /Machine Guns/.test(document.querySelector('#ie-effects-panel')?.textContent || ''),
     null, { timeout: 20000 });
@@ -548,6 +561,7 @@ async function checkIeEffects(page, who) {
 // impulse and the journal; the powers in impulse order in the masthead with who acts now; the
 // top bar; the hand as a row of cards; the journal by level and by phase; the dice tray.
 async function checkIeShell(page, who) {
+  await side(page, 'journal');
   const gid = M.games.ie.id;
   const shot = async (n) => { if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/ie-${who}-${n}.png` }); };
   await page.locator('#tm-shell .tm-shell-main #ie-tabs').waitFor({ timeout: 15000 });
@@ -588,6 +602,7 @@ async function checkIeShell(page, who) {
   assert.ok(await page.locator('#ie-tabs .tm-back-map').isHidden(), 'IE: on the map, no "Back to map"');
   // the dice tray: a roll of the dice roller shows in the masthead, as dice
   // what is typed and not sent stays when another action draws the journal again
+  await side(page, 'journal');
   await page.fill('#msg-input', 'half a mess');
   await page.locator('#log-section').evaluate(n => { n.querySelector('.panel').dataset.old = '1'; });
   await turnDreyfusOn(page);
@@ -642,6 +657,7 @@ async function checkIeVp(page, who) {
 // the server has it), and once every player but one is Ready the announcements begin in turn
 // order: the panel names the current announcer and the table waits for it alone.
 async function checkIeReadyGate(page, who) {
+  await side(page, 'now');
   const g = M.games.ie, gid = g.id, me = g.player_faction;
   const seat = (f) => `p${g.factions.indexOf(f) + 1}`;
   await page.click('#refresh-game-btn');
@@ -664,6 +680,7 @@ async function checkIeReadyGate(page, who) {
 // B-8: the moderator's clocks in IE, with this turn's negotiation time next to them (after
 // checkIeReadyGate: the negotiation is over, its time stays).
 async function checkIeClocks(page) {
+  await side(page, 'table');
   const box = page.locator('#mod-clocks:not([hidden])');
   await box.waitFor({ timeout: 20000 }).catch(() => assert.fail('IE: the moderator sees the clocks'));
   await box.locator('summary').click();
@@ -676,6 +693,7 @@ async function checkIeClocks(page) {
 // game): each card's buttons are the server's answer; a card with nothing to play is greyed
 // and says why. can: whether an ordinary card may be played now.
 async function checkIeHandNow(page, who, can) {
+  await side(page, 'now');
   const hand = (await api(who, 'GET', `/games/${M.games.ie.id}/hand`)).filter(c => c.deck_type !== 'ng');
   assert.ok(hand.length && hand.every(c => c.ie_play), 'IE: the server says what each card may do');
   const usual = hand.filter(c => !['mandatory', 'response', 'combat'].includes(c.card.card_type));
@@ -704,6 +722,7 @@ async function checkIeHandNow(page, who, can) {
 // lists "Place influence" with its cost; the click places the marker (the server moves
 // it, ie_markers) and the journal says so; the impulse menu has its influence rows.
 async function checkIeInfluence(page, who) {
+  await side(page, 'now');
   const gid = M.games.ie.id, me = M.games.ie.player_faction;
   for (let i = 0; i < 12; i++) {
     const d = await api('admin', 'GET', `/games/${gid}/diplomacy`);
@@ -744,7 +763,7 @@ async function checkIeInfluence(page, who) {
     .some(m => m.type === `${me}_infl` && m.space === 'morocco'), 'the influence marker on the server');
   const log = await api(who, 'GET', `/games/${gid}/log`);
   assert.ok(log.some(e => e.action_type === 'ie_influence' && /Morocco/.test(e.action_data.text)), 'IE: one journal line');
-  await page.locator('#log-entries').getByText(/placed influence in Morocco/).first().waitFor({ timeout: 10000 });
+  await page.locator('#log-entries').getByText(/placed influence in Morocco/).first().waitFor({ state: 'attached', timeout: 10000 });
   // the panel now says why not: one placement an impulse (IE-R9)
   await page.locator('#ie-board-canvas [data-place="cameroon"]').first().dispatchEvent('click');
   await page.locator('.ie-place-panel .ie-acts-grp[data-grp="influence"]').getByText(/IE-R9/).first().waitFor({ timeout: 20000 });
@@ -759,6 +778,7 @@ async function checkIeInfluence(page, who) {
 // shows in its panel what Germany may build there (the server's verdict), and a click
 // recruits: the server puts the army on the map, spends the CP and writes the journal.
 async function checkIeBuild(page, who) {
+  await side(page, 'now');
   const g = M.games.ie, gid = g.id;
   const seat = (f) => `p${g.factions.indexOf(f) + 1}`;
   for (let i = 0; i < 20; i++) {
@@ -799,6 +819,7 @@ async function checkIeBuild(page, who) {
 // the moves, the builds and the influence) and shows one panel: one head with the CP left, then
 // the groups Move, Build and Influence, each with its actions and their cost.
 async function checkIePlacePanel(page) {
+  await side(page, 'now');
   const asked = [];
   const seen = (r) => {
     const m = new URL(r.url()).pathname.match(/\/ie\/(place\/actions|place-options|place\/menu|move\/place)$/);
@@ -830,6 +851,7 @@ async function checkIePlacePanel(page) {
 // same CSS as the Fullscreen API's) it folds to its head by itself and floats at the top right
 // corner, out of the map's flow: the map does not move down. A click on its head opens and folds it.
 async function checkIeStraits(page) {
+  await side(page, 'now');
   const box = page.locator('#ie-passage');
   await box.waitFor({ timeout: 20000 });
   await page.locator('#ie-passage .ie-passage-body').waitFor({ state: 'visible', timeout: 10000 });
@@ -863,6 +885,7 @@ async function checkIeStraits(page) {
 // Metternich's Legacy (33.4) to choose; the moderator sees it in the impulse panel and
 // answers for Austria (P9): the server allies Austria with the two minors ticked.
 async function checkIeEndChoice(page) {
+  await side(page, 'now');
   const gid = M.games.ie.id;
   const open = async () => ((await api('admin', 'GET', `/games/${gid}/ie/seq`)).seq.pending || [])
     .filter(p => p.what === 'choice' && p.kind === 'metternich');
@@ -879,7 +902,7 @@ async function checkIeEndChoice(page) {
   assert.equal(ms.filter(m => m.type === 'austria_dipl' && m.face === 1).length, 2, 'IE: Austria allied with two minors');
   const log = await api('admin', 'GET', `/games/${gid}/log`);
   assert.ok(log.some(e => e.action_type === 'ie_end_choice' && /Metternich's Legacy/.test(e.action_data.text)), 'IE: one journal line');
-  await page.locator('#log-entries').getByText(/Metternich's Legacy \(33\.4\): Austria-Hungary allied/).first().waitFor({ timeout: 10000 });
+  await page.locator('#log-entries').getByText(/Metternich's Legacy \(33\.4\): Austria-Hungary allied/).first().waitFor({ state: 'attached', timeout: 10000 });
 }
 
 // IE-4: a move from the map, the TM way (after checkIeBuild: Germany's impulse is open, a
@@ -889,6 +912,7 @@ async function checkIeEndChoice(page) {
 // once (it spends CP and is not undone) and moves it: the API shows it there, 1 CP spent
 // and the journal line.
 async function checkIeMove(page, who) {
+  await side(page, 'now');
   const gid = M.games.ie.id;
   const before = (await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left;
   const mode = page.locator('.ie-place-panel .ie-move-here .ie-move-mode', { hasText: 'Redeploy' });
@@ -919,6 +943,7 @@ async function checkIeMove(page, who) {
 // server has the war in its War Aim Step, France's choice open and one journal line; the
 // panel shows the war and that France must answer.
 async function checkIeWarDeclare(page, who) {
+  await side(page, 'now');
   const gid = M.games.ie.id;
   assert.ok((await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left >= 1, 'IE: CP left to declare a war');
   await page.click('#refresh-game-btn');
@@ -953,6 +978,7 @@ async function checkIeWarDeclare(page, who) {
 // (question 88), so in "enforce" the server takes it and notes it in the journal, never refuses it;
 // the moderator then puts the board back (P9).
 async function checkIeHandEdit(page, who) {
+  await side(page, 'now');
   const gid = M.games.ie.id, me = M.games.ie.player_faction;
   const gv = async () => (await api(who, 'GET', `/games/${gid}`)).game_variables;
   assert.equal(((await gv()).ie_rules || {}).influence, 'enforce', 'IE: a new game has influence in "enforce"');
@@ -984,6 +1010,7 @@ async function checkIeHandEdit(page, who) {
 // panel out of the order of play, and checkIeBuild's recruit is over Germany's manpower (7.2), so the
 // moderator then sets "order" and "build" back to "warn" for the rest (the other groups stay).
 async function checkIeEnforced(page, who) {
+  await side(page, 'now');
   const gid = M.games.ie.id, me = M.games.ie.player_faction;
   const seq = await api(who, 'GET', `/games/${gid}/ie/seq`);
   for (const g of ['order', 'cp', 'influence', 'build', 'move', 'war'])
@@ -1011,6 +1038,7 @@ async function checkIeEnforced(page, who) {
 // answers from the server with the cards of France's own hand; the moderator fights for
 // France with the first card offered (P9) and the server takes it out of the hand.
 async function checkIeWarAnswer(page) {
+  await side(page, 'now');
   const gid = M.games.ie.id;
   const c = ((await api('admin', 'GET', `/games/${gid}/ie/seq`)).seq.pending || []).find(p => p.kind === 'war_defend');
   assert.ok(c, 'IE: France must answer the declaration');
@@ -1040,6 +1068,7 @@ async function checkIeWarAnswer(page) {
 // API shows the army there, Alsace-Lorraine occupied, 1 war CP spent, France's war impulse
 // next, and the journal line.
 async function checkIeWar(page) {
+  await side(page, 'now');
   const gid = M.games.ie_war.id;
   await page.locator('#ie-board-canvas [data-place="westphalia"]').first().dispatchEvent('click');
   const mode = page.locator('.ie-place-panel .ie-war-here .ie-war-mode', { hasText: 'March' });
@@ -1071,7 +1100,7 @@ async function checkIeWar(page) {
   assert.ok(log.some(e => e.action_type === 'ie_war_move' && /marched Germany 3rd Army from Westphalia to Alsace-Lorraine/.test(e.action_data.text)),
     'IE war: one journal line');
   await page.locator('#log-entries').getByText(/marched Germany 3rd Army from Westphalia to Alsace-Lorraine/).first()
-    .waitFor({ timeout: 20000 });
+    .waitFor({ state: 'attached', timeout: 20000 });
   // the war budget and initiative counters follow the war (14.3, "war" in ie_auto)
   assert.ok(ms.some(x => x.type === 'germany_wb' && x.space === 'pd.germany.industry.4'), 'IE war: the budget counter on 4');
   assert.ok(ms.some(x => x.type === 'germany_initiative' && x.space === 'initiative.1'), 'IE war: the initiative counter');
@@ -1094,6 +1123,7 @@ async function checkIeWar(page) {
 // not Germany's to see); picking Austria-Hungary first, the server takes it (secret: the
 // journal says "(secret)") and the panel goes on waiting for the Entente.
 async function checkIeGw(page) {
+  await side(page, 'now');
   const gid = M.games.ie_gw.id;
   const panel = page.locator('.ie-impulse .ie-gw');
   await panel.locator('.ie-gw-stage[data-stage="outbreak"]').first().waitFor({ timeout: 20000 });
@@ -1301,7 +1331,7 @@ describe('languages', { concurrency: true }, () => {
         await ctx.page.evaluate(l => localStorage.setItem('his_lang', l), lang);
         await ctx.page.reload();
         await settle(ctx.page, 'tm', 'p1');
-        await ctx.page.waitForFunction(m => document.body.innerText.includes(m), mine, { timeout: SETTLE_MS });
+        await ctx.page.waitForFunction(m => document.body.textContent.includes(m), mine, { timeout: SETTLE_MS });
         await ctx.page.waitForFunction(x => document.querySelector('#log-entries').textContent.includes(x), text, { timeout: SETTLE_MS });
         assert.match(await ctx.page.locator('#players-tbody').textContent(), /p2 Test/);
         assert.equal(await values(), before, 'the values the page sends are the English ones');

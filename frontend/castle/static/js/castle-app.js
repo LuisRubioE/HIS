@@ -11,7 +11,7 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=4';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=8';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=5';
 import { toast } from './toast.js?v=1';
-import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=8';
+import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=8';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
 import { renderTmDice } from './tm-dice.js?v=6';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=6';
@@ -1803,7 +1803,7 @@ function _toHand() {
 function _tmAskFirst(key, show) {
   let seen = false;
   try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (_) { /* private mode */ }
-  if (!seen) requestAnimationFrame(show);
+  if (!seen && !shellPicked()) requestAnimationFrame(show);
 }
 
 // IE, the same top bar from its sequence of play (ie-shell.js); without the sequence it stays

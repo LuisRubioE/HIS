@@ -93,9 +93,11 @@ export function shellShow(el) {
 // Where the panels that ask something go: the one place of the page for "what do I do now"
 export const nowHost = () => (shellOn() ? document.getElementById('tm-now') : null);
 // My move or not: the frame of that place, and the mark on the phone's bar
-let _wasMine = null;
+let _wasMine = null, _picked = 0;       // when the reader last chose a tab: for a moment, nothing takes it from under them
+export const shellPicked = () => Date.now() - _picked < 4000;
 export function shellMine(mine, cards) {
-  if (_wasMine !== !!mine) { _wasMine = !!mine; if (shellOn()) shellPart(mine ? 'now' : 'journal'); }
+  // it becomes my move: what is asked. It is no longer mine: the tab stays, what I did is there
+  if (_wasMine !== !!mine) { if (shellOn() && (mine || _wasMine === null) && !shellPicked()) shellPart(mine ? 'now' : 'journal'); _wasMine = !!mine; }
   document.body.classList.toggle('tm-my-move', !!mine);
   const n = document.querySelector('#tm-phone-nav [data-n="hand"]');
   document.querySelector('.tm-side-tabs [data-part="now"]')?.classList.toggle('has-mine', !!mine);
@@ -208,7 +210,7 @@ export function applyTmShell(game) {
   // whom the table waits for heads the column (on a phone, the page)
   const sideHead = shell.querySelector('.tm-side-head'), waitBar = document.getElementById('tm-waiting-bar');
   if (waitBar) { move(waitBar, sideHead); sideHead.prepend(waitBar); }
-  shell.querySelector('.tm-side-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-part]'); if (b) shellPart(b.dataset.part); });
+  shell.querySelector('.tm-side-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-part]'); if (b) { _picked = Date.now(); shellPart(b.dataset.part); } });
   shellPart(document.body.dataset.tmPart || 'journal');
   // the panels of the phases that ask something: beside the map, not under it
   ['diplomacy-section', 'tm-dipl-section', 'tm-esp-section', 'headlines-section', 'tm-spring-section']

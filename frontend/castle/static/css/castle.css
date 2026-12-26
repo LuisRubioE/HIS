@@ -1978,14 +1978,14 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 }
 .map-max { position: fixed !important; inset: 0; z-index: 9000; }
 body.map-max-on { overflow: hidden; }
-:is(:fullscreen, .map-max) .pip-board-svg { max-height: calc(100vh - 3.4rem) !important; height: calc(100vh - 3.4rem); }
+:is(:fullscreen:not(:root), .map-max) .pip-board-svg { max-height: calc(100vh - 3.4rem) !important; height: calc(100vh - 3.4rem); }
 /* the place panel floats over the map instead of pushing it down */
-:is(:fullscreen, .map-max) :is(#tm-place-panel, #pip-city-panel) {
+:is(:fullscreen:not(:root), .map-max) :is(#tm-place-panel, #pip-city-panel) {
   position: absolute; top: 3.2rem; left: .9rem; z-index: 6; width: min(430px, calc(100vw - 2rem));
   max-height: calc(100vh - 4.5rem); overflow: auto; box-shadow: 0 10px 30px rgba(20, 12, 4, .35);
 }
 @media (max-width: 700px) {
-  :is(:fullscreen, .map-max) :is(#tm-place-panel, #pip-city-panel) {
+  :is(:fullscreen:not(:root), .map-max) :is(#tm-place-panel, #pip-city-panel) {
     top: auto; bottom: .5rem; left: .5rem; right: .5rem; width: auto; max-height: 45vh;
   }
 }
@@ -2738,7 +2738,7 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 /* The map's frame takes the map's own proportions (--map-ratio, set by tm-board.js and ie-board.js):
    when the height limit narrows the map, the frame narrows with it, with no empty bands at the sides */
 :is(#tm-board-canvas, #ie-board-canvas) { max-width: calc(76vh * var(--map-ratio, 100)); margin-inline: auto; }
-:is(:fullscreen, .map-max) :is(#tm-board-canvas, #ie-board-canvas) { max-width: calc((100vh - 3.4rem) * var(--map-ratio, 100)); }
+:is(:fullscreen:not(:root), .map-max) :is(#tm-board-canvas, #ie-board-canvas) { max-width: calc((100vh - 3.4rem) * var(--map-ratio, 100)); }
 
 /* Chinese has no italics or letter spacing (i18n.js) */
 html:lang(zh-Hans) :is(em, i, .eyebrow, .log-card-desc) { font-style: normal; letter-spacing: normal; }
@@ -2823,6 +2823,8 @@ body.tm-my-move .tm-now > :is(#tm-event, #tm-plague, #tm-impulse.is-mine, #tm-en
 .tm-shell:not(.ie-shell) #tm-board-section > .pip-board-head { display: none; }
 .tm-shell:not(.ie-shell) #tm-board-section { padding: .4rem; }
 @media (min-width: 1101px) {
+  .tm-shell :is(#tm-tabs, #ie-tabs) .pip-tabbar { position: static; }
+  body.tm-table-mode .tm-shell-side { top: 0; }
   /* all of it in the window, without scrolling the page: the map as large as the height allows, at its
      own shape, and the side column takes the width it leaves */
   .tm-shell { --map-h: max(22rem, calc(100vh - var(--tm-top, 5rem) - var(--tm-hand-h, 0px) - 4.3rem)); }
@@ -2971,7 +2973,8 @@ body.tm-table-mode { overflow-y: auto; background: var(--bg); }
   .tm-shell .game-head-title:has(.act-as-box) > p { display: none; }
   .tm-shell .game-head-title:has(.act-as-box) { flex: 0 0 auto; max-width: 19rem; }
   .tm-shell .act-as-box { margin: 0 !important; flex-wrap: nowrap !important; align-self: center; }
-  .tm-shell .act-as-box label { display: none; }
+  .tm-shell .act-as-box > :not(select) { display: none; }
+  .tm-shell .act-as-box:has(> :not(select):not(label)) select { border: 2px solid var(--leaf-bright, #e3c26b); }
   .tm-shell .act-as-box select { max-width: 11rem !important; font-size: .82rem; }
   .tm-shell .game-head > .admin-ctl { order: 8; margin-left: 0 !important; padding: .25rem .5rem; font-size: .72rem; white-space: nowrap; }
   .tm-shell .game-head { flex-wrap: nowrap; }
