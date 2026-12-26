@@ -419,7 +419,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             outside = [q for q in here if q not in inside]
             sides_ok = (all(_on_side(gv, powers, q) for q in inside) and all(_enemy(gv, powers, q, to) for q in outside)) or \
                        (all(_enemy(gv, powers, q, to) for q in inside) and all(_on_side(gv, powers, q) for q in outside))
-            between = (inside and outside and ((all(q in allies for q in here)) or all(q in enemies for q in here)))
+            # one enemy besieges another, an ally of theirs neutral to the mover beside them too (13.1)
+            between = (inside and outside and ((all(q in allies for q in here)) or not allies and any(q in enemies for q in inside)
+                                               and any(q in enemies for q in outside)))
         else:
             between = False
         # 13.1 lets a formation in only where all the units are allies or all enemies; 9.2 adds

@@ -2443,6 +2443,10 @@ def tm_holy_war_post(game_id: int, body: _TmHolyWarIn, db: Session = Depends(get
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_holy_war_trade", rep)
+    if tm_eng.state(gv) and not gv["tm_engagement"].get("waiting"):        # it was the question asked: the combat goes on
+        from ..games.tm.engagement_db import DbPort as _EngPort
+        tm_eng._advance(_EngPort(db, game, current_user.id, current_user.display_name))
+        deck_engine.tm_open_action_moment(db, game)
     db.commit()
     return {"ok": True, **rep}
 

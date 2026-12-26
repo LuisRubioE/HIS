@@ -1315,8 +1315,11 @@ def tm_peace_signed_cleanup(db: Session, game: models.CastleGame,
     from .games.tm import alcacovas as _alc
     turn = game.current_turn or 1
     gv, rep = _alc.sign(gv, turn)
+    ends = rep.pop("sieges", [])
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, user_id, user_name, "tm_alcacovas_signed", rep)
+    for ev in ends:
+        _log(db, game.id, turn, user_id, user_name, "tm_siege_end", ev)
     from .games.tm import events as _tev
     from .games.tm.events_db import EventPort as _EvPort
     _tev.alcacovas_reparation(_EvPort(db, game, user_id, user_name))

@@ -8,7 +8,10 @@ game_variables.tm_sieges = {space: siege}, one per besieged fortified space:
                             turn (cards played or passes; the app tracks no
                             impulse until PR 9), for "not in the same impulse"
                             of the assault (15.1);
-  assaults                  the impulse counts at which it was assaulted;
+  since_at                  the impulse, whoever's, in which it began (impulses.under_way;
+                            absent: none was kept), for "besieged this same impulse" (TM-052);
+  assaults                  the impulse counts at which it was assaulted; assault_at: the
+                            impulses, whoever's ("one assault in a single impulse", 15.1);
   allies                    (only when there is one) the sieges of other players at the
                             same space, records like this one: 15, "under siege by two
                             powers at once if those powers are allies, both are at war
@@ -134,8 +137,11 @@ def besiegeable(gv, turn, sid: str, powers) -> bool:
 def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], def_powers, turn: int,
            impulse: int, since: Optional[int] = None) -> dict:
     """A siege begins; beside an ally's already there, not in its place (15)."""
+    from . import impulses as IMP
+    at = IMP.under_way(gv.get("tm_impulse"), turn)
     new = {"besieger": besieger, "powers": list(powers), "defender": defender, "def_powers": list(def_powers or []),
-           "turn": turn, "since_impulse": impulse, "assaults": [], **({"since": since} if since else {})}
+           "turn": turn, "since_impulse": impulse, "assaults": [], **({"since": since} if since else {}),
+           **({"since_at": at} if at else {})}
     old = sieges(gv).get(sid)
     if old and any(_same_side(gv, p, q) for p in powers for q in outside_powers(old)):
         return put(gv, sid, besieger, new)
@@ -180,6 +186,53 @@ def _leave(gv, turn, sid: str, siege: dict, dest: Optional[str]) -> Tuple[dict, 
     inside = inside_powers(gv, sid, siege["powers"])
     captor = next((p for p in (E.power_player(gv, q) for q in inside) if p), None) or siege.get("defender")
     return E.stack_leaves(gv, sid, siege["powers"], dest, captor)
+
+
+def _break(gv: dict, turn: int, sid: str, x: dict, ev: dict) -> Tuple[dict, dict]:
+    """15.3: this player's stack leaves a siege that is over: at once with one legal space or none,
+    else its player chooses (tm_siege_retreats). ev, the journal's entry, says what happened."""
+    # the leaders of another power of the player go too, though none of its units is there
+    more = [q for q, f in E.land_at(gv, sid).items()
+            if f["leaders"] and not f["units"] and q not in x["powers"] and E.power_player(gv, q) == x["besieger"]]
+    x = dict(x, powers=list(x["powers"]) + more)
+    dests = retreat_spaces(gv, turn, sid, x["powers"])
+    if len(dests) <= 1:
+        gv, how = _leave(gv, turn, sid, x, dests[0] if dests else None)
+        return gv, dict(ev, **how)
+    rest = [p for p in gv.get("tm_siege_retreats") or [] if (p.get("space"), p.get("player")) != (sid, x["besieger"])]
+    return dict(gv, tm_siege_retreats=rest + [{"space": sid, "player": x["besieger"], "powers": x["powers"],
+                                               "defender": x.get("defender"), "destinations": dests}]), dict(ev, choose=True)
+
+
+def holds(gv: dict, sid: str, player: str) -> bool:
+    """Whether this player's siege of the space still stands: "more land units than are in the
+    fortification" (15.3)."""
+    x = _own(gv, sid, siege_of(gv, sid, player))
+    around = sorted(set(outside_powers(sieges(gv).get(sid))) | set(x["powers"]))
+    return _units(gv, sid, x["powers"]) > _units(gv, sid, inside_powers(gv, sid, around))
+
+
+def peace(gv: dict, turn: int, a: str, b: str) -> Tuple[dict, List[dict]]:
+    """Two players no longer at war (20.4): with no "enemy land units in that space" (15) the sieges
+    of one against the other are over. The besiegers leave as from any siege that ends without a
+    battle (15.3); a power of theirs still at war with the space goes on besieging it."""
+    events = []
+    board = E.board(gv, turn)
+    for sid, siege in sorted(sieges(gv).items()):
+        ctrl = board.player_of(board.controller(sid))
+        for x in parties(siege):
+            if {x["besieger"], ctrl} != {a, b}:
+                continue
+            x = _own(gv, sid, x)
+            go = [q for q in x["powers"] if not besiegeable(gv, turn, sid, [q])]
+            if not go:
+                continue
+            left = [q for q in x["powers"] if q not in go]
+            gv = put(gv, sid, x["besieger"], dict(x, powers=left) if _units(gv, sid, left) else None)
+            gv, ev = _break(gv, turn, sid, dict(x, powers=go),
+                            {"space": mv.place_name(sid), "result": "peace", "besieger": x["besieger"]})
+            events.append(ev)
+    return gv, events
 
 
 def begin(gv: dict, turn: int, sid: str, player: str) -> Tuple[dict, dict]:
@@ -254,7 +307,7 @@ def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
     open_eng = E.state(gv)
     busy = open_eng.get("to") if open_eng else None
     b = E.board(gv, turn)
-    events, pending = [], list(gv.get("tm_siege_retreats") or [])
+    events = []
     for sid, siege in sorted(s.items()):
         if sid == busy:
             continue                                  # a move or battle there is still being resolved
@@ -268,11 +321,11 @@ def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
             events.append({"space": name, "result": "taken", "besieger": siege["besieger"]})
             continue
         # each player's units count for his own siege only (15, 9.2)
-        stay, broken = [], []
+        stay, broken, lone = [], [], []
         for x in found:
             n = _units(gv, sid, x["powers"])
             if n == 0:
-                events.append({"space": name, "result": "lifted", "besieger": x["besieger"]})
+                lone.append(x)
             else:
                 (stay if n > inside else broken).append((x, n))
         # an ally's units there with no siege of their own (they came too few, or a siege saved
@@ -287,22 +340,17 @@ def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
         s.pop(sid)
         if stay:
             s[sid] = _join([x for x, _n in stay])
-        for x, outside in broken:                     # 15.3: broken; the besiegers retreat
-            dests = retreat_spaces(dict(gv, tm_sieges=s), turn, sid, x["powers"])
-            ev = {"space": name, "result": "broken", "besieger": x["besieger"], "inside": inside, "outside": outside}
-            if len(dests) <= 1:
-                gv, how = _leave(dict(gv, tm_sieges=s), turn, sid, x, dests[0] if dests else None)
-                ev.update(how)
-            else:
-                pending = [p for p in pending if (p.get("space"), p.get("player")) != (sid, x["besieger"])] + [
-                    {"space": sid, "player": x["besieger"], "powers": x["powers"], "defender": x.get("defender"),
-                     "destinations": dests}]
-                ev["choose"] = True
+        for x in lone:
+            # no unit of theirs left: lifted; the leaders the stack left behind retreat too (15.3)
+            ev = {"space": name, "result": "lifted", "besieger": x["besieger"]}
+            if not stay and any(f["leaders"] for q, f in E.land_at(gv, sid).items() if E.power_player(gv, q) == x["besieger"]):
+                gv, ev = _break(dict(gv, tm_sieges=s), turn, sid, x, dict(ev, leaders=True))
             events.append(ev)
-    gv = dict(gv, tm_sieges=s)
-    if pending or gv.get("tm_siege_retreats"):
-        gv["tm_siege_retreats"] = pending
-    return gv, events
+        for x, outside in broken:                     # 15.3: broken; the besiegers retreat
+            gv, ev = _break(dict(gv, tm_sieges=s), turn, sid, x,
+                            {"space": name, "result": "broken", "besieger": x["besieger"], "inside": inside, "outside": outside})
+            events.append(ev)
+    return dict(gv, tm_sieges=s), events
 
 
 def retreat(gv: dict, turn: int, sid: str, player: str, dest: str) -> Tuple[dict, dict]:
