@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=138';
-import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=179';
+import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=180';
 import { renderIeMap, ieBusy } from './ie-map.js?v=35';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -13,11 +13,11 @@ import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=6';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=8';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice } from './tm-dice.js?v=6';
+import { renderTmDice } from './tm-dice.js?v=7';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=6';
-import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=14';
-import { setReplay } from './tm-replay.js?v=1';
-import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=8';
+import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=15';
+import { setReplay } from './tm-replay.js?v=2';
+import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=9';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 

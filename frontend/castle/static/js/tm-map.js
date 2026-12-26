@@ -1,6 +1,6 @@
 import { toast } from './toast.js?v=1';
 import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=8';
-import { dieHtml } from './tm-dice.js?v=6';       // the same version as castle-app.js
+import { dieHtml } from './tm-dice.js?v=7';       // the same version as castle-app.js
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Tanto Monta map for CASTLE: state, moves and the place panel.
@@ -4488,7 +4488,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=31');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=32');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

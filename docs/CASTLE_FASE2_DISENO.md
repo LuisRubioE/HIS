@@ -333,7 +333,7 @@ Por tamaño, en tres pasos como el PR 4: **6a** el movimiento naval hacia el ene
 
 **La ficha de Fernando (24 de noviembre, decisión del responsable)**: es una sola ficha de dos caras (20.5): la bicolor, Aragón y Castilla, con la que manda tropas de las dos (5.1), y el reverso rojo, solo Corona de Aragón, desde «Isabella Dies, Crown of Castile Split» («Ferdinand can only command Aragonese units»). La aplicación modela las caras como dos líderes (`ferdinand`, `ferdinand_aragon`) y la disposición inicial ponía en Zaragoza la roja. Ahora:
 - las partidas nuevas empiezan con la **bicolor** en Zaragoza (`tm-board.json` y el generador);
-- al aplicarse la sucesión de Fernando II (la carta, por cualquier camino: evento, titular, forzada en Invierno), el servidor **le da la vuelta a la ficha** donde esté, y el diario lo dice; los desplazamientos de 20.5 siguen a mano;
+- al aplicarse la sucesión de Fernando II (la carta, por cualquier camino: evento, titular, forzada en Invierno), el servidor **le da la vuelta a la ficha** donde esté, y el diario lo dice; los desplazamientos de 20.5 los hace el servidor desde el 26 de diciembre;
 - la cara roja **solo manda aragoneses** (5.1 en las comprobaciones del PR 5, el asalto y el despliegue de primavera);
 - la página nunca ofrece poner las dos caras a la vez.
 - **Con «Cardinal Cisneros Regent» vuelve a la bicolor** (decisión del responsable: Cisneros anula las restricciones de la muerte de Isabel). Por eso la cara se **deriva del gobernante de España** (roja mientras sea Fernando II) y el servidor la pone bien **después de cada escritura** (`castle/derived.py`), como los PV: así se corrigen solas las **partidas ya empezadas** con la roja, en su próxima jugada. Solo en el mapa: un Fernando cautivo conserva su nombre en la mazmorra (la lista de cautivos de la Diplomacia lo guarda) hasta que vuelve; y nunca con una secuencia abierta, que guarda los líderes por su nombre.
@@ -2401,3 +2401,26 @@ Las ocho propuestas aprobadas por el dueño, más lo aprovechable de comparar co
   (`tests/test_castle_whose_move.py`).
 - **IE**: misma cabecera, columna y mano. «Straits and canals» va debajo del mapa salvo que haya una petición que contestar.
 - **Pruebas de navegador**: `side(page, parte)` abre la parte antes de mirar en ella; `CASTLE_E2E_ARTIFACTS` separa las capturas.
+
+## 76. TM: la segunda auditoría (26 de diciembre)
+
+219 defectos distintos, repartidos por causas entre siete revisiones; el detalle, las lecturas y las preguntas, en
+`CASTLE_TM_AUDITORIA_2.md`. Quedan sin tocar REGC-9, EV1-22, el caso 2 de SEC-8, RULC-7 en tierra y el escenario de 1490 (MAP-12).
+
+- **Mapa** (`tm-board.json`): entra Bayona a Fuenterrabía; salen Málaga a Granada, Ceuta a Badis, Bourges a París, La Coruña a León
+  y Atella a Nápoles, comprobados sobre el tablero impreso. Añaza no está fortificada; París sí.
+- **Potencias**: otomanas y nazaríes exiliadas cuentan como norteafricanas (20.2, 22.1); los moriscos, nunca en formación con ellas;
+  Francia y los beltranejos son aliados mientras lo sean Francia y Portugal (9.2). Una sola prueba de acceso: `engagement.barred`.
+- **Disturbios** en el reparto de cartas y en las bonificaciones que piden control (12.4).
+- **Titulares**: sin evento posible no hay CP; las cartas salen de la partida solo si su evento ocurrió (`tm_event_happened`).
+- **CP para otro jugador** (`impulses.grant_cp`): son una entrada propia del registro, sobre el impulso en curso.
+- **Una acción cada vez**: `gameplay._tm_busy_guard`. Toda ruta nueva que gaste CP debe llamarla.
+- **Rendición nazarí** en dos tiempos: evacuación y levantamientos, y después la entrega. El turno espera.
+- **Paz de Alcaçovas**: acaban los asedios; los sitiadores se retiran y, sin casilla legal, se desplazan (12.5).
+- **Secreto**: el titular comprometido no se ve hasta revelarlo; las respuestas llevan la marca `q` de su pregunta; la carta robada
+  por piratería (`tm_stolen_cards`, privada) no se juega ese impulso.
+- **Solo el moderador** resuelve a mano menores y sucesiones y escribe líneas oficiales del diario.
+- **Invierno**: los 6 CP de *Algiers Regency* son un impulso (`kind: "winter"`); el dueño elige las bajas de peste y milicia; el
+  líder naval no se queda solo.
+- **Página**: lo elegido en un formulario sobrevive a la actualización; un panel nuevo con formulario se añade a `_TM_FORMS`.
+- **Partidas en curso**: sin migración. Las claves nuevas son opcionales y las fichas españolas erróneas de Nápoles se reparan solas.
