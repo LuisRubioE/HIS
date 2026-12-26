@@ -18,6 +18,7 @@ The card texts are those loaded in CASTLE (staging, GET /api/castle/cards/export
 checked against the sections of the printed rulebook they cite.
 """
 import copy
+import json
 from typing import Callable, Dict, List, Optional
 
 from ... import deck_engine as de
@@ -6066,6 +6067,16 @@ def _joint_stacks(gv) -> list:
 def _joint_opts(stacks) -> list:
     return [{"value": f"{s}|{'+'.join(sorted(have))}", "label": f"{mv.place_name(s)}: {' + '.join(mv.power_name(q) for q in sorted(have))} "
                                                                f"({sum(have.values())} militia)"} for s, have in stacks]
+
+
+def nobles_options(gv) -> dict:
+    """The ways to play it in a battle's window: half of a stack, and one or two of another."""
+    def rows(sid, have, n):
+        return [{"value": json.dumps([{"space": sid, "cls": f"{q}|inf|M", "n": k} for q, k in x.items() if k]), "space": sid,
+                 "label": f"{mv.place_name(sid)}: " + " + ".join(f"{k} {mv.power_name(q)}" for q, k in x.items() if k)} for x in _splits(have, n)]
+    stacks = _joint_stacks(gv)
+    return {"first": [r for s, have in stacks for r in rows(s, have, math.ceil(sum(have.values()) / 2))],
+            "second": [r for s, have in stacks for n in (2, 1) if sum(have.values()) >= n for r in rows(s, have, n)]}
 
 
 def _nobles_begin(port, player):

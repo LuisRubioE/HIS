@@ -2446,6 +2446,14 @@ def tm_engagement_mine(
            "may_play": may, "cards": held}
     if mod:
         out["waiting"] = waiting
+    # what a card of the window may be played on, for its form (public: it is on the map)
+    who = f if f and (may or f in waiting) else (waiting[0] if mod and waiting else None)
+    if who and st.get("step") == "n_board":
+        from ..games.tm.naval import board_options
+        out["board"] = board_options(game.game_variables or {}, st, who)
+    if who and st.get("step") in ("b_resp", "a_resp"):
+        from ..games.tm.events import nobles_options
+        out["nobles"] = nobles_options(game.game_variables or {})
     return out
 
 

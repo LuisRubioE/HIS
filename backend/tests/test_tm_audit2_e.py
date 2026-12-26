@@ -680,3 +680,39 @@ def test_ev2_7_arquebusiers_in_the_ottoman_venetian_war(new_game, player_api, db
     assert len(r) == 1 and card.state == "discarded"
     # two squadrons (4), the Great Captain (1), the CP's side (1) and Arquebusiers with him (4)
     assert len(r[0]["christian"]["dice"]) == 10
+
+
+def test_the_window_says_what_its_cards_may_be_played_on(new_game, player_api, db, give):
+    """The page's forms for Boarding and Capture and Nobles Return Home take their options from the server."""
+    import json
+    from app.castle.games.tm import battle as B
+    from app.castle.games.tm import events as EV
+    from tests.test_rules_tm_events import FakeHands
+    game, ps = _phase(new_game, db)
+    give(game, ps["muslim"], "TM-049", "Boarding and Capture", "response")
+    _sea(db, game, ps, cfg={"muslim": {"boarding": "held"}})
+    _move(player_api, "spain", game.id, "cartagena", "alboran", [{"cls": "spain|ns|S", "n": 2}])
+    _engage(player_api, db, game, ("n_board",))
+    mine = _api(player_api, "muslim")("GET", f"/games/{game.id}/tm/engagement/mine", params={"faction": "muslim"}).json()
+    assert [x["cls"] for x in mine["board"]] == ["spain|ns|S"] and mine["cards"] == ["TM-049"]
+    port, o = FakeHands(_mixed()), EV.nobles_options(_mixed())
+    ways = [json.loads(x["value"]) for x in o["first"] if x["space"] == "loja"]
+    assert len(ways) == 4                                          # 3 of 3 Nasrid + 3 North African militia
+    two = json.loads(next(x["value"] for x in o["second"] if x["space"] == "malaga"))
+    for w in ways:
+        assert B.check_resp(port, {"step": "b_resp", "to": "loja", "battle": {}}, "spain", "TM-053", {"remove": w + two})
+
+
+def test_page3_a_returned_leader_goes_where_the_deal_says():
+    from app.castle.games.tm import deals as TD
+    from tests.test_rules_tm_deals import Port, _captive
+    from tests.test_rules_tm_deals import _gv as deal_gv
+    gv = _captive(deal_gv(), "ferdinand", "portugal")
+    cap = next(c for c in TD.options(gv, 2, "portugal", "spain")["captives"] if c["id"] == "ferdinand")
+    assert len(cap["spaces"]) > 1 and all(x["name"] for x in cap["spaces"])
+    to = cap["spaces"][-1]
+    port = Port(gv)
+    term = {"kind": "leader", "id": "ferdinand", "space": to["id"]}
+    assert to["name"] in TD.describe(gv, term)                    # both players see it before they sign
+    TD.apply(port, "portugal", "spain", [term])
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "ferdinand")["space"] == to["id"]

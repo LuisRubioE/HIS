@@ -641,6 +641,14 @@ def _board(port, st: dict, player: str, data: dict) -> dict:
     return st
 
 
+def board_options(gv: dict, st: dict, player: str) -> List[dict]:
+    """The squadrons of the Sea Zone the player's Boarding and Capture may take, one of each kind."""
+    from . import spring as SP
+    from .events import boarding_targets
+    kinds = {SP._cls(E._ms(gv)[i]) for i in boarding_targets(gv, player)[1] if E._ms(gv)[i].get("space") == st["to"]}
+    return [{"cls": c, "label": mv.cls_label(c)} for c in sorted(kinds)]
+
+
 def _boardable(gv: dict, st: dict, player: str, data: dict) -> int:
     from . import spring as SP
     from .events import boarding_targets
