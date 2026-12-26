@@ -1,7 +1,7 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, setGate } from './castle-api.js?v=141';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, setGate } from './castle-api.js?v=142';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=1';
-import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=1';
-import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=185';
+import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=2';
+import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=186';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=36';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -13,17 +13,17 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=5';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=9';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=6';
 import { toast } from './toast.js?v=1';
-import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=10';
+import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=11';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice, dieHtml } from './tm-dice.js?v=8';
-import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=8';
-import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=15';
+import { renderTmDice, dieHtml } from './tm-dice.js?v=9';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=9';
+import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=16';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=1';
 import { setReplay, placesIn } from './tm-replay.js?v=3';
 import { animate, playNews } from './play-anim.js?v=1';
 import { filmBar, filmOpen } from './game-film.js?v=1';
-import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=9';
+import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=10';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 

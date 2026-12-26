@@ -1,6 +1,6 @@
 import { toast } from './toast.js?v=1';
-import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=10';
-import { dieHtml } from './tm-dice.js?v=8';       // the same version as castle-app.js
+import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=11';
+import { dieHtml } from './tm-dice.js?v=9';       // the same version as castle-app.js
 import { fightOddsHtml } from './tm-odds.js?v=1';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');

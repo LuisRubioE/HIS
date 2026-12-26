@@ -2564,3 +2564,37 @@ el teléfono el panel de batalla pliega la tabla de impactos y pérdidas.
 - Cancillería: los acuerdos negociados, escritos y con su estado (propuesto, aceptado, cumplido, roto).
 - Emparejador: encontrar jugadores para una mesa por ritmo, idioma y experiencia.
 - Voz en la mesa durante las sesiones en directo.
+
+## 81. Confirmar, pantalla completa, animaciones, repetición y sonido (26 de diciembre)
+
+Cinco peticiones del dueño del proyecto. Todo es de la página salvo la lectura de la repetición; ninguna partida en curso necesita cambios.
+
+**Un paso para confirmar** (`confirm-step.js`; «Confirmar mis decisiones», en Mi mesa). Tres modos: antes de cada decisión, solo ante lo que no se
+puede deshacer (el de fábrica) o nunca. Toda escritura del cliente está clasificada (`confirm.test.js` falla si aparece una sin clasificar) y pasa por
+una puerta en `castle-api.js` (`setGate`). Un formulario enviado cuenta ya como deliberado. La pregunta sale junto al clic, dice qué se va a hacer, y un
+doble clic no vale como sí.
+
+**Pantalla completa** (`table-full.js`). El mapa a toda la ventana, con las cartas y el panel de decisiones encima. Se configura: cartas al pie, al
+lado u ocultas; panel que se abre cuando toca, siempre o a mano; a qué lado; mapa debajo o junto a lo demás; abrir siempre así. Teclas C, P, M y Esc.
+Los demás tableros se eligen en la barra. TM e IE.
+
+**Las jugadas de los demás, en movimiento** (`play-anim.js`). La carta, las fichas oficiales de un sitio a otro, los dados y el resultado, con un letrero
+que lo dice. Salen de las líneas del diario que el lector ya ve (`beatsOf`, pura, con sus pruebas), así que no enseñan nada nuevo ni piden nada al
+servidor. Al abrir la partida, la última jugada de otro desde la última visita; con la página abierta, cada cosa según llega. Nunca las propias. Un clic
+en el mapa la termina, ⏭ pasa a lo siguiente, y la velocidad (o no mostrarlas) se guarda en el navegador. No interrumpe a quien está moviendo o decidiendo.
+Con «reducir movimiento» en el sistema, las fichas aparecen en su destino. «Desde tu última visita» y «Los últimos impulsos» (`tm-replay.js`) también se mueven, y ahora
+los tiene IE.
+
+**Repetición de una partida terminada** (`castle/film.py`, `game-film.js`, `GET /games/{id}/replay`). TM e IE, jugada a jugada, en su propio mapa, con el
+diario, la carta, los dados, los PV y todas las manos a la vista. Hasta que la partida está cerrada, y mientras su final espera al moderador, el servidor
+la niega a todos. Los estados salen de las recetas de deshacer, andadas hacia atrás en memoria desde el final y comprobadas en cada instantánea; por eso
+TM e IE conservan sus recetas al terminar (unos 7 MB por partida de TM). Donde faltan, va de instantánea en instantánea y lo dice. Lo que el moderador
+deshizo no se cuenta como jugada. No escribe nada.
+
+**Sonido** (`sound.js`, `sound-cues.js`, `sound-ui.js`, `static/audio/`). Apagado de fábrica; botón 🔇/🔊 en la cabecera, con dos canales (música y
+efectos), cada uno con su interruptor y su volumen. Las listas de partidas tienen las piezas comunes; cada turno de TM e IE alterna la suya con ellas; batalla,
+Invierno, Diplomacia y Gran Guerra tienen la suya, y al confirmarse un final suena la del vencedor. Los efectos salen de las líneas nuevas del diario: solo
+la de más peso de las que llegan juntas, nada al abrir ni por lo antiguo. Con varias pestañas suena la que se usa. Los efectos son grabaciones CC0 (`CREDITS.md`).
+Para añadir música: `python3 scripts/audio/prep.py music CARPETA` y guardar `static/audio`.
+
+**Sin comprobar**: los efectos no los ha escuchado nadie; el sonido y las animaciones, en teléfonos reales y Safari.
