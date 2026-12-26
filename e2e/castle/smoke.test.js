@@ -587,6 +587,29 @@ async function checkTmBadJournalLine(page, who) {
   await settle(page, 'tm', who);
 }
 
+// The plays of the others, moving on the map (play-anim.js; 26 Dec 2026): a march is drawn with the game's
+// own counters, its caption says it, and a click on the map ends it.
+async function checkPlayAnim(page, code) {
+  const [map, kit, line] = code === 'tm'
+    ? ['tm-map.js', 'tmAnimKit', { action_type: 'tm_move', action_data: { from: 'toledo', to: 'segovia', parts: ['2R Castile'] } }]
+    : ['ie-map.js', 'ieAnimKit', { action_type: 'ie_move', action_data: { from: 'berlin', to: 'westphalia', units: ['germany_army_1'] } }];
+  await page.waitForSelector(`#${code}-board-canvas svg`, { state: 'visible' });
+  const seen = await page.evaluate(async ([map, kit, line]) => {
+    const url = (f) => performance.getEntriesByType('resource').map(r => r.name).find(n => n.includes(`/js/${f}?`));      // the page's own copy of each module
+    const [m, a, d] = await Promise.all([map, 'play-anim.js', 'tm-dice.js'].map(f => import(url(f))));
+    const k = m[kit]();
+    a.setAnimSpeed('slow');
+    const on = a.animate({ code: map.slice(0, 2), lines: [{ sequence_number: 1, ...line }], kit: k, inText: () => [], cardPic: () => '', lineHtml: () => 'A march', dieHtml: d.dieHtml, who: () => 'Someone', color: () => '#123' });
+    await new Promise(r => setTimeout(r, 500));
+    const out = { on, pics: [...k.root().querySelectorAll('.tm-anim image')].length, said: document.querySelector('.tm-anim-t')?.textContent };
+    k.host.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    a.setAnimSpeed('off');                      // the rest of the test is not to be told
+    return { ...out, left: document.querySelectorAll('.tm-anim, .tm-anim-box').length };
+  }, [map, kit, line]);
+  assert.ok(seen.on && seen.pics > 0, `the counters of the march are drawn: ${JSON.stringify(seen)}`);
+  assert.deepEqual([seen.said, seen.left], ['A march', 0], 'the caption, and nothing left after a click on the map');
+}
+
 // TM (26 Dec 2026): the odds of a fight: the endpoint answers a player (nothing is being fought here),
 // and the page's module draws both bars, the dice and what is not counted.
 async function checkTmOdds(page, who) {
@@ -1412,6 +1435,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         await checkMyTable(ctx.page, code, who);
         if (code === 'tm') await checkTmPlayerClosed(ctx.page);
         if (code === 'tm') await checkTmOdds(ctx.page, who);
+        if (['tm', 'ie'].includes(code)) await checkPlayAnim(ctx.page, code);
         if (code === 'tm') await checkTmFormsSurvive(ctx.page);
         if (code === 'tm') await checkTmBadJournalLine(ctx.page, who);
         if (code === 'pip') await checkPipMap(ctx.page, who);

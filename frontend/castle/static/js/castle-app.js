@@ -1,8 +1,8 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, setGate } from './castle-api.js?v=141';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=1';
-import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=185';
-import { renderIeMap, ieBusy, ieSpot, iePlaces } from './ie-map.js?v=35';
+import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=185';
+import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=36';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=5';
@@ -16,11 +16,12 @@ import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=10';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice } from './tm-dice.js?v=8';
+import { renderTmDice, dieHtml } from './tm-dice.js?v=8';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=8';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=15';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=1';
-import { setReplay } from './tm-replay.js?v=2';
+import { setReplay, placesIn } from './tm-replay.js?v=3';
+import { animate, playNews } from './play-anim.js?v=1';
 import { filmBar, filmOpen } from './game-film.js?v=1';
 import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=9';
 // alert() no longer stops the page: a toast says the same (toast.js)
@@ -10856,7 +10857,6 @@ function _tmjChat(panel) {
 // open and the earlier ones folded (tm-journal.js; docs/CASTLE_FASE2_DISENO.md 52).
 // The lines, the marks of what is new and the card images are the journal's own.
 // IE has the same journal (ie-journal.js: its levels and its phases and impulses).
-// what the others did, told on the map one impulse at a time (tm-replay.js)
 // a resource in the hand: its own printed counter, by its face (tm-map.js resFace), else its back
 function _resPic(c) {
   if (!['naval', 'caravan', 'treasure'].includes(c.card_type) || !/^TM-/.test(c.card_natural_id || '')) return '';
@@ -10877,14 +10877,30 @@ function _filmBar(game) {
     resPic: c => (ie ? '' : `/castle/static/img/${tmResFace(c) ? `tm-res/${tmResFace(c)}.png?v=2` : `tm/marker_resource_${c.deck === 'caravan' ? 'caravan' : 'naval'}.webp`}`),
   });
 }
-function _tmReplay(entries, isNew, struck) {
-  const host = tmSpotHost();
-  if (!host || !entries.length) return;
-  setReplay({
-    gameId: currentGameId, entries, isNew, isStruck: seq => struck.has(seq), lineHtml: formatLogEntry, host,
-    summary: g => tmImpulseSummary(g, _tmTagCardsInLog), me: isObserver || activeFaction === 'moderator' ? null : activeFaction,
-    label: { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }, low: tmSpotLow, color: { muslim: '#2e7d32', portugal: '#8e1f4f', spain: '#c9a227', france: '#1565c0' }, places: tmSpotPlaces(), show: tmSpot,
+// What the others did, on the map (TM and IE): one impulse at a time when it is asked for (tm-replay.js),
+// and the last play as it comes, or on opening the game (play-anim.js; the owner, 26 Dec 2026)
+let _playTimer = null;
+function _playTold(entries, isNew, struck, tries = 0) {
+  clearTimeout(_playTimer);
+  const ie = currentGame?.game_type_code === 'ie', scheme = ie ? IE_JOURNAL : { ...TM_SCHEME, group: groupTmJournal };
+  const kit = () => (ie ? ieAnimKit() : tmAnimKit()), host = kit()?.host;
+  if (!entries.length) return;
+  const gid = currentGameId;      // the journal may be drawn before the map is there
+  if (!host && tries < 12) _playTimer = setTimeout(() => { if (gid === currentGameId) _playTold(entries, isNew, struck, tries + 1); }, 800);
+  const cardPic = nid => (ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? `/castle/static/img/tm-cards/${nid}.webp` : '');
+  const act = (lines, more) => {
+    const k = kit(); if (!k || filmOpen()) return false;
+    const places = ie ? iePlaceNames() : tmSpotPlaces();
+    return animate({ code: ie ? 'ie' : 'tm', lines, kit: k, inText: text => placesIn(text, places), cardPic, lineHtml: formatLogEntry, dieHtml,
+      who: e => scheme.label[e.action_data?.faction] || e.user_name || '', color: e => scheme.color[e.action_data?.faction || e.action_data?.player || e.action_data?.mover || e.action_data?.attacker], ...more });
+  };
+  if (host) setReplay({
+    gameId: currentGameId, entries, isNew, isStruck: seq => struck.has(seq), lineHtml: formatLogEntry, host, scheme, cardPic, cardAttr: ie ? 'data-iecard' : 'data-tmcard',
+    summary: g => scheme.impulseSummary(g, ie ? ieTagCard : _tmTagCardsInLog), me: isObserver || activeFaction === 'moderator' ? null : activeFaction,
+    low: ie ? ieSpotLow : tmSpotLow, places: ie ? iePlaceNames() : tmSpotPlaces(), show: ie ? ieSpot : tmSpot, play: (lines, diceAt) => act(lines, { quiet: true, diceAt }),
   });
+  if (host && currentGame?.status !== 'completed') playNews({ code: ie ? 'ie' : 'tm', gameId: currentGameId, entries, isNew, mine: _isMine, isStruck: seq => struck.has(seq), groups: () => scheme.group(entries, { isStruck: seq => struck.has(seq) }),
+    busy: () => tmBusy() || ieBusy() || !!document.querySelector('.castle-choice-back, .castle-ask, .overlay, .tm-replay.is-open'), show: (lines, done) => act(lines, { done }) });
 }
 function _tmJournal(logDiv, entries, allDesc, buildEl) {
   const gid = currentGameId;
@@ -10906,7 +10922,7 @@ function _tmJournal(logDiv, entries, allDesc, buildEl) {
     // "Since your last visit" says it already when it is there
     if (!told) _newBadge(logDiv, allDesc.filter(e => levelOf(e.action_type) <= level));
   };
-  if (!ie) _tmReplay(oldestFirst, isNew, struck);
+  _playTold(oldestFirst, isNew, struck);
   draw();
   if (allDesc.length) {
     const expandBtn = el('button', 'btn-ghost btn-sm log-expand-btn');

@@ -1431,6 +1431,39 @@ export function tmSpotPlaces() {
   if (!_spotNames && S) _spotNames = [...S.def.spaces, ...S.def.seas, ...(S.def.settlements || [])].map(p => ({ id: p.id, name: p.name }));
   return _spotNames || [];
 }
+// What the plays of the others need to be drawn on the map (play-anim.js): the places by their names or
+// ids, and the game's own counters for what the journal names.
+const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+let _byName = null;
+function namedPlace(x) {
+  if (!S || x == null) return null;
+  if (S.ctrl.place(x)) return x;
+  if (!_byName) { _byName = new Map(); [...S.def.boxes, ...(S.def.settlements || []), ...S.def.seas, ...S.def.spaces].forEach(p => _byName.set(plain(p.name), p.id)); }
+  return _byName.get(plain(x)) || _byName.get(plain(String(x).replace(/\s*\(.*$/, ''))) || null;
+}
+const JOURNAL_UNIT = { R: ['inf', 'R'], M: ['inf', 'M'], C: ['cav'], A: ['art'], NS: ['ns', 'S'], corsair: ['ns', 'C'] };
+function journalArt(u) {
+  if (u.nao) return [S.ctrl.artOf({ kind: 'nao', id: u.nao })];
+  if (u.name) {
+    const n = plain(u.name), l = S.def.leaders.find(x => plain(x.name) === n || x.id === n.replace(/ /g, '_')) || S.def.leaders.find(x => n.endsWith(plain(x.name).replace(/^.*[. ]/, '')));
+    return l ? [S.ctrl.artOf({ kind: 'leader', id: l.id })] : [];
+  }
+  const p = Object.entries(S.def.powers).find(([, v]) => plain(v.name) === plain(u.power)), [unit, face] = JOURNAL_UNIT[u.unit] || [];
+  if (!p || !unit) return [];
+  const fs = [], from = (kind) => Object.entries(S.def.catalog).filter(([, c]) => c.power === (p[0] === 'spain' && kind !== 'reg' ? 'castile' : p[0]) && c.unit === kind)
+    .forEach(([id, c]) => c.faces.forEach(f => { if (!face || !f.face || f.face === face) fs.push({ ctype: id, v: f.v, face: f.face }); }));
+  from(unit); if (!fs.length && unit === 'inf') from('reg');
+  fs.sort((a, b) => b.v - a.v);
+  const out = [];
+  let n = u.n;
+  while (n > 0 && fs.length && out.length < 6) { const f = fs.find(x => x.v <= n) || fs[fs.length - 1]; out.push(S.ctrl.artOf({ kind: 'unit', ...f })); n -= f.v; }
+  return out;
+}
+export function tmAnimKit() {
+  const host = tmSpotHost();
+  return host && S.ctrl && !host.closest('[hidden]') ? { host, root: () => S && S.ctrl.root, place: (id) => S.ctrl.place(id), idOf: namedPlace, center: (x, y) => S.ctrl.centerOn(x, y), art: journalArt,
+    action: (key, e) => { const src = counterSrc(key, e.action_data?.faction); return src ? { src, w: 84, h: ['squadron', 'corsair', 'escort', 'naval_move'].includes(key) ? 42 : 84 } : null; } } : null;
+}
 const picking = () => document.dispatchEvent(new Event('tm:pick'));      // a choice on the map begins: the telling makes room
 
 // ── The place under the pointer: whose it is, who is there and, while a move or an action is
@@ -4724,8 +4757,8 @@ function myImpulseOpen() {
 }
 // The picture of an action: the game's own counter (the owner, 25 Dec 2026: no invented icon where the
 // game has its marker); a sign only for what has none (an assault, a marriage…). null: none.
-function counterSrc(key) {
-  const p = MAIN_POWER[S.ctx.faction()]; if (!p) return null;
+function counterSrc(key, fac = S.ctx.faction()) {
+  const p = MAIN_POWER[fac]; if (!p) return null;
   const own = Object.keys(S.def.powers).filter(x => S.def.powers[x].player === S.def.powers[p]?.player);
   const unit = (u, face) => {
     for (const x of [p === 'spain' ? 'castile' : p, p, ...own]) {
@@ -4746,7 +4779,7 @@ function counterSrc(key) {
     case 'fortress_main': case 'fortress_settlement': return S.ctrl.artOf({ kind: 'status', type: 'fortress' })?.src;
     case 'unrest': return S.ctrl.artOf({ kind: 'status', type: 'unrest' })?.src;
     case 'control': return S.ctrl.artOf({ kind: 'control', power: p, shape: 'hex' })?.src;
-    case 'influence': return S.ctrl.artOf({ kind: 'piece', type: `infl_papacy_${S.ctx.faction()}` })?.src;
+    case 'influence': return S.ctrl.artOf({ kind: 'piece', type: `infl_papacy_${fac}` })?.src;
     default: return null;
   }
 }

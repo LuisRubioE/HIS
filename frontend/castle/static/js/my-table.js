@@ -4,6 +4,7 @@
 // Also who is at the table now: which pages of the game are in view (castle/live.py).
 import { shellPresence } from './tm-shell.js?v=10';
 import { confirmMode, setConfirmMode } from './confirm-step.js?v=1';
+import { animSpeed, setAnimSpeed } from './play-anim.js?v=1';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const WAITED = new Set(['tm', 'ie']);            // CASTLE can say whom these games wait for
@@ -47,6 +48,10 @@ function draw(box, game, api) {
         <option value="once">only before what cannot be undone</option>
         <option value="never">never</option></select></label>
       <p class="text-xs text-muted">One more click before CASTLE sends it. It holds for all your games in this browser.</p></details>
+    ${['tm', 'ie'].includes(game.game_type_code) ? `<details class="mt-anim"><summary>▶ The others' plays on the map <span class="mt-asum"></span></summary>
+      <label class="mt-row"><span>Show them moving</span><select data-anim>
+        <option value="slow">slowly</option><option value="normal">at a normal pace</option><option value="fast">fast</option><option value="off">do not show them</option></select></label>
+      <p class="text-xs text-muted">The card, the counters on their way, the dice and the outcome. It holds for all your games in this browser.</p></details>` : ''}
     <p class="mt-said text-xs" role="status" aria-live="polite"></p>`;
   const said = box.querySelector('.mt-said');
   const tell = (t, bad) => { said.textContent = t; said.classList.toggle('error-msg', !!bad); if (!bad) setTimeout(() => { if (said.textContent === t) said.textContent = ''; }, 2500); };
@@ -60,6 +65,8 @@ function draw(box, game, api) {
   csum();
   conf.addEventListener('change', () => { setConfirmMode(conf.value, game.id); csum(); tell('Saved'); });
   box.querySelector('.mt-conf').addEventListener('toggle', csum);        // "don't ask me again" may have been ticked meanwhile
+  const anim = box.querySelector('[data-anim]'), asum = () => { anim.value = animSpeed(); box.querySelector('.mt-asum').textContent = anim.value === 'off' ? 'not shown' : ''; };
+  if (anim) { asum(); anim.addEventListener('change', () => { setAnimSpeed(anim.value); asum(); tell('Saved'); }); box.querySelector('.mt-anim').addEventListener('toggle', asum); }
   const note = box.querySelector('.mt-note');
   const saveNote = () => { clearTimeout(_noteTimer); _noteTimer = null; if (note.value.replace(/^\n+|\n+$/g, '') !== (_data.note || '')) save({ note: note.value }); };
   note.addEventListener('input', () => { clearTimeout(_noteTimer); _noteTimer = setTimeout(saveNote, 1200); });

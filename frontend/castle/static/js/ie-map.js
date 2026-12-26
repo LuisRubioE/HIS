@@ -792,6 +792,17 @@ function boardPanel(canvasId, panel) {
 // ctx: { api, faction(), readOnly(), canEnable(), log(text), notify(text), reload() }
 // the places a play of the replay changed, lit on the map (game-film.js)
 export const ieSpot = (ids) => { if (S && S.ctrl) S.ctrl.targets(ids || []); };
+// What the plays of the others need to be drawn on the map (play-anim.js)
+export function ieAnimKit() {
+  const host = S && S.ctrl && document.getElementById('ie-board-canvas');
+  return host && host.offsetParent ? { host, root: () => S && S.ctrl.root, place: (id) => S.ctrl.place(id), idOf: (x) => (S && S.ctrl.place(x) ? x : null), center: (x, y) => S.ctrl.centerOn(x, y),
+    art: (u) => (u.type ? [S.ctrl.artOf({ type: u.type, face: 0 })] : []), action: () => null } : null;
+}
+export const iePlaceNames = () => (S ? [...S.def.boxes, ...S.def.seas, ...S.def.spaces].map(p => ({ id: p.id, name: p.name })) : []);
+export function ieSpotLow(ids) {      // most of them in the lower half of what is in sight
+  const [, y, , h] = (S?.ctrl?.root.getAttribute('viewBox') || '0 0 1 1').split(/\s+/).map(Number), ps = ids.map(i => S?.ctrl?.place(i)).filter(Boolean);
+  return ps.length > 0 && ps.filter(p => p.y > y + h / 2).length > ps.length / 2;
+}
 export const iePlaces = () => (S ? [...S.def.spaces, ...S.def.seas, ...S.def.boxes].map(p => p.id) : []);
 export async function renderIeMap(game, ctx) {
   const host = document.getElementById('ie-tabs');

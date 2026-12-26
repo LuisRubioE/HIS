@@ -106,7 +106,7 @@
       (list || []).forEach(m => { if (P[m.space]) (by[m.space] = by[m.space] || []).push(m); });
       Object.entries(by).forEach(([pid, ms]) => {
         const p = P[pid];
-        const g = svg('g', { class: 'tm-stack' }, layer);
+        const g = svg('g', { class: 'tm-stack', 'data-place': pid }, layer);
         g.addEventListener('click', () => click(pid));
         const sorted = ms.slice().sort((a, b) => String(a.type).localeCompare(String(b.type)));
         if (p.kind !== 'space') {
@@ -174,6 +174,7 @@
       targets: (ids) => highlight(ids, 'tm-target'),
       focus: (id) => { const p = P[id]; if (p) ctrl.centerOn(p.x, p.y); },
       place: (id) => P[id],
+      centerOn: (x, y) => ctrl.centerOn(x, y),
       artOf: (m) => artOf(def, m),
     };
   }

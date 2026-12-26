@@ -312,6 +312,7 @@
       targets: (ids, fight, o) => { dim((o && o.peek) ? [] : ids); highlight(ids, 'tm-target'); highlight(fight || [], 'tm-target-fight'); },
       focus: (id) => { const p = P[id]; if (p) ctrl.centerOn(p.x, p.y); },
       place: (id) => P[id],
+      centerOn: (x, y) => ctrl.centerOn(x, y),
       artOf: (m) => artOf(def, m),
     };
   }
