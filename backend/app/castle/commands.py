@@ -289,7 +289,7 @@ def _mark_acting(db: Session, request: Request, game_id: int) -> None:
 # While a game's end waits for its moderator (castle/game_end.py) the players
 # cannot change it; the chat stays open. The moderator may do anything: confirm,
 # undo, edit, act for a power.
-_OPEN_WHILE_END_PENDING = frozenset({"games.post_message"})
+_OPEN_WHILE_END_PENDING = frozenset({"games.post_message", "games.game_live_ticket"})     # a ticket changes nothing
 
 
 def _refuse_while_end_pending(db: Session, request: Request, game_id: int) -> None:

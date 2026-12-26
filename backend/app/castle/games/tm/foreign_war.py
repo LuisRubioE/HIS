@@ -61,17 +61,22 @@ def independents_left(gv: dict, box: str) -> int:
     return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, box).items() if q in E.INDEPENDENT_POWERS)
 
 
-def card_move_problem(gv: dict, frm: str, to: str, picks: list) -> Optional[str]:
+def card_move_problem(gv: dict, frm: str, to: str, picks: list, turn: int = 1) -> Optional[str]:
     """20.9, a player's own move onto or off a Foreign War card, or None. Units join a war
     when it begins or are built on it (up to its limit), and none goes home while an
     independent unit is left; the war's power may add an army leader at any time."""
     from . import ov_war as OV
-    if OV.BOX in (frm, to) and OV.state(gv):
+    if OV.BOX in (frm, to):
         return "The server sets the pieces of the Ottoman-Venetian War on its card and takes them home when it ends (20.9)"
     units = any(p.get("cls") for p in picks)
     w = WARS.get(frm)
     if w and units and independents_left(gv, frm):
         return f"{w['label']}: no unit leaves the card until every independent unit there is eliminated (20.9)"
+    if w:
+        # the war over, units of another power (the Castilian militia in Brittany) go home too, not anywhere
+        for pw in {mv.cls_parts(p["cls"])[0] for p in picks if p.get("cls")} - {w["power"]}:
+            if to not in E.board(gv, turn).home_keys(pw):
+                return f"{w['label']}: the units of {mv.power_name(pw)} leave the card for a home key it controls (20.9)"
     w = WARS.get(to)
     if not w:
         return None

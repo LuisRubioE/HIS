@@ -47,6 +47,14 @@ def tm_manual_only_moderator(game: cm.CastleGame, user_id: int, what: str) -> No
                                  "CASTLE does it by the rules")
 
 
+def tm_still_played(game: cm.CastleGame, user_id: int) -> None:
+    """Tanto Monta: a game that is over changes no more, but for its moderator's corrections.
+    Raises HTTPException 400."""
+    if game.status != "active" and not is_moderator(game, user_id):
+        from fastapi import HTTPException
+        raise HTTPException(400, "Game is not active")
+
+
 def seat_for(db: Session, game: cm.CastleGame, user_id: int,
              faction: Optional[str]) -> Optional[cm.CastleGamePlayer]:
     """The confirmed seat of `faction` that this user may act for: his own,

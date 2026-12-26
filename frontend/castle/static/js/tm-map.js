@@ -1364,6 +1364,9 @@ function moveRefusal(mv, to) {
   if (naos && !((expl(to) || colony(to)) && (expl(mv.from) || colony(mv.from)))) {
     return 'Naos move between the Built Naos box, the Ocean Zones and the settlements (16.1)';
   }
+  // the printed boxes (Djerba, Overseas Voyages, the Turn Track...): no player's move enters or leaves them
+  const boxed = [mv.from, to].find(x => !naos && !expl(x) && !WAR_HOME[x] && !S.def.spaces.some(p => p.id === x) && !S.def.seas.some(z => z.id === x));
+  if (boxed && enforced()) return `${placeName(boxed)}: its counters are moved by the server or by the moderator, not by a player's move`;
   if (naos && !naoReaches(mv.from, to)) return `${placeName(to)} is out of reach of these pieces in one move`;
   const list = _moveLit.list;
   const onMap = S.def.spaces.some(x => x.id === to) || S.def.seas.some(z => z.id === to);
@@ -3840,7 +3843,7 @@ function renderAutowinAlert() {
 // ── The printed Power Boards (the Player Cards), drawn from the game state,
 // read only: everything they show is also in the tables below them.
 const HC_WORD = { in_hand: ['In hand', 'tm-lbl-hand'], hc_discarded: ['Played', 'tm-lbl-played'], discarded: ['Played', 'tm-lbl-played'],
-  in_play: ['On the table', 'tm-lbl-played'], removed: ['Removed', 'tm-lbl-gone'] };
+  in_play: ['On the table', 'tm-lbl-played'], headlines_committed: ['Headline', 'tm-lbl-played'], removed: ['Removed', 'tm-lbl-gone'] };
 const RULER_START = { muslim: 'muley_hacen', portugal: 'afonso_v', spain: 'catholic_monarchs', france: 'louis_xi' };
 // The card that makes each ruler (img/tm-cards): laid on the Power Board as printed (the table, 14 Dec 2026)
 const RULER_CARD = { charles_viii: 'TM-018', joao_ii: 'TM-020', boabdil: 'TM-025', el_zagal: 'TM-026', manuel_i: 'TM-035',

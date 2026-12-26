@@ -11144,7 +11144,7 @@ function _formatLogEntryText(e) {
     case 'tm_war_at_sea_over': return '🕊 The obligation of the Peace of Alcaçovas has expired: the war at sea between Portugal and Spain is over';
     case 'tm_rome_retaken': return `🏛 Rome is back in Christian hands (${f(d.by)}); the wars with the Muslim powers stay (21.7)`;
     case 'tm_barcelona': return d.mode === 'c'
-      ? `✒ France signs the <strong>Treaty of Barcelona</strong> in its Spring Deployment (21.7 c), giving Spain: ${esc((d.given || []).join(', '))}. The war state is unchanged.`
+      ? `✒ France signs the <strong>Treaty of Barcelona</strong> in its Spring Deployment (21.7 c), giving Spain${d.given ? `: ${esc(d.given.join(', '))}` : ` ${d.given_n || 2} cards`}. The war state is unchanged.`
       : `✒ France signs the <strong>Treaty of Barcelona</strong> (21.7 a)${(d.roussillon || []).length ? `: ${esc(d.roussillon.join(' and '))} to Aragon` : ''}${d.returned ? `; given back: ${Object.entries(d.returned).map(([q, v]) => `${esc(_tmFacName(q))} ${esc(v.join(', '))}`).join('; ')}` : ''}${d.vp ? `; ${esc(_tmFacName(d.vp_to))} +${d.vp} VP` : ''}${d.peace ? '; Spain and France at peace' : ''}`;
     case 'tm_senlis': return `✒ France signs the <strong>Treaty of Senlis</strong> (21.7)${d.paid ? `, paying ${d.paid.how === 'resource' ? 'a random resource' : 'a card'}: ${esc(d.paid.card_name || '')}` : ''}. No Maximilian event this turn; he no longer intervenes over Metz${(d.removed || []).length ? `; Maximilian and his army (${d.units || 0}) leave ${esc(d.removed.join(', '))}` : ''}`;
     case 'tm_papacy_war': return `⚔️ ${f(d.faction)} declares war on <strong>the Papacy</strong> (21.7), paying a random card: ${esc(d.card_name || '')} (no Diplomatic Status check)`;

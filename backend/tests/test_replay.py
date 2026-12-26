@@ -262,7 +262,7 @@ def test_a_minor_power_resolved_on_the_server_replays(new_game, admin_api, playe
     admin_api("POST", f"/games/{gid}/tm/minors/resolve", json={"minor": "venice", "mode": "all"})
     admin_api("POST", f"/games/{gid}/tm/minors/resolve", json={"minor": "papacy", "mode": "pope", "pope": "julius_ii",
                                                                "adj": {"france": 2}})
-    player_api("p1")("POST", f"/games/{gid}/tm/minors/resolve", json={"minor": "naples", "mode": "event", "resolver": "spain"},
+    admin_api("POST", f"/games/{gid}/tm/minors/resolve", json={"minor": "naples", "mode": "event", "resolver": "spain"},
                      params={"faction": FACTIONS["tm"][0]})
     rc, out = _replay(gid)
     assert rc == 0, out
