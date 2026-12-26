@@ -170,6 +170,36 @@ def by_power(picks: list) -> Dict[str, int]:
     return out
 
 
+def caught_alone(gv) -> List[dict]:
+    """13.1: "If a naval leader is ever alone in an unfortified space when enemy land units enter due to
+    enemy movement, retreat, or interception, place that leader on the Turn Track": those leaders."""
+    out = []
+    for m in E._ms(gv):
+        q, sid = leader_power(m), m.get("space")
+        if not q or C.kind(sid) != "space" or E.fortified(gv, sid):
+            continue
+        land = [p for p, f in E.land_at(gv, sid).items() if f["units"]]
+        if any(E.at_war(gv, q, p) for p in land) and all(E.at_war(gv, q, p) for p in land + list(ships(gv, sid))):
+            out.append(m)
+    return out
+
+
+def clear_alone(db, game) -> bool:
+    """After every write (castle/derived.py): the naval leaders the enemy finds alone (13.1)."""
+    gv = game.game_variables or {}
+    if not gv.get("tm_board") or not isinstance(gv.get("tm_markers"), list) or not caught_alone(gv):
+        return False
+    gv = copy.deepcopy(gv)
+    caught = [(m["id"], m["space"]) for m in caught_alone(gv)]
+    for m in caught_alone(gv):
+        m["space"] = TURN_TRACK
+    de._tm_save_gv(db, game, gv)
+    for lid, sid in caught:
+        de._log(db, game.id, game.current_turn or 1, None, "system", "tm_naval_leader_alone", {
+            "leader": (_d()["leaders"].get(lid) or {}).get("name", lid), "place": mv.place_name(sid)})
+    return True
+
+
 def _br(leader_markers: list) -> int:
     d = _d()["leaders"]
     return max([int((d.get(m.get("id")) or {}).get("battle") or 0) for m in leader_markers] or [0])

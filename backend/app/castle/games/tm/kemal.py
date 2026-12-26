@@ -98,9 +98,9 @@ def _end(m: dict) -> None:
         m.pop(k, None)
 
 
-def kemal_returns(ms: list, turn: int, board) -> List[dict]:
+def kemal_returns(ms: list, turn: int, board, asks: Optional[list] = None) -> List[dict]:
     """The Card Draw Phase, in place on the markers: the loans that end."""
-    from .winter import naval_leader_home, _names
+    from .winter import naval_leader_homes, _ask, _names
     m = next((x for x in ms if x.get("kind") == "leader" and x.get("id") == KEMAL), None)
     if not m or not m.get("loaned"):
         return []
@@ -115,8 +115,10 @@ def kemal_returns(ms: list, turn: int, board) -> List[dict]:
         return [{"leader": lname(KEMAL), "change": f"{why}; a North African leader again", "space": sname(here)}]
     if any(_naval_power(x) == "north_africa" and x.get("space") == here for x in ms):
         return [{"leader": lname(KEMAL), "change": f"{why}; stays with the North African fleet", "space": sname(here)}]
-    to = naval_leader_home(board, "north_africa")
+    homes = naval_leader_homes(board, "north_africa")
+    to = next(iter(homes), None)
     if to:
+        _ask(asks, KEMAL, "north_africa", to, homes)
         m["space"] = to
         return [{"leader": lname(KEMAL), "change": f"{why}; to a North African home port", "space": sname(to)}]
     m["space"] = "turn_track"

@@ -278,9 +278,10 @@ def _names():
             lambda s: (d["spaces"].get(s) or {}).get("name", s) if s else None)
 
 
-def table_leaders(ms: list, turn: int, nasrids_surrender: bool, board) -> list:
+def table_leaders(ms: list, turn: int, nasrids_surrender: bool, board, asks: Optional[list] = None) -> list:
     """8.1, in place: the army leaders the Leader Table brings in, replaces
-    or takes off this turn. Returns the changes for the journal."""
+    or takes off this turn. Returns the changes for the journal; asks gets those whose
+    owner may choose another space (deck_engine._tm_ask_leaders), here and below."""
     from ... import deck_engine as de
     lname, sname = _names()
     changes = []
@@ -299,7 +300,11 @@ def table_leaders(ms: list, turn: int, nasrids_surrender: bool, board) -> list:
         if on_map(nid) is not None:
             continue
         captive = old is not None and str(old.get("space") or "").startswith("dungeon.")
-        where = old.get("space") if (action == "replace" and old is not None and not captive) else de._tm_leader_home(board, power)
+        if action == "replace" and old is not None and not captive:
+            where = old.get("space")
+        else:
+            where = de._tm_leader_home(board, power)
+            _ask(asks, nid, power, where, de._tm_leader_homes(board, power))
         # 8.1: with no controlled home space to enter, it waits on the Turn Track and tries again next turn
         ms.append({"kind": "leader", "space": where or TURN_TRACK, "id": nid})
         changes.append({"leader": lname(nid), "change": "replaces " + lname(lid) if action == "replace" else "enters",
@@ -307,7 +312,12 @@ def table_leaders(ms: list, turn: int, nasrids_surrender: bool, board) -> list:
     return changes
 
 
-def quarantine_returns(ms: list, quarantine: list, turn: int, board) -> Tuple[list, list]:
+def _ask(asks: Optional[list], lid: str, power: str, where: Optional[str], homes: list) -> None:
+    if asks is not None and where:
+        asks.append((lid, power, where, homes))
+
+
+def quarantine_returns(ms: list, quarantine: list, turn: int, board, asks: Optional[list] = None) -> Tuple[list, list]:
     """18.5 / 8.1, in place: leaders back from the Plague quarantine two turns
     later (unless the Leader Table took them off meanwhile, or they are on the
     map already). Returns (the quarantine still waiting, the changes)."""
@@ -326,6 +336,7 @@ def quarantine_returns(ms: list, quarantine: list, turn: int, board) -> Tuple[li
         if lid in gone_by_table or on_map(lid) is not None:
             continue
         where = de._tm_leader_home(board, q.get("power"))
+        _ask(asks, lid, q.get("power"), where, de._tm_leader_homes(board, q.get("power")))
         ms.append({"kind": "leader", "space": where or TURN_TRACK, "id": lid})       # 8.1: or it waits on the Turn Track
         changes.append({"leader": lname(lid), "change": "back from the Plague" if lid == q.get("id") else "enters",
                         "space": sname(where)})
@@ -335,7 +346,7 @@ def quarantine_returns(ms: list, quarantine: list, turn: int, board) -> Tuple[li
 TURN_TRACK = "turn_track"
 
 
-def naval_leader_home(board, power: str) -> Optional[str]:
+def naval_leader_homes(board, power: str) -> List[str]:
     """8.1: a naval leader comes back to a home port of its power under friendly
     control: where most of its player's squadrons are, then a key, a fortified, a strategic port."""
     from ... import deck_engine as de
@@ -350,10 +361,14 @@ def naval_leader_home(board, power: str) -> Optional[str]:
     spots = [(-ships.get(sid, 0), rank.get(sp.get("type"), 3), sid) for sid, sp in board.spaces.items()
              if sp.get("ports") and power in board.homes(sid)
              and (board.controller(sid) == power or (me and board.player_of(board.controller(sid)) == me))]
-    return min(spots)[2] if spots else None
+    return [s for _n, _r, s in sorted(spots)]
 
 
-def turn_track_leaders(ms: list, board) -> list:
+def naval_leader_home(board, power: str) -> Optional[str]:
+    return next(iter(naval_leader_homes(board, power)), None)
+
+
+def turn_track_leaders(ms: list, board, asks: Optional[list] = None) -> list:
     """8.1, in place: the leaders on the Turn Track (fallen in battle or an assault,
     out of a Plague space, Poisoned Wine...) re-enter: an army leader in a controlled
     home space (key, then fortified, then strategic), a naval leader in a friendly
@@ -367,8 +382,10 @@ def turn_track_leaders(ms: list, board) -> list:
             continue
         ld = d["leaders"].get(m.get("id")) or {}
         power = m.get("loaned") or ld.get("power")          # Kemal Reis lent to the Nasrids (kemal.py)
-        where = (naval_leader_home(board, power) if ld.get("naval") else de._tm_leader_home(board, power)) if power else None
+        homes = (naval_leader_homes(board, power) if ld.get("naval") else de._tm_leader_homes(board, power)) if power else []
+        where = next(iter(homes), None)
         if where:
             m["space"] = where
+            _ask(asks, m.get("id"), power, where, homes)
         changes.append({"leader": lname(m.get("id")), "change": "back from the Turn Track", "space": sname(where)})
     return changes

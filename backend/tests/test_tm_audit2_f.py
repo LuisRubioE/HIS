@@ -641,3 +641,47 @@ def test_regb9_the_ships_of_the_movers_other_power_already_there_prevent_the_int
     assert "portugal" in who(gv)                                         # the Nasrids are at peace with them
     DIP._set_relation(gv, "portugal", "nasrid", "war")
     assert "portugal" not in who(gv)
+
+
+# ── RULC-3: a naval leader alone when the enemy enters (13.1) ────────────────
+
+def test_rulc3_a_naval_leader_alone_goes_to_the_turn_track_when_the_enemy_enters(table):
+    from app.castle.games.tm import diplomacy as DIP
+    t = table([LEAD("bernat", "palos")] + _reg("faro", "portugal", 3) + [_control("faro", "portugal")], clear=NO_SHIPS + ("palos", "faro"))
+    gv = copy.deepcopy(t.gv)
+    DIP._set_relation(gv, "portugal", "spain", "war")
+    t.put(dict(gv, tm_sea_wars=None))
+    impulse(t, "portugal")
+    r = t.move("portugal", "faro", "palos", [{"cls": "portugal|inf|R", "n": 3}])
+    assert r.status_code == 200 and t.at("bernat") == "turn_track", r.text
+    assert _logs(t, "tm_naval_leader_alone")[0]["place"] == "Palos"
+    # with a ship of his, or at peace, he stays
+    ms = _reg("palos", "portugal", 3) + [LEAD("bernat", "palos")]
+
+    def war(ms):
+        g = {"tm_board": True, "tm_markers": list(ms)}
+        DIP._set_relation(g, "portugal", "spain", "war")
+        return g
+    assert len(N.caught_alone(war(ms))) == 1 and not N.caught_alone(war(ms + [SHIP("palos")]))
+    assert not N.caught_alone({"tm_board": True, "tm_markers": ms})
+
+
+# ── RULA-6: the owner chooses where his leaders enter (8.1) ──────────────────
+
+def test_rula6_the_owner_chooses_among_the_best_home_spaces(table):
+    from app.castle.derived import refresh
+    keys = ("seville", "valladolid", "segovia")
+    t = table([_control(k, "castile") for k in keys] + _reg("seville", "castile", 3), turn=3, clear=keys)
+    t.put({"tm_markers": [m for m in t.gv["tm_markers"] if m.get("id") != "gran_capitan"]})
+    de._tm_card_draw_upkeep(t.db, t.game, 3, None, "x")
+    refresh(t.db, t.game)
+    t.db.commit()
+    now = t.at("gran_capitan")
+    assert D["spaces"][now]["type"] == "key"
+    p = t.gv["tm_event"]
+    f = p["form"]["fields"][next(i for i, x in enumerate(p["data"]["place"]) if x["leaders"] == ["gran_capitan"])]
+    assert p["player"] == "spain" and f["options"][0]["value"] == now and "valladolid" in {o["value"] for o in f["options"]} - {now}
+    ans = {x["key"]: ["valladolid"] if x is f else [x["options"][0]["value"]] for x in p["form"]["fields"]}
+    r = t.call("spain", "POST", "/tm/event", {"action": "answer", "answers": ans})
+    assert r.status_code == 200, r.text
+    assert t.at("gran_capitan") == "valladolid"

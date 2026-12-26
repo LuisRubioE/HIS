@@ -11662,6 +11662,7 @@ function _formatLogEntryText(e) {
     case 'tm_event_ask': return `🃏 ${esc(d.name)}: ${f(d.player)} chooses (${esc(d.title)})`;
     case 'tm_event_queued': return `🃏 ${esc(d.name)} (${f(d.player)}) waits for the event before it`;
     case 'tm_event_by_hand': return `🃏 ${esc(d.name)}: done by hand on the map`;
+    case 'tm_naval_leader_alone': return `⚓ ${esc(d.leader)}, alone in ${esc(d.place)} when enemy land units entered, goes to the Turn Track (13.1)`;
     case 'tm_leader_replaced': return `👑 ${esc(d.new)} replaces ${esc(d.old)}${d.place ? ` in ${esc(d.place)}` : d.waits ? ' (no home space under its control: it waits on the Turn Track and tries again next turn)' : d.why === 'captured' ? ' (the old one was captured: place the new one by hand)' : ' (not on the map: place the new one by hand)'}`;
     case 'tm_maximilian_relief_start':
       return `🦅 Maximilian relieves ${esc(d.place)} (20.7): 8 independent regulars join the ${d.inside} inside against the French besiegers (${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}); ${f(d.player)} answers for him`;

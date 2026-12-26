@@ -21,6 +21,9 @@ def refresh(db, game) -> dict:
         # the sieges first (a broken siege moves units and may capture leaders)
         from .games.tm.sieges import refresh as tm_sieges
         out["sieges"] = tm_sieges(db, game)
+        # 13.1: a naval leader alone in an unfortified space the enemy has entered, to the Turn Track
+        from .games.tm.naval import clear_alone
+        out["naval_leaders"] = clear_alone(db, game)
         # Ferdinand's counter on the side the Spanish ruler calls for (20.5)
         from .deck_engine import tm_ferdinand_sync
         out["ferdinand"] = tm_ferdinand_sync(db, game)

@@ -1886,9 +1886,9 @@ _TM_LEADER_TABLE = {   # turn: [(action, leader, new leader or None, power of th
 }
 
 
-def _tm_leader_home(b: _TmBoard, power: str) -> Optional[str]:
-    """Key, then fortified, then strategic (8.1); among equals, where most of
-    that power's units stand (the player may move the leader to another)."""
+def _tm_leader_homes(b: _TmBoard, power: str) -> list:
+    """The controlled home spaces of the best kind there is, key, then fortified, then strategic (8.1),
+    the one with most of that power's units first: where CASTLE puts him, and his owner may change it."""
     d = _tm_board_def()
     rank = {"key": 0, "fortified": 1, "strategic": 2}
     units = {}
@@ -1897,7 +1897,21 @@ def _tm_leader_home(b: _TmBoard, power: str) -> Optional[str]:
             units[m.get("space")] = units.get(m.get("space"), 0) + int(m.get("v") or 0)
     spots = [(rank[sp.get("type")], -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
              if sp.get("type") in rank and power in b.homes(sid) and b.controller(sid) == power]
-    return min(spots)[2] if spots else None
+    return [sid for r, _n, sid in sorted(spots) if r == min(spots)[0]]
+
+
+def _tm_leader_home(b: _TmBoard, power: str) -> Optional[str]:
+    return next(iter(_tm_leader_homes(b, power)), None)
+
+
+def _tm_ask_leaders(game: models.CastleGame, gv: dict, b: _TmBoard, asks: list) -> None:
+    """8.1: a leader who enters goes to "any" home space of the best kind (a naval leader, to "any" home
+    port): his owner is asked, in place (asks: [(leader, power, where he is, the spaces)])."""
+    from .games.tm import placement as _pl
+    for lid, power, where, homes in asks:
+        me = b.player_of(power)
+        if me and _tm_res_player(game, me):
+            _pl.ask(gv, me, power, None, where, homes, leaders=[lid], why="enters")
 
 
 def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
@@ -1924,17 +1938,18 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     _tm_save_gv(db, game, gv)
     # 8.1: the army leaders of the table
     b = _TmBoard(game, turn)
-    changes = _tmw.table_leaders(ms, turn, bool(gv.get("nasrids_surrender")), b)
+    asks: list = []
+    changes = _tmw.table_leaders(ms, turn, bool(gv.get("nasrids_surrender")), b, asks)
     # 18.5: leaders back from the Plague quarantine, two turns later (8.1)
     quarantine = list(gv.get("tm_quarantine") or [])
-    keep_q, back = _tmw.quarantine_returns(ms, quarantine, turn, b)
+    keep_q, back = _tmw.quarantine_returns(ms, quarantine, turn, b, asks)
     changes += back
     # 8.1: the leaders waiting on the Turn Track (after the table: one it replaced does not come back)
-    back_tt = _tmw.turn_track_leaders(ms, b)
+    back_tt = _tmw.turn_track_leaders(ms, b, asks)
     changes += back_tt
     # TM-047 / TM-113: Kemal Reis's loan to the Nasrids ends
     from .games.tm import kemal as _tmk
-    changes += _tmk.kemal_returns(ms, turn, b)
+    changes += _tmk.kemal_returns(ms, turn, b, asks)
     if back_tt and len(keep_q) == len(quarantine):
         gv = dict(game.game_variables or {})
         gv["tm_markers"] = ms
@@ -1956,6 +1971,7 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     if changes or berbers:
         gv = dict(game.game_variables or {}) if not berbers else gv
         gv["tm_markers"] = ms
+        _tm_ask_leaders(game, gv, b, asks)
         _tm_save_gv(db, game, gv)
         _log(db, game.id, turn, user_id, user_name, "tm_personages", {"turn": turn, "leaders": changes, "berbers": berbers})
 
@@ -9551,8 +9567,10 @@ def _tm_replace_leader(db: Session, game: models.CastleGame, turn: int, user_id:
         gv["tm_quarantine"] = [q for q in gv["tm_quarantine"] if q.get("id") != old]
     waits = False
     if not placed and gv.get("tm_board"):              # 8.1, 18.5: "treated as a newly arriving leader"
-        where = _tm_leader_home(_TmBoard(game, turn), (_tm_board_def()["leaders"].get(new) or {}).get("power"))
+        b, power = _TmBoard(game, turn), (_tm_board_def()["leaders"].get(new) or {}).get("power")
+        where = _tm_leader_home(b, power)
         placed, waits = bool(where), not where
+        _tm_ask_leaders(game, gv, b, [(new, power, where, _tm_leader_homes(b, power))])
     if placed or waits:
         ms.append({"kind": "leader", "space": where if placed else "turn_track", "id": new})
     gv["tm_markers"] = ms
