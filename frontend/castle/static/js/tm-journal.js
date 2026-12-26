@@ -410,7 +410,7 @@ const TM_LABEL = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', franc
 const TM_COLOR = { muslim: '#2e7d32', portugal: '#8e1f4f', spain: '#c9a227', france: '#1565c0' };
 // What a game's journal is made of. TM's is the default; IE gives its own (ie-journal.js,
 // 22 Dec 2026): its levels, its grouping by phase and impulse, its powers and their colours.
-const TM_SCHEME = {
+export const TM_SCHEME = {
   levels: LEVELS, levelOf, group: groupTmJournal, label: TM_LABEL, color: TM_COLOR,
   phaseLabel: (p) => PHASES[p].label,
   phaseNote: (g) => (g.turn === 1 && g.phase === 'draw' ? 'and the setup' : ''),

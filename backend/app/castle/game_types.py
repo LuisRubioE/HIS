@@ -50,6 +50,8 @@ class GameTypeSpec:
     # moderator's undo leaves them as they are (docs/CASTLE_DESHACER_DISENO.md, 7.3)
     undo_keep_keys: FrozenSet[str] = frozenset()
     retired: bool = False
+    # its finished games can be watched again, play by play (castle/film.py)
+    replay: bool = False
     phases: Tuple[PhaseSpec, ...] = ()     # the turn, in order
 
 
@@ -63,6 +65,7 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
                                    "tm_battle_orders", "tm_stolen_cards"}),
         # the same settings games/tm/undo.py leaves out of its check
         undo_keep_keys=frozenset({"tm_window_cfg", "tm_resp_cfg", "tm_pass_plan", "tm_plans", "tm_battle_orders"}),
+        replay=True,
         phases=(
             PhaseSpec("card_draw", "8", note="server: Charisma, Aragon, noble houses, Perpignan rolls, the deal"),
             PhaseSpec("diplomacy", "9", _DIPLOMACY, "the panel's rounds (common); ransoms 9.3 and wars 9.4: tm_diplomacy.py"),
@@ -81,7 +84,7 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         PhaseSpec("action", note="card mechanics only"),
         PhaseSpec("winter", note="server: ruler mortality, the Conclave, Romanos IV"),
     )),
-    "ie": GameTypeSpec("ie", "Imperial Elegy", phases=(
+    "ie": GameTypeSpec("ie", "Imperial Elegy", replay=True, phases=(
         PhaseSpec("preparation", "10", note="the deal and the stability discard"),
         PhaseSpec("diplomacy", rules=_DIPLOMACY),
         PhaseSpec("action", note="card mechanics only"),

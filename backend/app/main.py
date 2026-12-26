@@ -21,6 +21,7 @@ from .castle.routers import games as castle_games_router
 from .castle.routers import cards as castle_cards_router
 from .castle.routers import client_events as castle_client_events_router
 from .castle.routers import table as castle_table_router
+from .castle.routers import film as castle_film_router
 from .castle.routers import gameplay as castle_gameplay_router
 from .castle.routers import diplomacy as castle_diplomacy_router
 from .castle.routers import headlines as castle_headlines_router
@@ -1280,6 +1281,7 @@ app.include_router(activity.router)
 _castle_write_lock = [Depends(command_context)]
 app.include_router(castle_games_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_cards_router.router)
+app.include_router(castle_film_router.router)            # a finished game, play by play: reads only
 app.include_router(castle_table_router.router)           # each player's own notifications, notes and presence: idem
 app.include_router(castle_client_events_router.router)   # not a game write: no lock, no command
 app.include_router(_castle_bundle.router)                 # its reads go through the app itself (castle/bundle.py)
