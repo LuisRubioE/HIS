@@ -3011,6 +3011,8 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         res["home"] = tm_winter_home(db, game, item["player"], opts.get("plan") or {}, uid, uname)   # no plan: by hand
     if item["kind"] == "fleet" and "plan" in opts:     # 18.7 on the server (games/tm/winter_fleet.py);
         res["fleet"] = tm_winter_fleet(db, game, item["player"], opts.get("plan") or {}, uid, uname)   # no plan: placed by hand
+    if item["kind"] == "algiers":
+        _tm_algiers_close(db, game)
     if item["kind"] in ("home", "fleet", "algiers"):
         res["confirmed"] = True
         st["done"][key] = res
@@ -3272,6 +3274,8 @@ def tm_resources_by_hand(db: Session, game: models.CastleGame, key: str, uid: Op
     item = next((it for it in tm_resources_items(game) if it["key"] == key), None)
     if not item:
         raise ValueError("Nothing to roll there")
+    if item["kind"] == "algiers":
+        _tm_algiers_close(db, game)
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
@@ -3325,7 +3329,7 @@ def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], u
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, uid, uname, "tm_winter_started", {"turn": turn})
     # 18.1 the forced events (TM-025 Boabdil's conditions are read from the map)
-    algiers = False
+    algiers = gv.get("tm_algiers_due") == turn          # applied before the Winter, by the moderator
     if gv.get("forced_events_applied_turn") != turn:
         algiers = _tm_process_forced_cards(db, game, turn, uid, uname)
         gv = dict(game.game_variables or {})
@@ -3333,7 +3337,7 @@ def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], u
         _tm_save_gv(db, game, gv)
     st = _tm_res_state(game.game_variables or {}, turn)
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}), started=True)
-    if algiers:
+    if algiers and any(p.faction == "muslim" for p in confirmed):
         st["algiers"] = True
     # 18.3 every resource still in a hand was not spent in the Action Phase
     for f, cards in _tm_hand_resources(db, game).items():
@@ -3362,19 +3366,21 @@ def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], u
     if _tm_winter_event_open(game.game_variables or {}):
         st = dict(_tm_res_state(game.game_variables or {}, turn), turn=turn, await_events=True)
         _tm_res_save(db, game, st)
+        tm_winter_cp(db, game, "muslim")                # 18.1: the 6 CP of the Algiers Regency, if it came now
         return True
     _tm_winter_dice(db, game, uid, uname)
     return True
 
 
 def _tm_winter_event_open(gv: dict) -> Optional[str]:
-    """18.1 comes first: the name of a required event still waiting for an answer, if any."""
+    """18.1 comes first: the name of a required event still waiting for an answer, or with the
+    6 CP of the Algiers Regency still to play, if any."""
     from .games.tm import events as _tm_events
     p = _tm_events.pending(gv)
     if p:
         return p.get("name") or p.get("nid")
     q = [x for x in (gv.get("tm_event_queue") or []) if isinstance(x, dict)]
-    return (q[0].get("name") or q[0].get("nid")) if q else None
+    return (q[0].get("name") or q[0].get("nid")) if q else "Algiers Regency" if _tm_algiers_open(gv) else None
 
 
 def _tm_winter_dice(db: Session, game: models.CastleGame, uid: Optional[int], uname: str) -> None:
@@ -8324,7 +8330,41 @@ def tm_piracy_unmarked(game: models.CastleGame, faction: Optional[str]) -> bool:
 def tm_cp_open_for(db: Session, game: models.CastleGame, faction: str) -> bool:
     """Whether this player may spend CP through the server now: in the Action Phase, or in
     the open impulse of its own Headline Event (10)."""
-    return _tm_in_action_phase(db, game) or (faction is not None and _tm_headline_player(game) == faction)
+    return _tm_in_action_phase(db, game) or (faction is not None and _tm_headline_player(game) == faction) \
+        or tm_winter_cp(db, game, faction)
+
+
+def _tm_algiers_open(gv: dict) -> bool:
+    """The Winter's Algiers Regency step (18.1) is under way: the Muslim's 6 CP are not done with."""
+    turn = gv.get("tm_winter_started_turn")
+    st = _tm_res_state(gv, turn) if turn else {}
+    return bool(st.get("algiers")) and "algiers:muslim" not in (st.get("done") or {})
+
+
+def tm_winter_cp(db: Session, game: models.CastleGame, faction: Optional[str]) -> bool:
+    """Whether this player spends CP in the Winter now: the Muslim, in its Algiers Regency step. The
+    6 CP are an entry of the impulse log; a game already in that step gets it here, less the
+    piracy it has done."""
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    if faction != "muslim" or gv.get("tm_winter_started_turn") != turn or not _tm_algiers_open(gv):
+        return False
+    from .games.tm import impulses as _imp
+    if _imp.winter_player(gv.get("tm_impulse"), turn) is None:
+        done = gv.get("tm_algiers_zones") if isinstance(gv.get("tm_algiers_zones"), dict) else {}
+        zones = list(done.get("zones") or []) if done.get("turn") == turn else []
+        _tm_save_gv(db, game, dict(gv, tm_impulse=_imp.open_winter(
+            gv.get("tm_impulse"), turn, "muslim", "Algiers Regency", max(0, 6 - 2 * len(zones)), only=["naval_move", "piracy"],
+            only_label="Algiers Regency", piracy_no_markers=True, **{"from": ["Algiers Regency"]})))
+    return True
+
+
+def _tm_algiers_close(db: Session, game: models.CastleGame) -> None:
+    """The Algiers Regency step is over: what is left of its CP is lost (11.1)."""
+    from .games.tm import engagement as _te, impulses as _imp
+    gv = dict(game.game_variables or {})
+    if _te.state(gv):
+        raise ValueError(_te.busy_text(_te.state(gv)))
+    _tm_save_gv(db, game, dict(gv, tm_impulse=_imp.close_winter(gv.get("tm_impulse"), game.current_turn or 1)))
 
 
 def tm_headline_open(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, card) -> None:

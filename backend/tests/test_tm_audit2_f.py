@@ -1,0 +1,192 @@
+"""TM: the second audit of December 2026: naval moves and combat, piracy, the Winter, the leaders
+that enter and the Plague (16, 18, 8.1, 13.1)."""
+import copy
+
+import pytest
+
+from app.castle import deck_engine as de, models as cm
+from app.castle.games.tm import engagement as E
+from app.castle.games.tm import impulses as IMP
+from app.castle.games.tm import naval as N
+from tests.conftest import tm_headlines_over
+
+D = de._tm_board_def()
+SHIP = lambda space, power="spain", face="S": {"kind": "unit", "space": space, "ctype": f"{power}.ns", "v": 1, "face": face}
+LEAD = lambda lid, space: {"kind": "leader", "id": lid, "space": space}
+SQ = lambda power, n=1, face="S": [{"cls": f"{power}|ns|{face}", "n": n}]
+SEATS = {"muslim": "p1", "portugal": "p2", "spain": "p3", "france": "p4"}
+
+
+class Table:
+    """A game on the TM map through its routes, with the rules enforced."""
+    def __init__(self, new_game, admin_api, player_api, db, markers=(), turn=1, clear=(), **gv):
+        self.gid, self.db, self.admin, self.api = new_game("tm")["id"], db, admin_api, player_api
+        ms = [m for m in copy.deepcopy(D["initial"]) if m.get("space") not in clear and m.get("kind") != "leader"
+              or m.get("kind") == "leader" and m.get("id") not in {x.get("id") for x in markers}] + copy.deepcopy(list(markers))
+        self.put(dict({"tm_board": True, "tm_markers": ms}, **gv), turn)
+
+    @property
+    def game(self):
+        self.db.expire_all()
+        return self.db.get(cm.CastleGame, self.gid)
+
+    @property
+    def gv(self):
+        return self.game.game_variables or {}
+
+    def put(self, gv, turn=None):
+        g = self.game
+        g.current_turn = turn or g.current_turn
+        de._tm_save_gv(self.db, g, dict(g.game_variables or {}, **gv))
+        self.db.commit()
+
+    def call(self, who, method, path, json=None, **params):
+        api = self.admin if who == "moderator" else self.api(SEATS[who])
+        kw = {"params": dict(params, **({} if who == "moderator" else {"faction": who}))}
+        return api(method, f"/games/{self.gid}{path}", ok=False, **kw, **({"json": json} if json is not None else {}))
+
+    def move(self, who, frm, to, picks, **params):
+        return self.call(who, "POST", "/tm/move", {"from": frm, "to": to, "picks": picks}, **params)
+
+    def ships(self, space, power):
+        return sum(int(m.get("v") or 1) for m in self.gv["tm_markers"] if m.get("space") == space and m.get("ctype") == f"{power}.ns")
+
+    def at(self, lid):
+        return next((m.get("space") for m in self.gv["tm_markers"] if m.get("kind") == "leader" and m.get("id") == lid), None)
+
+
+@pytest.fixture
+def table(new_game, admin_api, player_api, db):
+    return lambda *a, **kw: Table(new_game, admin_api, player_api, db, *a, **kw)
+
+
+def dice(monkeypatch, *faces, then=3):
+    """The dice of the server, in order; after them, `then`."""
+    from app.castle.rng import GameRng
+    left = list(faces)
+    monkeypatch.setattr(GameRng, "die", lambda self, sides=6, *, why="": left.pop(0) if left else then)
+    monkeypatch.setattr(GameRng, "dice", lambda self, n, sides=6, *, why="": [left.pop(0) if left else then for _ in range(n)])
+
+
+def card(t, nid, name, holder=None, state="in_deck", **kw):
+    """A card of the game, in a hand or a pile; the test database has no catalogue. Its instance's id."""
+    c = t.db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id=nid).first()
+    if c is None:
+        c = cm.CastleCard(**dict({"game_type_code": "tm", "card_natural_id": nid, "name": name, "card_type": "event", "deck_type": "main",
+                                  "ops_value": 3, "after_event_action": "discard"}, **kw))
+        t.db.add(c)
+        t.db.flush()
+    who = next((p for p in t.game.players if p.faction == holder), None)
+    i = cm.CastleGameCardInstance(game_id=t.gid, card_id=c.id, deck_type=c.deck_type, state="in_hand" if who else state,
+                                  held_by_player_id=who.id if who else None)
+    t.db.add(i)
+    t.db.commit()
+    return i.id
+
+
+def winter(**st):
+    return {"tm_winter_started_turn": 1, "forced_events_applied_turn": 1,
+            "tm_resources": dict({"turn": 1, "done": {}, "pending": {}, "started": True}, **st)}
+
+
+# ── REGB-1, REGB-A1: the Winter's Algiers Regency step ───────────────────────
+
+def _algiers(table, *more):
+    return table([SHIP("algiers", "north_africa", "C") for _ in range(3)] + [LEAD("barbarossa", "algiers"),
+                 {"kind": "control", "space": "algiers", "power": "north_africa"}] + list(more),
+                 clear=("algiers",), algiers_regency=True, **winter(algiers=True, await_events=True))
+
+
+def test_regb1_the_six_cp_of_the_winters_algiers_regency_move_ships(table):
+    t = _algiers(table)
+    pk = SQ("north_africa", 2, "C") + [{"item": {"kind": "leader", "id": "barbarossa"}}]
+    import json
+    r = t.call("muslim", "GET", "/tm/move-targets", **{"from": "algiers", "picks": json.dumps(pk)})
+    assert {x["to"] for x in r.json()["targets"]} & {"alboran", "barbary"}, r.text
+    zone = next(x["to"] for x in r.json()["targets"])
+    r = t.move("muslim", "algiers", zone, pk)
+    assert r.status_code == 200, r.text
+    assert t.ships(zone, "north_africa") == 2 and t.at("barbarossa") == zone
+    assert IMP.budget(t.gv["tm_impulse"], 1, "muslim") == {"total": 6, "used": 1, "left": 5}
+    menu = {a["key"]: a for a in t.call("muslim", "GET", "/tm/actions").json()["actions"]}
+    assert not menu["naval_move"].get("why_not") and menu["regular"]["why_not"]
+    # another stack of the same Naval Move costs nothing (16.1); no land unit moves, nor another player's ships
+    assert t.move("muslim", "algiers", zone, SQ("north_africa", 1, "C")).status_code == 200
+    assert IMP.budget(t.gv["tm_impulse"], 1, "muslim")["left"] == 5
+    assert t.move("muslim", "agadir", "marrakech", [{"cls": "north_africa|inf|R", "n": 1}]).status_code == 400
+    assert t.move("spain", "corunna", "cantabrian", SQ("spain")).status_code == 400
+
+
+def test_regb1_piracy_spends_them_too_and_the_step_closes_them(table):
+    t = _algiers(table, SHIP("alboran", "north_africa", "C"))
+    r = t.call("muslim", "POST", "/tm/piracy", {"zone": "alboran", "target": "spain"})
+    assert r.status_code == 200, r.text
+    assert IMP.budget(t.gv["tm_impulse"], 1, "muslim")["left"] == 4
+    r = t.call("muslim", "POST", "/tm/resources/roll", {"key": "algiers:muslim"})
+    if E.state(t.gv):
+        assert r.status_code == 400
+        assert t.call("moderator", "POST", "/tm/engagement", {"action": "close"}).status_code == 200
+        r = t.call("muslim", "POST", "/tm/resources/roll", {"key": "algiers:muslim"})
+    assert r.status_code == 200, r.text
+    assert IMP.winter_player(t.gv["tm_impulse"], 1) is None
+    r = t.move("muslim", "algiers", "barbary", SQ("north_africa", 1, "C"))
+    assert r.status_code == 400 and "18.7" in r.text
+
+
+def test_regb1_a_game_already_in_that_step_gets_the_cp_less_its_piracy(table):
+    t = _algiers(table)
+    t.put({"tm_algiers_zones": {"turn": 1, "zones": ["alboran"]}})
+    assert "tm_impulse" not in t.gv or IMP.winter_player(t.gv["tm_impulse"], 1) is None
+    assert t.move("muslim", "algiers", "barbary", SQ("north_africa", 1, "C")).status_code == 200
+    assert IMP.budget(t.gv["tm_impulse"], 1, "muslim") == {"total": 4, "used": 1, "left": 3}
+
+
+def test_regb_a1_nobody_goes_home_before_the_algiers_regency_is_played(table):
+    t = _algiers(table)
+    for key in ("home:spain", "fleet:spain"):
+        r = t.call("spain", "POST", "/tm/resources/roll", {"key": key, "opts": {"plan": {}}})
+        assert r.status_code == 400 and "Algiers Regency" in r.text, r.text
+    assert "tm_winter_orders_done" not in t.gv and not t.gv["tm_resources"]["done"]
+    assert t.call("muslim", "POST", "/tm/resources/roll", {"key": "algiers:muslim"}).status_code == 200
+    assert not t.gv["tm_resources"].get("await_events")                    # the Plague and militia dice, now
+    r = t.call("spain", "POST", "/tm/resources/roll", {"key": "home:spain", "opts": {"plan": {}}})
+    assert "Algiers" not in r.text
+
+
+# ── SEC-5, REGB-10, SEC-8: nothing of the Winter before the Winter ───────────
+
+def _pass_all(t):
+    g = t.game
+    for p in g.players:
+        p.passed_current_turn = True
+    t.db.commit()
+    t.call("moderator", "GET", "/tm/resources")
+
+
+def test_sec5_a_player_does_not_apply_the_required_events_in_the_action_phase(table):
+    t = table(turn=5)
+    card(t, "TM-033", "Algiers Regency", mandatory_event=True)
+    tm_headlines_over(t.db, t.gid)
+    r = t.call("france", "POST", "/tm/apply-forced-events")
+    assert r.status_code == 400 and "18.1" in r.text
+    assert not t.gv.get("algiers_regency") and "forced_events_applied_turn" not in t.gv
+
+
+def test_regb10_applied_early_by_the_moderator_the_algiers_step_still_comes(table):
+    t = table(turn=5)
+    card(t, "TM-033", "Algiers Regency", mandatory_event=True)
+    tm_headlines_over(t.db, t.gid)
+    assert t.call("moderator", "POST", "/tm/apply-forced-events").status_code == 200
+    assert t.gv.get("algiers_regency") and t.gv["forced_events_applied_turn"] == 5
+    _pass_all(t)
+    assert t.gv["tm_winter_started_turn"] == 5 and t.gv["tm_resources"]["algiers"] is True
+    assert IMP.winter_player(t.gv["tm_impulse"], 5) == "muslim"
+
+
+def test_sec8_by_hand_only_once_the_winter_has_begun(table):
+    t = table([{"kind": "unit", "space": "braga", "ctype": "portugal.inf.1", "v": 1, "face": "M"}])
+    tm_headlines_over(t.db, t.gid)
+    key = {"key": "disband:portugal"}
+    r = t.call("portugal", "POST", "/tm/resources/by-hand", key)
+    assert r.status_code == 400 and "Winter has not begun" in r.text, r.text
+    assert t.call("moderator", "POST", "/tm/resources/by-hand", key).status_code == 200

@@ -1250,7 +1250,7 @@ function _tmResKit(r, game) {
   const MANUAL = {
     home: ['Your land units go to a controlled home key or the nearest fortified space of their power (at most four there); one may stay in a controlled strategic space, units in the Canaries may stay. A stack whose path crosses or ends on a space not friendly or in unrest loses half its units (the cheapest first). Leaders go with their units or home. CASTLE moves them.', 'Carry out 18.5'],
     fleet: ['Each Nao goes to your closest settlement, to the Built Naos box or stays at sea; escorts stay or try a home port; naval squadrons go to the nearest port of their power. CASTLE moves them and rolls the checks.', 'Carry out 18.7'],
-    algiers: ['TM-033 Algiers Regency: the Muslim player now has up to 6 CP for naval moves and piracy (even in a sea already used). Play them on the map, then confirm.', 'Done: 6 CP played'],
+    algiers: ['TM-033 Algiers Regency: the Muslim player now has up to 6 CP for naval moves and piracy (even in a sea already used). Play them on the map (the panel above it counts them), then confirm: the other players wait.', 'Done: 6 CP played'],
   };
   const rowBody = (it, i, locked, brief) => {
     const mods = (it.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
@@ -1451,7 +1451,9 @@ async function _tmRenderWinter(box, game) {
   // state of every player-step for each player
   S.forEach(s => { if (s.type === 'you') s.st = Object.fromEntries(players.map(p => [p, s.state ? s.state(p) : itemState(s.kinds)(p)])); });
   const youSteps = S.filter(s => s.type === 'you');
-  const nowOf = (p) => youSteps.find(s => s.st[p] === 'todo');
+  // 18.1 first: while the Algiers Regency's CP are played, everybody waits at that step
+  const algiers = youSteps.find(s => s.id === 'forced' && s.st.muslim === 'todo');
+  const nowOf = (p) => algiers || youSteps.find(s => s.st[p] === 'todo');
   const ready = !forcedPending && youSteps.every(s => players.every(p => s.st[p] !== 'todo' && s.st[p] !== 'wait'));
   S.push({ id: 'end', type: 'end', title: 'End Turn', who: 'Any player or the moderator' });
   auto({ id: 'next', when: 'when the next turn starts', rule: '8', title: 'Card Draw of the next turn', desc: 'The Aragonese and French extra-card rolls and the deal, fortress markers back to two, the Mesta marker, new leaders, the spent resources mixed back into their pools, settlements and caravans refilled (Tlemcen from Turn 4), and a CP resource for each leader still in a dungeon (8.4).' });
@@ -1578,10 +1580,6 @@ async function _tmRenderWinter(box, game) {
   if (replBox) _tmRenderReplacements(replBox, game);
   box.querySelector('#tm-ns-save')?.addEventListener('click', async () => {
     try { await CastleAPI.tmNsImprovements(game.id, +box.querySelector('#tm-ns-impr').value || 0); await loadGameDetail(currentGameId); }
-    catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
-  });
-  box.querySelector('#tm-apply-forced')?.addEventListener('click', async () => {
-    try { await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction); await loadGameDetail(currentGameId); }
     catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
   });
   box.querySelectorAll('[data-nas]').forEach(b => b.addEventListener('click', async () => {

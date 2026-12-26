@@ -1543,6 +1543,9 @@ def tm_resources_get(
         raise HTTPException(400, "TM only")
     if deck_engine.tm_winter_start(db, game, current_user.id, current_user.display_name):
         db.commit()          # everyone had passed by another way: start the Winter now
+    before = (game.game_variables or {}).get("tm_impulse")
+    if deck_engine.tm_winter_cp(db, game, "muslim") and (game.game_variables or {}).get("tm_impulse") != before:
+        db.commit()          # a game already at the Algiers Regency's step gets its 6 CP (18.1)
     d = deck_engine._tm_board_def()
     items = deck_engine.tm_resources_items(game)
     for it in items:   # a Warehouse is private: others see only how many
@@ -1710,6 +1713,8 @@ def tm_resources_by_hand(
     it = _tm_res_item(game, data.key)
     if not _tm_res_may(game, current_user, it):
         raise HTTPException(403, "That roll is not yours")
+    if (game.game_variables or {}).get("tm_winter_started_turn") != (game.current_turn or 1) and _tm_enforced(game, current_user):
+        raise HTTPException(400, "The Winter has not begun yet: its steps come once every player has passed (18)")
     try:
         deck_engine.tm_resources_by_hand(db, game, data.key, current_user.id, current_user.display_name)
     except ValueError as e:
@@ -1898,12 +1903,12 @@ def _tm_enforce_move(db, game, user, gv: dict, chk: Optional[dict], data) -> Non
 _TM_SERVER_BOXES = ("set_aside", "england_garrison", "turn_track")
 
 
-def _tm_enforce_box_move(game, user, data) -> None:
+def _tm_enforce_box_move(db, game, user, data) -> None:
     """The audits of 14 and 16 Dec 2026: a player moved the Garrison against England,
     or the units not yet available, straight onto the map (Braga, Perpignan...)."""
     if not _tm_enforced(game, user):
         return
-    from ..games.tm import moves as tm_moves
+    from ..games.tm import engagement as tm_eng, moves as tm_moves
     for place in (data.from_, data.to):
         if place in _TM_SERVER_BOXES or str(place or "").startswith("dungeon."):
             raise HTTPException(400, f"{tm_moves.place_name(place)}: its counters are moved by the server "
@@ -1923,7 +1928,8 @@ def _tm_enforce_box_move(game, user, data) -> None:
                                  "back as escorts (the Send Naval Escort action, the Spring's Naval Escort Segment)")
     if naos and not all(expl(x) or tm_moves._colony_at(x) for x in (data.from_, data.to)):
         raise HTTPException(400, "Naos move between the Built Naos box, the Ocean Zones and the settlements (16.1)")
-    if naos and (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1):
+    if naos and (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1) \
+            and not deck_engine.tm_winter_cp(db, game, tm_eng.mover_player(game.game_variables or {}, naos)):
         raise HTTPException(400, "In the Winter your Naos return home, or stay, in the Winter panel (18.7)")
 
 
@@ -1970,7 +1976,13 @@ def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
         raise HTTPException(400, _TM_NOT_THE_PHASE)
 
 
-def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
+def _tm_all_at_sea(picks) -> bool:
+    """Only squadrons, corsairs, naval leaders and Naos: what a Naval Move moves (16.1)."""
+    from ..games.tm import moves as tm_moves
+    return bool(picks) and all((p.get("item") or {}).get("kind") == "nao" or tm_moves.pick_cat(p) == "naval" for p in picks)
+
+
+def _tm_enforce_winter_move(db, game, user, gv: dict, data) -> None:
     """18.5 by hand: once the Winter has begun a player's land units move only to go
     home, to the places the rule leaves them (games/tm/winter_home.py: a home key of
     their power, or the nearest fortified space it holds). The audit of 14 Dec 2026
@@ -1983,6 +1995,8 @@ def _tm_enforce_winter_move(game, user, gv: dict, data) -> None:
         return
     from ..games.tm import engagement as tm_eng, moves as tm_moves, winter_home as tm_wh
     picks = data.picks or []
+    if _tm_all_at_sea(picks) and deck_engine.tm_winter_cp(db, game, tm_eng.mover_player(gv, picks)):
+        return                                  # 18.1, the Algiers Regency: naval moves with its 6 CP (checked as such)
     if any("|" in (p.get("cls") or "") and (p.get("cls") or "").split("|")[1] == "ns" for p in picks):
         from ..games.tm import winter_fleet as tm_wf
         player = tm_eng.mover_player(gv, picks)
@@ -2050,7 +2064,7 @@ def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> 
     turn = game.current_turn or 1
     powers = tm_eng.mover_powers(picks or [])
     player = tm_eng.mover_player(gv, picks or [])
-    if not player or not tm_check.action_phase(gv, turn):
+    if not player or not (tm_check.action_phase(gv, turn) or deck_engine.tm_winter_cp(db, game, player)):
         return None
     if not _plays_or_acts(db, game, user, player):
         return None
@@ -2102,8 +2116,10 @@ def tm_move_targets(
     _tm_own_pieces(game, current_user, gv, pk)
     player = tm_eng.mover_player(gv, pk)
     turn = game.current_turn or 1
-    if not player or not tm_check.action_phase(gv, turn):
+    if not player or not (tm_check.action_phase(gv, turn) or (
+            deck_engine.tm_winter_cp(db, game, player) and tm_eng.mover_powers(pk) and _tm_all_at_sea(pk))):
         return {"targets": []}
+    gv = game.game_variables or {}
     out = tm_check.targets(gv, turn, from_, pk, impulse=impulses_of(db, game, player))
     from ..games.tm import impulses as tm_imp, moves as tm_moves
     st = gv.get("tm_impulse")
@@ -2160,10 +2176,10 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     _tm_own_pieces(game, current_user, gv, data.picks)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     if not plague_done:
-        _tm_enforce_box_move(game, current_user, data)
+        _tm_enforce_box_move(db, game, current_user, data)
         _tm_enforce_move_phase(db, game, current_user, gv, data)
         _tm_enforce_move(db, game, current_user, gv, chk, data)
-        _tm_enforce_winter_move(game, current_user, gv, data)
+        _tm_enforce_winter_move(db, game, current_user, gv, data)
     from ..games.tm import plague as tm_plague
     if not plague_done and chk is not None and tm_plague.here(gv, data.from_) \
             and (tm_plague.units_of(data.picks) or tm_plague.leaders_of(data.picks)):
@@ -5418,13 +5434,17 @@ def tm_apply_forced_events(
 
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
+    if gv.get("tm_winter_started_turn") != turn and not acting.is_moderator(game, current_user.id):
+        raise HTTPException(400, "The required events come in the Winter, once every player has passed (18, 18.1)")
 
     # Process all forced cards for this turn (skip already-removed), Boabdil among them
     # in Turns 5 to 7 if his conditions hold (the server reads them from the map).
-    deck_engine._tm_process_forced_cards(db, game, turn, current_user.id, current_user.display_name)
+    algiers = deck_engine._tm_process_forced_cards(db, game, turn, current_user.id, current_user.display_name)
 
     # Mark forced events as applied for this turn.
     gv = dict(game.game_variables or {})
+    if algiers:
+        gv["tm_algiers_due"] = turn       # its 6 CP are still a step of the Winter (18.1), when it starts
     gv["forced_events_applied_turn"] = turn
     game.game_variables = gv
     db.flush()

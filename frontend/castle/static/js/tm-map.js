@@ -4631,8 +4631,9 @@ function closeRadial() {
 function myImpulseOpen() {
   const gv = S.game.game_variables || {}, st = gv.tm_impulse, me = S.ctx.faction();
   if (S.ctx.readOnly() || S.game.status !== 'active' || !PLAYERS.includes(me) || !st
-      || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) return false;
+      || st.turn !== (S.game.current_turn || 1)) return false;
   const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
+  if (gv.tm_winter_started_turn === st.turn && last?.kind !== 'winter') return false;       // but the Algiers Regency's 6 CP (18.1)
   return !!(last && last.player === me && !last.done && !['pass', 'headline_end', 'skipped'].includes(last.kind));
 }
 // The picture of an action: the game's own counter (the owner, 25 Dec 2026: no invented icon where the
@@ -5093,11 +5094,12 @@ function renderImpulse() {
   if (!S) return;
   const bar = askPanel('tm-impulse', 'tm-tool text-sm'); if (!bar) return;
   const gv = S.game.game_variables || {}, st = gv.tm_impulse;
-  if (!st || st.turn !== (S.game.current_turn || 1) || gv.tm_winter_started_turn === st.turn) { bar.hidden = true; return; }
+  const inWinter = (st?.log || []).filter(e => e.kind !== 'response').slice(-1)[0]?.kind === 'winter';      // the Algiers Regency's 6 CP (18.1)
+  if (!st || st.turn !== (S.game.current_turn || 1) || (gv.tm_winter_started_turn === st.turn && !inWinter)) { bar.hidden = true; return; }
   const me = S.ctx.faction(), ro = S.ctx.readOnly() || (!!gv.castle_end_pending && !S.ctx.canEnable());   // ended: nothing left to do
   const imps = (st.log || []).filter(e => e.kind !== 'response');
   const last = imps.slice(-1)[0];
-  const what = (e) => e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
+  const what = (e) => e.kind === 'winter' ? 'has 6 CP for naval moves and piracy in the Winter (Algiers Regency, 18.1)' : e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
   const inHeadline = last && last.kind === 'headline';
   const sp = gv.tm_spring;
   if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }
@@ -5127,11 +5129,11 @@ function renderImpulse() {
   }
   if (!mine) {
     const ready = !last || last.done || ['pass', 'headline_end', 'skipped'].includes(last.kind);
-    h = `<div class="tm-imp-who">${inHeadline ? '📰 <strong>Headline Event</strong>' : st.current === me && ready && !ro
+    h = inWinter ? h : `<div class="tm-imp-who">${inHeadline ? '📰 <strong>Headline Event</strong>' : st.current === me && ready && !ro
       ? `<strong>Your impulse</strong>: play a card from your hand, or pass. <button class="btn-primary btn-sm" data-tohand>My hand</button>`
       : st.current ? `<strong>${ESC(PLAYER_LABEL[ready ? st.current : last.player] || st.current)}</strong>'s impulse${!ready && st.current ? ` · next: ${ESC(PLAYER_LABEL[st.current] || st.current)}` : ''}` : 'Everybody has passed'}
       <span class="text-muted text-xs">${inHeadline ? 'treated as an impulse (10), never extended' : `impulse ${st.n}`}</span></div>` + h;
-    if (!ro && !inHeadline && PLAYERS.includes(me) && st.current && !(st.current === me && ready)) h += idleHtml(ready ? st.current : last.player, me);
+    if (!ro && !inHeadline && !inWinter && PLAYERS.includes(me) && st.current && !(st.current === me && ready)) h += idleHtml(ready ? st.current : last.player, me);
   }
   // 11.0, 16.3, 20.9: Spain may extend its impulse without a resource (a leader to the Canaries, the extra Mesta roll)
   if (!ro && me === 'spain' && S.ctx.spainExtend && last && last.player === me && !last.done && ['ops', 'event'].includes(last.kind)
