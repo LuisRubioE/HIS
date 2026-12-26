@@ -14,6 +14,7 @@ import { renderCosControl, cosControlBusy } from './cos-control.js?v=9';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=6';
 import { toast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=10';
+import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
 import { renderTmDice } from './tm-dice.js?v=8';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=8';
@@ -1927,6 +1928,7 @@ async function _tmRenderWaiting(game) {
 function _toHand() {
   if (!shellOn()) { qs('#hand-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (shellNarrow()) { shellSheet('hand'); return; }
+  fullCards(true);
   if (document.body.classList.contains('tm-hand-folded')) qs('.tm-hand-fold')?.click();
   const d = qs('#hand-section .tm-dock') || qs('#hand-section');
   if (!d) return;

@@ -28,6 +28,7 @@ const GAMES = {
     vpTitle: 'Player Display: VP, stability, manpower and industry',
   },
 };
+import { fullChanged, fullMine, fullPanel, fullPrefs, fullOn } from './table-full.js?v=1';
 const cfgOf = (game) => (game && GAMES[game.game_type_code]) || null;
 
 const moved = [];          // [element, parent, nextSibling]
@@ -83,6 +84,7 @@ export function shellShow(el) {
   const side = shell.querySelector('.tm-shell-side');
   if (!side || !side.contains(el)) return false;
   if (partOf(el)) shellPart(partOf(el));
+  fullPanel(true);
   if (shellNarrow()) {
     shellSheet(partOf(el));
     el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -98,7 +100,7 @@ export const shellPicked = () => Date.now() - _picked < 4000;
 export function shellMine(mine, cards) {
   // it becomes my move: what is asked. It is no longer mine: the tab stays, what I did is there
   if (_wasMine !== !!mine) { if (shellOn() && (mine || _wasMine === null) && !shellPicked() && !(_wasMine === null && _picked)) shellPart(mine ? 'now' : 'journal'); _wasMine = !!mine; }
-  document.body.classList.toggle('tm-my-move', !!mine);
+  if (document.body.classList.contains('tm-my-move') !== !!mine) { document.body.classList.toggle('tm-my-move', !!mine); fullMine(!!mine); }
   const n = document.querySelector('#tm-phone-nav [data-n="hand"]');
   document.querySelector('.tm-side-tabs [data-part="now"]')?.classList.toggle('has-mine', !!mine);
   if (n && cards != null) n.textContent = cards ? String(cards) : '';
@@ -139,11 +141,14 @@ export const shellHandTail = () => (shellOn() ? shell.querySelector('.tm-shell-h
 // The whole screen for the table: the site's header, the game's head and the footer go away and
 // the map, the panel, the hand and the journal stay (only the map had it, and what the game
 // asked was then out of sight). Esc, or the button again, brings the page back.
-export function shellFullScreen(on) {
+// table-full.js lays it out: the map fills the window and the rest floats over it.
+export function shellFullScreen(on, { window: only = false } = {}) {
   const cls = document.body.classList, was = cls.contains('tm-table-mode');
   const want = on == null ? !was : !!on;
   if (want === was) return;
   cls.toggle('tm-table-mode', want);
+  fullChanged(want);
+  if (only) { requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); return; }      // no click: the browser gives no screen
   const d = document, el = d.documentElement;
   try {
     if (want) { const p = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); p?.catch?.(() => {}); }
@@ -291,6 +296,7 @@ export function applyTmShell(game) {
     watch();
     sync();
   }
+  if (fullPrefs().always) shellFullScreen(true, { window: true });      // the player opens the games so (table-full.js)
   // the map draws itself to its box: tell it the box changed
   requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }

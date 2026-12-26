@@ -302,7 +302,7 @@ export async function renderPassage(env) {
   // folds to its head (a click on it), and floats at the map's corner on a full-screen map (castle.css)
   const sect = document.getElementById('ie-board-section');
   _pwatch(sect, env);
-  const full = !!(sect && (sect.classList.contains('map-max') || document.fullscreenElement === sect));
+  const full = !!(sect && (sect.classList.contains('map-max') || document.fullscreenElement === sect || document.body.classList.contains('tm-table-mode')));
   const folded = _pfold === null ? (full && !mineToAnswer.length) : _pfold;
   box.classList.toggle('is-folded', folded);
   box.innerHTML = `<div class="tm-panel-head ie-passage-head" role="button" tabindex="0" aria-expanded="${!folded}" title="${folded ? 'Show' : 'Fold'} the straits and canals">`

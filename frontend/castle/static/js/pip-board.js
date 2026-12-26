@@ -1181,11 +1181,13 @@
     let vb = { x: init[0], y: init[1], w: init[2], h: init[3] };
     const home = { ...vb };
     const apply = () => root.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
-    const scale = () => { const r = root.getBoundingClientRect(); return { r, sx: vb.w / r.width, sy: vb.h / r.height }; };
+    // the board is drawn whole and centred in its box ("meet"): a box of another shape (the full screen)
+    // leaves room at two sides, and one screen pixel is the same number of units both ways
+    const scale = () => { const r = root.getBoundingClientRect(), k = Math.max(vb.w / r.width, vb.h / r.height); return { r, sx: k, sy: k }; };
     const zoomAt = (cx, cy, factor) => {
-      const { r } = scale();
-      const mx = vb.x + (cx - r.left) / r.width * vb.w;
-      const my = vb.y + (cy - r.top) / r.height * vb.h;
+      const { r, sx: k } = scale();
+      const mx = vb.x + vb.w / 2 + (cx - r.left - r.width / 2) * k;
+      const my = vb.y + vb.h / 2 + (cy - r.top - r.height / 2) * k;
       vb.w *= factor; vb.h *= factor;
       vb.x = mx - (mx - vb.x) * factor;
       vb.y = my - (my - vb.y) * factor;

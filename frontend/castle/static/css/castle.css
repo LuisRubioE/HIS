@@ -2837,7 +2837,6 @@ body.tm-my-move .tm-now > :is(#tm-event, #tm-plague, #tm-impulse.is-mine, #tm-en
 .tm-shell:not(.ie-shell) #tm-board-section { padding: .4rem; }
 @media (min-width: 1101px) {
   .tm-shell :is(#tm-tabs, #ie-tabs) .pip-tabbar { position: static; }
-  body.tm-table-mode .tm-shell-side { top: 0; }
   /* all of it in the window, without scrolling the page: the map as large as the height allows, at its
      own shape, and the side column takes the width it leaves */
   .tm-shell { --map-h: max(22rem, calc(100vh - var(--tm-top, 5rem) - var(--tm-hand-h, 0px) - 4.3rem)); }
@@ -2903,11 +2902,95 @@ body.tm-shell-on:not(.tm-site-open) .tm-shell .game-head { margin-top: 0; }
 .tm-tools-btns { display: flex; flex-wrap: wrap; gap: .35rem; margin: .35rem 0 .2rem; align-items: center; }
 #tm-tools-body #tm-pool { margin: 0 !important; padding: .5rem 0 0; border: 0; border-top: 1px solid var(--line); background: none; }
 
-/* the whole screen for the table (the map's ⤢) */
-body.tm-table-mode :is(.castle-header, .castle-footer, footer, .env-ribbon), body.tm-table-mode .tm-shell .game-head { display: none !important; }
-body.tm-table-mode main { padding-top: .4rem; max-width: none; }
-body.tm-table-mode { overflow-y: auto; background: var(--bg); }
+/* the whole screen for the table (the map's ⤢; table-full.js): the map fills the window, the bar, the cards and the
+   panel float over it. --full-l/r/b: the room that the panel and the cards take, for a map that keeps clear of them */
+body.tm-table-mode { overflow: hidden; background: var(--bg); }
+body.tm-table-mode :is(.castle-header, .castle-footer, footer, .env-ribbon), body.tm-table-mode .tm-shell :is(.back-link, .game-head-title > :is(h2, p), #tm-site-menu, .admin-ctl),
+body.tm-table-mode :is(#tm-tabs, #ie-tabs) > .pip-tabbar, body.tm-table-mode .tm-hand-tail:empty { display: none !important; }
+body.tm-table-mode .tm-shell .game-head { position: fixed; z-index: 70; top: 0; left: 0; right: 0; min-height: 2.9rem; margin: 0; padding: .25rem .6rem; gap: .6rem; flex-wrap: nowrap; box-shadow: 0 2px 12px rgba(20, 12, 4, .35); }
+body.tm-table-mode .tm-shell .game-head > .game-head-title:not(:has(.act-as-box:not([hidden]))) { display: none; }
+.tm-full-bar { display: none; }
+body.tm-table-mode .tm-full-bar { order: 9; display: flex; align-items: center; gap: .3rem; flex: none; }
+.tm-full-bar select { max-width: 11rem; font-size: .84rem; }
+.tm-full-bar button { white-space: nowrap; }
+.tm-full-bar .is-on { background: rgba(227, 194, 107, .22); border-color: var(--leaf-bright, #e3c26b); }
+body.tm-table-mode.tm-my-move:not(.tm-full-panel) .tm-full-bar [data-panel] { background: var(--rubric); border-color: var(--rubric); color: #fff; }
+.tm-full-opts { position: fixed; z-index: 90; top: calc(var(--full-top, 3rem) + .4rem); right: .6rem; width: min(25rem, calc(100vw - 1.2rem)); padding: .7rem .9rem; display: grid; gap: .5rem;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 10px 34px rgba(20, 12, 4, .4); }
+.tm-full-opts label { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: .5rem; font-size: .88rem; }
+.tm-full-opts label.is-check { grid-template-columns: auto 1fr; border-top: 1px solid var(--line); padding-top: .5rem; }
+.tm-full-opts select { min-width: 0; }
+.tm-full-opts p { margin: 0; }
+/* the board shown fills the window; the map without its frame, the others in a page that scrolls */
+body.tm-table-mode .tm-shell-main > :is(#tm-tabs, #ie-tabs) { position: fixed; z-index: 1; inset: var(--full-top, 3rem) 0 0 0; margin: 0 !important; overflow: auto; background: var(--bg); padding: 0; }
+body.tm-table-mode:not([data-full-board="map"]) .tm-shell-main > :is(#tm-tabs, #ie-tabs) { padding: .6rem calc(.6rem + var(--full-r, 0px)) calc(.6rem + var(--full-b, 0px)) calc(.6rem + var(--full-l, 0px)); }
+body.tm-table-mode[data-full-board="map"] .tm-shell-main > :is(#tm-tabs, #ie-tabs) { overflow: hidden; }
+body.tm-table-mode :is(#tm-board-section, #ie-board-section) { padding: 0 !important; margin: 0 !important; border: 0; box-shadow: none; background: none; }
+body.tm-table-mode :is(#tm-board-section, #ie-board-section) > .pip-board-head, body.tm-table-mode .tm-boxes-head, body.tm-table-mode:not(.tm-full-boxes) #tm-boxes { display: none !important; }
+body.tm-table-mode .tm-shell-grid :is(#tm-board-canvas, #ie-board-canvas) { position: absolute !important; inset: 0; max-width: none !important; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+body.tm-table-mode[data-full-map="beside"] .tm-shell-grid :is(#tm-board-canvas, #ie-board-canvas) { inset: 0 var(--full-r, 0px) var(--full-b, 0px) var(--full-l, 0px); }
+body.tm-table-mode .tm-shell-grid :is(#tm-board-canvas, #ie-board-canvas) > .tm-board-svg { width: 100%; height: 100%; max-height: none; }
+body.tm-table-mode[data-full-map="under"] .tm-shell-grid :is(#tm-board-canvas, #ie-board-canvas) > .pip-zoom-controls { left: calc(.7rem + var(--full-l, 0px)); right: auto; }
+body.tm-table-mode[data-full-map="under"] #tm-board-canvas > .tm-map-hint { left: calc(3.6rem + var(--full-l, 0px)); right: auto; transform: none; max-width: calc(100vw - 4.6rem - var(--full-l, 0px) - var(--full-r, 0px)); }
+body.tm-table-mode.tm-full-boxes #tm-boxes { position: fixed; z-index: 30; top: calc(var(--full-top, 3rem) + .6rem); left: calc(3.6rem + var(--full-l, 0px)); right: calc(.6rem + var(--full-r, 0px)); max-height: calc(100vh - var(--full-top, 3rem) - var(--full-b, 0px) - 1.6rem); overflow: auto; margin: 0; padding: .6rem;
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 10px 30px rgba(20, 12, 4, .35); }
+body.tm-table-mode .ie-place-panel:not(.hidden) { position: fixed; z-index: 30; top: calc(var(--full-top, 3rem) + .6rem); left: calc(3.6rem + var(--full-l, 0px)); width: min(26rem, calc(100vw - 4.6rem)); max-height: calc(100vh - var(--full-top, 3rem) - var(--full-b, 0px) - 1.6rem); overflow: auto; margin: 0; box-shadow: 0 10px 30px rgba(20, 12, 4, .35); }
+body.tm-table-mode #ie-passage { position: fixed; z-index: 25; bottom: calc(.6rem + var(--full-b, 0px)); left: calc(.7rem + var(--full-l, 0px)); width: min(22rem, calc(100vw - 1.4rem)); max-height: 50vh; overflow: auto; margin: 0 !important; }
+@media (min-width: 1101px) {
+  body.tm-table-mode .tm-shell-side { position: fixed; z-index: 60; top: calc(var(--full-top, 3rem) + .5rem); right: .6rem; bottom: .6rem; width: 25rem; height: auto; max-height: none; padding: .5rem .6rem; overflow-y: auto;
+    background: var(--bg); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 28px rgba(20, 12, 4, .4); }
+  body.tm-table-mode[data-full-side="left"] .tm-shell-side { right: auto; left: .6rem; }
+  body.tm-table-mode:not(.tm-full-panel) .tm-shell-side, body.tm-table-mode:not(.tm-full-cards) .tm-shell-hand { display: none; }
+  body.tm-table-mode .tm-side-head { top: -.5rem; padding-top: .3rem; margin-top: -.3rem; }
+  body.tm-table-mode .tm-shell-hand.is-dock { position: fixed; z-index: 55; bottom: .5rem; left: .6rem; width: max-content; min-width: min(34rem, calc(100vw - 1.2rem)); max-width: calc(100vw - 1.2rem - var(--full-side, 0px)); padding: 0; background: none; }
+  body.tm-table-mode[data-full-side="left"] .tm-shell-hand.is-dock { left: auto; right: .6rem; }
+  body.tm-table-mode .tm-shell-hand.is-dock #hand-section { box-shadow: 0 6px 24px rgba(20, 12, 4, .4); }
+  body.tm-table-mode .tm-hand-tail { display: none; }
+  body.tm-table-mode[data-full-map="under"] .tm-replay:not(.is-open) { left: calc(.7rem + var(--full-l, 0px)); bottom: calc(.6rem + var(--full-b, 0px)); }
+  body.tm-table-mode[data-full-map="under"] .tm-replay.is-open { left: calc(50% + (var(--full-l, 0px) - var(--full-r, 0px)) / 2); bottom: calc(.6rem + var(--full-b, 0px)); width: min(40rem, calc(100% - 6rem - var(--full-l, 0px) - var(--full-r, 0px))); }
+  /* the cards at the side: a column on the side the panel is not */
+  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock { top: calc(var(--full-top, 3rem) + .5rem); width: auto; min-width: 0; max-width: none; }
+  body.tm-table-mode[data-full-cards="side"] #hand-section { display: flex; flex-direction: column; max-height: 100%; }
+  body.tm-table-mode[data-full-cards="side"] #hand-section > .section-title { order: -1; padding: .4rem .5rem 0; justify-content: center !important; }
+  body.tm-table-mode[data-full-cards="side"] .tm-hand-fold { display: none; }
+  body.tm-table-mode[data-full-cards="side"] #hand-section > .tm-dock { min-height: 0; display: flex; flex-direction: column; }
+  body.tm-table-mode[data-full-cards="side"] .tm-dock-row { flex-direction: column; align-items: center; overflow: hidden auto; min-height: 0; padding: .3rem .4rem; }
+  body.tm-table-mode[data-full-cards="side"] .tm-dock-group { flex-direction: column; align-items: center; padding: 0 0 .4rem; border-right: 0; border-bottom: 1px dashed var(--line-strong); }
+  body.tm-table-mode[data-full-cards="side"] .tm-dock-group:last-child { border-bottom: 0; }
+  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock :is(.tm-dock-card, .tm-dock-face) { width: 92px; }
+  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock .tm-dock-face { height: 128px; }
+  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock .tm-dock-card.is-sel .tm-dock-face { transform: none; }
+  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock .tm-dock-full.hand-card { left: calc(100% + .5rem) !important; right: auto !important; top: 0; bottom: auto; width: min(500px, 60vw); }
+  body.tm-table-mode[data-full-cards="side"][data-full-side="left"] .tm-shell-hand.is-dock .tm-dock-full.hand-card { left: auto !important; right: calc(100% + .5rem) !important; }
+}
 
+/* on a phone the bar at the foot opens the cards and the panel, as always; the line of what is asked goes under the head */
+@media (max-width: 1100px) {
+  body.tm-table-mode .tm-full-bar :is([data-cards], [data-panel]), body.tm-table-mode .tm-shell .game-head > .tm-dice, body.tm-table-mode .tm-hand-tail { display: none; }
+  body.tm-table-mode .tm-side-head { position: fixed; z-index: 40; top: calc(var(--full-top, 3rem) + .35rem); left: 3.4rem; right: .5rem; }
+  body.tm-table-mode .tm-side-head .tm-waiting-bar { width: max-content; max-width: 100%; box-shadow: 0 4px 16px rgba(20, 12, 4, .35); }
+  body.tm-table-mode[data-tm-sheet] .tm-side-head { display: none; }
+  body.tm-table-mode .tm-shell-grid :is(#tm-board-canvas, #ie-board-canvas) > .pip-zoom-controls { top: .4rem; left: .5rem; right: auto; }
+  body.tm-table-mode .tm-shell-main > :is(#tm-tabs, #ie-tabs) { bottom: calc(3.3rem + env(safe-area-inset-bottom)); }
+  body.tm-table-mode:not([data-full-board="map"]) .tm-shell-main > :is(#tm-tabs, #ie-tabs) { padding-top: 4rem; }
+  body.tm-table-mode #ie-passage { bottom: calc(3.8rem + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 700px) {
+  body.tm-table-mode .tm-shell .game-head { flex-wrap: wrap; justify-content: flex-end; gap: .2rem .4rem; padding: .2rem .4rem; }
+  body.tm-table-mode .tm-shell .tm-pills { order: 20; }
+  body.tm-table-mode .tm-full-bar { flex: 0 0 calc(100% - 4.6rem); } .tm-full-bar select { flex: 1 1 0; min-width: 0; max-width: none; }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  body.tm-table-mode .tm-shell .game-head > .tm-pills { order: 0; flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; padding-bottom: 7px; }
+  body.tm-table-mode .tm-shell .tm-pill { flex: none; } body.tm-table-mode .tm-shell :is(.tm-pill-user, .tm-pill-res) { display: none; } body.tm-table-mode .tm-shell .tm-pill.is-me .tm-pill-name::after { content: none; }
+}
+/* a phone lying down: the sheets at the side, the map beside them */
+@media (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {
+  body.tm-table-mode[data-tm-sheet="now"] #tm-now, body.tm-table-mode[data-tm-sheet="journal"] .tm-side-journal, body.tm-table-mode[data-tm-sheet="table"] .tm-side-table {
+    left: auto; width: min(24rem, 60vw); max-height: none; top: var(--full-top, 3rem); border-radius: 0; }
+}
+
+@media (max-width: 1320px) { body.tm-table-mode .tm-shell .game-head > .tm-dice { display: none; } }
 /* phones and small tablets: the map, a bar at the foot, and one sheet at a time over the map */
 .tm-phone-nav { display: none; }
 @media (max-width: 1100px) {

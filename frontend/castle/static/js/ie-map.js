@@ -835,6 +835,7 @@ export async function renderIeMap(game, ctx) {
   if (!S || S.game.id !== game.id) {
     S = { def, game, ctx, markers: J(server), base: J(gv.ie_markers || null), dirty: false, saving: 0, place: null, moving: null };
     _slotIndex = null; _cells = null; _trackCellSet = null;
+    document.getElementById('ie-board-canvas').dataset.full = 'table';        // ⤢: the whole table (table-full.js)
     S.ctrl = window.IeBoard.render(document.getElementById('ie-board-canvas'), def, { markers: [], onPlaceClick });
     document.querySelectorAll('#ie-displays-canvas, #ie-mpit-canvas, #ie-gw-canvas').forEach(c => { c._ie = null; c.dataset.panel = ''; });
   } else {

@@ -556,6 +556,7 @@ async function checkTmActingForAPlayer(page) {
   await checkTmDiceTray(page);
   await checkTmBattleOrders(page);
   await checkTmSquadronsStayOffTheExplorationMap(page);
+  await checkFullScreen(page, 'tm');
   await page.locator('#act-as').selectOption('moderator');
   await page.waitForFunction(() => document.querySelector('#act-as')?.value === 'moderator', null, { timeout: 15000 });
   assert.equal(await picker(), 1, 'on his own seat the moderator has the picker');
@@ -766,6 +767,33 @@ async function checkIeClocks(page) {
   assert.match(await box.locator('.ie-neg-time').innerText(), /nothing is cut/, 'IE: shown, never cut');
 }
 
+// The whole screen for the table (table-full.js): the map fills the window, nothing scrolls, the bar opens
+// another board, the cards and the panel go and come, and the page is as it was after leaving.
+async function checkFullScreen(page, code) {
+  const q = (s) => page.locator(s);
+  await page.evaluate(() => window.castleTableMode());
+  await q('#tm-full-bar').waitFor({ timeout: 10000 });
+  const svg = q(`#${code}-board-canvas > svg.tm-board-svg`), b = await svg.boundingBox(), w = await page.evaluate(() => [innerWidth, innerHeight, document.documentElement.scrollHeight]);
+  assert.ok(b.width > w[0] - 4 && b.height > w[1] - 90, `${code}: the map fills the window (${b.width}×${b.height} of ${w})`);
+  assert.ok(w[2] <= w[1] + 1, `${code}: the page does not scroll in full screen`);
+  const hand = q('.tm-shell-hand.is-dock');
+  assert.ok(await hand.isVisible(), `${code}: the cards are over the map`);
+  await page.keyboard.press('c');
+  await hand.waitFor({ state: 'hidden', timeout: 5000 });
+  await page.keyboard.press('c');
+  const side = q('.tm-shell-side'), was = await side.isVisible();
+  await q('#tm-full-bar [data-panel]').click();
+  assert.equal(await side.isVisible(), !was, `${code}: the panel goes and comes`);
+  const board = await q('#tm-full-bar [data-board] option').evaluateAll(o => o.map(x => x.value).filter(v => v !== 'map' && v[0] !== '#')[0]);
+  await q('#tm-full-bar [data-board]').selectOption(board);
+  await svg.waitFor({ state: 'hidden', timeout: 10000 });
+  await q('#tm-full-bar [data-board]').selectOption('map');
+  await svg.waitFor({ timeout: 10000 });
+  await q('#tm-full-bar [data-out]').click();
+  await q('#tm-full-bar').waitFor({ state: 'detached', timeout: 5000 });
+  assert.ok(await side.isVisible() && await hand.isVisible(), `${code}: the page as it was`);
+}
+
 // The hand offers only what can be played now (sequence_db.hand_options, enforced in a new
 // game): each card's buttons are the server's answer; a card with nothing to play is greyed
 // and says why. can: whether an ordinary card may be played now.
@@ -809,6 +837,7 @@ async function checkIeInfluence(page, who) {
   }
   // no impulse of mine yet: the one place panel says so, each kind with why not, all of them folded
   await page.click('#refresh-game-btn');
+  await checkFullScreen(page, 'ie');
   await checkIeHandNow(page, who, true);
   await page.locator('#ie-tabs .pip-tab[data-tab="map"]').click();
   await page.locator('#ie-board-canvas [data-place="morocco"]').first().dispatchEvent('click');
