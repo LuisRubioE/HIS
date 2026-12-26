@@ -458,9 +458,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused(why)
         ships = data.get("ships") or []
         if choice["ship"]:
-            avail = {(x["space"], x["cls"]): x["n"] for x in ctx["ships"]}
-            if sum(int(x.get("n") or 0) for x in ships) != choice["ship"] or any(
-                    int(x.get("n") or 0) > avail.get((x.get("space"), x.get("cls")), 0) for x in ships):
+            if not P.among(ctx["ships"], ships, choice["ship"]):
                 raise E.Refused(f"Choose {choice['ship']} squadron{'s' if choice['ship'] != 1 else ''} among yours there")
         colonies = data.get("colonies") or []
         if choice["resource"] and ctx.get("colonies"):

@@ -245,4 +245,26 @@ def test_page2_the_owner_chooses_what_attrition_takes(table):
     r = t.call("spain", "POST", "/tm/resources/roll", {"key": "home:spain", "opts": {"plan": {"units": {s["ref"]: units}, "lose": lose}}})
     assert r.status_code == 200, r.text
     att = next(a for a in r.json()["home"]["attrition"] if a["from"] == "Beja")
-    assert att["units"] == {"Castile regular": 2} and att["lost"] == 2, att
+    assert att["units"] == {"Castile regulars": 2} and att["lost"] == 2, att
+
+
+# ── RULD-A2: a class given twice ─────────────────────────────────────────────
+
+def test_ruld_a2_a_class_given_twice_adds_up(table):
+    from app.castle.games.tm import plague as PL
+    pk = [{"cls": "portugal|inf|R", "n": 2}, {"cls": "portugal|inf|M", "n": 1}]
+    twice = [{"cls": "portugal|inf|M", "n": 1}] * 2
+    with pytest.raises(E.Refused):
+        PL.check_losses(pk, twice, 2)
+    assert not E._within(pk, twice) and E._within(pk, [{"cls": "portugal|inf|R", "n": 1}] * 2)
+    pend = {"from": "lisbon", "to": "coimbra", "picks": pk, "hits": 2, "leaders_out": [], "player": "portugal", "turn": 1}
+    t = table(_reg("lisbon", "portugal", 2) + _reg("lisbon", "portugal", 1, "M"), clear=("lisbon",), tm_plague=pend)
+    r = t.call("portugal", "POST", "/tm/plague", {"losses": twice})
+    assert r.status_code == 400 and t.gv["tm_plague"], r.text
+    ok = [{"cls": "portugal|inf|R", "n": 1}] * 2
+    PL.check_losses(pk, ok, 2)
+    left = PL.apply(dict(t.gv), "lisbon", pk, ok, [])[1]
+    assert left == [{"cls": "portugal|inf|M", "n": 1}]
+    from app.castle.games.tm import piracy as P
+    av = [{"space": "alboran", "cls": "spain|ns|S", "n": 1}, {"space": "cadiz", "cls": "spain|ns|S", "n": 1}]
+    assert not P.among(av, [dict(av[0])] * 2, 2) and P.among(av, av, 2)

@@ -53,13 +53,10 @@ def auto_losses(picks: list, hits: int) -> Optional[list]:
 
 
 def check_losses(picks: list, losses: list, hits: int) -> None:
-    have = {p["cls"]: int(p.get("n") or 0) for p in picks if p.get("cls")}
-    total = 0
-    for p in losses:
-        if not p.get("cls") or p["cls"] not in have or int(p.get("n") or 0) < 0 or int(p["n"]) > have[p["cls"]]:
-            raise E.Refused("Choose the losses among the units moving")
-        total += int(p["n"])
-    if total != min(hits, units_of(picks)):
+    have, lost = E.by_class(picks), E.by_class(losses)
+    if any(not p.get("cls") or int(p.get("n") or 0) < 0 for p in losses) or any(n > have.get(c, 0) for c, n in lost.items()):
+        raise E.Refused("Choose the losses among the units moving")
+    if sum(lost.values()) != min(hits, units_of(picks)):
         raise E.Refused(f"Choose {min(hits, units_of(picks))} unit(s) lost to the Plague")
 
 
@@ -68,11 +65,13 @@ def apply(gv: dict, frm: str, picks: list, losses: list, leaders_out: List[str])
     gv = E.remove_units(gv, frm, [p for p in losses if p.get("n")])
     if leaders_out:
         gv = E.relocate(gv, frm, TURN_TRACK, [{"item": {"kind": "leader", "id": lid}} for lid in leaders_out])
-    lost = {p["cls"]: int(p["n"]) for p in losses if p.get("cls")}
+    lost = E.by_class(losses)
     left = []
     for p in picks:
         if p.get("cls"):
-            n = int(p.get("n") or 0) - lost.get(p["cls"], 0)
+            gone = min(int(p.get("n") or 0), lost.get(p["cls"], 0))
+            lost[p["cls"]] = lost.get(p["cls"], 0) - gone
+            n = int(p.get("n") or 0) - gone
             if n > 0:
                 left.append(dict(p, n=n))
         elif p.get("item") and p["item"].get("id") in leaders_out:

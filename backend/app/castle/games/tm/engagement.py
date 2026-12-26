@@ -231,16 +231,25 @@ def picked(gv, sid: str, picks: list) -> Tuple[list, list]:
     return units, leaders
 
 
+def by_class(picks: list) -> Dict[str, int]:
+    """The units of the picks, {class: n}: a class given twice adds up."""
+    out: Dict[str, int] = {}
+    for p in picks or []:
+        if p.get("cls"):
+            out[p["cls"]] = out.get(p["cls"], 0) + int(p.get("n") or 0)
+    return out
+
+
 def _within(avail: list, picks: list) -> bool:
-    have = {p["cls"]: p["n"] for p in avail if p.get("cls")}
+    have = by_class(avail)
     items = {p["item"]["id"] for p in avail if p.get("item")}
     for p in picks:
         if p.get("cls"):
-            if not isinstance(p.get("n"), int) or p["n"] < 1 or p["n"] > have.get(p["cls"], 0):
+            if not isinstance(p.get("n"), int) or p["n"] < 1:
                 return False
         elif (p.get("item") or {}).get("id") not in items:
             return False
-    return bool(picks)
+    return bool(picks) and all(n <= have.get(c, 0) for c, n in by_class(picks).items())
 
 
 def picks_minus(picks: list, gone: list) -> list:

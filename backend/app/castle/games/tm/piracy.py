@@ -512,12 +512,21 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused(why)
         ships = data.get("ships") or []
         if choice["ship"]:
-            avail = {(x["space"], x["cls"]): x["n"] for x in st["pending"]["ships"]}
-            if sum(int(x.get("n") or 0) for x in ships) != choice["ship"] or any(
-                    int(x.get("n") or 0) > avail.get((x.get("space"), x.get("cls")), 0) for x in ships):
+            if not among(st["pending"]["ships"], ships, choice["ship"]):
                 raise E.Refused(f"Choose {choice['ship']} naval unit{'s' if choice['ship'] != 1 else ''} among yours there")
         return _award(port, st, choice, ships)
     raise E.Refused("Nothing to answer here")
+
+
+def among(avail: list, ships: list, n: int) -> bool:
+    """n ships in all, no more of a class in a place than the {space, cls, n} of avail, one given twice added up."""
+    have = {(x["space"], x["cls"]): x["n"] for x in avail}
+    want: Dict[tuple, int] = {}
+    for x in ships:
+        k = (x.get("space"), x.get("cls"))
+        want[k] = want.get(k, 0) + int(x.get("n") or 0)
+    return sum(want.values()) == n and all(int(x.get("n") or 0) >= 0 for x in ships) \
+        and all(v <= have.get(k, 0) for k, v in want.items())
 
 
 def _award(port, st: dict, choice: Dict[str, int], ships: Optional[list]) -> dict:
