@@ -190,3 +190,59 @@ def test_sec8_by_hand_only_once_the_winter_has_begun(table):
     r = t.call("portugal", "POST", "/tm/resources/by-hand", key)
     assert r.status_code == 400 and "Winter has not begun" in r.text, r.text
     assert t.call("moderator", "POST", "/tm/resources/by-hand", key).status_code == 200
+
+
+# ── REGB-6: the visitors' one formation, whoever comes with them (18.5, exceptions 4 and 5) ─
+
+def _reg(space, power, n=1, face="R"):
+    return [{"kind": "unit", "space": space, "ctype": f"{power}.inf.1", "v": 1, "face": face} for _ in range(n)]
+
+
+def _control(sid, power):
+    return {"kind": "control", "space": sid, "power": power}
+
+
+@pytest.mark.parametrize("host", [False, True])
+@pytest.mark.parametrize("player,guest,own,frm,host_from,key", [
+    ("france", "france", "catalonia", "palamos", "narbonne", "barcelona"),
+    ("portugal", "portugal", "beltranejos", "evora", "evora", "plasencia")])
+def test_regb6_a_unit_of_the_host_does_not_open_the_key_to_the_visitors(player, guest, own, frm, host_from, key, host):
+    from tests.test_rules_tm_engagement import _board
+    from tests.test_rules_tm_ocean_piracy import OFake
+    from app.castle.games.tm import winter_home as WH
+    gv = _board()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("kind") != "leader"
+                        and not (m.get("kind") == "unit" and m.get("space") in (frm, host_from, key))]
+    gv["tm_markers"] += _reg(frm, guest, 9) + (_reg(host_from, own) if host else [])
+    st = {s["ref"]: s for s in WH.options(gv, 2, player)["stacks"]}
+    assert key in st[f"{frm}|{guest}"]["nearest"] + st[f"{frm}|{guest}"]["home"], st[f"{frm}|{guest}"]
+    by_default = sum(r.get(key, 0) for r in st[f"{frm}|{guest}"]["default"].values())
+    assert by_default <= 4
+    units = {f"{frm}|{guest}": {f"{guest}|inf|R": {key: 9}}}
+    if host:
+        units[f"{host_from}|{own}"] = {f"{own}|inf|R": {key: 1}}
+    with pytest.raises(WH.Refused, match="at most 4"):
+        WH.apply(OFake(gv), player, {"units": units})
+    WH.apply(OFake(gv), player, {})                                            # its own plan is legal
+
+
+def test_sim3_the_step_by_hand_refuses_the_excess_of_a_space_where_they_may_stay(table):
+    t = table(_reg("perpignan", "france", 7) + [_control("perpignan", "france")], clear=("perpignan", "narbonne", "vic"), **winter())
+    roll = lambda: t.call("france", "POST", "/tm/resources/roll", {"key": "home:france"})
+    r = roll()
+    assert r.status_code == 400 and "first: 3 in Perpignan (" in r.text, r.text
+
+
+def test_page2_the_owner_chooses_what_attrition_takes(table):
+    """The page's plan: units and what is lost, for a stack of two kinds with no open path home."""
+    t = table(_reg("beja", "castile", 2) + _reg("beja", "castile", 2, "M"), clear=("beja",), **winter(done={"disband:spain": {"by_hand": True}}))
+    it = next(x for x in t.call("spain", "GET", "/tm/resources").json()["items"] if x["key"] == "home:spain")
+    s = next(x for x in it["home"]["stacks"] if x["ref"] == "beja|castile")
+    dest = next(x for x in s["home"] + s["nearest"] if not s["safe"][x])
+    assert s["cheapest"] == ["castile|inf|M", "castile|inf|R"]
+    units = {c: {dest: n} for c, n in s["classes"].items()}
+    lose = {f"beja|castile>{dest}": {"castile|inf|R": 2}}
+    r = t.call("spain", "POST", "/tm/resources/roll", {"key": "home:spain", "opts": {"plan": {"units": {s["ref"]: units}, "lose": lose}}})
+    assert r.status_code == 200, r.text
+    att = next(a for a in r.json()["home"]["attrition"] if a["from"] == "Beja")
+    assert att["units"] == {"Castile regular": 2} and att["lost"] == 2, att

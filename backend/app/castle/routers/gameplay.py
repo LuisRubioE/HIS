@@ -1651,16 +1651,10 @@ def tm_resources_roll(
         # of 16 Dec 2026: Portuguese units stayed in Seville and Valladolid after their sieges
         # ended, and the Castilian replacement joined them there)
         from ..games.tm import moves as tm_moves, winter_home as tm_wh
-        left, one = [], {}            # a strategic space keeps one of the player's land units in all
-        for x in tm_wh.stacks(game.game_variables or {}, game.current_turn or 1, it["player"]):
-            if x["status"] != "must":
-                continue
-            stay = x["stay"]
-            if stay == 1:
-                stay = one.get(x["space"], 1)
-                one[x["space"]] = 0
-            if x["n"] > stay:
-                left.append((x["space"], x["n"] - stay))
+        # a strategic space keeps one of the player's land units in all, a fortified one four (18.5, 1)
+        sts = tm_wh.stacks(game.game_variables or {}, game.current_turn or 1, it["player"])
+        left = [(x["space"], x["n"] - keep) for x, keep in
+                zip(sts, tm_wh.keeps(game.game_variables or {}, it["player"], sts)) if x["n"] > keep]
         if left:
             raise HTTPException(400, "18.5: these units must go home first: " + ", ".join(
                 f"{n} in {tm_moves.place_name(sid)}" for sid, n in left)

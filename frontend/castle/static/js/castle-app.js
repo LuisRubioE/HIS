@@ -1189,7 +1189,7 @@ function _tmFleetPlan(box, i, f) {
   return plan;
 }
 // 18.5 Land units return: where each stack goes, carried out by CASTLE
-// (castle/games/tm/winter_home.py), with attrition (the cheapest units lost first).
+// (castle/games/tm/winter_home.py), with attrition ("The owning player chooses which units are lost").
 function _tmHomeForm(h, i) {
   const out = [], still = [];       // still: the stacks that may stay and stay, unless the player says otherwise
   const num = (attrs, v, max) => `<input type="number" min="0" max="${max}" value="${v}" ${attrs} style="width:3rem">`;
@@ -1216,6 +1216,7 @@ function _tmHomeForm(h, i) {
       }
       return `<div style="margin-left:1rem">${n} ${esc((s.class_names || {})[c] || c)}: ${parts.join(' ')}</div>`;
     });
+    rows.push(`<div data-whx="${i}" data-ref="${esc(s.ref)}" style="margin-left:1rem"></div>`);
     const stays = s.status === 'may' && Object.entries(s.classes || {}).every(([c, n]) => ((s.default || {})[c] || {}).stay === n);
     (stays ? still : out).push(`<div>${head}${rows.join('')}</div>`);
   });
@@ -1230,8 +1231,34 @@ function _tmHomeForm(h, i) {
   if (nStill) out.push(`<details class="tmw-still-list"><summary>${nStill === 1 ? '1 stack stays where it is: open to send units home' : `${nStill} stacks stay where they are: open to send units home`}</summary>${still.join('')}</details>`);
   return `<div class="text-xs" style="display:flex;flex-direction:column;gap:.25rem">${out.join('')}</div>`;
 }
+// Attrition: a stack of several kinds that loses half of its units on the way asks which, the cheapest
+// first unless the player says otherwise; drawn again as the units are shared out.
+function _tmHomeLosses(box, i, h) {
+  const units = _tmHomePlan(box, i).units;
+  box.querySelectorAll(`[data-whx="${i}"]`).forEach(x => {
+    const s = (h.stacks || []).find(y => y.ref === x.dataset.ref), going = {};
+    Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => {
+      if (d !== 'stay' && d !== 'eliminated' && (s.safe || {})[d] === false) (going[d] ||= {})[c] = n;
+    }));
+    const ask = Object.entries(going).map(([d, cls]) => [d, cls, Object.values(cls).reduce((t, n) => t + n, 0)])
+      .filter(([, cls, n]) => Object.keys(cls).length > 1 && n > 1);
+    const key = JSON.stringify(ask);
+    if (x.dataset.k === key) return;
+    x.dataset.k = key;
+    x.innerHTML = ask.map(([d, cls, n]) => {
+      const need = Math.ceil(n / 2);
+      let left = need;
+      return `<div><strong>Attrition on the way to ${esc((s.dest_names || {})[d] || d)}: choose the ${need} of the ${n} units lost</strong> ${(s.cheapest || Object.keys(cls)).filter(c => cls[c]).map(c => {
+        const k = Math.min(left, cls[c]);
+        left -= k;
+        return `<label>${esc((s.class_names || {})[c] || c)} <input type="number" min="0" max="${cls[c]}" value="${k}" data-whz="${i}" data-ref="${esc(s.ref)}" data-c="${esc(c)}" data-d="${esc(d)}" style="width:3rem"></label>`;
+      }).join(' ')}</div>`;
+    }).join('');
+  });
+}
 function _tmHomePlan(box, i) {
-  const plan = { units: {}, leaders: {} };
+  const plan = { units: {}, leaders: {}, lose: {} };
+  box.querySelectorAll(`[data-whz="${i}"]`).forEach(x => { if (+x.value > 0) (plan.lose[`${x.dataset.ref}>${x.dataset.d}`] ||= {})[x.dataset.c] = +x.value; });
   const put = (ref, c, d, n) => { if (!n) return; const row = ((plan.units[ref] ||= {})[c] ||= {}); row[d] = (row[d] || 0) + n; };
   box.querySelectorAll(`[data-whu="${i}"]`).forEach(x => put(x.dataset.ref, x.dataset.c, x.dataset.d, +x.value || 0));
   box.querySelectorAll(`[data-whh="${i}"]`).forEach(x => {
@@ -1248,7 +1275,7 @@ function _tmResKit(r, game) {
   const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
   const me = isObserver ? null : activeFaction;
   const MANUAL = {
-    home: ['Your land units go to a controlled home key or the nearest fortified space of their power (at most four there); one may stay in a controlled strategic space, units in the Canaries may stay. A stack whose path crosses or ends on a space not friendly or in unrest loses half its units (the cheapest first). Leaders go with their units or home. CASTLE moves them.', 'Carry out 18.5'],
+    home: ['Your land units go to a controlled home key or the nearest fortified space of their power (at most four there); one may stay in a controlled strategic space, units in the Canaries may stay. A stack whose path crosses or ends on a space not friendly or in unrest loses half its units (you choose which; without a choice, the cheapest first). Leaders go with their units or home. CASTLE moves them.', 'Carry out 18.5'],
     fleet: ['Each Nao goes to your closest settlement, to the Built Naos box or stays at sea; escorts stay or try a home port; naval squadrons go to the nearest port of their power. CASTLE moves them and rolls the checks.', 'Carry out 18.7'],
     algiers: ['TM-033 Algiers Regency: the Muslim player now has up to 6 CP for naval moves and piracy (even in a sea already used). Play them on the map (the panel above it counts them), then confirm: the other players wait.', 'Done: 6 CP played'],
   };
@@ -1352,6 +1379,11 @@ function _tmResKit(r, game) {
       b.disabled = true;
       go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
     }));
+    r.items.forEach((it, i) => {
+      if (it.kind !== 'home' || !it.home) return;
+      _tmHomeLosses(box, i, it.home);
+      box.querySelectorAll(`[data-whu="${i}"],[data-whh="${i}"],[data-whk="${i}"]`).forEach(x => x.addEventListener('input', () => _tmHomeLosses(box, i, it.home)));
+    });
     box.querySelectorAll('[data-plok]').forEach(b => b.addEventListener('click', () => go(() => CastleAPI.tmResourcesAssign(game.id, r.items[+b.dataset.plok].key, {}))));
     box.querySelectorAll('[data-milgo]').forEach(b => b.addEventListener('click', () => {
       const i = +b.dataset.milgo, assign = {};
