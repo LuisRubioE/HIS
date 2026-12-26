@@ -765,7 +765,8 @@ def _casualties(port, st: dict) -> dict:
         else:
             to_def = fd["total"] - 1
         b["notes"].append("both sides eliminated: the side with more dice keeps one unit")
-    port.log("tm_battle_result", {"id": st["id"], "winner": b["winner"], "attacker_hits": ah, "defender_hits": dh})
+    port.log("tm_battle_result", {"id": st["id"], "winner": b["winner"], "attacker_hits": ah, "defender_hits": dh,
+                                  **({"kept": keep} if keep else {})})
     st["loss_queue"] = []
     if to_def > 0:
         _queue_losses(port, st, "def", to_def, _charged(b, "def"), then="b_capture")

@@ -5430,7 +5430,7 @@ function _tmEngageLine(t, d) {
       const c = [...((d.cards || {}).att || []), ...((d.cards || {}).def || [])];
       return `Attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · Defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
     }
-    case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})`;
+    case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})${d.kept ? `. Both sides were eliminated: the ${d.kept === 'att' ? 'attacker' : 'defender'} keeps one unit (14 step 8)` : ''}`;
     case 'tm_battle_capture': return `${P(d.captor)} captures ${(d.leaders || []).join(', ')}`;
     case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
     case 'tm_battle_cancel': return `${P(d.player)} cancels ${d.cancelled}`;
