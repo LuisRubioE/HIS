@@ -468,6 +468,12 @@ def main(argv=None) -> int:
                     return
                 es = ph.get("extra_state") or {}
                 w = es.get("waiting")
+                given = [e for e in ((game().get("game_variables") or {}).get("tm_impulse") or {}).get("log") or []
+                         if e.get("kind") == "granted" and not e.get("done")]
+                if w in seat and given:           # the CP this headline gives another player: he ends them first
+                    if act(given[-1]["player"], "POST", f"/games/{gid}/tm/impulse/done").status_code >= 300:
+                        return
+                    continue
                 if w in seat:
                     # 10: the headline is an impulse: one action of its CP through the server, then it ends
                     m = act(w, "GET", f"/games/{gid}/tm/actions")
@@ -491,8 +497,10 @@ def main(argv=None) -> int:
                         continue
                 if ph["current_rank"] == 4:
                     mp = ph.get("minor_powers") or []
-                    if not mp or act(f, "POST", f"/games/{gid}/tm/headlines/pick-minor-power",
-                                     json={"minor_power": rnd.choice(mp)}).status_code >= 300:
+                    # a marker that cannot move is refused: he tries another Minor Power, or lets it be
+                    if not any(act(f, "POST", f"/games/{gid}/tm/headlines/pick-minor-power",
+                                   json=body).status_code < 300
+                               for body in [{"minor_power": m} for m in rnd.sample(mp, len(mp))] + [{"skip": True}]):
                         return
                     continue
                 if act(f, "POST", f"/games/{gid}/tm/headlines/play-current", json={"notes": "scripted"}).status_code >= 300:

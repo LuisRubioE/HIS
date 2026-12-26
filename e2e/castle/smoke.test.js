@@ -1356,7 +1356,7 @@ describe('languages', { concurrency: true }, () => {
         await ctx.page.reload();
         await settle(ctx.page, 'tm', 'p1');
         await ctx.page.waitForFunction(m => document.body.textContent.includes(m), mine, { timeout: SETTLE_MS });
-        await ctx.page.waitForFunction(x => document.querySelector('#log-entries').textContent.includes(x), text, { timeout: SETTLE_MS });
+        await ctx.page.waitForFunction(x => document.querySelector('#log-entries')?.textContent.includes(x), text, { timeout: SETTLE_MS });
         assert.match(await ctx.page.locator('#players-tbody').textContent(), /p2 Test/);
         assert.equal(await values(), before, 'the values the page sends are the English ones');
         assert.ok((await ctx.page.locator('body').textContent()).includes(dice));

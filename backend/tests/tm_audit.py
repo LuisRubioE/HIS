@@ -657,7 +657,8 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                                 finding("CARD", f"{fit_[0]} played unasked into {st['step']}, still in the hand", p)
                             played_unasked = True
                             break
-                        if res_.status_code < 500 and "not playable" not in res_.text.lower():
+                        if res_.status_code < 500 and "not playable" not in res_.text.lower() \
+                                and "one stack, and up to two" not in res_.text:      # TM-053 asks which militia: none was named
                             finding("WINDOW", f"{st['step']}: may_play said yes, the card was refused", f"{p} {fit_[0]}: {res_.text[:200]}")
                     if played_unasked:
                         continue
@@ -1577,6 +1578,15 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     m = act(w, "GET", f"/games/{gid}/tm/actions")
                     if m.status_code < 300:
                         check_menu(w, m.json())
+                    given = [e for e in (gv().get("tm_impulse") or {}).get("log") or []
+                             if e.get("kind") == "granted" and not e.get("done")]
+                    if given:                     # the CP this headline gives another player: he spends and ends them
+                        g_ = given[-1]["player"]
+                        m = act(g_, "GET", f"/games/{gid}/tm/actions")
+                        if m.status_code < 300:
+                            check_menu(g_, m.json())
+                        act(g_, "POST", f"/games/{gid}/tm/impulse/done")
+                        settle()
                     act(w, "POST", f"/games/{gid}/tm/headlines/end-impulse")
                     settle()
                     continue
