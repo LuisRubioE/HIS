@@ -17,6 +17,7 @@ window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-boa
 import { renderTmDice } from './tm-dice.js?v=8';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=8';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=15';
+import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=1';
 import { setReplay } from './tm-replay.js?v=2';
 import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=9';
 // alert() no longer stops the page: a toast says the same (toast.js)
@@ -1770,6 +1771,7 @@ function _tmPills(game) {
   renderTmPills(game, { who: _tmWho, vp: ie ? ieVp(game) : _tmVp, me: activeFaction,
     onVp: (f) => (ie ? ieShowDisplay(f) : tmShowBoard('vp', f)) });
   renderTmDice(game, CastleAPI);          // the last roll, as dice (22 Dec 2026)
+  soundGame(game, { phase: _tmPhase.game === game.id ? _tmPhase.phase : null, vp: ie ? null : _tmVp });     // the music follows (26 Dec 2026)
 }
 
 // Before spending CP on what cannot be undone (a move, a Nao drawn at random): one more
@@ -1845,6 +1847,7 @@ async function _tmRenderWaiting(game) {
   try { w = await CastleAPI.tmWaiting(game.id, activeFaction); } catch (_) { w = null; }
   if (game.id !== currentGameId) return;
   _tmPhase = { game: game.id, phase: w && w.phase };
+  soundGame(game, { phase: _tmPhase.phase });
   _tmPassButton();
   if (!w || !w.phase) { bar.hidden = true; _yourTurnCueOff(); return; }
   const who = w.who || [];
@@ -2005,6 +2008,7 @@ function _dotIcon() {
   return c.toDataURL('image/png');
 }
 function _yourTurnCue(game, mine) {
+  soundTurn(game, mine);
   const name = (game && game.name) || 'CASTLE';
   if (_cue.title === null) _cue.title = document.title;
   const link = _faviconLink();
@@ -3237,6 +3241,7 @@ function renderObserverLog(entries) {
   if (!entries.length) { container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>'; return; }
 
   const allDesc = [...entries].reverse().filter(_logWorthy);
+  soundJournal(currentGame, entries.filter(_logWorthy));
   const struck = _undoneSeqs(entries);
   _seenWindow(entries);
   if (one) { _tmJournal(logDiv, entries, allDesc, buildEl); return; }
@@ -10764,6 +10769,7 @@ function renderLog(entries) {
   const container = qs('#log-entries', logDiv);
   const struck = _undoneSeqs(entries);
   const allDesc = [...entries].reverse().filter(_logWorthy); // most recent first
+  soundJournal(currentGame, entries.filter(_logWorthy), currentUser?.id);
   _seenWindow(entries);
   if (one) {      // IE as TM (22 Dec 2026)
     _tmJournal(logDiv, entries, allDesc, buildLogEntryEl);

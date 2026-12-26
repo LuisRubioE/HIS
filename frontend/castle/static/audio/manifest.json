@@ -1,0 +1,209 @@
+{
+ "music": {},
+ "effects": {
+  "card": {
+   "file": "sfx/card.mp3?v=f6df22a0",
+   "seconds": 0.26,
+   "credit": {
+    "title": "A playing card swiped from the other hand",
+    "author": "Nicholas A. Judy, The Designer's Choice",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Designers-Choice-Collection-Games",
+    "recording": "Card, Swipe from Other Hand 02",
+    "cut": "0-0.33 s, cut before for the owner's Twilight Struggle site"
+   }
+  },
+  "dice": {
+   "file": "sfx/dice.mp3?v=7402c623",
+   "seconds": 1.43,
+   "credit": {
+    "title": "Dice rolling on a wooden surface",
+    "author": "Nicholas A. Judy, The Designer's Choice",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Designers-Choice-Collection-Games",
+    "recording": "Dice Rolls On Wooden Surface",
+    "cut": "0-1.45 s, cut before for the owner's Twilight Struggle site"
+   }
+  },
+  "deal": {
+   "file": "sfx/deal.mp3?v=2c244657",
+   "seconds": 2.48,
+   "credit": {
+    "title": "A pen writing on paper",
+    "author": "Nicholas A. Judy, The Designer's Choice",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Designers-Choice-Collection-Objects",
+    "recording": "Rolling Ball Pen, Writing",
+    "cut": "10-12.5 s, cut before for the owner's Twilight Struggle site"
+   }
+  },
+  "telegraph": {
+   "file": "sfx/telegraph.mp3?v=b2ba0aa8",
+   "seconds": 3.78,
+   "game": "ie",
+   "credit": {
+    "title": "Morse code over the radio",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/GOLD_TAPE_32_Electricity",
+    "recording": "G32-21-Morse Code Over Radio",
+    "cut": "7.6-11.4 s, cut before for the owner's Twilight Struggle site"
+   }
+  },
+  "turn": {
+   "file": "sfx/turn.mp3?v=75f45008",
+   "seconds": 2.58,
+   "credit": {
+    "title": "A ship's bell, one stroke",
+    "author": "Nicholas A. Judy, The Designer's Choice",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Designers-Choice-Collection-Bells",
+    "recording": "BELLMisc, CU_Ship, Ringing",
+    "cut": "0-2.6 s, mono, faded, levelled"
+   }
+  },
+  "battle": {
+   "file": "sfx/battle.mp3?v=9d15aa16",
+   "seconds": 3.73,
+   "game": "tm",
+   "credit": {
+    "title": "A crowd fighting with swords",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/SSE_Library_CROWDS",
+    "recording": "CRWDBatl-SWORDS_Large crowd fighting outdoors with swords",
+    "cut": "0.25-4 s, mono, faded, levelled"
+   }
+  },
+  "assault": {
+   "file": "sfx/assault.mp3?v=346da5e0",
+   "seconds": 3.13,
+   "game": "tm",
+   "credit": {
+    "title": "A large gun, one shot",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Red_Library_Guns_Artillery",
+    "recording": "R12-38-Large Artillery Gun",
+    "cut": "1.05-4.2 s, mono, faded, levelled"
+   }
+  },
+  "naval": {
+   "file": "sfx/naval.mp3?v=068d38d8",
+   "seconds": 3.57,
+   "game": "tm",
+   "credit": {
+    "title": "A large wooden ship creaking",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Red_Library_Creaks",
+    "recording": "R28-03-Large Wood Ship Creaking",
+    "cut": "24-27.6 s, mono, faded, levelled"
+   }
+  },
+  "resource": {
+   "file": "sfx/resource.mp3?v=c3589dcf",
+   "seconds": 2.92,
+   "game": "tm",
+   "credit": {
+    "title": "A coin dropped, spinning",
+    "author": "Nicholas A. Judy, The Designer's Choice",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Designers-Choice-Collection-Objects",
+    "recording": "OBJCoin, CU_Quarter, Drop, Spin 07",
+    "cut": "0-2.95 s, mono, faded, levelled"
+   }
+  },
+  "war": {
+   "file": "sfx/war.mp3?v=ea7aec60",
+   "seconds": 3.57,
+   "game": "tm",
+   "credit": {
+    "title": "A snare drum roll",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Red_Library_Music",
+    "recording": "R16-11-Snare Drum Roll",
+    "cut": "5.6-9.2 s, mono, faded, levelled"
+   }
+  },
+  "captive": {
+   "file": "sfx/captive.mp3?v=648eb7a2",
+   "seconds": 2.79,
+   "game": "tm",
+   "credit": {
+    "title": "A jail door, squeaking and shut",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/SSE_Library_DOORS",
+    "recording": "DOORPrisn_Jail door squeak",
+    "cut": "9.2-12 s, mono, faded, levelled"
+   }
+  },
+  "railway": {
+   "file": "sfx/railway.mp3?v=637a43bd",
+   "seconds": 2.79,
+   "game": "ie",
+   "credit": {
+    "title": "A steam train's whistle",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/SSE_Library_TRAINS",
+    "recording": "TRNSteam_Steam train whistles then pulls out",
+    "cut": "36.6-39.4 s, mono, faded, levelled"
+   }
+  },
+  "ie-battle": {
+   "file": "sfx/ie-battle.mp3?v=51da40bf",
+   "seconds": 3.89,
+   "game": "ie",
+   "credit": {
+    "title": "Artillery, two shots",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Red_Library_Guns_Artillery",
+    "recording": "R12-07-Artillery Single Shots",
+    "cut": "0.4-4.3 s, mono, faded, levelled"
+   }
+  },
+  "ie-naval": {
+   "file": "sfx/ie-naval.mp3?v=05611b21",
+   "seconds": 3.08,
+   "game": "ie",
+   "credit": {
+    "title": "A boat's steam whistle",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Red_Library_Bells_Horns_Whistles",
+    "recording": "R20-36-Boat Steam Whistle",
+    "cut": "0.4-3.5 s, mono, faded, levelled"
+   }
+  },
+  "winter": {
+   "file": "sfx/winter.mp3?v=aef6c291",
+   "seconds": 4.38,
+   "game": "tm",
+   "credit": {
+    "title": "Cold Arctic wind",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/SSE_Library_WIND",
+    "recording": "WIND_Cold Arctic wind",
+    "cut": "10.6-15 s, mono, faded, levelled"
+   }
+  },
+  "near": {
+   "file": "sfx/near.mp3?v=8f861ec9",
+   "seconds": 3.39,
+   "game": "tm",
+   "credit": {
+    "title": "A clock tower's bell, one stroke",
+    "author": "USC Optical Sound Effects Library, digitized by Craig Smith",
+    "licence": "CC0 1.0 (public domain dedication), as marked on the Internet Archive item",
+    "source": "https://archive.org/details/Red_Library_Bells_Horns_Whistles",
+    "recording": "R04-41-Clock Tower Bells",
+    "cut": "0.1-3.5 s, mono, faded, levelled"
+   }
+  }
+ }
+}
