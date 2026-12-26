@@ -978,9 +978,11 @@ def _unit(power: str, kind: str, sid: str, face: Optional[str] = None) -> dict:
     return m
 
 
-def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=None, power: Optional[str] = None) -> (dict, dict):
+def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=None, power: Optional[str] = None,
+            die=None) -> (dict, dict):
     """(new gv, what the journal says). Raises Refused when the choice is not legal now.
-    power: which of the player's powers gains control, when more than one may (12.2)."""
+    power: which of the player's powers gains control, when more than one may (12.2). die: the
+    server's die, for a squadron that leaves a Plague port (13.1)."""
     legal = {o["value"]: o["label"] for o in choices(gv, turn, player, action)}
     if choice not in legal:
         raise Refused(f"{IMP.ACTIONS.get(action, (action,))[0]}: not possible there now")
@@ -1004,14 +1006,20 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         pw = {"spain": "spain", "muslim": "north_africa"}.get(player, player)
         _build(gv, pw, "ns", choice)
     elif action == "send_escort":
-        from . import naval as N
+        from . import naval as N, plague as PL
         loc, pw, zone = choice.split("|")
+        if die and PL.here(gv, loc):
+            rep["plague"] = PL.roll([{"cls": f"{pw}|ns|S", "n": 1}], die)
+            if rep["plague"]["hits"]:
+                zone = None
         m = next(m for m in _ms(gv) if N._ns(m) == pw and m.get("space") == loc and m.get("face") != "C" and int(m.get("v") or 0) > 0)
         if int(m["v"]) > 1:
             m["v"] = int(m["v"]) - 1
-            _ms(gv).append(dict(m, v=1, space=zone))
-        else:
+            _ms(gv).extend([dict(m, v=1, space=zone)] if zone else [])
+        elif zone:
             m["space"] = zone
+        else:
+            _ms(gv).remove(m)
     elif action == "nao":
         nid = _free_nao(gv, player, pick)
         _ms(gv).append({"kind": "nao", "id": nid, "space": choice})

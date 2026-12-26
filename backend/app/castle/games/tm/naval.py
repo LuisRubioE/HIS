@@ -274,7 +274,7 @@ def intercept_candidates(gv, turn, to: str, powers, mover_player: str) -> List[d
                 continue
             if link == "port" and not C.river_open(gv, turn, loc, qs):
                 continue                              # 16.8: Seville without Jerez
-            if any(E.power_player(gv, r) not in (pl, mover_player) and _hostile(gv, r, qs) for r in here):
+            if any(E.power_player(gv, r) != pl and fleet(gv, turn, r) not in own and _hostile(gv, r, qs) for r in here):
                 continue                              # hostile ships already there, normally oriented
             out.append({"player": pl, "fleet": fl, "space": loc, "powers": qs})
     order = _in_order(gv, turn, [q for c in out for q in c["powers"]])
@@ -384,10 +384,10 @@ def left_to_move(gv, turn, loc: str, powers) -> int:
     return sum(max(0, n - IMP.lost_at_sea(gv.get("tm_impulse"), turn, loc, q)) for q, n in here.items())
 
 
-def add_stack(port, frm: str, to: str, picks: list, warnings: Optional[list] = None) -> dict:
-    """Another stack of the Naval Move that waits in n_gather."""
+def check_stack(port, frm: str, to: str, picks: list) -> None:
+    """Whether these ships may join the Naval Move that waits in n_gather (Refused if not)."""
     gv = port.gv()
-    st = copy.deepcopy(E.state(gv))
+    st = E.state(gv)
     left = unmoved(gv, st)
     if frm in (st.get("moved") or []):
         raise E.Refused(f"The ships in {mv.place_name(frm)} have already moved in this Naval Move (16.1): "
@@ -397,6 +397,14 @@ def add_stack(port, frm: str, to: str, picks: list, warnings: Optional[list] = N
         raise E.Refused(why)
     if to not in adjacent(gv, st["turn"], frm, _mover(picks)) or not any(p.get("cls") for p in picks):
         raise E.Refused(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)")
+
+
+def add_stack(port, frm: str, to: str, picks: list, warnings: Optional[list] = None) -> dict:
+    """Another stack of the Naval Move that waits in n_gather."""
+    check_stack(port, frm, to, picks)
+    gv = port.gv()
+    st = copy.deepcopy(E.state(gv))
+    left = unmoved(gv, st)
     st["stacks"].append({"from": frm, "to": to, "picks": picks})
     st["powers"] = st["powers"] + [q for q in _mover(picks) if q not in st["powers"]]
     port.save_gv(dict(gv, tm_engagement=st))
@@ -1058,7 +1066,8 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
 # ── 9.4: the naval battle when a war begins ──────────────────────────────────
 # "If naval units of the two powers now at war occupy the same Sea Zone, fight an immediate naval
 # battle between the two powers with the power earlier in Impulse order as the attacker." A new war
-# is noted in game_variables.tm_sea_wars ([[a, b]], only when such a zone exists); each battle opens
+# is noted in game_variables.tm_sea_wars ([[a, b, *the zones whose battle the moderator closed]],
+# only when such a zone exists); each battle opens
 # as a naval sequence at its combats as soon as nothing else is being resolved (castle/derived.py).
 SEA_WARS = "tm_sea_wars"
 
@@ -1074,7 +1083,7 @@ def _shared(gv, turn, a: str, b: str) -> List[str]:
 
 def war_broke_out(gv: dict, a: str, b: str) -> None:
     """In place: a new war between two powers, their sea battles still to fight."""
-    if [a, b] not in (gv.get(SEA_WARS) or []) and _shared(gv, 1, a, b):      # Turn 1's fleets, the widest: checked again
+    if [a, b] not in [x[:2] for x in gv.get(SEA_WARS) or []] and _shared(gv, 1, a, b):      # Turn 1's fleets, the widest: checked again
         gv[SEA_WARS] = list(gv.get(SEA_WARS) or []) + [[a, b]]
 
 
@@ -1087,8 +1096,8 @@ def outbreak_due(port) -> Optional[dict]:
         return None
     turn = port.turn()
     while todo:
-        a, b = todo[0]
-        zones = _shared(gv, turn, a, b) if E.enabled(gv) and naval_war(gv, a, b) else []
+        a, b, *over = todo[0]
+        zones = [z for z in _shared(gv, turn, a, b) if z not in over] if E.enabled(gv) and naval_war(gv, a, b) else []
         if zones:
             break
         todo.pop(0)
@@ -1107,6 +1116,12 @@ def outbreak_due(port) -> Optional[dict]:
     port.log("tm_naval_outbreak", {"id": st["id"], "place": mv.place_name(zone), "attacker": mv.power_name(att),
                                    "defender": mv.power_name(dfn)})
     return E._advance(port)
+
+
+def outbreak_closed(gv: dict, st: dict) -> dict:
+    """The moderator closed this battle: it does not open again."""
+    todo = [list(x) for x in gv.get(SEA_WARS) or []]
+    return dict(gv, **{SEA_WARS: [todo[0] + [st["to"]]] + todo[1:]}) if st.get("outbreak") and todo else gv
 
 
 PORT_RETREATS = "tm_port_retreats"

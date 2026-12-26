@@ -552,3 +552,92 @@ def test_regb_a2_in_the_winter_a_leader_goes_home_or_with_his_units(table):
     t.put({"tm_resources": dict(gv["tm_resources"], done=dict(gv["tm_resources"]["done"], **{"home:spain": {"by_hand": True}}))})
     assert t.move("spain", "valladolid", "segovia", one("mendoza")).status_code == 400
     assert t.move("moderator", "valladolid", "segovia", one("mendoza")).status_code == 200
+
+
+# ── REGB-4, REGB-5: the Plague dice of every ship that leaves (13.1) ─────────
+
+HEX = lambda zone, power: {"kind": "control", "space": zone, "power": power, "shape": "hex"}
+
+
+def _logs(t, kind):
+    t.db.expire_all()
+    return [e.action_data for e in t.db.query(cm.CastleActionLog).filter_by(game_id=t.gid, action_type=kind)]
+
+
+def _two_stacks(table):
+    t = table([SHIP("cadiz")] * 2 + [SHIP("barcelona")] * 4 + [SHIP("cantabrian")] + [SHIP("portuguese", "portugal")] * 3
+              + [PLAGUE("barcelona"), _control("barcelona", "aragon")], clear=NO_SHIPS + ("barcelona",))
+    impulse(t, "spain")
+    assert t.move("spain", "cadiz", "portuguese", SQ("spain", 2)).json()["engagement"]["step"] == "n_gather"
+    return t
+
+
+def test_regb4_a_stack_added_to_a_naval_move_rolls_for_the_plague(table, monkeypatch):
+    t = _two_stacks(table)
+    dice(monkeypatch, 5, 1, 1, 3)
+    r = t.move("spain", "barcelona", "lion", SQ("spain", 4))
+    assert r.status_code == 200, r.text
+    assert _logs(t, "tm_plague_leave")[0]["hits"] == 3 and t.ships("barcelona", "spain") == 1
+    assert [x["picks"][0]["n"] for x in t.gv["tm_engagement"]["stacks"]] == [2, 1]
+
+
+def test_regb4_a_mixed_stack_waits_for_its_losses_and_then_joins(table, monkeypatch):
+    t = table([SHIP("algiers", "north_africa"), SHIP("algiers", "north_africa", "C"), SHIP("algiers", "north_africa", "C"), PLAGUE("algiers"),
+               SHIP("melilla", "north_africa"), SHIP("melilla", "north_africa")] + [SHIP("alboran", "spain"), SHIP("bejaia", "north_africa"), _control("algiers", "north_africa"),
+               _control("melilla", "north_africa")], clear=NO_SHIPS + ("algiers", "melilla"))
+    from app.castle.games.tm import diplomacy as DIP
+    gv = copy.deepcopy(t.gv)
+    DIP._set_relation(gv, "north_africa", "spain", "war")
+    t.put(dict(gv, tm_sea_wars=None))
+    impulse(t, "muslim")
+    r = t.move("muslim", "melilla", "alboran", SQ("north_africa"))
+    assert r.status_code == 200 and (E.state(t.gv) or {}).get("step") == "n_gather", r.text
+    dice(monkeypatch, 1, 6, 6)
+    pk = SQ("north_africa") + SQ("north_africa", 2, "C")
+    r = t.move("muslim", "algiers", "barbary", pk)
+    assert r.status_code == 200 and r.json()["plague"]["hits"] == 1, r.text
+    assert t.call("muslim", "POST", "/tm/engagement", {"action": "resolve", "data": {}}).status_code == 409
+    r = t.call("muslim", "POST", "/tm/plague", {"losses": SQ("north_africa", 1, "C")})
+    assert r.status_code == 200, r.text
+    st = t.gv["tm_engagement"]
+    assert not t.gv.get("tm_plague") and E.by_class(st["stacks"][1]["picks"]) == {"north_africa|ns|S": 1, "north_africa|ns|C": 1}
+    assert IMP.budget(t.gv["tm_impulse"], 1, "muslim")["used"] == 1
+
+
+@pytest.mark.parametrize("die,left", [(3, 0), (4, 1)])
+def test_regb5_a_paid_escort_rolls_when_it_leaves_a_plague_port(table, monkeypatch, die, left):
+    t = table([SHIP("barcelona"), PLAGUE("barcelona"), HEX("ocean_1", "spain"), _control("barcelona", "aragon")], clear=NO_SHIPS + ("barcelona",))
+    impulse(t, "spain")
+    dice(monkeypatch, die)
+    r = t.call("spain", "POST", "/tm/actions", {"action": "send_escort", "choice": "barcelona|spain|ocean_1"})
+    assert r.status_code == 200, r.text
+    assert t.ships("ocean_1", "spain") == left and t.ships("barcelona", "spain") == 0
+    assert _logs(t, "tm_plague_leave")[0]["hits"] == 1 - left
+    assert t.call("spain", "POST", "/tm/actions/undo").status_code == 400        # a die was seen
+
+
+# ── REGB-7, REGB-9 ───────────────────────────────────────────────────────────
+
+def test_regb7_the_moderator_closes_a_battle_at_the_outbreak_of_war_for_good(table):
+    t = table([SHIP("lion", "france"), SHIP("lion", "portugal")], clear=NO_SHIPS)
+    from app.castle.games.tm import diplomacy as DIP
+    gv = copy.deepcopy(t.gv)
+    DIP._set_relation(gv, "portugal", "france", "war")
+    t.put(gv)
+    from app.castle.derived import refresh
+    refresh(t.db, t.game)
+    t.db.commit()
+    assert E.state(t.gv)["outbreak"]
+    r = t.call("moderator", "POST", "/tm/engagement", {"action": "close"})
+    assert r.status_code == 200, r.text
+    assert E.state(t.gv) is None and not t.gv.get(N.SEA_WARS)
+
+
+def test_regb9_the_ships_of_the_movers_other_power_already_there_prevent_the_interception():
+    from app.castle.games.tm import diplomacy as DIP
+    gv = _sea_gv(SHIP("ceuta", "portugal"), SHIP("alboran", "nasrid"), SHIP("alboran", "north_africa"), _control("ceuta", "portugal"), clear=("ceuta",))
+    DIP._set_relation(gv, "portugal", "north_africa", "war")
+    who = lambda g: {c["player"] for c in N.intercept_candidates(g, 2, "alboran", ["north_africa"], "muslim")}
+    assert "portugal" in who(gv)                                         # the Nasrids are at peace with them
+    DIP._set_relation(gv, "portugal", "nasrid", "war")
+    assert "portugal" not in who(gv)

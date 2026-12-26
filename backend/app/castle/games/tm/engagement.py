@@ -1330,8 +1330,9 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
     if action == "close":
         if not by_moderator:
             raise Refused("Only the moderator closes the sequence")
+        from .naval import outbreak_closed
         st["step"], st["waiting"], st["pending"] = "done", [], None
-        port.save_gv(dict(gv, tm_engagement=st))
+        port.save_gv(dict(outbreak_closed(gv, st), tm_engagement=st))
         port.log("tm_engage_end", {"id": st["id"], "result": "closed by the moderator"})
         return st
     if action == "resume":
