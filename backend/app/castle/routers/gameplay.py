@@ -3049,18 +3049,6 @@ def tm_port_retreat(
     return res
 
 
-def _tm_flag_card_played(db, game, natural_id: Optional[str] = None, name_like: Optional[str] = None) -> bool:
-    q = (db.query(castle_models.CastleGameCardInstance)
-         .join(castle_models.CastleCard, castle_models.CastleCard.id == castle_models.CastleGameCardInstance.card_id)
-         .filter(castle_models.CastleGameCardInstance.game_id == game.id,
-                 castle_models.CastleGameCardInstance.played_at.isnot(None)))
-    if natural_id:
-        q = q.filter(castle_models.CastleCard.card_natural_id == natural_id)
-    if name_like:
-        q = q.filter(castle_models.CastleCard.name.ilike(f"%{name_like}%"))
-    return q.first() is not None
-
-
 def _tm_nao_cargo(db, game, user, voyage: dict) -> None:
     """5.2: a Nao this voyage damaged with two resources aboard: its player keeps one (ocean_piracy.cargo_check)."""
     from ..games.tm import ocean_piracy as tm_op
@@ -3109,7 +3097,7 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
                 "report": {"from": data.from_, "to": data.to, "player": player, "home": home}}
     b = deck_engine._TmBoard(game, turn)
     flags = {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
-             "overseas": _tm_flag_card_played(db, game, natural_id="TM-028"),
+             "overseas": deck_engine.tm_event_happened(db, game, "TM-028"),
              "sagres": bool(gv.get("tm_sagres_played")),      # its event, not the card spent for CP or discarded
              "pilot": deck_engine._tm_pilot_for(gv, turn) == player,
              "muslim_bonus": b.player_of(b.controller("ceuta")) == "muslim" or bool(gv.get("gibraltar_before_zahara")),

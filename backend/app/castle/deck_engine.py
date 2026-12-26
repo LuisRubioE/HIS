@@ -2946,10 +2946,19 @@ def _tm_res_move(db, game, colony, outcome, owner, uid, uname, to=None):
         _tm_reveal_resource(db, game, inst, to or owner, uid, uname)
 
 
+def tm_event_happened(db: Session, game: models.CastleGame, natural_id: str) -> bool:
+    """Whether the event of a card that leaves the game with it has happened, however (an impulse, a
+    Headline, 18.1). A card only discarded (the fourth Headline, 10; from a hand) has not."""
+    return _tm_card_in_state(db, game, natural_id, "removed")
+
+
 def tm_fleet_flags(db: Session, game: models.CastleGame, player: str) -> dict:
     gv = game.game_variables or {}
+    # 18.7: "on the turn that the Overseas Voyages event is played", its Winter included (18.1)
+    forced = any((d or {}).get("card_natural_id") == "TM-028" for (d,) in db.query(models.CastleActionLog.action_data).filter_by(
+        game_id=game.id, turn_number=game.current_turn or 1, action_type="forced_card_played"))
     return {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
-            "overseas_turn": _tm_event_played_this_turn(db, game, "TM-028")}
+            "overseas_turn": forced or _tm_event_played_this_turn(db, game, "TM-028")}
 
 
 def tm_winter_fleet(db: Session, game: models.CastleGame, player: str, plan: dict,
@@ -8500,6 +8509,20 @@ def _tm_impulse_skip(db: Session, game: models.CastleGame, player: models.Castle
     db.flush()
 
 
+def _tm_event_destination(game: models.CastleGame, player: models.CastleGamePlayer, card: models.CastleCard,
+                          new_state: str) -> str:
+    """TM 6.2: a card played as an event whose event cannot happen, or whose own "Remove ... if" is
+    not met, goes to the discard pile, not out of the game nor on the table for good."""
+    nid = card.card_natural_id
+    if nid == TM_BOABDIL_CARD:                       # on the Player Card only when he is crowned
+        return new_state if tm_boabdil_check(game, game.current_turn or 1)["met"] else "discarded"
+    if new_state != "discarded" and tm_event_problem(game, player.faction, nid):
+        return "discarded"
+    from .games.tm import events as _tev
+    leaves = _tev.leaves_the_game(game.game_variables or {}, game.current_turn or 1, nid)
+    return new_state if leaves is None else "removed" if leaves else "discarded"
+
+
 def play_card(
     db: Session,
     game: models.CastleGame,
@@ -8583,6 +8606,8 @@ def play_card(
         from .games.ie import sequence_db as _ie_seq
         if _ie_seq.leaves_the_game(game, card, play_type):
             new_state = "removed"
+    if game.game_type_code == "tm" and play_type == "event":
+        new_state = _tm_event_destination(game, player, card, new_state)
     if game.game_type_code == "pip" and new_state == "in_play" and pip_target:
         gv = dict(game.game_variables or {})
         meta = dict(gv.get("pip_table_meta") or {})
@@ -8687,6 +8712,8 @@ def play_card(
             )
     if play_type == "event" and game.game_type_code == "tm":
         succession = TM_MANDATORY_SUCCESSION.get(card.card_natural_id)
+        if card.card_natural_id == "TM-037" and new_state == "discarded":
+            succession = None                        # "Playable if Isabella has died": no ruler, the card may come back
         pope_key = TM_POPE_SUCCESSION.get(card.card_natural_id)
         is_conditional = card.card_natural_id in TM_CONDITIONAL_SUCCESSION
         # TM-062 Witchcraft can cancel non-mandatory succession events — never
@@ -10049,6 +10076,16 @@ def _tm_maybe_apply_succession_for_card(
         )
 
 
+def _tm_events_left_on_the_table(db: Session, game: models.CastleGame, turn: int) -> list:
+    """TM-019, TM-111 and an uncrowned TM-025 still on the table after their event, which belong in the
+    discard pile (6.2; _tm_event_destination sends them there now)."""
+    ids = ["TM-019", "TM-111"] + ([] if _current_ruler_key(game, "muslim") == "boabdil" else [TM_BOABDIL_CARD])
+    return (db.query(models.CastleGameCardInstance)
+            .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+            .filter(models.CastleGameCardInstance.game_id == game.id, models.CastleGameCardInstance.state == "in_play",
+                    models.CastleCard.card_natural_id.in_(ids)).all())
+
+
 def _tm_process_forced_cards(
     db: Session, game: models.CastleGame, old_turn: int,
     user_id: int, user_name: str,
@@ -10486,6 +10523,8 @@ def _advance_turn(
             models.CastleCard.is_home_card == False,  # noqa: E712
         ).all()
     )
+    if game.game_type_code == "tm":                  # 6.2: left on the table by games before 26 Dec 2026
+        recycled += _tm_events_left_on_the_table(db, game, old_turn)
     if game.game_type_code == "ie":
         from .games.ie import sequence_db as _ie_seq
         _ie_wilhelm_ii(db, game, old_turn, user_id, user_name)

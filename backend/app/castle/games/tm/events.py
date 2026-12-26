@@ -1835,6 +1835,8 @@ def _cisneros(port, player):
         port.log("tm_event", rep)
         return None
     at_war = DIP.relation(gv, "spain", "north_africa") == "war"
+    if not at_war:                            # before the mark below, which already reads as a war: 9.4, a new war
+        DIP._set_relation(gv, "spain", "north_africa", "war")           # may open a naval battle at once
     gv["cisneros_regent"] = True              # 22.3: Oran and Béjaïa VP from now on; 20.5: the war for good
     moved = []
     for s in ("oran", "bejaia"):
@@ -1843,7 +1845,6 @@ def _cisneros(port, player):
         de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "castile")
     rep.update(units=["2 Order units in Oran", "2 Order units in Béjaïa"] + ["displaced: " + x for x in moved], control=["Oran", "Béjaïa"])
     if not at_war:
-        DIP._set_relation(gv, "spain", "north_africa", "war")
         rep["war"] = "Spain and North Africa now at war"
         # allies until now, they may share spaces (the owner's ruling, 19 Dec 2026, as 9.4 Intervention)
         rep["units"] += ["displaced: " + x for x in separate_at_war(gv, port.turn(), "spain", "north_africa")]
@@ -1965,8 +1966,7 @@ def _bencomo(port, player):
         rep["note"] = "not playable: Acentejo is not independent and free of non-Guanche units"
         port.log("tm_event", rep)
         return None
-    present = any(m.get("kind") == "leader" and m.get("id") == "bencomo" and str(m.get("space") or "") in de._tm_board_def()["spaces"]
-                  for m in _ms(gv))
+    present = leaves_the_game(gv, port.turn(), "TM-111")
     if not present:
         _ms(gv)[:] = [m for m in _ms(gv) if not (m.get("kind") == "leader" and m.get("id") == "bencomo")]
         _ms(gv).append({"kind": "leader", "id": "bencomo", "space": "acentejo"})
@@ -1983,9 +1983,23 @@ def _bencomo(port, player):
     return None
 
 
+def leaves_the_game(gv: dict, turn: int, nid: Optional[str]) -> Optional[bool]:
+    """6.2: whether TM-019 or TM-111 leaves the game with its event ("Remove ... if"), else it goes to the
+    discard pile. None for a card with no such condition."""
+    if nid == "TM-019":
+        b = _board(gv, turn)
+        return not any(b.controller(s) in ("guanche", "independent", None) for s in CANARIES)
+    if nid == "TM-111":
+        return any(m.get("kind") == "leader" and m.get("id") == "bencomo" and str(m.get("space") or "") in de._tm_board_def()["spaces"]
+                   for m in _ms(gv))
+    return None
+
+
 # TM-019 Island People's Pride (partial)
 def _pride_begin(port, player):
     gv = port.gv()
+    if leaves_the_game(gv, port.turn(), "TM-019"):       # whoever plays it, with units there or not
+        getattr(port, "remove_card", lambda *a: None)("TM-019", "no independent Canary space")
     powers = {"spain": ("castile", "aragon", "spain"), "portugal": ("portugal", "beltranejos"),
               "france": ("france",), "muslim": MUSLIM_POWERS}[player]
     if any(_units_of(gv, s, powers) for s in CANARIES):
@@ -1999,7 +2013,6 @@ def _pride_begin(port, player):
     indep = [s for s in CANARIES if b.controller(s) in ("guanche", "independent", None)]
     if not indep:
         port.log("tm_event", {"nid": "TM-019", "player": player, "note": "no Canary space is independent: the card leaves the game"})
-        getattr(port, "remove_card", lambda *a: None)("TM-019", "no independent Canary space")
         return None
     if not any(all(E.player_of(q) is None for q in E.land_at(gv, s)) for s in indep):
         port.log("tm_event", {"nid": "TM-019", "player": player, "note": "every independent Canary space holds a major power's units"})
@@ -5837,10 +5850,13 @@ def _run(port, nid, name, player, headline) -> Optional[dict]:
         port.headline_now = headline              # a handler that depends on it (TM-072) reads it
     except AttributeError:
         pass
+    # a Headline whose event cannot happen gives no CP either (6.2: CP "that can be used with that event");
+    # in the Action Phase it is refused before it is played (deck_engine.tm_play_problem)
+    unmet = bool(headline and event_problem(port.gv(), port.turn(), nid, player, headline=True))
     with _Named(port, name):
         form = h.begin(port, player)
     p = {"nid": nid, "name": name, "player": player, "headline": headline, "turn": port.turn(), "data": {},
-         "level": (REGISTRY.get(nid) or {}).get("level")}
+         "level": (REGISTRY.get(nid) or {}).get("level"), **({"unmet": True} if unmet else {})}
     if form:
         _set_form(p, form)
         port.save_gv(dict(port.gv(), tm_event=p))
@@ -5880,6 +5896,8 @@ def pump(port) -> None:
 def _done(port, p: dict) -> None:
     h = HANDLERS[p["nid"]]
     cp = h.cp(p["player"], p) if callable(h.cp) else h.cp
+    if p.get("unmet"):
+        cp = None
     gv = port.gv()
     gv.pop("tm_event", None)
     q = list(gv.get("tm_event_queue") or [])
