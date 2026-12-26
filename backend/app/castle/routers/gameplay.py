@@ -1992,18 +1992,31 @@ def _tm_enforce_winter_move(db, game, user, gv: dict, data) -> None:
     picks = data.picks or []
     if _tm_all_at_sea(picks) and deck_engine.tm_winter_cp(db, game, tm_eng.mover_player(gv, picks)):
         return                                  # 18.1, the Algiers Regency: naval moves with its 6 CP (checked as such)
-    if any("|" in (p.get("cls") or "") and (p.get("cls") or "").split("|")[1] == "ns" for p in picks):
-        from ..games.tm import winter_fleet as tm_wf
+    lids = [p["item"]["id"] for p in picks if (p.get("item") or {}).get("kind") == "leader"]
+    units = any(p.get("cls") for p in picks)
+    if any(tm_moves.pick_cat(p) == "naval" and (p.get("item") or {}).get("kind") != "nao" for p in picks):
+        from ..games.tm import naval as tm_naval, winter_fleet as tm_wf
         player = tm_eng.mover_player(gv, picks)
         st = (gv.get("tm_resources") or {}) if isinstance(gv.get("tm_resources"), dict) else {}
         if player and st.get("turn") == turn and (st.get("done") or {}).get(f"fleet:{player}"):
             raise HTTPException(400, "Your naval units are already in port for this Winter (18.7): ask the moderator for a correction")
-        here = [x for x in tm_wf._fleets(gv, turn, player) if x["space"] == data.from_] if player else []
+        fleets = tm_wf._fleets(gv, turn, player) if player else []
+        here = [x for x in fleets if x["space"] == data.from_]
         ok = {d for x in here for d in x["options"]}
+        if not units:                           # a leader alone: only once no ship is left for him to go with (18.7, 8.1)
+            alone = {x["id"] for x in tm_wf._leaders(gv, turn, player, fleets) if x["alone"]} if player else set()
+            alone |= {l for l in lids if not here}
+            ok = {d for m in tm_eng._ms(gv) if m.get("id") in lids and tm_naval.leader_power(m)
+                  for d in tm_wf._home_ports(gv, turn, tm_naval.leader_power(m))} if set(lids) <= alone else set()
+            if data.to not in ok:
+                raise HTTPException(400, "In the Winter a naval leader goes with his ships, or, with none left there, to a home port of his power (18.7)")
+        left = tm_naval.left_alone(gv, turn, data.from_, tm_naval.by_power(picks), lids)
+        if left:
+            raise HTTPException(400, tm_naval.alone_text(left[0]))
         if data.to not in ok:
             names = ", ".join(sorted(tm_moves.place_name(d) for d in ok)) or "none: they are eliminated (the panel does it)"
             raise HTTPException(400, f"In the Winter naval units go to the nearest port their power controls (18.7): {names}")
-    if not any("|" in (p.get("cls") or "") and (p.get("cls") or "").split("|")[1] in ("inf", "cav", "art") for p in picks):
+    if not any(tm_moves.pick_cat(p) != "naval" for p in picks) or not units and not lids:
         return
     player = tm_eng.mover_player(gv, picks)
     if not player:
@@ -2020,6 +2033,12 @@ def _tm_enforce_winter_move(db, game, user, gv: dict, data) -> None:
     if st.get("turn") == turn and (st.get("done") or {}).get(f"home:{player}"):
         raise HTTPException(400, "Your land units are already home for this Winter (18.5): ask the moderator for a correction")
     here = [x for x in tm_wh.stacks(gv, turn, player) if x["space"] == data.from_]
+    if not units:                               # 18.5, 3: with units leaving the space, or to a controlled home key
+        homes = [set(x["home"]) for x in tm_wh._leaders(gv, turn, player, []) if x["id"] in lids]
+        ok = {d for x in here for d in x["nearest"] or []} | (set.intersection(*homes) if homes else set())
+        if data.to not in ok:
+            raise HTTPException(400, "In the Winter an army leader goes with land units that leave his space, or to a home key his power controls (18.5)")
+        return
     if not here:
         raise HTTPException(400, f"In the Winter land units move only to go home (18.5): those in "
                                  f"{tm_moves.place_name(data.from_)} stay where they are")

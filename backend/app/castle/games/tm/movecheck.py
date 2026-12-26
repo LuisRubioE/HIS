@@ -498,25 +498,16 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
     if ships:
         from . import impulses as IMP
         from . import naval as N
-        left, lost = {}, 0                            # by fleet: Bernat (Aragon) sails with Spain's one navy
-        moving = {}
-        for p in ships:
-            q = mv.cls_parts(p["cls"])[0]
-            moving[q] = moving.get(q, 0) + int(p.get("n") or 0)
+        lost = 0
+        moving = N.by_power(ships)
         for q, n in _naval_powers_at(gv, frm).items():
-            f = N.fleet(gv, turn, q)
-            left[f] = left.get(f, 0) + n - moving.get(q, 0)
             lost = max(lost, moving.get(q, 0) - max(0, n - IMP.lost_at_sea(gv.get("tm_impulse"), turn, frm, q)))
         if lost > 0:
             warn.append(Hard(f"{lost} of these naval units lost a naval combat earlier in this impulse: they take part in "
                              f"no other Naval Move (16.1)"))
         going = N.fleets(gv, turn, moving)
         here = [(m, N.fleet(gv, turn, N.leader_power(m))) for m in E._ms(gv) if m.get("space") == frm and N.leader_power(m)]
-        for m, f in here:
-            if m.get("id") not in lids and f in going and left.get(f, 1) <= 0:
-                name = (_d()["leaders"].get(m.get("id")) or {}).get("name", m.get("id"))
-                warn.append(Hard(f"{name} would stay alone: a naval leader must go with "
-                                 f"the last naval unit of his power (16.1)"))
+        warn += [Hard(N.alone_text(x)) for x in N.left_alone(gv, turn, frm, moving, lids)]     # by fleet: Bernat sails with Spain's
         going |= {f for m, f in here if m.get("id") in lids}
         if len(going) > 1:
             warn.append(Hard(f"one Naval Move is of one major power: {' and '.join(mv.power_name(f) for f in sorted(going))} "

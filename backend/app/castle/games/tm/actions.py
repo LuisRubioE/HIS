@@ -573,7 +573,8 @@ def _free_nao(gv, player: str, pick=None) -> Optional[str]:
 def send_escort_choices(gv, turn: int, player: str) -> List[dict]:
     """16.1, Send Naval Escort: a single squadron of the player's on the Main Map, to any Ocean Zone he
     has explored. Not one that lost a naval combat in this impulse, nor the last with a naval leader
-    ("Naval leaders must be in the same stack as a naval unit ... whenever possible")."""
+    ("Naval leaders must be in the same stack as a naval unit ... whenever possible"), nor from Seville
+    without Jerez (2.4)."""
     from . import movecheck as C
     from . import naval as N
     from . import weddings as W
@@ -582,10 +583,9 @@ def send_escort_choices(gv, turn: int, player: str) -> List[dict]:
     for loc in sorted({m.get("space") for m in _ms(gv) if N._ns(m) and C.kind(m.get("space"))}) if zones else []:
         here = N.ships(gv, loc)
         for q, e in sorted(here.items()):
-            mates = sum(x["S"] + x["C"] for r, x in here.items() if N.fleet(gv, turn, r) == N.fleet(gv, turn, q))
             if E.power_player(gv, q) != player or not e["S"] \
                     or e["S"] + e["C"] <= IMP.lost_at_sea(gv.get("tm_impulse"), turn, loc, q) \
-                    or mates < 2 and N.naval_leaders(gv, loc, player, [q], turn):
+                    or N.left_alone(gv, turn, loc, {q: 1}) or not C.river_open(gv, turn, loc, [q]):
                 continue
             out += [{"value": f"{loc}|{q}|{z}", "label": f"{mv.power_name(q)} squadron, {mv.place_name(loc)} → {mv.place_name(z)}"}
                     for z in zones]

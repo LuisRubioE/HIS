@@ -145,6 +145,31 @@ def naval_leaders(gv, loc: str, player: str, powers=None, turn=0) -> list:
             and (E.power_player(gv, leader_power(m)) == player if own is None else fleet(gv, turn, leader_power(m)) in own)]
 
 
+def left_alone(gv, turn, loc: str, moving: Dict[str, int], with_them=()) -> list:
+    """16.1: "that naval leader must accompany one of the naval units that is leaving": the names of the
+    naval leaders these ships ({power: n}) would leave alone in loc; with_them: the ids that go too."""
+    left: Dict[str, int] = {}
+    for q, e in ships(gv, loc).items():
+        f = fleet(gv, turn, q)
+        left[f] = left.get(f, 0) + e["S"] + e["C"] - moving.get(q, 0)
+    going = fleets(gv, turn, moving)
+    return [(_d()["leaders"].get(m.get("id")) or {}).get("name", m.get("id")) for m in E._ms(gv)
+            if m.get("space") == loc and leader_power(m) and m.get("id") not in with_them
+            and fleet(gv, turn, leader_power(m)) in going and left.get(fleet(gv, turn, leader_power(m)), 1) <= 0]
+
+
+def alone_text(name: str) -> str:
+    return f"{name} would stay alone: a naval leader must go with the last naval unit of his power (16.1)"
+
+
+def by_power(picks: list) -> Dict[str, int]:
+    """The ships of the picks, {power: n}."""
+    out: Dict[str, int] = {}
+    for c, n in E.by_class(picks).items():
+        out[mv.cls_parts(c)[0]] = out.get(mv.cls_parts(c)[0], 0) + n
+    return out
+
+
 def _br(leader_markers: list) -> int:
     d = _d()["leaders"]
     return max([int((d.get(m.get("id")) or {}).get("battle") or 0) for m in leader_markers] or [0])
@@ -870,6 +895,9 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if not E._within(ctx["avail"], picks) or not any(p.get("cls") for p in picks):
             raise E.Refused("Choose ships that are there")
         lead = [{"id": p["item"]["id"]} for p in picks if p.get("item")]
+        alone = left_alone(gv, st["turn"], ctx["space"], by_power(picks), [x["id"] for x in lead])
+        if alone:
+            raise E.Refused(alone_text(alone[0]))
         dice = port.roll(2, f"TM 16.1 naval interception into {mv.place_name(st['to'])}")
         br = _br(lead)
         ok = sum(dice) + br >= 9

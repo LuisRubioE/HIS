@@ -411,3 +411,144 @@ def test_ev1_9_a_dead_king_already_in_quarantine_does_not_come_back_his_successo
     left, ch = W.quarantine_returns(ms, q, 3, de._TmBoard(t.game, 3))
     assert left == [] and [m["id"] for m in ms if m.get("id") in ("charles_viii", "louis_xii")] == ["louis_xii"]
     assert ch[0]["change"] == "enters"
+
+
+# ── EV4-4, TAB-2, RULD-6, REGB-8, RULA-10: 18.7 ──────────────────────────────
+
+from app.castle.games.tm import winter_fleet as WF
+
+
+class FPort:
+    """The port of winter_fleet, over a plain gv, with its dice given."""
+    def __init__(self, gv, *faces, turn=3):
+        self._gv, self.faces, self._turn, self.home = gv, list(faces), turn, []
+
+    def gv(self):
+        return self._gv
+
+    def save_gv(self, gv):
+        self._gv = gv
+
+    def turn(self):
+        return self._turn
+
+    def roll(self, n, why=""):
+        return [self.faces.pop(0) for _ in range(n)]
+
+    def loot_home(self, player, cont):
+        self.home.append(cont)
+        return 1
+
+    def loot_ids(self, player, cont):
+        return []
+
+    def discard_loot(self, ids):
+        pass
+
+
+def _sea_gv(*markers, clear=(), **gv):
+    ms = [m for m in copy.deepcopy(D["initial"]) if ".ns" not in str(m.get("ctype")) and m.get("space") not in clear
+          and not (m.get("kind") == "leader" and (D["leaders"].get(m["id"]) or {}).get("naval"))]
+    return dict({"tm_board": True, "tm_markers": ms + list(markers)}, **gv)
+
+
+NAO = lambda nid, space, **kw: dict({"kind": "nao", "id": nid, "space": space}, **kw)
+
+
+def _nao_of(power, n=0):
+    from app.castle.games.tm import moves as mv
+    return [x["id"] for x in mv.raw()["naos"] if x["power"] == power and x["id"] not in WF.EXPLORERS][n]
+
+
+def test_ev4_4_the_experienced_pilot_makes_no_navigation_check_in_the_winter(table):
+    a, b = _nao_of("portugal"), _nao_of("portugal", 1)
+    gv = _sea_gv(NAO(a, "ocean_1"), NAO(b, "ocean_2", damaged=True), SHIP("ocean_1", "portugal"))
+    plan = {"naos": {a: "stay", b: "built"}, "escorts": {"ocean_1|portugal.ns|1": "home:lisbon"}}
+    p = FPort(copy.deepcopy(gv))                                         # no die to roll
+    rep = WF.apply(p, "portugal", copy.deepcopy(plan), {"pilot": True})
+    at = {m["id"]: m["space"] for m in p._gv["tm_markers"] if m.get("kind") == "nao"}
+    assert at == {a: "ocean_1", b: "built_naos"} and rep["escorts"][0]["to"] == "Lisbon"
+    assert not any("dice" in r for r in rep["naos"] + rep["escorts"])
+    with pytest.raises(IndexError):
+        WF.apply(FPort(gv), "portugal", plan, {})                        # anybody else rolls
+    t = table(turn=3, tm_pilot={"turn": 3, "by": "spain", "for": "portugal"})
+    assert de.tm_fleet_flags(t.db, t.game, "portugal")["pilot"] and not de.tm_fleet_flags(t.db, t.game, "spain")["pilot"]
+
+
+def test_ruld6_a_nao_in_a_settlement_may_return_to_the_built_naos_box():
+    from app.castle.games.tm import ocean_piracy as OP
+    a = _nao_of("portugal")
+    gv = _sea_gv(NAO(a, "cape_verde"), colonies={"cape_verde": {"owner": "portugal"}}, **{OP.LOOT_KEY: {a: 7}})
+    assert WF.options(gv, 3, "portugal")["naos"][0]["ashore"] is True
+    p = FPort(copy.deepcopy(gv))
+    WF.apply(p, "portugal", {})                                          # it keeps there unless told otherwise
+    assert any(m.get("id") == a and m["space"] == "cape_verde" for m in p._gv["tm_markers"])
+    p = FPort(copy.deepcopy(gv), 4, 4)
+    rep = WF.apply(p, "portugal", {"naos": {a: "built"}})
+    assert rep["naos"][0]["mods"] == 2 and p.home == [7] and not p._gv[OP.LOOT_KEY]
+    assert any(m.get("id") == a and m["space"] == "turn_track" for m in p._gv["tm_markers"])
+    with pytest.raises(WF.Refused):
+        WF.apply(FPort(copy.deepcopy(gv)), "portugal", {"naos": {a: "stay"}})
+
+
+def test_regb8_the_naval_leader_goes_with_the_ships_that_empty_his_port():
+    gv = _sea_gv(SHIP("barcelona", "france"), SHIP("barcelona", "france"), LEAD("casanove", "barcelona"), _control("barcelona", "catalonia"),
+                 clear=("barcelona",))
+    opt = WF.options(gv, 2, "france")
+    assert [x["id"] for x in opt["leaders"]] == ["casanove"] and set(opt["leaders"][0]["options"]) == set(opt["fleets"][0]["options"])
+    to = opt["fleets"][0]["options"][-1]
+    p = FPort(gv, turn=2)
+    WF.apply(p, "france", {"fleets": {opt["fleets"][0]["ref"]: {to: 2}}})
+    assert next(m["space"] for m in p._gv["tm_markers"] if m.get("id") == "casanove") == to
+    # some of his player's ships stay: so does he
+    stays = _sea_gv(SHIP("marseille", "france"), LEAD("casanove", "marseille"))
+    assert WF.options(stays, 2, "france")["leaders"] == []
+
+
+def test_rula10_no_escort_leaves_or_reaches_seville_without_jerez(table):
+    from app.castle.games.tm import actions as A, spring as SP
+    sea = [SHIP("seville"), {"kind": "control", "space": "ocean_1", "power": "spain", "shape": "hex"}]
+    cut = [_control("jerez", "beltranejos")]
+    for extra, ok in (([_control("jerez", "castile")], True), (cut, False)):
+        t = table(sea + extra, turn=3, clear=NO_SHIPS + ("jerez",))
+        o = SP.naval_options(t.game, "spain")
+        assert ("seville" in o["out"], "seville" in o["ports"]) == (ok, ok)
+        assert any(c["value"].startswith("seville|") for c in A.send_escort_choices(t.gv, 3, "spain")) is ok
+        assert ("seville" in WF._home_ports(t.gv, 3, "spain")) is ok
+
+
+# ── RULA-8, RULC-6, REGB-A2: naval leaders alone; leaders in the Winter ──────
+
+def test_rula8_the_spring_escort_does_not_leave_the_naval_leader_alone(table):
+    from app.castle.games.tm import spring as SP
+    hexa = {"kind": "control", "space": "ocean_1", "power": "spain", "shape": "hex"}
+    t = table([SHIP("denia"), LEAD("bernat", "denia"), hexa], turn=3, clear=NO_SHIPS)
+    assert "denia" not in SP.naval_options(t.game, "spain")["out"]
+    t = table([SHIP("denia"), SHIP("denia"), LEAD("bernat", "denia"), hexa], turn=3, clear=NO_SHIPS)
+    assert "denia" in SP.naval_options(t.game, "spain")["out"]
+
+
+def test_rulc6_the_last_ships_do_not_intercept_without_their_naval_leader():
+    gv = _sea_gv(SHIP("lisbon", "portugal"), SHIP("lisbon", "portugal"), LEAD("a_leon", "lisbon"))
+    assert N.left_alone(gv, 1, "lisbon", {"portugal": 2}) and not N.left_alone(gv, 1, "lisbon", {"portugal": 1})
+    assert not N.left_alone(gv, 1, "lisbon", {"portugal": 2}, ["a_leon"])
+    st = {"id": 1, "turn": 1, "kind": "naval", "step": "n_intercept", "to": "portuguese", "from": "cadiz", "mover": "spain",
+          "waiting": ["portugal"], "cands": [{"player": "portugal", "space": "lisbon"}], "ci": 0,
+          "pending": {"space": "lisbon", "avail": SQ("portugal", 2) + [{"item": {"kind": "leader", "id": "a_leon"}}]}}
+    with pytest.raises(E.Refused, match="stay alone"):
+        N.answer(FPort(dict(gv, tm_engagement=st), 6, 6, turn=1), st, "portugal", "intercept", {"picks": SQ("portugal", 2)})
+
+
+def test_regb_a2_in_the_winter_a_leader_goes_home_or_with_his_units(table):
+    t = table([LEAD("mendoza", "baza"), LEAD("bernat", "denia")] + [SHIP("denia")] * 2, turn=2, clear=NO_SHIPS + ("baza",),
+              **dict(winter(), tm_winter_started_turn=2, forced_events_applied_turn=2, tm_resources={"turn": 2, "done": {
+                  "plague:spain": {"by_hand": True}, "disband:spain": {"by_hand": True}}, "pending": {}, "started": True}))
+    one = lambda lid: [{"item": {"kind": "leader", "id": lid}}]
+    assert t.move("spain", "baza", "marrakech", one("mendoza")).status_code == 400
+    assert t.move("spain", "denia", "palermo", one("bernat")).status_code == 400
+    r = t.move("spain", "baza", "valladolid", one("mendoza"))
+    assert r.status_code == 200, r.text
+    gv = t.gv
+    t.put({"tm_resources": dict(gv["tm_resources"], done=dict(gv["tm_resources"]["done"], **{"home:spain": {"by_hand": True}}))})
+    assert t.move("spain", "valladolid", "segovia", one("mendoza")).status_code == 400
+    assert t.move("moderator", "valladolid", "segovia", one("mendoza")).status_code == 200

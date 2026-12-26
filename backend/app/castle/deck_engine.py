@@ -2982,7 +2982,8 @@ def _tm_res_move(db, game, colony, outcome, owner, uid, uname, to=None):
 def tm_fleet_flags(db: Session, game: models.CastleGame, player: str) -> dict:
     gv = game.game_variables or {}
     return {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
-            "overseas_turn": _tm_event_played_this_turn(db, game, "TM-028")}
+            "overseas_turn": _tm_event_played_this_turn(db, game, "TM-028"),
+            "pilot": _tm_pilot_for(gv, game.current_turn or 1) == player}          # TM-075: no Navigation Check
 
 
 def tm_winter_fleet(db: Session, game: models.CastleGame, player: str, plan: dict,

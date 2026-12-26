@@ -403,7 +403,7 @@ def test_the_moderator_closes_a_spring_that_waits_for_the_plague():
 @pytest.mark.parametrize("die, left", ((3, 0), (4, 1)))
 def test_an_escort_out_of_a_plagued_port_rolls(die, left):
     p = DicePort(extra=[PLAGUE, _u("lisbon", "portugal.ns", face="S")] + explored(("portugal", "ocean_1")))
-    p._gv["tm_markers"] = [m for m in p._gv["tm_markers"] if not ships(m)] + [_u("lisbon", "portugal.ns", face="S")]
+    p._gv["tm_markers"] = [m for m in p._gv["tm_markers"] if not ships(m) and m.get("id") != "a_leon"] + [_u("lisbon", "portugal.ns", face="S")]
     p.dice = (die,)
     R.start(p)
     R.naval_move(p, "portugal", "lisbon", "ocean_1")
