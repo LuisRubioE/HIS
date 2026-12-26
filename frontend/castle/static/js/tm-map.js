@@ -4559,7 +4559,8 @@ function assaultReady(x) {
   const turn = S.game.current_turn || 1, imp = (S.game.game_variables || {}).tm_impulse;
   if (!imp || imp.turn !== turn) return true;
   const n = (imp.log || []).filter(e => e.player === x.besieger && ['ops', 'event', 'pass'].includes(e.kind)).length;
-  if ((S.game.game_variables || {}).peace_alcacovas && (x.powers || []).length && x.powers.every(p => p === 'beltranejos')) return true;   // 20.4: the server judges
+  const gv = S.game.game_variables || {};
+  if ((gv.peace_alcacovas || (gv.beltranejos_surrender && 'tui_key' in gv)) && (x.powers || []).length && x.powers.every(p => p === 'beltranejos')) return true;   // 20.4 (after TM-107 too): the server judges
   return !(x.turn === turn && n <= (x.since_impulse || 0)) && !(x.assault_turn === turn && (x.assaults || []).includes(n));
 }
 const DIALOG_ACTIONS = {

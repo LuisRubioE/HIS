@@ -2,6 +2,10 @@
 Beltranejos and the Moriscos as powers, and on unrest in the card draw. Each case is one
 finding, on the real map with only the pieces it needs."""
 import copy
+import json
+import pathlib
+import shutil
+import subprocess
 from types import SimpleNamespace as NS
 
 import pytest
@@ -273,7 +277,7 @@ def test_rule_5_the_returned_beltranejos_act_with_one_resource_in_one_impulse():
     # before the surrender, and for Portugal's own units, nothing of this
     assert IMP.beltranejos_refusal(gv, 5, "portugal", "move_clear", ["portugal"], 1) is None
     assert IMP.resistance_refusal(_portugal(_gv()), 5, 1) is None
-    assert move(ext) == "" or "20.4" not in move(ext)
+    assert "never a card" in move(gv) and "20.4" not in move(ext)                            # on the map too
 
 
 def test_rega_4_they_recruit_in_tui_and_sanabria_only_and_with_the_resource():
@@ -428,3 +432,30 @@ def _at_turn(gv, turn):
     port = FakeEv(_ev(gv))
     port.turn = lambda: turn
     return port
+
+
+# ── the page: "Cards next turn" as the server deals them (PAGE-4) ────────────
+
+def test_page_4_the_page_reads_the_card_markers_as_the_server(tmp_path):
+    if not shutil.which("node"):
+        pytest.skip("node is not here")
+    js = (pathlib.Path(__file__).resolve().parents[2] / "frontend/castle/static/js/tm-map.js").read_text(encoding="utf-8")
+    part = lambda a, b: js[js.index(a):js.index(b, js.index(a))]
+    code = part("const naKeys", "const ARAGON_KINGDOMS") + part("function derivedCardMarkers", "// Cards dealt from the deck") \
+        + part("function inUnrest", "function objectiveHolder")
+    wars = [{"kind": "unit", "space": w, "ctype": "independent.reg.2-1", "v": 1} for w in ("war_burgundy", "war_brittany")]
+    keys = ("rome", "ceuta", "marrakech", "fez", "tangier", "tlemcen", "algiers", "coimbra", "oporto", "lisbon")
+    cases = [_gv(wars, ctrl={"rome": "north_africa"}), _gv(wars[:1], _unrest("fez", "algiers"), ctrl={"algiers": "north_africa"}, algiers_regency=True),
+             _gv(_unrest("coimbra", "oporto")), _gv(_unrest("fez"), ctrl={"algiers": "castile"}, algiers_regency=True), _gv()]
+    for gv in cases:
+        b = de._TmBoard(_port(gv, 5), 5)
+        page = {"gv": {k: gv[k] for k in ("algiers_regency",) if k in gv}, "ctrl": {k: b.controller(k) for k in keys},
+                "own": {k: b.player_of(b.controller(k)) for k in keys}, "wars": [w for w in ("war_burgundy", "war_brittany", "tribal_insurrection") if b.busy(w)],
+                "ms": [m for m in gv["tm_markers"] if m["kind"] in ("status", "piece")]}
+        (tmp_path / "t.mjs").write_text(f"""const P = {json.dumps(page)}, S = {{ game: {{ game_variables: P.gv }}, markers: P.ms }};
+const warOn = w => P.wars.includes(w), spaceOf = id => ({{ id, name: id }}), inPlay = () => true, papacyAllyPlayer = () => null;
+const controllerOf = id => P.ctrl[id], heldBy = (pl, id) => P.own[id] === pl;
+{code}
+console.log(JSON.stringify(['muslim', 'portugal', 'france'].map(p => derivedCardMarkers(p).reduce((n, m) => n + m.sign, 0))));""", encoding="utf-8")
+        out = json.loads(subprocess.run(["node", str(tmp_path / "t.mjs")], capture_output=True, check=True, timeout=60).stdout)
+        assert out == [de._tm_card_markers(b, p) for p in ("muslim", "portugal", "france")]

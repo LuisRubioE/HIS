@@ -361,9 +361,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard(f"a naval transport may not end in a port with enemy naval units ({mv.place_name(to)}, 16.3)"))
     else:
         warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (13.1)"))
-    if "morisco" in powers:
-        from . import impulses as IMP
-        why = IMP.morisco_refusal(gv, turn, cost)
+    from . import impulses as IMP
+    for q, refusal in (("morisco", IMP.morisco_refusal), ("beltranejos", IMP.resistance_refusal)):     # 20.1; 20.4, TM-107
+        why = q in powers and refusal(gv, turn, cost)
         if why:
             warn.append(Hard(why))
     wet = E.wet_problem(gv, turn, frm, picks, player)
