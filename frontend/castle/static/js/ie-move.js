@@ -296,7 +296,9 @@ export async function renderPassage(env) {
   }
   box = document.getElementById('ie-passage');       // two renders at once: the other made it during the wait
   if (!lines.length) { if (box) box.remove(); return; }
-  if (!box) { box = document.createElement('div'); box.id = 'ie-passage'; box.className = 'pip-city-panel tm-place-panel'; body.prepend(box); }
+  if (!box) { box = document.createElement('div'); box.id = 'ie-passage'; box.className = 'pip-city-panel tm-place-panel'; }
+  // above the map only while it asks me something; below it the rest of the time (26 Dec 2026: the map first)
+  if (mineToAnswer.length ? body.firstElementChild !== box : body.lastElementChild !== box) body[mineToAnswer.length ? 'prepend' : 'append'](box);
   // folds to its head (a click on it), and floats at the map's corner on a full-screen map (castle.css)
   const sect = document.getElementById('ie-board-section');
   _pwatch(sect, env);

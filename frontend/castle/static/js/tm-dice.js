@@ -60,6 +60,8 @@ export function rollLabel(why) {
   if (/^IE\s/.test(why || '')) s = s.replace(/^(land battle )([a-z_]+)( → )([a-z_]+)/, (m, a, x, b, y) => a + iePlaceName(x) + b + iePlaceName(y))
     .replace(/^((?:naval battle|mines) in |avoid battle from )([a-z_]+)/, (m, a, x) => a + iePlaceName(x))
     .replace(/^(Alliance Resolution: |interception from )([a-z]+)/, (m, a, p) => a + (IE_JOURNAL.label[p] || p));
+  if (/^TM\s/.test(why || '')) s = s.replace(/\bnao_[a-z]\d+\b/g, 'Nao')
+    .replace(/\b[a-z0-9]+(?:_[a-z0-9]+)+\b/g, m => m.split('_').map(x => x[0].toUpperCase() + x.slice(1)).join(' '));
   s = s.replace(NAMED, (m, n) => n[0].toUpperCase() + n.slice(1));
   return s ? s[0].toUpperCase() + s.slice(1) : 'Roll';
 }

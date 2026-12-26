@@ -2379,3 +2379,25 @@ Invierno, partida terminada), a 1440 y 1920 de ancho, en móvil, en oscuro y en 
 - **Carga** (69, 19): la que se pierde con la Nao va a la pila de recursos descartados (`ocean_piracy.lose_loot`, ya era así).
 - **Italian Renaissance** como titular (67, 13b): la carta se roba al ejecutarlo, como hoy.
 - De paso: en la piratería, una escuadra prestada no se podía perder (se buscaba con la clase de las propias).
+
+## 75. TM e IE: la mesa rediseñada (26 de diciembre)
+
+Las ocho propuestas aprobadas por el dueño, más lo aprovechable de comparar con Twilight Struggle.
+
+- **Regla visual**: donde el juego tiene ficha o marcador, CASTLE enseña esa ficha, nunca un signo inventado (mapa, botones,
+  paneles, mano, cabecera). Un signo solo para lo que no la tiene (asalto, matrimonio, piratería). `counterSrc`, `unitCtrs` en
+  `tm-map.js`; con el mapa entero a la vista, las fichas de unidades se agrandan (`--tm-big`, `tm-board.js`).
+- **Una cabecera** a cualquier ancho; el menú del sitio queda en ☰. El mapa toma su proporción exacta.
+- **Columna lateral con tres partes** (`tm-shell.js`): Now (lo que se pide), Journal, Table (herramientas, relojes, órdenes). Se
+  abre Now cuando pasa a tocarte; al acabar no se cambia sola; durante 4 s nada quita la parte que el lector eligió
+  (`shellPicked`). En el móvil, las mismas partes en la barra inferior.
+- **Mano** fija abajo. **Acciones**: un botón por acción, con su ficha y su coste; los lugares válidos se iluminan en el mapa.
+- **Batalla**: los dos bandos, dados y probabilidades antes de decidir. **Invierno**: solo el paso actual.
+- **Diario**: un solo panel, sin desplegar el texto de la carta, con el resumen de lo ocurrido desde la última visita.
+- **Repetición en el mapa** (`tm-replay.js`): lo ocurrido desde la última visita, o los últimos impulsos, uno a uno.
+- **Mientras se espera** (`idleHtml`): el orden de los impulsos, cuántos faltan y lo que se puede dejar decidido (cartas de
+  respuesta, de combate, órdenes de batalla, pase anticipado).
+- **A quién le toca**: «Your move» en My Games, aviso por push propio y enlace a la siguiente mesa que espera
+  (`tests/test_castle_whose_move.py`).
+- **IE**: misma cabecera, columna y mano. «Straits and canals» va debajo del mapa salvo que haya una petición que contestar.
+- **Pruebas de navegador**: `side(page, parte)` abre la parte antes de mirar en ella; `CASTLE_E2E_ARTIFACTS` separa las capturas.

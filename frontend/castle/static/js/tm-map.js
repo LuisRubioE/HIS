@@ -5077,6 +5077,18 @@ function renderPool() {
   box.innerHTML = h;
   box.querySelector('#tm-pool-power')?.addEventListener('change', (e) => { _poolPower = e.target.value; renderPool(); });
 }
+
+// Not my impulse: who comes before me, and what I can leave decided meanwhile (the player's journey, 26 Dec 2026)
+function idleHtml(acting, me) {
+  const out = new Set((S.game.players || []).filter(p => p.passed_current_turn).map(p => p.faction));
+  const k = PLAYERS.indexOf(acting), line = [0, 1, 2, 3].map(i => PLAYERS[(k + i) % 4]).filter((p, i) => !i || !out.has(p));
+  const n = line.indexOf(me);
+  return `<div class="tm-idle"><div class="tm-idle-order" aria-label="Impulse order">${line.map((p, i) =>
+      `<span class="tm-idle-p${p === me ? ' is-me' : ''}${i ? '' : ' is-now'}"><i data-pw="${p}"></i>${ESC(PLAYER_LABEL[p] || p)}</span>`).join('<b aria-hidden="true">›</b>')}</div>
+    <div class="text-xs"><strong>${out.has(me) ? 'You have passed: the others play on.' : n === 1 ? 'You are next.' : `${n} impulses before yours.`}</strong> <span class="text-muted">You may leave decided:</span></div>
+    <div class="tm-idle-btns"><button class="btn-ghost btn-sm" data-idle="win">Response cards</button><button class="btn-ghost btn-sm" data-idle="cc">Combat cards</button><button
+      class="btn-ghost btn-sm" data-idle="ord">Battle orders</button>${out.has(me) ? '' : '<button class="btn-ghost btn-sm" data-idle="pass">Pass ahead of time</button>'}</div></div>`;
+}
 function renderImpulse() {
   if (!S) return;
   const bar = askPanel('tm-impulse', 'tm-tool text-sm'); if (!bar) return;
@@ -5119,6 +5131,7 @@ function renderImpulse() {
       ? `<strong>Your impulse</strong>: play a card from your hand, or pass. <button class="btn-primary btn-sm" data-tohand>My hand</button>`
       : st.current ? `<strong>${ESC(PLAYER_LABEL[ready ? st.current : last.player] || st.current)}</strong>'s impulse${!ready && st.current ? ` · next: ${ESC(PLAYER_LABEL[st.current] || st.current)}` : ''}` : 'Everybody has passed'}
       <span class="text-muted text-xs">${inHeadline ? 'treated as an impulse (10), never extended' : `impulse ${st.n}`}</span></div>` + h;
+    if (!ro && !inHeadline && PLAYERS.includes(me) && st.current && !(st.current === me && ready)) h += idleHtml(ready ? st.current : last.player, me);
   }
   // 11.0, 16.3, 20.9: Spain may extend its impulse without a resource (a leader to the Canaries, the extra Mesta roll)
   if (!ro && me === 'spain' && S.ctx.spainExtend && last && last.player === me && !last.done && ['ops', 'event'].includes(last.kind)
@@ -5151,6 +5164,8 @@ function renderImpulse() {
     const got = myImpulseOpen() && actPickPlaces(_actPick.key), ids = got ? Object.keys(got.places) : [];
     if (!ids.length) { stopActPick(true); _menuSel._open = null; } else { _actPick.places = got.places; S.ctrl?.targets(ids); }
   }
+  bar.querySelectorAll('[data-idle]').forEach(b => b.addEventListener('click', () => ({ win: openWindowConfig, cc: openCombatConfig, ord: openBattleOrders,
+    pass: () => document.getElementById('pass-btn')?.click() })[b.dataset.idle]()));
   bar.querySelector('[data-tohand]')?.addEventListener('click', () => S.ctx.toHand && S.ctx.toHand());
   bar.querySelectorAll('[data-ab]').forEach(b => {
     b.addEventListener('click', () => toggleAction(b.dataset.ab));

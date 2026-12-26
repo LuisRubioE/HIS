@@ -2724,6 +2724,7 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 #ie-passage .ie-passage-head { cursor: pointer; user-select: none; }
 #ie-passage .ie-passage-fold { display: inline-block; width: .9em; color: var(--ink-faint); }
 #ie-passage.is-folded .ie-passage-body { display: none; }
+#ie-passage:last-child { margin-top: .6rem; }
 #ie-board-section:is(:fullscreen, .map-max) #ie-passage {
   position: absolute; top: 3.2rem; right: .9rem; z-index: 5; width: min(380px, calc(100vw - 2rem)); margin: 0;
   max-height: calc(50vh - 2rem); overflow: auto; box-shadow: 0 10px 30px rgba(20, 12, 4, .35);
@@ -2791,6 +2792,16 @@ body.tm-my-move .tm-now > :is(#tm-event, #tm-plague, #tm-impulse.is-mine, #tm-en
 .tm-imp-btns { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; margin-left: auto; }
 .tm-imp-btns .btn-sm { max-width: 13rem; }
 .tm-imp-head + .tm-imp-line { border-top: 0; margin: .25rem 0 0; }
+.tm-idle { border-top: 1px solid var(--line); margin-top: .45rem; padding-top: .55rem; display: grid; gap: .45rem; }
+.tm-idle-order { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; }
+.tm-idle-order b { opacity: .45; }
+.tm-idle-p { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .45rem; border: 1px solid var(--line); border-radius: 999px; }
+.tm-idle-p i { width: .6rem; height: .6rem; border-radius: 50%; }
+.tm-idle-p i[data-pw=muslim] { background: #1f8a3b; } .tm-idle-p i[data-pw=portugal] { background: #8e2a66; }
+.tm-idle-p i[data-pw=spain] { background: #c9a02a; } .tm-idle-p i[data-pw=france] { background: #1f63c4; }
+.tm-idle-p.is-now { border-color: currentColor; font-weight: 600; }
+.tm-idle-p.is-me { background: rgba(47, 125, 50, .14); font-weight: 600; }
+.tm-idle-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
 .tm-imp-who { padding: .55rem 0 .1rem; line-height: 1.5; }
 .tm-imp-note { margin: .35rem 0; padding: .3rem .5rem; font-size: .8rem; border-radius: 6px; background: var(--vellum); border: 1px solid var(--line); }
 .tm-abs { display: flex; flex-direction: column; gap: .4rem; margin-top: .3rem; }
@@ -2821,6 +2832,8 @@ body.tm-my-move .tm-now > :is(#tm-event, #tm-plague, #tm-impulse.is-mine, #tm-en
 
 /* the map takes the height the bar, the boards' row and the hand leave it; its name is on the tab */
 .tm-shell:not(.ie-shell) #tm-board-section > .pip-board-head { display: none; }
+.ie-shell #ie-board-section > .pip-board-head { border: 0; box-shadow: none; padding: 0; margin: 0 0 .3rem; justify-content: flex-end; }
+.ie-shell #ie-board-section > .pip-board-head > span:first-child, .ie-shell #ie-board-section > .pip-board-head > .text-muted { display: none; }
 .tm-shell:not(.ie-shell) #tm-board-section { padding: .4rem; }
 @media (min-width: 1101px) {
   .tm-shell :is(#tm-tabs, #ie-tabs) .pip-tabbar { position: static; }

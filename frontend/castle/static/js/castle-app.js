@@ -1,6 +1,6 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=138';
 import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=179';
-import { renderIeMap, ieBusy } from './ie-map.js?v=34';
+import { renderIeMap, ieBusy } from './ie-map.js?v=35';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=5';
