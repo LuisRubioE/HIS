@@ -170,11 +170,16 @@ def fight(port, actor: str, cp: int = 1, first: bool = False) -> Optional[dict]:
     cd = port.roll(nc, "TM 20.9 Ottoman-Venetian War: the Christians")
     md = port.roll(nm, "TM 20.9 Ottoman-Venetian War: the Muslims")
     sink_m, sink_c = min(_hits(cd) // 2, len(ms_)), min(_hits(md) // 2, len(cs))
+    kept = None
+    if sink_m == len(ms_) and sink_c == len(cs):
+        # 16.2 step 8: both eliminated, the side with the most dice keeps one unit; with the same, the defender
+        kept = "christian" if nc > nm else "muslim" if nm > nc else "muslim" if side == "christian" else "christian"
+        sink_m, sink_c = sink_m - (kept == "muslim"), sink_c - (kept == "christian")
     gone = set(id(m) for m in ms_[:sink_m])
     gv["tm_markers"] = [m for m in _ms(gv) if id(m) not in gone]
     rep = {"player": actor, "christian": {"dice": cd, "hits": _hits(cd), "units": len(cs), "great_captain": gc_dice},
            "muslim": {"dice": md, "hits": _hits(md), "units": len(ms_)}, "ottoman_sunk": sink_m, "christian_sunk": sink_c,
-           "first": first}
+           "first": first, **({"kept": kept} if kept else {})}
     types = sorted({_power(m) for m in cs})
     if sink_c and sink_c < len(cs) and len(types) > 1:
         port.save_gv(gv)

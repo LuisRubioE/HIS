@@ -11,9 +11,11 @@ from app.castle.games.tm import diplomacy as DIP
 from app.castle.games.tm import engagement as E
 from app.castle.games.tm import events as EV
 from app.castle.games.tm import minors as MN
+from app.castle.games.tm import ov_war as OV
 from app.castle.games.tm import spring as SPR
 from app.castle.games.tm import winter as WT
-from tests.test_rules_tm_events import FakeHands, _gv, _n, _own, _vp
+from tests.test_rules_tm_assault import _besieged, _immediate, _walk
+from tests.test_rules_tm_events import _cols, _gv, _n, _own, _vp
 from tests.test_rules_tm_hand_cards import C, FakeCards
 from tests.test_rules_tm_special_cards import FakeCols
 from tests.test_rules_tm_spring import FakePort
@@ -30,6 +32,10 @@ class At(FakeCards):
 
     def new_pope(self, key, nid):
         self._gv["current_pope"] = key
+
+    def discard_card(self, f, cid):
+        super().discard_card(f, cid)
+        return f"card {cid}"
 
 
 def _play(port, nid, player):
@@ -394,3 +400,247 @@ def test_a_player_without_troops_is_asked_for_his_deployment(held):
         assert SPR.home_keys_with_troops(p, "portugal") == ["lisbon"]
     SPR.deploy_all(p, "portugal", [{"power": x, "skip": True} for x in SPR.deploy_powers(p, "portugal")])
     assert SPR._current(SPR.state(p)) != "portugal"
+
+
+# ── Unexpected Reinforcements and the other CP budgets ──────────────────────
+
+def _reinf(gv, player, turn=4):
+    port = At(gv, turn=turn)
+    return port, _play(port, "TM-096", player)
+
+
+def test_the_besiegers_camp_has_no_limit_of_four():
+    """EV5-7: only "besieged stacks" stop at 4 land units."""
+    gv = _gv(castile=[("malaga", 4, None)], nasrid=[("malaga", 3, "nasrid.inf.1")])
+    _siege(gv, "malaga", "spain", ["castile"], "muslim")
+    DIP._set_relation(gv, "castile", "nasrid", "war")
+    port, _p = _reinf(gv, "spain")
+    assert EV.answer(port, "spain", {"u0": "reg|malaga", "u1": "reg|malaga"}) is None and _n(port, "malaga", "castile") == 6
+    # the besieged: one more, not two; and no ship (EV5-8)
+    port, p = _reinf(gv, "muslim")
+    assert "ns|malaga" not in _opts(p, "u0") and "cor|malaga" not in _opts(p, "u0") and "reg|malaga" in _opts(p, "u0")
+    with pytest.raises(EV.Refused, match="besieged stack"):
+        EV.answer(port, "muslim", {"u0": "mil|malaga", "u1": "mil|malaga"})
+    p["form"]["fields"][0]["options"].append({"value": "ns|malaga", "label": "x"})       # a form of before
+    port._gv["tm_event"] = p
+    with pytest.raises(EV.Refused, match="No naval squadron"):
+        EV.answer(port, "muslim", {"u0": "ns|malaga"})
+    EV.answer(port, "muslim", {"u0": "mil|malaga"})
+    assert _n(port, "malaga", "nasrid") == 4
+
+
+def test_nasrid_cavalry_costs_two_and_the_muslim_builds_corsairs():
+    """EV5-9, EV5-13."""
+    port, p = _reinf(_gv(), "muslim")
+    label = {o["value"]: o["label"] for o in p["form"]["fields"][0]["options"]}
+    assert label["cav|granada"].endswith("(2 CP)") and label["cav|fez"].endswith("(3 CP)") and label["cor|malaga"].endswith("(1 CP)")
+    EV.answer(port, "muslim", {"u0": "cav|granada", "u1": "cav|granada", "u2": "cor|malaga"})
+    assert _n(port, "granada", "nasrid") >= 2
+    assert any(m.get("space") == "malaga" and m.get("ctype") == "north_africa.ns" and m.get("face") == "C" for m in port._gv["tm_markers"])
+    with pytest.raises(EV.Refused, match="6 CP"):
+        q, _p = _reinf(_gv(), "muslim")
+        EV.answer(q, "muslim", {"u0": "cav|fez", "u1": "cav|fez"})
+    assert not any(v.startswith("cor|") for v in _opts(_reinf(_gv(), "portugal")[1], "u0"))
+
+
+def _canary(gv, player):
+    port = At(gv)
+    p = _play(port, "TM-101", player)
+    return EV.answer(port, player, {"power": player}) if p["data"]["step"] == "power" else p
+
+
+def test_only_aragon_and_france_buy_siege_artillery():
+    """EV5-10, EV5-13."""
+    opts = _opts(_reinf(_gv(), "spain")[1], "u0")
+    assert "art|valladolid" not in opts and "art|zaragoza" in opts
+    assert "art|paris" in _opts(_reinf(_gv(), "france")[1], "u0")
+    assert not any(v.startswith("art|") for pl in ("portugal", "muslim") for v in _opts(_reinf(_gv(), pl)[1], "u0"))
+    gv = _gv()
+    _own(gv, "galdar", "france")
+    assert "art|galdar" in _opts(_canary(gv, "france"), "u0")
+    gv = _gv()
+    _own(gv, "lanzarote", "north_africa")
+    assert "cor|lanzarote" in _opts(_canary(gv, "muslim"), "u0")
+
+
+def test_no_reinforcements_in_an_open_space_the_enemy_occupies():
+    """EV5-A1."""
+    gv = _gv(portugal=[("guadalajara", 2, None)])
+    DIP._set_relation(gv, "spain", "portugal", "war")
+    opts = _opts(_reinf(gv, "spain")[1], "u0")
+    assert "reg|guadalajara" not in opts and "reg|seville" in opts
+
+
+# ── the other cards ─────────────────────────────────────────────────────────
+
+def _tangier(n, ships=1):
+    gv = _gv(portugal=[("tangier", n, None)])
+    _own(gv, "tangier", "portugal")
+    gv["tm_markers"] += [{"kind": "unit", "space": "tangier", "ctype": "portugal.ns", "v": 1, "face": "S"} for _ in range(ships)]
+    return gv
+
+
+def test_city_state_rebels_takes_squadrons_too():
+    """EV4-7."""
+    port = At(_tangier(1), dice=[6] * 6)
+    _play(port, "TM-069", "france")
+    p = EV.answer(port, "france", {"space": "tangier"})
+    assert p is None or p["data"]["step"] == "home"
+    assert not [c for c in _at(port, "tangier") if c.startswith("portugal")]
+    assert _at(port, "turn_track") == ["portugal.ns"]                                       # 17.3
+    assert E.board(port._gv, 1).controller("tangier") != "portugal"
+    port = At(_tangier(2), dice=[6, 1, 1, 1, 1, 1])
+    _play(port, "TM-069", "france")
+    p = EV.answer(port, "france", {"space": "tangier"})
+    ship = next(v for v in _opts(p, "units") if "|ns|" in v)
+    assert p["asks"] == "portugal" and EV.answer(port, "portugal", {"units": [ship]}) is None
+    assert _n(port, "tangier", "portugal") == 2 and E.board(port._gv, 1).controller("tangier") == "portugal"
+
+
+def test_the_desert_always_has_an_answer():
+    """EV4-8: a formation, then 3 of its units or all it has."""
+    inland = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "north_africa" and not EV.is_port(s) and not x.get("berber")][:2]
+    gv = _gv(portugal=[(inland[0], 2, None), (inland[1], 4, None)])
+    for s, left in ((inland[0], 0), (inland[1], 1)):
+        port = At(gv)
+        _play(port, "TM-071", "france")
+        p = EV.answer(port, "france", {"option": "formation"})
+        assert set(_opts(p, "space")) == set(inland)
+        p = EV.answer(port, "france", {"space": s})
+        assert EV.answer(port, "france", _first(p)) is None and _n(port, s, "portugal") == left
+        assert port.cps == [("france", 2)]
+    # a form of before, over every formation: all of the small one is an answer
+    port = At(gv)
+    found = EV._desert_formations(gv)
+    port._gv["tm_event"] = {"nid": "TM-071", "name": "x", "player": "france", "data": {"step": "units", "cp": 2},
+                            "form": EV._form("x", [EV._pick("units", "3 land units of one formation", found[inland[0]] + found[inland[1]], 3, 3)])}
+    with pytest.raises(EV.Refused, match="choose 3"):
+        EV.answer(port, "france", {"units": [o["value"] for o in found[inland[1]][:2]]})
+    assert EV.answer(port, "france", {"units": [o["value"] for o in found[inland[0]]]}) is None
+    assert _n(port, inland[0], "portugal") == 0
+
+
+def test_espionage_asks_for_no_more_cards_than_may_be_discarded():
+    """EV4-9."""
+    hand = [C(1), dict(C(2, "TM-015"), mandatory=True), dict(C(3, "TM-016"), mandatory=True)]
+    port = At(_gv(), hands={"spain": hand, "france": []})
+    _play(port, "TM-074", "spain")
+    p = EV.answer(port, "spain", {"target": "france"})
+    f = p["form"]["fields"][0]
+    assert (f["min"], f["max"]) == (1, 1)
+    f.update(min=2, max=2)                                                                  # a form of before
+    port._gv["tm_event"] = p
+    assert EV.answer(port, "spain", {"discard": ["1"]}) is None and port.discarded == [("spain", 1)]
+
+
+def _captive(gv, power, holder):
+    lid = next(x for x, l in de._tm_board_def()["leaders"].items() if l.get("power") == power and not l.get("naval"))
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != lid] + [{"kind": "leader", "id": lid, "space": f"dungeon.{holder}"}]
+    return lid
+
+
+def test_ransomed_leaders_return_to_shared_and_acquired_home_spaces():
+    """EV4-14 (2.4, 22.1)."""
+    gv = _gv()
+    gv["nasrids_surrender"] = True
+    for s in ("toledo", "malaga"):
+        _own(gv, s, "castile")
+    _own(gv, "barcelona", "aragon")
+    lid = _captive(gv, "castile", "france")
+    port = At(gv)
+    _play(port, "TM-087", "portugal")
+    p = EV.answer(port, "portugal", {"leaders": [lid]})
+    assert {"toledo", "malaga", "barcelona"} <= set(_opts(p, "l0")) and p["asks"] == "spain"
+    gv = _gv()
+    _own(gv, "gibraltar", "nasrid")
+    lid = _captive(gv, "nasrid", "spain")
+    port = At(gv)
+    _play(port, "TM-087", "portugal")
+    assert "gibraltar" in _opts(EV.answer(port, "portugal", {"leaders": [lid]}), "l0")
+
+
+def test_treachery_sends_the_squadrons_inside_to_the_turn_track():
+    """EV5-16 (17.3)."""
+    gv, to = _besieged(n_out=4, n_in=1, impulse=0)
+    gv["tm_markers"].append({"kind": "unit", "space": to, "ctype": "spain.ns", "v": 1, "face": "S"})
+    port, st = _immediate(gv, to, "portugal", "TM-095", dice=[1] * 9, hands={"portugal": ["TM-095"]}, impulse=1)
+    _walk(port, st, {}, stop=("battle",))
+    assert port.logged("tm_assault_treachery")[0]["eliminated"] == 1
+    assert _at(port, "turn_track") == ["spain.ns"] and not [c for c in _at(port, to) if not c.startswith("portugal")]
+
+
+def test_a_squadron_alone_counts_for_great_drowsiness():
+    """EV5-18."""
+    gv = _gv(guanche=[("acentejo", 3, "guanche.reg.1")])
+    gv["tm_markers"].append({"kind": "unit", "space": "lanzarote", "ctype": "spain.ns", "v": 1, "face": "S"})
+    assert _play(At(gv), "TM-103", "france")
+
+
+def test_france_takes_the_independent_italian_spaces_before_borgia_is_placed():
+    """EV6-3."""
+    port = At(_gv(), turn=2)
+    p = _play(port, "TM-120", "france")
+    b = E.board(port._gv, 2)
+    taken = port.logged("tm_event")[0]["control"]
+    assert taken and "siena" in _opts(p, "space") and b.controller("siena") == "france"
+    EV.answer(port, "france", {"space": "siena"})
+    assert _n(port, "siena", "france") == 4
+    # with none of them free of Unrest, the control stands all the same
+    gv = _gv()
+    for s, x in de._tm_board_def()["spaces"].items():
+        if x.get("zone") == "Italy":
+            _status(gv, s)
+    port = At(gv, turn=2)
+    assert _play(port, "TM-120", "france") is None and E.board(port._gv, 2).controller("siena") == "france"
+
+
+def test_natural_disasters_gives_its_vp_and_its_dice_only_allow():
+    """EV6-9, EV6-10."""
+    port = At(_gv())
+    assert _play(port, "TM-115", "france") is None and _vp(port, "france") == ["vp_disaster_1"]
+    port = At(_gv())
+    assert _play(port, "TM-115", "spain") is None and _vp(port, "spain") == []
+    port = FakeCols(_cols(_gv()), dice=[5, 5, 5])
+    _play(port, "TM-115", "spain")
+    p = EV.answer(port, "spain", {"cols": ["cape_verde", "x2"]})
+    assert p["form"]["fields"][0]["min"] == 0 and EV.answer(port, "spain", {"cols": []}) is None
+    assert port._gv["colonies"]["elmina"]["owner"] != "none"
+
+
+def test_both_fleets_sunk_the_side_with_the_most_dice_keeps_a_unit():
+    """EV6-2 (16.2 step 8)."""
+    port = At(_gv(), dice=[6] * 13)                                                         # 6 against 7
+    OV.setup(port, "muslim")
+    OV.fight(port, "spain", cp=1)
+    r = port.logged("tm_ov_war_round")[0]
+    assert r["kept"] == "muslim" and r["ottoman_sunk"] == 2 and r["christian_sunk"] == 2
+    assert port._gv["tm_ov_war"]["winner"] == "muslim" and port.logged("tm_ov_war_end")[0]["vp"] == {"muslim": 2}
+
+
+def test_both_fleets_sunk_with_the_same_dice_the_defender_wins():
+    """EV6-2: the free round of a Christian event is 7 dice against 7; the Muslim defends."""
+    port = At(_gv(), dice=[6] * 14)
+    OV.setup(port, "france")
+    OV.fight(port, "france", cp=0, first=True)
+    assert port.logged("tm_ov_war_round")[0]["kept"] == "muslim"
+    # the Muslim spends the CP with 2 squadrons left (4 + 1 + 1) against 2 and the Great Captain (4 + 1): his are more;
+    # with one (2 + 1 + 1) the Christians' 5 are, and whoever pays says which of their squadrons is left
+    port = At(_gv())
+    OV.setup(port, "france")
+    for m in OV.ships(port._gv, "muslim")[:2]:
+        port._gv["tm_markers"].remove(m)
+    port.dice = [6] * 9
+    p = OV.fight(port, "muslim", cp=1)
+    assert port.logged("tm_ov_war_round")[0]["kept"] == "christian" and p["who"] == "muslim"
+    p = OV.take_losses(port, ["venice"])
+    assert [m["ctype"] for m in OV.ships(port._gv, "christian")] == ["spain.nsw"]
+    OV.finish(port, None)
+    assert port._gv["tm_ov_war"]["winner"] == "christian"
+
+
+def test_a_card_pays_a_declaration_of_war_once():
+    """RULB-8."""
+    from tests.test_rules_tm_ransom_war import FakePort as WarPort, card, war
+    p = war(WarPort(hands={"muslim": [card(1, cp=1)]}))
+    with pytest.raises(ValueError, match="cost 2 CP; the cards chosen give 1"):
+        DIP.declare(p, "muslim", [{"by": "north_africa", "target": "france"}], [1, 1])

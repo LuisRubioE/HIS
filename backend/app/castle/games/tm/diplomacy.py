@@ -663,6 +663,7 @@ def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
         per_target[k[1]] = max(per_target.get(k[1], 0), legal[k]["cost"])   # 9.4 step 3: the higher cost only
     total = sum(per_target.values())
     cards = {c["id"]: c for c in payment_cards(port, player)}
+    pay = list(dict.fromkeys(pay))                    # each card or resource counts once
     if any(p not in cards for p in pay):
         raise ValueError("Pay with cards or CP resources from your hand (not Home cards or Mandatory Events)")
     warprep = any(cards[p].get("war_prep") for p in pay)

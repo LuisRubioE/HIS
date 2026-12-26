@@ -5272,6 +5272,8 @@ function renderEvent() {
   const queued = ((S.game.game_variables || {}).tm_event_queue || []).length;
   const field = (f) => {
     // a card of a hand: the form names none (the game's variables are the table's); filled below from the asker's own hand
+    if (f.hand && f.max > 1) return `<div class="tm-evf"><span class="tm-evf-l">${ESC(f.label)} <span class="text-muted">(choose ${f.min === f.max ? f.min : `${f.min} to ${f.max}`})</span></span>
+      <div class="tm-evf-list" data-evhand="${ESC(f.key)}">loading your hand…</div></div>`;
     if (f.hand) return `<label class="text-xs" style="display:block;margin:.2rem 0">${ESC(f.label)}:
       <select data-evf="${ESC(f.key)}" data-evhand="${ESC(f.key)}"><option value="">${f.min === 0 ? '(none)' : 'loading your hand…'}</option></select></label>`;
     const opts = f.options || [], onMap = mine && evOnMap(f) ? `<button type="button" class="btn-secondary btn-sm" data-evmap="${ESC(f.key)}" title="Choose it on the map">🗺 Map</button>` : '';
@@ -5319,8 +5321,15 @@ function renderEvent() {
           && !(f.hand.exclude.includes('mandatory') && (c.card?.card_type === 'mandatory' || c.card?.mandatory_event))
           && (!f.hand.only || f.hand.only.includes(c.id));
         const list = (cards || []).filter(ok);
+        const name = (c) => `${['naval', 'caravan'].includes(c.deck_type) ? 'Resource: ' : ''}${ESC(c.card?.name || '?')}${c.card?.ops_value != null ? ` (${c.card.ops_value} CP)` : ''}`;
+        if (f.max > 1) {
+          const had = String(HAND_DRAFT[draftKey(f)] || '').split(',');
+          sel.innerHTML = list.length ? list.map(c => `<label><input type="checkbox" data-evm="${ESC(f.key)}" value="${c.id}"${had.includes(String(c.id)) ? ' checked' : ''}> ${name(c)}</label>`).join('') : 'no card you may choose';
+          sel.addEventListener('change', () => { HAND_DRAFT[draftKey(f)] = [...sel.querySelectorAll(':checked')].map(x => x.value).join(','); });
+          return;
+        }
         sel.innerHTML = `<option value="">${f.min === 0 ? '(none)' : list.length ? 'choose…' : 'no card you may choose'}</option>`
-          + list.map(c => `<option value="${c.id}"${HAND_DRAFT[draftKey(f)] === String(c.id) ? ' selected' : ''}>${['naval', 'caravan'].includes(c.deck_type) ? 'Resource: ' : ''}${ESC(c.card?.name || '?')}${c.card?.ops_value != null ? ` (${c.card.ops_value} CP)` : ''}</option>`).join('');
+          + list.map(c => `<option value="${c.id}"${HAND_DRAFT[draftKey(f)] === String(c.id) ? ' selected' : ''}>${name(c)}</option>`).join('');
         sel.addEventListener('change', () => { HAND_DRAFT[draftKey(f)] = sel.value; });
       });
     }).catch(e => { const x = box.querySelector('#tm-ev-err'); if (x) x.textContent = 'Your hand could not be read: ' + e.message; });

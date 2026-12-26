@@ -496,7 +496,8 @@ def _result(port, st: dict) -> dict:
     success = r["att"]["hits"] >= 1 and left_def == 0 and left_att["total"] >= 1
     if not success and b.get("immediate") == "TM-095" and left_att["total"] > left_def:
         # Treachery!: the besiegers still outnumber those inside: the defenders are all eliminated
-        gone = [m for m in E._ms(gv) if m.get("kind") == "unit" and m.get("space") == sid and E._power(m) in b["def"]["powers"]]
+        # (its squadrons are lost in an assault: _take sends them to the Turn Track, 17.3)
+        gone = [m for m in E._ms(gv) if E._is_land_unit(m) and m.get("space") == sid and E._power(m) in b["def"]["powers"]]
         gv = dict(gv, tm_markers=[m for m in E._ms(gv) if m not in gone])
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_assault_treachery", {"id": st["id"], "place": mv.place_name(sid), "eliminated": sum(int(m.get("v") or 1) for m in gone)})
