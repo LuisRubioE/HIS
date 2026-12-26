@@ -4500,7 +4500,7 @@ def witchcraft_response(
         # matches the rules regardless of the card's default routing.
         cancelled_id = pending.get("card_instance_id")
         deferred = pending.get("deferred") or {}
-        if deferred.get("kind") == "replay_play":
+        if deferred.get("kind") in ("replay_play", "window_card"):
             # the whole play was held: the card discarded, its impulse just 2 CP, no extension
             deck_engine.tm_witchcraft_cancelled_impulse(db, game, deferred, current_user.id, current_user.display_name)
         elif cancelled_id:

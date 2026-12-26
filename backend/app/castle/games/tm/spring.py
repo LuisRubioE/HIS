@@ -497,7 +497,7 @@ def _remake_local(ms: list, cls: str, plan: list):
     face = cls.split("|")[2]
     ids = {id(m) for m in current}
     nxt = [m for m in ms if id(m) not in ids]
-    taken = [{k: m[k] for k in ("boarded", "orig")} for m in current if lent and m.get("boarded") and m.get("orig")]   # TM-049
+    taken = [{k: m[k] for k in ("boarded", "orig")} for m in current if m.get("boarded") and m.get("orig")]   # TM-049
     for (place, _t), picks in zip(plan, sets):
         for ct, v in picks:
             m = {"kind": "unit", "space": place, "ctype": ct, "v": v}
@@ -505,7 +505,8 @@ def _remake_local(ms: list, cls: str, plan: list):
                 m["face"] = face
             if lent:
                 m["lent_to"] = cls.split("|")[0]
-                m.update(taken.pop() if taken else {})
+            if v == 1 and taken:
+                m.update(taken.pop())
             nxt.append(m)
     return nxt
 

@@ -953,7 +953,8 @@ def _in_use(ms: list, cls: str, have: int = 0) -> str:
     if cls.split("|")[1] == "ns":
         where = {}
         for m in used:
-            n = mv.place_name(m.get("space") or "?") + (f" (lent to {mv.power_name(m['lent_to'])})" if m.get("lent_to") else "")
+            n = mv.place_name(m.get("space") or "?") + (f" ({'captured by' if m.get('boarded') else 'lent to'} {mv.power_name(m['lent_to'])})"
+                                                         if m.get("lent_to") else "")
             where[n] = where.get(n, 0) + 1
         return f": {len(used)} of its {total} counters are in use ({', '.join(f'{k} {v}' if v > 1 else k for k, v in sorted(where.items()))})"
     out = f": {len(used)} of its {total} counters are in use"

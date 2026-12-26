@@ -1854,12 +1854,36 @@ def _cisneros(port, player):
 
 # TM-066 Abencerrajes, Influence or Treachery
 def _aben_opts(gv) -> list:
+    """"A Muslim formation": Nasrid and North African units are one only under a leader of both (5.1)."""
+    from . import spring as SP
     out = []
     for s in de._tm_board_def()["spaces"]:
-        for p in E.picks_of(gv, s, MUSLIM_POWERS):
-            if p.get("cls") and p["cls"].endswith("|inf|M"):
-                out.append({"value": f"{s}|{p['cls']}", "label": f"{mv.place_name(s)}: {p['n']} {_mname(p['cls'].split('|')[0])} militia"})
+        have = {p["cls"].split("|")[0]: p["n"] for p in E.picks_of(gv, s, MUSLIM_POWERS) if p.get("cls") and p["cls"].endswith("|inf|M")}
+        both = len(have) > 1 and any(set(have) <= SP.MULTI.get(m.get("id"), set()) for m in _ms(gv)
+                                     if m.get("kind") == "leader" and m.get("space") == s)
+        for g in [sorted(have)] if both else [[q] for q in have]:
+            label = f"{mv.place_name(s)}: " + " + ".join(f"{have[q]} {_mname(q)}" for q in g) + " militia"
+            out.append({"value": f"{s}|{g[0]}|inf|M" if len(g) == 1 else f"{s}|{'+'.join(g)}", "label": label})
     return out
+
+
+def _splits(have: dict, n: int) -> List[dict]:
+    """The ways to take n militia among the powers of a stack: [{power: k}]."""
+    out = [{}]
+    for q in sorted(have):
+        out = [dict(x, **{q: k}) for x in out for k in range(min(have[q], n - sum(x.values())) + 1)]
+    return [x for x in out if sum(x.values()) == n]
+
+
+def _split_pick(key: str, sid: str, have: dict, n: int) -> dict:
+    """The field that asks which militia of a stack of several powers go."""
+    return _pick(key, f"{mv.place_name(sid)}: which militia go", [
+        {"value": ",".join(f"{q}:{k}" for q, k in x.items()),
+         "label": " + ".join(f"{k} {mv.power_name(q)}" for q, k in x.items() if k)} for x in _splits(have, n)])
+
+
+def _split_of(value: str) -> dict:
+    return {q: int(k) for q, k in (x.split(":") for x in value.split(","))}
 
 
 def _aben_begin(port, player):
@@ -1872,14 +1896,26 @@ def _aben_begin(port, player):
 
 
 def _aben_finish(port, player, p, answers):
-    sid, cls = _chosen(answers, _field(p, "stack"))[0].split("|", 1)
     gv = port.gv()
-    have = next((x["n"] for x in E.picks_of(gv, sid, MUSLIM_POWERS) if x.get("cls") == cls), 0)
-    n = min(int(_chosen(answers, _field(p, "n"))[0]), have)
-    gv = _remove(gv, sid, cls, n)
+    data = p.get("data") or {}
+    if data.get("step") == "split":
+        sid, take = data["sid"], _split_of(_chosen(answers, _field(p, "split"))[0])
+    else:
+        sid, who = _chosen(answers, _field(p, "stack"))[0].split("|")[:2]
+        mil = {x["cls"].split("|")[0]: x["n"] for x in E.picks_of(gv, sid, MUSLIM_POWERS) if x.get("cls") and x["cls"].endswith("|inf|M")}
+        have = {q: mil[q] for q in who.split("+") if q in mil}
+        n = min(int(_chosen(answers, _field(p, "n"))[0]), sum(have.values()))
+        if len(_splits(have, n)) > 1:                  # "up to 6 militias" of the formation: which ones
+            return _form("Abencerrajes", [_split_pick("split", sid, have, n)]) | {"data": {"step": "split", "sid": sid}}
+        take = _splits(have, n)[0]
+    n = sum(take.values())
     rep = {"nid": "TM-066", "player": player, "units": [f"{n} militia lost in {mv.place_name(sid)}"]}
+    for q, k in take.items():
+        if k:
+            gv = _remove(gv, sid, f"{q}|inf|M", k)
+            if player == "muslim":
+                _add_units(gv, sid, f"{q}.inf.1", k, face="R")
     if player == "muslim":
-        _add_units(gv, sid, cls.split("|")[0] + ".inf.1", n, face="R")
         rep["units"].append(f"{n} regulars added")
     port.save_gv(gv)
     port.log("tm_event", rep)
@@ -4752,13 +4788,10 @@ def _boarding_finish(port, player, p, answers):
             port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"a {mv.cls_label(before)} in {mv.place_name(m['space'])} recaptured"})
             return None
         m.pop("lent_to", None)                        # a lent squadron taken is the captor's (18.4)
+        # its own counter with the Boarded marker, the captor's to command (as on loan): so the marks
+        # stay with it wherever it goes, "until eliminated or recaptured"
         m["boarded"], m["orig"] = player, orig
-        new = NAVAL_CTYPE[player]
-        cat = de._tm_board_def()["catalog"]
-        if sum(1 for x in _ms(gv) if x.get("kind") == "unit" and x.get("ctype") == new) < int((cat.get(new) or {}).get("count") or 0):
-            m["ctype"] = new
-        else:                                         # no counter of his left: its own, the captor's to command (as on loan)
-            m["ctype"], m["lent_to"] = orig, cat[new]["power"]
+        m["ctype"], m["lent_to"] = orig, de._tm_board_def()["catalog"][NAVAL_CTYPE[player]]["power"]
         m["face"] = "S"
         what = f"a {mv.cls_label(before)} in {mv.place_name(m['space'])}"
     port.save_gv(gv)
@@ -5086,6 +5119,8 @@ def _otto_venice_finish(port, player, p, answers):
             if _chosen(answers, _field(p, "go"))[0] != "yes":
                 return None
             return OV.fight(port, player, cp=0, first=True)
+        if step == "ov_arq":
+            return OV.arquebusiers(port, p["data"], _chosen(answers, _field(p, "arq"))[0] == "yes")
         if step == "ov_losses":
             return OV.take_losses(port, _chosen(answers, _field(p, "lose")))
         if step == "ov_end":
@@ -6018,33 +6053,64 @@ def _stack_opts(stacks) -> list:
                                            f"({n} militia)"} for s, q, n in stacks]
 
 
+def _joint_stacks(gv) -> list:
+    """(space, {power: militia}) of every stack with militia: the units of friendly powers in a
+    space are one stack."""
+    from .battle import _stack_of
+    out: dict = {}
+    for sid, q, n in _militia_stacks(gv):
+        out.setdefault((sid, tuple(_stack_of(gv, sid, q))), {})[q] = n
+    return [(sid, have) for (sid, _p), have in out.items()]
+
+
+def _joint_opts(stacks) -> list:
+    return [{"value": f"{s}|{'+'.join(sorted(have))}", "label": f"{mv.place_name(s)}: {' + '.join(mv.power_name(q) for q in sorted(have))} "
+                                                               f"({sum(have.values())} militia)"} for s, have in stacks]
+
+
 def _nobles_begin(port, player):
-    stacks = _militia_stacks(port.gv())
+    stacks = _joint_stacks(port.gv())
     if not stacks:
         port.log("tm_event", {"nid": "TM-053", "player": player, "note": "no militia on the map"})
         return None
-    fields = [_pick("first", "Half its militia (rounded up) go home: the stack", _stack_opts(stacks)),
-              _pick("second", "Up to two militia from another stack (optional)", _stack_opts(stacks), 0, 1)]
+    fields = [_pick("first", "Half its militia (rounded up) go home: the stack", _joint_opts(stacks)),
+              _pick("second", "Up to two militia from another stack (optional)", _joint_opts(stacks), 0, 1),
+              _pick("n2", "How many from the other stack", [{"value": "2", "label": "2"}, {"value": "1", "label": "1"}], 0, 1)]
     return _form("Nobles Return Home", fields)
 
 
 def _nobles_finish(port, player, p, answers):
     import math
     gv = port.gv()
-    first = _chosen(answers, _field(p, "first"))[0]
-    second = (_chosen(answers, _field(p, "second")) or [None])[0]
-    if second and second.split("|")[0] == first.split("|")[0]:
-        raise Refused("The second stack must be in another space")
+    data = p.get("data") or {}
+    takes = []                                          # [[space, {power: how many}]]
+    if data.get("step") == "split":
+        takes = [[sid, take or _split_of(_chosen(answers, _field(p, f"split{i}"))[0])] for i, (sid, take) in enumerate(data["takes"])]
+    else:
+        first = _chosen(answers, _field(p, "first"))[0]
+        second = (_chosen(answers, _field(p, "second")) or [None])[0]
+        n2 = next((int(x) for f in p["form"]["fields"] if f["key"] == "n2" for x in _chosen(answers, f)), 2)    # "up to two"
+        if second and second.split("|")[0] == first.split("|")[0]:
+            raise Refused("The second stack must be in another space")
+        ask = []
+        for v, want in ((first, lambda n: math.ceil(n / 2)), (second, lambda n: min(n2, n))):
+            if not v:
+                continue
+            sid, qs = v.split("|")
+            have = {q: k for s, q, k in _militia_stacks(gv) if s == sid and q in qs.split("+")}
+            ways = _splits(have, want(sum(have.values())))
+            if len(ways) > 1:
+                ask.append(_split_pick(f"split{len(takes)}", sid, have, want(sum(have.values()))))
+            takes.append([sid, None if len(ways) > 1 else ways[0]])
+        if ask:                                         # a stack of several powers: which militia go
+            return _form("Nobles Return Home", ask) | {"data": {"step": "split", "takes": takes}}
     lines = []
-    for v, take in ((first, lambda n: math.ceil(n / 2)), (second, lambda n: min(2, n))):
-        if not v:
-            continue
-        sid, q = v.split("|")
-        n = next((k for s, w, k in _militia_stacks(gv) if s == sid and w == q), 0)
-        k = take(n)
-        if k:
-            gv = E.remove_units(gv, sid, [{"cls": f"{q}|inf|M", "n": k}])
-            lines.append(f"{k} militia removed in {mv.place_name(sid)}")
+    for sid, take in takes:
+        for q, k in take.items():
+            if k:
+                gv = E.remove_units(gv, sid, [{"cls": f"{q}|inf|M", "n": k}])
+        if sum(take.values()):
+            lines.append(f"{sum(take.values())} militia removed in {mv.place_name(sid)}")
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-053", "player": player, "units": lines})
     return None

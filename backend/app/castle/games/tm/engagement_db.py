@@ -10,7 +10,14 @@ from ..common.cards import ACTION_TO_STATE
 from .engagement import IMPULSE
 
 
+class Paused(Exception):
+    """The card just played waits for a possible Witchcraft (deck_engine.tm_hold_window_card):
+    nothing else has been done, and the state is to be kept."""
+
+
 class DbPort:
+    pause_as: Optional[dict] = None        # how to play again the card being played, if it is held (tm_play_window_card)
+
     def __init__(self, db, game, uid, uname):
         self.db, self.game, self.uid, self.uname = db, game, uid, uname
         self._rng = None
@@ -77,6 +84,8 @@ class DbPort:
 
     def play_out(self, faction: str, nid: str) -> str:
         inst = self._card(faction, nid)
+        if self.pause_as and de.tm_hold_window_card(self.db, self.game, faction, inst, self.pause_as, self.uid, self.uname):
+            raise Paused()
         inst.state = ACTION_TO_STATE.get(inst.card.after_event_action, "discarded")
         if inst.state == "in_play":
             inst.state = "discarded"

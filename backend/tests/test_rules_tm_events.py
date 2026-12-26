@@ -1128,7 +1128,8 @@ def test_boarding_a_squadron():
     t = next(o["value"] for o in _field_of(p, "target")["options"] if o["value"].startswith("ns|"))
     EV.answer(port, "france", {"target": t})
     m = port._gv["tm_markers"][int(t.split("|")[1])]
-    assert m["ctype"] == "france.ns" and m["boarded"] == "france"
+    # its own counter with the marker, France's to command (audit, 26 Dec 2026: EV3-20)
+    assert (m["ctype"], m["lent_to"], m["boarded"]) == ("spain.ns", "france", "france")
 
 
 # ── batch 12: the cards that were left ──────────────────────────────────────

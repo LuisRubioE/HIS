@@ -91,8 +91,8 @@ class HeadlinesPhaseOut(BaseModel):
 
 
 class SubmitIn(BaseModel):
-    headline_card_instance_id: int = Field(..., gt=0)
-    support_card_instance_id: int  = Field(..., gt=0)
+    headline_card_instance_id: int = Field(..., gt=0, lt=2 ** 31)
+    support_card_instance_id: int  = Field(..., gt=0, lt=2 ** 31)
 
 
 class PlayHeadlineIn(BaseModel):

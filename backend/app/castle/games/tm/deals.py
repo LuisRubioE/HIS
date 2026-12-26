@@ -403,6 +403,9 @@ def end_loans(ms: list) -> int:
     """18.4: the Loaned markers come off; the squadrons are their owners' again."""
     n = 0
     for m in ms:
+        if m.get("kind") == "unit" and m.get("boarded") and m.get("orig") and not m.get("lent_to") and m.get("space") == "turn_track":
+            m["ctype"] = m.pop("orig")                # captured before its own counter was kept (TM-049): eliminated, its owner's again
+            m.pop("boarded")
         if m.get("kind") == "unit" and m.get("lent_to") and m.get("ctype") != "tunis.ns":     # 21.8: his while he holds Tunis
             if m.get("boarded") and m.get("space") != "turn_track":
                 continue                              # TM-049: captured, not lent: "until eliminated or recaptured"

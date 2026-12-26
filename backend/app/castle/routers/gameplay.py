@@ -14,6 +14,7 @@ from ... import models as his_models
 from ..auth import get_castle_user
 from .. import models as castle_models, deck_engine, acting, live
 from ..rng import rng_for
+from ..games.tm.payload import Choices, Counts, Losses, PanelAnswer, Picks, Plans, check_picks
 from ..schemas import (
     CastleCardInstanceOut,
     CastleDeckStateOut,
@@ -1496,7 +1497,7 @@ def _tm_res_may(game, user, it) -> bool:
 
 class _TmResponseCfgIn(BaseModel):
     mode: str
-    targets: dict = {}
+    targets: Choices = {}
 
 
 @router.get("/games/{game_id}/tm/response-config")
@@ -1803,7 +1804,7 @@ class _TmMoveIn(BaseModel):
     model_config = {"populate_by_name": True}
     from_: str = Field(..., alias="from")
     to: str
-    picks: list
+    picks: Picks
 
 
 def _tm_own_pieces(game, user, gv: dict, picks: list) -> None:
@@ -2122,7 +2123,7 @@ def tm_move_targets(
     gv = game.game_variables or {}
     try:
         pk = _json.loads(picks)
-        assert isinstance(pk, list) and all(isinstance(p, dict) for p in pk)
+        check_picks(pk)
     except Exception:  # noqa: BLE001
         raise HTTPException(422, "picks: a JSON list of the pieces chosen")
     _tm_own_pieces(game, current_user, gv, pk)
@@ -2349,7 +2350,14 @@ def _tm_naval_stack(db, game, user, gv: dict, data) -> dict:
 
 class _TmEngageIn(BaseModel):
     action: str
-    data: dict = {}
+    data: PanelAnswer = {}
+    q: Optional[str] = None           # which question it answers (windows.question); none: whatever is asked
+
+
+def _tm_held_card(game) -> None:
+    """A card played waits for a possible Witchcraft: nothing else goes on meanwhile."""
+    if (game.game_variables or {}).get("pending_witchcraft"):
+        raise HTTPException(400, "Paused for a possible response card: no actions until it is resolved")
 
 
 @router.post("/games/{game_id}/tm/engagement")
@@ -2362,7 +2370,8 @@ def tm_engagement(
     pass or play a card in a window, intercept, avoid battle, withdraw...
     The moderator may answer for the player named in ``faction`` and may close it."""
     from ..games.tm import engagement as tm_eng
-    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.engagement_db import Paused
+    from ..games.tm.windows import public as _public, question
     game = _tm_participant(db, game_id, current_user)
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
@@ -2370,14 +2379,22 @@ def tm_engagement(
     player = (faction or "").strip().lower() or None
     if body.action not in ("close", "resume"):         # resume: a sequence stopped on a garrison nobody plays
         st = tm_eng.state(game.game_variables or {}) or {}
+        _tm_held_card(game)
+        if body.q and body.q != question(st):
+            # sent twice, or late: the sequence asks something else by now
+            raise HTTPException(409, "That question has been answered already: look at what is asked now")
         if not player:
             mine = [f for f in (st.get("waiting") or []) if f in owned]
             player = mine[0] if mine else None
         if not player or (player not in owned and not mod):
             raise HTTPException(403, "You do not answer for that power")
     try:
-        st = tm_eng.answer(_EngPort(db, game, current_user.id, current_user.display_name), player, body.action,
-                           body.data or {}, by_moderator=mod)
+        st = deck_engine.tm_play_window_card(db, game, {"call": "engagement", "player": player, "action": body.action,
+                                                        "data": body.data or {}, "mod": mod},
+                                             current_user.id, current_user.display_name)
+    except Paused:                                      # the card played waits for a possible Witchcraft
+        db.commit()
+        return {"engagement": _public(tm_eng.state(game.game_variables or {})), "paused": True}
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     if body.action == "on" and st.get("step") == "done" and (body.data or {}).get("to"):
@@ -2391,7 +2408,6 @@ def tm_engagement(
             raise
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
-    from ..games.tm.windows import public as _public
     return {"engagement": _public(st)}
 
 
@@ -2725,9 +2741,9 @@ def last_roll(
 
 class _TmAssaultIn(BaseModel):
     space: str
-    picks: list = []
+    picks: Picks = []
     card: Optional[str] = None       # TM-052 (second option) or TM-055: an immediate assault
-    dismount: dict = {}              # {power: n}: cavalry of the formation dismounted first (15.1 step 3)
+    dismount: Counts = {}            # {power: n}: cavalry of the formation dismounted first (15.1 step 3)
 
 
 @router.post("/games/{game_id}/tm/assault")
@@ -2740,7 +2756,7 @@ def tm_assault(
     The requirements are checked one by one; most only warn for now."""
     from ..games.tm import assault as tm_assault_rules
     from ..games.tm import engagement as tm_eng
-    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.engagement_db import DbPort as _EngPort, Paused
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
     if not body.card:                     # an immediate assault is one of the cards the moment is for
@@ -2760,6 +2776,7 @@ def tm_assault(
             raise HTTPException(403, "You do not assault for that power")
     if tm_eng.state(game.game_variables or {}):
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
+    _tm_held_card(game)
     if not body.card:
         _tm_require_cp(db, game, current_user, player, "assault", _tm_map_cp(game, player, "assault"), units=tm_eng.land_unit_powers(body.picks))
     picks = list(body.picks)
@@ -2787,8 +2804,16 @@ def tm_assault(
                 deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
                                  "tm_dismount", dict(res, why="assault"))
     try:
-        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, picks,
-                                    player, card=body.card, enforce=_tm_enforced(game, current_user))
+        if body.card:
+            st = deck_engine.tm_play_window_card(db, game, {
+                "call": "assault", "space": body.space, "picks": picks, "player": player, "card": body.card,
+                "enforce": _tm_enforced(game, current_user)}, current_user.id, current_user.display_name)
+        else:
+            st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, picks,
+                                        player, enforce=_tm_enforced(game, current_user))
+    except Paused:                                      # the card played waits for a possible Witchcraft
+        db.commit()
+        return {"engagement": None, "paused": True}
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
@@ -2798,13 +2823,6 @@ def tm_assault(
                                 cp=_tm_map_cp(game, player, "assault"),
                                 morisco="morisco" in tm_eng.mover_powers(picks),
                                 guanche="guanche" in tm_eng.land_unit_powers(picks), note=body.space)
-    elif body.card == "TM-095":
-        # Treachery! is an event played in its player's impulse (the response cards are not)
-        by = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
-        by_pl = next((p for p in game.players if p.faction == by and p.status == "confirmed"), None)
-        card = db.query(castle_models.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-095").first()
-        if by_pl is not None and card is not None:
-            deck_engine.tm_impulse_note(db, game, by_pl, "event", current_user.id, current_user.display_name, card=card, cp=0)
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"engagement": _public(st)}
@@ -3163,7 +3181,7 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
 
 
 class _TmPlagueIn(BaseModel):
-    losses: list = []                 # [{cls, n}]: the units lost to the Plague
+    losses: Picks = []                # [{cls, n}]: the units lost to the Plague
 
 
 @router.post("/games/{game_id}/tm/plague")
@@ -4804,7 +4822,7 @@ def tm_passage(game_id: int, body: _TmPassageIn, faction: Optional[str] = Query(
 
 class _TmEventIn(BaseModel):
     action: str = "answer"            # answer | skip (resolve it by hand)
-    answers: dict = {}
+    answers: Choices = {}
 
 
 # ── The moderator's way out of a stuck pending state ─────────────────────────
@@ -5738,8 +5756,8 @@ class _TmSpringIn(BaseModel):
     by_hand: bool = False
     war_prep: bool = False
     wp_key: Optional[str] = None
-    plans: list = []
-    losses: dict = {}                 # {power: [{cls, n}]}: the units lost to the Plague (13.1)
+    plans: Plans = []
+    losses: Losses = {}               # {power: [{cls, n}]}: the units lost to the Plague (13.1)
 
 
 @router.get("/games/{game_id}/tm/spring")
