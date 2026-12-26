@@ -1689,8 +1689,7 @@ def tm_resources_assign(
     if not _tm_res_may(game, current_user, it):
         raise HTTPException(403, "That choice is not yours")
     try:
-        res = deck_engine.tm_resources_assign(db, game, data.key, data.assign, current_user.id, current_user.display_name,
-                                              by_hand=acting.is_moderator(game, current_user.id))
+        res = deck_engine.tm_resources_assign(db, game, data.key, data.assign, current_user.id, current_user.display_name)
     except ValueError as e:
         raise HTTPException(400, str(e))
     db.commit()

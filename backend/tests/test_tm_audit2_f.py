@@ -311,7 +311,7 @@ def test_ruld1_squadrons_alone_leave_nothing_to_choose_and_the_moderator_may_do_
     t.call("spain", "POST", "/tm/resources/roll", {"key": "plague:spain"})
     assert any(m.get("type") == "plague" for m in t.gv["tm_markers"])            # RULD-2: not before every player's losses
     assert t.call("spain", "POST", "/tm/resources/assign", {"key": "plague:spain", "assign": {}}).status_code == 400
-    assert t.call("moderator", "POST", "/tm/resources/assign", {"key": "plague:spain", "assign": {}}).status_code == 200
+    assert t.call("moderator", "POST", "/tm/resources/by-hand", {"key": "plague:spain"}).status_code == 200
     assert not any(m.get("type") == "plague" for m in t.gv["tm_markers"])
 
 

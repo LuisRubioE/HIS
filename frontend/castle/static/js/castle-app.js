@@ -1156,16 +1156,16 @@ function _tmResSummary(d, names) {
 function _tmFleetForm(f, i) {
   const out = [];
   const sel = (attr, opts) => `<select ${attr} style="width:auto;padding:.1rem .3rem">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`;
-  if (f.pilot) out.push('<div class="text-muted">Experienced Pilot: no Navigation Check this turn, whatever the lines below say.</div>');
+  const free = 'no check: Experienced Pilot';
   (f.naos || []).forEach(n => {
     const opts = (n.settlements || []).map(t => [`settlement:${t.id}`, `to ${t.name} (no check)`]);
     if (n.ashore) opts.push(['keep', 'stays in the settlement']);
-    opts.push(['built', `to the Built Naos box (Navigation +2${n.loot ? '; its resources to the Warehouse, the Nao to the Turn Track' : ''})`]);
-    if (!n.ashore) opts.push(['stay', n.no_check ? 'stay at sea (no check: Overseas Voyages this turn)' : 'stay at sea (Navigation; +1 if two or more of yours stay in the zone)']);
+    opts.push(['built', `to the Built Naos box (${f.pilot ? free : 'Navigation +2'}${n.loot ? '; its resources to the Warehouse, the Nao to the Turn Track' : ''})`]);
+    if (!n.ashore) opts.push(['stay', n.no_check ? 'stay at sea (no check: Overseas Voyages this turn)' : f.pilot ? `stay at sea (${free})` : 'stay at sea (Navigation; +1 if two or more of yours stay in the zone)']);
     out.push(`<div><img src="/castle/static/img/tm/${esc(n.id)}.webp" alt="" style="height:1.5rem;vertical-align:middle"> <strong>${esc(n.name)}</strong> in ${esc(n.zone_name)}${n.damaged ? ' (damaged)' : ''}${n.loot ? ' with loot' : ''}: ${sel(`data-fln="${i}" data-id="${esc(n.id)}"`, opts)}</div>`);
   });
   (f.escorts || []).forEach(e => {
-    const opts = [['stay', 'stays in the Ocean Zone']].concat((e.home || []).map(h => [`home:${h.id}`, `tries ${h.name} (Navigation +3: damaged stays, sunk is lost)`]));
+    const opts = [['stay', 'stays in the Ocean Zone']].concat((e.home || []).map(h => [`home:${h.id}`, f.pilot ? `to ${h.name} (${free})` : `tries ${h.name} (Navigation +3: damaged stays, sunk is lost)`]));
     out.push(`<div>🛡 ${esc(e.name)} escorting in ${esc(e.zone_name)}: ${sel(`data-fle="${i}" data-ref="${esc(e.ref)}"`, opts)}</div>`);
   });
   (f.fleets || []).forEach(s => {

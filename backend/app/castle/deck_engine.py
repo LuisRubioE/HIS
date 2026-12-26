@@ -3254,11 +3254,10 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
 
 
 def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: dict,
-                        uid: Optional[int], uname: str, by_hand: bool = False) -> dict:
+                        uid: Optional[int], uname: str) -> dict:
     """The owner with a fortress in the zone places the results (18.8); the
     Muslim player chooses for a blocked caravan on 9 or more; the units lost to the
-    Plague, {space: {class: n}} (18.5: by_hand, with none given, the moderator has
-    taken them off the map), and the militia that disband."""
+    Plague, {space: {class: n}} (18.5), and the militia that disband."""
     turn = game.current_turn or 1
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
@@ -3270,8 +3269,7 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
     if key.startswith("plague:"):
         res = {k: v for k, v in p.items() if k not in ("left", "colonies")}
         res["confirmed"] = True
-        if assign or not by_hand:
-            res["spaces"] = _tm_plague_losses(db, game, key.split(":", 1)[1], res, assign or {})
+        res["spaces"] = _tm_plague_losses(db, game, key.split(":", 1)[1], res, assign or {})
         st["pending"].pop(key, None)
         st["done"][key] = res
         _tm_res_save(db, game, st)
