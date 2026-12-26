@@ -284,22 +284,30 @@ async function checkPanels(page, code, who) {
 // TM: what is chosen in a form and not sent survives the page being drawn again, while it is still
 // offered (audit, 26 Dec 2026). A form of its own, in the section the Spring uses, drawn twice.
 async function checkTmFormsSurvive(page) {
-  const r = await page.evaluate(async () => {
+  // null: the page drew the section itself meanwhile (a refresh of its own), so the try says nothing
+  const once = () => page.evaluate(async () => {
     const sec = document.getElementById('tm-spring-section'), was = sec.innerHTML;
     const draw = (opts, max = 9) => { sec.innerHTML = `<select class="e2e-to">${opts.map(o => `<option value="${o}">${o}</option>`).join('')}</select>
       <input type="checkbox" class="e2e-box" value="x"> <input type="radio" name="e2e-r" value="a" checked><input type="radio" name="e2e-r" value="b"> <input type="number" class="e2e-n" value="0" max="${max}">`; };
     const q = (s) => sec.querySelector(s), tick = () => new Promise(f => setTimeout(f, 50));
     const put = (x, k, v) => { x[k] = v; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); };
+    const mine = () => !!q('.e2e-to');
     const read = () => [q('.e2e-to').value, q('.e2e-box').checked, q('[name="e2e-r"]:checked').value, q('.e2e-n').value];
     draw(['arevalo', 'toledo', 'zamora']); await tick();
+    if (!mine()) return null;
     put(q('.e2e-to'), 'value', 'toledo'); put(q('.e2e-box'), 'checked', true); put(q('[value="b"]'), 'checked', true); put(q('.e2e-n'), 'value', '4');
     draw(['arevalo', 'toledo', 'zamora']); await tick();
+    if (!mine()) return null;
     const kept = read();
     draw(['arevalo', 'zamora'], 3); await tick();          // no longer offered: not put back
+    if (!mine()) return null;
     const gone = read();
     sec.innerHTML = was;
     return { kept, gone };
   });
+  let r = null;
+  for (let i = 0; i < 5 && !r; i++) { r = await once(); if (!r) await page.waitForTimeout(500); }
+  assert.ok(r, 'TM: the section stays still long enough to try');
   assert.deepEqual(r.kept, ['toledo', true, 'b', '4'], 'TM: a half-filled form survives a redraw');
   assert.deepEqual(r.gone, ['arevalo', true, 'b', '0'], 'TM: only what is still offered comes back');
 }
