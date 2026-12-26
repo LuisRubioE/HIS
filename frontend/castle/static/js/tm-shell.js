@@ -154,10 +154,10 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 let obs = [];
-const sizeVar = (el, name) => {
+const sizeVar = (el, name, when = () => true) => {
   if (!el || typeof ResizeObserver === 'undefined') return;
   const o = new ResizeObserver(() => document.documentElement.style.setProperty(name,
-    `${el.hidden || !el.offsetParent ? 0 : Math.ceil(el.getBoundingClientRect().height)}px`));
+    `${el.hidden || !when() ? 0 : Math.ceil(el.getBoundingClientRect().height)}px`));
   o.observe(el); obs.push(o);
 };
 
@@ -229,6 +229,7 @@ export function applyTmShell(game) {
     now.appendChild(n);
   }
   move(center, jour);
+  move(document.getElementById('mod-clocks'), shell.querySelector('.tm-side-table'));
   // the players' table and the game's facts, folded at the foot of the side column
   const more = document.createElement('details');
   more.className = 'tm-shell-more';
@@ -260,7 +261,7 @@ export function applyTmShell(game) {
   shellSheet(null);
   try { document.body.classList.toggle('tm-hand-folded', localStorage.getItem(FOLD_KEY) === '1'); } catch (_) { /* private mode */ }
   // the map takes the height that the bar, the boards' row and the hand leave it (castle.css)
-  sizeVar(hand, '--tm-hand-h');
+  sizeVar(hand, '--tm-hand-h', () => hand.classList.contains('is-dock'));
   if (typeof ResizeObserver !== 'undefined') {
     const top = () => document.documentElement.style.setProperty('--tm-top', `${Math.round(shell.getBoundingClientRect().top + window.scrollY)}px`);
     const o = new ResizeObserver(top); o.observe(document.body); if (gh) o.observe(gh); obs.push(o); top();
@@ -352,7 +353,7 @@ export function renderTmPills(game, { who = [], vp = null, me = null, onVp = nul
         title="${esc(LABEL[f])}${user ? ` · ${esc(user)}` : ''}${now ? ' · acting now' : ''}${passed ? ' · passed' : ''}">
       <span class="tm-pill-dot"></span><span class="tm-pill-who"><span class="tm-pill-name">${esc(LABEL[f])}</span>${user ? `<span class="tm-pill-user">${esc(user)}</span>` : ''}</span>
       ${v != null ? `<button type="button" class="tm-pill-vp" data-vp="${f}" title="${esc(LABEL[f])}: ${esc(cfg.vpTitle)}">${v}</button>` : ''}
-      <span class="tm-pill-cards" title="Cards in hand">${cards} 🂠</span>${nres ? `<span class="tm-pill-res" title="Resources in hand: ${esc(resTitle)}">${nres} 💰</span>` : ''}${
+      <span class="tm-pill-cards" title="Cards in hand">${cards} 🂠</span>${nres ? `<span class="tm-pill-res" title="Resources in hand: ${esc(resTitle)}">${cfg === GAMES.tm ? Object.entries(res).filter(([, n]) => n).map(([k, n]) => `${n}<img src="/castle/static/img/tm/marker_resource_${k === 'caravan' ? 'caravan' : 'naval'}.webp" alt="${k}">`).join(' ') : `${nres} 💰`}</span>` : ''}${
       extra && extra[f] ? `<span class="tm-pill-extra" title="${esc(extra[f].title || '')}">${esc(extra[f].text)}</span>` : ''}</span>`;
   }).join('');
   box.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => onVp && onVp(b.dataset.vp)));

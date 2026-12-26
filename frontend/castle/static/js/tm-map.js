@@ -396,7 +396,7 @@ function naoLoot(nid) {
 // up, on his settlements and caravans and in his Warehouse; the others face down.
 // The moderator and the observers see them all face down. The server decides
 // (GET tm/colonies/faces); the pictures are the printed counters (img/tm-res).
-function resFace(r) {
+export function resFace(r) {
   const n = String(r.name || '');
   let m;
   if ((m = /^\+?\s*(\d)\s*VP$/i.exec(n)) && (m[1] === '1' || m[1] === '2')) return 'vp' + m[1];
@@ -1386,6 +1386,26 @@ async function finishMove(to) {
     _moveBusy = false;
   }
 }
+
+// The journal told on the map (tm-replay.js): the places to light up, and the names it looks for
+export function tmSpot(ids) {
+  if (!S || !S.ctrl) return;
+  if (_actPick) stopActPick(true);
+  if (_moving) { _moving = null; renderPanel(); }
+  S.ctrl.targets(ids || []);
+}
+export function tmSpotLow(ids) {      // most of them in the lower half of what is in sight
+  const [, y, , h] = (S?.ctrl?.root.getAttribute('viewBox') || '0 0 1 1').split(/\s+/).map(Number);
+  const ps = ids.map(i => S.ctrl.place(i)).filter(Boolean);
+  return ps.length > 0 && ps.filter(p => p.y > y + h * 0.52).length * 2 >= ps.length;
+}
+export function tmSpotHost() { return S && _tab === 'map' ? document.getElementById('tm-board-canvas') : null; }
+let _spotNames = null;
+export function tmSpotPlaces() {
+  if (!_spotNames && S) _spotNames = [...S.def.spaces, ...S.def.seas, ...(S.def.settlements || [])].map(p => ({ id: p.id, name: p.name }));
+  return _spotNames || [];
+}
+const picking = () => document.dispatchEvent(new Event('tm:pick'));      // a choice on the map begins: the telling makes room
 
 // ── The place under the pointer: whose it is, who is there and, while a move or an action is
 // being chosen, what going there costs and whether it fights (25 Dec 2026).
@@ -4243,8 +4263,36 @@ function myImpulseOpen() {
   const last = (st.log || []).filter(e => e.kind !== 'response').slice(-1)[0];
   return !!(last && last.player === me && !last.done && !['pass', 'headline_end', 'skipped'].includes(last.kind));
 }
+// The picture of an action: the game's own counter (the owner, 25 Dec 2026: no invented icon where the
+// game has its marker); a sign only for what has none (an assault, a marriage…). null: none.
+function counterSrc(key) {
+  const p = MAIN_POWER[S.ctx.faction()]; if (!p) return null;
+  const own = Object.keys(S.def.powers).filter(x => S.def.powers[x].player === S.def.powers[p]?.player);
+  const unit = (u, face) => {
+    for (const x of [p === 'spain' ? 'castile' : p, p, ...own]) {
+      const c = Object.entries(S.def.catalog).find(([, v]) => v.power === x && v.unit === u && v.faces.some(f => f.v === 1 && (!face || f.face === face)));
+      if (c) return S.ctrl.artOf({ kind: 'unit', ctype: c[0], v: 1, face })?.src;
+    }
+    return null;
+  };
+  switch (key) {
+    case 'move': case 'regular': return unit('inf', 'R');
+    case 'militia': return unit('inf', 'M');
+    case 'cavalry': return unit('cav');
+    case 'artillery': return unit('art');
+    case 'guanche': return S.ctrl.artOf({ kind: 'unit', ctype: 'guanche.reg.1', v: 1 })?.src || null;
+    case 'naval_move': case 'squadron': case 'escort': case 'send_escort': return unit('ns', 'S');
+    case 'corsair': return unit('ns', 'C');
+    case 'nao': { const n = S.def.naos.find(x => own.includes(x.power) && !NAMED_NAOS[x.id]); return n ? S.ctrl.artOf({ kind: 'nao', id: n.id })?.src : null; }
+    case 'fortress_main': case 'fortress_settlement': return S.ctrl.artOf({ kind: 'status', type: 'fortress' })?.src;
+    case 'unrest': return S.ctrl.artOf({ kind: 'status', type: 'unrest' })?.src;
+    case 'control': return S.ctrl.artOf({ kind: 'control', power: p, shape: 'hex' })?.src;
+    case 'influence': return S.ctrl.artOf({ kind: 'piece', type: `infl_papacy_${S.ctx.faction()}` })?.src;
+    default: return null;
+  }
+}
 const RADIAL_SHORT = { regular: ['⚔', 'Regular'], militia: ['🛡', 'Militia'], cavalry: ['🐎', 'Cavalry'], artillery: ['💥', 'Artillery'],
-  squadron: ['⚓', 'Squadron'], corsair: ['🏴', 'Corsair'], escort: ['⚓', 'Escort'], nao: ['⛵', 'Nao'], guanche: ['⚔', 'Guanche'],
+  squadron: ['⚓', 'Squadron'], corsair: ['🏴', 'Corsair'], escort: ['⚓', 'Escort'], nao: ['⚓', 'Nao'], guanche: ['⚔', 'Guanche'],
   fortress_main: ['🏰', 'Fortress'], fortress_settlement: ['🏰', 'Fortress'], control: ['⚑', 'Control'], unrest: ['✋', 'Unrest'] };
 // the segments for one place: [{icon, label, sub, off (why not), go()}]
 function radialItems(id, m) {
@@ -4252,12 +4300,12 @@ function radialItems(id, m) {
   const row = (k) => m.actions.find(a => a.key === k);
   const over = (cp) => cp != null && cp > left ? `needs ${cp} CP, ${left} left` : null;
   const land = movablePicks(id, 'land'), naval = movablePicks(id, 'naval');
-  if (land.length) out.push({ icon: '➜', label: 'Move', sub: 'troops', go: () => startMove(id, land, 'land') });
-  if (naval.length) out.push({ icon: '⛵', label: 'Move', sub: 'ships', go: () => startMove(id, naval, 'naval') });
+  if (land.length) out.push({ icon: '➜', img: counterSrc('move'), label: 'Move', sub: 'troops', go: () => startMove(id, land, 'land') });
+  if (naval.length) out.push({ icon: '⚓', img: counterSrc('naval_move'), label: 'Move', sub: 'ships', go: () => startMove(id, naval, 'naval') });
   m.actions.filter(a => a.server && RADIAL_SHORT[a.key]).forEach(a => (a.choices || []).filter(o => o.value === id).forEach(o => {
     const [icon, label] = RADIAL_SHORT[a.key];
     const cp = o.cp ?? a.cost, tag = (/\(([^)]*)\)\s*$/.exec(o.label || '') || [])[1];
-    out.push({ icon, label, sub: `${cp ?? '?'} CP${tag && !/CP|strategic|settlement/.test(tag) ? ` · ${tag}` : ''}`, title: `${a.label}: ${o.label}`,
+    out.push({ icon, img: counterSrc(a.key), label, sub: `${cp ?? '?'} CP${tag && !/CP|strategic|settlement/.test(tag) ? ` · ${tag}` : ''}`, title: `${a.label}: ${o.label}`,
       off: a.why_not || o.full || over(cp), go: () => radialAction(a.key, o.value, `${a.label}: ${o.label}`) });
   }));
   const asl = row('assault');
@@ -4338,6 +4386,7 @@ function springDest(id, ev) {
   return true;
 }
 function startMove(id, picks, what) {
+  picking();
   _moving = { from: id, picks };
   S.place = id; renderPanel();
   const t = `Now click where the ${what === 'naval' ? 'ships go' : 'troops go'} on the map (or untick what stays in the panel). CASTLE counts the CP when they move.`;
@@ -4384,6 +4433,7 @@ function actPickPlaces(key) {
 // a place the map draws (a counter may be in a box off the map)
 const P_OK = (id) => !!S.ctrl?.place(id);
 function startActPick(key) {
+  picking();
   const got = actPickPlaces(key);
   if (!got) return;
   const ids = Object.keys(got.places);
@@ -4489,7 +4539,7 @@ function showRing(id, ev, items, note) {
         return `<g class="tm-radial-seg${x.off ? ' off' : ''}${i % 2 ? ' alt' : ''}" data-i="${i}" role="menuitem" tabindex="${x.off ? -1 : 0}" aria-disabled="${!!x.off}">
           <title>${ESC((x.title || `${x.label} ${x.sub || ''}`) + (x.off ? ` (${x.off})` : ''))}</title>
           <path d="${seg(i)}"/>
-          <text x="${lx}" y="${ly - 8}" class="tm-radial-ic">${x.icon}</text>
+          ${x.img ? `<image href="${x.img}" x="${lx - 15}" y="${ly - 25}" width="30" height="20" preserveAspectRatio="xMidYMid meet"/>` : `<text x="${lx}" y="${ly - 8}" class="tm-radial-ic">${x.icon}</text>`}
           <text x="${lx}" y="${ly + 3}" class="tm-radial-lb">${ESC(x.label)}</text>
           ${x.sub ? `<text x="${lx}" y="${ly + 12}" class="tm-radial-sb">${ESC(x.sub.length > 14 ? x.sub.slice(0, 13) + '…' : x.sub)}</text>` : ''}</g>`;
       }).join('')}
@@ -4562,7 +4612,7 @@ function menuHtml(last, used, total) {
     ok: !a.why_not && can(a) && (a.server || a.dialog), why: a.why_not || (can(a) ? a.how : 'Not enough CP left') || '' }));
   if (_menuSel._open && !rows.some(r => r.key === _menuSel._open && r.ok)) _menuSel._open = null;
   const btn = (r) => `<button type="button" class="tm-ab${_menuSel._open === r.key ? ' is-on' : ''}" data-ab="${r.key}" aria-pressed="${_menuSel._open === r.key}" title="${ESC(r.label)}${r.hint ? `: ${ESC(r.hint)}` : ''}">
-      <span class="tm-ab-i" aria-hidden="true">${r.short[0]}</span><span class="tm-ab-l">${ESC(r.short[1])}</span><span class="tm-ab-c">${ESC(r.cost)}</span></button>`;
+      <span class="tm-ab-i" aria-hidden="true">${counterSrc(r.key) ? `<img src="${counterSrc(r.key)}" alt="">` : r.short[0]}</span><span class="tm-ab-l">${ESC(r.short[1])}</span><span class="tm-ab-c">${ESC(r.cost)}</span></button>`;
   // the action chosen: click a place lit up on the map, or take it from the list
   const open = (r) => {
     const a = r.a, picking = _actPick && _actPick.key === r.key;
@@ -4588,8 +4638,8 @@ function menuHtml(last, used, total) {
     <span class="error-msg" id="tm-act-err">${ESC(_menu.err || '')}</span>`;
 }
 // the short names and icons of the actions, and how they are grouped
-const ACT_SHORT = { naval_move: ['⛵', 'Ships'], send_escort: ['⚓', 'Send escort'], regular: ['⚔', 'Regular'], militia: ['🛡', 'Militia'], cavalry: ['🐎', 'Cavalry'],
-  artillery: ['💥', 'Artillery'], guanche: ['⚔', 'Guanche'], squadron: ['⚓', 'Squadron'], corsair: ['🏴', 'Corsair'], escort: ['⚓', 'Escort'], nao: ['⛵', 'Nao'],
+const ACT_SHORT = { naval_move: ['⚓', 'Ships'], send_escort: ['⚓', 'Send escort'], regular: ['⚔', 'Regular'], militia: ['🛡', 'Militia'], cavalry: ['🐎', 'Cavalry'],
+  artillery: ['💥', 'Artillery'], guanche: ['⚔', 'Guanche'], squadron: ['⚓', 'Squadron'], corsair: ['🏴', 'Corsair'], escort: ['⚓', 'Escort'], nao: ['⚓', 'Nao'],
   fortress_main: ['🏰', 'Fortress'], fortress_settlement: ['🏰', 'Fortress (settlement)'], assault: ['🪜', 'Assault'], foreign_war: ['⚔', 'Foreign war'], piracy: ['☠', 'Piracy'],
   control: ['⚑', 'Control'], unrest: ['✋', 'Remove unrest'], influence: ['🤝', 'Influence'], marriage: ['💍', 'Marriage'], consolidate: ['👑', 'Consolidate power'], north_sea: ['🌊', 'North Sea Trade'] };
 const ACT_GROUPS = [['Move', ['move', 'naval_move', 'send_escort']], ['Recruit', ['militia', 'regular', 'cavalry', 'artillery', 'guanche']],
@@ -4799,6 +4849,7 @@ function evPlaces(f) {
 }
 function evOnMap(f) { const n = (f.options || []).length; return n > 1 && Object.values(evPlaces(f)).flat().length >= n * 0.6; }
 function startEvPick(form, key) {
+  picking();
   const box = document.getElementById('tm-event'), f = form.fields.find(x => x.key === key);
   if (!box || !f) return;
   closeRadial(); if (_moving) { _moving = null; renderPanel(); }

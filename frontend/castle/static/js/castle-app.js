@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw } from './castle-api.js?v=137';
-import { renderTmMap, tmBusy, tmNasridOptional, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=178';
+import { renderTmMap, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard } from './tm-map.js?v=178';
 import { renderIeMap, ieBusy } from './ie-map.js?v=34';
 import { renderIeImpulse } from './ie-impulse.js?v=18';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=14';
@@ -16,7 +16,8 @@ window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-boa
 import { renderTmDice } from './tm-dice.js?v=5';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=5';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=13';
-import { renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=7';
+import { setReplay } from './tm-replay.js?v=1';
+import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines } from './tm-journal.js?v=7';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
@@ -1079,7 +1080,7 @@ function _tmFleetForm(f, i) {
     const opts = (n.settlements || []).map(t => [`settlement:${t.id}`, `to ${t.name} (no check)`]);
     opts.push(['built', `to the Built Naos box (Navigation +2${n.loot ? '; its resources to the Warehouse, the Nao to the Turn Track' : ''})`]);
     opts.push(['stay', n.no_check ? 'stay at sea (no check: Overseas Voyages this turn)' : 'stay at sea (Navigation; +1 if two or more of yours stay in the zone)']);
-    out.push(`<div>⛵ <strong>${esc(n.name)}</strong> in ${esc(n.zone_name)}${n.damaged ? ' (damaged)' : ''}${n.loot ? ' with loot' : ''}: ${sel(`data-fln="${i}" data-id="${esc(n.id)}"`, opts)}</div>`);
+    out.push(`<div><img src="/castle/static/img/tm/${esc(n.id)}.webp" alt="" style="height:1.5rem;vertical-align:middle"> <strong>${esc(n.name)}</strong> in ${esc(n.zone_name)}${n.damaged ? ' (damaged)' : ''}${n.loot ? ' with loot' : ''}: ${sel(`data-fln="${i}" data-id="${esc(n.id)}"`, opts)}</div>`);
   });
   (f.escorts || []).forEach(e => {
     const opts = [['stay', 'stays in the Ocean Zone']].concat((e.home || []).map(h => [`home:${h.id}`, `tries ${h.name} (Navigation +3: damaged stays, sunk is lost)`]));
@@ -1700,6 +1701,7 @@ async function _tmImpulseStrip(game, bar) {
     strip.innerHTML = ' <button type="button" class="btn-ghost btn-sm tm-only-narrow" data-end>End impulse</button>';
     strip.querySelector('[data-end]').addEventListener('click', () => _tmEndImpulse(game));
   }
+  bar.querySelectorAll('.tm-imp-strip').forEach(x => x.remove());        // two renders at once: one strip
   bar.appendChild(strip);
 }
 
@@ -7206,9 +7208,9 @@ function _tmHandDock(cards, game) {
       // the printed card: TM's (img/tm-cards), IE's (img/ie-cards, ie-shell.js ieCardPic). The hand
       // is the viewer's own: the server sends no other player's cards.
       const pic = /^TM-\d+$/.test(nid) && +nid.slice(3) <= TM_CARD_PICS ? `/castle/static/img/tm-cards/${nid}.webp` : ieCardPic(nid);
-      t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${pic ? '' : { naval: '<span class="tm-dock-ico" aria-hidden="true">⛵</span>', caravan: '<span class="tm-dock-ico" aria-hidden="true">🐪</span>', treasure: '<span class="tm-dock-ico" aria-hidden="true">💰</span>' }[c.card_type] || ''}${esc(c.name)}</span></span>
+      t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${pic ? '' : _resPic(c)}${esc(c.name)}</span></span>
         <span class="tm-dock-name">${esc(c.name)}</span><span class="tm-dock-kind">${esc(_tmDockKind(c))}</span>`;
-      const im = t.querySelector('img');
+      const im = t.querySelector('.tm-dock-face > img');
       if (im) { t.classList.add('has-pic'); im.addEventListener('error', () => { im.remove(); t.classList.remove('has-pic'); }); }
       t.addEventListener('click', (e) => { e.stopPropagation(); _tmDockOpen(_tmDockSel === id ? null : id); });
       grp.appendChild(t);
@@ -10293,6 +10295,22 @@ function renderLog(entries) {
 // open and the earlier ones folded (tm-journal.js; docs/CASTLE_FASE2_DISENO.md 52).
 // The lines, the marks of what is new and the card images are the journal's own.
 // IE has the same journal (ie-journal.js: its levels and its phases and impulses).
+// what the others did, told on the map one impulse at a time (tm-replay.js)
+// a resource in the hand: its own printed counter, by its face (tm-map.js resFace), else its back
+function _resPic(c) {
+  if (!['naval', 'caravan', 'treasure'].includes(c.card_type) || !/^TM-/.test(c.card_natural_id || '')) return '';
+  const f = tmResFace(c);
+  return `<img class="tm-dock-res" src="/castle/static/img/${f ? `tm-res/${f}.png?v=2` : `tm/marker_resource_${c.card_type === 'caravan' ? 'caravan' : 'naval'}.webp`}" alt="">`;
+}
+function _tmReplay(entries, isNew, struck) {
+  const host = tmSpotHost();
+  if (!host || !entries.length) return;
+  setReplay({
+    gameId: currentGameId, entries, isNew, isStruck: seq => struck.has(seq), lineHtml: formatLogEntry, host,
+    summary: g => tmImpulseSummary(g, _tmTagCardsInLog), me: isObserver || activeFaction === 'moderator' ? null : activeFaction,
+    label: { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }, low: tmSpotLow, color: { muslim: '#2e7d32', portugal: '#8e1f4f', spain: '#c9a227', france: '#1565c0' }, places: tmSpotPlaces(), show: tmSpot,
+  });
+}
 function _tmJournal(logDiv, entries, allDesc, buildEl) {
   const gid = currentGameId;
   const struck = _undoneSeqs(entries);
@@ -10311,6 +10329,7 @@ function _tmJournal(logDiv, entries, allDesc, buildEl) {
       tagCard: (e, html) => (ie ? ieTagCard(e, html) : _tmTagCardsInLog(e, html)), onLevel: draw, ...(ie ? { scheme: IE_JOURNAL } : {}),
     });
   };
+  if (!ie) _tmReplay(oldestFirst, isNew, struck);
   draw();
   if (allDesc.length) {
     const expandBtn = el('button', 'btn-ghost btn-sm log-expand-btn');

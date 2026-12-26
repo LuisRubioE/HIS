@@ -231,71 +231,36 @@
         });
         // land units fan up and to the right from the space's corner
         const bx = p.kind === 'space' ? p.x + p.r * 0.35 : p.x, by0 = p.kind === 'space' ? p.y - p.r * 0.55 : p.y;
-        const step = land.length > 8 ? 9 : 13;
+        const big = (x, y) => svg('g', { class: 'tm-units', style: `transform-origin:${x}px ${y}px` }, g);
+        const step = land.length > 8 ? 9 : 13, lg = land.some(m => m.kind !== 'piece') ? big(bx, by0) : g;      // the VP markers and the tracks' pieces have their printed boxes: their own size
         land.forEach((m, i) => {
           const a = artOf(def, m); if (!a) return;
-          art({ href: a.src, x: bx + i * step - a.w / 2, y: by0 - i * step - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr', 'data-u': m.kind === 'unit' || m.kind === 'leader' ? 1 : null }, g);
+          art({ href: a.src, x: bx + i * step - a.w / 2, y: by0 - i * step - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, lg);
         });
         // ships fan down and to the left
+        const sx = p.kind === 'space' ? p.x - p.r * 0.9 : p.x - 40, sy = p.kind === 'space' ? p.y + p.r * 0.6 : p.y + 70;
+        const sg = ships.length ? big(sx, sy) : null;
         ships.forEach((m, i) => {
           const a = artOf(def, m); if (!a) return;
-          const sx = p.kind === 'space' ? p.x - p.r * 0.9 : p.x - 40, sy = p.kind === 'space' ? p.y + p.r * 0.6 : p.y + 70;
-          art({ href: a.src, x: sx - i * 12 - a.w / 2, y: sy + i * 10 - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr', 'data-u': 1 }, g);
+          art({ href: a.src, x: sx - i * 12 - a.w / 2, y: sy + i * 10 - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, sg);
           // 9.2: a squadron on loan keeps its counter and carries the receiver's small Loaned marker
           const loan = m.lent_to && (def.pieces || {})['loan_' + m.lent_to];
-          if (loan) art({ href: ART + loan.img, x: sx - i * 12 - 22, y: sy + i * 10 - a.h / 2 - 24, width: 44, height: 44, class: 'tm-ctr tm-loan', 'data-u': 1 }, g);
+          if (loan) art({ href: ART + loan.img, x: sx - i * 12 - 22, y: sy + i * 10 - a.h / 2 - 24, width: 44, height: 44, class: 'tm-ctr tm-loan' }, sg);
         });
-        plates(g, p, land, ships);
         const n = land.length + ships.length;
         name(g, `${p.name}: ${n} counter${n === 1 ? '' : 's'}`);
       });
     }
-    // From afar a counter is 14 pixels wide and its number cannot be read: one plate per power
-    // says instead how many units it has there, a star for its leaders, an anchor for its ships
-    // (25 Dec 2026, after the Twilight Struggle page: a map that reads at a glance).
-    function plates(g, p, land, ships) {
-      const by = {};
-      const of = (pw) => (by[pw] = by[pw] || { pw, n: 0, l: 0, s: 0 });
-      land.forEach(m => {
-        if (m.kind === 'unit') of(def.catalog[m.ctype]?.power).n += Number(m.v) || 1;
-        else if (m.kind === 'leader') of(def.leaders.find(l => l.id === m.id)?.power).l++;
-      });
-      ships.forEach(m => { of(m.kind === 'nao' ? def.naos.find(n => n.id === m.id)?.power : def.catalog[m.ctype]?.power).s++; });
-      const all = Object.values(by).filter(x => x.n || x.l || x.s).sort((a, b) => b.n - a.n);
-      if (!all.length) return;
-      const x0 = p.kind === 'space' ? p.x + p.r * 0.35 : p.x, y0 = p.kind === 'space' ? p.y - p.r * 0.45 : p.y;
-      const wrap = svg('g', { class: 'tm-plates', style: `transform:translate(${x0}px,${y0}px) scale(var(--tm-k,6))` }, g);
-      let y = -8;
-      all.slice(0, 3).forEach(x => {
-        const col = (def.powers[x.pw] || {}).color || '#8a857a';
-        const lum = [1, 3, 5].map(i => parseInt(col.slice(i, i + 2), 16)).reduce((a, v, i) => a + v * [0.299, 0.587, 0.114][i], 0);
-        const ink = lum > 140 ? '#1c140b' : '#fff';
-        const b = svg('g', {}, wrap), rect = svg('rect', { x: 0, y: 0, height: 16, rx: 4, fill: col, class: 'tm-plate' }, b);
-        let cx = 4;
-        const txt = (t, w) => { svg('text', { x: cx, y: 12.2, class: 'tm-plate-t', fill: ink }, b).textContent = t; cx += w; };
-        if (x.n) txt(String(x.n), String(x.n).length * 7);
-        if (x.l) txt('★', 10);
-        if (x.s) {                     // a sail over its hull
-          if (x.n || x.l) cx += 3;
-          svg('path', { d: `M${cx + 5} 2.5v7h-4.5zM${cx + 6.2} 4v5.5h3.6zM${cx} 10.6h10.5l-1.8 3h-6.9z`, fill: ink }, b);
-          cx += 11.5;
-          if (x.s > 1) txt(String(x.s), 7);
-        }
-        const w = cx + 4;
-        rect.setAttribute('width', w); b.setAttribute('transform', `translate(${-w / 2},${y})`);
-        y += 17;
-      });
-    }
     drawMarkers(opts.markers || []);
-    let _wpx = 0, _plain = false;
-    try { _plain = localStorage.getItem('castle.tm.counters') === '1'; } catch (_) { /* private mode */ }
+    // With the whole map in sight a counter is 14 pixels wide and its number cannot be read: the game's
+    // own counters are then drawn larger, each stack on its place, and shrink to their size as one zooms in.
+    let _wpx = 0;
     function rescale() {
       _wpx = _wpx || root.getBoundingClientRect().width;
       const w = Number((root.getAttribute('viewBox') || '').split(/\s+/)[2]);
       if (!_wpx || !w) return;
-      const k = Math.max(w / _wpx, 1);
-      root.style.setProperty('--tm-k', (k * (_wpx < 560 ? 0.72 : 1)).toFixed(3));
-      root.classList.toggle('is-far', !_plain && k > 2.6);      // a counter under 32 pixels
+      const px = 84 * _wpx / w;                                 // how wide a counter is on the screen
+      root.style.setProperty('--tm-big', Math.min(1.75, Math.max(1, 26 / px)).toFixed(3));
     }
 
     // a veil over the map with a hole at each place that may be chosen
@@ -337,12 +302,7 @@
       const prev = _cleanup; _cleanup = () => { mo.disconnect(); ro?.disconnect(); prev && prev(); };
     }
     rescale();
-    const zc = window.PipBoard.addZoomControls(container, root, ctrl);
-    const cb = document.createElement('button');
-    const cbPaint = () => { cb.textContent = _plain ? '⑤' : '♟'; cb.title = _plain ? 'From afar: the number of units instead of the counters' : 'From afar: the counters instead of the number of units'; };
-    cb.type = 'button'; cb.className = 'tm-counters-btn'; cbPaint();
-    cb.addEventListener('click', () => { _plain = !_plain; try { localStorage.setItem('castle.tm.counters', _plain ? '1' : '0'); } catch (_) { /* private mode */ } cbPaint(); rescale(); });
-    zc?.appendChild(cb);
+    window.PipBoard.addZoomControls(container, root, ctrl);
     return {
       root,
       setMarkers: drawMarkers,
