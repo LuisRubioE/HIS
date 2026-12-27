@@ -3,6 +3,7 @@ and the odds. Each test names its finding and its rule."""
 import collections
 import copy
 import json
+import math
 import random
 import re
 import shutil
@@ -20,6 +21,7 @@ from app.castle.games.tm import engagement as E
 from app.castle.games.tm import events as EV
 from app.castle.games.tm import movecheck as MC
 from app.castle.games.tm import moves as MV
+from app.castle.games.tm import naval as N
 from app.castle.games.tm import odds as ODDS
 from app.castle.games.tm import sieges as SG
 from app.castle.games.tm import spring as SP
@@ -34,6 +36,11 @@ CAT = D["catalog"]
 def inf(space, power, *values, face="R"):
     """The infantry counters of these values in a space."""
     return [{"kind": "unit", "space": space, "ctype": f"{power}.inf.{v}", "v": v, "face": face} for v in values]
+
+
+def ind(space, *values):
+    """The independents of a space."""
+    return [{"kind": "unit", "space": space, "ctype": f"independent.reg.{'5' if v == 5 else '2'}-1", "v": v} for v in values]
 
 
 def total(ms, space, cls):
@@ -490,3 +497,131 @@ def test_a_minors_squadron_in_its_allys_port_may_go_to_its_own():
     assert at(port) == ["genoa", "marseille"] and rep["fleets"][0]["to"] == {"Genoa": 1, "Marseille": 1}
     with pytest.raises(WF.Refused):
         WF.apply(OFake(gv), "france", {"fleets": {f["ref"]: {"bordeaux": 2}}})
+
+
+# ── the odds told before a fight ─────────────────────────────────────────────
+
+FULL = {"castile": (14, 6), "nasrid": (6, 4)}        # how many 1s and 2s of each power there are
+
+
+def _no_change(gv, power, keep=(), ones=None):
+    """Every 1 and 2 of the power alone in a space of its own: no change can be made anywhere (5.3)."""
+    spaces = [s for s in sorted(D["spaces"]) if s not in keep]
+    n1, n2 = FULL[power]
+    n1 = n1 if ones is None else ones
+    return _put(gv, *[m for s in spaces[:n1] for m in inf(s, power, 1)], *[m for s in spaces[n1:n1 + n2] for m in inf(s, power, 2)])
+
+
+def test_a_garrison_nobody_plays_shuts_itself_in_and_no_battle_is_announced():
+    # NOV-4, 21.1: "If there are four or fewer land units in a space, they will always withdraw into the fortifications"
+    def told(att, there):
+        gv = _put(_board(), *inf("paris", "france", *att), *ind("metz", *there))
+        pk = E.picks_of(gv, "paris", ["france"])
+        f = MC.fight(gv, 1, "paris", "metz", pk)
+        port = Fake(gv, dice=[1] * 40)
+        st = _walk(port, E.start(port, "paris", "metz", pk, by="t"), {}, stop=("after_withdraw", "battle"))
+        return f, port, st
+    f, port, st = told([6], [2, 2])
+    assert (f["kind"], f["withdraws"]) == ("siege", 4) and st["step"] == "done" and "metz" in port._gv["tm_sieges"]
+    f, port, st = told([4], [2, 2])
+    assert (f["kind"], f["withdraws"]) == ("inside", 4) and st["step"] == "after_withdraw"
+    f, port, st = told([6], [5])                                     # five of them: they fight
+    assert f["kind"] == "battle" and port.logged("tm_battle_start")
+    frm, to, _side, _o = _find("fortified")                             # and a player's garrison may choose
+    gv = _own(_board(portugal=[(frm, 4, None)], castile=[(to, 2, None)]), portugal=[frm])
+    assert MC.fight(gv, 1, frm, to, E.picks_of(gv, frm, ["portugal"]))["kind"] == "battle"
+
+
+def test_the_plague_on_the_way_out_is_in_the_odds():
+    # NOV-2, 13.1: "if they roll a 1, 2 or 3 they are eliminated"
+    gv = _put(_own(_board(), france=["zaragoza"]), *inf("zaragoza", "france", 6), lead("zaragoza", "la_tremoille"), *inf("jaca", "aragon", 2, 1))
+    _rel(gv, war=[("france", "aragon")])
+    pk = E.picks_of(gv, "zaragoza", ["france"])
+    ill = _put(copy.deepcopy(gv), {"kind": "status", "space": "zaragoza", "type": "plague"})
+    whole, out = ODDS.move(gv, 1, "zaragoza", "jaca", pk)[0], ODDS.move(ill, 1, "zaragoza", "jaca", pk)[0]
+    won = 0.0
+    for n in range(1, 7):
+        for led, p in ((True, 2 / 3), (False, 1 / 3)):
+            part = [{"cls": "france|inf|R", "n": n}] + ([p for p in pk if p.get("item")] if led else [])
+            won += math.comb(6, n) / 64 * p * ODDS._arrived(gv, 1, "zaragoza", "jaca", part)[0]["raw"][0]
+    assert out["win"] == ODDS.percent(won) and out["plague"] and "plague" not in whole and out["win"] < whole["win"] - 20
+    assert out["att"]["units"] == 6 and out["att"]["loses"] >= 3 and "raw" not in out and all("raw" not in c for c in out["charge"])
+
+
+def test_the_plague_takes_the_units_that_cost_the_mover_least():
+    gv = _put(_own(_board(), france=["zaragoza"]), *inf("zaragoza", "france", 1), *inf("zaragoza", "france", 1, face="M"),
+              {"kind": "unit", "space": "zaragoza", "ctype": "france.art.2-1", "v": 1}, *inf("jaca", "aragon", 1),
+              {"kind": "status", "space": "zaragoza", "type": "plague"})
+    _rel(gv, war=[("france", "aragon")])
+    pk = E.picks_of(gv, "zaragoza", ["france"])
+    assert any("|art|" in p["cls"] for p in pk)
+    part = lambda *cs: ODDS._arrived(gv, 1, "zaragoza", "jaca", [p for p in pk if any(c in p["cls"] for c in cs)])[0]["raw"][0]
+    r, m, a = "|inf|R", "|inf|M", "|art|"
+    want = (part(r, m, a) + 3 * max(part(r, m), part(r, a), part(m, a)) + 3 * max(part(r), part(m), part(a))) / 8
+    assert ODDS.move(gv, 1, "zaragoza", "jaca", pk)[0]["win"] == ODDS.percent(want)
+
+
+def test_the_stacks_of_one_naval_move_are_counted_together():
+    # NOV-3, 16.1 step 2: "all moves are considered simultaneous"
+    ship = lambda s, p: {"kind": "unit", "space": s, "ctype": f"{p}.ns", "v": 1, "face": "S"}
+    gv = _put(_own(_board(), castile=["malaga", "cartagena"]), *[ship("malaga", "spain") for _ in range(2)],
+              *[ship("cartagena", "spain") for _ in range(2)], *[ship("alboran", "france") for _ in range(3)])
+    pk = [{"cls": "spain|ns|S", "n": 2}]
+    first = ODDS.move(gv, 1, "malaga", "alboran", pk)[0]
+    assert (first["att"]["dice"], first["def"]["dice"]) == (4, 6) and "joined" not in first
+    port = Fake(gv)
+    assert N.start(port, "malaga", "alboran", pk, by="t", gather=True)["step"] == "n_gather"
+    assert ODDS.now(port._gv) == [first]
+    both = ODDS.move(port._gv, 1, "cartagena", "alboran", pk)[0]
+    assert (both["att"]["dice"], both["joined"], both["win"] > first["win"]) == (8, True, True)
+    # the ones that leave the Plague may all die: the first two still fight
+    ill = _put(copy.deepcopy(port._gv), {"kind": "status", "space": "cartagena", "type": "plague"})
+    out = ODDS.move(ill, 1, "cartagena", "alboran", pk)[0]
+    assert first["win"] < out["win"] < both["win"] and out["att"]["dice"] == 6
+
+
+def test_independents_in_the_open_hold_unless_all_are_eliminated():
+    # NOV-5, 21.8: "if they are not eliminated in the field battle, the attacker must retreat"
+    gv = _put(_own(_board(), france=["lucca"]), *inf("lucca", "france", 2, 1), *ind("modena", 2, 1))
+    out = ODDS.move(gv, 1, "lucca", "modena", E.picks_of(gv, "lucca", ["france"]))[0]
+    assert out["holds"] is True
+    gv = _put(_own(_board(), france=["zaragoza"]), *inf("zaragoza", "france", 2), *inf("jaca", "aragon", 1))
+    _rel(gv, war=[("france", "aragon")])
+    assert "holds" not in ODDS.move(gv, 1, "zaragoza", "jaca", E.picks_of(gv, "zaragoza", ["france"]))[0]
+
+
+def test_an_assault_counts_the_units_the_counters_cannot_show():
+    # NOV-6, 5.3: "that power loses additional units": four regulars in one counter, and one hit takes them all
+    gv = SG.record(_no_change(_put(_board(), *inf("malaga", "castile", 4)), "castile", keep=("malaga",)), "malaga", "spain", ["castile"],
+                   "muslim", [], 1, 0)
+    pk = [{"cls": "castile|inf|R", "n": 4}]
+    assert sum(x["n"] for x in E.extra_losses(gv, "malaga", [{"cls": "castile|inf|R", "n": 1}])) == 3
+    out = ODDS.assault_plan(gv, 2, "malaga", pk)[0]
+    n, d = out["att"]["dice"], out["def"]["dice"]
+    none = (2 / 3) ** d                                                 # no hit on the four, and one at least by them
+    assert d > 0 and out["win"] == ODDS.percent((1 - (2 / 3) ** n) * none)
+    assert out["att"]["loses"] == round(4 * (1 - none), 1)
+
+
+def test_what_a_choice_of_losses_costs_is_said_before_it_is_made():
+    # PAGEA-4, 5.3: three losses of regulars and militia, some of them dearer than others
+    gv = _no_change(_put(_board(), *inf("cordoba", "castile", 4), *inf("cordoba", "castile", 1, face="M")), "castile", keep=("cordoba",), ones=13)
+    avail = E.picks_of(gv, "cordoba", ["castile"])
+    dear = E.dear_losses(gv, "cordoba", avail, 1)["dear"]
+    assert dear == [{"lost": {"castile|inf|R": 1}, "extra": E.extra_losses(gv, "cordoba", [{"cls": "castile|inf|R", "n": 1}])}]
+    st = {"id": 1, "to": "cordoba", "turn": 1, "loss_queue": [{"player": "spain", "side": "att", "space": "cordoba", "powers": ["castile"], "n": 1,
+                                                               "first_cav": False, "half": False}]}
+    assert B.ask_losses(Fake(gv), st)["pending"]["dear"] == dear
+    plain = _put(_board(), *inf("cordoba", "castile", 1, 1), *inf("cordoba", "castile", 1, face="M"))
+    assert E.dear_losses(plain, "cordoba", E.picks_of(plain, "cordoba", ["castile"]), 1) == {}
+
+
+def test_a_relief_the_counters_cannot_set_apart_has_its_odds_all_the_same():
+    # NOV-7: three of the regulars at Coimbra to Oporto, others besieged inside: no exception for the whole map
+    gv = _own(_board(), castile=["coimbra", "oporto"])
+    _put(gv, *inf("coimbra", "castile", 4, 1), *inf("oporto", "castile", 2), *inf("oporto", "portugal", 4))
+    gv = SG.record(gv, "oporto", "portugal", ["portugal"], "spain", ["castile"], 1, 0)
+    gv = _no_change(gv, "castile", keep=("coimbra", "oporto"))
+    pk = [{"cls": "castile|inf|R", "n": 3}]
+    out = ODDS.move(gv, 1, "coimbra", "oporto", pk)[0]
+    assert out["att"]["units"] == 5 and out["inside"]["dice"] == 3 and "raw" not in out["inside"]

@@ -632,7 +632,9 @@ def fight(gv: dict, turn: int, frm: str, to: str, picks: list, transport: bool =
     for land, naval.py at sea); this only reads the same tests:
       kind "battle": enemy land units there (13.1, a field battle unless they avoid or
                      withdraw inside); "siege": an empty enemy or independent fortified
-                     space (15); "naval": enemy ships there (16.1); "capture": only enemy
+                     space (15), or one whose garrison no player answers for, that always
+                     withdraws inside (21.1; withdraws: how many); "inside": the same, but the
+                     formation does not outnumber it and goes back or on (13.4); "naval": enemy ships there (16.1); "capture": only enemy
                      leaders there; None when nothing happens there;
       intercept: the players who may try to intercept on the way (13.2, 16.1 step 4)."""
     from . import naval as N
@@ -647,6 +649,11 @@ def fight(gv: dict, turn: int, frm: str, to: str, picks: list, transport: bool =
         with_units = sorted(q for q, f in d.items() if f["units"])
         if with_units:
             out = {"kind": "battle", "against": with_units}
+            n = E.always_inside(gv, turn, to, powers)
+            if n:
+                more = sum(E.n_units(f["units"]) for q, f in E.land_at(gv, to).items() if q in powers)
+                out = {"kind": "siege" if sum(E.by_class(picks).values()) + more > E.n_inside(d) else "inside",
+                       "against": with_units, "withdraws": n}
         elif d:
             out = {"kind": "capture", "against": sorted(d)}
         elif SG.besiegeable(gv, turn, to, powers):

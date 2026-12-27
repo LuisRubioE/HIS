@@ -1359,7 +1359,9 @@ def ask_losses(port, st: dict) -> dict:
         _take(port, st, lo, opts[0] if opts else [], auto=True)
         return st
     st["waiting"] = [lo["player"]]
-    st["pending"] = {"ask": "losses", "n": lo["n"], "first_cav": lo["first_cav"], "avail": E.picks_of(gv, lo["space"], lo["powers"]),
+    avail = E.picks_of(gv, lo["space"], lo["powers"])
+    st["pending"] = {"ask": "losses", "n": lo["n"], "first_cav": lo["first_cav"], "avail": avail,
+                     **E.dear_losses(gv, lo["space"], avail, lo["n"]),
                      "rules": loss_rules(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], half,
                                          lo.get("split", False), lo.get("all_cav", False))}
     return st

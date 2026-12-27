@@ -38,7 +38,7 @@ unless the moderator switches it off for one (game_variables.tm_rules.engagement
 """
 import copy
 from types import SimpleNamespace
-from typing import Callable, Dict, List, Optional, Protocol, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Protocol, Tuple
 
 from ... import deck_engine as de
 from . import moves as mv
@@ -1251,12 +1251,34 @@ def _still_may(gv, st: dict, powers) -> List[str]:
     return [q for q in powers if won is None or _majors(gv, [q])[0] in won]
 
 
+def n_inside(defs: Dict[str, dict]) -> int:
+    return sum(n_units(f["units"]) for f in defs.values())
+
+
+def _garrison(gv, turn: int, to: str, defs: Dict[str, dict]) -> Tuple[Dict[str, dict], Optional[str], Optional[str]]:
+    """Those of the defenders who are not already besieged inside; which of them holds the space (the
+    controller's or its friend's, 13.4); the player who decides whether they withdraw (None: nobody plays them)."""
+    outside = {q: f for q, f in defs.items() if not _besieged(gv, to, q)}
+    ctrl = board(gv, turn).controller(to)
+    holder = next((q for q in outside if q == ctrl or friendly(gv, q, ctrl)), None)
+    asks = next((p for p in (power_player(gv, ctrl), power_player(gv, holder)) if p in IMPULSE), None) if holder else None
+    return outside, holder, asks
+
+
+def always_inside(gv, turn: int, to: str, powers) -> int:
+    """21.1: "If there are four or fewer land units in a space, they will always withdraw into the
+    fortifications": how many, when nobody plays them (STAND_IN); 0 when they do not."""
+    outside, holder, asks = _garrison(gv, turn, to, defenders_in(gv, to, powers))
+    n = n_inside(outside)
+    return n if fortified(gv, to) and holder and asks is None and 0 < n <= 4 else 0
+
+
 def _withdraw_or_battle(port: Port, st: dict) -> None:
     gv = port.gv()
     to = st["to"]
     defs = defenders_in(gv, to, st["powers"])
-    outside = {q: f for q, f in defs.items() if not _besieged(gv, to, q)}
-    units = sum(n_units(f["units"]) for f in outside.values())
+    outside, holder, asks = _garrison(gv, st["turn"], to, defs)
+    units = n_inside(outside)
     st = dict(st)
     if not outside:
         st["step"], st["waiting"], st["pending"] = "done", [], None
@@ -1274,14 +1296,12 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
         if st.get("met", True):        # met: somebody stood there when the move began (absent: a state of before)
             port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
         return
-    ctrl = board(gv, st["turn"]).controller(to)
-    holder = next((q for q in outside if q == ctrl or friendly(gv, q, ctrl)), None)
     if st["step"] == "withdraw" and fortified(gv, to) and holder and units <= 4:
         if units == 0:                                # leaders alone in a fortified space go inside (13.3)
             st = _withdrawn(port, gv, st, power_player(gv, holder))
             return
         st["step"] = "withdraw_ask"
-        st["waiting"] = [next((p for p in (power_player(gv, ctrl), power_player(gv, holder)) if p in IMPULSE), None)]
+        st["waiting"] = [asks]
         st["pending"] = {"ask": "withdraw", "units": units}
         port.save_gv(dict(gv, tm_engagement=st))
         return
@@ -1302,7 +1322,7 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
 def _withdrawn(port: Port, gv: dict, st: dict, defender: str) -> dict:
     to = st["to"]
     defs = defenders_in(gv, to, st["powers"])
-    inside = sum(n_units(f["units"]) for f in defs.values())
+    inside = n_inside(defs)
     mine = sum(n_units(f["units"]) for q, f in land_at(gv, to).items() if q in st["powers"])
     st = dict(st)
     if mine > inside:
@@ -1872,6 +1892,40 @@ def _remove_together(ms: list, sid: str, picks: list, short: Optional[list]) -> 
     return None
 
 
+def loss_ways(have: List[Tuple[str, int]], n: int) -> Iterator[Dict[str, int]]:
+    """Every way of losing n units of these, {key: how many}."""
+    if not have:
+        if not n:
+            yield {}
+        return
+    (k, h), rest = have[0], have[1:]
+    for i in range(min(h, n) + 1):
+        for more in loss_ways(rest, n - i):
+            yield {k: i, **more}
+
+
+def extra_losses(gv: dict, sid: str, picks: list) -> list:
+    """The units more, [{cls, n}], that losing these costs because the counters cannot show what is left (5.3)."""
+    short: list = []
+    try:
+        remove_units(gv, sid, picks, short)
+    except Refused:
+        return []
+    return short
+
+
+def dear_losses(gv: dict, sid: str, avail: list, n: int) -> dict:
+    """For the player who chooses n losses among avail: the choices that cost more units than the hits (5.3)."""
+    have = sorted(by_class(avail).items())
+    dear = []
+    for lost in loss_ways(have, min(n, sum(k for _c, k in have))):
+        lost = {c: k for c, k in lost.items() if k}
+        extra = extra_losses(gv, sid, [{"cls": c, "n": k} for c, k in lost.items()])
+        if extra:
+            dear.append({"lost": lost, "extra": extra})
+    return {"dear": dear} if dear else {}
+
+
 def short_note(short: list) -> Optional[str]:
     """The journal's words for the units lost beyond the hits (5.3), or None."""
     if not short:
@@ -1886,6 +1940,7 @@ def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
     if lo.get("plague"):
         st["step"], st["waiting"] = "losses", [lo["player"]]
         st["pending"] = {"ask": "losses", "n": lo["n"], "space": lo["space"], "avail": [p for p in lo["plague"]["picks"] if p.get("cls")],
+                         **dear_losses(gv, lo["space"], lo["plague"]["picks"], lo["n"]),
                          "rules": ["Units that leave a space with the Plague (13.1): these are lost, the others intercept."]}
         return st
     choices = loss_choices(gv, lo["space"], lo["powers"], lo["n"], lo.get("avail"))
@@ -1903,7 +1958,8 @@ def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
         return st
     st["step"] = "losses"
     st["waiting"] = [lo["player"]]
-    st["pending"] = {"ask": "losses", "n": lo["n"], "space": lo["space"], "avail": lo.get("avail") or picks_of(gv, lo["space"], lo["powers"])}
+    avail = lo.get("avail") or picks_of(gv, lo["space"], lo["powers"])
+    st["pending"] = {"ask": "losses", "n": lo["n"], "space": lo["space"], "avail": avail, **dear_losses(gv, lo["space"], avail, lo["n"])}
     return st
 
 

@@ -1384,11 +1384,13 @@ function moveOff(t) {
   return t.cost != null && left != null && t.cost > left ? `needs ${t.cost} CP, ${left} left` : null;
 }
 // what a legal move starts there (movecheck.fight): for the list, the hint and the confirmation
-const FIGHT_WORD = { battle: 'a battle', siege: 'a siege', naval: 'a naval combat', capture: 'enemy leaders alone' };
+const FIGHT_WORD = { battle: 'a battle', siege: 'a siege', inside: 'no siege: they shut themselves in', naval: 'a naval combat', capture: 'enemy leaders alone' };
 function fightText(f) {
   if (!f) return '';
   const vs = (f.against || []).join(', ');
   const what = f.kind === 'battle' ? `⚔ battle against ${vs} (unless they avoid it or withdraw inside, 13.3, 13.4)`
+    : f.kind === 'inside' ? `🏰 no battle and no siege: ${vs} (${f.withdraws}) always withdraw inside (21.1), and your units do not outnumber them; they go back or move on (13.4)`
+    : f.kind === 'siege' && f.withdraws ? `🏰 lays siege to it: no battle, ${vs} (${f.withdraws}) always withdraw inside (21.1)`
     : f.kind === 'siege' ? `🏰 lays siege to it${vs ? ` (held by ${vs})` : ''} (15)`
     : f.kind === 'naval' ? `⚓ naval combat against ${vs} (16.1)`
     : f.kind === 'capture' ? `enemy leaders alone there (${vs}): captured (13.1)` : '';
@@ -1402,7 +1404,7 @@ const oddsWin = (f) => (f && f.odds && f.odds.length === 1 ? f.odds[0].win : nul
 function fightTag(t) {
   const f = t.fight;
   if (!f) return '';
-  const k = f.kind === 'battle' ? ` ⚔ ${(f.against || []).join(', ')}` : f.kind === 'siege' ? ' 🏰 siege' : f.kind === 'naval' ? ` ⚓ ${(f.against || []).join(', ')}` : f.kind === 'capture' ? ' ⚔ leaders' : '';
+  const k = f.kind === 'battle' ? ` ⚔ ${(f.against || []).join(', ')}` : f.kind === 'siege' ? ' 🏰 siege' : f.kind === 'inside' ? ' 🏰 no siege' : f.kind === 'naval' ? ` ⚓ ${(f.against || []).join(', ')}` : f.kind === 'capture' ? ' ⚔ leaders' : '';
   return k + (oddsWin(f) != null ? ` ${oddsWin(f)}%` : '') + ((f.intercept || []).length ? ' · interception?' : '');
 }
 function lightMove(back) {
@@ -1588,7 +1590,7 @@ function placeCardHtml(id) {
     const t = _moveLit.list && _moveLit.list.find(x => x.to === id), no = t && moveOff(t);
     go = !_moveLit.list ? '' : !t ? '<div class="tm-pc-go is-no">Your move does not reach it</div>'
       : no ? `<div class="tm-pc-go is-no">${ESC(no)}</div>`
-      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}${oddsWin(t.fight) != null ? `<div class="tm-pc-odds">You win ${oddsWin(t.fight)}% of the time</div>` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
+      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}${oddsWin(t.fight) != null ? `<div class="tm-pc-odds">You win ${oddsWin(t.fight)}% of the time</div>${t.fight.odds[0].holds ? '<div class="tm-pc-w">⚠ If any of them is left, you must retreat even if you win (21.8)</div>' : ''}` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
   } else if (_actPick) go = _actPick.places[id] ? `<div class="tm-pc-go">${ESC(_actPick.label)}: click</div>` : '';
   const siege = (S.game.game_variables?.tm_sieges || {})[id];
   return `<div class="tm-pc-h"><strong>${ESC(placeName(id))}</strong>${sp ? `<span>${TYPE_LABEL[typeNow(sp)] || ''}</span>` : ''}</div>
@@ -2838,17 +2840,23 @@ function oddsHtml(st, ask, picks) {
   return `<div class="tmb-pct">${Math.round(ways / 36 * 100)}%</div><div>${avoiding ? 'to avoid it' : 'to intercept'}</div>
     <div class="tmb-note">two dice, 9 or more</div>${L.br ? `<div class="tmb-note">+${L.br} ${ESC(leaderOf(L.id).name)}</div>` : ''}${c > 0 ? '<div class="tmb-note">+1 more cavalry</div>' : c < 0 ? '<div class="tmb-note">−1 less cavalry</div>' : ''}`;
 }
+// The units more that a choice of losses costs when the counters cannot show what is left (5.3; engagement.dear_losses)
+function dearText(dear, picks) {
+  const key = (l) => JSON.stringify(Object.entries(l).filter(([, n]) => n).sort());
+  const x = (dear || []).find(d => key(d.lost) === key(Object.fromEntries(picks.map(p => [p.cls, p.n]))));
+  return x ? `⚠ These losses cost more units: the counters cannot show what would be left, so you also lose ${x.extra.map(e => `${unitWords(e.cls, e.n)} (${powerName(clsParts(e.cls).power)})`).join(', ')} (5.3). Another choice may cost less.` : '';
+}
 let _tmbOpen = {};   // the folds of the battle panel the reader opened, kept while the page redraws itself
 // The odds of the fight being resolved, until its dice are thrown: asked once for each state of it
 // Where the formation may go on after a withdrawal with the CP its impulse has left (13.4); left null: not known
 export function onwardWith(list, left) { return left == null ? list : list.filter(x => x.cost == null || x.cost <= left); }
-const ODDS_STEPS = /^(avoid|organized|withdraw_ask|b_(relief_ask|resp|trade|charge_att|charge_def|catt|cdef|cancel|resp_done)|a_(rains|resp|trade|catt|cdef|cancel)|n_(avoid|order|board|catt|cdef|cancel|adm_before|adm_before_open))$/;
+const ODDS_STEPS = /^(avoid|organized|withdraw_ask|b_(relief_ask|resp|trade|charge_att|charge_def|catt|cdef|cancel|resp_done)|a_(rains|resp|trade|catt|cdef|cancel)|n_(gather|avoid|order|board|catt|cdef|cancel|adm_before|adm_before_open))$/;
 let _oddsNow = null;
 function fightOddsNow(st, slot) {
   if (!slot) return;
   if (!ODDS_STEPS.test(st.step) || st.battle?.roll || st.fight?.roll) return;
   const fight = `${S.game.id}:${st.id}:${st.to}`, key = `${fight}:${st.step}:${S.game.sync_token || ''}:${JSON.stringify([st.battle?.cards, st.battle?.charge, st.fight?.cards])}`;
-  const put = () => { const el = document.querySelector('#tm-engage [data-fight-odds]'); if (el) el.innerHTML = fightOddsHtml(_oddsNow.odds, oddsLook, 'now', shellNarrow()); };
+  const put = () => { const el = document.querySelector('#tm-engage [data-fight-odds]'); if (el) el.innerHTML = fightOddsHtml(_oddsNow.odds, oddsLook, /^n_(gather|avoid)/.test(engState()?.step) ? 'move' : 'now', shellNarrow()); };
   if (_oddsNow?.fight === fight && _oddsNow.odds) put();      // while the new figures come, the last ones of this fight
   if (_oddsNow?.key === key) return;
   _oddsNow = { fight, key, odds: _oddsNow?.fight === fight ? _oddsNow.odds : null };
@@ -2981,7 +2989,7 @@ function renderEngage() {
       const avail = (pend.avail || []).filter(p => p.cls);
       ctl = `${(pend.rules || []).length ? `<ul class="tm-loss-rules">${pend.rules.map(r => `<li>${ESC(r)}</li>`).join('')}</ul>`
         : (pend.first_cav ? '<div class="tmb-note">The first loss is a cavalry unit: your side charged.</div>' : '')}
-        ${picksEditor(avail, 'eng', false)}${counter(Math.min(pend.n, avail.reduce((t, p) => t + p.n, 0)))}${btns(act('primary', 'losses', 'Take these losses'))}`;
+        ${picksEditor(avail, 'eng', false)}${counter(Math.min(pend.n, avail.reduce((t, p) => t + p.n, 0)))}<div class="tmb-note" data-dear role="status"></div>${btns(act('primary', 'losses', 'Take these losses'))}`;
     } else if (ask === 'retreat') {
       ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
         ${pend.relief ? '<div class="tmb-note">The relief force lost on equal hits (15.2): choose who goes inside.</div>' : ''}
@@ -3070,6 +3078,8 @@ function renderEngage() {
     const t = box.querySelector('[data-tally]');
     if (t) { const n = +t.dataset.tally, k = [...box.querySelectorAll('.tmb input[type="number"][data-eng], .tmb input[type="number"][data-aw]')].reduce((x, i) => x + (parseInt(i.value, 10) || 0), 0);
       t.textContent = `${k} of ${n} chosen`; t.classList.toggle('ok', k === n); }
+    const more = box.querySelector('[data-dear]');      // 5.3: what this choice costs beyond the hits, known before it is made
+    if (more) more.textContent = dearText(pend.dear, readPicks(box, (pend.avail || []).filter(p => p.cls), 'eng'));
   };
   live(); box.querySelector('.tmb').addEventListener('input', live);
   fightOddsNow(st, box.querySelector('[data-fight-odds]'));
