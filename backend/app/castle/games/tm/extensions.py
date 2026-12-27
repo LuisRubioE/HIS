@@ -21,7 +21,8 @@ the impulse with a resource."
 So either one stands in for the resource: the impulse must be Spain's own, with a
 card played in it (not a pass, not the Headline: "this event can never be
 extended"), not yet extended by a resource nor by the other way, and not under
-Witchcraft ("not able to extend the impulse"). Both end the impulse.
+Witchcraft ("not able to extend the impulse"), and with the CP of its card spent or given up
+(impulses.unspent_problem). Both end the impulse.
 Pure functions: the database side is deck_engine.tm_spain_extend.
 """
 from typing import List, Optional
@@ -70,7 +71,7 @@ def problem(gv: dict, turn: int, player: str) -> Optional[str]:
         return "This impulse was already extended with a resource: it is one or the other (16.3, 20.9)"
     if e.get("special_ext"):
         return "This impulse was already extended"
-    return None
+    return I.unspent_problem(e)              # "at the end of a Spanish impulse" (16.3, 20.9)
 
 
 def canary_moves(gv: dict, turn: int) -> List[dict]:
@@ -124,7 +125,8 @@ def options(gv: dict, turn: int, player: str) -> dict:
     """What the page offers: {ok, why, canary: [...], mesta: {ok, why}}."""
     why = problem(gv, turn, player)
     if why:
-        return {"ok": False, "why": why, "canary": [], "mesta": {"ok": False, "why": why}}
+        return {"ok": False, "why": why, "give_up": I.to_give_up(gv.get("tm_impulse"), turn, player) if player == "spain" else 0,
+                "canary": [], "mesta": {"ok": False, "why": why}}
     mp = mesta_problem(gv, turn)
     return {"ok": True, "why": None, "canary": canary_moves(gv, turn),
             "mesta": {"ok": mp is None, "why": mp, "militia": brittany_militia(gv)}}

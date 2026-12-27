@@ -521,7 +521,14 @@ def cost_for(gv, turn: int, player: str, action: str, choice: Optional[str] = No
         if n < 1:
             return None
         base = n
-    return IMP.cost_now(gv.get("tm_impulse"), turn, player, action, base=base)
+    return IMP.cost_now(gv.get("tm_impulse"), turn, player, action, base=base, what=control_kind(gv, action, choice))
+
+
+def control_kind(gv, action: str, choice: Optional[str]) -> Optional[str]:
+    """12.2: the Control Strategic Space action or the Control Simple Space action: two, for the +1 of 11.0."""
+    if action != "control" or not choice:
+        return None
+    return "strategic" if de.tm_space_type(gv, choice) == "strategic" else "simple"
 
 
 def nao_settlements(gv, player: str) -> List[tuple]:

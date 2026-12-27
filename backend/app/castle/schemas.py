@@ -282,6 +282,7 @@ class CastlePlayCardRequest(BaseModel):
     # computes the card's disposition and target and passes them here.
     pip_disposition: Optional[str] = None   # 'discarded' | 'removed' | 'in_play'
     pip_target: Optional[str] = None         # faction this reminder card targets
+    tm_as: Optional[str] = None              # TM, a Response card before one's own impulse: 'impulse' | 'response'
 
 
 class CastleImportResult(BaseModel):

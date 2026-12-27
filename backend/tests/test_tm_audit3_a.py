@@ -441,8 +441,12 @@ def test_fixcp1_france_signs_in_its_own_impulse_only(tab, monkeypatch, path, jso
     t = _board(tab)
     t.put(tm_impulse=dict(t.gv["tm_impulse"], current="france"))         # so it is from the moment Spain plays its card
     r = t.post("france", path, **json)
-    assert r.status_code == 400 and "own impulse (21.7)" in r.text
+    assert r.status_code == 400 and "extending its own impulse" in r.text
     t.impulse("france")
+    n = IMP.to_give_up(t.gv["tm_impulse"], t.game.current_turn or 1, "france")
+    if n:                                                                # the card's CP first (the owner, 27 Dec 2026)
+        assert "Spend the CP" in t.post("france", path, **json).text
+        assert t.post("france", "/tm/impulse/give-up", cp=n).status_code == 200
     r = t.post("france", path, **json)
     assert r.status_code == 200, r.text
 
