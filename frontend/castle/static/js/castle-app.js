@@ -2239,7 +2239,7 @@ async function _tmFreeShips() {
   try { return +(((await CastleAPI.tmActions(currentGameId, activeFaction)).actions || []).find(a => a.key === 'naval_move')?.free || 0); }
   catch (_) { return 0; }
 }
-const _tmShipsLost = (n) => !n ? '' : n === 1 ? 'A free naval move of the event is still unused: it is lost when the impulse ends.' : `${n} free naval moves of the event are still unused: they are lost when the impulse ends.`;
+const _tmShipsLost = (n) => !n ? '' : n === 1 ? 'Still unused: a free naval move of the event, lost when the impulse ends.' : `Still unused: ${n} free naval moves of the event, lost when the impulse ends.`;
 async function _tmEndImpulse(game) {
   const g0 = game || currentGame || {};
   const gv = g0.game_variables || {};
