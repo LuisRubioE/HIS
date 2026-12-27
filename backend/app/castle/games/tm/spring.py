@@ -144,6 +144,8 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
     if "papacy" in (me_power, other):
         return _papal_friendly(game, me_power, other)
     if "morisco" in (me_power, other):
+        if (game.game_variables or {}).get("nasrids_surrender") and "spain" in (_player_of(me_power), _player_of(other)):
+            return False                 # 9.4: always at war with Spain (_at_war), its alliance with North Africa apart
         me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
     if {me_power, other} == {"portugal", "beltranejos"} and (game.game_variables or {}).get("peace_alcacovas"):
         return False                     # 20.4: no longer allies after the Peace of Alcaçovas

@@ -123,16 +123,12 @@ def besiegeable(gv, turn, sid: str, powers) -> bool:
     """A fortified space held by an enemy of these powers, or independent."""
     if not E.fortified(gv, sid):
         return False
-    ctrl = E.board(gv, turn).controller(sid)
+    ctrl = E.holder(gv, E.board(gv, turn).controller(sid))
     if any(ctrl and _same_side(gv, p, ctrl) for p in powers):
         return False
     if E.guanches(powers):                            # 21.8: only one defended by enemy units; an empty one is theirs at once
         return any(f["units"] for q, f in E.land_at(gv, sid).items() if q not in E.INDEPENDENT_POWERS)
-    from . import papal_front as PF
-    ctrl = E.holder(gv, ctrl)
-    return ctrl is None or ctrl in E.INDEPENDENT_CONTROL or any(E.at_war(gv, p, ctrl) or PF.front(gv, p, ctrl, sid)
-                                                                or E.gibraltar_fight(gv, p, ctrl, sid)
-                                                                or E.limited_war(gv, p, ctrl, sid) for p in powers)
+    return ctrl is None or ctrl in E.INDEPENDENT_CONTROL or any(E.enemy(gv, p, ctrl, sid, limited=True) for p in powers)
 
 
 def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], def_powers, turn: int,
@@ -171,7 +167,7 @@ def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
     for s in E.neighbours(sid):
         if s in blocked or not b.in_play(s):
             continue
-        c = b.controller(s)
+        c = E.holder(gv, b.controller(s))
         if not any(c and _same_side(gv, q, c) for q in powers):
             continue
         if any(not (r in powers or any(_same_side(gv, r, q) for q in powers))
@@ -317,7 +313,7 @@ def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
         found = [_own(gv, sid, x) for x in parties(siege)]
         around = sorted(set(outside_powers(siege)) | {q for x in found for q in x["powers"]})
         inside = _units(gv, sid, inside_powers(gv, sid, around))
-        ctrl = b.controller(sid)
+        ctrl = E.holder(gv, b.controller(sid))
         name = mv.place_name(sid)
         if ctrl and any(_same_side(gv, ctrl, q) for q in around):
             s.pop(sid)

@@ -644,15 +644,28 @@ def limited_barred(gv, q: Optional[str], sid: str) -> bool:
     return homes is not None and not homes & home_of(gv, sid) and not (q == "catalonia" and sid in ROUSSILLON)
 
 
-def truce_barred(gv, q: Optional[str], sid: str) -> bool:
-    """20.1: while Castile and the Nasrids are not at war, "units from either Aragon or the North
-    African Alliance are not able to enter Gibraltar, though Ferdinand may enter"."""
-    return sid == "gibraltar" and q in ("aragon", "north_africa", "ottoman") and not at_war(gv, "castile", "nasrid")
+def truce_barred(gv, q: Optional[str], sid: str) -> Optional[str]:
+    """20.1, while Castile and the Nasrid Kingdom are not at war: "units from either Aragon or the North
+    African Alliance are not able to enter Gibraltar, though Ferdinand may enter"; and "Castilians may not
+    enter Nasrid home spaces, nor may Nasrids enter spaces other than Gibraltar that are home spaces for
+    Castile", whoever holds them (but themselves: Alhama after TM-100)."""
+    if sid == "gibraltar":
+        return "Aragonese and North African units may not enter Gibraltar (Ferdinand may) (20.1)" \
+            if q in ("aragon", "north_africa", "ottoman") and gibraltar_truce(gv) else None
+    q = "nasrid" if q == "morisco" else q
+    homes = {(de._tm_board_def()["spaces"].get(sid) or {}).get(k) for k in ("home", "home2")}
+    if not (q == "castile" and "nasrid" in homes and "castile" not in homes or q == "nasrid" and "castile" in homes) \
+            or not gibraltar_truce(gv):
+        return None
+    if any(m.get("kind") == "control" and m.get("space") == sid and player_of(m.get("power")) == player_of(q) for m in _ms(gv)):
+        return None
+    return (f"until Castile and the Nasrids are at war, {'Castilians may not enter Nasrid' if q == 'castile' else 'Nasrids may not enter Castilian'} "
+            f"home spaces{'' if q == 'castile' else ' but Gibraltar'}: {mv.place_name(sid)} (20.1)")
 
 
 def barred(gv, q: Optional[str], sid: str) -> Optional[str]:
     """Why units of this power may not enter this space whoever holds it, or None: the limited
-    powers (9.4), the Moriscos (20.1), Gibraltar under the truce (20.1). One test for every way in:
+    powers (9.4), the Moriscos (20.1), the truce of Castile and the Nasrids (20.1). One test for every way in:
     moves, interceptions, avoiding battle, retreats and the Spring Deployment."""
     if limited_barred(gv, q, sid):
         return (f"{mv.power_name(q)} units may not enter {mv.place_name(sid)}: they enter only the home "
@@ -661,9 +674,7 @@ def barred(gv, q: Optional[str], sid: str) -> Optional[str]:
     sp_ = de._tm_board_def()["spaces"].get(sid) or {}
     if q == "morisco" and "nasrid" not in (sp_.get("home"), sp_.get("home2")):
         return "Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)"
-    if truce_barred(gv, q, sid):
-        return "Aragonese and North African units may not enter Gibraltar (Ferdinand may) (20.1)"
-    return None
+    return truce_barred(gv, q, sid)
 
 
 def control_for(gv, q: str, sid: str) -> str:
@@ -704,17 +715,26 @@ def limited_war(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) -> b
     return lim in homes or (b == lim and _LIMITED_FOES[lim][1] in homes)
 
 
+def enemy(gv, p: Optional[str], q: Optional[str], sid: Optional[str] = None, limited: bool = False) -> bool:
+    """2.2: is q an enemy of this power (not of its player's other one) in this space? The one test, with
+    the rulebook's exceptions: the Moriscos always at war with Spain after the surrender (20.1, 9.4), the
+    Papacy's own wars and Borgia's (21.7) (all in at_war); Castile and the Nasrids in Gibraltar without a
+    war (20.1); the Papacy addendum's war in the Papal home spaces only (papal_front.front). limited: also
+    those p may attack there under 9.4, who are "not officially enemy units". At sea: naval.naval_war."""
+    from . import papal_front as PF
+    return bool(p and q) and (at_war(gv, p, q) or gibraltar_fight(gv, p, q, sid) or PF.front(gv, p, q, sid)
+                              or limited and limited_war(gv, p, q, sid))
+
+
 def _enemy_of(gv, powers, q, sid: Optional[str] = None, by_them: bool = False) -> bool:
-    """At war with q; and independent units (21.8) defend against any power that enters
-    their space, as an inactive minor does (21.1); in Gibraltar (sid), Castile and the
-    Nasrids fight without a war (20.1), and in some home spaces the limited powers (9.4;
+    """An enemy there (enemy); and independent units (21.8) defend against any power that enters
+    their space, as an inactive minor does (21.1); in some home spaces the limited powers (9.4;
     by_them: it is q who attacks)."""
     if q in INDEPENDENT_POWERS and not all(p in INDEPENDENT_POWERS for p in powers):
         return True
     if guanches(powers) and q not in INDEPENDENT_POWERS:
         return True                                 # 21.8: the Guanches fight whoever is in their islands
-    return any(at_war(gv, p, q) or gibraltar_fight(gv, p, q, sid)
-               or (limited_war(gv, q, p, sid) if by_them else limited_war(gv, p, q, sid)) for p in powers)
+    return any(enemy(gv, p, q, sid) or (limited_war(gv, q, p, sid) if by_them else limited_war(gv, p, q, sid)) for p in powers)
 
 
 def _side_of(gv, q: Optional[str]) -> Optional[str]:
@@ -728,7 +748,7 @@ def defenders_in(gv, to: str, powers) -> Dict[str, dict]:
     powers allied with an enemy there (9.2: they combine their defence)."""
     from . import papal_front as PF
     here = land_at(gv, to)
-    enemies = {q for q in here if _enemy_of(gv, powers, q, to) or any(PF.front(gv, p, q, to) for p in powers)}
+    enemies = {q for q in here if _enemy_of(gv, powers, q, to)}
     if "papacy" in here and PF.defends(gv, powers, to, board(gv, 1).controller(to)):
         enemies.add("papacy")                       # the addendum, 8: they defend as the ally's allies
     movers = {_side_of(gv, p) for p in powers} - {None}
@@ -811,8 +831,7 @@ def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str)
             if not dest_units and fortified(gv, to) and not (ctrl == q or friendly(gv, q, ctrl)):
                 continue                             # an empty fortified space: its controller or an ally
             if not (ctrl is None or ctrl in INDEPENDENT_CONTROL       # no power's (2.2): not barred
-                    or ctrl == q or friendly(gv, q, ctrl) or at_war(gv, q, holder(gv, ctrl))
-                    or gibraltar_fight(gv, q, ctrl, to) or limited_war(gv, q, ctrl, to)):
+                    or ctrl == q or friendly(gv, q, ctrl) or enemy(gv, q, holder(gv, ctrl), to, limited=True)):
                 continue
             e = by_player.setdefault(pl, {"player": pl, "space": s, "powers": []})
             e["powers"].append(q)

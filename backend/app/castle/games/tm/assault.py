@@ -99,8 +99,9 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     friendly_ship = {m.get("space") for m in ms if m.get("kind") == "unit"
                      and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
                      and any(_navy(E._power(m)) == _navy(p) or E.friendly(gv, p, E._power(m)) for p in powers)}
-    # 20.1: with a Nasrid control marker, "it does not serve as a Nasrid home space"
-    lost = {m.get("space") for m in ms if m.get("kind") == "control" and m.get("power") == "nasrid"}
+    # 20.1: with a Nasrid control marker, "it does not serve as a Nasrid home space"; a key always does
+    lost = {m.get("space") for m in ms if m.get("kind") == "control" and m.get("power") == "nasrid"
+            and (d["spaces"].get(m.get("space")) or {}).get("type") != "key"}
     homes = [sid for sid, s in d["spaces"].items() if b.in_play(sid) and mine(b.controller(sid))
              and (de.tm_space_type(gv, sid) == "strategic" or E.fortified(gv, sid))
              and any(h == p or E.friendly(gv, p, h) or (h in SPANISH and p in SPANISH) for p in powers
