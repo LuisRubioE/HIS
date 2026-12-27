@@ -194,22 +194,21 @@ def _subset(stack: list, n: int) -> Optional[list]:
 
 
 def _split_options(ms: list, frm: str, cls: str) -> List[int]:
-    from .spring import _remake, remake_plan_in_pool
+    from .spring import _remake
     st = _stack(ms, frm, cls)
     t = _sum(st)
     return [k for k in range(1, t + 1)
-            if _subset(st, k) is not None or _remake(ms, cls, [(frm, t - k), ("__away__", k)]) is not None
-            or remake_plan_in_pool(ms, cls, [(frm, t - k), ("__away__", k)]) is not None]
+            if _subset(st, k) is not None or _remake(ms, cls, [(frm, t - k), ("__away__", k)]) is not None]
 
 
 def _shift(ms: list, frm: str, cls: str, n: int, to: str):
     """(new markers, None) or (None, why): n of the class split off at frm and joined at to."""
-    from .spring import _remake
+    from .spring import _remake, _remake_class
     t = _sum(_stack(ms, frm, cls))
     if n < 1 or n > t:
         return None, "Nothing to move."
     d = _sum(_stack(ms, to, cls))
-    nxt = _remake(ms, cls, [(frm, t - n), (to, d + n)])
+    nxt = _remake_class(ms, cls, [(frm, t - n), (to, d + n)])
     if nxt is None:
         # no change can be made (the class may be overdrawn): the very counters
         # that add up to n still move, as they would at the table
@@ -219,13 +218,34 @@ def _shift(ms: list, frm: str, cls: str, n: int, to: str):
             nxt = [dict(m, space=to) if id(m) in ids else m for m in ms]
     if nxt is None:
         # 17.1: change made with the stacks of the other face that share the counters
-        from .spring import remake_plan_in_pool
-        nxt = remake_plan_in_pool(ms, cls, [(frm, t - n), (to, d + n)])
+        nxt = _remake(ms, cls, [(frm, t - n), (to, d + n)])
     if nxt is None:
         opts = ", ".join(str(k) for k in _split_options(ms, frm, cls)) or "none"
         return None, (f"{cls_label(cls)}: the pool has no counters left to split {n} off {t}. "
                       f"Amounts that can move: {opts}.")
     return nxt, None
+
+
+def shift_all(ms: list, frm: str, picks: list, to: str):
+    """(new markers, None) or (None, why): every class of picks ({cls, n}) moved from frm to to in
+    one step (5.3): the counters one of them frees may show another."""
+    from .spring import remake_classes
+    out, err = ms, None
+    for p in picks:
+        out, err = _shift(out, frm, p["cls"], p["n"], to)
+        if err:
+            break
+    if err and len(picks) > 1:
+        want: dict = {}
+        for p in picks:
+            want[p["cls"]] = want.get(p["cls"], 0) + p["n"]
+        have = {c: _sum(_stack(ms, frm, c)) for c in want}
+        if all(1 <= n <= have[c] for c, n in want.items()):
+            nxt = remake_classes(ms, {**{(frm, c): have[c] - n for c, n in want.items()},
+                                      **{(to, c): _sum(_stack(ms, to, c)) + n for c, n in want.items()}})
+            if nxt is not None:
+                return nxt, None
+    return (None, err) if err else (out, None)
 
 
 def problem(gv: dict, frm: str, to: str, picks: list, turn: int) -> Optional[str]:
@@ -269,12 +289,15 @@ def apply(gv: dict, frm: str, to: str, picks: list, turn: int) -> Tuple[dict, di
     morisco_mark(gv, turn, picks)
     ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
     parts = []
-    for p in [p for p in picks if p.get("cls")]:
-        rest = _sum(_stack(ms, frm, p["cls"])) - p["n"]
-        ms2, err = _shift(ms, frm, p["cls"], p["n"], to)
-        if err:
-            raise MoveError(err)
-        ms = ms2
+    units = [p for p in picks if p.get("cls")]
+    before = ms
+    ms, err = shift_all(before, frm, units, to)
+    if err:
+        raise MoveError(err)
+    gone: dict = {}
+    for p in units:
+        gone[p["cls"]] = gone.get(p["cls"], 0) + p["n"]
+        rest = _sum(_stack(before, frm, p["cls"])) - gone[p["cls"]]
         parts.append(cls_short(p["cls"], p["n"]) + (f" ({rest} stay)" if rest > 0 else ""))
     for p in [p for p in picks if p.get("item")]:
         it = p["item"]

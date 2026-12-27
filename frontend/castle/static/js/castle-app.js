@@ -11576,7 +11576,7 @@ function _formatLogEntryText(e) {
       const el = (d.eliminated || []).map(r => `${r.n} ${esc(r.power)} in ${esc(r.from)} eliminated (no controlled home key)`);
       const bs = (d.besiegers || []).map(r => `${r.n} besieging Morisco in ${esc(r.space)} ${r.to ? `to ${esc(r.to)}` : 'stay, with nowhere to go'} (20.1)`);
       const ld = (d.leaders || []).map(r => `${esc(r.name)} to ${esc(r.to)}`);
-      return `🏰 ${f(d.faction)}, land units return (18.5): ${[...mv_, ...at, ...el, ...bs, ...ld].join(' · ') || 'nothing to move'}`;
+      return `🏰 ${f(d.faction)}, land units return (18.5): ${[...mv_, ...at, ...(d.short ? [esc(d.short)] : []), ...el, ...bs, ...ld].join(' · ') || 'nothing to move'}`;
     }
     case 'tm_winter_fleet': {
       const nav = (r) => r.dice ? ` 🎲 ${r.dice.join('+')}${r.mods ? ` +${r.mods}` : ''} → ${esc(r.result)}` : '';

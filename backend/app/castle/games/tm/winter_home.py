@@ -726,6 +726,7 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
         lmoves[x["id"]] = None if to == "stay" else to
     # carry it out
     ms = E._ms(gv)
+    lots: List[tuple] = []
     rep = {"player": player, "moves": [], "eliminated": [], "attrition": [], "leaders": []}
     groups: Dict[Tuple[str, str, str], Dict[str, int]] = {}
     for s, c, dest, k in moves:
@@ -756,12 +757,13 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
             gone = lost.get(c, 0)
             if dest == "eliminated":
                 gone = k
-            ms = _lose_and_move(ms, frm, c, k, gone, dest)
+            lots.append((frm, c, k, None if dest == "eliminated" else dest, k - gone))
         if dest == "eliminated":
             rep["eliminated"].append({"from": s["space_name"], "power": s["power_name"], "n": n})
         else:
             rep["moves"].append({"from": s["space_name"], "power": s["power_name"], "to": mv.place_name(dest),
                                  "n": n - sum(lost.values())})
+    ms = _carry(ms, lots, rep)
     for x in opt["leaders"]:
         to = lmoves.get(x["id"])
         if not to:
@@ -777,6 +779,37 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
     gv["tm_markers"] = ms
     port.save_gv(gv)
     return rep
+
+
+def _carry(ms: list, lots: List[tuple], rep: dict) -> list:
+    """The units home and those lost on the way: one stack after another or, when the counters fall
+    short on the way, all in one step (5.3: the 1s coming home make change too). Units are lost
+    beyond the attrition only when no choice of counters shows the end of it, and it is said."""
+    end = SP.class_totals(ms)
+    for frm, c, k, dest, n in lots:
+        end[(frm, c)] = end.get((frm, c), 0) - k
+        if dest:
+            end[(dest, c)] = end.get((dest, c), 0) + n
+        end[(None, c)] = end.get((None, c), 0) - k + n
+    out, err = ms, None
+    try:
+        for frm, c, k, dest, n in lots:
+            out = _lose_and_move(out, frm, c, k, k - n, dest or "eliminated")
+    except Refused as e:
+        err = e
+    now = SP.class_totals(out)
+    if err is None and all(now.get(x, 0) == n for x, n in end.items()):
+        return out
+    together = SP.moved_together(ms, lots)
+    if together is not None:
+        return together
+    if err is not None:
+        raise err
+    short = [{"cls": c, "n": n - now.get((None, c), 0)} for (sid, c), n in end.items()
+             if sid is None and n > now.get((None, c), 0)]
+    if short:
+        rep["short"] = E.short_note(short)
+    return out
 
 
 def _lose_and_move(ms: list, frm: str, cls: str, k: int, gone: int, dest: str) -> list:

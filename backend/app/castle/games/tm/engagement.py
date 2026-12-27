@@ -312,12 +312,9 @@ def stack_leaves(gv: dict, sid: str, powers, dest: Optional[str], captor: Option
 def relocate(gv, frm: str, to: str, picks: list) -> dict:
     """The pieces moved with the map's counter solver (no move checks: the rules moved them)."""
     gv = _tried_follow(copy.deepcopy(gv), frm, to, picks)
-    ms = _ms(gv)
-    for p in [p for p in picks if p.get("cls")]:
-        nxt, err = mv._shift(ms, frm, p["cls"], p["n"], to)
-        if err:
-            raise Refused(err)
-        ms = nxt
+    ms, err = mv.shift_all(_ms(gv), frm, [p for p in picks if p.get("cls")], to)
+    if err:
+        raise Refused(err)
     for p in [p for p in picks if p.get("item")]:
         m = next((x for x in ms if x.get("kind") == p["item"].get("kind") and x.get("id") == p["item"].get("id")
                   and x.get("space") == frm), None)
@@ -1766,10 +1763,15 @@ def remove_units(gv: dict, sid: str, picks: list, short: Optional[list] = None) 
     5.3: if even making change across the board the counters cannot show what is
     left, "that power loses additional units from the space ... until a number is
     reached that can be represented with the available counters" ({cls, n} of
-    those added to short). A board already beyond the pool keeps the old way:
-    the loss made, the counters overdrawn, to tidy by hand."""
+    those added to short), the fewest that will do, all the classes at once. A board
+    already beyond the pool keeps the old way: the loss made, the counters
+    overdrawn, to tidy by hand."""
     gv = _tried_follow(copy.deepcopy(gv), sid, None, picks)
     ms = _ms(gv)
+    done = _remove_together(ms, sid, picks, short)
+    if done is not None:
+        gv["tm_markers"] = done
+        return gv
     for p in picks:
         if not p.get("cls") or not p.get("n"):
             continue
@@ -1790,6 +1792,39 @@ def remove_units(gv: dict, sid: str, picks: list, short: Optional[list] = None) 
         ms = nxt
     gv["tm_markers"] = ms
     return gv
+
+
+def _remove_together(ms: list, sid: str, picks: list, short: Optional[list]) -> Optional[list]:
+    """The markers without these units, all their classes re-made in one step with the fewest
+    units more that the counters force (5.3), or None (a board beyond the pool)."""
+    out: Dict[str, int] = {}
+    for p in picks:
+        if p.get("cls") and p.get("n"):
+            out[p["cls"]] = out.get(p["cls"], 0) + p["n"]
+    have = {c: sum(int(m.get("v") or 0) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and sp._cls(m) == c)
+            for c in out}
+    left = {c: max(0, have[c] - n) for c, n in out.items()}
+    classes = list(left)
+
+    def spread(n, i=0):
+        """Every way to take n more units off these classes, the first class first."""
+        if i == len(classes):
+            if n == 0:
+                yield {}
+            return
+        for k in range(min(n, left[classes[i]]), -1, -1):
+            for rest in spread(n - k, i + 1):
+                yield {classes[i]: k, **rest}
+    for extra in range(sum(left.values()) + 1):
+        if extra and not all(sp.fits_pool(ms, c) for c in classes):
+            return None
+        for more in spread(extra):
+            nxt = sp.remake_classes(ms, {(sid, c): left[c] - more[c] for c in classes})
+            if nxt is not None:
+                if short is not None:
+                    short += [{"cls": c, "n": k} for c, k in more.items() if k]
+                return nxt
+    return None
 
 
 def short_note(short: list) -> Optional[str]:

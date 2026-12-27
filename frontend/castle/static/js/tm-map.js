@@ -134,8 +134,10 @@ function solve(kinds, avail, targets) {
   return out;
 }
 // Re-make the class stacks at the given places so they hold the given totals.
-// `plan` = [{place, total}]; counters come from those stacks plus the pool.
-function remake(cls, plan) {
+// `plan` = [{place, total}]; counters come from those stacks plus the pool, then from
+// the class's stacks elsewhere, then from those of the other face (spring._remake).
+function remake(cls, plan) { return remakeClass(cls, plan) || remakeShared(cls, plan); }
+function remakeClass(cls, plan) {
   const kinds = kindsFor(cls);
   const current = S.markers.filter(m => m.kind === 'unit' && clsOf(m) === cls && plan.some(p => p.place === m.space));
   const { face, power, ct: lentCt } = clsParts(cls);
@@ -184,6 +186,81 @@ function remakeAnywhere(cls, plan) {
     }
   }
   return next;
+}
+// 5.3 exactly (the server's spring.make_change): counters for every one of these stacks at
+// once, or null when no choice of counters shows them all. values = the faces of each counter
+// type, avail = how many there are, totals = the stacks; per stack, [[type index, value], ...].
+export function makeChange(values, avail, totals) {
+  const small = [], big = [];
+  values.forEach((v, i) => (v.length === 1 && v[0] === 1 ? small : big).push(i));
+  const ones = small.reduce((n, i) => n + avail[i], 0);
+  if (values.reduce((n, v, i) => n + Math.max(0, ...v) * avail[i], 0) < totals.reduce((a, b) => a + b, 0)) return null;
+  const options = new Map();
+  const ways = (t) => {     // [{use, ones, picks}] for a stack of t; per use, the fewest 1s
+    if (options.has(t)) return options.get(t);
+    const found = new Map([[`${big.map(() => 0)}|${t}`, { use: big.map(() => 0), ones: t, picks: [] }]]);
+    big.forEach((i, j) => [...values[i]].sort((a, b) => b - a).forEach(v => {
+      for (const w of [...found.values()]) {
+        for (let k = 1; k * v <= w.ones && w.use[j] + k <= avail[i]; k++) {
+          const use = w.use.slice(); use[j] += k;
+          const key = `${use}|${w.ones - k * v}`;
+          if (!found.has(key)) found.set(key, { use, ones: w.ones - k * v, picks: w.picks.concat(Array.from({ length: k }, () => [i, v])) });
+        }
+      }
+    }));
+    const best = new Map();
+    for (const w of found.values()) { const b = best.get(String(w.use)); if (!b || w.ones < b.ones) best.set(String(w.use), w); }
+    const out = [...best.values()];
+    options.set(t, out);
+    return out;
+  };
+  const memo = new Map();
+  const rec = (n, left) => {   // the stacks from the nth on, with these others left
+    if (n === totals.length) return { ones: 0, cost: 0 };
+    const key = `${n}|${left}`;
+    if (memo.has(key)) return memo.get(key);
+    let best = null;
+    for (const w of ways(totals[n])) {
+      const rest = left.map((x, j) => x - w.use[j]);
+      if (w.ones > ones || rest.some(x => x < 0)) continue;
+      const sub = rec(n + 1, rest);
+      if (!sub || w.ones + sub.ones > ones) continue;
+      const c = { ones: w.ones + sub.ones, cost: w.ones + w.use.reduce((a, b) => a + b, 0) + sub.cost, w, rest };
+      if (!best || c.ones < best.ones || (c.ones === best.ones && c.cost < best.cost)) best = c;
+    }
+    memo.set(key, best);
+    return best;
+  };
+  let at = rec(0, big.map(i => avail[i]));
+  if (!at) return null;
+  const pure = small.flatMap(i => Array.from({ length: avail[i] }, () => i));
+  return totals.map((_, n) => {
+    const { w, rest } = at;
+    at = rec(n + 1, rest);
+    return w.picks.concat(Array.from({ length: w.ones }, () => [pure.shift(), 1]));
+  });
+}
+// 5.3: "on the reverse side of the same counter": change made with the stacks of both faces
+function remakeShared(cls, plan) {
+  if (clsParts(cls).unit === 'ns') return null;          // a squadron is one counter: no change to make
+  const cts = kindsFor(cls).map(k => k.ct);
+  const same = new Map();
+  const shares = (c) => { if (!same.has(c)) same.set(c, !!c && String(kindsFor(c).map(k => k.ct)) === String(cts)); return same.get(c); };
+  const fixed = !plan.some(p => p.place === SET_ASIDE);
+  const mine = S.markers.filter(m => m.kind === 'unit' && cts.includes(m.ctype) && shares(clsOf(m)) && !(fixed && m.space === SET_ASIDE));
+  const totals = new Map();                               // 'place\nclass': units
+  mine.forEach(m => { const k = `${m.space}\n${clsOf(m)}`; totals.set(k, (totals.get(k) || 0) + (m.v || 1)); });
+  plan.forEach(p => totals.set(`${p.place}\n${cls}`, p.total));
+  const others = S.markers.filter(m => !mine.includes(m));
+  const avail = cts.map(ct => Math.max(0, poolLeft(ct, others)));
+  const order = [...totals.entries()].filter(([, t]) => t > 0).sort((a, b) => b[1] - a[1]);
+  const sets = makeChange(kindsFor(cls).map(k => k.values), avail, order.map(([, t]) => t));
+  if (!sets) return null;
+  return others.concat(order.flatMap(([k], n) => {
+    const [space, c] = k.split('\n');
+    const { face } = clsParts(c);
+    return sets[n].map(([i, v]) => ({ kind: 'unit', space, ctype: cts[i], v, ...(face ? { face } : {}) }));
+  }));
 }
 // ── places, adjacency ─────────────────────────────────────────────────────
 function placeName(id) {
@@ -314,12 +391,14 @@ function shiftUnits(from, cls, n, to) {
   const T = sum(stackAt(from, cls));
   if (n < 1 || n > T) return 'Nothing to move.';
   const D = sum(stackAt(to, cls));
-  let next = remake(cls, [{ place: from, total: T - n }, { place: to, total: D + n }]);
+  const plan = [{ place: from, total: T - n }, { place: to, total: D + n }];
+  let next = remakeClass(cls, plan);
   if (!next) {
     // no change can be made (the class may be overdrawn): the very counters that add up to n still move
     const moving = subsetOf(stackAt(from, cls), n);
     if (moving) next = S.markers.map(m => moving.includes(m) ? { ...m, space: to } : m);
   }
+  if (!next) next = remakeShared(cls, plan);
   if (!next) {
     return `${clsLabel(cls)}: the pool has no counters left to split ${n} off ${T}. `
       + `Amounts that can move: ${splitOptions(from, cls).join(', ') || 'none'}.`;
@@ -330,11 +409,13 @@ function shiftUnits(from, cls, n, to) {
 // How the stack at `from` would be re-made to send n away: [stay values, go values], or null.
 function splitPreview(from, cls, n) {
   const T = sum(stackAt(from, cls));
-  let next = remake(cls, [{ place: from, total: T - n }, { place: '__away__', total: n }]);
+  const plan = [{ place: from, total: T - n }, { place: '__away__', total: n }];
+  let next = remakeClass(cls, plan);
   if (!next) {
     const moving = subsetOf(stackAt(from, cls), n);
     if (moving) next = S.markers.map(m => moving.includes(m) ? { ...m, space: '__away__' } : m);
   }
+  if (!next) next = remakeShared(cls, plan);
   if (!next) return null;
   const vals = (p) => next.filter(m => m.kind === 'unit' && m.space === p && clsOf(m) === cls).map(m => m.v).sort((a, b) => b - a);
   return [vals(from), vals('__away__')];

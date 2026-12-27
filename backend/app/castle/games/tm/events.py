@@ -418,10 +418,18 @@ def _fw_deploy_finish(port, player, p, answers):
         sid, rest = v.split("|", 1)                    # "sid|power|kind|face|k" (_slots_of)
         cls = rest.rsplit("|", 1)[0]
         per[(sid, cls)] = per.get((sid, cls), 0) + 1
-    moved = []
-    for (sid, cls), k in sorted(per.items()):
-        gv = E.relocate(gv, sid, box, [{"cls": cls, "n": k}])
-        moved.append(f"{k} {mv.cls_label(cls)} from {mv.place_name(sid)}")
+    moved = [f"{k} {mv.cls_label(cls)} from {mv.place_name(sid)}" for (sid, cls), k in sorted(per.items())]
+    try:
+        out = gv
+        for (sid, cls), k in sorted(per.items()):
+            out = E.relocate(out, sid, box, [{"cls": cls, "n": k}])
+        gv = out
+    except E.Refused as e:                             # 5.3: together the counters may show them all
+        from . import spring as SPR
+        ms = SPR.moved_together(_ms(gv), [(sid, cls, k, box, k) for (sid, cls), k in sorted(per.items())])
+        if ms is None:
+            raise Refused(str(e))
+        gv = dict(gv, tm_markers=ms)
     lead = None
     for v in lid:
         sid, l = v.split("|", 1)
