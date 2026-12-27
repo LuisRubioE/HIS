@@ -697,7 +697,8 @@ def fit_pool(ms: list, before: Dict[tuple, int]):
     have." The stacks re-made first (tidy_pool); if the pool still cannot hold
     them, the units the event added (stacks and classes grown since before,
     class_totals) are taken off one at a time, the last placed first, until it
-    can. (new markers, [(space, class)] of the units not received)."""
+    can; with no stack grown (TM-034 sends away a space's units and puts as many
+    of its own there), the last placed of the class. (new markers, [(space, class)] of the units not received)."""
     dropped = []
     while True:
         tidy = tidy_pool(ms)
@@ -707,13 +708,17 @@ def fit_pool(ms: list, before: Dict[tuple, int]):
         now = class_totals(ms)
         grown = {c for (s, c), n in now.items() if s is None and n > before.get((None, c), 0)}
         hit = {c for c in grown if any(k["ct"] in over for k in _kinds(c))}
-        pick = None
+        pick = last = None
         for i in range(len(ms) - 1, -1, -1):
             m = ms[i]
             c = _cls(m) if m.get("kind") == "unit" else None
-            if c in hit and int(m.get("v") or 1) == 1 and now.get((m.get("space"), c), 0) > before.get((m.get("space"), c), 0):
+            if c not in hit or int(m.get("v") or 1) != 1:
+                continue
+            if now.get((m.get("space"), c), 0) > before.get((m.get("space"), c), 0):
                 pick = i
                 break
+            last = i if last is None else last
+        pick = last if pick is None else pick
         if pick is None:
             return tidy, dropped
         dropped.append((ms[pick].get("space"), _cls(ms[pick])))

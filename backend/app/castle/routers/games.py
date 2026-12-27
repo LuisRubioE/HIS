@@ -2394,6 +2394,8 @@ def secret_discard_hc(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
+    from .. import acting as _acting
+    _acting.tm_manual_only_moderator(game, current_user.id, "discard a card")
     my_players = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.user_id == current_user.id,

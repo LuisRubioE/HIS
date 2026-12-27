@@ -708,8 +708,9 @@ def _board(port, st: dict, player: str, data: dict) -> dict:
     from . import events as EV
     gv = port.gv()
     i = _boardable(gv, st, player, data)
-    form = EV._form("Boarding and Capture", [EV._pick("target", "Capture", [f"ns|{i}"])])
-    EV._boarding_finish(port, player, {"form": form, "data": {}}, {"target": f"ns|{i}"})
+    ref = EV.squadron_ref(E._ms(gv)[i])
+    form = EV._form("Boarding and Capture", [EV._pick("target", "Capture", [ref])])
+    EV._boarding_finish(port, player, {"form": form, "data": {}}, {"target": ref})
     st["step"], st["waiting"], st["pending"] = "n_fights", [], None
     return st
 

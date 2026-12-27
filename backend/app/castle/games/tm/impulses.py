@@ -643,7 +643,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
         g[action] = int(g[action]) - 1
         e["grants"] = g
         free, cp = True, 0
-    if g.get("only") and cp and action not in g["only"] and not extended:
+    if g.get("only") and not free and _only_kept(e, action, cp):
         warnings.append(f"{label_}: this impulse's CP ({g.get('only_label') or 'the event'}) are only for "
                         f"{', '.join(ACTIONS[a][0].lower() for a in g['only'] if a in ACTIONS)}")
     if used + cp > total:
@@ -995,6 +995,28 @@ def cp_now(state: Optional[dict], turn: int, player: str, action: str, cp: Optio
     return int(entry.get("cp") or 0)
 
 
+def _only_kept(imp: dict, action: str, cp: Optional[int]) -> bool:
+    """The CP an event gives "only" for some actions (TM-012's 8) do not pay for this one: just the CP of
+    a resource that extends the impulse do (11.0), less what they already paid for."""
+    only = (imp.get("grants") or {}).get("only")
+    if not only or action in only or not cp:
+        return False
+    free = sum(int(x.get("cp") or 0) for x in imp.get("extensions") or [])
+    others = sum(int(s.get("cp") or 0) for s in imp.get("spent") or [] if s.get("action") not in only)
+    return others + int(cp) > free
+
+
+def only_refusal(state: Optional[dict], turn: int, player: str, action: str, cp: Optional[int]) -> Optional[str]:
+    """Why the event's CP do not pay for this action, or None: the one test of the menu and the map."""
+    imp = impulse_of(state, turn)
+    if not imp or imp.get("player") != player or not _only_kept(imp, action, cp):
+        return None
+    g = imp["grants"]
+    if imp.get("extensions") and not g.get("guanche_only"):
+        return f"{int(imp.get('cp') or 0)} of this impulse's CP are only for naval actions ({g.get('only_label') or 'the event'})"
+    return only_text(g)
+
+
 def only_text(grants: dict) -> str:
     """Why the event's CP do not pay for an action it does not name (TM-012, TM-019, TM-033)."""
     what = "the Guanche units (21.8)" if grants.get("guanche_only") else "naval actions"
@@ -1021,9 +1043,9 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
     if imp.get("done"):
         return "You have ended this impulse: its CP are gone (11.1)"
     need = cp_now(state, turn, player, action, cp, fleet=fleet, start=start)
-    g = imp.get("grants") or {}
-    if need and g.get("only") and action not in g["only"] and not imp.get("extensions"):
-        return only_text(g)
+    kept = only_refusal(state, turn, player, action, need)
+    if kept:
+        return kept
     left = budget(state, turn, player)["left"]
     if need > left:
         return f"{ACTIONS[action][0]} costs {need} CP and your impulse has {left} left (11.1)"

@@ -70,6 +70,13 @@ def standing(gv: Optional[dict], ms=MINORS, player: Optional[str] = None) -> Lis
     return [m for m in ms if not gone(gv, m) and player not in out_of_table(gv, m)]
 
 
+def can_rise(gv: Optional[dict], player: str, ms=MINORS) -> List[str]:
+    """The minor powers where this player's influence marker may still go up: he has one there (a
+    declaration of war takes it for good, 9.4) and it is not on the column's top box."""
+    st = {m: minor_state(gv, m, {}) for m in standing(gv, ms, player)}
+    return [m for m, s in st.items() if player not in (s.get("banned") or []) and s["infl"][player] < 6]
+
+
 def _no_marker(m: str, player: str) -> str:
     from .moves import power_name
     return f"{player.capitalize()} has no influence marker on {power_name(m)} any more"

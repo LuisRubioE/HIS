@@ -819,16 +819,13 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
                        f"used the {NS_MAX} times a game allows" if ns_improvements(gv) >= NS_MAX else None)
             if key == "guanche" and not grants.get("guanche_ok"):
                 why = "only in the impulse of Island People's Pride or Bencomo, Guanche Leader (21.8)"
-            only = grants.get("only")
-            if only and key not in only and not why:
-                why = IMP.only_text(grants)
-            row["why_not"] = why
+            row["why_not"] = why or IMP.only_refusal(st, turn, player, key, row["cost"] or 1)
             row["server"] = True
         elif key in ON_THE_MAP:
             row["how"] = ON_THE_MAP[key]
-            only = grants.get("only")
-            if only and key not in only:
-                row["why_not"] = IMP.only_text(grants)
+            kept = IMP.only_refusal(st, turn, player, key, row["cost"] or 1)
+            if kept:
+                row["why_not"] = kept
             elif key == "foreign_war" and IMP.home_limit(st, turn, player):
                 # 11.0: a Home card's CP fight a foreign war only with a land unit of its power
                 # on the card (the Catalan card never fights France's wars, the owner, 20 Dec 2026)
@@ -851,7 +848,10 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
     notes = []
     if int(grants.get("naval_move") or 0) > 0:
         notes.append(f"{grants['naval_move']} free naval move{'s' if grants['naval_move'] != 1 else ''}")
-    if grants.get("only"):
+    if grants.get("only") and bud and bud["total"] > int((IMP.impulse_of(st, turn) or {}).get("cp") or 0) and not grants.get("guanche_only"):
+        # a resource's CP are free (11.0)
+        notes.append(f"{int((IMP.impulse_of(st, turn) or {}).get('cp') or 0)} of the CP only for naval actions ({grants.get('only_label') or 'the event'})")
+    elif grants.get("only"):
         notes.append(f"the CP only for {'the Guanche units' if grants.get('guanche_only') else 'naval actions'} "
                      f"({grants.get('only_label') or 'the event'})")
     if grants.get("piracy_no_markers"):
