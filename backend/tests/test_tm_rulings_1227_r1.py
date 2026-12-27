@@ -194,19 +194,26 @@ def test_3_1_an_enemy_leader_alone_in_the_open_closes_no_retreat_and_is_captured
     assert port.logged("tm_battle_capture")[0]["captor"] == "spain"
 
 
-# ── 3.2: a retreat that suits every power with units left ────────────────────
+# ── 3.2: a retreat that suits every power with units left or, with none, some of them (the author, 27 Dec 2026) ────────────────────
 
-def test_3_2_a_mixed_stack_retreats_only_where_all_of_it_may():
+def test_3_2_a_mixed_stack_retreats_where_all_of_it_may_or_some():
     near = E.neighbours("loja")
     stack = [_u("loja", "nasrid", 2), _u("loja", "north_africa", 1)]
     gv = _gv(*stack, ctrl={s: "castile" for s in near}, war=[("spain", "nasrid")], allied=[("spain", "north_africa")], muley_hacen_zahara=True)
     pair = ["nasrid", "north_africa"]
-    assert B.retreat_spaces(gv, 5, "loja", pair, False, "x") == [] and SG.retreat_spaces(gv, 5, "loja", pair) == []
+    some = B.retreat_spaces(gv, 5, "loja", pair, False, "x")                 # an ally's spaces for the North Africans alone
+    assert "alhama" in some and SG.retreat_spaces(gv, 5, "loja", pair) == some
+    assert B.retreat_closed(gv, 5, "loja", pair, False, "x", "alhama") == SG.retreat_closed(gv, 5, "loja", pair, "alhama") == ["nasrid"]
     de._tm_set_control(gv["tm_markers"], D, "alhama", "nasrid")
     assert B.retreat_spaces(gv, 5, "loja", pair, False, "x") == ["alhama"] and SG.retreat_spaces(gv, 5, "loja", pair) == ["alhama"]
+    assert not B.retreat_closed(gv, 5, "loja", pair, False, "x", "alhama")
     # the units of one of them bar it though it is empty of the other's enemies
     gv["tm_markers"] += _u("alhama", "castile", 1)
-    assert B.retreat_spaces(gv, 5, "loja", pair, False, "x") == []
+    assert "alhama" not in _to_suit(gv, "loja", ["nasrid"]) and B.retreat_closed(gv, 5, "loja", pair, False, "x", some[-1]) == ["nasrid"]
+
+
+def _to_suit(gv, sid, powers):
+    return B.retreat_spaces(gv, 5, sid, powers, False, "x")
 
 
 def _lost(gv, sid, powers, player="muslim"):
@@ -236,25 +243,39 @@ def test_3_2_part_goes_inside_and_the_rest_where_it_may():
     assert _n(port._gv, "alhama", "nasrid") == 3 and _n(port._gv, other, "north_africa") == 2
 
 
-def test_3_2_with_no_space_for_all_those_outside_they_are_lost_only_if_the_player_says_so():
+def test_3_2_with_no_space_for_all_those_outside_only_those_it_is_closed_to_are_lost():
     near = E.neighbours("alhama")
     gv = _gv(_u("alhama", "nasrid", 3), _u("alhama", "north_africa", 3), _u("alhama", "castile", 7),
              ctrl={s: "castile" for s in near}, war=[("spain", "nasrid")], allied=[("spain", "north_africa")], muley_hacen_zahara=True)
     port, st = _lost(gv, "alhama", ["nasrid", "north_africa"])
     d = st["pending"]["destinations"][0]
     ins = [{"cls": "nasrid|inf|R", "n": 2}, {"cls": "north_africa|inf|R", "n": 2}]
-    with pytest.raises(E.Refused, match="is closed to the units"):
-        B.answer(port, copy.deepcopy(st), "muslim", "retreat", {"to": d, "inside": ins})
-    B.answer(port, st, "muslim", "retreat", {"to": None, "inside": ins})
+    assert st["pending"]["shut"][d] == ["nasrid"]
+    with pytest.raises(E.Refused, match="Not a legal retreat"):               # not all of them given up
+        B.answer(port, copy.deepcopy(st), "muslim", "retreat", {"to": None, "inside": ins})
+    B.answer(port, st, "muslim", "retreat", {"to": d, "inside": ins})
     assert _n(port._gv, "alhama", "nasrid") == 2 and _n(port._gv, "alhama", "north_africa") == 2
-    assert port.logged("tm_battle_retreat")[0]["eliminated"]
+    assert _n(port._gv, d, "north_africa") == 1 and not _n(port._gv, d, "nasrid")
+    log = port.logged("tm_battle_retreat")[0]
+    assert not log["eliminated"] and log["shut_out"].startswith("1R Nasrid") and len(log["shut_powers"]) == 1
 
     # nobody to answer for them: the server sends the rest where they may all go, or nowhere
     way = {"ask": "retreat", "inside_max": 4, "avail": [{"cls": "nasrid|inf|R", "n": 3}, {"cls": "north_africa|inf|R", "n": 3}],
            "destinations": ["loja", "granada"], "shut": {"loja": ["north_africa"]}}
     assert E._stand_in_retreat({"waiting": ["muslim"], "pending": way})[1]["to"] == "granada"
     way = dict(way, destinations=["loja"])
-    assert E._stand_in_retreat({"waiting": ["muslim"], "pending": way})[1]["to"] is None
+    assert E._stand_in_retreat({"waiting": ["muslim"], "pending": way})[1]["to"] == "loja"
+
+
+def test_3_2_the_leader_of_the_units_shut_out_is_captured():
+    near = E.neighbours("loja")
+    stack = [_u("loja", "nasrid", 2), _u("loja", "north_africa", 1), _lead("loja", "muley_hacen")]
+    gv = _gv(*stack, ctrl={s: "castile" for s in near}, war=[("spain", "nasrid")], allied=[("spain", "north_africa")], muley_hacen_zahara=True)
+    pair = ["nasrid", "north_africa"]
+    to = SG.retreat_spaces(gv, 5, "loja", pair)[0]
+    new, how = E.stack_leaves(gv, "loja", pair, to, "spain", "muslim", SG.retreat_closed(gv, 5, "loja", pair, to))
+    assert _n(new, to, "north_africa") == 1 and not _n(new, to, "nasrid") and not _n(new, "loja", "nasrid")
+    assert _at(new, "muley_hacen") == "dungeon.spain" and how["shut_powers"]
 
 
 def test_3_2_two_owners_and_a_space_that_suits_only_the_first():

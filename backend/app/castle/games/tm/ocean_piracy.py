@@ -13,9 +13,10 @@ slot, steps "x_...":
   2. The target's dice: 1 for each of its settlements there with a Fortress
      marker, 1 for each of its naval squadrons (escorts) in the zone, 2 as
      defender. 5-6 hit.
-  3. Two hits or more remove the Nao from the game (LOST_KEY: it is not built
-     again), and with it its loot; one hit damages it, or removes it if it was
-     damaged already.
+  3. Two hits or more remove the Nao, and with it its loot; one hit damages it, or
+     removes it if it was damaged already. Like any other eliminated Nao it goes to the
+     Turn Track and is back in the force pool next turn (17.4; the author's answer 6.2 of
+     27 Dec 2026: 16.5's "from the game" is no exception).
   4. The Nao's dice: its Piracy (P) rating, plus 1 if it is damaged or the
      target has one settlement there, else 2.
   5. Each 5-6 is an award the TARGET chooses, of some benefit and divided as
@@ -44,7 +45,7 @@ AWARDS = ("ship", "resource", "vp")
 AWARD_NAME = {"ship": "a naval squadron eliminated", "resource": "a resource from a settlement",
               "vp": "1 VP for piracy"}
 LOOT_KEY = "tm_nao_loot"
-LOST_KEY = "tm_naos_lost"       # the Naos removed from the game by 16.5 step 3
+LOST_KEY = "tm_naos_lost"       # in a game of before 27 Dec 2026: Naos kept out for good; back with the next turn
 
 
 def _d():
@@ -172,12 +173,11 @@ def lose_loot(port, before: Optional[dict] = None) -> int:
 
 def new_turn(port) -> None:
     """Before the Turn Track is emptied: no cargo waits for a Nao that is gone (lose_loot; the saved games
-    had some), and a removed Nao the moderator put back in play is not lost any more."""
+    had some), and the Naos that piracy had removed for good are back in the force pool (LOST_KEY)."""
     lose_loot(port)
     gv = port.gv()
-    lost = [n for n in gv.get(LOST_KEY) or [] if not nao_marker(gv, n)]
-    if lost != list(gv.get(LOST_KEY) or []):
-        port.save_gv(dict(gv, **{LOST_KEY: lost}))
+    if gv.get(LOST_KEY):
+        port.save_gv({k: v for k, v in gv.items() if k != LOST_KEY})
 
 
 def _overloaded(port, gv: dict, player: str) -> Optional[tuple]:
@@ -285,10 +285,11 @@ def _roll(port, st: dict) -> dict:
         c = loot.pop(nid, None)
         if c:
             port.discard_loot(port.loot_ids(player, int(c)))
-        gv = dict(gv, tm_markers=[x for x in E._ms(gv) if not (x.get("kind") == "nao" and x.get("id") == nid)],
-                  **{LOOT_KEY: loot, LOST_KEY: [n for n in gv.get(LOST_KEY) or [] if n != nid] + [nid]})
+        gone = {k: v for k, v in m.items() if k not in ("damaged", "boarded")}
+        gv = dict(gv, tm_markers=[dict(gone, space="turn_track") if x.get("kind") == "nao" and x.get("id") == nid else x for x in E._ms(gv)],
+                  **{LOOT_KEY: loot})
         port.save_gv(dict(gv, tm_engagement=st))
-        return _end(port, st, "the Nao is removed from the game" + (" with its loot" if c else ""))
+        return _end(port, st, "the Nao is sunk" + (" with its loot" if c else ""))
     if fate == "damaged":
         ms = E._ms(gv)
         for x in ms:

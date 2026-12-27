@@ -664,9 +664,11 @@ que hasta ahora CASTLE solo tenía en parte:
 Las reglas valen también para las partidas en curso; tesorerías, CP y
 despliegue, solo para las nuevas.
 
-Por preguntar a Daniel: Egipto tiene 7 números de pila (63 marcadores) y él
-dice 72; dice 12 menores y en TTS hay marcadores de pila para 9; los números 1
-a 3 de los Danishmends tienen 8 copias en TTS; si las feudales pagan barcos.
+Contestado por Daniel el 27 de diciembre de 2026, sin cambios en CASTLE, que ya
+lo tenía así: Egipto tiene 7 números de pila (63 marcadores); los marcadores de
+pila son de 9 menores, no de 12; los Danishmends tienen 9 copias de cada número
+(las de TTS estaban incompletas y las ha corregido); los barcos se pagan como
+dicen los tableros, y ha actualizado el reglamento.
 
 ## 16. Pendiente
 * Las respuestas de Daniel a las preguntas 43 a 51.

@@ -106,7 +106,7 @@ def test_two_hits_remove_the_nao_and_its_loot():
     gv = _gv()
     gv["tm_nao_loot"] = {NAO: 1}
     port, st = _go(gv, dice=[5, 6], loot={("portugal", 1): [7]})
-    assert _nao(port) is None and st["step"] == "done"
+    assert _nao(port)["space"] == "turn_track" and st["step"] == "done"
     assert port.loot[("portugal", 1)] == [] and NAO not in port._gv["tm_nao_loot"]
     assert not port.logged("tm_ocean_piracy_roll")                       # no piracy dice after it
 

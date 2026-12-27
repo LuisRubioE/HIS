@@ -307,16 +307,19 @@ def _no_excess_artillery(picks: list) -> None:
                       f"unit with it (5.3)")
 
 
-def stack_leaves(gv: dict, sid: str, powers, dest: Optional[str], captor: Optional[str], player: Optional[str] = None) -> Tuple[dict, dict]:
+def stack_leaves(gv: dict, sid: str, powers, dest: Optional[str], captor: Optional[str], player: Optional[str] = None,
+                 shut=()) -> Tuple[dict, dict]:
     """15.3: the stack (player's) of a broken siege goes to dest (5.3: without its artillery in excess of the
-    infantry), where it captures an enemy leader alone (13.1), or, with no legal space, is eliminated and
+    infantry; without the powers it is closed to, shut_out), where it captures an enemy leader alone (13.1),
+    or, with no legal space, is eliminated and
     its leaders captured: (new gv, what happened, for the journal)."""
     picks = picks_of(gv, sid, powers)
     if dest:
+        gv, picks, note = shut_out(gv, sid, picks, shut, captor)
         guns = excess_artillery(picks)
         gv = relocate(remove_units(gv, sid, guns), sid, dest, picks_minus(picks, guns))
-        gv, taken = take_alone(gv, dest, powers, player)
-        return gv, dict({"to": mv.place_name(dest)}, **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {}),
+        gv, taken = take_alone(gv, dest, [q for q in powers if q not in shut], player)
+        return gv, dict({"to": mv.place_name(dest)}, **note, **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {}),
                         **({"takes": taken} if taken else {}))
     gv = remove_units(gv, sid, [p for p in picks if p.get("cls")])
     caught = [p["item"]["id"] for p in picks if p.get("item")]
@@ -777,6 +780,37 @@ def retreat_as(powers, to: str) -> List[str]:
     return [q for q in powers if q != "papacy" or to in PF.HOMES] or list(powers)
 
 
+def where_some_may(powers, legal) -> List[str]:
+    """14.1, 15.3: the spaces a stack of these powers may retreat to: those legal for them all or, with none,
+    those legal for one at least, where the units of the others are eliminated (closed_to; the author's
+    answer 4.5 of 27 Dec 2026). legal(powers): the spaces that suit every one of these."""
+    from . import papal_front as PF
+    out = legal(powers)
+    if out or len(powers) < 2:
+        return out
+    return list(dict.fromkeys(s for q in powers for s in legal([q]) if q != "papacy" or s in PF.HOMES))
+
+
+def closed_to(powers, legal, dest: Optional[str]) -> List[str]:
+    """Those of these powers whose units may not go to dest with the others (where_some_may)."""
+    if not powers or not dest or dest in legal(powers):
+        return []
+    shut = [q for q in retreat_as(powers, dest) if dest not in legal([q])]
+    return shut if set(powers) - set(shut) else []
+
+
+def shut_out(gv, sid: str, picks: list, shut, captor: Optional[str]) -> Tuple[dict, list, dict]:
+    """The pieces of the powers a retreat's space is closed to: units eliminated, leaders captured, as with
+    no legal space (14.1). (gv, the picks that go on, what to add to the journal's entry)."""
+    if not shut:
+        return gv, picks, {}
+    lost = [p for p in picks if set(mover_powers([p])) & set(shut)]
+    ids = [p["item"]["id"] for p in lost if p.get("item")]
+    note = {"shut_out": describe(gv, sid, lost), "shut_powers": [mv.power_name(q) for q in shut]}
+    gv = capture(remove_units(gv, sid, [p for p in lost if p.get("cls")]), ids, captor)
+    return gv, [p for p in picks if p not in lost], note
+
+
 def open_to(gv, sid: str, powers, spaces: List[str]) -> List[str]:
     """The spaces a stack of these powers may leave sid for (barred): those open to all its land units
     (a retreat takes the stack together, 14.1, 15.3; the owner's ruling of 27 Dec 2026)."""
@@ -1047,7 +1081,7 @@ def _stand_in_retreat(st):
             if k < int(p.get("n") or 0):
                 out.add(mv.cls_parts(p["cls"])[0])
         fit = [s for s in pend.get("destinations") or [] if not out & set((pend.get("shut") or {}).get(s) or [])]
-        return "retreat", {"to": None if None in st["waiting"] else (fit or [None])[0], "inside": inside}
+        return "retreat", {"to": None if None in st["waiting"] else (fit or pend.get("destinations") or [None])[0], "inside": inside}
     return "retreat", {"to": (pend.get("destinations") or [None])[0], "inside": []}
 
 
@@ -1868,8 +1902,12 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         if action == "back":
             all_ = picks_of(gv, st["to"], st["powers"])
             lost, caught = not _way_back(gv, st), []
+            note = {}
             if not lost:
-                gv2, taken = take_alone(relocate(gv, st["to"], st["from"], all_), st["from"], st["powers"], st["mover"])      # 13.1
+                from .battle import retreat_closed
+                gv2, go, note = shut_out(gv, st["to"], all_, retreat_closed(gv, st["turn"], st["to"], st["powers"], True, st["from"], st["from"]),
+                                         ctx.get("defender"))
+                gv2, taken = take_alone(relocate(gv2, st["to"], st["from"], go), st["from"], mover_powers(go), st["mover"])      # 13.1
             else:                                 # 14.1: no legal retreat: eliminated, the leaders captured
                 gv2 = remove_units(gv, st["to"], [p for p in all_ if p.get("cls")])
                 caught = [p["item"]["id"] for p in all_ if p.get("item")]
@@ -1886,7 +1924,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
                         (de._tm_board_def()["leaders"].get(i) or {}).get("name", i) for i in caught]})
                 return st
             port.save_gv(dict(gv2, tm_engagement=st))
-            port.log("tm_engage_end", {"id": st["id"], "result": "back", "place": mv.place_name(st["from"])})
+            port.log("tm_engage_end", dict({"id": st["id"], "result": "back", "place": mv.place_name(st["from"])}, **note))
             if taken:
                 port.log("tm_battle_capture", {"id": st["id"], "captor": st["mover"], "leaders": taken})
             return st

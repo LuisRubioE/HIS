@@ -246,15 +246,13 @@ def test_7_3_a_damaged_nao_delivers_the_resource_its_owner_chooses(damaged):
 
 # ── block 8: France's extension; the uprising; returned leaders ───────────────
 
-def test_8_1_one_extension_treaties_or_a_resource():
+def test_8_1_one_extension_a_treaty_or_a_resource():
     st = {"turn": 4, "n": 3, "current": "muslim", "log": [
         {"n": 3, "player": "france", "kind": "ops", "cp": 4, "spent": [{"action": "influence", "cp": 4}]}]}      # its card spent (27 Dec 2026)
     assert IMP.treaty_problem(st, 4) is None and IMP.may_play(st, 4, "france", (), resource=True) is None
     one = IMP.note_treaty(st, 4, "Senlis")
     assert "already extended" in IMP.may_play(one, 4, "france", (), resource=True)
-    assert IMP.treaty_problem(one, 4) is None                            # the second treaty in the same extension
-    both = IMP.note_treaty(one, 4, "Barcelona")
-    assert both["log"][0]["special_ext"]["names"] == ["Senlis", "Barcelona"]
+    assert "one an impulse" in IMP.treaty_problem(one, 4)                # not the second treaty (the ruling of 27 Dec 2026)
     res, warn = IMP.extend(st, 4, "france", "2 CP", 2)
     assert not warn and "one extension" in IMP.treaty_problem(res, 4)
 

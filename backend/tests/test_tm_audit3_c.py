@@ -347,8 +347,10 @@ def test_a_retreat_is_judged_by_the_powers_still_there():
     assert B.retreat_spaces(gv, 4, "loja", ["nasrid", "north_africa"], False, "x") == []          # the North African fell
     assert SG.retreat_spaces(gv, 4, "loja", ["nasrid", "north_africa"]) == []
     gv = _put(gv, *inf("loja", "north_africa", 1))
-    # with him it is his ally's space and still an enemy's for the Nasrids: closed to the stack (the ruling of 27 Dec 2026)
-    assert B.retreat_spaces(gv, 4, "loja", ["nasrid", "north_africa"], False, "x") == []
+    # with him it is his ally's space and still an enemy's for the Nasrids: open to him alone (the author, 27 Dec 2026)
+    pair = ["nasrid", "north_africa"]
+    to = B.retreat_spaces(gv, 4, "loja", pair, False, "x")
+    assert to and B.retreat_closed(gv, 4, "loja", pair, False, "x", to[0]) == ["nasrid"]
 
 
 # ── the assault ──────────────────────────────────────────────────────────────

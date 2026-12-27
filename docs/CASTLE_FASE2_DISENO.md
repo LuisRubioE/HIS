@@ -2687,3 +2687,20 @@ están en `faq/TM_FAQ_es.md`; el PDF sale de `scripts/faq/build.js`.
 
 **Mando prestado en la intercepción (13.2, 5.1)**
 - Un líder cuya potencia está en paz puede mandar la intercepción de unidades de la otra potencia del mismo jugador, si puede mandar a ambas, llevando solo unidades de la potencia que está en guerra. Es la misma regla que al mover (sección 82, 1.2). No va solo y las unidades en paz no se ofrecen. `engagement.lent_leaders`.
+
+## 84. TM: respuestas del autor a la FAQ (27 de diciembre de 2026)
+
+El autor contestó 20 respuestas de la FAQ (versión 1.2). Tres cambian lo que hacía CASTLE y sustituyen a decisiones anteriores:
+
+- **4.5 (sustituye a la 3.2 de la sección 82 y a ORAWAR-3): retirada de una pila de varias potencias (14.1, 15.3).** Si hay un espacio válido para todas, solo se ofrecen esos. Si no hay ninguno, se ofrecen los válidos para alguna: entran las unidades de esa potencia y las de las demás se eliminan. Sus líderes se capturan, como en 14.1 cuando no hay espacio legal (lectura nuestra, el autor solo habla de unidades). Vale para la batalla perdida, el asedio roto, la fuerza de socorro y la vuelta de una formación. `engagement.where_some_may`, `closed_to`, `shut_out`; el diario lo dice con `shut_out` y `shut_powers`.
+- **6.2 (sustituye a PIRACY-16): la Nao destruida mientras piratea** va a la Pista de Turnos y vuelve a la reserva el turno siguiente (17.4), con su botín perdido. En las partidas en curso, las Naos que habían salido para siempre (`tm_naos_lost`) vuelven a la reserva al empezar el turno siguiente.
+- **6.6 (sustituye a la 4.3 de la sección 82): el más 1 de Cartografía por una escolta** exige que la escuadra esté en la Zona Oceánica que se cartografía.
+
+Dos decisiones más del mismo día:
+
+- **2.7: Francia firma un solo tratado por impulso** (Barcelona o Senlis). Sustituye a la 8.1 del 26 de diciembre, que admitía los dos. Un impulso en curso que ya tuviera los dos se queda como está.
+- **1.4: en las quince cartas con dos textos en inglés vale el que aplica CASTLE**, el más reciente, salvo que el texto español corregido por el autor diga otra cosa. Ese texto solo existe para las cartas 1 a 12 y no contradice a ninguna, así que nada cambia. No sirven como referencia las cartas españolas antiguas, anteriores a la publicación.
+
+- **13.2: pregunta retirada** (decisión del dueño): una formación que no puede sitiar vuelve gratis al espacio del que vino (13.4, con los límites de 14.1 que ya se aplicaban), así que nadie paga por volver. CASTLE no cambia.
+
+Las demás respuestas del autor confirman lo que ya se hacía. La FAQ pasa a la versión 1.3.

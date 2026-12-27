@@ -1,7 +1,7 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate } from './castle-api.js?v=143';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=2';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=3';
-import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=189';
+import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=190';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=37';
 import { renderIeImpulse } from './ie-impulse.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=15';
@@ -2291,8 +2291,8 @@ async function _tmEndImpulse(game) {
       if ((o.ok || o.give_up) && (o.mesta || {}).ok) other.push({ label: 'Extend: the extra Mesta roll', value: 'special', why: 'take the extra Mesta roll, with your militias in Brittany (20.9)' });
     } catch (_) { /* nothing offered */ }
   }
-  // one extension an impulse: the treaties (both, if he likes) or a resource
-  if (activeFaction === 'france' && !granted && !last.no_extend && !(last.extensions || []).length) {
+  // one extension an impulse: one treaty or a resource
+  if (activeFaction === 'france' && !granted && !last.no_extend && !last.special_ext && !(last.extensions || []).length) {
     if (_tmSenlisOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Senlis', value: 'senlis', why: 'sign the Treaty of Senlis (21.7)' });
     if (_tmBarcelonaOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Barcelona', value: 'barcelona', why: 'sign the Treaty of Barcelona (21.7)' });
   }
@@ -5853,6 +5853,8 @@ function _pipDealHomeCard(minorKey) {
 // The server resolves it (backend castle/games/pip/minors.py): the dice, the
 // winner, the minor's control and religion, and its home card; the page shows
 // the result and reloads.
+// 14.1, 15.3: a retreat to a space closed to some of its powers: their units are eliminated, their leaders captured
+const tmShutOut = (d) => d.shut_out ? `; closed to the units of ${(d.shut_powers || []).join(', ')}, eliminated (leaders captured): ${d.shut_out} (14.1)` : '';
 // TM moves into the enemy and field battles (backend castle/games/tm/engagement.py, battle.py)
 function _tmEngageLine(t, d) {
   const P = (p) => ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[p] || p || '?');
@@ -5869,7 +5871,7 @@ function _tmEngageLine(t, d) {
     case 'tm_engage_losses': return `${d.player ? `${P(d.player)} loses` : 'The independents lose'} ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_engage_withdraw': return none ? (d.withdraw ? 'The defenders withdraw into the fortification' : 'The defenders stay outside to fight') : `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
     case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
-    case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}${d.lost ? `: ${d.lost}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
+    case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}${d.lost ? `: ${d.lost}` : ''}${tmShutOut(d)}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
     case 'tm_battle_start': return `${d.relief ? 'Relief force: field battle' : 'Field battle'} in ${d.place}: attacker ${side(d.attacker)} · defender ${side(d.defender)}${d.strategic ? ' (strategic space: +1 die to the defender)' : ''}`;
     case 'tm_battle_charge': return `${P(d.player)} ${d.charge ? 'charges with its cavalry' : 'does not charge'}`;
     case 'tm_battle_surprise': return `Surprise Attack: the ${d.side === 'att' ? 'attacker' : 'defender'} rolls first: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
@@ -5879,7 +5881,7 @@ function _tmEngageLine(t, d) {
     }
     case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})${d.kept ? `. Both sides were eliminated: the ${d.kept === 'att' ? 'attacker' : 'defender'} keeps one unit (14 step 8)` : ''}`;
     case 'tm_battle_capture': return `${P(d.captor)} captures ${(d.leaders || []).join(', ')}`;
-    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
+    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${tmShutOut(d)}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
     case 'tm_battle_cancel': return `${P(d.player)} cancels ${d.cancelled}`;
     case 'tm_battle_leadership': return d.leader ? `Leadership: ${d.leader} adds ${d.added} hits and leaves the game` : `Leadership: ${P(d.player)} rerolls the misses: ${(d.reroll || []).join(' ')} → +${d.added}`;
     case 'tm_battle_heavy_cavalry': return `Heavy Cavalry: the opponent removes ${d.units} unit${d.units === 1 ? '' : 's'} before the battle`;
@@ -5904,7 +5906,7 @@ function _tmEngageLine(t, d) {
     case 'tm_piracy_roll': return `${P(d.player)} rolls ${(d.dice || []).length} piracy dice (${d.base}${d.rating ? ` + leaders' Piracy ${d.rating}` : ''}): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
     case 'tm_piracy_awards': return `Piracy: ${d.target_name || P(d.target)} gives ${(d.awards || []).join('; ') || 'nothing'}`;
     case 'tm_ocean_piracy_start': return `${P(d.player)}'s ${d.nao} initiates piracy in ${d.zone} against ${P(d.target)}${d.event ? ' (by event: no marker)' : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
-    case 'tm_ocean_piracy_defence': return `${P(d.target)} rolls ${(d.dice || []).length} dice against the Nao (fortresses ${(d.from || {}).fortresses || 0}, squadrons ${(d.from || {}).squadrons || 0}, 2 as defender): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}: the Nao is ${({ removed: 'removed from the game', damaged: 'damaged', unharmed: 'unharmed' })[d.nao] || d.nao}`;
+    case 'tm_ocean_piracy_defence': return `${P(d.target)} rolls ${(d.dice || []).length} dice against the Nao (fortresses ${(d.from || {}).fortresses || 0}, squadrons ${(d.from || {}).squadrons || 0}, 2 as defender): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}: the Nao is ${({ removed: 'sunk: to the Turn Track', damaged: 'damaged', unharmed: 'unharmed' })[d.nao] || d.nao}`;
     case 'tm_ocean_piracy_roll': return `${P(d.player)}'s Nao rolls ${(d.dice || []).length} piracy dice (Piracy ${d.rating}${d.damaged ? ', damaged' : ''}): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
     case 'tm_ocean_piracy_resource': return `A resource from ${(d.colony || '').replace(/_/g, ' ')} goes under ${P(d.target_faction)}'s Nao (hidden)`;
     case 'tm_ocean_piracy_awards': return `Nao piracy: ${P(d.target)} gives ${(d.awards || []).join('; ') || 'nothing'}`;
@@ -12266,7 +12268,7 @@ function _formatLogEntryText(e) {
         + (d.hand ? `; ${d.from_player}'s hand roll ${d.hand.join('')}${d.hand_card ? `: a card at random from it${'hand_card_given' in d ? (d.hand_card_given ? ' (taken)' : ' (none to take)') : ''}` : ': no card'}` : '')
         + (auto ? '' : ' (the draws by hand)');
     }
-    case 'tm_siege_retreat': return `The besiegers of ${d.space} ${d.eliminated ? 'have no legal space: eliminated' : `retreat to ${d.to}`} (15.3)${(d.takes || []).length ? `; captured there: ${d.takes.map(esc).join(', ')} (13.1)` : ''}`;
+    case 'tm_siege_retreat': return `The besiegers of ${d.space} ${d.eliminated ? 'have no legal space: eliminated' : `retreat to ${d.to}`} (15.3)${tmShutOut(d)}${(d.takes || []).length ? `; captured there: ${d.takes.map(esc).join(', ')} (13.1)` : ''}`;
     case 'tm_port_retreat': return `${d.what || 'Naval units'} leave ${d.port}: ${d.eliminated ? 'eliminated, no free Sea Zone' : `to ${d.to}`} (12.2)`;
     case 'tm_sieges_winter': return `Winter: the units go home, the sieges end (${(d.ended || []).join(', ')})`;
     case 'ie_prep_discard':

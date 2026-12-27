@@ -566,7 +566,7 @@ def naval_move_powers(gv, player: str, turn: int = 0) -> List[dict]:
 def _free_naos(gv, player: str) -> List[str]:
     power = "north_africa" if player == "muslim" else player
     on = {m.get("id") for m in _ms(gv) if m.get("kind") == "nao"}
-    on.update(gv.get("tm_naos_lost") or [])          # removed from the game by piracy (16.5 step 3)
+    on.update(gv.get("tm_naos_lost") or [])          # lost to piracy in a game of before 27 Dec 2026, until the next turn
     return [x["id"] for x in mv.raw().get("naos", []) if x.get("power") == power and x["id"] not in on
             and x["id"] not in ("columbus", "vasco_da_gama")]
 

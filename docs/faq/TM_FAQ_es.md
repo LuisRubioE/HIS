@@ -1,9 +1,10 @@
 # Tanto Monta
 ## Preguntas y respuestas de reglas, cartas y tablero
 fecha: 27 de diciembre de 2026
-versión: 1.2
+versión: 1.3
 
-% Cada entrada: "### pregunta", "@ secciones y cartas" (con "| confirmar" si conviene que la confirme el autor), "R: respuesta", "P: por qué".
+% Cada entrada: "### pregunta", "@ secciones y cartas" (con "| confirmar" si conviene que la confirme el autor, "| autor" si ya la ha contestado), "R: respuesta", "P: por qué".
+% "### -" es una pregunta retirada: guarda su número, para que no cambien los de las demás.
 % El PDF sale de aquí: node scripts/faq/build.js docs/faq/TM_FAQ_es.md SALIDA.pdf
 
 # Fuentes que no coinciden
@@ -19,14 +20,14 @@ R: 4 PA y hasta cinco unidades, con cualquier líder.
 P: El reglamento describe la acción completa, con su coste y su tope. El tablero es un resumen.
 
 ### ¿Pierde Francia un punto de Carisma si otro jugador controla dos de sus claves?
-@ 3.3, 8.3 y tablero de Francia | confirmar
-R: No.
-P: El reglamento nombra solo al musulmán y a Portugal. El tablero de Francia, en cambio, imprime también ese menos 1, y una penalización impresa rara vez es casual.
+@ 3.3, 8.3 y tablero de Francia | autor
+R: No. Solo les ocurre al musulmán y a Portugal.
+P: Es una errata del tablero francés de GMT, que imprime también ese menos 1.
 
 ### Cuando una carta tiene dos textos en inglés, ¿cuál vale?
-@ Apéndice de este documento | confirmar
-R: El más reciente, que lleva aclaraciones y es el que ven los jugadores en CASTLE.
-P: Quince cartas se juegan distinto según el texto que se siga. Están en el apéndice, una por una. En las cinco que ya tienen texto español corregido (4, 6, 7, 9 y 12), ese texto coincide con el más reciente.
+@ Apéndice de este documento
+R: El más reciente, que lleva aclaraciones y es el que ven los jugadores en CASTLE, salvo que el texto español corregido por el autor diga otra cosa.
+P: Quince cartas se juegan distinto según el texto que se siga. Están en el apéndice, una por una. El texto español corregido de las cartas 1 a 12 no contradice a ninguna: las cinco que están en los dos sitios (4, 6, 7, 9 y 12) coinciden con el inglés más reciente.
 
 # Cartas, PA e impulsos
 
@@ -45,7 +46,7 @@ P: Un evento obligatorio debe jugarse en la Fase de Acción del turno en que se 
 R: No. Solo se descarta cuando una regla o una carta lo ordena.
 
 ### *Tanto Monta* jugada como titular: ¿se puede jugar en el acto la carta recuperada?
-@ 10, carta 5 | confirmar
+@ 10, carta 5 | autor
 R: Sí. Se juega en ese mismo segmento o se guarda en la mano.
 P: El titular se resuelve como un impulso normal, y jugar la carta es parte del propio evento, no una ampliación.
 
@@ -54,17 +55,17 @@ P: El titular se resuelve como un impulso normal, y jugar la carta es parte del 
 R: Al ejecutar el evento, en su orden dentro del segmento de titulares.
 
 ### ¿Cuándo se puede jugar un recurso para ampliar el impulso?
-@ 11, 18.8 | confirmar
-R: Cuando ya no quedan PA de la carta. Quien prefiera no gastarlos todos puede renunciar a los que sobran.
+@ 11, 18.8 | autor
+R: Cuando ya no quedan PA de la carta, o cuando su evento se ha resuelto por completo. Quien prefiera no gastarlos todos puede renunciar a los que sobran.
 P: Si el recurso se jugara antes, se esquivaría el recargo de 1 PA por repetir una acción.
 
 ### ¿Cuántas ampliaciones admite un impulso de Francia?
 @ 11, 18.8, 20.7
-R: Una. En un impulso firma uno o los dos tratados (Barcelona y Senlis), o juega un recurso, pero no ambas cosas.
-P: Firmar es ampliar, y un impulso ya ampliado no admite recurso.
+R: Una. En un impulso firma un solo tratado, el de Barcelona o el de Senlis, o juega un recurso. Para firmar los dos tratados en la Fase de Acción hacen falta dos impulsos.
+P: Firmar es ampliar, y un impulso solo se amplía una vez. El «and/or» de la sección 11 se lee así: Francia puede llegar a firmar los dos, no los dos a la vez.
 
 ### En la Fase de Acción, ¿puede Francia firmar un tratado antes de jugar su carta, o firmar y luego pasar?
-@ 11, 20.7 | confirmar
+@ 11, 20.7 | autor
 R: No. Primero juega la carta, después gasta todos sus PA y solo entonces firma. Los efectos del tratado no se aplican a lo que hizo con esa carta.
 
 ### Controlar un espacio simple y después uno estratégico, ¿es repetir la misma acción?
@@ -72,11 +73,11 @@ R: No. Primero juega la carta, después gasta todos sus PA y solo entonces firma
 R: No. Son dos acciones distintas, sin recargo. Solo se paga 1 PA más si se repite el mismo tipo de control.
 
 ### Quien juega una carta de respuesta como evento antes de su carta del impulso, ¿ha gastado su impulso?
-@ 11, cartas 52, 53 y 55 | confirmar
+@ 11, cartas 52, 53 y 55 | autor
 R: El jugador elige. Puede usarla como su impulso, y entonces no juega otra carta. O puede usarla como respuesta, y entonces debe jugar además otra carta en ese impulso.
 
 ### El impulso que se salta con *Holy Inquisition*, ¿cuenta como un pase?
-@ 11, carta 60 | confirmar
+@ 11, carta 60 | autor
 R: No. La Fase de Acción no termina por ese salto y el jugador sigue jugando en la ronda siguiente.
 P: El libro de escenarios dice que el jugador saltado «does not play a card just as if they have “Passed”». Lo leemos como descripción de que no juega carta, no como renuncia al resto del turno.
 
@@ -167,13 +168,14 @@ P: El líder presta su mando, no su guerra.
 R: Sí. Cierran el espacio a la retirada y a evitar batalla, cortan la línea de comunicación e impiden reclutar en la plaza que sitian. Vale para beltranejos, catalanes y moriscos, y para castellanos y nazaríes en Gibraltar durante la tregua.
 
 ### Un líder enemigo solo, sin tropas, ¿cierra el espacio a una retirada?
-@ 5.1, 13.1, 14.1 | confirmar
+@ 5.1, 13.1, 14.1 | autor
 R: En un espacio sin fortificar, no: las unidades entran al retirarse o al evitar batalla y lo capturan. En uno fortificado, sí lo cierra.
 P: 13.1 prevé que un líder solo sea capturado cuando entran enemigos por retirada.
 
 ### Se retira una pila de dos potencias y el único espacio libre es aliado de una y enemigo de la otra. ¿Quién puede entrar?
-@ 14.1, 15.3 | confirmar
-R: Nadie. El espacio debe ser legal para todas las potencias con unidades supervivientes en la pila.
+@ 14.1, 15.3 | autor
+R: Solo las unidades de la potencia aliada. Las de la enemiga no pueden acceder a ese espacio y son eliminadas, y sus líderes, capturados. Si hay otro espacio válido para todas las potencias de la pila, se va a ese.
+P: 14.1 juzga cada espacio según la potencia que se retira. La captura de los líderes es lectura nuestra: es lo que 14.1 ordena cuando no hay adónde ir.
 
 ### ¿Pueden moverse, atacar o interceptar las unidades sitiadas?
 @ 15
@@ -216,8 +218,8 @@ R: Elige primero quien va antes en el orden de impulso. Los que quedan fuera se 
 R: No. Esa elección no se permite y hay que evitar batalla con una formación legal.
 
 ### Repetición de *The Alhambra of Granada*: ¿incluye los dados añadidos por *Master of Siege Artillery*?
-@ 15.1, cartas 1 y 52 | confirmar
-R: Sí. Se repite el ataque entero con tres dados menos, y esos tres salen primero de los normales. Con 5 dados más 3 de la carta se repite con 5: 2 normales y 3 de artillería, que siguen acertando con 3 o más.
+@ 15.1, cartas 1 y 52 | autor
+R: Sí. Se repite el ataque entero con tres dados menos, siempre del total, y esos tres salen primero de los normales. Con 5 dados más 3 de la carta se repite con 5: 2 normales y 3 de artillería, que siguen acertando con 3 o más.
 P: La carta habla de repetir «his attack», el ataque completo.
 
 ### ¿Se puede jugar *Cavalry Pursuit* tras ganar una batalla de una guerra exterior?
@@ -231,13 +233,13 @@ R: Sí, si hay tropas propias en ella, hasta el límite de unidades de esa guerr
 # Mar, océano y piratería
 
 ### ¿Puede haber en un puerto barcos de dos enemigos distintos?
-@ 16.1, 16.2 | confirmar
-R: No. Por eso no hay contradicción entre el paso 9 de 16.1, que manda combatir contra cada enemigo, y la nota de 16.2, que retira al atacante tras el combate en puerto.
+@ 16.1, 16.2 | autor
+R: No, nunca, salvo al entrar para combatir. Por eso no hay contradicción entre el paso 9 de 16.1, que manda combatir contra cada enemigo, y la nota de 16.2, que retira al atacante tras el combate en puerto.
 
 ### Una Nao destruida mientras piratea, ¿sale de la partida o vuelve al turno siguiente?
-@ 16.5, 17.4
-R: Sale de la partida.
-P: 16.5 trata este caso concreto y dice «from the game».
+@ 16.5, 17.4 | autor
+R: Vuelve a la reserva el turno siguiente, como cualquier otra Nao o escuadra destruida. Su botín se pierde.
+P: No es una excepción. 17.4 manda a la Pista de Turnos toda Nao retirada del mapa «for any reason», y convendría corregir en 16.5 las palabras «from the game».
 
 ### ¿Qué pasa con la carga de una Nao que se hunde?
 @ 16.6, 18.7
@@ -253,18 +255,16 @@ P: El daño reduce su capacidad a un recurso y ocurre antes de llegar a puerto.
 R: No. Va de la caja a la Zona 1 y de la Zona 1 a la Zona 2.
 
 ### El modificador de Cartografía por una escolta naval, ¿exige que esté en la misma zona que la Nao?
-@ 16.6 | confirmar
-R: No. Basta una escolta propia en cualquier Zona Oceánica, y da más 1 una sola vez.
-P: Los demás modificadores nombran la zona cuando importa. Este no.
+@ 16.6 | autor
+R: Sí. La escuadra debe estar desplegada como escolta en la Zona Oceánica que se pretende cartografiar. Da más 1 una sola vez.
 
 ### Las limitaciones de exploración y fundación, ¿son prohibiciones absolutas?
 @ 16.6, 16.7, 20.4
 R: Sí. No se viaja a las zonas A, B, 4, 5, 6, 7 y 8 antes de Overseas Voyages. Se funda un asentamiento por zona e impulso. Portugal ocupa su espacio reservado antes que los grises. Y se respetan las prohibiciones de Alcaçovas y Tordesillas.
 
 ### ¿Cuántas fichas de asentamiento tiene cada potencia?
-@ 16.6, 20.1, 20.2 | confirmar
-R: España 10, Portugal 12, Francia 4 y el musulmán 4, más una quinta con las condiciones de 20.1 y 20.2. Sin fichas no se funda.
-P: Las cuentas salen del módulo de Vassal. Convendría confirmarlas con la plancha impresa.
+@ 16.6, 20.1, 20.2 | autor
+R: España 10, Portugal 12, Francia 4 y el musulmán 5: cuatro más una por Gibraltar, con las condiciones de 20.1 y 20.2. Sin fichas no se funda.
 
 ### Un asentamiento tomado con una carta, ¿recibe un recurso nuevo en el acto?
 @ 8.4, cartas 93 y 98
@@ -289,11 +289,11 @@ R: A una de las zonas marítimas contiguas que esté libre de flotas enemigas, a
 # Control, disturbios y reclutamiento
 
 ### ¿Qué beneficios conserva un espacio en disturbios?
-@ 12, 12.4 | confirmar
-R: Ninguno. No cuenta para los PV, el saqueo de recursos navales, los modificadores de comercio, la salida de las caravanas, las ventajas de Canarias ni el más 1 de exploración de Ceuta.
+@ 12, 12.4 | autor
+R: Ninguno. No cuenta para los PV, el saqueo de recursos navales, los modificadores de comercio, la salida de las caravanas, las ventajas de Canarias ni el más 1 de exploración de Ceuta. Las murallas sí siguen en pie: una fortaleza o una clave conserva su efecto defensivo.
 
 ### ¿Cuentan los disturbios en las claves natales para perder una carta?
-@ 3.3, 8.3, 12.4 | confirmar
+@ 3.3, 8.3, 12.4 | autor
 R: Sí. Dos claves natales en disturbios restan una carta a Portugal o al musulmán. Y Ceuta o Roma en disturbios no dan su carta extra.
 P: 12.4 dice que los disturbios pueden restar Carisma o impedir tiradas de cartas.
 
@@ -321,9 +321,9 @@ R: El dueño, entre los espacios de la mejor categoría disponible: claves, desp
 # Primavera
 
 ### ¿Se pueden desplegar en Primavera las unidades reclutadas con el titular de ese mismo turno?
-@ 10 | confirmar
+@ 10 | autor
 R: Sí. Se despliega todo lo que esté en una clave natal al llegar el segmento de tropas.
-P: El texto dice «that start this phase in a home key», que en rigor podría excluirlas. Se juega con la lectura más favorable.
+P: El texto dice «that start this phase in a home key». El autor lo corregirá a «que en este instante están».
 
 ### El despliegue de *Crown of Aragon* y de *The Rise of France*, ¿puede no mover a nadie?
 @ 10, cartas 7 y 10
@@ -399,7 +399,7 @@ R: Se hace cambio: una ficha de 1 se voltea a 2, o dos fichas de 1 de un mismo e
 R: No, salvo a los nazaríes. El marcador actúa como disturbios.
 
 ### ¿Ese marcador afecta también a las tropas de Norte de África?
-@ 20.1 | confirmar
+@ 20.1 | autor
 R: Sí, como disturbios, en el despliegue, la retirada y al evitar batalla.
 P: La regla dice «for all powers except the Nasrid». El ejemplo de la misma página habla de todos los jugadores menos el musulmán, y ahí está la duda.
 
@@ -463,19 +463,19 @@ R: Nivel 3 si se tomó al asalto y nivel 5 si viene de la alianza con Navarra.
 R: Sí. 20.4 limita mover, reclutar y asaltar, pero no nombra el control.
 
 ### Tui, convertida en clave por *Resistance of the Beltranejos*, ¿cuenta para la victoria automática de Portugal?
-@ 20.4, 22.2, carta 107 | confirmar
+@ 20.4, 22.2, carta 107 | autor
 R: Sí, mientras sea una clave de Portugal.
 P: Su marcador cuadrado sale de la tarjeta de Portugal, que es lo que mide 22.2.
 
 # Cartas concretas
 
 ### *The Alhambra of Granada* (1): ¿refuerza una ciudad sitiada?
-@ carta 1
+@ carta 1 | autor
 R: No. Solo espacios natales nazaríes controlados y sin asedio.
 P: Lo dice la carta española corregida: «controlados y no asediados». El texto en inglés no trae esa condición.
 
 ### *Muley Hacén Seizes Zahara* (22): ¿qué pasa con un líder español que está en Zahara?
-@ 5.1, carta 22 | confirmar
+@ 5.1, carta 22 | autor
 R: Lo captura el musulmán, con su PV si corresponde.
 
 ### *City State Rebels* (69) en un espacio nazarí rendido: si los dos regulares moriscos ya están en el mapa, ¿quién elige cuál se traslada?
@@ -533,9 +533,7 @@ R: La guerra. Después los PA y la influencia, como indica «Then».
 R: Hoy no. Si los nazaríes no tienen escuadra en el mar de Alborán y en Melilla solo hay norteafricanas, Granada no puede desplegar por mar a Tetuán, salvo que se le preste alguna.
 P: La regla habla de potencias, no de jugadores. La duda es si esa era la intención. Afecta también a Portugal con los beltranejos y a Francia con los catalanes.
 
-### Una formación no puede sitiar por falta de unidades y paga 1 PA para seguir. ¿Puede ir al espacio del que vino?
-@ 13.4, 14.1
-R: Hoy sí, aunque ese espacio no fuera válido como retirada.
+### -
 
 ### *Emperor Maximilian of Austria*: si toma Milán o Metz en la ronda del propio evento, ¿acude además a la guerra exterior activa?
 @ 20.7, carta 13
@@ -551,7 +549,7 @@ R: Hoy sí. La lista de 9.4 no nombra esos espacios, pero sí los suponen el eje
 
 # Apéndice: cartas con dos textos
 
-> En la primera columna, la carta. En la segunda, lo que se aplica en CASTLE, según el texto con aclaraciones. En la tercera, lo que dice la carta impresa en 2023. Las citas del libro de escenarios siguen siempre la edición de 2023. Las cartas 4, 6, 7, 9 y 12 ya están resueltas: el texto español corregido coincide con el que se aplica. ¿Es correcto en las otras diez?
+> En la primera columna, la carta. En la segunda, lo que se aplica en CASTLE, según el texto con aclaraciones. En la tercera, lo que dice la carta impresa en 2023. Las citas del libro de escenarios siguen siempre la edición de 2023. En las quince vale la segunda columna. El texto español corregido de las cartas 4, 6, 7, 9 y 12 dice lo mismo.
 
 | Carta | Texto que se aplica | Edición de 2023 |
 |---|---|---|

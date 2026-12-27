@@ -232,17 +232,17 @@ def test_1_1_one_settlement_a_zone_an_impulse(table):
     assert r.status_code == 400 and "single impulse" in r.text
 
 
-# ── 4.3: the +1 of the escort, wherever the squadron is in the Ocean Zones (16.6) ──
+# ── 4.3: the +1 of the escort, in the zone being mapped (16.6; the author, 27 Dec 2026) ──
 
-def test_4_3_an_escort_in_any_ocean_zone():
+def test_4_3_an_escort_in_the_zone_being_mapped():
     a = naos_of("portugal")[0]
     gv = {"tm_board": True, "tm_markers": [nao(a, "ocean_1"), {"kind": "control", "space": "ocean_1", "power": "portugal", "shape": "hex"}]}
     dice = lambda why: [3, 3]
     base = XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"]
     gv["tm_markers"] += [{"kind": "unit", "space": "ocean_3", "ctype": "portugal.ns", "v": 1}] * 2
-    assert XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"] == base + 1
-    gv["tm_markers"][-1] = gv["tm_markers"][-2] = {"kind": "unit", "space": "atlantic", "ctype": "portugal.ns", "v": 1}
     assert XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"] == base
+    gv["tm_markers"][-1] = gv["tm_markers"][-2] = {"kind": "unit", "space": "ocean_1", "ctype": "portugal.ns", "v": 1}
+    assert XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"] == base + 1
 
 
 # ── 3.3: one attrition for all of a player's units that go the same way (18.5) ──

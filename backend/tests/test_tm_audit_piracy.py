@@ -285,7 +285,7 @@ def test_7_a_saved_game_with_the_loot_of_a_nao_that_is_gone():
     port = OFake(gv, loot={("portugal", 1): [7], ("portugal", 2): [8]})
     O.new_turn(port)
     assert port._gv[O.LOOT_KEY] == {"nao_p12": 1} and port.loot == {("portugal", 1): [7], ("portugal", 2): []}
-    assert port._gv[O.LOST_KEY] == ["nao_f12"]                                    # put back in play by the moderator
+    assert not port._gv.get(O.LOST_KEY)                      # those lost to piracy are back in the pool (the author, 27 Dec 2026)
 
 
 # ── PIRACY-11, 12: the pirate is one power ────────────────────────────────────
@@ -411,12 +411,18 @@ def test_14_and_in_the_winters_algiers_step():
     P.start(port, "alboran", "spain", "muslim", event=True)
 
 
-# ── PIRACY-16: a Nao removed from the game ────────────────────────────────────
+# ── PIRACY-16: a Nao lost to piracy, back next turn (17.4) ────────────────────────────────────
 
-def test_16_a_nao_removed_by_piracy_is_not_built_again():
+def test_16_a_nao_removed_by_piracy_comes_back_next_turn():
     port, _st = _ogo(_ogv(), dice=[5, 6])
-    assert _nao(port) is None and port._gv[O.LOST_KEY] == [PNAO]
-    assert PNAO not in A._free_naos(port._gv, "portugal") and PNAO not in EV._free_naos(port._gv, "portugal", 9)
+    gone = _nao(port)
+    assert gone["space"] == "turn_track" and not gone.get("damaged") and O.LOST_KEY not in port._gv
+    assert PNAO not in A._free_naos(port._gv, "portugal") and PNAO not in EV._free_naos(port._gv, "portugal", 9)      # this turn
+    old = dict(_naos(), **{O.LOST_KEY: [PNAO]})                                    # a game where it had left for good
+    assert PNAO not in A._free_naos(old, "portugal")
+    port = OFake(old)
+    O.new_turn(port)
+    assert PNAO in A._free_naos(port._gv, "portugal")
     assert PNAO in A._free_naos(_naos(), "portugal")                               # an old save, without the list
 
 

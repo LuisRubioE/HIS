@@ -158,9 +158,8 @@ def may_begin(gv, turn, sid: str, player: str, powers) -> Optional[int]:
     return inside if _units(gv, sid, powers) > inside else None
 
 
-def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
-    """15.3: where a broken siege's stack may go: a space legal for every power with units in it (the owner's
-    ruling of 27 Dec 2026). An enemy leader alone in the open does not close it: he is captured (13.1)."""
+def _suits_all(gv, turn, sid: str, powers) -> List[str]:
+    """15.3: the spaces legal for every one of these powers with units in the stack. An enemy leader alone in the open does not close it: he is captured (13.1)."""
     b = E.board(gv, turn)
     powers = E.who_leaves(gv, sid, powers)
     blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") == "plague"} \
@@ -179,12 +178,30 @@ def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
     return E.open_to(gv, sid, powers, out)
 
 
+def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
+    """15.3: where a broken siege's stack may go: a space that suits it all or, with none, a part of it
+    (E.where_some_may)."""
+    return E.where_some_may(E.who_leaves(gv, sid, powers), lambda qs: _suits_all(gv, turn, sid, qs))
+
+
+def retreat_closed(gv, turn, sid: str, powers, dest: Optional[str]) -> List[str]:
+    """The powers of the stack whose units dest is closed to: they are eliminated (E.closed_to)."""
+    return E.closed_to(E.who_leaves(gv, sid, powers), lambda qs: _suits_all(gv, turn, sid, qs), dest)
+
+
+def shut_note(gv, turn, sid: str, powers, dests) -> dict:
+    """{"shut": {space: the powers it is closed to}} of these destinations, or nothing: for the page."""
+    shut = {s: q for s in dests for q in [retreat_closed(gv, turn, sid, powers, s)] if q}
+    return {"shut": shut} if shut else {}
+
+
 def _leave(gv, turn, sid: str, siege: dict, dest: Optional[str]) -> Tuple[dict, dict]:
     """The besieging stack leaves for dest, or is eliminated (no legal space); its leaders are
     captured by whoever is inside now (an empty fortress may have been garrisoned since)."""
     inside = inside_powers(gv, sid, siege["powers"])
     captor = next((p for p in (E.power_player(gv, q) for q in inside) if p), None) or siege.get("defender")
-    return E.stack_leaves(gv, sid, siege["powers"], dest, captor, siege.get("besieger") or siege.get("player"))
+    return E.stack_leaves(gv, sid, siege["powers"], dest, captor, siege.get("besieger") or siege.get("player"),
+                          retreat_closed(gv, turn, sid, siege["powers"], dest))
 
 
 def _break(gv: dict, turn: int, sid: str, x: dict, ev: dict) -> Tuple[dict, dict]:
@@ -200,7 +217,8 @@ def _break(gv: dict, turn: int, sid: str, x: dict, ev: dict) -> Tuple[dict, dict
         return gv, dict(ev, **how)
     rest = [p for p in gv.get("tm_siege_retreats") or [] if (p.get("space"), p.get("player")) != (sid, x["besieger"])]
     return dict(gv, tm_siege_retreats=rest + [{"space": sid, "player": x["besieger"], "powers": x["powers"],
-                                               "defender": x.get("defender"), "destinations": dests}]), dict(ev, choose=True)
+                                               "defender": x.get("defender"), "destinations": dests,
+                                               **shut_note(gv, turn, sid, x["powers"], dests)}]), dict(ev, choose=True)
 
 
 def holds(gv: dict, sid: str, player: str) -> bool:
@@ -384,7 +402,8 @@ def retreats_due(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
             continue
         dests = p["destinations"] if E.state(gv) else retreat_spaces(gv, turn, p["space"], p["powers"])
         if len(dests) > 1 or E.state(gv):
-            keep.append(dict(p, destinations=dests))
+            keep.append(dict({k: v for k, v in p.items() if k != "shut"}, destinations=dests,
+                             **shut_note(gv, turn, p["space"], p["powers"], dests)))
             continue
         gv, how = _leave(gv, turn, p["space"], p, dests[0] if dests else None)
         events.append(dict(how, space=mv.place_name(p["space"]), player=p["player"]))

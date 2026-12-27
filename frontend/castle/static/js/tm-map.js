@@ -1737,6 +1737,9 @@ function fwDeployBtn(box) {
 //   · the VP markers on the Victory Track: the VP from the map plus tm_vp.
 const PLAYERS = ['muslim', 'portugal', 'spain', 'france'];
 const PLAYER_LABEL = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' };
+// 14.1, 15.3: what a retreat's spaces are closed to, and what comes of it when none suits them all
+const shutNotes = (p) => Object.entries(p.shut || {}).map(([s, qs]) => `<div class="tmb-note">${ESC(placeName(s))} is closed to the units of ${ESC(qs.map(powerName).join(', '))} (14.1)</div>`).join('');
+const NONE_FITS = '<div class="tmb-note">If no space suits all the units that leave, those of the powers it is closed to are eliminated and their leaders captured (14.1).</div>';
 const MAIN_POWER = { muslim: 'north_africa', portugal: 'portugal', spain: 'spain', france: 'france' };
 const MAIN_HOME_KEYS = { muslim: ['marrakech', 'fez', 'tangier', 'tlemcen', 'algiers'], portugal: ['ceuta', 'coimbra', 'oporto', 'lisbon'],
   france: ['bordeaux', 'orleans', 'lyon', 'marseille'], spain: [] };
@@ -2568,7 +2571,7 @@ function renderSieges(box) {
     const mine = p.player === me || mod;
     rows.push(`<div class="tm-row text-xs">⚠ The siege of <strong>${ESC(placeName(p.space))}</strong> is broken: ${ESC(PLAYER_LABEL[p.player] || p.player)} must retreat (15.3)
       ${mine && !ro ? `<span class="tm-acts"><select data-sr="${i}">${p.destinations.map(d => `<option value="${d}">${ESC(placeName(d))}</option>`).join('')}</select>
-      <button class="btn-primary btn-sm" data-srgo="${i}">Retreat</button></span>` : ''}</div>`);
+      <button class="btn-primary btn-sm" data-srgo="${i}">Retreat</button></span>${p.shut ? shutNotes(p) + NONE_FITS : ''}` : ''}</div>`);
   });
   // 12.2: a port taken with the Control action; the ships' owner chooses the free Sea Zone (ruling of 17 Dec 2026)
   ports.forEach((p, i) => {
@@ -2998,7 +3001,7 @@ function renderEngage() {
   const mine = answerFor === me && !ro;
   const btns = (...xs) => `<div class="tmb-btns">${xs.filter(Boolean).join(' ')}</div>`;
   const act = (cls, a, text, extra = '') => `<button class="btn-${cls}" data-eng="${a}"${extra}>${text}</button>`;
-  const destSel = (list, title, none = '', orNone = false) => `<label class="tmb-field"><span>${title}</span> <select id="tm-eng-dest">${(list || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') + (none && (orNone || !(list || []).length) ? `<option value="">${none}</option>` : '')}</select></label>`;
+  const destSel = (list, title, none = '') => `<label class="tmb-field"><span>${title}</span> <select id="tm-eng-dest">${(list || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') + (none && !(list || []).length ? `<option value="">${none}</option>` : '')}</select></label>`;
   const counter = (n) => `<div class="tmb-tally" data-tally="${n}"></div>`;
   let ctl = '';
   if (answerFor && !ro) {
@@ -3068,14 +3071,15 @@ function renderEngage() {
         : (pend.first_cav ? '<div class="tmb-note">The first loss is a cavalry unit: your side charged.</div>' : '')}
         ${picksEditor(avail, 'eng', false)}${counter(Math.min(pend.n, avail.reduce((t, p) => t + p.n, 0)))}<div class="tmb-note" data-dear role="status"></div>${btns(act('primary', 'losses', 'Take these losses'))}`;
     } else if (ask === 'retreat') {
-      // 14.1: each space is closed to some of the powers here: with units of them all outside, nowhere to go
+      // 14.1: each space is closed to some of the powers here: with none for them all outside, those are lost
       const noneFits = (pend.destinations || []).length > 0 && pend.destinations.every(s => ((pend.shut || {})[s] || []).length);
       ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
         ${pend.relief ? '<div class="tmb-note">The relief force lost on equal hits (15.2): choose who goes inside.</div>' : ''}
         ${pend.inside_max ? `<div class="tmb-lbl">Into the fortification (up to ${pend.inside_max})</div>${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)}` : ''}
         ${(pend.inside_max || pend.leaders_in) && (pend.avail || []).some(p => p.item) ? `<div class="tmb-lbl">Leaders who go inside (any number)</div>${picksEditor(pend.avail.filter(p => p.item), 'englead', !(pend.destinations || []).length)}` : ''}
-        ${destSel(pend.destinations, pend.inside_max ? 'The rest retreat to' : 'Retreat to', '(no legal space: eliminated)', noneFits)}
-        ${Object.entries(pend.shut || {}).map(([s, qs]) => `<div class="tmb-note">${ESC(placeName(s))} is closed to the units of ${ESC(qs.map(powerName).join(', '))} (14.1)</div>`).join('')}
+        ${destSel(pend.destinations, pend.inside_max ? 'The rest retreat to' : 'Retreat to', '(no legal space: eliminated)')}
+        ${shutNotes(pend)}
+        ${noneFits ? NONE_FITS : ''}
         ${pend.again ? '<div class="tmb-note">The space chosen does not suit all the units left outside: choose one that does (14.1).</div>' : ''}
         ${btns(act('primary', 'retreat', 'Retreat'))}`;
     } else if (ask === 'x_keep') {
@@ -3127,7 +3131,7 @@ function renderEngage() {
       ctl = `<div class="tmb-note">Maximilian attacks ${ESC(placeName(st.to))} with ${(st.picks || []).filter(p => p.cls).reduce((t, p) => t + p.n, 0)} independent units. With your ${pend.n} unit${pend.n === 1 ? '' : 's'} you may take refuge inside the fortifications (he assaults at once, and again each impulse of the event's player while he outnumbers you) or fight him in a field battle (20.7).</div>
         ${btns(act('primary', 'refuge', 'Take refuge inside'), act('secondary', 'field', 'Fight in the field'))}`;
     } else if (ask === 'break') {
-      ctl = `${destSel(pend.destinations, 'Leave for', '(no legal space: eliminated)')}${btns(act('primary', 'break', 'Leave'))}`;
+      ctl = `${destSel(pend.destinations, 'Leave for', '(no legal space: eliminated)')}${shutNotes(pend)}${pend.shut ? NONE_FITS : ''}${btns(act('primary', 'break', 'Leave'))}`;
     }
   }
   // a question left to a garrison nobody plays (a game saved before the server answered it): anyone may set it going again
@@ -5425,7 +5429,7 @@ function renderImpulse() {
   const under = last && last.kind === 'granted' ? imps.filter(e => e.kind !== 'granted').slice(-1)[0] : null;    // whose event it was
   const inHeadline = !!last && (under || last).kind === 'headline';
   // 21.7: a treaty is France's one extension of the impulse (both go in the same one), or a resource is
-  const mayTreaty = !(last && last.player === me && !last.done && (last.extensions || []).length);
+  const mayTreaty = !(last && last.player === me && !last.done && ((last.extensions || []).length || last.special_ext));      // one extension an impulse
   const extendable = !!last && !['pass', 'headline', 'granted', 'winter'].includes(last.kind) && !last.done && last.player === me && !last.no_extend;
   const sp = gv.tm_spring;
   if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }

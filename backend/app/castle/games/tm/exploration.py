@@ -264,17 +264,18 @@ def cartography_naos(gv: dict, player: str, zone: str) -> List[str]:
     return sorted(ids, key=lambda n: (-int(nao(n).get("crew") or 0), n))
 
 
-def escorts(gv: dict, player: str) -> int:
-    """The player's Naval Escort squadrons, in any Ocean Zone (the owner's ruling of 27 Dec 2026 on 16.6's +1)."""
+def escorts(gv: dict, player: str, zone: str) -> int:
+    """The player's Naval Escort squadrons in this Ocean Zone (16.6's +1: "deployed as an escort in the zone you
+    mean to map", the author's answer 6.6 of 27 Dec 2026)."""
     from . import engagement as E
     return sum(1 for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "unit"
-               and is_ocean(m.get("space") or "") and E.power_player(gv, E._power(m)) == player)
+               and m.get("space") == zone and E.power_player(gv, E._power(m)) == player)
 
 
 def cartography_roll(gv: dict, player: str, zone: str, nid: Optional[str], roll2, flags: dict) -> Tuple[dict, dict]:
     """A Nao in a zone the player explored uses its naval movement to roll on the
     Cartography table (2D6 + crew; +1 Maritime Technology, +1 Sea Dog, +1 with a
-    naval escort in any Ocean Zone, +1 for the Muslim in zones 1, 2, 3, A and B with Ceuta or
+    naval escort in that zone, +1 for the Muslim in zones 1, 2, 3, A and B with Ceuta or
     Gibraltar before Zahara): 2-5 sunk (no effect with Experienced Pilot), 6-10
     nothing, 11+ the zone's Cartography VP. Raises ValueError when it may not."""
     import copy
@@ -289,7 +290,7 @@ def cartography_roll(gv: dict, player: str, zone: str, nid: Optional[str], roll2
         raise ValueError("A Nao of yours in that Ocean Zone makes the Cartography roll (16.6)")
     gv = copy.deepcopy(gv)
     mods = (1 if flags.get("tech") else 0) + int(flags.get("mapping") or 0) \
-        + (1 if escorts(gv, player) else 0) \
+        + (1 if escorts(gv, player, zone) else 0) \
         + (1 if player == "muslim" and zone in MUSLIM_ZONES and flags.get("muslim_bonus") else 0)
     crew = int(nao(nid).get("crew") or 0)
     d = roll2(f"TM 16.6 Cartography: {nid} in {zone}")
