@@ -251,7 +251,7 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
                                                     "control Jerez, or its controller, your ally, lets you through (16.8)"})})
     river = (spc.get("riverPort"))
     if river and siege:
-        held = E.holder(gv, E.board(gv, turn).controller(river))
+        held = E.held_by(gv, turn, river)
         inside = SG.inside_powers(gv, sid, powers)
         out.append({"code": "river", "ok": not any(held == q or E.friendly(gv, q, held) for q in inside if held), "refuse": False,
                     "hard": True,

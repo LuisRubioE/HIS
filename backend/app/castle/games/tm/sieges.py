@@ -123,7 +123,7 @@ def besiegeable(gv, turn, sid: str, powers) -> bool:
     """A fortified space held by an enemy of these powers, or independent."""
     if not E.fortified(gv, sid):
         return False
-    ctrl = E.holder(gv, E.board(gv, turn).controller(sid))
+    ctrl = E.held_by(gv, turn, sid)
     if any(ctrl and _same_side(gv, p, ctrl) for p in powers):
         return False
     if E.guanches(powers):                            # 21.8: only one defended by enemy units; an empty one is theirs at once

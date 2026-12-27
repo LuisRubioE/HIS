@@ -99,7 +99,7 @@ def river_open(gv, turn, sid: str, powers) -> bool:
     river = _space(sid).get("riverPort")
     if not river:
         return True
-    ctrl = E.holder(gv, E.board(gv, turn).controller(river))
+    ctrl = E.held_by(gv, turn, river)
     mine = _movers_player(gv, powers)
     if ctrl and (ctrl in powers or mine and E.power_player(gv, ctrl) == mine):
         return True

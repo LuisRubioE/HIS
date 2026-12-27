@@ -131,6 +131,11 @@ def board(gv, turn):
     return de._TmBoard(_g(gv), turn)
 
 
+def held_by(gv, turn, sid: str) -> Optional[str]:
+    """The controller of a space, for whose friend or enemy it is (holder)."""
+    return holder(gv, board(gv, turn).controller(sid))
+
+
 def fortified(gv, sid: str) -> bool:
     """Is this space fortified now: printed so, or with a fortress built there (2.1); Paris has "the
     same characteristics as a French home key" (20.7)."""
@@ -794,7 +799,7 @@ def _may_go_first(gv, st: dict) -> List[dict]:
 def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str) -> List[dict]:
     """13.2 (printed): the enemy stacks that may try to intercept, in Impulse Order."""
     b = board(gv, turn)
-    ctrl = b.controller(to)
+    ctrl = held_by(gv, turn, to)
     if fortified(gv, to) and any(friendly(gv, p, ctrl) for p in powers) and to not in sieges(gv):
         return []                                   # a friendly fortified space not under siege
     dest = land_at(gv, to)
@@ -832,7 +837,7 @@ def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str)
             if not dest_units and fortified(gv, to) and not (ctrl == q or friendly(gv, q, ctrl)):
                 continue                             # an empty fortified space: its controller or an ally
             if not (ctrl is None or ctrl in INDEPENDENT_CONTROL       # no power's (2.2): not barred
-                    or ctrl == q or friendly(gv, q, ctrl) or enemy(gv, q, holder(gv, ctrl), to, limited=True)):
+                    or ctrl == q or friendly(gv, q, ctrl) or enemy(gv, q, ctrl, to, limited=True)):
                 continue
             e = by_player.setdefault(pl, {"player": pl, "space": s, "powers": []})
             e["powers"].append(q)
@@ -1279,7 +1284,7 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
         if st.get("met", True):        # met: somebody stood there when the move began (absent: a state of before)
             port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
         return
-    ctrl = board(gv, st["turn"]).controller(to)
+    ctrl = held_by(gv, st["turn"], to)
     holder = next((q for q in outside if q == ctrl or friendly(gv, q, ctrl)), None)
     if st["step"] == "withdraw" and fortified(gv, to) and holder and units <= 4:
         if units == 0:                                # leaders alone in a fortified space go inside (13.3)
